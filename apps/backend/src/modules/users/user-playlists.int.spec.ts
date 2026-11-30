@@ -11,7 +11,8 @@ describe('UserPlaylistsService & UsersService (Postgres integration)', () => {
   let usersService: UsersService;
 
   const runSuffix = randomUUID().slice(0, 8);
-  const guestUserId = `guest_int_${runSuffix}`;
+  const ownerUserId = `owner_int_${runSuffix}`;
+  const ownerEmail = `${ownerUserId}@example.com`;
   const otherUserId = `other_int_${runSuffix}`;
   const channelId = `ch_int_${runSuffix}`;
   const videoAId = `vid_a_${runSuffix}`;
@@ -81,7 +82,7 @@ describe('UserPlaylistsService & UsersService (Postgres integration)', () => {
 
   afterAll(async () => {
     await prisma.user.deleteMany({
-      where: { id: { in: [guestUserId, otherUserId] } },
+      where: { id: { in: [ownerUserId, otherUserId] } },
     });
     await prisma.video.deleteMany({
       where: { id: { in: [videoAId, videoBId, videoCId] } },
@@ -92,13 +93,13 @@ describe('UserPlaylistsService & UsersService (Postgres integration)', () => {
     await prisma.$disconnect();
   });
 
-  it('supports fresh guest ensureUser, full playlist CRUD, reorder, owner isolation, watch_later batch sync, and getSyncState', async () => {
+  it('supports first-time playlist creation for a signed-in user, playlist CRUD, reorder, owner isolation, and Watch Later sync', async () => {
     const clientPlaylistId = randomUUID();
     const t0 = Date.now() - 5000;
 
-    // 1. Fresh guest user creates playlist with client-supplied id (no prior User row)
+    // 1. A signed-in user creates a playlist with a client-supplied ID before a User row exists.
     const created = await playlistsService.createPlaylist(
-      { userId: guestUserId, email: '' },
+      { userId: ownerUserId, email: ownerEmail },
       {
         id: clientPlaylistId,
         title: 'Sunday Sermons',
@@ -131,16 +132,16 @@ describe('UserPlaylistsService & UsersService (Postgres integration)', () => {
     ).rejects.toThrow(NotFoundException);
 
     // 3. Add items, verify idempotency & hydration
-    await playlistsService.addItem(guestUserId, clientPlaylistId, {
+    await playlistsService.addItem(ownerUserId, clientPlaylistId, {
       videoId: videoAId,
     });
-    await playlistsService.addItem(guestUserId, clientPlaylistId, {
+    await playlistsService.addItem(ownerUserId, clientPlaylistId, {
       videoId: videoBId,
     });
-    await playlistsService.addItem(guestUserId, clientPlaylistId, {
+    await playlistsService.addItem(ownerUserId, clientPlaylistId, {
       videoId: videoCId,
     });
-    const dupAdd = await playlistsService.addItem(guestUserId, clientPlaylistId, {
+    const dupAdd = await playlistsService.addItem(ownerUserId, clientPlaylistId, {
       videoId: videoAId,
     });
     expect(dupAdd.videoCount).toBe(3);
@@ -149,7 +150,7 @@ describe('UserPlaylistsService & UsersService (Postgres integration)', () => {
 
     // 4. Reorder items (partial list preserves unlisted items at end)
     const reordered = await playlistsService.reorderItems(
-      guestUserId,
+      ownerUserId,
       clientPlaylistId,
       { videoIds: [videoCId, videoAId] },
     );
@@ -162,7 +163,7 @@ describe('UserPlaylistsService & UsersService (Postgres integration)', () => {
 
     // 5. Remove item & compact positions
     const afterRemove = await playlistsService.removeItem(
-      guestUserId,
+      ownerUserId,
       clientPlaylistId,
       videoAId,
     );
@@ -170,14 +171,14 @@ describe('UserPlaylistsService & UsersService (Postgres integration)', () => {
 
     // 6. Update playlist metadata with LWW
     const updated = await playlistsService.updatePlaylist(
-      guestUserId,
+      ownerUserId,
       clientPlaylistId,
       { title: 'Sunday Sermons Updated', clientUpdatedAt: Date.now() },
     );
     expect(updated.title).toBe('Sunday Sermons Updated');
 
     // 7. Batch sync watch_later and verify unified /api/user/state payload
-    const batchRes = await usersService.upsertWatchItemsBatch(guestUserId, '', [
+    const batchRes = await usersService.upsertWatchItemsBatch(ownerUserId, ownerEmail, [
       {
         opId: 'wl-1',
         itemType: 'watch_later',
@@ -187,7 +188,7 @@ describe('UserPlaylistsService & UsersService (Postgres integration)', () => {
     ]);
     expect(batchRes.results).toEqual([{ opId: 'wl-1', status: 'ok' }]);
 
-    const state = await usersService.getSyncState(guestUserId, '');
+    const state = await usersService.getSyncState(ownerUserId, ownerEmail);
     expect(state.watchLater.map((w: any) => w.video.id)).toContain(videoAId);
     expect(state.playlists).toHaveLength(1);
     expect(state.playlists[0].id).toBe(clientPlaylistId);
@@ -198,13 +199,13 @@ describe('UserPlaylistsService & UsersService (Postgres integration)', () => {
 
     // 8. Soft-delete playlist and verify tombstone in getSyncState
     const delRes = await playlistsService.deletePlaylist(
-      guestUserId,
+      ownerUserId,
       clientPlaylistId,
       Date.now(),
     );
     expect(delRes).toEqual({ status: 'deleted', id: clientPlaylistId });
 
-    const stateAfterDelete = await usersService.getSyncState(guestUserId, '');
+    const stateAfterDelete = await usersService.getSyncState(ownerUserId, ownerEmail);
     expect(stateAfterDelete.playlists).toHaveLength(0);
     expect(stateAfterDelete.playlistTombstones[clientPlaylistId]).toBeGreaterThan(
       0,
