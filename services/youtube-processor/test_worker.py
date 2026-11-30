@@ -45,6 +45,19 @@ def _make_db():
         return db, cur
 
 
+def _config_args():
+    args = MagicMock()
+    args.channels = None
+    args.limit = None
+    args.redo = False
+    args.retry_failed = False
+    args.once = False
+    args.video_id = None
+    args.purge_audiocom = False
+    args.sync_now = False
+    return args
+
+
 class TestWorkerCollections(unittest.TestCase):
     def test_detect_languages(self):
         # Bilingual patterns
@@ -626,7 +639,8 @@ class TestFetchEligiblePriority(unittest.TestCase):
         with patch(
             "os.environ",
             {
-                "DATABASE_URL": "postgresql://user:pass@host/db",
+                "LOCAL_DATABASE_URL": "postgresql://postgres:postgres@db:5432/christiantube",
+                "DATABASE_URL": "postgresql://user:pass@neon/db",
                 "AUDIO_COM_TOKEN": "aud",
                 "PRIORITY_CHANNEL_IDS": "UCpZG4Vl2tqg5cIfGMocI2Ag,UC_OTHER",
             },
@@ -713,6 +727,114 @@ class TestDualDbAndSync(unittest.TestCase):
         self.assertEqual(cfg.video_pace_seconds, 45)
         self.assertEqual(cfg.daily_process_cap, 250)
         self.assertEqual(cfg.neon_push_batch_size, 100)
+
+    def test_load_config_rejects_single_db_mode(self):
+        with patch(
+            "os.environ",
+            {
+                "DATABASE_URL": "postgresql://user:pass@neon/db",
+                "AUDIO_COM_TOKEN": "aud",
+            },
+        ):
+            with self.assertRaises(SystemExit):
+                load_config(_config_args())
+
+    def test_load_config_rejects_missing_neon_url(self):
+        with patch(
+            "os.environ",
+            {
+                "LOCAL_DATABASE_URL": "postgresql://postgres:postgres@db:5432/christiantube",
+                "AUDIO_COM_TOKEN": "aud",
+            },
+        ):
+            with self.assertRaises(SystemExit):
+                load_config(_config_args())
+
+    def test_load_config_rejects_same_local_and_neon_url(self):
+        url = "postgresql://postgres:postgres@db:5432/christiantube"
+        with patch(
+            "os.environ",
+            {
+                "LOCAL_DATABASE_URL": url,
+                "DATABASE_URL": url,
+                "AUDIO_COM_TOKEN": "aud",
+            },
+        ):
+            with self.assertRaises(SystemExit):
+                load_config(_config_args())
+
+    def test_neon_push_coalesces_null_pipeline_ingest(self):
+        import worker
+
+        local_db, cur = _make_db()
+        cur.fetchall.side_effect = [
+            [("vid1", "VIDEO", "https://audio.com/1")],
+            [],
+            [],
+            [("vid1", "{}")],
+        ]
+        neon_db, _ = _make_db()
+        cfg = Config(
+            database_url="local",
+            neon_database_url="neon",
+            audio_com_token="x",
+            work_dir=Path("."),
+        )
+        captured = []
+
+        def capture(cursor, sql, argslist, template=None, page_size=100, fetch=False):
+            captured.append((cursor, sql, argslist))
+
+        with (
+            patch.object(worker, "Database", return_value=neon_db),
+            patch("psycopg2.extras.execute_values", side_effect=capture),
+            patch.object(worker, "invalidate_upstash_cache"),
+        ):
+            sync_with_neon(local_db, "neon://db", cfg, rescue_video_ids=["vid1"])
+
+        select_sqls = [call[0][0] for call in cur.execute.call_args_list]
+        self.assertTrue(
+            any('COALESCE("ingest", \'{}\'::jsonb)::text' in sql for sql in select_sqls)
+        )
+        status_inserts = [sql for _, sql, _ in captured if 'INSERT INTO "VideoPipelineStatus"' in sql]
+        self.assertEqual(len(status_inserts), 1)
+        self.assertIn("COALESCE(data.ingest::jsonb, '{}'::jsonb)", status_inserts[0])
+
+    def test_neon_pull_coalesces_null_pipeline_ingest(self):
+        import datetime
+        import worker
+
+        local_db, cur = _make_db()
+        cur.fetchall.return_value = []
+        cur.fetchone.return_value = None
+        neon_db, neon_cur = _make_db()
+        neon_cur.fetchone.return_value = (datetime.datetime.now(datetime.timezone.utc),)
+        neon_cur.fetchall.side_effect = [[], [], [], [], [("vid2", None)]]
+        cfg = Config(
+            database_url="local",
+            neon_database_url="neon",
+            audio_com_token="x",
+            work_dir=Path("."),
+        )
+        captured = []
+
+        def capture(cursor, sql, argslist, template=None, page_size=100, fetch=False):
+            captured.append((cursor, sql, argslist))
+
+        with (
+            patch.object(worker, "Database", return_value=neon_db),
+            patch("psycopg2.extras.execute_values", side_effect=capture),
+            patch.object(worker, "write_desktop_sync_telemetry"),
+        ):
+            sync_with_neon(local_db, "neon://db", cfg)
+
+        select_sqls = [call[0][0] for call in neon_cur.execute.call_args_list]
+        self.assertTrue(
+            any('COALESCE("ingest", \'{}\'::jsonb)::text' in sql for sql in select_sqls)
+        )
+        status_inserts = [sql for _, sql, _ in captured if 'INSERT INTO "VideoPipelineStatus"' in sql]
+        self.assertEqual(len(status_inserts), 1)
+        self.assertIn("COALESCE(data.ingest::jsonb, '{}'::jsonb)", status_inserts[0])
 
     def test_audiocom_401_retries_with_redis_token(self):
         client = AudioComClient("old_token")
