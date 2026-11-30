@@ -1,8 +1,5 @@
 import { provideHttpClient } from '@angular/common/http';
-import {
-  HttpTestingController,
-  provideHttpClientTesting,
-} from '@angular/common/http/testing';
+import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
 import { TestBed } from '@angular/core/testing';
 import { AuthService } from '../auth/auth.service';
 import { AudioPlayerService } from '../../features/audio/services/audio-player.service';
@@ -63,15 +60,14 @@ describe('UserSyncService', () => {
     expect(Object.keys(pending)).toEqual(['video_playhead:vid-1']);
     expect(pending['video_playhead:vid-1'].positionSeconds).toBe(45);
 
-    const batchReqs = httpMock.match((r) =>
-      r.url.endsWith('/api/user/watch-items/batch'),
-    );
+    const batchReqs = httpMock.match((r) => r.url.endsWith('/api/user/watch-items/batch'));
     expect(batchReqs.length).toBeGreaterThanOrEqual(1);
     batchReqs.forEach((req) =>
       req.flush({
-        results: (req.request.body.items as Array<{ opId: string }>).map(
-          (i) => ({ opId: i.opId, status: 'ok' }),
-        ),
+        results: (req.request.body.items as Array<{ opId: string }>).map((i) => ({
+          opId: i.opId,
+          status: 'ok',
+        })),
       }),
     );
     await Promise.resolve();
@@ -85,7 +81,8 @@ describe('UserSyncService', () => {
     });
     TestBed.flushEffects();
     await Promise.resolve();
-    httpMock.expectOne((r) => r.url.endsWith('/api/user/state'))
+    httpMock
+      .expectOne((r) => r.url.endsWith('/api/user/state'))
       .flush({ serverTime: Date.now(), subscriptions: [] });
     await Promise.resolve();
 
@@ -94,7 +91,8 @@ describe('UserSyncService', () => {
     const stale = httpMock.expectOne((r) => r.url.endsWith('/api/user/state'));
 
     userSync.enqueueSubscription('ch-new', true);
-    httpMock.expectOne((r) => r.url.endsWith('/api/channels/ch-new/subscribe'))
+    httpMock
+      .expectOne((r) => r.url.endsWith('/api/channels/ch-new/subscribe'))
       .flush({ status: 'subscribed', channelId: 'ch-new' });
     await Promise.resolve();
     expect(userSync.pendingOps()['sub:ch-new']).toBeUndefined();
@@ -102,6 +100,119 @@ describe('UserSyncService', () => {
     stale.flush({ serverTime: Date.now(), subscriptions: [] });
     await pull;
     expect(userSync.remoteState()?.subscriptions).toEqual(['ch-new']);
+  });
+
+  it('pulls again after a rejected edit when an older state pull is in flight', async () => {
+    authService.currentUser.set({
+      id: 'user-1',
+      email: 'u1@example.com',
+      displayName: 'U1',
+    });
+    TestBed.flushEffects();
+    await Promise.resolve();
+    httpMock
+      .expectOne((r) => r.url.endsWith('/api/user/state'))
+      .flush({ serverTime: Date.now(), watchLater: [] });
+    await Promise.resolve();
+
+    const pull = userSync.pullAndFlush(true);
+    await Promise.resolve();
+    const stale = httpMock.expectOne((r) => r.url.endsWith('/api/user/state'));
+
+    userSync.enqueueWatchItem({
+      itemType: 'watch_later',
+      itemId: 'video-1',
+      payloadJson: JSON.stringify({ id: 'video-1', title: 'Optimistic title' }),
+    });
+    const rejectedOp = Object.values(userSync.pendingOps()).find(
+      (op) => op.itemType === 'watch_later',
+    );
+    expect(rejectedOp).toBeDefined();
+    httpMock
+      .expectOne((r) => r.url.endsWith('/api/user/watch-items/batch'))
+      .flush({ results: [{ opId: rejectedOp!.opId, status: 'rejected' }] });
+
+    stale.flush({
+      serverTime: Date.now(),
+      watchLater: [{ video: { id: 'video-1', title: 'Stale title' }, updatedAt: 1 }],
+    });
+    await pull;
+    await Promise.resolve();
+
+    const refresh = httpMock.expectOne((r) => r.url.endsWith('/api/user/state'));
+    refresh.flush({ serverTime: Date.now(), watchLater: [] });
+    await userSync.pullAndFlush(true);
+    expect(userSync.remoteState()?.watchLater).toEqual([]);
+  });
+
+  it('patches acknowledged history and playback data in the server state shape', async () => {
+    authService.currentUser.set({
+      id: 'user-1',
+      email: 'u1@example.com',
+      displayName: 'U1',
+    });
+    TestBed.flushEffects();
+    await Promise.resolve();
+    httpMock
+      .expectOne((r) => r.url.endsWith('/api/user/state'))
+      .flush({
+        serverTime: Date.now(),
+        videoHistory: [],
+        videoHistoryTombstones: {},
+        videoPlayheads: {},
+        audioPlayback: null,
+      });
+    await Promise.resolve();
+
+    userSync.enqueueWatchItem({
+      itemType: 'video_history',
+      itemId: 'history-1',
+      positionSeconds: 33,
+      durationSeconds: 180,
+      payloadJson: JSON.stringify({ id: 'history-1', title: 'Recent video' }),
+    });
+    userSync.enqueueWatchItem({
+      itemType: 'video_playhead',
+      itemId: 'playhead-1',
+      positionSeconds: 72,
+      durationSeconds: 240,
+    });
+    userSync.enqueueWatchItem({
+      itemType: 'audio_playback',
+      itemId: 'track-1',
+      positionSeconds: 19,
+      durationSeconds: 90,
+      payloadJson: JSON.stringify({ title: 'Audio track' }),
+    });
+
+    const batches = httpMock.match((r) => r.url.endsWith('/api/user/watch-items/batch'));
+    expect(batches.length).toBeGreaterThan(0);
+    for (const batch of batches) {
+      batch.flush({
+        results: (batch.request.body.items as Array<{ opId: string }>).map((item) => ({
+          opId: item.opId,
+          status: 'ok',
+        })),
+      });
+    }
+    await Promise.resolve();
+
+    const state = userSync.remoteState()!;
+    expect(state.videoHistory?.[0]).toMatchObject({
+      video: { id: 'history-1', title: 'Recent video' },
+      progressSeconds: 33,
+      durationSeconds: 180,
+    });
+    expect(state.videoPlayheads?.['playhead-1']).toMatchObject({
+      positionSeconds: 72,
+      durationSeconds: 240,
+    });
+    expect(state.audioPlayback).toMatchObject({
+      trackId: 'track-1',
+      positionSeconds: 19,
+      durationSeconds: 90,
+      payloadJson: JSON.stringify({ title: 'Audio track' }),
+    });
   });
 
   it('preserves pending ops on 401 and drops rejected ops on 404', async () => {
@@ -118,17 +229,17 @@ describe('UserSyncService', () => {
     await Promise.resolve();
 
     userSync.enqueueSubscription('ch-deleted', true);
-    const subReq = httpMock.expectOne((r) =>
-      r.url.endsWith('/api/channels/ch-deleted/subscribe'),
-    );
+    const subReq = httpMock.expectOne((r) => r.url.endsWith('/api/channels/ch-deleted/subscribe'));
     subReq.flush({ message: 'Not found' }, { status: 404, statusText: 'Not Found' });
     await Promise.resolve();
+    await new Promise<void>((resolve) => setTimeout(resolve, 0));
     expect(userSync.pendingOps()['sub:ch-deleted']).toBeUndefined();
+    const refresh = httpMock.expectOne((r) => r.url.endsWith('/api/user/state'));
+    refresh.flush({ serverTime: Date.now(), subscriptions: [] });
+    await userSync.pullAndFlush(true);
 
     userSync.enqueueSubscription('ch-valid', true);
-    const subReq2 = httpMock.expectOne((r) =>
-      r.url.endsWith('/api/channels/ch-valid/subscribe'),
-    );
+    const subReq2 = httpMock.expectOne((r) => r.url.endsWith('/api/channels/ch-valid/subscribe'));
     subReq2.flush({ message: 'Unauthorized' }, { status: 401, statusText: 'Unauthorized' });
     await Promise.resolve();
     expect(userSync.pendingOps()['sub:ch-valid']).toBeDefined();
@@ -148,9 +259,7 @@ describe('UserSyncService', () => {
     await Promise.resolve();
 
     userSync.enqueueSubscription('ch-a', true);
-    const subReqA = httpMock.expectOne((r) =>
-      r.url.endsWith('/api/channels/ch-a/subscribe'),
-    );
+    const subReqA = httpMock.expectOne((r) => r.url.endsWith('/api/channels/ch-a/subscribe'));
     subReqA.flush(null, { status: 503, statusText: 'Unavailable' });
     await Promise.resolve();
     expect(userSync.pendingOps()['sub:ch-a']).toBeDefined();
@@ -164,9 +273,7 @@ describe('UserSyncService', () => {
     TestBed.flushEffects();
     await Promise.resolve();
 
-    httpMock.expectNone((r) =>
-      r.url.endsWith('/api/channels/ch-a/subscribe'),
-    );
+    httpMock.expectNone((r) => r.url.endsWith('/api/channels/ch-a/subscribe'));
     const stateReqB = httpMock.expectOne((r) => r.url.endsWith('/api/user/state'));
     stateReqB.flush({ serverTime: Date.now(), subscriptions: [] });
     await Promise.resolve();
@@ -290,39 +397,55 @@ describe('UserSyncService', () => {
     });
     TestBed.flushEffects();
     await Promise.resolve();
-    httpMock
-      .expectOne((r) => r.url.endsWith('/api/user/state'))
-      .flush({ serverTime: Date.now() });
+    httpMock.expectOne((r) => r.url.endsWith('/api/user/state')).flush({ serverTime: Date.now() });
     await Promise.resolve();
 
     userSync.enqueuePlaylistOp({
       playlistId: 'pl-1',
       action: 'create',
-      payload: { id: 'pl-1', title: 'Sermons', description: 'Notes' },
+      payload: {
+        id: 'pl-1',
+        title: 'Sermons',
+        description: 'Notes',
+        playlist: { id: 'pl-1', title: 'Sermons', description: 'Notes', videos: [] },
+      },
       clientUpdatedAt: 1000,
     });
     userSync.enqueuePlaylistOp({
       playlistId: 'pl-1',
       action: 'add_item',
-      payload: { videoId: 'v1' },
+      payload: {
+        videoId: 'v1',
+        playlist: { id: 'pl-1', title: 'Sermons', videos: [{ id: 'v1' }] },
+      },
       clientUpdatedAt: 1001,
     });
     userSync.enqueuePlaylistOp({
       playlistId: 'pl-1',
       action: 'update',
-      payload: { title: 'Sermons Updated', description: null },
+      payload: {
+        title: 'Sermons Updated',
+        description: null,
+        playlist: { id: 'pl-1', title: 'Sermons Updated', videos: [{ id: 'v1' }] },
+      },
       clientUpdatedAt: 1002,
     });
     userSync.enqueuePlaylistOp({
       playlistId: 'pl-1',
       action: 'reorder',
-      payload: { videoIds: ['v1'] },
+      payload: {
+        videoIds: ['v1'],
+        playlist: { id: 'pl-1', title: 'Sermons Updated', videos: [{ id: 'v1' }] },
+      },
       clientUpdatedAt: 1003,
     });
     userSync.enqueuePlaylistOp({
       playlistId: 'pl-1',
       action: 'remove_item',
-      payload: { videoId: 'v1' },
+      payload: {
+        videoId: 'v1',
+        playlist: { id: 'pl-1', title: 'Sermons Updated', videos: [] },
+      },
       clientUpdatedAt: 1004,
     });
     userSync.enqueuePlaylistOp({
@@ -372,9 +495,7 @@ describe('UserSyncService', () => {
     await new Promise((r) => setTimeout(r, 0));
 
     const req6 = httpMock.expectOne(
-      (r) =>
-        r.method === 'DELETE' &&
-        r.url.includes('/api/user/playlists/pl-1?clientUpdatedAt='),
+      (r) => r.method === 'DELETE' && r.url.includes('/api/user/playlists/pl-1?clientUpdatedAt='),
     );
     req6.flush({ ok: true });
     await new Promise((r) => setTimeout(r, 0));
@@ -390,9 +511,7 @@ describe('UserSyncService', () => {
     });
     TestBed.flushEffects();
     await Promise.resolve();
-    httpMock
-      .expectOne((r) => r.url.endsWith('/api/user/state'))
-      .flush({ serverTime: Date.now() });
+    httpMock.expectOne((r) => r.url.endsWith('/api/user/state')).flush({ serverTime: Date.now() });
     await Promise.resolve();
 
     userSync.enqueuePlaylistOp({
@@ -428,6 +547,10 @@ describe('UserSyncService', () => {
     );
     r503.flush(null, { status: 503, statusText: 'Unavailable' });
     await new Promise((r) => setTimeout(r, 0));
+
+    const refresh = httpMock.expectOne((r) => r.url.endsWith('/api/user/state'));
+    refresh.flush({ serverTime: Date.now(), playlists: [] });
+    await Promise.resolve();
 
     expect(userSync.hasPendingPlaylistOps('pl-500')).toBe(true);
     const remaining = Object.values(userSync.pendingOps()).filter(

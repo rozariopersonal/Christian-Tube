@@ -38,6 +38,14 @@ class LocalBibleService {
     if (_instance._adapterInstance != null) {
       await _instance._adapterInstance!.close();
     }
+    // Reopen an explicitly configured test database so fixtures retain the
+    // normal initialized state. When no override is set, leave the service
+    // closed: opening the production database here makes parallel test
+    // workers contend for the same SQLite file after fixture teardown.
+    if (overrideDbPath == null) {
+      _instance._adapterInstance = null;
+      return;
+    }
     if (kIsWeb) {
       _instance._adapterInstance = WebBibleDataAdapter();
     } else {

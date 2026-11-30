@@ -50,9 +50,7 @@ export class PlaylistService {
 
   playlistsContaining(videoId: string): UserPlaylist[] {
     if (!videoId) return [];
-    return this.playlists().filter((p) =>
-      p.videos.some((v) => v.id === videoId),
-    );
+    return this.playlists().filter((p) => p.videos.some((v) => v.id === videoId));
   }
 
   isInAnyPlaylist(videoId: string): boolean {
@@ -69,9 +67,7 @@ export class PlaylistService {
       return null;
     }
     const cleanDesc =
-      typeof description === 'string' && description.trim().length > 0
-        ? description.trim()
-        : null;
+      typeof description === 'string' && description.trim().length > 0 ? description.trim() : null;
     const now = this.userSync.nowServerAligned();
     const nowIso = new Date(now).toISOString();
     const id = generatePlaylistId();
@@ -100,6 +96,7 @@ export class PlaylistService {
         id,
         title: cleanTitle,
         description: cleanDesc,
+        playlist: created,
       },
       clientUpdatedAt: now,
     });
@@ -110,6 +107,7 @@ export class PlaylistService {
         action: 'add_item',
         payload: {
           videoId: initialVideo.id,
+          playlist: created,
         },
         clientUpdatedAt: now + 1,
       });
@@ -118,10 +116,7 @@ export class PlaylistService {
     return created;
   }
 
-  updatePlaylist(
-    id: string,
-    patch: { title?: string; description?: string | null },
-  ): boolean {
+  updatePlaylist(id: string, patch: { title?: string; description?: string | null }): boolean {
     const existing = this.playlistById(id);
     if (!existing) return false;
 
@@ -136,8 +131,7 @@ export class PlaylistService {
 
     const nextDescription =
       patch.description !== undefined
-        ? typeof patch.description === 'string' &&
-          patch.description.trim().length > 0
+        ? typeof patch.description === 'string' && patch.description.trim().length > 0
           ? patch.description.trim()
           : null
         : existing.description;
@@ -161,6 +155,7 @@ export class PlaylistService {
       payload: {
         title: nextTitle,
         description: nextDescription,
+        playlist: updated,
       },
       clientUpdatedAt: now,
     });
@@ -200,16 +195,14 @@ export class PlaylistService {
       clientUpdatedAt: now,
     };
 
-    const next = this.playlists().map((p) =>
-      p.id === playlistId ? updated : p,
-    );
+    const next = this.playlists().map((p) => (p.id === playlistId ? updated : p));
     this.playlists.set(next);
     this.writeUserJson(PLAYLISTS_STORAGE_KEY, next);
 
     this.userSync.enqueuePlaylistOp({
       playlistId,
       action: 'add_item',
-      payload: { videoId: video.id },
+      payload: { videoId: video.id, playlist: updated },
       clientUpdatedAt: now,
     });
     return true;
@@ -231,26 +224,20 @@ export class PlaylistService {
       clientUpdatedAt: now,
     };
 
-    const next = this.playlists().map((p) =>
-      p.id === playlistId ? updated : p,
-    );
+    const next = this.playlists().map((p) => (p.id === playlistId ? updated : p));
     this.playlists.set(next);
     this.writeUserJson(PLAYLISTS_STORAGE_KEY, next);
 
     this.userSync.enqueuePlaylistOp({
       playlistId,
       action: 'remove_item',
-      payload: { videoId },
+      payload: { videoId, playlist: updated },
       clientUpdatedAt: now,
     });
     return true;
   }
 
-  reorderVideos(
-    playlistId: string,
-    fromIndex: number,
-    toIndex: number,
-  ): boolean {
+  reorderVideos(playlistId: string, fromIndex: number, toIndex: number): boolean {
     const existing = this.playlistById(playlistId);
     if (!existing) return false;
     const len = existing.videos.length;
@@ -278,16 +265,14 @@ export class PlaylistService {
       clientUpdatedAt: now,
     };
 
-    const next = this.playlists().map((p) =>
-      p.id === playlistId ? updated : p,
-    );
+    const next = this.playlists().map((p) => (p.id === playlistId ? updated : p));
     this.playlists.set(next);
     this.writeUserJson(PLAYLISTS_STORAGE_KEY, next);
 
     this.userSync.enqueuePlaylistOp({
       playlistId,
       action: 'reorder',
-      payload: { videoIds: videos.map((v) => v.id) },
+      payload: { videoIds: videos.map((v) => v.id), playlist: updated },
       clientUpdatedAt: now,
     });
     return true;
@@ -303,9 +288,7 @@ export class PlaylistService {
     this.playlists.set(normalized);
   }
 
-  private applyRemoteState(
-    remote: NonNullable<ReturnType<UserSyncService['remoteState']>>,
-  ): void {
+  private applyRemoteState(remote: NonNullable<ReturnType<UserSyncService['remoteState']>>): void {
     if (!Array.isArray(remote.playlists) && !remote.playlistTombstones) {
       return;
     }
@@ -354,18 +337,14 @@ export class PlaylistService {
     }
 
     const sorted = Array.from(mergedById.values()).sort(
-      (a, b) =>
-        b.clientUpdatedAt - a.clientUpdatedAt ||
-        b.updatedAt.localeCompare(a.updatedAt),
+      (a, b) => b.clientUpdatedAt - a.clientUpdatedAt || b.updatedAt.localeCompare(a.updatedAt),
     );
     this.playlists.set(sorted);
     this.writeUserJson(PLAYLISTS_STORAGE_KEY, sorted);
   }
 
   private readUserJson<T>(baseKey: string, fallback: T): T {
-    const key = this.auth.isAuthenticated()
-      ? this.userSync.userCacheKey(baseKey)
-      : baseKey;
+    const key = this.auth.isAuthenticated() ? this.userSync.userCacheKey(baseKey) : baseKey;
     try {
       const raw = localStorage.getItem(key);
       return raw ? (JSON.parse(raw) as T) : fallback;
@@ -375,9 +354,7 @@ export class PlaylistService {
   }
 
   private writeUserJson(baseKey: string, value: unknown): void {
-    const key = this.auth.isAuthenticated()
-      ? this.userSync.userCacheKey(baseKey)
-      : baseKey;
+    const key = this.auth.isAuthenticated() ? this.userSync.userCacheKey(baseKey) : baseKey;
     try {
       localStorage.setItem(key, JSON.stringify(value));
     } catch {

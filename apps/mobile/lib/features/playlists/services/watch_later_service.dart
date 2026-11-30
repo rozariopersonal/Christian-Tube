@@ -80,9 +80,8 @@ class WatchLaterService extends ChangeNotifier {
               .where((v) => v.id.isNotEmpty)
               .toList();
           final existingIds = _videos.map((v) => v.id).toSet();
-          final migrated = guestList
-              .where((v) => existingIds.add(v.id))
-              .toList();
+          final migrated =
+              guestList.where((v) => existingIds.add(v.id)).toList();
           if (migrated.isNotEmpty) {
             _videos = [...migrated, ..._videos];
             await prefs.setString(
@@ -90,12 +89,11 @@ class WatchLaterService extends ChangeNotifier {
               jsonEncode(_videos.map((v) => v.toJson()).toList()),
             );
             for (final video in migrated) {
-              unawaited(
-                _sync.enqueueWatchItem(
-                  itemType: UserSyncService.watchLaterType,
-                  itemId: video.id,
-                  isDeleted: false,
-                ),
+              await _sync.enqueueWatchItem(
+                itemType: UserSyncService.watchLaterType,
+                itemId: video.id,
+                payloadJson: jsonEncode(video.toJson()),
+                isDeleted: false,
               );
             }
           }
@@ -134,27 +132,32 @@ class WatchLaterService extends ChangeNotifier {
     _videos = [video, ..._videos.where((v) => v.id != video.id)];
     notifyListeners();
     await _persist();
-    unawaited(
-      _sync.enqueueWatchItem(
-        itemType: UserSyncService.watchLaterType,
-        itemId: video.id,
-        isDeleted: false,
-      ),
+    await _sync.enqueueWatchItem(
+      itemType: UserSyncService.watchLaterType,
+      itemId: video.id,
+      payloadJson: jsonEncode(video.toJson()),
+      isDeleted: false,
     );
     return true;
   }
 
   Future<void> removeFromWatchLater(String videoId) async {
     if (videoId.isEmpty) return;
+    Video? removed;
+    for (final video in _videos) {
+      if (video.id == videoId) {
+        removed = video;
+        break;
+      }
+    }
     _videos = _videos.where((v) => v.id != videoId).toList();
     notifyListeners();
     await _persist();
-    unawaited(
-      _sync.enqueueWatchItem(
-        itemType: UserSyncService.watchLaterType,
-        itemId: videoId,
-        isDeleted: true,
-      ),
+    await _sync.enqueueWatchItem(
+      itemType: UserSyncService.watchLaterType,
+      itemId: videoId,
+      payloadJson: removed != null ? jsonEncode(removed.toJson()) : null,
+      isDeleted: true,
     );
   }
 

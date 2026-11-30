@@ -21,6 +21,7 @@ const RECENT_SEARCHES_KEY = 'ct_web_recent_searches_v1';
 
 export interface VideoPlayheadEntry {
   positionSeconds: number;
+  durationSeconds?: number;
   updatedAt: number;
 }
 
@@ -37,9 +38,7 @@ export class VideoLibraryService {
   readonly autoplay = signal<boolean>(this.readBool(AUTOPLAY_STORAGE_KEY, true));
   readonly recentSearches = signal<string[]>(this.readJson(RECENT_SEARCHES_KEY, []));
 
-  readonly watchLaterIds = computed(
-    () => new Set(this.watchLater().map((v) => v.id)),
-  );
+  readonly watchLaterIds = computed(() => new Set(this.watchLater().map((v) => v.id)));
 
   private syncedForUserId: string | null | undefined = undefined;
 
@@ -121,11 +120,7 @@ export class VideoLibraryService {
     });
   }
 
-  recordProgress(
-    video: Video,
-    progressSeconds: number,
-    durationSeconds: number,
-  ): void {
+  recordProgress(video: Video, progressSeconds: number, durationSeconds: number): void {
     const existing = this.history().find((e) => e.video.id === video.id);
     const inputPos = Math.max(0, Math.floor(progressSeconds));
     const cleanPos =
@@ -153,9 +148,10 @@ export class VideoLibraryService {
       itemId: video.id,
       positionSeconds: cleanPos,
       durationSeconds: cleanDur,
+      payloadJson: JSON.stringify(video),
       isDeleted: false,
     });
-    this.saveVideoPosition(video.id, cleanPos);
+    this.saveVideoPosition(video.id, cleanPos, cleanDur);
   }
 
   markWatched(video: Video, durationSeconds?: number): void {
@@ -291,9 +287,7 @@ export class VideoLibraryService {
     if (!trimmed) return;
     const next = [
       trimmed,
-      ...this.recentSearches().filter(
-        (q) => q.toLowerCase() !== trimmed.toLowerCase(),
-      ),
+      ...this.recentSearches().filter((q) => q.toLowerCase() !== trimmed.toLowerCase()),
     ].slice(0, 10);
     this.recentSearches.set(next);
     this.writeJson(RECENT_SEARCHES_KEY, next);
@@ -309,13 +303,14 @@ export class VideoLibraryService {
     return this.playheads()[videoId]?.positionSeconds ?? 0;
   }
 
-  saveVideoPosition(videoId: string, positionSeconds: number): void {
+  saveVideoPosition(videoId: string, positionSeconds: number, durationSeconds = 0): void {
     if (!videoId) return;
     const cleanPos = Math.max(0, Math.round(positionSeconds));
     const next = {
       ...this.playheads(),
       [videoId]: {
         positionSeconds: cleanPos,
+        ...(durationSeconds > 0 ? { durationSeconds } : {}),
         updatedAt: this.userSync.nowServerAligned(),
       },
     };
@@ -326,6 +321,7 @@ export class VideoLibraryService {
       itemType: 'video_playhead',
       itemId: videoId,
       positionSeconds: cleanPos,
+      durationSeconds,
       isDeleted: false,
     });
   }
@@ -441,16 +437,12 @@ export class VideoLibraryService {
   }
 
   private readUserJson<T>(baseKey: string, fallback: T): T {
-    const key = this.auth.isAuthenticated()
-      ? this.userSync.userCacheKey(baseKey)
-      : baseKey;
+    const key = this.auth.isAuthenticated() ? this.userSync.userCacheKey(baseKey) : baseKey;
     return this.readJson(key, fallback);
   }
 
   private writeUserJson(baseKey: string, value: unknown): void {
-    const key = this.auth.isAuthenticated()
-      ? this.userSync.userCacheKey(baseKey)
-      : baseKey;
+    const key = this.auth.isAuthenticated() ? this.userSync.userCacheKey(baseKey) : baseKey;
     this.writeJson(key, value);
   }
 
