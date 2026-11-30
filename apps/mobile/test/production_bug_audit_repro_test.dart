@@ -17,13 +17,10 @@ import 'package:shared_preferences/shared_preferences.dart';
 import 'package:sqflite_common_ffi/sqflite_ffi.dart';
 
 import 'package:mobile/core/api/api_client.dart';
-import 'package:mobile/core/database/database_init.dart';
 import 'package:mobile/core/models/short.dart';
-import 'package:mobile/core/models/user_preference.dart';
 import 'package:mobile/core/models/video.dart';
 import 'package:mobile/core/navigation/navigation_history_service.dart';
 import 'package:mobile/core/services/lockscreen_word_feed_service.dart';
-import 'package:mobile/core/services/user_preference_service.dart';
 import 'package:mobile/core/services/user_sync_service.dart';
 import 'package:mobile/core/theme/app_tokens.dart';
 import 'package:mobile/core/theme/theme_service.dart';
