@@ -14,6 +14,8 @@ on:
       - 'services/**'
       - '.github/workflows/**'
       - 'releases/**'
+      - 'releases'
+      - 'tool/**'
       - 'package.json'
 
 permissions:
@@ -44,6 +46,8 @@ jobs:
             mobile:
               - 'apps/mobile/**'
               - 'releases/**'
+              - 'releases'
+              - 'tool/**'
               - 'package.json'
             backend:
               - 'apps/backend/**'
