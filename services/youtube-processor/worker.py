@@ -92,15 +92,6 @@ def _tz(tz_name: str = "Asia/Kolkata"):
         return datetime.timezone(datetime.timedelta(hours=5, minutes=30))
 
 
-def seconds_until_daily_run(target_hour: int = 12, target_minute: int = 0, tz_name: str = "Asia/Kolkata") -> int:
-    tz = _tz(tz_name)
-    now = datetime.datetime.now(tz)
-    target = now.replace(hour=target_hour, minute=target_minute, second=0, microsecond=0)
-    if target <= now:
-        target += datetime.timedelta(days=1)
-    return max(1, int((target - now).total_seconds()))
-
-
 def is_recent_video(published_at: Any, days: int = 7, now: datetime.datetime | None = None) -> bool:
     """Returns True when published_at is within the last ``days`` days."""
     if not published_at:
@@ -205,7 +196,6 @@ class Config:
         daily_run_hour: int = 12,
         daily_run_minute: int = 0,
         timezone: str = "Asia/Kolkata",
-        run_on_boot: bool = False,
         neon_database_url: str | None = None,
         video_pace_seconds: int = 90,
         daily_process_cap: int = 500,
@@ -231,7 +221,6 @@ class Config:
         self.daily_run_hour = daily_run_hour
         self.daily_run_minute = daily_run_minute
         self.timezone = timezone
-        self.run_on_boot = run_on_boot
         self.video_pace_seconds = video_pace_seconds
         self.daily_process_cap = daily_process_cap
         self.neon_push_batch_size = neon_push_batch_size
@@ -264,16 +253,20 @@ def load_config(args: argparse.Namespace) -> Config:
     remote_db_url = _env("NEON_DATABASE_URL") or _env("DATABASE_URL")
     audio_token = _env("AUDIO_COM_TOKEN")
 
-    if local_db_url:
-        working_db_url = local_db_url
-        neon_db_url = remote_db_url if (remote_db_url and remote_db_url != local_db_url) else None
-    else:
-        working_db_url = remote_db_url
-        neon_db_url = None
-
-    if not working_db_url:
-        log.error("DATABASE_URL (or LOCAL_DATABASE_URL) is required in environment.")
+    # Dual-DB is the only supported mode: videos are always processed against
+    # LOCAL_DATABASE_URL; Neon is reached only through sync_with_neon().
+    if not local_db_url:
+        log.error("LOCAL_DATABASE_URL is required; single-db mode is no longer supported.")
         sys.exit(1)
+    if not remote_db_url:
+        log.error("NEON_DATABASE_URL or DATABASE_URL (Neon) is required for sync.")
+        sys.exit(1)
+    if remote_db_url == local_db_url:
+        log.error("Neon database URL must differ from LOCAL_DATABASE_URL.")
+        sys.exit(1)
+
+    working_db_url = local_db_url
+    neon_db_url = remote_db_url
 
     if not audio_token:
         log.error("AUDIO_COM_TOKEN is required in environment.")
@@ -312,7 +305,6 @@ def load_config(args: argparse.Namespace) -> Config:
         daily_run_hour=int(_env("DAILY_RUN_HOUR", "12")),
         daily_run_minute=int(_env("DAILY_RUN_MINUTE", "0")),
         timezone=_env("TIMEZONE", "Asia/Kolkata"),
-        run_on_boot=_env("RUN_ON_BOOT", "false").lower() in ("1", "true", "yes"),
         video_pace_seconds=int(_env("VIDEO_PACE_SECONDS", "90")),
         daily_process_cap=int(_env("DAILY_PROCESS_CAP", "500")),
         neon_push_batch_size=int(_env("NEON_PUSH_BATCH_SIZE", "100")),
@@ -2245,7 +2237,7 @@ def sync_with_neon(
 
             # 1e. Push VideoPipelineStatus with FK guard (deleted private videos) & conflict guard
             local_db.cur.execute(
-                """SELECT "videoId", "ingest"::text
+                """SELECT "videoId", COALESCE("ingest", '{}'::jsonb)::text
                    FROM "VideoPipelineStatus"
                    WHERE "videoId" = ANY(%s::text[])""",
                 (dirty_ids,),
@@ -2255,7 +2247,7 @@ def sync_with_neon(
                 execute_values(
                     neon_db.cur,
                     """INSERT INTO "VideoPipelineStatus" ("videoId", "ingest", "updatedAt")
-                       SELECT data.video_id, data.ingest::jsonb, CURRENT_TIMESTAMP
+                       SELECT data.video_id, COALESCE(data.ingest::jsonb, '{}'::jsonb), CURRENT_TIMESTAMP
                        FROM (VALUES %s) AS data(video_id, ingest)
                        WHERE EXISTS (SELECT 1 FROM "Video" v WHERE v."id" = data.video_id)
                        ON CONFLICT ("videoId") DO UPDATE SET
@@ -2414,11 +2406,11 @@ def sync_with_neon(
             # 2d. Pull VideoPipelineStatus (so mobile-completed/ignored videos are skipped locally)
             if last_pull_at is None:
                 neon_db.cur.execute(
-                    """SELECT "videoId", "ingest"::text FROM "VideoPipelineStatus" """
+                    """SELECT "videoId", COALESCE("ingest", '{}'::jsonb)::text FROM "VideoPipelineStatus" """
                 )
             else:
                 neon_db.cur.execute(
-                    """SELECT "videoId", "ingest"::text FROM "VideoPipelineStatus"
+                    """SELECT "videoId", COALESCE("ingest", '{}'::jsonb)::text FROM "VideoPipelineStatus"
                        WHERE "updatedAt" >= %s - INTERVAL '5 minutes'""",
                     (last_pull_at,),
                 )
@@ -2429,7 +2421,7 @@ def sync_with_neon(
                 execute_values(
                     local_db.cur,
                     """INSERT INTO "VideoPipelineStatus" ("videoId", "ingest", "updatedAt")
-                       SELECT data.video_id, data.ingest::jsonb, CURRENT_TIMESTAMP
+                       SELECT data.video_id, COALESCE(data.ingest::jsonb, '{}'::jsonb), CURRENT_TIMESTAMP
                        FROM (VALUES %s) AS data(video_id, ingest)
                        WHERE EXISTS (SELECT 1 FROM "Video" v WHERE v."id" = data.video_id)
                        ON CONFLICT ("videoId") DO UPDATE SET
@@ -2489,20 +2481,13 @@ def main():
     if cfg.channel_filters:
         log.info("Starting YouTube Video Processor (channels: %s)...", cfg.channel_filters)
     else:
-        log.info(
-            "Starting YouTube Video Processor service (mode: %s)...",
-            "dual-db always-on" if cfg.neon_database_url else "single-db",
-        )
+        log.info("Starting YouTube Video Processor service (mode: dual-db always-on)...")
 
     db = Database(cfg.database_url)
     audiocom = AudioComClient(cfg.audio_com_token)
 
     # Manual --sync-now mode
     if cfg.sync_now:
-        if not cfg.neon_database_url:
-            log.error("--sync-now requires both LOCAL_DATABASE_URL and NEON_DATABASE_URL/DATABASE_URL.")
-            db.close()
-            sys.exit(1)
         try:
             sync_with_neon(db, cfg.neon_database_url, cfg)
         finally:
@@ -2517,21 +2502,6 @@ def main():
 
     db.release_stale_processing()
 
-    completed_buffer: list[tuple[str, str]] = []
-
-    def flush_batch():
-        if not completed_buffer:
-            return
-        log.info("Flushing batch: %d video(s) to DB...", len(completed_buffer))
-        db.batch_mark_completed(completed_buffer)
-        if cfg.neon_database_url:
-            for vid, _ in completed_buffer:
-                db.mark_dirty(vid)
-        log.info("Batch of %d video(s) successfully marked completed in DB.", len(completed_buffer))
-        completed_buffer.clear()
-        if not cfg.neon_database_url:
-            invalidate_upstash_cache("videos", "channels", "audio")
-
     # Single video mode
     if cfg.video_id:
         row = db.fetch_one(cfg.video_id)
@@ -2541,150 +2511,89 @@ def main():
         res = process_video(db, audiocom, cfg, row)
         if res:
             db.mark_completed(res[0], res[1])
-            if cfg.neon_database_url:
-                db.mark_dirty(res[0])
-                sync_with_neon(db, cfg.neon_database_url, cfg, rescue_video_ids=[res[0]])
-        if not cfg.neon_database_url:
-            invalidate_upstash_cache("videos", "channels", "audio")
+            db.mark_dirty(res[0])
+            sync_with_neon(db, cfg.neon_database_url, cfg, rescue_video_ids=[res[0]])
         return
 
     # ----------------------------------------------------------------------- #
     # Dual-DB Always-On Mode (Local Postgres + Once-a-Day Neon Sync)
     # ----------------------------------------------------------------------- #
-    if cfg.neon_database_url:
-        daily_count = 0
-        daily_date = datetime.datetime.now(_tz(cfg.timezone)).date()
-        try:
-            while _running:
-                today = datetime.datetime.now(_tz(cfg.timezone)).date()
-                if today != daily_date:
-                    daily_date = today
-                    daily_count = 0
-
-                # 1. Cold-start seed OR once-per-calendar-day Neon sync
-                sync_state = db.get_sync_state()
-                if sync_state["last_pull_at"] is None or should_run_daily_sync(
-                    sync_state["last_sync_at"],
-                    cfg.daily_run_hour,
-                    cfg.daily_run_minute,
-                    cfg.timezone,
-                ):
-                    try:
-                        sync_with_neon(db, cfg.neon_database_url, cfg)
-                    except Exception as e:
-                        log.error("Daily Neon sync failed (will retry on next tick): %s", e)
-
-                # 2. Enforce daily processing cap (still allows daily sync above)
-                if daily_count >= cfg.daily_process_cap:
-                    log.info(
-                        "Daily processing cap (%d/%d) reached. Sleeping %ds...",
-                        daily_count, cfg.daily_process_cap, cfg.local_idle_poll_seconds,
-                    )
-                    if cfg.once:
-                        break
-                    _interruptible_sleep(cfg.local_idle_poll_seconds)
-                    continue
-
-                # 3. Fetch next eligible video(s) from Local Postgres (7d rescue first, then oldest-first)
-                orig_limit = cfg.batch_limit
-                cfg.batch_limit = 1 if not cfg.once else min(cfg.batch_limit, max(1, cfg.daily_process_cap - daily_count))
-                try:
-                    videos = db.fetch_eligible_videos(cfg)
-                finally:
-                    cfg.batch_limit = orig_limit
-
-                if not videos:
-                    if cfg.once:
-                        log.info("No eligible videos found in local DB, exiting (--once).")
-                        break
-                    log.info("Local queue empty. Sleeping %ds...", cfg.local_idle_poll_seconds)
-                    _interruptible_sleep(cfg.local_idle_poll_seconds)
-                    continue
-
-                for row in videos:
-                    if not _running:
-                        break
-                    video_id = row[0]
-                    res = process_video(db, audiocom, cfg, row)
-                    if res:
-                        db.mark_completed(res[0], res[1])
-                        db.mark_dirty(res[0])
-                        daily_count += 1
-                    else:
-                        # Short or failed — still mark dirty so Neon learns about Shorts/dead videos
-                        db.mark_dirty(video_id)
-
-                    if cfg.neon_push_batch_size > 0:
-                        dirty_ids = db.get_dirty_video_ids()
-                        if len(dirty_ids) >= cfg.neon_push_batch_size:
-                            try:
-                                sync_with_neon(db, cfg.neon_database_url, cfg, rescue_video_ids=dirty_ids)
-                            except Exception as e:
-                                log.error("Batch Neon push (%d videos) failed: %s", len(dirty_ids), e)
-
-                    if not cfg.once and _running and cfg.video_pace_seconds > 0:
-                        _interruptible_sleep(cfg.video_pace_seconds)
-
-                if cfg.once:
-                    break
-        finally:
-            flush_batch()
-            db.close()
-            log.info("YouTube Video Processor stopped.")
-        return
-
-    # ----------------------------------------------------------------------- #
-    # Legacy Single-DB Mode (Direct to DATABASE_URL on Daily Schedule)
-    # ----------------------------------------------------------------------- #
-    if not cfg.run_on_boot and not cfg.once and not cfg.video_id:
-        wait_sec = seconds_until_daily_run(cfg.daily_run_hour, cfg.daily_run_minute, cfg.timezone)
-        log.info(
-            "Daytime schedule: waiting %ds (%.2f hours) until next daily run at %02d:%02d (%s)...",
-            wait_sec, wait_sec / 3600, cfg.daily_run_hour, cfg.daily_run_minute, cfg.timezone,
-        )
-        _interruptible_sleep(wait_sec)
-        if not _running:
-            return
-
+    daily_count = 0
+    daily_date = datetime.datetime.now(_tz(cfg.timezone)).date()
     try:
         while _running:
-            videos = db.fetch_eligible_videos(cfg)
-            if not videos:
-                flush_batch()
-                if cfg.once:
-                    log.info("No eligible videos found, exiting (--once).")
-                    break
-                wait_sec = seconds_until_daily_run(cfg.daily_run_hour, cfg.daily_run_minute, cfg.timezone)
+            today = datetime.datetime.now(_tz(cfg.timezone)).date()
+            if today != daily_date:
+                daily_date = today
+                daily_count = 0
+
+            # 1. Cold-start seed OR once-per-calendar-day Neon sync
+            sync_state = db.get_sync_state()
+            if sync_state["last_pull_at"] is None or should_run_daily_sync(
+                sync_state["last_sync_at"],
+                cfg.daily_run_hour,
+                cfg.daily_run_minute,
+                cfg.timezone,
+            ):
+                try:
+                    sync_with_neon(db, cfg.neon_database_url, cfg)
+                except Exception as e:
+                    log.error("Daily Neon sync failed (will retry on next tick): %s", e)
+
+            # 2. Enforce daily processing cap (still allows daily sync above)
+            if daily_count >= cfg.daily_process_cap:
                 log.info(
-                    "No pending videos from ChristianApp channels. Sleeping %ds (%.2f hours) until %02d:%02d (%s)...",
-                    wait_sec, wait_sec / 3600, cfg.daily_run_hour, cfg.daily_run_minute, cfg.timezone,
+                    "Daily processing cap (%d/%d) reached. Sleeping %ds...",
+                    daily_count, cfg.daily_process_cap, cfg.local_idle_poll_seconds,
                 )
-                _interruptible_sleep(wait_sec)
+                if cfg.once:
+                    break
+                _interruptible_sleep(cfg.local_idle_poll_seconds)
                 continue
 
-            log.info("Found %d video(s) to process.", len(videos))
+            # 3. Fetch next eligible video(s) from Local Postgres (7d rescue first, then oldest-first)
+            orig_limit = cfg.batch_limit
+            cfg.batch_limit = 1 if not cfg.once else min(cfg.batch_limit, max(1, cfg.daily_process_cap - daily_count))
+            try:
+                videos = db.fetch_eligible_videos(cfg)
+            finally:
+                cfg.batch_limit = orig_limit
+
+            if not videos:
+                if cfg.once:
+                    log.info("No eligible videos found in local DB, exiting (--once).")
+                    break
+                log.info("Local queue empty. Sleeping %ds...", cfg.local_idle_poll_seconds)
+                _interruptible_sleep(cfg.local_idle_poll_seconds)
+                continue
+
             for row in videos:
                 if not _running:
                     break
+                video_id = row[0]
                 res = process_video(db, audiocom, cfg, row)
                 if res:
-                    completed_buffer.append(res)
-                    if len(completed_buffer) >= cfg.batch_limit:
-                        flush_batch()
+                    db.mark_completed(res[0], res[1])
+                    db.mark_dirty(res[0])
+                    daily_count += 1
+                else:
+                    # Short or failed — still mark dirty so Neon learns about Shorts/dead videos
+                    db.mark_dirty(video_id)
 
-            flush_batch()
-            invalidate_upstash_cache("videos", "channels", "audio")
+                if cfg.neon_push_batch_size > 0:
+                    dirty_ids = db.get_dirty_video_ids()
+                    if len(dirty_ids) >= cfg.neon_push_batch_size:
+                        try:
+                            sync_with_neon(db, cfg.neon_database_url, cfg, rescue_video_ids=dirty_ids)
+                        except Exception as e:
+                            log.error("Batch Neon push (%d videos) failed: %s", len(dirty_ids), e)
+
+                if not cfg.once and _running and cfg.video_pace_seconds > 0:
+                    _interruptible_sleep(cfg.video_pace_seconds)
+
             if cfg.once:
                 break
-
-            wait_sec = seconds_until_daily_run(cfg.daily_run_hour, cfg.daily_run_minute, cfg.timezone)
-            log.info(
-                "Daily batch finished. Sleeping %ds (%.2f hours) until next daily run at %02d:%02d (%s)...",
-                wait_sec, wait_sec / 3600, cfg.daily_run_hour, cfg.daily_run_minute, cfg.timezone,
-            )
-            _interruptible_sleep(wait_sec)
     finally:
-        flush_batch()
         db.close()
         log.info("YouTube Video Processor stopped.")
 

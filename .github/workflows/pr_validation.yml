@@ -11,6 +11,7 @@ on:
       - 'apps/backend/**'
       - 'apps/web/**'
       - 'scripts/**'
+      - 'services/**'
       - '.github/workflows/**'
       - 'releases/**'
       - 'package.json'
@@ -31,6 +32,7 @@ jobs:
       mobile: ${{ steps.filter.outputs.mobile }}
       backend: ${{ steps.filter.outputs.backend }}
       web: ${{ steps.filter.outputs.web }}
+      services: ${{ steps.filter.outputs.services }}
     steps:
       - uses: actions/checkout@v4
         with:
@@ -48,6 +50,8 @@ jobs:
               - '.github/workflows/**'
             web:
               - 'apps/web/**'
+            services:
+              - 'services/**'
 
   # ============================================================================
   # GATE 1: CODE & UNIT QUALITY GATE
@@ -189,19 +193,45 @@ jobs:
       - name: Mobile Diff Coverage (>= 80%)
         run: node scripts/check-diff-coverage.mjs --lcov apps/mobile/coverage/lcov.info --prefix apps/mobile/ --min 80 --base "origin/${{ github.base_ref }}"
 
+  services_quality_check:
+    name: 'Services Quality Gate (Python Unit Tests)'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    needs: paths
+    if: needs.paths.outputs.services == 'true'
+    steps:
+      - name: Checkout Code
+        uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+
+      - name: Install youtube-processor dependencies
+        run: |
+          python -m pip install --upgrade pip
+          python -m pip install -r requirements.txt
+        working-directory: services/youtube-processor
+
+      - name: Run youtube-processor unit tests
+        run: python -m unittest discover -p 'test_*.py'
+        working-directory: services/youtube-processor
+
   # ============================================================================
   # AUTOMATED MERGE TO DEVELOP BRANCH
   # ============================================================================
   auto_merge:
     name: 'Auto-Merge to Develop Branch'
-    needs: [paths, pr_quality_check, backend_quality_check, web_quality_check]
+    needs: [paths, pr_quality_check, backend_quality_check, web_quality_check, services_quality_check]
     if: |
       always() &&
       github.event.pull_request.base.ref == 'develop' &&
       (needs.pr_quality_check.result == 'success' || needs.pr_quality_check.result == 'skipped') &&
       (needs.backend_quality_check.result == 'success' || needs.backend_quality_check.result == 'skipped') &&
       (needs.web_quality_check.result == 'success' || needs.web_quality_check.result == 'skipped') &&
-      !(needs.pr_quality_check.result == 'skipped' && needs.backend_quality_check.result == 'skipped' && needs.web_quality_check.result == 'skipped')
+      (needs.services_quality_check.result == 'success' || needs.services_quality_check.result == 'skipped') &&
+      !(needs.pr_quality_check.result == 'skipped' && needs.backend_quality_check.result == 'skipped' && needs.web_quality_check.result == 'skipped' && needs.services_quality_check.result == 'skipped')
     runs-on: ubuntu-latest
     steps:
       - name: Checkout Code
