@@ -45,6 +45,15 @@ export class ReleaseDataService {
     ];
   }
 
+  /**
+   * Manifest candidates are source-first on purpose: jsDelivr can keep
+   * serving a stale `@main` manifest for hours, which would pin every
+   * revision-bearing asset URL to an old dataset.
+   */
+  manifestUrls(): string[] {
+    return this.urlsFor('manifest.json', true).reverse();
+  }
+
   assetUrl(relativePath: string): string {
     return this.urlsFor(relativePath)[0];
   }
@@ -52,7 +61,7 @@ export class ReleaseDataService {
   async refreshRevision(): Promise<void> {
     try {
       const manifest = await this.fetchJsonFromUrls<ReleaseManifest>(
-        this.urlsFor('manifest.json', true),
+        this.manifestUrls(),
         4000,
       );
       if (manifest?.revision && manifest.revision !== this.revision()) {
