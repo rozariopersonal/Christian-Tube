@@ -13,6 +13,8 @@ on:
       - '!scripts/build-web.sh'
       - '.github/workflows/release.yml'
       - 'releases/**'
+      - 'releases'
+      - 'tool/**'
       - 'package.json'
   workflow_dispatch:
     inputs:
