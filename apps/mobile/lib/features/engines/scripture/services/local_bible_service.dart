@@ -38,12 +38,10 @@ class LocalBibleService {
     if (_instance._adapterInstance != null) {
       await _instance._adapterInstance!.close();
     }
-    if (kIsWeb) {
-      _instance._adapterInstance = WebBibleDataAdapter();
-    } else {
-      _instance._adapterInstance = SqliteBibleDataAdapter(overrideDbPath: overrideDbPath);
-    }
-    await _instance._adapterInstance!.initialize();
+    // Leave the service closed until its next use. Reinitializing here can
+    // open the production database after a test clears overrideDbPath, causing
+    // parallel test workers to contend for the same SQLite file.
+    _instance._adapterInstance = null;
   }
 
   Future<void> initialize() async {
