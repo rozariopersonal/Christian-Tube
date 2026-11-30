@@ -892,10 +892,19 @@ class UserSyncService extends ChangeNotifier {
             tombstones[op.itemId] = op.clientUpdatedAt;
           } else {
             tombstones.remove(op.itemId);
-            rows.insert(0, {
-              'video': _snapshotVideoForOp(op),
-              'updatedAt': op.clientUpdatedAt,
-            });
+            if (isWatchLater) {
+              rows.insert(0, {
+                'video': _snapshotVideoForOp(op),
+                'updatedAt': op.clientUpdatedAt,
+              });
+            } else {
+              rows.insert(0, {
+                'video': _snapshotVideoForOp(op),
+                'progressSeconds': op.positionSeconds ?? 0,
+                'durationSeconds': op.durationSeconds ?? 0,
+                'watchedAt': op.clientUpdatedAt,
+              });
+            }
           }
           next[itemsKey] = rows;
           next[tombstonesKey] = tombstones;

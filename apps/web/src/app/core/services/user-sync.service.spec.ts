@@ -145,6 +145,76 @@ describe('UserSyncService', () => {
     expect(userSync.remoteState()?.watchLater).toEqual([]);
   });
 
+  it('patches acknowledged history and playback data in the server state shape', async () => {
+    authService.currentUser.set({
+      id: 'user-1',
+      email: 'u1@example.com',
+      displayName: 'U1',
+    });
+    TestBed.flushEffects();
+    await Promise.resolve();
+    httpMock
+      .expectOne((r) => r.url.endsWith('/api/user/state'))
+      .flush({
+        serverTime: Date.now(),
+        videoHistory: [],
+        videoHistoryTombstones: {},
+        videoPlayheads: {},
+        audioPlayback: null,
+      });
+    await Promise.resolve();
+
+    userSync.enqueueWatchItem({
+      itemType: 'video_history',
+      itemId: 'history-1',
+      positionSeconds: 33,
+      durationSeconds: 180,
+      payloadJson: JSON.stringify({ id: 'history-1', title: 'Recent video' }),
+    });
+    userSync.enqueueWatchItem({
+      itemType: 'video_playhead',
+      itemId: 'playhead-1',
+      positionSeconds: 72,
+      durationSeconds: 240,
+    });
+    userSync.enqueueWatchItem({
+      itemType: 'audio_playback',
+      itemId: 'track-1',
+      positionSeconds: 19,
+      durationSeconds: 90,
+      payloadJson: JSON.stringify({ title: 'Audio track' }),
+    });
+
+    const batches = httpMock.match((r) => r.url.endsWith('/api/user/watch-items/batch'));
+    expect(batches.length).toBeGreaterThan(0);
+    for (const batch of batches) {
+      batch.flush({
+        results: (batch.request.body.items as Array<{ opId: string }>).map((item) => ({
+          opId: item.opId,
+          status: 'ok',
+        })),
+      });
+    }
+    await Promise.resolve();
+
+    const state = userSync.remoteState()!;
+    expect(state.videoHistory?.[0]).toMatchObject({
+      video: { id: 'history-1', title: 'Recent video' },
+      progressSeconds: 33,
+      durationSeconds: 180,
+    });
+    expect(state.videoPlayheads?.['playhead-1']).toMatchObject({
+      positionSeconds: 72,
+      durationSeconds: 240,
+    });
+    expect(state.audioPlayback).toMatchObject({
+      trackId: 'track-1',
+      positionSeconds: 19,
+      durationSeconds: 90,
+      payloadJson: JSON.stringify({ title: 'Audio track' }),
+    });
+  });
+
   it('preserves pending ops on 401 and drops rejected ops on 404', async () => {
     authService.currentUser.set({
       id: 'user-1',

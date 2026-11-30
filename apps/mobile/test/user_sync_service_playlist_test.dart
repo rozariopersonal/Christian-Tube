@@ -228,6 +228,116 @@ void main() {
     expect(flushingSync.pendingOps, isEmpty);
   });
 
+  test(
+      'patches acknowledged history, playback, subscription, and playlist state',
+      () async {
+    var watchOpIds = <String>[];
+    final adapter = _RecordingAdapter(
+      bodyOverride: (options) => options.path.endsWith('/watch-items/batch')
+          ? {
+              'results': [
+                for (final opId in watchOpIds) {'opId': opId, 'status': 'ok'},
+              ],
+            }
+          : {'ok': true},
+    );
+    final dio = Dio()..httpClientAdapter = adapter;
+    final queuedSync =
+        UserSyncService.forTesting(dio: dio, canSyncCheck: () => false);
+    queuedSync.setActiveUserForTesting('u1');
+    await queuedSync.enqueueWatchItem(
+      itemType: 'video_history',
+      itemId: 'history-1',
+      positionSeconds: 32,
+      durationSeconds: 180,
+      payloadJson: jsonEncode({'id': 'history-1', 'title': 'Recent video'}),
+    );
+    await queuedSync.enqueueWatchItem(
+      itemType: 'video_history',
+      itemId: 'history-deleted',
+      isDeleted: true,
+    );
+    await queuedSync.enqueueWatchItem(
+      itemType: 'video_playhead',
+      itemId: 'playhead-1',
+      positionSeconds: 72,
+      durationSeconds: 240,
+    );
+    await queuedSync.enqueueWatchItem(
+      itemType: 'audio_playback',
+      itemId: 'track-1',
+      positionSeconds: 19,
+      durationSeconds: 90,
+      payloadJson: jsonEncode({'title': 'Audio track'}),
+    );
+    await queuedSync.enqueueSubscription('channel-1', true);
+    await queuedSync.enqueuePlaylistOp(
+      opType: 'create',
+      playlistId: 'playlist-1',
+      payload: {
+        'title': 'Sermons',
+        'playlist': {'id': 'playlist-1', 'title': 'Sermons', 'videos': []},
+      },
+    );
+    await queuedSync.enqueuePlaylistOp(
+      opType: 'delete',
+      playlistId: 'playlist-deleted',
+    );
+    watchOpIds = queuedSync.pendingOps.values
+        .where((op) => op.kind == 'watch_item')
+        .map((op) => op.opId)
+        .toList();
+
+    final flushingSync =
+        UserSyncService.forTesting(dio: dio, canSyncCheck: () => true);
+    flushingSync.setActiveUserForTesting('u1');
+    flushingSync.setRemoteStateForTesting({
+      'subscriptions': <String>[],
+      'videoHistory': [
+        {
+          'video': {'id': 'history-1', 'title': 'Old title'},
+          'progressSeconds': 1,
+          'durationSeconds': 100,
+          'watchedAt': 1,
+        },
+      ],
+      'videoHistoryTombstones': <String, dynamic>{},
+      'videoPlayheads': <String, dynamic>{},
+      'audioPlayback': null,
+      'playlists': <dynamic>[],
+      'playlistTombstones': <String, dynamic>{},
+    });
+    await flushingSync.flushOutbox();
+
+    final history = flushingSync.remoteState!['videoHistory'] as List;
+    final historyRow = history.single as Map;
+    expect((historyRow['video'] as Map)['title'], 'Recent video');
+    expect(historyRow['progressSeconds'], 32);
+    expect(historyRow['durationSeconds'], 180);
+    expect(historyRow['watchedAt'], greaterThan(0));
+    expect(
+      (flushingSync.remoteState!['videoHistoryTombstones'] as Map)
+          .containsKey('history-deleted'),
+      isTrue,
+    );
+    expect(
+      (flushingSync.remoteState!['videoPlayheads'] as Map)['playhead-1'],
+      containsPair('positionSeconds', 72),
+    );
+    expect(flushingSync.remoteState!['audioPlayback'],
+        containsPair('trackId', 'track-1'));
+    expect(flushingSync.remoteState!['subscriptions'], contains('channel-1'));
+    expect(
+      (flushingSync.remoteState!['playlists'] as List).single['id'],
+      'playlist-1',
+    );
+    expect(
+      (flushingSync.remoteState!['playlistTombstones'] as Map)
+          .containsKey('playlist-deleted'),
+      isTrue,
+    );
+  });
+
   test('does not apply an older preference response over a newer pending edit',
       () async {
     final adapter = _DeferredPreferencesAdapter();

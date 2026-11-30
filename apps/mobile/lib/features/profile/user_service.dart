@@ -207,6 +207,8 @@ class UserService extends ChangeNotifier {
       itemId: video.id,
       positionSeconds:
           (_playheads[video.id]?['positionSeconds'] as num?)?.toInt() ?? 0,
+      durationSeconds:
+          (_playheads[video.id]?['durationSeconds'] as num?)?.toInt() ?? 0,
       payloadJson: isDeleted ? null : jsonEncode(video.toJson()),
       isDeleted: isDeleted,
     );

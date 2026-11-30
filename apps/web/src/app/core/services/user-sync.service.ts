@@ -770,7 +770,16 @@ export class UserSyncService {
           tombstones[op.itemId] = ts;
         } else {
           delete tombstones[op.itemId];
-          rows.unshift({ video, updatedAt: ts });
+          rows.unshift(
+            isWatchLater
+              ? { video, updatedAt: ts }
+              : {
+                  video,
+                  progressSeconds: op.positionSeconds ?? 0,
+                  durationSeconds: op.durationSeconds ?? 0,
+                  watchedAt: ts,
+                },
+          );
         }
         (next as any)[itemsKey] = rows;
         (next as any)[tombstonesKey] = tombstones;

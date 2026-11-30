@@ -148,9 +148,10 @@ export class VideoLibraryService {
       itemId: video.id,
       positionSeconds: cleanPos,
       durationSeconds: cleanDur,
+      payloadJson: JSON.stringify(video),
       isDeleted: false,
     });
-    this.saveVideoPosition(video.id, cleanPos);
+    this.saveVideoPosition(video.id, cleanPos, cleanDur);
   }
 
   markWatched(video: Video, durationSeconds?: number): void {
@@ -302,13 +303,14 @@ export class VideoLibraryService {
     return this.playheads()[videoId]?.positionSeconds ?? 0;
   }
 
-  saveVideoPosition(videoId: string, positionSeconds: number): void {
+  saveVideoPosition(videoId: string, positionSeconds: number, durationSeconds = 0): void {
     if (!videoId) return;
     const cleanPos = Math.max(0, Math.round(positionSeconds));
     const next = {
       ...this.playheads(),
       [videoId]: {
         positionSeconds: cleanPos,
+        ...(durationSeconds > 0 ? { durationSeconds } : {}),
         updatedAt: this.userSync.nowServerAligned(),
       },
     };
@@ -319,6 +321,7 @@ export class VideoLibraryService {
       itemType: 'video_playhead',
       itemId: videoId,
       positionSeconds: cleanPos,
+      durationSeconds,
       isDeleted: false,
     });
   }
