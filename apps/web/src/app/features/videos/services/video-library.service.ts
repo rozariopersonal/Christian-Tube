@@ -21,6 +21,7 @@ const RECENT_SEARCHES_KEY = 'ct_web_recent_searches_v1';
 
 export interface VideoPlayheadEntry {
   positionSeconds: number;
+  durationSeconds?: number;
   updatedAt: number;
 }
 
@@ -37,9 +38,7 @@ export class VideoLibraryService {
   readonly autoplay = signal<boolean>(this.readBool(AUTOPLAY_STORAGE_KEY, true));
   readonly recentSearches = signal<string[]>(this.readJson(RECENT_SEARCHES_KEY, []));
 
-  readonly watchLaterIds = computed(
-    () => new Set(this.watchLater().map((v) => v.id)),
-  );
+  readonly watchLaterIds = computed(() => new Set(this.watchLater().map((v) => v.id)));
 
   private syncedForUserId: string | null | undefined = undefined;
 
@@ -121,11 +120,7 @@ export class VideoLibraryService {
     });
   }
 
-  recordProgress(
-    video: Video,
-    progressSeconds: number,
-    durationSeconds: number,
-  ): void {
+  recordProgress(video: Video, progressSeconds: number, durationSeconds: number): void {
     const existing = this.history().find((e) => e.video.id === video.id);
     const inputPos = Math.max(0, Math.floor(progressSeconds));
     const cleanPos =
@@ -291,9 +286,7 @@ export class VideoLibraryService {
     if (!trimmed) return;
     const next = [
       trimmed,
-      ...this.recentSearches().filter(
-        (q) => q.toLowerCase() !== trimmed.toLowerCase(),
-      ),
+      ...this.recentSearches().filter((q) => q.toLowerCase() !== trimmed.toLowerCase()),
     ].slice(0, 10);
     this.recentSearches.set(next);
     this.writeJson(RECENT_SEARCHES_KEY, next);
@@ -441,16 +434,12 @@ export class VideoLibraryService {
   }
 
   private readUserJson<T>(baseKey: string, fallback: T): T {
-    const key = this.auth.isAuthenticated()
-      ? this.userSync.userCacheKey(baseKey)
-      : baseKey;
+    const key = this.auth.isAuthenticated() ? this.userSync.userCacheKey(baseKey) : baseKey;
     return this.readJson(key, fallback);
   }
 
   private writeUserJson(baseKey: string, value: unknown): void {
-    const key = this.auth.isAuthenticated()
-      ? this.userSync.userCacheKey(baseKey)
-      : baseKey;
+    const key = this.auth.isAuthenticated() ? this.userSync.userCacheKey(baseKey) : baseKey;
     this.writeJson(key, value);
   }
 

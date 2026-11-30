@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 import 'dart:typed_data';
 import 'package:dio/dio.dart';
@@ -8,8 +9,9 @@ import 'package:shared_preferences/shared_preferences.dart';
 class _RecordingAdapter implements HttpClientAdapter {
   final List<String> calls = [];
   final int Function(RequestOptions options)? statusOverride;
+  final Object? Function(RequestOptions options)? bodyOverride;
 
-  _RecordingAdapter({this.statusOverride});
+  _RecordingAdapter({this.statusOverride, this.bodyOverride});
 
   @override
   Future<ResponseBody> fetch(
@@ -20,11 +22,41 @@ class _RecordingAdapter implements HttpClientAdapter {
     calls.add('${options.method} ${options.path}');
     final status = statusOverride?.call(options) ?? 200;
     return ResponseBody.fromString(
-      jsonEncode({'ok': status < 400}),
+      jsonEncode(bodyOverride?.call(options) ?? {'ok': status < 400}),
       status,
       headers: {
         Headers.contentTypeHeader: [Headers.jsonContentType],
       },
+    );
+  }
+
+  @override
+  void close({bool force = false}) {}
+}
+
+class _DeferredPreferencesAdapter implements HttpClientAdapter {
+  final Completer<void> patchStarted = Completer<void>();
+  final Completer<ResponseBody> patchResponse = Completer<ResponseBody>();
+
+  @override
+  Future<ResponseBody> fetch(
+    RequestOptions options,
+    Stream<Uint8List>? requestStream,
+    Future<void>? cancelFuture,
+  ) {
+    if (options.method == 'PATCH' &&
+        options.path.endsWith('/api/user/preferences')) {
+      patchStarted.complete();
+      return patchResponse.future;
+    }
+    return Future.value(
+      ResponseBody.fromString(
+        jsonEncode({'ok': true}),
+        200,
+        headers: {
+          Headers.contentTypeHeader: [Headers.jsonContentType]
+        },
+      ),
     );
   }
 
@@ -37,10 +69,12 @@ void main() {
     SharedPreferences.setMockInitialValues({});
   });
 
-  test('flushes playlist_op entries strictly FIFO across all 6 op types', () async {
+  test('flushes playlist_op entries strictly FIFO across all 6 op types',
+      () async {
     final adapter = _RecordingAdapter();
     final dio = Dio()..httpClientAdapter = adapter;
-    final sync = UserSyncService.forTesting(dio: dio, canSyncCheck: () => false);
+    final sync =
+        UserSyncService.forTesting(dio: dio, canSyncCheck: () => false);
     sync.setActiveUserForTesting('u1');
 
     await sync.enqueuePlaylistOp(
@@ -56,7 +90,9 @@ void main() {
     await sync.enqueuePlaylistOp(
       opType: 'reorder',
       playlistId: 'p1',
-      payload: {'videoIds': ['v1']},
+      payload: {
+        'videoIds': ['v1']
+      },
     );
     await sync.enqueuePlaylistOp(
       opType: 'update',
@@ -76,7 +112,8 @@ void main() {
     expect(sync.hasPendingPlaylistOps('p1'), isTrue);
 
     // Enable sync via a second instance reading the same SharedPreferences
-    final flushingSync = UserSyncService.forTesting(dio: dio, canSyncCheck: () => true);
+    final flushingSync =
+        UserSyncService.forTesting(dio: dio, canSyncCheck: () => true);
     flushingSync.setActiveUserForTesting('u1');
     await flushingSync.flushOutbox();
 
@@ -91,19 +128,26 @@ void main() {
     expect(flushingSync.hasPendingPlaylistOps('p1'), isFalse);
   });
 
-  test('stops FIFO loop on transient 500 error and retains failing + subsequent ops', () async {
+  test(
+      'stops FIFO loop on transient 500 error and retains failing + subsequent ops',
+      () async {
     final adapter = _RecordingAdapter(
       statusOverride: (opts) => opts.path.endsWith('/items') ? 503 : 200,
     );
     final dio = Dio()..httpClientAdapter = adapter;
-    final sync = UserSyncService.forTesting(dio: dio, canSyncCheck: () => false);
+    final sync =
+        UserSyncService.forTesting(dio: dio, canSyncCheck: () => false);
     sync.setActiveUserForTesting('u1');
 
-    await sync.enqueuePlaylistOp(opType: 'create', playlistId: 'p1', payload: {'title': 'A'});
-    await sync.enqueuePlaylistOp(opType: 'add_item', playlistId: 'p1', payload: {'videoId': 'v1'});
-    await sync.enqueuePlaylistOp(opType: 'update', playlistId: 'p1', payload: {'title': 'B'});
+    await sync.enqueuePlaylistOp(
+        opType: 'create', playlistId: 'p1', payload: {'title': 'A'});
+    await sync.enqueuePlaylistOp(
+        opType: 'add_item', playlistId: 'p1', payload: {'videoId': 'v1'});
+    await sync.enqueuePlaylistOp(
+        opType: 'update', playlistId: 'p1', payload: {'title': 'B'});
 
-    final flushingSync = UserSyncService.forTesting(dio: dio, canSyncCheck: () => true);
+    final flushingSync =
+        UserSyncService.forTesting(dio: dio, canSyncCheck: () => true);
     flushingSync.setActiveUserForTesting('u1');
     await flushingSync.flushOutbox();
 
@@ -118,10 +162,12 @@ void main() {
 
   test('drops permanent 404/400 op so queue never deadlocks', () async {
     final adapter = _RecordingAdapter(
-      statusOverride: (opts) => opts.path.endsWith('/items/v_missing') ? 404 : 200,
+      statusOverride: (opts) =>
+          opts.path.endsWith('/items/v_missing') ? 404 : 200,
     );
     final dio = Dio()..httpClientAdapter = adapter;
-    final sync = UserSyncService.forTesting(dio: dio, canSyncCheck: () => false);
+    final sync =
+        UserSyncService.forTesting(dio: dio, canSyncCheck: () => false);
     sync.setActiveUserForTesting('u1');
 
     await sync.enqueuePlaylistOp(
@@ -135,7 +181,8 @@ void main() {
       payload: {'title': 'Still Runs'},
     );
 
-    final flushingSync = UserSyncService.forTesting(dio: dio, canSyncCheck: () => true);
+    final flushingSync =
+        UserSyncService.forTesting(dio: dio, canSyncCheck: () => true);
     flushingSync.setActiveUserForTesting('u1');
     await flushingSync.flushOutbox();
 
@@ -146,14 +193,87 @@ void main() {
     expect(flushingSync.pendingOps, isEmpty);
   });
 
+  test('patches acknowledged watch-later state with the saved video snapshot',
+      () async {
+    var opId = '';
+    final adapter = _RecordingAdapter(
+      bodyOverride: (options) => options.path.endsWith('/watch-items/batch')
+          ? {
+              'results': [
+                {'opId': opId, 'status': 'ok'},
+              ],
+            }
+          : {'ok': true},
+    );
+    final dio = Dio()..httpClientAdapter = adapter;
+    final queuedSync =
+        UserSyncService.forTesting(dio: dio, canSyncCheck: () => false);
+    queuedSync.setActiveUserForTesting('u1');
+    await queuedSync.enqueueWatchItem(
+      itemType: UserSyncService.watchLaterType,
+      itemId: 'v1',
+      payloadJson: jsonEncode({'id': 'v1', 'title': 'Saved title'}),
+    );
+    opId = queuedSync.pendingOps.values.single.opId;
+
+    final flushingSync =
+        UserSyncService.forTesting(dio: dio, canSyncCheck: () => true);
+    flushingSync.setActiveUserForTesting('u1');
+    flushingSync.setRemoteStateForTesting({'watchLater': <dynamic>[]});
+    await flushingSync.flushOutbox();
+
+    final items = flushingSync.remoteState!['watchLater'] as List;
+    final row = items.single as Map;
+    expect((row['video'] as Map)['title'], 'Saved title');
+    expect(flushingSync.pendingOps, isEmpty);
+  });
+
+  test('does not apply an older preference response over a newer pending edit',
+      () async {
+    final adapter = _DeferredPreferencesAdapter();
+    final dio = Dio()..httpClientAdapter = adapter;
+    final queuedSync =
+        UserSyncService.forTesting(dio: dio, canSyncCheck: () => false);
+    queuedSync.setActiveUserForTesting('u1');
+    await queuedSync.enqueuePreference('themeMode', 'light');
+
+    final flushingSync =
+        UserSyncService.forTesting(dio: dio, canSyncCheck: () => true);
+    flushingSync.setActiveUserForTesting('u1');
+    flushingSync.setRemoteStateForTesting({
+      'preferences': {'themeMode': 'system'},
+    });
+    final flush = flushingSync.flushOutbox();
+    await adapter.patchStarted.future;
+
+    await queuedSync.enqueuePreference('themeMode', 'dark');
+    adapter.patchResponse.complete(
+      ResponseBody.fromString(
+        jsonEncode({'themeMode': 'light'}),
+        200,
+        headers: {
+          Headers.contentTypeHeader: [Headers.jsonContentType]
+        },
+      ),
+    );
+    await flush;
+
+    expect(flushingSync.remoteState!['preferences'], {'themeMode': 'system'});
+    expect(flushingSync.pendingOps.values.single.prefValue, 'dark');
+  });
+
   test('clearAllDeviceData wipes playlist and watch later caches', () async {
     final dio = Dio()..httpClientAdapter = _RecordingAdapter();
-    final sync = UserSyncService.forTesting(dio: dio, canSyncCheck: () => false);
+    final sync =
+        UserSyncService.forTesting(dio: dio, canSyncCheck: () => false);
 
     await sync.onUserChanged('signed_1');
-    await sync.enqueuePlaylistOp(opType: 'create', playlistId: 'p1', payload: {'title': 'My List'});
-    await sync.enqueuePlaylistOp(opType: 'add_item', playlistId: 'p1', payload: {'videoId': 'v1'});
-    expect(sync.pendingOps.values.map((o) => o.itemType).toList(), ['create', 'add_item']);
+    await sync.enqueuePlaylistOp(
+        opType: 'create', playlistId: 'p1', payload: {'title': 'My List'});
+    await sync.enqueuePlaylistOp(
+        opType: 'add_item', playlistId: 'p1', payload: {'videoId': 'v1'});
+    expect(sync.pendingOps.values.map((o) => o.itemType).toList(),
+        ['create', 'add_item']);
 
     final prefs = await SharedPreferences.getInstance();
     await prefs.setString('watch_later_v1_signed_1', '[]');

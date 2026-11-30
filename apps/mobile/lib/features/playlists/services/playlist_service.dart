@@ -86,9 +86,8 @@ class PlaylistService extends ChangeNotifier {
               .where((p) => p.id.isNotEmpty)
               .toList();
           final existingIds = _playlists.map((p) => p.id).toSet();
-          final migrated = guestList
-              .where((p) => existingIds.add(p.id))
-              .toList();
+          final migrated =
+              guestList.where((p) => existingIds.add(p.id)).toList();
           if (migrated.isNotEmpty) {
             _playlists = [...migrated, ..._playlists];
             await prefs.setString(
@@ -102,13 +101,17 @@ class PlaylistService extends ChangeNotifier {
                 payload: {
                   'title': pl.title,
                   if (pl.description != null) 'description': pl.description,
+                  'playlist': pl.toJson(),
                 },
               );
               for (final video in pl.videos) {
                 await _sync.enqueuePlaylistOp(
                   opType: 'add_item',
                   playlistId: pl.id,
-                  payload: {'videoId': video.id},
+                  payload: {
+                    'videoId': video.id,
+                    'playlist': pl.toJson(),
+                  },
                 );
               }
             }
@@ -163,12 +166,14 @@ class PlaylistService extends ChangeNotifier {
     final id = _idGenerator();
     final now = DateTime.now();
     final ts = _sync.nowServerAligned();
-    final initialVideos = initialVideo != null ? [initialVideo] : const <Video>[];
+    final initialVideos =
+        initialVideo != null ? [initialVideo] : const <Video>[];
 
     final created = Playlist(
       id: id,
       title: trimmedTitle,
-      description: (trimmedDesc != null && trimmedDesc.isNotEmpty) ? trimmedDesc : null,
+      description:
+          (trimmedDesc != null && trimmedDesc.isNotEmpty) ? trimmedDesc : null,
       thumbnailUrl: initialVideo?.thumbnailUrl,
       videoCount: initialVideos.length,
       videos: initialVideos,
@@ -187,6 +192,7 @@ class PlaylistService extends ChangeNotifier {
       payload: {
         'title': created.title,
         if (created.description != null) 'description': created.description,
+        'playlist': created.toJson(),
       },
     );
 
@@ -194,7 +200,10 @@ class PlaylistService extends ChangeNotifier {
       await _sync.enqueuePlaylistOp(
         opType: 'add_item',
         playlistId: id,
-        payload: {'videoId': initialVideo.id},
+        payload: {
+          'videoId': initialVideo.id,
+          'playlist': created.toJson(),
+        },
       );
     }
 
@@ -215,7 +224,8 @@ class PlaylistService extends ChangeNotifier {
 
     final updated = _playlists[idx].copyWith(
       title: trimmedTitle,
-      description: trimmedDesc != null && trimmedDesc.isNotEmpty ? trimmedDesc : null,
+      description:
+          trimmedDesc != null && trimmedDesc.isNotEmpty ? trimmedDesc : null,
       clearDescription: trimmedDesc == null || trimmedDesc.isEmpty,
       updatedAt: now,
       clientUpdatedAt: ts,
@@ -233,6 +243,7 @@ class PlaylistService extends ChangeNotifier {
       payload: {
         'title': updated.title,
         'description': updated.description,
+        'playlist': updated.toJson(),
       },
     );
   }
@@ -274,18 +285,23 @@ class PlaylistService extends ChangeNotifier {
     await _sync.enqueuePlaylistOp(
       opType: 'add_item',
       playlistId: playlistId,
-      payload: {'videoId': video.id},
+      payload: {
+        'videoId': video.id,
+        'playlist': updated.toJson(),
+      },
     );
   }
 
-  Future<void> removeVideoFromPlaylist(String playlistId, String videoId) async {
+  Future<void> removeVideoFromPlaylist(
+      String playlistId, String videoId) async {
     final idx = _playlists.indexWhere((p) => p.id == playlistId);
     if (idx == -1 || videoId.isEmpty) return;
     final current = _playlists[idx];
     if (!current.videos.any((v) => v.id == videoId)) return;
 
     final updatedVideos = current.videos.where((v) => v.id != videoId).toList();
-    final nextThumb = updatedVideos.isNotEmpty ? updatedVideos.first.thumbnailUrl : null;
+    final nextThumb =
+        updatedVideos.isNotEmpty ? updatedVideos.first.thumbnailUrl : null;
     final updated = current.copyWith(
       videos: updatedVideos,
       videoCount: updatedVideos.length,
@@ -304,11 +320,15 @@ class PlaylistService extends ChangeNotifier {
     await _sync.enqueuePlaylistOp(
       opType: 'remove_item',
       playlistId: playlistId,
-      payload: {'videoId': videoId},
+      payload: {
+        'videoId': videoId,
+        'playlist': updated.toJson(),
+      },
     );
   }
 
-  Future<void> reorderVideos(String playlistId, int oldIndex, int newIndex) async {
+  Future<void> reorderVideos(
+      String playlistId, int oldIndex, int newIndex) async {
     final idx = _playlists.indexWhere((p) => p.id == playlistId);
     if (idx == -1) return;
     final current = _playlists[idx];
@@ -343,6 +363,7 @@ class PlaylistService extends ChangeNotifier {
       playlistId: playlistId,
       payload: {
         'videoIds': updatedVideos.map((v) => v.id).toList(),
+        'playlist': updated.toJson(),
       },
     );
   }
