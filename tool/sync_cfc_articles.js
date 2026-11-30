@@ -18,6 +18,8 @@
  * Usage:
  *   node tool/sync_cfc_articles.js                    # English: current month + indexes
  *   node tool/sync_cfc_articles.js --all              # English: full backfill 2001→now
+ *   node tool/sync_cfc_articles.js --months=2026-09,2026-10,2026-11 # English: specific months
+ *   node tool/sync_cfc_articles.js --rebuild-indexes  # rebuild web indexes from local files only
  *   node tool/sync_cfc_articles.js --langs=seed        # incremental: seed languages, recent months
  *   node tool/sync_cfc_articles.js --langs=all         # incremental: all languages, recent months
  *   node tool/sync_cfc_articles.js --langs=de,ta       # incremental: comma-separated subset
@@ -99,7 +101,8 @@ const TRANSPORT = { 'https:': https, 'http:': http };
 function fetch(url, retries = 3) {
   return new Promise((resolve, reject) => {
     const mod = TRANSPORT[url.startsWith('https:') ? 'https:' : 'http:'] || http;
-    const req = mod.get(url, { headers: { 'User-Agent': 'ChristianAppCrawler/1.0' }, timeout: 15000 }, (res) => {
+    // Cloudflare blocks this site's hardcoded crawler UA; let Node send no UA.
+    const req = mod.get(url, { timeout: 15000 }, (res) => {
       if (res.statusCode >= 300 && res.statusCode < 400 && res.headers.location) {
         res.resume();
         let loc = res.headers.location;
@@ -620,13 +623,17 @@ async function finish() {
     console.log(`Wrote ${MANIFEST_PATH}`);
 }
 
-/** English crawl mode (legacy behaviour). */
-async function runEnglish(full) {
+/** English crawl mode (legacy behaviour, or an explicit --months list). */
+async function runEnglish(full, months = null) {
     const now = new Date();
     const currentYear = now.getFullYear();
     const currentMonth = now.getMonth() + 1; // 1-12
 
-    if (full) {
+    if (months) {
+        for (const [y, m] of months) {
+            await scrapeMonth(y, m);
+        }
+    } else if (full) {
         for (let y = currentYear; y >= 2001; y--) {
             for (let m = 12; m >= 1; m--) {
                 if (y === currentYear && m > currentMonth) continue;
@@ -644,6 +651,28 @@ async function runEnglish(full) {
     }
 
     await finish();
+    finishLanguages();
+}
+
+/** Resolves --months=YYYY-MM[,YYYY-MM...] for targeted English backfills. */
+function resolveMonthsArg(value) {
+    const parts = value.split(',').map((v) => v.trim()).filter(Boolean);
+    if (parts.length === 0) throw new Error('--months needs at least one YYYY-MM value.');
+
+    const seen = new Set();
+    const months = [];
+    for (const part of parts) {
+        const match = part.match(/^(\d{4})-(\d{2})$/);
+        if (!match) throw new Error(`Invalid month '${part}' — use YYYY-MM, e.g. 2026-09.`);
+        const year = Number(match[1]);
+        const month = Number(match[2]);
+        if (month < 1 || month > 12) throw new Error(`Invalid month '${part}' — month must be 01-12.`);
+        const key = `${year}-${match[2]}`;
+        if (seen.has(key)) continue;
+        seen.add(key);
+        months.push([year, month]);
+    }
+    return months.sort((a, b) => a[0] - b[0] || a[1] - b[1]);
 }
 
 /** Resolves --langs=... to a list of language entries (English excluded here). */
@@ -668,8 +697,20 @@ async function main() {
     const isAll = args.includes('--all');
     const full = args.includes('--full');
     const langsArgIdx = args.findIndex((a) => a.startsWith('--langs='));
+    const monthsArgIdx = args.findIndex((a) => a.startsWith('--months='));
+    const months = monthsArgIdx >= 0 ? resolveMonthsArg(args[monthsArgIdx].slice('--months='.length)) : null;
+    const rebuildIndexes = args.includes('--rebuild-indexes');
+
+    if (rebuildIndexes) {
+        finishLanguages();
+        return;
+    }
 
     if (langsArgIdx >= 0) {
+        if (months) {
+            console.error('--months applies only to English articles; do not combine it with --langs.');
+            process.exit(1);
+        }
         const langs = resolveLangsArg(args[langsArgIdx].slice('--langs='.length));
         if (langs.length === 0) {
             console.error('No languages selected for --langs. Use seed, all, en-free codes, e.g. de,ta.');
@@ -686,7 +727,12 @@ async function main() {
         return;
     }
 
-    await runEnglish(isAll);
+    if (months && isAll) {
+        console.error('--all and --months cannot be combined.');
+        process.exit(1);
+    }
+
+    await runEnglish(isAll, months);
 }
 
 main().catch(err => {
