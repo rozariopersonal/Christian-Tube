@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import '../../../../core/layout/adaptive_sheet_frame.dart';
 import '../../../../core/theme/app_tokens.dart';
 import '../services/bible_download_manager.dart';
+import '../services/online_bible_service.dart';
 
 /// Lets the user pick (or clear) the secondary version shown alongside the
 /// active version on the Words feed cards. Only installed versions can be picked.
@@ -90,12 +91,16 @@ class CompareVersionPickerSheet extends StatelessWidget {
                 }
                 final meta = installedList[index - 1];
                 final isSelected = meta.id == currentComparisonId;
+                final unavailableLabel = OnlineBibleService.unavailableLabel(meta.id);
+                final isUnavailable = unavailableLabel != null;
                 return ListTile(
                   contentPadding: EdgeInsets.zero,
                   title: Text(
                     meta.name,
                     style: TextStyle(
-                      color: isSelected
+                      color: isUnavailable
+                          ? tokens.onSurfaceDisabled
+                          : isSelected
                           ? tokens.accent
                           : tokens.onSurface,
                       fontWeight: isSelected
@@ -105,9 +110,11 @@ class CompareVersionPickerSheet extends StatelessWidget {
                     ),
                   ),
                   subtitle: Text(
-                    '${meta.language} • ${meta.sizeDisplay}',
+                    unavailableLabel ?? '${meta.language} • ${meta.sizeDisplay}',
                     style: TextStyle(
-                      color: isSelected
+                      color: isUnavailable
+                          ? tokens.onSurfaceDisabled
+                          : isSelected
                           ? tokens.accent.withValues(alpha: 0.8)
                           : tokens.onSurfaceMuted,
                       fontSize: 12,
@@ -124,7 +131,7 @@ class CompareVersionPickerSheet extends StatelessWidget {
                           color: tokens.onSurfaceDisabled,
                           size: 22,
                         ),
-                  onTap: () {
+                  onTap: isUnavailable ? null : () {
                     onSelectComparison(meta.id);
                     Navigator.pop(context);
                   },

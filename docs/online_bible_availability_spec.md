@@ -22,7 +22,9 @@ Prevent users from selecting an online Bible translation when the configured pro
 
 ### Live probe in this analysis
 
-Fresh requests to API.Bible (`JHN.3`, NASB) and YouVersion (`JHN.3`, NIV) could not resolve either provider hostname in the execution environment (`No such host is known`). No live response body or current quota state could be captured from this runner. Do not treat the repository's skipped-test note as proof that those providers are still returning 403/429 now.
+A fresh mobile request to API.Bible for MSG (`GEN.1`) returned HTTP 403 during the focused service test on 2026-11-30. The status was observed in the Dio response error; the response body was not logged or inspected, so this confirms a provider access failure but not its more specific cause. Per API.Bible's error documentation, 403 means the key is not authorized for the requested resource; it should not be labeled as a quota limit without a provider body explicitly saying so. The service now classifies this as access unavailable and disables MSG selection.
+
+Separate shell probes to API.Bible (`JHN.3`, NASB) and YouVersion (`JHN.3`, NIV) could not resolve their hostnames (`No such host is known`). No current YouVersion response or quota state was captured. Do not treat the older skipped-test note as proof that every provider/translation is currently returning 403/429.
 
 ### Status interpretation
 

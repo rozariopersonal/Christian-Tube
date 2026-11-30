@@ -1,5 +1,5 @@
 import { HttpClient, HttpHeaders } from '@angular/common/http';
-import { Injectable, inject } from '@angular/core';
+import { Injectable, inject, signal } from '@angular/core';
 import { firstValueFrom, timeout } from 'rxjs';
 import { IndexedDbCacheService } from '../../../core/storage/indexed-db-cache.service';
 import { BOOK_ABBREVS, BibleVerse } from '../models/bible.model';
@@ -17,6 +17,12 @@ interface OnlineBibleConfig {
 const API_BIBLE_KEY = '7-rV1sxCwAuLPp4A2jAmQ';
 const YOUVERSION_APP_KEY = 'uXc7kDxs9Ay9ClVThpIsSIGHiw2clfTWgSOPgAl1B0V6Z6jM';
 const ONLINE_CACHE_REV = 'online-v1';
+const UNAVAILABLE_COOLDOWN_MS = 15 * 60 * 1000;
+
+export interface OnlineBibleUnavailableState {
+  reason: 'rateLimited' | 'accessUnavailable' | 'temporarilyUnavailable';
+  retryAt: number;
+}
 
 const ONLINE_CONFIGS: Record<string, OnlineBibleConfig> = {
   nasb: {
@@ -109,6 +115,58 @@ export class OnlineBibleService {
   private readonly idb = inject(IndexedDbCacheService);
   private readonly memoryCache = new Map<string, BibleVerse[]>();
   private readonly inFlight = new Map<string, Promise<BibleVerse[]>>();
+  readonly unavailableVersions = signal<Readonly<Record<string, OnlineBibleUnavailableState>>>({});
+  private readonly unavailableTimers = new Map<string, ReturnType<typeof setTimeout>>();
+
+  isUnavailable(versionId: string): boolean {
+    const key = versionId.toLowerCase();
+    const state = this.unavailableVersions()[key];
+    if (!state) return false;
+    if (state.retryAt <= Date.now()) {
+      this.clearUnavailable(key);
+      return false;
+    }
+    return true;
+  }
+
+  unavailableLabel(versionId: string): string | null {
+    if (!this.isUnavailable(versionId)) return null;
+    const reason = this.unavailableVersions()[versionId.toLowerCase()]?.reason;
+    if (reason === 'rateLimited') return 'API limit reached';
+    if (reason === 'accessUnavailable') return 'Access unavailable';
+    return 'Temporarily unavailable';
+  }
+
+  /** Lets the Bible service clear an API failure when a CDN copy loads. */
+  clearUnavailable(versionId: string): void {
+    const key = versionId.toLowerCase();
+    const timer = this.unavailableTimers.get(key);
+    if (timer) clearTimeout(timer);
+    this.unavailableTimers.delete(key);
+    if (!(key in this.unavailableVersions())) return;
+    const next = { ...this.unavailableVersions() };
+    delete next[key];
+    this.unavailableVersions.set(next);
+  }
+
+  private markUnavailable(versionId: string, reason: OnlineBibleUnavailableState['reason']): void {
+    const key = versionId.toLowerCase();
+    const timer = this.unavailableTimers.get(key);
+    if (timer) clearTimeout(timer);
+    const retryAt = Date.now() + UNAVAILABLE_COOLDOWN_MS;
+    this.unavailableVersions.update((current) => ({
+      ...current,
+      [key]: { reason, retryAt },
+    }));
+    this.unavailableTimers.set(key, setTimeout(() => this.clearUnavailable(key), UNAVAILABLE_COOLDOWN_MS));
+  }
+
+  private failureReason(error: unknown): OnlineBibleUnavailableState['reason'] {
+    const status = (error as { status?: number } | null)?.status;
+    if (status === 429) return 'rateLimited';
+    if (status === 401 || status === 403) return 'accessUnavailable';
+    return 'temporarilyUnavailable';
+  }
 
   isOnlineVersion(versionId: string): boolean {
     return versionId.toLowerCase() in ONLINE_CONFIGS;
@@ -124,10 +182,16 @@ export class OnlineBibleService {
     if (!config) {
       throw new Error(`No online Bible config for ${versionId}`);
     }
+    if (this.isUnavailable(clean)) {
+      throw new Error(this.unavailableLabel(clean) ?? `Online Bible ${clean} is unavailable`);
+    }
 
     const cacheKey = `online_bible/${clean}/${bookNumber}/${chapter}`;
     const mem = this.memoryCache.get(cacheKey);
-    if (mem && mem.length > 0) return mem;
+    if (mem && mem.length > 0) {
+      this.clearUnavailable(clean);
+      return mem;
+    }
 
     const existing = this.inFlight.get(cacheKey);
     if (existing) return existing;
@@ -148,6 +212,7 @@ export class OnlineBibleService {
     const cached = await this.idb.get<BibleVerse[]>(cacheKey, ONLINE_CACHE_REV);
     if (cached && cached.length > 0) {
       this.memoryCache.set(cacheKey, cached);
+      this.clearUnavailable(config.versionId);
       return cached;
     }
 
@@ -156,38 +221,34 @@ export class OnlineBibleService {
       throw new Error(`Invalid book number: ${bookNumber}`);
     }
 
-    let verses: BibleVerse[] = [];
-    try {
-      verses = await this.fetchWithProvider(config.provider, config, usfm, chapter);
-    } catch (err) {
-      if (config.fallbackProvider) {
-        verses = await this.fetchWithProvider(
-          config.fallbackProvider,
-          config,
-          usfm,
-          chapter,
-        );
-      } else {
-        throw err;
+    const providers = [
+      config.provider,
+      ...(config.fallbackProvider ? [config.fallbackProvider] : []),
+    ];
+    let lastError: unknown;
+    let finalReason: OnlineBibleUnavailableState['reason'] = 'temporarilyUnavailable';
+    for (const provider of providers) {
+      try {
+        const verses = await this.fetchWithProvider(provider, config, usfm, chapter);
+        if (verses.length === 0) {
+          lastError = new Error(`Empty response from online provider for ${usfm} ${chapter}`);
+          continue;
+        }
+        this.clearUnavailable(config.versionId);
+        this.memoryCache.set(cacheKey, verses);
+        void this.idb.set(cacheKey, verses, ONLINE_CACHE_REV);
+        return verses;
+      } catch (err) {
+        lastError = err;
+        const reason = this.failureReason(err);
+        if (reason === 'rateLimited' || (reason === 'accessUnavailable' && finalReason === 'temporarilyUnavailable')) {
+          finalReason = reason;
+        }
       }
     }
 
-    if (verses.length === 0 && config.fallbackProvider) {
-      verses = await this.fetchWithProvider(
-        config.fallbackProvider,
-        config,
-        usfm,
-        chapter,
-      );
-    }
-
-    if (verses.length === 0) {
-      throw new Error(`Empty response from online provider for ${usfm} ${chapter}`);
-    }
-
-    this.memoryCache.set(cacheKey, verses);
-    void this.idb.set(cacheKey, verses, ONLINE_CACHE_REV);
-    return verses;
+    this.markUnavailable(config.versionId, finalReason);
+    throw lastError ?? new Error(`Online provider unavailable for ${config.versionId}`);
   }
 
   private async fetchWithProvider(

@@ -442,9 +442,13 @@ export class BibleService {
         // Fall back to releases CDN if online API fails
       }
     }
-    return this.releases.getJson<BibleVerse[]>(
+    const verses = await this.releases.getJson<BibleVerse[]>(
       `bibles/${clean}/${bookNum}/${ch}.json`,
     );
+    if (this.onlineBible.isOnlineVersion(clean)) {
+      this.onlineBible.clearUnavailable(clean);
+    }
+    return verses;
   }
 
   async fetchChapterVerses(

@@ -39,6 +39,26 @@ class _ApiBibleFixtureAdapter implements HttpClientAdapter {
   void close({bool force = false}) {}
 }
 
+class _HttpStatusFixtureAdapter implements HttpClientAdapter {
+  final int statusCode;
+
+  _HttpStatusFixtureAdapter(this.statusCode);
+
+  @override
+  Future<ResponseBody> fetch(
+    RequestOptions options,
+    Stream<Uint8List>? requestStream,
+    Future<void>? cancelFuture,
+  ) async => ResponseBody.fromString(
+        'Rate limit exceeded.',
+        statusCode,
+        headers: {Headers.contentTypeHeader: ['text/plain']},
+      );
+
+  @override
+  void close({bool force = false}) {}
+}
+
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
   HttpOverrides.global = _AllowAllHttpOverrides();
@@ -147,8 +167,10 @@ void main() {
 
     test('fetches Genesis 1 (book 1, ch 1) for MSG with clubbed verse spans', () async {
       final verses = await OnlineBibleService.fetchLiveChapter('MSG', 1, 1);
-      if (verses.isEmpty && OnlineBibleService.isRateLimited('MSG')) {
-        markTestSkipped('MSG API rate limit reached (403/429)');
+      if (verses.isEmpty && OnlineBibleService.isUnavailable('MSG')) {
+        markTestSkipped(
+          'MSG API.Bible request is unavailable (access denied or rate limited).',
+        );
         return;
       }
       expect(verses, isNotEmpty);
@@ -179,6 +201,24 @@ void main() {
       final skipped = await OnlineBibleService.fetchLiveChapter('NLT', 1, 1);
       expect(skipped, isEmpty);
       OnlineBibleService.clearRateLimitStateForTest();
+    });
+
+    test('marks a version unavailable after a provider 429 response', () async {
+      OnlineBibleService.clearRateLimitStateForTest();
+      final previous = OnlineBibleService.swapHttpClientAdapter(
+        _HttpStatusFixtureAdapter(429),
+      );
+      addTearDown(() {
+        OnlineBibleService.swapHttpClientAdapter(previous);
+        OnlineBibleService.clearRateLimitStateForTest();
+      });
+
+      final verses = await OnlineBibleService.fetchLiveChapter('NLT', 42, 6);
+
+      expect(verses, isEmpty);
+      expect(OnlineBibleService.isUnavailable('nlt'), isTrue);
+      expect(OnlineBibleService.isRateLimited('NLT'), isTrue);
+      expect(OnlineBibleService.unavailableLabel('NLT'), 'API limit reached');
     });
 
     test('parses MSG chapter responses with clubbed verse spans', () async {
@@ -262,7 +302,7 @@ void main() {
       String? selected;
       await tester.pumpWidget(
         MaterialApp(
-          theme: ThemeData(extensions: [AppTokens.light]),
+          theme: ThemeData(extensions: const [AppTokens.light]),
           home: Scaffold(
             body: BibleVersionPickerSheet(
               activeVersionId: 'BSB',
@@ -276,6 +316,38 @@ void main() {
 
       expect(find.text('API limit reached'), findsWidgets);
       await tester.tap(find.text('NASB').last);
+      await tester.pumpAndSettle();
+      expect(selected, isNull);
+    });
+
+    testWidgets('disables a temporarily unavailable version after status changes',
+        (tester) async {
+      SharedPreferences.setMockInitialValues({
+        'bible_recent_versions': const ['MSG', 'BSB'],
+      });
+      OnlineBibleService.clearRateLimitStateForTest();
+      addTearDown(OnlineBibleService.clearRateLimitStateForTest);
+
+      String? selected;
+      await tester.pumpWidget(
+        MaterialApp(
+          theme: ThemeData(extensions: const [AppTokens.light]),
+          home: Scaffold(
+            body: BibleVersionPickerSheet(
+              activeVersionId: 'BSB',
+              installedIdsOverride: const {'BSB', 'MSG'},
+              onSelectVersion: (id) => selected = id,
+            ),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      OnlineBibleService.markUnavailableForTest('MSG');
+      await tester.pump();
+      expect(find.text('Temporarily unavailable'), findsOneWidget);
+
+      await tester.tap(find.text('MSG').last);
       await tester.pumpAndSettle();
       expect(selected, isNull);
     });
