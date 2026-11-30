@@ -96,7 +96,9 @@ describe('App & Phase 1 Core Services', () => {
     expect(urls[0]).toContain('cdn.jsdelivr.net/gh/rozariopersonal/Christian-Tube-Releases@main/bibles/NASB/books.json?rv=rev-42');
     expect(urls[1]).toContain('raw.githubusercontent.com/rozariopersonal/Christian-Tube-Releases/main/bibles/NASB/books.json?rv=rev-42');
 
-    const manifestUrls = releases.urlsFor('manifest.json', true);
+    const manifestUrls = releases.manifestUrls();
+    expect(manifestUrls[0]).toContain('raw.githubusercontent.com/rozariopersonal/Christian-Tube-Releases/main/manifest.json');
+    expect(manifestUrls[1]).toContain('cdn.jsdelivr.net/gh/rozariopersonal/Christian-Tube-Releases@main/manifest.json');
     expect(manifestUrls[0].endsWith('/manifest.json')).toBe(true);
   });
 

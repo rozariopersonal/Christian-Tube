@@ -356,6 +356,10 @@ static List<String> wftwManifestUrls() =>
   // ── Repo manifest ─────────────────────────────────────────────────────────
 
   /// Top-level dataset manifest (versions, hashes, sizes).
+  ///
+  /// Source-first on purpose: a stale jsDelivr `@main` manifest would pin
+  /// every asset to an old revision, so raw GitHub is authoritative here and
+  /// the CDN is only a fallback.
   static List<String> manifestUrls() =>
-      ReleaseAssets.urlsFor('manifest.json');
+      ReleaseAssets.sourceFirstUrlsFor('manifest.json');
 }

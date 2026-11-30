@@ -26,6 +26,10 @@ class ReleaseRevision {
   static bool _loading = false;
   static Future<void>? _inflight;
 
+  /// Test-only client override for deterministic revision-resolution tests.
+  @visibleForTesting
+  static http.Client? httpClientOverride;
+
   /// Loads the current dataset revision, updating [ReleaseAssets.revision].
   /// Safe to call multiple times; concurrent calls share one in-flight load.
   static Future<void> load() {
@@ -51,7 +55,8 @@ class ReleaseRevision {
       // 2. Refresh from the live manifest. Ignore the cache-bust query param
       //    when fetching the manifest itself.
       try {
-        final client = http.Client();
+        final client = httpClientOverride ?? http.Client();
+        final ownsClient = httpClientOverride == null;
         try {
           final stopwatch = Stopwatch()..start();
           Map<String, dynamic>? manifest;
@@ -81,7 +86,7 @@ class ReleaseRevision {
             debugPrint('ReleaseRevision: applied dataset revision $parsed');
           }
         } finally {
-          client.close();
+          if (ownsClient) client.close();
         }
       } catch (e) {
         // Non-fatal: keep the cached revision (or empty) and continue.
@@ -98,5 +103,6 @@ class ReleaseRevision {
   static void reset() {
     _loading = false;
     _inflight = null;
+    httpClientOverride = null;
   }
 }
