@@ -1,0 +1,150 @@
+import { ChangeDetectionStrategy, Component, input, output } from '@angular/core';
+
+export type CaChipVariant = 'filter' | 'choice' | 'action' | 'input';
+export type CaChipSize = 'sm' | 'md';
+
+@Component({
+  selector: 'ca-chip',
+  standalone: true,
+  changeDetection: ChangeDetectionStrategy.OnPush,
+  template: `
+    <span
+      class="ca-chip"
+      [class]="'ca-chip size-' + size()"
+      [class.is-selected]="selected()"
+      [class.is-disabled]="disabled()"
+      role="button"
+      [attr.tabindex]="disabled() ? -1 : 0"
+      [attr.aria-pressed]="variant() === 'filter' || variant() === 'choice' ? selected() : null"
+      [attr.aria-disabled]="disabled() ? 'true' : null"
+      (click)="onSelect($event)"
+      (keydown.enter)="onSelect($event)"
+      (keydown.space)="onSelect($event)"
+    >
+      @if (selected() && variant() === 'filter' && !leadingIcon()) {
+        <span class="material-symbols-rounded chip-icon" aria-hidden="true">check</span>
+      } @else if (leadingIcon()) {
+        <span class="material-symbols-rounded chip-icon" aria-hidden="true">{{ leadingIcon() }}</span>
+      }
+      <span class="chip-label">{{ label() }}</span>
+      @if (removable() && !disabled()) {
+        <button
+          type="button"
+          class="chip-remove"
+          [attr.aria-label]="'Remove ' + label()"
+          (click)="onRemove($event)"
+        >
+          <span class="material-symbols-rounded" aria-hidden="true">close</span>
+        </button>
+      }
+    </span>
+  `,
+  styles: [
+    `
+      :host {
+        display: inline-flex;
+      }
+
+      .ca-chip {
+        display: inline-flex;
+        align-items: center;
+        gap: 6px;
+        border-radius: var(--radius-pill);
+        background-color: var(--surface-variant);
+        border: var(--border-hairline) solid var(--surface-border);
+        color: var(--on-surface);
+        font-weight: 500;
+        white-space: nowrap;
+        cursor: pointer;
+        user-select: none;
+        transition:
+          background-color var(--dur-fast) var(--ease-standard),
+          border-color var(--dur-fast) var(--ease-standard),
+          color var(--dur-fast) var(--ease-standard);
+      }
+
+      .size-sm {
+        height: 32px;
+        padding-inline: var(--space-3);
+        font-size: var(--text-label-md);
+      }
+      .size-sm .chip-icon {
+        font-size: 16px;
+      }
+
+      .size-md {
+        height: 36px;
+        padding-inline: 14px;
+        font-size: var(--text-label-lg);
+      }
+      .size-md .chip-icon {
+        font-size: 18px;
+      }
+
+      .ca-chip:hover:not(.is-disabled) {
+        background-color: var(--surface-hover);
+        border-color: var(--surface-border-strong);
+      }
+
+      .ca-chip.is-selected {
+        background-color: var(--accent-soft);
+        border-color: var(--accent);
+        color: var(--accent);
+      }
+
+      .ca-chip.is-disabled {
+        cursor: not-allowed;
+        opacity: 0.45;
+      }
+
+      .chip-label {
+        overflow: hidden;
+        text-overflow: ellipsis;
+        max-width: 220px;
+      }
+
+      .chip-remove {
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        width: 18px;
+        height: 18px;
+        margin-inline-end: -4px;
+        border-radius: 50%;
+        color: inherit;
+      }
+      .chip-remove .material-symbols-rounded {
+        font-size: 14px;
+      }
+      .chip-remove:hover {
+        background-color: color-mix(in srgb, currentColor 14%, transparent);
+      }
+    `,
+  ],
+})
+export class CaChipComponent {
+  readonly label = input.required<string>();
+  readonly variant = input<CaChipVariant>('filter');
+  readonly size = input<CaChipSize>('sm');
+  readonly selected = input(false);
+  readonly leadingIcon = input<string | undefined>(undefined);
+  readonly removable = input(false);
+  readonly disabled = input(false);
+
+  readonly clicked = output<Event>();
+  readonly removed = output<Event>();
+
+  protected onSelect(event: Event): void {
+    if (this.disabled()) return;
+    if (event instanceof KeyboardEvent && event.key === ' ') {
+      event.preventDefault();
+    }
+    this.clicked.emit(event);
+  }
+
+  protected onRemove(event: MouseEvent): void {
+    event.stopPropagation();
+    if (this.disabled()) return;
+    this.removed.emit(event);
+  }
+}

@@ -1,0 +1,270 @@
+import { ChangeDetectionStrategy, Component, input, output, signal } from '@angular/core';
+
+let nextFieldId = 0;
+
+@Component({
+  selector: 'ca-text-field',
+  standalone: true,
+  changeDetection: ChangeDetectionStrategy.OnPush,
+  template: `
+    <div class="ca-field" [class.has-error]="!!errorText()" [class.is-disabled]="disabled()">
+      @if (label()) {
+        <label class="field-label" [attr.for]="fieldId">
+          <span>{{ label() }}</span>
+          @if (required()) {
+            <span class="req" aria-hidden="true">*</span>
+          }
+        </label>
+      }
+
+      <div class="field-box" [class.is-multiline]="multiline()">
+        @if (leadingIcon()) {
+          <span class="material-symbols-rounded field-icon" aria-hidden="true">{{ leadingIcon() }}</span>
+        }
+
+        @if (multiline()) {
+          <textarea
+            [id]="fieldId"
+            class="field-input field-textarea"
+            [rows]="minLines()"
+            [placeholder]="placeholder()"
+            [value]="value()"
+            [disabled]="disabled()"
+            [readOnly]="readOnly()"
+            [attr.maxlength]="maxLength() ?? null"
+            [attr.aria-invalid]="errorText() ? 'true' : null"
+            [attr.aria-required]="required() ? 'true' : null"
+            (input)="onInput($event)"
+            (blur)="blurred.emit()"
+          ></textarea>
+        } @else {
+          <input
+            [id]="fieldId"
+            class="field-input"
+            [type]="effectiveType()"
+            [placeholder]="placeholder()"
+            [value]="value()"
+            [disabled]="disabled()"
+            [readOnly]="readOnly()"
+            [attr.maxlength]="maxLength() ?? null"
+            [attr.aria-invalid]="errorText() ? 'true' : null"
+            [attr.aria-required]="required() ? 'true' : null"
+            (input)="onInput($event)"
+            (blur)="blurred.emit()"
+            (keydown.enter)="submitted.emit(value())"
+          />
+        }
+
+        @if (clearable() && value() && !disabled() && !readOnly()) {
+          <button type="button" class="field-action" aria-label="Clear" (click)="valueChange.emit('')">
+            <span class="material-symbols-rounded" aria-hidden="true">close</span>
+          </button>
+        }
+
+        @if (type() === 'password') {
+          <button
+            type="button"
+            class="field-action"
+            [attr.aria-label]="showPassword() ? 'Hide password' : 'Show password'"
+            (click)="showPassword.set(!showPassword())"
+          >
+            <span class="material-symbols-rounded" aria-hidden="true">
+              {{ showPassword() ? 'visibility_off' : 'visibility' }}
+            </span>
+          </button>
+        } @else if (trailingIcon()) {
+          <span class="material-symbols-rounded field-icon" aria-hidden="true">{{ trailingIcon() }}</span>
+        }
+      </div>
+
+      @if (errorText() || helperText() || maxLength()) {
+        <div class="field-meta">
+          @if (errorText()) {
+            <span class="meta-error" role="alert">
+              <span class="material-symbols-rounded error-icon" aria-hidden="true">error_outline</span>
+              <span>{{ errorText() }}</span>
+            </span>
+          } @else if (helperText()) {
+            <span class="meta-helper">{{ helperText() }}</span>
+          } @else {
+            <span></span>
+          }
+          @if (maxLength()) {
+            <span class="meta-count tabular-nums">{{ value().length }}/{{ maxLength() }}</span>
+          }
+        </div>
+      }
+    </div>
+  `,
+  styles: [
+    `
+      :host {
+        display: block;
+      }
+
+      .ca-field {
+        display: flex;
+        flex-direction: column;
+        gap: 6px;
+      }
+
+      .field-label {
+        display: inline-flex;
+        align-items: center;
+        gap: 3px;
+        font-size: var(--text-label-md);
+        font-weight: 600;
+        color: var(--on-surface);
+      }
+
+      .req {
+        color: var(--error);
+      }
+
+      .field-box {
+        display: flex;
+        align-items: center;
+        gap: var(--space-2);
+        min-height: var(--control-md);
+        padding: 0 var(--space-3);
+        border-radius: var(--radius-sm);
+        background-color: var(--surface-variant);
+        border: var(--border-hairline) solid var(--surface-border);
+        transition:
+          border-color var(--dur-fast) var(--ease-standard),
+          background-color var(--dur-fast) var(--ease-standard);
+      }
+
+      .field-box.is-multiline {
+        align-items: flex-start;
+        padding: 10px var(--space-3);
+      }
+
+      .field-box:focus-within {
+        background-color: var(--surface);
+        border-color: var(--accent);
+        box-shadow: inset 0 0 0 1px var(--accent);
+      }
+
+      .has-error .field-box {
+        border-color: var(--error);
+        box-shadow: inset 0 0 0 1px var(--error);
+      }
+
+      .is-disabled .field-box {
+        opacity: 0.45;
+      }
+
+      .field-input {
+        flex: 1;
+        min-width: 0;
+        border: none;
+        background: transparent;
+        outline: none;
+        font-size: var(--text-body-md);
+        color: var(--on-surface);
+        padding-block: 8px;
+      }
+
+      .field-textarea {
+        padding-block: 0;
+        resize: vertical;
+        line-height: 1.5;
+      }
+
+      .field-input::placeholder {
+        color: var(--on-surface-disabled);
+      }
+
+      .field-icon {
+        font-size: 18px;
+        color: var(--on-surface-muted);
+        flex-shrink: 0;
+      }
+
+      .field-action {
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        width: 28px;
+        height: 28px;
+        border-radius: 50%;
+        color: var(--on-surface-muted);
+      }
+      .field-action:hover {
+        background-color: var(--surface-hover);
+        color: var(--on-surface);
+      }
+      .field-action .material-symbols-rounded {
+        font-size: 18px;
+      }
+
+      .field-meta {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: var(--space-2);
+        font-size: var(--text-body-sm);
+      }
+
+      .meta-helper {
+        color: var(--on-surface-muted);
+      }
+
+      .meta-error {
+        display: inline-flex;
+        align-items: center;
+        gap: 4px;
+        color: var(--error);
+        font-weight: 500;
+      }
+
+      .error-icon {
+        font-size: 16px;
+      }
+
+      .meta-count {
+        font-size: var(--text-label-md);
+        color: var(--on-surface-muted);
+        flex-shrink: 0;
+      }
+    `,
+  ],
+})
+export class CaTextFieldComponent {
+  protected readonly fieldId = `ca-field-${++nextFieldId}`;
+
+  readonly label = input<string | undefined>(undefined);
+  readonly placeholder = input('');
+  readonly value = input('');
+  readonly type = input<'text' | 'email' | 'password' | 'number' | 'url'>('text');
+  readonly multiline = input(false);
+  readonly minLines = input(3);
+  readonly maxLength = input<number | undefined>(undefined);
+  readonly required = input(false);
+  readonly helperText = input<string | undefined>(undefined);
+  readonly errorText = input<string | undefined>(undefined);
+  readonly leadingIcon = input<string | undefined>(undefined);
+  readonly trailingIcon = input<string | undefined>(undefined);
+  readonly clearable = input(false);
+  readonly disabled = input(false);
+  readonly readOnly = input(false);
+
+  readonly valueChange = output<string>();
+  readonly blurred = output<void>();
+  readonly submitted = output<string>();
+
+  protected readonly showPassword = signal(false);
+
+  protected effectiveType(): string {
+    if (this.type() === 'password') {
+      return this.showPassword() ? 'text' : 'password';
+    }
+    return this.type();
+  }
+
+  protected onInput(event: Event): void {
+    const target = event.target as HTMLInputElement | HTMLTextAreaElement;
+    this.valueChange.emit(target.value);
+  }
+}

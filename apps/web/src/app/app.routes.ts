@@ -211,6 +211,13 @@ export const routes: Routes = [
             (m) => m.AdminUsersComponent,
           ),
       },
+      {
+        path: 'design-system',
+        loadComponent: () =>
+          import('./features/design-system/pages/design-system-gallery.component').then(
+            (m) => m.DesignSystemGalleryComponent,
+          ),
+      },
     ],
   },
   {
