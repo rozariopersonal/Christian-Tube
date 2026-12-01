@@ -10,12 +10,17 @@ describe('BibleVersionPickerComponent online availability', () => {
   let unavailableState: ReturnType<
     typeof signal<Record<string, { reason: string; retryAt: number }>>
   >;
+  let versions: ReturnType<typeof signal<string[]>>;
+  let preferredLanguages: ReturnType<typeof signal<string[]>>;
+  let toggleVersion: ReturnType<typeof vi.fn>;
   let selected: string[];
 
   beforeEach(async () => {
     unavailableState = signal({});
     selected = [];
-    const versions = signal(['nlt']);
+    versions = signal(['nlt']);
+    preferredLanguages = signal(['en']);
+    toggleVersion = vi.fn(() => 'comparison-changed');
     const selectionStub = {
       selectedVersionsSignal: () => versions,
       getSelectedVersions: () => versions(),
@@ -23,7 +28,7 @@ describe('BibleVersionPickerComponent online availability', () => {
         selected.push(id);
         return 'primary-changed';
       },
-      toggleVersion: vi.fn(() => 'comparison-changed'),
+      toggleVersion,
       promoteToPrimary: vi.fn(() => true),
     };
     const onlineBibleStub = {
@@ -44,7 +49,7 @@ describe('BibleVersionPickerComponent online availability', () => {
       imports: [BibleVersionPickerComponent],
       providers: [
         { provide: BibleVersionSelectionService, useValue: selectionStub },
-        { provide: ContentPreferencesService, useValue: { preferredLanguages: signal(['en']) } },
+        { provide: ContentPreferencesService, useValue: { preferredLanguages } },
         { provide: OnlineBibleService, useValue: onlineBibleStub },
       ],
     }).compileComponents();
@@ -71,5 +76,46 @@ describe('BibleVersionPickerComponent online availability', () => {
 
     msgButton?.click();
     expect(selected).toEqual([]);
+  });
+
+  it('keeps an unavailable selected comparison removable but prevents promoting it', () => {
+    fixture.componentRef.setInput('maxSelections', 2);
+    versions.set(['nlt', 'msg']);
+    unavailableState.set({ msg: { reason: 'accessUnavailable', retryAt: Date.now() + 1000 } });
+    fixture.detectChanges();
+    fixture.nativeElement.querySelector('.version-trigger').click();
+    fixture.detectChanges();
+
+    const selectedRow = Array.from(
+      (fixture.nativeElement as HTMLElement).querySelectorAll<HTMLElement>('.ver-row.selected'),
+    ).find((row) => row.textContent?.includes('The Message'));
+    expect(selectedRow).toBeTruthy();
+    expect(selectedRow?.querySelector<HTMLButtonElement>('.ver-main')?.disabled).toBe(true);
+    expect(selectedRow?.querySelector<HTMLButtonElement>('.pin-btn')?.disabled).toBe(true);
+    const removeCompare = selectedRow?.querySelector<HTMLButtonElement>('.ver-compare-btn');
+    expect(removeCompare?.disabled).toBe(false);
+    removeCompare?.click();
+    expect(toggleVersion).toHaveBeenCalledWith('test-picker', 'msg', 2);
+
+    fixture.componentInstance.onMakePrimary('msg');
+    expect(fixture.componentInstance['selectionService'].promoteToPrimary).not.toHaveBeenCalled();
+  });
+
+  it('disables unavailable versions under other languages for primary and comparison selection', () => {
+    fixture.componentRef.setInput('maxSelections', 2);
+    preferredLanguages.set(['ta']);
+    unavailableState.set({ msg: { reason: 'rateLimited', retryAt: Date.now() + 1000 } });
+    fixture.componentInstance.showOthers.set(true);
+    fixture.detectChanges();
+    fixture.nativeElement.querySelector('.version-trigger').click();
+    fixture.detectChanges();
+
+    const msgRow = Array.from(
+      (fixture.nativeElement as HTMLElement).querySelectorAll<HTMLElement>('.ver-row'),
+    ).find((row) => row.textContent?.includes('The Message'));
+    expect(msgRow).toBeTruthy();
+    expect(msgRow?.querySelector<HTMLButtonElement>('.ver-main')?.disabled).toBe(true);
+    expect(msgRow?.querySelector<HTMLButtonElement>('.ver-compare-btn')?.disabled).toBe(true);
+    expect(msgRow?.textContent).toContain('API limit reached');
   });
 });
