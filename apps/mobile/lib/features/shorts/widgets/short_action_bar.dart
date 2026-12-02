@@ -4,7 +4,6 @@ import 'package:flutter/services.dart';
 import '../../../core/models/short.dart';
 import '../../../core/services/user_sync_service.dart';
 import '../../../core/theme/app_tokens.dart';
-import 'shorts_chrome.dart';
 
 class ShortActionBar extends StatelessWidget {
   final Short short;
@@ -41,48 +40,44 @@ class ShortActionBar extends StatelessWidget {
   }
 
   Widget _buildNoteButton(BuildContext context) {
+    final tokens = context.tokens;
+    final Color fg = hasNote ? context.accent : tokens.onScrim;
     return GestureDetector(
       onTap: onNote,
       child: Column(
         mainAxisSize: MainAxisSize.min,
         children: [
           Container(
-            padding: const EdgeInsets.all(13),
+            padding: const EdgeInsets.all(11),
             decoration: BoxDecoration(
               shape: BoxShape.circle,
               color: hasNote
-                  ? context.accent.withValues(alpha: 0.22)
-                  : context.shortsChromeFill,
+                  ? context.accent.withValues(alpha: 0.28)
+                  : tokens.scrim.withValues(alpha: 0.45),
               border: Border.all(
-                color: hasNote ? context.accent : context.shortsChromeFg,
-                width: 1.5,
+                color: hasNote
+                    ? context.accent
+                    : tokens.onScrim.withValues(alpha: 0.20),
+                width: 1.0,
               ),
-              boxShadow: [
-                BoxShadow(
-                  color: context.shortsChromeShadow.withValues(alpha: 0.54),
-                  blurRadius: 6,
-                  offset: const Offset(0, 2),
-                ),
-              ],
             ),
             child: Icon(
               hasNote
                   ? Icons.sticky_note_2_rounded
                   : Icons.sticky_note_2_outlined,
-              color: hasNote ? context.accent : context.shortsChromeFg,
-              size: 24,
+              color: fg,
+              size: 22,
             ),
           ),
-          const SizedBox(height: 5),
+          const SizedBox(height: 4),
           Text(
             hasNote ? 'Note ✓' : 'Note',
             style: TextStyle(
-              color: hasNote ? context.accent : context.shortsChromeFg,
-              fontWeight: FontWeight.bold,
-              fontSize: 13,
+              color: fg,
+              fontWeight: FontWeight.w600,
+              fontSize: 12,
               shadows: [
-                Shadow(color: context.shortsChromeShadow, blurRadius: 6),
-                Shadow(color: context.shortsChromeShadow, blurRadius: 2),
+                Shadow(color: tokens.scrim.withValues(alpha: 0.7), blurRadius: 6),
               ],
             ),
           ),
@@ -90,7 +85,9 @@ class ShortActionBar extends StatelessWidget {
       ),
     );
   }
+
   Widget _buildLikeButton(BuildContext context) {
+    final tokens = context.tokens;
     return AnimatedBuilder(
       animation: UserSyncService.instance,
       builder: (context, _) {
@@ -98,6 +95,7 @@ class ShortActionBar extends StatelessWidget {
           UserSyncService.likedShortType,
           short.id,
         );
+        final Color fg = isLiked ? context.accent : tokens.onScrim;
         return Semantics(
           button: true,
           toggled: isLiked,
@@ -131,49 +129,39 @@ class ShortActionBar extends StatelessWidget {
                     duration: const Duration(milliseconds: 180),
                     curve: Curves.easeOutBack,
                     child: Container(
-                      padding: const EdgeInsets.all(13),
+                      padding: const EdgeInsets.all(11),
                       decoration: BoxDecoration(
                         shape: BoxShape.circle,
                         color: isLiked
-                            ? context.accent.withValues(alpha: 0.22)
-                            : context.shortsChromeFill,
+                            ? context.accent.withValues(alpha: 0.28)
+                            : tokens.scrim.withValues(alpha: 0.45),
                         border: Border.all(
                           color: isLiked
                               ? context.accent
-                              : context.shortsChromeFg,
-                          width: 1.5,
+                              : tokens.onScrim.withValues(alpha: 0.20),
+                          width: 1.0,
                         ),
-                        boxShadow: [
-                          BoxShadow(
-                            color: context.shortsChromeShadow
-                                .withValues(alpha: 0.54),
-                            blurRadius: 6,
-                            offset: const Offset(0, 2),
-                          ),
-                        ],
                       ),
                       child: Icon(
                         isLiked
                             ? Icons.favorite_rounded
                             : Icons.favorite_border_rounded,
-                        color:
-                            isLiked ? context.accent : context.shortsChromeFg,
-                        size: 24,
+                        color: fg,
+                        size: 22,
                       ),
                     ),
                   ),
-                  const SizedBox(height: 5),
+                  const SizedBox(height: 4),
                   Text(
                     isLiked ? 'Liked' : 'Like',
                     style: TextStyle(
-                      color: isLiked ? context.accent : context.shortsChromeFg,
-                      fontWeight: FontWeight.bold,
-                      fontSize: 13,
+                      color: fg,
+                      fontWeight: FontWeight.w600,
+                      fontSize: 12,
                       shadows: [
                         Shadow(
-                            color: context.shortsChromeShadow, blurRadius: 6),
-                        Shadow(
-                            color: context.shortsChromeShadow, blurRadius: 2),
+                            color: tokens.scrim.withValues(alpha: 0.7),
+                            blurRadius: 6),
                       ],
                     ),
                   ),
@@ -187,50 +175,37 @@ class ShortActionBar extends StatelessWidget {
   }
 
   Widget _buildShareButton(BuildContext context) {
-    final onAccent = context.accent.computeLuminance() > 0.45
-        ? context.shortsChromeFg
-        : context.shortsChromeFgMuted;
+    final tokens = context.tokens;
     return GestureDetector(
       onTap: onShare,
       child: Column(
         mainAxisSize: MainAxisSize.min,
         children: [
           Container(
-            padding: const EdgeInsets.all(13),
+            padding: const EdgeInsets.all(11),
             decoration: BoxDecoration(
               shape: BoxShape.circle,
-              color: context.accent,
-              boxShadow: [
-                BoxShadow(
-                  color: context.accent.withValues(alpha: 0.65),
-                  blurRadius: 12,
-                  spreadRadius: 1,
-                  offset: const Offset(0, 3),
-                ),
-                BoxShadow(
-                  color: context.shortsChromeShadow.withValues(alpha: 0.54),
-                  blurRadius: 6,
-                  offset: const Offset(0, 2),
-                ),
-              ],
-              border: Border.all(color: context.shortsChromeFg, width: 1.5),
+              color: tokens.scrim.withValues(alpha: 0.45),
+              border: Border.all(
+                color: tokens.onScrim.withValues(alpha: 0.20),
+                width: 1.0,
+              ),
             ),
             child: Icon(
               Icons.share_rounded,
-              color: onAccent,
-              size: 24,
+              color: tokens.onScrim,
+              size: 22,
             ),
           ),
-          const SizedBox(height: 5),
+          const SizedBox(height: 4),
           Text(
             'Share',
             style: TextStyle(
-              color: context.shortsChromeFg,
-              fontWeight: FontWeight.bold,
-              fontSize: 13,
+              color: tokens.onScrim,
+              fontWeight: FontWeight.w600,
+              fontSize: 12,
               shadows: [
-                Shadow(color: context.shortsChromeShadow, blurRadius: 6),
-                Shadow(color: context.shortsChromeShadow, blurRadius: 2),
+                Shadow(color: tokens.scrim.withValues(alpha: 0.7), blurRadius: 6),
               ],
             ),
           ),
