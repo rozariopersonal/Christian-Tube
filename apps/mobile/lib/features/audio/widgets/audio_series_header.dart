@@ -120,11 +120,15 @@ class _AudioSeriesHeaderState extends State<AudioSeriesHeader> {
                           color: tokens.onSurfaceMuted,
                         ),
                         const SizedBox(width: 4),
-                        Text(
-                          '$displayTrackCount Tracks',
-                          style: theme.textTheme.bodySmall?.copyWith(
-                            color: tokens.onSurfaceMuted,
-                            fontWeight: FontWeight.w500,
+                        Flexible(
+                          child: Text(
+                            '$displayTrackCount Tracks',
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: theme.textTheme.bodySmall?.copyWith(
+                              color: tokens.onSurfaceMuted,
+                              fontWeight: FontWeight.w500,
+                            ),
                           ),
                         ),
                       ],
@@ -175,56 +179,54 @@ class _AudioSeriesHeaderState extends State<AudioSeriesHeader> {
             ),
           ],
 
-          // Single-line Play All + Download All + Sort actions
+          // Single-line Play All + Download All actions (wraps cleanly at large text scale)
           if (series != null && series.tracks.isNotEmpty) ...[
             const SizedBox(height: 14),
-            Row(
+            Wrap(
+              spacing: 8,
+              runSpacing: 8,
+              crossAxisAlignment: WrapCrossAlignment.center,
               children: [
-                Expanded(
-                  child: DecoratedBox(
-                    decoration: BoxDecoration(
-                      gradient: LinearGradient(
-                        colors: [
-                          theme.colorScheme.primary,
-                          theme.colorScheme.primary.withValues(alpha: 0.78),
-                        ],
-                      ),
-                      borderRadius: BorderRadius.circular(24),
-                      boxShadow: [
-                        BoxShadow(
-                          color:
-                              theme.colorScheme.primary.withValues(alpha: 0.35),
-                          blurRadius: 10,
-                          offset: const Offset(0, 3),
-                        ),
+                DecoratedBox(
+                  decoration: BoxDecoration(
+                    gradient: LinearGradient(
+                      colors: [
+                        theme.colorScheme.primary,
+                        theme.colorScheme.primary.withValues(alpha: 0.78),
                       ],
                     ),
-                    child: FilledButton.icon(
-                      style: FilledButton.styleFrom(
-                        backgroundColor: Colors.transparent,
-                        shadowColor: Colors.transparent,
-                        padding: const EdgeInsets.symmetric(horizontal: 12),
-                        shape: RoundedRectangleBorder(
-                          borderRadius: BorderRadius.circular(24),
-                        ),
+                    borderRadius: BorderRadius.circular(24),
+                    boxShadow: [
+                      BoxShadow(
+                        color:
+                            theme.colorScheme.primary.withValues(alpha: 0.35),
+                        blurRadius: 10,
+                        offset: const Offset(0, 3),
                       ),
-                      onPressed: widget.onPlayAll,
-                      icon: const Icon(Icons.play_arrow_rounded, size: 20),
-                      label: const Text(
-                        'Play All',
-                        maxLines: 1,
-                        softWrap: false,
-                        overflow: TextOverflow.ellipsis,
+                    ],
+                  ),
+                  child: FilledButton.icon(
+                    style: FilledButton.styleFrom(
+                      backgroundColor: Colors.transparent,
+                      shadowColor: Colors.transparent,
+                      padding: const EdgeInsets.symmetric(horizontal: 14),
+                      shape: RoundedRectangleBorder(
+                        borderRadius: BorderRadius.circular(24),
                       ),
+                    ),
+                    onPressed: widget.onPlayAll,
+                    icon: const Icon(Icons.play_arrow_rounded, size: 20),
+                    label: const Text(
+                      'Play All',
+                      maxLines: 1,
+                      softWrap: false,
+                      overflow: TextOverflow.ellipsis,
                     ),
                   ),
                 ),
-                const SizedBox(width: 8),
-                Flexible(
-                  child: AudioDownloadAllButton(
-                    tracks: series.tracks,
-                    resolveAllTracks: widget.resolveAllTracks,
-                  ),
+                AudioDownloadAllButton(
+                  tracks: series.tracks,
+                  resolveAllTracks: widget.resolveAllTracks,
                 ),
               ],
             ),

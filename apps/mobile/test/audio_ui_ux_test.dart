@@ -1,11 +1,14 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:mobile/core/theme/app_tokens.dart';
+import 'package:mobile/features/audio/controllers/audio_library_controller.dart';
 import 'package:mobile/features/audio/controllers/audio_player_controller.dart';
 import 'package:mobile/features/audio/models/audio_series.dart';
 import 'package:mobile/features/audio/models/audio_track.dart';
 import 'package:mobile/features/audio/models/playback_state.dart';
 import 'package:mobile/features/audio/screens/audio_series_screen.dart';
+import 'package:mobile/features/audio/widgets/audio_channel_grid.dart';
+import 'package:mobile/features/audio/widgets/audio_series_header.dart';
 import 'package:mobile/features/audio/widgets/full_audio_player_sheet.dart';
 import 'package:mobile/features/audio/widgets/mini_audio_player.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -371,6 +374,149 @@ void main() {
       await tester.pump(const Duration(seconds: 4));
 
       expect(AudioPlayerController.instance.state.isMiniPlayerVisible, isFalse);
+    });
+  });
+
+  group('320dp TextScaler 1.8 Overflow & Empty State Regression Tests', () {
+    testWidgets('FullAudioPlayerSheet renders safe Scaffold empty state when currentTrack is null', (tester) async {
+      setSurfaceSize(tester, 320, 640);
+      AudioPlayerController.instance.setStateForTesting(const AudioPlayerState());
+
+      await tester.pumpWidget(
+        MaterialApp(
+          theme: ThemeData.dark().copyWith(extensions: [AppTokens.dark]),
+          home: const FullAudioPlayerSheet(),
+        ),
+      );
+      await tester.pump();
+
+      expect(find.byType(Scaffold), findsOneWidget);
+      expect(find.text('No track playing'), findsOneWidget);
+      expect(find.text('Close'), findsOneWidget);
+      expect(tester.takeException(), isNull);
+    });
+
+    testWidgets('FullAudioPlayerSheet renders cleanly at 320dp with 1.8x text scale', (tester) async {
+      setSurfaceSize(tester, 320, 640);
+      AudioPlayerController.instance.setStateForTesting(const AudioPlayerState(
+        currentTrack: testTrack1,
+        queue: [testTrack1, testTrack2],
+        queueIndex: 0,
+        status: AudioPlaybackStatus.paused,
+        position: Duration(minutes: 1),
+        duration: Duration(minutes: 30),
+      ));
+
+      await tester.pumpWidget(
+        MaterialApp(
+          theme: ThemeData.dark().copyWith(extensions: [AppTokens.dark]),
+          builder: (context, child) => MediaQuery(
+            data: MediaQuery.of(context).copyWith(
+              textScaler: const TextScaler.linear(1.8),
+            ),
+            child: child!,
+          ),
+          home: const FullAudioPlayerSheet(),
+        ),
+      );
+      await tester.pump();
+
+      expect(find.text('Genesis - The Creation'), findsOneWidget);
+      expect(tester.takeException(), isNull);
+    });
+
+    testWidgets('AudioSeriesHeader renders cleanly at 320dp with 1.8x text scale', (tester) async {
+      setSurfaceSize(tester, 320, 640);
+      const series = AudioSeries(
+        id: 'ser_overflow',
+        title: 'A Very Long Channel Title For Narrow Screens',
+        speaker: 'Speaker Name',
+        category: 'Sermons',
+        description: 'A thoughtful sermon series description for testing.',
+        trackCount: 2,
+        tracks: [testTrack1, testTrack2],
+      );
+
+      await tester.pumpWidget(
+        MaterialApp(
+          theme: ThemeData.dark().copyWith(extensions: [AppTokens.dark]),
+          builder: (context, child) => MediaQuery(
+            data: MediaQuery.of(context).copyWith(
+              textScaler: const TextScaler.linear(1.8),
+            ),
+            child: child!,
+          ),
+          home: Scaffold(
+            body: SingleChildScrollView(
+              child: AudioSeriesHeader(
+                series: series,
+                onPlayAll: () {},
+              ),
+            ),
+          ),
+        ),
+      );
+      await tester.pump();
+
+      expect(find.text('Play All'), findsOneWidget);
+      expect(tester.takeException(), isNull);
+    });
+
+    testWidgets('AudioChannelGrid renders cleanly at 320dp with 1.8x text scale', (tester) async {
+      setSurfaceSize(tester, 320, 640);
+      const items = [
+        AudioSeries(
+          id: 'ch_1',
+          title: 'Grace Fellowship Sermons',
+          speaker: 'Zac Poonen',
+          category: 'YouTube',
+          description: '',
+          channelId: 'ch_1',
+          trackCount: 1,
+          tracks: [testTrack1],
+        ),
+        AudioSeries(
+          id: 'ch_2',
+          title: 'Daily Devotional Channel',
+          speaker: 'Brother',
+          category: 'YouTube',
+          description: '',
+          channelId: 'ch_2',
+          trackCount: 2,
+          tracks: [testTrack1, testTrack2],
+        ),
+      ];
+
+      await tester.pumpWidget(
+        MaterialApp(
+          theme: ThemeData.dark().copyWith(extensions: [AppTokens.dark]),
+          builder: (context, child) => MediaQuery(
+            data: MediaQuery.of(context).copyWith(
+              textScaler: const TextScaler.linear(1.8),
+            ),
+            child: child!,
+          ),
+          home: Scaffold(
+            body: SingleChildScrollView(
+              child: AudioChannelGrid(
+                state: AudioLibraryViewState(
+                  isLoading: false,
+                  seriesList: items,
+                  subscribedChannelIds: const {'ch_1', 'ch_2'},
+                ),
+                onReset: () {},
+                onSubscribe: () {},
+                onOpenSeries: (_) {},
+                onChannelSortChanged: (_) {},
+              ),
+            ),
+          ),
+        ),
+      );
+      await tester.pump();
+
+      expect(find.text('Grace Fellowship Sermons'), findsOneWidget);
+      expect(tester.takeException(), isNull);
     });
   });
 }

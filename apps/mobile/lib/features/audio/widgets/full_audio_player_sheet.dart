@@ -47,7 +47,52 @@ class _FullAudioPlayerSheetState extends State<FullAudioPlayerSheet> {
       builder: (context, _) {
         final state = AudioPlayerController.instance.state;
         final track = state.currentTrack;
-        if (track == null) return const SizedBox.shrink();
+        if (track == null) {
+          return Scaffold(
+            backgroundColor: tokens.background,
+            appBar: AppBar(
+              automaticallyImplyLeading: false,
+              backgroundColor: tokens.background,
+              elevation: 0,
+              centerTitle: true,
+              title: Text(
+                'Now Playing',
+                style: theme.textTheme.titleMedium?.copyWith(
+                  color: tokens.onSurface,
+                  fontWeight: FontWeight.w600,
+                ),
+              ),
+            ),
+            body: Center(
+              child: Padding(
+                padding: const EdgeInsets.all(24),
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Icon(
+                      Icons.music_off_rounded,
+                      size: 48,
+                      color: tokens.onSurfaceMuted,
+                    ),
+                    const SizedBox(height: 12),
+                    Text(
+                      'No track playing',
+                      style: theme.textTheme.titleMedium?.copyWith(
+                        color: tokens.onSurface,
+                        fontWeight: FontWeight.w600,
+                      ),
+                    ),
+                    const SizedBox(height: 12),
+                    OutlinedButton(
+                      onPressed: () => Navigator.of(context).maybePop(),
+                      child: const Text('Close'),
+                    ),
+                  ],
+                ),
+              ),
+            ),
+          );
+        }
 
         final hasPrevious =
             state.queueIndex > 0 || state.position.inSeconds > 5;
