@@ -301,7 +301,7 @@ class CreationGridBadge extends StatelessWidget {
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3.5),
       decoration: BoxDecoration(
-        color: context.tokens.background.withValues(alpha: 0.88),
+        color: context.tokens.scrim.withValues(alpha: 0.72),
         borderRadius: BorderRadius.circular(12),
         border: Border.all(color: color.withValues(alpha: 0.75), width: 1.2),
         boxShadow: [
@@ -375,7 +375,7 @@ class CreationStatusChip extends StatelessWidget {
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 7),
       decoration: BoxDecoration(
-        color: context.tokens.background.withValues(alpha: 0.88),
+        color: context.tokens.scrim.withValues(alpha: 0.72),
         borderRadius: BorderRadius.circular(20),
         border: Border.all(color: color.withValues(alpha: 0.8), width: 1.2),
         boxShadow: [
@@ -427,7 +427,7 @@ class CreationStatusChip extends StatelessWidget {
             const SizedBox(width: 6),
             Text('•',
                 style: TextStyle(
-                    color: context.tokens.onSurfaceDisabled, fontSize: 12)),
+                    color: context.tokens.onScrimMuted, fontSize: 12)),
             const SizedBox(width: 6),
             GestureDetector(
               onTap: onRetry,

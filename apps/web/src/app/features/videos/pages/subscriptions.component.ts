@@ -58,6 +58,14 @@ import { VideoService } from '../services/video.service';
         </div>
       } @else if (loading() && items().length === 0) {
         <p class="status-msg">Loading followed channels...</p>
+      } @else if (error() && items().length === 0) {
+        <div class="state-card" role="alert">
+          <span class="material-symbols-rounded state-icon">error_outline</span>
+          <p>{{ error() }}</p>
+          <button type="button" class="pill-chip active" (click)="loadMore(true)">
+            Retry
+          </button>
+        </div>
       } @else if (items().length === 0) {
         <div class="state-card">
           <span class="material-symbols-rounded state-icon">video_library</span>
@@ -70,11 +78,20 @@ import { VideoService } from '../services/video.service';
           }
         </div>
 
+        @if (error()) {
+          <div class="load-error-banner" role="alert">
+            <span>{{ error() }}</span>
+            <button type="button" class="pill-chip active" (click)="loadMore()">
+              Retry
+            </button>
+          </div>
+        }
+
         @if (hasMore()) {
           <div
             class="load-more-wrap"
             appInfiniteScrollTrigger
-            [disabled]="loading()"
+            [disabled]="loading() || !!error()"
             (triggered)="loadMore()"
           >
             @if (loading()) {
@@ -184,6 +201,21 @@ import { VideoService } from '../services/video.service';
         font-size: 40px;
         color: var(--on-surface-muted);
       }
+
+      .load-error-banner {
+        margin-top: 16px;
+        padding: 12px 16px;
+        border-radius: var(--radius-md);
+        background-color: var(--surface);
+        border: 1px solid var(--surface-border);
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 12px;
+        flex-wrap: wrap;
+        font-size: 13px;
+        color: var(--on-surface-muted);
+      }
     `,
   ],
 })
@@ -195,8 +227,10 @@ export class SubscriptionsComponent implements OnInit {
   readonly items = signal<Video[]>([]);
   readonly loading = signal<boolean>(false);
   readonly hasMore = signal<boolean>(true);
+  readonly error = signal<string | null>(null);
 
   private offset = 0;
+  private loadGen = 0;
   private readonly limit = 24;
   private lastSyncedSubKey = [...this.channels.subscribedIds()].sort().join(',');
 
@@ -224,11 +258,14 @@ export class SubscriptionsComponent implements OnInit {
   }
 
   async loadMore(refresh = false): Promise<void> {
-    if (this.loading()) return;
+    if (this.loading() && !refresh) return;
     const subIds = this.channels.subscribedIds();
     if (subIds.length === 0) {
+      this.loadGen++;
       this.items.set([]);
       this.hasMore.set(false);
+      this.error.set(null);
+      this.loading.set(false);
       return;
     }
 
@@ -238,7 +275,9 @@ export class SubscriptionsComponent implements OnInit {
     }
     if (!this.hasMore()) return;
 
+    const reqGen = ++this.loadGen;
     this.loading.set(true);
+    this.error.set(null);
     try {
       const chId = this.selectedChannelId();
       const batch = await this.videoService.queryVideos({
@@ -248,6 +287,7 @@ export class SubscriptionsComponent implements OnInit {
         limit: this.limit,
         offset: this.offset,
       });
+      if (reqGen !== this.loadGen) return;
       if (refresh) {
         this.items.set(batch);
       } else {
@@ -259,8 +299,15 @@ export class SubscriptionsComponent implements OnInit {
       }
       this.offset += batch.length;
       this.hasMore.set(batch.length >= this.limit);
+    } catch (err) {
+      if (reqGen !== this.loadGen) return;
+      this.error.set(
+        err instanceof Error ? err.message : 'Unable to load videos',
+      );
     } finally {
-      this.loading.set(false);
+      if (reqGen === this.loadGen) {
+        this.loading.set(false);
+      }
     }
   }
 }

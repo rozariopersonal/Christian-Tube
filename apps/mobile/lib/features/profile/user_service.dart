@@ -130,17 +130,30 @@ class UserService extends ChangeNotifier {
     if (UserSyncService.instance.activeUserId == null) {
       unawaited(WatchLaterService.instance.clearLocalState());
       unawaited(PlaylistService.instance.clearLocalState());
-      if (_history.isNotEmpty || _playheads.isNotEmpty) {
-        _history = [];
-        _playheads = {};
+      final hadState = _history.isNotEmpty ||
+          _playheads.isNotEmpty ||
+          _likedVideoIds.isNotEmpty ||
+          _likedVideoSnapshots.isNotEmpty;
+      _history = [];
+      _playheads = {};
+      _likedVideoIds = {};
+      _likedVideoSnapshots = {};
+      _likedLoaded = true;
+      if (hadState) {
         notifyListeners();
       }
+      try {
+        final prefs = await SharedPreferences.getInstance();
+        await prefs.remove(_likedVideosStorageKey);
+        await prefs.remove(_likedVideoSnapshotsStorageKey);
+      } catch (_) {}
       return;
     }
     final remote = UserSyncService.instance.remoteState;
     if (remote == null) return;
     final pending = UserSyncService.instance.pendingOps;
-    var changed = false;
+    var historyChanged = false;
+    var likesChanged = false;
 
     final remoteHistory = remote['videoHistory'];
     if (remoteHistory is List) {
@@ -164,13 +177,47 @@ class UserService extends ChangeNotifier {
             !nextIds.contains(video.id)) {
           nextIds.add(video.id);
           next.add(video);
-          changed = true;
+          historyChanged = true;
         }
       }
-      if (next.length != existingIds.length || changed) {
+      if (next.length != existingIds.length || historyChanged) {
         _history = next.take(100).toList();
-        changed = true;
+        historyChanged = true;
       }
+    }
+
+    final syncedLikedIds =
+        UserSyncService.instance.likedIds(UserSyncService.likedVideoType);
+    _likedLoaded = true;
+    if (!setEquals(_likedVideoIds, syncedLikedIds)) {
+      _likedVideoIds = syncedLikedIds;
+      _likedVideoSnapshots.removeWhere((id, _) => !syncedLikedIds.contains(id));
+      likesChanged = true;
+    }
+    for (final item in UserSyncService.instance
+        .likedItems(UserSyncService.likedVideoType)) {
+      final video = Video.fromJson(item);
+      if (video.id.isNotEmpty &&
+          video.title.isNotEmpty &&
+          !_likedVideoSnapshots.containsKey(video.id)) {
+        _likedVideoSnapshots[video.id] = video;
+        likesChanged = true;
+      }
+    }
+    if (likesChanged) {
+      try {
+        final prefs = await SharedPreferences.getInstance();
+        await prefs.setStringList(
+          _likedVideosStorageKey,
+          _likedVideoIds.toList(),
+        );
+        await prefs.setString(
+          _likedVideoSnapshotsStorageKey,
+          jsonEncode(
+            _likedVideoSnapshots.map((k, v) => MapEntry(k, v.toJson())),
+          ),
+        );
+      } catch (_) {}
     }
 
     final remotePlayheads = remote['videoPlayheads'];
@@ -193,7 +240,7 @@ class UserService extends ChangeNotifier {
       } catch (_) {}
     }
 
-    if (changed) {
+    if (historyChanged) {
       try {
         final prefs = await SharedPreferences.getInstance();
         await prefs.setString(
@@ -201,6 +248,8 @@ class UserService extends ChangeNotifier {
           jsonEncode(_history.map((v) => v.toJson()).toList()),
         );
       } catch (_) {}
+    }
+    if (historyChanged || likesChanged) {
       notifyListeners();
     }
   }
@@ -384,50 +433,161 @@ class UserService extends ChangeNotifier {
 
   static const String _videoPositionPrefix = 'video_playhead_';
   static const String _likedVideosStorageKey = 'liked_video_ids_v1';
+  static const String _likedVideoSnapshotsStorageKey =
+      'liked_video_snapshots_v1';
   Set<String> _likedVideoIds = {};
+  Map<String, Video> _likedVideoSnapshots = {};
   bool _likedLoaded = false;
+
+  @visibleForTesting
+  void resetLikesForTesting() {
+    _likedLoaded = false;
+    _likedVideoIds = {};
+    _likedVideoSnapshots = {};
+  }
 
   Future<void> _ensureLikedLoaded() async {
     if (_likedLoaded) return;
     _likedLoaded = true;
     try {
       final prefs = await SharedPreferences.getInstance();
+      var changed = false;
       final list = prefs.getStringList(_likedVideosStorageKey);
       if (list != null) {
         _likedVideoIds = list.toSet();
+        changed = true;
+      }
+      final rawSnapshots = prefs.getString(_likedVideoSnapshotsStorageKey);
+      if (rawSnapshots != null && rawSnapshots.isNotEmpty) {
+        final decoded = jsonDecode(rawSnapshots);
+        if (decoded is Map) {
+          final loaded = <String, Video>{};
+          for (final entry in decoded.entries) {
+            if (entry.value is Map) {
+              final map = Map<String, dynamic>.from(entry.value as Map);
+              map.putIfAbsent('id', () => entry.key.toString());
+              final video = Video.fromJson(map);
+              if (video.id.isNotEmpty) {
+                loaded[video.id] = video;
+              }
+            }
+          }
+          _likedVideoSnapshots = loaded;
+          changed = true;
+        }
+      }
+      if (UserSyncService.instance.activeUserId != null &&
+          UserSyncService.instance.remoteState != null) {
+        final syncedIds =
+            UserSyncService.instance.likedIds(UserSyncService.likedVideoType);
+        if (!setEquals(_likedVideoIds, syncedIds)) {
+          _likedVideoIds = syncedIds;
+          _likedVideoSnapshots
+              .removeWhere((id, _) => !syncedIds.contains(id));
+          changed = true;
+        }
+      }
+      if (changed) {
         notifyListeners();
       }
     } catch (_) {}
   }
 
-  bool isVideoLiked(String videoId) {
+  Set<String> get likedVideoIds {
     if (!_likedLoaded) {
       unawaited(_ensureLikedLoaded());
     }
-    return _likedVideoIds.contains(videoId);
+    if (UserSyncService.instance.activeUserId != null) {
+      final synced =
+          UserSyncService.instance.likedIds(UserSyncService.likedVideoType);
+      if (UserSyncService.instance.remoteState != null) {
+        return synced;
+      }
+      return {..._likedVideoIds, ...synced};
+    }
+    return Set<String>.unmodifiable(_likedVideoIds);
   }
 
-  Future<void> setVideoLiked(String videoId, bool liked) async {
+  List<Video> getLikedVideoSnapshots() {
+    if (!_likedLoaded) {
+      unawaited(_ensureLikedLoaded());
+    }
+    final byId = <String, Video>{};
+    if (UserSyncService.instance.activeUserId != null) {
+      for (final item in UserSyncService.instance
+          .likedItems(UserSyncService.likedVideoType)) {
+        final video = Video.fromJson(item);
+        if (video.id.isEmpty) continue;
+        if (video.title.isNotEmpty) {
+          byId[video.id] = video;
+        } else {
+          final local = _likedVideoSnapshots[video.id];
+          if (local != null && local.title.isNotEmpty) {
+            byId[video.id] = local;
+          }
+        }
+      }
+      if (UserSyncService.instance.remoteState == null) {
+        for (final id in likedVideoIds) {
+          if (byId.containsKey(id)) continue;
+          final local = _likedVideoSnapshots[id];
+          if (local != null && local.title.isNotEmpty) {
+            byId[id] = local;
+          }
+        }
+      }
+    } else {
+      for (final id in _likedVideoIds) {
+        final local = _likedVideoSnapshots[id];
+        if (local != null && local.title.isNotEmpty) {
+          byId[id] = local;
+        }
+      }
+    }
+    return byId.values.toList(growable: false);
+  }
+
+  bool isVideoLiked(String videoId) {
+    if (videoId.isEmpty) return false;
+    return likedVideoIds.contains(videoId);
+  }
+
+  Future<void> setVideoLiked(
+    String videoId,
+    bool liked, {
+    Video? video,
+  }) async {
     if (videoId.isEmpty) return;
     await _ensureLikedLoaded();
     if (liked) {
       _likedVideoIds = {..._likedVideoIds, videoId};
+      if (video != null) {
+        _likedVideoSnapshots = {..._likedVideoSnapshots, videoId: video};
+      }
     } else {
       _likedVideoIds = {..._likedVideoIds}..remove(videoId);
+      _likedVideoSnapshots = {..._likedVideoSnapshots}..remove(videoId);
     }
-    notifyListeners();
-    try {
-      final prefs = await SharedPreferences.getInstance();
-      await prefs.setStringList(
-          _likedVideosStorageKey, _likedVideoIds.toList());
-    } catch (_) {}
     unawaited(
       UserSyncService.instance.setLiked(
         itemType: UserSyncService.videoLikeType,
         itemId: videoId,
         liked: liked,
+        payloadSnapshot: video?.toJson(),
       ),
     );
+    notifyListeners();
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      await prefs.setStringList(
+          _likedVideosStorageKey, _likedVideoIds.toList());
+      await prefs.setString(
+        _likedVideoSnapshotsStorageKey,
+        jsonEncode(
+          _likedVideoSnapshots.map((k, v) => MapEntry(k, v.toJson())),
+        ),
+      );
+    } catch (_) {}
   }
 
   // ---------------------------------------------------------------------------

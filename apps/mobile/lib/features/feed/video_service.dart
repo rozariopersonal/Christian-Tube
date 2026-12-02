@@ -1,4 +1,5 @@
 import 'dart:convert';
+import 'package:dio/dio.dart';
 import 'package:flutter/foundation.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import '../../core/api/api_client.dart';
@@ -8,16 +9,26 @@ import '../../core/models/short.dart';
 class VideoService extends ChangeNotifier {
   static final VideoService _instance = VideoService._internal();
   factory VideoService() => _instance;
-  VideoService._internal() {
+  VideoService._internal({Dio? dio}) : _dio = dio ?? ApiClient().dio {
     _loadCachedFeed();
   }
 
-  final ApiClient _apiClient = ApiClient();
+  @visibleForTesting
+  VideoService.forTesting({Dio? dio, bool loadCache = false})
+      : _dio = dio ?? ApiClient().dio {
+    if (loadCache) {
+      _loadCachedFeed();
+    }
+  }
+
+  final Dio _dio;
   List<Video> _videos = [];
   bool _isLoading = false;
   bool _hasMore = true;
   int _offset = 0;
   final int _limit = 25;
+  int _requestGeneration = 0;
+  String? _errorMessage;
 
   String? _selectedCategory;
   String? _selectedChannelId;
@@ -52,6 +63,7 @@ class VideoService extends ChangeNotifier {
   List<Video> get videos => _videos;
   bool get isLoading => _isLoading;
   bool get hasMore => _hasMore;
+  String? get errorMessage => _errorMessage;
   String? get selectedCategory => _selectedCategory;
   String? get selectedChannelId => _selectedChannelId;
   bool get onlySubscribed => _onlySubscribed;
@@ -62,9 +74,11 @@ class VideoService extends ChangeNotifier {
     if (changed) {
       if (_onlySubscribed) {
         if (_subscribedChannelIds.isEmpty) {
+          _requestGeneration++;
           _videos = [];
           _hasMore = false;
           _isLoading = false;
+          _errorMessage = null;
           notifyListeners();
         } else {
           _videos.removeWhere((v) => !_subscribedChannelIds.contains(v.channelId));
@@ -90,23 +104,33 @@ class VideoService extends ChangeNotifier {
   }
 
   Future<void> refreshVideos() async {
+    _requestGeneration++;
     _offset = 0;
     _hasMore = true;
-    if (_selectedCategory != null && _selectedCategory != 'All') {
+    _errorMessage = null;
+    if ((_selectedCategory != null && _selectedCategory != 'All') ||
+        (_selectedChannelId != null && _selectedChannelId!.isNotEmpty)) {
       _videos = [];
     }
-    await fetchVideos();
+    await fetchVideos(forceRefresh: true);
   }
 
-  Future<void> fetchVideos() async {
-    if (_isLoading || !_hasMore) return;
+  Future<void> fetchVideos({bool forceRefresh = false}) async {
+    if (!forceRefresh && (_isLoading || !_hasMore)) return;
+    if (forceRefresh && !_hasMore) {
+      _hasMore = true;
+    }
+
+    final reqGen = ++_requestGeneration;
+    final requestOffset = _offset;
     _isLoading = true;
+    _errorMessage = null;
     notifyListeners();
 
     try {
       final Map<String, dynamic> queryParams = {
         'limit': _limit,
-        'offset': _offset,
+        'offset': requestOffset,
         'type': 'VIDEO',
       };
 
@@ -119,9 +143,8 @@ class VideoService extends ChangeNotifier {
       } else if (_onlySubscribed) {
         if (_subscribedChannelIds.isEmpty) {
           _videos = [];
-          _isLoading = false;
           _hasMore = false;
-          notifyListeners();
+          _errorMessage = null;
           return;
         }
         queryParams['channelIds'] = _subscribedChannelIds.join(',');
@@ -129,14 +152,17 @@ class VideoService extends ChangeNotifier {
 
       dynamic response;
       try {
-        response = await _apiClient.dio.get('/api/videos', queryParameters: queryParams);
+        response = await _dio.get('/api/videos', queryParameters: queryParams);
       } catch (_) {
-        response = await _apiClient.dio.get('/videos', queryParameters: queryParams);
+        response = await _dio.get('/videos', queryParameters: queryParams);
       }
+
+      if (reqGen != _requestGeneration) return;
 
       if (response.statusCode == 200 && response.data != null) {
         final dynamic raw = response.data;
-        final List<dynamic> list = raw is List ? raw : (raw['videos'] ?? raw['data'] ?? []);
+        final List<dynamic> list =
+            raw is List ? raw : (raw['videos'] ?? raw['data'] ?? []);
         final newVideos = list
             .whereType<Map<String, dynamic>>()
             .where((json) => !Short.isShort(json))
@@ -144,25 +170,32 @@ class VideoService extends ChangeNotifier {
             .where((v) => v.type?.toUpperCase() != 'SHORT')
             .toList();
 
-        if (_offset == 0) {
+        if (requestOffset == 0) {
           _videos = newVideos;
-          if (_selectedCategory == null || _selectedCategory == 'All') {
+          final isUnfilteredHomeFeed =
+              (_selectedCategory == null || _selectedCategory == 'All') &&
+                  (_selectedChannelId == null || _selectedChannelId!.isEmpty);
+          if (isUnfilteredHomeFeed) {
             _saveCachedFeed(newVideos);
           }
         } else {
           _videos.addAll(newVideos);
         }
 
-        _offset += newVideos.length;
-        if (newVideos.length < _limit) {
+        _offset += list.length;
+        if (list.length < _limit) {
           _hasMore = false;
         }
       }
     } catch (e) {
+      if (reqGen != _requestGeneration) return;
+      _errorMessage = e.toString();
       debugPrint('Error fetching videos: $e');
     } finally {
-      _isLoading = false;
-      notifyListeners();
+      if (reqGen == _requestGeneration) {
+        _isLoading = false;
+        notifyListeners();
+      }
     }
   }
 }

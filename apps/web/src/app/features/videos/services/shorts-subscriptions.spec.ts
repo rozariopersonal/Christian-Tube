@@ -145,4 +145,52 @@ describe('ChannelService & VideoService Shorts Following Sync', () => {
 
     expect(channelService.subscribedIds()).toEqual(['ch-new']);
   });
+
+  it('W-1: fetchVideos(true) interrupts an in-flight load and ignores stale responses', async () => {
+    const firstLoad = videoService.fetchVideos(true);
+    const req1 = httpMock.expectOne((r) => r.url.endsWith('/api/videos') && r.params.get('type') === 'VIDEO');
+    expect(videoService.isLoading()).toBe(true);
+
+    // Filter changes while firstLoad is still in flight -> triggers fetchVideos(true)
+    videoService.setFilter({ category: 'Sermons' });
+    const req2 = httpMock.expectOne(
+      (r) => r.url.endsWith('/api/videos') && r.params.get('category') === 'Sermons',
+    );
+
+    // Stale first request resolves first — must be ignored and must NOT clear isLoading
+    req1.flush({ videos: [{ id: 'stale-1', title: 'Stale', type: 'VIDEO' }] });
+    await firstLoad;
+    expect(videoService.videos()).toEqual([]);
+    expect(videoService.isLoading()).toBe(true);
+
+    // Latest request resolves
+    req2.flush({ videos: [{ id: 'fresh-1', title: 'Fresh', type: 'VIDEO' }] });
+    await Promise.resolve();
+    expect(videoService.videos().map((v) => v.id)).toEqual(['fresh-1']);
+    expect(videoService.isLoading()).toBe(false);
+  });
+
+  it('W-1: fetchShorts(true) interrupts an in-flight load and ignores stale responses', async () => {
+    channelService.subscribedIds.set(['ch-1']);
+    const firstLoad = videoService.fetchShorts(true);
+    const req1 = httpMock.expectOne((r) => r.url.endsWith('/api/videos') && r.params.get('type') === 'SHORT');
+    expect(videoService.shortsLoading()).toBe(true);
+
+    channelService.subscribedIds.set(['ch-1', 'ch-2']);
+    const secondLoad = videoService.fetchShorts(true);
+    const req2 = httpMock.expectOne(
+      (r) => r.url.endsWith('/api/videos') && r.params.get('channelIds') === 'ch-1,ch-2',
+    );
+
+    // Stale request finishes first — must be ignored and keep shortsLoading true
+    req1.flush({ videos: [{ id: 'stale-s1', title: 'Stale Short', type: 'SHORT' }] });
+    await firstLoad;
+    expect(videoService.shorts()).toEqual([]);
+    expect(videoService.shortsLoading()).toBe(true);
+
+    req2.flush({ videos: [{ id: 'fresh-s1', title: 'Fresh Short', type: 'SHORT' }] });
+    await secondLoad;
+    expect(videoService.shorts().map((s) => s.id)).toEqual(['fresh-s1']);
+    expect(videoService.shortsLoading()).toBe(false);
+  });
 });

@@ -1,5 +1,3 @@
-import 'dart:async';
-
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_inappwebview/flutter_inappwebview.dart';
@@ -36,6 +34,7 @@ Widget buildPlatformVideoPlayer({
   required String videoId,
   double? startSeconds,
   ValueChanged<Duration>? onPositionChanged,
+  ValueChanged<bool>? onPlaybackStateChanged,
   VoidCallback? onEnded,
   bool isFullScreen = false,
   VoidCallback? onToggleFullScreen,
@@ -45,6 +44,7 @@ Widget buildPlatformVideoPlayer({
     videoId: videoId,
     startSeconds: startSeconds,
     onPositionChanged: onPositionChanged,
+    onPlaybackStateChanged: onPlaybackStateChanged,
     onEnded: onEnded,
     isFullScreen: isFullScreen,
     onToggleFullScreen: onToggleFullScreen,
@@ -56,6 +56,7 @@ class _MobileVideoPlayerWrapper extends StatefulWidget {
   final String videoId;
   final double? startSeconds;
   final ValueChanged<Duration>? onPositionChanged;
+  final ValueChanged<bool>? onPlaybackStateChanged;
   final VoidCallback? onEnded;
   final bool isFullScreen;
   final VoidCallback? onToggleFullScreen;
@@ -65,6 +66,7 @@ class _MobileVideoPlayerWrapper extends StatefulWidget {
     required this.videoId,
     this.startSeconds,
     this.onPositionChanged,
+    this.onPlaybackStateChanged,
     this.onEnded,
     this.isFullScreen = false,
     this.onToggleFullScreen,
@@ -78,8 +80,6 @@ class _MobileVideoPlayerWrapper extends StatefulWidget {
 
 class _MobileVideoPlayerWrapperState extends State<_MobileVideoPlayerWrapper> {
   InAppWebViewController? _webViewController;
-  // Tracks the pending portrait-restore timer so it can be cancelled on dispose.
-  Timer? _orientationRestoreTimer;
 
   @override
   void initState() {
@@ -98,9 +98,11 @@ class _MobileVideoPlayerWrapperState extends State<_MobileVideoPlayerWrapper> {
   }
 
   /// App-level fullscreen: rotates to landscape + immersive system UI on entry,
-  /// restores portrait + edge-to-edge on exit. Everything is Flutter state so
-  /// it can never get stuck (the broken platform WebView fullscreen path is
-  /// disabled via `fs=0` / stripped `allowfullscreen` in the embed HTML).
+  /// and restores edge-to-edge system UI on exit. Orientation restoration on
+  /// exit is owned by `VideoPlayerScreen` so there are no competing timers.
+  /// Everything is Flutter state so it can never get stuck (the broken platform
+  /// WebView fullscreen path is disabled via `fs=0` / stripped
+  /// `allowfullscreen` in the embed HTML).
   void _applyFullscreenMode(bool full) {
     if (full) {
       SystemChrome.setPreferredOrientations([
@@ -110,15 +112,6 @@ class _MobileVideoPlayerWrapperState extends State<_MobileVideoPlayerWrapper> {
       SystemChrome.setEnabledSystemUIMode(SystemUiMode.immersiveSticky);
     } else {
       SystemChrome.setEnabledSystemUIMode(SystemUiMode.edgeToEdge);
-      // Cancel any previously scheduled restore before scheduling a new one.
-      _orientationRestoreTimer?.cancel();
-      _orientationRestoreTimer = Timer(const Duration(milliseconds: 300), () {
-        // Guard: if dispose() already ran and locked portrait, do not
-        // override it with the all-orientations unlock.
-        if (mounted) {
-          SystemChrome.setPreferredOrientations(DeviceOrientation.values);
-        }
-      });
     }
   }
 
@@ -131,7 +124,6 @@ class _MobileVideoPlayerWrapperState extends State<_MobileVideoPlayerWrapper> {
 
   @override
   void dispose() {
-    _orientationRestoreTimer?.cancel();
     if (_activeMainWebViewController == _webViewController) {
       _activeMainWebViewController = null;
     }
@@ -214,7 +206,11 @@ class _MobileVideoPlayerWrapperState extends State<_MobileVideoPlayerWrapper> {
             });
             setInterval(function() {
                 try {
-                    if (player && typeof player.getCurrentTime === 'function' && window.flutter_inappwebview) {
+                    if (player &&
+                        typeof player.getPlayerState === 'function' &&
+                        player.getPlayerState() === 1 &&
+                        typeof player.getCurrentTime === 'function' &&
+                        window.flutter_inappwebview) {
                         window.flutter_inappwebview.callHandler('onTimeUpdate', player.getCurrentTime());
                     }
                 } catch(err){}
@@ -295,6 +291,7 @@ class _MobileVideoPlayerWrapperState extends State<_MobileVideoPlayerWrapper> {
               controller.addJavaScriptHandler(
                 handlerName: 'onTimeUpdate',
                 callback: (args) {
+                  if (!mounted) return;
                   if (args.isNotEmpty && args[0] is num) {
                     final sec = (args[0] as num).toDouble();
                     widget.onPositionChanged
@@ -305,7 +302,14 @@ class _MobileVideoPlayerWrapperState extends State<_MobileVideoPlayerWrapper> {
               controller.addJavaScriptHandler(
                 handlerName: 'onStateChange',
                 callback: (args) {
-                  if (args.isNotEmpty && args[0] == 0) {
+                  if (!mounted || args.isEmpty) return;
+                  final state = args[0];
+                  if (state == 1) {
+                    widget.onPlaybackStateChanged?.call(true);
+                  } else if (state == 2 || state == 0 || state == 5) {
+                    widget.onPlaybackStateChanged?.call(false);
+                  }
+                  if (state == 0) {
                     widget.onEnded?.call();
                   }
                 },

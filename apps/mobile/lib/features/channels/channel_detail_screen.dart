@@ -1,3 +1,5 @@
+import 'dart:math' as math;
+
 import 'package:cached_network_image/cached_network_image.dart';
 import 'package:dio/dio.dart';
 import 'package:flutter/material.dart';
@@ -371,20 +373,58 @@ class _ChannelDetailScreenState extends State<ChannelDetailScreen>
     }
 
     final screenClass = ScreenClass.of(context);
-    final isCompact = screenClass == ScreenClass.compact;
+
+    if (screenClass.isCompact) {
+      return MaxWidthBox(
+        child: ListView.separated(
+          padding: const EdgeInsets.symmetric(vertical: 12),
+          itemCount: videoList.length,
+          separatorBuilder: (_, __) => const SizedBox(height: 8),
+          itemBuilder: (context, index) {
+            return VideoCard(video: videoList[index]);
+          },
+        ),
+      );
+    }
 
     return MaxWidthBox(
-      child: GridView.builder(
-        padding: const EdgeInsets.all(16),
-        gridDelegate: SliverGridDelegateWithMaxCrossAxisExtent(
-          maxCrossAxisExtent: isCompact ? 600 : 420,
-          crossAxisSpacing: 16,
-          mainAxisSpacing: 16,
-          childAspectRatio: isCompact ? 1.05 : 0.9,
-        ),
-        itemCount: videoList.length,
-        itemBuilder: (context, index) {
-          return VideoCard(video: videoList[index]);
+      child: LayoutBuilder(
+        builder: (context, constraints) {
+          const horizontalPadding = 16.0;
+          const crossAxisSpacing = 16.0;
+          const maxCrossAxisExtent = 420.0;
+          final availableWidth =
+              math.max(0.0, constraints.maxWidth - horizontalPadding * 2);
+          final crossAxisCount = math.max(
+            1,
+            (availableWidth / (maxCrossAxisExtent + crossAxisSpacing)).ceil(),
+          );
+          final tileWidth = (availableWidth -
+                  crossAxisSpacing * (crossAxisCount - 1)) /
+              crossAxisCount;
+          final thumbHeight = tileWidth * 9 / 16;
+          final textScaler = MediaQuery.textScalerOf(context);
+          final theme = Theme.of(context);
+          final titleSize = theme.textTheme.bodyMedium?.fontSize ?? 14.0;
+          final metaSize = theme.textTheme.bodySmall?.fontSize ?? 12.0;
+          final titleHeight = textScaler.scale(titleSize) * 1.25 * 2;
+          final metaRowHeight = math.max(48.0, textScaler.scale(metaSize) * 1.4);
+          final mainAxisExtent =
+              thumbHeight + 8 + titleHeight + 6 + metaRowHeight + 8;
+
+          return GridView.builder(
+            padding: const EdgeInsets.all(horizontalPadding),
+            gridDelegate: SliverGridDelegateWithMaxCrossAxisExtent(
+              maxCrossAxisExtent: maxCrossAxisExtent,
+              crossAxisSpacing: crossAxisSpacing,
+              mainAxisSpacing: 16,
+              mainAxisExtent: mainAxisExtent,
+            ),
+            itemCount: videoList.length,
+            itemBuilder: (context, index) {
+              return VideoGridCard(video: videoList[index]);
+            },
+          );
         },
       ),
     );
@@ -493,106 +533,132 @@ class _ChannelDetailScreenState extends State<ChannelDetailScreen>
     final screenClass = ScreenClass.of(context);
 
     return MaxWidthBox(
-      child: CustomScrollView(
-        slivers: [
-          if (_audioSeries.isNotEmpty) ...[
-            SliverToBoxAdapter(
-              child: Padding(
-                padding: const EdgeInsets.fromLTRB(16, 16, 16, 10),
-                child: Text(
-                  'Audio Series',
-                  style: theme.textTheme.titleMedium?.copyWith(
-                    color: tokens.onSurface,
-                    fontWeight: FontWeight.w800,
+      child: LayoutBuilder(
+        builder: (context, constraints) {
+          const horizontalPadding = 16.0;
+          const crossAxisSpacing = 14.0;
+          final maxCrossAxisExtent = screenClass.isCompact ? 220.0 : 240.0;
+          final availableWidth =
+              math.max(0.0, constraints.maxWidth - horizontalPadding * 2);
+          final crossAxisCount = math.max(
+            1,
+            (availableWidth / (maxCrossAxisExtent + crossAxisSpacing)).ceil(),
+          );
+          final tileWidth = (availableWidth -
+                  crossAxisSpacing * (crossAxisCount - 1)) /
+              crossAxisCount;
+          final textScaler = MediaQuery.textScalerOf(context);
+          final titleHeight = textScaler.scale(14.0) * 1.45;
+          final subtitleHeight = textScaler.scale(13.0) * 1.45;
+          final seriesMainAxisExtent =
+              tileWidth + 8 + titleHeight + subtitleHeight + 6;
+
+          return CustomScrollView(
+            slivers: [
+              if (_audioSeries.isNotEmpty) ...[
+                SliverToBoxAdapter(
+                  child: Padding(
+                    padding: const EdgeInsets.fromLTRB(16, 16, 16, 10),
+                    child: Text(
+                      'Audio Series',
+                      style: theme.textTheme.titleMedium?.copyWith(
+                        color: tokens.onSurface,
+                        fontWeight: FontWeight.w800,
+                      ),
+                    ),
                   ),
                 ),
-              ),
-            ),
-            SliverPadding(
-              padding: const EdgeInsets.symmetric(horizontal: 16),
-              sliver: SliverGrid(
-                gridDelegate: SliverGridDelegateWithMaxCrossAxisExtent(
-                  maxCrossAxisExtent:
-                      screenClass == ScreenClass.compact ? 220 : 240,
-                  mainAxisSpacing: 14,
-                  crossAxisSpacing: 14,
-                  childAspectRatio: 0.78,
-                ),
-                delegate: SliverChildBuilderDelegate(
-                  (context, index) {
-                    final s = _audioSeries[index];
-                    return InkWell(
-                      borderRadius: BorderRadius.circular(12),
-                      onTap: () => context.push(
-                        '/audio/series/${s.id}',
-                        extra: s,
-                      ),
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Expanded(
-                            child: LayoutBuilder(
-                              builder: (ctx, c) => AudioArtwork(
-                                imageUrl: s.coverUrl ?? s.channelThumbnail,
-                                size: c.maxWidth,
-                                borderRadius: 12,
+                SliverPadding(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: horizontalPadding,
+                  ),
+                  sliver: SliverGrid(
+                    gridDelegate: SliverGridDelegateWithMaxCrossAxisExtent(
+                      maxCrossAxisExtent: maxCrossAxisExtent,
+                      mainAxisSpacing: 14,
+                      crossAxisSpacing: crossAxisSpacing,
+                      mainAxisExtent: seriesMainAxisExtent,
+                    ),
+                    delegate: SliverChildBuilderDelegate(
+                      (context, index) {
+                        final s = _audioSeries[index];
+                        return InkWell(
+                          borderRadius: BorderRadius.circular(12),
+                          onTap: () => context.push(
+                            '/audio/series/${s.id}',
+                            extra: s,
+                          ),
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              AspectRatio(
+                                aspectRatio: 1,
+                                child: LayoutBuilder(
+                                  builder: (ctx, c) => AudioArtwork(
+                                    imageUrl: s.coverUrl ?? s.channelThumbnail,
+                                    size: math.min(c.maxWidth, c.maxHeight),
+                                    borderRadius: 12,
+                                  ),
+                                ),
                               ),
-                            ),
+                              const SizedBox(height: 8),
+                              Text(
+                                s.title,
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                                style: theme.textTheme.bodyMedium?.copyWith(
+                                  color: tokens.onSurface,
+                                  fontWeight: FontWeight.w600,
+                                  fontSize: 14,
+                                ),
+                              ),
+                              Text(
+                                '${s.trackCount} tracks',
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                                style: theme.textTheme.bodySmall?.copyWith(
+                                  color: tokens.onSurfaceMuted,
+                                  fontSize: 13,
+                                ),
+                              ),
+                            ],
                           ),
-                          const SizedBox(height: 8),
-                          Text(
-                            s.title,
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
-                            style: theme.textTheme.bodyMedium?.copyWith(
-                              color: tokens.onSurface,
-                              fontWeight: FontWeight.w600,
-                              fontSize: 14,
-                            ),
-                          ),
-                          Text(
-                            '${s.trackCount} tracks',
-                            style: theme.textTheme.bodySmall?.copyWith(
-                              color: tokens.onSurfaceMuted,
-                              fontSize: 13,
-                            ),
-                          ),
-                        ],
-                      ),
-                    );
-                  },
-                  childCount: _audioSeries.length,
-                ),
-              ),
-            ),
-          ],
-          if (_audioTracks.isNotEmpty) ...[
-            SliverToBoxAdapter(
-              child: Padding(
-                padding: const EdgeInsets.fromLTRB(16, 20, 16, 8),
-                child: Text(
-                  'Audio Tracks',
-                  style: theme.textTheme.titleMedium?.copyWith(
-                    color: tokens.onSurface,
-                    fontWeight: FontWeight.w800,
+                        );
+                      },
+                      childCount: _audioSeries.length,
+                    ),
                   ),
                 ),
-              ),
-            ),
-            SliverList(
-              delegate: SliverChildBuilderDelegate(
-                (context, index) => AudioTrackListTile(
-                  track: _audioTracks[index],
-                  index: index,
-                  queue: _audioTracks,
-                  showArtwork: true,
+              ],
+              if (_audioTracks.isNotEmpty) ...[
+                SliverToBoxAdapter(
+                  child: Padding(
+                    padding: const EdgeInsets.fromLTRB(16, 20, 16, 8),
+                    child: Text(
+                      'Audio Tracks',
+                      style: theme.textTheme.titleMedium?.copyWith(
+                        color: tokens.onSurface,
+                        fontWeight: FontWeight.w800,
+                      ),
+                    ),
+                  ),
                 ),
-                childCount: _audioTracks.length,
-              ),
-            ),
-          ],
-          const SliverToBoxAdapter(child: SizedBox(height: 100)),
-        ],
+                SliverList(
+                  delegate: SliverChildBuilderDelegate(
+                    (context, index) => AudioTrackListTile(
+                      track: _audioTracks[index],
+                      index: index,
+                      queue: _audioTracks,
+                      showArtwork: true,
+                    ),
+                    childCount: _audioTracks.length,
+                  ),
+                ),
+              ],
+              const SliverToBoxAdapter(child: SizedBox(height: 100)),
+            ],
+          );
+        },
       ),
     );
   }

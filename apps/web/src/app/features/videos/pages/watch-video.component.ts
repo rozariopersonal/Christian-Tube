@@ -20,6 +20,7 @@ import { ScreenClassService } from '../../../core/layout/screen-class.service';
 import { NoteEditorModalComponent } from '../../../shared/ui/note-editor-modal.component';
 import { SaveToPlaylistModalService } from '../../../shared/ui/save-to-playlist-modal.service';
 import { ToastService } from '../../../shared/ui/toast.service';
+import { AudioPlayerService } from '../../audio/services/audio-player.service';
 import { ChannelService } from '../../channels/services/channel.service';
 import {
   Video,
@@ -1004,6 +1005,7 @@ export class WatchVideoComponent implements OnInit, OnDestroy {
   readonly notes = inject(VideoNotesService);
   readonly userSync = inject(UserSyncService);
   private readonly playerService = inject(VideoPlayerService);
+  private readonly audioPlayer = inject(AudioPlayerService);
   private readonly zone = inject(NgZone);
   private readonly destroyRef = inject(DestroyRef);
 
@@ -1166,7 +1168,25 @@ export class WatchVideoComponent implements OnInit, OnDestroy {
     const video = this.video();
     if (!video) return;
     const itemType = video.type === 'SHORT' ? 'liked_short' : 'liked_video';
-    this.userSync.setLiked({ itemType, itemId: video.id, liked: !this.isLiked() });
+    const applied = this.userSync.setLiked({
+      itemType,
+      itemId: video.id,
+      liked: !this.isLiked(),
+      payloadSnapshot: {
+        id: video.id,
+        title: video.title,
+        thumbnailUrl: video.thumbnailUrl,
+        channelId: video.channelId,
+        channelTitle: video.channelTitle,
+        duration: video.duration,
+        viewCount: video.viewCount,
+        publishedAt: video.publishedAt,
+        type: video.type,
+      },
+    });
+    if (!applied) {
+      this.toast.show('Sign in to like videos', 'info');
+    }
   }
 
   readonly currentNote = computed(() => {
@@ -1234,6 +1254,7 @@ export class WatchVideoComponent implements OnInit, OnDestroy {
 
   ngOnInit(): void {
     this.playerService.closeMiniPlayer();
+    this.audioPlayer.pause();
     void this.channels.loadSubscriptions();
     combineLatest([this.route.paramMap, this.route.queryParamMap]).pipe(takeUntilDestroyed(this.destroyRef)).subscribe(
       async ([params, qp]) => {
@@ -1551,6 +1572,9 @@ export class WatchVideoComponent implements OnInit, OnDestroy {
     const current = this.video();
     const cursor = this.previousCursor;
     if (!current?.channelId || !cursor || !this.previousVideosAvailable() || this.loadingPreviousVideos()) return;
+    if (this.previousLoadError()) {
+      this.lastPreviousPageKey = null;
+    }
     this.previousLoadingEnabled = true;
     this.previousScrollArmed = false;
     this.loadingPreviousVideos.set(true);
@@ -1558,20 +1582,18 @@ export class WatchVideoComponent implements OnInit, OnDestroy {
     const generation = this.recommendationsGeneration;
     try {
       const page = await this.videoService.queryVideos({
-          channelId: current.channelId,
-          type: 'VIDEO',
-          sort: 'oldest',
-          limit: 16,
-          publishedAfter: cursor.publishedAt,
-          afterId: cursor.id,
-        });
-        if (generation !== this.recommendationsGeneration) return;
-        const key = page.map((item) => item.id).join('\u0000');
-        if (page.length > 0 && key === this.lastPreviousPageKey) {
-          throw new Error('Previous video pagination did not advance');
-        }
-        this.lastPreviousPageKey = key;
+        channelId: current.channelId,
+        type: 'VIDEO',
+        sort: 'oldest',
+        limit: 16,
+        publishedAfter: cursor.publishedAt,
+        afterId: cursor.id,
+      });
       if (generation !== this.recommendationsGeneration) return;
+      const key = page.map((item) => item.id).join('\u0000');
+      if (page.length > 0 && key === this.lastPreviousPageKey) {
+        throw new Error('Previous video pagination did not advance');
+      }
       const knownIds = new Set(this.previousVideos().map((item) => item.id));
       const cursorTime = Date.parse(cursor.publishedAt);
       const items = page.filter((item) => {
@@ -1581,9 +1603,10 @@ export class WatchVideoComponent implements OnInit, OnDestroy {
         knownIds.add(item.id);
         return true;
       });
-      if (page.length > 0 && items.length !== page.length) {
+      if (page.length > 0 && items.length === 0) {
         throw new Error('Previous video page did not advance');
       }
+      this.lastPreviousPageKey = key;
       if (items.length) {
         this.previousCursor = items[items.length - 1];
         this.previousVideos.set([...items.reverse(), ...this.previousVideos()]);
@@ -1599,6 +1622,7 @@ export class WatchVideoComponent implements OnInit, OnDestroy {
 
   retryRecommendationsPage(): void {
     this.recommendationsLoadError.set(false);
+    this.lastRecommendationsPageKey = null;
     if (!this.recommendationsInitialLoadComplete && this.nextTotalPages === 0) {
       const current = this.video();
       if (current) void this.loadChannelPageCounts(current, this.recommendationsGeneration);
@@ -1624,19 +1648,18 @@ export class WatchVideoComponent implements OnInit, OnDestroy {
         const cursor = this.recommendationsCursor;
         if (!cursor) return;
         const page = await this.videoService.queryVideos({
-            channelId: current.channelId,
-            type: 'VIDEO',
-            sort: 'latest',
-            limit: 16,
-            publishedBefore: cursor.publishedAt,
-            beforeId: cursor.id,
-          });
-          if (generation !== this.recommendationsGeneration) return;
-          const pageKey = page.map((item) => item.id).join('\u0000');
-          if (page.length > 0 && pageKey === this.lastRecommendationsPageKey) {
-            throw new Error('Recommendations pagination did not advance');
-          }
-          this.lastRecommendationsPageKey = pageKey;
+          channelId: current.channelId,
+          type: 'VIDEO',
+          sort: 'latest',
+          limit: 16,
+          publishedBefore: cursor.publishedAt,
+          beforeId: cursor.id,
+        });
+        if (generation !== this.recommendationsGeneration) return;
+        const pageKey = page.map((item) => item.id).join('\u0000');
+        if (page.length > 0 && pageKey === this.lastRecommendationsPageKey) {
+          throw new Error('Recommendations pagination did not advance');
+        }
 
         const existingIds = new Set(this.related().map((item) => item.id));
         const currentTime = Date.parse(cursor.publishedAt);
@@ -1648,9 +1671,10 @@ export class WatchVideoComponent implements OnInit, OnDestroy {
           existingIds.add(item.id);
           return true;
         });
-        if (page.length > 0 && unique.length !== page.length) {
+        if (page.length > 0 && unique.length === 0) {
           throw new Error('Recommendations pagination did not advance');
         }
+        this.lastRecommendationsPageKey = pageKey;
         if (unique.length > 0) {
           this.related.set([...this.related(), ...unique]);
           this.recommendationsCursor = unique[unique.length - 1];

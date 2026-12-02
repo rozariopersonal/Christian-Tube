@@ -432,6 +432,26 @@ describe('AudioPlayerService & Unified Sync', () => {
     expect(player.isMuted()).toBe(true);
     expect(player.handleKeydown(makeKeyEvent(' ', div))).toBe(true);
     expect(player.isPlaying()).toBe(false);
+
+    // W-3: Ignored on /watch/ and /shorts routes so video/shorts shortcuts do not conflict
+    const originalPath = window.location.pathname;
+    try {
+      window.history.pushState({}, '', '/watch/vid-123');
+      expect(player.handleKeydown(makeKeyEvent(' ', div))).toBe(false);
+      expect(player.handleKeydown(makeKeyEvent('m', div))).toBe(false);
+      expect(player.handleKeydown(makeKeyEvent('ArrowLeft', div))).toBe(false);
+      expect(player.handleKeydown(makeKeyEvent('ArrowRight', div))).toBe(false);
+      expect(player.isPlaying()).toBe(false);
+      expect(player.isMuted()).toBe(true);
+      expect(player.position()).toBe(50);
+
+      window.history.pushState({}, '', '/shorts');
+      expect(player.handleKeydown(makeKeyEvent(' ', div))).toBe(false);
+      expect(player.handleKeydown(makeKeyEvent('ArrowRight', div))).toBe(false);
+      expect(player.position()).toBe(50);
+    } finally {
+      window.history.pushState({}, '', originalPath || '/');
+    }
   });
 
   it('syncs unified likes, watch later, audio history, and audio preferences via UserSyncService', async () => {
