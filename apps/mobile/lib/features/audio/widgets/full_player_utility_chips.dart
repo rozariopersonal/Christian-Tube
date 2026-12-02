@@ -36,48 +36,18 @@ class FullPlayerUtilityChips extends StatelessWidget {
                 ? '${(state.sleepTimerRemainingSeconds! / 60).ceil()}m'
                 : 'Sleep Timer');
 
-        return Wrap(
-          alignment: WrapAlignment.center,
-          spacing: 10,
-          runSpacing: 8,
+        final hasVideo = state.currentTrack?.youtubeVideoId != null &&
+            state.currentTrack!.youtubeVideoId!.isNotEmpty;
+        final accent = context.accent;
+
+        return Column(
+          mainAxisSize: MainAxisSize.min,
           children: [
-            // Watch Video Chip
-            if (state.currentTrack?.youtubeVideoId != null &&
-                state.currentTrack!.youtubeVideoId!.isNotEmpty)
-              InkWell(
-                borderRadius: BorderRadius.circular(20),
-                onTap: () {
-                  final pos = state.position.inSeconds;
-                  AudioPlayerController.instance.pause();
-                  Navigator.of(context).pop();
-                  context.push('/watch/${state.currentTrack!.youtubeVideoId!}?start=$pos');
-                },
-                child: Container(
-                  padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
-                  decoration: BoxDecoration(
-                    color: theme.colorScheme.secondary.withValues(alpha: 0.15),
-                    borderRadius: BorderRadius.circular(20),
-                  ),
-                  child: Row(
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      Icon(
-                        Icons.ondemand_video,
-                        size: 15,
-                        color: theme.colorScheme.secondary,
-                      ),
-                      const SizedBox(width: 5),
-                      Text(
-                        'Watch Video',
-                        style: theme.textTheme.bodySmall?.copyWith(
-                          fontWeight: FontWeight.bold,
-                          color: theme.colorScheme.secondary,
-                        ),
-                      ),
-                    ],
-                  ),
-                ),
-              ),
+            Wrap(
+              alignment: WrapAlignment.center,
+              spacing: 10,
+              runSpacing: 8,
+              children: [
 
             // Speed Chip
             InkWell(
@@ -167,7 +137,60 @@ class FullPlayerUtilityChips extends StatelessWidget {
               ),
             ),
           ),
-      ],
-    );
+              ],
+            ),
+            if (hasVideo) ...[
+              const SizedBox(height: 12),
+              Center(
+                child: Material(
+                  color: accent.withValues(alpha: 0.14),
+                  shape: RoundedRectangleBorder(
+                    borderRadius: BorderRadius.circular(20),
+                    side: BorderSide(color: accent.withValues(alpha: 0.5)),
+                  ),
+                  child: InkWell(
+                    borderRadius: BorderRadius.circular(20),
+                    onTap: () {
+                      final pos = state.position.inSeconds;
+                      AudioPlayerController.instance.pause();
+                      Navigator.of(context).pop();
+                      context.push(
+                        '/watch/${state.currentTrack!.youtubeVideoId!}?start=$pos',
+                      );
+                    },
+                    child: ConstrainedBox(
+                      constraints: const BoxConstraints(minHeight: 40),
+                      child: Padding(
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 14,
+                          vertical: 8,
+                        ),
+                        child: Row(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            Icon(
+                              Icons.ondemand_video,
+                              size: 17,
+                              color: accent,
+                            ),
+                            const SizedBox(width: 6),
+                            Text(
+                              'Watch Video',
+                              style: theme.textTheme.labelLarge?.copyWith(
+                                fontSize: 13,
+                                fontWeight: FontWeight.w600,
+                                color: accent,
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                    ),
+                  ),
+                ),
+              ),
+            ],
+          ],
+        );
   }
 }

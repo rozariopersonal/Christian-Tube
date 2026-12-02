@@ -42,6 +42,7 @@ class VideoActionBar extends StatelessWidget {
           _ActionPill(
             icon: Icons.headphones,
             label: 'Listen to Audio',
+            highlighted: true,
             onTap: onListenAudio!,
           ),
           const SizedBox(width: 8),
