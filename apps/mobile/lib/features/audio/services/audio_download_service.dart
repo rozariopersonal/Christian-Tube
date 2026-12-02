@@ -296,11 +296,16 @@ class AudioDownloadService extends ChangeNotifier {
     );
     notifyListeners();
 
-    final urls = [
-      if (track.streamUrl != null && track.streamUrl!.isNotEmpty)
-        track.streamUrl!,
-      track.audioUrl,
-      if (track.fallbackUrl != null && track.fallbackUrl!.isNotEmpty)
+    final primary = track.effectiveStreamUrl;
+    final urls = <String>[
+      if (primary.isNotEmpty) primary,
+      if (track.audioUrl.isNotEmpty &&
+          track.audioUrl != primary &&
+          !track.audioUrl.contains('audio.com/'))
+        track.audioUrl,
+      if (track.fallbackUrl != null &&
+          track.fallbackUrl!.isNotEmpty &&
+          track.fallbackUrl != primary)
         track.fallbackUrl!,
     ];
 

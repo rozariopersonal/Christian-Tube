@@ -116,9 +116,9 @@ class AudioPlaybackService {
     }
 
     try {
-      // Prefer streamUrl (resolved direct audio file) over audioUrl (may be a landing page).
-      final primaryUrl =
-          track.streamUrl?.isNotEmpty == true ? track.streamUrl! : track.audioUrl;
+      // Prefer resolved stream URL (e.g. backend audio.com proxy or direct streamUrl)
+      // over raw audioUrl (which may be an HTML player page).
+      final primaryUrl = track.effectiveStreamUrl;
       final source = buildStreamAudioSource(primaryUrl, tag: mediaItem);
 
       final duration = await _player.setAudioSource(

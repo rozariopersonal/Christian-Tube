@@ -78,17 +78,39 @@ class AudioTrack {
     return '$scriptureBook $scriptureChapter';
   }
 
+  /// Resolves the backend stream proxy URL for `audio.com/` landing-page URLs.
+  ///
+  /// Returns `null` when [audioUrl] is not an `audio.com/` URL or contains no
+  /// numeric track ID.
+  static String? resolveAudioComStreamUrl(String audioUrl) {
+    if (!audioUrl.contains('audio.com/')) return null;
+    final audioId = audioUrl
+        .split('audio.com/')
+        .last
+        .split('?')
+        .first
+        .replaceAll(RegExp(r'[^0-9]'), '');
+    if (audioId.isEmpty) return null;
+    final base = AppConfig.apiBaseUrl.replaceFirst(RegExp(r'/+$'), '');
+    return '$base/audio/stream/$audioId';
+  }
+
+  /// Playable stream URL for this track.
+  ///
+  /// Always routes `audio.com/` tracks through the backend stream resolver so
+  /// tracks loaded from SQLite, sync, or stale caches never hit an HTML player
+  /// page or an expired presigned S3 URL.
+  String get effectiveStreamUrl {
+    final resolved = resolveAudioComStreamUrl(audioUrl);
+    if (resolved != null && resolved.isNotEmpty) return resolved;
+    if (streamUrl != null && streamUrl!.isNotEmpty) return streamUrl!;
+    return audioUrl;
+  }
+
   factory AudioTrack.fromJson(Map<String, dynamic> json) {
     final parsedAudioUrl = json['audioUrl'] as String? ?? '';
-    String? resolvedStreamUrl = json['streamUrl'] as String?;
-
-    // Override the static expiring S3 stream URL with our backend resolver for Audio.com tracks
-    if (parsedAudioUrl.contains('audio.com/')) {
-      final audioId = parsedAudioUrl.split('audio.com/').last.split('?').first.replaceAll(RegExp(r'[^0-9]'), '');
-      if (audioId.isNotEmpty) {
-        resolvedStreamUrl = '${AppConfig.apiBaseUrl}/audio/stream/$audioId';
-      }
-    }
+    final resolvedStreamUrl =
+        resolveAudioComStreamUrl(parsedAudioUrl) ?? json['streamUrl'] as String?;
 
     return AudioTrack(
       id: json['id'] as String? ?? '',
