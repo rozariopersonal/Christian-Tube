@@ -199,6 +199,18 @@ class AudioSeriesController extends ChangeNotifier {
     await _loadPage(page: _state.page + 1, reset: false);
   }
 
+  List<AudioTrack> _sortTracks(List<AudioTrack> input, AudioTrackSort sort) {
+    final sorted = List<AudioTrack>.from(input);
+    if (sort == AudioTrackSort.az) {
+      sorted.sort((a, b) => a.title.toLowerCase().compareTo(b.title.toLowerCase()));
+    } else if (sort == AudioTrackSort.oldest) {
+      sorted.sort((a, b) => (a.publishedAt ?? '').compareTo(b.publishedAt ?? ''));
+    } else {
+      sorted.sort((a, b) => (b.publishedAt ?? '').compareTo(a.publishedAt ?? ''));
+    }
+    return sorted;
+  }
+
   /// Updates the sort order and reloads from page 1 when paginated.
   void setSort(AudioTrackSort sort) {
     if (_state.sort == sort) return;
@@ -208,16 +220,10 @@ class AudioSeriesController extends ChangeNotifier {
       notifyListeners();
       unawaited(_loadPage(page: 1, reset: true));
     } else if (_state.series != null) {
-      final sorted = List<AudioTrack>.from(_state.series!.tracks);
-      if (sort == AudioTrackSort.az) {
-        sorted.sort((a, b) => a.title.toLowerCase().compareTo(b.title.toLowerCase()));
-      } else if (sort == AudioTrackSort.oldest) {
-        sorted.sort((a, b) => (a.publishedAt ?? '').compareTo(b.publishedAt ?? ''));
-      } else {
-        sorted.sort((a, b) => (b.publishedAt ?? '').compareTo(a.publishedAt ?? ''));
-      }
       _state = _state.copyWith(
-        series: _state.series!.copyWith(tracks: sorted),
+        series: _state.series!.copyWith(
+          tracks: _sortTracks(_state.series!.tracks, sort),
+        ),
       );
       notifyListeners();
     } else {
@@ -265,7 +271,13 @@ class AudioSeriesController extends ChangeNotifier {
       queue: tracks,
     );
     if (_state.hasMore && !_state.isSearching) {
-      unawaited(resolveAllTracks());
+      unawaited(
+        resolveAllTracks().then((full) {
+          if (_disposed || full.length <= tracks.length) return;
+          final sorted = _sortTracks(full, _state.sort);
+          AudioPlayerController.instance.updateQueueForSeries(seriesId, sorted);
+        }),
+      );
     }
   }
 
