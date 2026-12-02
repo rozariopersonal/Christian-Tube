@@ -4,7 +4,6 @@ import 'package:go_router/go_router.dart';
 import '../../../core/layout/content_width.dart';
 import '../../../core/theme/app_tokens.dart';
 import '../../../shared/services/library_languages_controller.dart';
-import '../../../shared/ui/language_dropdown.dart';
 import '../controllers/audio_library_controller.dart';
 import '../models/audio_series.dart';
 import '../widgets/audio_category_chips.dart';
@@ -105,42 +104,15 @@ class _AudioLibraryScreenState extends State<AudioLibraryScreen> {
                                 },
                               ),
                             ),
-                            const SizedBox(height: 12),
 
-                            // 2. Language Selector
-                            Padding(
-                              padding: const EdgeInsets.symmetric(horizontal: 20),
-                              child: LanguageDropdown(
-                                selectedLanguages:
-                                    _controller.languageController.state.selectedLanguages,
-                                availableLanguages: state.availableLanguages,
-                                itemCounts: state.languageTrackCounts,
-                                onLanguagesSelected:
-                                    _controller.languageController.selectLanguages,
-                                itemNoun: 'tracks',
-                                headerTitle: 'Audio by Language',
-                              ),
-                            ),
-                            const SizedBox(height: 12),
-
-                            // 3. Format Selector (YouTube first & default, Archive, Songs)
+                            // 2. Format Toggle Pills (YouTube first & default, Archive, Songs)
                             if (!state.isSearching) ...[
+                              const SizedBox(height: 12),
                               Padding(
                                 padding: const EdgeInsets.symmetric(horizontal: 20),
-                                child: Row(
-                                  children: [
-                                    Expanded(
-                                      child: SegmentedButton<AudioFormat>(
-                                        segments: const [
-                                          ButtonSegment(value: AudioFormat.youtube, label: Text('YouTube')),
-                                          ButtonSegment(value: AudioFormat.archive, label: Text('Archive')),
-                                          ButtonSegment(value: AudioFormat.songs, label: Text('Songs')),
-                                        ],
-                                        selected: {state.selectedFormat},
-                                        onSelectionChanged: (set) => _controller.selectFormat(set.first),
-                                      ),
-                                    ),
-                                  ],
+                                child: _FormatTogglePills(
+                                  selected: state.selectedFormat,
+                                  onSelected: _controller.selectFormat,
                                 ),
                               ),
                             ],
@@ -383,16 +355,84 @@ class _AudioLibraryScreenState extends State<AudioLibraryScreen> {
           ),
           const SizedBox(height: 20),
         ],
-        // Always rendered: the grid owns its empty state, including the
+        // Always rendered: the list owns its empty state, including the
         // subscribe call to action when there are no subscriptions.
         AudioChannelGrid(
           state: state,
           onReset: _controller.resetFilters,
           onSubscribe: () => context.push('/channels'),
           onOpenSeries: _openSeries,
-          onChannelSortChanged: _controller.setChannelSort,
         ),
       ],
+    );
+  }
+}
+
+class _FormatTogglePills extends StatelessWidget {
+  final AudioFormat selected;
+  final ValueChanged<AudioFormat> onSelected;
+
+  const _FormatTogglePills({
+    required this.selected,
+    required this.onSelected,
+  });
+
+  static const _tabs = [
+    (AudioFormat.youtube, 'YouTube'),
+    (AudioFormat.archive, 'Archive'),
+    (AudioFormat.songs, 'Songs'),
+  ];
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final tokens = context.tokens;
+
+    return Wrap(
+      spacing: 8,
+      runSpacing: 8,
+      children: _tabs.map((entry) {
+        final format = entry.$1;
+        final label = entry.$2;
+        final isSelected = format == selected;
+
+        return Semantics(
+          button: true,
+          selected: isSelected,
+          child: Material(
+            color: Colors.transparent,
+            child: InkWell(
+              onTap: () => onSelected(format),
+              borderRadius: BorderRadius.circular(999),
+              child: Ink(
+                padding:
+                    const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
+                decoration: BoxDecoration(
+                  color: isSelected
+                      ? theme.colorScheme.primary
+                      : tokens.surfaceVariant,
+                  borderRadius: BorderRadius.circular(999),
+                  border: Border.all(
+                    color: isSelected
+                        ? theme.colorScheme.primary
+                        : tokens.surfaceBorder,
+                    width: 1,
+                  ),
+                ),
+                child: Text(
+                  label,
+                  style: theme.textTheme.labelLarge?.copyWith(
+                    color: isSelected
+                        ? theme.colorScheme.onPrimary
+                        : tokens.onSurfaceMuted,
+                    fontWeight: isSelected ? FontWeight.w600 : FontWeight.w500,
+                  ),
+                ),
+              ),
+            ),
+          ),
+        );
+      }).toList(),
     );
   }
 }

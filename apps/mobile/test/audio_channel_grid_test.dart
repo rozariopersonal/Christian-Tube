@@ -72,71 +72,39 @@ void main() {
     );
   }
 
-  testWidgets('sorts by most tracks by default with positions left-to-right',
+  testWidgets('renders divider-separated list sorted by most tracks top-to-bottom',
       (tester) async {
     setSurfaceSize(tester, 700, 1200);
     await tester.pumpWidget(buildHarness(baseState, (_) {}));
     await tester.pump();
 
     expect(find.text('YouTube Channels (3)'), findsOneWidget);
+    expect(find.text('63 tracks'), findsOneWidget);
+    expect(find.byType(Divider), findsNWidgets(2));
+    expect(find.byTooltip('Sort channels'), findsNothing);
 
-    // Default sort: most tracks first, so Alpha(50) < Gamma(10) < Beta(3).
-    final alphaX = tester.getTopLeft(find.text('Alpha Channel')).dx;
-    final gammaX = tester.getTopLeft(find.text('Gamma Channel')).dx;
-    final betaX = tester.getTopLeft(find.text('Beta Channel')).dx;
-    expect(alphaX, lessThan(gammaX));
-    expect(gammaX, lessThan(betaX));
+    // Default sort: most tracks first, so Alpha(50) above Gamma(10) above Beta(3).
+    final alphaY = tester.getTopLeft(find.text('Alpha Channel')).dy;
+    final gammaY = tester.getTopLeft(find.text('Gamma Channel')).dy;
+    final betaY = tester.getTopLeft(find.text('Beta Channel')).dy;
+    expect(alphaY, lessThan(gammaY));
+    expect(gammaY, lessThan(betaY));
   });
 
-  testWidgets('A-Z popup reorders the grid and reports the selection',
+  testWidgets('formats singular and plural track counts properly',
       (tester) async {
-    setSurfaceSize(tester, 700, 1200);
-
-    AudioChannelSort selected = baseState.channelSort;
-    await tester.pumpWidget(buildHarness(
-      baseState,
-      (sort) => selected = sort,
-    ));
-    await tester.pump();
-
-    await tester.tap(find.byTooltip('Sort channels'));
-    await tester.pumpAndSettle();
-    expect(find.text('A–Z'), findsOneWidget);
-
-    await tester.tap(find.text('A–Z'));
-    await tester.pumpAndSettle();
-    expect(selected, AudioChannelSort.name);
-  });
-
-  testWidgets('Newest first popup reorders the grid and reports the selection',
-      (tester) async {
-    setSurfaceSize(tester, 700, 1200);
-
-    AudioChannelSort selected = baseState.channelSort;
-    final newestState = baseState.copyWith(
-      channelSort: AudioChannelSort.newest,
+    setSurfaceSize(tester, 600, 900);
+    final singleTrackState = baseState.copyWith(
+      seriesList: [
+        _youtubeSeries('one', 'Single Track Channel', 1),
+      ],
+      subscribedChannelNames: const {'Single Track Channel'},
     );
-    await tester.pumpWidget(buildHarness(
-      newestState,
-      (sort) => selected = sort,
-    ));
+    await tester.pumpWidget(buildHarness(singleTrackState, (_) {}));
     await tester.pump();
 
-    // Beta (2026) before Alpha (2025); Gamma has no date, so it sorts last.
-    final betaX = tester.getTopLeft(find.text('Beta Channel')).dx;
-    final alphaX = tester.getTopLeft(find.text('Alpha Channel')).dx;
-    final gammaX = tester.getTopLeft(find.text('Gamma Channel')).dx;
-    expect(betaX, lessThan(alphaX));
-    expect(alphaX, lessThan(gammaX));
-
-    await tester.tap(find.byTooltip('Sort channels'));
-    await tester.pumpAndSettle();
-    expect(find.text('Newest first'), findsOneWidget);
-
-    await tester.tap(find.text('Newest first'));
-    await tester.pumpAndSettle();
-    expect(selected, AudioChannelSort.newest);
-    expect(tester.takeException(), isNull);
+    expect(find.text('1 track · en'), findsOneWidget);
+    expect(find.text('1 track'), findsOneWidget);
   });
 
   testWidgets('renders across breakpoints (320, 600, 840, 1400) without overflow',
@@ -164,8 +132,7 @@ void main() {
     ));
     await tester.pump();
 
-    expect(find.text('No channels found for the selected filter.'),
-        findsOneWidget);
+    expect(find.text('No channels found.'), findsOneWidget);
     expect(tester.takeException(), isNull);
   });
 
