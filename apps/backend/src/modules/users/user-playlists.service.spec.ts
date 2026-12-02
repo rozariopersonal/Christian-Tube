@@ -60,6 +60,9 @@ describe('UserPlaylistsService', () => {
       video: {
         findMany: jest.fn().mockResolvedValue([]),
       },
+      audioTrack: {
+        findMany: jest.fn().mockResolvedValue([]),
+      },
       $transaction: jest.fn(async (cb: any) => cb(prisma)),
     };
     service = new UserPlaylistsService(prisma);
@@ -740,6 +743,183 @@ describe('UserPlaylistsService', () => {
       const res = await service.addItem('u1', 'pl-1', { videoId: 'vid-a' });
       expect(res.videoCount).toBe(1);
       expect(res.videos[0].id).toBe('vid-a');
+    });
+  });
+
+  describe('unified Audio + Video playlists', () => {
+    const sampleAudioTrack = {
+      id: 'trk-1',
+      seriesId: 'ser-1',
+      title: 'Audio Teaching 1',
+      sequence: 1,
+      durationSeconds: 420,
+      audioUrl: 'https://cdn.example.com/trk-1.mp3',
+      ifCoverUrl: 'https://cdn.example.com/trk-1.jpg',
+      contentKind: 'teaching',
+      languages: ['en'],
+      topics: ['faith'],
+      downloadAllowed: true,
+      seekable: true,
+      series: {
+        id: 'ser-1',
+        title: 'Faith Series',
+        coverUrl: 'https://cdn.example.com/ser-1.jpg',
+      },
+    };
+
+    it('adds audio item and hydrates mixed video + audio items with zero speaker field', async () => {
+      prisma.userPlaylist.findFirst.mockResolvedValue({
+        id: 'pl-mix',
+        userId: 'u1',
+        title: 'Mixed List',
+        description: null,
+        isDeleted: false,
+        clientUpdatedAt: new Date(1000),
+        createdAt: baseDate,
+        updatedAt: baseDate,
+        items: [{ id: 'item-v1', mediaType: 'video', videoId: 'vid-a', audioTrackId: null, position: 0 }],
+      });
+      prisma.userPlaylist.update.mockResolvedValue({
+        id: 'pl-mix',
+        userId: 'u1',
+        title: 'Mixed List',
+        description: null,
+        isDeleted: false,
+        clientUpdatedAt: new Date(2000),
+        createdAt: baseDate,
+        updatedAt: baseDate,
+        items: [
+          { id: 'item-v1', mediaType: 'video', videoId: 'vid-a', audioTrackId: null, position: 0 },
+          { id: 'item-a1', mediaType: 'audio', videoId: null, audioTrackId: 'trk-1', position: 1 },
+        ],
+      });
+      prisma.video.findMany.mockResolvedValue([sampleVideoA]);
+      prisma.audioTrack.findMany.mockResolvedValue([sampleAudioTrack]);
+
+      const res = await service.addItem('u1', 'pl-mix', {
+        mediaType: 'audio',
+        audioTrackId: 'trk-1',
+        clientUpdatedAt: 2000,
+      });
+
+      expect(prisma.userPlaylistItem.create).toHaveBeenCalledWith({
+        data: {
+          playlistId: 'pl-mix',
+          mediaType: 'audio',
+          audioTrackId: 'trk-1',
+          position: 1,
+        },
+      });
+      expect(res.itemCount).toBe(2);
+      expect(res.videoCount).toBe(1);
+      expect(res.items[0].mediaType).toBe('video');
+      expect(res.items[0].video?.id).toBe('vid-a');
+      expect(res.items[1].mediaType).toBe('audio');
+      expect(res.items[1].audioTrackId).toBe('trk-1');
+      expect(res.items[1].audioTrack?.title).toBe('Audio Teaching 1');
+      expect((res.items[1].audioTrack as any).speaker).toBeUndefined();
+    });
+
+    it('rejects invalid addItem combinations (both videoId & audioTrackId or missing audioTrackId)', async () => {
+      await expect(
+        service.addItem('u1', 'pl-mix', {
+          videoId: 'vid-a',
+          audioTrackId: 'trk-1',
+        }),
+      ).rejects.toThrow(BadRequestException);
+
+      await expect(
+        service.addItem('u1', 'pl-mix', {
+          mediaType: 'audio',
+        }),
+      ).rejects.toThrow(BadRequestException);
+    });
+
+    it('removes items by item id or audioTrackId and compacts positions', async () => {
+      prisma.userPlaylist.findFirst.mockResolvedValue({
+        id: 'pl-mix',
+        userId: 'u1',
+        title: 'Mixed List',
+        description: null,
+        isDeleted: false,
+        clientUpdatedAt: new Date(1000),
+        createdAt: baseDate,
+        updatedAt: baseDate,
+        items: [
+          { id: 'item-a1', mediaType: 'audio', videoId: null, audioTrackId: 'trk-1', position: 0 },
+          { id: 'item-v1', mediaType: 'video', videoId: 'vid-a', audioTrackId: null, position: 1 },
+        ],
+      });
+      prisma.userPlaylist.update.mockResolvedValue({
+        id: 'pl-mix',
+        userId: 'u1',
+        title: 'Mixed List',
+        description: null,
+        isDeleted: false,
+        clientUpdatedAt: new Date(2000),
+        createdAt: baseDate,
+        updatedAt: baseDate,
+        items: [
+          { id: 'item-v1', mediaType: 'video', videoId: 'vid-a', audioTrackId: null, position: 0 },
+        ],
+      });
+      prisma.video.findMany.mockResolvedValue([sampleVideoA]);
+
+      const res = await service.removeItem('u1', 'pl-mix', 'trk-1');
+      expect(prisma.userPlaylistItem.deleteMany).toHaveBeenCalledWith({
+        where: { playlistId: 'pl-mix', audioTrackId: 'trk-1' },
+      });
+      expect(res.itemCount).toBe(1);
+      expect(res.items[0].id).toBe('item-v1');
+    });
+
+    it('reorders mixed video and audio items by itemIds[]', async () => {
+      prisma.userPlaylist.findFirst.mockResolvedValue({
+        id: 'pl-mix',
+        userId: 'u1',
+        title: 'Mixed List',
+        description: null,
+        isDeleted: false,
+        clientUpdatedAt: new Date(1000),
+        createdAt: baseDate,
+        updatedAt: baseDate,
+        items: [
+          { id: 'item-v1', mediaType: 'video', videoId: 'vid-a', audioTrackId: null, position: 0 },
+          { id: 'item-a1', mediaType: 'audio', videoId: null, audioTrackId: 'trk-1', position: 1 },
+        ],
+      });
+      prisma.userPlaylist.update.mockResolvedValue({
+        id: 'pl-mix',
+        userId: 'u1',
+        title: 'Mixed List',
+        description: null,
+        isDeleted: false,
+        clientUpdatedAt: new Date(3000),
+        createdAt: baseDate,
+        updatedAt: baseDate,
+        items: [
+          { id: 'item-a1', mediaType: 'audio', videoId: null, audioTrackId: 'trk-1', position: 0 },
+          { id: 'item-v1', mediaType: 'video', videoId: 'vid-a', audioTrackId: null, position: 1 },
+        ],
+      });
+      prisma.video.findMany.mockResolvedValue([sampleVideoA]);
+      prisma.audioTrack.findMany.mockResolvedValue([sampleAudioTrack]);
+
+      const res = await service.reorderItems('u1', 'pl-mix', {
+        itemIds: ['item-a1', 'item-v1'],
+        clientUpdatedAt: 3000,
+      });
+
+      expect(prisma.userPlaylistItem.update).toHaveBeenCalledWith({
+        where: { id: 'item-a1' },
+        data: { position: 0 },
+      });
+      expect(prisma.userPlaylistItem.update).toHaveBeenCalledWith({
+        where: { id: 'item-v1' },
+        data: { position: 1 },
+      });
+      expect(res.items.map((i) => i.id)).toEqual(['item-a1', 'item-v1']);
+      expect(res.thumbnailUrl).toBe('https://cdn.example.com/trk-1.jpg');
     });
   });
 });

@@ -1,25 +1,54 @@
 import 'package:cached_network_image/cached_network_image.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
+
 import '../../../core/layout/content_width.dart';
 import '../../../core/theme/app_tokens.dart';
 import '../controllers/audio_player_controller.dart';
+import '../models/audio_track.dart';
 import '../models/playback_state.dart';
 import 'full_audio_player_sheet.dart';
 
-/// Standard height reserved for the floating mini audio player.
-const double kMiniAudioPlayerHeight = 72.0;
+/// Standard height reserved for the slim persistent mini audio player.
+const double kMiniAudioPlayerHeight = 68.0;
 
-/// Persistent floating mini-player docked right above the bottom navigation bar.
+/// Global slim persistent mini-player docked above the bottom navigation bar
+/// (or at the bottom of the content pane on medium/expanded layouts).
 ///
-/// Supports tap to expand full player, horizontal swipe for previous/next track,
-/// vertical swipe up to open sheet, and adaptive max-width constraint on tablets/desktop.
+/// YouTube Music–inspired gestures:
+/// - Tap anywhere (or swipe up) -> opens [FullAudioPlayerSheet].
+/// - Swipe left / right -> skips Next / Previous track in queue.
+/// - Swipe down or tap `×` -> calls [AudioPlayerController.stopAndDismiss].
 class MiniAudioPlayer extends StatelessWidget {
   final AudioPlayerState state;
+  final AudioPlayerController? controller;
+  final VoidCallback? onExpand;
 
   const MiniAudioPlayer({
     super.key,
     required this.state,
+    this.controller,
+    this.onExpand,
   });
+
+  String _subtitleFor(AudioTrack track) {
+    final series = track.seriesTitle.trim();
+    final channel = track.channelName?.trim() ?? '';
+    if (series.isNotEmpty && channel.isNotEmpty && series != channel) {
+      return '$series · $channel';
+    }
+    if (series.isNotEmpty) return series;
+    if (channel.isNotEmpty) return channel;
+    return '';
+  }
+
+  void _handleExpand(BuildContext context) {
+    if (onExpand != null) {
+      onExpand!();
+      return;
+    }
+    FullAudioPlayerSheet.show(context, controller: controller);
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -27,102 +56,97 @@ class MiniAudioPlayer extends StatelessWidget {
     if (track == null) return const SizedBox.shrink();
 
     final theme = Theme.of(context);
-    final tokens = theme.extension<AppTokens>() ??
-        (theme.brightness == Brightness.dark
-            ? AppTokens.dark
-            : AppTokens.light);
+    final tokens = context.tokens;
+    final primary = context.primary;
+    final ctrl = controller ?? AudioPlayerController.instance;
+    final subtitle = _subtitleFor(track);
 
     return SizedBox(
       height: kMiniAudioPlayerHeight,
-      child: Align(
-        alignment: Alignment.bottomCenter,
-        child: ConstrainedBox(
-          constraints: const BoxConstraints(maxWidth: kContentMaxWidth),
-          child: SafeArea(
-            top: false,
-            bottom: false,
-            child: Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
-            child: Semantics(
-              label: 'Now playing: ${track.title} by ${track.speaker}',
-              button: true,
-              child: GestureDetector(
-                onVerticalDragEnd: (details) {
-                  if (details.primaryVelocity != null && details.primaryVelocity! < -200) {
-                    FullAudioPlayerSheet.show(context);
-                  } else if (details.primaryVelocity != null && details.primaryVelocity! > 200) {
-                    if (state.isPlaying) {
-                      AudioPlayerController.instance.togglePlayPause();
-                    }
-                    AudioPlayerController.instance.dismissMiniPlayer();
-                  }
-                },
-                onHorizontalDragEnd: (details) {
-                  if (details.primaryVelocity != null) {
-                    if (details.primaryVelocity! < -300) {
-                      // Swipe Left -> Next Track
-                      AudioPlayerController.instance.skipNext();
-                    } else if (details.primaryVelocity! > 300) {
-                      // Swipe Right -> Previous Track
-                      AudioPlayerController.instance.skipPrevious();
-                    }
-                  }
-                },
-                child: Material(
-                  color: tokens.surfaceElevated,
-                  borderRadius: BorderRadius.circular(12),
-                  elevation: 4,
-                  clipBehavior: Clip.antiAlias,
+      width: double.infinity,
+      child: Semantics(
+        label: subtitle.isNotEmpty
+            ? 'Now playing: ${track.title}, $subtitle'
+            : 'Now playing: ${track.title}',
+        button: true,
+        child: GestureDetector(
+          behavior: HitTestBehavior.opaque,
+          onHorizontalDragEnd: (details) {
+            final velocity = details.primaryVelocity;
+            if (velocity == null) return;
+            if (velocity < -250) {
+              HapticFeedback.lightImpact();
+              ctrl.skipNext();
+            } else if (velocity > 250) {
+              HapticFeedback.lightImpact();
+              ctrl.skipPrevious();
+            }
+          },
+          onVerticalDragEnd: (details) {
+            final velocity = details.primaryVelocity;
+            if (velocity == null) return;
+            if (velocity > 200) {
+              HapticFeedback.lightImpact();
+              ctrl.stopAndDismiss();
+            } else if (velocity < -200) {
+              _handleExpand(context);
+            }
+          },
+          child: Material(
+            color: tokens.surfaceElevated,
+            child: Column(
+              mainAxisSize: MainAxisSize.max,
+              children: [
+                // 2px top progress bar
+                LinearProgressIndicator(
+                  value: state.progress,
+                  minHeight: 2.0,
+                  backgroundColor: tokens.surfaceVariant,
+                  valueColor: AlwaysStoppedAnimation<Color>(primary),
+                ),
+                Expanded(
                   child: InkWell(
-                    onTap: () => FullAudioPlayerSheet.show(context),
-                    child: Column(
-                      mainAxisSize: MainAxisSize.min,
-                      children: [
-                        // Drag handle hint
-                        Center(
-                          child: Container(
-                            margin: const EdgeInsets.only(top: 4),
-                            width: 30,
-                            height: 3,
-                            decoration: BoxDecoration(
-                              color: tokens.onSurfaceMuted.withValues(alpha: 0.3),
-                              borderRadius: BorderRadius.circular(2),
-                            ),
-                          ),
+                    onTap: () => _handleExpand(context),
+                    child: Align(
+                      alignment: Alignment.center,
+                      child: ConstrainedBox(
+                        constraints: const BoxConstraints(
+                          maxWidth: kContentMaxWidth,
                         ),
-                        Padding(
-                          padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+                        child: Padding(
+                          padding: const EdgeInsets.only(left: 12, right: 4),
                           child: Row(
                             children: [
-                              // Thumbnail
+                              // Rounded artwork
                               ClipRRect(
                                 borderRadius: BorderRadius.circular(8),
                                 child: Container(
-                                  width: 40,
-                                  height: 40,
+                                  width: 44,
+                                  height: 44,
                                   color: tokens.surfaceVariant,
                                   child: track.displayImageUrl != null
                                       ? CachedNetworkImage(
                                           imageUrl: track.displayImageUrl!,
                                           fit: BoxFit.cover,
                                           errorWidget: (_, __, ___) => Icon(
-                                            Icons.headphones,
-                                            color: theme.colorScheme.primary,
+                                            Icons.headphones_rounded,
+                                            color: primary,
                                             size: 22,
                                           ),
                                         )
                                       : Icon(
-                                          Icons.headphones,
-                                          color: theme.colorScheme.primary,
+                                          Icons.headphones_rounded,
+                                          color: primary,
                                           size: 22,
                                         ),
                                 ),
                               ),
-                              const SizedBox(width: 8),
+                              const SizedBox(width: 12),
 
-                              // Title & Speaker
+                              // Title + series/channel subtitle
                               Expanded(
                                 child: Column(
+                                  mainAxisAlignment: MainAxisAlignment.center,
                                   crossAxisAlignment: CrossAxisAlignment.start,
                                   mainAxisSize: MainAxisSize.min,
                                   children: [
@@ -130,36 +154,42 @@ class MiniAudioPlayer extends StatelessWidget {
                                       track.title,
                                       maxLines: 1,
                                       overflow: TextOverflow.ellipsis,
-                                      style: theme.textTheme.bodyMedium?.copyWith(
-                                        fontWeight: FontWeight.bold,
+                                      style:
+                                          theme.textTheme.bodyMedium?.copyWith(
+                                        fontSize: 14,
+                                        fontWeight: FontWeight.w600,
                                         color: tokens.onSurface,
                                       ),
                                     ),
-                                    const SizedBox(height: 1),
-                                    Text(
-                                      '${track.speaker} • ${track.seriesTitle}',
-                                      maxLines: 1,
-                                      overflow: TextOverflow.ellipsis,
-                                      style: theme.textTheme.bodySmall?.copyWith(
-                                        color: tokens.onSurfaceMuted,
+                                    if (subtitle.isNotEmpty) ...[
+                                      const SizedBox(height: 2),
+                                      Text(
+                                        subtitle,
+                                        maxLines: 1,
+                                        overflow: TextOverflow.ellipsis,
+                                        style:
+                                            theme.textTheme.bodyMedium?.copyWith(
+                                          fontSize: 13,
+                                          color: tokens.onSurfaceMuted,
+                                        ),
                                       ),
-                                    ),
+                                    ],
                                   ],
                                 ),
                               ),
 
-                              // Play/Pause button
+                              // Play/Pause button (>= 48dp touch target)
                               if (state.isLoading)
                                 SizedBox(
-                                  width: 36,
-                                  height: 36,
+                                  width: 48,
+                                  height: 48,
                                   child: Center(
                                     child: SizedBox(
-                                      width: 20,
-                                      height: 20,
+                                      width: 22,
+                                      height: 22,
                                       child: CircularProgressIndicator(
                                         strokeWidth: 2.5,
-                                        color: theme.colorScheme.primary,
+                                        color: primary,
                                       ),
                                     ),
                                   ),
@@ -168,66 +198,46 @@ class MiniAudioPlayer extends StatelessWidget {
                                 IconButton(
                                   icon: Icon(
                                     state.isPlaying
-                                        ? Icons.pause_circle_filled
-                                        : Icons.play_circle_filled,
-                                    size: 32,
-                                    color: theme.colorScheme.primary,
+                                        ? Icons.pause_rounded
+                                        : Icons.play_arrow_rounded,
+                                    size: 28,
+                                    color: primary,
                                   ),
                                   tooltip: state.isPlaying ? 'Pause' : 'Play',
-                                  visualDensity: VisualDensity.compact,
-                                  padding: EdgeInsets.zero,
                                   constraints: const BoxConstraints(
-                                    minWidth: 36,
-                                    minHeight: 36,
+                                    minWidth: 48,
+                                    minHeight: 48,
                                   ),
-                                  onPressed: () =>
-                                      AudioPlayerController.instance.togglePlayPause(),
+                                  onPressed: () => ctrl.togglePlayPause(),
                                 ),
 
-                              // Close button
+                              // Dismiss button (>= 48dp touch target)
                               IconButton(
                                 icon: Icon(
                                   Icons.close_rounded,
-                                  size: 18,
+                                  size: 20,
                                   color: tokens.onSurfaceMuted,
                                 ),
-                                tooltip: 'Close player',
-                                visualDensity: VisualDensity.compact,
-                                padding: const EdgeInsets.all(4),
+                                tooltip: 'Dismiss player',
                                 constraints: const BoxConstraints(
-                                  minWidth: 28,
-                                  minHeight: 28,
+                                  minWidth: 48,
+                                  minHeight: 48,
                                 ),
-                                onPressed: () {
-                                  if (state.isPlaying) {
-                                    AudioPlayerController.instance.togglePlayPause();
-                                  }
-                                  AudioPlayerController.instance.dismissMiniPlayer();
-                                },
+                                onPressed: () => ctrl.stopAndDismiss(),
                               ),
                             ],
                           ),
                         ),
-
-                        // Hairline Progress Bar
-                        LinearProgressIndicator(
-                          value: state.progress,
-                          minHeight: 2.0,
-                          backgroundColor: tokens.surfaceVariant,
-                          valueColor: AlwaysStoppedAnimation<Color>(
-                            theme.colorScheme.primary,
-                          ),
-                        ),
-                      ],
+                      ),
                     ),
                   ),
                 ),
-              ),
+                Divider(height: 1, thickness: 1, color: tokens.surfaceBorder),
+              ],
             ),
           ),
         ),
       ),
-    ),
-  );
-}
+    );
+  }
 }

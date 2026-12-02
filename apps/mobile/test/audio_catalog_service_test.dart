@@ -2,6 +2,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:mocktail/mocktail.dart';
 import 'package:mobile/features/audio/adapters/remote_audio_catalog_adapter.dart';
 import 'package:mobile/features/audio/adapters/sqlite_audio_catalog_adapter.dart';
+import 'package:mobile/features/audio/models/audio_catalog_models.dart';
 import 'package:mobile/features/audio/models/audio_track.dart';
 import 'package:mobile/features/audio/models/audio_series.dart';
 import 'package:mobile/features/audio/services/audio_catalog_service.dart';
@@ -13,7 +14,6 @@ AudioSeries _series(String id) => AudioSeries(
       id: id,
       title: id,
       description: '',
-      speaker: '',
       category: '',
       language: '',
       trackCount: 0,
@@ -39,11 +39,11 @@ void main() {
       when(() => local.fetchCatalog(forceRefresh: any(named: 'forceRefresh')))
           .thenThrow(StateError('mirror must not be read while DB is up'));
       when(() => remote.fetchCatalog(forceRefresh: any(named: 'forceRefresh')))
-          .thenAnswer((_) async => [_series('db_series')]);
+          .thenAnswer((_) async => AudioCatalog(series: [_series('db_series')]));
 
       final catalog = await service.getCatalog();
 
-      expect(catalog.single.id, 'db_series');
+      expect(catalog.series.single.id, 'db_series');
       verify(() => remote.fetchCatalog(forceRefresh: any(named: 'forceRefresh'))).called(1);
     });
 
@@ -62,12 +62,22 @@ void main() {
 
     test('search goes through the backend, not the local FTS mirror', () async {
       when(() => local.isInitialized).thenAnswer((_) async => true);
-      when(() => remote.search(any())).thenAnswer((_) async => [_series('hit')]);
+      when(() => remote.search(
+            any(),
+            filter: any(named: 'filter'),
+            limit: any(named: 'limit'),
+          )).thenAnswer(
+        (_) async => AudioSearchResult(query: 'zac', series: [_series('hit')]),
+      );
 
       final results = await service.search('zac');
 
-      expect(results.single.id, 'hit');
-      verify(() => remote.search('zac')).called(1);
+      expect(results.series.single.id, 'hit');
+      verify(() => remote.search(
+            'zac',
+            filter: any(named: 'filter'),
+            limit: any(named: 'limit'),
+          )).called(1);
     });
 
     test('findTrackByYoutubeId directly queries remote adapter', () async {
@@ -76,7 +86,6 @@ void main() {
         title: 'Video Track',
         seriesId: 's1',
         seriesTitle: 'Series 1',
-        speaker: 'Zac Poonen',
         youtubeVideoId: 'video_123',
         durationSeconds: 120,
         audioUrl: 'https://example.com/audio.mp3',

@@ -1,11 +1,12 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:mobile/core/theme/app_tokens.dart';
-import 'package:mobile/features/audio/screens/audio_library_screen.dart';
-import 'package:mobile/features/audio/widgets/audio_search_bar.dart';
-import 'package:mobile/features/audio/widgets/audio_view_mode_segmented_bar.dart';
-import 'package:mobile/features/audio/adapters/remote_audio_catalog_adapter.dart';
+import 'package:mobile/features/audio/controllers/audio_library_controller.dart';
+import 'package:mobile/features/audio/models/audio_catalog_models.dart';
 import 'package:mobile/features/audio/models/audio_series.dart';
+import 'package:mobile/features/audio/models/audio_track.dart';
+import 'package:mobile/features/audio/screens/audio_library_screen.dart';
+import 'package:mobile/features/audio/services/audio_catalog_service.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 void setSurfaceSize(WidgetTester tester, double width, double height) {
@@ -14,147 +15,145 @@ void setSurfaceSize(WidgetTester tester, double width, double height) {
   addTearDown(tester.view.reset);
 }
 
+class _FakeCatalogService extends AudioCatalogService {
+  final List<AudioSeries> series;
+  _FakeCatalogService(this.series);
+
+  @override
+  Future<AudioCatalog> getCatalog({bool forceRefresh = false}) async =>
+      AudioCatalog(
+        series: series,
+        featuredSeries: series,
+      );
+}
+
 void main() {
   setUp(() {
     SharedPreferences.setMockInitialValues({});
-    RemoteAudioCatalogAdapter.seedCacheForTesting();
   });
 
-  Widget buildAudioLibraryTestHarness() {
+  final sampleSeries = [
+    const AudioSeries(
+      id: 'cfc_india',
+      title: 'Romans Exposition',
+      description: 'Verse by verse study',
+      trackCount: 2,
+      category: 'Bible Teaching',
+      language: 'en',
+      contentKinds: ['bibleTeaching'],
+      tracks: [
+        AudioTrack(
+          id: 't1',
+          title: 'Romans 1 - The Gospel',
+          seriesId: 'cfc_india',
+          seriesTitle: 'Romans Exposition',
+          durationSeconds: 1800,
+          audioUrl: 'https://example.com/1.mp3',
+        ),
+      ],
+    ),
+    const AudioSeries(
+      id: 'chennai_cfc',
+      title: 'Sunday Sermons',
+      description: 'Weekly church messages',
+      trackCount: 84,
+      category: 'Sermons',
+      language: 'ta',
+      contentKinds: ['sermon'],
+    ),
+  ];
+
+  Widget buildAudioLibraryTestHarness(AudioLibraryController controller) {
     return MaterialApp(
       theme: ThemeData.dark().copyWith(
         extensions: [AppTokens.dark],
       ),
-      home: const AudioLibraryScreen(),
+      home: AudioLibraryScreen(controller: controller),
     );
   }
 
   group('AudioLibraryScreen Widget Tests', () {
-    testWidgets('renders inline search bar and segmented view mode selector',
+    testWidgets('renders single horizontal scope pill row and Library pill',
         (tester) async {
       setSurfaceSize(tester, 600, 900);
-      await tester.pumpWidget(buildAudioLibraryTestHarness());
-      await tester.pump(const Duration(seconds: 4));
+      final controller = AudioLibraryController(
+        catalogService: _FakeCatalogService(sampleSeries),
+        autoLoad: false,
+        initialState: AudioLibraryViewState(
+          isLoading: false,
+          allSeries: sampleSeries,
+          featuredSeries: sampleSeries,
+          availableLanguages: const ['en', 'ta'],
+          availableTopics: const ['Bible Teaching', 'Sermons'],
+        ),
+      );
+      addTearDown(controller.dispose);
 
-      // Verify Title
-      expect(find.text('Audio Library'), findsOneWidget);
+      await tester.pumpWidget(buildAudioLibraryTestHarness(controller));
+      await tester.pump();
 
-      // Verify Inline Search Bar
-      expect(find.byType(AudioSearchBar), findsOneWidget);
-
-      // Verify Segmented View Mode
-      expect(find.byType(AudioViewModeSegmentedBar), findsOneWidget);
-      expect(find.text('Featured'), findsOneWidget);
-      expect(find.text('Categories'), findsOneWidget);
-      expect(find.text('Speakers'), findsOneWidget);
-      expect(find.text('A–Z'), findsOneWidget);
+      expect(find.text('Audio'), findsOneWidget);
+      expect(find.text('All'), findsOneWidget);
+      expect(find.text('Following'), findsOneWidget);
+      expect(find.text('Sermons'), findsOneWidget);
+      expect(find.text('Teaching'), findsOneWidget);
+      expect(find.text('Songs'), findsOneWidget);
+      expect(find.text('Library'), findsOneWidget);
+      // Zero speaker classification chrome
+      expect(find.text('Speakers'), findsNothing);
+      expect(tester.takeException(), isNull);
     });
 
-    testWidgets('typing in search bar instantly filters without error',
+    testWidgets('switching scope pills and Library view updates UI cleanly',
         (tester) async {
       setSurfaceSize(tester, 600, 900);
-      await tester.pumpWidget(buildAudioLibraryTestHarness());
-      await tester.pump(const Duration(seconds: 4));
+      final controller = AudioLibraryController(
+        catalogService: _FakeCatalogService(sampleSeries),
+        autoLoad: false,
+        initialState: AudioLibraryViewState(
+          isLoading: false,
+          allSeries: sampleSeries,
+          featuredSeries: sampleSeries,
+          availableLanguages: const ['en', 'ta'],
+        ),
+      );
+      addTearDown(controller.dispose);
 
-      final searchField = find.byType(TextField);
-      expect(searchField, findsOneWidget);
+      await tester.pumpWidget(buildAudioLibraryTestHarness(controller));
+      await tester.pump();
 
-      // Enter search query
-      await tester.enterText(searchField, 'Romans');
-      await tester.pump(const Duration(milliseconds: 300));
+      await tester.tap(find.text('Sermons'));
+      await tester.pump();
+      expect(controller.state.scope, AudioHomeScope.sermon);
 
-      // Expect search results section header
-      expect(find.textContaining('Search Results'), findsOneWidget);
-      expect(find.text('Clear Search'), findsOneWidget);
-
-      // Tap clear search
-      await tester.tap(find.text('Clear Search'));
-      await tester.pump(const Duration(milliseconds: 300));
-
-      // Expect back to default mode
-      expect(find.byType(AudioViewModeSegmentedBar), findsOneWidget);
-
-      await tester.pump(const Duration(seconds: 4));
+      await tester.ensureVisible(find.text('Library'));
+      await tester.tap(find.text('Library'));
+      await tester.pump();
+      expect(controller.state.view, AudioHomeView.library);
+      expect(tester.takeException(), isNull);
     });
 
-    testWidgets('switching view modes switches body content',
+    testWidgets(
+        'renders across viewport breakpoints (320, 600, 840, 1400) without overflow',
         (tester) async {
-      setSurfaceSize(tester, 600, 900);
-      await tester.pumpWidget(buildAudioLibraryTestHarness());
-      await tester.pump(const Duration(seconds: 4));
+      final controller = AudioLibraryController(
+        catalogService: _FakeCatalogService(sampleSeries),
+        autoLoad: false,
+        initialState: AudioLibraryViewState(
+          isLoading: false,
+          allSeries: sampleSeries,
+          featuredSeries: sampleSeries,
+          availableLanguages: const ['en', 'ta'],
+          availableTopics: const ['Bible Teaching', 'Sermons'],
+        ),
+      );
+      addTearDown(controller.dispose);
 
-      // Tap Categories
-      final catBtn = find.text('Categories');
-      await tester.ensureVisible(catBtn);
-      await tester.tap(catBtn);
-      await tester.pump(const Duration(milliseconds: 300));
-
-      // Tap Speakers
-      final speakerBtn = find.text('Speakers');
-      await tester.ensureVisible(speakerBtn);
-      await tester.tap(speakerBtn);
-      await tester.pump(const Duration(milliseconds: 300));
-
-      // Tap A–Z
-      final azBtn = find.text('A–Z');
-      await tester.ensureVisible(azBtn);
-      await tester.tap(azBtn);
-      await tester.pump(const Duration(milliseconds: 300));
-
-      await tester.pump(const Duration(seconds: 4));
-    });
-
-    testWidgets('renders across viewport breakpoints (320, 600, 840, 1400) without overflow',
-        (tester) async {
       for (final width in [320.0, 600.0, 840.0, 1400.0]) {
         setSurfaceSize(tester, width, 900);
-        await tester.pumpWidget(buildAudioLibraryTestHarness());
-        await tester.pump(const Duration(seconds: 4));
+        await tester.pumpWidget(buildAudioLibraryTestHarness(controller));
+        await tester.pump();
 
-        expect(tester.takeException(), isNull,
-            reason: 'Failed at width $width');
-      }
-    });
-
-    testWidgets('renders the YouTube tab across breakpoints without overflow',
-        (tester) async {
-      RemoteAudioCatalogAdapter.seedCacheForTesting([
-        const AudioSeries(
-          id: 'cfc_india',
-          title: 'CFC India - Zac Poonen',
-          description: 'Weekly sermons',
-          speaker: 'Zac Poonen',
-          trackCount: 320,
-          category: 'YouTube',
-          language: 'English',
-        ),
-        const AudioSeries(
-          id: 'chennai_cfc',
-          title: 'Chennai CFC',
-          description: 'Church messages',
-          speaker: 'CFC Elders',
-          trackCount: 84,
-          category: 'YouTube',
-          language: 'Tamil',
-        ),
-      ]);
-
-      for (final width in [320.0, 600.0, 840.0, 1400.0]) {
-        setSurfaceSize(tester, width, 1600);
-        await tester.pumpWidget(buildAudioLibraryTestHarness());
-        await tester.pump(const Duration(seconds: 4));
-
-        await tester.tap(find.text('YouTube'));
-        await tester.pump(const Duration(seconds: 2));
-
-        expect(find.textContaining('YouTube Channels'), findsOneWidget,
-            reason: 'YouTube tab header missing at width $width');
-        // The test user has no channel subscriptions, so the tab shows the
-        // subscribe call to action instead of the channel grid.
-        expect(find.text('Not following any channels yet'), findsOneWidget,
-            reason: 'Subscribe CTA missing at width $width');
-        expect(find.text('Follow channels'), findsOneWidget,
-            reason: 'Subscribe button missing at width $width');
         expect(tester.takeException(), isNull,
             reason: 'Failed at width $width');
       }

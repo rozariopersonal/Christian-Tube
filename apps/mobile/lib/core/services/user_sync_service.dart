@@ -73,8 +73,14 @@ class SyncOp {
 
 class UserSyncService extends ChangeNotifier {
   static const String likedVideoType = 'liked_video';
+  static const String videoLikeType = 'video_like';
   static const String likedShortType = 'liked_short';
   static const String watchLaterType = 'watch_later';
+  static const String audioHistoryType = 'audio_history';
+  static const String audioPlayheadType = 'audio_playhead';
+  static const String audioLikeType = 'audio_like';
+  static const String audioListenLaterType = 'audio_listen_later';
+  static const String audioSavedSeriesType = 'audio_saved_series';
   static final UserSyncService instance = UserSyncService._internal();
   factory UserSyncService() => instance;
 
@@ -136,10 +142,166 @@ class UserSyncService extends ChangeNotifier {
       for (final item in likedItems(itemType))
         if (item['id'] is String) item['id'] as String,
     };
-    final tombstoneKey = itemType == likedVideoType
-        ? 'likedVideoTombstones'
-        : 'likedShortTombstones';
+    final isVideoLike =
+        itemType == likedVideoType || itemType == videoLikeType;
+    final tombstoneKey = itemType == audioLikeType
+        ? 'audioLikeTombstones'
+        : (isVideoLike ? 'likedVideoTombstones' : 'likedShortTombstones');
     final tombstones = _remoteState?[tombstoneKey];
+    if (tombstones is Map) {
+      for (final id in tombstones.keys) {
+        ids.remove(id.toString());
+      }
+    }
+    for (final op in _pendingOps.values) {
+      if (op.kind != 'watch_item') continue;
+      final matchesType = op.itemType == itemType ||
+          (isVideoLike &&
+              (op.itemType == likedVideoType || op.itemType == videoLikeType));
+      if (!matchesType) continue;
+      if (op.isDeleted) {
+        ids.remove(op.itemId);
+      } else {
+        ids.add(op.itemId);
+      }
+    }
+    return ids;
+  }
+
+  List<Map<String, dynamic>> likedItems(String itemType) {
+    final itemsById = <String, Map<String, dynamic>>{};
+    final isVideoLike =
+        itemType == likedVideoType || itemType == videoLikeType;
+    final itemsKey = itemType == audioLikeType
+        ? 'audioLikes'
+        : (isVideoLike ? 'likedVideos' : 'likedShorts');
+    final tombstoneKey = itemType == audioLikeType
+        ? 'audioLikeTombstones'
+        : (isVideoLike ? 'likedVideoTombstones' : 'likedShortTombstones');
+    final rows = _remoteState?[itemsKey];
+    if (rows is List) {
+      for (final row in rows.whereType<Map>()) {
+        final nested = itemType == audioLikeType
+            ? (row['track'] ?? row['item'] ?? row)
+            : row['video'];
+        if (nested is Map && nested['id'] != null) {
+          final id = nested['id'].toString();
+          itemsById[id] = Map<String, dynamic>.from(nested)..['id'] = id;
+        }
+      }
+    }
+    final tombstones = _remoteState?[tombstoneKey];
+    if (tombstones is Map) {
+      for (final id in tombstones.keys) {
+        itemsById.remove(id.toString());
+      }
+    }
+    for (final op in _pendingOps.values) {
+      if (op.kind != 'watch_item') continue;
+      final matchesType = op.itemType == itemType ||
+          (isVideoLike &&
+              (op.itemType == likedVideoType || op.itemType == videoLikeType));
+      if (!matchesType) continue;
+      if (op.isDeleted) {
+        itemsById.remove(op.itemId);
+      } else {
+        itemsById.putIfAbsent(op.itemId, () => _snapshotVideoForOp(op));
+      }
+    }
+    return itemsById.values.toList(growable: false);
+  }
+
+  bool isLiked(String itemType, String itemId) =>
+      itemId.isNotEmpty && likedIds(itemType).contains(itemId);
+
+  Future<void> setLiked({
+    required String itemType,
+    required String itemId,
+    required bool liked,
+    Map<String, dynamic>? payloadSnapshot,
+  }) async {
+    final state = _remoteState;
+    if (state != null) {
+      final isAudio = itemType == audioLikeType;
+      final isVideo = itemType == likedVideoType || itemType == videoLikeType;
+      final itemsKey = isAudio
+          ? 'audioLikes'
+          : (isVideo ? 'likedVideos' : 'likedShorts');
+      final tombstonesKey = isAudio
+          ? 'audioLikeTombstones'
+          : (isVideo ? 'likedVideoTombstones' : 'likedShortTombstones');
+      final nestedKey = isAudio ? 'track' : 'video';
+      final rows = ((state[itemsKey] as List?) ?? const [])
+          .whereType<Map>()
+          .where((row) {
+            final nested = row[nestedKey];
+            final id = nested is Map ? nested['id']?.toString() : row['id']?.toString();
+            return id != itemId;
+          })
+          .map((row) => Map<String, dynamic>.from(row))
+          .toList();
+      final tombstones = Map<String, dynamic>.from(
+        (state[tombstonesKey] as Map?) ?? const {},
+      );
+      final timestamp = nowServerAligned();
+      if (liked) {
+        tombstones.remove(itemId);
+        rows.insert(0, {
+          nestedKey: payloadSnapshot != null
+              ? {...payloadSnapshot, 'id': itemId}
+              : {'id': itemId},
+          'likedAt': timestamp
+        });
+      } else {
+        tombstones[itemId] = timestamp;
+      }
+      _remoteState = {...state, itemsKey: rows, tombstonesKey: tombstones};
+      notifyListeners();
+    }
+    await enqueueWatchItem(
+      itemType: itemType,
+      itemId: itemId,
+      payloadJson: payloadSnapshot != null ? jsonEncode(payloadSnapshot) : null,
+      isDeleted: !liked,
+    );
+    unawaited(pullAndFlush(force: true));
+  }
+
+  // ---------------------------------------------------------------------------
+  // Unified Audio v2 Sync Helpers (Likes, Listen Later, Saved Series, History,
+  // Playheads, and Monotonic Clear-Before Watermark)
+  // ---------------------------------------------------------------------------
+
+  /// Monotonic epoch-ms watermark before which audio history entries are
+  /// considered cleared across devices.
+  int get audioHistoryClearBefore {
+    final remotePrefs = _remoteState?['preferences'];
+    final remoteVal = remotePrefs is Map
+        ? (remotePrefs['audioHistoryClearBefore'] as num?)?.toInt() ?? 0
+        : 0;
+    final pendingOp = _pendingOps['pref:audioHistoryClearBefore'];
+    final pendingVal = (pendingOp?.prefValue as num?)?.toInt() ?? 0;
+    return remoteVal > pendingVal ? remoteVal : pendingVal;
+  }
+
+  Set<String> _syncedAudioCollectionIds({
+    required String itemType,
+    required String itemsKey,
+    required String tombstonesKey,
+    required String nestedKey,
+  }) {
+    final ids = <String>{};
+    final rows = _remoteState?[itemsKey];
+    if (rows is List) {
+      for (final row in rows.whereType<Map>()) {
+        final nested = row[nestedKey];
+        final id = nested is Map
+            ? nested['id']?.toString()
+            : (row['itemId'] ?? row['id'])?.toString();
+        if (id != null && id.isNotEmpty) ids.add(id);
+      }
+    }
+    final tombstones = _remoteState?[tombstonesKey];
     if (tombstones is Map) {
       for (final id in tombstones.keys) {
         ids.remove(id.toString());
@@ -156,80 +318,225 @@ class UserSyncService extends ChangeNotifier {
     return ids;
   }
 
-  List<Map<String, dynamic>> likedItems(String itemType) {
-    final itemsById = <String, Map<String, dynamic>>{};
-    final itemsKey = itemType == likedVideoType ? 'likedVideos' : 'likedShorts';
-    final tombstoneKey = itemType == likedVideoType
-        ? 'likedVideoTombstones'
-        : 'likedShortTombstones';
-    final rows = _remoteState?[itemsKey];
+  Set<String> get audioLikedIds => likedIds(audioLikeType);
+  bool isAudioLiked(String trackId) => isLiked(audioLikeType, trackId);
+
+  Future<void> setAudioLiked({
+    required String trackId,
+    required bool liked,
+    Map<String, dynamic>? trackSnapshot,
+  }) =>
+      setLiked(
+        itemType: audioLikeType,
+        itemId: trackId,
+        liked: liked,
+        payloadSnapshot: trackSnapshot,
+      );
+
+  Set<String> get audioListenLaterIds => _syncedAudioCollectionIds(
+        itemType: audioListenLaterType,
+        itemsKey: 'audioListenLater',
+        tombstonesKey: 'audioListenLaterTombstones',
+        nestedKey: 'track',
+      );
+
+  bool isAudioListenLater(String trackId) =>
+      trackId.isNotEmpty && audioListenLaterIds.contains(trackId);
+
+  Future<void> setAudioListenLater({
+    required String trackId,
+    required bool saved,
+    Map<String, dynamic>? trackSnapshot,
+  }) async {
+    if (trackId.isEmpty) return;
+    await enqueueWatchItem(
+      itemType: audioListenLaterType,
+      itemId: trackId,
+      payloadJson: trackSnapshot != null ? jsonEncode(trackSnapshot) : null,
+      isDeleted: !saved,
+    );
+    notifyListeners();
+  }
+
+  Set<String> get audioSavedSeriesIds => _syncedAudioCollectionIds(
+        itemType: audioSavedSeriesType,
+        itemsKey: 'audioSavedSeries',
+        tombstonesKey: 'audioSavedSeriesTombstones',
+        nestedKey: 'series',
+      );
+
+  bool isAudioSeriesSaved(String seriesId) =>
+      seriesId.isNotEmpty && audioSavedSeriesIds.contains(seriesId);
+
+  Future<void> setAudioSeriesSaved({
+    required String seriesId,
+    required bool saved,
+    Map<String, dynamic>? seriesSnapshot,
+  }) async {
+    if (seriesId.isEmpty) return;
+    await enqueueWatchItem(
+      itemType: audioSavedSeriesType,
+      itemId: seriesId,
+      payloadJson: seriesSnapshot != null ? jsonEncode(seriesSnapshot) : null,
+      isDeleted: !saved,
+    );
+    notifyListeners();
+  }
+
+  /// Returns merged audio listening history respecting tombstones and the
+  /// monotonic [audioHistoryClearBefore] watermark.
+  List<Map<String, dynamic>> audioHistoryItems() {
+    final watermark = audioHistoryClearBefore;
+    final tombstones = (_remoteState?['audioHistoryTombstones'] as Map?) ?? const {};
+    final byId = <String, Map<String, dynamic>>{};
+
+    final rows = _remoteState?['audioHistory'];
     if (rows is List) {
       for (final row in rows.whereType<Map>()) {
-        final video = row['video'];
-        if (video is Map && video['id'] != null) {
-          final id = video['id'].toString();
-          itemsById[id] = Map<String, dynamic>.from(video)..['id'] = id;
+        final track = row['track'];
+        final id = track is Map
+            ? track['id']?.toString()
+            : (row['trackId'] ?? row['itemId'] ?? row['id'])?.toString();
+        if (id == null || id.isEmpty) continue;
+        final playedAt = (row['playedAt'] as num?)?.toInt() ??
+            (row['updatedAt'] as num?)?.toInt() ??
+            0;
+        if (watermark > 0 && playedAt <= watermark) continue;
+        final tombTs = (tombstones[id] as num?)?.toInt();
+        if (tombTs != null && tombTs >= playedAt) continue;
+        byId[id] = Map<String, dynamic>.from(row);
+      }
+    }
+
+    for (final op in _pendingOps.values) {
+      if (op.kind != 'watch_item' || op.itemType != audioHistoryType) continue;
+      if (op.isDeleted || (watermark > 0 && op.clientUpdatedAt <= watermark)) {
+        byId.remove(op.itemId);
+      } else {
+        byId[op.itemId] = {
+          'trackId': op.itemId,
+          'track': _snapshotVideoForOp(op),
+          'positionSeconds': op.positionSeconds ?? 0,
+          'durationSeconds': op.durationSeconds ?? 0,
+          'playedAt': op.clientUpdatedAt,
+        };
+      }
+    }
+
+    final sorted = byId.values.toList()
+      ..sort((a, b) {
+        final aTs = (a['playedAt'] as num?)?.toInt() ?? 0;
+        final bTs = (b['playedAt'] as num?)?.toInt() ?? 0;
+        return bTs.compareTo(aTs);
+      });
+    return sorted;
+  }
+
+  /// Merged audio playheads (`trackId -> { positionSeconds, durationSeconds, updatedAt }`).
+  Map<String, Map<String, dynamic>> audioPlayheads() {
+    final merged = <String, Map<String, dynamic>>{};
+    final remote = _remoteState?['audioPlayheads'];
+    if (remote is Map) {
+      for (final entry in remote.entries) {
+        if (entry.value is Map) {
+          merged[entry.key.toString()] =
+              Map<String, dynamic>.from(entry.value as Map);
         }
       }
     }
-    final tombstones = _remoteState?[tombstoneKey];
-    if (tombstones is Map) {
-      for (final id in tombstones.keys) {
-        itemsById.remove(id.toString());
-      }
-    }
     for (final op in _pendingOps.values) {
-      if (op.kind != 'watch_item' || op.itemType != itemType) continue;
+      if (op.kind != 'watch_item' || op.itemType != audioPlayheadType) continue;
       if (op.isDeleted) {
-        itemsById.remove(op.itemId);
+        merged.remove(op.itemId);
       } else {
-        itemsById.putIfAbsent(op.itemId, () => {'id': op.itemId});
+        merged[op.itemId] = {
+          'positionSeconds': op.positionSeconds ?? 0,
+          if ((op.durationSeconds ?? 0) > 0)
+            'durationSeconds': op.durationSeconds,
+          'updatedAt': op.clientUpdatedAt,
+        };
       }
     }
-    return itemsById.values.toList(growable: false);
+    return merged;
   }
 
-  bool isLiked(String itemType, String itemId) =>
-      itemId.isNotEmpty && likedIds(itemType).contains(itemId);
-
-  Future<void> setLiked({
-    required String itemType,
-    required String itemId,
-    required bool liked,
+  Future<void> recordAudioHistory({
+    required String trackId,
+    int positionSeconds = 0,
+    int durationSeconds = 0,
+    Map<String, dynamic>? trackSnapshot,
   }) async {
+    if (trackId.isEmpty) return;
+    await enqueueWatchItem(
+      itemType: audioHistoryType,
+      itemId: trackId,
+      positionSeconds: positionSeconds,
+      durationSeconds: durationSeconds,
+      payloadJson: trackSnapshot != null ? jsonEncode(trackSnapshot) : null,
+      isDeleted: false,
+    );
+  }
+
+  Future<void> removeAudioHistory(String trackId) async {
+    if (trackId.isEmpty) return;
+    await enqueueWatchItem(
+      itemType: audioHistoryType,
+      itemId: trackId,
+      isDeleted: true,
+    );
+    notifyListeners();
+  }
+
+  /// Advances the monotonic `audioHistoryClearBefore` watermark and removes
+  /// cleared entries from the in-memory remote snapshot.
+  Future<int> clearAudioHistory({int? clearBeforeMs}) async {
+    final candidate = clearBeforeMs ?? nowServerAligned();
+    final current = audioHistoryClearBefore;
+    final nextWatermark = candidate > current ? candidate : current;
+    if (nextWatermark <= current && current > 0) {
+      return current;
+    }
+
     final state = _remoteState;
     if (state != null) {
-      final isVideo = itemType == likedVideoType;
-      final itemsKey = isVideo ? 'likedVideos' : 'likedShorts';
-      final tombstonesKey =
-          isVideo ? 'likedVideoTombstones' : 'likedShortTombstones';
-      final rows = ((state[itemsKey] as List?) ?? const [])
+      final nextPrefs = Map<String, dynamic>.from(
+        (state['preferences'] as Map?) ?? const {},
+      )..['audioHistoryClearBefore'] = nextWatermark;
+      final filteredHistory = ((state['audioHistory'] as List?) ?? const [])
           .whereType<Map>()
-          .where((row) => (row['video'] as Map?)?['id']?.toString() != itemId)
+          .where((row) {
+            final playedAt = (row['playedAt'] as num?)?.toInt() ??
+                (row['updatedAt'] as num?)?.toInt() ??
+                0;
+            return playedAt > nextWatermark;
+          })
           .map((row) => Map<String, dynamic>.from(row))
           .toList();
-      final tombstones = Map<String, dynamic>.from(
-        (state[tombstonesKey] as Map?) ?? const {},
-      );
-      final timestamp = nowServerAligned();
-      if (liked) {
-        tombstones.remove(itemId);
-        rows.insert(0, {
-          'video': {'id': itemId},
-          'likedAt': timestamp
-        });
-      } else {
-        tombstones[itemId] = timestamp;
-      }
-      _remoteState = {...state, itemsKey: rows, tombstonesKey: tombstones};
+      _remoteState = {
+        ...state,
+        'preferences': nextPrefs,
+        'audioHistory': filteredHistory,
+      };
       notifyListeners();
     }
+
+    await enqueuePreference('audioHistoryClearBefore', nextWatermark);
+    return nextWatermark;
+  }
+
+  Future<void> recordAudioPlayhead({
+    required String trackId,
+    required int positionSeconds,
+    int durationSeconds = 0,
+  }) async {
+    if (trackId.isEmpty) return;
     await enqueueWatchItem(
-      itemType: itemType,
-      itemId: itemId,
-      isDeleted: !liked,
+      itemType: audioPlayheadType,
+      itemId: trackId,
+      positionSeconds: positionSeconds,
+      durationSeconds: durationSeconds,
+      isDeleted: false,
     );
-    unawaited(pullAndFlush(force: true));
   }
 
   int nowServerAligned() =>
@@ -260,7 +567,8 @@ class UserSyncService extends ChangeNotifier {
         if (k.startsWith(_keyPendingPrefix) ||
             k.startsWith('video_playhead_') ||
             k.startsWith('watch_later_v1_') ||
-            k.startsWith('playlists_v1_')) {
+            k.startsWith('playlists_v1_') ||
+            k.startsWith('audio_local_store_')) {
           await prefs.remove(k);
         }
       }
@@ -661,21 +969,33 @@ class UserSyncService extends ChangeNotifier {
             break;
           case 'add_item':
             await _dio.post('/api/user/playlists/${op.itemId}/items', data: {
-              'videoId': payload['videoId'],
+              if (payload['mediaType'] != null)
+                'mediaType': payload['mediaType'],
+              if (payload['mediaId'] != null) 'mediaId': payload['mediaId'],
+              if (payload['videoId'] != null) 'videoId': payload['videoId'],
+              if (payload['trackId'] != null) 'trackId': payload['trackId'],
+              if (payload['snapshot'] != null) 'snapshot': payload['snapshot'],
               'clientUpdatedAt': op.clientUpdatedAt,
             });
             break;
           case 'remove_item':
+            final removeId = payload['mediaId'] ?? payload['videoId'] ?? payload['trackId'];
             await _dio.delete(
-              '/api/user/playlists/${op.itemId}/items/${payload['videoId']}',
-              queryParameters: {'clientUpdatedAt': op.clientUpdatedAt},
+              '/api/user/playlists/${op.itemId}/items/$removeId',
+              queryParameters: {
+                if (payload['mediaType'] != null)
+                  'mediaType': payload['mediaType'],
+                'clientUpdatedAt': op.clientUpdatedAt,
+              },
             );
             break;
           case 'reorder':
             await _dio.put(
               '/api/user/playlists/${op.itemId}/items/reorder',
               data: {
-                'videoIds': payload['videoIds'],
+                if (payload['items'] != null) 'items': payload['items'],
+                if (payload['videoIds'] != null)
+                  'videoIds': payload['videoIds'],
                 'clientUpdatedAt': op.clientUpdatedAt,
               },
             );
@@ -864,8 +1184,11 @@ class UserSyncService extends ChangeNotifier {
 
     for (final op in watchOps) {
       // Likes are patched eagerly by setLiked(); re-patching here would
-      // replace the rich video payload with an id-only placeholder.
-      if (op.itemType == likedVideoType || op.itemType == likedShortType) {
+      // replace the rich payload with an id-only placeholder.
+      if (op.itemType == likedVideoType ||
+          op.itemType == videoLikeType ||
+          op.itemType == likedShortType ||
+          op.itemType == audioLikeType) {
         continue;
       }
       switch (op.itemType) {
@@ -908,6 +1231,69 @@ class UserSyncService extends ChangeNotifier {
           }
           next[itemsKey] = rows;
           next[tombstonesKey] = tombstones;
+          break;
+        case audioHistoryType:
+        case audioListenLaterType:
+        case audioSavedSeriesType:
+          final isHistory = op.itemType == audioHistoryType;
+          final isSeries = op.itemType == audioSavedSeriesType;
+          final itemsKey = isHistory
+              ? 'audioHistory'
+              : (isSeries ? 'audioSavedSeries' : 'audioListenLater');
+          final tombstonesKey = isHistory
+              ? 'audioHistoryTombstones'
+              : (isSeries
+                  ? 'audioSavedSeriesTombstones'
+                  : 'audioListenLaterTombstones');
+          final nestedKey = isSeries ? 'series' : 'track';
+          final rows = (next[itemsKey] as List?)
+                  ?.whereType<Map>()
+                  .map((row) => Map<String, dynamic>.from(row))
+                  .toList() ??
+              <Map<String, dynamic>>[];
+          rows.removeWhere((row) {
+            final nested = row[nestedKey];
+            final id = nested is Map
+                ? nested['id']?.toString()
+                : (row['trackId'] ?? row['itemId'] ?? row['id'])?.toString();
+            return id == op.itemId;
+          });
+          final tombstones = Map<String, dynamic>.from(
+            (next[tombstonesKey] as Map?) ?? const {},
+          );
+          if (op.isDeleted) {
+            tombstones[op.itemId] = op.clientUpdatedAt;
+          } else {
+            tombstones.remove(op.itemId);
+            rows.insert(0, {
+              if (isHistory) 'trackId': op.itemId,
+              nestedKey: _snapshotVideoForOp(op),
+              if (isHistory) 'positionSeconds': op.positionSeconds ?? 0,
+              if (isHistory) 'durationSeconds': op.durationSeconds ?? 0,
+              if (isHistory)
+                'playedAt': op.clientUpdatedAt
+              else
+                'updatedAt': op.clientUpdatedAt,
+            });
+          }
+          next[itemsKey] = rows;
+          next[tombstonesKey] = tombstones;
+          break;
+        case audioPlayheadType:
+          final playheads = Map<String, dynamic>.from(
+            (next['audioPlayheads'] as Map?) ?? const {},
+          );
+          if (op.isDeleted) {
+            playheads.remove(op.itemId);
+          } else {
+            playheads[op.itemId] = <String, dynamic>{
+              'positionSeconds': op.positionSeconds ?? 0,
+              if ((op.durationSeconds ?? 0) > 0)
+                'durationSeconds': op.durationSeconds,
+              'updatedAt': op.clientUpdatedAt,
+            };
+          }
+          next['audioPlayheads'] = playheads;
           break;
         case 'video_playhead':
           final playheads = Map<String, dynamic>.from(

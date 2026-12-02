@@ -1,10 +1,9 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:mobile/features/audio/controllers/audio_library_controller.dart';
+import 'package:mobile/features/audio/models/audio_catalog_models.dart';
 import 'package:mobile/features/audio/models/audio_series.dart';
-import 'package:mobile/features/audio/models/audio_track.dart';
 import 'package:mobile/features/audio/services/audio_catalog_service.dart';
-import 'package:mobile/features/audio/services/audio_storage_service.dart';
 import 'package:mobile/shared/services/library_languages_controller.dart';
 
 class _FakeCatalogService extends AudioCatalogService {
@@ -12,24 +11,15 @@ class _FakeCatalogService extends AudioCatalogService {
   _FakeCatalogService(this.series);
 
   @override
-  Future<List<AudioSeries>> getCatalog({bool forceRefresh = false}) async =>
-      series;
+  Future<AudioCatalog> getCatalog({bool forceRefresh = false}) async =>
+      AudioCatalog(series: series);
 }
 
-class _FakeStorageService extends AudioStorageService {
-  @override
-  Future<AudioTrack?> getLastTrack() async => null;
-
-  @override
-  Future<int> getPosition(String trackId) async => 0;
-}
-
-AudioSeries _series(String id, String language, {String category = 'All'}) {
+AudioSeries _series(String id, String language, {String category = 'Sermons'}) {
   return AudioSeries(
     id: id,
     title: 'Series $id',
     description: '',
-    speaker: 'Zac Poonen',
     coverUrl: null,
     trackCount: 1,
     category: category,
@@ -41,13 +31,12 @@ AudioSeries _series(String id, String language, {String category = 'All'}) {
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
 
-  group('AudioLibraryController language source of truth', () {
+  group('AudioLibraryController language filtering', () {
     setUp(() {
-      // Start with no persisted selection so the default is 'All'.
       SharedPreferences.setMockInitialValues({});
     });
 
-    test('announces its languages and filters by the shared selection',
+    test('exposes available languages and filters scopedSeries by language draft',
         () async {
       final lang = LibraryLanguagesController();
       final controller = AudioLibraryController(
@@ -55,60 +44,54 @@ void main() {
           _series('en1', 'en'),
           _series('ta1', 'ta'),
         ]),
-        storageService: _FakeStorageService(),
         langController: lang,
+        autoLoad: false,
       );
-      await Future<void>.delayed(const Duration(milliseconds: 50));
+      await controller.loadData();
 
-      // Audio languages are registered with the shared controller.
-      final available = lang.state.availableLanguages
-          .map((c) => c.toLowerCase())
-          .toSet();
-      expect(available, containsAll(['all', 'en', 'ta']));
+      expect(controller.state.availableLanguages, containsAll(['en', 'ta']));
+      expect(controller.state.hasActiveFilters, isFalse);
+      expect(controller.state.scopedSeries.length, 2);
 
-      // Initially everything is selected.
-      expect(controller.state.isAllLanguagesSelected, isTrue);
-      expect(controller.state.filteredSeries.length, 2);
-
-      // Selecting Tamil on the shared controller filters audio to Tamil.
-      await lang.selectLanguages({'ta'});
-      await Future<void>.delayed(const Duration(milliseconds: 20));
-      expect(controller.state.selectedLanguages, {'ta'});
-      expect(controller.state.filteredSeries.map((s) => s.id), ['ta1']);
-
-      // The selection is a single global source of truth.
-      expect(lang.state.selectedLanguages, {'ta'});
+      controller.applyFilter(const AudioFilterDraft(languages: {'ta'}));
+      expect(controller.state.hasActiveFilters, isTrue);
+      expect(controller.state.filter.languages, {'ta'});
+      expect(controller.state.scopedSeries.map((s) => s.id), ['ta1']);
 
       controller.dispose();
       lang.dispose();
     });
 
-    test('resetFilters resets the shared language selection to All', () async {
+    test('clearFilter and removeLanguageFilter reset language filter state',
+        () async {
       final lang = LibraryLanguagesController();
       final controller = AudioLibraryController(
         catalogService: _FakeCatalogService([
           _series('en1', 'en'),
           _series('ta1', 'ta'),
         ]),
-        storageService: _FakeStorageService(),
         langController: lang,
+        autoLoad: false,
       );
-      await Future<void>.delayed(const Duration(milliseconds: 50));
+      await controller.loadData();
 
-      await lang.selectLanguages({'en'});
-      await Future<void>.delayed(const Duration(milliseconds: 20));
-      expect(controller.state.selectedLanguages, {'en'});
+      controller.applyFilter(const AudioFilterDraft(languages: {'en', 'ta'}));
+      expect(controller.state.filter.languages, {'en', 'ta'});
 
-      controller.resetFilters();
-      await Future<void>.delayed(const Duration(milliseconds: 20));
-      expect(controller.state.isAllLanguagesSelected, isTrue);
-      expect(lang.state.isAllLanguages, isTrue);
+      controller.removeLanguageFilter('en');
+      expect(controller.state.filter.languages, {'ta'});
+      expect(controller.state.scopedSeries.map((s) => s.id), ['ta1']);
+
+      controller.clearFilter();
+      expect(controller.state.hasActiveFilters, isFalse);
+      expect(controller.state.scopedSeries.length, 2);
 
       controller.dispose();
       lang.dispose();
     });
 
-    test('canonicalizes full English names to codes on load', () async {
+    test('matches canonical codes against full language names in series metadata',
+        () async {
       final lang = LibraryLanguagesController();
       final controller = AudioLibraryController(
         catalogService: _FakeCatalogService([
@@ -116,25 +99,18 @@ void main() {
           _series('ta1', 'Tamil'),
           _series('fr1', 'Français'),
         ]),
-        storageService: _FakeStorageService(),
         langController: lang,
+        autoLoad: false,
       );
-      await Future<void>.delayed(const Duration(milliseconds: 50));
+      await controller.loadData();
 
-      // States expose canonical codes, not the raw catalog names.
-      expect(controller.state.availableLanguages, containsAll(['All', 'en', 'ta', 'fr']));
-      expect(controller.state.availableLanguages, isNot(contains('English')));
-      expect(controller.state.languageTrackCounts.keys, containsAll(['en', 'ta', 'fr']));
+      // Canonical code 'ta' matches series tagged 'Tamil'.
+      controller.applyFilter(const AudioFilterDraft(languages: {'ta'}));
+      expect(controller.state.scopedSeries.map((s) => s.id), ['ta1']);
 
-      // The names register once with the shared controller (no duplicates).
-      final available = lang.state.availableLanguages;
-      expect(available.toSet().length, available.length);
-      expect(available, containsAll(['en', 'ta', 'fr']));
-
-      // A name-based selection (as saved by older builds) still filters.
-      await lang.selectLanguages({'tamil'});
-      await Future<void>.delayed(const Duration(milliseconds: 20));
-      expect(controller.state.filteredSeries.map((s) => s.id), ['ta1']);
+      // Full name 'tamil' also matches canonicalized series language.
+      controller.applyFilter(const AudioFilterDraft(languages: {'tamil'}));
+      expect(controller.state.scopedSeries.map((s) => s.id), ['ta1']);
 
       controller.dispose();
       lang.dispose();

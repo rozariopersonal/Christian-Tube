@@ -29,11 +29,13 @@ import 'package:mobile/features/articles/services/articles_download_manager.dart
 import 'package:mobile/features/audio/adapters/sqlite_audio_catalog_adapter.dart';
 import 'package:mobile/features/audio/controllers/audio_library_controller.dart';
 import 'package:mobile/features/audio/controllers/audio_player_controller.dart';
+import 'package:mobile/features/audio/models/audio_catalog_models.dart';
 import 'package:mobile/features/audio/models/audio_series.dart';
 import 'package:mobile/features/audio/models/audio_track.dart';
 import 'package:mobile/features/audio/services/audio_catalog_service.dart';
 import 'package:mobile/features/audio/services/audio_download_service.dart';
 import 'package:mobile/features/audio/services/audio_local_library.dart';
+import 'package:mobile/features/audio/services/audio_local_store.dart';
 import 'package:mobile/features/audio/services/audio_playback_service.dart';
 import 'package:mobile/features/audio/services/audio_storage_service.dart';
 import 'package:mobile/features/audio/services/audio_sync_manager.dart';
@@ -123,6 +125,8 @@ class _FakeAudioTrack extends Fake implements AudioTrack {}
 
 class _FakeAudioSeries extends Fake implements AudioSeries {}
 
+class _FakeAudioDownloadRecord extends Fake implements AudioDownloadRecord {}
+
 class _FakeScriptureCard extends Fake implements ScriptureCard {}
 
 class _FakeAudioPlaybackService implements AudioPlaybackService {
@@ -132,6 +136,12 @@ class _FakeAudioPlaybackService implements AudioPlaybackService {
   final stateCtrl = StreamController<PlayerState>.broadcast();
   final speedCtrl = StreamController<double>.broadcast();
   final errCtrl = StreamController<PlayerException>.broadcast();
+
+  @override
+  VoidCallback? onBecomingNoisy;
+
+  @override
+  SystemInterruptionCallback? onSystemInterruption;
 
   final List<String> loadedTrackIds = [];
   final List<int> loadedStartPositions = [];
@@ -232,7 +242,6 @@ AudioTrack _makeTrack(String id, String title) => AudioTrack(
       id: id,
       seriesId: 'series-1',
       seriesTitle: 'Series 1',
-      speaker: 'Speaker',
       title: title,
       streamUrl: 'https://example.com/$id.mp3',
       audioUrl: 'https://example.com/$id.mp3',
@@ -246,6 +255,7 @@ void main() {
     registerFallbackValue(_FakeRequestOptions());
     registerFallbackValue(_FakeAudioTrack());
     registerFallbackValue(_FakeAudioSeries());
+    registerFallbackValue(_FakeAudioDownloadRecord());
     registerFallbackValue(_FakeScriptureCard());
     registerFallbackValue(const ScriptureFilterState());
   });
@@ -352,15 +362,22 @@ void main() {
       ),
     );
 
+    // Simulate prior session on disk (Track A saved earlier, no local
+    // interaction yet on this fresh launch so cloud sync is permitted).
+    await storage.savePlaybackState(
+      track: tA,
+      positionSeconds: 15,
+      queue: [tA],
+      queueIndex: 0,
+      updatedAt: DateTime.utc(2026, 1, 1),
+    );
+
     final controller = AudioPlayerController(
       playbackService: fakePlayback,
       storageService: storage,
       syncService: mockSync,
     );
-
-    await controller.playTrack(tA, queue: [tA]);
-    await controller.pause();
-    expect(fakePlayback.processingState, ProcessingState.ready);
+    await Future<void>.delayed(const Duration(milliseconds: 50));
 
     await controller.syncWithCloud();
     expect(controller.state.currentTrack?.id, 'trackB');
@@ -380,50 +397,46 @@ void main() {
   // 4. AUDIO: Trailing space in search query silently drops backend search results
   // =========================================================================
   test(
-      'BUG 4 (Audio): Trailing space in search query must not discard backend search results',
+      'BUG 4 (Audio): Trailing space in scripture filter must not discard matching series',
       () async {
     final mockCatalog = _MockAudioCatalogService();
-    final storage = AudioStorageService();
     final mockChannels = _MockChannelService();
     final langCtrl = LibraryLanguagesController();
 
     const matchedSeries = AudioSeries(
       id: 's1',
-      title: 'Sermons on Grace',
+      title: 'Sermons on Grace in Genesis',
       description: '',
-      speaker: 'Speaker',
       coverUrl: '',
       trackCount: 3,
       category: 'Foundations',
       language: 'English',
     );
 
+    when(() => mockChannels.channels).thenReturn([]);
     when(() => mockChannels.subscribedChannelIds).thenReturn({});
     when(() => mockChannels.subscribedChannelNames).thenReturn({});
     when(() => mockChannels.addListener(any())).thenReturn(null);
     when(() => mockChannels.removeListener(any())).thenReturn(null);
-    final mockLocal = _MockSqliteAudioCatalogAdapter();
-    when(() => mockLocal.fetchCatalog()).thenAnswer((_) async => []);
-    when(() => mockCatalog.localAdapter).thenReturn(mockLocal);
-    when(() => mockCatalog.getCatalog()).thenAnswer((_) async => []);
-    when(() => mockCatalog.search('grace'))
-        .thenAnswer((_) async => [matchedSeries]);
+    when(() => mockCatalog.getCatalog(forceRefresh: any(named: 'forceRefresh')))
+        .thenAnswer((_) async => const AudioCatalog(
+              series: [matchedSeries],
+            ));
 
     final controller = AudioLibraryController(
       catalogService: mockCatalog,
-      storageService: storage,
       langController: langCtrl,
       channelService: mockChannels,
+      autoLoad: false,
     );
-    await Future<void>.delayed(const Duration(milliseconds: 30));
+    await controller.loadData();
 
-    controller.setSearchQuery('grace ');
-    await Future<void>.delayed(const Duration(milliseconds: 50));
+    controller.applyFilter(const AudioFilterDraft(scriptureBook: 'Genesis '));
 
-    expect(controller.state.asyncSearchResults, isNotNull,
+    expect(controller.state.scopedSeries.length, 1,
         reason:
-            'Backend search results must not be discarded due to trailing space');
-    expect(controller.state.asyncSearchResults?.length, 1);
+            'Filter matching must trim trailing whitespace in scriptureBook');
+    expect(controller.state.scopedSeries.first.id, 's1');
 
     controller.dispose();
     langCtrl.dispose();
@@ -436,6 +449,15 @@ void main() {
       'BUG 5 (Audio Downloads): syncFromDisk must preserve in-flight downloading/queued entries',
       () async {
     final mockLib = _MockAudioLocalLibrary();
+    when(() => mockLib.isSupportedOnPlatform).thenReturn(true);
+    when(() => mockLib.pinMetadataBeforeDownload(any()))
+        .thenAnswer((_) async {});
+    when(() => mockLib.getRecord(any())).thenAnswer((_) async => null);
+    when(() => mockLib.relativePathFor(any())).thenReturn('series-1/fake.mp3');
+    when(() => mockLib.upsertRecord(any())).thenAnswer((_) async {});
+    when(() => mockLib.removeRecord(any())).thenAnswer((_) async {});
+    when(() => mockLib.localStore).thenReturn(AudioLocalStore.instance);
+    when(() => mockLib.partPathFor(any())).thenAnswer((_) async => '/tmp/fake.mp3.part');
     when(() => mockLib.localUriFor(any())).thenAnswer((_) async => null);
     when(() => mockLib.pathFor(any())).thenAnswer((_) async => '/tmp/fake.mp3');
     when(() => mockLib.registerDownloaded(any())).thenAnswer((_) async {});
@@ -454,8 +476,8 @@ void main() {
         reason:
             'syncFromDisk must not overwrite queued/downloading tracks with idle');
 
-    service.cancelDownload('dl1');
-    service.cancelDownload('dl2');
+    await service.cancelDownload('dl1');
+    await service.cancelDownload('dl2');
   });
 
   // =========================================================================
@@ -1195,13 +1217,11 @@ void main() {
     await fakePlayback.dispose();
 
     final mockCatalog = _MockAudioCatalogService();
-    final mockLocal = _MockSqliteAudioCatalogAdapter();
     final mockChannels = _MockChannelService();
     final langCtrl = LibraryLanguagesController();
-    when(() => mockLocal.fetchCatalog()).thenAnswer((_) async => []);
-    when(() => mockCatalog.localAdapter).thenReturn(mockLocal);
-    when(() => mockCatalog.getCatalog()).thenAnswer((_) async => []);
-    when(() => mockCatalog.search('fail')).thenThrow(Exception('network'));
+    when(() => mockCatalog.getCatalog(forceRefresh: any(named: 'forceRefresh')))
+        .thenThrow(Exception('network'));
+    when(() => mockChannels.channels).thenReturn([]);
     when(() => mockChannels.subscribedChannelIds).thenReturn({});
     when(() => mockChannels.subscribedChannelNames).thenReturn({});
     when(() => mockChannels.addListener(any())).thenReturn(null);
@@ -1209,14 +1229,12 @@ void main() {
 
     final lib = AudioLibraryController(
       catalogService: mockCatalog,
-      storageService: storage,
       langController: langCtrl,
       channelService: mockChannels,
     );
-    await Future<void>.delayed(const Duration(milliseconds: 20));
-    lib.setSearchQuery('fail ');
-    await Future<void>.delayed(const Duration(milliseconds: 20));
-    expect(lib.state.asyncSearchResults, isNull);
+    await Future<void>.delayed(const Duration(milliseconds: 50));
+    expect(lib.state.isOffline, isTrue);
+    expect(lib.state.allSeries, isEmpty);
     lib.dispose();
     langCtrl.dispose();
   });

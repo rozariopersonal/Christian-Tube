@@ -18,7 +18,13 @@ export type WatchItemType =
   | 'video_playhead'
   | 'audio_playback'
   | 'liked_video'
-  | 'liked_short';
+  | 'liked_short'
+  | 'audio_history'
+  | 'audio_playhead'
+  | 'audio_like'
+  | 'video_like'
+  | 'audio_listen_later'
+  | 'audio_saved_series';
 
 export interface WatchItemInput {
   opId?: string;
@@ -38,7 +44,24 @@ const VALID_WATCH_ITEM_TYPES = new Set<string>([
   'audio_playback',
   'liked_video',
   'liked_short',
+  'audio_history',
+  'audio_playhead',
+  'audio_like',
+  'video_like',
+  'audio_listen_later',
+  'audio_saved_series',
 ]);
+
+const AUDIO_WATCH_ITEM_TYPES = new Set<string>([
+  'audio_playback',
+  'audio_history',
+  'audio_playhead',
+  'audio_like',
+  'audio_listen_later',
+  'audio_saved_series',
+]);
+
+const VALID_AUDIO_NAV_PLAYBACK = new Set<string>(['keepPlaying', 'pause']);
 
 const PREF_FIELDS = [
   'languages',
@@ -49,6 +72,9 @@ const PREF_FIELDS = [
   'lockScreenWordFeedEnabled',
   'lockScreenRefreshIntervalMinutes',
   'hasCompletedOnboarding',
+  'audioNavigationPlayback',
+  'audioPlaybackSpeed',
+  'videoBackgroundAudioHandoff',
 ] as const;
 
 @Injectable()
@@ -141,13 +167,63 @@ export class UsersService {
     }
   }
 
+  private serializePreference<T extends Record<string, any> | null | undefined>(
+    pref: T,
+  ): T {
+    if (!pref || typeof pref !== 'object') return pref;
+    if (typeof pref.audioHistoryClearBefore === 'bigint') {
+      return {
+        ...pref,
+        audioHistoryClearBefore: Number(pref.audioHistoryClearBefore),
+      };
+    }
+    return pref;
+  }
+
+  private stripSpeakerDeep(value: any): any {
+    if (Array.isArray(value)) {
+      return value.map((item) => this.stripSpeakerDeep(item));
+    }
+    if (value && typeof value === 'object') {
+      const cleaned: Record<string, any> = {};
+      for (const [key, val] of Object.entries(value)) {
+        if (key === 'speaker') continue;
+        cleaned[key] = this.stripSpeakerDeep(val);
+      }
+      return cleaned;
+    }
+    return value;
+  }
+
+  private stripSpeakerFromPayloadJson(
+    payloadJson?: string | null,
+  ): string | null {
+    if (payloadJson === undefined || payloadJson === null) return null;
+    try {
+      const parsed = JSON.parse(payloadJson);
+      if (parsed && typeof parsed === 'object') {
+        return JSON.stringify(this.stripSpeakerDeep(parsed));
+      }
+      return payloadJson;
+    } catch {
+      return payloadJson;
+    }
+  }
+
   async syncUser(data: {
     id: string;
     email: string;
     displayName?: string;
     photoUrl?: string;
   }) {
-    return this.ensureUser(data);
+    const user = await this.ensureUser(data);
+    if (user && typeof user === 'object' && 'preference' in user && user.preference) {
+      const serializedPref = this.serializePreference(user.preference as any);
+      if (serializedPref !== user.preference) {
+        return { ...user, preference: serializedPref };
+      }
+    }
+    return user;
   }
 
   async getPreferences(userId: string, userEmail?: string | null) {
@@ -177,6 +253,10 @@ export class UsersService {
             lockScreenWordFeedEnabled: false,
             lockScreenRefreshIntervalMinutes: 60,
             hasCompletedOnboarding: false,
+            audioNavigationPlayback: 'keepPlaying',
+            audioPlaybackSpeed: 1.0,
+            audioHistoryClearBefore: null,
+            videoBackgroundAudioHandoff: true,
           };
         }
       }
@@ -192,7 +272,72 @@ export class UsersService {
       });
     }
 
-    return pref;
+    return this.serializePreference(pref);
+  }
+
+  private parseAndValidateAudioPreferences(data: {
+    audioNavigationPlayback?: unknown;
+    audioPlaybackSpeed?: unknown;
+    audioHistoryClearBefore?: unknown;
+    videoBackgroundAudioHandoff?: unknown;
+  }): { incomingAudioHistoryClearBefore: bigint | null } {
+    if (data.audioNavigationPlayback !== undefined) {
+      if (
+        typeof data.audioNavigationPlayback !== 'string' ||
+        !VALID_AUDIO_NAV_PLAYBACK.has(data.audioNavigationPlayback)
+      ) {
+        throw new BadRequestException(
+          'audioNavigationPlayback must be "keepPlaying" or "pause"',
+        );
+      }
+    }
+
+    if (data.audioPlaybackSpeed !== undefined) {
+      if (
+        typeof data.audioPlaybackSpeed !== 'number' ||
+        !Number.isFinite(data.audioPlaybackSpeed) ||
+        data.audioPlaybackSpeed < 0.5 ||
+        data.audioPlaybackSpeed > 3.0
+      ) {
+        throw new BadRequestException(
+          'audioPlaybackSpeed must be a number between 0.5 and 3.0',
+        );
+      }
+    }
+
+    if (data.videoBackgroundAudioHandoff !== undefined) {
+      if (typeof data.videoBackgroundAudioHandoff !== 'boolean') {
+        throw new BadRequestException(
+          'videoBackgroundAudioHandoff must be a boolean',
+        );
+      }
+    }
+
+    let incomingAudioHistoryClearBefore: bigint | null = null;
+    if (data.audioHistoryClearBefore !== undefined) {
+      if (typeof data.audioHistoryClearBefore === 'bigint') {
+        if (data.audioHistoryClearBefore < BigInt(0)) {
+          throw new BadRequestException(
+            'audioHistoryClearBefore must be a non-negative epoch ms value',
+          );
+        }
+        incomingAudioHistoryClearBefore = data.audioHistoryClearBefore;
+      } else if (
+        typeof data.audioHistoryClearBefore === 'number' &&
+        Number.isFinite(data.audioHistoryClearBefore) &&
+        data.audioHistoryClearBefore >= 0
+      ) {
+        incomingAudioHistoryClearBefore = BigInt(
+          Math.floor(data.audioHistoryClearBefore),
+        );
+      } else {
+        throw new BadRequestException(
+          'audioHistoryClearBefore must be a non-negative epoch ms number or BigInt',
+        );
+      }
+    }
+
+    return { incomingAudioHistoryClearBefore };
   }
 
   async savePreferences(
@@ -206,11 +351,18 @@ export class UsersService {
       lockScreenWordFeedEnabled?: boolean;
       lockScreenRefreshIntervalMinutes?: number;
       hasCompletedOnboarding?: boolean;
+      audioNavigationPlayback?: 'keepPlaying' | 'pause';
+      audioPlaybackSpeed?: number;
+      audioHistoryClearBefore?: number | bigint;
+      videoBackgroundAudioHandoff?: boolean;
       clientUpdatedAt?: number | string;
       fieldTimestamps?: Record<string, number | string>;
     },
     userEmail?: string | null,
   ) {
+    const { incomingAudioHistoryClearBefore } =
+      this.parseAndValidateAudioPreferences(data);
+
     await this.ensureUser({ id: userId, email: userEmail });
 
     const defaultTs = this.clampTimestampMs(data.clientUpdatedAt);
@@ -247,6 +399,24 @@ export class UsersService {
         }
       }
 
+      if (incomingAudioHistoryClearBefore !== null) {
+        const existingClearBefore =
+          existing?.audioHistoryClearBefore != null
+            ? BigInt(existing.audioHistoryClearBefore)
+            : null;
+        const mergedClearBefore =
+          existingClearBefore !== null &&
+          existingClearBefore > incomingAudioHistoryClearBefore
+            ? existingClearBefore
+            : incomingAudioHistoryClearBefore;
+        if (
+          existingClearBefore === null ||
+          mergedClearBefore > existingClearBefore
+        ) {
+          updateData['audioHistoryClearBefore'] = mergedClearBefore;
+        }
+      }
+
       if (Object.keys(updateData).length > 0) {
         updateData['fieldTimestamps'] = nextTs;
       }
@@ -264,6 +434,10 @@ export class UsersService {
           lockScreenWordFeedEnabled: data.lockScreenWordFeedEnabled ?? false,
           lockScreenRefreshIntervalMinutes: data.lockScreenRefreshIntervalMinutes || 60,
           hasCompletedOnboarding: data.hasCompletedOnboarding ?? true,
+          audioNavigationPlayback: data.audioNavigationPlayback ?? 'keepPlaying',
+          audioPlaybackSpeed: data.audioPlaybackSpeed ?? 1.0,
+          audioHistoryClearBefore: incomingAudioHistoryClearBefore,
+          videoBackgroundAudioHandoff: data.videoBackgroundAudioHandoff ?? true,
           fieldTimestamps: nextTs,
         },
       });
@@ -276,7 +450,7 @@ export class UsersService {
 
     await this.cache?.invalidate(`user:${userId}`);
 
-    return pref;
+    return this.serializePreference(pref);
   }
 
   async findAll(query?: { search?: string }) {
@@ -386,7 +560,9 @@ export class UsersService {
     const positionSeconds = Math.max(0, Math.round(item.positionSeconds || 0));
     const durationSeconds = Math.max(0, Math.round(item.durationSeconds || 0));
     const isDeleted = Boolean(item.isDeleted);
-    const payloadJson = item.payloadJson ?? null;
+    const payloadJson = AUDIO_WATCH_ITEM_TYPES.has(item.itemType)
+      ? this.stripSpeakerFromPayloadJson(item.payloadJson)
+      : (item.payloadJson ?? null);
 
     if (typeof (this.prisma as any).$executeRaw === 'function') {
       await (this.prisma as any).$executeRaw(
@@ -466,6 +642,12 @@ export class UsersService {
       likedVideoRows,
       likedShortRows,
       playheadRows,
+      audioHistoryRows,
+      audioPlayheadRows,
+      audioLikeRows,
+      videoLikeRows,
+      audioListenLaterRows,
+      audioSavedSeriesRows,
       audioRow,
     ] = await Promise.all([
       this.getPreferencesUncached(userId, userEmail),
@@ -510,6 +692,48 @@ export class UsersService {
             take: 200,
           })
         : Promise.resolve([]),
+      watchItemModel?.findMany
+        ? watchItemModel.findMany({
+            where: { userId, itemType: 'audio_history' },
+            orderBy: { clientUpdatedAt: 'desc' },
+            take: 200,
+          })
+        : Promise.resolve([]),
+      watchItemModel?.findMany
+        ? watchItemModel.findMany({
+            where: { userId, itemType: 'audio_playhead', isDeleted: false },
+            orderBy: { clientUpdatedAt: 'desc' },
+            take: 200,
+          })
+        : Promise.resolve([]),
+      watchItemModel?.findMany
+        ? watchItemModel.findMany({
+            where: { userId, itemType: 'audio_like' },
+            orderBy: { clientUpdatedAt: 'desc' },
+            take: 1000,
+          })
+        : Promise.resolve([]),
+      watchItemModel?.findMany
+        ? watchItemModel.findMany({
+            where: { userId, itemType: 'video_like' },
+            orderBy: { clientUpdatedAt: 'desc' },
+            take: 1000,
+          })
+        : Promise.resolve([]),
+      watchItemModel?.findMany
+        ? watchItemModel.findMany({
+            where: { userId, itemType: 'audio_listen_later' },
+            orderBy: { clientUpdatedAt: 'desc' },
+            take: 500,
+          })
+        : Promise.resolve([]),
+      watchItemModel?.findMany
+        ? watchItemModel.findMany({
+            where: { userId, itemType: 'audio_saved_series' },
+            orderBy: { clientUpdatedAt: 'desc' },
+            take: 500,
+          })
+        : Promise.resolve([]),
       watchItemModel?.findFirst
         ? watchItemModel.findFirst({
             where: { userId, itemType: 'audio_playback', isDeleted: false },
@@ -529,7 +753,7 @@ export class UsersService {
       }
     }
 
-    // Hydrate video metadata from Video table for active watch_later & video_history
+    // Hydrate video metadata from Video table for active watch_later, video_history, likes
     const activeVideoIds = Array.from(
       new Set<string>([
         ...(watchLaterRows || [])
@@ -544,19 +768,91 @@ export class UsersService {
         ...(likedShortRows || [])
           .filter((r: any) => !r.isDeleted)
           .map((r: any) => String(r.itemId)),
+        ...(videoLikeRows || [])
+          .filter((r: any) => !r.isDeleted)
+          .map((r: any) => String(r.itemId)),
       ]),
     );
 
+    const activeAudioTrackIds = Array.from(
+      new Set<string>([
+        ...(audioHistoryRows || [])
+          .filter((r: any) => !r.isDeleted)
+          .map((r: any) => String(r.itemId)),
+        ...(audioLikeRows || [])
+          .filter((r: any) => !r.isDeleted)
+          .map((r: any) => String(r.itemId)),
+        ...(audioListenLaterRows || [])
+          .filter((r: any) => !r.isDeleted)
+          .map((r: any) => String(r.itemId)),
+      ]),
+    );
+
+    const activeAudioSeriesIds = Array.from(
+      new Set<string>(
+        (audioSavedSeriesRows || [])
+          .filter((r: any) => !r.isDeleted)
+          .map((r: any) => String(r.itemId)),
+      ),
+    );
+
     const videoMap = new Map<string, any>();
-    if (activeVideoIds.length > 0 && (this.prisma as any).video?.findMany) {
-      const videos = await (this.prisma as any).video.findMany({
-        where: { id: { in: activeVideoIds } },
-        include: { channel: { select: { id: true, name: true, thumbnail: true } } },
-      });
-      for (const v of videos || []) {
-        videoMap.set(v.id, v);
-      }
-    }
+    const audioTrackMap = new Map<string, any>();
+    const audioSeriesMap = new Map<string, any>();
+
+    await Promise.all([
+      activeVideoIds.length > 0 && (this.prisma as any).video?.findMany
+        ? (this.prisma as any).video
+            .findMany({
+              where: { id: { in: activeVideoIds } },
+              include: {
+                channel: { select: { id: true, name: true, thumbnail: true } },
+              },
+            })
+            .then((videos: any[]) => {
+              for (const v of videos || []) {
+                videoMap.set(v.id, v);
+              }
+            })
+        : Promise.resolve(),
+      activeAudioTrackIds.length > 0 && (this.prisma as any).audioTrack?.findMany
+        ? (this.prisma as any).audioTrack
+            .findMany({
+              where: { id: { in: activeAudioTrackIds } },
+              include: {
+                series: {
+                  select: {
+                    id: true,
+                    title: true,
+                    coverUrl: true,
+                    category: true,
+                    language: true,
+                    channelId: true,
+                  },
+                },
+              },
+            })
+            .then((tracks: any[]) => {
+              for (const t of tracks || []) {
+                audioTrackMap.set(t.id, t);
+              }
+            })
+        : Promise.resolve(),
+      activeAudioSeriesIds.length > 0 && (this.prisma as any).audioSeries?.findMany
+        ? (this.prisma as any).audioSeries
+            .findMany({
+              where: { id: { in: activeAudioSeriesIds } },
+              include: {
+                channel: { select: { id: true, name: true, thumbnail: true } },
+              },
+            })
+            .then((seriesList: any[]) => {
+              for (const s of seriesList || []) {
+                audioSeriesMap.set(s.id, s);
+              }
+            })
+        : Promise.resolve(),
+    ]);
 
     const watchLater: any[] = [];
     const watchLaterTombstones: Record<string, number> = {};
@@ -625,13 +921,125 @@ export class UsersService {
       };
     }
 
+    const audioHistoryClearBefore =
+      (preferences as any)?.audioHistoryClearBefore != null
+        ? Number((preferences as any).audioHistoryClearBefore)
+        : null;
+
+    const audioHistory: any[] = [];
+    const audioHistoryTombstones: Record<string, number> = {};
+    for (const row of audioHistoryRows || []) {
+      const ts = new Date(row.clientUpdatedAt).getTime();
+      if (row.isDeleted) {
+        audioHistoryTombstones[row.itemId] = ts;
+        continue;
+      }
+      if (audioHistoryClearBefore !== null && ts <= audioHistoryClearBefore) {
+        continue;
+      }
+      const rawTrack =
+        audioTrackMap.get(row.itemId) ?? this.parseAudioSnapshot(row.payloadJson);
+      const audioTrack = rawTrack ? this.serializeAudioTrack(rawTrack) : null;
+      audioHistory.push({
+        trackId: row.itemId,
+        audioTrack,
+        positionSeconds: row.positionSeconds || 0,
+        durationSeconds: row.durationSeconds || 0,
+        playedAt: ts,
+      });
+    }
+
+    const audioPlayheads: Record<
+      string,
+      { positionSeconds: number; durationSeconds: number; updatedAt: number }
+    > = {};
+    for (const row of audioPlayheadRows || []) {
+      audioPlayheads[row.itemId] = {
+        positionSeconds: row.positionSeconds || 0,
+        durationSeconds: row.durationSeconds || 0,
+        updatedAt: new Date(row.clientUpdatedAt).getTime(),
+      };
+    }
+
+    const audioLikes: any[] = [];
+    const audioLikeTombstones: Record<string, number> = {};
+    for (const row of audioLikeRows || []) {
+      const ts = new Date(row.clientUpdatedAt).getTime();
+      if (row.isDeleted) {
+        audioLikeTombstones[row.itemId] = ts;
+        continue;
+      }
+      const rawTrack =
+        audioTrackMap.get(row.itemId) ?? this.parseAudioSnapshot(row.payloadJson);
+      const audioTrack = rawTrack ? this.serializeAudioTrack(rawTrack) : null;
+      audioLikes.push({
+        trackId: row.itemId,
+        audioTrack,
+        likedAt: ts,
+      });
+    }
+
+    const videoLikes: any[] = [];
+    const videoLikeTombstones: Record<string, number> = {};
+    for (const row of videoLikeRows || []) {
+      const ts = new Date(row.clientUpdatedAt).getTime();
+      if (row.isDeleted) {
+        videoLikeTombstones[row.itemId] = ts;
+        continue;
+      }
+      const rawVideo =
+        videoMap.get(row.itemId) ?? this.parseVideoSnapshot(row.payloadJson);
+      const video = rawVideo ? this.serializeLikedVideo(rawVideo) : null;
+      videoLikes.push({
+        videoId: row.itemId,
+        video,
+        likedAt: ts,
+      });
+    }
+
+    const audioListenLater: any[] = [];
+    const audioListenLaterTombstones: Record<string, number> = {};
+    for (const row of audioListenLaterRows || []) {
+      const ts = new Date(row.clientUpdatedAt).getTime();
+      if (row.isDeleted) {
+        audioListenLaterTombstones[row.itemId] = ts;
+        continue;
+      }
+      const rawTrack =
+        audioTrackMap.get(row.itemId) ?? this.parseAudioSnapshot(row.payloadJson);
+      const audioTrack = rawTrack ? this.serializeAudioTrack(rawTrack) : null;
+      audioListenLater.push({
+        trackId: row.itemId,
+        audioTrack,
+        updatedAt: ts,
+      });
+    }
+
+    const audioSavedSeries: any[] = [];
+    const audioSavedSeriesTombstones: Record<string, number> = {};
+    for (const row of audioSavedSeriesRows || []) {
+      const ts = new Date(row.clientUpdatedAt).getTime();
+      if (row.isDeleted) {
+        audioSavedSeriesTombstones[row.itemId] = ts;
+        continue;
+      }
+      const rawSeries =
+        audioSeriesMap.get(row.itemId) ?? this.parseAudioSnapshot(row.payloadJson);
+      const series = rawSeries ? this.serializeAudioSeries(rawSeries) : null;
+      audioSavedSeries.push({
+        seriesId: row.itemId,
+        series,
+        updatedAt: ts,
+      });
+    }
+
     // Legacy fallback if UserWatchItem has no rows yet
     let audioPlayback = audioRow
       ? {
           trackId: audioRow.itemId === 'audio' ? undefined : audioRow.itemId,
           positionSeconds: audioRow.positionSeconds || 0,
           durationSeconds: audioRow.durationSeconds || 0,
-          payloadJson: audioRow.payloadJson,
+          payloadJson: this.stripSpeakerFromPayloadJson(audioRow.payloadJson),
           updatedAt: new Date(audioRow.clientUpdatedAt).getTime(),
         }
       : null;
@@ -643,14 +1051,20 @@ export class UsersService {
           trackId: legacyAudio.trackId,
           positionSeconds: legacyAudio.positionSeconds || 0,
           durationSeconds: legacyAudio.durationSeconds || 0,
-          payloadJson: legacyAudio.payloadJson,
+          payloadJson: this.stripSpeakerFromPayloadJson(legacyAudio.payloadJson),
           updatedAt: new Date(legacyAudio.updatedAt).getTime(),
         };
       }
     }
 
     const playlistSlice = this.userPlaylistsService
-      ? await this.userPlaylistsService.getPlaylistsSyncSlice(userId, videoMap)
+      ? audioTrackMap.size > 0
+        ? await this.userPlaylistsService.getPlaylistsSyncSlice(
+            userId,
+            videoMap,
+            audioTrackMap,
+          )
+        : await this.userPlaylistsService.getPlaylistsSyncSlice(userId, videoMap)
       : { playlists: [], playlistTombstones: {} };
 
     return {
@@ -670,6 +1084,98 @@ export class UsersService {
       likedShortTombstones,
       videoPlayheads,
       audioPlayback,
+      audioHistoryClearBefore,
+      audioHistory,
+      audioHistoryTombstones,
+      audioPlayheads,
+      audioLikes,
+      audioLikeTombstones,
+      videoLikes,
+      videoLikeTombstones,
+      audioListenLater,
+      audioListenLaterTombstones,
+      audioSavedSeries,
+      audioSavedSeriesTombstones,
+    };
+  }
+
+  private parseAudioSnapshot(payloadJson?: string | null): any | null {
+    if (!payloadJson) return null;
+    try {
+      const parsed = JSON.parse(payloadJson);
+      return parsed && typeof parsed === 'object'
+        ? this.stripSpeakerDeep(parsed)
+        : null;
+    } catch {
+      return null;
+    }
+  }
+
+  private serializeAudioTrack(track: any) {
+    const publishedAt =
+      track.publishedAt instanceof Date
+        ? track.publishedAt.toISOString()
+        : track.publishedAt ?? undefined;
+    const coverUrl =
+      track.ifCoverUrl ??
+      track.thumbnailUrl ??
+      track.series?.coverUrl ??
+      track.coverUrl ??
+      undefined;
+    const thumbnailUrl =
+      track.thumbnailUrl ??
+      track.ifCoverUrl ??
+      track.series?.coverUrl ??
+      undefined;
+
+    return {
+      id: String(track.id ?? ''),
+      seriesId: String(track.seriesId ?? track.series?.id ?? ''),
+      title: track.title ?? '',
+      sequence: Number(track.sequence ?? 0),
+      durationSeconds: Number(track.durationSeconds ?? 0),
+      audioUrl: track.audioUrl ?? '',
+      streamUrl: track.streamUrl ?? undefined,
+      fallbackUrl: track.fallbackUrl ?? undefined,
+      coverUrl,
+      thumbnailUrl,
+      youtubeVideoId: track.youtubeVideoId ?? undefined,
+      publishedAt,
+      contentKind: String(track.contentKind ?? 'other'),
+      teachingSubtype: track.teachingSubtype ?? undefined,
+      languages: Array.isArray(track.languages) ? track.languages : [],
+      topics: Array.isArray(track.topics) ? track.topics : [],
+      seriesTitle: track.series?.title ?? track.seriesTitle ?? undefined,
+      downloadAllowed: track.downloadAllowed !== false,
+      seekable: track.seekable !== false,
+    };
+  }
+
+  private serializeAudioSeries(series: any) {
+    const latestPublishedAt =
+      series.latestPublishedAt instanceof Date
+        ? series.latestPublishedAt.toISOString()
+        : series.latestPublishedAt ?? undefined;
+
+    return {
+      id: String(series.id ?? ''),
+      title: series.title ?? '',
+      description: series.description ?? null,
+      category: series.category ?? null,
+      language: series.language ?? null,
+      coverUrl: series.coverUrl ?? null,
+      channelId: series.channelId ?? series.channel?.id ?? null,
+      channelName: series.channelName ?? series.channel?.name ?? null,
+      channelThumbnail:
+        series.channelThumbnail ?? series.channel?.thumbnail ?? null,
+      collectionType: String(series.collectionType ?? 'series'),
+      contentKinds: Array.isArray(series.contentKinds)
+        ? series.contentKinds
+        : [],
+      languages: Array.isArray(series.languages) ? series.languages : [],
+      topics: Array.isArray(series.topics) ? series.topics : [],
+      trackCount: Number(series.trackCount ?? 0),
+      latestPublishedAt,
     };
   }
 
@@ -759,6 +1265,10 @@ export class UsersService {
 
     await this.ensureUser({ id: userId, email });
     const tsMs = this.clampTimestampMs(data.updatedAt);
+    const sanitizedPayloadJson =
+      mediaType === 'audio'
+        ? this.stripSpeakerFromPayloadJson(data.payloadJson)
+        : (data.payloadJson || null);
 
     // Delegate to UserWatchItem for unified cross-version sync
     if (mediaType === 'audio') {
@@ -767,7 +1277,7 @@ export class UsersService {
         itemId: 'audio',
         positionSeconds: data.positionSeconds,
         durationSeconds: data.durationSeconds,
-        payloadJson: data.payloadJson ?? null,
+        payloadJson: sanitizedPayloadJson,
         isDeleted: false,
         clientUpdatedAt: tsMs,
       });
@@ -799,7 +1309,7 @@ export class UsersService {
     }
 
     const updatedAtDate = new Date(tsMs);
-    const record = {
+    const record: Record<string, any> = {
       userId,
       userEmail: email || null,
       deviceId: data.deviceId || null,
@@ -807,12 +1317,12 @@ export class UsersService {
       trackId: data.trackId,
       seriesId: data.seriesId || null,
       title: data.title || null,
-      speaker: data.speaker || null,
+      ...(mediaType === 'audio' ? {} : { speaker: data.speaker || null }),
       coverUrl: data.coverUrl || null,
       audioUrl: data.audioUrl || null,
       positionSeconds: Math.max(0, Math.round(data.positionSeconds || 0)),
       durationSeconds: Math.max(0, Math.round(data.durationSeconds || 0)),
-      payloadJson: data.payloadJson || null,
+      payloadJson: sanitizedPayloadJson,
       updatedAt: updatedAtDate,
     };
 
@@ -887,7 +1397,7 @@ export class UsersService {
           trackId: parsedTrackId,
           positionSeconds: row.positionSeconds,
           durationSeconds: row.durationSeconds,
-          payloadJson: row.payloadJson,
+          payloadJson: this.stripSpeakerFromPayloadJson(row.payloadJson),
           updatedAt: row.clientUpdatedAt,
         };
       }
@@ -895,7 +1405,16 @@ export class UsersService {
 
     try {
       const row = await this.getLegacyPlaybackRow(userId, email, mediaType);
-      if (row) return row;
+      if (row) {
+        if (mediaType === 'audio') {
+          const { speaker: _omitted, ...rest } = row;
+          return {
+            ...rest,
+            payloadJson: this.stripSpeakerFromPayloadJson(row.payloadJson),
+          };
+        }
+        return row;
+      }
     } catch (e) {
       this.logger.warn(`Database playback query non-critical fallback: ${e}`);
     }

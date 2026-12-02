@@ -6,7 +6,7 @@ import '../models/audio_track.dart';
 import '../services/audio_download_service.dart';
 
 /// Per-track download / download-progress / remove control. Hidden on web
-/// where the block-file downloader is unavailable.
+/// where native file downloads are unavailable.
 class AudioTrackDownloadControl extends StatelessWidget {
   final AudioTrack track;
   final bool compact;
@@ -19,83 +19,62 @@ class AudioTrackDownloadControl extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    // Downloads require a real file system; hide the affordance on web.
     if (kIsWeb) return const SizedBox.shrink();
 
     final theme = Theme.of(context);
-    final tokens = theme.extension<AppTokens>() ??
-        (theme.brightness == Brightness.dark
-            ? AppTokens.dark
-            : AppTokens.light);
+    final tokens = context.tokens;
     final downloadService = AudioDownloadService.instance;
 
-    final double iconSize = compact ? 17.0 : 21.0;
-    final BoxConstraints? constraints = compact
-        ? const BoxConstraints(minWidth: 26, minHeight: 26)
-        : null;
-    final EdgeInsetsGeometry padding = compact
-        ? const EdgeInsets.all(2)
-        : const EdgeInsets.all(8);
+    final double iconSize = compact ? 18.0 : 22.0;
 
     return ListenableBuilder(
       listenable: downloadService,
       builder: (context, _) {
         final entry = downloadService.entryFor(track.id);
-        final status = entry?.status ?? AudioDownloadStatus.id;
+        final status = entry?.status ?? AudioDownloadStatus.idle;
         final progress = entry?.progress ?? 0.0;
 
         switch (status) {
           case AudioDownloadStatus.completed:
-            // Downloaded: allow removal.
             return IconButton(
-              icon: Icon(Icons.download_done, size: iconSize),
+              icon: Icon(Icons.download_done_rounded, size: iconSize),
               color: theme.colorScheme.primary,
-              constraints: constraints,
-              padding: padding,
-              visualDensity: compact ? VisualDensity.compact : null,
               tooltip: 'Downloaded · Tap to remove',
-              onPressed: () async {
-                await downloadService.removeDownloaded(track.id);
-              },
+              onPressed: () => downloadService.removeDownloaded(track.id),
             );
           case AudioDownloadStatus.queued:
           case AudioDownloadStatus.downloading:
-            // In progress: show a circular progress ring + cancel on tap.
             return IconButton(
               icon: SizedBox(
                 width: iconSize,
                 height: iconSize,
                 child: CircularProgressIndicator(
-                  value: progress,
+                  value: progress > 0 ? progress : null,
                   strokeWidth: compact ? 1.8 : 2.2,
                   color: theme.colorScheme.primary,
                 ),
               ),
-              constraints: constraints,
-              padding: padding,
-              visualDensity: compact ? VisualDensity.compact : null,
-              tooltip: 'Downloading ${(progress * 100).round()}% · Tap to cancel',
-              onPressed: () => downloadService.cancelDownload(track.id),
+              tooltip: 'Downloading ${(progress * 100).round()}% · Tap to pause',
+              onPressed: () => downloadService.pauseDownload(track.id),
+            );
+          case AudioDownloadStatus.paused:
+            return IconButton(
+              icon: Icon(Icons.play_for_work_rounded, size: iconSize),
+              color: theme.colorScheme.primary,
+              tooltip: 'Download paused · Tap to resume',
+              onPressed: () => downloadService.resumeDownload(track.id),
             );
           case AudioDownloadStatus.failed:
             return IconButton(
-              icon: Icon(Icons.error_outline, size: iconSize),
+              icon: Icon(Icons.error_outline_rounded, size: iconSize),
               color: theme.colorScheme.error,
-              constraints: constraints,
-              padding: padding,
-              visualDensity: compact ? VisualDensity.compact : null,
               tooltip: 'Download failed · Tap to retry',
-              onPressed: () => downloadService.downloadTracks([track]),
+              onPressed: () => downloadService.retryDownload(track.id),
             );
-          case AudioDownloadStatus.id:
-          default:
-            // Not downloaded: show cloud-download icon.
+          case AudioDownloadStatus.idle:
             return IconButton(
               icon: Icon(Icons.download_outlined, size: iconSize),
               color: tokens.onSurfaceMuted,
-              constraints: constraints,
-              padding: padding,
-              visualDensity: compact ? VisualDensity.compact : null,
               tooltip: 'Download for offline',
               onPressed: () => downloadService.downloadTracks([track]),
             );

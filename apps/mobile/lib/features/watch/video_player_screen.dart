@@ -12,6 +12,8 @@ import '../../core/layout/content_width.dart';
 import '../../core/link/deep_link_service.dart';
 import '../../core/theme/app_tokens.dart';
 import '../../core/api/api_client.dart';
+import '../../core/services/audio_video_focus_registry.dart';
+import '../../core/services/user_preference_service.dart';
 import '../../core/services/user_sync_service.dart';
 import '../../core/models/video.dart';
 import '../../core/utils/formatters.dart';
@@ -59,7 +61,8 @@ class VideoPlayerScreen extends StatefulWidget {
   State<VideoPlayerScreen> createState() => _VideoPlayerScreenState();
 }
 
-class _VideoPlayerScreenState extends State<VideoPlayerScreen> {
+class _VideoPlayerScreenState extends State<VideoPlayerScreen>
+    with WidgetsBindingObserver {
   static const _autoplayPreferenceKey = 'ct_video_autoplay_v1';
   static const _recommendationsPageSize = 20;
   final ApiClient _apiClient = ApiClient();
@@ -82,6 +85,8 @@ class _VideoPlayerScreenState extends State<VideoPlayerScreen> {
   bool _isDescriptionExpanded = false;
   bool _hasNote = false;
   AudioTrack? _matchedAudioTrack;
+  String? _videoFocusToken;
+  bool _isVideoActivelyPlaying = true;
 
   double _currentPositionSeconds = 0.0;
   double? _restoredStartSeconds;
@@ -107,7 +112,8 @@ class _VideoPlayerScreenState extends State<VideoPlayerScreen> {
   @override
   void initState() {
     super.initState();
-    AudioPlayerController.instance.pause();
+    WidgetsBinding.instance.addObserver(this);
+    _acquireVideoFocus();
     _activeVideoId = widget.videoId;
     _video = widget.initialVideo;
     _activeStartSeconds = widget.startSeconds;
@@ -187,10 +193,96 @@ class _VideoPlayerScreenState extends State<VideoPlayerScreen> {
     } catch (_) {}
   }
 
+  void _acquireVideoFocus() {
+    _videoFocusToken ??=
+        AudioVideoFocusRegistry.instance.acquire(AudioFocusOwner.video);
+  }
+
+  void _releaseVideoFocus() {
+    final token = _videoFocusToken;
+    if (token != null) {
+      _videoFocusToken = null;
+      AudioVideoFocusRegistry.instance.release(token, allowsResume: false);
+    }
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state == AppLifecycleState.paused) {
+      _handleBackgroundVideoToAudioHandoff();
+    } else if (state == AppLifecycleState.resumed) {
+      unawaited(_handleForegroundAudioToVideoResume());
+    }
+  }
+
+  /// Synchronously hands off an actively playing video to its pre-resolved
+  /// [_matchedAudioTrack] when the screen turns off or the app is backgrounded.
+  /// Performs zero blocking network calls.
+  void _handleBackgroundVideoToAudioHandoff() {
+    if (kIsWeb) return;
+    if (!UserPreferenceService.instance.preferences.videoBackgroundAudioHandoff) {
+      return;
+    }
+    final track = _matchedAudioTrack;
+    if (track == null || !_isVideoActivelyPlaying) return;
+
+    pausePlatformMainVideo();
+    _releaseVideoFocus();
+
+    final offset = track.alignmentOffsetSeconds ?? 0;
+    final rawSec = _currentPositionSeconds.round() + offset;
+    final initialPosition = Duration(seconds: rawSec < 0 ? 0 : rawSec);
+
+    unawaited(
+      AudioPlayerController.instance.startVideoBackgroundHandoff(
+        track: track,
+        videoId: _activeVideoId,
+        initialPosition: initialPosition,
+        alignmentOffsetSeconds: track.alignmentOffsetSeconds,
+      ),
+    );
+  }
+
+  /// Restores the video player to the latest background audio position on
+  /// foreground return, respecting lock-screen pauses and track skips.
+  Future<void> _handleForegroundAudioToVideoResume() async {
+    final activeHandoff = AudioPlayerController.instance.activeVideoHandoff;
+    if (activeHandoff == null || activeHandoff.videoId != _activeVideoId) {
+      return;
+    }
+
+    final completion =
+        await AudioPlayerController.instance.completeVideoBackgroundHandoff(
+      expectedVideoId: _activeVideoId,
+    );
+    if (completion == null || !mounted) return;
+
+    if (completion.trackChangedDuringBackground) {
+      // User skipped to another audio track from the lock screen; do not yank
+      // them back into the video player.
+      _isVideoActivelyPlaying = false;
+      return;
+    }
+
+    _acquireVideoFocus();
+    final targetSec = completion.targetVideoPositionSeconds.toDouble();
+    _currentPositionSeconds = targetSec;
+    seekPlatformMainVideoTo(targetSec);
+
+    if (completion.wasAudioPlaying) {
+      _isVideoActivelyPlaying = true;
+      resumePlatformMainVideo();
+    } else {
+      _isVideoActivelyPlaying = false;
+      pausePlatformMainVideo();
+    }
+  }
+
   Future<void> _checkAudioTrack() async {
+    final requestedVideoId = _activeVideoId;
     try {
-      final track = await AudioCatalogService().findTrackByYoutubeId(_activeVideoId);
-      if (mounted) {
+      final track = await AudioCatalogService().findTrackByYoutubeId(requestedVideoId);
+      if (mounted && requestedVideoId == _activeVideoId) {
         setState(() {
           _matchedAudioTrack = track;
         });
@@ -246,9 +338,12 @@ class _VideoPlayerScreenState extends State<VideoPlayerScreen> {
       _playlistIndex = index;
       _activeVideoId = nextVid.id;
       _video = nextVid;
+      _matchedAudioTrack = null;
+      _isVideoActivelyPlaying = true;
       _activeStartSeconds = null;
       _restoredStartSeconds = null;
     });
+    _acquireVideoFocus();
     _loadRelatedVideos(reset: true);
     UserService().addToHistory(nextVid);
     _loadVideoDetails();
@@ -388,6 +483,7 @@ class _VideoPlayerScreenState extends State<VideoPlayerScreen> {
   }
 
   Future<void> _onPlaybackEnded() async {
+    _isVideoActivelyPlaying = false;
     if (!mounted || !_isAutoplay) return;
     final isCurrentPlaylistVideo = _playlistIndex >= 0 &&
         _playlistIndex < _playlist.length &&
@@ -494,16 +590,23 @@ class _VideoPlayerScreenState extends State<VideoPlayerScreen> {
       }
       _activeVideoId = video.id;
       _video = video;
+      _matchedAudioTrack = null;
+      _isVideoActivelyPlaying = true;
       _activeStartSeconds = null;
       _restoredStartSeconds = null;
     });
+    _acquireVideoFocus();
     _loadRelatedVideos(reset: true);
     _loadVideoDetails();
+    _checkAudioTrack();
+    _loadNoteStatus();
   }
 
 
   @override
   void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
+    _releaseVideoFocus();
     _positionSaveTimer?.cancel();
     _autoplayCountdownTimer?.cancel();
     _watchScrollController
@@ -573,6 +676,7 @@ class _VideoPlayerScreenState extends State<VideoPlayerScreen> {
         }
       },
       onPositionChanged: (pos) {
+        _isVideoActivelyPlaying = true;
         _currentPositionSeconds = pos.inMilliseconds / 1000.0;
         _positionSaveTimer?.cancel();
         _positionSaveTimer = Timer(const Duration(seconds: 4), () {
@@ -1035,17 +1139,22 @@ class _VideoPlayerScreenState extends State<VideoPlayerScreen> {
   Widget _buildActionButtons(BuildContext context) {
     return AnimatedBuilder(
       animation: Listenable.merge([
+        UserService(),
         UserSyncService.instance,
         WatchLaterService.instance,
         PlaylistService.instance,
       ]),
       builder: (context, _) {
         final targetId = _video?.id ?? _activeVideoId;
-        final likeItemType = _video?.type == 'SHORT'
+        final isShort = _video?.type == 'SHORT';
+        final likeItemType = isShort
             ? UserSyncService.likedShortType
-            : UserSyncService.likedVideoType;
+            : UserSyncService.videoLikeType;
         final isLiked = targetId.isNotEmpty &&
-            UserSyncService.instance.isLiked(likeItemType, targetId);
+            (isShort
+                ? UserSyncService.instance.isLiked(likeItemType, targetId)
+                : (UserService().isVideoLiked(targetId) ||
+                    UserSyncService.instance.isLiked(likeItemType, targetId)));
         final isSaved = targetId.isNotEmpty &&
             (WatchLaterService.instance.isWatchLater(targetId) ||
                 PlaylistService.instance.isVideoInAnyPlaylist(targetId));
@@ -1054,6 +1163,10 @@ class _VideoPlayerScreenState extends State<VideoPlayerScreen> {
           isSaved: isSaved,
           onToggleLike: () {
             if (targetId.isEmpty) return;
+            if (!isShort) {
+              unawaited(UserService().setVideoLiked(targetId, !isLiked));
+              return;
+            }
             if (UserSyncService.instance.activeUserId == null) {
               ScaffoldMessenger.of(context).showSnackBar(
                 const SnackBar(
@@ -1075,7 +1188,9 @@ class _VideoPlayerScreenState extends State<VideoPlayerScreen> {
               ? null
               : () {
                   final pos = _currentPositionSeconds.toInt();
+                  _isVideoActivelyPlaying = false;
                   pausePlatformMainVideo();
+                  _releaseVideoFocus();
                   AudioPlayerController.instance.playTrack(
                     _matchedAudioTrack!,
                     resumePositionSec: pos,

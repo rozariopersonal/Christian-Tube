@@ -2,6 +2,7 @@ import 'dart:convert';
 import 'package:flutter/foundation.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import '../models/audio_track.dart';
+import 'audio_local_store.dart';
 
 /// Immutable container holding restored playback state across sessions and devices.
 @immutable
@@ -94,12 +95,29 @@ class AudioStorageService {
       await prefs.setInt(_lastQueueIndexKey, queueIndex ?? 0);
     }
 
-    // 4. Update history
+    // 4. Update history (legacy ID list + pinned AudioLocalStore up to 200)
     final history = prefs.getStringList(_historyKey) ?? [];
     history.remove(track.id);
     history.insert(0, track.id);
-    if (history.length > 50) history.removeLast();
+    if (history.length > AudioLocalStore.maxHistoryEntries) {
+      history.removeRange(AudioLocalStore.maxHistoryEntries, history.length);
+    }
     await prefs.setStringList(_historyKey, history);
+
+    await AudioLocalStore.instance.recordHistory(
+      track: track,
+      positionSeconds: positionSeconds,
+      durationSeconds: track.durationSeconds,
+      playedAtMs: effectiveTime.millisecondsSinceEpoch,
+    );
+    if (queue != null && queue.isNotEmpty) {
+      await AudioLocalStore.instance.saveActiveQueue(
+        queue,
+        queueIndex: queueIndex ?? 0,
+        currentTrackId: track.id,
+        updatedAtMs: effectiveTime.millisecondsSinceEpoch,
+      );
+    }
   }
 
   /// Restores the complete playback session state if one was previously persisted.

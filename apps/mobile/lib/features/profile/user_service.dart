@@ -6,6 +6,11 @@ import '../../core/api/api_client.dart';
 import '../../core/models/playlist.dart';
 import '../../core/models/video.dart';
 import '../../core/services/user_sync_service.dart';
+import '../audio/models/audio_series.dart';
+import '../audio/models/audio_track.dart';
+import '../audio/models/user_playlist_model.dart';
+import '../audio/services/audio_local_store.dart';
+import '../audio/services/audio_playlist_service.dart';
 import '../playlists/services/playlist_service.dart';
 import '../playlists/services/watch_later_service.dart';
 
@@ -416,7 +421,94 @@ class UserService extends ChangeNotifier {
       await prefs.setStringList(
           _likedVideosStorageKey, _likedVideoIds.toList());
     } catch (_) {}
+    unawaited(
+      UserSyncService.instance.setLiked(
+        itemType: UserSyncService.videoLikeType,
+        itemId: videoId,
+        liked: liked,
+      ),
+    );
   }
+
+  // ---------------------------------------------------------------------------
+  // Unified Audio + Video Likes / Listen Later / Playlists / Audio History hooks
+  // ---------------------------------------------------------------------------
+
+  bool isAudioTrackLiked(String trackId) =>
+      UserSyncService.instance.isAudioLiked(trackId);
+
+  Future<void> setAudioTrackLiked(
+    AudioTrack track,
+    bool liked,
+  ) async {
+    if (track.id.isEmpty) return;
+    if (liked) {
+      await AudioLocalStore.instance.pinTrack(track, AudioPinReason.liked);
+    } else {
+      await AudioLocalStore.instance.unpinTrack(track.id, AudioPinReason.liked);
+    }
+    await UserSyncService.instance.setAudioLiked(
+      trackId: track.id,
+      liked: liked,
+      trackSnapshot: track.toJson(),
+    );
+    notifyListeners();
+  }
+
+  bool isAudioListenLater(String trackId) =>
+      UserSyncService.instance.isAudioListenLater(trackId);
+
+  Future<void> setAudioListenLater(
+    AudioTrack track,
+    bool saved,
+  ) async {
+    if (track.id.isEmpty) return;
+    if (saved) {
+      await AudioLocalStore.instance.pinTrack(track, AudioPinReason.listenLater);
+    } else {
+      await AudioLocalStore.instance
+          .unpinTrack(track.id, AudioPinReason.listenLater);
+    }
+    await UserSyncService.instance.setAudioListenLater(
+      trackId: track.id,
+      saved: saved,
+      trackSnapshot: track.toJson(),
+    );
+    notifyListeners();
+  }
+
+  bool isAudioSeriesSaved(String seriesId) =>
+      UserSyncService.instance.isAudioSeriesSaved(seriesId);
+
+  Future<void> setAudioSeriesSaved(
+    AudioSeries series,
+    bool saved,
+  ) async {
+    if (series.id.isEmpty) return;
+    if (saved) {
+      await AudioLocalStore.instance.pinSeries(series);
+    } else {
+      await AudioLocalStore.instance.unpinSeries(series.id);
+    }
+    await UserSyncService.instance.setAudioSeriesSaved(
+      seriesId: series.id,
+      saved: saved,
+      seriesSnapshot: series.toJson(),
+    );
+    notifyListeners();
+  }
+
+  List<Map<String, dynamic>> get syncedAudioHistory =>
+      UserSyncService.instance.audioHistoryItems();
+
+  Future<void> clearAudioHistory() async {
+    final watermark = await UserSyncService.instance.clearAudioHistory();
+    await AudioLocalStore.instance.clearHistoryBefore(watermark);
+    notifyListeners();
+  }
+
+  Future<List<UserPlaylistModel>> listUnifiedPlaylists() =>
+      AudioPlaylistService.instance.listPlaylists();
 
   /// Parses a formatted duration (`MM:SS` or `HH:MM:SS`) into total seconds.
   static int parseDurationSeconds(String? duration) {

@@ -137,6 +137,12 @@ class UserPreferenceService extends ChangeNotifier {
           for (final op in pending) {
             data[op.itemId] = op.prefValue;
           }
+          final localWatermark = _preferences.audioHistoryClearBefore ?? 0;
+          final remoteWatermark =
+              (data['audioHistoryClearBefore'] as num?)?.toInt() ?? 0;
+          if (localWatermark > remoteWatermark && sameUser) {
+            data['audioHistoryClearBefore'] = localWatermark;
+          }
           final cloudPref = UserPreference.fromJson(data);
           await _saveToLocal(cloudPref, userId);
           if (preferenceRevision == _preferenceRevision &&
@@ -230,6 +236,76 @@ class UserPreferenceService extends ChangeNotifier {
   }) async {
     final updated = _preferences.copyWith(hasCompletedOnboarding: true);
     await savePreferences(updated, auth: auth, syncWithBackend: syncWithBackend);
+  }
+
+  Future<void> setAudioNavigationPlayback(
+    String mode, {
+    AuthService? auth,
+    bool syncWithBackend = true,
+  }) async {
+    final normalized = mode.trim() == UserPreference.audioNavPause
+        ? UserPreference.audioNavPause
+        : UserPreference.audioNavKeepPlaying;
+    if (_preferences.audioNavigationPlayback == normalized) return;
+    final updated =
+        _preferences.copyWith(audioNavigationPlayback: normalized);
+    await savePreferences(
+      updated,
+      auth: auth,
+      syncWithBackend: syncWithBackend,
+      applyRuntime: false,
+    );
+  }
+
+  Future<void> setAudioPlaybackSpeed(
+    double speed, {
+    AuthService? auth,
+    bool syncWithBackend = true,
+  }) async {
+    final clamped = speed.clamp(0.5, 3.0).toDouble();
+    if (_preferences.audioPlaybackSpeed == clamped) return;
+    final updated = _preferences.copyWith(audioPlaybackSpeed: clamped);
+    await savePreferences(
+      updated,
+      auth: auth,
+      syncWithBackend: syncWithBackend,
+      applyRuntime: false,
+    );
+  }
+
+  /// Advances the monotonic `audioHistoryClearBefore` watermark. Older or equal
+  /// timestamps are ignored so history clears never regress across devices.
+  Future<void> setAudioHistoryClearBefore(
+    int timestampMs, {
+    AuthService? auth,
+    bool syncWithBackend = true,
+  }) async {
+    final current = _preferences.audioHistoryClearBefore ?? 0;
+    if (timestampMs <= current) return;
+    final updated =
+        _preferences.copyWith(audioHistoryClearBefore: timestampMs);
+    await savePreferences(
+      updated,
+      auth: auth,
+      syncWithBackend: syncWithBackend,
+      applyRuntime: false,
+    );
+  }
+
+  Future<void> setVideoBackgroundAudioHandoff(
+    bool enabled, {
+    AuthService? auth,
+    bool syncWithBackend = true,
+  }) async {
+    if (_preferences.videoBackgroundAudioHandoff == enabled) return;
+    final updated =
+        _preferences.copyWith(videoBackgroundAudioHandoff: enabled);
+    await savePreferences(
+      updated,
+      auth: auth,
+      syncWithBackend: syncWithBackend,
+      applyRuntime: false,
+    );
   }
 
 

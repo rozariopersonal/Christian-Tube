@@ -33,6 +33,12 @@ describe('UsersService', () => {
       video: {
         findMany: jest.fn(),
       },
+      audioTrack: {
+        findMany: jest.fn().mockResolvedValue([]),
+      },
+      audioSeries: {
+        findMany: jest.fn().mockResolvedValue([]),
+      },
       userPlayback: {
         findFirst: jest.fn(),
         update: jest.fn(),
@@ -452,6 +458,281 @@ describe('UsersService', () => {
       );
       expect(state.playlists).toEqual(playlistSlice.playlists);
       expect(state.playlistTombstones).toEqual({ 'pl-old': 9000 });
+    });
+  });
+
+  describe('Audio preferences & monotonic audioHistoryClearBefore', () => {
+    it('validates and persists audio preferences and serializes BigInt watermark to number', async () => {
+      prisma.userPreference.findUnique.mockResolvedValue({
+        userId: 'u1',
+        audioNavigationPlayback: 'keepPlaying',
+        audioPlaybackSpeed: 1.0,
+        audioHistoryClearBefore: BigInt(1000),
+        videoBackgroundAudioHandoff: true,
+        fieldTimestamps: {},
+      });
+      prisma.userPreference.upsert.mockResolvedValue({
+        userId: 'u1',
+        audioNavigationPlayback: 'pause',
+        audioPlaybackSpeed: 1.5,
+        audioHistoryClearBefore: BigInt(5000),
+        videoBackgroundAudioHandoff: false,
+      });
+
+      const res = await service.savePreferences(
+        'u1',
+        {
+          audioNavigationPlayback: 'pause',
+          audioPlaybackSpeed: 1.5,
+          audioHistoryClearBefore: 5000,
+          videoBackgroundAudioHandoff: false,
+          clientUpdatedAt: 6000,
+        },
+        'u1@example.com',
+      );
+
+      expect(prisma.userPreference.upsert).toHaveBeenCalledWith(
+        expect.objectContaining({
+          update: expect.objectContaining({
+            audioNavigationPlayback: 'pause',
+            audioPlaybackSpeed: 1.5,
+            audioHistoryClearBefore: BigInt(5000),
+            videoBackgroundAudioHandoff: false,
+          }),
+        }),
+      );
+      expect(res.audioHistoryClearBefore).toBe(5000);
+      expect(typeof res.audioHistoryClearBefore).toBe('number');
+      expect(() => JSON.stringify(res)).not.toThrow();
+    });
+
+    it('merges audioHistoryClearBefore monotonically (max of existing and incoming)', async () => {
+      prisma.userPreference.findUnique.mockResolvedValue({
+        userId: 'u1',
+        audioHistoryClearBefore: BigInt(9000),
+        fieldTimestamps: {},
+      });
+      prisma.userPreference.upsert.mockResolvedValue({
+        userId: 'u1',
+        audioHistoryClearBefore: BigInt(9000),
+      });
+
+      const res = await service.savePreferences(
+        'u1',
+        { audioHistoryClearBefore: 4000 },
+        'u1@example.com',
+      );
+
+      const updateArg = prisma.userPreference.upsert.mock.calls[0][0].update;
+      expect(updateArg.audioHistoryClearBefore).toBeUndefined();
+      expect(res.audioHistoryClearBefore).toBe(9000);
+    });
+
+    it('rejects invalid audio preference values with BadRequestException', async () => {
+      await expect(
+        service.savePreferences(
+          'u1',
+          { audioNavigationPlayback: 'stop' as any },
+          'u1@example.com',
+        ),
+      ).rejects.toThrow(BadRequestException);
+
+      await expect(
+        service.savePreferences(
+          'u1',
+          { audioPlaybackSpeed: 0.25 },
+          'u1@example.com',
+        ),
+      ).rejects.toThrow(BadRequestException);
+
+      await expect(
+        service.savePreferences(
+          'u1',
+          { audioPlaybackSpeed: 3.5 },
+          'u1@example.com',
+        ),
+      ).rejects.toThrow(BadRequestException);
+
+      await expect(
+        service.savePreferences(
+          'u1',
+          { videoBackgroundAudioHandoff: 'yes' as any },
+          'u1@example.com',
+        ),
+      ).rejects.toThrow(BadRequestException);
+
+      await expect(
+        service.savePreferences(
+          'u1',
+          { audioHistoryClearBefore: -100 },
+          'u1@example.com',
+        ),
+      ).rejects.toThrow(BadRequestException);
+    });
+
+    it('serializes BigInt audioHistoryClearBefore in getPreferences', async () => {
+      prisma.userPreference.findUnique.mockResolvedValue({
+        userId: 'u1',
+        audioHistoryClearBefore: BigInt(1700000000000),
+      });
+
+      const res = await service.getPreferences('u1');
+      expect(res.audioHistoryClearBefore).toBe(1700000000000);
+      expect(typeof res.audioHistoryClearBefore).toBe('number');
+    });
+  });
+
+  describe('Unified audio/video watch items, speaker stripping, and audio state hydration', () => {
+    it('accepts all unified audio/video watch item types and strips speaker from audio payloadJson', async () => {
+      const res = await service.upsertWatchItemsBatch('u1', 'u1@example.com', [
+        {
+          opId: 'a1',
+          itemType: 'audio_history',
+          itemId: 'trk-1',
+          positionSeconds: 30,
+          durationSeconds: 600,
+          payloadJson: JSON.stringify({
+            id: 'trk-1',
+            title: 'Grace',
+            speaker: 'Should Be Stripped',
+            nested: { speaker: 'Also Stripped', keep: true },
+          }),
+          clientUpdatedAt: 5000,
+        },
+        { opId: 'a2', itemType: 'audio_playhead', itemId: 'trk-1', positionSeconds: 45, durationSeconds: 600, clientUpdatedAt: 5000 },
+        { opId: 'a3', itemType: 'audio_like', itemId: 'trk-1', clientUpdatedAt: 5000 },
+        { opId: 'a4', itemType: 'video_like', itemId: 'vid-1', clientUpdatedAt: 5000 },
+        { opId: 'a5', itemType: 'audio_listen_later', itemId: 'trk-2', clientUpdatedAt: 5000 },
+        { opId: 'a6', itemType: 'audio_saved_series', itemId: 'ser-1', clientUpdatedAt: 5000 },
+      ]);
+
+      expect(res.results).toEqual([
+        { opId: 'a1', status: 'ok' },
+        { opId: 'a2', status: 'ok' },
+        { opId: 'a3', status: 'ok' },
+        { opId: 'a4', status: 'ok' },
+        { opId: 'a5', status: 'ok' },
+        { opId: 'a6', status: 'ok' },
+      ]);
+
+      const createdPayload = JSON.parse(
+        prisma.userWatchItem.createMany.mock.calls[0][0].data[0].payloadJson,
+      );
+      expect(createdPayload.speaker).toBeUndefined();
+      expect(createdPayload.nested.speaker).toBeUndefined();
+      expect(createdPayload.nested.keep).toBe(true);
+    });
+
+    it('never writes speaker to UserPlayback for mediaType audio and strips speaker from payloadJson', async () => {
+      prisma.userPlayback.findFirst.mockResolvedValue(null);
+      prisma.userPlayback.upsert.mockResolvedValue({ id: 'pb-audio' });
+
+      const res = await service.savePlayback({
+        userId: 'u1',
+        userEmail: 'u1@example.com',
+        mediaType: 'audio',
+        trackId: 'trk-1',
+        speaker: 'Forbidden Speaker',
+        positionSeconds: 12,
+        durationSeconds: 120,
+        payloadJson: JSON.stringify({ id: 'trk-1', speaker: 'Forbidden' }),
+      });
+
+      const upsertCall = prisma.userPlayback.upsert.mock.calls[0][0];
+      expect(upsertCall.create.speaker).toBeUndefined();
+      expect(upsertCall.update.speaker).toBeUndefined();
+      expect(JSON.parse(upsertCall.create.payloadJson).speaker).toBeUndefined();
+      expect((res.playback as any).speaker).toBeUndefined();
+    });
+
+    it('hydrates audioHistory (filtered by audioHistoryClearBefore), audioPlayheads, audioLikes, videoLikes, audioListenLater, audioSavedSeries with zero speaker field', async () => {
+      prisma.userPreference.findUnique.mockResolvedValue({
+        userId: 'u1',
+        languages: ['en'],
+        audioHistoryClearBefore: BigInt(4000),
+      });
+      prisma.channelSubscription.findMany.mockResolvedValue([]);
+      prisma.userWatchItem.findMany
+        .mockResolvedValueOnce([]) // watch_later
+        .mockResolvedValueOnce([]) // video_history
+        .mockResolvedValueOnce([]) // liked_video
+        .mockResolvedValueOnce([]) // liked_short
+        .mockResolvedValueOnce([]) // video_playhead
+        .mockResolvedValueOnce([
+          { itemId: 'trk-new', positionSeconds: 50, durationSeconds: 300, isDeleted: false, clientUpdatedAt: new Date(5000) },
+          { itemId: 'trk-old', positionSeconds: 10, durationSeconds: 300, isDeleted: false, clientUpdatedAt: new Date(3000) }, // filtered by watermark 4000
+          { itemId: 'trk-del', positionSeconds: 0, durationSeconds: 0, isDeleted: true, clientUpdatedAt: new Date(6000) },
+        ]) // audio_history
+        .mockResolvedValueOnce([
+          { itemId: 'trk-new', positionSeconds: 50, durationSeconds: 300, isDeleted: false, clientUpdatedAt: new Date(5500) },
+        ]) // audio_playhead
+        .mockResolvedValueOnce([
+          { itemId: 'trk-new', isDeleted: false, clientUpdatedAt: new Date(6000) },
+          { itemId: 'trk-unliked', isDeleted: true, clientUpdatedAt: new Date(6100) },
+        ]) // audio_like
+        .mockResolvedValueOnce([
+          { itemId: 'vid-1', isDeleted: false, clientUpdatedAt: new Date(6200) },
+          { itemId: 'vid-unliked', isDeleted: true, clientUpdatedAt: new Date(6300) },
+        ]) // video_like
+        .mockResolvedValueOnce([
+          { itemId: 'trk-new', isDeleted: false, clientUpdatedAt: new Date(6400) },
+        ]) // audio_listen_later
+        .mockResolvedValueOnce([
+          { itemId: 'ser-1', isDeleted: false, clientUpdatedAt: new Date(6500) },
+        ]); // audio_saved_series
+      prisma.userWatchItem.findFirst.mockResolvedValue(null);
+      prisma.video.findMany.mockResolvedValue([{ id: 'vid-1', title: 'Liked Video' }]);
+      prisma.audioTrack.findMany.mockResolvedValue([
+        {
+          id: 'trk-new',
+          seriesId: 'ser-1',
+          title: 'Morning Message',
+          sequence: 1,
+          durationSeconds: 300,
+          audioUrl: 'https://cdn.example.com/trk-new.mp3',
+          contentKind: 'teaching',
+          languages: ['en'],
+          topics: ['grace'],
+          series: { id: 'ser-1', title: 'Grace Series', coverUrl: 'https://cdn.example.com/cover.jpg' },
+        },
+      ]);
+      prisma.audioSeries.findMany.mockResolvedValue([
+        {
+          id: 'ser-1',
+          title: 'Grace Series',
+          description: 'Desc',
+          coverUrl: 'https://cdn.example.com/cover.jpg',
+          collectionType: 'series',
+          contentKinds: ['teaching'],
+          languages: ['en'],
+          topics: ['grace'],
+          trackCount: 10,
+          channel: { id: 'ch-1', name: 'Grace Channel', thumbnail: null },
+        },
+      ]);
+
+      const state = await service.getSyncState('u1', 'u1@example.com');
+
+      expect(state.audioHistoryClearBefore).toBe(4000);
+      expect(state.audioHistory).toHaveLength(1);
+      expect(state.audioHistory[0].trackId).toBe('trk-new');
+      expect((state.audioHistory[0].audioTrack as any).speaker).toBeUndefined();
+      expect(state.audioHistoryTombstones).toEqual({ 'trk-del': 6000 });
+      expect(state.audioPlayheads['trk-new']).toEqual({
+        positionSeconds: 50,
+        durationSeconds: 300,
+        updatedAt: 5500,
+      });
+      expect(state.audioLikes).toHaveLength(1);
+      expect(state.audioLikes[0].trackId).toBe('trk-new');
+      expect(state.audioLikeTombstones).toEqual({ 'trk-unliked': 6100 });
+      expect(state.videoLikes).toHaveLength(1);
+      expect(state.videoLikes[0].videoId).toBe('vid-1');
+      expect(state.videoLikeTombstones).toEqual({ 'vid-unliked': 6300 });
+      expect(state.audioListenLater).toHaveLength(1);
+      expect(state.audioSavedSeries).toHaveLength(1);
+      expect(state.audioSavedSeries[0].series.title).toBe('Grace Series');
+      expect((state.audioSavedSeries[0].series as any).speaker).toBeUndefined();
     });
   });
 });

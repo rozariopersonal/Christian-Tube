@@ -192,6 +192,40 @@ const KEY_PREFERRED_LANGUAGES = 'preferred_languages';
 
       <section class="settings-card">
         <h2>Playback</h2>
+        <div class="field-group">
+          <span class="label">Playback when leaving Audio</span>
+          <div class="chip-wrap">
+            <button
+              type="button"
+              class="pill-chip"
+              [class.active]="prefs.audioNavigationPlayback() === 'continue'"
+              (click)="prefs.setAudioNavigationPlayback('continue')"
+            >
+              Keep playing
+            </button>
+            <button
+              type="button"
+              class="pill-chip"
+              [class.active]="prefs.audioNavigationPlayback() === 'pause'"
+              (click)="prefs.setAudioNavigationPlayback('pause')"
+            >
+              Pause audio
+            </button>
+          </div>
+        </div>
+
+        <label class="toggle-row">
+          <div>
+            <strong>Continue video as audio when screen turns off</strong>
+            <p class="muted">Seamlessly hand off matched videos to background audio on mobile devices</p>
+          </div>
+          <input
+            type="checkbox"
+            [ngModel]="prefs.videoBackgroundAudioHandoff()"
+            (ngModelChange)="prefs.setVideoBackgroundAudioHandoff($event)"
+          />
+        </label>
+
         <label class="toggle-row">
           <div>
             <strong>Autoplay Next Video</strong>

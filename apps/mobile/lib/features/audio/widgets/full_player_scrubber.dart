@@ -2,19 +2,21 @@ import 'package:flutter/material.dart';
 
 import '../../../core/theme/app_tokens.dart';
 
-/// Draggable progress scrubber with live inbound/outbound time labels.
+/// Draggable progress scrubber with live elapsed/total time labels.
 /// Holds drag state locally (presentational) and reports seek targets via
-/// [onScrub].
+/// [onScrub]. Gracefully disables scrubbing when [seekable] is false.
 class FullPlayerScrubber extends StatefulWidget {
   final double value;
   final Duration duration;
   final ValueChanged<Duration> onScrub;
+  final bool seekable;
 
   const FullPlayerScrubber({
     super.key,
     required this.value,
     required this.duration,
     required this.onScrub,
+    this.seekable = true,
   });
 
   @override
@@ -38,53 +40,57 @@ class _FullPlayerScrubberState extends State<FullPlayerScrubber> {
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
-    final tokens = theme.extension<AppTokens>() ??
-        (theme.brightness == Brightness.dark
-            ? AppTokens.dark
-            : AppTokens.light);
+    final tokens = context.tokens;
+    final primary = context.primary;
 
-    final currentProgress = _isDragging ? _dragProgress : widget.value;
-    final displayPosition = _isDragging
-        ? Duration(
-            milliseconds:
-                (_dragProgress * widget.duration.inMilliseconds).toInt())
-        : Duration(
-            milliseconds:
-                (widget.value * widget.duration.inMilliseconds).toInt());
+    final clampedValue = widget.value.clamp(0.0, 1.0);
+    final currentProgress = _isDragging ? _dragProgress : clampedValue;
+    final displayPosition = Duration(
+      milliseconds: (currentProgress * widget.duration.inMilliseconds).round(),
+    );
+
+    final canSeek = widget.seekable && widget.duration.inMilliseconds > 0;
 
     return Column(
       children: [
         SliderTheme(
           data: SliderTheme.of(context).copyWith(
             trackHeight: 3.5,
-            thumbShape: const RoundSliderThumbShape(
-              enabledThumbRadius: 6,
+            thumbShape: RoundSliderThumbShape(
+              enabledThumbRadius: canSeek ? 6 : 0,
             ),
             overlayShape: const RoundSliderOverlayShape(
-              overlayRadius: 14,
+              overlayRadius: 16,
             ),
-            activeTrackColor: theme.colorScheme.primary,
+            activeTrackColor: primary,
             inactiveTrackColor: tokens.surfaceVariant,
-            thumbColor: theme.colorScheme.primary,
+            disabledActiveTrackColor: primary.withValues(alpha: 0.5),
+            disabledInactiveTrackColor: tokens.surfaceVariant,
+            thumbColor: primary,
           ),
           child: Slider(
             value: currentProgress,
-            onChanged: (val) {
-              setState(() {
-                _isDragging = true;
-                _dragProgress = val;
-              });
-            },
-            onChangeEnd: (val) {
-              widget.onScrub(
-                Duration(
-                  milliseconds: (val * widget.duration.inMilliseconds).toInt(),
-                ),
-              );
-              setState(() {
-                _isDragging = false;
-              });
-            },
+            onChanged: canSeek
+                ? (val) {
+                    setState(() {
+                      _isDragging = true;
+                      _dragProgress = val;
+                    });
+                  }
+                : null,
+            onChangeEnd: canSeek
+                ? (val) {
+                    widget.onScrub(
+                      Duration(
+                        milliseconds:
+                            (val * widget.duration.inMilliseconds).round(),
+                      ),
+                    );
+                    setState(() {
+                      _isDragging = false;
+                    });
+                  }
+                : null,
           ),
         ),
         Padding(
@@ -94,13 +100,15 @@ class _FullPlayerScrubberState extends State<FullPlayerScrubber> {
             children: [
               Text(
                 _formatDuration(displayPosition),
-                style: theme.textTheme.bodySmall?.copyWith(
+                style: theme.textTheme.bodyMedium?.copyWith(
+                  fontSize: 13,
                   color: tokens.onSurfaceMuted,
                 ),
               ),
               Text(
                 _formatDuration(widget.duration),
-                style: theme.textTheme.bodySmall?.copyWith(
+                style: theme.textTheme.bodyMedium?.copyWith(
+                  fontSize: 13,
                   color: tokens.onSurfaceMuted,
                 ),
               ),

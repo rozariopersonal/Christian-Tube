@@ -4,6 +4,7 @@ import { UserSyncService } from '../../../core/services/user-sync.service';
 import { Video, normalizeVideo, parseDurationSeconds } from '../models/video.model';
 
 export type WatchStatus = 'watched' | 'in_progress' | 'unwatched';
+export type LibraryMediaType = 'video' | 'audio';
 
 export interface WatchHistoryEntry {
   video: Video;
@@ -12,10 +13,27 @@ export interface WatchHistoryEntry {
   watchedAt: number;
 }
 
+export interface AudioHistoryEntry {
+  trackId: string;
+  title: string;
+  seriesId?: string;
+  seriesTitle?: string;
+  coverUrl?: string;
+  progressSeconds: number;
+  durationSeconds: number;
+  playedAt: number;
+  completed?: boolean;
+  track?: Record<string, unknown>;
+}
+
 const HISTORY_STORAGE_KEY = 'ct_web_watch_history_v1';
 const WATCH_LATER_STORAGE_KEY = 'ct_web_watch_later_v1';
 const PLAYHEADS_STORAGE_KEY = 'ct_web_video_playheads_v1';
 const LIKED_VIDEOS_STORAGE_KEY = 'ct_web_liked_videos_v1';
+const LIKED_AUDIO_STORAGE_KEY = 'ct_web_liked_audio_v1';
+const AUDIO_LISTEN_LATER_STORAGE_KEY = 'ct_web_audio_listen_later_v1';
+const AUDIO_HISTORY_STORAGE_KEY = 'ct_web_audio_history_v1';
+const AUDIO_SAVED_SERIES_STORAGE_KEY = 'ct_web_audio_saved_series_v1';
 const AUTOPLAY_STORAGE_KEY = 'ct_web_autoplay_v1';
 const RECENT_SEARCHES_KEY = 'ct_web_recent_searches_v1';
 
@@ -33,12 +51,24 @@ export class VideoLibraryService {
   readonly history = signal<WatchHistoryEntry[]>([]);
   readonly watchLater = signal<Video[]>([]);
   readonly likedIds = signal<string[]>([]);
+  readonly likedAudioIds = signal<string[]>([]);
+  readonly audioListenLater = signal<Array<Record<string, unknown>>>([]);
+  readonly audioHistory = signal<AudioHistoryEntry[]>([]);
+  readonly savedAudioSeriesIds = signal<string[]>([]);
   readonly playheads = signal<Record<string, VideoPlayheadEntry>>({});
   readonly queue = signal<Video[]>([]);
   readonly autoplay = signal<boolean>(this.readBool(AUTOPLAY_STORAGE_KEY, true));
   readonly recentSearches = signal<string[]>(this.readJson(RECENT_SEARCHES_KEY, []));
 
   readonly watchLaterIds = computed(() => new Set(this.watchLater().map((v) => v.id)));
+  readonly audioListenLaterIds = computed(
+    () =>
+      new Set(
+        this.audioListenLater()
+          .map((item) => String(item['id'] ?? ''))
+          .filter(Boolean),
+      ),
+  );
 
   private syncedForUserId: string | null | undefined = undefined;
 
@@ -65,6 +95,10 @@ export class VideoLibraryService {
     this.history.set(this.readUserJson(HISTORY_STORAGE_KEY, []));
     this.watchLater.set(this.readUserJson(WATCH_LATER_STORAGE_KEY, []));
     this.likedIds.set(this.readUserJson(LIKED_VIDEOS_STORAGE_KEY, []));
+    this.likedAudioIds.set(this.readUserJson(LIKED_AUDIO_STORAGE_KEY, []));
+    this.audioListenLater.set(this.readUserJson(AUDIO_LISTEN_LATER_STORAGE_KEY, []));
+    this.audioHistory.set(this.readUserJson(AUDIO_HISTORY_STORAGE_KEY, []));
+    this.savedAudioSeriesIds.set(this.readUserJson(AUDIO_SAVED_SERIES_STORAGE_KEY, []));
     this.playheads.set(this.readUserJson(PLAYHEADS_STORAGE_KEY, {}));
     this.recentSearches.set(this.readJson(RECENT_SEARCHES_KEY, []));
     if (!this.auth.isAuthenticated()) {
@@ -76,17 +110,44 @@ export class VideoLibraryService {
     return this.watchLaterIds().has(videoId);
   }
 
-  isLiked(videoId: string): boolean {
-    return this.likedIds().includes(videoId);
+  isInWatchLater(id: string, mediaType: LibraryMediaType = 'video'): boolean {
+    return mediaType === 'audio'
+      ? this.audioListenLaterIds().has(id)
+      : this.watchLaterIds().has(id);
   }
 
-  toggleLike(videoId: string): boolean {
-    const exists = this.isLiked(videoId);
+  isLiked(id: string, mediaType: LibraryMediaType = 'video'): boolean {
+    return mediaType === 'audio'
+      ? this.likedAudioIds().includes(id)
+      : this.likedIds().includes(id);
+  }
+
+  toggleLike(id: string, mediaType: LibraryMediaType = 'video'): boolean {
+    if (mediaType === 'audio') {
+      const exists = this.isLiked(id, 'audio');
+      const next = exists
+        ? this.likedAudioIds().filter((existingId) => existingId !== id)
+        : [id, ...this.likedAudioIds()];
+      this.likedAudioIds.set(next);
+      this.writeUserJson(LIKED_AUDIO_STORAGE_KEY, next);
+      this.userSync.enqueueWatchItem({
+        itemType: 'audio_like',
+        itemId: id,
+        isDeleted: exists,
+      });
+      return !exists;
+    }
+    const exists = this.isLiked(id, 'video');
     const next = exists
-      ? this.likedIds().filter((id) => id !== videoId)
-      : [videoId, ...this.likedIds()];
+      ? this.likedIds().filter((existingId) => existingId !== id)
+      : [id, ...this.likedIds()];
     this.likedIds.set(next);
     this.writeUserJson(LIKED_VIDEOS_STORAGE_KEY, next);
+    this.userSync.enqueueWatchItem({
+      itemType: 'video_like',
+      itemId: id,
+      isDeleted: exists,
+    });
     return !exists;
   }
 
@@ -94,7 +155,29 @@ export class VideoLibraryService {
     return this.progressFraction(videoId) > 0 && !this.isWatched(videoId);
   }
 
-  toggleWatchLater(video: Video): boolean {
+  toggleWatchLater(
+    item: Video | Record<string, unknown>,
+    mediaType: LibraryMediaType = 'video',
+  ): boolean {
+    if (mediaType === 'audio') {
+      const record = item as Record<string, unknown>;
+      const id = String(record['id'] ?? '');
+      if (!id) return false;
+      const exists = this.isInWatchLater(id, 'audio');
+      const next = exists
+        ? this.audioListenLater().filter((entry) => String(entry['id'] ?? '') !== id)
+        : [record, ...this.audioListenLater()];
+      this.audioListenLater.set(next);
+      this.writeUserJson(AUDIO_LISTEN_LATER_STORAGE_KEY, next);
+      this.userSync.enqueueWatchItem({
+        itemType: 'audio_listen_later',
+        itemId: id,
+        payloadJson: exists ? null : JSON.stringify(record),
+        isDeleted: exists,
+      });
+      return !exists;
+    }
+    const video = item as Video;
     const exists = this.isWatchLater(video.id);
     const next = exists
       ? this.watchLater().filter((v) => v.id !== video.id)
@@ -104,6 +187,86 @@ export class VideoLibraryService {
     this.userSync.enqueueWatchItem({
       itemType: 'watch_later',
       itemId: video.id,
+      isDeleted: exists,
+    });
+    return !exists;
+  }
+
+  recordAudioHistory(
+    input: Omit<AudioHistoryEntry, 'playedAt'> & { playedAt?: number },
+  ): void {
+    if (!input.trackId) return;
+    const playedAt = input.playedAt ?? this.userSync.nowServerAligned();
+    const entry: AudioHistoryEntry = {
+      ...input,
+      progressSeconds: Math.max(0, Math.floor(input.progressSeconds)),
+      durationSeconds: Math.max(0, Math.floor(input.durationSeconds)),
+      playedAt,
+    };
+    const next = [
+      entry,
+      ...this.audioHistory().filter((e) => e.trackId !== input.trackId),
+    ].slice(0, 200);
+    this.audioHistory.set(next);
+    this.writeUserJson(AUDIO_HISTORY_STORAGE_KEY, next);
+    this.userSync.enqueueWatchItem({
+      itemType: 'audio_history',
+      itemId: entry.trackId,
+      positionSeconds: entry.progressSeconds,
+      durationSeconds: entry.durationSeconds,
+      payloadJson: JSON.stringify(
+        entry.track ?? {
+          id: entry.trackId,
+          title: entry.title,
+          seriesId: entry.seriesId,
+          seriesTitle: entry.seriesTitle,
+          coverUrl: entry.coverUrl,
+        },
+      ),
+      isDeleted: false,
+    });
+  }
+
+  removeFromAudioHistory(trackId: string): void {
+    const next = this.audioHistory().filter((e) => e.trackId !== trackId);
+    this.audioHistory.set(next);
+    this.writeUserJson(AUDIO_HISTORY_STORAGE_KEY, next);
+    this.userSync.enqueueWatchItem({
+      itemType: 'audio_history',
+      itemId: trackId,
+      isDeleted: true,
+    });
+  }
+
+  clearAudioHistory(): void {
+    const currentIds = this.audioHistory().map((e) => e.trackId);
+    this.audioHistory.set([]);
+    this.writeUserJson(AUDIO_HISTORY_STORAGE_KEY, []);
+    for (const id of currentIds) {
+      this.userSync.enqueueWatchItem({
+        itemType: 'audio_history',
+        itemId: id,
+        isDeleted: true,
+      });
+    }
+  }
+
+  isSavedAudioSeries(seriesId: string): boolean {
+    return this.savedAudioSeriesIds().includes(seriesId);
+  }
+
+  toggleSavedAudioSeries(seriesId: string, snapshot?: Record<string, unknown>): boolean {
+    if (!seriesId) return false;
+    const exists = this.isSavedAudioSeries(seriesId);
+    const next = exists
+      ? this.savedAudioSeriesIds().filter((id) => id !== seriesId)
+      : [seriesId, ...this.savedAudioSeriesIds()];
+    this.savedAudioSeriesIds.set(next);
+    this.writeUserJson(AUDIO_SAVED_SERIES_STORAGE_KEY, next);
+    this.userSync.enqueueWatchItem({
+      itemType: 'audio_saved_series',
+      itemId: seriesId,
+      payloadJson: exists ? null : JSON.stringify(snapshot ?? { id: seriesId }),
       isDeleted: exists,
     });
     return !exists;
@@ -394,6 +557,145 @@ export class VideoLibraryService {
       const mergedPh = this.mergePlayheads(this.playheads(), remote.videoPlayheads);
       this.playheads.set(mergedPh);
       this.writeUserJson(PLAYHEADS_STORAGE_KEY, mergedPh);
+    }
+
+    // 4. Unified Likes (Video & Audio)
+    if (Array.isArray(remote.likedVideos)) {
+      const tombstones = remote.likedVideoTombstones ?? {};
+      const ids = new Set<string>();
+      for (const item of remote.likedVideos) {
+        const id = String(item.video?.['id'] ?? '');
+        if (id && !tombstones[id]) ids.add(id);
+      }
+      for (const op of Object.values(pending)) {
+        if (
+          op.kind === 'watch_item' &&
+          (op.itemType === 'video_like' || op.itemType === 'liked_video')
+        ) {
+          if (op.isDeleted) ids.delete(op.itemId);
+          else ids.add(op.itemId);
+        }
+      }
+      const nextLiked = [...ids];
+      this.likedIds.set(nextLiked);
+      this.writeUserJson(LIKED_VIDEOS_STORAGE_KEY, nextLiked);
+    }
+
+    if (Array.isArray(remote.likedAudio)) {
+      const tombstones = remote.likedAudioTombstones ?? {};
+      const ids = new Set<string>();
+      for (const item of remote.likedAudio) {
+        const id = String(item.track?.['id'] ?? '');
+        if (id && !tombstones[id]) ids.add(id);
+      }
+      for (const op of Object.values(pending)) {
+        if (op.kind === 'watch_item' && op.itemType === 'audio_like') {
+          if (op.isDeleted) ids.delete(op.itemId);
+          else ids.add(op.itemId);
+        }
+      }
+      const nextLikedAudio = [...ids];
+      this.likedAudioIds.set(nextLikedAudio);
+      this.writeUserJson(LIKED_AUDIO_STORAGE_KEY, nextLikedAudio);
+    }
+
+    // 5. Audio Listen Later
+    if (Array.isArray(remote.audioListenLater)) {
+      const tombstones = remote.audioListenLaterTombstones ?? {};
+      const byId = new Map<string, { track: Record<string, unknown>; updatedAt: number }>();
+      for (const item of remote.audioListenLater) {
+        const id = String(item.track?.['id'] ?? '');
+        if (id && !tombstones[id]) byId.set(id, { track: item.track, updatedAt: item.updatedAt });
+      }
+      for (const op of Object.values(pending)) {
+        if (op.kind === 'watch_item' && op.itemType === 'audio_listen_later') {
+          if (op.isDeleted) {
+            byId.delete(op.itemId);
+          } else if (!byId.has(op.itemId)) {
+            byId.set(op.itemId, { track: { id: op.itemId }, updatedAt: op.clientUpdatedAt });
+          }
+        }
+      }
+      const nextAudioLl = Array.from(byId.values())
+        .sort((a, b) => b.updatedAt - a.updatedAt)
+        .map((e) => e.track);
+      this.audioListenLater.set(nextAudioLl);
+      this.writeUserJson(AUDIO_LISTEN_LATER_STORAGE_KEY, nextAudioLl);
+    }
+
+    // 6. Audio History
+    if (Array.isArray(remote.audioHistory)) {
+      const tombstones = remote.audioHistoryTombstones ?? {};
+      const clearBefore = remote.preferences?.audioHistoryClearBefore ?? 0;
+      const byId = new Map<string, AudioHistoryEntry>();
+      for (const h of remote.audioHistory) {
+        const trackId = String(h.track?.['id'] ?? '');
+        if (!trackId) continue;
+        if (clearBefore > 0 && h.playedAt < clearBefore) continue;
+        const tombTs = tombstones[trackId] ?? 0;
+        if (tombTs > h.playedAt) continue;
+        byId.set(trackId, {
+          trackId,
+          title: String(h.track?.['title'] ?? ''),
+          seriesId: typeof h.track?.['seriesId'] === 'string' ? h.track['seriesId'] : undefined,
+          seriesTitle:
+            typeof h.track?.['seriesTitle'] === 'string' ? h.track['seriesTitle'] : undefined,
+          coverUrl:
+            typeof h.track?.['coverUrl'] === 'string'
+              ? h.track['coverUrl']
+              : typeof h.track?.['thumbnailUrl'] === 'string'
+                ? h.track['thumbnailUrl']
+                : undefined,
+          progressSeconds: h.progressSeconds,
+          durationSeconds: h.durationSeconds,
+          playedAt: h.playedAt,
+          completed: h.completed,
+          track: h.track,
+        });
+      }
+      for (const local of this.audioHistory()) {
+        const op = pending[`audio_history:${local.trackId}`];
+        if (op?.isDeleted) {
+          byId.delete(local.trackId);
+          continue;
+        }
+        if (clearBefore > 0 && local.playedAt < clearBefore) continue;
+        const tombTs = tombstones[local.trackId] ?? 0;
+        if (tombTs > local.playedAt && (!op || tombTs > op.clientUpdatedAt)) continue;
+        const prev = byId.get(local.trackId);
+        if (!prev || local.playedAt > prev.playedAt) {
+          byId.set(local.trackId, local);
+        }
+      }
+      for (const op of Object.values(pending)) {
+        if (op.kind === 'watch_item' && op.itemType === 'audio_history' && op.isDeleted) {
+          byId.delete(op.itemId);
+        }
+      }
+      const nextAudioHist = Array.from(byId.values())
+        .sort((a, b) => b.playedAt - a.playedAt)
+        .slice(0, 200);
+      this.audioHistory.set(nextAudioHist);
+      this.writeUserJson(AUDIO_HISTORY_STORAGE_KEY, nextAudioHist);
+    }
+
+    // 7. Audio Saved Series
+    if (Array.isArray(remote.audioSavedSeries)) {
+      const tombstones = remote.audioSavedSeriesTombstones ?? {};
+      const ids = new Set<string>();
+      for (const item of remote.audioSavedSeries) {
+        const id = String(item.series?.['id'] ?? '');
+        if (id && !tombstones[id]) ids.add(id);
+      }
+      for (const op of Object.values(pending)) {
+        if (op.kind === 'watch_item' && op.itemType === 'audio_saved_series') {
+          if (op.isDeleted) ids.delete(op.itemId);
+          else ids.add(op.itemId);
+        }
+      }
+      const nextSaved = [...ids];
+      this.savedAudioSeriesIds.set(nextSaved);
+      this.writeUserJson(AUDIO_SAVED_SERIES_STORAGE_KEY, nextSaved);
     }
   }
 
