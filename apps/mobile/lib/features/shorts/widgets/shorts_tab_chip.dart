@@ -22,8 +22,8 @@ class ShortsTabChip extends StatelessWidget {
   Widget build(BuildContext context) {
     final accent = context.accent;
     final onAccent = accent.computeLuminance() > 0.45
-        ? context.shortsChromeFg
-        : context.tokens.onSurface;
+        ? context.tokens.scrim
+        : context.tokens.onScrim;
     return GestureDetector(
       onTap: onTap,
       child: AnimatedContainer(
@@ -80,7 +80,7 @@ class ShortsTabChip extends StatelessWidget {
                     Text(
                       '$activeJobs',
                       style: TextStyle(
-                        color: isSelected ? onAccent : onAccent,
+                        color: isSelected ? accent : onAccent,
                         fontSize: 10,
                         fontWeight: FontWeight.bold,
                       ),
@@ -99,7 +99,7 @@ class ShortsTabChip extends StatelessWidget {
                 child: Text(
                   count.toString(),
                   style: TextStyle(
-                    color: isSelected ? onAccent : onAccent,
+                    color: isSelected ? accent : onAccent,
                     fontSize: 10,
                     fontWeight: FontWeight.bold,
                   ),

@@ -670,6 +670,13 @@ export class AudioPlayerService implements OnDestroy {
   handleKeydown(event: KeyboardEvent): boolean {
     if (event.metaKey || event.ctrlKey || event.altKey) return false;
     if (this.isEditableEventTarget(event.target)) return false;
+    if (
+      typeof window !== 'undefined' &&
+      (window.location.pathname.startsWith('/watch/') ||
+        window.location.pathname.startsWith('/shorts'))
+    ) {
+      return false;
+    }
     if (!this.currentTrack()) return false;
 
     switch (event.key) {

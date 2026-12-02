@@ -558,6 +558,8 @@ class UserSyncService extends ChangeNotifier {
         'subscribed_channel_ids',
         'user_watch_history_v1',
         'video_playheads_map_v1',
+        'liked_video_ids_v1',
+        'liked_video_snapshots_v1',
       ];
       for (final k in exactKeys) {
         await prefs.remove(k);

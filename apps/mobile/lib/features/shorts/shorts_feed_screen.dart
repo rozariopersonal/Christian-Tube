@@ -312,7 +312,7 @@ class _ShortsFeedScreenState extends State<ShortsFeedScreen> {
             Positioned.fill(
               child: _activeTab == ShortsViewTab.community
                   ? _buildCommunityFeed(isTabVisible)
-                  : _buildMyCreationsFeed(),
+                  : _buildMyCreationsFeed(isTabVisible),
             ),
 
             // 2a. Top Gradient + HUD Controls
@@ -474,6 +474,7 @@ class _ShortsFeedScreenState extends State<ShortsFeedScreen> {
             initialIndex: _selectedCommunityIndex!,
             onClose: _closeShortPlayer,
             onLoadMore: _communityController.loadMoreShorts,
+            isVisible: isTabVisible,
           );
         }
 
@@ -488,7 +489,7 @@ class _ShortsFeedScreenState extends State<ShortsFeedScreen> {
     );
   }
 
-  Widget _buildMyCreationsFeed() {
+  Widget _buildMyCreationsFeed(bool isTabVisible) {
     return ListenableBuilder(
       listenable: _orchestrator,
       builder: (context, _) {
@@ -516,6 +517,7 @@ class _ShortsFeedScreenState extends State<ShortsFeedScreen> {
             initialIndex: _selectedCreationIndex!,
             onClose: _closeShortPlayer,
             orchestrator: _orchestrator,
+            isVisible: isTabVisible,
           );
         }
 

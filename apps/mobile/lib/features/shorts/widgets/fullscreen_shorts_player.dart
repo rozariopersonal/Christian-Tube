@@ -29,6 +29,7 @@ class FullscreenShortsPlayer extends StatefulWidget {
   final VoidCallback onClose;
   final VoidCallback? onLoadMore;
   final ShortsOrchestratorService? orchestrator;
+  final bool isVisible;
 
   const FullscreenShortsPlayer({
     super.key,
@@ -38,6 +39,7 @@ class FullscreenShortsPlayer extends StatefulWidget {
     required this.onClose,
     this.onLoadMore,
     this.orchestrator,
+    this.isVisible = true,
   }) : assert(shorts != null || localItems != null,
             'Must provide either shorts or localItems');
 
@@ -46,10 +48,13 @@ class FullscreenShortsPlayer extends StatefulWidget {
 }
 
 class _FullscreenShortsPlayerState extends State<FullscreenShortsPlayer> {
+  static int _activePlayerCount = 0;
+
   late PageController _pageController;
   late int _currentPage;
 
   bool _isPlaying = true;
+  bool _wasPlayingBeforeHidden = false;
   bool _areControlsVisible = true;
   Timer? _autoHideTimer;
   bool _isScrubbing = false;
@@ -67,14 +72,90 @@ class _FullscreenShortsPlayerState extends State<FullscreenShortsPlayer> {
 
   int get _itemCount => widget.shorts?.length ?? widget.localItems?.length ?? 0;
 
+  String? _shortIdAt(FullscreenShortsPlayer w, int index) {
+    if (w.shorts != null) {
+      if (index >= 0 && index < w.shorts!.length) return w.shorts![index].id;
+      return null;
+    }
+    if (w.localItems != null) {
+      if (index >= 0 && index < w.localItems!.length) {
+        return w.localItems![index].id;
+      }
+      return null;
+    }
+    return null;
+  }
+
   @override
   void initState() {
     super.initState();
-    _currentPage = widget.initialIndex;
+    final maxIndex = _itemCount > 0 ? _itemCount - 1 : 0;
+    _currentPage = widget.initialIndex.clamp(0, maxIndex);
+    _isPlaying = widget.isVisible;
+    _wasPlayingBeforeHidden = !widget.isVisible;
     _pageController = PageController(initialPage: _currentPage);
+    _activePlayerCount++;
     BottomBarVisibilityService.instance.setShortPlaying(true);
-    _startAutoHideTimer();
+    if (_isPlaying) {
+      _startAutoHideTimer();
+    }
     _loadNotedShortIds();
+  }
+
+  @override
+  void didUpdateWidget(covariant FullscreenShortsPlayer oldWidget) {
+    super.didUpdateWidget(oldWidget);
+
+    if (oldWidget.isVisible != widget.isVisible) {
+      if (!widget.isVisible) {
+        _wasPlayingBeforeHidden = _isPlaying;
+        _isPlaying = false;
+        _autoHideTimer?.cancel();
+      } else if (_wasPlayingBeforeHidden) {
+        _isPlaying = true;
+        _wasPlayingBeforeHidden = false;
+        _startAutoHideTimer();
+      }
+    }
+
+    final oldTargetId = _shortIdAt(oldWidget, oldWidget.initialIndex);
+    final newTargetId = _shortIdAt(widget, widget.initialIndex);
+    final targetChanged = widget.initialIndex != oldWidget.initialIndex ||
+        (newTargetId != null && newTargetId != oldTargetId);
+
+    if (targetChanged && _itemCount > 0) {
+      final targetPage = widget.initialIndex.clamp(0, _itemCount - 1);
+      _currentPage = targetPage;
+      _isPlaying = widget.isVisible;
+      _wasPlayingBeforeHidden = !widget.isVisible;
+      _areControlsVisible = true;
+      _isScrubbing = false;
+      _showLikeBurst = false;
+      _currentPosition = 0.0;
+      _totalDuration = 0.0;
+      _likeBurstTimer?.cancel();
+      if (_isPlaying) {
+        _startAutoHideTimer();
+      } else {
+        _autoHideTimer?.cancel();
+      }
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted &&
+            _pageController.hasClients &&
+            _pageController.page?.round() != _currentPage) {
+          _pageController.jumpToPage(_currentPage);
+        }
+      });
+    } else if (_itemCount > 0 && _currentPage >= _itemCount) {
+      _currentPage = _itemCount - 1;
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted &&
+            _pageController.hasClients &&
+            _pageController.page?.round() != _currentPage) {
+          _pageController.jumpToPage(_currentPage);
+        }
+      });
+    }
   }
 
   Future<void> _loadNotedShortIds() async {
@@ -121,7 +202,10 @@ class _FullscreenShortsPlayerState extends State<FullscreenShortsPlayer> {
     _autoHideTimer?.cancel();
     _overlayTimer?.cancel();
     _likeBurstTimer?.cancel();
-    // Do not setShortPlaying(false) here, let the parent do it so it doesn't flash.
+    _activePlayerCount = (_activePlayerCount - 1).clamp(0, 1 << 30);
+    if (_activePlayerCount == 0) {
+      BottomBarVisibilityService.instance.setShortPlaying(false);
+    }
     super.dispose();
   }
 
@@ -228,7 +312,7 @@ class _FullscreenShortsPlayerState extends State<FullscreenShortsPlayer> {
           LocalShortPlayer(
             key: ValueKey('local_slot_${localItem.id}'),
             item: localItem,
-            isPlaying: isCurrentActive && _isPlaying,
+            isPlaying: isCurrentActive && _isPlaying && widget.isVisible,
             onProgress: (cur, dur) {
               if (isCurrentActive && !_isScrubbing && mounted) {
                 setState(() {
@@ -254,7 +338,7 @@ class _FullscreenShortsPlayerState extends State<FullscreenShortsPlayer> {
           NativeShortsPlayer(
             key: ValueKey('slot_${slotIndex}_${short.id}'),
             short: short,
-            isPlaying: isCurrentActive && _isPlaying,
+            isPlaying: isCurrentActive && _isPlaying && widget.isVisible,
             slotIndex: slotIndex,
             onProgress: (cur, dur) {
               if (isCurrentActive && !_isScrubbing && mounted) {
@@ -388,7 +472,7 @@ class _FullscreenShortsPlayerState extends State<FullscreenShortsPlayer> {
                       _likeBurstTimer?.cancel();
                       setState(() {
                         _currentPage = index;
-                        _isPlaying = true;
+                        _isPlaying = widget.isVisible;
                         _areControlsVisible = true;
                         _showLikeBurst = false;
                         _currentPosition = 0.0;

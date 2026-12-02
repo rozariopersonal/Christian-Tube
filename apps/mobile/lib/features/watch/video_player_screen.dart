@@ -105,6 +105,12 @@ class _VideoPlayerScreenState extends State<VideoPlayerScreen>
   /// fullscreen until the device returns to portrait orientation.
   bool _userExitedFullscreen = false;
 
+  /// True while a programmatic portrait-lock cooldown is active after exiting
+  /// fullscreen on a phone. Prevents [_userExitedFullscreen] from being cleared
+  /// prematurely before [DeviceOrientation.values] is restored.
+  bool _isLockingPortraitForExit = false;
+  Timer? _portraitExitCooldownTimer;
+
   PlaylistLoopMode _loopMode = PlaylistLoopMode.off;
   bool _isShuffle = false;
   bool _isAutoplay = true;
@@ -533,6 +539,7 @@ class _VideoPlayerScreenState extends State<VideoPlayerScreen>
 
   void _saveAndResetPosition() {
     _positionSaveTimer?.cancel();
+    _positionSaveTimer = null;
     if (_currentPositionSeconds > 0) {
       UserService().saveVideoPosition(_activeVideoId, _currentPositionSeconds);
     }
@@ -603,12 +610,57 @@ class _VideoPlayerScreenState extends State<VideoPlayerScreen>
   }
 
 
+  void _enterFullScreen() {
+    _portraitExitCooldownTimer?.cancel();
+    _portraitExitCooldownTimer = null;
+    _isLockingPortraitForExit = false;
+    setState(() {
+      _isFullScreen = true;
+      _userExitedFullscreen = false;
+    });
+  }
+
+  void _exitFullScreen({required bool isPhone}) {
+    _portraitExitCooldownTimer?.cancel();
+    _portraitExitCooldownTimer = null;
+
+    if (!isPhone) {
+      // On tablets / desktop, exiting fullscreen must not force portrait lock.
+      _isLockingPortraitForExit = false;
+      setState(() {
+        _isFullScreen = false;
+        _userExitedFullscreen = false;
+      });
+      SystemChrome.setPreferredOrientations(DeviceOrientation.values);
+      return;
+    }
+
+    // On phones, temporarily lock portrait while keeping _userExitedFullscreen
+    // latched across the cooldown so sensor-based landscape auto-fullscreen
+    // does not immediately re-trigger.
+    _isLockingPortraitForExit = true;
+    setState(() {
+      _isFullScreen = false;
+      _userExitedFullscreen = true;
+    });
+    SystemChrome.setPreferredOrientations([
+      DeviceOrientation.portraitUp,
+      DeviceOrientation.portraitDown,
+    ]);
+    _portraitExitCooldownTimer = Timer(const Duration(milliseconds: 500), () {
+      if (!mounted) return;
+      SystemChrome.setPreferredOrientations(DeviceOrientation.values);
+      _isLockingPortraitForExit = false;
+    });
+  }
+
   @override
   void dispose() {
     WidgetsBinding.instance.removeObserver(this);
     _releaseVideoFocus();
     _positionSaveTimer?.cancel();
     _autoplayCountdownTimer?.cancel();
+    _portraitExitCooldownTimer?.cancel();
     _watchScrollController
       ..removeListener(_onWatchScroll)
       ..dispose();
@@ -620,10 +672,8 @@ class _VideoPlayerScreenState extends State<VideoPlayerScreen>
         durationSeconds: dur > 0 ? dur : null,
       );
     }
-    SystemChrome.setPreferredOrientations([
-      DeviceOrientation.portraitUp,
-      DeviceOrientation.portraitDown,
-    ]);
+    SystemChrome.setPreferredOrientations(DeviceOrientation.values);
+    SystemChrome.setEnabledSystemUIMode(SystemUiMode.edgeToEdge);
     super.dispose();
   }
 
@@ -637,12 +687,17 @@ class _VideoPlayerScreenState extends State<VideoPlayerScreen>
     // On tablets, web, and desktop, landscape is normal orientation and renders
     // the two-column YouTube layout.
     final isPhoneLandscape = isPhone && orientation == Orientation.landscape;
-    // When the device returns to portrait, clear the "user exited" gate so that
-    // the next landscape rotation can auto-enter fullscreen again.
-    if (!isPhoneLandscape && _userExitedFullscreen) {
+    // When the device returns to portrait after any programmatic exit cooldown
+    // completes, clear the "user exited" gate so the next landscape rotation
+    // can auto-enter fullscreen again.
+    if (!isPhoneLandscape &&
+        _userExitedFullscreen &&
+        !_isLockingPortraitForExit) {
       // Schedule outside build to avoid setState-during-build.
       SchedulerBinding.instance.addPostFrameCallback((_) {
-        if (mounted) setState(() => _userExitedFullscreen = false);
+        if (mounted && !_isLockingPortraitForExit) {
+          setState(() => _userExitedFullscreen = false);
+        }
       });
     }
     // Auto-enter fullscreen on phone landscape ONLY when the user hasn't
@@ -655,40 +710,30 @@ class _VideoPlayerScreenState extends State<VideoPlayerScreen>
       startSeconds: _activeStartSeconds ?? _restoredStartSeconds,
       isFullScreen: isFullscreen,
       onToggleFullScreen: () {
-        if (_isFullScreen || isPhoneLandscape) {
-          // Exiting fullscreen: lock portrait so the sensor-based auto-fullscreen
-          // doesn't immediately re-trigger while the device is still landscape.
-          setState(() {
-            _isFullScreen = false;
-            _userExitedFullscreen = true;
-          });
-          SystemChrome.setPreferredOrientations([
-            DeviceOrientation.portraitUp,
-            DeviceOrientation.portraitDown,
-          ]);
-          Future.delayed(const Duration(milliseconds: 500), () {
-            if (mounted) {
-              SystemChrome.setPreferredOrientations(DeviceOrientation.values);
-            }
-          });
+        if (isFullscreen) {
+          _exitFullScreen(isPhone: isPhone);
         } else {
-          setState(() => _isFullScreen = true);
+          _enterFullScreen();
         }
       },
+      onPlaybackStateChanged: (isPlaying) {
+        _isVideoActivelyPlaying = isPlaying;
+      },
       onPositionChanged: (pos) {
-        _isVideoActivelyPlaying = true;
         _currentPositionSeconds = pos.inMilliseconds / 1000.0;
-        _positionSaveTimer?.cancel();
-        _positionSaveTimer = Timer(const Duration(seconds: 4), () {
-          if (_currentPositionSeconds > 0) {
-            final dur = UserService.parseDurationSeconds(_video?.duration);
-            UserService().saveVideoPosition(
-              _activeVideoId,
-              _currentPositionSeconds,
-              durationSeconds: dur > 0 ? dur : null,
-            );
-          }
-        });
+        if (_positionSaveTimer == null || !_positionSaveTimer!.isActive) {
+          _positionSaveTimer = Timer(const Duration(seconds: 4), () {
+            if (!mounted) return;
+            if (_currentPositionSeconds > 0) {
+              final dur = UserService.parseDurationSeconds(_video?.duration);
+              UserService().saveVideoPosition(
+                _activeVideoId,
+                _currentPositionSeconds,
+                durationSeconds: dur > 0 ? dur : null,
+              );
+            }
+          });
+        }
       },
       onEnded: _onPlaybackEnded,
       builder: (context, player) {
@@ -706,21 +751,7 @@ class _VideoPlayerScreenState extends State<VideoPlayerScreen>
             canPop: !isFullscreen,
             onPopInvokedWithResult: (didPop, result) {
               if (!didPop && isFullscreen) {
-                // Exiting fullscreen via back button: also lock portrait.
-                setState(() {
-                  _isFullScreen = false;
-                  _userExitedFullscreen = true;
-                });
-                SystemChrome.setPreferredOrientations([
-                  DeviceOrientation.portraitUp,
-                  DeviceOrientation.portraitDown,
-                ]);
-                Future.delayed(const Duration(milliseconds: 500), () {
-                  if (mounted) {
-                    SystemChrome.setPreferredOrientations(
-                        DeviceOrientation.values);
-                  }
-                });
+                _exitFullScreen(isPhone: isPhone);
               }
             },
             child: Scaffold(
@@ -1153,8 +1184,7 @@ class _VideoPlayerScreenState extends State<VideoPlayerScreen>
         final isLiked = targetId.isNotEmpty &&
             (isShort
                 ? UserSyncService.instance.isLiked(likeItemType, targetId)
-                : (UserService().isVideoLiked(targetId) ||
-                    UserSyncService.instance.isLiked(likeItemType, targetId)));
+                : UserService().isVideoLiked(targetId));
         final isSaved = targetId.isNotEmpty &&
             (WatchLaterService.instance.isWatchLater(targetId) ||
                 PlaylistService.instance.isVideoInAnyPlaylist(targetId));
@@ -1164,7 +1194,9 @@ class _VideoPlayerScreenState extends State<VideoPlayerScreen>
           onToggleLike: () {
             if (targetId.isEmpty) return;
             if (!isShort) {
-              unawaited(UserService().setVideoLiked(targetId, !isLiked));
+              unawaited(
+                UserService().setVideoLiked(targetId, !isLiked, video: _video),
+              );
               return;
             }
             if (UserSyncService.instance.activeUserId == null) {
@@ -1177,10 +1209,13 @@ class _VideoPlayerScreenState extends State<VideoPlayerScreen>
               );
               return;
             }
-            UserSyncService.instance.setLiked(
-              itemType: likeItemType,
-              itemId: targetId,
-              liked: !isLiked,
+            unawaited(
+              UserSyncService.instance.setLiked(
+                itemType: likeItemType,
+                itemId: targetId,
+                liked: !isLiked,
+                payloadSnapshot: _video?.toJson(),
+              ),
             );
           },
           matchedAudioTrack: _matchedAudioTrack,

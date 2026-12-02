@@ -6,9 +6,26 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:mobile/core/models/video.dart';
 import 'package:mobile/core/theme/app_tokens.dart';
+import 'package:mobile/features/audio/models/audio_catalog_models.dart';
+import 'package:mobile/features/audio/models/audio_series.dart';
+import 'package:mobile/features/audio/services/audio_catalog_service.dart';
 import 'package:mobile/features/channels/channel_detail_screen.dart';
 import 'package:mobile/features/channels/channel_service.dart';
+import 'package:mobile/shared/ui/video_card.dart';
 import 'package:shared_preferences/shared_preferences.dart';
+
+class _FakeAudioCatalogService extends AudioCatalogService {
+  _FakeAudioCatalogService(this._page);
+  final AudioBrowsePage _page;
+
+  @override
+  Future<AudioBrowsePage> getChannel(
+    String channelId, {
+    int page = 1,
+    int limit = 24,
+  }) async =>
+      _page;
+}
 
 class _StubAdapter implements HttpClientAdapter {
   _StubAdapter(this.handler);
@@ -172,5 +189,176 @@ void main() {
         },
       );
     }
+
+    for (final width in [320.0, 600.0, 840.0, 1400.0]) {
+      testWidgets(
+        'Videos tab renders without overflow at ${width.toInt()}dp with 1.8x text scale',
+        (tester) async {
+          tester.view.physicalSize = Size(width, 900);
+          tester.view.devicePixelRatio = 1.0;
+          addTearDown(tester.view.resetPhysicalSize);
+          addTearDown(tester.view.resetDevicePixelRatio);
+
+          final dio = buildDio((opts) {
+            if (opts.path.contains('/videos')) {
+              return ResponseBody.fromString(
+                jsonEncode([
+                  {
+                    'id': 'v1',
+                    'title': 'A Very Long Sermon Title That Wraps Across Two Lines Easily',
+                    'description': '',
+                    'thumbnailUrl': '',
+                    'channelId': 'UC1',
+                    'channelTitle': 'Grace Church International Ministry',
+                    'publishedAt': '2026-01-01T00:00:00.000Z',
+                    'duration': '45:12',
+                    'viewCount': 5400,
+                    'type': 'VIDEO',
+                  },
+                  {
+                    'id': 'v2',
+                    'title': 'Second Sunday Teaching on Grace and Faithfulness',
+                    'description': '',
+                    'thumbnailUrl': '',
+                    'channelId': 'UC1',
+                    'channelTitle': 'Grace Church International Ministry',
+                    'publishedAt': '2026-01-02T00:00:00.000Z',
+                    'duration': '32:00',
+                    'viewCount': 1200,
+                    'type': 'VIDEO',
+                  },
+                ]),
+                200,
+                headers: {
+                  Headers.contentTypeHeader: [Headers.jsonContentType],
+                },
+              );
+            }
+            return ResponseBody.fromString(
+              jsonEncode({
+                'id': 'UC1',
+                'name': 'Grace Church',
+                'description': 'Biblical teaching',
+                'subscriberCount': 12500,
+                'videoCount': 2,
+              }),
+              200,
+              headers: {
+                Headers.contentTypeHeader: [Headers.jsonContentType],
+              },
+            );
+          });
+          final channelService = ChannelService.forTesting(dio: dio);
+
+          await tester.pumpWidget(
+            MediaQuery(
+              data: MediaQueryData(
+                size: Size(width, 900),
+                textScaler: const TextScaler.linear(1.8),
+              ),
+              child: MaterialApp(
+                theme: ThemeData.light()
+                    .copyWith(extensions: const [AppTokens.light]),
+                home: ChannelDetailScreen(
+                  channelId: 'UC1',
+                  channelService: channelService,
+                  dio: dio,
+                  audioCatalogService: _FakeAudioCatalogService(
+                    const AudioBrowsePage(items: [], total: 0),
+                  ),
+                ),
+              ),
+            ),
+          );
+          await tester.pumpAndSettle();
+
+          if (width < 600) {
+            expect(find.byType(VideoCard), findsWidgets);
+          } else {
+            expect(find.byType(VideoGridCard), findsWidgets);
+          }
+          expect(tester.takeException(), isNull);
+        },
+      );
+    }
+
+    testWidgets(
+      'Audio tab renders AudioArtwork grid without overflow at 320dp with 1.8x text scale',
+      (tester) async {
+        tester.view.physicalSize = const Size(320, 800);
+        tester.view.devicePixelRatio = 1.0;
+        addTearDown(tester.view.resetPhysicalSize);
+        addTearDown(tester.view.resetDevicePixelRatio);
+
+        final dio = buildDio((opts) {
+          if (opts.path.contains('/videos')) {
+            return ResponseBody.fromString('[]', 200, headers: {
+              Headers.contentTypeHeader: [Headers.jsonContentType],
+            });
+          }
+          return ResponseBody.fromString(
+            jsonEncode({
+              'id': 'UC1',
+              'name': 'Grace Church',
+              'description': 'Biblical teaching',
+              'subscriberCount': 12500,
+              'videoCount': 0,
+            }),
+            200,
+            headers: {
+              Headers.contentTypeHeader: [Headers.jsonContentType],
+            },
+          );
+        });
+        final channelService = ChannelService.forTesting(dio: dio);
+        final audioService = _FakeAudioCatalogService(
+          const AudioBrowsePage(
+            items: [
+              AudioSeries(
+                id: 'ser_1',
+                title: 'Romans Verse by Verse Study',
+                description: 'Deep study',
+                trackCount: 24,
+                category: 'Teaching',
+              ),
+              AudioSeries(
+                id: 'ser_2',
+                title: 'Psalms of Ascent',
+                description: 'Devotional',
+                trackCount: 15,
+                category: 'Devotional',
+              ),
+            ],
+            total: 2,
+          ),
+        );
+
+        await tester.pumpWidget(
+          MediaQuery(
+            data: const MediaQueryData(
+              size: Size(320, 800),
+              textScaler: TextScaler.linear(1.8),
+            ),
+            child: MaterialApp(
+              theme: ThemeData.light()
+                  .copyWith(extensions: const [AppTokens.light]),
+              home: ChannelDetailScreen(
+                channelId: 'UC1',
+                channelService: channelService,
+                dio: dio,
+                audioCatalogService: audioService,
+                initialTab: 3,
+              ),
+            ),
+          ),
+        );
+        await tester.pumpAndSettle();
+
+        expect(find.text('Audio Series'), findsOneWidget);
+        expect(find.text('Romans Verse by Verse Study'), findsOneWidget);
+        expect(find.text('24 tracks'), findsOneWidget);
+        expect(tester.takeException(), isNull);
+      },
+    );
   });
 }

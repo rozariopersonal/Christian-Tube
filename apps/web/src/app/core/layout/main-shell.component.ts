@@ -607,7 +607,7 @@ const COMPACT_SUBPAGE_PREFIXES = [
         width: 72px;
       }
 
-      @media (max-width: 839px) {
+      @media (max-width: 1023px) {
         .yt-sidebar.drawer-open {
           position: fixed;
           top: var(--topbar-height);

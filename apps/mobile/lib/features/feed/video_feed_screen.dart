@@ -94,10 +94,7 @@ class _VideoFeedScreenState extends State<VideoFeedScreen> {
                 !userService.isWatched(v.id, duration: v.duration))
             .toList();
       case _filterLiked:
-        return raw
-            .where((v) =>
-                UserSyncService.instance.isLiked(UserSyncService.likedVideoType, v.id))
-            .toList();
+        return raw.where((v) => userService.isVideoLiked(v.id)).toList();
       default:
         return raw;
     }
@@ -115,14 +112,24 @@ class _VideoFeedScreenState extends State<VideoFeedScreen> {
       builder: (context, _) {
         final tokens = context.tokens;
         final videos = _videoService.videos;
-        final likedIds = UserSyncService.instance.likedIds(UserSyncService.likedVideoType);
+        final userService = UserService();
+        final likedIds = userService.likedVideoIds;
         final likedById = <String, Video>{};
-        for (final item in UserSyncService.instance.likedItems(UserSyncService.likedVideoType)) {
-          final video = Video.fromJson(item);
-          if (video.id.isNotEmpty && video.type != 'SHORT' && video.title.isNotEmpty) likedById[video.id] = video;
+        for (final video in userService.getLikedVideoSnapshots()) {
+          if (video.id.isNotEmpty &&
+              video.type != 'SHORT' &&
+              video.title.isNotEmpty) {
+            likedById[video.id] = video;
+          }
         }
-        for (final video in videos) { if (likedIds.contains(video.id)) likedById[video.id] = video; }
-        final baseVideos = _showLikedOnly ? likedById.values.toList(growable: false) : videos;
+        for (final video in videos) {
+          if (likedIds.contains(video.id) && video.type != 'SHORT') {
+            likedById[video.id] = video;
+          }
+        }
+        final baseVideos = _showLikedOnly
+            ? likedById.values.toList(growable: false)
+            : videos;
         final displayVideos = _applyStatusFilter(baseVideos);
         final channels = _channelService.channels;
         final subscribedIds = _channelService.subscribedChannelIds;

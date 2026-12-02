@@ -338,7 +338,7 @@ export class UserSyncService {
     for (const op of Object.values(this.pendingOps())) {
       if (op.kind !== 'watch_item' || !op.itemType || !matchingTypes.has(op.itemType)) continue;
       if (op.isDeleted) byId.delete(op.itemId);
-      else byId.set(op.itemId, byId.get(op.itemId) ?? { id: op.itemId });
+      else byId.set(op.itemId, byId.get(op.itemId) ?? this.snapshotVideoForOp(op));
     }
     return [...byId.values()];
   }
@@ -359,7 +359,14 @@ export class UserSyncService {
     itemType: SyncLikeItemType;
     itemId: string;
     liked: boolean;
-  }): void {
+    payloadSnapshot?: Record<string, unknown>;
+  }): boolean {
+    if (!this.auth.currentUser() || !input.itemId) {
+      return false;
+    }
+    const snapshot = input.payloadSnapshot
+      ? { ...input.payloadSnapshot, id: input.itemId }
+      : { id: input.itemId };
     this.remoteState.update((state) => {
       if (!state) return state;
       if (input.itemType === 'audio_like') {
@@ -369,7 +376,7 @@ export class UserSyncService {
         const tombstones = { ...(state.likedAudioTombstones ?? {}) };
         if (input.liked) {
           delete tombstones[input.itemId];
-          items.unshift({ track: { id: input.itemId }, likedAt: this.nowServerAligned() });
+          items.unshift({ track: snapshot, likedAt: this.nowServerAligned() });
         } else {
           tombstones[input.itemId] = this.nowServerAligned();
         }
@@ -379,21 +386,23 @@ export class UserSyncService {
       const itemsKey = isShort ? 'likedShorts' : 'likedVideos';
       const tombstonesKey = isShort ? 'likedShortTombstones' : 'likedVideoTombstones';
       const items = (state[itemsKey] ?? []).filter(
-        (item) => String(item.video['id'] ?? '') !== input.itemId,
+        (item) => String(item.video?.['id'] ?? '') !== input.itemId,
       );
       const tombstones = { ...(state[tombstonesKey] ?? {}) };
       if (input.liked) {
         delete tombstones[input.itemId];
-        items.unshift({ video: { id: input.itemId }, likedAt: this.nowServerAligned() });
+        items.unshift({ video: snapshot, likedAt: this.nowServerAligned() });
       } else tombstones[input.itemId] = this.nowServerAligned();
       return { ...state, [itemsKey]: items, [tombstonesKey]: tombstones };
     });
     this.enqueueWatchItem({
       itemType: input.itemType,
       itemId: input.itemId,
+      payloadJson: input.payloadSnapshot ? JSON.stringify(input.payloadSnapshot) : undefined,
       isDeleted: !input.liked,
     });
     void this.pullAndFlush(true);
+    return true;
   }
 
   async pullAndFlush(force = false): Promise<void> {
