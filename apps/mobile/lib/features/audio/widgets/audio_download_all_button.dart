@@ -2,30 +2,32 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 
 import '../../../core/theme/app_tokens.dart';
-import '../models/audio_series.dart';
 import '../models/audio_track.dart';
 import '../services/audio_download_service.dart';
 
-/// Aggregate download control for a series/playlist hero bar.
-/// Hidden on web where native file downloads are unavailable.
+/// Header "Download All" button. Shows aggregate state across the series and
+/// downloads any tracks that are not already downloaded locally. Hidden on web
+/// where the block-file downloader is unavailable.
 class AudioDownloadAllButton extends StatelessWidget {
   final List<AudioTrack> tracks;
-  final AudioSeries? series;
-  final bool circular;
+  final Future<List<AudioTrack>> Function()? resolveAllTracks;
 
   const AudioDownloadAllButton({
     super.key,
     required this.tracks,
-    this.series,
-    this.circular = true,
+    this.resolveAllTracks,
   });
 
   @override
   Widget build(BuildContext context) {
+    // Downloads require a real file system; hide the affordance on web.
     if (kIsWeb) return const SizedBox.shrink();
 
     final theme = Theme.of(context);
-    final tokens = context.tokens;
+    final tokens = theme.extension<AppTokens>() ??
+        (theme.brightness == Brightness.dark
+            ? AppTokens.dark
+            : AppTokens.light);
     final downloadService = AudioDownloadService.instance;
 
     return ListenableBuilder(
@@ -52,79 +54,53 @@ class AudioDownloadAllButton extends StatelessWidget {
           }
         }
 
-        final allDownloaded = tracks.isNotEmpty && completed == tracks.length;
+        final allDownloaded = completed == tracks.length && tracks.isNotEmpty;
         final anyRunning = running > 0;
         final anyFailed = failed > 0;
 
         IconData icon;
-        String tooltip;
+        String label;
+        Color? bg;
         if (allDownloaded) {
-          icon = Icons.download_done_rounded;
-          tooltip = 'Downloaded';
+          icon = Icons.download_done;
+          label = 'Downloaded';
+          bg = theme.colorScheme.primary.withValues(alpha: 0.12);
         } else if (anyRunning) {
-          icon = Icons.downloading_rounded;
-          tooltip = 'Downloading ($completed/${tracks.length})';
+          icon = Icons.downloading;
+          label = 'Downloading…';
+          bg = theme.colorScheme.primary.withValues(alpha: 0.12);
         } else if (anyFailed) {
-          icon = Icons.refresh_rounded;
-          tooltip = 'Retry failed downloads';
+          icon = Icons.refresh;
+          label = 'Retry ($completed done)';
+          bg = theme.colorScheme.errorContainer.withValues(alpha: 0.5);
         } else {
           icon = Icons.download_outlined;
-          tooltip = 'Download all';
-        }
-
-        final VoidCallback? onPressed = tracks.isEmpty
-            ? null
-            : () {
-                if (anyRunning) {
-                  downloadService.cancelPending();
-                } else if (anyFailed) {
-                  downloadService.retryAllFailed();
-                } else if (!allDownloaded) {
-                  downloadService.downloadTracks(tracks, series: series);
-                }
-              };
-
-        if (circular) {
-          return Tooltip(
-            message: tooltip,
-            child: InkWell(
-              onTap: onPressed,
-              customBorder: const CircleBorder(),
-              child: Container(
-                width: 48,
-                height: 48,
-                decoration: BoxDecoration(
-                  color: allDownloaded || anyRunning
-                      ? theme.colorScheme.primary.withValues(alpha: 0.14)
-                      : tokens.surfaceVariant,
-                  shape: BoxShape.circle,
-                ),
-                child: anyRunning
-                    ? Padding(
-                        padding: const EdgeInsets.all(14),
-                        child: CircularProgressIndicator(
-                          strokeWidth: 2,
-                          color: theme.colorScheme.primary,
-                        ),
-                      )
-                    : Icon(
-                        icon,
-                        size: 22,
-                        color: allDownloaded
-                            ? theme.colorScheme.primary
-                            : (anyFailed
-                                ? theme.colorScheme.error
-                                : tokens.onSurface),
-                      ),
-              ),
-            ),
-          );
+          label = 'Download All';
         }
 
         return OutlinedButton.icon(
-          onPressed: onPressed,
+          onPressed: allDownloaded || anyRunning
+              ? null
+              : () async {
+                  final toDownload = resolveAllTracks != null
+                      ? await resolveAllTracks!()
+                      : tracks;
+                  if (toDownload.isNotEmpty) {
+                    await downloadService.downloadTracks(toDownload);
+                  }
+                },
+          style: OutlinedButton.styleFrom(
+            backgroundColor: bg,
+            foregroundColor: tokens.onSurface,
+            padding: const EdgeInsets.symmetric(horizontal: 14),
+          ),
           icon: Icon(icon, size: 18),
-          label: Text(tooltip),
+          label: Text(
+            label,
+            maxLines: 1,
+            softWrap: false,
+            overflow: TextOverflow.ellipsis,
+          ),
         );
       },
     );

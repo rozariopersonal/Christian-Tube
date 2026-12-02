@@ -1,682 +1,507 @@
 import 'package:flutter/foundation.dart';
 
-import '../../../core/models/channel.dart';
-import '../../../core/services/user_preference_service.dart';
+import '../../../core/api/release_revision.dart';
 import '../../../shared/services/library_languages_controller.dart';
 import '../../../shared/ui/language_meta.dart';
 import '../../channels/channel_service.dart';
-import '../models/audio_catalog_models.dart';
 import '../models/audio_series.dart';
 import '../models/audio_track.dart';
-import '../models/user_playlist_model.dart';
 import '../services/audio_catalog_service.dart';
-import '../services/audio_download_service.dart';
-import '../services/audio_local_store.dart';
-import '../services/audio_playlist_service.dart';
+import '../services/audio_storage_service.dart';
 import '../services/audio_subscription_filter.dart';
+import '../services/audio_sync_manager.dart';
 import 'audio_player_controller.dart';
 
-/// Top-level Audio destination view toggled by the single pill row.
-enum AudioHomeView {
-  home,
-  library;
+enum AudioFormat { youtube, archive, songs }
 
-  static AudioHomeView fromQuery(String? raw) {
-    if ((raw ?? '').trim().toLowerCase() == 'library') {
-      return AudioHomeView.library;
-    }
-    return AudioHomeView.home;
-  }
-
-  String get queryValue => name;
+enum AudioViewMode {
+  featured,
+  byCategory,
+  bySpeaker,
+  alphabetical,
 }
 
-/// Content scopes in the single horizontal pill row on Audio Home.
-enum AudioHomeScope {
-  all,
-  following,
-  sermon,
-  bibleTeaching,
-  song;
+/// Sort options for the YouTube channel grid in the Audio tab.
+enum AudioChannelSort {
+  /// Channels with the most tracks first.
+  mostTracks,
 
-  static AudioHomeScope fromQuery(String? raw) {
-    switch ((raw ?? '').trim().toLowerCase()) {
-      case 'following':
-        return AudioHomeScope.following;
-      case 'sermon':
-      case 'sermons':
-        return AudioHomeScope.sermon;
-      case 'bibleteaching':
-      case 'teaching':
-      case 'teachings':
-        return AudioHomeScope.bibleTeaching;
-      case 'song':
-      case 'songs':
-        return AudioHomeScope.song;
-      default:
-        return AudioHomeScope.all;
-    }
-  }
+  /// Alphabetical by channel name (A–Z).
+  name,
 
-  String get queryValue => name;
-
-  String get label {
-    switch (this) {
-      case AudioHomeScope.all:
-        return 'All';
-      case AudioHomeScope.following:
-        return 'Following';
-      case AudioHomeScope.sermon:
-        return 'Sermons';
-      case AudioHomeScope.bibleTeaching:
-        return 'Teaching';
-      case AudioHomeScope.song:
-        return 'Songs';
-    }
-  }
+  /// Channels with the most recently published track first.
+  newest,
 }
 
-/// Immutable snapshot of the YT Music Audio Home & Unified Library state.
+/// Immutable snapshot of the Audio Library browse state.
 ///
-/// Strictly free of speaker/person-credit classification.
+/// Follows the repository standard: views read this single derived value
+/// object and never reach into services directly.
 @immutable
 class AudioLibraryViewState {
   final bool isLoading;
-  final bool isOffline;
-  final AudioHomeView view;
-  final AudioHomeScope scope;
-  final AudioFilterDraft filter;
+  final List<AudioSeries> seriesList;
 
-  final List<AudioSeries> allSeries;
-  final List<AudioSeries> featuredSeries;
-  final List<AudioEditorialCollection> editorialCollections;
+  final AudioTrack? lastPlayedTrack;
+  final int lastPlayedSeconds;
+
+  final AudioFormat selectedFormat;
+  final String selectedCategory;
+  final Set<String> selectedLanguages;
   final List<String> availableLanguages;
-  final List<String> availableTopics;
+  final Map<String, int> languageTrackCounts;
 
-  // Unified Library & personal projections
-  final List<AudioHistoryEntry> historyEntries;
-  final List<AudioTrack> likedTracks;
-  final List<AudioTrack> watchLaterTracks;
-  final List<AudioDownloadEntry> downloadedEntries;
-  final List<UserPlaylistModel> userPlaylists;
-  final List<Channel> followedChannels;
+  final String searchQuery;
+  final AudioViewMode viewMode;
+  final AudioChannelSort channelSort;
+  final List<AudioSeries>? asyncSearchResults;
+
+  /// Channel subscriptions the user has, keyed by YouTube channel id. The
+  /// YouTube tab restricts the channel grid to subscribed channels — empty
+  /// means the tab shows its "subscribe" call to action instead.
   final Set<String> subscribedChannelIds;
+
+  /// Channel display names for the legacy (pre-relational) name-based bridge.
   final Set<String> subscribedChannelNames;
 
   const AudioLibraryViewState({
     this.isLoading = true,
-    this.isOffline = false,
-    this.view = AudioHomeView.home,
-    this.scope = AudioHomeScope.all,
-    this.filter = const AudioFilterDraft(),
-    this.allSeries = const [],
-    this.featuredSeries = const [],
-    this.editorialCollections = const [],
-    this.availableLanguages = const [],
-    this.availableTopics = const [],
-    this.historyEntries = const [],
-    this.likedTracks = const [],
-    this.watchLaterTracks = const [],
-    this.downloadedEntries = const [],
-    this.userPlaylists = const [],
-    this.followedChannels = const [],
+    this.seriesList = const [],
+    this.asyncSearchResults,
+    this.lastPlayedTrack,
+    this.lastPlayedSeconds = 0,
+    this.selectedFormat = AudioFormat.youtube,
+    this.selectedCategory = 'All',
+    this.selectedLanguages = const {'All'},
+    this.availableLanguages = const ['All'],
+    this.languageTrackCounts = const {},
+    this.searchQuery = '',
+    this.viewMode = AudioViewMode.featured,
+    this.channelSort = AudioChannelSort.mostTracks,
     this.subscribedChannelIds = const {},
     this.subscribedChannelNames = const {},
   });
 
-  bool get hasActiveFilters => !filter.isEmpty;
+  bool get isAllLanguagesSelected =>
+      selectedLanguages.isEmpty ||
+      selectedLanguages.any((l) => l.toLowerCase() == 'all');
 
-  int get activeFilterCount => filter.activeFilterCount;
+  bool get isSearching => searchQuery.trim().isNotEmpty;
 
-  int get totalDownloadBytes {
-    var total = 0;
-    for (final entry in downloadedEntries) {
-      total += entry.bytesTotal > 0 ? entry.bytesTotal : entry.bytesReceived;
-    }
-    return total;
-  }
+  bool get hasChannelSubscriptions => subscribedChannelIds.isNotEmpty;
 
-  List<AudioTrack> get downloadedTracks =>
-      downloadedEntries.map((e) => e.track).toList(growable: false);
-
-  bool isTrackLiked(String trackId) =>
-      likedTracks.any((t) => t.id == trackId);
-
-  bool isTrackWatchLater(String trackId) =>
-      watchLaterTracks.any((t) => t.id == trackId);
-
-  bool _matchesScope(AudioSeries series, AudioHomeScope targetScope) {
-    switch (targetScope) {
-      case AudioHomeScope.all:
-        return true;
-      case AudioHomeScope.following:
-        return isSubscribedAudioSeries(
-          subscribedChannelIds: subscribedChannelIds,
-          subscribedChannelNames: subscribedChannelNames,
-          series: series,
-        );
-      case AudioHomeScope.sermon:
-        if (series.contentKinds.any((k) => k.toLowerCase() == 'sermon')) {
-          return true;
-        }
-        final cat = series.category.toLowerCase();
-        return cat.contains('sermon') ||
-            cat.contains('archive') ||
-            cat.contains('conference') ||
-            cat.contains('youtube');
-      case AudioHomeScope.bibleTeaching:
-        if (series.contentKinds.any(
-            (k) => k.toLowerCase() == 'bibleteaching' || k.toLowerCase() == 'teaching')) {
-          return true;
-        }
-        final cat = series.category.toLowerCase();
-        return cat.contains('teaching') ||
-            cat.contains('bible') ||
-            cat.contains('foundation') ||
-            cat.contains('disciple') ||
-            cat.contains('verse') ||
-            cat.contains('devotion') ||
-            cat.contains('church') ||
-            cat.contains('family') ||
-            cat.contains('living');
-      case AudioHomeScope.song:
-        if (series.contentKinds.any((k) => k.toLowerCase() == 'song')) {
-          return true;
-        }
-        return series.category.toLowerCase() == 'songs' ||
-            series.collectionType.toLowerCase() == 'album';
-    }
-  }
-
-  bool _matchesDraft(AudioSeries series, AudioFilterDraft draft) {
-    if (draft.languages.isNotEmpty) {
-      final seriesLangs = series.effectiveLanguages
-          .map(LanguageMeta.canonicalCode)
-          .where((l) => l.isNotEmpty)
-          .toSet();
-      final matchesLang = draft.languages.any(
-        (selected) => seriesLangs.contains(LanguageMeta.canonicalCode(selected)),
-      );
-      if (!matchesLang) return false;
-    }
-
-    if (draft.topics.isNotEmpty) {
-      final seriesTopics = <String>{
-        ...series.topics.map((t) => t.toLowerCase()),
-        if (series.category.isNotEmpty) series.category.toLowerCase(),
-      };
-      final matchesTopic = draft.topics.any(
-        (t) => seriesTopics.contains(t.toLowerCase()),
-      );
-      if (!matchesTopic) return false;
-    }
-
-    if (draft.scriptureBook != null && draft.scriptureBook!.trim().isNotEmpty) {
-      final book = draft.scriptureBook!.trim().toLowerCase();
-      final matchesTitleOrDesc = series.title.toLowerCase().contains(book) ||
-          series.description.toLowerCase().contains(book);
-      final matchesTrackBook = series.tracks.any(
-        (t) =>
-            (t.scriptureBook ?? '').toLowerCase() == book ||
-            t.scriptureReferences.any((r) => r.book.toLowerCase() == book),
-      );
-      if (!matchesTitleOrDesc && !matchesTrackBook) return false;
-    }
-
-    return true;
-  }
-
-  /// Counts series matching the active [scope] and a candidate [draft] filter
-  /// for the Tap-Only Filter Sheet live count button (`Show N results`).
-  int countMatchingSeries(AudioFilterDraft draft) {
-    return allSeries
-        .where((s) => _matchesScope(s, scope) && _matchesDraft(s, draft))
-        .length;
-  }
-
-  /// Series matching the active scope pill and active filter sheet selections.
-  List<AudioSeries> get scopedSeries {
-    return allSeries
-        .where((s) => _matchesScope(s, scope) && _matchesDraft(s, filter))
-        .toList(growable: false);
-  }
-
-  /// Personal Listen Again tiles (unaffected by browse filters).
-  List<AudioHistoryEntry> get listenAgainItems {
-    return historyEntries
-        .where((e) => e.trackSnapshot != null)
-        .take(12)
-        .toList(growable: false);
-  }
-
-  /// Quick Picks tracks (up to 16 tracks for 4-row YT Music columns/grid).
-  List<AudioTrack> get quickPickTracks {
-    if (isOffline && downloadedTracks.isNotEmpty) {
-      return downloadedTracks.take(16).toList(growable: false);
-    }
-    final tracks = <AudioTrack>[];
-    final seen = <String>{};
-    for (final s in scopedSeries) {
-      for (final t in s.tracks) {
-        if (seen.add(t.id)) {
-          tracks.add(t);
-          if (tracks.length >= 16) return tracks;
-        }
-      }
-    }
-    // If series don't embed tracks yet, surface listen-again / downloaded tracks.
-    for (final entry in historyEntries) {
-      final t = entry.trackSnapshot;
-      if (t != null && seen.add(t.id)) {
-        tracks.add(t);
-        if (tracks.length >= 16) return tracks;
-      }
-    }
-    for (final t in downloadedTracks) {
-      if (seen.add(t.id)) {
-        tracks.add(t);
-        if (tracks.length >= 16) return tracks;
-      }
-    }
-    return tracks;
-  }
-
-  /// Releases from followed channels (omitted when empty).
-  List<AudioSeries> get followedChannelSeries {
-    if (subscribedChannelIds.isEmpty && subscribedChannelNames.isEmpty) {
-      return const [];
-    }
-    return allSeries
-        .where(
-          (s) =>
-              isSubscribedAudioSeries(
-                subscribedChannelIds: subscribedChannelIds,
-                subscribedChannelNames: subscribedChannelNames,
-                series: s,
-              ) &&
-              _matchesDraft(s, filter),
-        )
-        .take(10)
-        .toList(growable: false);
-  }
-
-  /// Featured editorial series matching the active scope and filter.
-  List<AudioSeries> get filteredFeaturedSeries {
-    final source = featuredSeries.isNotEmpty ? featuredSeries : allSeries;
-    return source
-        .where((s) => _matchesScope(s, scope) && _matchesDraft(s, filter))
-        .take(10)
-        .toList(growable: false);
-  }
-
-  /// Deterministic newest series shelf (always available as fallback).
-  List<AudioSeries> get recentlyAddedSeries {
-    final sorted = List<AudioSeries>.from(scopedSeries)
-      ..sort((a, b) {
-        final at = a.latestPublishedAt?.millisecondsSinceEpoch ?? -1;
-        final bt = b.latestPublishedAt?.millisecondsSinceEpoch ?? -1;
-        final cmp = bt.compareTo(at);
-        if (cmp != 0) return cmp;
-        return a.title.toLowerCase().compareTo(b.title.toLowerCase());
-      });
-    return sorted.take(12).toList(growable: false);
-  }
+  /// Whether the YouTube tab should render its "subscribe" call to action:
+  /// there is nothing to show because the user has no channel subscriptions.
+  bool get shouldShowSubscribedCta =>
+      selectedFormat == AudioFormat.youtube &&
+      !hasChannelSubscriptions &&
+      filteredSeries.isEmpty;
 
   AudioLibraryViewState copyWith({
     bool? isLoading,
-    bool? isOffline,
-    AudioHomeView? view,
-    AudioHomeScope? scope,
-    AudioFilterDraft? filter,
-    List<AudioSeries>? allSeries,
-    List<AudioSeries>? featuredSeries,
-    List<AudioEditorialCollection>? editorialCollections,
+    List<AudioSeries>? seriesList,
+    List<AudioSeries>? asyncSearchResults,
+    bool clearAsyncSearchResults = false,
+    AudioTrack? lastPlayedTrack,
+    bool clearLastPlayed = false,
+    int? lastPlayedSeconds,
+    AudioFormat? selectedFormat,
+    String? selectedCategory,
+    Set<String>? selectedLanguages,
     List<String>? availableLanguages,
-    List<String>? availableTopics,
-    List<AudioHistoryEntry>? historyEntries,
-    List<AudioTrack>? likedTracks,
-    List<AudioTrack>? watchLaterTracks,
-    List<AudioDownloadEntry>? downloadedEntries,
-    List<UserPlaylistModel>? userPlaylists,
-    List<Channel>? followedChannels,
+    Map<String, int>? languageTrackCounts,
+    String? searchQuery,
+    AudioViewMode? viewMode,
+    AudioChannelSort? channelSort,
     Set<String>? subscribedChannelIds,
     Set<String>? subscribedChannelNames,
   }) {
     return AudioLibraryViewState(
       isLoading: isLoading ?? this.isLoading,
-      isOffline: isOffline ?? this.isOffline,
-      view: view ?? this.view,
-      scope: scope ?? this.scope,
-      filter: filter ?? this.filter,
-      allSeries: allSeries ?? this.allSeries,
-      featuredSeries: featuredSeries ?? this.featuredSeries,
-      editorialCollections: editorialCollections ?? this.editorialCollections,
+      seriesList: seriesList ?? this.seriesList,
+      asyncSearchResults: clearAsyncSearchResults ? null : (asyncSearchResults ?? this.asyncSearchResults),
+      lastPlayedTrack:
+          clearLastPlayed ? null : (lastPlayedTrack ?? this.lastPlayedTrack),
+      lastPlayedSeconds: lastPlayedSeconds ?? this.lastPlayedSeconds,
+      selectedFormat: selectedFormat ?? this.selectedFormat,
+      selectedCategory: selectedCategory ?? this.selectedCategory,
+      selectedLanguages: selectedLanguages ?? this.selectedLanguages,
       availableLanguages: availableLanguages ?? this.availableLanguages,
-      availableTopics: availableTopics ?? this.availableTopics,
-      historyEntries: historyEntries ?? this.historyEntries,
-      likedTracks: likedTracks ?? this.likedTracks,
-      watchLaterTracks: watchLaterTracks ?? this.watchLaterTracks,
-      downloadedEntries: downloadedEntries ?? this.downloadedEntries,
-      userPlaylists: userPlaylists ?? this.userPlaylists,
-      followedChannels: followedChannels ?? this.followedChannels,
-      subscribedChannelIds: subscribedChannelIds ?? this.subscribedChannelIds,
-      subscribedChannelNames:
-          subscribedChannelNames ?? this.subscribedChannelNames,
+      languageTrackCounts: languageTrackCounts ?? this.languageTrackCounts,
+      searchQuery: searchQuery ?? this.searchQuery,
+      viewMode: viewMode ?? this.viewMode,
+      channelSort: channelSort ?? this.channelSort,
+      subscribedChannelIds: {...(subscribedChannelIds ?? this.subscribedChannelIds)},
+      subscribedChannelNames: {...(subscribedChannelNames ?? this.subscribedChannelNames)},
     );
+  }
+
+  /// Active format/category/language predicate shared by the browse list and
+  /// the deep async search results so both surfaces honor the same filters.
+  bool _matchesActiveFilters(AudioSeries s) {
+    final isSong = s.category.toLowerCase() == 'songs';
+    final isYouTube = s.category.toLowerCase() == 'youtube';
+
+    if (selectedFormat == AudioFormat.songs && !isSong) return false;
+    if (selectedFormat == AudioFormat.youtube && !isYouTube) return false;
+    if (selectedFormat == AudioFormat.archive && (isSong || isYouTube)) return false;
+
+    if (selectedFormat == AudioFormat.youtube &&
+        !isSubscribedAudioSeries(
+          subscribedChannelIds: subscribedChannelIds,
+          subscribedChannelNames: subscribedChannelNames,
+          series: s,
+        )) {
+      return false;
+    }
+
+    final matchesCategory =
+        selectedCategory == 'All' || s.category == selectedCategory;
+    if (selectedFormat == AudioFormat.archive && !matchesCategory) return false;
+
+    if (isAllLanguagesSelected) return true;
+
+    final code = LanguageMeta.canonicalCode(s.language);
+    return code.isNotEmpty &&
+        selectedLanguages.any((l) => l.toLowerCase() == code);
+  }
+
+  /// Series matching the active category and language filters.
+  List<AudioSeries> get filteredSeries {
+    return seriesList.where(_matchesActiveFilters).toList();
+  }
+
+  /// The YouTube channel grid, ordered by the active [channelSort].
+  List<AudioSeries> get channelSortedSeries {
+    final list = filteredSeries;
+    switch (channelSort) {
+      case AudioChannelSort.name:
+        final sorted = List<AudioSeries>.from(list)
+          ..sort((a, b) =>
+              a.title.toLowerCase().compareTo(b.title.toLowerCase()));
+        return sorted;
+      case AudioChannelSort.newest:
+        final sorted = List<AudioSeries>.from(list)
+          ..sort((a, b) {
+            final at = a.latestPublishedAt?.millisecondsSinceEpoch ?? -1;
+            final bt = b.latestPublishedAt?.millisecondsSinceEpoch ?? -1;
+            final recency = bt.compareTo(at);
+            if (recency != 0) return recency;
+            return a.title.toLowerCase().compareTo(b.title.toLowerCase());
+          });
+        return sorted;
+      case AudioChannelSort.mostTracks:
+        return List<AudioSeries>.from(list)
+          ..sort((a, b) => b.trackCount.compareTo(a.trackCount));
+    }
+  }
+
+  /// Instant search results matching the active query against titles,
+  /// speakers, categories, and descriptions. Uses deep async results if available.
+  List<AudioSeries> get searchResults {
+    final clean = searchQuery.trim().toLowerCase();
+    if (clean.isEmpty) return filteredSeries;
+
+    if (asyncSearchResults != null) {
+      return asyncSearchResults!.where(_matchesActiveFilters).toList();
+    }
+
+    return filteredSeries.where((s) {
+      return s.title.toLowerCase().contains(clean) ||
+          s.speaker.toLowerCase().contains(clean) ||
+          s.category.toLowerCase().contains(clean) ||
+          s.description.toLowerCase().contains(clean);
+    }).toList();
+  }
+
+  /// Groups matching series by Category.
+  Map<String, List<AudioSeries>> get seriesByCategory {
+    final map = <String, List<AudioSeries>>{};
+    for (final s in filteredSeries) {
+      final cat = s.category.isNotEmpty ? s.category : 'Archive';
+      map.putIfAbsent(cat, () => []).add(s);
+    }
+    return map;
+  }
+
+  /// Groups matching series by Speaker / Author.
+  Map<String, List<AudioSeries>> get seriesBySpeaker {
+    final map = <String, List<AudioSeries>>{};
+    for (final s in filteredSeries) {
+      final speaker = s.speaker.isNotEmpty ? s.speaker : 'Zac Poonen';
+      map.putIfAbsent(speaker, () => []).add(s);
+    }
+    return map;
+  }
+
+  /// Groups matching series alphabetically by first letter (A-Z, #).
+  Map<String, List<AudioSeries>> get seriesAlphabetical {
+    final sorted = List<AudioSeries>.from(filteredSeries)
+      ..sort((a, b) => a.title.toLowerCase().compareTo(b.title.toLowerCase()));
+
+    final map = <String, List<AudioSeries>>{};
+    for (final s in sorted) {
+      final firstChar = s.title.trim().isNotEmpty
+          ? s.title.trim()[0].toUpperCase()
+          : '#';
+      final groupKey = RegExp(r'[A-Z]').hasMatch(firstChar) ? firstChar : '#';
+      map.putIfAbsent(groupKey, () => []).add(s);
+    }
+    return map;
   }
 }
 
-/// Owns the YT Music Audio Home & Unified Shared Library lifecycle:
-/// catalog loading, single-row scope switching, tap-only filter state,
-/// graceful offline-first mode, and unified library projections.
+/// Owns the Audio Library browse lifecycle: catalog loading, continue-listening
+/// state, and category/language filtering. The screen is a thin assembler that
+/// only listens to [state].
 class AudioLibraryController extends ChangeNotifier {
-  final AudioCatalogService _catalogService;
-  final AudioLocalStore _localStore;
-  final AudioPlaylistService _playlistService;
-  final ChannelService _channelService;
-  final AudioDownloadService _downloadService;
-  final LibraryLanguagesController _langController;
-  final bool _ownsLangController;
+  static const categories = [
+    'All',
+    'Bible Survey',
+    'Foundations',
+    'Discipleship',
+    'Christian Living',
+    'Daily Devotions',
+    'Verse By Verse',
+    'Family & Home',
+    'The Church',
+    'Conferences',
+    'Archive',
+    'YouTube',
+  ];
 
-  AudioLibraryViewState _state;
+  final AudioCatalogService _catalogService;
+  final AudioStorageService _storageService;
+
+  /// Shared source of truth for the language filter. The whole library (books,
+  /// songs, articles, audio) filters by this one selection.
+  final LibraryLanguagesController _langController;
+  late final bool _ownsLangController;
+
+  /// Source of the user's channel subscriptions, bridged by name to audio
+  /// YouTube series.
+  final ChannelService _channelService;
+
+  AudioLibraryViewState _state = const AudioLibraryViewState();
   AudioLibraryViewState get state => _state;
+
+  LibraryLanguagesController get languageController => _langController;
 
   bool _disposed = false;
 
   AudioLibraryController({
     AudioCatalogService? catalogService,
-    AudioLocalStore? localStore,
-    AudioPlaylistService? playlistService,
-    ChannelService? channelService,
-    AudioDownloadService? downloadService,
+    AudioStorageService? storageService,
     LibraryLanguagesController? langController,
-    AudioHomeView initialView = AudioHomeView.home,
-    AudioHomeScope initialScope = AudioHomeScope.all,
-    AudioLibraryViewState? initialState,
-    bool autoLoad = true,
+    ChannelService? channelService,
   })  : _catalogService = catalogService ?? AudioCatalogService(),
-        _localStore = localStore ?? AudioLocalStore.instance,
-        _playlistService = playlistService ?? AudioPlaylistService.instance,
-        _channelService = channelService ?? ChannelService(),
-        _downloadService = downloadService ?? AudioDownloadService.instance,
+        _storageService = storageService ?? AudioStorageService(),
         _langController = langController ?? LibraryLanguagesController(),
         _ownsLangController = langController == null,
-        _state = initialState ??
-            AudioLibraryViewState(
-              view: initialView,
-              scope: initialScope,
-            ) {
-    if (autoLoad) {
-      _channelService.addListener(_onChannelsChanged);
-      _downloadService.addListener(_onDownloadsChanged);
-      AudioPlayerController.instance.addListener(_onPlayerChanged);
-      loadData();
-    }
-  }
-
-  void _onChannelsChanged() {
-    if (_disposed) return;
-    _state = _state.copyWith(
+        _channelService = channelService ?? ChannelService() {
+    _state = AudioLibraryViewState(
       subscribedChannelIds: _channelService.subscribedChannelIds,
       subscribedChannelNames: _channelService.subscribedChannelNames,
-      followedChannels: _resolveFollowedChannels(),
+    );
+    _langController.addListener(_onLangChanged);
+    _channelService.addListener(_onChannelSubscriptionsChanged);
+    loadData();
+    AudioPlayerController.instance.addListener(_onPlayerStateChanged);
+  }
+
+  void _onChannelSubscriptionsChanged() {
+    if (_disposed) return;
+    final ids = _channelService.subscribedChannelIds;
+    final names = _channelService.subscribedChannelNames;
+    if (setEquals(ids, _state.subscribedChannelIds) &&
+        setEquals(names, _state.subscribedChannelNames)) {
+      return;
+    }
+    _state = _state.copyWith(
+      subscribedChannelIds: ids,
+      subscribedChannelNames: names,
     );
     notifyListeners();
   }
 
-  void _onDownloadsChanged() {
+  void _onLangChanged() {
     if (_disposed) return;
     _state = _state.copyWith(
-      downloadedEntries: _collectCompletedDownloads(),
+      selectedLanguages: _langController.state.selectedLanguages,
     );
     notifyListeners();
   }
 
-  void _onPlayerChanged() {
+  void _onPlayerStateChanged() {
     if (_disposed) return;
-    _refreshPersonalState();
-  }
-
-  List<AudioDownloadEntry> _collectCompletedDownloads() {
-    if (!_downloadService.isSupportedOnPlatform) return const [];
-    return _downloadService.entries.values
-        .where((e) => e.status == AudioDownloadStatus.completed)
-        .toList(growable: false);
-  }
-
-  List<Channel> _resolveFollowedChannels() {
-    final ids = _channelService.subscribedChannelIds;
-    if (ids.isEmpty) return const [];
-    return _channelService.channels
-        .where((c) => ids.contains(c.id))
-        .toList(growable: false);
+    final player = AudioPlayerController.instance.state;
+    if (player.currentTrack != null) {
+      if (_state.lastPlayedTrack?.id != player.currentTrack!.id ||
+          (_state.lastPlayedSeconds - player.position.inSeconds).abs() > 2) {
+        _state = _state.copyWith(
+          lastPlayedTrack: player.currentTrack,
+          lastPlayedSeconds: player.position.inSeconds,
+        );
+        notifyListeners();
+      }
+    }
   }
 
   Future<void> loadData({bool forceRefresh = false}) async {
-    if (_disposed) return;
-    _state = _state.copyWith(isLoading: true);
-    notifyListeners();
+    // Check cloud for playback updates across devices in background
+    AudioPlayerController.instance.syncWithCloud();
+
+    final syncManager = AudioSyncManager(_catalogService.localAdapter);
 
     if (forceRefresh) {
+      // On explicit refresh: refresh the dataset revision FIRST so CDN URLs
+      // pick up the new cache-busting query, clear in-memory caches, then
+      // re-sync the local SQLite mirror and only THEN read the catalog. This
+      // removes the stale-count race for both the CDN and SQLite paths.
+      await ReleaseRevision.load();
       _catalogService.invalidateCaches();
-    }
-
-    AudioCatalog? catalog;
-    var offline = false;
-    try {
-      catalog = await _catalogService.getCatalog(forceRefresh: forceRefresh);
-    } catch (_) {
-      offline = true;
-    }
-
-    final series = catalog?.series ?? const <AudioSeries>[];
-    if (series.isEmpty && !kIsWeb) {
-      final downloads = _collectCompletedDownloads();
-      if (downloads.isNotEmpty) {
-        offline = true;
-      }
-    }
-
-    final languages = <String>{
-      ...?catalog?.availableLanguages,
-      for (final s in series) ...s.effectiveLanguages,
-    }..removeWhere((l) => l.trim().isEmpty || l.toLowerCase() == 'all');
-
-    final topics = <String>{
-      ...?catalog?.availableTopics,
-      for (final s in series) ...[
-        ...s.topics,
-        if (s.category.trim().isNotEmpty) s.category.trim(),
-      ],
-    }..removeWhere((t) => t.trim().isEmpty);
-
-    await _refreshPersonalState(notify: false);
-
-    List<UserPlaylistModel> playlists = _state.userPlaylists;
-    if (!offline) {
       try {
-        playlists = await _playlistService.listPlaylists();
+        await syncManager.syncCatalog(fullRefresh: true);
+      } catch (e) {
+        debugPrint('Explicit sync failed: $e');
+      }
+    } else {
+      syncManager.syncCatalog(fullRefresh: false).catchError((e) {
+        debugPrint('Background sync failed: $e');
+      });
+    }
+
+    // Instant paint: emit local SQLite mirror immediately on cold start before
+    // waiting on the backend HTTP request (which can take seconds on cold start).
+    if (!forceRefresh && _state.seriesList.isEmpty) {
+      try {
+        if (await _catalogService.localAdapter.isReady) {
+          final cached = await _catalogService.localAdapter.fetchCatalog();
+          if (cached.isNotEmpty && !_disposed) {
+            await _applyCatalog(cached);
+          }
+        }
       } catch (_) {}
     }
+
+    final catalog = await _catalogService.getCatalog(forceRefresh: forceRefresh);
+    await _applyCatalog(catalog);
+  }
+
+  Future<void> _applyCatalog(List<AudioSeries> catalog) async {
+    final lastTrack = await _storageService.getLastTrack();
+    int lastSec = 0;
+    if (lastTrack != null) {
+      lastSec = await _storageService.getPosition(lastTrack.id);
+    }
+
+    final counts = <String, int>{'All': 0};
+    final Set<String> uniqueLangs = {};
+
+    for (final s in catalog) {
+      final lang = LanguageMeta.canonicalCode(s.language);
+      if (lang.isEmpty || lang == 'all') continue;
+      uniqueLangs.add(lang);
+      counts['All'] = (counts['All'] ?? 0) + s.trackCount;
+      counts[lang] = (counts[lang] ?? 0) + s.trackCount;
+    }
+
+    final sortedLangs = uniqueLangs.toList()
+      ..sort((a, b) => (counts[b] ?? 0).compareTo(counts[a] ?? 0));
+
+    // Register this content type's languages with the shared controller.
+    _langController.announceLanguages(uniqueLangs);
 
     if (_disposed) return;
     _state = _state.copyWith(
       isLoading: false,
-      isOffline: offline,
-      allSeries: series,
-      featuredSeries: catalog?.featuredSeries ?? const [],
-      editorialCollections: catalog?.collections ?? const [],
-      availableLanguages: languages.toList()..sort(),
-      availableTopics: topics.toList()..sort(),
-      downloadedEntries: _collectCompletedDownloads(),
-      userPlaylists: playlists,
-      followedChannels: _resolveFollowedChannels(),
-      subscribedChannelIds: _channelService.subscribedChannelIds,
-      subscribedChannelNames: _channelService.subscribedChannelNames,
+      seriesList: catalog,
+      lastPlayedTrack: lastTrack,
+      lastPlayedSeconds: lastSec,
+      languageTrackCounts: counts,
+      availableLanguages: ['All', ...sortedLangs],
+      selectedLanguages: _langController.state.selectedLanguages,
     );
     notifyListeners();
   }
 
-  Future<void> _refreshPersonalState({bool notify = true}) async {
-    final history = await _localStore.getHistory();
-    final liked = await _localStore.getPinnedTracks(AudioPinReason.liked);
-    final watchLater =
-        await _localStore.getPinnedTracks(AudioPinReason.listenLater);
-    if (_disposed) return;
+  void selectCategory(String category) {
+    _state = _state.copyWith(selectedCategory: category);
+    notifyListeners();
+  }
+
+  void selectFormat(AudioFormat format) {
+    if (_state.selectedFormat == format) return;
+    _state = _state.copyWith(selectedFormat: format, selectedCategory: 'All');
+    notifyListeners();
+  }
+
+  void selectLanguages(Set<String> newSelection) {
+    _langController.selectLanguages(newSelection);
+  }
+
+  void setSearchQuery(String query) {
+    if (_state.searchQuery == query) return;
+    _state = _state.copyWith(searchQuery: query, clearAsyncSearchResults: true);
+    notifyListeners();
+    
+    if (query.trim().isNotEmpty) {
+      _performAsyncSearch(query.trim());
+    }
+  }
+  
+  Future<void> _performAsyncSearch(String query) async {
+    try {
+      final results = await _catalogService.search(query);
+      if (_disposed || _state.searchQuery.trim() != query) return;
+      _state = _state.copyWith(asyncSearchResults: results);
+      notifyListeners();
+    } catch (_) {
+      // Clear async search results on error so old query results don't linger
+      if (!_disposed && _state.searchQuery.trim() == query) {
+        _state = _state.copyWith(clearAsyncSearchResults: true);
+        notifyListeners();
+      }
+    }
+  }
+
+  void clearSearch() {
+    if (_state.searchQuery.isEmpty) return;
+    _state = _state.copyWith(searchQuery: '', clearAsyncSearchResults: true);
+    notifyListeners();
+  }
+
+  void setViewMode(AudioViewMode mode) {
+    if (_state.viewMode == mode) return;
+    _state = _state.copyWith(viewMode: mode);
+    notifyListeners();
+  }
+
+  void setChannelSort(AudioChannelSort sort) {
+    if (_state.channelSort == sort) return;
+    _state = _state.copyWith(channelSort: sort);
+    notifyListeners();
+  }
+
+  void resetFilters() {
     _state = _state.copyWith(
-      historyEntries: history,
-      likedTracks: liked,
-      watchLaterTracks: watchLater,
-      downloadedEntries: _collectCompletedDownloads(),
+      selectedFormat: AudioFormat.youtube,
+      selectedCategory: 'All',
+      searchQuery: '',
+      viewMode: AudioViewMode.featured,
+      clearAsyncSearchResults: true,
     );
-    if (notify) notifyListeners();
-  }
-
-  void selectScope(AudioHomeScope scope) {
-    if (_state.view == AudioHomeView.home && _state.scope == scope) return;
-    _state = _state.copyWith(view: AudioHomeView.home, scope: scope);
     notifyListeners();
-  }
-
-  void selectLibraryView() {
-    if (_state.view == AudioHomeView.library) return;
-    _state = _state.copyWith(view: AudioHomeView.library);
-    notifyListeners();
-  }
-
-  void syncRouteParams({String? viewParam, String? scopeParam}) {
-    final nextView = AudioHomeView.fromQuery(viewParam);
-    final nextScope = AudioHomeScope.fromQuery(scopeParam);
-    if (nextView == _state.view && nextScope == _state.scope) return;
-    _state = _state.copyWith(view: nextView, scope: nextScope);
-    notifyListeners();
-  }
-
-  void applyFilter(AudioFilterDraft draft) {
-    if (_state.filter == draft) return;
-    _state = _state.copyWith(filter: draft);
-    notifyListeners();
-  }
-
-  void clearFilter() {
-    if (_state.filter.isEmpty) return;
-    _state = _state.copyWith(filter: const AudioFilterDraft());
-    notifyListeners();
-  }
-
-  void removeLanguageFilter(String langCode) {
-    final updated = Set<String>.from(_state.filter.languages)..remove(langCode);
-    applyFilter(_state.filter.copyWith(languages: updated));
-  }
-
-  void removeTopicFilter(String topic) {
-    final updated = Set<String>.from(_state.filter.topics)..remove(topic);
-    applyFilter(_state.filter.copyWith(topics: updated));
-  }
-
-  void clearBookFilter() {
-    applyFilter(_state.filter.copyWith(clearScriptureBook: true));
-  }
-
-  Future<void> toggleLikeTrack(AudioTrack track) async {
-    final liked = _state.isTrackLiked(track.id);
-    if (liked) {
-      await _localStore.unpinTrack(track.id, AudioPinReason.liked);
-    } else {
-      await _localStore.pinTrack(track, AudioPinReason.liked);
-    }
-    await _refreshPersonalState();
-  }
-
-  Future<void> toggleWatchLaterTrack(AudioTrack track) async {
-    final saved = _state.isTrackWatchLater(track.id);
-    if (saved) {
-      await _localStore.unpinTrack(track.id, AudioPinReason.listenLater);
-    } else {
-      await _localStore.pinTrack(track, AudioPinReason.listenLater);
-    }
-    await _refreshPersonalState();
-  }
-
-  Future<void> clearHistory() async {
-    final nowMs = DateTime.now().toUtc().millisecondsSinceEpoch;
-    await UserPreferenceService.instance.setAudioHistoryClearBefore(nowMs);
-    await _localStore.clearHistoryBefore(nowMs);
-    await _refreshPersonalState();
-  }
-
-  Future<UserPlaylistModel?> createPlaylist({
-    required String title,
-    String? description,
-  }) async {
-    final created = await _playlistService.createPlaylist(
-      title: title,
-      description: description,
-    );
-    if (created != null && !_disposed) {
-      _state = _state.copyWith(
-        userPlaylists: [created, ..._state.userPlaylists],
-      );
-      notifyListeners();
-    }
-    return created;
-  }
-
-  Future<void> renamePlaylist(String playlistId, String newTitle) async {
-    final updated = await _playlistService.updatePlaylist(
-      playlistId,
-      title: newTitle,
-    );
-    if (updated != null && !_disposed) {
-      _state = _state.copyWith(
-        userPlaylists: _state.userPlaylists
-            .map((p) => p.id == playlistId ? updated : p)
-            .toList(growable: false),
-      );
-      notifyListeners();
-    }
-  }
-
-  Future<void> deletePlaylist(String playlistId) async {
-    final ok = await _playlistService.deletePlaylist(playlistId);
-    if (ok && !_disposed) {
-      _state = _state.copyWith(
-        userPlaylists: _state.userPlaylists
-            .where((p) => p.id != playlistId)
-            .toList(growable: false),
-      );
-      notifyListeners();
-    }
-  }
-
-  Future<bool> addTrackToPlaylist(String playlistId, AudioTrack track) async {
-    final updated = await _playlistService.addItem(
-      playlistId,
-      mediaType: 'audio',
-      mediaId: track.id,
-      snapshot: track.toJson(),
-    );
-    if (updated != null && !_disposed) {
-      _state = _state.copyWith(
-        userPlaylists: _state.userPlaylists
-            .map((p) => p.id == playlistId ? updated : p)
-            .toList(growable: false),
-      );
-      notifyListeners();
-      return true;
-    }
-    return false;
+    _langController.reset();
   }
 
   @override
   void dispose() {
     _disposed = true;
-    _channelService.removeListener(_onChannelsChanged);
-    _downloadService.removeListener(_onDownloadsChanged);
-    AudioPlayerController.instance.removeListener(_onPlayerChanged);
-    if (_ownsLangController) {
-      _langController.dispose();
-    }
+    _langController.removeListener(_onLangChanged);
+    _channelService.removeListener(_onChannelSubscriptionsChanged);
+    if (_ownsLangController) _langController.dispose();
+    AudioPlayerController.instance.removeListener(_onPlayerStateChanged);
     super.dispose();
   }
 }

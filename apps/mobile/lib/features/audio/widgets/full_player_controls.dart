@@ -5,52 +5,54 @@ import '../controllers/audio_player_controller.dart';
 import '../models/playback_state.dart';
 
 /// Main playback transport row: previous, rewind 10s, play/pause, forward 30s,
-/// next. All buttons provide >= 48dp touch targets.
+/// next. Dispatches directly to [AudioPlayerController.instance].
 class FullPlayerControls extends StatelessWidget {
   final AudioPlayerState state;
   final bool hasPrevious;
   final bool hasNext;
-  final AudioPlayerController? controller;
 
   const FullPlayerControls({
     super.key,
     required this.state,
     required this.hasPrevious,
     required this.hasNext,
-    this.controller,
   });
 
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
-    final tokens = context.tokens;
-    final ctrl = controller ?? AudioPlayerController.instance;
+    final tokens = theme.extension<AppTokens>() ??
+        (theme.brightness == Brightness.dark
+            ? AppTokens.dark
+            : AppTokens.light);
 
     return Row(
       mainAxisAlignment: MainAxisAlignment.spaceEvenly,
       children: [
         IconButton(
           padding: EdgeInsets.zero,
-          constraints: const BoxConstraints(minWidth: 48, minHeight: 48),
-          icon: const Icon(Icons.skip_previous_rounded, size: 30),
+          constraints: const BoxConstraints(minWidth: 36, minHeight: 36),
+          icon: const Icon(Icons.skip_previous, size: 28),
           color: hasPrevious
               ? tokens.onSurface
-              : tokens.onSurfaceDisabled.withValues(alpha: 0.4),
+              : tokens.onSurfaceDisabled.withValues(alpha: 0.35),
           tooltip: 'Previous Track',
-          onPressed: hasPrevious ? () => ctrl.skipPrevious() : null,
+          onPressed: hasPrevious
+              ? () => AudioPlayerController.instance.skipPrevious()
+              : null,
         ),
         IconButton(
           padding: EdgeInsets.zero,
-          constraints: const BoxConstraints(minWidth: 48, minHeight: 48),
-          icon: const Icon(Icons.replay_10_rounded, size: 28),
+          constraints: const BoxConstraints(minWidth: 36, minHeight: 36),
+          icon: const Icon(Icons.replay_10, size: 28),
           color: tokens.onSurface,
           tooltip: 'Rewind 10s',
-          onPressed: () => ctrl.seekRelative(-10),
+          onPressed: () => AudioPlayerController.instance.seekRelative(-10),
         ),
         if (state.isLoading)
           SizedBox(
-            width: 64,
-            height: 64,
+            width: 60,
+            height: 60,
             child: Center(
               child: SizedBox(
                 width: 28,
@@ -63,46 +65,42 @@ class FullPlayerControls extends StatelessWidget {
             ),
           )
         else
-          Semantics(
-            button: true,
-            label: state.isPlaying ? 'Pause' : 'Play',
-            child: InkWell(
-              borderRadius: BorderRadius.circular(32),
-              onTap: () => ctrl.togglePlayPause(),
-              child: Container(
-                width: 64,
-                height: 64,
-                decoration: BoxDecoration(
-                  color: theme.colorScheme.primary,
-                  shape: BoxShape.circle,
-                ),
-                child: Icon(
-                  state.isPlaying
-                      ? Icons.pause_rounded
-                      : Icons.play_arrow_rounded,
-                  size: 36,
-                  color: theme.colorScheme.onPrimary,
-                ),
+          InkWell(
+            borderRadius: BorderRadius.circular(32),
+            onTap: () => AudioPlayerController.instance.togglePlayPause(),
+            child: Container(
+              width: 60,
+              height: 60,
+              decoration: BoxDecoration(
+                color: theme.colorScheme.primary,
+                shape: BoxShape.circle,
+              ),
+              child: Icon(
+                state.isPlaying ? Icons.pause : Icons.play_arrow,
+                size: 34,
+                color: theme.colorScheme.onPrimary,
               ),
             ),
           ),
         IconButton(
           padding: EdgeInsets.zero,
-          constraints: const BoxConstraints(minWidth: 48, minHeight: 48),
-          icon: const Icon(Icons.forward_30_rounded, size: 28),
+          constraints: const BoxConstraints(minWidth: 36, minHeight: 36),
+          icon: const Icon(Icons.forward_30, size: 28),
           color: tokens.onSurface,
           tooltip: 'Forward 30s',
-          onPressed: () => ctrl.seekRelative(30),
+          onPressed: () => AudioPlayerController.instance.seekRelative(30),
         ),
         IconButton(
           padding: EdgeInsets.zero,
-          constraints: const BoxConstraints(minWidth: 48, minHeight: 48),
-          icon: const Icon(Icons.skip_next_rounded, size: 30),
+          constraints: const BoxConstraints(minWidth: 36, minHeight: 36),
+          icon: const Icon(Icons.skip_next, size: 28),
           color: hasNext
               ? tokens.onSurface
-              : tokens.onSurfaceDisabled.withValues(alpha: 0.4),
+              : tokens.onSurfaceDisabled.withValues(alpha: 0.35),
           tooltip: 'Next Track',
-          onPressed: hasNext ? () => ctrl.skipNext() : null,
+          onPressed: hasNext
+              ? () => AudioPlayerController.instance.skipNext()
+              : null,
         ),
       ],
     );

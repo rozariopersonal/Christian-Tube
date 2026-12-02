@@ -3,23 +3,42 @@ import 'package:flutter/foundation.dart';
 import 'package:http/http.dart' as http;
 
 import '../../../core/config/app_config.dart';
-import '../models/audio_catalog_models.dart';
 import '../models/audio_series.dart';
 import '../models/audio_track.dart';
 import 'audio_catalog_adapter.dart';
 import 'seed_audio_catalog.dart';
 
-/// Fetches the audio catalog, browse pages, search results, series/track
-/// detail, channels, collections, and stream resolutions from the backend
-/// (DB-first).
+/// Paginated series response returned by [RemoteAudioCatalogAdapter.fetchSeriesPage].
+class AudioSeriesPageResult {
+  final AudioSeries series;
+  final int totalTracks;
+  final int page;
+  final bool hasMore;
+
+  const AudioSeriesPageResult({
+    required this.series,
+    required this.totalTracks,
+    required this.page,
+    required this.hasMore,
+  });
+}
+
+/// Fetches the audio catalog and series tracklists from the backend database
+/// (DB-first) via `GET /api/audio/catalog` and `GET /api/audio/series/{id}`,
+/// with an offline fallback. Audio media itself streams directly from
+/// official cfcindia.org / Audio.com servers.
+///
+/// When the backend is unreachable, an optional `offlineFallback` (the SQLite
+/// mirror) is consulted before the embedded seed catalog, so airplane users see
+/// the full synced catalog rather than a handful of seed entries.
 class RemoteAudioCatalogAdapter implements AudioCatalogAdapter {
   final http.Client _client;
   final AudioCatalogAdapter? _offlineFallback;
-
-  static AudioCatalog? _cachedCatalog;
+  static List<AudioSeries>? _cachedCatalog;
   static final Map<String, AudioSeries> _cachedSeries = {};
 
-  /// Clears in-memory catalog and series caches.
+  /// Clears the in-memory catalog and series caches so the next fetch honors a
+  /// fresh network pull (used on force-refresh after a new dataset revision).
   static void invalidateCache() {
     _cachedCatalog = null;
     _cachedSeries.clear();
@@ -27,150 +46,65 @@ class RemoteAudioCatalogAdapter implements AudioCatalogAdapter {
 
   @visibleForTesting
   static void seedCacheForTesting([List<AudioSeries>? catalog]) {
-    final list = catalog ?? SeedAudioCatalog.catalog;
-    _cachedCatalog = AudioCatalog.fromSeries(list);
+    _cachedCatalog = catalog ?? SeedAudioCatalog.catalog;
   }
 
-  RemoteAudioCatalogAdapter({
-    http.Client? client,
-    AudioCatalogAdapter? offlineFallback,
-  })  : _client = client ?? http.Client(),
+  RemoteAudioCatalogAdapter({http.Client? client, AudioCatalogAdapter? offlineFallback})
+      : _client = client ?? http.Client(),
         _offlineFallback = offlineFallback;
 
   @override
   Future<bool> get isReady async => true;
 
-  Uri _buildUri(String path, [Map<String, String>? query]) {
-    final base = AppConfig.apiBaseUrl.endsWith('/')
-        ? AppConfig.apiBaseUrl.substring(0, AppConfig.apiBaseUrl.length - 1)
-        : AppConfig.apiBaseUrl;
-    final uri = Uri.parse('$base$path');
-    if (query == null || query.isEmpty) {
-      return uri;
-    }
-    return uri.replace(queryParameters: query);
-  }
-
-  /// Fetches the full audio catalog (`GET /api/audio/catalog`).
   @override
-  Future<AudioCatalog> fetchCatalog({bool forceRefresh = false}) async {
+  Future<List<AudioSeries>> fetchCatalog({bool forceRefresh = false}) async {
     if (forceRefresh) {
       RemoteAudioCatalogAdapter.invalidateCache();
     }
-    if (_cachedCatalog != null && _cachedCatalog!.series.isNotEmpty) {
+    if (_cachedCatalog != null && _cachedCatalog!.isNotEmpty) {
       return _cachedCatalog!;
     }
 
-    final url = _buildUri('/api/audio/catalog');
+    final url = Uri.parse('${AppConfig.apiBaseUrl}/api/audio/catalog');
     try {
-      final res = await _client.get(url).timeout(const Duration(seconds: 8));
+      final res = await _client.get(url).timeout(
+            const Duration(seconds: 8),
+          );
       if (res.statusCode == 200) {
-        final body = jsonDecode(res.body);
-        if (body is Map<String, dynamic>) {
-          final parsed = AudioCatalog.fromEnvelope(body);
-          if (parsed.series.isNotEmpty || parsed.collections.isNotEmpty) {
-            _cachedCatalog = parsed;
-            return parsed;
-          }
+        final body = jsonDecode(res.body) as Map<String, dynamic>;
+        final list = (body['data'] as List<dynamic>? ?? [])
+            .map((e) => AudioSeries.fromJson(e as Map<String, dynamic>))
+            .toList();
+        if (list.isNotEmpty) {
+          _cachedCatalog = list;
+          return list;
         }
       }
     } catch (_) {
       // Fall through to offline fallback below.
     }
 
+    // Offline: prefer the synced local mirror over the tiny embedded seed.
     final offline = await _tryOfflineCatalog();
     if (offline != null) {
       _cachedCatalog = offline;
       return offline;
     }
 
-    final seedWrapped = AudioCatalog.fromSeries(SeedAudioCatalog.catalog);
-    _cachedCatalog = seedWrapped;
-    return seedWrapped;
+    // Fallback seed catalog if offline
+    _cachedCatalog = SeedAudioCatalog.catalog;
+    return SeedAudioCatalog.catalog;
   }
 
-  /// Paginated browse (`GET /api/audio/browse`).
-  /// Falls back to filtering the cached/offline catalog when unavailable.
-  Future<AudioBrowsePage> browse({
-    AudioFilterDraft? filter,
-    int page = 1,
-    int limit = 24,
-    String? cursor,
-  }) async {
-    final query = <String, String>{
-      'page': '$page',
-      'limit': '$limit',
-      if (cursor != null && cursor.isNotEmpty) 'cursor': cursor,
-      if (filter != null) ...filter.toQueryParameters(),
-    };
-    final url = _buildUri('/api/audio/browse', query);
-    try {
-      final res = await _client.get(url).timeout(const Duration(seconds: 8));
-      if (res.statusCode == 200) {
-        final decoded = jsonDecode(res.body);
-        if (decoded is Map<String, dynamic>) {
-          return AudioBrowsePage.fromJson(decoded);
-        }
-      }
-    } catch (_) {
-      // Fall through to local catalog filtering fallback.
-    }
-
-    final catalog = await fetchCatalog();
-    final filtered = _applyLocalFilter(catalog.series, filter);
-    final start = ((page - 1) * limit).clamp(0, filtered.length);
-    final end = (start + limit).clamp(0, filtered.length);
-    return AudioBrowsePage(
-      items: filtered.sublist(start, end),
-      total: filtered.length,
-      page: page,
-      limit: limit,
-      hasMore: end < filtered.length,
-    );
-  }
-
-  List<AudioSeries> _applyLocalFilter(
-    List<AudioSeries> input,
-    AudioFilterDraft? filter,
-  ) {
-    if (filter == null || filter.isEmpty) return input;
-    return input.where((s) {
-      if (filter.collectionType != null &&
-          filter.collectionType!.isNotEmpty &&
-          s.collectionType != filter.collectionType) {
-        return false;
-      }
-      if (filter.contentKind != null &&
-          filter.contentKind!.isNotEmpty &&
-          s.contentKinds.isNotEmpty &&
-          !s.contentKinds.contains(filter.contentKind)) {
-        return false;
-      }
-      if (filter.languages.isNotEmpty &&
-          !s.effectiveLanguages.any(filter.languages.contains)) {
-        return false;
-      }
-      if (filter.topics.isNotEmpty &&
-          !s.topics.any(filter.topics.contains) &&
-          !filter.topics.contains(s.category)) {
-        return false;
-      }
-      if (filter.channelId != null &&
-          filter.channelId!.isNotEmpty &&
-          s.channelId != filter.channelId) {
-        return false;
-      }
-      return true;
-    }).toList(growable: false);
-  }
-
-  Future<AudioCatalog?> _tryOfflineCatalog() async {
+  Future<List<AudioSeries>?> _tryOfflineCatalog() async {
     final fallback = _offlineFallback;
     if (fallback == null || !await _isOfflineReady(fallback)) return null;
     try {
       final local = await fallback.fetchCatalog();
-      if (local.series.isNotEmpty) return local;
-    } catch (_) {}
+      if (local.isNotEmpty) return local;
+    } catch (_) {
+      // Offline mirror unavailable (e.g. never synced); caller decides.
+    }
     return null;
   }
 
@@ -178,7 +112,9 @@ class RemoteAudioCatalogAdapter implements AudioCatalogAdapter {
     try {
       final ready = await fallback.isReady;
       if (ready) return true;
-    } catch (_) {}
+    } catch (_) {
+      // Mirror cannot report readiness (plugin missing / DB absent).
+    }
     return false;
   }
 
@@ -191,9 +127,11 @@ class RemoteAudioCatalogAdapter implements AudioCatalogAdapter {
       return _cachedSeries[seriesId];
     }
 
-    final url = _buildUri('/api/audio/series/$seriesId');
+    final url = Uri.parse('${AppConfig.apiBaseUrl}/api/audio/series/$seriesId');
     try {
-      final res = await _client.get(url).timeout(const Duration(seconds: 8));
+      final res = await _client.get(url).timeout(
+            const Duration(seconds: 8),
+          );
       if (res.statusCode == 200) {
         final body = jsonDecode(res.body) as Map<String, dynamic>;
         final map = body['data'] as Map<String, dynamic>?;
@@ -203,8 +141,11 @@ class RemoteAudioCatalogAdapter implements AudioCatalogAdapter {
           return series;
         }
       }
-    } catch (_) {}
+    } catch (_) {
+      // Fall through to offline fallback below.
+    }
 
+    // Offline: prefer the synced local mirror over the embedded seed series.
     final offlineFallback = _offlineFallback;
     if (offlineFallback != null && await _isOfflineReady(offlineFallback)) {
       try {
@@ -213,9 +154,12 @@ class RemoteAudioCatalogAdapter implements AudioCatalogAdapter {
           _cachedSeries[seriesId] = local;
           return local;
         }
-      } catch (_) {}
+      } catch (_) {
+        // Offline mirror unavailable; fall through to the seed.
+      }
     }
 
+    // Return seed series if available
     final fallback = SeedAudioCatalog.seriesById[seriesId];
     if (fallback != null) {
       _cachedSeries[seriesId] = fallback;
@@ -223,153 +167,118 @@ class RemoteAudioCatalogAdapter implements AudioCatalogAdapter {
     return fallback;
   }
 
-  /// Fetches a single track by ID (`GET /api/audio/tracks/:id`).
-  Future<AudioTrack?> fetchTrack(String trackId) async {
-    if (trackId.isEmpty) return null;
-    final url = _buildUri('/api/audio/tracks/$trackId');
+  /// Fetches a single paginated/sorted/filtered page of tracks for [seriesId].
+  /// Falls back to offline SQLite mirror or seed series when offline.
+  Future<AudioSeriesPageResult?> fetchSeriesPage(
+    String seriesId, {
+    int page = 1,
+    int limit = 50,
+    String sort = 'newest',
+    String? query,
+  }) async {
+    final cleanQ = (query ?? '').trim();
+    final qp = <String, String>{
+      'page': page.toString(),
+      'limit': limit.toString(),
+      'sort': sort,
+      if (cleanQ.isNotEmpty) 'q': cleanQ,
+    };
+    final url = Uri.parse('${AppConfig.apiBaseUrl}/api/audio/series/$seriesId')
+        .replace(queryParameters: qp);
     try {
-      final res = await _client.get(url).timeout(const Duration(seconds: 8));
+      final res = await _client.get(url).timeout(
+            const Duration(seconds: 8),
+          );
       if (res.statusCode == 200) {
         final body = jsonDecode(res.body) as Map<String, dynamic>;
-        final rawData = body['data'];
-        final map = rawData is Map
-            ? Map<String, dynamic>.from(rawData)
-            : body;
-        if (map['id'] != null) {
-          return AudioTrack.fromJson(map);
+        final map = body['data'] as Map<String, dynamic>?;
+        if (map != null) {
+          final series = AudioSeries.fromJson(map);
+          final totalTracks =
+              (map['totalTracks'] as num?)?.toInt() ?? series.trackCount;
+          final respPage = (map['page'] as num?)?.toInt() ?? page;
+          final hasMore = map['hasMore'] == true;
+          return AudioSeriesPageResult(
+            series: series,
+            totalTracks: totalTracks,
+            page: respPage,
+            hasMore: hasMore,
+          );
         }
       }
-    } catch (_) {}
-    return null;
-  }
+    } catch (_) {
+      // Fall through to offline fallback below.
+    }
 
-  /// Fetches series belonging to a YouTube channel (`GET /api/audio/channels/:id`).
-  Future<AudioBrowsePage> fetchChannel(
-    String channelId, {
-    int page = 1,
-    int limit = 24,
-  }) async {
-    final url = _buildUri('/api/audio/channels/$channelId', {
-      'page': '$page',
-      'limit': '$limit',
-    });
-    try {
-      final res = await _client.get(url).timeout(const Duration(seconds: 8));
-      if (res.statusCode == 200) {
-        final decoded = jsonDecode(res.body);
-        if (decoded is Map<String, dynamic>) {
-          return AudioBrowsePage.fromJson(decoded);
-        }
-      }
-    } catch (_) {}
+    // Offline fallback: slice/sort/filter local series
+    AudioSeries? local;
+    final offlineFallback = _offlineFallback;
+    if (offlineFallback != null && await _isOfflineReady(offlineFallback)) {
+      try {
+        local = await offlineFallback.fetchSeries(seriesId);
+      } catch (_) {}
+    }
+    local ??= _cachedSeries[seriesId] ?? SeedAudioCatalog.seriesById[seriesId];
+    if (local == null) return null;
 
-    final catalog = await fetchCatalog();
-    final matching = catalog.series
-        .where((s) => s.channelId == channelId)
-        .toList(growable: false);
-    return AudioBrowsePage(
-      items: matching,
-      total: matching.length,
+    var tracks = List<AudioTrack>.from(local.tracks);
+    if (cleanQ.isNotEmpty) {
+      final lower = cleanQ.toLowerCase();
+      tracks = tracks
+          .where((t) =>
+              t.title.toLowerCase().contains(lower) ||
+              t.speaker.toLowerCase().contains(lower) ||
+              (t.youtubeVideoId ?? '').toLowerCase().contains(lower))
+          .toList();
+    }
+    if (sort == 'az') {
+      tracks.sort((a, b) => a.title.toLowerCase().compareTo(b.title.toLowerCase()));
+    } else if (sort == 'oldest') {
+      tracks = tracks.reversed.toList();
+    }
+
+    final totalTracks = tracks.length;
+    final start = ((page - 1) * limit).clamp(0, totalTracks);
+    final end = (start + limit).clamp(0, totalTracks);
+    final pageTracks = tracks.sublist(start, end);
+    return AudioSeriesPageResult(
+      series: local.copyWith(tracks: pageTracks),
+      totalTracks: totalTracks,
       page: page,
-      limit: limit,
-      hasMore: false,
+      hasMore: end < totalTracks,
     );
   }
 
-  /// Fetches a curated editorial collection by ID (`GET /api/audio/collections/:id`).
-  Future<AudioEditorialCollection?> fetchCollection(String collectionId) async {
-    if (collectionId.isEmpty) return null;
-    final url = _buildUri('/api/audio/collections/$collectionId');
-    try {
-      final res = await _client.get(url).timeout(const Duration(seconds: 8));
-      if (res.statusCode == 200) {
-        final body = jsonDecode(res.body) as Map<String, dynamic>;
-        final rawData = body['data'];
-        final map = rawData is Map
-            ? Map<String, dynamic>.from(rawData)
-            : body;
-        if (map['id'] != null || map['title'] != null) {
-          return AudioEditorialCollection.fromJson(map);
-        }
-      }
-    } catch (_) {}
-    return null;
-  }
-
-  /// Resolves an audio playback stream URL (`GET /api/audio/stream/:id`).
-  Future<AudioStreamResolution?> resolveStream(
-    String trackId, {
-    String? fallbackAudioUrl,
-  }) async {
-    if (trackId.isEmpty) return null;
-    final url = _buildUri('/api/audio/stream/$trackId');
-    try {
-      final res = await _client.get(url).timeout(const Duration(seconds: 8));
-      if (res.statusCode == 200) {
-        final body = jsonDecode(res.body);
-        if (body is Map<String, dynamic>) {
-          final resolution = AudioStreamResolution.fromJson(trackId, body);
-          if (resolution.streamUrl.isNotEmpty) {
-            return resolution;
-          }
-        }
-      }
-    } catch (_) {}
-
-    if (fallbackAudioUrl != null && fallbackAudioUrl.isNotEmpty) {
-      return AudioStreamResolution(
-        trackId: trackId,
-        streamUrl: fallbackAudioUrl,
-      );
-    }
-    return null;
-  }
-
-  /// Searches the audio catalog (`GET /api/audio/search?q=...`).
   @override
-  Future<AudioSearchResult> search(
-    String query, {
-    AudioFilterDraft? filter,
-    int limit = 20,
-  }) async {
-    final trimmed = query.trim();
-    if (trimmed.isEmpty) {
-      return AudioSearchResult(query: '');
-    }
-
-    final params = <String, String>{
-      'q': trimmed,
-      'limit': '$limit',
-      if (filter != null) ...filter.toQueryParameters(),
-    };
-    final url = _buildUri('/api/audio/search', params);
+  Future<List<AudioSeries>> search(String query) async {
     try {
+      final url = Uri.parse('${AppConfig.apiBaseUrl}/api/audio/search')
+          .replace(queryParameters: {'q': query, 'limit': '20'});
       final res = await _client.get(url).timeout(const Duration(seconds: 5));
+
       if (res.statusCode == 200) {
-        final decoded = jsonDecode(res.body);
-        if (decoded is Map<String, dynamic>) {
-          return AudioSearchResult.fromEnvelope(trimmed, decoded);
-        }
+        final data = jsonDecode(res.body);
+        final list = data['data'] as List<dynamic>? ?? [];
+        return list.map((e) => AudioSeries.fromJson(e as Map<String, dynamic>)).toList();
       }
-    } catch (_) {}
+    } catch (e) {
+      // Ignore network errors for search; try the offline mirror below.
+    }
 
     final offlineFallback = _offlineFallback;
     if (offlineFallback != null && await _isOfflineReady(offlineFallback)) {
       try {
-        return await offlineFallback.search(
-          trimmed,
-          filter: filter,
-          limit: limit,
-        );
-      } catch (_) {}
+        return await offlineFallback.search(query);
+      } catch (_) {
+        // Offline mirror unavailable; return empty.
+      }
     }
-
-    return AudioSearchResult(query: trimmed);
+    return [];
   }
 
   /// Directly fetches an AudioTrack by its associated YouTube Video ID.
   Future<AudioTrack?> fetchTrackByYoutubeId(String videoId) async {
-    final url = _buildUri('/api/audio/track-by-youtube/$videoId');
+    final url = Uri.parse('${AppConfig.apiBaseUrl}/api/audio/track-by-youtube/$videoId');
     try {
       final res = await _client.get(url).timeout(const Duration(seconds: 5));
       if (res.statusCode == 200) {

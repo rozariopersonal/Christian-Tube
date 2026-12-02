@@ -10,15 +10,7 @@ export type SyncWatchItemType =
   | 'video_playhead'
   | 'audio_playback'
   | 'liked_video'
-  | 'liked_short'
-  | 'audio_history'
-  | 'audio_playhead'
-  | 'audio_like'
-  | 'video_like'
-  | 'audio_listen_later'
-  | 'audio_saved_series';
-
-export type SyncLikeItemType = 'liked_video' | 'liked_short' | 'audio_like' | 'video_like';
+  | 'liked_short';
 
 export type PlaylistSyncAction =
   'create' | 'update' | 'delete' | 'add_item' | 'remove_item' | 'reorder';
@@ -52,10 +44,6 @@ export interface RemoteSyncState {
     accentColor?: string;
     defaultPage?: string;
     hasCompletedOnboarding?: boolean;
-    audioNavigationPlayback?: string;
-    audioPlaybackSpeed?: number;
-    audioHistoryClearBefore?: number;
-    videoBackgroundAudioHandoff?: boolean;
     fieldTimestamps?: Record<string, number>;
   };
   subscriptions?: string[];
@@ -75,8 +63,6 @@ export interface RemoteSyncState {
   likedVideoTombstones?: Record<string, number>;
   likedShorts?: Array<{ video: Record<string, unknown>; likedAt: number }>;
   likedShortTombstones?: Record<string, number>;
-  likedAudio?: Array<{ track: Record<string, unknown>; likedAt: number }>;
-  likedAudioTombstones?: Record<string, number>;
   videoPlayheads?: Record<
     string,
     { positionSeconds: number; durationSeconds?: number; updatedAt: number }
@@ -88,22 +74,6 @@ export interface RemoteSyncState {
     payloadJson?: string;
     updatedAt: number;
   } | null;
-  audioHistory?: Array<{
-    track: Record<string, unknown>;
-    progressSeconds: number;
-    durationSeconds: number;
-    playedAt: number;
-    completed?: boolean;
-  }>;
-  audioHistoryTombstones?: Record<string, number>;
-  audioPlayheads?: Record<
-    string,
-    { positionSeconds: number; durationSeconds?: number; updatedAt: number }
-  >;
-  audioListenLater?: Array<{ track: Record<string, unknown>; updatedAt: number }>;
-  audioListenLaterTombstones?: Record<string, number>;
-  audioSavedSeries?: Array<{ series: Record<string, unknown>; updatedAt: number }>;
-  audioSavedSeriesTombstones?: Record<string, number>;
 }
 
 const KEY_CLOCK_OFFSET = 'ct_web_clock_offset_v1';
@@ -307,43 +277,26 @@ export class UserSyncService {
     );
   }
 
-  likedItems(itemType: SyncLikeItemType): Array<Record<string, unknown>> {
+  likedItems(itemType: 'liked_video' | 'liked_short'): Array<Record<string, unknown>> {
     const state = this.remoteState();
-    const isAudio = itemType === 'audio_like';
-    const isShort = itemType === 'liked_short';
-    const items = isAudio
-      ? state?.likedAudio
-      : isShort
-        ? state?.likedShorts
-        : state?.likedVideos;
-    const tombstones = isAudio
-      ? state?.likedAudioTombstones
-      : isShort
-        ? state?.likedShortTombstones
-        : state?.likedVideoTombstones;
+    const items = itemType === 'liked_video' ? state?.likedVideos : state?.likedShorts;
+    const tombstones =
+      itemType === 'liked_video' ? state?.likedVideoTombstones : state?.likedShortTombstones;
     const byId = new Map<string, Record<string, unknown>>();
     for (const item of items ?? []) {
-      const record = isAudio
-        ? (item as { track?: Record<string, unknown> }).track
-        : (item as { video?: Record<string, unknown> }).video;
-      const id = record?.['id'];
-      if (typeof id === 'string' && id) byId.set(id, { ...record, id });
+      const id = item?.video?.['id'];
+      if (typeof id === 'string' && id) byId.set(id, { ...item.video, id });
     }
     for (const id of Object.keys(tombstones ?? {})) byId.delete(id);
-    const matchingTypes = new Set<SyncWatchItemType>(
-      itemType === 'liked_video' || itemType === 'video_like'
-        ? ['liked_video', 'video_like']
-        : [itemType],
-    );
     for (const op of Object.values(this.pendingOps())) {
-      if (op.kind !== 'watch_item' || !op.itemType || !matchingTypes.has(op.itemType)) continue;
+      if (op.kind !== 'watch_item' || op.itemType !== itemType) continue;
       if (op.isDeleted) byId.delete(op.itemId);
       else byId.set(op.itemId, byId.get(op.itemId) ?? this.snapshotVideoForOp(op));
     }
     return [...byId.values()];
   }
 
-  likedIds(itemType: SyncLikeItemType): Set<string> {
+  likedIds(itemType: 'liked_video' | 'liked_short'): Set<string> {
     return new Set(
       this.likedItems(itemType)
         .map((item) => item['id'])
@@ -351,12 +304,12 @@ export class UserSyncService {
     );
   }
 
-  isLiked(itemType: SyncLikeItemType, itemId: string): boolean {
+  isLiked(itemType: 'liked_video' | 'liked_short', itemId: string): boolean {
     return !!itemId && this.likedIds(itemType).has(itemId);
   }
 
   setLiked(input: {
-    itemType: SyncLikeItemType;
+    itemType: 'liked_video' | 'liked_short';
     itemId: string;
     liked: boolean;
     payloadSnapshot?: Record<string, unknown>;
@@ -369,22 +322,9 @@ export class UserSyncService {
       : { id: input.itemId };
     this.remoteState.update((state) => {
       if (!state) return state;
-      if (input.itemType === 'audio_like') {
-        const items = (state.likedAudio ?? []).filter(
-          (item) => String(item.track?.['id'] ?? '') !== input.itemId,
-        );
-        const tombstones = { ...(state.likedAudioTombstones ?? {}) };
-        if (input.liked) {
-          delete tombstones[input.itemId];
-          items.unshift({ track: snapshot, likedAt: this.nowServerAligned() });
-        } else {
-          tombstones[input.itemId] = this.nowServerAligned();
-        }
-        return { ...state, likedAudio: items, likedAudioTombstones: tombstones };
-      }
-      const isShort = input.itemType === 'liked_short';
-      const itemsKey = isShort ? 'likedShorts' : 'likedVideos';
-      const tombstonesKey = isShort ? 'likedShortTombstones' : 'likedVideoTombstones';
+      const isVideo = input.itemType === 'liked_video';
+      const itemsKey = isVideo ? 'likedVideos' : 'likedShorts';
+      const tombstonesKey = isVideo ? 'likedVideoTombstones' : 'likedShortTombstones';
       const items = (state[itemsKey] ?? []).filter(
         (item) => String(item.video?.['id'] ?? '') !== input.itemId,
       );
@@ -740,45 +680,31 @@ export class UserSyncService {
           ),
         );
         return;
-      case 'add_item': {
-        const body: Record<string, unknown> = {
-          clientUpdatedAt: ts,
-        };
-        if (payload['videoId'] !== undefined) body['videoId'] = payload['videoId'];
-        if (payload['mediaType'] !== undefined) body['mediaType'] = payload['mediaType'];
-        if (payload['itemId'] !== undefined) body['itemId'] = payload['itemId'];
-        if (payload['trackId'] !== undefined) body['trackId'] = payload['trackId'];
+      case 'add_item':
         await firstValueFrom(
-          this.api.post(`/api/user/playlists/${encodeURIComponent(playlistId)}/items`, body),
+          this.api.post(`/api/user/playlists/${encodeURIComponent(playlistId)}/items`, {
+            videoId: payload['videoId'],
+            clientUpdatedAt: ts,
+          }),
         );
         return;
-      }
       case 'remove_item': {
-        const itemId = String(payload['itemId'] ?? payload['videoId'] ?? '');
-        const mediaTypeQuery =
-          typeof payload['mediaType'] === 'string' && payload['mediaType']
-            ? `&mediaType=${encodeURIComponent(payload['mediaType'])}`
-            : '';
+        const videoId = String(payload['videoId'] ?? '');
         await firstValueFrom(
           this.api.delete(
-            `/api/user/playlists/${encodeURIComponent(playlistId)}/items/${encodeURIComponent(itemId)}?clientUpdatedAt=${ts}${mediaTypeQuery}`,
+            `/api/user/playlists/${encodeURIComponent(playlistId)}/items/${encodeURIComponent(videoId)}?clientUpdatedAt=${ts}`,
           ),
         );
         return;
       }
-      case 'reorder': {
-        const body: Record<string, unknown> = {
-          videoIds: Array.isArray(payload['videoIds']) ? payload['videoIds'] : [],
-          clientUpdatedAt: ts,
-        };
-        if (Array.isArray(payload['items'])) {
-          body['items'] = payload['items'];
-        }
+      case 'reorder':
         await firstValueFrom(
-          this.api.put(`/api/user/playlists/${encodeURIComponent(playlistId)}/items/reorder`, body),
+          this.api.put(`/api/user/playlists/${encodeURIComponent(playlistId)}/items/reorder`, {
+            videoIds: Array.isArray(payload['videoIds']) ? payload['videoIds'] : [],
+            clientUpdatedAt: ts,
+          }),
         );
         return;
-      }
     }
   }
 
@@ -883,90 +809,6 @@ export class UserSyncService {
           payloadJson: op.payloadJson ?? undefined,
           updatedAt: ts,
         };
-      } else if (op.itemType === 'audio_playhead') {
-        next.audioPlayheads = {
-          ...(next.audioPlayheads ?? {}),
-          [op.itemId]: {
-            positionSeconds: op.positionSeconds ?? 0,
-            ...((op.durationSeconds ?? 0) > 0 ? { durationSeconds: op.durationSeconds } : {}),
-            updatedAt: ts,
-          },
-        };
-      } else if (op.itemType === 'audio_history') {
-        const track = this.snapshotVideoForOp(op);
-        const rows = (next.audioHistory ?? []).filter(
-          (item) => String(item.track?.['id'] ?? '') !== op.itemId,
-        );
-        const tombstones = { ...(next.audioHistoryTombstones ?? {}) };
-        if (op.isDeleted) {
-          tombstones[op.itemId] = ts;
-        } else {
-          delete tombstones[op.itemId];
-          rows.unshift({
-            track,
-            progressSeconds: op.positionSeconds ?? 0,
-            durationSeconds: op.durationSeconds ?? 0,
-            playedAt: ts,
-          });
-        }
-        next.audioHistory = rows;
-        next.audioHistoryTombstones = tombstones;
-      } else if (op.itemType === 'audio_like') {
-        const track = this.snapshotVideoForOp(op);
-        const rows = (next.likedAudio ?? []).filter(
-          (item) => String(item.track?.['id'] ?? '') !== op.itemId,
-        );
-        const tombstones = { ...(next.likedAudioTombstones ?? {}) };
-        if (op.isDeleted) {
-          tombstones[op.itemId] = ts;
-        } else {
-          delete tombstones[op.itemId];
-          rows.unshift({ track, likedAt: ts });
-        }
-        next.likedAudio = rows;
-        next.likedAudioTombstones = tombstones;
-      } else if (op.itemType === 'video_like') {
-        const video = this.snapshotVideoForOp(op);
-        const rows = (next.likedVideos ?? []).filter(
-          (item) => String(item.video?.['id'] ?? '') !== op.itemId,
-        );
-        const tombstones = { ...(next.likedVideoTombstones ?? {}) };
-        if (op.isDeleted) {
-          tombstones[op.itemId] = ts;
-        } else {
-          delete tombstones[op.itemId];
-          rows.unshift({ video, likedAt: ts });
-        }
-        next.likedVideos = rows;
-        next.likedVideoTombstones = tombstones;
-      } else if (op.itemType === 'audio_listen_later') {
-        const track = this.snapshotVideoForOp(op);
-        const rows = (next.audioListenLater ?? []).filter(
-          (item) => String(item.track?.['id'] ?? '') !== op.itemId,
-        );
-        const tombstones = { ...(next.audioListenLaterTombstones ?? {}) };
-        if (op.isDeleted) {
-          tombstones[op.itemId] = ts;
-        } else {
-          delete tombstones[op.itemId];
-          rows.unshift({ track, updatedAt: ts });
-        }
-        next.audioListenLater = rows;
-        next.audioListenLaterTombstones = tombstones;
-      } else if (op.itemType === 'audio_saved_series') {
-        const series = this.snapshotVideoForOp(op);
-        const rows = (next.audioSavedSeries ?? []).filter(
-          (item) => String(item.series?.['id'] ?? '') !== op.itemId,
-        );
-        const tombstones = { ...(next.audioSavedSeriesTombstones ?? {}) };
-        if (op.isDeleted) {
-          tombstones[op.itemId] = ts;
-        } else {
-          delete tombstones[op.itemId];
-          rows.unshift({ series, updatedAt: ts });
-        }
-        next.audioSavedSeries = rows;
-        next.audioSavedSeriesTombstones = tombstones;
       }
     }
 

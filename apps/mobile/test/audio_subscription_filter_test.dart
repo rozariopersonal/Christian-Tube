@@ -11,6 +11,7 @@ AudioSeries _youtubeSeries(
     id: id,
     title: title,
     description: '',
+    speaker: 'Zac Poonen',
     coverUrl: null,
     trackCount: 5,
     category: 'YouTube',

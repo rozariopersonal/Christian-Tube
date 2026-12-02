@@ -26,6 +26,7 @@ void main() {
         title: 'Genesis 1',
         seriesId: 'ttb',
         seriesTitle: 'Through The Bible',
+        speaker: 'Zac Poonen',
         durationSeconds: 3665,
         audioUrl: 'https://example.com/audio.mp3',
         scriptureBook: 'GEN',
@@ -94,8 +95,8 @@ void main() {
     test('Returns seed catalog when remote fetch fails or offline', () async {
       final service = AudioCatalogService();
       final catalog = await service.getCatalog();
-      expect(catalog.series.isNotEmpty, isTrue);
-      expect(catalog.series.any((s) => s.id == 'through_the_bible'), isTrue);
+      expect(catalog.isNotEmpty, isTrue);
+      expect(catalog.any((s) => s.id == 'through_the_bible'), isTrue);
 
       final ttb = await service.getSeries('through_the_bible');
       expect(ttb, isNotNull);
@@ -104,40 +105,30 @@ void main() {
   });
 
   group('AudioPlayerController Logic Tests', () {
-    test('cyclePlaybackSpeed cycles correctly: 1.0 -> 1.25 -> 1.5 -> 1.75 -> 2.0 -> 0.75 -> 1.0', () async {
-      final controller = AudioPlayerController(
-        clock: () => DateTime.utc(2026, 1, 1, 12, 0, 0),
-      );
-      addTearDown(controller.dispose);
-      await Future<void>.delayed(const Duration(milliseconds: 50));
+    test('cyclePlaybackSpeed cycles correctly: 1.0 -> 1.2 -> 1.5 -> 2.0 -> 0.8 -> 1.0', () async {
+      final controller = AudioPlayerController();
 
       expect(controller.state.speed, 1.0);
       await controller.cyclePlaybackSpeed();
-      expect(controller.state.speed, 1.25);
+      expect(controller.state.speed, 1.2);
       await controller.cyclePlaybackSpeed();
       expect(controller.state.speed, 1.5);
       await controller.cyclePlaybackSpeed();
-      expect(controller.state.speed, 1.75);
-      await controller.cyclePlaybackSpeed();
       expect(controller.state.speed, 2.0);
       await controller.cyclePlaybackSpeed();
-      expect(controller.state.speed, 0.75);
+      expect(controller.state.speed, 0.8);
       await controller.cyclePlaybackSpeed();
       expect(controller.state.speed, 1.0);
     });
 
-    test('setSleepTimer updates state and clears properly', () async {
-      final controller = AudioPlayerController(
-        clock: () => DateTime.utc(2026, 1, 1, 12, 0, 0),
-      );
-      await Future<void>.delayed(const Duration(milliseconds: 50));
+    test('setSleepTimer updates state and clears properly', () {
+      final controller = AudioPlayerController();
 
       controller.setSleepTimer(15);
       expect(controller.state.sleepTimerRemainingSeconds, 15 * 60);
 
       controller.setSleepTimer(null);
       expect(controller.state.sleepTimerRemainingSeconds, isNull);
-      controller.dispose();
     });
 
     test('setSleepTimer with stopAtEndOfTrack updates state and clears properly', () {
@@ -163,6 +154,7 @@ void main() {
         title: 'Genesis - Part 1: The Creation',
         seriesId: 'ttb',
         seriesTitle: 'Through The Bible',
+        speaker: 'Zac Poonen',
         durationSeconds: 3000,
         audioUrl: 'https://example.com/test.mp3',
       );
@@ -190,7 +182,7 @@ void main() {
       );
 
       expect(find.text('Genesis - Part 1: The Creation'), findsOneWidget);
-      expect(find.byIcon(Icons.pause_rounded), findsOneWidget);
+      expect(find.byIcon(Icons.pause_circle_filled), findsOneWidget);
       expect(tester.takeException(), isNull);
     });
 
@@ -204,6 +196,7 @@ void main() {
         title: 'Genesis - Part 1: The Creation',
         seriesId: 'ttb',
         seriesTitle: 'Through The Bible',
+        speaker: 'Zac Poonen',
         durationSeconds: 3000,
         audioUrl: 'https://example.com/test.mp3',
       );
@@ -231,7 +224,7 @@ void main() {
       );
 
       expect(find.text('Genesis - Part 1: The Creation'), findsOneWidget);
-      expect(find.byIcon(Icons.play_arrow_rounded), findsOneWidget);
+      expect(find.byIcon(Icons.play_circle_filled), findsOneWidget);
       expect(tester.takeException(), isNull);
     });
 
@@ -245,6 +238,7 @@ void main() {
         title: 'Genesis - Part 1: The Creation',
         seriesId: 'ttb',
         seriesTitle: 'Through The Bible',
+        speaker: 'Zac Poonen',
         durationSeconds: 3000,
         audioUrl: 'https://example.com/test.mp3',
       );

@@ -2,61 +2,56 @@ import 'package:flutter/material.dart';
 
 import '../../../core/theme/app_tokens.dart';
 
-/// Token-compliant search input bar for inline track filtering and Audio Search.
+/// Inline real-time search bar for the Audio Library.
 class AudioSearchBar extends StatelessWidget {
   final TextEditingController controller;
   final ValueChanged<String> onChanged;
   final VoidCallback onClear;
-  final ValueChanged<String>? onSubmitted;
   final String hintText;
-  final bool autofocus;
 
   const AudioSearchBar({
     super.key,
     required this.controller,
     required this.onChanged,
     required this.onClear,
-    this.onSubmitted,
-    this.hintText = 'Search sermons, teachings, songs, scripture...',
-    this.autofocus = false,
+    this.hintText = 'Search sermons, topics, speakers...',
   });
 
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
-    final tokens = context.tokens;
+    final tokens = theme.extension<AppTokens>() ??
+        (theme.brightness == Brightness.dark
+            ? AppTokens.dark
+            : AppTokens.light);
+
     final hasQuery = controller.text.isNotEmpty;
 
     return Container(
-      constraints: const BoxConstraints(minHeight: 48),
+      height: 46,
       decoration: BoxDecoration(
         color: tokens.surfaceVariant,
-        borderRadius: BorderRadius.circular(14),
+        borderRadius: BorderRadius.circular(12),
         border: Border.all(
-          color: tokens.surfaceBorder,
+          color: tokens.surfaceBorder.withValues(alpha: 0.5),
           width: 1,
         ),
       ),
       child: TextField(
         controller: controller,
-        autofocus: autofocus,
         onChanged: onChanged,
-        onSubmitted: onSubmitted,
         style: theme.textTheme.bodyMedium?.copyWith(
           color: tokens.onSurface,
-          fontSize: 14,
         ),
         textInputAction: TextInputAction.search,
         textAlignVertical: TextAlignVertical.center,
         decoration: InputDecoration(
           isDense: true,
-          contentPadding:
-              const EdgeInsets.symmetric(horizontal: 12, vertical: 12),
+          contentPadding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
           border: InputBorder.none,
           hintText: hintText,
           hintStyle: theme.textTheme.bodyMedium?.copyWith(
             color: tokens.onSurfaceMuted,
-            fontSize: 14,
           ),
           prefixIcon: Icon(
             Icons.search_rounded,

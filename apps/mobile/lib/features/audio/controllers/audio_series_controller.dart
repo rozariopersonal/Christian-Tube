@@ -1,252 +1,278 @@
+import 'dart:async';
 import 'package:flutter/foundation.dart';
 
 import '../models/audio_series.dart';
 import '../models/audio_track.dart';
 import '../services/audio_catalog_service.dart';
 import '../services/audio_download_service.dart';
-import '../services/audio_local_store.dart';
 import '../services/audio_storage_service.dart';
 import 'audio_player_controller.dart';
 
-/// Immutable snapshot of the YT Music series detail screen state.
-///
-/// Strictly free of speaker/person-credit classification.
+enum AudioTrackSort { newest, oldest, az }
+
+/// Immutable snapshot of the series detail screen state.
 @immutable
 class AudioSeriesViewState {
   final AudioSeries? series;
   final Map<String, int> savedPositions;
-  final Set<String> playedTrackIds;
-  final bool isSeriesSaved;
   final bool isLoading;
+  final bool isLoadingMore;
+  final bool hasMore;
+  final int page;
+  final int totalTracks;
   final String searchQuery;
+  final AudioTrackSort sort;
 
   const AudioSeriesViewState({
     this.series,
     this.savedPositions = const {},
-    this.playedTrackIds = const {},
-    this.isSeriesSaved = false,
     this.isLoading = true,
+    this.isLoadingMore = false,
+    this.hasMore = false,
+    this.page = 1,
+    this.totalTracks = 0,
     this.searchQuery = '',
+    this.sort = AudioTrackSort.newest,
   });
-
-  /// Inline search is rendered ONLY when a series has more than 12 tracks.
-  bool get showInlineSearch => (series?.tracks.length ?? 0) > 12;
 
   bool get isSearching => searchQuery.trim().isNotEmpty;
 
-  /// Total duration across all tracks in the series.
-  Duration get totalDuration {
-    final tracks = series?.tracks ?? const <AudioTrack>[];
-    var totalSeconds = 0;
-    for (final t in tracks) {
-      totalSeconds += t.durationSeconds;
-    }
-    return Duration(seconds: totalSeconds);
-  }
-
-  /// Next track to play or resume (first track with in-progress position, else
-  /// first unplayed track, else first track).
-  AudioTrack? get resumeTrack {
-    final tracks = series?.tracks ?? const <AudioTrack>[];
-    if (tracks.isEmpty) return null;
-    for (final t in tracks) {
-      final pos = savedPositions[t.id] ?? 0;
-      if (pos > 5 && !isTrackPlayed(t)) {
-        return t;
-      }
-    }
-    for (final t in tracks) {
-      if (!isTrackPlayed(t)) return t;
-    }
-    return tracks.first;
-  }
-
-  bool get hasResumeProgress {
-    final target = resumeTrack;
-    if (target == null) return false;
-    return (savedPositions[target.id] ?? 0) > 5 && !isTrackPlayed(target);
-  }
-
-  bool isTrackPlayed(AudioTrack track) {
-    if (playedTrackIds.contains(track.id)) return true;
-    final pos = savedPositions[track.id] ?? 0;
-    if (track.durationSeconds > 0 && pos >= track.durationSeconds * 0.95) {
-      return true;
-    }
-    return false;
-  }
-
-  /// Tracks matching the active inline search query (title, scripture ref,
-  /// topics, or video ID). Falls back to full list when query is blank.
+  /// Tracks matching the active in-channel search query (or already filtered
+  /// server-side when paginated).
   List<AudioTrack> get filteredTracks {
     final tracks = series?.tracks ?? const <AudioTrack>[];
     final clean = searchQuery.trim().toLowerCase();
     if (clean.isEmpty) return tracks;
     return tracks.where((t) {
-      if (t.title.toLowerCase().contains(clean)) return true;
-      if (t.scriptureRefText.toLowerCase().contains(clean)) return true;
-      if (t.topics.any((topic) => topic.toLowerCase().contains(clean))) {
-        return true;
-      }
-      if ((t.youtubeVideoId ?? '').toLowerCase().contains(clean)) return true;
-      return false;
-    }).toList(growable: false);
+      return t.title.toLowerCase().contains(clean) ||
+          t.speaker.toLowerCase().contains(clean) ||
+          (t.youtubeVideoId ?? '').toLowerCase().contains(clean);
+    }).toList();
   }
 
   AudioSeriesViewState copyWith({
     AudioSeries? series,
     bool clearSeries = false,
     Map<String, int>? savedPositions,
-    Set<String>? playedTrackIds,
-    bool? isSeriesSaved,
     bool? isLoading,
+    bool? isLoadingMore,
+    bool? hasMore,
+    int? page,
+    int? totalTracks,
     String? searchQuery,
+    AudioTrackSort? sort,
   }) {
     return AudioSeriesViewState(
       series: clearSeries ? null : (series ?? this.series),
       savedPositions: savedPositions ?? this.savedPositions,
-      playedTrackIds: playedTrackIds ?? this.playedTrackIds,
-      isSeriesSaved: isSeriesSaved ?? this.isSeriesSaved,
       isLoading: isLoading ?? this.isLoading,
+      isLoadingMore: isLoadingMore ?? this.isLoadingMore,
+      hasMore: hasMore ?? this.hasMore,
+      page: page ?? this.page,
+      totalTracks: totalTracks ?? this.totalTracks,
       searchQuery: searchQuery ?? this.searchQuery,
+      sort: sort ?? this.sort,
     );
   }
 }
 
-/// Owns the series detail lifecycle: loading the full tracklist, restoring per
-/// track playback positions & played state, and reflecting saved/downloaded
-/// status.
+/// Owns the series detail lifecycle: paginated loading, infinite scroll,
+/// batch saved-position restoration, sort/search, and Download/Play All.
 class AudioSeriesController extends ChangeNotifier {
+  static const int pageSize = 50;
+
   final String seriesId;
   final AudioCatalogService _catalogService;
   final AudioStorageService _storageService;
-  final AudioLocalStore _localStore;
 
   AudioSeriesViewState _state;
   AudioSeriesViewState get state => _state;
 
   bool _disposed = false;
+  int _loadEpoch = 0;
+  Timer? _searchDebounce;
+  bool _usedServerPagination = false;
 
   AudioSeriesController({
     required this.seriesId,
     AudioSeries? initialSeries,
     AudioCatalogService? catalogService,
     AudioStorageService? storageService,
-    AudioLocalStore? localStore,
-    AudioSeriesViewState? initialState,
-    bool autoLoad = true,
   })  : _catalogService = catalogService ?? AudioCatalogService(),
         _storageService = storageService ?? AudioStorageService(),
-        _localStore = localStore ?? AudioLocalStore.instance,
-        _state = initialState ??
-            AudioSeriesViewState(
-              series: initialSeries,
-              isLoading: initialSeries == null || initialSeries.tracks.isEmpty,
-            ) {
-    AudioPlayerController.instance.addListener(_onPlayerChanged);
-    if (autoLoad) {
-      _load();
+        _state = AudioSeriesViewState(
+          series: initialSeries,
+          totalTracks: initialSeries?.trackCount ?? 0,
+        ) {
+    _loadPage(page: 1, reset: true);
+  }
+
+  String _sortKey(AudioTrackSort sort) {
+    switch (sort) {
+      case AudioTrackSort.newest:
+        return 'newest';
+      case AudioTrackSort.oldest:
+        return 'oldest';
+      case AudioTrackSort.az:
+        return 'az';
     }
   }
 
-  void _onPlayerChanged() {
-    if (_disposed) return;
-    final playerPlayed = AudioPlayerController.instance.state.playedTrackIds;
-    final merged = {..._state.playedTrackIds, ...playerPlayed};
-    if (!setEquals(merged, _state.playedTrackIds)) {
-      _state = _state.copyWith(playedTrackIds: merged);
+  Future<void> _loadPage({required int page, required bool reset}) async {
+    final epoch = reset ? ++_loadEpoch : _loadEpoch;
+    final cleanQ = _state.searchQuery.trim();
+    final sortKey = _sortKey(_state.sort);
+
+    final pageResult = await _catalogService.getSeriesPage(
+      seriesId,
+      page: page,
+      limit: pageSize,
+      sort: sortKey,
+      query: cleanQ.isEmpty ? null : cleanQ,
+    );
+    if (_disposed || epoch != _loadEpoch) return;
+
+    if (pageResult != null) {
+      _usedServerPagination = pageResult.hasMore || page > 1;
+      final incoming = pageResult.series;
+      final mergedTracks = reset
+          ? incoming.tracks
+          : [...(_state.series?.tracks ?? const <AudioTrack>[]), ...incoming.tracks];
+
+      final positions = await _storageService.getPositionsForTracks(
+        incoming.tracks.map((t) => t.id).toList(),
+      );
+      if (_disposed || epoch != _loadEpoch) return;
+
+      AudioDownloadService.instance.syncFromDisk(incoming.tracks);
+
+      final mergedPositions = reset
+          ? positions
+          : {..._state.savedPositions, ...positions};
+
+      _state = _state.copyWith(
+        series: incoming.copyWith(tracks: mergedTracks),
+        savedPositions: mergedPositions,
+        isLoading: false,
+        isLoadingMore: false,
+        hasMore: pageResult.hasMore,
+        page: pageResult.page,
+        totalTracks: pageResult.totalTracks,
+      );
+      notifyListeners();
+      return;
+    }
+
+    // Fallback: legacy full-series fetch (e.g. test fakes overriding getSeries)
+    if (reset) {
+      final full = await _catalogService.getSeries(seriesId);
+      if (_disposed || epoch != _loadEpoch) return;
+      final tracks = full?.tracks ?? const <AudioTrack>[];
+      final positions = await _storageService.getPositionsForTracks(
+        tracks.map((t) => t.id).toList(),
+      );
+      if (_disposed || epoch != _loadEpoch) return;
+      if (full != null) {
+        AudioDownloadService.instance.syncFromDisk(tracks);
+      }
+      _state = _state.copyWith(
+        series: full ?? _state.series,
+        savedPositions: positions,
+        isLoading: false,
+        isLoadingMore: false,
+        hasMore: false,
+        page: 1,
+        totalTracks: full?.trackCount ?? tracks.length,
+      );
+      notifyListeners();
+    } else {
+      _state = _state.copyWith(isLoadingMore: false, hasMore: false);
       notifyListeners();
     }
   }
 
-  Future<void> refresh() => _load(forceRefresh: true);
+  /// Loads the next page when scrolling near the bottom of the track list.
+  Future<void> loadMore() async {
+    if (_state.isLoading || _state.isLoadingMore || !_state.hasMore) return;
+    _state = _state.copyWith(isLoadingMore: true);
+    notifyListeners();
+    await _loadPage(page: _state.page + 1, reset: false);
+  }
 
-  Future<void> _load({bool forceRefresh = false}) async {
-    AudioSeries? series;
-    try {
-      series = await _catalogService.getSeries(
-        seriesId,
-        forceRefresh: forceRefresh,
+  /// Updates the sort order and reloads from page 1 when paginated.
+  void setSort(AudioTrackSort sort) {
+    if (_state.sort == sort) return;
+    _state = _state.copyWith(sort: sort);
+    if (_usedServerPagination || _state.hasMore) {
+      _state = _state.copyWith(isLoading: true);
+      notifyListeners();
+      unawaited(_loadPage(page: 1, reset: true));
+    } else if (_state.series != null) {
+      final sorted = List<AudioTrack>.from(_state.series!.tracks);
+      if (sort == AudioTrackSort.az) {
+        sorted.sort((a, b) => a.title.toLowerCase().compareTo(b.title.toLowerCase()));
+      } else if (sort == AudioTrackSort.oldest) {
+        sorted.sort((a, b) => (a.publishedAt ?? '').compareTo(b.publishedAt ?? ''));
+      } else {
+        sorted.sort((a, b) => (b.publishedAt ?? '').compareTo(a.publishedAt ?? ''));
+      }
+      _state = _state.copyWith(
+        series: _state.series!.copyWith(tracks: sorted),
       );
-    } catch (_) {}
-
-    // Offline fallback to pinned local snapshot.
-    series ??= await _localStore.getSeriesSnapshot(seriesId);
-    final effectiveSeries = series ?? _state.series;
-
-    final positions = <String, int>{};
-    final markedPlayed = await _localStore.getMarkedAsPlayedIds();
-    final savedSnapshot = await _localStore.getSeriesSnapshot(seriesId);
-
-    if (effectiveSeries != null) {
-      for (final track in effectiveSeries.tracks) {
-        final pos = await _storageService.getPosition(track.id);
-        if (pos > 0) {
-          positions[track.id] = pos;
-        }
-      }
-      if (!kIsWeb) {
-        AudioDownloadService.instance.syncFromDisk(effectiveSeries.tracks);
-      }
-    }
-
-    final mergedPlayed = {
-      ...markedPlayed,
-      ...AudioPlayerController.instance.state.playedTrackIds,
-    };
-
-    if (_disposed) return;
-    _state = _state.copyWith(
-      series: effectiveSeries,
-      savedPositions: positions,
-      playedTrackIds: mergedPlayed,
-      isSeriesSaved: savedSnapshot != null,
-      isLoading: false,
-    );
-    notifyListeners();
-  }
-
-  Future<void> toggleSaveSeries() async {
-    final series = _state.series;
-    if (series == null) return;
-    final nextSaved = !_state.isSeriesSaved;
-    if (nextSaved) {
-      await _localStore.pinSeries(series);
+      notifyListeners();
     } else {
-      await _localStore.unpinSeries(series.id);
+      notifyListeners();
     }
-    if (_disposed) return;
-    _state = _state.copyWith(isSeriesSaved: nextSaved);
-    notifyListeners();
   }
 
-  Future<void> toggleTrackPlayed(AudioTrack track) async {
-    final currentlyPlayed = _state.isTrackPlayed(track);
-    final nextPlayed = !currentlyPlayed;
-    await AudioPlayerController.instance.setTrackPlayed(track.id, nextPlayed);
-    final updated = Set<String>.from(_state.playedTrackIds);
-    if (nextPlayed) {
-      updated.add(track.id);
-    } else {
-      updated.remove(track.id);
-    }
-    if (_disposed) return;
-    _state = _state.copyWith(playedTrackIds: updated);
-    notifyListeners();
-  }
-
+  /// Updates the in-channel search query (local when all tracks are loaded,
+  /// debounced server query when paginated).
   void setSearchQuery(String query) {
     if (_state.searchQuery == query) return;
     _state = _state.copyWith(searchQuery: query);
     notifyListeners();
+
+    if (_usedServerPagination || _state.hasMore) {
+      _searchDebounce?.cancel();
+      _searchDebounce = Timer(const Duration(milliseconds: 300), () {
+        if (!_disposed) {
+          unawaited(_loadPage(page: 1, reset: true));
+        }
+      });
+    }
   }
 
   void clearSearch() => setSearchQuery('');
 
+  /// Resolves the full tracklist (fetching unpaginated series if `hasMore`)
+  /// for Download All.
+  Future<List<AudioTrack>> resolveAllTracks() async {
+    final current = _state.series?.tracks ?? const <AudioTrack>[];
+    if (!_state.hasMore && !_state.isSearching) {
+      return current;
+    }
+    final full = await _catalogService.getSeries(seriesId);
+    return full?.tracks ?? current;
+  }
+
+  /// Starts Play All immediately on the loaded tracks and background-fetches
+  /// the full queue when paginated so playback continues past page 1.
+  Future<void> playAll() async {
+    final tracks = _state.filteredTracks;
+    if (tracks.isEmpty) return;
+    await AudioPlayerController.instance.playTrack(
+      tracks.first,
+      queue: tracks,
+    );
+    if (_state.hasMore && !_state.isSearching) {
+      unawaited(resolveAllTracks());
+    }
+  }
+
   @override
   void dispose() {
     _disposed = true;
-    AudioPlayerController.instance.removeListener(_onPlayerChanged);
+    _searchDebounce?.cancel();
     super.dispose();
   }
 }

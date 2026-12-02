@@ -1,71 +1,15 @@
-import 'dart:async';
-
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:just_audio/just_audio.dart';
 import 'package:mobile/core/theme/app_tokens.dart';
 import 'package:mobile/features/audio/controllers/audio_player_controller.dart';
 import 'package:mobile/features/audio/models/audio_series.dart';
 import 'package:mobile/features/audio/models/audio_track.dart';
 import 'package:mobile/features/audio/models/playback_state.dart';
 import 'package:mobile/features/audio/screens/audio_series_screen.dart';
-import 'package:mobile/features/audio/services/audio_playback_service.dart';
 import 'package:mobile/features/audio/widgets/full_audio_player_sheet.dart';
 import 'package:mobile/features/audio/widgets/mini_audio_player.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:sqflite_common_ffi/sqflite_ffi.dart';
-
-class _NoopPlaybackService implements AudioPlaybackService {
-  @override
-  VoidCallback? onBecomingNoisy;
-  @override
-  SystemInterruptionCallback? onSystemInterruption;
-
-  @override
-  Stream<Duration> get positionStream => const Stream.empty();
-  @override
-  Stream<Duration?> get durationStream => const Stream.empty();
-  @override
-  Stream<Duration> get bufferedPositionStream => const Stream.empty();
-  @override
-  Stream<PlayerState> get playerStateStream => const Stream.empty();
-  @override
-  Stream<double> get speedStream => const Stream.empty();
-  @override
-  Stream<PlayerException> get errorStream => const Stream.empty();
-  @override
-  Duration get position => Duration.zero;
-  @override
-  Duration get duration => Duration.zero;
-  @override
-  Duration get bufferedPosition => Duration.zero;
-  @override
-  bool get isPlaying => false;
-  @override
-  PlayerState get playerState => PlayerState(false, ProcessingState.idle);
-  @override
-  ProcessingState get processingState => ProcessingState.idle;
-  @override
-  Future<Duration?> loadTrack(
-    AudioTrack track, {
-    int initialPositionSec = 0,
-  }) async =>
-      Duration(seconds: track.durationSeconds);
-  @override
-  Future<void> setVolume(double volume) async {}
-  @override
-  Future<void> play() async {}
-  @override
-  Future<void> pause() async {}
-  @override
-  Future<void> seek(Duration position) async {}
-  @override
-  Future<void> setSpeed(double speed) async {}
-  @override
-  Future<void> stop() async {}
-  @override
-  Future<void> dispose() async {}
-}
 
 void setSurfaceSize(WidgetTester tester, double width, double height) {
   tester.view.physicalSize = Size(width, height);
@@ -88,6 +32,7 @@ void main() {
     title: 'Genesis - The Creation',
     seriesId: 'ttb_gen',
     seriesTitle: 'Through The Bible',
+    speaker: 'Zac Poonen',
     durationSeconds: 1800,
     audioUrl: 'https://example.com/1.mp3',
     scriptureBook: 'GEN',
@@ -100,6 +45,7 @@ void main() {
     title: 'Genesis - The Fall of Man',
     seriesId: 'ttb_gen',
     seriesTitle: 'Through The Bible',
+    speaker: 'Zac Poonen',
     durationSeconds: 2100,
     audioUrl: 'https://example.com/2.mp3',
     scriptureBook: 'GEN',
@@ -111,6 +57,7 @@ void main() {
     id: 'ttb_gen',
     title: 'Genesis Survey',
     description: 'Complete overview of the book of Genesis',
+    speaker: 'Zac Poonen',
     trackCount: 2,
     category: 'Bible Survey',
     tracks: [testTrack1, testTrack2],
@@ -146,25 +93,22 @@ void main() {
       ));
       await tester.pump();
 
-      expect(find.byIcon(Icons.skip_previous_rounded), findsOneWidget);
-      expect(find.byIcon(Icons.replay_10_rounded), findsOneWidget);
+      expect(find.byIcon(Icons.skip_previous), findsOneWidget);
+      expect(find.byIcon(Icons.replay_10), findsOneWidget);
       expect(
-        find.byWidgetPredicate((w) =>
-            w is Icon &&
-            (w.icon == Icons.pause_rounded ||
-                w.icon == Icons.play_arrow_rounded)),
+        find.byWidgetPredicate((w) => w is Icon && (w.icon == Icons.pause || w.icon == Icons.play_arrow)),
         findsOneWidget,
       );
-      expect(find.byIcon(Icons.forward_30_rounded), findsOneWidget);
-      expect(find.byIcon(Icons.skip_next_rounded), findsOneWidget);
+      expect(find.byIcon(Icons.forward_30), findsOneWidget);
+      expect(find.byIcon(Icons.skip_next), findsOneWidget);
 
-      // Verify action pills and bottom tabs
-      expect(find.byIcon(Icons.speed_rounded), findsOneWidget);
-      expect(find.text('Sleep'), findsOneWidget);
-      expect(find.text('UP NEXT'), findsOneWidget);
+      // Verify secondary utilities row
+      expect(find.text('1.0x'), findsOneWidget);
+      expect(find.text('Sleep Timer'), findsOneWidget);
+      expect(find.text('Queue (2)'), findsOneWidget);
     });
 
-    testWidgets('tapping UP NEXT tab opens queue panel with track list', (tester) async {
+    testWidgets('tapping Queue button opens Queue bottom sheet with track list', (tester) async {
       setSurfaceSize(tester, 400, 1000);
       await tester.pumpWidget(buildPlayerTestHarness(
         state: const AudioPlayerState(
@@ -178,10 +122,11 @@ void main() {
       ));
       await tester.pump();
 
-      // Tap UP NEXT tab
-      await tester.tap(find.text('UP NEXT'));
+      // Tap Queue chip
+      await tester.tap(find.text('Queue (2)'));
       await tester.pumpAndSettle();
 
+      expect(find.text('Playback Queue (2 Tracks)'), findsOneWidget);
       expect(find.text('Genesis - The Creation'), findsWidgets);
       expect(find.text('Genesis - The Fall of Man'), findsOneWidget);
     });
@@ -225,30 +170,7 @@ void main() {
   });
 
   group('AudioSeriesScreen UI Tests', () {
-    final longSeriesTracks = [
-      testTrack1,
-      testTrack2,
-      for (var i = 3; i <= 14; i++)
-        AudioTrack(
-          id: 'track_$i',
-          title: 'Genesis - Part $i',
-          seriesId: 'ttb_gen',
-          seriesTitle: 'Through The Bible',
-          durationSeconds: 1800,
-          audioUrl: 'https://example.com/$i.mp3',
-        ),
-    ];
-
-    final longSeries = AudioSeries(
-      id: 'ttb_gen',
-      title: 'Genesis Survey',
-      description: 'Complete overview of the book of Genesis',
-      trackCount: longSeriesTracks.length,
-      category: 'Bible Survey',
-      tracks: longSeriesTracks,
-    );
-
-    testWidgets('renders Play button and tracks in MaxWidthBox', (tester) async {
+    testWidgets('renders Play All button and tracks in MaxWidthBox', (tester) async {
       await tester.pumpWidget(
         MaterialApp(
           theme: ThemeData.dark().copyWith(
@@ -260,15 +182,14 @@ void main() {
           ),
         ),
       );
-      await tester.pump();
-      await tester.pump(const Duration(milliseconds: 100));
+      await tester.pumpAndSettle();
 
-      expect(find.byIcon(Icons.play_arrow_rounded), findsOneWidget);
+      expect(find.text('Play All'), findsOneWidget);
       expect(find.text('Genesis - The Creation'), findsOneWidget);
       expect(find.text('Genesis - The Fall of Man'), findsOneWidget);
     });
 
-    testWidgets('renders without overflow at 320 and 600 with search bar (>12 tracks)', (tester) async {
+    testWidgets('renders without overflow at 320 and 600 with search bar', (tester) async {
       for (final width in [320.0, 600.0]) {
         setSurfaceSize(tester, width, 800);
         await tester.pumpWidget(
@@ -277,36 +198,34 @@ void main() {
               extensions: [AppTokens.dark],
             ),
             home: AudioSeriesScreen(
-              seriesId: longSeries.id,
-              initialSeries: longSeries,
+              seriesId: testSeries.id,
+              initialSeries: testSeries,
             ),
           ),
         );
-        await tester.pump();
-        await tester.pump(const Duration(milliseconds: 100));
+        await tester.pumpAndSettle();
 
-        expect(find.byType(TextField), findsOneWidget);
+        expect(find.text('Search this series...'), findsOneWidget);
         expect(tester.takeException(), isNull);
       }
     });
 
-    testWidgets('in-channel search filters visible tracks when >12 tracks', (tester) async {
+    testWidgets('in-channel search filters visible tracks', (tester) async {
       await tester.pumpWidget(
         MaterialApp(
           theme: ThemeData.dark().copyWith(
             extensions: [AppTokens.dark],
           ),
           home: AudioSeriesScreen(
-            seriesId: longSeries.id,
-            initialSeries: longSeries,
+            seriesId: testSeries.id,
+            initialSeries: testSeries,
           ),
         ),
       );
-      await tester.pump();
-      await tester.pump(const Duration(milliseconds: 100));
+      await tester.pumpAndSettle();
 
-      // Search bar exists and initial tracks visible.
-      expect(find.byType(TextField), findsOneWidget);
+      // Search bar exists and both tracks visible initially.
+      expect(find.text('Search this series...'), findsOneWidget);
       expect(find.text('Genesis - The Creation'), findsOneWidget);
       expect(find.text('Genesis - The Fall of Man'), findsOneWidget);
 
@@ -316,6 +235,7 @@ void main() {
 
       expect(find.text('Genesis - The Fall of Man'), findsOneWidget);
       expect(find.text('Genesis - The Creation'), findsNothing);
+      expect(find.text('1 matching tracks'), findsOneWidget);
 
       // A no-match query shows the empty state.
       await tester.enterText(find.byType(TextField), 'zzz');
@@ -366,13 +286,7 @@ void main() {
     });
 
     testWidgets('tapping close button pauses and dismisses mini player', (tester) async {
-      final controller = AudioPlayerController(
-        playbackService: _NoopPlaybackService(),
-      );
-      await tester.runAsync(
-        () => Future<void>.delayed(const Duration(milliseconds: 50)),
-      );
-      controller.setStateForTesting(const AudioPlayerState(
+      AudioPlayerController.instance.setStateForTesting(const AudioPlayerState(
         currentTrack: testTrack1,
         queue: [testTrack1],
         queueIndex: 0,
@@ -387,11 +301,11 @@ void main() {
           ),
           home: Scaffold(
             body: ListenableBuilder(
-              listenable: controller,
+              listenable: AudioPlayerController.instance,
               builder: (context, _) {
-                final s = controller.state;
+                final s = AudioPlayerController.instance.state;
                 if (s.isMiniPlayerVisible && s.hasTrack) {
-                  return MiniAudioPlayer(state: s, controller: controller);
+                  return MiniAudioPlayer(state: s);
                 }
                 return const SizedBox.shrink();
               },
@@ -405,24 +319,15 @@ void main() {
       expect(find.byIcon(Icons.close_rounded), findsOneWidget);
 
       await tester.tap(find.byIcon(Icons.close_rounded));
-      await tester.runAsync(
-        () => Future<void>.delayed(const Duration(milliseconds: 100)),
-      );
       await tester.pump();
+      await tester.pump(const Duration(seconds: 4));
 
-      expect(controller.state.isMiniPlayerVisible, isFalse);
+      expect(AudioPlayerController.instance.state.isMiniPlayerVisible, isFalse);
       expect(find.byType(MiniAudioPlayer), findsNothing);
-      controller.dispose();
     });
 
     testWidgets('vertical swipe down dismisses mini player', (tester) async {
-      final controller = AudioPlayerController(
-        playbackService: _NoopPlaybackService(),
-      );
-      await tester.runAsync(
-        () => Future<void>.delayed(const Duration(milliseconds: 50)),
-      );
-      controller.setStateForTesting(const AudioPlayerState(
+      AudioPlayerController.instance.setStateForTesting(const AudioPlayerState(
         currentTrack: testTrack1,
         queue: [testTrack1],
         queueIndex: 0,
@@ -437,11 +342,11 @@ void main() {
           ),
           home: Scaffold(
             body: ListenableBuilder(
-              listenable: controller,
+              listenable: AudioPlayerController.instance,
               builder: (context, _) {
-                final s = controller.state;
+                final s = AudioPlayerController.instance.state;
                 if (s.isMiniPlayerVisible && s.hasTrack) {
-                  return MiniAudioPlayer(state: s, controller: controller);
+                  return MiniAudioPlayer(state: s);
                 }
                 return const SizedBox.shrink();
               },
@@ -462,13 +367,10 @@ void main() {
         const Offset(0, 500),
         1000,
       );
-      await tester.runAsync(
-        () => Future<void>.delayed(const Duration(milliseconds: 100)),
-      );
       await tester.pump();
+      await tester.pump(const Duration(seconds: 4));
 
-      expect(controller.state.isMiniPlayerVisible, isFalse);
-      controller.dispose();
+      expect(AudioPlayerController.instance.state.isMiniPlayerVisible, isFalse);
     });
   });
 }

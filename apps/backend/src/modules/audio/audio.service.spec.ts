@@ -1,11 +1,4 @@
-import { ConflictException } from '@nestjs/common';
 import { AudioService } from './audio.service';
-import { AudioController } from './audio.controller';
-import { AUDIO_CAPABILITIES } from './audio.types';
-import {
-  buildRequestFingerprint,
-  encodeAudioCursor,
-} from './audio-cursor.helper';
 
 function makeService() {
   const prisma = {
@@ -13,57 +6,25 @@ function makeService() {
       findUnique: jest.fn(),
       upsert: jest.fn(),
       update: jest.fn(),
-      findMany: jest.fn().mockResolvedValue([]),
-      count: jest.fn().mockResolvedValue(0),
-      aggregate: jest.fn().mockResolvedValue({
-        _count: { id: 10 },
-        _max: { updatedAt: new Date('2026-11-01T00:00:00Z') },
-      }),
+      findMany: jest.fn(),
     },
     audioTrack: {
-      findUnique: jest.fn(),
-      findFirst: jest.fn(),
       deleteMany: jest.fn(),
       createMany: jest.fn(),
-      findMany: jest.fn().mockResolvedValue([]),
-      count: jest.fn().mockResolvedValue(0),
-      groupBy: jest.fn().mockResolvedValue([]),
-    },
-    audioEditorialCollection: {
-      findUnique: jest.fn(),
-      findMany: jest.fn().mockResolvedValue([]),
+      findMany: jest.fn(),
     },
     $transaction: jest.fn((ops: any[]) => Promise.all(ops)),
-    $queryRaw: jest.fn().mockResolvedValue([]),
+    $queryRaw: jest.fn(),
     channel: {
-      findUnique: jest.fn(),
       findMany: jest.fn().mockResolvedValue([]),
-      count: jest.fn().mockResolvedValue(0),
     },
   };
-  const cache = {
-    getOrSet: jest.fn((_ns: string, _key: string, _ttl: number, loader: () => Promise<any>) =>
-      loader(),
-    ),
-    invalidate: jest.fn().mockResolvedValue(undefined),
-  };
-  const configService = {
-    get: jest.fn((key: string) => {
-      if (key === 'AUDIO_CURSOR_SECRET') return 'unit-test-secret';
-      if (key === 'AUDIO_COM_TOKEN') return 'test-audio-com-token';
-      if (key === 'ADMIN_API_KEY') return 'admin-key';
-      return undefined;
-    }),
-  };
-  const service = new AudioService(
-    prisma as any,
-    cache as any,
-    configService as any,
-  );
-  return { service, prisma, cache, configService };
+  const service = new AudioService(prisma as any);
+  return { service, prisma };
 }
 
 afterEach(() => {
+  // Restore the real global fetch (Node >= 18) so other suites aren't leaked.
   const realFetch = (global as any).__originalFetch;
   if (realFetch) {
     (global as any).fetch = realFetch;
@@ -74,7 +35,6 @@ afterEach(() => {
 function jsonResponse(body: unknown, ok = true, statusText = 'OK') {
   return {
     ok,
-    status: ok ? 200 : 500,
     statusText,
     json: jest.fn().mockResolvedValue(body),
   } as any;
@@ -85,386 +45,357 @@ describe('AudioService', () => {
     jest.clearAllMocks();
   });
 
-  describe('syncCatalogFromGitHub (metadataHash delta sync & zero speaker)', () => {
-    it('re-syncs a series when metadata/track title changes even if trackCount is unchanged', async () => {
-      const { service, prisma, cache } = makeService();
-      global.fetch = jest
-        .fn()
-        .mockResolvedValueOnce(jsonResponse({ revision: 'rev-2' }))
-        .mockResolvedValueOnce(
-          jsonResponse([
-            {
-              id: 's1',
-              title: 'Romans Study',
-              speaker: 'Legacy Speaker Should Be Stripped',
-              category: 'Verse By Verse',
-              language: 'English',
-              trackCount: 2,
-            },
-          ]),
-        )
-        .mockResolvedValueOnce(
-          jsonResponse({
-            id: 's1',
-            tracks: [
-              {
-                id: 't1',
-                title: 'Romans 8 Edited Title',
-                speaker: 'Legacy Speaker',
-                audioUrl: 'https://cdn.example/t1.mp3',
-                durationSeconds: 1200,
-                scriptureBook: 'ROM',
-                scriptureChapter: 8,
-                publishedAt: '2026-09-01T00:00:00Z',
-              },
-              {
-                id: 't2',
-                title: 'Romans 9',
-                audioUrl: 'https://cdn.example/t2.mp3',
-                durationSeconds: 1400,
-                scriptureBook: 'ROM',
-                scriptureChapter: 9,
-                publishedAt: '2026-09-10T00:00:00Z',
-              },
-            ],
-          }),
-        );
+  describe('syncCatalogFromGitHub', () => {
+    it('re-syncs a series when the published trackCount DECREASED (removed tracks)', async () => {
+      const { service, prisma } = makeService();
+      global.fetch = jest.fn()
+        // manifest.json
+        .mockResolvedValueOnce(jsonResponse({ revision: 'abc123' }))
+        // catalog.json
+        .mockResolvedValueOnce(jsonResponse([
+          { id: 's1', title: 'S1', speaker: 'ZP', category: 'X', trackCount: 3 },
+        ]))
+        // series JSON for s1 (fewer tracks than DB currently has)
+        .mockResolvedValueOnce(jsonResponse({
+          id: 's1',
+          tracks: [
+            { id: 't1' }, { id: 't2' }, { id: 't3' },
+          ],
+        }));
 
       prisma.audioSeries.findUnique.mockResolvedValue({
         id: 's1',
-        title: 'Romans Study',
-        trackCount: 2,
-        metadataHash: 'old-hash-from-before-edit',
+        trackCount: 10,
       });
       prisma.audioSeries.upsert.mockResolvedValue({ id: 's1' });
-      prisma.audioTrack.createMany.mockResolvedValue({ count: 2 });
+      prisma.audioTrack.createMany.mockResolvedValue({ count: 3 });
+      prisma.audioSeries.update.mockResolvedValue({ id: 's1', trackCount: 3 });
 
-      const result = await service.syncCatalogFromGitHub();
+      await service.syncCatalogFromGitHub();
 
-      expect(result).toMatchObject({ success: true, updated: 1, skipped: 0 });
+      // The old code skipped when count decreased; now it must sync.
       expect(prisma.audioTrack.deleteMany).toHaveBeenCalledWith({
         where: { seriesId: 's1' },
       });
-      expect(prisma.audioTrack.createMany).toHaveBeenCalledTimes(1);
-
-      const upsertCall = prisma.audioSeries.upsert.mock.calls[0][0];
-      expect(upsertCall.create).not.toHaveProperty('speaker');
-      expect(upsertCall.update).not.toHaveProperty('speaker');
-      expect(upsertCall.create.contentKinds).toEqual(['bibleTeaching']);
-      expect(upsertCall.create.languages).toEqual(['en']);
-      expect(upsertCall.create.latestPublishedAt).toEqual(
-        new Date('2026-09-10T00:00:00Z'),
-      );
-      expect(upsertCall.create.metadataHash).toMatch(/^[a-f0-9]{64}$/);
-
-      const createdTracks = prisma.audioTrack.createMany.mock.calls[0][0].data;
-      expect(createdTracks[0]).not.toHaveProperty('speaker');
-      expect(createdTracks[0].sequence).toBe(1);
-      expect(createdTracks[1].sequence).toBe(2);
-      expect(createdTracks[0].contentKind).toBe('bibleTeaching');
-      expect(createdTracks[0].scriptureReferences).toEqual([
-        expect.objectContaining({
-          bookId: 45,
-          bookCode: 'ROM',
-          startChapter: 8,
-        }),
-      ]);
-
-      expect(cache.invalidate).toHaveBeenCalledWith('audio');
+      expect(prisma.audioTrack.createMany).toHaveBeenCalled();
+      expect(prisma.audioSeries.update).toHaveBeenCalledWith({
+        where: { id: 's1' },
+        data: { trackCount: 3 },
+      });
     });
 
-    it('skips DB track replacement when catalog metadataHash & trackCount match', async () => {
+    it('backfills channelId from a matching Channel row by slug-of-name', async () => {
       const { service, prisma } = makeService();
-      global.fetch = jest
-        .fn()
-        .mockResolvedValueOnce(jsonResponse({ revision: 'rev-3' }))
-        .mockResolvedValueOnce(
-          jsonResponse([
-            {
-              id: 's1',
-              title: 'Songs Vol 1',
-              category: 'Songs',
-              trackCount: 5,
-              metadataHash: 'matching-sha256-hash',
-            },
-          ]),
-        );
+      global.fetch = jest.fn()
+        // manifest.json
+        .mockResolvedValueOnce(jsonResponse({ revision: 'abc123' }))
+        // catalog.json
+        .mockResolvedValueOnce(jsonResponse([
+          {
+            id: 'chennai_cfc',
+            title: 'CHENNAI CFC',
+            speaker: 'Zac Poonen',
+            category: 'YouTube',
+            trackCount: 3,
+          },
+        ]))
+        // series JSON for chennai_cfc
+        .mockResolvedValueOnce(jsonResponse({
+          id: 'chennai_cfc',
+          tracks: [
+            { id: 't1' }, { id: 't2' }, { id: 't3' },
+          ],
+        }));
+
+      // The seeded Channel row whose YouTube id is the authoritative key.
+      prisma.channel.findMany.mockResolvedValue([
+        {
+          id: 'UCjOBTIP3cKg-F2MDsG8s5Og',
+          name: 'CHENNAI CFC',
+          thumbnail: 'http://thumbs/chennai.jpg',
+        },
+      ]);
+      prisma.audioSeries.findUnique.mockResolvedValue({
+        id: 'chennai_cfc',
+        trackCount: 3,
+      });
+      prisma.audioSeries.upsert.mockResolvedValue({ id: 'chennai_cfc' });
+      prisma.audioTrack.createMany.mockResolvedValue({ count: 3 });
+      prisma.audioSeries.update.mockResolvedValue({ id: 'chennai_cfc', trackCount: 3 });
+
+      await service.syncCatalogFromGitHub();
+
+      expect(prisma.channel.findMany).toHaveBeenCalled();
+      expect(prisma.audioSeries.upsert).toHaveBeenCalledWith(
+        expect.objectContaining({
+          create: expect.objectContaining({
+            channelId: 'UCjOBTIP3cKg-F2MDsG8s5Og',
+          }),
+        }),
+      );
+    });
+
+    it('re-syncs a series when the published trackCount INCREASED', async () => {
+      const { service, prisma } = makeService();
+      global.fetch = jest.fn()
+        .mockResolvedValueOnce(jsonResponse({ revision: 'abc123' }))
+        .mockResolvedValueOnce(jsonResponse([
+          { id: 's1', title: 'S1', speaker: 'ZP', category: 'X', trackCount: 12 },
+        ]))
+        .mockResolvedValueOnce(jsonResponse({
+          id: 's1',
+          tracks: Array.from({ length: 12 }, (_, i) => ({ id: `t${i + 1}` })),
+        }));
 
       prisma.audioSeries.findUnique.mockResolvedValue({
         id: 's1',
         trackCount: 5,
-        metadataHash: 'matching-sha256-hash',
-      });
-
-      const result = await service.syncCatalogFromGitHub();
-
-      expect(result).toMatchObject({ success: true, updated: 0, skipped: 1 });
-      expect(prisma.audioSeries.upsert).not.toHaveBeenCalled();
-      expect(prisma.audioTrack.deleteMany).not.toHaveBeenCalled();
-    });
-
-    it('prunes all existing tracks when a series shrinks to zero tracks', async () => {
-      const { service, prisma } = makeService();
-      global.fetch = jest
-        .fn()
-        .mockResolvedValueOnce(jsonResponse({ revision: 'abc123' }))
-        .mockResolvedValueOnce(
-          jsonResponse([
-            { id: 's1', title: 'S1', category: 'Songs', trackCount: 0 },
-          ]),
-        )
-        .mockResolvedValueOnce(jsonResponse({ id: 's1', tracks: [] }));
-
-      prisma.audioSeries.findUnique.mockResolvedValue({
-        id: 's1',
-        trackCount: 9,
-        metadataHash: 'old',
       });
       prisma.audioSeries.upsert.mockResolvedValue({ id: 's1' });
+      prisma.audioTrack.createMany.mockResolvedValue({ count: 12 });
+      prisma.audioSeries.update.mockResolvedValue({ id: 's1', trackCount: 12 });
 
       await service.syncCatalogFromGitHub();
 
       expect(prisma.audioTrack.deleteMany).toHaveBeenCalledWith({
         where: { seriesId: 's1' },
       });
+      expect(prisma.audioSeries.update).toHaveBeenCalledWith({
+        where: { id: 's1' },
+        data: { trackCount: 12 },
+      });
+    });
+
+    it('SKIPS re-syncing when the stored count matches the published count', async () => {
+      const { service, prisma } = makeService();
+      global.fetch = jest.fn()
+        .mockResolvedValueOnce(jsonResponse({ revision: 'abc123' }))
+        .mockResolvedValueOnce(jsonResponse([
+          { id: 's1', title: 'S1', speaker: 'ZP', category: 'X', trackCount: 7 },
+        ]));
+
+      prisma.audioSeries.findUnique.mockResolvedValue({
+        id: 's1',
+        trackCount: 7,
+      });
+      prisma.audioSeries.upsert.mockResolvedValue({ id: 's1' });
+
+      await service.syncCatalogFromGitHub();
+
+      expect(prisma.audioTrack.deleteMany).not.toHaveBeenCalled();
       expect(prisma.audioTrack.createMany).not.toHaveBeenCalled();
-      expect(prisma.audioSeries.upsert).toHaveBeenCalledWith(
-        expect.objectContaining({
-          create: expect.objectContaining({
-            collectionType: 'album',
-            contentKinds: ['song'],
-            trackCount: 0,
-          }),
-        }),
-      );
+      expect(prisma.audioSeries.update).not.toHaveBeenCalled();
+    });
+
+    it('prunes all existing tracks when a series shrinks to zero tracks', async () => {
+      const { service, prisma } = makeService();
+      global.fetch = jest.fn()
+        .mockResolvedValueOnce(jsonResponse({ revision: 'abc123' }))
+        .mockResolvedValueOnce(jsonResponse([
+          { id: 's1', title: 'S1', speaker: 'ZP', category: 'X', trackCount: 0 },
+        ]))
+        .mockResolvedValueOnce(jsonResponse({ id: 's1', tracks: [] }));
+
+      prisma.audioSeries.findUnique.mockResolvedValue({
+        id: 's1',
+        trackCount: 9,
+      });
+      prisma.audioSeries.upsert.mockResolvedValue({ id: 's1' });
+      prisma.audioSeries.update.mockResolvedValue({ id: 's1', trackCount: 0 });
+
+      await service.syncCatalogFromGitHub();
+
+      // deleteMany must run even when there are zero upstream tracks.
+      expect(prisma.audioTrack.deleteMany).toHaveBeenCalledWith({
+        where: { seriesId: 's1' },
+      });
+      expect(prisma.audioTrack.createMany).not.toHaveBeenCalled();
+      expect(prisma.audioSeries.update).toHaveBeenCalledWith({
+        where: { id: 's1' },
+        data: { trackCount: 0 },
+      });
+    });
+
+    it('stores track publishedAt and derives series latestPublishedAt', async () => {
+      const { service, prisma } = makeService();
+      const tracks = [
+        { id: 't1', publishedAt: '2026-09-01T00:00:00Z' },
+        { id: 't2', publishedAt: '2026-09-20T06:30:00Z' },
+        { id: 't3', publishedAt: '2026-09-10T12:00:00Z' },
+      ];
+      global.fetch = jest.fn()
+        .mockResolvedValueOnce(jsonResponse({ revision: 'abc123' }))
+        .mockResolvedValueOnce(jsonResponse([
+          { id: 's1', title: 'S1', speaker: 'ZP', category: 'X', trackCount: 3 },
+        ]))
+        .mockResolvedValueOnce(jsonResponse({ id: 's1', tracks }));
+
+      prisma.audioSeries.findUnique.mockResolvedValue({
+        id: 's1',
+        trackCount: 1,
+      });
+      prisma.audioSeries.upsert.mockResolvedValue({ id: 's1' });
+      prisma.audioTrack.createMany.mockResolvedValue({ count: 3 });
+      prisma.audioSeries.update.mockResolvedValue({ id: 's1', trackCount: 3 });
+
+      await service.syncCatalogFromGitHub();
+
+      const createData = prisma.audioTrack.createMany.mock.calls[0][0].data;
+      expect(createData[0].publishedAt).toEqual(new Date('2026-09-01T00:00:00Z'));
+      expect(prisma.audioSeries.update).toHaveBeenCalledWith({
+        where: { id: 's1' },
+        data: {
+          trackCount: 3,
+          latestPublishedAt: new Date('2026-09-20T06:30:00Z'),
+        },
+      });
+    });
+
+    it('backfills latestPublishedAt for legacy series without wiping newer values', async () => {
+      const { service, prisma } = makeService();
+      global.fetch = jest.fn()
+        .mockResolvedValueOnce(jsonResponse({ revision: 'abc123' }))
+        .mockResolvedValueOnce(jsonResponse([
+          { id: 's1', title: 'S1', speaker: 'ZP', category: 'X', trackCount: 7 },
+        ]))
+        // backfill fetch for the legacy series (no catalog recency field)
+        .mockResolvedValueOnce(jsonResponse({
+          id: 's1',
+          tracks: [
+            { id: 't1', publishedAt: '2025-01-01T00:00:00Z' },
+            { id: 't2', publishedAt: '2026-03-15T09:00:00Z' },
+          ],
+        }));
+
+      prisma.audioSeries.findUnique.mockResolvedValue({
+        id: 's1',
+        trackCount: 7,
+        latestPublishedAt: null,
+      });
+      prisma.audioSeries.upsert.mockResolvedValue({ id: 's1' });
+      // No track re-sync needed: count matches. findMany drives the backfill.
+      prisma.audioSeries.findMany.mockResolvedValue([{ id: 's1' }]);
+
+      await service.syncCatalogFromGitHub();
+
+      expect(prisma.audioTrack.deleteMany).not.toHaveBeenCalled();
+      // Only one series update: the backfill (count matched, so no track sync).
+      expect(prisma.audioSeries.update).toHaveBeenCalledTimes(1);
+      expect(prisma.audioSeries.update).toHaveBeenCalledWith({
+        where: { id: 's1' },
+        data: { latestPublishedAt: new Date('2026-03-15T09:00:00Z') },
+      });
     });
   });
 
-  describe('getCatalog', () => {
-    it('returns canonical catalog with capabilities, scopes, DB-aggregated topics/books, shelves, quickPicks, recentSeries, series, and zero speaker', async () => {
-      const { service, prisma, cache } = makeService();
+  describe('getSyncData', () => {
+    it('includes series changed by metadata/count even without new track rows', async () => {
+      const { service, prisma } = makeService();
+      const since = new Date('2026-01-01T00:00:00Z').getTime();
 
-      prisma.audioSeries.count
-        .mockResolvedValueOnce(12)
-        .mockResolvedValueOnce(5)
-        .mockResolvedValueOnce(4)
-        .mockResolvedValueOnce(2)
-        .mockResolvedValueOnce(3);
-      prisma.$queryRaw.mockResolvedValueOnce([
-        { id: 'discipleship', count: 14 },
-      ]);
-      prisma.audioTrack.groupBy.mockResolvedValueOnce([
-        { scriptureBook: 'ROM', _count: { id: 8 } },
-      ]);
-      prisma.audioEditorialCollection.findMany.mockResolvedValueOnce([
+      prisma.audioSeries.findMany.mockResolvedValue([
         {
-          id: 'featured',
-          title: 'Featured Series',
-          description: 'Curated',
-          artwork: null,
-          memberEntityType: 'series',
-          memberIds: ['s1'],
-          scopes: ['all'],
-          languages: ['en'],
-          rank: 1,
-          revision: '2',
-          isActive: true,
+          id: 's1',
+          title: 'S1',
+          trackCount: 8,
+          updatedAt: new Date('2026-02-01T00:00:00Z'),
         },
       ]);
-      prisma.audioSeries.findMany
-        .mockResolvedValueOnce([
-          {
-            id: 's1',
-            title: 'Romans',
-            description: 'Study',
-            coverUrl: 'https://cdn/s1.jpg',
-            trackCount: 16,
-            category: 'Verse By Verse',
-            language: 'English',
-            collectionType: 'series',
-            contentKinds: ['bibleTeaching'],
-            languages: ['en'],
-            topics: ['discipleship'],
-            latestPublishedAt: new Date('2026-10-01T00:00:00Z'),
-            channelId: 'ch1',
-            channel: { name: 'CFC', thumbnail: 'https://cdn/ch.jpg' },
-          },
-        ])
-        .mockResolvedValueOnce([
-          {
-            id: 's1',
-            title: 'Romans',
-            description: 'Study',
-            coverUrl: 'https://cdn/s1.jpg',
-            trackCount: 16,
-            category: 'Verse By Verse',
-            language: 'English',
-            collectionType: 'series',
-            contentKinds: ['bibleTeaching'],
-            languages: ['en'],
-            topics: ['discipleship'],
-            latestPublishedAt: new Date('2026-10-01T00:00:00Z'),
-            channelId: 'ch1',
-            channel: { name: 'CFC', thumbnail: 'https://cdn/ch.jpg' },
-          },
-        ]);
-      prisma.audioTrack.findMany.mockResolvedValueOnce([
+      prisma.audioTrack.findMany.mockResolvedValue([]);
+
+      const out = await service.getSyncData(since);
+
+      expect(prisma.audioSeries.findMany).toHaveBeenCalled();
+      expect(out).toHaveLength(1);
+      expect(out[0].id).toBe('s1');
+      expect(out[0].trackCount).toBe(8);
+      expect(out[0].tracks).toEqual([]);
+    });
+  });
+
+  describe('getCatalog (DB-first read)', () => {
+    it('returns series projections ordered by title ascending without tracks', async () => {
+      const { service, prisma } = makeService();
+      prisma.audioSeries.findMany.mockResolvedValue([
         {
-          id: 't1',
-          seriesId: 's1',
-          title: 'Romans 8',
-          sequence: 1,
-          durationSeconds: 1800,
-          audioUrl: 'https://cdn/t1.mp3',
-          contentKind: 'bibleTeaching',
-          languages: ['en'],
-          topics: ['discipleship'],
-          scriptureBook: 'ROM',
-          scriptureChapter: 8,
-          publishedAt: new Date('2026-10-01T00:00:00Z'),
-          series: {
-            id: 's1',
-            title: 'Romans',
-            coverUrl: 'https://cdn/s1.jpg',
-            channelId: 'ch1',
-            channel: { name: 'CFC', thumbnail: 'https://cdn/ch.jpg' },
+          id: 's2',
+          title: 'Sermon B',
+          description: 'B',
+          speaker: 'ZP',
+          coverUrl: 'http://covers/b.jpg',
+          trackCount: 3,
+          category: 'General',
+          language: 'English',
+          channelId: null,
+          channel: null,
+        },
+        {
+          id: 's1',
+          title: 'Sermon A',
+          description: 'A',
+          speaker: 'ZP',
+          coverUrl: 'http://covers/a.jpg',
+          trackCount: 5,
+          category: 'General',
+          language: 'English',
+          channelId: 'UCjOBTIP3cKg-F2MDsG8s5Og',
+          channel: {
+            name: 'CHENNAI CFC',
+            thumbnail: 'http://thumbs/chennai.jpg',
           },
         },
       ]);
 
       const catalog = await service.getCatalog();
 
-      expect(cache.getOrSet).toHaveBeenCalledWith(
-        'audio',
-        'catalog',
-        900,
-        expect.any(Function),
-      );
-      expect(catalog.capabilities).toEqual(AUDIO_CAPABILITIES);
-      expect(catalog.topics).toEqual([
-        { id: 'discipleship', label: 'Discipleship', count: 14 },
-      ]);
-      expect(catalog.books).toEqual([
-        {
-          bookId: 45,
-          code: 'ROM',
-          name: 'Romans',
-          testament: 'NT',
-          count: 8,
-        },
-      ]);
-      expect(catalog.shelves).toHaveLength(1);
-      expect(catalog.quickPicks).toHaveLength(1);
-      expect(catalog.recentSeries).toHaveLength(1);
-      expect(catalog.series).toEqual(catalog.recentSeries);
-      expect(catalog.recentSeries[0].latestPublishedAt).toBe(
-        '2026-10-01T00:00:00.000Z',
-      );
-      expect(JSON.stringify(catalog)).not.toContain('"speaker"');
+      expect(prisma.audioSeries.findMany).toHaveBeenCalledWith({
+        orderBy: { title: 'asc' },
+        select: expect.objectContaining({ id: true, trackCount: true }),
+      });
+      expect(catalog).toHaveLength(2);
+      expect(catalog[0].id).toBe('s2');
+      expect(catalog[0]).not.toHaveProperty('tracks');
+      expect(catalog[0].channelId).toBeNull();
+      expect(catalog[1].channelId).toBe('UCjOBTIP3cKg-F2MDsG8s5Og');
+      expect(catalog[1].channelName).toBe('CHENNAI CFC');
+      expect(catalog[1].channelThumbnail).toBe('http://thumbs/chennai.jpg');
     });
   });
 
-  describe('browse & cursor validation', () => {
-    it('paginates with take: limit+1 and issues verifiable HMAC cursor', async () => {
+  describe('getSeries (DB-first read)', () => {
+    it('maps a series row with inline tracks incl derived seriesTitle and coverUrl', async () => {
       const { service, prisma } = makeService();
-      prisma.audioSeries.findMany.mockResolvedValueOnce([
-        { id: 's1', title: 'S1', trackCount: 3, channel: null },
-        { id: 's2', title: 'S2', trackCount: 4, channel: null },
-        { id: 's3', title: 'S3', trackCount: 5, channel: null },
-      ]);
-      prisma.audioSeries.count.mockResolvedValueOnce(5);
-
-      const page1 = await service.browse({
-        scope: 'sermon',
-        languages: ['en'],
-        limit: 2,
-      });
-
-      expect(prisma.audioSeries.findMany).toHaveBeenCalledWith(
-        expect.objectContaining({
-          take: 3,
-          skip: 0,
-          where: expect.objectContaining({
-            contentKinds: { has: 'sermon' },
-            languages: { hasSome: ['en'] },
-          }),
-        }),
-      );
-      expect(page1.items).toHaveLength(2);
-      expect(page1.total).toBe(5);
-      expect(page1.isComplete).toBe(false);
-      expect(page1.nextCursor).toBeTruthy();
-
-      // Reject cursor when scope changes
-      await expect(
-        service.browse({
-          scope: 'song',
-          languages: ['en'],
-          limit: 2,
-          cursor: page1.nextCursor!,
-        }),
-      ).rejects.toThrow(ConflictException);
-    });
-
-    it('rejects expired cursor with 409 CURSOR_EXPIRED', async () => {
-      const { service } = makeService();
-      const revision = '10-1793491200000';
-      const fp = buildRequestFingerprint('browse', {
-        revision,
-        scope: 'all',
-        entityType: 'series',
-        languages: [],
-        topics: [],
-        bookId: null,
-        channelIds: [],
-        sort: 'recent',
-        limit: 30,
-      });
-      const expiredCursor = encodeAudioCursor(
-        { offset: 30, fp, exp: Math.floor(Date.now() / 1000) - 60 },
-        'unit-test-secret',
-      );
-
-      try {
-        await service.browse({ cursor: expiredCursor });
-        fail('Expected ConflictException');
-      } catch (err: any) {
-        expect(err).toBeInstanceOf(ConflictException);
-        expect(err.getStatus()).toBe(409);
-        expect(err.getResponse()).toMatchObject({ code: 'CURSOR_EXPIRED' });
-      }
-    });
-  });
-
-  describe('getSeries (explicit track ordering)', () => {
-    it('queries tracks ordered by sequence ASC, publishedAt ASC, id ASC with zero speaker', async () => {
-      const { service, prisma } = makeService();
-      prisma.audioSeries.findUnique.mockResolvedValueOnce({
+      prisma.audioSeries.findUnique.mockResolvedValue({
         id: 's1',
         title: 'Sermon One',
         description: 'desc',
+        speaker: 'ZP',
         coverUrl: 'http://covers/s1.jpg',
         trackCount: 1,
-        category: 'General Sermons',
+        category: 'General',
         language: 'English',
-        collectionType: 'series',
-        contentKinds: ['sermon'],
-        languages: ['en'],
-        topics: [],
-        latestPublishedAt: new Date('2026-01-01T00:00:00Z'),
-        channelId: 'UC1',
-        channel: { name: 'CHENNAI CFC', thumbnail: 'http://thumbs/c.jpg' },
+        channelId: 'UCjOBTIP3cKg-F2MDsG8s5Og',
+        channel: {
+          name: 'CHENNAI CFC',
+          thumbnail: 'http://thumbs/chennai.jpg',
+        },
         tracks: [
           {
             id: 't1',
             seriesId: 's1',
             title: 'Track 1',
-            sequence: 1,
+            speaker: 'ZP',
             durationSeconds: 100,
-            audioUrl: 'https://cdn/t1.mp3',
+            audioUrl: 'https://audio.com/12345',
+            streamUrl: null,
+            fallbackUrl: null,
+            coverUrl: null,
             ifCoverUrl: 'http://covers/t1.jpg',
+            thumbnailUrl: null,
             youtubeVideoId: 'abc',
-            alignmentOffsetSeconds: 12,
+            scriptureBook: 'GEN',
+            scriptureChapter: 1,
+            scriptureVerse: 1,
           },
         ],
       });
@@ -473,155 +404,158 @@ describe('AudioService', () => {
 
       expect(prisma.audioSeries.findUnique).toHaveBeenCalledWith({
         where: { id: 's1' },
-        include: {
-          tracks: {
-            orderBy: [
-              { sequence: 'asc' },
-              { publishedAt: 'asc' },
-              { id: 'asc' },
-            ],
-          },
-          channel: { select: { name: true, thumbnail: true } },
-        },
+        include: { tracks: true, channel: true },
       });
       expect(series).not.toBeNull();
-      expect(series!).not.toHaveProperty('speaker');
-      expect(series!.tracks[0]).not.toHaveProperty('speaker');
-      expect(series!.tracks[0].alignmentOffsetSeconds).toBe(12);
+      expect(series!.id).toBe('s1');
+      expect(series!.tracks).toHaveLength(1);
+      expect(series!.tracks[0].seriesTitle).toBe('Sermon One');
+      expect(series!.tracks[0].coverUrl).toBe('http://covers/t1.jpg');
+      expect(series!.channelId).toBe('UCjOBTIP3cKg-F2MDsG8s5Og');
+      expect(series!.channelName).toBe('CHENNAI CFC');
+    });
+
+    it('returns null for a missing series', async () => {
+      const { service, prisma } = makeService();
+      prisma.audioSeries.findUnique.mockResolvedValue(null);
+
+      const series = await service.getSeries('does_not_exist');
+      expect(series).toBeNull();
     });
   });
 
-  describe('search (scripture parsing & pagination)', () => {
-    it('parses "Romans 8" and filters tracks by scriptureBook + scriptureChapter', async () => {
+  describe('searchCatalog (fuzzy)', () => {
+    const seriesRow = {
+      id: 's1',
+      title: 'Ministry of a Deliverer',
+      description: 'Series about deliverance',
+      speaker: 'Zac Poonen',
+      coverUrl: 'http://covers/s1.jpg',
+      trackCount: 4,
+      category: 'General',
+      language: 'English',
+      score: 2.51,
+    };
+
+    const trackRow = {
+      seriesId: 's1',
+      title: 'Ministry of a Deliverer',
+      description: 'Series about deliverance',
+      speaker: 'Zac Poonen',
+      coverUrl: 'http://covers/s1.jpg',
+      trackCount: 4,
+      category: 'General',
+      language: 'English',
+      trackId: 't1',
+      trackTitle: 'The Deliverer Speaks',
+      trackSpeaker: 'Zac Poonen',
+      trackDurationSeconds: 100,
+      trackAudioUrl: 'https://audio.com/12345',
+      trackStreamUrl: null,
+      trackFallbackUrl: null,
+      trackCoverUrl: 'http://covers/t1.jpg',
+      trackThumbnailUrl: null,
+      trackYoutubeVideoId: 'abc',
+      trackScriptureBook: 'GEN',
+      trackScriptureChapter: 1,
+      trackScriptureVerse: 1,
+    };
+
+    it('groups fuzzy series and track matches with inline derived tracks', async () => {
       const { service, prisma } = makeService();
-      prisma.audioTrack.findMany.mockResolvedValueOnce([
+      prisma.$queryRaw
+        .mockResolvedValueOnce([seriesRow])
+        .mockResolvedValueOnce([trackRow]);
+
+      const out = await service.searchCatalog('delvirer');
+
+      expect(prisma.$queryRaw).toHaveBeenCalledTimes(2);
+      expect(out).toHaveLength(1);
+      expect(out[0].id).toBe('s1');
+      expect(out[0].title).toBe('Ministry of a Deliverer');
+      // Track match carried its series inline with the matched track only.
+      expect(out[0].tracks).toHaveLength(1);
+      expect(out[0].tracks[0].id).toBe('t1');
+      expect(out[0].tracks[0].seriesTitle).toBe('Ministry of a Deliverer');
+      expect(out[0].tracks[0].coverUrl).toBe('http://covers/t1.jpg');
+      expect(out[0].tracks[0].speaker).toBe('Zac Poonen');
+    });
+
+    it('returns an empty array for a blank query without hitting the database', async () => {
+      const { service, prisma } = makeService();
+      const out = await service.searchCatalog('   ');
+      expect(out).toEqual([]);
+      expect(prisma.$queryRaw).not.toHaveBeenCalled();
+      expect(prisma.audioSeries.findMany).not.toHaveBeenCalled();
+    });
+
+    it('uses substring search (not trigram) for terms shorter than 3 chars', async () => {
+      const { service, prisma } = makeService();
+      prisma.audioSeries.findMany.mockResolvedValue([]);
+      prisma.audioTrack.findMany.mockResolvedValue([]);
+
+      const out = await service.searchCatalog('zz');
+
+      expect(prisma.$queryRaw).not.toHaveBeenCalled();
+      expect(prisma.audioSeries.findMany).toHaveBeenCalled();
+      expect(out).toEqual([]);
+    });
+
+    it('falls back to substring search when the trigram query fails', async () => {
+      const { service, prisma } = makeService();
+      prisma.$queryRaw.mockRejectedValue(
+        new Error('function word_similarity(text, text) does not exist'),
+      );
+      prisma.audioSeries.findMany.mockResolvedValue([
         {
-          id: 't-rom-8',
-          seriesId: 's-rom',
-          title: 'No Condemnation',
-          sequence: 8,
-          durationSeconds: 2400,
-          audioUrl: 'https://cdn/rom8.mp3',
-          scriptureBook: 'ROM',
-          scriptureChapter: 8,
-          series: { id: 's-rom', title: 'Romans', channel: null },
+          id: 's1',
+          title: 'Ministry of a Deliverer',
+          description: 'desc',
+          speaker: 'Zac Poonen',
+          coverUrl: null,
+          trackCount: 4,
+          category: 'General',
+          language: 'English',
         },
       ]);
-      prisma.audioTrack.count.mockResolvedValueOnce(1);
+      prisma.audioTrack.findMany.mockResolvedValue([]);
 
-      const res = await service.search({
-        q: 'Romans 8',
-        type: 'track',
-        limit: 10,
-      });
+      const out = await service.searchCatalog('deliverance');
 
-      expect(res.type).toBe('track');
-      expect(res.parsedScripture).toMatchObject({
-        bookId: 45,
-        bookCode: 'ROM',
-        chapter: 8,
-      });
-      expect(prisma.audioTrack.findMany).toHaveBeenCalledWith(
-        expect.objectContaining({
-          where: expect.objectContaining({
-            AND: expect.arrayContaining([
-              expect.objectContaining({
-                OR: expect.arrayContaining([
-                  expect.objectContaining({
-                    scriptureChapter: 8,
-                  }),
-                ]),
-              }),
-            ]),
-          }),
-        }),
-      );
-      if (res.type === 'track') {
-        expect(res.items).toHaveLength(1);
-        expect(res.items[0].id).toBe('t-rom-8');
-        expect(res.items[0]).not.toHaveProperty('speaker');
-      }
+      expect(prisma.audioSeries.findMany).toHaveBeenCalled();
+      expect(out).toHaveLength(1);
+      expect(out[0].id).toBe('s1');
+      expect(out[0].tracks).toEqual([]);
     });
 
-    it('AudioController.search returns rich grouped search response directly', async () => {
-      const { service, configService } = makeService();
-      const controller = new AudioController(configService as any, service);
-
-      const response = await controller.search('grace');
-
-      expect(response.data).toMatchObject({
-        type: 'all',
-        query: 'grace',
-        series: [],
-        seriesTotal: 0,
-        tracks: [],
-        tracksTotal: 0,
-        channels: [],
-        channelsTotal: 0,
-        nextCursor: null,
-        isComplete: true,
-      });
-    });
-  });
-
-  describe('Stream resolution & Track by YouTube ID', () => {
-    it('returns JSON StreamResolution directly on GET /stream/:id', async () => {
-      const { service, prisma, configService } = makeService();
-      const controller = new AudioController(configService as any, service);
-
-      prisma.audioTrack.findUnique.mockResolvedValueOnce({
-        id: 't1',
-        audioUrl: 'https://audio.com/12345678',
-        streamUrl: null,
-        fallbackUrl: 'https://cdn.example/fallback.mp3',
-        seekable: true,
-        alignmentOffsetSeconds: 15,
-        youtubeVideoId: 'yt-123',
-      });
-
-      global.fetch = jest.fn().mockResolvedValue(
-        jsonResponse({
-          play: { url: 'https://s3.amazonaws.com/presigned.mp3' },
-        }),
-      );
-
-      const response = await controller.getAudioStream('t1');
-
-      expect(response).toEqual({
-        data: expect.objectContaining({
-          trackId: 't1',
-          streamUrl: 'https://s3.amazonaws.com/presigned.mp3',
-          seekable: true,
-          fallbackUrls: ['https://cdn.example/fallback.mp3'],
-          alignmentOffsetSeconds: 15,
-          youtubeVideoId: 'yt-123',
-        }),
-      });
-    });
-
-    it('findTrackByYoutubeId includes alignmentOffsetSeconds and zero speaker', async () => {
+    it('substring fallback merges track matches into the matching series', async () => {
       const { service, prisma } = makeService();
-      prisma.audioTrack.findFirst.mockResolvedValueOnce({
-        id: 't1',
-        seriesId: 's1',
-        title: 'Matched Track',
-        sequence: 1,
-        durationSeconds: 1800,
-        audioUrl: 'https://cdn/t1.mp3',
-        youtubeVideoId: 'vid-abc',
-        alignmentOffsetSeconds: 22,
-        series: {
-          id: 's1',
-          title: 'Series 1',
-          channelId: 'ch1',
-          channel: { name: 'CFC', thumbnail: null },
+      prisma.audioSeries.findMany.mockResolvedValue([]);
+      prisma.audioTrack.findMany.mockResolvedValue([
+        {
+          id: 't1',
+          seriesId: 's1',
+          title: 'The Deliverer Speaks',
+          speaker: 'Zac Poonen',
+          series: {
+            id: 's1',
+            title: 'Ministry of a Deliverer',
+            description: 'desc',
+            speaker: 'Zac Poonen',
+            coverUrl: null,
+            trackCount: 4,
+            category: 'General',
+            language: 'English',
+          },
         },
-      });
+      ]);
 
-      const track = await service.findTrackByYoutubeId('vid-abc');
-      expect(track).not.toBeNull();
-      expect(track!.alignmentOffsetSeconds).toBe(22);
-      expect(track!).not.toHaveProperty('speaker');
+      const out = await service.searchCatalog('the robber', 5);
+
+      expect(out).toHaveLength(1);
+      expect(out[0].id).toBe('s1');
+      expect(out[0].tracks).toHaveLength(1);
+      expect(out[0].tracks[0].id).toBe('t1');
     });
   });
 });
