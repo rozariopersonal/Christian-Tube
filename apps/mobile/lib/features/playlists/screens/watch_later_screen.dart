@@ -4,6 +4,7 @@ import 'package:go_router/go_router.dart';
 import '../../../core/layout/content_width.dart';
 import '../../../core/models/video.dart';
 import '../../../core/theme/app_tokens.dart';
+import '../../../shared/ui/video_thumbnail_overlays.dart';
 import '../services/watch_later_service.dart';
 
 class WatchLaterScreen extends StatelessWidget {
@@ -197,6 +198,16 @@ class _WatchLaterRow extends StatelessWidget {
                             color: tokens.onSurfaceDisabled,
                           ),
                         ),
+                      ),
+                    ),
+                    ClipRRect(
+                      borderRadius: BorderRadius.circular(8),
+                      child: VideoWatchedOverlays(
+                        videoId: video.id,
+                        duration: video.duration,
+                        compact: true,
+                        badgeTopOffset: 4,
+                        badgeLeftOffset: 4,
                       ),
                     ),
                     if (video.duration != null &&

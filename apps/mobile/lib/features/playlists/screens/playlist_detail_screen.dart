@@ -5,6 +5,7 @@ import '../../../core/layout/content_width.dart';
 import '../../../core/models/playlist.dart';
 import '../../../core/models/video.dart';
 import '../../../core/theme/app_tokens.dart';
+import '../../../shared/ui/video_thumbnail_overlays.dart';
 import '../services/playlist_service.dart';
 
 class PlaylistDetailScreen extends StatelessWidget {
@@ -325,16 +326,28 @@ class _PlaylistVideoRow extends StatelessWidget {
                   aspectRatio: 16 / 9,
                   child: ClipRRect(
                     borderRadius: BorderRadius.circular(6),
-                    child: CachedNetworkImage(
-                      imageUrl: video.thumbnailUrl,
-                      fit: BoxFit.cover,
-                      errorWidget: (_, __, ___) => Container(
-                        color: tokens.surfaceVariant,
-                        child: Icon(
-                          Icons.play_circle_outline,
-                          color: tokens.onSurfaceDisabled,
+                    child: Stack(
+                      fit: StackFit.expand,
+                      children: [
+                        CachedNetworkImage(
+                          imageUrl: video.thumbnailUrl,
+                          fit: BoxFit.cover,
+                          errorWidget: (_, __, ___) => Container(
+                            color: tokens.surfaceVariant,
+                            child: Icon(
+                              Icons.play_circle_outline,
+                              color: tokens.onSurfaceDisabled,
+                            ),
+                          ),
                         ),
-                      ),
+                        VideoWatchedOverlays(
+                          videoId: video.id,
+                          duration: video.duration,
+                          compact: true,
+                          badgeTopOffset: 4,
+                          badgeLeftOffset: 4,
+                        ),
+                      ],
                     ),
                   ),
                 ),
