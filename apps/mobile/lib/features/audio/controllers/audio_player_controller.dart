@@ -204,16 +204,22 @@ class AudioPlayerController extends ChangeNotifier {
       final shouldUpdate = localUpdatedAt == null ||
           remote.updatedAt.isAfter(localUpdatedAt);
 
-      if (shouldUpdate && !_state.isPlaying) {
+      if (shouldUpdate &&
+          !_state.isPlaying &&
+          _state.status != AudioPlaybackStatus.loading) {
         await _storageService.savePlaybackState(
           track: remote.track,
           positionSeconds: remote.positionSeconds,
+          queue: [remote.track],
+          queueIndex: 0,
           updatedAt: remote.updatedAt,
         );
 
         _engineNeedsReload = true;
         _state = _state.copyWith(
           currentTrack: remote.track,
+          queue: [remote.track],
+          queueIndex: 0,
           position: Duration(seconds: remote.positionSeconds),
           duration: Duration(seconds: remote.durationSeconds),
           isMiniPlayerVisible: true,
@@ -246,15 +252,17 @@ class AudioPlayerController extends ChangeNotifier {
     final effectiveQueue = queue ?? [track];
     final queueIdx = effectiveQueue.indexWhere((t) => t.id == track.id);
 
-    // Check if we have a saved resume position
-    int startPos = resumePositionSec ?? 0;
-    if (startPos == 0) {
+    // Check if we have a saved resume position unless caller explicitly specified one
+    int startPos;
+    if (resumePositionSec != null) {
+      startPos = resumePositionSec < 0 ? 0 : resumePositionSec;
+    } else {
       startPos = await _storageService.getPosition(track.id);
       if (requestId != _currentPlayRequestId) return;
-      // If position is near the end, start from beginning
-      if (track.durationSeconds > 5 && startPos >= track.durationSeconds - 5) {
-        startPos = 0;
-      }
+    }
+    // If position is near the end, start from beginning
+    if (track.durationSeconds > 5 && startPos >= track.durationSeconds - 5) {
+      startPos = 0;
     }
 
     _state = _state.copyWith(
@@ -300,6 +308,9 @@ class AudioPlayerController extends ChangeNotifier {
       );
     } catch (e) {
       if (requestId == _currentPlayRequestId) {
+        if (isVideoHandoff) {
+          _activeVideoHandoff = null;
+        }
         _state = _state.copyWith(
           status: AudioPlaybackStatus.error,
           errorMessage: errorMessageFrom(e),
@@ -375,8 +386,16 @@ class AudioPlayerController extends ChangeNotifier {
     }
   }
 
-  /// Pauses playback if currently playing.
+  /// Pauses playback if currently playing or cancels an in-flight load.
   Future<void> pause() async {
+    if (_state.status == AudioPlaybackStatus.loading) {
+      _currentPlayRequestId++;
+      _state = _state.copyWith(status: AudioPlaybackStatus.paused);
+      notifyListeners();
+      await _playbackService.pause();
+      await flushPlayback();
+      return;
+    }
     if (_state.isPlaying) {
       await _playbackService.pause();
       await flushPlayback();
@@ -486,7 +505,7 @@ class AudioPlayerController extends ChangeNotifier {
         timer.cancel();
         _state = _state.copyWith(clearSleepTimer: true);
         notifyListeners();
-        _playbackService.pause();
+        unawaited(pause());
       } else {
         _state = _state.copyWith(sleepTimerRemainingSeconds: remainingSeconds);
         notifyListeners();
@@ -502,6 +521,7 @@ class AudioPlayerController extends ChangeNotifier {
       await playTrack(
         _state.queue[nextIdx],
         queue: _state.queue,
+        resumePositionSec: 0,
       );
     }
   }
@@ -517,6 +537,7 @@ class AudioPlayerController extends ChangeNotifier {
       await playTrack(
         _state.queue[prevIdx],
         queue: _state.queue,
+        resumePositionSec: 0,
       );
     }
   }
@@ -594,7 +615,7 @@ class AudioPlayerController extends ChangeNotifier {
     if (_state.stopAtEndOfTrack) {
       _state = _state.copyWith(stopAtEndOfTrack: false);
       notifyListeners();
-      pause();
+      unawaited(_playbackService.pause().then((_) => flushPlayback()));
       return;
     }
 

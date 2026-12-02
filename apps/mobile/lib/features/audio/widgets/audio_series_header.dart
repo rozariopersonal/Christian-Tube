@@ -226,6 +226,7 @@ class _AudioSeriesHeaderState extends State<AudioSeriesHeader> {
                 ),
                 AudioDownloadAllButton(
                   tracks: series.tracks,
+                  totalTracks: displayTrackCount,
                   resolveAllTracks: widget.resolveAllTracks,
                 ),
               ],

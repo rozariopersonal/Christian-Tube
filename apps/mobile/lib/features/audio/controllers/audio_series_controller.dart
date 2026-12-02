@@ -91,8 +91,10 @@ class AudioSeriesController extends ChangeNotifier {
 
   bool _disposed = false;
   int _loadEpoch = 0;
+  int _playEpoch = 0;
   Timer? _searchDebounce;
   bool _usedServerPagination = false;
+  bool _everPaginated = false;
 
   AudioSeriesController({
     required this.seriesId,
@@ -135,10 +137,16 @@ class AudioSeriesController extends ChangeNotifier {
 
     if (pageResult != null) {
       _usedServerPagination = pageResult.hasMore || page > 1;
+      if (_usedServerPagination) _everPaginated = true;
       final incoming = pageResult.series;
+      final existing = _state.series?.tracks ?? const <AudioTrack>[];
+      final existingIds = existing.map((t) => t.id).toSet();
       final mergedTracks = reset
           ? incoming.tracks
-          : [...(_state.series?.tracks ?? const <AudioTrack>[]), ...incoming.tracks];
+          : [
+              ...existing,
+              ...incoming.tracks.where((t) => !existingIds.contains(t.id)),
+            ];
 
       final positions = await _storageService.getPositionsForTracks(
         incoming.tracks.map((t) => t.id).toList(),
@@ -194,7 +202,12 @@ class AudioSeriesController extends ChangeNotifier {
 
   /// Loads the next page when scrolling near the bottom of the track list.
   Future<void> loadMore() async {
-    if (_state.isLoading || _state.isLoadingMore || !_state.hasMore) return;
+    if (_state.isLoading ||
+        _state.isLoadingMore ||
+        !_state.hasMore ||
+        (_searchDebounce?.isActive ?? false)) {
+      return;
+    }
     _state = _state.copyWith(isLoadingMore: true);
     notifyListeners();
     await _loadPage(page: _state.page + 1, reset: false);
@@ -216,7 +229,7 @@ class AudioSeriesController extends ChangeNotifier {
   void setSort(AudioTrackSort sort) {
     if (_state.sort == sort) return;
     _state = _state.copyWith(sort: sort);
-    if (_usedServerPagination || _state.hasMore) {
+    if (_state.isLoading || _everPaginated || _usedServerPagination || _state.hasMore) {
       _state = _state.copyWith(isLoading: true);
       notifyListeners();
       unawaited(_loadPage(page: 1, reset: true));
@@ -236,10 +249,11 @@ class AudioSeriesController extends ChangeNotifier {
   /// debounced server query when paginated).
   void setSearchQuery(String query) {
     if (_state.searchQuery == query) return;
+    _playEpoch++;
     _state = _state.copyWith(searchQuery: query);
     notifyListeners();
 
-    if (_usedServerPagination || _state.hasMore) {
+    if (_everPaginated || _usedServerPagination || _state.hasMore) {
       _searchDebounce?.cancel();
       _searchDebounce = Timer(const Duration(milliseconds: 300), () {
         if (!_disposed) {
@@ -270,11 +284,20 @@ class AudioSeriesController extends ChangeNotifier {
     await _loadPage(page: 1, reset: true);
   }
 
-  void _expandQueueInBackground(int loadedCount) {
+  void _expandQueueInBackground(int loadedCount, int playEpoch) {
     if (_state.hasMore && !_state.isSearching) {
       unawaited(
         resolveAllTracks().then((full) {
-          if (_disposed || full.length <= loadedCount) return;
+          if (_disposed ||
+              playEpoch != _playEpoch ||
+              _state.isSearching ||
+              full.length <= loadedCount) {
+            return;
+          }
+          if (AudioPlayerController.instance.state.currentTrack?.seriesId !=
+              seriesId) {
+            return;
+          }
           final sorted = _sortTracks(full, _state.sort);
           AudioPlayerController.instance.updateQueueForSeries(seriesId, sorted);
         }),
@@ -285,6 +308,7 @@ class AudioSeriesController extends ChangeNotifier {
   /// Plays [track] immediately with the loaded queue and background-fetches
   /// remaining tracks when paginated so playback continues past page 1.
   Future<void> playTrack(AudioTrack track) async {
+    final playEpoch = ++_playEpoch;
     final tracks = _state.filteredTracks;
     final savedPos = _state.savedPositions[track.id] ?? 0;
     await AudioPlayerController.instance.playTrack(
@@ -292,19 +316,20 @@ class AudioSeriesController extends ChangeNotifier {
       queue: tracks.isNotEmpty ? tracks : [track],
       resumePositionSec: savedPos > 5 ? savedPos : null,
     );
-    _expandQueueInBackground(tracks.length);
+    _expandQueueInBackground(tracks.length, playEpoch);
   }
 
   /// Starts Play All immediately on the loaded tracks and background-fetches
   /// the full queue when paginated so playback continues past page 1.
   Future<void> playAll() async {
+    final playEpoch = ++_playEpoch;
     final tracks = _state.filteredTracks;
     if (tracks.isEmpty) return;
     await AudioPlayerController.instance.playTrack(
       tracks.first,
       queue: tracks,
     );
-    _expandQueueInBackground(tracks.length);
+    _expandQueueInBackground(tracks.length, playEpoch);
   }
 
   @override

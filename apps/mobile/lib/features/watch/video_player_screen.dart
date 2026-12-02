@@ -157,10 +157,11 @@ class _VideoPlayerScreenState extends State<VideoPlayerScreen>
   }
 
   Future<void> _loadNoteStatus() async {
+    final requestedId = _activeVideoId;
     try {
       final note = await NoteService.instance
-          .getNoteForTarget(UserItem.featureVideo, _activeVideoId);
-      if (mounted) {
+          .getNoteForTarget(UserItem.featureVideo, requestedId);
+      if (mounted && requestedId == _activeVideoId) {
         setState(() => _hasNote = note != null && !note.isEmpty);
       }
     } catch (_) {}
@@ -215,7 +216,12 @@ class _VideoPlayerScreenState extends State<VideoPlayerScreen>
     }
     final track = _matchedAudioTrack;
     if (track == null || !_isVideoActivelyPlaying) return;
+    if (AudioPlayerController.instance.activeVideoHandoff?.videoId ==
+        _activeVideoId) {
+      return;
+    }
 
+    _isVideoActivelyPlaying = false;
     pausePlatformMainVideo();
     final rawSec = _currentPositionSeconds.round();
     final initialPosition = Duration(seconds: rawSec < 0 ? 0 : rawSec);
@@ -316,12 +322,14 @@ class _VideoPlayerScreenState extends State<VideoPlayerScreen>
     if (index < 0 || index >= _playlist.length) return;
     _cancelAutoplayCountdown();
     _saveAndResetPosition();
+    unawaited(AudioPlayerController.instance.pause());
     final nextVid = _playlist[index];
     setState(() {
       _playlistIndex = index;
       _activeVideoId = nextVid.id;
       _video = nextVid;
       _matchedAudioTrack = null;
+      _hasNote = false;
       _isVideoActivelyPlaying = true;
       _activeStartSeconds = null;
       _restoredStartSeconds = null;
@@ -517,7 +525,15 @@ class _VideoPlayerScreenState extends State<VideoPlayerScreen>
     _positionSaveTimer?.cancel();
     _positionSaveTimer = null;
     if (_currentPositionSeconds > 0) {
-      UserService().saveVideoPosition(_activeVideoId, _currentPositionSeconds);
+      final durationSec = _video != null
+          ? Short.parseDurationInSeconds(_video!.duration)
+          : null;
+      UserService().saveVideoPosition(
+        _activeVideoId,
+        _currentPositionSeconds,
+        durationSeconds:
+            durationSec != null && durationSec > 0 ? durationSec : null,
+      );
     }
     _currentPositionSeconds = 0;
   }
@@ -563,6 +579,7 @@ class _VideoPlayerScreenState extends State<VideoPlayerScreen>
   void _navigateToVideo(Video video) {
     _cancelAutoplayCountdown();
     _saveAndResetPosition();
+    unawaited(AudioPlayerController.instance.pause());
     final playlistIndex = _playlist.indexWhere((item) => item.id == video.id);
     setState(() {
       if (playlistIndex >= 0) {
@@ -574,6 +591,7 @@ class _VideoPlayerScreenState extends State<VideoPlayerScreen>
       _activeVideoId = video.id;
       _video = video;
       _matchedAudioTrack = null;
+      _hasNote = false;
       _isVideoActivelyPlaying = true;
       _activeStartSeconds = null;
       _restoredStartSeconds = null;

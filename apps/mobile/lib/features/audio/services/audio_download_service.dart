@@ -120,6 +120,12 @@ class AudioDownloadService extends ChangeNotifier {
         continue;
       }
       final localUri = await _library.localUriFor(track);
+      final latest = _entries[track.id];
+      if (latest != null &&
+          (latest.status == AudioDownloadStatus.downloading ||
+              latest.status == AudioDownloadStatus.queued)) {
+        continue;
+      }
       _entries[track.id] = AudioDownloadEntry(
         track: track,
         status: localUri != null

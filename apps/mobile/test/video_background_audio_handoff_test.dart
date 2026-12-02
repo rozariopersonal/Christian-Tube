@@ -208,4 +208,69 @@ void main() {
     expect(controller.state.queueIndex, 1);
     expect(controller.state.currentTrack?.id, 'track_1');
   });
+
+  test('playTrack with explicit resumePositionSec: 0 ignores saved position', () async {
+    final storage = AudioStorageService();
+    await storage.savePosition(track.id, 75);
+
+    final playback = _FakePlaybackService();
+    final controller = AudioPlayerController(
+      playbackService: playback,
+      storageService: storage,
+    );
+    addTearDown(controller.dispose);
+
+    await controller.playTrack(
+      track,
+      queue: [track],
+      resumePositionSec: 0,
+    );
+
+    expect(playback.loadedPos, Duration.zero);
+    expect(controller.state.position, Duration.zero);
+  });
+
+  test('completeVideoBackgroundHandoff cancels in-flight loadTrack on fast foreground return', () async {
+    final playback = _SlowLoadPlaybackService();
+    final controller = AudioPlayerController(
+      playbackService: playback,
+      storageService: AudioStorageService(),
+    );
+    addTearDown(controller.dispose);
+
+    // Start handoff without awaiting loadTrack
+    final handoffFuture = controller.startVideoBackgroundHandoff(
+      track: track,
+      videoId: 'vid_1',
+      initialPosition: const Duration(seconds: 20),
+    );
+    await Future<void>.delayed(Duration.zero);
+
+    final completion = await controller.completeVideoBackgroundHandoff(
+      expectedVideoId: 'vid_1',
+    );
+    expect(completion, isNotNull);
+    expect(completion!.wasAudioPlaying, isTrue);
+
+    playback.completeLoad();
+    await handoffFuture;
+
+    expect(playback.playing, isFalse);
+  });
+}
+
+class _SlowLoadPlaybackService extends _FakePlaybackService {
+  final Completer<Duration?> _completer = Completer<Duration?>();
+
+  void completeLoad() {
+    if (!_completer.isCompleted) {
+      _completer.complete(const Duration(minutes: 5));
+    }
+  }
+
+  @override
+  Future<Duration?> loadTrack(AudioTrack track, {int initialPositionSec = 0}) {
+    loadedPos = Duration(seconds: initialPositionSec);
+    return _completer.future;
+  }
 }
