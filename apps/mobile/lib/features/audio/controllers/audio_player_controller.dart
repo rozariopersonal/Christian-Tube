@@ -521,6 +521,19 @@ class AudioPlayerController extends ChangeNotifier {
     }
   }
 
+  /// Replaces the active queue for [seriesId] (e.g. after background-fetching
+  /// remaining pages of a large series) while preserving the current track.
+  void updateQueueForSeries(String seriesId, List<AudioTrack> fullQueue) {
+    final cur = _state.currentTrack;
+    if (cur == null || cur.seriesId != seriesId || fullQueue.isEmpty) return;
+    final idx = fullQueue.indexWhere((t) => t.id == cur.id);
+    _state = _state.copyWith(
+      queue: fullQueue,
+      queueIndex: idx >= 0 ? idx : _state.queueIndex,
+    );
+    notifyListeners();
+  }
+
   /// Starts background audio playback when a playing video transitions to
   /// background/screen-off.
   Future<void> startVideoBackgroundHandoff({

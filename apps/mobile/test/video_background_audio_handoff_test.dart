@@ -8,7 +8,6 @@ import 'package:mobile/features/audio/models/audio_track.dart';
 import 'package:mobile/features/audio/models/playback_state.dart';
 import 'package:mobile/features/audio/services/audio_playback_service.dart';
 import 'package:mobile/features/audio/services/audio_storage_service.dart';
-import 'package:mobile/features/audio/services/audio_sync_service.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 class _FakePlaybackService implements AudioPlaybackService {
@@ -191,5 +190,22 @@ void main() {
     expect(completion, isNotNull);
     expect(completion!.trackChangedDuringBackground, isTrue);
     expect(controller.activeVideoHandoff, isNull);
+  });
+
+  test('updateQueueForSeries expands queue while preserving currentTrack and index', () async {
+    final playback = _FakePlaybackService();
+    final controller = AudioPlayerController(
+      playbackService: playback,
+      storageService: AudioStorageService(),
+    );
+    addTearDown(controller.dispose);
+
+    await controller.playTrack(track, queue: [track]);
+    expect(controller.state.queue.length, 1);
+
+    controller.updateQueueForSeries('ser_1', [otherTrack, track]);
+    expect(controller.state.queue.length, 2);
+    expect(controller.state.queueIndex, 1);
+    expect(controller.state.currentTrack?.id, 'track_1');
   });
 }
