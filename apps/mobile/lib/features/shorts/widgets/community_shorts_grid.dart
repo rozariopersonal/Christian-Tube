@@ -4,8 +4,8 @@ import '../../../core/models/channel.dart';
 import '../../../core/models/short.dart';
 import '../../../core/theme/app_tokens.dart';
 import '../../../core/utils/formatters.dart';
-import '../../../shared/ui/channel_avatar.dart';
 import '../../../shared/ui/video_thumbnail_overlays.dart';
+import 'shorts_filter_bar.dart';
 
 class CommunityShortsGrid extends StatelessWidget {
   final List<Short> allShorts;
@@ -21,6 +21,7 @@ class CommunityShortsGrid extends StatelessWidget {
   final ValueChanged<bool> onLikedOnlyChanged;
   final String watchStatusFilter;
   final ValueChanged<String>? onWatchStatusChanged;
+  final bool showFilterBar;
 
   const CommunityShortsGrid({
     super.key,
@@ -37,6 +38,7 @@ class CommunityShortsGrid extends StatelessWidget {
     required this.onLikedOnlyChanged,
     this.watchStatusFilter = 'all',
     this.onWatchStatusChanged,
+    this.showFilterBar = true,
   });
 
   @override
@@ -49,107 +51,23 @@ class CommunityShortsGrid extends StatelessWidget {
         controller: scrollController,
         physics: const BouncingScrollPhysics(),
         slivers: [
-          SliverPadding(
-            padding: const EdgeInsets.fromLTRB(16, 75, 16, 14),
-            sliver: SliverToBoxAdapter(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Row(
-                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                    children: [
-                      Text(
-                        '${filteredShorts.length} Shorts',
-                        style: TextStyle(
-                          color: context.tokens.onSurfaceMuted,
-                          fontSize: 14,
-                          fontWeight: FontWeight.w600,
-                        ),
-                      ),
-                      TextButton.icon(
-                        onPressed: onRefresh,
-                        icon: Icon(Icons.refresh,
-                            size: 16, color: context.accent),
-                        label: Text(
-                          'Refresh',
-                          style: TextStyle(
-                              color: context.accent,
-                              fontSize: 13,
-                              fontWeight: FontWeight.bold),
-                        ),
-                      ),
-                    ],
-                  ),
-                  const SizedBox(height: 10),
-                  Wrap(
-                    spacing: 10,
-                    crossAxisAlignment: WrapCrossAlignment.center,
-                    children: [
-                      FilterChip(
-                        label: const Text('Liked'),
-                        avatar: Icon(
-                          likedOnly
-                              ? Icons.favorite_rounded
-                              : Icons.favorite_border_rounded,
-                          size: 17,
-                        ),
-                        selected: likedOnly,
-                        onSelected: onLikedOnlyChanged,
-                      ),
-                      OutlinedButton.icon(
-                        onPressed: onChannelFilterTap,
-                        icon: const Icon(Icons.tune),
-                        label: Text(
-                          selectedChannelIds.isEmpty
-                              ? 'Channels'
-                              : 'Channels · ${selectedChannelIds.length}',
-                        ),
-                        style: OutlinedButton.styleFrom(
-                          foregroundColor: context.tokens.onSurface,
-                          side: BorderSide(color: context.tokens.surfaceBorder),
-                          backgroundColor: context.tokens.surface,
-                        ),
-                      ),
-                      if (onWatchStatusChanged != null) ...[
-                        FilterChip(
-                          label: const Text('Watched'),
-                          selected: watchStatusFilter == 'watched',
-                          onSelected: (_) => onWatchStatusChanged!('watched'),
-                        ),
-                        FilterChip(
-                          label: const Text('Unwatched'),
-                          selected: watchStatusFilter == 'unwatched',
-                          onSelected: (_) => onWatchStatusChanged!('unwatched'),
-                        ),
-                        FilterChip(
-                          label: const Text('In Progress'),
-                          selected: watchStatusFilter == 'in_progress',
-                          onSelected: (_) =>
-                              onWatchStatusChanged!('in_progress'),
-                        ),
-                      ],
-                      for (final channel in filterChannels
-                          .where((channel) =>
-                              selectedChannelIds.contains(channel.id))
-                          .take(3))
-                        ChannelAvatar(
-                          avatarUrl: channel.avatarUrl,
-                          channelTitle: channel.name,
-                          radius: 12,
-                        ),
-                      if (selectedChannelIds.length > 3)
-                        Text(
-                          '+${selectedChannelIds.length - 3}',
-                          style: Theme.of(context).textTheme.labelMedium?.copyWith(
-                                color: context.tokens.onSurfaceMuted,
-                              ),
-                        ),
-                    ],
-                  ),
-                ],
+          if (showFilterBar)
+            SliverToBoxAdapter(
+              child: Padding(
+                padding: const EdgeInsets.only(top: 8, bottom: 10),
+                child: ShortsFilterBar(
+                  likedOnly: likedOnly,
+                  onLikedOnlyChanged: onLikedOnlyChanged,
+                  filterChannels: filterChannels,
+                  selectedChannelIds: selectedChannelIds,
+                  onChannelFilterTap: onChannelFilterTap,
+                  watchStatusFilter: watchStatusFilter,
+                  onWatchStatusChanged: onWatchStatusChanged,
+                ),
               ),
-            ),
-          ),
+            )
+          else
+            const SliverToBoxAdapter(child: SizedBox(height: 6)),
           if (filteredShorts.isEmpty)
             SliverToBoxAdapter(
               child: Padding(

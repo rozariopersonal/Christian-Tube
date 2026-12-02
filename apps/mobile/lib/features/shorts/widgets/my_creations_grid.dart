@@ -10,6 +10,7 @@ class MyCreationsGrid extends StatelessWidget {
   final Future<void> Function() onRefresh;
   final Function(int index) onShortTap;
   final Function(LocalShortItem item) onDeleteTap;
+  final bool showHeader;
 
   const MyCreationsGrid({
     super.key,
@@ -17,6 +18,7 @@ class MyCreationsGrid extends StatelessWidget {
     required this.onRefresh,
     required this.onShortTap,
     required this.onDeleteTap,
+    this.showHeader = true,
   });
 
   @override
@@ -28,35 +30,38 @@ class MyCreationsGrid extends StatelessWidget {
       child: CustomScrollView(
         physics: const BouncingScrollPhysics(),
         slivers: [
-          SliverPadding(
-            padding: const EdgeInsets.fromLTRB(16, 75, 16, 14),
-            sliver: SliverToBoxAdapter(
-              child: Row(
-                mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                children: [
-                  Text(
-                    '${items.length} ${items.length == 1 ? 'Creation' : 'Creations'}',
-                    style: TextStyle(
-                      color: context.tokens.onSurfaceMuted,
-                      fontSize: 14,
-                      fontWeight: FontWeight.w600,
-                    ),
-                  ),
-                  TextButton.icon(
-                    onPressed: onRefresh,
-                    icon: Icon(Icons.sync, size: 16, color: context.accent),
-                    label: Text(
-                      'Refresh',
+          if (showHeader)
+            SliverPadding(
+              padding: const EdgeInsets.fromLTRB(16, 75, 16, 14),
+              sliver: SliverToBoxAdapter(
+                child: Row(
+                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                  children: [
+                    Text(
+                      '${items.length} ${items.length == 1 ? 'Creation' : 'Creations'}',
                       style: TextStyle(
-                          color: context.accent,
-                          fontSize: 13,
-                          fontWeight: FontWeight.bold),
+                        color: context.tokens.onSurfaceMuted,
+                        fontSize: 14,
+                        fontWeight: FontWeight.w600,
+                      ),
                     ),
-                  ),
-                ],
+                    TextButton.icon(
+                      onPressed: onRefresh,
+                      icon: Icon(Icons.sync, size: 16, color: context.accent),
+                      label: Text(
+                        'Refresh',
+                        style: TextStyle(
+                            color: context.accent,
+                            fontSize: 13,
+                            fontWeight: FontWeight.bold),
+                      ),
+                    ),
+                  ],
+                ),
               ),
-            ),
-          ),
+            )
+          else
+            const SliverToBoxAdapter(child: SizedBox(height: 6)),
           SliverPadding(
             padding: const EdgeInsets.symmetric(horizontal: 16),
             sliver: SliverConstrainedCrossAxis(
