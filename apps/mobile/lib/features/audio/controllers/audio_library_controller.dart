@@ -385,14 +385,21 @@ class AudioLibraryController extends ChangeNotifier {
     }
 
     final catalog = await _catalogService.getCatalog(forceRefresh: forceRefresh);
-    await _applyCatalog(catalog);
+    await _applyCatalog(catalog, skipLastTrackLookup: !forceRefresh);
   }
 
-  Future<void> _applyCatalog(List<AudioSeries> catalog) async {
-    final lastTrack = await _storageService.getLastTrack();
-    int lastSec = 0;
-    if (lastTrack != null) {
-      lastSec = await _storageService.getPosition(lastTrack.id);
+  Future<void> _applyCatalog(
+    List<AudioSeries> catalog, {
+    bool skipLastTrackLookup = false,
+  }) async {
+    AudioTrack? lastTrack = _state.lastPlayedTrack;
+    int lastSec = _state.lastPlayedSeconds;
+    if (!skipLastTrackLookup || lastTrack == null) {
+      lastTrack = await _storageService.getLastTrack();
+      lastSec = 0;
+      if (lastTrack != null) {
+        lastSec = await _storageService.getPosition(lastTrack.id);
+      }
     }
 
     final counts = <String, int>{'All': 0};

@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'package:flutter/foundation.dart';
 
+import '../adapters/remote_audio_catalog_adapter.dart';
 import '../models/audio_series.dart';
 import '../models/audio_track.dart';
 import '../services/audio_catalog_service.dart';
@@ -261,6 +262,39 @@ class AudioSeriesController extends ChangeNotifier {
     return full?.tracks ?? current;
   }
 
+  /// Refreshes the series from page 1 (clearing in-memory series cache).
+  Future<void> refresh() async {
+    RemoteAudioCatalogAdapter.invalidateSeriesCache(seriesId);
+    _state = _state.copyWith(isLoading: true);
+    notifyListeners();
+    await _loadPage(page: 1, reset: true);
+  }
+
+  void _expandQueueInBackground(int loadedCount) {
+    if (_state.hasMore && !_state.isSearching) {
+      unawaited(
+        resolveAllTracks().then((full) {
+          if (_disposed || full.length <= loadedCount) return;
+          final sorted = _sortTracks(full, _state.sort);
+          AudioPlayerController.instance.updateQueueForSeries(seriesId, sorted);
+        }),
+      );
+    }
+  }
+
+  /// Plays [track] immediately with the loaded queue and background-fetches
+  /// remaining tracks when paginated so playback continues past page 1.
+  Future<void> playTrack(AudioTrack track) async {
+    final tracks = _state.filteredTracks;
+    final savedPos = _state.savedPositions[track.id] ?? 0;
+    await AudioPlayerController.instance.playTrack(
+      track,
+      queue: tracks.isNotEmpty ? tracks : [track],
+      resumePositionSec: savedPos > 5 ? savedPos : null,
+    );
+    _expandQueueInBackground(tracks.length);
+  }
+
   /// Starts Play All immediately on the loaded tracks and background-fetches
   /// the full queue when paginated so playback continues past page 1.
   Future<void> playAll() async {
@@ -270,15 +304,7 @@ class AudioSeriesController extends ChangeNotifier {
       tracks.first,
       queue: tracks,
     );
-    if (_state.hasMore && !_state.isSearching) {
-      unawaited(
-        resolveAllTracks().then((full) {
-          if (_disposed || full.length <= tracks.length) return;
-          final sorted = _sortTracks(full, _state.sort);
-          AudioPlayerController.instance.updateQueueForSeries(seriesId, sorted);
-        }),
-      );
-    }
+    _expandQueueInBackground(tracks.length);
   }
 
   @override

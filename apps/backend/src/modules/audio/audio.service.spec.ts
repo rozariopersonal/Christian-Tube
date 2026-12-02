@@ -558,4 +558,101 @@ describe('AudioService', () => {
       expect(out[0].tracks[0].id).toBe('t1');
     });
   });
+
+  describe('paginated getSeries & Upstash caching', () => {
+    it('returns paginated series with hasMore and stable tie-breaker ordering', async () => {
+      const { service, prisma } = makeService();
+      prisma.audioSeries.findUnique.mockResolvedValue({
+        id: 's1',
+        title: 'CFC India',
+        description: 'desc',
+        speaker: 'Zac Poonen',
+        coverUrl: null,
+        trackCount: 120,
+        category: 'youtube',
+        language: 'English',
+        channelId: 'UC1',
+        channel: { name: 'CFC India', thumbnail: 'https://yt/thumb.jpg' },
+      });
+      (prisma.audioTrack as any).count = jest.fn().mockResolvedValue(120);
+      prisma.audioTrack.findMany.mockResolvedValue([
+        {
+          id: 't1',
+          seriesId: 's1',
+          title: 'Sermon 1',
+          speaker: 'Zac Poonen',
+          durationSeconds: 300,
+          audioUrl: 'https://audio.com/1',
+          streamUrl: null,
+          fallbackUrl: null,
+          ifCoverUrl: null,
+          thumbnailUrl: 'https://yt/t1.jpg',
+          youtubeVideoId: 'v1',
+          publishedAt: new Date('2026-01-01T00:00:00Z'),
+          scriptureBook: null,
+          scriptureChapter: null,
+          scriptureVerse: null,
+        },
+      ]);
+
+      const page1: any = await service.getSeries('s1', {
+        page: 1,
+        limit: 50,
+        sort: 'oldest',
+        q: 'Sermon',
+      });
+
+      expect(page1).not.toBeNull();
+      expect(page1.totalTracks).toBe(120);
+      expect(page1.hasMore).toBe(true);
+      expect(page1.channelThumbnail).toBe('https://yt/thumb.jpg');
+      expect(page1.tracks).toHaveLength(1);
+      expect(prisma.audioTrack.findMany).toHaveBeenCalledWith(
+        expect.objectContaining({
+          skip: 0,
+          take: 50,
+          orderBy: [
+            { publishedAt: 'asc' },
+            { createdAt: 'asc' },
+            { id: 'asc' },
+          ],
+        }),
+      );
+    });
+
+    it('uses CacheService.getOrSet for paginated getSeries, searchCatalog, and full getSyncData', async () => {
+      const { service, prisma } = makeService();
+      const cache = {
+        getOrSet: jest.fn(async (_ns: string, _key: string, _ttl: number, fn: () => Promise<any>) => fn()),
+      };
+      (service as any).cache = cache;
+
+      prisma.audioSeries.findUnique.mockResolvedValue(null);
+      await service.getSeries('s1', { page: 2, limit: 25, sort: 'az', q: 'Grace' });
+      expect(cache.getOrSet).toHaveBeenCalledWith(
+        'audio',
+        'series:s1:p2:l25:saz:qgrace',
+        86400,
+        expect.any(Function),
+      );
+
+      prisma.$queryRaw.mockResolvedValue([]);
+      await service.searchCatalog('Grace', 10);
+      expect(cache.getOrSet).toHaveBeenCalledWith(
+        'audio',
+        'search:10:grace',
+        3600,
+        expect.any(Function),
+      );
+
+      prisma.audioSeries.findMany.mockResolvedValue([]);
+      await service.getSyncData();
+      expect(cache.getOrSet).toHaveBeenCalledWith(
+        'audio',
+        'sync:full',
+        3600,
+        expect.any(Function),
+      );
+    });
+  });
 });
