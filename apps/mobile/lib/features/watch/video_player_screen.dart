@@ -1144,6 +1144,7 @@ class _VideoPlayerScreenState extends State<VideoPlayerScreen>
   Widget _buildActionButtons(BuildContext context) {
     return AnimatedBuilder(
       animation: Listenable.merge([
+        UserService(),
         UserSyncService.instance,
         WatchLaterService.instance,
         PlaylistService.instance,

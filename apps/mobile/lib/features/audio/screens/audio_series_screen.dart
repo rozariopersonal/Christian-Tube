@@ -82,6 +82,8 @@ class _AudioSeriesScreenState extends State<AudioSeriesScreen> {
             elevation: 0,
             title: Text(
               series?.title ?? 'Series',
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
               style: theme.textTheme.titleMedium?.copyWith(
                 color: tokens.onSurface,
                 fontWeight: FontWeight.bold,
@@ -126,32 +128,47 @@ class _AudioSeriesScreenState extends State<AudioSeriesScreen> {
           body: state.isLoading && series == null
               ? const Center(child: CircularProgressIndicator())
               : !state.isLoading && series == null
-                  ? Center(
-                      child: Padding(
-                        padding: const EdgeInsets.all(24),
-                        child: Column(
-                          mainAxisSize: MainAxisSize.min,
-                          children: [
-                            Icon(
-                              Icons.music_off_rounded,
-                              size: 48,
-                              color: tokens.onSurfaceMuted,
+                  ? RefreshIndicator(
+                      onRefresh: _controller.refresh,
+                      child: LayoutBuilder(
+                        builder: (context, constraints) =>
+                            SingleChildScrollView(
+                          physics: const AlwaysScrollableScrollPhysics(),
+                          child: ConstrainedBox(
+                            constraints: BoxConstraints(
+                              minHeight: constraints.maxHeight,
                             ),
-                            const SizedBox(height: 12),
-                            Text(
-                              'Audio series not found',
-                              style: theme.textTheme.titleMedium?.copyWith(
-                                color: tokens.onSurface,
-                                fontWeight: FontWeight.bold,
+                            child: Center(
+                              child: Padding(
+                                padding: const EdgeInsets.all(24),
+                                child: Column(
+                                  mainAxisSize: MainAxisSize.min,
+                                  children: [
+                                    Icon(
+                                      Icons.music_off_rounded,
+                                      size: 48,
+                                      color: tokens.onSurfaceMuted,
+                                    ),
+                                    const SizedBox(height: 12),
+                                    Text(
+                                      'Audio series not found',
+                                      style:
+                                          theme.textTheme.titleMedium?.copyWith(
+                                        color: tokens.onSurface,
+                                        fontWeight: FontWeight.bold,
+                                      ),
+                                    ),
+                                    const SizedBox(height: 12),
+                                    OutlinedButton.icon(
+                                      onPressed: _controller.refresh,
+                                      icon: const Icon(Icons.refresh),
+                                      label: const Text('Retry'),
+                                    ),
+                                  ],
+                                ),
                               ),
                             ),
-                            const SizedBox(height: 12),
-                            OutlinedButton.icon(
-                              onPressed: _controller.refresh,
-                              icon: const Icon(Icons.refresh),
-                              label: const Text('Retry'),
-                            ),
-                          ],
+                          ),
                         ),
                       ),
                     )
