@@ -7,6 +7,7 @@ import '../../core/layout/content_width.dart';
 import '../../core/link/deep_link_service.dart';
 import '../../core/models/video.dart';
 import '../../core/utils/formatters.dart';
+import '../../shared/ui/video_thumbnail_overlays.dart';
 import '../profile/user_service.dart';
 
 class HistoryScreen extends StatefulWidget {
@@ -235,6 +236,15 @@ class _HistoryScreenState extends State<HistoryScreen> {
                       height: 68,
                       color: context.tokens.surfaceVariant,
                       child: Icon(Icons.play_circle_outline, color: context.tokens.onSurfaceDisabled),
+                    ),
+                  ),
+                  Positioned.fill(
+                    child: VideoWatchedOverlays(
+                      videoId: video.id,
+                      duration: video.duration,
+                      compact: true,
+                      badgeTopOffset: 4,
+                      badgeLeftOffset: 4,
                     ),
                   ),
                   if (video.duration != null && video.duration!.isNotEmpty)

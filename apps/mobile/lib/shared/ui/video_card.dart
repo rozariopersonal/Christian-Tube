@@ -186,41 +186,61 @@ class VideoGridCard extends StatelessWidget {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Stack(
-            children: [
-              AspectRatio(
-                aspectRatio: 16 / 9,
-                child: CachedNetworkImage(
-                  imageUrl: video.thumbnailUrl,
-                  fit: BoxFit.cover,
-                  placeholder: (context, url) => Container(color: tokens.surfaceVariant),
-                  errorWidget: (context, url, error) => Container(
-                    color: tokens.surfaceVariant,
-                    child: Icon(Icons.broken_image, color: tokens.onSurfaceDisabled),
-                  ),
-                ),
-              ),
-              if (video.duration != null && video.duration!.isNotEmpty && video.duration != '0:00')
-                Positioned(
-                  right: 6,
-                  bottom: 6,
-                  child: Container(
-                    padding: const EdgeInsets.symmetric(horizontal: 5, vertical: 1),
-                    decoration: BoxDecoration(
-                      color: tokens.scrim,
-                      borderRadius: BorderRadius.circular(4),
-                    ),
-                    child: Text(
-                      video.duration!,
-                      style: TextStyle(
-                        color: tokens.onScrim,
-                        fontSize: 11,
-                        fontWeight: FontWeight.w600,
+          ClipRRect(
+            borderRadius: BorderRadius.circular(12),
+            child: AspectRatio(
+              aspectRatio: 16 / 9,
+              child: Stack(
+                fit: StackFit.expand,
+                children: [
+                  CachedNetworkImage(
+                    imageUrl: video.thumbnailUrl,
+                    fit: BoxFit.cover,
+                    placeholder: (context, url) =>
+                        Container(color: tokens.surfaceVariant),
+                    errorWidget: (context, url, error) => Container(
+                      color: tokens.surfaceVariant,
+                      child: Icon(
+                        Icons.broken_image,
+                        color: tokens.onSurfaceDisabled,
                       ),
                     ),
                   ),
-                ),
-            ],
+                  VideoWatchedOverlays(
+                    videoId: video.id,
+                    duration: video.duration,
+                    compact: true,
+                    badgeTopOffset: 6,
+                    badgeLeftOffset: 6,
+                  ),
+                  if (video.duration != null &&
+                      video.duration!.isNotEmpty &&
+                      video.duration != '0:00')
+                    Positioned(
+                      right: 6,
+                      bottom: 6,
+                      child: Container(
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 5,
+                          vertical: 1,
+                        ),
+                        decoration: BoxDecoration(
+                          color: tokens.scrim,
+                          borderRadius: BorderRadius.circular(4),
+                        ),
+                        child: Text(
+                          video.duration!,
+                          style: TextStyle(
+                            color: tokens.onScrim,
+                            fontSize: 11,
+                            fontWeight: FontWeight.w600,
+                          ),
+                        ),
+                      ),
+                    ),
+                ],
+              ),
+            ),
           ),
           Padding(
             padding: const EdgeInsets.only(top: 8),
