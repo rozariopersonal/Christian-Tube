@@ -24,7 +24,10 @@ describe('OnlineBibleService availability tracking', () => {
   });
 
   afterEach(() => {
+    service.nowProvider = () => Date.now();
     service.clearUnavailable('msg');
+    service.clearUnavailable('nasb');
+    service.clearUnavailable('nlt');
     http.verify();
   });
 
@@ -70,8 +73,9 @@ describe('OnlineBibleService availability tracking', () => {
       msg: { reason: 'accessUnavailable', retryAt: Date.now() - 1 },
     });
     expect(service.isUnavailable('MSG')).toBe(false);
-    expect(service.unavailableVersions()['msg']).toBeUndefined();
     expect(service.unavailableLabel('msg')).toBeNull();
+    await Promise.resolve();
+    expect(service.unavailableVersions()['msg']).toBeUndefined();
 
     const pending = service.fetchChapter('msg', 1, 1);
     await new Promise((resolve) => setTimeout(resolve, 0));
@@ -99,5 +103,77 @@ describe('OnlineBibleService availability tracking', () => {
       .flush({ data: { content: [] } });
     await expect(pending).rejects.toThrow('Empty response');
     expect(service.unavailableLabel('msg')).toBe('Temporarily unavailable');
+  });
+
+  it('honors Retry-After header and deterministic clock expiry', async () => {
+    let fakeNow = 1_700_000_000_000;
+    service.nowProvider = () => fakeNow;
+
+    const pending = service.fetchChapter('nlt', 1, 2);
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    http
+      .expectOne((request) => request.url.includes('/bibles/d6e14a625393b4da-01/chapters/GEN.2'))
+      .flush('Rate limit exceeded.', {
+        status: 429,
+        statusText: 'Too Many Requests',
+        headers: { 'Retry-After': '30' },
+      });
+
+    await expect(pending).rejects.toBeTruthy();
+    expect(service.unavailableLabel('nlt')).toBe('API limit reached');
+
+    fakeNow += 29_000;
+    expect(service.isUnavailable('nlt')).toBe(true);
+
+    fakeNow += 1_000;
+    expect(service.isUnavailable('nlt')).toBe(false);
+  });
+
+  it('classifies 403 quota body as rateLimited and preserves primary 429 over fallback 503', async () => {
+    const msgPending = service.fetchChapter('msg', 1, 2);
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    http
+      .expectOne((request) => request.url.includes('/bibles/6f11a7de016f942e-01/chapters/GEN.2'))
+      .flush({ message: 'API rate limit exceeded' }, { status: 403, statusText: 'Forbidden' });
+    await expect(msgPending).rejects.toBeTruthy();
+    expect(service.unavailableLabel('msg')).toBe('API limit reached');
+
+    const nasbPending = service.fetchChapter('nasb', 1, 3);
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    http
+      .expectOne((request) => request.url.includes('api.scripture.api.bible'))
+      .flush('Too many requests', { status: 429, statusText: 'Too Many Requests' });
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    http
+      .expectOne((request) => request.url.includes('api.youversion.com'))
+      .flush('Service unavailable', { status: 503, statusText: 'Unavailable' });
+
+    await expect(nasbPending).rejects.toBeTruthy();
+    expect(service.unavailableLabel('nasb')).toBe('API limit reached');
+  });
+
+  it('keeps cached chapters readable without clearing active rate-limit status', async () => {
+    const initial = service.fetchChapter('msg', 1, 4);
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    http
+      .expectOne((request) => request.url.includes('/bibles/6f11a7de016f942e-01/chapters/GEN.4'))
+      .flush({
+        data: {
+          content: [
+            { name: 'verse', attrs: { number: '1' } },
+            { type: 'text', text: 'Cached verse' },
+          ],
+        },
+      });
+    await expect(initial).resolves.toEqual([{ verse: 1, text: 'Cached verse' }]);
+
+    service.unavailableVersions.set({
+      msg: { reason: 'rateLimited', retryAt: Date.now() + 60_000 },
+    });
+
+    await expect(service.fetchChapter('msg', 1, 4)).resolves.toEqual([
+      { verse: 1, text: 'Cached verse' },
+    ]);
+    expect(service.unavailableLabel('msg')).toBe('API limit reached');
   });
 });

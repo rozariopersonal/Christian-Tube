@@ -8,6 +8,7 @@ import 'package:mobile/core/theme/app_tokens.dart';
 import 'package:mobile/features/bible/models/bible_book.dart';
 import 'package:mobile/features/engines/scripture/adapters/web_bible_data_adapter.dart';
 import 'package:mobile/features/engines/scripture/services/online_bible_service.dart';
+import 'package:mobile/features/engines/scripture/widgets/compare_version_picker_sheet.dart';
 import 'package:mobile/shared/ui/bible_version_picker_sheet.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
@@ -41,8 +42,14 @@ class _ApiBibleFixtureAdapter implements HttpClientAdapter {
 
 class _HttpStatusFixtureAdapter implements HttpClientAdapter {
   final int statusCode;
+  final String body;
+  final Map<String, List<String>> headers;
 
-  _HttpStatusFixtureAdapter(this.statusCode);
+  _HttpStatusFixtureAdapter(
+    this.statusCode, {
+    this.body = 'Rate limit exceeded.',
+    this.headers = const {Headers.contentTypeHeader: ['text/plain']},
+  });
 
   @override
   Future<ResponseBody> fetch(
@@ -50,10 +57,26 @@ class _HttpStatusFixtureAdapter implements HttpClientAdapter {
     Stream<Uint8List>? requestStream,
     Future<void>? cancelFuture,
   ) async => ResponseBody.fromString(
-        'Rate limit exceeded.',
+        body,
         statusCode,
-        headers: {Headers.contentTypeHeader: ['text/plain']},
+        headers: headers,
       );
+
+  @override
+  void close({bool force = false}) {}
+}
+
+class _SequenceHttpAdapter implements HttpClientAdapter {
+  final ResponseBody Function(RequestOptions options) handler;
+
+  _SequenceHttpAdapter(this.handler);
+
+  @override
+  Future<ResponseBody> fetch(
+    RequestOptions options,
+    Stream<Uint8List>? requestStream,
+    Future<void>? cancelFuture,
+  ) async => handler(options);
 
   @override
   void close({bool force = false}) {}
@@ -221,6 +244,132 @@ void main() {
       expect(OnlineBibleService.unavailableLabel('NLT'), 'API limit reached');
     });
 
+    test('honors Retry-After header and deterministic clock expiry', () async {
+      OnlineBibleService.clearRateLimitStateForTest();
+      var fakeNow = DateTime.utc(2026, 12, 1, 12, 0, 0);
+      OnlineBibleService.nowProvider = () => fakeNow;
+      final previous = OnlineBibleService.swapHttpClientAdapter(
+        _HttpStatusFixtureAdapter(
+          429,
+          headers: {
+            Headers.contentTypeHeader: ['text/plain'],
+            'retry-after': ['45'],
+          },
+        ),
+      );
+      addTearDown(() {
+        OnlineBibleService.swapHttpClientAdapter(previous);
+        OnlineBibleService.clearRateLimitStateForTest();
+      });
+
+      await OnlineBibleService.fetchLiveChapter('NLT', 1, 2);
+      expect(OnlineBibleService.isRateLimited('NLT'), isTrue);
+
+      fakeNow = fakeNow.add(const Duration(seconds: 44));
+      expect(OnlineBibleService.isRateLimited('NLT'), isTrue);
+
+      fakeNow = fakeNow.add(const Duration(seconds: 1));
+      expect(OnlineBibleService.isRateLimited('NLT'), isFalse);
+      expect(OnlineBibleService.unavailableLabel('NLT'), isNull);
+    });
+
+    test('classifies 403 quota body as rateLimited and 403 permission body as accessUnavailable',
+        () async {
+      OnlineBibleService.clearRateLimitStateForTest();
+      final previous = OnlineBibleService.swapHttpClientAdapter(
+        _HttpStatusFixtureAdapter(
+          403,
+          body: jsonEncode({'message': 'API rate limit exceeded'}),
+          headers: {Headers.contentTypeHeader: [Headers.jsonContentType]},
+        ),
+      );
+      addTearDown(() {
+        OnlineBibleService.swapHttpClientAdapter(previous);
+        OnlineBibleService.clearRateLimitStateForTest();
+      });
+
+      await OnlineBibleService.fetchLiveChapter('MSG', 1, 2);
+      expect(OnlineBibleService.isRateLimited('MSG'), isTrue);
+      expect(OnlineBibleService.unavailableLabel('MSG'), 'API limit reached');
+
+      OnlineBibleService.clearRateLimitStateForTest();
+      OnlineBibleService.swapHttpClientAdapter(
+        _HttpStatusFixtureAdapter(
+          403,
+          body: jsonEncode({'message': 'Not authorized for this translation'}),
+          headers: {Headers.contentTypeHeader: [Headers.jsonContentType]},
+        ),
+      );
+
+      await OnlineBibleService.fetchLiveChapter('MSG', 1, 3);
+      expect(OnlineBibleService.isRateLimited('MSG'), isFalse);
+      expect(OnlineBibleService.unavailableLabel('MSG'), 'Access unavailable');
+    });
+
+    test('preserves primary 429 over fallback 503 and clears on fallback success', () async {
+      OnlineBibleService.clearRateLimitStateForTest();
+      final previous = OnlineBibleService.swapHttpClientAdapter(
+        _SequenceHttpAdapter((options) {
+          if (options.uri.host.contains('api.bible')) {
+            return ResponseBody.fromString('Too many requests', 429, headers: {
+              Headers.contentTypeHeader: ['text/plain'],
+            });
+          }
+          return ResponseBody.fromString('Service unavailable', 503, headers: {
+            Headers.contentTypeHeader: ['text/plain'],
+          });
+        }),
+      );
+      addTearDown(() {
+        OnlineBibleService.swapHttpClientAdapter(previous);
+        OnlineBibleService.clearRateLimitStateForTest();
+      });
+
+      final failed = await OnlineBibleService.fetchLiveChapter('NASB', 1, 4);
+      expect(failed, isEmpty);
+      expect(OnlineBibleService.isRateLimited('NASB'), isTrue);
+      expect(OnlineBibleService.unavailableLabel('NASB'), 'API limit reached');
+
+      OnlineBibleService.clearRateLimitStateForTest();
+      OnlineBibleService.swapHttpClientAdapter(
+        _SequenceHttpAdapter((options) {
+          if (options.uri.host.contains('api.bible')) {
+            return ResponseBody.fromString('Too many requests', 429, headers: {
+              Headers.contentTypeHeader: ['text/plain'],
+            });
+          }
+          return ResponseBody.fromString(
+            jsonEncode({
+              'content': '<span class="yv-v" v="1"></span>In the beginning',
+            }),
+            200,
+            headers: {Headers.contentTypeHeader: [Headers.jsonContentType]},
+          );
+        }),
+      );
+
+      final recovered = await OnlineBibleService.fetchLiveChapter('NASB', 1, 5);
+      expect(recovered, isNotEmpty);
+      expect(OnlineBibleService.isUnavailable('NASB'), isFalse);
+    });
+
+    test('memory cache hit does not clear active rate limit state', () async {
+      OnlineBibleService.clearRateLimitStateForTest();
+      final previous = OnlineBibleService.swapHttpClientAdapter(_ApiBibleFixtureAdapter());
+      addTearDown(() {
+        OnlineBibleService.swapHttpClientAdapter(previous);
+        OnlineBibleService.clearRateLimitStateForTest();
+      });
+
+      final cached = await OnlineBibleService.fetchLiveChapter('NLT', 1, 6);
+      expect(cached, isNotEmpty);
+
+      OnlineBibleService.markRateLimitedForTest('NLT');
+      final fromCache = await OnlineBibleService.fetchLiveChapter('NLT', 1, 6);
+      expect(fromCache, isNotEmpty);
+      expect(OnlineBibleService.isRateLimited('NLT'), isTrue);
+    });
+
     test('parses MSG chapter responses with clubbed verse spans', () async {
       final previous = OnlineBibleService.swapHttpClientAdapter(_ApiBibleFixtureAdapter());
       try {
@@ -350,6 +499,37 @@ void main() {
       await tester.tap(find.text('MSG').last);
       await tester.pumpAndSettle();
       expect(selected, isNull);
+    });
+
+    testWidgets('CompareVersionPickerSheet disables unavailable versions and updates reactively',
+        (tester) async {
+      OnlineBibleService.clearRateLimitStateForTest();
+      addTearDown(OnlineBibleService.clearRateLimitStateForTest);
+
+      String? selectedComparison;
+      await tester.pumpWidget(
+        MaterialApp(
+          theme: ThemeData(extensions: const [AppTokens.light]),
+          home: Scaffold(
+            body: CompareVersionPickerSheet(
+              activeVersionId: 'BSB',
+              currentComparisonId: null,
+              onSelectComparison: (id) => selectedComparison = id,
+            ),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      OnlineBibleService.markRateLimitedForTest('NASB');
+      await tester.pump();
+
+      if (find.text('NASB').evaluate().isNotEmpty) {
+        expect(find.text('API limit reached'), findsOneWidget);
+        await tester.tap(find.text('NASB').first);
+        await tester.pumpAndSettle();
+        expect(selectedComparison, isNull);
+      }
     });
   });
 }

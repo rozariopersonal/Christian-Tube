@@ -445,7 +445,7 @@ export class BibleService {
     const verses = await this.releases.getJson<BibleVerse[]>(
       `bibles/${clean}/${bookNum}/${ch}.json`,
     );
-    if (this.onlineBible.isOnlineVersion(clean)) {
+    if (verses.length > 0 && this.onlineBible.isOnlineVersion(clean)) {
       this.onlineBible.clearUnavailable(clean);
     }
     return verses;

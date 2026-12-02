@@ -653,11 +653,17 @@ class _BibleVersionPickerSheetState extends State<BibleVersionPickerSheet> {
     final unavailableLabel = OnlineBibleService.unavailableLabel(meta.id);
     final isUnavailable = unavailableLabel != null;
 
-    return Material(
-      color: Colors.transparent,
-      child: InkWell(
-        borderRadius: BorderRadius.circular(10),
-        onTap: isUnavailable ? null : () => _handleSelectVersion(meta.id),
+    return Semantics(
+      button: true,
+      enabled: !isUnavailable,
+      label: unavailableLabel == null
+          ? meta.name
+          : '${meta.name}, $unavailableLabel',
+      child: Material(
+        color: Colors.transparent,
+        child: InkWell(
+          borderRadius: BorderRadius.circular(10),
+          onTap: isUnavailable ? null : () => _handleSelectVersion(meta.id),
         child: Padding(
           padding: const EdgeInsets.symmetric(vertical: 8, horizontal: 4),
           child: Row(
@@ -791,7 +797,9 @@ class _BibleVersionPickerSheetState extends State<BibleVersionPickerSheet> {
               isSelected
                   ? Icon(
                       Icons.check_circle_rounded,
-                      color: tokens.accent,
+                      color: isUnavailable
+                          ? tokens.onSurfaceDisabled
+                          : tokens.accent,
                       size: 20,
                     )
                   : Icon(
@@ -803,6 +811,7 @@ class _BibleVersionPickerSheetState extends State<BibleVersionPickerSheet> {
           ),
         ),
       ),
+    ),
     );
   }
 
@@ -864,14 +873,16 @@ class _QuickRecentChip extends StatelessWidget {
 
     final displayLang = nativeScript.isNotEmpty ? nativeScript : meta.language;
 
+    final isDisabled = onTap == null;
+
     return Semantics(
       button: true,
-      enabled: onTap != null,
+      enabled: !isDisabled,
       label: unavailableLabel == null
           ? 'Switch to ${meta.name}'
           : 'Switch to ${meta.name}, $unavailableLabel',
       child: Material(
-        color: isSelected
+        color: isSelected && !isDisabled
             ? tokens.accent.withValues(alpha: 0.15)
             : tokens.surfaceVariant,
         borderRadius: BorderRadius.circular(16),
@@ -883,21 +894,31 @@ class _QuickRecentChip extends StatelessWidget {
             decoration: BoxDecoration(
               borderRadius: BorderRadius.circular(16),
               border: Border.all(
-                color: isSelected ? tokens.accent : tokens.surfaceBorder,
-                width: isSelected ? 1.2 : 1.0,
+                color: isSelected && !isDisabled
+                    ? tokens.accent
+                    : tokens.surfaceBorder,
+                width: isSelected && !isDisabled ? 1.2 : 1.0,
               ),
             ),
             child: Row(
               mainAxisSize: MainAxisSize.min,
               children: [
                 if (isSelected) ...[
-                  Icon(Icons.check, size: 12, color: tokens.accent),
+                  Icon(
+                    Icons.check,
+                    size: 12,
+                    color: isDisabled
+                        ? tokens.onSurfaceDisabled
+                        : tokens.accent,
+                  ),
                   const SizedBox(width: 4),
                 ],
                 Text(
                   meta.id,
                   style: TextStyle(
-                    color: isSelected ? tokens.accent : tokens.onSurface,
+                    color: isDisabled
+                        ? tokens.onSurfaceDisabled
+                        : (isSelected ? tokens.accent : tokens.onSurface),
                     fontWeight: isSelected ? FontWeight.bold : FontWeight.w600,
                     fontSize: 11.5,
                   ),
@@ -906,9 +927,11 @@ class _QuickRecentChip extends StatelessWidget {
                 Text(
                   displayLang,
                   style: TextStyle(
-                    color: isSelected
-                        ? tokens.accent.withValues(alpha: 0.85)
-                        : tokens.onSurfaceMuted,
+                    color: isDisabled
+                        ? tokens.onSurfaceDisabled
+                        : (isSelected
+                            ? tokens.accent.withValues(alpha: 0.85)
+                            : tokens.onSurfaceMuted),
                     fontSize: 10.5,
                   ),
                 ),

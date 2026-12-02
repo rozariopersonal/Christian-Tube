@@ -3,6 +3,7 @@ import { signal } from '@angular/core';
 import { BibleVersionSelectionService } from '../../core/services/bible-version-selection.service';
 import { ContentPreferencesService } from '../../core/services/content-preferences.service';
 import { OnlineBibleService } from '../../features/bible/services/online-bible.service';
+import { BibleParallelSheetComponent } from '../../features/bible/components/bible-parallel-sheet.component';
 import { BibleVersionPickerComponent } from './bible-version-picker.component';
 
 describe('BibleVersionPickerComponent online availability', () => {
@@ -117,5 +118,35 @@ describe('BibleVersionPickerComponent online availability', () => {
     expect(msgRow?.querySelector<HTMLButtonElement>('.ver-main')?.disabled).toBe(true);
     expect(msgRow?.querySelector<HTMLButtonElement>('.ver-compare-btn')?.disabled).toBe(true);
     expect(msgRow?.textContent).toContain('API limit reached');
+  });
+
+  it('disables unavailable unselected versions in BibleParallelSheetComponent while allowing removal', () => {
+    unavailableState.set({
+      msg: { reason: 'rateLimited', retryAt: Date.now() + 1000 },
+      nlt: { reason: 'accessUnavailable', retryAt: Date.now() + 1000 },
+    });
+
+    const sheetFixture = TestBed.createComponent(BibleParallelSheetComponent);
+    sheetFixture.componentRef.setInput('primaryId', 'kjv');
+    sheetFixture.componentRef.setInput('compareIds', ['nlt']);
+    sheetFixture.detectChanges();
+
+    const toggled: string[] = [];
+    sheetFixture.componentInstance.toggled.subscribe((id) => toggled.push(id));
+
+    const rows = Array.from(
+      (sheetFixture.nativeElement as HTMLElement).querySelectorAll<HTMLButtonElement>('.version-row'),
+    );
+    const msgBtn = rows.find((r) => r.textContent?.includes('The Message'));
+    const nltBtn = rows.find((r) => r.textContent?.includes('New Living Translation'));
+
+    expect(msgBtn?.disabled).toBe(true);
+    expect(msgBtn?.textContent).toContain('API limit reached');
+    msgBtn?.click();
+    expect(toggled).toEqual([]);
+
+    expect(nltBtn?.disabled).toBe(false);
+    nltBtn?.click();
+    expect(toggled).toEqual(['nlt']);
   });
 });

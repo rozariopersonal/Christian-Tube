@@ -228,13 +228,17 @@ class OnlineBibleService {
   static final ValueNotifier<int> availabilityRevision = ValueNotifier(0);
   static const Duration rateLimitCooldown = Duration(minutes: 15);
   static const Duration unavailableCooldown = Duration(minutes: 5);
+  static const Duration maxRetryAfterCooldown = Duration(hours: 24);
+
+  @visibleForTesting
+  static DateTime Function() nowProvider = DateTime.now;
 
   /// Returns true while this online version has a recent provider failure.
   static bool isUnavailable(String versionId) {
     final key = versionId.toUpperCase();
     final state = _unavailable[key];
     if (state == null) return false;
-    if (DateTime.now().isAfter(state.retryAt)) {
+    if (!nowProvider().isBefore(state.retryAt)) {
       _clearUnavailable(key);
       return false;
     }
@@ -246,7 +250,7 @@ class OnlineBibleService {
     return _unavailable[versionId.toUpperCase()]?.label;
   }
 
-  /// Returns true when [versionId] recently received HTTP 429.
+  /// Returns true when [versionId] recently received HTTP 429 or a quota error.
   static bool isRateLimited(String versionId) {
     if (!isUnavailable(versionId)) return false;
     return _unavailable[versionId.toUpperCase()]?.reason ==
@@ -255,19 +259,23 @@ class OnlineBibleService {
 
   static void _markUnavailable(
     String versionId,
-    OnlineBibleUnavailableReason reason,
-  ) {
+    OnlineBibleUnavailableReason reason, {
+    Duration? cooldown,
+  }) {
     final key = versionId.toUpperCase();
-    final duration = reason == OnlineBibleUnavailableReason.rateLimited
-        ? rateLimitCooldown
-        : unavailableCooldown;
+    final duration = cooldown ??
+        (reason == OnlineBibleUnavailableReason.rateLimited
+            ? rateLimitCooldown
+            : unavailableCooldown);
     _availabilityTimers.remove(key)?.cancel();
     _unavailable[key] = OnlineBibleAvailabilityState(
       reason: reason,
-      retryAt: DateTime.now().add(duration),
+      retryAt: nowProvider().add(duration),
     );
     availabilityRevision.value++;
-    _availabilityTimers[key] = Timer(duration, () => _clearUnavailable(key));
+    if (duration > Duration.zero) {
+      _availabilityTimers[key] = Timer(duration, () => _clearUnavailable(key));
+    }
   }
 
   static void _clearUnavailable(String versionId) {
@@ -276,10 +284,85 @@ class OnlineBibleService {
     if (_unavailable.remove(key) != null) availabilityRevision.value++;
   }
 
+  static String? _extractErrorMessage(dynamic data) {
+    if (data == null) return null;
+    if (data is String) return data;
+    if (data is Map) {
+      for (final key in const ['message', 'error', 'detail']) {
+        final value = data[key];
+        if (value is String && value.trim().isNotEmpty) return value;
+      }
+      final fault = data['fault'];
+      if (fault is Map && fault['faultstring'] is String) {
+        return fault['faultstring'] as String;
+      }
+    }
+    return null;
+  }
+
+  static bool _looksLikeQuotaOrRateLimit(String? message) {
+    if (message == null || message.isEmpty) return false;
+    return RegExp(
+      r'rate\s*limit|too\s*many\s*requests|quota\s*(exceeded|exhausted|limit)|limit\s*exceeded',
+      caseSensitive: false,
+    ).hasMatch(message);
+  }
+
+  static Duration? _retryAfterDuration(Object error) {
+    if (error is! DioException) return null;
+    final raw = error.response?.headers.value('retry-after');
+    if (raw == null) return null;
+    return parseRetryAfter(raw, nowProvider());
+  }
+
+  @visibleForTesting
+  static Duration? parseRetryAfter(String raw, DateTime now) {
+    final trimmed = raw.trim();
+    if (trimmed.isEmpty) return null;
+    final seconds = int.tryParse(trimmed);
+    if (seconds != null) {
+      if (seconds <= 0) return null;
+      final clamped = seconds.clamp(1, maxRetryAfterCooldown.inSeconds);
+      return Duration(seconds: clamped);
+    }
+    final parsedDate = _parseHttpDate(trimmed);
+    if (parsedDate == null) return null;
+    final diff = parsedDate.difference(now);
+    if (diff <= Duration.zero) return null;
+    return diff > maxRetryAfterCooldown ? maxRetryAfterCooldown : diff;
+  }
+
+  static DateTime? _parseHttpDate(String input) {
+    final iso = DateTime.tryParse(input);
+    if (iso != null) return iso.toUtc();
+    // RFC 1123: "Wed, 21 Oct 2015 07:28:00 GMT"
+    final match = RegExp(
+      r'^(?:[A-Za-z]{3},\s+)?(\d{1,2})\s+([A-Za-z]{3})\s+(\d{4})\s+(\d{2}):(\d{2}):(\d{2})\s+(?:GMT|UTC)$',
+    ).firstMatch(input);
+    if (match == null) return null;
+    const months = {
+      'jan': 1, 'feb': 2, 'mar': 3, 'apr': 4, 'may': 5, 'jun': 6,
+      'jul': 7, 'aug': 8, 'sep': 9, 'oct': 10, 'nov': 11, 'dec': 12,
+    };
+    final day = int.tryParse(match.group(1)!);
+    final month = months[match.group(2)!.toLowerCase()];
+    final year = int.tryParse(match.group(3)!);
+    final hour = int.tryParse(match.group(4)!);
+    final minute = int.tryParse(match.group(5)!);
+    final second = int.tryParse(match.group(6)!);
+    if (day == null || month == null || year == null || hour == null || minute == null || second == null) {
+      return null;
+    }
+    return DateTime.utc(year, month, day, hour, minute, second);
+  }
+
   static OnlineBibleUnavailableReason _reasonForError(Object error) {
     if (error is DioException) {
       final code = error.response?.statusCode;
-      if (code == 429) return OnlineBibleUnavailableReason.rateLimited;
+      final msg = _extractErrorMessage(error.response?.data);
+      if (code == 429 || _looksLikeQuotaOrRateLimit(msg)) {
+        return OnlineBibleUnavailableReason.rateLimited;
+      }
       if (code == 401 || code == 403) {
         return OnlineBibleUnavailableReason.accessUnavailable;
       }
@@ -294,7 +377,7 @@ class OnlineBibleService {
     final cooldown = duration ?? rateLimitCooldown;
     _unavailable[key] = OnlineBibleAvailabilityState(
       reason: OnlineBibleUnavailableReason.rateLimited,
-      retryAt: DateTime.now().add(cooldown),
+      retryAt: nowProvider().add(cooldown),
     );
     availabilityRevision.value++;
   }
@@ -311,7 +394,7 @@ class OnlineBibleService {
     final cooldown = duration ?? unavailableCooldown;
     _unavailable[key] = OnlineBibleAvailabilityState(
       reason: reason,
-      retryAt: DateTime.now().add(cooldown),
+      retryAt: nowProvider().add(cooldown),
     );
     availabilityRevision.value++;
   }
@@ -323,6 +406,7 @@ class OnlineBibleService {
     }
     _availabilityTimers.clear();
     _unavailable.clear();
+    nowProvider = DateTime.now;
     availabilityRevision.value++;
   }
 
@@ -371,7 +455,6 @@ class OnlineBibleService {
 
     final cacheKey = '${versionId.toUpperCase()}_${bookNumber}_$chapter';
     if (_memoryCache.containsKey(cacheKey)) {
-      _clearUnavailable(versionId);
       return _memoryCache[cacheKey]!;
     }
 
@@ -409,6 +492,7 @@ class OnlineBibleService {
     ];
     Object? lastError;
     var failureReason = OnlineBibleUnavailableReason.temporarilyUnavailable;
+    Duration? failureCooldown;
     for (final provider in providers) {
       try {
         final verses = provider == OnlineProvider.apiBible
@@ -422,15 +506,19 @@ class OnlineBibleService {
       } catch (error) {
         lastError = error;
         final reason = _reasonForError(error);
+        final retryAfter = _retryAfterDuration(error);
         if (reason == OnlineBibleUnavailableReason.rateLimited ||
             (reason == OnlineBibleUnavailableReason.accessUnavailable &&
                 failureReason == OnlineBibleUnavailableReason.temporarilyUnavailable)) {
           failureReason = reason;
+          failureCooldown = retryAfter;
+        } else if (reason == failureReason && retryAfter != null) {
+          failureCooldown ??= retryAfter;
         }
         debugPrint('OnlineBibleService provider fetch failed for ${config.versionId}: $error');
       }
     }
-    _markUnavailable(config.versionId, failureReason);
+    _markUnavailable(config.versionId, failureReason, cooldown: failureCooldown);
     if (lastError != null && failureReason == OnlineBibleUnavailableReason.temporarilyUnavailable) {
       debugPrint('OnlineBibleService ${config.versionId} unavailable: $lastError');
     }
@@ -446,7 +534,7 @@ class OnlineBibleService {
     int radius = 2,
     Future<bool> Function(int book, int ch)? isCachedLocally,
   }) {
-    if (!isOnlineVersion(versionId)) return;
+    if (!isOnlineVersion(versionId) || isUnavailable(versionId)) return;
 
     // Next chapters (+1, +2, ...)
     var next = nextBibleChapter(bookNumber, chapter);
@@ -493,7 +581,7 @@ class OnlineBibleService {
         final key = '${task.versionId.toUpperCase()}_${task.bookNumber}_${task.chapter}';
         _queuedKeys.remove(key);
 
-        if (_memoryCache.containsKey(key)) continue;
+        if (_memoryCache.containsKey(key) || isUnavailable(task.versionId)) continue;
 
         if (isCachedLocally != null) {
           try {
