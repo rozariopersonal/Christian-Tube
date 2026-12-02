@@ -6,6 +6,9 @@ import 'package:mobile/features/audio/models/audio_track.dart';
 import 'package:mobile/features/audio/models/playback_state.dart';
 import 'package:mobile/features/audio/widgets/audio_track_action_icons.dart';
 import 'package:mobile/features/audio/widgets/audio_track_list_tile.dart';
+import 'package:mobile/features/audio/widgets/full_player_cover_art.dart';
+import 'package:mobile/features/audio/widgets/full_player_utility_chips.dart';
+import 'package:mobile/features/watch/widgets/video_action_bar.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 void setSurfaceSize(WidgetTester tester, double width, double height) {
@@ -190,6 +193,67 @@ void main() {
         audioUrl: 'https://example.com/a.mp3',
       );
       expect(trackWithNeither.displayImageUrl, isNull);
+    });
+
+    testWidgets('FullPlayerCoverArt, FullPlayerUtilityChips, and VideoActionBar render accent Watch Video & Listen to Audio',
+        (tester) async {
+      setSurfaceSize(tester, 390, 800);
+      const trackWithThumb = AudioTrack(
+        id: 'track_thumb',
+        title: 'Sermon with Video',
+        seriesId: 'series_1',
+        seriesTitle: 'CHENNAI CFC',
+        speaker: 'Zac Poonen',
+        youtubeVideoId: 'vid_123',
+        durationSeconds: 1800,
+        audioUrl: 'https://example.com/a.mp3',
+      );
+      const state = AudioPlayerState(
+        currentTrack: trackWithThumb,
+        status: AudioPlaybackStatus.playing,
+        position: Duration(minutes: 5),
+        duration: Duration(minutes: 30),
+      );
+
+      await tester.pumpWidget(
+        MaterialApp(
+          theme: ThemeData.light().copyWith(
+            extensions: [AppTokens.light],
+          ),
+          home: Scaffold(
+            body: SingleChildScrollView(
+              child: Column(
+                children: [
+                  const FullPlayerCoverArt(track: trackWithThumb),
+                  FullPlayerUtilityChips(
+                    state: state,
+                    onSleepTimer: () {},
+                    onQueue: () {},
+                  ),
+                  SingleChildScrollView(
+                    scrollDirection: Axis.horizontal,
+                    child: VideoActionBar(
+                      isLiked: false,
+                      onToggleLike: () {},
+                      matchedAudioTrack: trackWithThumb,
+                      onListenAudio: () {},
+                      onClip: () {},
+                      onShare: () {},
+                      onSave: () {},
+                      onOpenYouTube: () {},
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ),
+        ),
+      );
+
+      await tester.pump();
+      expect(find.text('Watch Video'), findsOneWidget);
+      expect(find.text('Listen to Audio'), findsOneWidget);
+      expect(tester.takeException(), isNull);
     });
   });
 }
