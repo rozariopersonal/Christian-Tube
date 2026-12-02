@@ -144,6 +144,7 @@ class AudioSyncService {
         }
 
         // Fallback reconstruction if payloadJson was unavailable
+        final fallbackAudioUrl = data['audioUrl'] as String? ?? '';
         track ??= AudioTrack(
           id: trackId,
           title: data['title'] as String? ?? 'Audio Sermon',
@@ -151,8 +152,9 @@ class AudioSyncService {
           seriesTitle: 'CFC Audio Library',
           speaker: data['speaker'] as String? ?? 'Zac Poonen',
           durationSeconds: (data['durationSeconds'] as num?)?.toInt() ?? 0,
-          audioUrl: data['audioUrl'] as String? ?? '',
-          streamUrl: data['streamUrl'] as String?,
+          audioUrl: fallbackAudioUrl,
+          streamUrl: AudioTrack.resolveAudioComStreamUrl(fallbackAudioUrl) ??
+              data['streamUrl'] as String?,
           coverUrl: data['coverUrl'] as String?,
         );
 

@@ -327,6 +327,10 @@ class SqliteAudioCatalogAdapter implements AudioCatalogAdapter {
     final tracksRes = await db.query('tracks', where: 'seriesId = ?', whereArgs: [seriesId]);
     final tracks = tracksRes.map((t) {
       final rawPub = t['publishedAt'] as int?;
+      final audioUrl = t['audioUrl'] as String;
+      final resolvedStreamUrl =
+          AudioTrack.resolveAudioComStreamUrl(audioUrl) ??
+          t['streamUrl'] as String?;
       return AudioTrack(
         id: t['id'] as String,
         seriesId: t['seriesId'] as String,
@@ -334,8 +338,8 @@ class SqliteAudioCatalogAdapter implements AudioCatalogAdapter {
         title: t['title'] as String,
         speaker: t['speaker'] as String? ?? 'Zac Poonen',
         durationSeconds: t['durationSeconds'] as int,
-        audioUrl: t['audioUrl'] as String,
-        streamUrl: t['streamUrl'] as String?,
+        audioUrl: audioUrl,
+        streamUrl: resolvedStreamUrl,
         fallbackUrl: t['fallbackUrl'] as String?,
         coverUrl: t['coverUrl'] as String?,
         thumbnailUrl: t['thumbnailUrl'] as String?,
@@ -380,6 +384,10 @@ class SqliteAudioCatalogAdapter implements AudioCatalogAdapter {
       if (res.isEmpty) return null;
       final t = res.first;
       final rawPub = t['publishedAt'] as int?;
+      final audioUrl = t['audioUrl'] as String;
+      final resolvedStreamUrl =
+          AudioTrack.resolveAudioComStreamUrl(audioUrl) ??
+          t['streamUrl'] as String?;
       return AudioTrack(
         id: t['id'] as String,
         seriesId: t['seriesId'] as String,
@@ -387,8 +395,8 @@ class SqliteAudioCatalogAdapter implements AudioCatalogAdapter {
         title: t['title'] as String,
         speaker: t['speaker'] as String? ?? 'Zac Poonen',
         durationSeconds: t['durationSeconds'] as int,
-        audioUrl: t['audioUrl'] as String,
-        streamUrl: t['streamUrl'] as String?,
+        audioUrl: audioUrl,
+        streamUrl: resolvedStreamUrl,
         fallbackUrl: t['fallbackUrl'] as String?,
         coverUrl: t['coverUrl'] as String?,
         thumbnailUrl: t['thumbnailUrl'] as String?,
