@@ -182,7 +182,8 @@ void main() {
       );
 
       expect(find.text('Genesis - Part 1: The Creation'), findsOneWidget);
-      expect(find.byIcon(Icons.pause_circle_filled), findsOneWidget);
+      expect(find.byIcon(Icons.pause_rounded), findsOneWidget);
+      expect(find.byIcon(Icons.close_rounded), findsOneWidget);
       expect(tester.takeException(), isNull);
     });
 
@@ -224,7 +225,56 @@ void main() {
       );
 
       expect(find.text('Genesis - Part 1: The Creation'), findsOneWidget);
-      expect(find.byIcon(Icons.play_circle_filled), findsOneWidget);
+      expect(find.byIcon(Icons.play_arrow_rounded), findsOneWidget);
+      expect(find.byIcon(Icons.close_rounded), findsOneWidget);
+      expect(tester.takeException(), isNull);
+    });
+
+    testWidgets('Marquee scrolls long overflowing title without overflow at 320px', (tester) async {
+      tester.view.physicalSize = const Size(320, 600);
+      tester.view.devicePixelRatio = 1.0;
+      addTearDown(tester.view.resetPhysicalSize);
+
+      const longTrack = AudioTrack(
+        id: 'track_long_marquee',
+        title: '01 - A Very Long Tamil And English Sermon Title That Definitely Overflows One Line On Mobile',
+        seriesId: 'ttb',
+        seriesTitle: 'CHENNAI CFC',
+        speaker: 'Zac Poonen',
+        publishedAt: '2025-02-04T08:00:00Z',
+        youtubeVideoId: 'vid123',
+        durationSeconds: 2934,
+        audioUrl: 'https://example.com/test.mp3',
+      );
+
+      const state = AudioPlayerState(
+        currentTrack: longTrack,
+        status: AudioPlaybackStatus.playing,
+        position: Duration(minutes: 20, seconds: 32),
+        duration: Duration(minutes: 48, seconds: 54),
+        isMiniPlayerVisible: true,
+      );
+
+      await tester.pumpWidget(
+        MaterialApp(
+          theme: ThemeData.light().copyWith(
+            extensions: [AppTokens.light],
+          ),
+          home: const Scaffold(
+            body: Align(
+              alignment: Alignment.bottomCenter,
+              child: MiniAudioPlayer(state: state),
+            ),
+          ),
+        ),
+      );
+
+      await tester.pump(const Duration(milliseconds: 500));
+
+      expect(find.textContaining('04 Feb 2025 · 20:32 / 48:54'), findsOneWidget);
+      expect(find.byIcon(Icons.videocam_outlined), findsOneWidget);
+      expect(find.byIcon(Icons.share_outlined), findsOneWidget);
+      expect(find.byIcon(Icons.close_rounded), findsOneWidget);
       expect(tester.takeException(), isNull);
     });
 

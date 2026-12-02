@@ -4,6 +4,7 @@ import 'package:mobile/core/theme/app_tokens.dart';
 import 'package:mobile/features/audio/controllers/audio_player_controller.dart';
 import 'package:mobile/features/audio/models/audio_track.dart';
 import 'package:mobile/features/audio/models/playback_state.dart';
+import 'package:mobile/features/audio/widgets/audio_track_action_icons.dart';
 import 'package:mobile/features/audio/widgets/audio_track_list_tile.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
@@ -25,6 +26,8 @@ void main() {
     seriesId: 'series_1',
     seriesTitle: 'The Christian Life',
     speaker: 'Zac Poonen',
+    publishedAt: '2025-01-12T10:00:00Z',
+    youtubeVideoId: 'abc123xyz',
     durationSeconds: 3120, // 52:00
     audioUrl: 'https://example.com/audio1.mp3',
     scriptureBook: '1TI',
@@ -67,57 +70,60 @@ void main() {
     );
   }
 
-  group('AudioTrackListTile Option 2 Layout & Unclipped Titles', () {
-    testWidgets('renders full long title across multiple lines without overflow at 320px',
-        (tester) async {
-      setSurfaceSize(tester, 320, 600);
+  group('AudioTrackListTile Always-Expanded Layout & Actions', () {
+    for (final width in [320.0, 600.0, 840.0, 1400.0]) {
+      testWidgets(
+          'renders full title, Indian date, duration, and unboxed icons without overflow at ${width.toInt()}px',
+          (tester) async {
+        setSurfaceSize(tester, width, 600);
 
-      await tester.pumpWidget(buildTileHarness(track: testTrackLongTitle));
-      await tester.pumpAndSettle();
+        await tester.pumpWidget(buildTileHarness(track: testTrackLongTitle));
+        await tester.pumpAndSettle();
 
-      // Ensure the complete title is rendered in the widget tree
-      expect(
-        find.text(
+        expect(
+          find.text(
+            '01 - The Great Mystery of Godliness: Christ Manifest in the Flesh and Justified in the Spirit for Our Complete Deliverance',
+          ),
+          findsOneWidget,
+        );
+
+        final textWidget = tester.widget<Text>(find.text(
           '01 - The Great Mystery of Godliness: Christ Manifest in the Flesh and Justified in the Spirit for Our Complete Deliverance',
-        ),
-        findsOneWidget,
-      );
+        ));
+        expect(textWidget.maxLines, 3);
+        expect(textWidget.softWrap, isTrue);
 
-      // Verify maxLines is 3 (not clipped to 1 line)
-      final textWidget = tester.widget<Text>(find.text(
-        '01 - The Great Mystery of Godliness: Christ Manifest in the Flesh and Justified in the Spirit for Our Complete Deliverance',
-      ));
-      expect(textWidget.maxLines, 3);
-      expect(textWidget.softWrap, isTrue);
+        // Indian readable date + duration (no speaker or verse chip)
+        expect(find.textContaining('12 Jan 2025 · 52:00'), findsOneWidget);
+        expect(find.text('1TI 3:16'), findsNothing);
+        expect(find.textContaining('Zac Poonen'), findsNothing);
 
-      // Verify duration and scripture tag are rendered
-      expect(find.text('52:00'), findsOneWidget);
-      expect(find.text('1TI 3:16'), findsOneWidget);
+        // Anchored Play + always-expanded unboxed Video & Share icons
+        expect(find.byIcon(Icons.play_arrow_rounded), findsOneWidget);
+        expect(find.byIcon(Icons.videocam_outlined), findsOneWidget);
+        expect(find.byIcon(Icons.share_outlined), findsOneWidget);
 
-      // Verify slim play button is present in trailing
-      expect(find.byIcon(Icons.play_circle_rounded), findsOneWidget);
+        await tester.pump(const Duration(seconds: 4));
+        expect(tester.takeException(), isNull);
+      });
+    }
 
-      // Advance timers to clear any debounced savePosition timers
-      await tester.pump(const Duration(seconds: 4));
-
-      // Zero layout overflow exceptions
-      expect(tester.takeException(), isNull);
-    });
-
-    testWidgets('renders resume position when savedPosition is present', (tester) async {
+    testWidgets('renders 2px progress bar and remaining time when savedPosition > 5',
+        (tester) async {
       setSurfaceSize(tester, 360, 600);
 
       await tester.pumpWidget(
         buildTileHarness(track: testTrackLongTitle, savedPosition: 745),
-      ); // 12:25
+      );
       await tester.pump();
       await tester.pump(const Duration(seconds: 4));
 
-      expect(find.textContaining('Resumes at 12:25'), findsOneWidget);
+      expect(find.byType(LinearProgressIndicator), findsOneWidget);
+      expect(find.textContaining('39m left'), findsOneWidget);
       expect(tester.takeException(), isNull);
     });
 
-    testWidgets('renders pause icon in trailing when track is active and playing',
+    testWidgets('renders pause and equalizer icons when track is active and playing',
         (tester) async {
       setSurfaceSize(tester, 400, 600);
 
@@ -127,8 +133,25 @@ void main() {
       await tester.pump();
       await tester.pump(const Duration(seconds: 4));
 
-      expect(find.byIcon(Icons.pause_circle_rounded), findsOneWidget);
+      expect(find.byIcon(Icons.pause_rounded), findsOneWidget);
+      expect(find.byIcon(Icons.equalizer_rounded), findsOneWidget);
       expect(tester.takeException(), isNull);
+    });
+
+    test('date and time formatting helpers format accurately', () {
+      expect(formatIndianDate('2025-01-12T10:00:00Z'), '12 Jan 2025');
+      expect(formatIndianDate('2025-02-04'), '04 Feb 2025');
+      expect(formatIndianDate(null), '');
+      expect(formatIndianDate('not-a-date'), '');
+
+      expect(formatRemainingTime(0), '');
+      expect(formatRemainingTime(45), '45s left');
+      expect(formatRemainingTime(1680), '28m left');
+      expect(formatRemainingTime(3900), '1h 5m left');
+
+      expect(formatDurationClock(0), '0:00');
+      expect(formatDurationClock(125), '2:05');
+      expect(formatDurationClock(3665), '1:01:05');
     });
 
     test('AudioTrack displayImageUrl prefers thumbnailUrl then coverUrl', () {
