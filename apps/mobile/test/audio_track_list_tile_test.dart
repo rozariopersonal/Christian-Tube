@@ -230,18 +230,15 @@ void main() {
                     onSleepTimer: () {},
                     onQueue: () {},
                   ),
-                  SingleChildScrollView(
-                    scrollDirection: Axis.horizontal,
-                    child: VideoActionBar(
-                      isLiked: false,
-                      onToggleLike: () {},
-                      matchedAudioTrack: trackWithThumb,
-                      onListenAudio: () {},
-                      onClip: () {},
-                      onShare: () {},
-                      onSave: () {},
-                      onOpenYouTube: () {},
-                    ),
+                  VideoActionBar(
+                    isLiked: false,
+                    onToggleLike: () {},
+                    matchedAudioTrack: trackWithThumb,
+                    onListenAudio: () {},
+                    onClip: () {},
+                    onNote: () {},
+                    onShare: () {},
+                    onSave: () {},
                   ),
                 ],
               ),
@@ -252,7 +249,8 @@ void main() {
 
       await tester.pump();
       expect(find.text('Watch Video'), findsOneWidget);
-      expect(find.text('Listen to Audio'), findsOneWidget);
+      expect(find.text('Listen'), findsOneWidget);
+      expect(find.text('YouTube'), findsNothing);
       expect(tester.takeException(), isNull);
     });
   });

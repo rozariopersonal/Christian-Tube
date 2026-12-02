@@ -159,21 +159,21 @@ class FullPlayerUtilityChips extends StatelessWidget {
                       );
                     },
                     child: ConstrainedBox(
-                      constraints: const BoxConstraints(minHeight: 40),
+                      constraints: const BoxConstraints(minHeight: 36),
                       child: Padding(
                         padding: const EdgeInsets.symmetric(
-                          horizontal: 14,
-                          vertical: 8,
+                          horizontal: 11,
+                          vertical: 6,
                         ),
                         child: Row(
                           mainAxisSize: MainAxisSize.min,
                           children: [
                             Icon(
                               Icons.ondemand_video,
-                              size: 17,
+                              size: 16,
                               color: accent,
                             ),
-                            const SizedBox(width: 6),
+                            const SizedBox(width: 5),
                             Text(
                               'Watch Video',
                               style: theme.textTheme.labelLarge?.copyWith(

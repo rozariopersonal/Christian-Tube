@@ -16,7 +16,7 @@ class VideoActionBar extends StatelessWidget {
   final VoidCallback onShare;
   final VoidCallback onSave;
   final bool isSaved;
-  final VoidCallback onOpenYouTube;
+  final VoidCallback? onOpenYouTube;
 
   const VideoActionBar({
     super.key,
@@ -30,35 +30,33 @@ class VideoActionBar extends StatelessWidget {
     required this.onShare,
     required this.onSave,
     this.isSaved = false,
-    required this.onOpenYouTube,
+    this.onOpenYouTube,
   });
 
   @override
   Widget build(BuildContext context) {
-    return Row(
-      mainAxisSize: MainAxisSize.min,
+    return Wrap(
+      alignment: WrapAlignment.center,
+      spacing: 6,
+      runSpacing: 8,
       children: [
-        if (matchedAudioTrack != null && onListenAudio != null) ...[
+        if (matchedAudioTrack != null && onListenAudio != null)
           _ActionPill(
             icon: Icons.headphones,
-            label: 'Listen to Audio',
+            label: 'Listen',
             highlighted: true,
             onTap: onListenAudio!,
           ),
-          const SizedBox(width: 8),
-        ],
         _HeartLikePill(
           isLiked: isLiked,
           onTap: onToggleLike,
         ),
-        const SizedBox(width: 8),
         _ActionPill(
           icon: Icons.content_cut,
           label: 'Clip',
           onTap: onClip,
         ),
-        const SizedBox(width: 8),
-        if (onNote != null) ...[
+        if (onNote != null)
           _ActionPill(
             icon: hasNote
                 ? Icons.sticky_note_2_rounded
@@ -66,25 +64,16 @@ class VideoActionBar extends StatelessWidget {
             label: hasNote ? 'Note ✓' : 'Note',
             onTap: onNote!,
           ),
-          const SizedBox(width: 8),
-        ],
         _ActionPill(
           icon: Icons.share_outlined,
           label: 'Share',
           onTap: onShare,
         ),
-        const SizedBox(width: 8),
         _ActionPill(
           icon: isSaved ? Icons.bookmark_rounded : Icons.bookmark_add_outlined,
           label: isSaved ? 'Saved' : 'Save',
           highlighted: isSaved,
           onTap: onSave,
-        ),
-        const SizedBox(width: 8),
-        _ActionPill(
-          icon: Icons.open_in_new,
-          label: 'YouTube',
-          onTap: onOpenYouTube,
         ),
       ],
     );
@@ -132,10 +121,10 @@ class _HeartLikePill extends StatelessWidget {
               onTap();
             },
             child: ConstrainedBox(
-              constraints: const BoxConstraints(minHeight: 40),
+              constraints: const BoxConstraints(minHeight: 36),
               child: Padding(
                 padding:
-                    const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
+                    const EdgeInsets.symmetric(horizontal: 11, vertical: 6),
                 child: Row(
                   mainAxisSize: MainAxisSize.min,
                   children: [
@@ -147,11 +136,11 @@ class _HeartLikePill extends StatelessWidget {
                         isLiked
                             ? Icons.favorite_rounded
                             : Icons.favorite_border_rounded,
-                        size: 18,
+                        size: 16,
                         color: isLiked ? context.accent : tokens.onSurface,
                       ),
                     ),
-                    const SizedBox(width: 6),
+                    const SizedBox(width: 5),
                     Text(
                       isLiked ? 'Liked' : 'Like',
                       style: labelStyle,
@@ -204,14 +193,14 @@ class _ActionPill extends StatelessWidget {
         onTap: onTap,
         borderRadius: BorderRadius.circular(20),
         child: ConstrainedBox(
-          constraints: const BoxConstraints(minHeight: 40),
+          constraints: const BoxConstraints(minHeight: 36),
           child: Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
+            padding: const EdgeInsets.symmetric(horizontal: 11, vertical: 6),
             child: Row(
               mainAxisSize: MainAxisSize.min,
               children: [
-                Icon(icon, size: 17, color: fg),
-                const SizedBox(width: 6),
+                Icon(icon, size: 16, color: fg),
+                const SizedBox(width: 5),
                 Text(label, style: labelStyle),
               ],
             ),
