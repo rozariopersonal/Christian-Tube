@@ -2,6 +2,7 @@ import { NgTemplateOutlet } from '@angular/common';
 import {
   ChangeDetectionStrategy,
   Component,
+  DestroyRef,
   OnInit,
   computed,
   inject,
@@ -13,10 +14,12 @@ import { filter } from 'rxjs';
 import { AuthService } from '../auth/auth.service';
 import { AccountAvatarMenuComponent } from '../auth/account-avatar-menu.component';
 import { AppConfig } from '../config/app-config';
+import { ContentPreferencesService } from '../services/content-preferences.service';
 import { HeaderSearchService } from '../services/header-search.service';
 import { HeaderSlotService } from '../services/header-slot.service';
 import { ThemeService } from '../theme/theme.service';
 import { MiniPlayerComponent } from '../../features/audio/components/mini-player.component';
+import { AudioPlayerService } from '../../features/audio/services/audio-player.service';
 import { ChannelService } from '../../features/channels/services/channel.service';
 import { VideoMiniPlayerComponent } from '../../features/videos/components/video-mini-player.component';
 import { VideoLibraryService } from '../../features/videos/services/video-library.service';
@@ -69,6 +72,9 @@ const COMPACT_SUBPAGE_PREFIXES = [
   '/article/',
   '/song/',
   '/audio/series/',
+  '/audio/tracks/',
+  '/audio/channel/',
+  '/audio/collections/',
   '/channels/',
   '/playlists/',
 ];
@@ -326,15 +332,17 @@ const COMPACT_SUBPAGE_PREFIXES = [
           </aside>
         }
 
-        <main class="shell-content" [class.with-bottom-bar]="showBottomBar()">
+        <main
+          class="shell-content"
+          [class.with-bottom-bar]="showBottomBar()"
+          [class.with-audio-mini]="audioPlayer.currentTrack() !== null"
+        >
           <router-outlet />
         </main>
       </div>
 
       <app-video-mini-player />
-      @if (isAudioPage()) {
-        <app-mini-player />
-      }
+      <app-mini-player />
       <app-save-to-playlist-modal />
       <app-toast-host />
 
@@ -751,6 +759,14 @@ const COMPACT_SUBPAGE_PREFIXES = [
         padding-bottom: calc(var(--shell-bottom-height) + env(safe-area-inset-bottom, 0px));
       }
 
+      .shell-content.with-audio-mini {
+        padding-bottom: calc(68px + env(safe-area-inset-bottom, 0px));
+      }
+
+      .shell-content.with-bottom-bar.with-audio-mini {
+        padding-bottom: calc(var(--shell-bottom-height) + 68px + env(safe-area-inset-bottom, 0px));
+      }
+
       .bottom-item {
         display: flex;
         flex-direction: column;
@@ -875,7 +891,8 @@ const COMPACT_SUBPAGE_PREFIXES = [
         height: 100%;
       }
 
-      .shell.reader-fullscreen .shell-content.with-bottom-bar {
+      .shell.reader-fullscreen .shell-content.with-bottom-bar,
+      .shell.reader-fullscreen .shell-content.with-audio-mini {
         padding-bottom: 0;
       }
     `,
@@ -890,6 +907,9 @@ export class MainShellComponent implements OnInit {
   readonly headerSlot = inject(HeaderSlotService);
   readonly theme = inject(ThemeService);
   readonly readerFullscreen = inject(ReaderFullscreenService);
+  readonly audioPlayer = inject(AudioPlayerService);
+  private readonly contentPrefs = inject(ContentPreferencesService);
+  private readonly destroyRef = inject(DestroyRef);
   private readonly router = inject(Router);
 
   readonly appName = AppConfig.appName;
@@ -964,13 +984,28 @@ export class MainShellComponent implements OnInit {
   ngOnInit(): void {
     void this.channels.loadSubscriptions();
     void this.channels.fetchChannels();
-    this.router.events
+    const unbindAudioKeys = this.audioPlayer.bindKeyboardShortcuts();
+    const navSub = this.router.events
       .pipe(filter((ev): ev is NavigationEnd => ev instanceof NavigationEnd))
       .subscribe((ev) => {
-        this.currentUrl.set(ev.urlAfterRedirects);
+        const wasAudio = this.currentUrl().split('?')[0].startsWith('/audio');
+        const nextUrl = ev.urlAfterRedirects;
+        const isNowAudio = nextUrl.split('?')[0].startsWith('/audio');
+        if (
+          wasAudio &&
+          !isNowAudio &&
+          this.contentPrefs.audioNavigationPlayback() === 'pause'
+        ) {
+          this.audioPlayer.pause();
+        }
+        this.currentUrl.set(nextUrl);
         this.sidebarExpanded.set(false);
         this.drawerOpen.set(false);
       });
+    this.destroyRef.onDestroy(() => {
+      unbindAudioKeys();
+      navSub.unsubscribe();
+    });
   }
 
   toggleSidebar(): void {

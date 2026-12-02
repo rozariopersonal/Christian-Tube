@@ -33,6 +33,9 @@ void main() {
         'lockScreenWordFeedEnabled': true,
         'lockScreenRefreshIntervalMinutes': 30,
         'hasCompletedOnboarding': true,
+        'audioNavigationPlayback': 'keepPlaying',
+        'audioPlaybackSpeed': 1.0,
+        'videoBackgroundAudioHandoff': true,
       };
 
       final pref = UserPreference.fromJson({

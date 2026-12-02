@@ -7,6 +7,17 @@ import { SUPPORTED_LANGUAGES, canonicalLanguageCode } from '../../shared/ui/lang
 
 const KEY_PREFERRED_LANGUAGES = 'preferred_languages';
 const KEY_DEFAULT_PAGE = 'ct_default_page';
+const KEY_AUDIO_NAV_PLAYBACK = 'ct_audio_nav_playback';
+const KEY_AUDIO_PLAYBACK_SPEED = 'ct_audio_playback_speed';
+const KEY_AUDIO_HISTORY_CLEAR_BEFORE = 'ct_audio_history_clear_before';
+const KEY_VIDEO_BG_AUDIO_HANDOFF = 'ct_video_bg_audio_handoff';
+
+export type AudioNavigationPlaybackMode = 'continue' | 'pause';
+
+export function clampAudioPlaybackSpeed(speed: number): number {
+  if (!Number.isFinite(speed)) return 1;
+  return Math.min(2, Math.max(0.75, Math.round(speed * 100) / 100));
+}
 
 export function normalizeDefaultPage(page: string | null | undefined): string {
   const clean = (page ?? 'feed').trim().toLowerCase();
@@ -54,13 +65,25 @@ export class ContentPreferencesService {
 
   readonly preferredLanguages = signal<string[]>(this.readLocalLanguages());
   readonly defaultPage = signal<string>(this.readLocalDefaultPage());
+  readonly audioNavigationPlayback = signal<AudioNavigationPlaybackMode>(
+    this.readLocalAudioNavPlayback(),
+  );
+  readonly audioPlaybackSpeed = signal<number>(this.readLocalAudioPlaybackSpeed());
+  readonly audioHistoryClearBefore = signal<number>(this.readLocalAudioHistoryClearBefore());
+  readonly videoBackgroundAudioHandoff = signal<boolean>(
+    this.readLocalVideoBackgroundAudioHandoff(),
+  );
 
   constructor() {
     effect(() => {
-      // Re-read per-user local default page when the active user changes.
+      // Re-read per-user local preferences when the active user changes.
       this.auth.currentUser();
       untracked(() => {
         this.defaultPage.set(this.readLocalDefaultPage());
+        this.audioNavigationPlayback.set(this.readLocalAudioNavPlayback());
+        this.audioPlaybackSpeed.set(this.readLocalAudioPlaybackSpeed());
+        this.audioHistoryClearBefore.set(this.readLocalAudioHistoryClearBefore());
+        this.videoBackgroundAudioHandoff.set(this.readLocalVideoBackgroundAudioHandoff());
       });
     });
 
@@ -105,6 +128,33 @@ export class ContentPreferencesService {
         }
         if (!pending['pref:defaultPage'] && remote.defaultPage) {
           this.setDefaultPage(remote.defaultPage, false);
+        }
+        if (
+          !pending['pref:audioNavigationPlayback'] &&
+          (remote.audioNavigationPlayback === 'continue' ||
+            remote.audioNavigationPlayback === 'pause')
+        ) {
+          this.setAudioNavigationPlayback(remote.audioNavigationPlayback, false);
+        }
+        if (
+          !pending['pref:audioPlaybackSpeed'] &&
+          typeof remote.audioPlaybackSpeed === 'number' &&
+          Number.isFinite(remote.audioPlaybackSpeed)
+        ) {
+          this.setAudioPlaybackSpeed(remote.audioPlaybackSpeed, false);
+        }
+        if (
+          !pending['pref:audioHistoryClearBefore'] &&
+          typeof remote.audioHistoryClearBefore === 'number' &&
+          Number.isFinite(remote.audioHistoryClearBefore)
+        ) {
+          this.setAudioHistoryClearBefore(remote.audioHistoryClearBefore, false);
+        }
+        if (
+          !pending['pref:videoBackgroundAudioHandoff'] &&
+          typeof remote.videoBackgroundAudioHandoff === 'boolean'
+        ) {
+          this.setVideoBackgroundAudioHandoff(remote.videoBackgroundAudioHandoff, false);
         }
       });
     });
@@ -162,6 +212,64 @@ export class ContentPreferencesService {
     }
   }
 
+  setAudioNavigationPlayback(mode: AudioNavigationPlaybackMode, sync = true): void {
+    const clean: AudioNavigationPlaybackMode = mode === 'pause' ? 'pause' : 'continue';
+    this.audioNavigationPlayback.set(clean);
+    try {
+      localStorage.setItem(this.userSync.userCacheKey(KEY_AUDIO_NAV_PLAYBACK), clean);
+    } catch {
+      // ignore
+    }
+    if (sync && this.auth.isAuthenticated()) {
+      this.userSync.enqueuePreference('audioNavigationPlayback', clean);
+    }
+  }
+
+  setAudioPlaybackSpeed(speed: number, sync = true): void {
+    const clean = clampAudioPlaybackSpeed(speed);
+    this.audioPlaybackSpeed.set(clean);
+    try {
+      localStorage.setItem(this.userSync.userCacheKey(KEY_AUDIO_PLAYBACK_SPEED), String(clean));
+    } catch {
+      // ignore
+    }
+    if (sync && this.auth.isAuthenticated()) {
+      this.userSync.enqueuePreference('audioPlaybackSpeed', clean);
+    }
+  }
+
+  setAudioHistoryClearBefore(timestampMs: number, sync = true): void {
+    const clean = Number.isFinite(timestampMs) ? Math.max(0, Math.floor(timestampMs)) : 0;
+    this.audioHistoryClearBefore.set(clean);
+    try {
+      localStorage.setItem(
+        this.userSync.userCacheKey(KEY_AUDIO_HISTORY_CLEAR_BEFORE),
+        String(clean),
+      );
+    } catch {
+      // ignore
+    }
+    if (sync && this.auth.isAuthenticated()) {
+      this.userSync.enqueuePreference('audioHistoryClearBefore', clean);
+    }
+  }
+
+  setVideoBackgroundAudioHandoff(enabled: boolean, sync = true): void {
+    const clean = Boolean(enabled);
+    this.videoBackgroundAudioHandoff.set(clean);
+    try {
+      localStorage.setItem(
+        this.userSync.userCacheKey(KEY_VIDEO_BG_AUDIO_HANDOFF),
+        String(clean),
+      );
+    } catch {
+      // ignore
+    }
+    if (sync && this.auth.isAuthenticated()) {
+      this.userSync.enqueuePreference('videoBackgroundAudioHandoff', clean);
+    }
+  }
+
   private readLocalDefaultPage(): string {
     try {
       const raw = localStorage.getItem(
@@ -170,6 +278,45 @@ export class ContentPreferencesService {
       return normalizeDefaultPage(raw);
     } catch {
       return 'feed';
+    }
+  }
+
+  private readLocalAudioNavPlayback(): AudioNavigationPlaybackMode {
+    try {
+      const raw = localStorage.getItem(this.userSync.userCacheKey(KEY_AUDIO_NAV_PLAYBACK));
+      return raw === 'pause' ? 'pause' : 'continue';
+    } catch {
+      return 'continue';
+    }
+  }
+
+  private readLocalAudioPlaybackSpeed(): number {
+    try {
+      const raw = localStorage.getItem(this.userSync.userCacheKey(KEY_AUDIO_PLAYBACK_SPEED));
+      return raw ? clampAudioPlaybackSpeed(Number(raw)) : 1;
+    } catch {
+      return 1;
+    }
+  }
+
+  private readLocalAudioHistoryClearBefore(): number {
+    try {
+      const raw = localStorage.getItem(
+        this.userSync.userCacheKey(KEY_AUDIO_HISTORY_CLEAR_BEFORE),
+      );
+      const num = raw ? Number(raw) : 0;
+      return Number.isFinite(num) && num > 0 ? Math.floor(num) : 0;
+    } catch {
+      return 0;
+    }
+  }
+
+  private readLocalVideoBackgroundAudioHandoff(): boolean {
+    try {
+      const raw = localStorage.getItem(this.userSync.userCacheKey(KEY_VIDEO_BG_AUDIO_HANDOFF));
+      return raw === null ? true : raw === 'true';
+    } catch {
+      return true;
     }
   }
 

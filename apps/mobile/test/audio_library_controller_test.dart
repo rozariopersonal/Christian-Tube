@@ -1,10 +1,9 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:mobile/features/audio/controllers/audio_library_controller.dart';
+import 'package:mobile/features/audio/models/audio_catalog_models.dart';
 import 'package:mobile/features/audio/models/audio_series.dart';
-import 'package:mobile/features/audio/models/audio_track.dart';
 import 'package:mobile/features/audio/services/audio_catalog_service.dart';
-import 'package:mobile/features/audio/services/audio_storage_service.dart';
 import 'package:mobile/features/channels/channel_service.dart';
 import 'package:mobile/shared/services/library_languages_controller.dart';
 
@@ -35,53 +34,43 @@ class _FakeChannelService extends ChannelService {
 
 class _FakeCatalogService extends AudioCatalogService {
   final List<AudioSeries> series;
-  final List<AudioSeries> searchResults;
   bool? lastForceRefresh;
   int catalogCalls = 0;
-  _FakeCatalogService(this.series, {List<AudioSeries>? searchResults})
-      : searchResults = searchResults ?? series;
+
+  _FakeCatalogService(this.series);
 
   @override
-  Future<List<AudioSeries>> getCatalog({bool forceRefresh = false}) async {
+  Future<AudioCatalog> getCatalog({bool forceRefresh = false}) async {
     lastForceRefresh = forceRefresh;
     catalogCalls++;
-    return series;
+    return AudioCatalog(series: series);
   }
-
-  @override
-  Future<List<AudioSeries>> search(String query) async => searchResults;
-}
-
-class _FakeStorageService extends AudioStorageService {
-  @override
-  Future<AudioTrack?> getLastTrack() async => null;
-
-  @override
-  Future<int> getPosition(String trackId) async => 0;
 }
 
 AudioSeries _series(
   String id,
   String title, {
-  String speaker = 'Zac Poonen',
   String category = 'Verse By Verse',
   String language = 'en',
   String description = '',
+  List<String> topics = const [],
+  List<String> contentKinds = const [],
 }) {
   return AudioSeries(
     id: id,
     title: title,
     description: description,
-    speaker: speaker,
     coverUrl: null,
     trackCount: 5,
     category: category,
     language: language,
+    topics: topics,
+    contentKinds: contentKinds,
     tracks: const [],
   );
 }
 
-AudioSeries _youtubeSeries(
+AudioSeries _channelSeries(
   String id,
   String title,
   int trackCount, {
@@ -93,11 +82,12 @@ AudioSeries _youtubeSeries(
     id: id,
     title: title,
     description: '',
-    speaker: 'Zac Poonen',
     coverUrl: null,
     trackCount: trackCount,
     category: category,
     language: language,
+    channelId: id,
+    channelName: title,
     latestPublishedAt: latestPublishedAt,
     tracks: const [],
   );
@@ -110,103 +100,92 @@ void main() {
     SharedPreferences.setMockInitialValues({});
   });
 
-  group('AudioLibraryController Search and Grouping Tests', () {
-    test('instant search filters by title, speaker, and category', () async {
+  group('AudioLibraryController Scope, View, and Filter Tests', () {
+    test('switches between home scopes and unified library view cleanly',
+        () async {
       final sampleSeries = [
-        _series('1', 'Romans Exposition', speaker: 'Zac Poonen', category: 'Verse By Verse'),
-        _series('2', 'Foundations of Faith', speaker: 'Ian Thomas', category: 'Foundations'),
-        _series('3', 'Holy Living in Babylon', speaker: 'Zac Poonen', category: 'Christian Living'),
+        _series('1', 'Romans Exposition',
+            category: 'Bible Teaching', contentKinds: ['bibleTeaching']),
+        _series('2', 'Sunday Sermons',
+            category: 'Sermons', contentKinds: ['sermon']),
+        _series('3', 'Worship Hymns',
+            category: 'Songs', contentKinds: ['song']),
       ];
 
       final controller = AudioLibraryController(
         catalogService: _FakeCatalogService(sampleSeries),
-        storageService: _FakeStorageService(),
         langController: LibraryLanguagesController(),
+        autoLoad: false,
       );
+      await controller.loadData();
 
-      await Future<void>.delayed(const Duration(milliseconds: 50));
+      expect(controller.state.view, AudioHomeView.home);
+      expect(controller.state.scope, AudioHomeScope.all);
+      expect(controller.state.scopedSeries.length, 3);
 
-      expect(controller.state.filteredSeries.length, 3);
-      expect(controller.state.isSearching, isFalse);
+      controller.selectScope(AudioHomeScope.sermon);
+      expect(controller.state.scopedSeries.map((s) => s.id), ['2']);
 
-      // Search by title
-      controller.setSearchQuery('Romans');
-      expect(controller.state.isSearching, isTrue);
-      expect(controller.state.searchResults.length, 1);
-      expect(controller.state.searchResults.first.title, 'Romans Exposition');
+      controller.selectScope(AudioHomeScope.bibleTeaching);
+      expect(controller.state.scopedSeries.map((s) => s.id), ['1']);
 
-      // Search by speaker
-      controller.setSearchQuery('Ian Thomas');
-      expect(controller.state.searchResults.length, 1);
-      expect(controller.state.searchResults.first.speaker, 'Ian Thomas');
+      controller.selectScope(AudioHomeScope.song);
+      expect(controller.state.scopedSeries.map((s) => s.id), ['3']);
 
-      // Search by category
-      controller.setSearchQuery('Christian Living');
-      expect(controller.state.searchResults.length, 1);
-      expect(controller.state.searchResults.first.title, 'Holy Living in Babylon');
+      controller.selectLibraryView();
+      expect(controller.state.view, AudioHomeView.library);
 
-      // Clear search
-      controller.clearSearch();
-      expect(controller.state.isSearching, isFalse);
-      expect(controller.state.searchResults.length, 3);
+      controller.selectScope(AudioHomeScope.all);
+      expect(controller.state.view, AudioHomeView.home);
+      expect(controller.state.scopedSeries.length, 3);
 
       controller.dispose();
     });
 
-    test('grouping by category, speaker, and alphabetical produces correct maps', () async {
+    test('applies tap-only filters (topic, language, scriptureBook) and live count',
+        () async {
       final sampleSeries = [
-        _series('1', 'Romans Exposition', speaker: 'Zac Poonen', category: 'Verse By Verse'),
-        _series('2', 'Genesis Survey', speaker: 'Zac Poonen', category: 'Verse By Verse'),
-        _series('3', 'Foundations of Faith', speaker: 'Ian Thomas', category: 'Foundations'),
-        _series('4', 'Abundant Life', speaker: 'Ian Thomas', category: 'Christian Living'),
+        _series('1', 'Romans Exposition',
+            category: 'Verse By Verse',
+            language: 'en',
+            topics: ['Grace', 'Salvation']),
+        _series('2', 'Genesis Foundations',
+            category: 'Foundations',
+            language: 'ta',
+            topics: ['Creation']),
       ];
 
       final controller = AudioLibraryController(
         catalogService: _FakeCatalogService(sampleSeries),
-        storageService: _FakeStorageService(),
         langController: LibraryLanguagesController(),
+        autoLoad: false,
+      );
+      await controller.loadData();
+
+      expect(
+        controller.state
+            .countMatchingSeries(const AudioFilterDraft(topics: {'Grace'})),
+        1,
       );
 
-      await Future<void>.delayed(const Duration(milliseconds: 50));
+      controller.applyFilter(const AudioFilterDraft(
+        languages: {'en'},
+        topics: {'Grace'},
+        scriptureBook: 'Romans',
+      ));
+      expect(controller.state.hasActiveFilters, isTrue);
+      expect(controller.state.activeFilterCount, 3);
+      expect(controller.state.scopedSeries.map((s) => s.id), ['1']);
 
-      // Category grouping
-      final byCat = controller.state.seriesByCategory;
-      expect(byCat['Verse By Verse']?.length, 2);
-      expect(byCat['Foundations']?.length, 1);
-      expect(byCat['Christian Living']?.length, 1);
+      controller.removeTopicFilter('Grace');
+      expect(controller.state.filter.topics, isEmpty);
 
-      // Speaker grouping
-      final bySpeaker = controller.state.seriesBySpeaker;
-      expect(bySpeaker['Zac Poonen']?.length, 2);
-      expect(bySpeaker['Ian Thomas']?.length, 2);
+      controller.clearBookFilter();
+      expect(controller.state.filter.scriptureBook, isNull);
 
-      // Alphabetical grouping
-      final byAlpha = controller.state.seriesAlphabetical;
-      expect(byAlpha['A']?.length, 1); // Abundant Life
-      expect(byAlpha['F']?.length, 1); // Foundations of Faith
-      expect(byAlpha['G']?.length, 1); // Genesis Survey
-      expect(byAlpha['R']?.length, 1); // Romans Exposition
-
-      controller.dispose();
-    });
-
-    test('view mode switching updates state', () async {
-      final controller = AudioLibraryController(
-        catalogService: _FakeCatalogService([]),
-        storageService: _FakeStorageService(),
-        langController: LibraryLanguagesController(),
-      );
-
-      expect(controller.state.viewMode, AudioViewMode.featured);
-
-      controller.setViewMode(AudioViewMode.byCategory);
-      expect(controller.state.viewMode, AudioViewMode.byCategory);
-
-      controller.setViewMode(AudioViewMode.bySpeaker);
-      expect(controller.state.viewMode, AudioViewMode.bySpeaker);
-
-      controller.setViewMode(AudioViewMode.alphabetical);
-      expect(controller.state.viewMode, AudioViewMode.alphabetical);
+      controller.clearFilter();
+      expect(controller.state.hasActiveFilters, isFalse);
+      expect(controller.state.scopedSeries.length, 2);
 
       controller.dispose();
     });
@@ -220,11 +199,9 @@ void main() {
       final fake = _FakeCatalogService(sampleSeries);
       final controller = AudioLibraryController(
         catalogService: fake,
-        storageService: _FakeStorageService(),
         langController: LibraryLanguagesController(),
       );
 
-      // Constructor fires a non-forced load.
       await Future<void>.delayed(const Duration(milliseconds: 50));
       expect(fake.catalogCalls, greaterThanOrEqualTo(1));
       expect(fake.lastForceRefresh, isFalse);
@@ -232,263 +209,34 @@ void main() {
       await controller.loadData(forceRefresh: true);
 
       expect(fake.lastForceRefresh, isTrue);
-      expect(controller.state.seriesList.length, 2);
-
-      controller.dispose();
-    });
-  });
-
-  group('AudioLibraryController YouTube channel grid', () {
-    test('async search results respect the active format filter', () async {
-      final youtubeSeries = _youtubeSeries('yt1', 'CFC India Sermons', 40);
-      final archiveSeries =
-          _series('arch1', 'Romans Exposition', category: 'Bible Survey');
-      final songsSeries = _youtubeSeries(
-        'sg1',
-        'Tamil Songs',
-        500,
-        category: 'Songs',
-      );
-
-      final controller = AudioLibraryController(
-        catalogService: _FakeCatalogService(
-          [youtubeSeries, archiveSeries, songsSeries],
-          searchResults: [youtubeSeries, archiveSeries, songsSeries],
-        ),
-        storageService: _FakeStorageService(),
-        langController: LibraryLanguagesController(),
-        channelService: _FakeChannelService({'CFC India Sermons'}),
-      );
-
-      await Future<void>.delayed(const Duration(milliseconds: 50));
-
-      controller.selectFormat(AudioFormat.youtube);
-      expect(controller.state.filteredSeries.map((s) => s.id), ['yt1']);
-
-      // Deep async search on the YouTube tab must not surface Archive or
-      // Songs series that the backend matched.
-      controller.setSearchQuery('grace');
-      await Future<void>.delayed(const Duration(milliseconds: 50));
-      expect(controller.state.searchResults.map((s) => s.id), ['yt1']);
+      expect(controller.state.allSeries.length, 2);
 
       controller.dispose();
     });
 
-    test('async search results respect the archive category filter', () async {
-      final romans = _series('r1', 'Romans Exposition', category: 'Verse By Verse');
-      final foundations = _series('f1', 'Foundations of Faith', category: 'Foundations');
-      final songsSeries = _youtubeSeries('sg1', 'Tamil Songs', 10, category: 'Songs');
-
-      final controller = AudioLibraryController(
-        catalogService: _FakeCatalogService(
-          [romans, foundations, songsSeries],
-          searchResults: [romans, foundations, songsSeries],
-        ),
-        storageService: _FakeStorageService(),
-        langController: LibraryLanguagesController(),
-      );
-
-      await Future<void>.delayed(const Duration(milliseconds: 50));
-
-      controller.selectCategory('Foundations');
-      controller.setSearchQuery('faith');
-      await Future<void>.delayed(const Duration(milliseconds: 50));
-
-      expect(controller.state.searchResults.map((s) => s.id), ['f1']);
-
-      controller.dispose();
-    });
-
-    test('channel grid sorts by most tracks by default and toggles to A-Z',
+    test('Following scope and followedChannelSeries react to subscription changes',
         () async {
-      final a = _youtubeSeries('b', 'Beta Channel', 3);
-      final c = _youtubeSeries('c', 'Alpha Channel', 50);
-      final d = _youtubeSeries('d', 'Gamma Channel', 10);
-
-      final controller = AudioLibraryController(
-        catalogService: _FakeCatalogService([a, c, d]),
-        storageService: _FakeStorageService(),
-        langController: LibraryLanguagesController(),
-        channelService: _FakeChannelService({
-          'Alpha Channel',
-          'Beta Channel',
-          'Gamma Channel',
-        }),
-      );
-
-      await Future<void>.delayed(const Duration(milliseconds: 50));
-
-      controller.selectFormat(AudioFormat.youtube);
-
-      expect(controller.state.channelSort, AudioChannelSort.mostTracks);
-      expect(controller.state.channelSortedSeries.map((s) => s.id),
-          ['c', 'd', 'b']); // Alpha (50), Gamma (10), Beta (3)
-
-      controller.setChannelSort(AudioChannelSort.name);
-      expect(controller.state.channelSortedSeries.map((s) => s.id),
-          ['c', 'b', 'd']); // Alpha, Beta, Gamma
-
-      controller.dispose();
-    });
-
-    test('channel sort applies after language filtering', () async {
-      final ta = _youtubeSeries('ta1', 'Tamil Channel', 8, language: 'ta');
-      final enBig = _youtubeSeries('en1', 'English Channel', 90, language: 'en');
-      final taBig = _youtubeSeries('ta2', 'Another Tamil Channel', 30, language: 'ta');
-
-      final lang = LibraryLanguagesController();
-      lang.announceLanguages(['en', 'ta']);
-
-      final controller = AudioLibraryController(
-        catalogService: _FakeCatalogService([ta, enBig, taBig]),
-        storageService: _FakeStorageService(),
-        langController: lang,
-        channelService: _FakeChannelService({
-          'Tamil Channel',
-          'English Channel',
-          'Another Tamil Channel',
-        }),
-      );
-
-      await Future<void>.delayed(const Duration(milliseconds: 50));
-
-      controller.selectFormat(AudioFormat.youtube);
-      lang.selectLanguages({'ta'});
-      await Future<void>.delayed(const Duration(milliseconds: 50));
-
-      expect(controller.state.channelSortedSeries.map((s) => s.id),
-          ['ta2', 'ta1']);
-
-      controller.setChannelSort(AudioChannelSort.name);
-      expect(controller.state.channelSortedSeries.map((s) => s.id),
-          ['ta2', 'ta1']);
-
-      controller.dispose();
-    });
-
-test('newest sort orders by recency, placing series without a date last',
-        () async {
-      final older = _youtubeSeries(
-        'old',
-        'Older Channel',
-        5,
-        latestPublishedAt: DateTime.utc(2025, 1, 1),
-      );
-      final newer = _youtubeSeries(
-        'new',
-        'Newer Channel',
-        2,
-        latestPublishedAt: DateTime.utc(2026, 9, 15),
-      );
-      final unknown = _youtubeSeries('na', 'No Date Channel', 50);
-
-      final controller = AudioLibraryController(
-        catalogService: _FakeCatalogService([older, newer, unknown]),
-        storageService: _FakeStorageService(),
-        langController: LibraryLanguagesController(),
-        channelService: _FakeChannelService({
-          'Older Channel',
-          'Newer Channel',
-          'No Date Channel',
-        }),
-      );
-
-      await Future<void>.delayed(const Duration(milliseconds: 50));
-      controller.selectFormat(AudioFormat.youtube);
-
-      controller.setChannelSort(AudioChannelSort.newest);
-      expect(controller.state.channelSortedSeries.map((s) => s.id),
-          ['new', 'old', 'na']); // recency desc, undated pushed last
-
-      controller.dispose();
-    });
-
-    test('YouTube tab hides channels the user is not subscribed to', () async {
-      final subscribed = _youtubeSeries('c', 'Alpha Channel', 50);
-      final unsubscribed = _youtubeSeries('b', 'Beta Channel', 3);
-
-      final controller = AudioLibraryController(
-        catalogService: _FakeCatalogService([subscribed, unsubscribed]),
-        storageService: _FakeStorageService(),
-        langController: LibraryLanguagesController(),
-        channelService: _FakeChannelService({'Alpha Channel'}),
-      );
-
-      await Future<void>.delayed(const Duration(milliseconds: 50));
-      controller.selectFormat(AudioFormat.youtube);
-
-      expect(controller.state.filteredSeries.map((s) => s.id), ['c']);
-      expect(controller.state.hasChannelSubscriptions, isTrue);
-      expect(controller.state.shouldShowSubscribedCta, isFalse);
-
-      controller.dispose();
-    });
-
-    test('YouTube tab without subscriptions shows the subscribe call to action',
-        () async {
+      final channels = _FakeChannelService(const {});
       final controller = AudioLibraryController(
         catalogService: _FakeCatalogService([
-          _youtubeSeries('c', 'Alpha Channel', 50),
+          _channelSeries('alpha', 'Alpha Channel', 20),
+          _channelSeries('beta', 'Beta Channel', 10),
         ]),
-        storageService: _FakeStorageService(),
+        channelService: channels,
         langController: LibraryLanguagesController(),
-        channelService: _FakeChannelService(const {}),
       );
+      await controller.loadData();
 
-      await Future<void>.delayed(const Duration(milliseconds: 50));
-      controller.selectFormat(AudioFormat.youtube);
+      controller.selectScope(AudioHomeScope.following);
+      expect(controller.state.scopedSeries, isEmpty);
+      expect(controller.state.followedChannelSeries, isEmpty);
 
-      expect(controller.state.filteredSeries, isEmpty);
-      expect(controller.state.hasChannelSubscriptions, isFalse);
-      expect(controller.state.shouldShowSubscribedCta, isTrue);
+      channels.setSubscription(const {'alpha'});
+      expect(controller.state.scopedSeries.map((s) => s.id), ['alpha']);
+      expect(controller.state.followedChannelSeries.map((s) => s.id), ['alpha']);
 
-      controller.dispose();
-    });
-
-    test('archive format ignores channel subscriptions', () async {
-      final archive = _series('a1', 'Romans Exposition');
-      final controller = AudioLibraryController(
-        catalogService: _FakeCatalogService([archive]),
-        storageService: _FakeStorageService(),
-        langController: LibraryLanguagesController(),
-        channelService: _FakeChannelService(const {}),
-      );
-
-      await Future<void>.delayed(const Duration(milliseconds: 50));
-
-      // Default format is archive: no subscriptions yet, but archive content
-      // must still be reachable and the CTA must not appear.
-      expect(controller.state.filteredSeries.map((s) => s.id), ['a1']);
-      expect(controller.state.shouldShowSubscribedCta, isFalse);
-
-      controller.dispose();
-    });
-
-    test('subscription changes propagate from ChannelService into state',
-        () async {
-      final series = _youtubeSeries('c', 'Alpha Channel', 50);
-      final channelService = _FakeChannelService(const {});
-      final controller = AudioLibraryController(
-        catalogService: _FakeCatalogService([series]),
-        storageService: _FakeStorageService(),
-        langController: LibraryLanguagesController(),
-        channelService: channelService,
-      );
-
-      await Future<void>.delayed(const Duration(milliseconds: 50));
-      controller.selectFormat(AudioFormat.youtube);
-      expect(controller.state.shouldShowSubscribedCta, isTrue);
-
-      // User subscribes elsewhere (e.g. ChannelsScreen): state reacts live.
-      channelService.setSubscription({'Alpha Channel'});
-      await Future<void>.delayed(const Duration(milliseconds: 50));
-      expect(controller.state.filteredSeries.map((s) => s.id), ['c']);
-      expect(controller.state.shouldShowSubscribedCta, isFalse);
-
-      // Unsubscribing brings the call to action back.
-      channelService.setSubscription(const {});
-      expect(controller.state.filteredSeries, isEmpty);
-      expect(controller.state.shouldShowSubscribedCta, isTrue);
+      channels.setSubscription(const {});
+      expect(controller.state.scopedSeries, isEmpty);
 
       controller.dispose();
     });

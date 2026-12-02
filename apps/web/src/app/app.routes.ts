@@ -191,10 +191,48 @@ export const routes: Routes = [
           ),
       },
       {
+        path: 'audio/browse',
+        loadComponent: () =>
+          import('./features/audio/pages/audio-library.component').then(
+            (m) => m.AudioLibraryComponent,
+          ),
+      },
+      {
+        path: 'audio/search',
+        loadComponent: () =>
+          import('./features/audio/pages/audio-library.component').then(
+            (m) => m.AudioLibraryComponent,
+          ),
+      },
+      {
         path: 'audio/series/:id',
         loadComponent: () =>
           import('./features/audio/pages/audio-series-detail.component').then(
             (m) => m.AudioSeriesDetailComponent,
+          ),
+      },
+      {
+        path: 'audio/tracks/:id',
+        data: { kind: 'track' },
+        loadComponent: () =>
+          import('./features/audio/pages/audio-detail-route.component').then(
+            (m) => m.AudioDetailRouteComponent,
+          ),
+      },
+      {
+        path: 'audio/channel/:id',
+        data: { kind: 'channel' },
+        loadComponent: () =>
+          import('./features/audio/pages/audio-detail-route.component').then(
+            (m) => m.AudioDetailRouteComponent,
+          ),
+      },
+      {
+        path: 'audio/collections/:id',
+        data: { kind: 'collection' },
+        loadComponent: () =>
+          import('./features/audio/pages/audio-detail-route.component').then(
+            (m) => m.AudioDetailRouteComponent,
           ),
       },
       {

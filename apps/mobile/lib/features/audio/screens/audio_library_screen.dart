@@ -1,30 +1,33 @@
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
 
 import '../../../core/layout/content_width.dart';
 import '../../../core/theme/app_tokens.dart';
 import '../../../shared/services/library_languages_controller.dart';
-import '../../../shared/ui/language_dropdown.dart';
+import '../../../shared/ui/language_meta.dart';
 import '../controllers/audio_library_controller.dart';
 import '../models/audio_series.dart';
-import '../widgets/audio_category_chips.dart';
-import '../widgets/audio_category_rail.dart';
-import '../widgets/audio_continue_listening_card.dart';
-import '../widgets/audio_grouped_sections.dart';
-import '../widgets/audio_search_bar.dart';
-import '../widgets/audio_series_carousel.dart';
-import '../widgets/audio_series_grid.dart';
-import '../widgets/audio_channel_grid.dart';
-import '../widgets/audio_view_mode_segmented_bar.dart';
+import '../widgets/audio_filter_sheet.dart';
+import '../widgets/audio_home_shelves.dart';
+import '../widgets/audio_library_view.dart';
 
-/// Main Audio tab screen — browse sermon series with real-time inline search,
-/// segmented view modes (Featured, By Category, By Speaker, A–Z), horizontal
-/// category rails, and language filtering. Thin assembler: all behavior
-/// lives in [AudioLibraryController], the widgets are presentational.
+/// YouTube Music–inspired Audio Home & Unified Shared Library (`/audio`).
+///
+/// Thin assembler: all behavioral state lives in [AudioLibraryController].
 class AudioLibraryScreen extends StatefulWidget {
   final LibraryLanguagesController? langController;
+  final String? initialView;
+  final String? initialScope;
+  final AudioLibraryController? controller;
 
-  const AudioLibraryScreen({super.key, this.langController});
+  const AudioLibraryScreen({
+    super.key,
+    this.langController,
+    this.initialView,
+    this.initialScope,
+    this.controller,
+  });
 
   @override
   State<AudioLibraryScreen> createState() => _AudioLibraryScreenState();
@@ -32,25 +35,89 @@ class AudioLibraryScreen extends StatefulWidget {
 
 class _AudioLibraryScreenState extends State<AudioLibraryScreen> {
   late final AudioLibraryController _controller;
-  final TextEditingController _searchController = TextEditingController();
+  late final bool _ownsController;
 
   @override
   void initState() {
     super.initState();
-    _controller = AudioLibraryController(
-      langController: widget.langController,
-    );
+    if (widget.controller != null) {
+      _controller = widget.controller!;
+      _ownsController = false;
+    } else {
+      _controller = AudioLibraryController(
+        langController: widget.langController,
+        initialView: AudioHomeView.fromQuery(widget.initialView),
+        initialScope: AudioHomeScope.fromQuery(widget.initialScope),
+      );
+      _ownsController = true;
+    }
+  }
+
+  @override
+  void didUpdateWidget(covariant AudioLibraryScreen oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.initialView != widget.initialView ||
+        oldWidget.initialScope != widget.initialScope) {
+      _controller.syncRouteParams(
+        viewParam: widget.initialView,
+        scopeParam: widget.initialScope,
+      );
+    }
   }
 
   @override
   void dispose() {
-    _searchController.dispose();
-    _controller.dispose();
+    if (_ownsController) {
+      _controller.dispose();
+    }
     super.dispose();
   }
 
+  void _replaceAudioRoute({
+    required AudioHomeView view,
+    required AudioHomeScope scope,
+  }) {
+    final router = GoRouter.maybeOf(context);
+    if (router == null) return;
+    final query = view == AudioHomeView.library
+        ? 'view=library'
+        : 'view=home&scope=${scope.queryValue}';
+    router.replace('/audio?$query');
+  }
+
+  void _selectScope(AudioHomeScope scope) {
+    _controller.selectScope(scope);
+    _replaceAudioRoute(view: AudioHomeView.home, scope: scope);
+  }
+
+  void _selectLibrary() {
+    _controller.selectLibraryView();
+    _replaceAudioRoute(view: AudioHomeView.library, scope: _controller.state.scope);
+  }
+
+  Future<void> _openFilterSheet() async {
+    final state = _controller.state;
+    final applied = await showAudioFilterSheet(
+      context,
+      initialDraft: state.filter,
+      availableLanguages: state.availableLanguages,
+      availableTopics: state.availableTopics,
+      countBuilder: state.countMatchingSeries,
+    );
+    if (applied != null) {
+      _controller.applyFilter(applied);
+    }
+  }
+
+  void _pushRoute(String location, {Object? extra}) {
+    final router = GoRouter.maybeOf(context);
+    if (router != null) {
+      router.push(location, extra: extra);
+    }
+  }
+
   void _openSeries(AudioSeries series) {
-    context.push('/audio/series/${series.id}', extra: series);
+    _pushRoute('/audio/series/${series.id}', extra: series);
   }
 
   @override
@@ -65,380 +132,386 @@ class _AudioLibraryScreenState extends State<AudioLibraryScreen> {
 
         return Scaffold(
           backgroundColor: tokens.background,
-          appBar: AppBar(
-            automaticallyImplyLeading: false,
-            backgroundColor: tokens.background,
-            elevation: 0,
-            title: Text(
-              'Audio Library',
-              style: theme.textTheme.headlineSmall?.copyWith(
-                fontWeight: FontWeight.bold,
-                color: tokens.onSurface,
+          body: DecoratedBox(
+            decoration: BoxDecoration(
+              gradient: LinearGradient(
+                begin: Alignment.topCenter,
+                end: Alignment.bottomCenter,
+                stops: const [0.0, 0.28],
+                colors: [
+                  context.accent.withValues(alpha: 0.12),
+                  tokens.background,
+                ],
               ),
             ),
-            actions: [
-              IconButton(
-                icon: const Icon(Icons.refresh),
-                color: tokens.onSurfaceMuted,
-                tooltip: 'Refresh Library',
-                onPressed: () => _controller.loadData(forceRefresh: true),
-              ),
-            ],
-          ),
-          body: state.isLoading
-              ? const Center(child: CircularProgressIndicator())
-              : Column(
-                  children: [
-                    // Sticky Header Controls
-                    Container(
-                      color: tokens.background,
-                      padding: const EdgeInsets.symmetric(vertical: 8),
-                      child: MaxWidthBox(
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            // 1. Search Bar
-                            Padding(
-                              padding: const EdgeInsets.symmetric(horizontal: 20),
-                              child: AudioSearchBar(
-                                controller: _searchController,
-                                onChanged: _controller.setSearchQuery,
-                                onClear: () {
-                                  _controller.clearSearch();
-                                  FocusScope.of(context).unfocus();
-                                },
-                              ),
-                            ),
-                            const SizedBox(height: 12),
-
-                            // 2. Language Selector
-                            Padding(
-                              padding: const EdgeInsets.symmetric(horizontal: 20),
-                              child: LanguageDropdown(
-                                selectedLanguages:
-                                    _controller.languageController.state.selectedLanguages,
-                                availableLanguages: state.availableLanguages,
-                                itemCounts: state.languageTrackCounts,
-                                onLanguagesSelected:
-                                    _controller.languageController.selectLanguages,
-                                itemNoun: 'tracks',
-                                headerTitle: 'Audio by Language',
-                              ),
-                            ),
-                            const SizedBox(height: 12),
-
-                            // 3. Format and View Mode Selectors
-                            if (!state.isSearching) ...[
-                              Padding(
-                                padding: const EdgeInsets.symmetric(horizontal: 20),
-                                child: Row(
-                                  children: [
-                                    Expanded(
-                                      child: SegmentedButton<AudioFormat>(
-                                        segments: const [
-                                          ButtonSegment(value: AudioFormat.archive, label: Text('Archive')),
-                                          ButtonSegment(value: AudioFormat.songs, label: Text('Songs')),
-                                          ButtonSegment(value: AudioFormat.youtube, label: Text('YouTube')),
-                                        ],
-                                        selected: {state.selectedFormat},
-                                        onSelectionChanged: (set) => _controller.selectFormat(set.first),
-                                      ),
-                                    ),
-                                  ],
-                                ),
-                              ),
-                              // The view-mode selector only applies to
-                              // Archive/Songs; the YouTube tab is a single
-                              // subscribed-channel surface with its own sort.
-                              if (state.selectedFormat != AudioFormat.youtube) ...[
-                                const SizedBox(height: 14),
-                                Padding(
-                                  padding: const EdgeInsets.symmetric(horizontal: 20),
-                                  child: AudioViewModeSegmentedBar(
-                                    currentMode: state.viewMode,
-                                    onModeChanged: _controller.setViewMode,
+            child: SafeArea(
+              bottom: false,
+              child: MaxWidthBox(
+                child: RefreshIndicator(
+                  onRefresh: () => _controller.loadData(forceRefresh: true),
+                  child: CustomScrollView(
+                    physics: const AlwaysScrollableScrollPhysics(),
+                    slivers: [
+                      // Minimal YT Music top bar (zero manual back arrow)
+                      SliverToBoxAdapter(
+                        child: Padding(
+                          padding: const EdgeInsets.fromLTRB(16, 12, 8, 8),
+                          child: Row(
+                            children: [
+                              Expanded(
+                                child: Text(
+                                  'Audio',
+                                  style: theme.textTheme.headlineSmall?.copyWith(
+                                    fontWeight: FontWeight.w800,
+                                    color: tokens.onSurface,
                                   ),
                                 ),
-                              ],
+                              ),
+                              _FilterIconButton(
+                                activeCount: state.activeFilterCount,
+                                onPressed: _openFilterSheet,
+                              ),
+                              IconButton(
+                                icon: Icon(
+                                  Icons.search_rounded,
+                                  color: tokens.onSurface,
+                                ),
+                                tooltip: 'Search Audio',
+                                constraints: const BoxConstraints(
+                                  minWidth: 48,
+                                  minHeight: 48,
+                                ),
+                                onPressed: () => _pushRoute('/audio/search'),
+                              ),
                             ],
-                          ],
-                        ),
-                      ),
-                    ),
-
-                    // Scrollable Body Content
-                    Expanded(
-                      child: RefreshIndicator(
-                        onRefresh: () => _controller.loadData(forceRefresh: true),
-                        child: SingleChildScrollView(
-                          physics: const AlwaysScrollableScrollPhysics(),
-                          padding: const EdgeInsets.symmetric(vertical: 8),
-                          child: MaxWidthBox(
-                            child: Column(
-                              crossAxisAlignment: CrossAxisAlignment.start,
-                              children: [
-                                _buildContent(context, theme, tokens, state),
-                                const SizedBox(height: 100),
-                              ],
-                            ),
                           ),
                         ),
                       ),
-                    ),
-                  ],
+
+                      // Single horizontal pill row
+                      SliverToBoxAdapter(
+                        child: AudioScopePillRow(
+                          view: state.view,
+                          scope: state.scope,
+                          onSelectScope: _selectScope,
+                          onSelectLibrary: _selectLibrary,
+                        ),
+                      ),
+
+                      // Active filter chips directly beneath pill row
+                      if (state.view == AudioHomeView.home &&
+                          state.hasActiveFilters)
+                        SliverToBoxAdapter(
+                          child: _ActiveFilterStrip(
+                            state: state,
+                            onRemoveLang: _controller.removeLanguageFilter,
+                            onRemoveTopic: _controller.removeTopicFilter,
+                            onRemoveBook: _controller.clearBookFilter,
+                            onClearAll: _controller.clearFilter,
+                          ),
+                        ),
+
+                      // Graceful Offline-First banner (Mobile only)
+                      if (!kIsWeb && state.isOffline)
+                        SliverToBoxAdapter(
+                          child: AudioOfflineBanner(
+                            downloadCount: state.downloadedEntries.length,
+                            onOpenDownloads: () =>
+                                _pushRoute('/audio/downloads'),
+                          ),
+                        ),
+
+                      if (state.isLoading && state.allSeries.isEmpty && !state.isOffline)
+                        const SliverFillRemaining(
+                          hasScrollBody: false,
+                          child: Center(child: CircularProgressIndicator()),
+                        )
+                      else if (state.view == AudioHomeView.library)
+                        SliverToBoxAdapter(
+                          child: AudioLibraryView(
+                            state: state,
+                            onOpenLiked: () => _pushRoute('/audio/liked'),
+                            onOpenWatchLater: () =>
+                                _pushRoute('/audio/watch-later'),
+                            onOpenDownloads: () =>
+                                _pushRoute('/audio/downloads'),
+                            onOpenHistory: () => _pushRoute('/audio/history'),
+                            onClearHistory: _controller.clearHistory,
+                            onOpenPlaylist: (p) => _pushRoute(
+                              '/audio/playlists/${p.id}',
+                              extra: p,
+                            ),
+                            onCreatePlaylist: (title, desc) =>
+                                _controller.createPlaylist(
+                              title: title,
+                              description: desc,
+                            ),
+                            onRenamePlaylist: _controller.renamePlaylist,
+                            onDeletePlaylist: _controller.deletePlaylist,
+                            onOpenChannel: (ch) =>
+                                _pushRoute('/audio/channel/${ch.id}'),
+                            onOpenAllFollowed: () =>
+                                _pushRoute('/audio/followed'),
+                          ),
+                        )
+                      else
+                        ..._buildHomeSlivers(context, state),
+
+                      const SliverToBoxAdapter(child: SizedBox(height: 112)),
+                    ],
+                  ),
                 ),
+              ),
+            ),
+          ),
         );
       },
     );
   }
 
-  Widget _buildContent(
+  List<Widget> _buildHomeSlivers(
     BuildContext context,
-    ThemeData theme,
-    AppTokens tokens,
     AudioLibraryViewState state,
   ) {
-    // A. SEARCH RESULTS MODE
-    if (state.isSearching) {
-      final results = state.searchResults;
-      return Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 4),
-            child: Row(
-              mainAxisAlignment: MainAxisAlignment.spaceBetween,
-              children: [
-                Text(
-                  'Search Results (${results.length})',
-                  style: theme.textTheme.titleMedium?.copyWith(
-                    fontWeight: FontWeight.bold,
-                    color: tokens.onSurface,
-                  ),
-                ),
-                TextButton(
-                  onPressed: () {
-                    _searchController.clear();
-                    _controller.clearSearch();
-                  },
-                  child: const Text('Clear Search'),
-                ),
-              ],
+    final quickPicks = state.quickPickTracks;
+    final followed = state.followedChannelSeries;
+    final featured = state.filteredFeaturedSeries;
+    final recent = state.recentlyAddedSeries;
+    final listenAgain = state.listenAgainItems;
+
+    final isEmptyAll = quickPicks.isEmpty &&
+        followed.isEmpty &&
+        featured.isEmpty &&
+        recent.isEmpty &&
+        listenAgain.isEmpty;
+
+    if (isEmptyAll) {
+      return [
+        SliverFillRemaining(
+          hasScrollBody: false,
+          child: _EmptyAudioState(
+            hasFilters: state.hasActiveFilters,
+            isFollowingScope: state.scope == AudioHomeScope.following,
+            onClearFilters: _controller.clearFilter,
+            onBrowseChannels: () => _pushRoute('/channels'),
+          ),
+        ),
+      ];
+    }
+
+    return [
+      if (listenAgain.isNotEmpty)
+        SliverToBoxAdapter(
+          child: AudioListenAgainShelf(entries: listenAgain),
+        ),
+      if (quickPicks.isNotEmpty)
+        SliverToBoxAdapter(
+          child: AudioQuickPicksSection(
+            title: state.isOffline ? 'Downloaded for offline' : 'Quick picks',
+            tracks: quickPicks,
+            isLiked: state.isTrackLiked,
+            isWatchLater: state.isTrackWatchLater,
+            onToggleLike: _controller.toggleLikeTrack,
+            onToggleWatchLater: _controller.toggleWatchLaterTrack,
+          ),
+        ),
+      if (followed.isNotEmpty)
+        SliverToBoxAdapter(
+          child: AudioSeriesShelf(
+            title: 'From followed channels',
+            seriesList: followed,
+            onOpenSeries: _openSeries,
+            onSeeAll: () => _pushRoute('/audio/browse?scope=following'),
+          ),
+        ),
+      if (featured.isNotEmpty)
+        SliverToBoxAdapter(
+          child: AudioSeriesShelf(
+            title: 'Featured series',
+            seriesList: featured,
+            onOpenSeries: _openSeries,
+            onSeeAll: () =>
+                _pushRoute('/audio/browse?scope=${state.scope.queryValue}'),
+          ),
+        ),
+      if (recent.isNotEmpty)
+        SliverToBoxAdapter(
+          child: AudioSeriesShelf(
+            title: 'Recently added',
+            seriesList: recent,
+            onOpenSeries: _openSeries,
+            onSeeAll: () => _pushRoute(
+              '/audio/browse?scope=${state.scope.queryValue}&sort=newest',
             ),
           ),
-          const SizedBox(height: 8),
-          if (results.isEmpty)
-            Center(
-              child: Padding(
-                padding: const EdgeInsets.all(40),
-                child: Column(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    Icon(
-                      Icons.search_off_rounded,
-                      size: 48,
-                      color: tokens.onSurfaceMuted,
-                    ),
-                    const SizedBox(height: 12),
-                    Text(
-                      'No audio series found for "${state.searchQuery}"',
-                      style: theme.textTheme.bodyMedium?.copyWith(
-                        color: tokens.onSurfaceMuted,
-                      ),
-                    ),
-                  ],
+        ),
+    ];
+  }
+}
+
+class _FilterIconButton extends StatelessWidget {
+  final int activeCount;
+  final VoidCallback onPressed;
+
+  const _FilterIconButton({
+    required this.activeCount,
+    required this.onPressed,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    final tokens = context.tokens;
+    final colorScheme = Theme.of(context).colorScheme;
+    return IconButton(
+      tooltip: activeCount > 0 ? 'Filter Audio ($activeCount active)' : 'Filter Audio',
+      constraints: const BoxConstraints(minWidth: 48, minHeight: 48),
+      onPressed: onPressed,
+      icon: Stack(
+        clipBehavior: Clip.none,
+        children: [
+          Icon(
+            Icons.tune_rounded,
+            color: activeCount > 0 ? colorScheme.primary : tokens.onSurface,
+          ),
+          if (activeCount > 0)
+            Positioned(
+              top: -2,
+              right: -2,
+              child: Container(
+                width: 9,
+                height: 9,
+                decoration: BoxDecoration(
+                  color: colorScheme.primary,
+                  shape: BoxShape.circle,
                 ),
               ),
-            )
-          else
-            AudioSeriesGrid(
-              state: state.copyWith(seriesList: results),
-              onReset: () {
-                _searchController.clear();
-                _controller.clearSearch();
-              },
-              onOpenSeries: _openSeries,
             ),
         ],
-      );
-    }
-
-    // B. YOUTUBE — dedicated subscribed-channel grid. Category chips and the
-    // view-mode selector only apply to Archive/Songs; the grid owns its own
-    // empty state (including the subscribe call to action).
-    if (state.selectedFormat == AudioFormat.youtube) {
-      return _buildYouTubeContent(state);
-    }
-
-    // C. BY CATEGORY (ACCORDION / GROUPED SECTIONS)
-    if (state.viewMode == AudioViewMode.byCategory) {
-      return AudioGroupedSections(
-        groups: state.seriesByCategory,
-        onOpenSeries: _openSeries,
-        emptyMessage: 'No audio categories found for selected language.',
-      );
-    }
-
-    // D. BY SPEAKER (ACCORDION / GROUPED SECTIONS)
-    if (state.viewMode == AudioViewMode.bySpeaker) {
-      return AudioGroupedSections(
-        groups: state.seriesBySpeaker,
-        onOpenSeries: _openSeries,
-        emptyMessage: 'No speakers found for selected language.',
-      );
-    }
-
-    // E. ALPHABETICAL (A–Z)
-    if (state.viewMode == AudioViewMode.alphabetical) {
-      return AudioGroupedSections(
-        groups: state.seriesAlphabetical,
-        onOpenSeries: _openSeries,
-        emptyMessage: 'No audio series found for selected language.',
-      );
-    }
-
-    // F. FEATURED (DEFAULT)
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        // Category Filter Chips (Only for Archive mode)
-        if (state.selectedFormat == AudioFormat.archive) ...[
-          AudioCategoryChips(
-            categories: AudioLibraryController.categories,
-            selected: state.selectedCategory,
-            onSelected: _controller.selectCategory,
-          ),
-          const SizedBox(height: 16),
-        ],
-
-        // When a specific category is filtered, show full category grid
-        if (state.selectedCategory != 'All') ...[
-          AudioSeriesGrid(
-            state: state,
-            onReset: _controller.resetFilters,
-            onOpenSeries: _openSeries,
-          ),
-        ] else ...[
-          // Continue Listening Card
-          if (state.lastPlayedTrack != null) ...[
-            AudioContinueListeningCard(
-              track: state.lastPlayedTrack!,
-              savedSeconds: state.lastPlayedSeconds,
-            ),
-            const SizedBox(height: 20),
-          ],
-
-          // Featured Carousel
-          if (state.isAllLanguagesSelected && state.filteredSeries.isNotEmpty && state.selectedFormat != AudioFormat.youtube) ...[
-            AudioSeriesCarousel(
-              seriesList: state.filteredSeries,
-              onTapSeries: _openSeries,
-            ),
-            const SizedBox(height: 20),
-          ],
-
-          // Horizontal Rails per Category (Eliminates massive vertical scroll)
-          if (state.selectedFormat == AudioFormat.archive)
-            ..._buildCategoryRails(state)
-          else
-            AudioSeriesGrid(
-              state: state,
-              onReset: _controller.resetFilters,
-              onOpenSeries: _openSeries,
-            ),
-        ],
-      ],
+      ),
     );
   }
+}
 
-  List<Widget> _buildCategoryRails(AudioLibraryViewState state) {
-    final categorized = state.seriesByCategory;
-    final rails = <Widget>[];
+class _ActiveFilterStrip extends StatelessWidget {
+  final AudioLibraryViewState state;
+  final ValueChanged<String> onRemoveLang;
+  final ValueChanged<String> onRemoveTopic;
+  final VoidCallback onRemoveBook;
+  final VoidCallback onClearAll;
 
-    // Priority ordering for category rails
-    final railOrder = [
-      'Bible Survey',
-      'Verse By Verse',
-      'Foundations',
-      'Discipleship',
-      'Christian Living',
-      'Daily Devotions',
-      'Family & Home',
-      'The Church',
-      'Conferences',
-      'Multilingual',
-      'Archive',
-    ];
+  const _ActiveFilterStrip({
+    required this.state,
+    required this.onRemoveLang,
+    required this.onRemoveTopic,
+    required this.onRemoveBook,
+    required this.onClearAll,
+  });
 
-    for (final cat in railOrder) {
-      final list = categorized[cat];
-      if (list != null && list.isNotEmpty) {
-        rails.add(
-          Padding(
-            padding: const EdgeInsets.only(bottom: 24),
-            child: AudioCategoryRail(
-              title: cat,
-              seriesList: list,
-              onSeeAll: () => _controller.selectCategory(cat),
-              onTapSeries: _openSeries,
+  @override
+  Widget build(BuildContext context) {
+    final tokens = context.tokens;
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(16, 4, 16, 4),
+      child: Wrap(
+        spacing: 8,
+        runSpacing: 6,
+        children: [
+          for (final lang in state.filter.languages)
+            InputChip(
+              label: Text(LanguageMeta.fromCode(lang).englishName),
+              onDeleted: () => onRemoveLang(lang),
             ),
-          ),
-        );
-      }
-    }
-
-    // Add any remaining categories not in priority list
-    for (final entry in categorized.entries) {
-      if (!railOrder.contains(entry.key) && entry.value.isNotEmpty) {
-        rails.add(
-          Padding(
-            padding: const EdgeInsets.only(bottom: 24),
-            child: AudioCategoryRail(
-              title: entry.key,
-              seriesList: entry.value,
-              onSeeAll: () => _controller.selectCategory(entry.key),
-              onTapSeries: _openSeries,
+          for (final topic in state.filter.topics)
+            InputChip(
+              label: Text(topic),
+              onDeleted: () => onRemoveTopic(topic),
             ),
+          if (state.filter.scriptureBook != null)
+            InputChip(
+              label: Text(state.filter.scriptureBook!),
+              onDeleted: onRemoveBook,
+            ),
+          ActionChip(
+            label: Text(
+              'Clear all',
+              style: TextStyle(color: tokens.onSurfaceMuted, fontSize: 13),
+            ),
+            onPressed: onClearAll,
           ),
-        );
-      }
-    }
-
-    if (rails.isEmpty && state.filteredSeries.isNotEmpty) {
-      rails.add(
-        AudioSeriesGrid(
-          state: state,
-          onReset: _controller.resetFilters,
-          onOpenSeries: _openSeries,
-        ),
-      );
-    }
-
-    return rails;
-  }
-
-  Widget _buildYouTubeContent(AudioLibraryViewState state) {
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        // Keep the "resume playing" card visible on this tab too.
-        if (state.lastPlayedTrack != null) ...[
-          AudioContinueListeningCard(
-            track: state.lastPlayedTrack!,
-            savedSeconds: state.lastPlayedSeconds,
-          ),
-          const SizedBox(height: 20),
         ],
-        // Always rendered: the grid owns its empty state, including the
-        // subscribe call to action when there are no subscriptions.
-        AudioChannelGrid(
-          state: state,
-          onReset: _controller.resetFilters,
-          onSubscribe: () => context.push('/channels'),
-          onOpenSeries: _openSeries,
-          onChannelSortChanged: _controller.setChannelSort,
+      ),
+    );
+  }
+}
+
+class _EmptyAudioState extends StatelessWidget {
+  final bool hasFilters;
+  final bool isFollowingScope;
+  final VoidCallback onClearFilters;
+  final VoidCallback onBrowseChannels;
+
+  const _EmptyAudioState({
+    required this.hasFilters,
+    required this.isFollowingScope,
+    required this.onClearFilters,
+    required this.onBrowseChannels,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final tokens = context.tokens;
+    return Center(
+      child: Padding(
+        padding: const EdgeInsets.all(32),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Icon(
+              Icons.headphones_rounded,
+              size: 52,
+              color: tokens.onSurfaceDisabled,
+            ),
+            const SizedBox(height: 14),
+            Text(
+              hasFilters
+                  ? 'No audio matches your filters'
+                  : (isFollowingScope
+                      ? 'No followed channels with audio yet'
+                      : 'No audio available right now'),
+              textAlign: TextAlign.center,
+              style: theme.textTheme.titleMedium?.copyWith(
+                color: tokens.onSurface,
+                fontWeight: FontWeight.bold,
+              ),
+            ),
+            const SizedBox(height: 8),
+            Text(
+              hasFilters
+                  ? 'Try removing a language, topic, or Bible book filter.'
+                  : (isFollowingScope
+                      ? 'Follow channels to see their sermons and teachings here.'
+                      : 'Pull down to refresh or check your connection.'),
+              textAlign: TextAlign.center,
+              style: theme.textTheme.bodyMedium?.copyWith(
+                color: tokens.onSurfaceMuted,
+                fontSize: 13.5,
+              ),
+            ),
+            const SizedBox(height: 18),
+            if (hasFilters)
+              FilledButton(
+                onPressed: onClearFilters,
+                child: const Text('Reset filters'),
+              )
+            else if (isFollowingScope)
+              FilledButton(
+                onPressed: onBrowseChannels,
+                child: const Text('Browse channels'),
+              ),
+          ],
         ),
-      ],
+      ),
     );
   }
 }

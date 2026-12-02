@@ -45,13 +45,13 @@ db.exec(`
     title TEXT NOT NULL,
     series_id TEXT NOT NULL,
     series_title TEXT NOT NULL,
-    speaker TEXT NOT NULL,
     duration_seconds INTEGER DEFAULT 0,
     scripture_book TEXT,
     scripture_chapter INTEGER,
     scripture_verse INTEGER,
     language TEXT DEFAULT 'English',
     page_url TEXT,
+    published_at TEXT,
     first_seen_at INTEGER
   );
 
@@ -59,7 +59,6 @@ db.exec(`
     id TEXT PRIMARY KEY,
     title TEXT NOT NULL,
     category TEXT NOT NULL,
-    speaker TEXT NOT NULL,
     cover_url TEXT,
     language TEXT DEFAULT 'English',
     description TEXT,
@@ -67,6 +66,13 @@ db.exec(`
     last_updated_at INTEGER
   );
 `);
+
+// Ensure published_at exists on pre-existing local state ledgers
+try {
+  db.exec('ALTER TABLE audio_tracks ADD COLUMN published_at TEXT');
+} catch (_) {
+  // Column already exists
+}
 
 // ── HTTP Fetchers ─────────────────────────────────────────────────────────────
 
@@ -168,6 +174,15 @@ function parseScripture(title) {
   };
 }
 
+function parsePublishedAt(raw) {
+  if (raw === null || raw === undefined || raw === '') return null;
+  const ms = typeof raw === 'number'
+    ? (raw < 1e12 ? raw * 1000 : raw)
+    : Date.parse(String(raw).trim());
+  if (!Number.isFinite(ms)) return null;
+  return new Date(ms).toISOString();
+}
+
 // ── Crawler Phase 1: Core Systematic Study Series ─────────────────────────────
 
 async function crawlStudySeries() {
@@ -179,7 +194,6 @@ async function crawlStudySeries() {
       title: 'Through The Bible',
       url: 'https://www.cfcindia.com/bible',
       category: 'Bible Survey',
-      speaker: 'Zac Poonen',
       coverUrl: 'https://www.cfcindia.org/resources/en/images/through-the-bible.jpg',
       description: '70-Hour Bible Survey covering the distinctive spiritual message of each book from Genesis to Revelation.'
     },
@@ -188,7 +202,6 @@ async function crawlStudySeries() {
       title: 'Basic Christian Teachings',
       url: 'https://www.cfcindia.com/basic-christian-teachings',
       category: 'Foundations',
-      speaker: 'Zac Poonen',
       coverUrl: 'https://www.cfcindia.org/resources/en/images/basic-christian-teachings.jpg',
       description: '72 foundational teachings on essential Christian truths, discipleship, and victory over sin.'
     },
@@ -197,7 +210,6 @@ async function crawlStudySeries() {
       title: 'All That Jesus Taught',
       url: 'https://www.cfcindia.com/all-that-jesus-taught',
       category: 'Discipleship',
-      speaker: 'Zac Poonen',
       coverUrl: 'https://www.cfcindia.org/resources/en/images/all-that-jesus-taught.jpg',
       description: '80 systematic studies on every command and teaching Jesus gave to His disciples.'
     },
@@ -206,7 +218,6 @@ async function crawlStudySeries() {
       title: 'The Glory of the New Covenant',
       url: 'https://www.cfcindia.com/the-glory-of-the-new-covenant',
       category: 'Christian Living',
-      speaker: 'Zac Poonen',
       coverUrl: 'https://www.cfcindia.org/resources/en/images/glory-of-new-covenant-cd.jpg',
       description: '14 life-changing messages exploring the power and liberty of living under the New Covenant.'
     },
@@ -215,7 +226,6 @@ async function crawlStudySeries() {
       title: 'Sermon on the Mount',
       url: 'https://www.cfcindia.com/sermon-on-the-mount',
       category: 'Discipleship',
-      speaker: 'Zac Poonen',
       coverUrl: 'https://www.cfcindia.org/images/bank/sermon-on-the-mount-study-card.png',
       description: '18 comprehensive verse-by-verse expositions on Matthew chapters 5, 6, and 7.'
     },
@@ -224,7 +234,6 @@ async function crawlStudySeries() {
       title: 'Fundamental Biblical Truths',
       url: 'https://www.cfcindia.com/fundamental-biblical-truths',
       category: 'Foundations',
-      speaker: 'Zac Poonen',
       coverUrl: 'https://www.cfcindia.org/images/bank/FTB-cd-box-lighthouse.jpg',
       description: '28 essential truths on God’s purpose for man, spiritual warfare, faith, and the Church.'
     },
@@ -233,33 +242,31 @@ async function crawlStudySeries() {
       title: 'Words of Life',
       url: 'https://www.cfcindia.com/words-of-life',
       category: 'Foundations',
-      speaker: 'Zac Poonen',
       coverUrl: 'https://www.cfcindia.org/images/bank/words-of-life-english.jpg',
       description: '60 short, impactful messages on spiritual growth, character, and victorious living.'
     }
   ];
 
   const insertTrack = db.prepare(`
-    INSERT INTO audio_tracks (id, audio_url, title, series_id, series_title, speaker, duration_seconds, scripture_book, scripture_chapter, scripture_verse, language, page_url, first_seen_at)
+    INSERT INTO audio_tracks (id, audio_url, title, series_id, series_title, duration_seconds, scripture_book, scripture_chapter, scripture_verse, language, page_url, published_at, first_seen_at)
     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
     ON CONFLICT(id) DO UPDATE SET
       audio_url = excluded.audio_url,
       title = excluded.title,
       series_id = excluded.series_id,
       series_title = excluded.series_title,
-      speaker = excluded.speaker,
       scripture_book = excluded.scripture_book,
       scripture_chapter = excluded.scripture_chapter,
-      scripture_verse = excluded.scripture_verse
+      scripture_verse = excluded.scripture_verse,
+      published_at = COALESCE(excluded.published_at, audio_tracks.published_at)
   `);
 
   const insertSeries = db.prepare(`
-    INSERT INTO audio_series (id, title, category, speaker, cover_url, language, description, track_count, last_updated_at)
-    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
+    INSERT INTO audio_series (id, title, category, cover_url, language, description, track_count, last_updated_at)
+    VALUES (?, ?, ?, ?, ?, ?, ?, ?)
     ON CONFLICT(id) DO UPDATE SET
       title = excluded.title,
       category = excluded.category,
-      speaker = excluded.speaker,
       cover_url = excluded.cover_url,
       description = excluded.description,
       track_count = excluded.track_count,
@@ -288,13 +295,13 @@ async function crawlStudySeries() {
           rawTitle,
           s.id,
           s.title,
-          s.speaker,
           0,
           sc.book,
           sc.chapter,
           sc.verse,
           'English',
           pageUrl,
+          null,
           Date.now()
         );
       }
@@ -303,7 +310,6 @@ async function crawlStudySeries() {
         s.id,
         s.title,
         s.category,
-        s.speaker,
         s.coverUrl,
         'English',
         s.description,
@@ -352,13 +358,13 @@ async function crawlStudySeries() {
           rawTitle,
           bSlug,
           bTitle,
-          'Zac Poonen',
           0,
           sc.book,
           sc.chapter,
           sc.verse,
           'English',
           pageUrl,
+          null,
           Date.now()
         );
       }
@@ -368,7 +374,6 @@ async function crawlStudySeries() {
           bSlug,
           bTitle,
           'Verse By Verse',
-          'Zac Poonen',
           'https://www.cfcindia.org/resources/en/images/verse-by-verse.jpg',
           'English',
           `Detailed verse-by-verse audio exposition through the book of ${b.replace(/-/g, ' ')}.`,
@@ -405,15 +410,15 @@ async function crawlSermonsApi() {
   }
 
   const insertTrack = db.prepare(`
-    INSERT INTO audio_tracks (id, audio_url, title, series_id, series_title, speaker, duration_seconds, scripture_book, scripture_chapter, scripture_verse, language, page_url, first_seen_at)
+    INSERT INTO audio_tracks (id, audio_url, title, series_id, series_title, duration_seconds, scripture_book, scripture_chapter, scripture_verse, language, page_url, published_at, first_seen_at)
     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
     ON CONFLICT(id) DO UPDATE SET
       audio_url = excluded.audio_url,
       title = excluded.title,
       series_id = excluded.series_id,
       series_title = excluded.series_title,
-      speaker = excluded.speaker,
-      language = excluded.language
+      language = excluded.language,
+      published_at = COALESCE(excluded.published_at, audio_tracks.published_at)
   `);
 
   let page = 1;
@@ -431,10 +436,12 @@ async function crawlSermonsApi() {
         if (validMp3s.length === 0) continue;
 
         const title = cleanText(sermon.t || sermon.tt || 'Untitled Sermon');
-        const speaker = cleanText(sermon.a || 'Zac Poonen') || 'Zac Poonen';
         const rawSeries = cleanText(sermon.s || '');
         const language = cleanText(sermon.l || 'English') || 'English';
         const pageUrl = sermon.link ? `https://www.cfcindia.com${sermon.link}` : '';
+        const publishedAt = parsePublishedAt(
+          sermon.publishedAt ?? sermon.published_at ?? sermon.date ?? sermon.d ?? sermon.dt ?? sermon.created
+        );
         const sc = parseScripture(title);
 
         let seriesId = '';
@@ -466,13 +473,13 @@ async function crawlSermonsApi() {
           title,
           seriesId,
           seriesTitle,
-          speaker,
           0,
           sc.book,
           sc.chapter,
           sc.verse,
           language,
           pageUrl,
+          publishedAt,
           Date.now()
         );
         totalApiTracks++;
@@ -543,6 +550,11 @@ async function buildManifests() {
 
   console.log(`Found ${seriesRows.length} active series with audio tracks`);
 
+  // Load curated series descriptions from audio_series table when present
+  const seriesMetaStmt = db.prepare(`
+    SELECT description FROM audio_series WHERE id = ?
+  `);
+
   const catalog = [];
 
   for (const s of seriesRows) {
@@ -551,41 +563,58 @@ async function buildManifests() {
     const language = s.language || 'English';
     const category = categorizeSeries(seriesTitle, language);
     const coverUrl = generateSeriesCover(category, seriesTitle);
+    const seriesMeta = seriesMetaStmt.get(seriesId);
 
-    // Get all tracks for this series
+    // Get all tracks for this series in deterministic order with 0-based sequence
     const tracks = db.prepare(`
-      SELECT id, title, series_id, series_title, speaker, duration_seconds, audio_url,
-             scripture_book, scripture_chapter, scripture_verse
+      SELECT id, title, series_id, series_title, duration_seconds, audio_url,
+             scripture_book, scripture_chapter, scripture_verse, published_at
       FROM audio_tracks
       WHERE series_id = ?
       ORDER BY id ASC
-    `).all(seriesId).map(t => ({
+    `).all(seriesId).map((t, index) => ({
       id: t.id,
+      sequence: index,
       title: t.title,
       seriesId: t.series_id,
       seriesTitle: t.series_title,
-      speaker: t.speaker,
       durationSeconds: t.duration_seconds || 0,
       audioUrl: t.audio_url,
       ifCoverUrl: coverUrl,
+      publishedAt: t.published_at || null,
       scriptureBook: t.scripture_book,
       scriptureChapter: t.scripture_chapter,
       scriptureVerse: t.scripture_verse
     }));
 
+    let latestPublishedMs = null;
+    for (const t of tracks) {
+      if (!t.publishedAt) continue;
+      const ms = Date.parse(t.publishedAt);
+      if (Number.isFinite(ms) && (latestPublishedMs === null || ms > latestPublishedMs)) {
+        latestPublishedMs = ms;
+      }
+    }
+    const latestPublishedAt = latestPublishedMs !== null
+      ? new Date(latestPublishedMs).toISOString()
+      : null;
+
+    const description = (seriesMeta && seriesMeta.description)
+      ? seriesMeta.description
+      : `${seriesTitle} — Audio collection from Christian Fellowship Church.`;
+
     const seriesObj = {
       id: seriesId,
       title: seriesTitle,
-      description: `${seriesTitle} — Audio collection by Zac Poonen and CFC elders.`,
-      speaker: tracks[0]?.speaker || 'Zac Poonen',
+      description,
       trackCount: tracks.length,
       category,
       language,
       coverUrl,
+      latestPublishedAt,
       tracks
     };
 
-    // Write individual series file
     // Write individual series file
     const seriesFile = path.join(RELEASES_SERIES_DIR, `${seriesId}.json`);
     fs.writeFileSync(seriesFile, JSON.stringify(seriesObj, null, 2), 'utf8');
@@ -595,11 +624,11 @@ async function buildManifests() {
       id: seriesId,
       title: seriesTitle,
       description: seriesObj.description,
-      speaker: seriesObj.speaker,
       trackCount: tracks.length,
       category,
       language,
-      coverUrl
+      coverUrl,
+      latestPublishedAt
     });
   }
 

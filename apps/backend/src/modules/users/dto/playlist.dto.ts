@@ -1,6 +1,7 @@
 import {
   Allow,
   IsArray,
+  IsIn,
   IsInt,
   IsOptional,
   IsString,
@@ -45,8 +46,17 @@ export class DeletePlaylistDto {
 }
 
 export class AddPlaylistItemDto {
+  @IsOptional()
+  @IsIn(['video', 'audio'])
+  mediaType?: 'video' | 'audio';
+
+  @IsOptional()
   @IsString()
-  videoId!: string;
+  videoId?: string;
+
+  @IsOptional()
+  @IsString()
+  audioTrackId?: string;
 
   @IsOptional()
   @IsInt()
@@ -59,9 +69,15 @@ export class AddPlaylistItemDto {
 }
 
 export class ReorderPlaylistItemsDto {
+  @IsOptional()
   @IsArray()
   @IsString({ each: true })
-  videoIds!: string[];
+  itemIds?: string[];
+
+  @IsOptional()
+  @IsArray()
+  @IsString({ each: true })
+  videoIds?: string[];
 
   @IsOptional()
   @Allow()

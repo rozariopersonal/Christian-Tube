@@ -1,24 +1,43 @@
 import 'dart:async';
+import 'package:audio_service/audio_service.dart';
 import 'package:audio_session/audio_session.dart';
-import 'package:flutter/foundation.dart' show debugPrint, kIsWeb, visibleForTesting;
+import 'package:flutter/foundation.dart'
+    show VoidCallback, debugPrint, kIsWeb, visibleForTesting;
 import 'package:just_audio/just_audio.dart';
-import 'package:just_audio_background/just_audio_background.dart';
 import '../models/audio_track.dart';
 import 'audio_local_library.dart';
 
+typedef SystemInterruptionCallback = void Function(
+  bool begin, {
+  required bool allowsResume,
+});
+
 /// Wraps the underlying [AudioPlayer] engine and handles streaming,
-/// local chunk caching, fallback URLs, and audio session events.
+/// local file playback, fallback URLs, and OS audio-session notifications.
+///
+/// Strictly adheres to the Single-Authority Playback Policy:
+/// - **NEVER** calls `play()` autonomously on system interruption end.
+/// - **NEVER** emits `artist` or speaker/person-credit metadata in [MediaItem].
 class AudioPlaybackService {
   final AudioPlayer _player;
   bool _isSessionConfigured = false;
   final AudioLocalLibrary _localLibrary;
 
-  StreamSubscription? _becomingNoisySubscription;
-  StreamSubscription? _interruptionSubscription;
-  bool _playOnInterruptionEnd = false;
+  /// Invoked when audio output disconnects (e.g. headphones unplugged).
+  VoidCallback? onBecomingNoisy;
 
-  AudioPlaybackService({AudioPlayer? player, AudioLocalLibrary? localLibrary})
-      : _player = player ?? AudioPlayer(),
+  /// Invoked when the OS begins or ends a focus interruption (e.g. phone call).
+  SystemInterruptionCallback? onSystemInterruption;
+
+  StreamSubscription<void>? _becomingNoisySubscription;
+  StreamSubscription<AudioInterruptionEvent>? _interruptionSubscription;
+
+  AudioPlaybackService({
+    AudioPlayer? player,
+    AudioLocalLibrary? localLibrary,
+    this.onBecomingNoisy,
+    this.onSystemInterruption,
+  })  : _player = player ?? AudioPlayer(),
         _localLibrary = localLibrary ?? AudioLocalLibrary();
 
   Stream<Duration> get positionStream => _player.positionStream;
@@ -35,7 +54,34 @@ class AudioPlaybackService {
   PlayerState get playerState => _player.playerState;
   ProcessingState get processingState => _player.processingState;
 
-  /// Ensures native audio session is properly configured for speech/music background playback.
+  /// Builds a lock-screen / media-session [MediaItem] for [track].
+  ///
+  /// Strictly omits `artist` (zero speaker/person-credit classification).
+  static MediaItem buildMediaItem(AudioTrack track) {
+    final imageUrl = track.displayImageUrl;
+    return MediaItem(
+      id: track.id,
+      title: track.title,
+      album: track.seriesTitle.isNotEmpty ? track.seriesTitle : 'Audio',
+      duration: track.durationSeconds > 0
+          ? Duration(seconds: track.durationSeconds)
+          : null,
+      artUri: (imageUrl != null && imageUrl.isNotEmpty)
+          ? Uri.tryParse(imageUrl)
+          : null,
+      extras: <String, dynamic>{
+        if (track.youtubeVideoId != null)
+          'youtubeVideoId': track.youtubeVideoId,
+        if (track.seriesId.isNotEmpty) 'seriesId': track.seriesId,
+      },
+    );
+  }
+
+  /// Ensures native audio session is properly configured for background playback.
+  ///
+  /// Interruption and becoming-noisy events are forwarded to the single-authority
+  /// controller via [onSystemInterruption] and [onBecomingNoisy]; this service
+  /// never resumes playback autonomously.
   Future<void> _ensureAudioSession() async {
     if (_isSessionConfigured || kIsWeb) return;
     try {
@@ -43,20 +89,33 @@ class AudioPlaybackService {
       await session.configure(const AudioSessionConfiguration.speech());
       _becomingNoisySubscription?.cancel();
       _becomingNoisySubscription = session.becomingNoisyEventStream.listen((_) {
-        pause();
+        if (onBecomingNoisy != null) {
+          onBecomingNoisy!();
+        } else {
+          pause();
+        }
       });
       _interruptionSubscription?.cancel();
-      _interruptionSubscription = session.interruptionEventStream.listen((event) {
+      _interruptionSubscription =
+          session.interruptionEventStream.listen((event) {
         if (event.begin) {
           switch (event.type) {
             case AudioInterruptionType.duck:
               setVolume(0.3);
               break;
             case AudioInterruptionType.pause:
+              if (onSystemInterruption != null) {
+                onSystemInterruption!(true, allowsResume: true);
+              } else {
+                pause();
+              }
+              break;
             case AudioInterruptionType.unknown:
-              final wasPlaying = isPlaying;
-              pause();
-              _playOnInterruptionEnd = wasPlaying;
+              if (onSystemInterruption != null) {
+                onSystemInterruption!(true, allowsResume: false);
+              } else {
+                pause();
+              }
               break;
           }
         } else {
@@ -65,12 +124,10 @@ class AudioPlaybackService {
               setVolume(1.0);
               break;
             case AudioInterruptionType.pause:
-              if (_playOnInterruptionEnd) {
-                _playOnInterruptionEnd = false;
-                play();
-              }
+              onSystemInterruption?.call(false, allowsResume: true);
               break;
             case AudioInterruptionType.unknown:
+              onSystemInterruption?.call(false, allowsResume: false);
               break;
           }
         }
@@ -81,26 +138,22 @@ class AudioPlaybackService {
     }
   }
 
-  /// Loads and prepares an [AudioTrack] for streaming with local chunk caching.
+  /// Loads and prepares an [AudioTrack] for streaming or local playback.
+  ///
   /// If the track has been downloaded for offline use, the local file is played
-  /// instead of the remote stream. Otherwise the primary [audioUrl] is used, with
-  /// automatic fallback to [fallbackUrl] on failure.
-  Future<Duration?> loadTrack(AudioTrack track, {int initialPositionSec = 0}) async {
+  /// instead of the remote stream. Otherwise the primary `streamUrl`/`audioUrl`
+  /// is used, with automatic fallback to `fallbackUrl` on failure.
+  Future<Duration?> loadTrack(
+    AudioTrack track, {
+    int initialPositionSec = 0,
+  }) async {
     await _ensureAudioSession();
 
     final initialPosition = initialPositionSec > 0
         ? Duration(seconds: initialPositionSec)
         : Duration.zero;
 
-    final imageUrl = track.displayImageUrl;
-    final mediaItem = MediaItem(
-      id: track.id,
-      album: track.speaker.isNotEmpty ? track.speaker : 'ChristianApp',
-      title: track.title,
-      artist: track.speaker,
-      artUri: (imageUrl != null && imageUrl.isNotEmpty) ? Uri.tryParse(imageUrl) : null,
-      extras: {'youtubeVideoId': track.youtubeVideoId},
-    );
+    final mediaItem = buildMediaItem(track);
 
     // Offline: prefer the locally downloaded file when present.
     final localUri = await _localLibrary.localUriFor(track);
@@ -117,8 +170,9 @@ class AudioPlaybackService {
 
     try {
       // Prefer streamUrl (resolved direct audio file) over audioUrl (may be a landing page).
-      final primaryUrl =
-          track.streamUrl?.isNotEmpty == true ? track.streamUrl! : track.audioUrl;
+      final primaryUrl = track.streamUrl?.isNotEmpty == true
+          ? track.streamUrl!
+          : track.audioUrl;
       final source = buildStreamAudioSource(primaryUrl, tag: mediaItem);
 
       final duration = await _player.setAudioSource(

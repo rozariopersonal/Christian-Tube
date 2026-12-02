@@ -4,26 +4,24 @@ import 'package:flutter/material.dart';
 import '../../../core/theme/app_tokens.dart';
 import '../models/audio_track.dart';
 
-/// Album cover art in the full player, capped at 320dp with a headphones
-/// fallback when no cover is available.
+/// Album cover art in the full player, capped at [maxExtent] (default 300dp)
+/// with a headphones fallback when no cover is available.
 class FullPlayerCoverArt extends StatelessWidget {
   final AudioTrack track;
+  final double maxExtent;
 
   const FullPlayerCoverArt({
     super.key,
     required this.track,
+    this.maxExtent = 300,
   });
 
   @override
   Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    final tokens = theme.extension<AppTokens>() ??
-        (theme.brightness == Brightness.dark
-            ? AppTokens.dark
-            : AppTokens.light);
+    final tokens = context.tokens;
 
     return ConstrainedBox(
-      constraints: const BoxConstraints(maxHeight: 320, maxWidth: 320),
+      constraints: BoxConstraints(maxHeight: maxExtent, maxWidth: maxExtent),
       child: AspectRatio(
         aspectRatio: 1,
         child: ClipRRect(
@@ -33,7 +31,7 @@ class FullPlayerCoverArt extends StatelessWidget {
               color: tokens.surfaceVariant,
               boxShadow: [
                 BoxShadow(
-                  color: tokens.scrim.withValues(alpha: 0.3),
+                  color: tokens.scrim.withValues(alpha: 0.28),
                   blurRadius: 18,
                   offset: const Offset(0, 8),
                 ),
@@ -58,12 +56,11 @@ class _CoverFallback extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final theme = Theme.of(context);
     return Center(
       child: Icon(
-        Icons.headphones,
+        Icons.headphones_rounded,
         size: 80,
-        color: theme.colorScheme.primary.withValues(alpha: 0.5),
+        color: context.primary.withValues(alpha: 0.5),
       ),
     );
   }
