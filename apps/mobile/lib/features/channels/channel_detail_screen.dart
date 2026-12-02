@@ -14,11 +14,6 @@ import '../../core/theme/app_tokens.dart';
 import '../../core/utils/formatters.dart';
 import '../../shared/ui/channel_avatar.dart';
 import '../../shared/ui/video_card.dart';
-import '../audio/models/audio_series.dart';
-import '../audio/models/audio_track.dart';
-import '../audio/services/audio_catalog_service.dart';
-import '../audio/widgets/audio_artwork.dart';
-import '../audio/widgets/audio_track_list_tile.dart';
 import 'channel_service.dart';
 
 /// Mutually exclusive partition of a channel's videos into regular videos,
@@ -48,17 +43,13 @@ import 'channel_service.dart';
 class ChannelDetailScreen extends StatefulWidget {
   final String channelId;
   final ChannelService? channelService;
-  final AudioCatalogService? audioCatalogService;
   final Dio? dio;
-  final int initialTab;
 
   const ChannelDetailScreen({
     super.key,
     required this.channelId,
     this.channelService,
-    this.audioCatalogService,
     this.dio,
-    this.initialTab = 0,
   });
 
   @override
@@ -68,7 +59,6 @@ class ChannelDetailScreen extends StatefulWidget {
 class _ChannelDetailScreenState extends State<ChannelDetailScreen>
     with SingleTickerProviderStateMixin {
   late final ChannelService _channelService;
-  late final AudioCatalogService _audioCatalogService;
   late final Dio _dio;
 
   late TabController _tabController;
@@ -78,23 +68,15 @@ class _ChannelDetailScreenState extends State<ChannelDetailScreen>
   List<Video> _videos = [];
   List<Video> _shorts = [];
   List<Video> _streams = [];
-  List<AudioSeries> _audioSeries = [];
-  List<AudioTrack> _audioTracks = [];
 
   bool _isLoadingVideos = true;
-  bool _isLoadingAudio = true;
 
   @override
   void initState() {
     super.initState();
     _channelService = widget.channelService ?? ChannelService();
-    _audioCatalogService = widget.audioCatalogService ?? AudioCatalogService();
     _dio = widget.dio ?? ApiClient().dio;
-    _tabController = TabController(
-      length: 5,
-      vsync: this,
-      initialIndex: widget.initialTab.clamp(0, 4),
-    );
+    _tabController = TabController(length: 4, vsync: this);
     _loadData();
   }
 
@@ -108,21 +90,10 @@ class _ChannelDetailScreenState extends State<ChannelDetailScreen>
     setState(() {
       _isLoading = true;
       _isLoadingVideos = true;
-      _isLoadingAudio = true;
     });
 
     // Fetch Channel Details
     _channel = await _channelService.fetchChannelDetails(widget.channelId);
-
-    // Fetch channel audio series & tracks in parallel with videos
-    final audioFuture = _audioCatalogService
-        .getChannel(widget.channelId, limit: 40)
-        .then((page) {
-      _audioSeries = page.items;
-      _audioTracks = page.tracks;
-    }).catchError((e) {
-      debugPrint('Error fetching channel audio: $e');
-    });
 
     // Fetch all videos (including shorts) for this channel
     if (_channel != null) {
@@ -150,13 +121,10 @@ class _ChannelDetailScreenState extends State<ChannelDetailScreen>
       }
     }
 
-    await audioFuture;
-
     if (mounted) {
       setState(() {
         _isLoading = false;
         _isLoadingVideos = false;
-        _isLoadingAudio = false;
       });
     }
   }
@@ -259,7 +227,6 @@ class _ChannelDetailScreenState extends State<ChannelDetailScreen>
                     Tab(text: 'Videos'),
                     Tab(text: 'Shorts'),
                     Tab(text: 'Live'),
-                    Tab(text: 'Audio'),
                     Tab(text: 'About'),
                   ],
                 ),
@@ -274,7 +241,6 @@ class _ChannelDetailScreenState extends State<ChannelDetailScreen>
             _buildVideosTab(_videos),
             _buildShortsTab(_shorts),
             _buildVideosTab(_streams),
-            _buildAudioTab(),
             _buildAboutTab(),
           ],
         ),
@@ -503,160 +469,6 @@ class _ChannelDetailScreenState extends State<ChannelDetailScreen>
                 ],
               ),
             ),
-          );
-        },
-      ),
-    );
-  }
-
-  Widget _buildAudioTab() {
-    if (_isLoadingAudio) {
-      return const Center(child: CircularProgressIndicator());
-    }
-    if (_audioSeries.isEmpty && _audioTracks.isEmpty) {
-      return Center(
-        child: Padding(
-          padding: const EdgeInsets.all(24),
-          child: Text(
-            'No audio available for this channel yet.',
-            style: TextStyle(
-              color: context.tokens.onSurfaceMuted,
-              fontSize: 14,
-            ),
-          ),
-        ),
-      );
-    }
-
-    final theme = Theme.of(context);
-    final tokens = context.tokens;
-    final screenClass = ScreenClass.of(context);
-
-    return MaxWidthBox(
-      child: LayoutBuilder(
-        builder: (context, constraints) {
-          const horizontalPadding = 16.0;
-          const crossAxisSpacing = 14.0;
-          final maxCrossAxisExtent = screenClass.isCompact ? 220.0 : 240.0;
-          final availableWidth =
-              math.max(0.0, constraints.maxWidth - horizontalPadding * 2);
-          final crossAxisCount = math.max(
-            1,
-            (availableWidth / (maxCrossAxisExtent + crossAxisSpacing)).ceil(),
-          );
-          final tileWidth = (availableWidth -
-                  crossAxisSpacing * (crossAxisCount - 1)) /
-              crossAxisCount;
-          final textScaler = MediaQuery.textScalerOf(context);
-          final titleHeight = textScaler.scale(14.0) * 1.45;
-          final subtitleHeight = textScaler.scale(13.0) * 1.45;
-          final seriesMainAxisExtent =
-              tileWidth + 8 + titleHeight + subtitleHeight + 6;
-
-          return CustomScrollView(
-            slivers: [
-              if (_audioSeries.isNotEmpty) ...[
-                SliverToBoxAdapter(
-                  child: Padding(
-                    padding: const EdgeInsets.fromLTRB(16, 16, 16, 10),
-                    child: Text(
-                      'Audio Series',
-                      style: theme.textTheme.titleMedium?.copyWith(
-                        color: tokens.onSurface,
-                        fontWeight: FontWeight.w800,
-                      ),
-                    ),
-                  ),
-                ),
-                SliverPadding(
-                  padding: const EdgeInsets.symmetric(
-                    horizontal: horizontalPadding,
-                  ),
-                  sliver: SliverGrid(
-                    gridDelegate: SliverGridDelegateWithMaxCrossAxisExtent(
-                      maxCrossAxisExtent: maxCrossAxisExtent,
-                      mainAxisSpacing: 14,
-                      crossAxisSpacing: crossAxisSpacing,
-                      mainAxisExtent: seriesMainAxisExtent,
-                    ),
-                    delegate: SliverChildBuilderDelegate(
-                      (context, index) {
-                        final s = _audioSeries[index];
-                        return InkWell(
-                          borderRadius: BorderRadius.circular(12),
-                          onTap: () => context.push(
-                            '/audio/series/${s.id}',
-                            extra: s,
-                          ),
-                          child: Column(
-                            crossAxisAlignment: CrossAxisAlignment.start,
-                            children: [
-                              AspectRatio(
-                                aspectRatio: 1,
-                                child: LayoutBuilder(
-                                  builder: (ctx, c) => AudioArtwork(
-                                    imageUrl: s.coverUrl ?? s.channelThumbnail,
-                                    size: math.min(c.maxWidth, c.maxHeight),
-                                    borderRadius: 12,
-                                  ),
-                                ),
-                              ),
-                              const SizedBox(height: 8),
-                              Text(
-                                s.title,
-                                maxLines: 1,
-                                overflow: TextOverflow.ellipsis,
-                                style: theme.textTheme.bodyMedium?.copyWith(
-                                  color: tokens.onSurface,
-                                  fontWeight: FontWeight.w600,
-                                  fontSize: 14,
-                                ),
-                              ),
-                              Text(
-                                '${s.trackCount} tracks',
-                                maxLines: 1,
-                                overflow: TextOverflow.ellipsis,
-                                style: theme.textTheme.bodySmall?.copyWith(
-                                  color: tokens.onSurfaceMuted,
-                                  fontSize: 13,
-                                ),
-                              ),
-                            ],
-                          ),
-                        );
-                      },
-                      childCount: _audioSeries.length,
-                    ),
-                  ),
-                ),
-              ],
-              if (_audioTracks.isNotEmpty) ...[
-                SliverToBoxAdapter(
-                  child: Padding(
-                    padding: const EdgeInsets.fromLTRB(16, 20, 16, 8),
-                    child: Text(
-                      'Audio Tracks',
-                      style: theme.textTheme.titleMedium?.copyWith(
-                        color: tokens.onSurface,
-                        fontWeight: FontWeight.w800,
-                      ),
-                    ),
-                  ),
-                ),
-                SliverList(
-                  delegate: SliverChildBuilderDelegate(
-                    (context, index) => AudioTrackListTile(
-                      track: _audioTracks[index],
-                      index: index,
-                      queue: _audioTracks,
-                      showArtwork: true,
-                    ),
-                    childCount: _audioTracks.length,
-                  ),
-                ),
-              ],
-              const SliverToBoxAdapter(child: SizedBox(height: 100)),
-            ],
           );
         },
       ),

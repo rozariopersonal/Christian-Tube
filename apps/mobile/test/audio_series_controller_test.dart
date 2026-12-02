@@ -23,12 +23,13 @@ class _FakeStorageService extends AudioStorageService {
   Future<int> getPosition(String trackId) async => 0;
 }
 
-AudioTrack _track(String id, String title) {
+AudioTrack _track(String id, String title, {String speaker = 'Zac Poonen'}) {
   return AudioTrack(
     id: id,
     title: title,
     seriesId: 's1',
     seriesTitle: 'Test Series',
+    speaker: speaker,
     durationSeconds: 300,
     audioUrl: 'https://example.com/$id.mp3',
   );
@@ -39,6 +40,7 @@ AudioSeries _series(List<AudioTrack> tracks) {
     id: 's1',
     title: 'Test Series',
     description: '',
+    speaker: 'Zac Poonen',
     coverUrl: null,
     trackCount: tracks.length,
     category: 'Verse By Verse',
@@ -54,7 +56,7 @@ void main() {
     final tracks = [
       _track('1', 'Romans Exposition – Justification by Faith'),
       _track('2', 'Romans 5 – Peace with God'),
-      _track('3', 'Kingdom of God Revealed'),
+      _track('3', 'Kingdom of God Revealed', speaker: 'Ian Thomas'),
     ];
 
     test('filteredTracks returns everything when the query is blank', () {
@@ -75,9 +77,9 @@ void main() {
           isTrue);
     });
 
-    test('filteredTracks matches case-insensitively by title', () {
+    test('filteredTracks filters by speaker', () {
       final state = AudioSeriesViewState(series: _series(tracks))
-          .copyWith(searchQuery: 'kingdom');
+          .copyWith(searchQuery: 'Ian Thomas');
       expect(state.filteredTracks.length, 1);
       expect(state.filteredTracks.first.title, 'Kingdom of God Revealed');
     });

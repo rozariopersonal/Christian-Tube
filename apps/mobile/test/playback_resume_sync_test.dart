@@ -19,6 +19,7 @@ void main() {
       title: 'Genesis - Part 1: Creation',
       seriesId: 'through_the_bible',
       seriesTitle: 'Through The Bible',
+      speaker: 'Zac Poonen',
       durationSeconds: 3600,
       audioUrl: 'https://example.com/audio/genesis1.mp3',
     );
@@ -28,6 +29,7 @@ void main() {
       title: 'Genesis - Part 2: The Fall',
       seriesId: 'through_the_bible',
       seriesTitle: 'Through The Bible',
+      speaker: 'Zac Poonen',
       durationSeconds: 3500,
       audioUrl: 'https://example.com/audio/genesis2.mp3',
     );
@@ -115,6 +117,7 @@ void main() {
         title: 'Remote Test Track',
         seriesId: 'series_1',
         seriesTitle: 'Series 1',
+        speaker: 'Speaker',
         durationSeconds: 1200,
         audioUrl: 'https://example.com/track.mp3',
       );

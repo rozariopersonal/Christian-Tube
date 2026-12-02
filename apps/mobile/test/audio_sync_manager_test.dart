@@ -24,6 +24,7 @@ void main() {
         id: 'dummy',
         title: 'dummy',
         description: '',
+        speaker: '',
         category: '',
         language: '',
         trackCount: 0,

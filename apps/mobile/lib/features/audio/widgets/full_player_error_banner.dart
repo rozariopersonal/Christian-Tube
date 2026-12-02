@@ -34,9 +34,9 @@ class FullPlayerErrorBanner extends StatelessWidget {
           Expanded(
             child: Text(
               message ?? 'Unable to stream audio.',
-              style: theme.textTheme.bodyMedium?.copyWith(
+              style: TextStyle(
                 color: theme.colorScheme.onErrorContainer,
-                fontSize: 13,
+                fontSize: 12.5,
               ),
             ),
           ),
@@ -44,13 +44,11 @@ class FullPlayerErrorBanner extends StatelessWidget {
           FilledButton.tonal(
             onPressed: onRetry,
             style: FilledButton.styleFrom(
-              padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
-              minimumSize: const Size(0, 48),
+              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
+              minimumSize: Size.zero,
+              tapTargetSize: MaterialTapTargetSize.shrinkWrap,
             ),
-            child: Text(
-              'Retry',
-              style: theme.textTheme.labelLarge?.copyWith(fontSize: 13),
-            ),
+            child: const Text('Retry', style: TextStyle(fontSize: 12)),
           ),
         ],
       ),

@@ -35,7 +35,6 @@ dependencies:
   youtube_explode_dart: ^3.1.0
   just_audio: ^0.10.6
   audio_session: ^0.2.4
-  audio_service: ^0.18.18
 
   # Admin Background Audio Processing & Push (FCM)
   workmanager: ^0.9.0+3

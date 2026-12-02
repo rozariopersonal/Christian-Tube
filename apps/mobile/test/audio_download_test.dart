@@ -11,6 +11,7 @@ AudioTrack _track(String id, {String seriesId = 'ttb', String? url}) => AudioTra
       title: 'Track $id',
       seriesId: seriesId,
       seriesTitle: 'Through The Bible',
+      speaker: 'Zac Poonen',
       durationSeconds: 300,
       audioUrl: url ?? 'https://example.com/$id.mp3',
     );
@@ -182,6 +183,7 @@ void main() {
         title: 'Prefer stream',
         seriesId: 'series_a',
         seriesTitle: 'Series',
+        speaker: 'Zac Poonen',
         durationSeconds: 300,
         audioUrl: serverUrl('page.mp3'),
         streamUrl: serverUrl('stream.mp3'),

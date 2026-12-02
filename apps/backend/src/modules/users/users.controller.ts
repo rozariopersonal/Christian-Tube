@@ -168,23 +168,13 @@ export class UsersController {
   }
 
   @UseGuards(AuthGuard)
-  @Delete('playlists/:playlistId/items/:itemId')
+  @Delete('playlists/:playlistId/items/:videoId')
   async removePlaylistItem(
     @CurrentUser() user: CurrentUserType,
     @Param('playlistId') playlistId: string,
-    @Param('itemId') itemId: string,
+    @Param('videoId') videoId: string,
   ) {
-    return this.userPlaylistsService.removeItem(user.userId, playlistId, itemId);
-  }
-
-  @UseGuards(AuthGuard)
-  @Put('playlists/:playlistId/reorder')
-  async reorderPlaylist(
-    @CurrentUser() user: CurrentUserType,
-    @Param('playlistId') playlistId: string,
-    @Body() dto: ReorderPlaylistItemsDto,
-  ) {
-    return this.userPlaylistsService.reorderItems(user.userId, playlistId, dto);
+    return this.userPlaylistsService.removeItem(user.userId, playlistId, videoId);
   }
 
   @UseGuards(AuthGuard)

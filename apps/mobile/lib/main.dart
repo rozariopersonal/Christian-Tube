@@ -2,6 +2,7 @@ import 'package:flutter/foundation.dart' show debugPrint, kIsWeb;
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:go_router/go_router.dart';
+import 'package:just_audio_background/just_audio_background.dart';
 import 'core/api/release_revision.dart';
 import 'core/config/app_config.dart';
 import 'core/engines/active_engine.g.dart';
@@ -15,7 +16,6 @@ import 'core/theme/theme_service.dart';
 import 'core/web/url_strategy.dart'
     if (dart.library.html) 'core/web/url_strategy_web.dart';
 import 'features/auth/auth_service.dart';
-import 'features/channels/channel_detail_screen.dart';
 import 'features/channels/channel_service.dart';
 import 'features/channels/channels_screen.dart';
 import 'features/engines/scripture/screens/saved_scriptures_screen.dart';
@@ -54,15 +54,9 @@ import 'features/books/screens/book_reader_screen.dart';
 import 'shared/services/library_languages_controller.dart';
 import 'features/downloads/screens/downloads_manager_screen.dart';
 import 'features/library/screens/library_screen.dart';
-import 'features/audio/controllers/audio_downloads_controller.dart';
-import 'features/audio/models/audio_series.dart';
-import 'features/audio/models/user_playlist_model.dart';
-import 'features/audio/screens/audio_collection_screen.dart';
 import 'features/audio/screens/audio_library_screen.dart';
-import 'features/audio/screens/audio_playlist_detail_screen.dart';
-import 'features/audio/screens/audio_search_screen.dart';
 import 'features/audio/screens/audio_series_screen.dart';
-import 'features/audio/services/audio_background_handler.dart';
+import 'features/audio/models/audio_series.dart';
 import 'features/articles/screens/article_browser_screen.dart';
 import 'features/articles/screens/article_reader_screen.dart';
 import 'features/songs/models/song.dart';
@@ -108,21 +102,19 @@ void main() async {
     } catch (_) {}
   }
 
-  // Native: initialize custom AudioBackgroundHandler (zero-speaker MediaItem)
-  // and reconcile offline audio downloads off the UI thread.
+  // Native: initialize background audio playback with a bounded timeout so
+  // AudioService is ready before AudioPlayerController is instantiated.
   if (!kIsWeb) {
     try {
-      await AudioBackgroundHandler.init(
-        notificationChannelId: 'org.rozario.christiantube.mobile.channel.audio',
-        notificationChannelName: 'Audio playback',
+      await JustAudioBackground.init(
+        androidNotificationChannelId: 'org.rozario.christiantube.mobile.channel.audio',
+        androidNotificationChannelName: 'Audio playback',
+        androidNotificationOngoing: true,
+        androidNotificationIcon: 'mipmap/ic_launcher',
       ).timeout(const Duration(seconds: 3));
     } catch (e) {
-      debugPrint('AudioBackgroundHandler init warning: $e');
+      debugPrint('JustAudioBackground init warning: $e');
     }
-    AudioDownloadsController().reconcileOnStartup().then(
-          (_) {},
-          onError: (Object e) => debugPrint('Audio downloads reconcile warning: $e'),
-        );
   }
 
   runApp(const ChristianApp());
@@ -279,13 +271,6 @@ class _ChristianAppState extends State<ChristianApp> {
               builder: (context, state) => const ChannelsScreen(),
             ),
             GoRoute(
-              path: '/channels/:id',
-              builder: (context, state) => ChannelDetailScreen(
-                channelId: state.pathParameters['id'] ?? '',
-                channelService: _channelService,
-              ),
-            ),
-            GoRoute(
               path: '/library',
               builder: (context, state) => const LibraryScreen(),
             ),
@@ -306,103 +291,22 @@ class _ChristianAppState extends State<ChristianApp> {
                     ),
                   );
                 }
-                final qp = state.uri.queryParameters;
                 return AudioLibraryScreen(
                   langController:
                       LibraryLanguagesController.fromRouteExtra(state.extra),
-                  initialView: qp['view'],
-                  initialScope: qp['scope'],
                 );
               },
-            ),
-            GoRoute(
-              path: '/audio/search',
-              builder: (context, state) => AudioSearchScreen(
-                initialQuery: state.uri.queryParameters['q'],
-              ),
             ),
             GoRoute(
               path: '/audio/series/:id',
               builder: (context, state) {
                 final seriesId = state.pathParameters['id'] ?? '';
-                final series = state.extra is AudioSeries
-                    ? state.extra as AudioSeries
-                    : null;
+                final series = state.extra as AudioSeries?;
                 return AudioSeriesScreen(
                   seriesId: seriesId,
                   initialSeries: series,
                 );
               },
-            ),
-            GoRoute(
-              path: '/audio/tracks/:id',
-              builder: (context, state) => AudioCollectionScreen(
-                kind: AudioCollectionKind.standaloneTrack,
-                resourceId: state.pathParameters['id'] ?? '',
-                startSeconds: int.tryParse(state.uri.queryParameters['t'] ?? ''),
-              ),
-            ),
-            GoRoute(
-              path: '/audio/channel/:id',
-              builder: (context, state) => ChannelDetailScreen(
-                channelId: state.pathParameters['id'] ?? '',
-                channelService: _channelService,
-                initialTab: 3, // Audio tab
-              ),
-            ),
-            GoRoute(
-              path: '/audio/playlists/:id',
-              builder: (context, state) => AudioPlaylistDetailScreen(
-                playlistId: state.pathParameters['id'] ?? '',
-                initialPlaylist: state.extra is UserPlaylistModel
-                    ? state.extra as UserPlaylistModel
-                    : null,
-              ),
-            ),
-            GoRoute(
-              path: '/audio/collections/:id',
-              builder: (context, state) => AudioCollectionScreen(
-                kind: AudioCollectionKind.editorialCollection,
-                resourceId: state.pathParameters['id'] ?? '',
-              ),
-            ),
-            GoRoute(
-              path: '/audio/browse',
-              builder: (context, state) => AudioCollectionScreen(
-                kind: AudioCollectionKind.browse,
-                scope: state.uri.queryParameters['scope'],
-                sort: state.uri.queryParameters['sort'],
-              ),
-            ),
-            GoRoute(
-              path: '/audio/liked',
-              builder: (context, state) => const AudioCollectionScreen(
-                kind: AudioCollectionKind.liked,
-              ),
-            ),
-            GoRoute(
-              path: '/audio/watch-later',
-              builder: (context, state) => const AudioCollectionScreen(
-                kind: AudioCollectionKind.watchLater,
-              ),
-            ),
-            GoRoute(
-              path: '/audio/downloads',
-              builder: (context, state) => const AudioCollectionScreen(
-                kind: AudioCollectionKind.downloads,
-              ),
-            ),
-            GoRoute(
-              path: '/audio/history',
-              builder: (context, state) => const AudioCollectionScreen(
-                kind: AudioCollectionKind.history,
-              ),
-            ),
-            GoRoute(
-              path: '/audio/followed',
-              builder: (context, state) => const AudioCollectionScreen(
-                kind: AudioCollectionKind.followed,
-              ),
             ),
             GoRoute(
               path: '/profile',

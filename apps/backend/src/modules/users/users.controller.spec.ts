@@ -93,15 +93,6 @@ describe('UsersController (playlists & DTO validation)', () => {
     expect(userPlaylistsService.reorderItems).toHaveBeenCalledWith('u1', 'pl-1', {
       videoIds: ['vid-2', 'vid-1'],
     });
-
-    await controller.reorderPlaylist(authedUser, 'pl-1', {
-      itemIds: ['item-a1', 'item-v1'],
-    });
-    expect(userPlaylistsService.reorderItems).toHaveBeenLastCalledWith(
-      'u1',
-      'pl-1',
-      { itemIds: ['item-a1', 'item-v1'] },
-    );
   });
 
   it('preserves all DTO fields under NestJS global ValidationPipe (whitelist + transform)', async () => {
@@ -150,26 +141,6 @@ describe('UsersController (playlists & DTO validation)', () => {
     );
     expect(reordered).toEqual({
       videoIds: ['vid-2', 'vid-1'],
-      clientUpdatedAt: 9999,
-    });
-
-    const addedAudio = await pipe.transform(
-      { mediaType: 'audio', audioTrackId: 'trk-1', position: 0, clientUpdatedAt: 9999 },
-      { type: 'body', metatype: AddPlaylistItemDto },
-    );
-    expect(addedAudio).toEqual({
-      mediaType: 'audio',
-      audioTrackId: 'trk-1',
-      position: 0,
-      clientUpdatedAt: 9999,
-    });
-
-    const reorderedByItems = await pipe.transform(
-      { itemIds: ['item-a1', 'item-v1'], clientUpdatedAt: 9999 },
-      { type: 'body', metatype: ReorderPlaylistItemsDto },
-    );
-    expect(reorderedByItems).toEqual({
-      itemIds: ['item-a1', 'item-v1'],
       clientUpdatedAt: 9999,
     });
 

@@ -19,9 +19,9 @@ import 'widgets/fullscreen_shorts_player.dart';
 import 'widgets/shorts_tab_chip.dart';
 import 'widgets/shorts_chrome.dart';
 import 'widgets/shorts_channel_filter_sheet.dart';
-import '../../core/services/audio_video_focus_registry.dart';
 import 'services/shorts_dialog_service.dart';
 import 'services/community_shorts_controller.dart';
+import '../audio/controllers/audio_player_controller.dart';
 
 enum ShortsViewTab {
   community,
@@ -65,20 +65,6 @@ class _ShortsFeedScreenState extends State<ShortsFeedScreen> {
 
   StreamSubscription<void>? _shortsResetSub;
   bool _hasFetchedInitialShorts = false;
-  String? _shortsFocusToken;
-
-  void _acquireShortsFocus() {
-    _shortsFocusToken ??=
-        AudioVideoFocusRegistry.instance.acquire(AudioFocusOwner.shorts);
-  }
-
-  void _releaseShortsFocus() {
-    final token = _shortsFocusToken;
-    if (token != null) {
-      _shortsFocusToken = null;
-      AudioVideoFocusRegistry.instance.release(token);
-    }
-  }
 
   @override
   void initState() {
@@ -182,7 +168,7 @@ class _ShortsFeedScreenState extends State<ShortsFeedScreen> {
   void _openCommunityShortAt(int index) {
     final shorts = _communityController.filteredShorts;
     if (index < 0 || index >= shorts.length) return;
-    _acquireShortsFocus();
+    AudioPlayerController.instance.pause();
     setState(() {
       _selectedCommunityShorts = null;
       _selectedCommunityIndex = index;
@@ -192,7 +178,7 @@ class _ShortsFeedScreenState extends State<ShortsFeedScreen> {
   void _openCreationShortAt(int index) {
     final list = _orchestrator.localShorts;
     if (index < 0 || index >= list.length) return;
-    _acquireShortsFocus();
+    AudioPlayerController.instance.pause();
     setState(() {
       _selectedCreationIndex = index;
     });
@@ -200,7 +186,6 @@ class _ShortsFeedScreenState extends State<ShortsFeedScreen> {
 
   void _closeShortPlayer() {
     stopAllPlatformShorts();
-    _releaseShortsFocus();
     if (mounted) {
       setState(() {
         _selectedCommunityIndex = null;
@@ -240,7 +225,6 @@ class _ShortsFeedScreenState extends State<ShortsFeedScreen> {
     _shortsResetSub?.cancel();
     _channelService.removeListener(_onChannelContextChanged);
     stopAllPlatformShorts();
-    _releaseShortsFocus();
     BottomBarVisibilityService.instance.setShortPlaying(false);
     _communityScrollController.removeListener(_onCommunityScroll);
     _communityScrollController.dispose();
@@ -282,13 +266,6 @@ class _ShortsFeedScreenState extends State<ShortsFeedScreen> {
 
     if (!isTabVisible) {
       stopAllPlatformShorts();
-      if (_shortsFocusToken != null) {
-        WidgetsBinding.instance.addPostFrameCallback((_) {
-          if (!mounted || !isTabVisible) {
-            _releaseShortsFocus();
-          }
-        });
-      }
     }
 
     final bool isPlayerOpen =

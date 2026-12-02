@@ -22,6 +22,7 @@ AudioTrack _track(
       title: 'Track $id',
       seriesId: seriesId,
       seriesTitle: 'Series',
+      speaker: 'Zac Poonen',
       durationSeconds: 300,
       audioUrl: audioUrl ?? 'https://example.com/$id.mp3',
       streamUrl: streamUrl,
@@ -177,7 +178,7 @@ void main() {
 
       final track = AudioTrack.fromJson(json);
       expect(track.streamUrl,
-          'https://christianapp-zjdh.onrender.com/api/audio/stream/1876018172771344');
+          'https://christianapp-zjdh.onrender.com/audio/stream/1876018172771344');
     });
   });
 

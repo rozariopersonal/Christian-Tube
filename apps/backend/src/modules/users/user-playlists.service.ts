@@ -33,48 +33,13 @@ export interface PlaylistVideoDto {
   isLive: boolean;
 }
 
-export interface PlaylistAudioTrackDto {
-  id: string;
-  seriesId: string;
-  title: string;
-  sequence: number;
-  durationSeconds: number;
-  audioUrl: string;
-  streamUrl?: string;
-  fallbackUrl?: string;
-  coverUrl?: string;
-  thumbnailUrl?: string;
-  youtubeVideoId?: string;
-  publishedAt?: string;
-  contentKind: string;
-  teachingSubtype?: string;
-  languages: string[];
-  topics: string[];
-  seriesTitle?: string;
-  downloadAllowed: boolean;
-  seekable: boolean;
-}
-
-export interface PlaylistItemDto {
-  id: string;
-  mediaType: 'video' | 'audio';
-  videoId: string | null;
-  audioTrackId: string | null;
-  position: number;
-  addedAt?: string;
-  video: PlaylistVideoDto | null;
-  audioTrack: PlaylistAudioTrackDto | null;
-}
-
 export interface PlaylistDto {
   id: string;
   title: string;
   description: string | null;
   thumbnailUrl: string | null;
   videoCount: number;
-  itemCount: number;
   videos: PlaylistVideoDto[];
-  items: PlaylistItemDto[];
   createdAt: string;
   updatedAt: string;
   clientUpdatedAt: number;
@@ -223,53 +188,13 @@ export class UserPlaylistsService {
     };
   }
 
-  private serializeAudioTrack(track: any): PlaylistAudioTrackDto {
-    const publishedAt =
-      track.publishedAt instanceof Date
-        ? track.publishedAt.toISOString()
-        : track.publishedAt ?? undefined;
-    const coverUrl =
-      track.ifCoverUrl ??
-      track.thumbnailUrl ??
-      track.series?.coverUrl ??
-      track.coverUrl ??
-      undefined;
-    const thumbnailUrl =
-      track.thumbnailUrl ??
-      track.ifCoverUrl ??
-      track.series?.coverUrl ??
-      undefined;
-
-    return {
-      id: String(track.id ?? ''),
-      seriesId: String(track.seriesId ?? track.series?.id ?? ''),
-      title: track.title ?? '',
-      sequence: Number(track.sequence ?? 0),
-      durationSeconds: Number(track.durationSeconds ?? 0),
-      audioUrl: track.audioUrl ?? '',
-      streamUrl: track.streamUrl ?? undefined,
-      fallbackUrl: track.fallbackUrl ?? undefined,
-      coverUrl,
-      thumbnailUrl,
-      youtubeVideoId: track.youtubeVideoId ?? undefined,
-      publishedAt,
-      contentKind: String(track.contentKind ?? 'other'),
-      teachingSubtype: track.teachingSubtype ?? undefined,
-      languages: Array.isArray(track.languages) ? track.languages : [],
-      topics: Array.isArray(track.topics) ? track.topics : [],
-      seriesTitle: track.series?.title ?? track.seriesTitle ?? undefined,
-      downloadAllowed: track.downloadAllowed !== false,
-      seekable: track.seekable !== false,
-    };
-  }
-
   private async hydrateVideoMap(
     videoIds: string[],
     existingVideoMap?: Map<string, any>,
   ): Promise<Map<string, any>> {
     const videoMap = existingVideoMap ? new Map(existingVideoMap) : new Map<string, any>();
     const missingIds = Array.from(new Set(videoIds)).filter(
-      (id) => Boolean(id) && !videoMap.has(id),
+      (id) => id && !videoMap.has(id),
     );
 
     if (missingIds.length > 0 && (this.prisma as any).video?.findMany) {
@@ -285,110 +210,21 @@ export class UserPlaylistsService {
     return videoMap;
   }
 
-  private async hydrateAudioTrackMap(
-    audioTrackIds: string[],
-    existingAudioTrackMap?: Map<string, any>,
-  ): Promise<Map<string, any>> {
-    const audioTrackMap = existingAudioTrackMap
-      ? new Map(existingAudioTrackMap)
-      : new Map<string, any>();
-    const missingIds = Array.from(new Set(audioTrackIds)).filter(
-      (id) => Boolean(id) && !audioTrackMap.has(id),
-    );
-
-    if (missingIds.length > 0 && (this.prisma as any).audioTrack?.findMany) {
-      const rows = await (this.prisma as any).audioTrack.findMany({
-        where: { id: { in: missingIds } },
-        include: {
-          series: { select: { id: true, title: true, coverUrl: true } },
-        },
-      });
-      for (const t of rows || []) {
-        audioTrackMap.set(t.id, t);
-      }
-    }
-
-    return audioTrackMap;
-  }
-
-  private collectMediaIds(rows: any[]): { videoIds: string[]; audioTrackIds: string[] } {
-    const videoIds: string[] = [];
-    const audioTrackIds: string[] = [];
-    for (const row of rows || []) {
-      for (const item of row.items || []) {
-        if (item.videoId) videoIds.push(item.videoId);
-        if (item.audioTrackId) audioTrackIds.push(item.audioTrackId);
-      }
-    }
-    return { videoIds, audioTrackIds };
-  }
-
-  private toPlaylistDto(
-    row: any,
-    videoMap: Map<string, any>,
-    audioTrackMap: Map<string, any> = new Map(),
-  ): PlaylistDto {
+  private toPlaylistDto(row: any, videoMap: Map<string, any>): PlaylistDto {
     const sortedItems = [...(row.items || [])].sort(
       (a: any, b: any) => (a.position ?? 0) - (b.position ?? 0),
     );
 
     const videos: PlaylistVideoDto[] = [];
-    const items: PlaylistItemDto[] = [];
-    let thumbnailUrl: string | null = null;
-
     for (const item of sortedItems) {
-      const mediaType: 'video' | 'audio' =
-        item.mediaType === 'audio' || (Boolean(item.audioTrackId) && !item.videoId)
-          ? 'audio'
-          : 'video';
-      const addedAt =
-        item.addedAt instanceof Date
-          ? item.addedAt.toISOString()
-          : item.addedAt
-            ? String(item.addedAt)
-            : undefined;
-
-      if (mediaType === 'audio') {
-        const rawTrack = item.audioTrackId
-          ? audioTrackMap.get(item.audioTrackId)
-          : undefined;
-        if (rawTrack) {
-          const audioTrack = this.serializeAudioTrack(rawTrack);
-          items.push({
-            id: String(item.id ?? item.audioTrackId),
-            mediaType: 'audio',
-            videoId: null,
-            audioTrackId: String(item.audioTrackId),
-            position: item.position ?? items.length,
-            ...(addedAt ? { addedAt } : {}),
-            video: null,
-            audioTrack,
-          });
-          if (!thumbnailUrl) {
-            thumbnailUrl = audioTrack.coverUrl || audioTrack.thumbnailUrl || null;
-          }
-        }
-      } else {
-        const rawVideo = item.videoId ? videoMap.get(item.videoId) : undefined;
-        if (rawVideo) {
-          const video = this.serializeVideo(rawVideo);
-          videos.push(video);
-          items.push({
-            id: String(item.id ?? item.videoId),
-            mediaType: 'video',
-            videoId: String(item.videoId),
-            audioTrackId: null,
-            position: item.position ?? items.length,
-            ...(addedAt ? { addedAt } : {}),
-            video,
-            audioTrack: null,
-          });
-          if (!thumbnailUrl && video.thumbnailUrl) {
-            thumbnailUrl = video.thumbnailUrl;
-          }
-        }
+      const rawVideo = videoMap.get(item.videoId);
+      if (rawVideo) {
+        videos.push(this.serializeVideo(rawVideo));
       }
     }
+
+    const firstThumb = videos[0]?.thumbnailUrl;
+    const thumbnailUrl = firstThumb ? firstThumb : null;
 
     return {
       id: row.id,
@@ -396,9 +232,7 @@ export class UserPlaylistsService {
       description: row.description ?? null,
       thumbnailUrl,
       videoCount: videos.length,
-      itemCount: items.length,
       videos,
-      items,
       createdAt:
         row.createdAt instanceof Date
           ? row.createdAt.toISOString()
@@ -409,19 +243,6 @@ export class UserPlaylistsService {
           : String(row.updatedAt),
       clientUpdatedAt: new Date(row.clientUpdatedAt).getTime(),
     };
-  }
-
-  private async hydrateAndToDto(
-    row: any,
-    existingVideoMap?: Map<string, any>,
-    existingAudioTrackMap?: Map<string, any>,
-  ): Promise<PlaylistDto> {
-    const { videoIds, audioTrackIds } = this.collectMediaIds([row]);
-    const [videoMap, audioTrackMap] = await Promise.all([
-      this.hydrateVideoMap(videoIds, existingVideoMap),
-      this.hydrateAudioTrackMap(audioTrackIds, existingAudioTrackMap),
-    ]);
-    return this.toPlaylistDto(row, videoMap, audioTrackMap);
   }
 
   private async runInTx<T>(fn: (tx: any) => Promise<T>): Promise<T> {
@@ -438,14 +259,15 @@ export class UserPlaylistsService {
       orderBy: { updatedAt: 'desc' },
     });
 
-    const { videoIds, audioTrackIds } = this.collectMediaIds(rows || []);
-    const [videoMap, audioTrackMap] = await Promise.all([
-      this.hydrateVideoMap(videoIds),
-      this.hydrateAudioTrackMap(audioTrackIds),
-    ]);
-    return (rows || []).map((row: any) =>
-      this.toPlaylistDto(row, videoMap, audioTrackMap),
-    );
+    const allVideoIds: string[] = [];
+    for (const row of rows || []) {
+      for (const item of row.items || []) {
+        allVideoIds.push(item.videoId);
+      }
+    }
+
+    const videoMap = await this.hydrateVideoMap(allVideoIds);
+    return (rows || []).map((row: any) => this.toPlaylistDto(row, videoMap));
   }
 
   async getPlaylist(userId: string, playlistId: string): Promise<PlaylistDto> {
@@ -458,7 +280,9 @@ export class UserPlaylistsService {
       throw new NotFoundException('Playlist not found');
     }
 
-    return this.hydrateAndToDto(row);
+    const videoIds = (row.items || []).map((item: any) => item.videoId);
+    const videoMap = await this.hydrateVideoMap(videoIds);
+    return this.toPlaylistDto(row, videoMap);
   }
 
   async createPlaylist(
@@ -498,7 +322,9 @@ export class UserPlaylistsService {
           });
         }
 
-        return this.hydrateAndToDto(resolved);
+        const videoIds = (resolved.items || []).map((item: any) => item.videoId);
+        const videoMap = await this.hydrateVideoMap(videoIds);
+        return this.toPlaylistDto(resolved, videoMap);
       }
     }
 
@@ -515,7 +341,7 @@ export class UserPlaylistsService {
         include: { items: { orderBy: { position: 'asc' } } },
       });
 
-      return this.toPlaylistDto(created, new Map(), new Map());
+      return this.toPlaylistDto(created, new Map());
     } catch (err: any) {
       if (err?.code === 'P2002' && clientId) {
         const existing = await (this.prisma as any).userPlaylist.findUnique({
@@ -526,7 +352,9 @@ export class UserPlaylistsService {
           if (existing.userId !== user.userId) {
             throw new ForbiddenException('Playlist belongs to another user');
           }
-          return this.hydrateAndToDto(existing);
+          const videoIds = (existing.items || []).map((item: any) => item.videoId);
+          const videoMap = await this.hydrateVideoMap(videoIds);
+          return this.toPlaylistDto(existing, videoMap);
         }
       }
       throw err;
@@ -570,7 +398,9 @@ export class UserPlaylistsService {
       });
     }
 
-    return this.hydrateAndToDto(resolved);
+    const videoIds = (resolved.items || []).map((item: any) => item.videoId);
+    const videoMap = await this.hydrateVideoMap(videoIds);
+    return this.toPlaylistDto(resolved, videoMap);
   }
 
   async deletePlaylist(
@@ -608,40 +438,8 @@ export class UserPlaylistsService {
     dto: AddPlaylistItemDto,
   ): Promise<PlaylistDto> {
     const videoId = (dto.videoId || '').trim();
-    const audioTrackId = (dto.audioTrackId || '').trim();
-
-    if (
-      dto.mediaType !== undefined &&
-      dto.mediaType !== 'video' &&
-      dto.mediaType !== 'audio'
-    ) {
-      throw new BadRequestException('mediaType must be "video" or "audio"');
-    }
-    if (videoId && audioTrackId) {
-      throw new BadRequestException(
-        'Provide either videoId or audioTrackId, not both',
-      );
-    }
-
-    const mediaType: 'video' | 'audio' =
-      dto.mediaType ?? (audioTrackId ? 'audio' : 'video');
-
-    if (mediaType === 'audio') {
-      if (!audioTrackId) {
-        throw new BadRequestException('audioTrackId is required for audio items');
-      }
-      if (videoId) {
-        throw new BadRequestException('videoId cannot be provided for audio items');
-      }
-    } else {
-      if (!videoId) {
-        throw new BadRequestException('videoId is required');
-      }
-      if (audioTrackId) {
-        throw new BadRequestException(
-          'audioTrackId cannot be provided for video items',
-        );
-      }
+    if (!videoId) {
+      throw new BadRequestException('videoId is required');
     }
 
     const existing = await (this.prisma as any).userPlaylist.findFirst({
@@ -654,12 +452,11 @@ export class UserPlaylistsService {
     }
 
     const currentItems: any[] = existing.items || [];
-    const alreadyExists =
-      mediaType === 'audio'
-        ? currentItems.some((item) => item.audioTrackId === audioTrackId)
-        : currentItems.some((item) => item.videoId === videoId);
-    if (alreadyExists) {
-      return this.hydrateAndToDto(existing);
+    if (currentItems.some((item) => item.videoId === videoId)) {
+      const videoMap = await this.hydrateVideoMap(
+        currentItems.map((item) => item.videoId),
+      );
+      return this.toPlaylistDto(existing, videoMap);
     }
 
     const insertPos =
@@ -678,21 +475,13 @@ export class UserPlaylistsService {
           });
         }
 
-        const createData =
-          mediaType === 'audio'
-            ? {
-                playlistId,
-                mediaType: 'audio',
-                audioTrackId,
-                position: insertPos,
-              }
-            : {
-                playlistId,
-                videoId,
-                position: insertPos,
-              };
-
-        await tx.userPlaylistItem.create({ data: createData });
+        await tx.userPlaylistItem.create({
+          data: {
+            playlistId,
+            videoId,
+            position: insertPos,
+          },
+        });
 
         return tx.userPlaylist.update({
           where: { id: playlistId },
@@ -710,13 +499,16 @@ export class UserPlaylistsService {
       throw err;
     }
 
-    return this.hydrateAndToDto(updated);
+    const videoMap = await this.hydrateVideoMap(
+      (updated.items || []).map((item: any) => item.videoId),
+    );
+    return this.toPlaylistDto(updated, videoMap);
   }
 
   async removeItem(
     userId: string,
     playlistId: string,
-    itemIdOrMediaId: string,
+    videoId: string,
   ): Promise<PlaylistDto> {
     const existing = await (this.prisma as any).userPlaylist.findFirst({
       where: { id: playlistId, userId, isDeleted: false },
@@ -727,31 +519,20 @@ export class UserPlaylistsService {
       throw new NotFoundException('Playlist not found');
     }
 
-    const target = (itemIdOrMediaId || '').trim();
     const currentItems: any[] = existing.items || [];
-    const matchedItem = currentItems.find(
-      (item) =>
-        item.id === target ||
-        item.videoId === target ||
-        item.audioTrackId === target,
-    );
-    if (!matchedItem) {
-      return this.hydrateAndToDto(existing);
+    if (!currentItems.some((item) => item.videoId === videoId)) {
+      const videoMap = await this.hydrateVideoMap(
+        currentItems.map((item) => item.videoId),
+      );
+      return this.toPlaylistDto(existing, videoMap);
     }
 
-    const remaining = currentItems.filter((item) => item !== matchedItem);
+    const remaining = currentItems.filter((item) => item.videoId !== videoId);
     const now = new Date();
-
-    const deleteWhere =
-      matchedItem.id === target
-        ? { playlistId, id: target }
-        : matchedItem.audioTrackId === target
-          ? { playlistId, audioTrackId: target }
-          : { playlistId, videoId: target };
 
     const updated = await this.runInTx(async (tx) => {
       await tx.userPlaylistItem.deleteMany({
-        where: deleteWhere,
+        where: { playlistId, videoId },
       });
 
       for (let i = 0; i < remaining.length; i++) {
@@ -773,7 +554,10 @@ export class UserPlaylistsService {
       });
     });
 
-    return this.hydrateAndToDto(updated);
+    const videoMap = await this.hydrateVideoMap(
+      (updated.items || []).map((item: any) => item.videoId),
+    );
+    return this.toPlaylistDto(updated, videoMap);
   }
 
   async reorderItems(
@@ -791,28 +575,22 @@ export class UserPlaylistsService {
     }
 
     const currentItems: any[] = existing.items || [];
-    const byKey = new Map<string, any>();
-    for (const item of currentItems) {
-      if (item.id) byKey.set(item.id, item);
-      if (item.videoId) byKey.set(item.videoId, item);
-      if (item.audioTrackId) byKey.set(item.audioTrackId, item);
-    }
-
-    const seen = new Set<any>();
+    const byVideoId = new Map<string, any>(
+      currentItems.map((item) => [item.videoId, item]),
+    );
+    const seen = new Set<string>();
     const ordered: any[] = [];
-    const requestedIds = dto.itemIds ?? dto.videoIds ?? [];
 
-    for (const key of requestedIds) {
-      const item = byKey.get(key);
-      if (item && !seen.has(item)) {
-        seen.add(item);
-        ordered.push(item);
+    for (const vid of dto.videoIds || []) {
+      if (!seen.has(vid) && byVideoId.has(vid)) {
+        seen.add(vid);
+        ordered.push(byVideoId.get(vid));
       }
     }
 
     for (const item of currentItems) {
-      if (!seen.has(item)) {
-        seen.add(item);
+      if (!seen.has(item.videoId)) {
+        seen.add(item.videoId);
         ordered.push(item);
       }
     }
@@ -839,13 +617,15 @@ export class UserPlaylistsService {
       });
     });
 
-    return this.hydrateAndToDto(updated);
+    const videoMap = await this.hydrateVideoMap(
+      (updated.items || []).map((item: any) => item.videoId),
+    );
+    return this.toPlaylistDto(updated, videoMap);
   }
 
   async getPlaylistsSyncSlice(
     userId: string,
     existingVideoMap?: Map<string, any>,
-    existingAudioTrackMap?: Map<string, any>,
   ): Promise<PlaylistsSyncSlice> {
     const playlistModel = (this.prisma as any).userPlaylist;
     if (!playlistModel?.findMany) {
@@ -860,6 +640,7 @@ export class UserPlaylistsService {
 
     const activeRows: any[] = [];
     const playlistTombstones: Record<string, number> = {};
+    const allVideoIds: string[] = [];
 
     for (const row of rows || []) {
       if (row.isDeleted) {
@@ -867,16 +648,13 @@ export class UserPlaylistsService {
         continue;
       }
       activeRows.push(row);
+      for (const item of row.items || []) {
+        allVideoIds.push(item.videoId);
+      }
     }
 
-    const { videoIds, audioTrackIds } = this.collectMediaIds(activeRows);
-    const [videoMap, audioTrackMap] = await Promise.all([
-      this.hydrateVideoMap(videoIds, existingVideoMap),
-      this.hydrateAudioTrackMap(audioTrackIds, existingAudioTrackMap),
-    ]);
-    const playlists = activeRows.map((row) =>
-      this.toPlaylistDto(row, videoMap, audioTrackMap),
-    );
+    const videoMap = await this.hydrateVideoMap(allVideoIds, existingVideoMap);
+    const playlists = activeRows.map((row) => this.toPlaylistDto(row, videoMap));
 
     return { playlists, playlistTombstones };
   }

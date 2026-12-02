@@ -7,13 +7,13 @@ import 'package:mobile/core/config/app_config.dart';
 import 'package:mobile/features/audio/adapters/audio_catalog_adapter.dart';
 import 'package:mobile/features/audio/adapters/remote_audio_catalog_adapter.dart';
 import 'package:mobile/features/audio/adapters/seed_audio_catalog.dart';
-import 'package:mobile/features/audio/models/audio_catalog_models.dart';
 import 'package:mobile/features/audio/models/audio_series.dart';
 
 AudioSeries _series(String id) => AudioSeries(
       id: id,
       title: 'Mirror $id',
       description: '',
+      speaker: '',
       category: '',
       language: '',
       trackCount: 0,
@@ -31,8 +31,8 @@ class _StubOfflineAdapter implements AudioCatalogAdapter {
   Future<bool> get isReady async => ready;
 
   @override
-  Future<AudioCatalog> fetchCatalog({bool forceRefresh = false}) async =>
-      AudioCatalog.fromSeries(catalog ?? const []);
+  Future<List<AudioSeries>> fetchCatalog({bool forceRefresh = false}) async =>
+      catalog ?? const [];
 
   @override
   Future<AudioSeries?> fetchSeries(
@@ -42,16 +42,8 @@ class _StubOfflineAdapter implements AudioCatalogAdapter {
       (series != null && series!.id == seriesId) ? series : null;
 
   @override
-  Future<AudioSearchResult> search(
-    String query, {
-    AudioFilterDraft? filter,
-    int limit = 20,
-  }) async =>
-      AudioSearchResult(
-        query: query,
-        series: catalog?.where((s) => s.title.contains(query)).toList() ??
-            const [],
-      );
+  Future<List<AudioSeries>> search(String query) async =>
+      catalog?.where((s) => s.title.contains(query)).toList() ?? const [];
 }
 
 void main() {
@@ -60,38 +52,37 @@ void main() {
   });
 
   group('RemoteAudioCatalogAdapter.fetchCatalog (DB-first)', () {
-    test('reads the catalog from GET /api/audio/catalog and parses data.series[]',
-        () async {
+    test('reads the catalog from GET /api/audio/catalog and parses data[]', () async {
       final requested = <String>[];
       final client = MockClient((request) async {
         requested.add(request.url.path);
         return http.Response(
           jsonEncode({
-            'data': {
-              'series': [
-                {
-                  'id': 'sermon_one',
-                  'title': 'Sermon One',
-                  'description': 'First',
-                  'coverUrl': 'http://cdn/cover.jpg',
-                  'trackCount': 4,
-                  'category': 'General',
-                  'language': 'English',
-                },
-                {
-                  'id': 'chennai_cfc',
-                  'title': 'CHENNAI CFC',
-                  'description': '',
-                  'coverUrl': 'http://cdn/chennai.jpg',
-                  'trackCount': 90,
-                  'category': 'YouTube',
-                  'language': 'Tamil',
-                  'channelId': 'UCjOBTIP3cKg-F2MDsG8s5Og',
-                  'channelName': 'CHENNAI CFC',
-                  'channelThumbnail': 'http://cdn/thumbs/chennai.jpg',
-                },
-              ],
-            },
+            'data': [
+              {
+                'id': 'sermon_one',
+                'title': 'Sermon One',
+                'description': 'First',
+                'speaker': 'Zac Poonen',
+                'coverUrl': 'http://cdn/cover.jpg',
+                'trackCount': 4,
+                'category': 'General',
+                'language': 'English',
+              },
+              {
+                'id': 'chennai_cfc',
+                'title': 'CHENNAI CFC',
+                'description': '',
+                'speaker': 'Zac Poonen',
+                'coverUrl': 'http://cdn/chennai.jpg',
+                'trackCount': 90,
+                'category': 'YouTube',
+                'language': 'Tamil',
+                'channelId': 'UCjOBTIP3cKg-F2MDsG8s5Og',
+                'channelName': 'CHENNAI CFC',
+                'channelThumbnail': 'http://cdn/thumbs/chennai.jpg',
+              },
+            ],
           }),
           200,
         );
@@ -101,11 +92,11 @@ void main() {
       final catalog = await adapter.fetchCatalog();
 
       expect(requested, ['/api/audio/catalog']);
-      expect(catalog.series, hasLength(2));
-      expect(catalog.series.first.id, 'sermon_one');
-      expect(catalog.series.first.trackCount, 4);
-      expect(catalog.series.first.tracks, isEmpty);
-      final youtube = catalog.series.last;
+      expect(catalog, hasLength(2));
+      expect(catalog.first.id, 'sermon_one');
+      expect(catalog.first.trackCount, 4);
+      expect(catalog.first.tracks, isEmpty);
+      final youtube = catalog.last;
       expect(youtube.id, 'chennai_cfc');
       expect(youtube.channelId, 'UCjOBTIP3cKg-F2MDsG8s5Og');
       expect(youtube.channelName, 'CHENNAI CFC');
@@ -116,7 +107,7 @@ void main() {
       final hosts = <String>[];
       final client = MockClient((request) async {
         hosts.add(request.url.host);
-        return http.Response(jsonEncode({'data': {'series': []}}), 200);
+        return http.Response(jsonEncode({'data': []}), 200);
       });
 
       final adapter = RemoteAudioCatalogAdapter(client: client);
@@ -132,11 +123,9 @@ void main() {
         calls++;
         return http.Response(
           jsonEncode({
-            'data': {
-              'series': [
-                {'id': 's1', 'title': 'S1', 'trackCount': 1},
-              ],
-            },
+            'data': [
+              {'id': 's1', 'title': 'S1', 'trackCount': 1},
+            ],
           }),
           200,
         );
@@ -157,15 +146,11 @@ void main() {
 
       final catalog = await adapter.fetchCatalog();
 
-      expect(
-        catalog.series.map((s) => s.id),
-        SeedAudioCatalog.catalog.map((s) => s.id),
-      );
-      expect(catalog.series.any((s) => s.id == 'through_the_bible'), isTrue);
+      expect(catalog, same(SeedAudioCatalog.catalog));
+      expect(catalog.any((s) => s.id == 'through_the_bible'), isTrue);
     });
 
-    test('falls back to the seed catalog when the body is not valid JSON',
-        () async {
+    test('falls back to the seed catalog when the body is not valid JSON', () async {
       final client = MockClient(
         (request) async => http.Response('<html>gateway timeout</html>', 200),
       );
@@ -173,25 +158,18 @@ void main() {
 
       final catalog = await adapter.fetchCatalog();
 
-      expect(
-        catalog.series.map((s) => s.id),
-        SeedAudioCatalog.catalog.map((s) => s.id),
-      );
+      expect(catalog, same(SeedAudioCatalog.catalog));
     });
 
-    test('falls back to the seed catalog when data.series[] is empty', () async {
+    test('falls back to the seed catalog when data[] is empty', () async {
       final client = MockClient(
-        (request) async =>
-            http.Response(jsonEncode({'data': {'series': []}}), 200),
+        (request) async => http.Response(jsonEncode({'data': []}), 200),
       );
       final adapter = RemoteAudioCatalogAdapter(client: client);
 
       final catalog = await adapter.fetchCatalog();
 
-      expect(
-        catalog.series.map((s) => s.id),
-        SeedAudioCatalog.catalog.map((s) => s.id),
-      );
+      expect(catalog, same(SeedAudioCatalog.catalog));
     });
   });
 
@@ -206,8 +184,8 @@ void main() {
 
       final catalog = await adapter.fetchCatalog();
 
-      expect(catalog.series.single.id, 'from_mirror');
-      expect(catalog.series, isNot(same(SeedAudioCatalog.catalog)));
+      expect(catalog.single.id, 'from_mirror');
+      expect(catalog, isNot(same(SeedAudioCatalog.catalog)));
     });
 
     test('falls back to the seed when the mirror is empty', () async {
@@ -220,14 +198,10 @@ void main() {
 
       final catalog = await adapter.fetchCatalog();
 
-      expect(
-        catalog.series.map((s) => s.id),
-        SeedAudioCatalog.catalog.map((s) => s.id),
-      );
+      expect(catalog, same(SeedAudioCatalog.catalog));
     });
 
-    test('never reads a not-ready mirror (no sync yet) even when the DB fails',
-        () async {
+    test('never reads a not-ready mirror (no sync yet) even when the DB fails', () async {
       final offline = _StubOfflineAdapter(
         catalog: [_series('unusable_mirror')],
         ready: false,
@@ -240,11 +214,8 @@ void main() {
 
       final catalog = await adapter.fetchCatalog();
 
-      expect(
-        catalog.series.map((s) => s.id),
-        SeedAudioCatalog.catalog.map((s) => s.id),
-      );
-      expect(catalog.series.any((s) => s.id == 'unusable_mirror'), isFalse);
+      expect(catalog, same(SeedAudioCatalog.catalog));
+      expect(catalog.any((s) => s.id == 'unusable_mirror'), isFalse);
     });
 
     test('serves the mirror series when fetching a tracklist fails', () async {
@@ -271,13 +242,12 @@ void main() {
 
       final results = await adapter.search('sermon');
 
-      expect(results.series.map((s) => s.id), contains('sermon_alpha'));
+      expect(results.map((s) => s.id), contains('sermon_alpha'));
     });
   });
 
   group('RemoteAudioCatalogAdapter.fetchSeries (DB-first)', () {
-    test('reads the series from GET /api/audio/series/{id} with tracks',
-        () async {
+    test('reads the series from GET /api/audio/series/{id} with tracks', () async {
       final requested = <String>[];
       final client = MockClient((request) async {
         requested.add(request.url.path);
@@ -287,6 +257,7 @@ void main() {
               'id': 'sermon_one',
               'title': 'Sermon One',
               'description': 'First',
+              'speaker': 'Zac Poonen',
               'coverUrl': 'http://cdn/cover.jpg',
               'trackCount': 1,
               'category': 'General',
@@ -297,6 +268,7 @@ void main() {
                   'seriesId': 'sermon_one',
                   'seriesTitle': 'Sermon One',
                   'title': 'Track 1',
+                  'speaker': 'Zac Poonen',
                   'durationSeconds': 120,
                   'audioUrl': 'https://audio.com/98765',
                   'coverUrl': 'http://cdn/track.jpg',
@@ -319,7 +291,7 @@ void main() {
       // audio.com tracks resolve to the backend stream endpoint.
       expect(
         series.tracks.first.streamUrl,
-        '${AppConfig.apiBaseUrl}/api/audio/stream/98765',
+        '${AppConfig.apiBaseUrl}/audio/stream/98765',
       );
     });
 
@@ -352,8 +324,7 @@ void main() {
       expect(series.tracks, isNotEmpty);
     });
 
-    test('returns null when the API errors and no seed series exists',
-        () async {
+    test('returns null when the API errors and no seed series exists', () async {
       final client = MockClient((request) async => http.Response('boom', 404));
       final adapter = RemoteAudioCatalogAdapter(client: client);
 
@@ -361,8 +332,7 @@ void main() {
       expect(series, isNull);
     });
 
-    test('returns null when the API reports the series as missing (404)',
-        () async {
+    test('returns null when the API reports the series as missing (404)', () async {
       final client = MockClient(
         (request) async => http.Response(jsonEncode({'message': 'nope'}), 404),
       );
@@ -380,12 +350,9 @@ void main() {
         requested.add(request.url.path);
         return http.Response(
           jsonEncode({
-            'data': {
-              'series': [
-                {'id': 's1', 'title': 'Faith Series', 'trackCount': 0},
-              ],
-              'tracks': [],
-            },
+            'data': [
+              {'id': 's1', 'title': 'Faith Series', 'trackCount': 0},
+            ],
           }),
           200,
         );
@@ -395,16 +362,15 @@ void main() {
       final results = await adapter.search('faith');
 
       expect(requested, ['/api/audio/search']);
-      expect(results.series, hasLength(1));
-      expect(results.series.first.title, 'Faith Series');
+      expect(results, hasLength(1));
+      expect(results.first.title, 'Faith Series');
     });
 
     test('URL-encodes the query (spaces & special chars survive)', () async {
       late Uri captured;
       final client = MockClient((request) async {
         captured = request.url;
-        return http.Response(
-            jsonEncode({'data': {'series': [], 'tracks': []}}), 200);
+        return http.Response(jsonEncode({'data': []}), 200);
       });
 
       final adapter = RemoteAudioCatalogAdapter(client: client);
@@ -413,13 +379,12 @@ void main() {
       expect(captured.path, '/api/audio/search');
       expect(captured.queryParameters['q'], 'Ministry of a Deliverer & more');
       expect(captured.queryParameters['limit'], '20');
-      expect(captured.queryParameters.containsKey('contractVersion'), isFalse);
     });
 
-    test('returns an empty result when search fails', () async {
+    test('returns an empty list when search fails', () async {
       final client = MockClient((request) async => http.Response('nope', 500));
       final adapter = RemoteAudioCatalogAdapter(client: client);
-      expect((await adapter.search('anything')).isEmpty, isTrue);
+      expect(await adapter.search('anything'), isEmpty);
     });
   });
 }

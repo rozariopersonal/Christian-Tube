@@ -16,10 +16,7 @@ import '../features/auth/auth_service.dart';
 import '../features/shorts/players/shorts_player.dart';
 import '../features/update/update_service.dart';
 import '../features/update/services/update_preferences.dart';
-import '../features/audio/controllers/audio_navigation_playback_controller.dart';
 import '../features/audio/controllers/audio_player_controller.dart';
-import '../features/audio/models/playback_state.dart';
-import '../features/audio/widgets/full_audio_player_sheet.dart';
 import '../features/audio/widgets/mini_audio_player.dart';
 import '../features/feedback/widgets/floating_feedback_button.dart';
 import '../shared/ui/sync_avatar_button.dart';
@@ -45,23 +42,11 @@ class _MainLayoutScreenState extends State<MainLayoutScreen>
   void initState() {
     super.initState();
     WidgetsBinding.instance.addObserver(this);
-    AudioNavigationPlaybackController.instance.startObservingLifecycle();
     _checkAutoUpdate();
   }
 
   @override
-  void didChangeDependencies() {
-    super.didChangeDependencies();
-    final router = GoRouter.maybeOf(context);
-    if (router != null) {
-      AudioNavigationPlaybackController.instance.attachRouter(router);
-    }
-  }
-
-  @override
   void dispose() {
-    AudioNavigationPlaybackController.instance.detachRouter();
-    AudioNavigationPlaybackController.instance.stopObservingLifecycle();
     WidgetsBinding.instance.removeObserver(this);
     super.dispose();
   }
@@ -91,12 +76,8 @@ class _MainLayoutScreenState extends State<MainLayoutScreen>
     try {
       final updateData = await UpdateService.checkForUpdate();
       if (updateData == null) return;
-      final skipped = await UpdatePreferences.isSkipped(
-        updateData['latestVersion'] as String,
-      );
-      if (!skipped && mounted) {
-        UpdateService.showUpdatePopup(context, updateData);
-      }
+      final skipped = await UpdatePreferences.isSkipped(updateData['latestVersion'] as String);
+      if (!skipped && mounted) UpdateService.showUpdatePopup(context, updateData);
     } catch (_) {
       // Automatic checks must never interrupt the app.
     }
@@ -114,35 +95,8 @@ class _MainLayoutScreenState extends State<MainLayoutScreen>
     return AppConfig.instanceId != 'centum_academy';
   }
 
-  bool _isAudioRoute(String path) =>
-      path == '/audio' || path.startsWith('/audio/');
-
-  /// Evaluates the global Mini-Player visibility matrix:
-  /// - Visible across ALL tabs and non-fullscreen sub-pages whenever an
-  ///   active/restored non-dismissed session exists.
-  /// - Hidden on Active Short, Watch Video (`/watch/...`), Fullscreen Reader,
-  ///   explicitly hidden overlays, and while the Now Playing sheet is open.
-  bool _canShowMiniPlayer({
-    required AudioPlayerState audioState,
-    required BottomBarVisibilityService visibilityService,
-    required String currentPath,
-    required bool isNowPlayingOpen,
-  }) {
-    if (!_isAudioTabEnabled) return false;
-    if (!audioState.isMiniPlayerVisible ||
-        !audioState.hasTrack ||
-        audioState.isSessionDismissed) {
-      return false;
-    }
-    if (isNowPlayingOpen) return false;
-    if (visibilityService.isShortPlaying) return false;
-    if (visibilityService.isReaderFullscreen) return false;
-    if (visibilityService.isExplicitlyHidden) return false;
-    if (currentPath.startsWith('/watch')) return false;
-    return true;
-  }
-
   int _getSelectedIndex(String currentPath) {
+    // Build the destination paths in the same order they appear in the bar.
     final destinations = _destinationPaths();
     for (var i = 0; i < destinations.length; i++) {
       final path = destinations[i];
@@ -183,6 +137,7 @@ class _MainLayoutScreenState extends State<MainLayoutScreen>
       BottomBarVisibilityService.instance.requestWordsReset();
     }
 
+    // Direct navigation using the same dynamic path list as the bar.
     final destinations = _destinationPaths();
     if (index < 0 || index >= destinations.length) return;
     final targetPath = destinations[index];
@@ -237,7 +192,9 @@ class _MainLayoutScreenState extends State<MainLayoutScreen>
 
   @override
   Widget build(BuildContext context) {
-    final tokens = context.tokens;
+    final theme = Theme.of(context);
+    final isDark = theme.brightness == Brightness.dark;
+    final tokens = theme.extension<AppTokens>();
     final currentPath = GoRouterState.of(context).uri.path;
     final router = GoRouter.of(context);
     final hasPushedRoute = router.canPop() ||
@@ -247,28 +204,15 @@ class _MainLayoutScreenState extends State<MainLayoutScreen>
       NavigationHistoryService.instance.recordTab(currentPath);
     }
     final selectedIndex = _getSelectedIndex(currentPath);
-    final isAudioRoute = _isAudioRoute(currentPath);
+    final isAudioPage = currentPath.startsWith('/audio');
 
     return ShellBackHandler(
       path: currentPath,
       child: ListenableBuilder(
-        listenable: Listenable.merge([
-          BottomBarVisibilityService.instance,
-          widget.authService,
-          AudioPlayerController.instance,
-          FullAudioPlayerSheet.isOpenNotifier,
-        ]),
+        listenable: Listenable.merge(
+            [BottomBarVisibilityService.instance, widget.authService]),
         builder: (context, _) {
           final service = BottomBarVisibilityService.instance;
-          final audioState = AudioPlayerController.instance.state;
-          final isNowPlayingOpen = FullAudioPlayerSheet.isOpenNotifier.value;
-          final showMiniPlayer = _canShowMiniPlayer(
-            audioState: audioState,
-            visibilityService: service,
-            currentPath: currentPath,
-            isNowPlayingOpen: isNowPlayingOpen,
-          );
-
           final size = MediaQuery.sizeOf(context);
           final isLandscape =
               MediaQuery.orientationOf(context) == Orientation.landscape;
@@ -292,13 +236,13 @@ class _MainLayoutScreenState extends State<MainLayoutScreen>
                   fit: StackFit.expand,
                   children: [
                     widget.child,
-                    if (!isAudioRoute) const FloatingFeedbackButton(),
+                    const FloatingFeedbackButton(),
                   ],
                 ),
                 bottomNavigationBar: _buildBottomBar(
+                  isDark,
                   selectedIndex,
-                  audioState: audioState,
-                  showMiniPlayer: showMiniPlayer,
+                  isAudioPage: isAudioPage,
                   isHidden: isHidden,
                 ),
               );
@@ -307,11 +251,11 @@ class _MainLayoutScreenState extends State<MainLayoutScreen>
                 body: Row(
                   crossAxisAlignment: CrossAxisAlignment.stretch,
                   children: [
-                    _buildNavigationRail(selectedIndex),
+                    _buildNavigationRail(isDark, selectedIndex),
                     VerticalDivider(
                       width: 1,
                       thickness: 1,
-                      color: tokens.surfaceBorder,
+                      color: tokens?.surfaceBorder ?? theme.dividerColor,
                     ),
                     Expanded(
                       child: Column(
@@ -321,13 +265,23 @@ class _MainLayoutScreenState extends State<MainLayoutScreen>
                               fit: StackFit.expand,
                               children: [
                                 widget.child,
-                                if (!isAudioRoute)
-                                  const FloatingFeedbackButton(),
+                                const FloatingFeedbackButton(),
                               ],
                             ),
                           ),
-                          if (showMiniPlayer)
-                            MiniAudioPlayer(state: audioState),
+                          if (_isAudioTabEnabled && isAudioPage)
+                            ListenableBuilder(
+                              listenable: AudioPlayerController.instance,
+                              builder: (context, _) {
+                                final state =
+                                    AudioPlayerController.instance.state;
+                                if (state.isMiniPlayerVisible &&
+                                    state.hasTrack) {
+                                  return MiniAudioPlayer(state: state);
+                                }
+                                return const SizedBox.shrink();
+                              },
+                            ),
                         ],
                       ),
                     ),
@@ -335,18 +289,7 @@ class _MainLayoutScreenState extends State<MainLayoutScreen>
                 ),
               );
             case AppNavMode.hidden:
-              return Scaffold(
-                body: widget.child,
-                bottomNavigationBar: showMiniPlayer
-                    ? ColoredBox(
-                        color: tokens.surfaceElevated,
-                        child: SafeArea(
-                          top: false,
-                          child: MiniAudioPlayer(state: audioState),
-                        ),
-                      )
-                    : null,
-              );
+              return Scaffold(body: widget.child);
           }
         },
       ),
@@ -354,93 +297,108 @@ class _MainLayoutScreenState extends State<MainLayoutScreen>
   }
 
   Widget _buildBottomBar(
+    bool isDark,
     int selectedIndex, {
-    required AudioPlayerState audioState,
-    required bool showMiniPlayer,
+    bool isAudioPage = false,
     bool isHidden = false,
   }) {
-    final tokens = context.tokens;
-    final bottomPadding = MediaQuery.paddingOf(context).bottom;
-    final barHeight = 60.0 +
-        (showMiniPlayer ? kMiniAudioPlayerHeight : 0.0) +
-        bottomPadding;
+    final tokens = Theme.of(context).extension<AppTokens>() ??
+        (isDark ? AppTokens.dark : AppTokens.light);
+    return ListenableBuilder(
+      listenable: AudioPlayerController.instance,
+      builder: (context, _) {
+        final state = AudioPlayerController.instance.state;
+        final hasMiniAudio = _isAudioTabEnabled &&
+            isAudioPage &&
+            state.isMiniPlayerVisible &&
+            state.hasTrack;
 
-    final barContent = Column(
-      mainAxisSize: MainAxisSize.min,
-      children: [
-        if (showMiniPlayer) MiniAudioPlayer(state: audioState),
-        NavigationBarTheme(
-          data: NavigationBarThemeData(
-            height: 60,
-            indicatorColor: tokens.background.withValues(alpha: 0),
-            labelTextStyle: WidgetStateProperty.resolveWith((states) {
-              final isSelected = states.contains(WidgetState.selected);
-              return TextStyle(
-                fontSize: 11,
-                fontWeight: isSelected ? FontWeight.bold : FontWeight.normal,
-                color: isSelected ? context.primary : tokens.onSurfaceMuted,
-              );
-            }),
-            iconTheme: WidgetStateProperty.resolveWith((states) {
-              final isSelected = states.contains(WidgetState.selected);
-              return IconThemeData(
-                size: 24,
-                color: isSelected ? context.primary : tokens.onSurfaceMuted,
-              );
-            }),
-          ),
-          child: NavigationBar(
-            selectedIndex: selectedIndex,
-            backgroundColor: tokens.background,
-            elevation: 0,
-            onDestinationSelected: _onTabSelected,
-            destinations: _destinations(context)
-                .map(
-                  (d) => NavigationDestination(
-                    icon: Semantics(
-                      identifier: 'tab_${d.label}',
-                      child: Icon(d.icon),
-                    ),
-                    selectedIcon: Semantics(
-                      identifier: 'tab_${d.label}',
-                      child: Icon(d.selectedIcon),
-                    ),
-                    label: d.label,
-                  ),
-                )
-                .toList(),
-          ),
-        ),
-      ],
-    );
+        final bottomPadding = MediaQuery.paddingOf(context).bottom;
+        final barHeight = 60.0 +
+            (hasMiniAudio ? kMiniAudioPlayerHeight : 0.0) +
+            bottomPadding;
 
-    final targetHeight = isHidden ? bottomPadding : barHeight;
-    return AnimatedContainer(
-      duration: const Duration(milliseconds: 250),
-      curve: Curves.fastOutSlowIn,
-      height: targetHeight,
-      color: tokens.background,
-      child: ClipRect(
-        child: OverflowBox(
-          alignment: Alignment.bottomCenter,
-          minHeight: 0,
-          maxHeight: barHeight,
-          child: AnimatedSlide(
-            duration: const Duration(milliseconds: 250),
-            curve: Curves.fastOutSlowIn,
-            offset: isHidden ? const Offset(0, 1) : Offset.zero,
-            child: IgnorePointer(
-              ignoring: isHidden,
-              child: barContent,
+        final barContent = Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            if (hasMiniAudio)
+              MiniAudioPlayer(state: state),
+            NavigationBarTheme(
+              data: NavigationBarThemeData(
+                height: 60,
+                indicatorColor: Colors.transparent,
+                labelTextStyle: WidgetStateProperty.resolveWith((states) {
+                  final isSelected = states.contains(WidgetState.selected);
+                  return TextStyle(
+                    fontSize: 11,
+                    fontWeight:
+                        isSelected ? FontWeight.bold : FontWeight.normal,
+                    color: isSelected ? context.primary : tokens.onSurfaceMuted,
+                  );
+                }),
+                iconTheme: WidgetStateProperty.resolveWith((states) {
+                  final isSelected = states.contains(WidgetState.selected);
+                  return IconThemeData(
+                    size: 24,
+                    color: isSelected ? context.primary : tokens.onSurfaceMuted,
+                  );
+                }),
+              ),
+              child: NavigationBar(
+                selectedIndex: selectedIndex,
+                backgroundColor: tokens.background,
+                elevation: 0,
+                onDestinationSelected: _onTabSelected,
+                destinations: _destinations(context)
+                    .map(
+                      (d) => NavigationDestination(
+                        icon: Semantics(
+                          identifier: 'tab_${d.label}',
+                          child: Icon(d.icon),
+                        ),
+                        selectedIcon: Semantics(
+                          identifier: 'tab_${d.label}',
+                          child: Icon(d.selectedIcon),
+                        ),
+                        label: d.label,
+                      ),
+                    )
+                    .toList(),
+              ),
+            ),
+          ],
+        );
+
+        final targetHeight = isHidden ? bottomPadding : barHeight;
+        return AnimatedContainer(
+          duration: const Duration(milliseconds: 250),
+          curve: Curves.fastOutSlowIn,
+          height: targetHeight,
+          color: tokens.background,
+          child: ClipRect(
+            child: OverflowBox(
+              alignment: Alignment.bottomCenter,
+              minHeight: 0,
+              maxHeight: barHeight,
+              child: AnimatedSlide(
+                duration: const Duration(milliseconds: 250),
+                curve: Curves.fastOutSlowIn,
+                offset: isHidden ? const Offset(0, 1) : Offset.zero,
+                child: IgnorePointer(
+                  ignoring: isHidden,
+                  child: barContent,
+                ),
+              ),
             ),
           ),
-        ),
-      ),
+        );
+      },
     );
   }
 
-  Widget _buildNavigationRail(int selectedIndex) {
-    final tokens = context.tokens;
+  Widget _buildNavigationRail(bool isDark, int selectedIndex) {
+    final tokens = Theme.of(context).extension<AppTokens>() ??
+        (isDark ? AppTokens.dark : AppTokens.light);
     final selectedColor = context.primary;
     final unselectedColor = tokens.onSurfaceMuted;
     final indicator = context.primary.withValues(alpha: 0.12);

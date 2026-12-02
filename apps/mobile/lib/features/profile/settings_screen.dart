@@ -1,4 +1,3 @@
-import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
 import 'package:package_info_plus/package_info_plus.dart';
@@ -6,7 +5,6 @@ import 'package:permission_handler/permission_handler.dart';
 import '../../core/config/app_config.dart';
 import '../../core/engines/active_engine.g.dart';
 import '../../core/layout/content_width.dart';
-import '../../core/models/user_preference.dart';
 import '../../core/theme/app_tokens.dart';
 import '../../core/theme/theme_service.dart';
 import '../../shared/ui/language_meta.dart';
@@ -395,104 +393,6 @@ class _SettingsScreenState extends State<SettingsScreen>
                             ),
                           ],
                         ),
-                      ),
-                    );
-                  },
-                ),
-
-                const SizedBox(height: 12),
-
-                // SECTION: PLAYBACK
-                _buildSectionHeader('Playback', theme.colorScheme.primary),
-                ListenableBuilder(
-                  listenable: UserPreferenceService.instance,
-                  builder: (context, _) {
-                    final prefService = UserPreferenceService.instance;
-                    final prefs = prefService.preferences;
-                    final navMode = prefs.audioNavigationPlayback;
-
-                    return Card(
-                      margin: const EdgeInsets.symmetric(
-                          horizontal: 16, vertical: 6),
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Padding(
-                            padding: const EdgeInsets.fromLTRB(16, 14, 16, 8),
-                            child: Column(
-                              crossAxisAlignment: CrossAxisAlignment.start,
-                              children: [
-                                Text(
-                                  'Playback when leaving Audio',
-                                  style: theme.textTheme.bodyMedium?.copyWith(
-                                    fontWeight: FontWeight.bold,
-                                    fontSize: 15,
-                                    color: context.tokens.onSurface,
-                                  ),
-                                ),
-                                const SizedBox(height: 4),
-                                Text(
-                                  'Choose whether audio continues playing when you navigate to other tabs.',
-                                  style: TextStyle(
-                                    fontSize: 13,
-                                    color: context.tokens.onSurfaceMuted,
-                                  ),
-                                ),
-                                const SizedBox(height: 12),
-                                Wrap(
-                                  spacing: 8,
-                                  runSpacing: 8,
-                                  children: [
-                                    ChoiceChip(
-                                      label: const Text('Keep playing'),
-                                      selected: navMode ==
-                                          UserPreference.audioNavKeepPlaying,
-                                      selectedColor: theme.colorScheme.primary
-                                          .withValues(alpha: 0.2),
-                                      onSelected: (_) => prefService
-                                          .setAudioNavigationPlayback(
-                                        UserPreference.audioNavKeepPlaying,
-                                      ),
-                                    ),
-                                    ChoiceChip(
-                                      label: const Text('Pause audio'),
-                                      selected:
-                                          navMode == UserPreference.audioNavPause,
-                                      selectedColor: theme.colorScheme.primary
-                                          .withValues(alpha: 0.2),
-                                      onSelected: (_) => prefService
-                                          .setAudioNavigationPlayback(
-                                        UserPreference.audioNavPause,
-                                      ),
-                                    ),
-                                  ],
-                                ),
-                              ],
-                            ),
-                          ),
-                          if (!kIsWeb) ...[
-                            const Divider(height: 1),
-                            SwitchListTile(
-                              secondary: Icon(
-                                Icons.headphones_rounded,
-                                color: prefs.videoBackgroundAudioHandoff
-                                    ? theme.colorScheme.primary
-                                    : null,
-                              ),
-                              title: const Text(
-                                'Continue video as audio when screen turns off',
-                                style: TextStyle(fontWeight: FontWeight.bold),
-                              ),
-                              subtitle: const Text(
-                                'Automatically hand off matching videos to background audio when you lock your phone',
-                              ),
-                              value: prefs.videoBackgroundAudioHandoff,
-                              activeThumbColor: theme.colorScheme.primary,
-                              onChanged: (val) => prefService
-                                  .setVideoBackgroundAudioHandoff(val),
-                            ),
-                          ],
-                        ],
                       ),
                     );
                   },

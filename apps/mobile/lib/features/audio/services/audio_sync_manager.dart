@@ -50,6 +50,7 @@ class AudioSyncManager {
       for (final s in seriesList) {
         final seriesId = s['id'] as String? ?? '';
         final seriesTitle = s['title'] as String? ?? '';
+        final seriesSpeaker = s['speaker'] as String? ?? 'Zac Poonen';
 
         // Persist the server's own `updatedAt` as the sync cursor. Stamping
         // client "now" here made MAX(updatedAt) drift ahead of every server
@@ -68,6 +69,7 @@ class AudioSyncManager {
           id: seriesId,
           title: seriesTitle,
           description: s['description'] ?? '',
+          speaker: seriesSpeaker,
           category: s['category'] ?? '',
           language: s['language'] ?? '',
           coverUrl: s['coverUrl'],
@@ -82,6 +84,7 @@ class AudioSyncManager {
             final map = Map<String, dynamic>.from(trackJson as Map);
             map['seriesId'] ??= seriesId;
             map['seriesTitle'] ??= seriesTitle;
+            map['speaker'] ??= seriesSpeaker;
             map['coverUrl'] ??= map['ifCoverUrl'];
             return AudioTrack.fromJson(map);
           }).toList(),

@@ -21,6 +21,7 @@ void main() {
       expect(pref.lockScreenWordFeedEnabled, isFalse);
       expect(pref.lockScreenRefreshIntervalMinutes, equals(60));
       expect(pref.hasCompletedOnboarding, isFalse);
+      expect(pref.videoBackgroundAudioHandoff, isTrue);
     });
 
     test('fromJson and toJson roundtrip preserves all trimmed fields', () {
@@ -33,9 +34,7 @@ void main() {
         'lockScreenWordFeedEnabled': true,
         'lockScreenRefreshIntervalMinutes': 30,
         'hasCompletedOnboarding': true,
-        'audioNavigationPlayback': 'keepPlaying',
-        'audioPlaybackSpeed': 1.0,
-        'videoBackgroundAudioHandoff': true,
+        'videoBackgroundAudioHandoff': false,
       };
 
       final pref = UserPreference.fromJson({

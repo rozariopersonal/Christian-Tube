@@ -1,229 +1,260 @@
+import 'package:cached_network_image/cached_network_image.dart';
 import 'package:flutter/material.dart';
 
 import '../../../core/theme/app_tokens.dart';
 import '../controllers/audio_player_controller.dart';
 import '../models/audio_track.dart';
-import 'audio_artwork.dart';
-import 'audio_equalizer_bars.dart';
-import 'audio_track_menu.dart';
+import 'audio_track_download_control.dart';
 
-/// Clean YT Music track row: artwork or track number, animated equalizer on the
-/// active playing track, title, concise speaker-free metadata (duration +
-/// scripture chip), played ✓ checkmark, and `⋮` overflow menu.
+/// One row in the series track list: number/equalizer badge, title, resume and
+/// scripture hints, per-track download control, and a play/pause affordance.
 class AudioTrackListTile extends StatelessWidget {
   final AudioTrack track;
   final int index;
   final int savedPositionSeconds;
   final List<AudioTrack> queue;
-  final bool showArtwork;
-  final bool? isPlayed;
-  final bool? isLiked;
-  final bool? isWatchLater;
-  final VoidCallback? onToggleLike;
-  final VoidCallback? onToggleWatchLater;
-  final VoidCallback? onTogglePlayed;
-  final VoidCallback? onTapOverride;
 
   const AudioTrackListTile({
     super.key,
     required this.track,
     required this.index,
-    this.savedPositionSeconds = 0,
+    required this.savedPositionSeconds,
     required this.queue,
-    this.showArtwork = false,
-    this.isPlayed,
-    this.isLiked,
-    this.isWatchLater,
-    this.onToggleLike,
-    this.onToggleWatchLater,
-    this.onTogglePlayed,
-    this.onTapOverride,
   });
 
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
-    final tokens = context.tokens;
+    final tokens = theme.extension<AppTokens>() ??
+        (theme.brightness == Brightness.dark
+            ? AppTokens.dark
+            : AppTokens.light);
 
     return ListenableBuilder(
       listenable: AudioPlayerController.instance,
       builder: (context, _) {
-        final playerState = AudioPlayerController.instance.state;
-        final isCurrent = playerState.currentTrack?.id == track.id;
-        final isPlaying = isCurrent && playerState.isPlaying;
-        final completed = isPlayed ??
-            playerState.isTrackPlayed(track.id) ||
-                (track.durationSeconds > 0 &&
-                    savedPositionSeconds >= track.durationSeconds * 0.95);
+        final state = AudioPlayerController.instance.state;
+        final isCurrentTrack = state.currentTrack?.id == track.id;
+        final savedPos = savedPositionSeconds;
 
-        void handleTap() {
-          if (onTapOverride != null) {
-            onTapOverride!();
-            return;
-          }
-          if (isCurrent) {
+        void playFromHere() {
+          if (isCurrentTrack) {
             AudioPlayerController.instance.togglePlayPause();
           } else {
             AudioPlayerController.instance.playTrack(
               track,
               queue: queue,
-              resumePositionSec:
-                  (!completed && savedPositionSeconds > 5)
-                      ? savedPositionSeconds
-                      : null,
+              resumePositionSec: savedPos > 5 ? savedPos : null,
             );
           }
         }
 
-        final metaParts = <String>[
-          if (showArtwork && track.seriesTitle.isNotEmpty) track.seriesTitle,
-          if (track.durationSeconds > 0) track.formattedDuration,
-          if (!isCurrent && !completed && savedPositionSeconds > 5)
-            'Resumes ${_formatSec(savedPositionSeconds)}',
-        ];
+        // Scripture ref becomes a chip tag
+        final scriptureChip = track.hasScripture
+            ? Container(
+                padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 2),
+                decoration: BoxDecoration(
+                  color: theme.colorScheme.primary.withValues(alpha: 0.10),
+                  borderRadius: BorderRadius.circular(8),
+                  border: Border.all(
+                    color: theme.colorScheme.primary.withValues(alpha: 0.25),
+                  ),
+                ),
+                child: Text(
+                  track.scriptureRefText,
+                  style: theme.textTheme.labelSmall?.copyWith(
+                    color: theme.colorScheme.primary,
+                    fontWeight: FontWeight.w600,
+                  ),
+                ),
+              )
+            : null;
 
-        return InkWell(
-          onTap: handleTap,
-          child: Container(
-            constraints: const BoxConstraints(minHeight: 60),
-            padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
-            color: isCurrent
-                ? theme.colorScheme.primary.withValues(alpha: 0.08)
-                : null,
-            child: Row(
-              crossAxisAlignment: CrossAxisAlignment.center,
+        String metaText = track.formattedDuration;
+        if (!isCurrentTrack && savedPos > 5) {
+          final m = savedPos ~/ 60;
+          final sec = (savedPos % 60).toString().padLeft(2, '0');
+          metaText += ' • Resumes at $m:$sec';
+        }
+
+        return Material(
+          color: isCurrentTrack
+              ? theme.colorScheme.primary.withValues(alpha: 0.06)
+              : Colors.transparent,
+          child: ListTile(
+            contentPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 4),
+            leading: _TrackLeading(
+              track: track,
+              index: index,
+              isCurrentTrack: isCurrentTrack,
+              isPlaying: state.isPlaying,
+              theme: theme,
+              tokens: tokens,
+            ),
+            title: Padding(
+              padding: const EdgeInsets.only(bottom: 4),
+              child: Text(
+                track.title,
+                maxLines: 3,
+                softWrap: true,
+                overflow: TextOverflow.ellipsis,
+                style: theme.textTheme.bodyMedium?.copyWith(
+                  fontWeight: isCurrentTrack ? FontWeight.bold : FontWeight.w500,
+                  color: isCurrentTrack
+                      ? theme.colorScheme.primary
+                      : tokens.onSurface,
+                  height: 1.25,
+                ),
+              ),
+            ),
+            subtitle: Wrap(
+              crossAxisAlignment: WrapCrossAlignment.center,
+              spacing: 6,
+              runSpacing: 4,
               children: [
-                if (showArtwork)
-                  AudioArtwork(
-                    imageUrl: track.displayImageUrl,
-                    size: 48,
-                    borderRadius: 8,
-                    isPlayed: completed,
-                    overlay: isCurrent
-                        ? ColoredBox(
-                            color: tokens.scrim.withValues(alpha: 0.55),
-                            child: Center(
-                              child: AudioEqualizerBars(
-                                isPlaying: isPlaying,
-                                color: tokens.onScrim,
-                                size: 18,
-                              ),
-                            ),
-                          )
-                        : null,
-                  )
-                else
-                  SizedBox(
-                    width: 34,
-                    child: Center(
-                      child: isCurrent
-                          ? AudioEqualizerBars(
-                              isPlaying: isPlaying,
-                              color: theme.colorScheme.primary,
-                              size: 18,
-                            )
-                          : Text(
-                              '${track.sequence ?? (index + 1)}',
-                              style: theme.textTheme.bodyMedium?.copyWith(
-                                color: tokens.onSurfaceMuted,
-                                fontWeight: FontWeight.w600,
-                                fontSize: 13,
-                              ),
-                            ),
-                    ),
-                  ),
-                const SizedBox(width: 12),
-                Expanded(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      Text(
-                        track.title,
-                        maxLines: 2,
-                        overflow: TextOverflow.ellipsis,
-                        style: theme.textTheme.bodyMedium?.copyWith(
-                          fontSize: 14.5,
-                          fontWeight:
-                              isCurrent ? FontWeight.w700 : FontWeight.w500,
-                          color: isCurrent
-                              ? theme.colorScheme.primary
-                              : tokens.onSurface,
-                        ),
-                      ),
-                      if (metaParts.isNotEmpty || track.hasScripture) ...[
-                        const SizedBox(height: 3),
-                        Wrap(
-                          crossAxisAlignment: WrapCrossAlignment.center,
-                          spacing: 6,
-                          runSpacing: 4,
-                          children: [
-                            if (metaParts.isNotEmpty)
-                              Text(
-                                metaParts.join(' · '),
-                                maxLines: 1,
-                                overflow: TextOverflow.ellipsis,
-                                style: theme.textTheme.bodySmall?.copyWith(
-                                  fontSize: 13,
-                                  color: tokens.onSurfaceMuted,
-                                ),
-                              ),
-                            if (track.hasScripture)
-                              Container(
-                                padding: const EdgeInsets.symmetric(
-                                  horizontal: 7,
-                                  vertical: 2,
-                                ),
-                                decoration: BoxDecoration(
-                                  color: theme.colorScheme.primary
-                                      .withValues(alpha: 0.12),
-                                  borderRadius: BorderRadius.circular(6),
-                                ),
-                                child: Text(
-                                  track.scriptureRefText,
-                                  style: theme.textTheme.labelMedium?.copyWith(
-                                    color: theme.colorScheme.primary,
-                                    fontWeight: FontWeight.w600,
-                                    fontSize: 13,
-                                  ),
-                                ),
-                              ),
-                          ],
-                        ),
-                      ],
-                    ],
+                Text(
+                  metaText,
+                  style: theme.textTheme.bodySmall?.copyWith(
+                    color: tokens.onSurfaceMuted,
                   ),
                 ),
-                if (completed && !showArtwork)
-                  Padding(
-                    padding: const EdgeInsets.only(left: 4),
-                    child: Icon(
-                      Icons.check_circle_rounded,
-                      size: 18,
-                      color: theme.colorScheme.primary,
-                      semanticLabel: 'Played',
-                    ),
-                  ),
-                AudioTrackOverflowButton(
-                  track: track,
-                  isLiked: isLiked,
-                  isWatchLater: isWatchLater,
-                  isPlayed: completed,
-                  onToggleLike: onToggleLike,
-                  onToggleWatchLater: onToggleWatchLater,
-                  onTogglePlayed: onTogglePlayed,
-                ),
+                if (scriptureChip != null) scriptureChip,
+                AudioTrackDownloadControl(track: track, compact: true),
               ],
             ),
+            trailing: IconButton(
+              icon: Icon(
+                isCurrentTrack && state.isPlaying
+                    ? Icons.pause_circle_rounded
+                    : Icons.play_circle_rounded,
+                size: 32,
+                color: isCurrentTrack
+                    ? theme.colorScheme.primary
+                    : tokens.onSurfaceMuted,
+              ),
+              tooltip: isCurrentTrack && state.isPlaying ? 'Pause' : 'Play',
+              onPressed: playFromHere,
+            ),
+            onTap: playFromHere,
           ),
         );
       },
     );
   }
+}
 
-  static String _formatSec(int seconds) {
-    final m = seconds ~/ 60;
-    final s = (seconds % 60).toString().padLeft(2, '0');
-    return '$m:$s';
+/// Leading widget for a track list tile: cover art thumbnail (or number badge
+/// / equalizer indicator as fallback).
+class _TrackLeading extends StatelessWidget {
+  final AudioTrack track;
+  final int index;
+  final bool isCurrentTrack;
+  final bool isPlaying;
+  final ThemeData theme;
+  final AppTokens tokens;
+
+  const _TrackLeading({
+    required this.track,
+    required this.index,
+    required this.isCurrentTrack,
+    required this.isPlaying,
+    required this.theme,
+    required this.tokens,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    final imageUrl = track.displayImageUrl;
+
+    if (imageUrl != null) {
+      return Stack(
+        children: [
+          ClipRRect(
+            borderRadius: BorderRadius.circular(8),
+            child: CachedNetworkImage(
+              imageUrl: imageUrl,
+              width: 40,
+              height: 40,
+              fit: BoxFit.cover,
+              errorWidget: (_, __, ___) => _NumberBadge(
+                index: index,
+                isCurrentTrack: isCurrentTrack,
+                isPlaying: isPlaying,
+                theme: theme,
+                tokens: tokens,
+              ),
+            ),
+          ),
+          if (isCurrentTrack)
+            Positioned.fill(
+              child: ClipRRect(
+                borderRadius: BorderRadius.circular(8),
+                child: Container(
+                  color: Colors.black.withValues(alpha: 0.35),
+                  child: Center(
+                    child: Icon(
+                      isPlaying
+                          ? Icons.equalizer_rounded
+                          : Icons.pause_rounded,
+                      size: 16,
+                      color: Colors.white,
+                    ),
+                  ),
+                ),
+              ),
+            ),
+        ],
+      );
+    }
+
+    return _NumberBadge(
+      index: index,
+      isCurrentTrack: isCurrentTrack,
+      isPlaying: isPlaying,
+      theme: theme,
+      tokens: tokens,
+    );
+  }
+}
+
+class _NumberBadge extends StatelessWidget {
+  final int index;
+  final bool isCurrentTrack;
+  final bool isPlaying;
+  final ThemeData theme;
+  final AppTokens tokens;
+
+  const _NumberBadge({
+    required this.index,
+    required this.isCurrentTrack,
+    required this.isPlaying,
+    required this.theme,
+    required this.tokens,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      width: 36,
+      height: 36,
+      alignment: Alignment.center,
+      decoration: BoxDecoration(
+        color: isCurrentTrack
+            ? theme.colorScheme.primary.withValues(alpha: 0.15)
+            : tokens.surfaceVariant,
+        shape: BoxShape.circle,
+      ),
+      child: isCurrentTrack && isPlaying
+          ? Icon(Icons.equalizer_rounded, size: 18, color: theme.colorScheme.primary)
+          : Text(
+              '${index + 1}',
+              style: theme.textTheme.bodySmall?.copyWith(
+                fontWeight: FontWeight.bold,
+                color: isCurrentTrack
+                    ? theme.colorScheme.primary
+                    : tokens.onSurfaceMuted,
+              ),
+            ),
+    );
   }
 }
