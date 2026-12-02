@@ -125,10 +125,43 @@ class _AudioSeriesScreenState extends State<AudioSeriesScreen> {
           ),
           body: state.isLoading && series == null
               ? const Center(child: CircularProgressIndicator())
-              : MaxWidthBox(
-                  child: CustomScrollView(
-                    controller: _scrollController,
-                    slivers: [
+              : !state.isLoading && series == null
+                  ? Center(
+                      child: Padding(
+                        padding: const EdgeInsets.all(24),
+                        child: Column(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            Icon(
+                              Icons.music_off_rounded,
+                              size: 48,
+                              color: tokens.onSurfaceMuted,
+                            ),
+                            const SizedBox(height: 12),
+                            Text(
+                              'Audio series not found',
+                              style: theme.textTheme.titleMedium?.copyWith(
+                                color: tokens.onSurface,
+                                fontWeight: FontWeight.bold,
+                              ),
+                            ),
+                            const SizedBox(height: 12),
+                            OutlinedButton.icon(
+                              onPressed: _controller.refresh,
+                              icon: const Icon(Icons.refresh),
+                              label: const Text('Retry'),
+                            ),
+                          ],
+                        ),
+                      ),
+                    )
+                  : MaxWidthBox(
+                      child: RefreshIndicator(
+                        onRefresh: _controller.refresh,
+                        child: CustomScrollView(
+                          controller: _scrollController,
+                          physics: const AlwaysScrollableScrollPhysics(),
+                          slivers: [
                       SliverToBoxAdapter(
                         child: AudioSeriesHeader(
                           series: series,
@@ -188,6 +221,7 @@ class _AudioSeriesScreenState extends State<AudioSeriesScreen> {
                                 savedPositionSeconds:
                                     state.savedPositions[track.id] ?? 0,
                                 queue: state.filteredTracks,
+                                onPlay: () => _controller.playTrack(track),
                               );
                             },
                             childCount: state.filteredTracks.length,
@@ -206,6 +240,7 @@ class _AudioSeriesScreenState extends State<AudioSeriesScreen> {
                     ],
                   ),
                 ),
+              ),
         );
       },
     );

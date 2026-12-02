@@ -13,6 +13,7 @@ class AudioTrackListTile extends StatelessWidget {
   final int index;
   final int savedPositionSeconds;
   final List<AudioTrack> queue;
+  final VoidCallback? onPlay;
 
   const AudioTrackListTile({
     super.key,
@@ -20,6 +21,7 @@ class AudioTrackListTile extends StatelessWidget {
     required this.index,
     required this.savedPositionSeconds,
     required this.queue,
+    this.onPlay,
   });
 
   @override
@@ -40,6 +42,8 @@ class AudioTrackListTile extends StatelessWidget {
         void playFromHere() {
           if (isCurrentTrack) {
             AudioPlayerController.instance.togglePlayPause();
+          } else if (onPlay != null) {
+            onPlay!();
           } else {
             AudioPlayerController.instance.playTrack(
               track,

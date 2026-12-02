@@ -44,6 +44,11 @@ class RemoteAudioCatalogAdapter implements AudioCatalogAdapter {
     _cachedSeries.clear();
   }
 
+  /// Clears the in-memory cache for a single [seriesId] on pull-to-refresh.
+  static void invalidateSeriesCache(String seriesId) {
+    _cachedSeries.remove(seriesId);
+  }
+
   @visibleForTesting
   static void seedCacheForTesting([List<AudioSeries>? catalog]) {
     _cachedCatalog = catalog ?? SeedAudioCatalog.catalog;
