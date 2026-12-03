@@ -3,8 +3,6 @@ import '../../engines/scripture/services/bible_recent_versions_service.dart';
 import '../models/bible_settings.dart';
 
 class BibleSettingsService {
-  static const String _keyExpandCrossReferences =
-      'bible_expand_cross_references';
   static const String _keyLastVersion = 'bible_last_version';
   static const String _keyLastBook = 'bible_last_book';
   static const String _keyLastChapter = 'bible_last_chapter';
@@ -13,7 +11,6 @@ class BibleSettingsService {
   Future<BibleSettings> loadSettings() async {
     final prefs = await SharedPreferences.getInstance();
     return BibleSettings(
-      expandCrossReferences: prefs.getBool(_keyExpandCrossReferences) ?? false,
       lastVersion: prefs.getString(_keyLastVersion),
       lastBook: prefs.getBool(_keyHasProgress) ?? false
           ? prefs.getString(_keyLastBook)
@@ -24,8 +21,6 @@ class BibleSettingsService {
 
   Future<void> saveSettings(BibleSettings settings) async {
     final prefs = await SharedPreferences.getInstance();
-    await prefs.setBool(
-        _keyExpandCrossReferences, settings.expandCrossReferences);
     await prefs.setBool(_keyHasProgress, settings.hasProgress);
     if (settings.lastVersion != null) {
       await prefs.setString(_keyLastVersion, settings.lastVersion!);
