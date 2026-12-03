@@ -7,7 +7,8 @@ import 'package:mobile/core/services/user_preference_service.dart';
 import 'package:mobile/core/theme/theme_service.dart';
 import 'package:mobile/features/auth/auth_service.dart';
 import 'package:mobile/features/channels/channel_service.dart';
-import 'package:mobile/features/profile/screens/content_preferences_screen.dart';
+import 'package:mobile/features/profile/settings_screen.dart';
+import 'package:mobile/features/profile/widgets/settings_content_tab.dart';
 
 Widget buildTestApp(Widget child, {ThemeService? themeService}) {
   final ts = themeService ?? ThemeService();
@@ -31,8 +32,8 @@ void main() {
     SharedPreferences.setMockInitialValues({});
   });
 
-  group('ContentPreferencesScreen Widget Tests', () {
-    testWidgets('renders all 3 tabs across breakpoints without overflow',
+  group('Unified SettingsScreen Content Tab Tests', () {
+    testWidgets('renders all content sections across breakpoints without overflow',
         (tester) async {
       final authService = AuthService(registerAsShared: false, skipInitialLoad: true);
       final themeService = ThemeService();
@@ -51,21 +52,27 @@ void main() {
 
         await tester.pumpWidget(
           buildTestApp(
-            ContentPreferencesScreen(
+            SettingsScreen(
               authService: authService,
               themeService: themeService,
               preferenceService: prefService,
               channelService: channelService,
+              initialTab: SettingsTab.content,
             ),
             themeService: themeService,
           ),
         );
         await tester.pumpAndSettle();
 
-        expect(find.text('Content & Feed Preferences'), findsOneWidget);
+        expect(find.text('Settings & Preferences'), findsOneWidget);
         expect(find.text('Languages'), findsOneWidget);
-        expect(find.text('Channels'), findsOneWidget);
-        expect(find.text('Bible Version'), findsOneWidget);
+        if (width < 840) {
+          expect(find.text('Channels'), findsOneWidget);
+          expect(find.text('Bible'), findsOneWidget);
+        } else {
+          expect(find.text('Followed Channels'), findsOneWidget);
+          expect(find.text('Primary Bible'), findsOneWidget);
+        }
         expect(tester.takeException(), isNull);
       }
 
@@ -99,11 +106,12 @@ void main() {
 
       await tester.pumpWidget(
         buildTestApp(
-          ContentPreferencesScreen(
+          SettingsScreen(
             authService: authService,
             themeService: themeService,
             preferenceService: prefService,
             channelService: channelService,
+            initialTab: SettingsTab.content,
           ),
           themeService: themeService,
         ),
@@ -146,11 +154,12 @@ void main() {
 
       await tester.pumpWidget(
         buildTestApp(
-          ContentPreferencesScreen(
+          SettingsScreen(
             authService: authService,
             themeService: themeService,
             preferenceService: prefService,
             channelService: channelService,
+            initialTab: SettingsTab.content,
           ),
           themeService: themeService,
         ),
@@ -214,21 +223,23 @@ void main() {
 
       await tester.pumpWidget(
         buildTestApp(
-          ContentPreferencesScreen(
+          SettingsScreen(
             authService: authService,
             themeService: themeService,
             preferenceService: prefService,
             channelService: channelService,
+            initialTab: SettingsTab.content,
           ),
           themeService: themeService,
         ),
       );
       await tester.pumpAndSettle();
 
-      final bibleTab = find.text('Bible Version');
+      final bibleTab = find.descendant(
+        of: find.byType(SegmentedButton<ContentSettingsSection>),
+        matching: find.text('Bible'),
+      );
       expect(bibleTab, findsOneWidget);
-      await tester.ensureVisible(bibleTab);
-      await tester.pumpAndSettle();
       await tester.tap(bibleTab);
       await tester.pumpAndSettle();
 
@@ -238,6 +249,15 @@ void main() {
       expect(find.text('NASB'), findsOneWidget);
 
       // Selecting KJV updates primaryBibleVersionId to KJV.
+      final bibleListScrollable = find.descendant(
+        of: find.byType(SettingsContentTab),
+        matching: find.byType(Scrollable),
+      );
+      await tester.scrollUntilVisible(
+        find.text('KJV'),
+        200,
+        scrollable: bibleListScrollable.first,
+      );
       await tester.tap(find.text('KJV'));
       await tester.pump();
       await tester.pump(const Duration(milliseconds: 300));

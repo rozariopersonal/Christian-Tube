@@ -597,31 +597,15 @@ class ProfileScreen extends StatelessWidget {
                   },
                 ),
 
-                // Content & Feed Preferences Section
+                // Unified Settings & Preferences Section
                 ListTile(
                   contentPadding: const EdgeInsets.symmetric(horizontal: 16),
-                  leading: const Icon(Icons.tune_rounded),
-                  title: const Text('Content & Feed Preferences',
+                  leading: const Icon(Icons.settings_outlined),
+                  title: const Text('Settings & Preferences',
                       style:
                           TextStyle(fontWeight: FontWeight.bold, fontSize: 15)),
                   subtitle: const Text(
-                      'Languages, followed channels, primary Bible translation',
-                      style: TextStyle(fontSize: 13)),
-                  trailing: const Icon(Icons.chevron_right, size: 20),
-                  onTap: () {
-                    context.push('/preferences');
-                  },
-                ),
-
-                // Settings Section
-                ListTile(
-                  contentPadding: const EdgeInsets.symmetric(horizontal: 16),
-                  leading: const Icon(Icons.palette_outlined),
-                  title: const Text('Appearance & Fonts',
-                      style:
-                          TextStyle(fontWeight: FontWeight.bold, fontSize: 15)),
-                  subtitle: const Text(
-                      'Dark Mode, AMOLED Black, Colors, Typography',
+                      'Theme, languages, channels, Bible, lock screen',
                       style: TextStyle(fontSize: 13)),
                   trailing: const Icon(Icons.chevron_right, size: 20),
                   onTap: () {

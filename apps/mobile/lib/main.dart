@@ -34,7 +34,6 @@ import 'features/admin/services/admin_audio_background_coordinator.dart';
 import 'features/admin/services/admin_fcm_service.dart';
 import 'features/profile/profile_screen.dart';
 import 'features/profile/settings_screen.dart';
-import 'features/profile/screens/content_preferences_screen.dart';
 import 'features/profile/subscriptions_screen.dart';
 import 'features/profile/user_service.dart';
 import 'features/onboarding/screens/onboarding_screen.dart';
@@ -432,15 +431,18 @@ class _ChristianAppState extends State<ChristianApp> {
             ),
             GoRoute(
               path: '/settings',
-              builder: (context, state) =>
-                  SettingsScreen(themeService: _themeService),
+              builder: (context, state) => SettingsScreen(
+                themeService: _themeService,
+                authService: _authService,
+                channelService: _channelService,
+                initialTab: SettingsTab.fromQuery(
+                  state.uri.queryParameters['tab'],
+                ),
+              ),
             ),
             GoRoute(
               path: '/preferences',
-              builder: (context, state) => ContentPreferencesScreen(
-                authService: _authService,
-                themeService: _themeService,
-              ),
+              redirect: (context, state) => '/settings?tab=content',
             ),
             GoRoute(
               path: '/admin-users',

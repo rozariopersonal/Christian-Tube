@@ -123,6 +123,7 @@ class ShellBackHandler extends StatelessWidget {
         path.startsWith('/bible-manager') ||
         path.startsWith('/history') ||
         path.startsWith('/settings') ||
+        path.startsWith('/preferences') ||
         path.startsWith('/admin-users') ||
         path.startsWith('/subscriptions') ||
         path.startsWith('/saved-scriptures') ||

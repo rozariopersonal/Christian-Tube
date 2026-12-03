@@ -1,53 +1,62 @@
 import 'package:flutter/material.dart';
 
 import '../../../core/layout/adaptivity.dart';
-import '../../../core/layout/content_width.dart';
 import '../../../core/models/user_preference.dart';
 import '../../../core/services/user_preference_service.dart';
 import '../../../core/theme/app_tokens.dart';
-import '../../../core/theme/theme_service.dart';
-import '../../../shared/ui/language_meta.dart';
 import '../../../shared/ui/bible_version_native_names.dart';
+import '../../../shared/ui/channel_follow_tile.dart';
+import '../../../shared/ui/language_meta.dart';
 import '../../auth/auth_service.dart';
 import '../../channels/channel_service.dart';
 import '../../engines/scripture/services/bible_download_manager.dart';
-import '../../../shared/ui/channel_follow_tile.dart';
 
-class ContentPreferencesScreen extends StatefulWidget {
-  final AuthService authService;
-  final ThemeService themeService;
+/// Sub-sections inside the Content & Feeds settings tab.
+enum ContentSettingsSection {
+  languages,
+  channels,
+  bible,
+}
+
+/// Content & feed preferences tab: languages, followed channels, primary Bible.
+class SettingsContentTab extends StatefulWidget {
+  final AuthService? authService;
   final UserPreferenceService? preferenceService;
   final ChannelService? channelService;
+  final ContentSettingsSection section;
+  final ValueChanged<ContentSettingsSection>? onSectionChanged;
+  final bool showSectionSwitcher;
+  final ValueChanged<bool>? onSavingChanged;
 
-  const ContentPreferencesScreen({
+  const SettingsContentTab({
     super.key,
-    required this.authService,
-    required this.themeService,
+    this.authService,
     this.preferenceService,
     this.channelService,
+    this.section = ContentSettingsSection.languages,
+    this.onSectionChanged,
+    this.showSectionSwitcher = true,
+    this.onSavingChanged,
   });
 
   @override
-  State<ContentPreferencesScreen> createState() =>
-      _ContentPreferencesScreenState();
+  State<SettingsContentTab> createState() => _SettingsContentTabState();
 }
 
-class _ContentPreferencesScreenState extends State<ContentPreferencesScreen>
-    with SingleTickerProviderStateMixin {
-  late final TabController _tabController;
+class _SettingsContentTabState extends State<SettingsContentTab> {
   late final UserPreferenceService _preferenceService;
   late final ChannelService _channelService;
-
+  late ContentSettingsSection _section;
   late UserPreference _currentPref;
-  bool _isSaving = false;
   String _channelSearch = '';
   String _languageSearch = '';
 
   @override
   void initState() {
     super.initState();
-    _tabController = TabController(length: 3, vsync: this);
-    _preferenceService = widget.preferenceService ?? UserPreferenceService();
+    _section = widget.section;
+    _preferenceService =
+        widget.preferenceService ?? UserPreferenceService.instance;
     _channelService = widget.channelService ?? ChannelService();
     _currentPref = _preferenceService.preferences;
     _channelService.addListener(_onChannelsChanged);
@@ -58,10 +67,17 @@ class _ContentPreferencesScreenState extends State<ContentPreferencesScreen>
   }
 
   @override
+  void didUpdateWidget(covariant SettingsContentTab oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (widget.section != oldWidget.section && widget.section != _section) {
+      _section = widget.section;
+    }
+  }
+
+  @override
   void dispose() {
     _channelService.removeListener(_onChannelsChanged);
     _preferenceService.removeListener(_onPrefChanged);
-    _tabController.dispose();
     super.dispose();
   }
 
@@ -80,17 +96,18 @@ class _ContentPreferencesScreenState extends State<ContentPreferencesScreen>
   Future<void> _updatePreferences(UserPreference updated) async {
     setState(() {
       _currentPref = updated;
-      _isSaving = true;
     });
+    widget.onSavingChanged?.call(true);
 
+    final auth = widget.authService;
     await _preferenceService.savePreferences(
       updated,
-      auth: widget.authService,
-      syncWithBackend: widget.authService.isAuthenticated,
+      auth: auth,
+      syncWithBackend: auth?.isAuthenticated ?? false,
     );
 
     if (mounted) {
-      setState(() => _isSaving = false);
+      widget.onSavingChanged?.call(false);
       ScaffoldMessenger.of(context).showSnackBar(
         const SnackBar(
           content: Text('Preferences saved & synchronized!'),
@@ -102,63 +119,51 @@ class _ContentPreferencesScreenState extends State<ContentPreferencesScreen>
 
   @override
   Widget build(BuildContext context) {
-    final tokens = context.tokens;
-
-    return Scaffold(
-      backgroundColor: tokens.background,
-      appBar: AppBar(
-        automaticallyImplyLeading: false,
-        elevation: 0,
-        backgroundColor: tokens.background,
-        titleSpacing: 16,
-        title: const Text(
-          'Content & Feed Preferences',
-          style: TextStyle(fontWeight: FontWeight.bold),
-        ),
-        actions: [
-          if (_isSaving)
-            const Padding(
-              padding: EdgeInsets.symmetric(horizontal: 16),
-              child: Center(
-                child: SizedBox(
-                  width: 16,
-                  height: 16,
-                  child: CircularProgressIndicator(strokeWidth: 2),
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        if (widget.showSectionSwitcher)
+          Padding(
+            padding: const EdgeInsets.fromLTRB(16, 12, 16, 4),
+            child: SegmentedButton<ContentSettingsSection>(
+              segments: const [
+                ButtonSegment(
+                  value: ContentSettingsSection.languages,
+                  label: Text('Languages', overflow: TextOverflow.ellipsis),
+                  icon: Icon(Icons.translate_rounded, size: 16),
                 ),
-              ),
+                ButtonSegment(
+                  value: ContentSettingsSection.channels,
+                  label: Text('Channels', overflow: TextOverflow.ellipsis),
+                  icon: Icon(Icons.subscriptions_outlined, size: 16),
+                ),
+                ButtonSegment(
+                  value: ContentSettingsSection.bible,
+                  label: Text('Bible', overflow: TextOverflow.ellipsis),
+                  icon: Icon(Icons.menu_book_rounded, size: 16),
+                ),
+              ],
+              selected: {_section},
+              showSelectedIcon: false,
+              onSelectionChanged: (selection) {
+                final next = selection.first;
+                setState(() => _section = next);
+                widget.onSectionChanged?.call(next);
+              },
             ),
-        ],
-        bottom: TabBar(
-          controller: _tabController,
-          isScrollable: true,
-          labelColor: context.accent,
-          unselectedLabelColor: tokens.onSurfaceMuted,
-          indicatorColor: context.accent,
-          tabs: const [
-            Tab(text: 'Languages', icon: Icon(Icons.translate_rounded, size: 18)),
-            Tab(text: 'Channels', icon: Icon(Icons.subscriptions_outlined, size: 18)),
-            Tab(text: 'Bible Version', icon: Icon(Icons.menu_book_rounded, size: 18)),
-          ],
+          ),
+        Expanded(
+          child: switch (_section) {
+            ContentSettingsSection.languages => _buildLanguagesView(context),
+            ContentSettingsSection.channels => _buildChannelsView(context),
+            ContentSettingsSection.bible => _buildBibleView(context),
+          },
         ),
-      ),
-      body: MaxWidthBox(
-        maxWidth: 840,
-        child: TabBarView(
-          controller: _tabController,
-          children: [
-            _buildLanguagesTab(context),
-            _buildChannelsTab(context),
-            _buildBibleTab(context),
-          ],
-        ),
-      ),
+      ],
     );
   }
 
-  // -------------------------------------------------------------
-  // TAB 1: Content Languages
-  // -------------------------------------------------------------
-  Widget _buildLanguagesTab(BuildContext context) {
+  Widget _buildLanguagesView(BuildContext context) {
     final tokens = context.tokens;
     final allLanguages = LanguageMeta.supportedLanguages.values
         .where((l) => l.code.toLowerCase() != 'all')
@@ -230,28 +235,41 @@ class _ContentPreferencesScreenState extends State<ContentPreferencesScreen>
                     title: Text(
                       lang.englishName,
                       style: TextStyle(
-                        fontWeight: isSelected ? FontWeight.bold : FontWeight.normal,
+                        fontWeight:
+                            isSelected ? FontWeight.bold : FontWeight.normal,
                       ),
                     ),
                     subtitle: lang.nativeName.isNotEmpty &&
                             lang.nativeName != lang.englishName
-                        ? Text(lang.nativeName, style: TextStyle(fontSize: 13, color: tokens.onSurfaceMuted))
+                        ? Text(
+                            lang.nativeName,
+                            style: TextStyle(
+                              fontSize: 13,
+                              color: tokens.onSurfaceMuted,
+                            ),
+                          )
                         : null,
                     onChanged: (val) {
                       final newLangs = List<String>.from(_currentPref.languages);
                       if (val == true) {
-                        if (!newLangs.contains(lang.code)) newLangs.add(lang.code);
+                        if (!newLangs.contains(lang.code)) {
+                          newLangs.add(lang.code);
+                        }
                       } else {
                         if (newLangs.length > 1) {
                           newLangs.remove(lang.code);
                         } else {
                           ScaffoldMessenger.of(context).showSnackBar(
-                            const SnackBar(content: Text('At least one language is required')),
+                            const SnackBar(
+                              content: Text('At least one language is required'),
+                            ),
                           );
                           return;
                         }
                       }
-                      _updatePreferences(_currentPref.copyWith(languages: newLangs));
+                      _updatePreferences(
+                        _currentPref.copyWith(languages: newLangs),
+                      );
                     },
                   ),
                 );
@@ -263,10 +281,7 @@ class _ContentPreferencesScreenState extends State<ContentPreferencesScreen>
     );
   }
 
-  // -------------------------------------------------------------
-  // TAB 2: Followed Channels (Unified via ChannelService)
-  // -------------------------------------------------------------
-  Widget _buildChannelsTab(BuildContext context) {
+  Widget _buildChannelsView(BuildContext context) {
     final tokens = context.tokens;
     final channels = _channelService.channels;
     final followedIds = _channelService.subscribedChannelIds;
@@ -315,15 +330,13 @@ class _ContentPreferencesScreenState extends State<ContentPreferencesScreen>
                     hintText: 'Search channels...',
                     prefixIcon: const Icon(Icons.search, size: 18),
                     isDense: true,
-                    border: OutlineInputBorder(borderRadius: BorderRadius.circular(12)),
+                    border: OutlineInputBorder(
+                      borderRadius: BorderRadius.circular(12),
+                    ),
                     filled: true,
                     fillColor: tokens.surfaceVariant,
                   ),
-                  onChanged: (val) {
-                    setState(() {
-                      _channelSearch = val;
-                    });
-                  },
+                  onChanged: (val) => setState(() => _channelSearch = val),
                 ),
               ),
               const SizedBox(width: 6),
@@ -368,7 +381,10 @@ class _ContentPreferencesScreenState extends State<ContentPreferencesScreen>
                 ? Center(
                     child: Text(
                       'No channels found',
-                      style: TextStyle(fontSize: 13, color: tokens.onSurfaceMuted),
+                      style: TextStyle(
+                        fontSize: 13,
+                        color: tokens.onSurfaceMuted,
+                      ),
                     ),
                   )
                 : ListView.separated(
@@ -387,29 +403,40 @@ class _ContentPreferencesScreenState extends State<ContentPreferencesScreen>
                         isFollowed: isFollowed,
                         badge: ch.hasShorts
                             ? Container(
-                                padding: const EdgeInsets.symmetric(horizontal: 5, vertical: 2),
+                                padding: const EdgeInsets.symmetric(
+                                  horizontal: 5,
+                                  vertical: 2,
+                                ),
                                 decoration: BoxDecoration(
-                                  color: Theme.of(context).colorScheme.error.withValues(alpha: 0.15),
+                                  color: Theme.of(context)
+                                      .colorScheme
+                                      .error
+                                      .withValues(alpha: 0.15),
                                   borderRadius: BorderRadius.circular(4),
                                 ),
                                 child: ScreenClass.of(context).isCompact
                                     ? Icon(
                                         Icons.bolt_rounded,
                                         size: 12,
-                                        color: Theme.of(context).colorScheme.error,
+                                        color: Theme.of(context)
+                                            .colorScheme
+                                            .error,
                                         semanticLabel: 'Shorts',
                                       )
                                     : Text(
                                         'SHORTS',
                                         style: TextStyle(
-                                          color: Theme.of(context).colorScheme.error,
+                                          color: Theme.of(context)
+                                              .colorScheme
+                                              .error,
                                           fontSize: 10,
                                           fontWeight: FontWeight.bold,
                                         ),
                                       ),
                               )
                             : null,
-                        onToggleFollow: () => _channelService.toggleFollow(ch.id),
+                        onToggleFollow: () =>
+                            _channelService.toggleFollow(ch.id),
                       );
                     },
                   ),
@@ -419,16 +446,11 @@ class _ContentPreferencesScreenState extends State<ContentPreferencesScreen>
     );
   }
 
-  // -------------------------------------------------------------
-  // TAB 3: Primary Bible Version
-  // -------------------------------------------------------------
-  Widget _buildBibleTab(BuildContext context) {
+  Widget _buildBibleView(BuildContext context) {
     final tokens = context.tokens;
-    final selectedLanguages = _currentPref.languages
-        .map((code) => code.toLowerCase())
-        .toSet();
+    final selectedLanguages =
+        _currentPref.languages.map((code) => code.toLowerCase()).toSet();
 
-    // Filter catalog based on chosen languages
     final candidateBibles = BibleDownloadManager.catalog.where((b) {
       return selectedLanguages.contains(b.languageCode.toLowerCase());
     }).toList();
@@ -457,7 +479,10 @@ class _ContentPreferencesScreenState extends State<ContentPreferencesScreen>
                 ? Center(
                     child: Text(
                       'No Bible versions found for your selected languages.',
-                      style: TextStyle(fontSize: 13, color: tokens.onSurfaceMuted),
+                      style: TextStyle(
+                        fontSize: 13,
+                        color: tokens.onSurfaceMuted,
+                      ),
                     ),
                   )
                 : ListView.separated(
@@ -465,10 +490,12 @@ class _ContentPreferencesScreenState extends State<ContentPreferencesScreen>
                     separatorBuilder: (_, __) => const SizedBox(height: 6),
                     itemBuilder: (context, index) {
                       final b = candidateBibles[index];
-                      final isPrimary = _currentPref.primaryBibleVersionId.toUpperCase() ==
-                          b.id.toUpperCase();
+                      final isPrimary =
+                          _currentPref.primaryBibleVersionId.toUpperCase() ==
+                              b.id.toUpperCase();
 
-                      final nativeScript = BibleVersionNativeNames.getNativeScript(
+                      final nativeScript =
+                          BibleVersionNativeNames.getNativeScript(
                         b.id,
                         language: b.language,
                         languageCode: b.languageCode,
@@ -481,7 +508,9 @@ class _ContentPreferencesScreenState extends State<ContentPreferencesScreen>
                         shape: RoundedRectangleBorder(
                           borderRadius: BorderRadius.circular(12),
                           side: BorderSide(
-                            color: isPrimary ? context.primary : tokens.surfaceBorder,
+                            color: isPrimary
+                                ? context.primary
+                                : tokens.surfaceBorder,
                             width: isPrimary ? 1.5 : 1.0,
                           ),
                         ),
@@ -516,7 +545,8 @@ class _ContentPreferencesScreenState extends State<ContentPreferencesScreen>
                               ),
                             ],
                           ),
-                          subtitle: nativeScript.isNotEmpty && nativeScript != b.name
+                          subtitle: nativeScript.isNotEmpty &&
+                                  nativeScript != b.name
                               ? Text(
                                   '$nativeScript • ${b.language}',
                                   style: TextStyle(
@@ -544,7 +574,9 @@ class _ContentPreferencesScreenState extends State<ContentPreferencesScreen>
                                   child: Text(
                                     'PRIMARY',
                                     style: TextStyle(
-                                      color: Theme.of(context).colorScheme.onPrimary,
+                                      color: Theme.of(context)
+                                          .colorScheme
+                                          .onPrimary,
                                       fontSize: 10,
                                       fontWeight: FontWeight.bold,
                                     ),
