@@ -22,21 +22,17 @@ class ThemeService extends ChangeNotifier {
   static const String _themePrefKey = 'theme_mode_preference';
   static const String _colorThemeKey = 'theme_color_preference';
   static const String _fontFamilyKey = 'theme_font_family';
-  static const String _languageKey = 'app_language_preference';
   static const String _amoledKey = 'theme_amoled_mode';
 
   ThemeMode _themeMode = ThemeMode.system;
   AppColorTheme _colorTheme = AppColorTheme.blue;
   String _fontFamily = 'Inter';
-  String _languageCode = 'en';
   bool _isAmoled = false;
 
   ThemeMode get themeMode => _themeMode;
   bool get isDarkMode => _themeMode == ThemeMode.dark;
   AppColorTheme get colorTheme => _colorTheme;
   String get fontFamily => _fontFamily;
-  String get languageCode => _languageCode;
-  Locale get locale => Locale(_languageCode);
   bool get isAmoled => _isAmoled;
 
   ThemeService() {
@@ -67,9 +63,6 @@ class ThemeService extends ChangeNotifier {
 
     // Font Family
     _fontFamily = prefs.getString(_fontFamilyKey) ?? 'Inter';
-
-    // Language
-    _languageCode = prefs.getString(_languageKey) ?? 'en';
 
     // AMOLED Mode
     _isAmoled = prefs.getBool(_amoledKey) ?? false;
@@ -102,13 +95,6 @@ class ThemeService extends ChangeNotifier {
     notifyListeners();
     final prefs = await SharedPreferences.getInstance();
     await prefs.setString(_fontFamilyKey, font);
-  }
-
-  Future<void> setLanguage(String code) async {
-    _languageCode = code;
-    notifyListeners();
-    final prefs = await SharedPreferences.getInstance();
-    await prefs.setString(_languageKey, code);
   }
 
   Future<void> setAmoled(bool enabled) async {

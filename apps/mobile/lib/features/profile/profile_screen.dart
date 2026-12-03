@@ -617,7 +617,7 @@ class ProfileScreen extends StatelessWidget {
                 ListTile(
                   contentPadding: const EdgeInsets.symmetric(horizontal: 16),
                   leading: const Icon(Icons.palette_outlined),
-                  title: const Text('Appearance, Fonts & Language',
+                  title: const Text('Appearance & Fonts',
                       style:
                           TextStyle(fontWeight: FontWeight.bold, fontSize: 15)),
                   subtitle: const Text(
