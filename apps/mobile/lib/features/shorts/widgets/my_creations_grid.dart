@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:cached_network_image/cached_network_image.dart';
+import '../../../core/layout/adaptivity.dart';
 import '../../../core/models/local_short_item.dart';
 import '../../../core/theme/app_tokens.dart';
 import '../../../core/utils/formatters.dart';
@@ -67,8 +68,13 @@ class MyCreationsGrid extends StatelessWidget {
             sliver: SliverConstrainedCrossAxis(
               maxExtent: 1080,
               sliver: SliverGrid(
-                gridDelegate: const SliverGridDelegateWithMaxCrossAxisExtent(
-                  maxCrossAxisExtent: 150,
+                gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
+                  crossAxisCount: gridColumnsFor(
+                    context,
+                    compact: 2,
+                    medium: 3,
+                    expanded: 5,
+                  ),
                   childAspectRatio: 9 / 16,
                   crossAxisSpacing: 12,
                   mainAxisSpacing: 12,
