@@ -16,8 +16,15 @@ import 'package:cached_network_image/cached_network_image.dart';
 
 class VideoFeedScreen extends StatefulWidget {
   final AuthService? authService;
+  final VideoService? videoService;
+  final ChannelService? channelService;
 
-  const VideoFeedScreen({super.key, this.authService});
+  const VideoFeedScreen({
+    super.key,
+    this.authService,
+    this.videoService,
+    this.channelService,
+  });
 
   @override
   State<VideoFeedScreen> createState() => _VideoFeedScreenState();
@@ -26,8 +33,9 @@ class VideoFeedScreen extends StatefulWidget {
 class _VideoFeedScreenState extends State<VideoFeedScreen> {
   static double _savedScrollOffset = 0.0;
 
-  final VideoService _videoService = VideoService();
-  final ChannelService _channelService = ChannelService();
+  late final VideoService _videoService = widget.videoService ?? VideoService();
+  late final ChannelService _channelService =
+      widget.channelService ?? ChannelService();
 
   late final ScrollController _scrollController = ScrollController(
     initialScrollOffset: _savedScrollOffset,
