@@ -49,9 +49,9 @@ class VideoCard extends StatelessWidget {
                 Positioned(
                   right: 8,
                   bottom: 8,
-                  child: Container(
+                  child: ThumbnailGlassBadge(
                     padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
-                    decoration: thumbnailBadgeDecoration(context, borderRadius: 4),
+                    borderRadius: 4,
                     child: Text(
                       video.duration!,
                       style: TextStyle(
@@ -220,15 +220,12 @@ class VideoGridCard extends StatelessWidget {
                     Positioned(
                       right: 6,
                       bottom: 6,
-                      child: Container(
+                      child: ThumbnailGlassBadge(
                         padding: const EdgeInsets.symmetric(
                           horizontal: 5,
                           vertical: 1,
                         ),
-                        decoration: thumbnailBadgeDecoration(
-                          context,
-                          borderRadius: 4,
-                        ),
+                        borderRadius: 4,
                         child: Text(
                           video.duration!,
                           style: TextStyle(

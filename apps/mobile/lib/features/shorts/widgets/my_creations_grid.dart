@@ -198,13 +198,10 @@ class CreationGridCard extends StatelessWidget {
               child: Row(
                 mainAxisSize: MainAxisSize.min,
                 children: [
-                  Container(
+                  ThumbnailGlassBadge(
                     padding:
                         const EdgeInsets.symmetric(horizontal: 6, vertical: 3),
-                    decoration: thumbnailBadgeDecoration(
-                      context,
-                      borderRadius: 6,
-                    ),
+                    borderRadius: 6,
                     child: Text(
                       Formatters.formatDuration(
                           Duration(seconds: durSec > 0 ? durSec : 60)),

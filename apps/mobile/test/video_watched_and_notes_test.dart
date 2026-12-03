@@ -412,6 +412,41 @@ void main() {
       expect(find.text('Watched'), findsNothing);
       expect(find.textContaining('In progress'), findsNothing);
       expect(find.text('Watch Later'), findsOneWidget);
+      expect(find.byType(ThumbnailGlassBadge), findsOneWidget);
+      expect(find.byType(BackdropFilter), findsOneWidget);
+      expect(tester.takeException(), isNull);
+    });
+
+    testWidgets('ThumbnailGlassBadge uses smoked frosted glass decoration',
+        (tester) async {
+      await tester.pumpWidget(
+        MaterialApp(
+          theme: ThemeData(
+            useMaterial3: true,
+            extensions: const [AppTokens.light],
+          ),
+          home: const Scaffold(
+            body: Center(
+              child: ThumbnailGlassBadge(
+                showBorder: true,
+                child: Text('12:34'),
+              ),
+            ),
+          ),
+        ),
+      );
+      await tester.pump();
+
+      expect(find.byType(ClipRRect), findsOneWidget);
+      expect(find.byType(BackdropFilter), findsOneWidget);
+      final container = tester.widget<Container>(find.descendant(
+        of: find.byType(ThumbnailGlassBadge),
+        matching: find.byType(Container),
+      ));
+      final decoration = container.decoration as BoxDecoration;
+      expect(decoration.gradient, isA<LinearGradient>());
+      expect(decoration.border, isNotNull);
+      expect(decoration.boxShadow, isNotEmpty);
       expect(tester.takeException(), isNull);
     });
   });
