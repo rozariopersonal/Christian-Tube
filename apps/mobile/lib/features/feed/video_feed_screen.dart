@@ -16,18 +16,30 @@ import 'package:cached_network_image/cached_network_image.dart';
 
 class VideoFeedScreen extends StatefulWidget {
   final AuthService? authService;
+  final VideoService? videoService;
+  final ChannelService? channelService;
 
-  const VideoFeedScreen({super.key, this.authService});
+  const VideoFeedScreen({
+    super.key,
+    this.authService,
+    this.videoService,
+    this.channelService,
+  });
 
   @override
   State<VideoFeedScreen> createState() => _VideoFeedScreenState();
 }
 
 class _VideoFeedScreenState extends State<VideoFeedScreen> {
-  final VideoService _videoService = VideoService();
-  final ChannelService _channelService = ChannelService();
+  static double _savedScrollOffset = 0.0;
 
-  final ScrollController _scrollController = ScrollController();
+  late final VideoService _videoService = widget.videoService ?? VideoService();
+  late final ChannelService _channelService =
+      widget.channelService ?? ChannelService();
+
+  late final ScrollController _scrollController = ScrollController(
+    initialScrollOffset: _savedScrollOffset,
+  );
 
   String _selectedCategory = 'All';
   bool _showLikedOnly = false;
@@ -57,6 +69,9 @@ class _VideoFeedScreenState extends State<VideoFeedScreen> {
   }
 
   void _onScroll() {
+    if (_scrollController.hasClients) {
+      _savedScrollOffset = _scrollController.offset;
+    }
     if (_showLikedOnly) return;
     if (_scrollController.position.pixels >=
         _scrollController.position.maxScrollExtent - 400) {

@@ -256,7 +256,7 @@ class CommunityGridCard extends StatelessWidget {
                 ),
               ),
 
-            // 4.5 Watched Badge & 5dp Progress Bar
+            // 4.5 5dp Progress Bar & Saved Badges (no Watched / In Progress badges)
             Positioned.fill(
               child: VideoWatchedOverlays(
                 videoId: short.id,
@@ -265,6 +265,7 @@ class CommunityGridCard extends StatelessWidget {
                 compact: true,
                 badgeTopOffset: 34,
                 badgeLeftOffset: 8,
+                showWatchStatusBadges: false,
               ),
             ),
 

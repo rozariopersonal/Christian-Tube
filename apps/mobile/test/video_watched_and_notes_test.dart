@@ -331,5 +331,88 @@ void main() {
         expect(tester.takeException(), isNull);
       }
     });
+
+    testWidgets(
+        'hides Watched and In progress badges when showWatchStatusBadges is false',
+        (tester) async {
+      await UserService().saveVideoPosition(
+        'v_short_done',
+        95,
+        durationSeconds: 100,
+      );
+      await UserService().saveVideoPosition(
+        'v_short_prog',
+        42,
+        durationSeconds: 100,
+      );
+      final watchLater = WatchLaterService.forTesting(userId: 'u3');
+      final playlists = PlaylistService.forTesting(userId: 'u3');
+      await watchLater.toggleWatchLater(
+        Video(
+          id: 'v_short_prog',
+          title: 'Short Prog',
+          thumbnailUrl: '',
+          channelId: 'ch1',
+          channelTitle: 'Ch',
+          publishedAt: DateTime(2026),
+          duration: '1:40',
+        ),
+      );
+
+      await tester.pumpWidget(
+        MaterialApp(
+          theme: ThemeData(
+            useMaterial3: true,
+            extensions: const [AppTokens.light],
+          ),
+          home: Scaffold(
+            body: Column(
+              children: [
+                SizedBox(
+                  width: 180,
+                  height: 320,
+                  child: Stack(
+                    fit: StackFit.expand,
+                    children: [
+                      VideoWatchedOverlays(
+                        videoId: 'v_short_done',
+                        durationSeconds: 100,
+                        compact: true,
+                        showWatchStatusBadges: false,
+                        watchLaterService: watchLater,
+                        playlistService: playlists,
+                      ),
+                    ],
+                  ),
+                ),
+                SizedBox(
+                  width: 180,
+                  height: 320,
+                  child: Stack(
+                    fit: StackFit.expand,
+                    children: [
+                      VideoWatchedOverlays(
+                        videoId: 'v_short_prog',
+                        durationSeconds: 100,
+                        compact: true,
+                        showWatchStatusBadges: false,
+                        watchLaterService: watchLater,
+                        playlistService: playlists,
+                      ),
+                    ],
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ),
+      );
+      await tester.pump();
+
+      expect(find.text('Watched'), findsNothing);
+      expect(find.textContaining('In progress'), findsNothing);
+      expect(find.text('Watch Later'), findsOneWidget);
+      expect(tester.takeException(), isNull);
+    });
   });
 }
