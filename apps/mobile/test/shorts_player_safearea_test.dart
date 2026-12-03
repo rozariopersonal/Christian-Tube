@@ -90,7 +90,7 @@ void main() {
   });
 
   testWidgets(
-      'FullscreenShortsPlayer renders top status-bar scrim when top padding > 0',
+      'FullscreenShortsPlayer insets player below top status bar without clipping',
       (tester) async {
     await tester.pumpWidget(
       MaterialApp(
@@ -111,17 +111,7 @@ void main() {
       ),
     );
 
-    expect(
-      find.byWidgetPredicate(
-        (w) =>
-            w is Positioned &&
-            w.top == 0 &&
-            w.left == 0 &&
-            w.right == 0 &&
-            w.height == 28,
-      ),
-      findsOneWidget,
-    );
+    expect(tester.getTopLeft(find.byType(PageView)).dy, 28.0);
     await tester.pump(const Duration(seconds: 4));
   });
 }

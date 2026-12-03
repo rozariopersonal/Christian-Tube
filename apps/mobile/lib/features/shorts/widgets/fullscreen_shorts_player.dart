@@ -431,22 +431,19 @@ class _FullscreenShortsPlayerState extends State<FullscreenShortsPlayer> {
           },
           verticalRailHeightFactor: heightFactor,
         ),
-        if (MediaQuery.paddingOf(context).top > 0)
-          Positioned(
-            top: 0,
-            left: 0,
-            right: 0,
-            height: MediaQuery.paddingOf(context).top,
-            child: ColoredBox(color: context.tokens.scrim),
-          ),
       ],
     );
   }
 
   @override
   Widget build(BuildContext context) {
-    return LayoutBuilder(
-      builder: (context, constraints) {
+    return ColoredBox(
+      color: context.tokens.scrim,
+      child: SafeArea(
+        top: true,
+        bottom: false,
+        child: LayoutBuilder(
+          builder: (context, constraints) {
         // Phone-like column on wide windows: cap the player (and its chrome)
         // to ~480dp, centered, so the 9:16 video isn't pillarboxed tiny and the
         // floating action bar stays anchored to the player column.
@@ -502,13 +499,13 @@ class _FullscreenShortsPlayerState extends State<FullscreenShortsPlayer> {
                     },
                   ),
                 ),
-
-
               ],
             ),
           ),
         );
-      },
+          },
+        ),
+      ),
     );
   }
 }

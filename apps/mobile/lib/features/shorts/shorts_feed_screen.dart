@@ -52,8 +52,12 @@ class _ShortsFeedScreenState extends State<ShortsFeedScreen> {
   late final ChannelService _channelService =
       widget.channelService ?? ChannelService();
   late final AuthService _authService = widget.authService ?? AuthService();
+  static double _savedCommunityScrollOffset = 0.0;
+
   late final CommunityShortsController _communityController;
-  final ScrollController _communityScrollController = ScrollController();
+  late final ScrollController _communityScrollController = ScrollController(
+    initialScrollOffset: _savedCommunityScrollOffset,
+  );
 
   ShortsViewTab _activeTab = ShortsViewTab.community;
 
@@ -167,6 +171,9 @@ class _ShortsFeedScreenState extends State<ShortsFeedScreen> {
   void _openCommunityShortAt(int index) {
     final shorts = _communityController.filteredShorts;
     if (index < 0 || index >= shorts.length) return;
+    if (_communityScrollController.hasClients) {
+      _savedCommunityScrollOffset = _communityScrollController.offset;
+    }
     AudioPlayerController.instance.pause();
     setState(() {
       _selectedCommunityShorts = null;
@@ -191,6 +198,15 @@ class _ShortsFeedScreenState extends State<ShortsFeedScreen> {
         _selectedCommunityShorts = null;
         _selectedCreationIndex = null;
       });
+      final targetOffset = _savedCommunityScrollOffset;
+      if (targetOffset > 0) {
+        WidgetsBinding.instance.addPostFrameCallback((_) {
+          if (mounted && _communityScrollController.hasClients) {
+            final max = _communityScrollController.position.maxScrollExtent;
+            _communityScrollController.jumpTo(targetOffset.clamp(0.0, max));
+          }
+        });
+      }
     }
     BottomBarVisibilityService.instance.setShortPlaying(false);
   }

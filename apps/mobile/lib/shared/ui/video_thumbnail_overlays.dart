@@ -18,6 +18,7 @@ class VideoWatchedOverlays extends StatelessWidget {
   final double badgeLeftOffset;
   final WatchLaterService? watchLaterService;
   final PlaylistService? playlistService;
+  final bool showWatchStatusBadges;
 
   const VideoWatchedOverlays({
     super.key,
@@ -29,6 +30,7 @@ class VideoWatchedOverlays extends StatelessWidget {
     this.badgeLeftOffset = 8.0,
     this.watchLaterService,
     this.playlistService,
+    this.showWatchStatusBadges = true,
   });
 
   @override
@@ -62,7 +64,7 @@ class VideoWatchedOverlays extends StatelessWidget {
 
         final tokens = context.tokens;
         final badges = <Widget>[
-          if (watched)
+          if (showWatchStatusBadges && watched)
             _ThumbnailBadge(
               icon: Icons.check_circle_rounded,
               label: 'Watched',
@@ -70,7 +72,7 @@ class VideoWatchedOverlays extends StatelessWidget {
               iconColor: context.accent,
               tokens: tokens,
             )
-          else if (progress > 0)
+          else if (showWatchStatusBadges && progress > 0)
             _ThumbnailBadge(
               icon: Icons.timelapse_rounded,
               label: '${(progress * 100).round().clamp(1, 99)}% · In progress',

@@ -24,10 +24,14 @@ class VideoFeedScreen extends StatefulWidget {
 }
 
 class _VideoFeedScreenState extends State<VideoFeedScreen> {
+  static double _savedScrollOffset = 0.0;
+
   final VideoService _videoService = VideoService();
   final ChannelService _channelService = ChannelService();
 
-  final ScrollController _scrollController = ScrollController();
+  late final ScrollController _scrollController = ScrollController(
+    initialScrollOffset: _savedScrollOffset,
+  );
 
   String _selectedCategory = 'All';
   bool _showLikedOnly = false;
@@ -57,6 +61,9 @@ class _VideoFeedScreenState extends State<VideoFeedScreen> {
   }
 
   void _onScroll() {
+    if (_scrollController.hasClients) {
+      _savedScrollOffset = _scrollController.offset;
+    }
     if (_showLikedOnly) return;
     if (_scrollController.position.pixels >=
         _scrollController.position.maxScrollExtent - 400) {
