@@ -32,6 +32,21 @@ class Formatters {
     return timeago.format(dateTime);
   }
 
+  /// Formats `[channelTitle] • <timeAgo>[ • <views> views]`, omitting view
+  /// count when [viewCount] <= 0.
+  static String formatPublishedAndViews(
+    DateTime publishedAt,
+    int viewCount, {
+    String? channelTitle,
+  }) {
+    final parts = <String>[
+      if (channelTitle != null && channelTitle.isNotEmpty) channelTitle,
+      formatTimeAgo(publishedAt),
+      if (viewCount > 0) '${formatViews(viewCount)} views',
+    ];
+    return parts.join(' • ');
+  }
+
   static String formatDate(DateTime dateTime) {
     return DateFormat.yMMMMd().format(dateTime);
   }

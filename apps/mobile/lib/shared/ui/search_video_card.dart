@@ -90,7 +90,10 @@ class SearchVideoCard extends StatelessWidget {
                   ),
                   const SizedBox(height: 2),
                   Text(
-                    '${Formatters.formatViews(video.viewCount)} views • ${Formatters.formatTimeAgo(video.publishedAt)}',
+                    Formatters.formatPublishedAndViews(
+                      video.publishedAt,
+                      video.viewCount,
+                    ),
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
                     style: theme.textTheme.bodySmall?.copyWith(color: tokens.onSurfaceMuted, fontSize: 13),
