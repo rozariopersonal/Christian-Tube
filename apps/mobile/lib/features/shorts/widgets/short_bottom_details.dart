@@ -45,7 +45,12 @@ class ShortBottomDetails extends StatelessWidget {
         duration: const Duration(milliseconds: 300),
         child: Container(
           width: double.infinity,
-          padding: const EdgeInsets.only(left: 16, right: 16, bottom: 20, top: 40),
+          padding: EdgeInsets.only(
+            left: 16,
+            right: 16,
+            bottom: 16 + MediaQuery.paddingOf(context).bottom,
+            top: 40,
+          ),
           decoration: BoxDecoration(
             gradient: LinearGradient(
               begin: Alignment.bottomCenter,
