@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:go_router/go_router.dart';
 import 'package:mocktail/mocktail.dart';
 import 'package:mobile/core/engines/base_feed_engine.dart';
 import 'package:mobile/features/micro_feed/micro_feed_screen.dart';
@@ -88,5 +89,48 @@ void main() {
 
     expect(find.text('Failed to load feed. Please try again.'), findsOneWidget);
     expect(find.text('Refresh'), findsOneWidget);
+  });
+
+  testWidgets('MicroFeedScreen openManager pushes /downloads?tab=bibles', (tester) async {
+    String? pushedUri;
+    when(() => mockEngine.initialize()).thenAnswer((_) async => {});
+    when(() => mockEngine.fetchItems(filterState: any(named: 'filterState'), page: any(named: 'page')))
+        .thenAnswer((_) async => ['Item 1']);
+    when(() => mockEngine.buildTopControls(any(), any(), any(), any())).thenAnswer(
+      (invocation) {
+        final openManager = invocation.positionalArguments[3] as VoidCallback;
+        return TextButton(
+          onPressed: openManager,
+          child: const Text('Open Downloads'),
+        );
+      },
+    );
+
+    final router = GoRouter(
+      routes: [
+        GoRoute(
+          path: '/',
+          builder: (_, __) => Scaffold(
+            body: MicroFeedScreen<String, MockFilterState>(engine: mockEngine),
+          ),
+        ),
+        GoRoute(
+          path: '/downloads',
+          builder: (_, state) {
+            pushedUri = state.uri.toString();
+            return const Scaffold(body: Text('Downloads Route'));
+          },
+        ),
+      ],
+    );
+
+    await tester.pumpWidget(MaterialApp.router(routerConfig: router));
+    await tester.pumpAndSettle();
+
+    await tester.tap(find.text('Open Downloads'));
+    await tester.pumpAndSettle();
+
+    expect(pushedUri, '/downloads?tab=bibles');
+    expect(find.text('Downloads Route'), findsOneWidget);
   });
 }
