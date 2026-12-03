@@ -216,15 +216,12 @@ class _WatchLaterRow extends StatelessWidget {
                       Positioned(
                         right: 4,
                         bottom: 4,
-                        child: Container(
+                        child: ThumbnailGlassBadge(
                           padding: const EdgeInsets.symmetric(
                             horizontal: 4,
                             vertical: 2,
                           ),
-                          decoration: thumbnailBadgeDecoration(
-                            context,
-                            borderRadius: 4,
-                          ),
+                          borderRadius: 4,
                           child: Text(
                             video.duration!,
                             style: TextStyle(

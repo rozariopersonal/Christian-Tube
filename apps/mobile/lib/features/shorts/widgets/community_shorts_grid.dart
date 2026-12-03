@@ -207,13 +207,10 @@ class CommunityGridCard extends StatelessWidget {
             Positioned(
               top: 8,
               left: 8,
-              child: Container(
+              child: ThumbnailGlassBadge(
                 padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 3),
-                decoration: thumbnailBadgeDecoration(
-                  context,
-                  borderRadius: 10,
-                  showBorder: true,
-                ),
+                borderRadius: 10,
+                showBorder: true,
                 child: Row(
                   mainAxisSize: MainAxisSize.min,
                   children: [
@@ -239,13 +236,10 @@ class CommunityGridCard extends StatelessWidget {
               Positioned(
                 top: 8,
                 right: 8,
-                child: Container(
+                child: ThumbnailGlassBadge(
                   padding:
                       const EdgeInsets.symmetric(horizontal: 6, vertical: 3),
-                  decoration: thumbnailBadgeDecoration(
-                    context,
-                    borderRadius: 6,
-                  ),
+                  borderRadius: 6,
                   child: Text(
                     Formatters.formatDuration(Duration(seconds: durSec)),
                     style: TextStyle(

@@ -1,3 +1,5 @@
+import 'dart:ui';
+
 import 'package:flutter/material.dart';
 
 import '../../core/theme/app_tokens.dart';
@@ -142,9 +144,10 @@ class VideoWatchedOverlays extends StatelessWidget {
   }
 }
 
-/// Shared translucent accent-tinted decoration for badges overlaid on video
-/// and short thumbnails. Keeps white [AppTokens.onScrim] text readable across
-/// all 7 accent colors while preserving a subtle translucent tint.
+/// Shared smoked frosted-glass decoration for badges overlaid on video and
+/// short thumbnails. Uses a subtle translucent scrim gradient, specular hairline
+/// border, and soft elevation shadow so white [AppTokens.onScrim] text stays
+/// crisp over any thumbnail.
 BoxDecoration thumbnailBadgeDecoration(
   BuildContext context, {
   double borderRadius = 6,
@@ -152,18 +155,65 @@ BoxDecoration thumbnailBadgeDecoration(
 }) {
   final tokens = context.tokens;
   return BoxDecoration(
-    color: Color.alphaBlend(
-      context.accent.withValues(alpha: 0.42),
-      tokens.scrim.withValues(alpha: 0.72),
+    gradient: LinearGradient(
+      begin: Alignment.topLeft,
+      end: Alignment.bottomRight,
+      colors: [
+        tokens.scrim.withValues(alpha: 0.46),
+        tokens.scrim.withValues(alpha: 0.66),
+      ],
     ),
     borderRadius: BorderRadius.circular(borderRadius),
-    border: showBorder
-        ? Border.all(
-            color: context.accent.withValues(alpha: 0.65),
-            width: 0.8,
-          )
-        : null,
+    border: Border.all(
+      color: tokens.onScrim.withValues(alpha: showBorder ? 0.28 : 0.18),
+      width: 0.8,
+    ),
+    boxShadow: [
+      BoxShadow(
+        color: tokens.scrim.withValues(alpha: 0.22),
+        blurRadius: 6,
+        offset: const Offset(0, 2),
+      ),
+    ],
   );
+}
+
+/// Frosted-glass badge container for video and short thumbnail overlays.
+class ThumbnailGlassBadge extends StatelessWidget {
+  final Widget child;
+  final EdgeInsetsGeometry padding;
+  final double borderRadius;
+  final bool showBorder;
+  final double blurSigma;
+
+  const ThumbnailGlassBadge({
+    super.key,
+    required this.child,
+    this.padding = const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
+    this.borderRadius = 6,
+    this.showBorder = false,
+    this.blurSigma = 8,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    final radius = BorderRadius.circular(borderRadius);
+    return ClipRRect(
+      borderRadius: radius,
+      child: BackdropFilter(
+        filter: ImageFilter.blur(sigmaX: blurSigma, sigmaY: blurSigma),
+        child: Container(
+          padding: padding,
+          decoration: thumbnailBadgeDecoration(
+            context,
+            borderRadius: borderRadius,
+            showBorder: showBorder,
+          ),
+          child: child,
+        ),
+      ),
+    );
+  }
 }
 
 class _ThumbnailBadge extends StatelessWidget {
@@ -196,22 +246,19 @@ class _ThumbnailBadge extends StatelessWidget {
       ),
     );
 
-    return Container(
+    return ThumbnailGlassBadge(
       padding: EdgeInsets.symmetric(
         horizontal: compact ? 5 : 7,
         vertical: compact ? 2 : 3,
       ),
-      decoration: thumbnailBadgeDecoration(
-        context,
-        borderRadius: compact ? 4 : 6,
-      ),
+      borderRadius: compact ? 4 : 6,
       child: Row(
         mainAxisSize: MainAxisSize.min,
         children: [
           Icon(
             icon,
             size: compact ? 11 : 13,
-            color: tokens.onScrim,
+            color: iconColor,
           ),
           const SizedBox(width: 3),
           if (maxLabelWidth != null)
