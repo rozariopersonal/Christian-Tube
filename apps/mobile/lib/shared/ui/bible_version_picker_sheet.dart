@@ -70,7 +70,7 @@ class BibleVersionPickerSheet extends StatefulWidget {
         onOpenManager: onOpenManager ??
             () {
               if (ctx.mounted) {
-                ctx.push('/bible-manager');
+                ctx.push('/downloads?tab=bibles');
               }
             },
         installedIdsOverride: installedIdsOverride,

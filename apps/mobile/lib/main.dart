@@ -376,10 +376,6 @@ class _ChristianAppState extends State<ChristianApp> {
               },
             ),
             GoRoute(
-              path: '/bible-manager',
-              builder: (context, state) => const DownloadsManagerScreen(initialTab: 1),
-            ),
-            GoRoute(
               path: '/books/:id',
               builder: (context, state) {
                 final bookId = state.pathParameters['id'] ?? '';

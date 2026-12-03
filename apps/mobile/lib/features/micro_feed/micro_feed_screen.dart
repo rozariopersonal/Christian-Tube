@@ -218,7 +218,7 @@ class _MicroFeedScreenState<T, F extends BaseFeedFilterState>
   }
 
   void _openManager() {
-    context.push('/bible-manager');
+    context.push('/downloads?tab=bibles');
   }
 
   void _preloadUpcomingCards(int currentIndex) {

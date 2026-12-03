@@ -120,7 +120,6 @@ class ShellBackHandler extends StatelessWidget {
     }
     if (path.startsWith('/watch-plans') ||
         path.startsWith('/downloads') ||
-        path.startsWith('/bible-manager') ||
         path.startsWith('/history') ||
         path.startsWith('/settings') ||
         path.startsWith('/preferences') ||
