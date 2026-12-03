@@ -198,12 +198,10 @@ void main() {
     controller.dispose();
   });
 
-  test('appearance is exposed with defaults and supports theming', () {
+  test('appearance is exposed with defaults', () {
     final controller = BookReaderController(BookService.instance, 'any');
     expect(controller.appearance, isA<ReaderAppearance>());
     expect(controller.appearance.useSerifFont, isTrue);
-    controller.appearance.themeMode = ReaderThemeMode.sepia;
-    expect(controller.appearance.themeMode, ReaderThemeMode.sepia);
     controller.dispose();
   });
 

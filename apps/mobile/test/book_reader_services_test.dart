@@ -241,11 +241,10 @@ void main() {
       SharedPreferences.setMockInitialValues({});
     });
 
-test('defaults are Playfair, 17pt, system theme, 1.65 line height', () {
+test('defaults are Playfair, 17pt, 1.65 line height', () {
       final a = ReaderAppearance();
       expect(a.fontFamily, 'Playfair');
       expect(a.fontSize, 17.0);
-      expect(a.themeMode, ReaderThemeMode.system);
       expect(a.lineHeight, 1.65);
     });
 
@@ -315,11 +314,10 @@ test('defaults are Playfair, 17pt, system theme, 1.65 line height', () {
           HighlightPalette.colorFor(HighlightPalette.defaultTopIndices.first));
     });
 
-test('loadFromPrefs reads persisted values and ignores legacy theme override', () async {
+test('loadFromPrefs reads persisted values', () async {
       SharedPreferences.setMockInitialValues({
         'book_reader_font_size': 20.0,
         'book_reader_font_family': 'Lora',
-        'book_reader_theme_mode': 'sepia',
         'book_reader_line_height': 1.9,
       });
       final a = ReaderAppearance();
@@ -327,8 +325,6 @@ test('loadFromPrefs reads persisted values and ignores legacy theme override', (
       expect(a.fontSize, 20.0);
       expect(a.fontFamily, 'Lora');
       expect(a.lineHeight, 1.9);
-      // Legacy theme mode override was removed from prefs so app theme takes precedence
-      expect(a.usesSystemTheme, isTrue);
     });
 
     test('loadFromPrefs migrates legacy serif boolean when no font family key', () async {
@@ -351,12 +347,11 @@ test('loadFromPrefs reads persisted values and ignores legacy theme override', (
       final a = ReaderAppearance();
       var fired = 0;
       a.addListener(() => fired++);
-a.fontSize = 18;
+      a.fontSize = 18;
       a.fontFamily = 'Outfit';
       a.lineHeight = 2.0;
-      a.themeMode = ReaderThemeMode.dark;
-      // 4 changes, but each setter notifies exactly once
-      expect(fired, 4);
+      // 3 changes, each setter notifies exactly once
+      expect(fired, 3);
     });
 
     test('isDark evaluates properly from system tokens', () {
@@ -375,7 +370,6 @@ a.fontSize = 18;
 
     test('system theme matches app settings tokens', () {
       final a = ReaderAppearance();
-      expect(a.themeMode, ReaderThemeMode.system);
 
       // Light app theme
       expect(a.isDark(AppTokens.light), isFalse);

@@ -7,7 +7,6 @@ import '../../core/engines/active_engine.g.dart';
 import '../../core/layout/content_width.dart';
 import '../../core/theme/app_tokens.dart';
 import '../../core/theme/theme_service.dart';
-import '../../shared/ui/language_meta.dart';
 import '../update/update_service.dart';
 import '../feedback/widgets/voice_feedback_sheet.dart';
 import 'widgets/app_share_dialog.dart';
@@ -28,10 +27,6 @@ class _SettingsScreenState extends State<SettingsScreen>
     with WidgetsBindingObserver {
   String _version = '1.28.0';
   bool _pendingOverlayEnable = false;
-
-  List<LanguageMeta> get _languages => LanguageMeta.supportedLanguages.values
-      .where((l) => l.code.toLowerCase() != 'all')
-      .toList();
 
   final List<String> _fonts = [
     'Inter',
@@ -88,7 +83,6 @@ class _SettingsScreenState extends State<SettingsScreen>
       builder: (context, _) {
         final currentColorTheme = widget.themeService.colorTheme;
         final currentFont = widget.themeService.fontFamily;
-        final currentLang = widget.themeService.languageCode;
 
         return Scaffold(
           appBar: AppBar(
@@ -277,33 +271,6 @@ class _SettingsScreenState extends State<SettingsScreen>
                         ),
                       ],
                     ),
-                  ),
-                ),
-
-                const SizedBox(height: 12),
-
-                // SECTION 4: APP LANGUAGE
-                _buildSectionHeader('App Language', theme.colorScheme.primary),
-                Card(
-                  margin:
-                      const EdgeInsets.symmetric(horizontal: 16, vertical: 6),
-                  child: Column(
-                    children: _languages.map((lang) {
-                      final isSelected = currentLang == lang.code;
-                      return ListTile(
-                        title: Text(lang.englishName),
-                        subtitle: Text(lang.nativeName,
-                            style: TextStyle(
-                                fontSize: 12,
-                                color: context.tokens.onSurfaceMuted)),
-                        trailing: isSelected
-                            ? Icon(Icons.check_circle,
-                                color: theme.colorScheme.primary)
-                            : null,
-                        onTap: () =>
-                            widget.themeService.setLanguage(lang.code),
-                      );
-                    }).toList(),
                   ),
                 ),
 

@@ -535,7 +535,6 @@ class _ChristianAppState extends State<ChristianApp> {
           theme: _themeService.lightTheme,
           darkTheme: _themeService.darkTheme,
           themeMode: _themeService.themeMode,
-          locale: _themeService.locale,
           routerConfig: _router,
           localizationsDelegates: AppLocalizations.localizationsDelegates,
           supportedLocales: AppLocalizations.supportedLocales,
