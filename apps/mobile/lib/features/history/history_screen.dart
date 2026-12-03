@@ -300,7 +300,10 @@ class _HistoryScreenState extends State<HistoryScreen> {
                   ),
                   const SizedBox(height: 2),
                   Text(
-                    '${Formatters.formatViews(video.viewCount)} views • ${Formatters.formatTimeAgo(video.publishedAt)}',
+                    Formatters.formatPublishedAndViews(
+                      video.publishedAt,
+                      video.viewCount,
+                    ),
                     style: TextStyle(
                       fontSize: 13,
                       color: context.tokens.onSurfaceDisabled,

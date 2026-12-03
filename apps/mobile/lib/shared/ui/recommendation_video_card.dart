@@ -89,7 +89,11 @@ class RecommendationVideoCard extends StatelessWidget {
                   ),
                   const SizedBox(height: 4),
                   Text(
-                    '${video.channelTitle} • ${Formatters.formatViews(video.viewCount)} views • ${Formatters.formatTimeAgo(video.publishedAt)}',
+                    Formatters.formatPublishedAndViews(
+                      video.publishedAt,
+                      video.viewCount,
+                      channelTitle: video.channelTitle,
+                    ),
                     maxLines: 2,
                     overflow: TextOverflow.ellipsis,
                     style: TextStyle(color: tokens.onSurfaceMuted, fontSize: 13),
