@@ -142,6 +142,30 @@ class VideoWatchedOverlays extends StatelessWidget {
   }
 }
 
+/// Shared translucent accent-tinted decoration for badges overlaid on video
+/// and short thumbnails. Keeps white [AppTokens.onScrim] text readable across
+/// all 7 accent colors while preserving a subtle translucent tint.
+BoxDecoration thumbnailBadgeDecoration(
+  BuildContext context, {
+  double borderRadius = 6,
+  bool showBorder = false,
+}) {
+  final tokens = context.tokens;
+  return BoxDecoration(
+    color: Color.alphaBlend(
+      context.accent.withValues(alpha: 0.42),
+      tokens.scrim.withValues(alpha: 0.72),
+    ),
+    borderRadius: BorderRadius.circular(borderRadius),
+    border: showBorder
+        ? Border.all(
+            color: context.accent.withValues(alpha: 0.65),
+            width: 0.8,
+          )
+        : null,
+  );
+}
+
 class _ThumbnailBadge extends StatelessWidget {
   final IconData icon;
   final String label;
@@ -177,9 +201,9 @@ class _ThumbnailBadge extends StatelessWidget {
         horizontal: compact ? 5 : 7,
         vertical: compact ? 2 : 3,
       ),
-      decoration: BoxDecoration(
-        color: tokens.scrim.withValues(alpha: 0.85),
-        borderRadius: BorderRadius.circular(compact ? 4 : 6),
+      decoration: thumbnailBadgeDecoration(
+        context,
+        borderRadius: compact ? 4 : 6,
       ),
       child: Row(
         mainAxisSize: MainAxisSize.min,
@@ -187,7 +211,7 @@ class _ThumbnailBadge extends StatelessWidget {
           Icon(
             icon,
             size: compact ? 11 : 13,
-            color: iconColor,
+            color: tokens.onScrim,
           ),
           const SizedBox(width: 3),
           if (maxLabelWidth != null)
