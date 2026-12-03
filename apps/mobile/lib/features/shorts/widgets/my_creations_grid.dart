@@ -5,6 +5,7 @@ import '../../../core/layout/adaptivity.dart';
 import '../../../core/models/local_short_item.dart';
 import '../../../core/theme/app_tokens.dart';
 import '../../../core/utils/formatters.dart';
+import '../../../shared/ui/video_thumbnail_overlays.dart';
 
 class MyCreationsGrid extends StatelessWidget {
   final List<LocalShortItem> items;
@@ -200,9 +201,9 @@ class CreationGridCard extends StatelessWidget {
                   Container(
                     padding:
                         const EdgeInsets.symmetric(horizontal: 6, vertical: 3),
-                    decoration: BoxDecoration(
-                      color: context.tokens.scrim,
-                      borderRadius: BorderRadius.circular(6),
+                    decoration: thumbnailBadgeDecoration(
+                      context,
+                      borderRadius: 6,
                     ),
                     child: Text(
                       Formatters.formatDuration(

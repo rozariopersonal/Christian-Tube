@@ -209,16 +209,16 @@ class CommunityGridCard extends StatelessWidget {
               left: 8,
               child: Container(
                 padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 3),
-                decoration: BoxDecoration(
-                  color: context.tokens.scrim.withValues(alpha: 0.87),
-                  borderRadius: BorderRadius.circular(10),
-                  border: Border.all(
-                      color: context.tokens.surfaceBorder, width: 0.8),
+                decoration: thumbnailBadgeDecoration(
+                  context,
+                  borderRadius: 10,
+                  showBorder: true,
                 ),
                 child: Row(
                   mainAxisSize: MainAxisSize.min,
                   children: [
-                    Icon(Icons.remove_red_eye, size: 10, color: context.accent),
+                    Icon(Icons.remove_red_eye,
+                        size: 10, color: context.tokens.onScrim),
                     const SizedBox(width: 4),
                     Text(
                       short.viewCount > 0
@@ -242,9 +242,9 @@ class CommunityGridCard extends StatelessWidget {
                 child: Container(
                   padding:
                       const EdgeInsets.symmetric(horizontal: 6, vertical: 3),
-                  decoration: BoxDecoration(
-                    color: context.tokens.scrim,
-                    borderRadius: BorderRadius.circular(6),
+                  decoration: thumbnailBadgeDecoration(
+                    context,
+                    borderRadius: 6,
                   ),
                   child: Text(
                     Formatters.formatDuration(Duration(seconds: durSec)),

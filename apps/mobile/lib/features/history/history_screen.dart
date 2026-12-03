@@ -253,9 +253,9 @@ class _HistoryScreenState extends State<HistoryScreen> {
                       right: 4,
                       child: Container(
                         padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 2),
-                        decoration: BoxDecoration(
-                          color: context.tokens.scrim.withValues(alpha: 0.8),
-                          borderRadius: BorderRadius.circular(4),
+                        decoration: thumbnailBadgeDecoration(
+                          context,
+                          borderRadius: 4,
                         ),
                         child: Text(
                           video.duration!,

@@ -221,9 +221,9 @@ class _WatchLaterRow extends StatelessWidget {
                             horizontal: 4,
                             vertical: 2,
                           ),
-                          decoration: BoxDecoration(
-                            color: tokens.scrim,
-                            borderRadius: BorderRadius.circular(4),
+                          decoration: thumbnailBadgeDecoration(
+                            context,
+                            borderRadius: 4,
                           ),
                           child: Text(
                             video.duration!,

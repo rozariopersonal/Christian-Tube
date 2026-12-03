@@ -45,10 +45,7 @@ class SearchVideoCard extends StatelessWidget {
                         bottom: 4,
                         child: Container(
                           padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 2),
-                          decoration: BoxDecoration(
-                            color: tokens.scrim,
-                            borderRadius: BorderRadius.circular(4),
-                          ),
+                          decoration: thumbnailBadgeDecoration(context, borderRadius: 4),
                           child: Text(
                             video.duration!,
                             style: TextStyle(color: tokens.onScrim, fontSize: 10),
