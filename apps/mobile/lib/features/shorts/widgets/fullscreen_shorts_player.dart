@@ -431,6 +431,14 @@ class _FullscreenShortsPlayerState extends State<FullscreenShortsPlayer> {
           },
           verticalRailHeightFactor: heightFactor,
         ),
+        if (MediaQuery.paddingOf(context).top > 0)
+          Positioned(
+            top: 0,
+            left: 0,
+            right: 0,
+            height: MediaQuery.paddingOf(context).top,
+            child: ColoredBox(color: context.tokens.scrim),
+          ),
       ],
     );
   }
