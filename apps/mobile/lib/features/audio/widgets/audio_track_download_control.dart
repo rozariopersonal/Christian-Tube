@@ -29,12 +29,12 @@ class AudioTrackDownloadControl extends StatelessWidget {
             : AppTokens.light);
     final downloadService = AudioDownloadService.instance;
 
-    final double iconSize = compact ? 17.0 : 21.0;
+    final double iconSize = compact ? 20.0 : 22.0;
     final BoxConstraints? constraints = compact
-        ? const BoxConstraints(minWidth: 26, minHeight: 26)
+        ? const BoxConstraints(minWidth: 36, minHeight: 36)
         : null;
     final EdgeInsetsGeometry padding = compact
-        ? const EdgeInsets.all(2)
+        ? const EdgeInsets.all(6)
         : const EdgeInsets.all(8);
 
     return ListenableBuilder(

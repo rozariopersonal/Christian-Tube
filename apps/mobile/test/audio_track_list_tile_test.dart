@@ -41,14 +41,14 @@ void main() {
   Widget buildTileHarness({
     required AudioTrack track,
     int savedPosition = 0,
-    bool isPlaying = false,
+    AudioPlaybackStatus? status,
   }) {
-    if (isPlaying) {
+    if (status != null) {
       AudioPlayerController.instance.setStateForTesting(AudioPlayerState(
         currentTrack: track,
         queue: [track],
         queueIndex: 0,
-        status: AudioPlaybackStatus.playing,
+        status: status,
       ));
     } else {
       AudioPlayerController.instance.setStateForTesting(const AudioPlayerState());
@@ -93,7 +93,7 @@ void main() {
         final textWidget = tester.widget<Text>(find.text(
           '01 - The Great Mystery of Godliness: Christ Manifest in the Flesh and Justified in the Spirit for Our Complete Deliverance',
         ));
-        expect(textWidget.maxLines, 3);
+        expect(textWidget.maxLines, 2);
         expect(textWidget.softWrap, isTrue);
 
         // Indian readable date + duration (no speaker or verse chip)
@@ -101,10 +101,12 @@ void main() {
         expect(find.text('1TI 3:16'), findsNothing);
         expect(find.textContaining('Zac Poonen'), findsNothing);
 
-        // Anchored Play + always-expanded unboxed Video & Share icons
+        // Anchored Play + always-expanded unboxed Video, Share, Play Next, Add to Queue icons
         expect(find.byIcon(Icons.play_arrow_rounded), findsOneWidget);
         expect(find.byIcon(Icons.videocam_outlined), findsOneWidget);
         expect(find.byIcon(Icons.share_outlined), findsOneWidget);
+        expect(find.byIcon(Icons.playlist_play_rounded), findsOneWidget);
+        expect(find.byIcon(Icons.add_to_queue_rounded), findsOneWidget);
 
         await tester.pump(const Duration(seconds: 4));
         expect(tester.takeException(), isNull);
@@ -131,13 +133,34 @@ void main() {
       setSurfaceSize(tester, 400, 600);
 
       await tester.pumpWidget(
-        buildTileHarness(track: testTrackLongTitle, isPlaying: true),
+        buildTileHarness(
+          track: testTrackLongTitle,
+          status: AudioPlaybackStatus.playing,
+        ),
       );
       await tester.pump();
       await tester.pump(const Duration(seconds: 4));
 
       expect(find.byIcon(Icons.pause_rounded), findsOneWidget);
       expect(find.byIcon(Icons.equalizer_rounded), findsOneWidget);
+      expect(tester.takeException(), isNull);
+    });
+
+    testWidgets('renders loading spinner in play button while audio is loading',
+        (tester) async {
+      setSurfaceSize(tester, 400, 600);
+
+      await tester.pumpWidget(
+        buildTileHarness(
+          track: testTrackLongTitle,
+          status: AudioPlaybackStatus.loading,
+        ),
+      );
+      await tester.pump();
+
+      expect(find.byType(CircularProgressIndicator), findsOneWidget);
+      expect(find.byIcon(Icons.play_arrow_rounded), findsNothing);
+      expect(find.byIcon(Icons.pause_rounded), findsNothing);
       expect(tester.takeException(), isNull);
     });
 

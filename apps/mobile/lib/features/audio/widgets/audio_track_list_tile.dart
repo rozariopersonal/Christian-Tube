@@ -37,10 +37,12 @@ class AudioTrackListTile extends StatelessWidget {
       builder: (context, _) {
         final state = activeController.state;
         final isCurrentTrack = state.currentTrack?.id == track.id;
+        final isLoading = isCurrentTrack && state.isLoading;
         final isPlaying = isCurrentTrack && state.isPlaying;
         final savedPos = savedPositionSeconds;
 
         void playFromHere() {
+          if (isLoading) return;
           if (isCurrentTrack) {
             activeController.togglePlayPause();
           } else if (onPlay != null) {
@@ -127,7 +129,7 @@ class AudioTrackListTile extends StatelessWidget {
                                         Expanded(
                                           child: Text(
                                             track.title,
-                                            maxLines: 3,
+                                            maxLines: 2,
                                             softWrap: true,
                                             overflow: TextOverflow.ellipsis,
                                             style: theme.textTheme.bodyMedium?.copyWith(
@@ -174,23 +176,38 @@ class AudioTrackListTile extends StatelessWidget {
                                 color: isCurrentTrack
                                     ? theme.colorScheme.primary
                                     : tokens.surfaceVariant,
-                                shape: const CircleBorder(),
+                                shape: CircleBorder(
+                                  side: isCurrentTrack
+                                      ? BorderSide.none
+                                      : BorderSide(color: tokens.surfaceBorder),
+                                ),
                                 clipBehavior: Clip.antiAlias,
                                 child: IconButton(
-                                  icon: Icon(
-                                    isPlaying
-                                        ? Icons.pause_rounded
-                                        : Icons.play_arrow_rounded,
-                                    size: 20,
-                                    color: isCurrentTrack
-                                        ? theme.colorScheme.onPrimary
-                                        : tokens.onSurface,
-                                  ),
-                                  tooltip: isPlaying ? 'Pause' : 'Play',
-                                  onPressed: playFromHere,
+                                  icon: isLoading
+                                      ? SizedBox(
+                                          width: 18,
+                                          height: 18,
+                                          child: CircularProgressIndicator(
+                                            strokeWidth: 2.2,
+                                            color: theme.colorScheme.onPrimary,
+                                          ),
+                                        )
+                                      : Icon(
+                                          isPlaying
+                                              ? Icons.pause_rounded
+                                              : Icons.play_arrow_rounded,
+                                          size: 22,
+                                          color: isCurrentTrack
+                                              ? theme.colorScheme.onPrimary
+                                              : tokens.onSurface,
+                                        ),
+                                  tooltip: isLoading
+                                      ? 'Loading'
+                                      : (isPlaying ? 'Pause' : 'Play'),
+                                  onPressed: isLoading ? null : playFromHere,
                                   constraints: const BoxConstraints(
-                                    minWidth: 36,
-                                    minHeight: 36,
+                                    minWidth: 40,
+                                    minHeight: 40,
                                   ),
                                   padding: EdgeInsets.zero,
                                   visualDensity: VisualDensity.compact,
