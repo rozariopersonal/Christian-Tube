@@ -5,6 +5,7 @@ import '../../../core/layout/content_width.dart';
 import '../../../core/theme/app_tokens.dart';
 import '../../../shared/services/library_languages_controller.dart';
 import '../controllers/audio_library_controller.dart';
+import '../controllers/audio_player_controller.dart';
 import '../models/audio_series.dart';
 import '../widgets/audio_category_chips.dart';
 import '../widgets/audio_category_rail.dart';
@@ -13,6 +14,7 @@ import '../widgets/audio_search_bar.dart';
 import '../widgets/audio_series_carousel.dart';
 import '../widgets/audio_series_grid.dart';
 import '../widgets/audio_channel_grid.dart';
+import '../widgets/playback_queue_sheet.dart';
 
 /// Main Audio tab screen — browse YouTube channels, Archive series, and Songs
 /// with real-time inline search, horizontal category rails, and language filtering.
@@ -72,6 +74,24 @@ class _AudioLibraryScreenState extends State<AudioLibraryScreen> {
               ),
             ),
             actions: [
+              ListenableBuilder(
+                listenable: AudioPlayerController.instance,
+                builder: (ctx, _) {
+                  final playerState = AudioPlayerController.instance.state;
+                  if (playerState.queue.isEmpty) return const SizedBox.shrink();
+                  return IconButton(
+                    icon: Badge.count(
+                      count: playerState.queue.length,
+                      child: Icon(
+                        Icons.queue_music_rounded,
+                        color: tokens.onSurfaceMuted,
+                      ),
+                    ),
+                    tooltip: 'Playback Queue',
+                    onPressed: () => showPlaybackQueueSheet(ctx, playerState),
+                  );
+                },
+              ),
               IconButton(
                 icon: const Icon(Icons.refresh),
                 color: tokens.onSurfaceMuted,

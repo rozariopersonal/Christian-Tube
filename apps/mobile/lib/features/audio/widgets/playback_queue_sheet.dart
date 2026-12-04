@@ -1,13 +1,12 @@
 import 'package:cached_network_image/cached_network_image.dart';
 import 'package:flutter/material.dart';
 
-import '../../../core/layout/content_width.dart';
 import '../../../core/theme/app_tokens.dart';
 import '../controllers/audio_player_controller.dart';
 import '../models/audio_track.dart';
 import '../models/playback_state.dart';
 
-/// Adaptive bottom sheet listing the current playback queue, listening live to
+/// Full-width bottom sheet listing the current playback queue, listening live to
 /// [controller] so queue mutations (play, reorder, remove, clear) update in-place.
 Future<void> showPlaybackQueueSheet(
   BuildContext context,
@@ -17,17 +16,21 @@ Future<void> showPlaybackQueueSheet(
   final tokens = context.tokens;
   final activeController = controller ?? AudioPlayerController.instance;
 
-  return showAdaptiveBottomSheet(
+  return showModalBottomSheet(
     context: context,
     isScrollControlled: true,
     useSafeArea: true,
+    constraints: const BoxConstraints(maxWidth: double.infinity),
     backgroundColor: tokens.surfaceElevated,
     shape: const RoundedRectangleBorder(
       borderRadius: BorderRadius.vertical(top: Radius.circular(20)),
     ),
-    builder: (ctx) => _PlaybackQueueSheetBody(
-      controller: activeController,
-      initialState: state,
+    builder: (ctx) => SizedBox(
+      width: double.infinity,
+      child: _PlaybackQueueSheetBody(
+        controller: activeController,
+        initialState: state,
+      ),
     ),
   );
 }

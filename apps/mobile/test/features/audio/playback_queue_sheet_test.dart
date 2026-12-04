@@ -5,6 +5,7 @@ import 'package:mobile/features/audio/controllers/audio_player_controller.dart';
 import 'package:mobile/features/audio/models/audio_track.dart';
 import 'package:mobile/features/audio/models/playback_state.dart';
 import 'package:mobile/features/audio/widgets/audio_track_list_tile.dart';
+import 'package:mobile/features/audio/widgets/mini_audio_player.dart';
 import 'package:mobile/features/audio/widgets/playback_queue_sheet.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
@@ -328,9 +329,79 @@ void main() {
 
         expect(find.text('Playback Queue (3 Tracks)'), findsOneWidget);
         expect(find.text('Clear'), findsOneWidget);
+        expect(tester.getSize(find.byType(BottomSheet)).width, width);
         expect(tester.takeException(), isNull);
         controller.dispose();
       });
     }
+  });
+
+  group('MiniAudioPlayer Queue Entry Point', () {
+    for (final width in [320.0, 600.0, 840.0, 1400.0]) {
+      testWidgets('renders Queue button with count badge without overflow at ${width.toInt()}px',
+          (tester) async {
+        _setSurfaceSize(tester, width, 800);
+        final state = AudioPlayerState(
+          status: AudioPlaybackStatus.playing,
+          currentTrack: track1,
+          queue: [track1, track2, track3],
+          queueIndex: 0,
+          isMiniPlayerVisible: true,
+        );
+
+        await tester.pumpWidget(
+          MaterialApp(
+            theme: ThemeData.light().copyWith(
+              extensions: const [AppTokens.light],
+            ),
+            home: Scaffold(
+              body: Align(
+                alignment: Alignment.bottomCenter,
+                child: MiniAudioPlayer(state: state),
+              ),
+            ),
+          ),
+        );
+        await tester.pump();
+
+        expect(find.byTooltip('Playback Queue'), findsOneWidget);
+        expect(find.text('3'), findsOneWidget);
+        expect(tester.takeException(), isNull);
+      });
+    }
+
+    testWidgets('tapping Queue button on MiniAudioPlayer opens full-width PlaybackQueueSheet',
+        (tester) async {
+      _setSurfaceSize(tester, 840, 800);
+      final state = AudioPlayerState(
+        status: AudioPlaybackStatus.playing,
+        currentTrack: track1,
+        queue: [track1, track2],
+        queueIndex: 0,
+        isMiniPlayerVisible: true,
+      );
+
+      await tester.pumpWidget(
+        MaterialApp(
+          theme: ThemeData.light().copyWith(
+            extensions: const [AppTokens.light],
+          ),
+          home: Scaffold(
+            body: Align(
+              alignment: Alignment.bottomCenter,
+              child: MiniAudioPlayer(state: state),
+            ),
+          ),
+        ),
+      );
+      await tester.pump();
+
+      await tester.tap(find.byTooltip('Playback Queue'));
+      await tester.pumpAndSettle();
+
+      expect(find.text('Playback Queue (2 Tracks)'), findsOneWidget);
+      expect(tester.getSize(find.byType(BottomSheet)).width, 840);
+      expect(tester.takeException(), isNull);
+    });
   });
 }
