@@ -17,6 +17,10 @@ appId: org.rozario.christiantube.mobile
 - assertVisible:
     text: "All"
 - takeScreenshot: "01_main_feed"
+- extendedWaitUntil:
+    visible: "Later"
+    timeout: 6000
+    optional: true
 - tapOn:
     text: "Later"
     optional: true
