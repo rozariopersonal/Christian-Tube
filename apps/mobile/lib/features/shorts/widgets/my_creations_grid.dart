@@ -1,15 +1,18 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:cached_network_image/cached_network_image.dart';
+import '../../../core/layout/adaptivity.dart';
 import '../../../core/models/local_short_item.dart';
 import '../../../core/theme/app_tokens.dart';
 import '../../../core/utils/formatters.dart';
+import '../../../shared/ui/video_thumbnail_overlays.dart';
 
 class MyCreationsGrid extends StatelessWidget {
   final List<LocalShortItem> items;
   final Future<void> Function() onRefresh;
   final Function(int index) onShortTap;
   final Function(LocalShortItem item) onDeleteTap;
+  final bool showHeader;
 
   const MyCreationsGrid({
     super.key,
@@ -17,6 +20,7 @@ class MyCreationsGrid extends StatelessWidget {
     required this.onRefresh,
     required this.onShortTap,
     required this.onDeleteTap,
+    this.showHeader = true,
   });
 
   @override
@@ -28,42 +32,50 @@ class MyCreationsGrid extends StatelessWidget {
       child: CustomScrollView(
         physics: const BouncingScrollPhysics(),
         slivers: [
-          SliverPadding(
-            padding: const EdgeInsets.fromLTRB(16, 75, 16, 14),
-            sliver: SliverToBoxAdapter(
-              child: Row(
-                mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                children: [
-                  Text(
-                    '${items.length} ${items.length == 1 ? 'Creation' : 'Creations'}',
-                    style: TextStyle(
-                      color: context.tokens.onSurfaceMuted,
-                      fontSize: 14,
-                      fontWeight: FontWeight.w600,
-                    ),
-                  ),
-                  TextButton.icon(
-                    onPressed: onRefresh,
-                    icon: Icon(Icons.sync, size: 16, color: context.accent),
-                    label: Text(
-                      'Refresh',
+          if (showHeader)
+            SliverPadding(
+              padding: const EdgeInsets.fromLTRB(16, 75, 16, 14),
+              sliver: SliverToBoxAdapter(
+                child: Row(
+                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                  children: [
+                    Text(
+                      '${items.length} ${items.length == 1 ? 'Creation' : 'Creations'}',
                       style: TextStyle(
-                          color: context.accent,
-                          fontSize: 13,
-                          fontWeight: FontWeight.bold),
+                        color: context.tokens.onSurfaceMuted,
+                        fontSize: 14,
+                        fontWeight: FontWeight.w600,
+                      ),
                     ),
-                  ),
-                ],
+                    TextButton.icon(
+                      onPressed: onRefresh,
+                      icon: Icon(Icons.sync, size: 16, color: context.accent),
+                      label: Text(
+                        'Refresh',
+                        style: TextStyle(
+                            color: context.accent,
+                            fontSize: 13,
+                            fontWeight: FontWeight.bold),
+                      ),
+                    ),
+                  ],
+                ),
               ),
-            ),
-          ),
+            )
+          else
+            const SliverToBoxAdapter(child: SizedBox(height: 6)),
           SliverPadding(
             padding: const EdgeInsets.symmetric(horizontal: 16),
             sliver: SliverConstrainedCrossAxis(
               maxExtent: 1080,
               sliver: SliverGrid(
-                gridDelegate: const SliverGridDelegateWithMaxCrossAxisExtent(
-                  maxCrossAxisExtent: 150,
+                gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
+                  crossAxisCount: gridColumnsFor(
+                    context,
+                    compact: 2,
+                    medium: 3,
+                    expanded: 5,
+                  ),
                   childAspectRatio: 9 / 16,
                   crossAxisSpacing: 12,
                   mainAxisSpacing: 12,
@@ -186,13 +198,10 @@ class CreationGridCard extends StatelessWidget {
               child: Row(
                 mainAxisSize: MainAxisSize.min,
                 children: [
-                  Container(
+                  ThumbnailGlassBadge(
                     padding:
                         const EdgeInsets.symmetric(horizontal: 6, vertical: 3),
-                    decoration: BoxDecoration(
-                      color: context.tokens.scrim,
-                      borderRadius: BorderRadius.circular(6),
-                    ),
+                    borderRadius: 6,
                     child: Text(
                       Formatters.formatDuration(
                           Duration(seconds: durSec > 0 ? durSec : 60)),
@@ -301,7 +310,7 @@ class CreationGridBadge extends StatelessWidget {
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3.5),
       decoration: BoxDecoration(
-        color: context.tokens.background.withValues(alpha: 0.88),
+        color: context.tokens.scrim.withValues(alpha: 0.72),
         borderRadius: BorderRadius.circular(12),
         border: Border.all(color: color.withValues(alpha: 0.75), width: 1.2),
         boxShadow: [
@@ -375,7 +384,7 @@ class CreationStatusChip extends StatelessWidget {
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 7),
       decoration: BoxDecoration(
-        color: context.tokens.background.withValues(alpha: 0.88),
+        color: context.tokens.scrim.withValues(alpha: 0.72),
         borderRadius: BorderRadius.circular(20),
         border: Border.all(color: color.withValues(alpha: 0.8), width: 1.2),
         boxShadow: [
@@ -427,7 +436,7 @@ class CreationStatusChip extends StatelessWidget {
             const SizedBox(width: 6),
             Text('•',
                 style: TextStyle(
-                    color: context.tokens.onSurfaceDisabled, fontSize: 12)),
+                    color: context.tokens.onScrimMuted, fontSize: 12)),
             const SizedBox(width: 6),
             GestureDetector(
               onTap: onRetry,

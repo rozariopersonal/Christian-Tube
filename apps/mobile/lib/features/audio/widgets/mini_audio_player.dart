@@ -1,18 +1,23 @@
-import 'package:cached_network_image/cached_network_image.dart';
+import 'dart:async';
+
 import 'package:flutter/material.dart';
+
 import '../../../core/layout/content_width.dart';
 import '../../../core/theme/app_tokens.dart';
 import '../controllers/audio_player_controller.dart';
 import '../models/playback_state.dart';
+import 'audio_track_action_icons.dart';
 import 'full_audio_player_sheet.dart';
+import 'playback_queue_sheet.dart';
 
 /// Standard height reserved for the floating mini audio player.
-const double kMiniAudioPlayerHeight = 72.0;
+const double kMiniAudioPlayerHeight = 122.0;
 
 /// Persistent floating mini-player docked right above the bottom navigation bar.
 ///
-/// Supports tap to expand full player, horizontal swipe for previous/next track,
-/// vertical swipe up to open sheet, and adaptive max-width constraint on tablets/desktop.
+/// Mirrors the always-expanded track list design (no thumbnail, single-line
+/// marquee title, Indian date + elapsed/duration, full-width progress bar,
+/// unboxed action icons) with an additional close button.
 class MiniAudioPlayer extends StatelessWidget {
   final AudioPlayerState state;
 
@@ -32,6 +37,15 @@ class MiniAudioPlayer extends StatelessWidget {
             ? AppTokens.dark
             : AppTokens.light);
 
+    final dateText = formatIndianDate(track.publishedAt);
+    final elapsedText = formatDurationClock(state.position.inSeconds);
+    final totalText = state.duration.inSeconds > 0
+        ? formatDurationClock(state.duration.inSeconds)
+        : track.formattedDuration;
+    final metaText = dateText.isNotEmpty
+        ? '$dateText · $elapsedText / $totalText'
+        : '$elapsedText / $totalText';
+
     return SizedBox(
       height: kMiniAudioPlayerHeight,
       child: Align(
@@ -43,182 +57,231 @@ class MiniAudioPlayer extends StatelessWidget {
             bottom: false,
             child: Padding(
               padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
-            child: Semantics(
-              label: 'Now playing: ${track.title} by ${track.speaker}',
-              button: true,
-              child: GestureDetector(
-                onVerticalDragEnd: (details) {
-                  if (details.primaryVelocity != null && details.primaryVelocity! < -200) {
-                    FullAudioPlayerSheet.show(context);
-                  } else if (details.primaryVelocity != null && details.primaryVelocity! > 200) {
-                    if (state.isPlaying) {
-                      AudioPlayerController.instance.togglePlayPause();
+              child: Semantics(
+                label: 'Now playing: ${track.title}',
+                button: true,
+                child: GestureDetector(
+                  onVerticalDragEnd: (details) {
+                    if (details.primaryVelocity != null &&
+                        details.primaryVelocity! < -200) {
+                      FullAudioPlayerSheet.show(context);
+                    } else if (details.primaryVelocity != null &&
+                        details.primaryVelocity! > 200) {
+                      if (state.isPlaying) {
+                        AudioPlayerController.instance.togglePlayPause();
+                      }
+                      AudioPlayerController.instance.dismissMiniPlayer();
                     }
-                    AudioPlayerController.instance.dismissMiniPlayer();
-                  }
-                },
-                onHorizontalDragEnd: (details) {
-                  if (details.primaryVelocity != null) {
-                    if (details.primaryVelocity! < -300) {
-                      // Swipe Left -> Next Track
-                      AudioPlayerController.instance.skipNext();
-                    } else if (details.primaryVelocity! > 300) {
-                      // Swipe Right -> Previous Track
-                      AudioPlayerController.instance.skipPrevious();
+                  },
+                  onHorizontalDragEnd: (details) {
+                    if (details.primaryVelocity != null) {
+                      if (details.primaryVelocity! < -300) {
+                        AudioPlayerController.instance.skipNext();
+                      } else if (details.primaryVelocity! > 300) {
+                        AudioPlayerController.instance.skipPrevious();
+                      }
                     }
-                  }
-                },
-                child: Material(
-                  color: tokens.surfaceElevated,
-                  borderRadius: BorderRadius.circular(12),
-                  elevation: 4,
-                  clipBehavior: Clip.antiAlias,
-                  child: InkWell(
-                    onTap: () => FullAudioPlayerSheet.show(context),
-                    child: Column(
-                      mainAxisSize: MainAxisSize.min,
-                      children: [
-                        // Drag handle hint
-                        Center(
-                          child: Container(
-                            margin: const EdgeInsets.only(top: 4),
-                            width: 30,
-                            height: 3,
-                            decoration: BoxDecoration(
-                              color: tokens.onSurfaceMuted.withValues(alpha: 0.3),
-                              borderRadius: BorderRadius.circular(2),
+                  },
+                  child: Material(
+                    color: tokens.surfaceElevated,
+                    shape: RoundedRectangleBorder(
+                      borderRadius: BorderRadius.circular(14),
+                      side: BorderSide(color: tokens.surfaceBorder),
+                    ),
+                    elevation: 3,
+                    clipBehavior: Clip.antiAlias,
+                    child: InkWell(
+                      onTap: () => FullAudioPlayerSheet.show(context),
+                      child: Padding(
+                        padding: const EdgeInsets.fromLTRB(12, 5, 10, 6),
+                        child: Column(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            // Drag handle hint
+                            Center(
+                              child: Container(
+                                width: 30,
+                                height: 3,
+                                decoration: BoxDecoration(
+                                  color: tokens.onSurfaceMuted
+                                      .withValues(alpha: 0.3),
+                                  borderRadius: BorderRadius.circular(2),
+                                ),
+                              ),
                             ),
-                          ),
-                        ),
-                        Padding(
-                          padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
-                          child: Row(
-                            children: [
-                              // Thumbnail
-                              ClipRRect(
-                                borderRadius: BorderRadius.circular(8),
-                                child: Container(
-                                  width: 40,
-                                  height: 40,
-                                  color: tokens.surfaceVariant,
-                                  child: track.displayImageUrl != null
-                                      ? CachedNetworkImage(
-                                          imageUrl: track.displayImageUrl!,
-                                          fit: BoxFit.cover,
-                                          errorWidget: (_, __, ___) => Icon(
-                                            Icons.headphones,
+                            const SizedBox(height: 5),
+
+                            // Top Row: Equalizer + Marquee Title + Date/Time | Play/Pause + Close
+                            Row(
+                              children: [
+                                Expanded(
+                                  child: Column(
+                                    crossAxisAlignment:
+                                        CrossAxisAlignment.start,
+                                    mainAxisSize: MainAxisSize.min,
+                                    children: [
+                                      Row(
+                                        children: [
+                                          Icon(
+                                            state.isPlaying
+                                                ? Icons.equalizer_rounded
+                                                : Icons.graphic_eq_rounded,
+                                            size: 15,
                                             color: theme.colorScheme.primary,
-                                            size: 22,
                                           ),
-                                        )
-                                      : Icon(
-                                          Icons.headphones,
-                                          color: theme.colorScheme.primary,
-                                          size: 22,
+                                          const SizedBox(width: 6),
+                                          Expanded(
+                                            child: _MarqueeText(
+                                              text: track.title,
+                                              style: theme.textTheme.bodyMedium
+                                                  ?.copyWith(
+                                                    fontWeight: FontWeight.w600,
+                                                    color: tokens.onSurface,
+                                                  ) ??
+                                                  TextStyle(
+                                                    fontSize: 14,
+                                                    fontWeight: FontWeight.w600,
+                                                    color: tokens.onSurface,
+                                                  ),
+                                            ),
+                                          ),
+                                        ],
+                                      ),
+                                      const SizedBox(height: 1),
+                                      Text(
+                                        metaText,
+                                        maxLines: 1,
+                                        overflow: TextOverflow.ellipsis,
+                                        style:
+                                            theme.textTheme.bodySmall?.copyWith(
+                                          color: tokens.onSurfaceMuted,
                                         ),
-                                ),
-                              ),
-                              const SizedBox(width: 8),
-
-                              // Title & Speaker
-                              Expanded(
-                                child: Column(
-                                  crossAxisAlignment: CrossAxisAlignment.start,
-                                  mainAxisSize: MainAxisSize.min,
-                                  children: [
-                                    Text(
-                                      track.title,
-                                      maxLines: 1,
-                                      overflow: TextOverflow.ellipsis,
-                                      style: theme.textTheme.bodyMedium?.copyWith(
-                                        fontWeight: FontWeight.bold,
-                                        color: tokens.onSurface,
                                       ),
-                                    ),
-                                    const SizedBox(height: 1),
-                                    Text(
-                                      '${track.speaker} • ${track.seriesTitle}',
-                                      maxLines: 1,
-                                      overflow: TextOverflow.ellipsis,
-                                      style: theme.textTheme.bodySmall?.copyWith(
-                                        color: tokens.onSurfaceMuted,
-                                      ),
-                                    ),
-                                  ],
-                                ),
-                              ),
-
-                              // Play/Pause button
-                              if (state.isLoading)
-                                SizedBox(
-                                  width: 36,
-                                  height: 36,
-                                  child: Center(
-                                    child: SizedBox(
-                                      width: 20,
-                                      height: 20,
-                                      child: CircularProgressIndicator(
-                                        strokeWidth: 2.5,
-                                        color: theme.colorScheme.primary,
-                                      ),
-                                    ),
+                                    ],
                                   ),
-                                )
-                              else
+                                ),
+                                const SizedBox(width: 8),
                                 IconButton(
-                                  icon: Icon(
-                                    state.isPlaying
-                                        ? Icons.pause_circle_filled
-                                        : Icons.play_circle_filled,
-                                    size: 32,
-                                    color: theme.colorScheme.primary,
+                                  icon: Badge.count(
+                                    count: state.queue.length,
+                                    isLabelVisible: state.queue.isNotEmpty,
+                                    child: Icon(
+                                      Icons.queue_music_rounded,
+                                      size: 20,
+                                      color: tokens.onSurfaceMuted,
+                                    ),
                                   ),
-                                  tooltip: state.isPlaying ? 'Pause' : 'Play',
+                                  tooltip: 'Playback Queue',
                                   visualDensity: VisualDensity.compact,
-                                  padding: EdgeInsets.zero,
+                                  padding: const EdgeInsets.all(4),
                                   constraints: const BoxConstraints(
-                                    minWidth: 36,
-                                    minHeight: 36,
+                                    minWidth: 30,
+                                    minHeight: 30,
                                   ),
                                   onPressed: () =>
-                                      AudioPlayerController.instance.togglePlayPause(),
+                                      showPlaybackQueueSheet(context, state),
                                 ),
+                                const SizedBox(width: 2),
+                                if (state.isLoading)
+                                  SizedBox(
+                                    width: 34,
+                                    height: 34,
+                                    child: Center(
+                                      child: SizedBox(
+                                        width: 18,
+                                        height: 18,
+                                        child: CircularProgressIndicator(
+                                          strokeWidth: 2.2,
+                                          color: theme.colorScheme.primary,
+                                        ),
+                                      ),
+                                    ),
+                                  )
+                                else
+                                  Material(
+                                    color: theme.colorScheme.primary,
+                                    shape: const CircleBorder(),
+                                    clipBehavior: Clip.antiAlias,
+                                    child: IconButton(
+                                      icon: Icon(
+                                        state.isPlaying
+                                            ? Icons.pause_rounded
+                                            : Icons.play_arrow_rounded,
+                                        size: 19,
+                                        color: theme.colorScheme.onPrimary,
+                                      ),
+                                      tooltip:
+                                          state.isPlaying ? 'Pause' : 'Play',
+                                      visualDensity: VisualDensity.compact,
+                                      padding: EdgeInsets.zero,
+                                      constraints: const BoxConstraints(
+                                        minWidth: 34,
+                                        minHeight: 34,
+                                      ),
+                                      onPressed: () => AudioPlayerController
+                                          .instance
+                                          .togglePlayPause(),
+                                    ),
+                                  ),
+                                const SizedBox(width: 2),
+                                IconButton(
+                                  icon: Icon(
+                                    Icons.close_rounded,
+                                    size: 18,
+                                    color: tokens.onSurfaceMuted,
+                                  ),
+                                  tooltip: 'Close player',
+                                  visualDensity: VisualDensity.compact,
+                                  padding: const EdgeInsets.all(4),
+                                  constraints: const BoxConstraints(
+                                    minWidth: 28,
+                                    minHeight: 28,
+                                  ),
+                                  onPressed: () {
+                                    if (state.isPlaying) {
+                                      AudioPlayerController.instance
+                                          .togglePlayPause();
+                                    }
+                                    AudioPlayerController.instance
+                                        .dismissMiniPlayer();
+                                  },
+                                ),
+                              ],
+                            ),
+                            const SizedBox(height: 6),
 
-                              // Close button
-                              IconButton(
-                                icon: Icon(
-                                  Icons.close_rounded,
-                                  size: 18,
-                                  color: tokens.onSurfaceMuted,
+                            // Full-width hairline progress bar
+                            ClipRRect(
+                              borderRadius: BorderRadius.circular(999),
+                              child: LinearProgressIndicator(
+                                value: state.progress,
+                                minHeight: 2.5,
+                                backgroundColor: tokens.surfaceVariant,
+                                valueColor: AlwaysStoppedAnimation<Color>(
+                                  theme.colorScheme.primary,
                                 ),
-                                tooltip: 'Close player',
-                                visualDensity: VisualDensity.compact,
-                                padding: const EdgeInsets.all(4),
-                                constraints: const BoxConstraints(
-                                  minWidth: 28,
-                                  minHeight: 28,
-                                ),
-                                onPressed: () {
-                                  if (state.isPlaying) {
-                                    AudioPlayerController.instance.togglePlayPause();
-                                  }
-                                  AudioPlayerController.instance.dismissMiniPlayer();
-                                },
                               ),
-                            ],
-                          ),
-                        ),
+                            ),
+                            const SizedBox(height: 4),
 
-                        // Hairline Progress Bar
-                        LinearProgressIndicator(
-                          value: state.progress,
-                          minHeight: 2.0,
-                          backgroundColor: tokens.surfaceVariant,
-                          valueColor: AlwaysStoppedAnimation<Color>(
-                            theme.colorScheme.primary,
-                          ),
+                            // Bottom Row: Unboxed action icons + Series name
+                            AudioTrackActionIcons(
+                              track: track,
+                              positionSeconds: state.position.inSeconds,
+                              trailing: Flexible(
+                                child: Text(
+                                  track.seriesTitle,
+                                  maxLines: 1,
+                                  overflow: TextOverflow.ellipsis,
+                                  style: theme.textTheme.labelSmall?.copyWith(
+                                    color: tokens.onSurfaceMuted,
+                                  ),
+                                ),
+                              ),
+                            ),
+                          ],
                         ),
-                      ],
+                      ),
                     ),
                   ),
                 ),
@@ -227,7 +290,128 @@ class MiniAudioPlayer extends StatelessWidget {
           ),
         ),
       ),
-    ),
-  );
+    );
+  }
 }
+
+/// Single-line scrolling marquee ticker that pauses briefly before scrolling
+/// overflowing [text], keeping a single [Text] widget in the tree.
+class _MarqueeText extends StatefulWidget {
+  final String text;
+  final TextStyle style;
+
+  const _MarqueeText({
+    required this.text,
+    required this.style,
+  });
+
+  @override
+  State<_MarqueeText> createState() => _MarqueeTextState();
+}
+
+class _MarqueeTextState extends State<_MarqueeText>
+    with SingleTickerProviderStateMixin {
+  late final AnimationController _controller;
+  Timer? _pauseTimer;
+  bool _shouldScroll = false;
+
+  @override
+  void initState() {
+    super.initState();
+    _controller = AnimationController(
+      vsync: this,
+      duration: const Duration(seconds: 6),
+    )..addStatusListener((status) {
+        if (status == AnimationStatus.completed) {
+          _scheduleReverseOrReset();
+        } else if (status == AnimationStatus.dismissed && _shouldScroll) {
+          _scheduleForward();
+        }
+      });
+  }
+
+  @override
+  void dispose() {
+    _pauseTimer?.cancel();
+    _controller.dispose();
+    super.dispose();
+  }
+
+  void _scheduleForward() {
+    _pauseTimer?.cancel();
+    _pauseTimer = Timer(const Duration(seconds: 2), () {
+      if (mounted && _shouldScroll) {
+        _controller.forward();
+      }
+    });
+  }
+
+  void _scheduleReverseOrReset() {
+    _pauseTimer?.cancel();
+    _pauseTimer = Timer(const Duration(seconds: 1), () {
+      if (mounted && _shouldScroll) {
+        _controller.reverse();
+      }
+    });
+  }
+
+  void _syncAnimation(bool shouldScroll) {
+    if (_shouldScroll == shouldScroll) return;
+    _shouldScroll = shouldScroll;
+    if (shouldScroll) {
+      _scheduleForward();
+    } else {
+      _pauseTimer?.cancel();
+      _controller.stop();
+      _controller.value = 0;
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final disableAnimations = MediaQuery.disableAnimationsOf(context);
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        final painter = TextPainter(
+          text: TextSpan(text: widget.text, style: widget.style),
+          maxLines: 1,
+          textDirection: Directionality.of(context),
+        )..layout();
+
+        final overflowAmount = painter.width - constraints.maxWidth;
+        final overflows = overflowAmount > 1.0;
+        _syncAnimation(overflows && !disableAnimations);
+
+        if (!overflows) {
+          return Text(
+            widget.text,
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+            style: widget.style,
+          );
+        }
+
+        return ClipRect(
+          child: SizedBox(
+            height: painter.height,
+            child: AnimatedBuilder(
+              animation: _controller,
+              builder: (context, child) {
+                final dx = -_controller.value * overflowAmount;
+                return Transform.translate(
+                  offset: Offset(dx, 0),
+                  child: child,
+                );
+              },
+              child: OverflowBox(
+                alignment: Alignment.centerLeft,
+                maxWidth: double.infinity,
+                child: Text(widget.text, maxLines: 1, style: widget.style),
+              ),
+            ),
+          ),
+        );
+      },
+    );
+  }
 }

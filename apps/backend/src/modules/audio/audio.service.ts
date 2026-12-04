@@ -405,17 +405,25 @@ export class AudioService implements OnModuleInit {
       }
       return Array.from(seriesMap.values());
     } else {
-      // Full catalog
-      const seriesRows = await this.prisma.audioSeries.findMany({
-        include: { tracks: true, channel: { select: { name: true, thumbnail: true } } },
-        orderBy: { title: 'asc' },
-      });
-      return seriesRows.map(({ channel, ...series }) => ({
-        ...series,
-        channelName: channel?.name ?? null,
-        channelThumbnail: channel?.thumbnail ?? null,
-      }));
+      if (this.cache) {
+        return this.cache.getOrSet('audio', 'sync:full', 3600, () =>
+          this.getFullSyncDataUncached(),
+        );
+      }
+      return this.getFullSyncDataUncached();
     }
+  }
+
+  private async getFullSyncDataUncached() {
+    const seriesRows = await this.prisma.audioSeries.findMany({
+      include: { tracks: true, channel: { select: { name: true, thumbnail: true } } },
+      orderBy: { title: 'asc' },
+    });
+    return seriesRows.map(({ channel, ...series }) => ({
+      ...series,
+      channelName: channel?.name ?? null,
+      channelThumbnail: channel?.thumbnail ?? null,
+    }));
   }
 
   /**
@@ -431,6 +439,16 @@ export class AudioService implements OnModuleInit {
     if (!clean) return [];
 
     const maxLimit = Math.max(1, Math.min(limit, 50));
+    if (this.cache) {
+      const normalized = clean.toLowerCase();
+      return this.cache.getOrSet('audio', `search:${maxLimit}:${normalized}`, 3600, () =>
+        this.searchCatalogUncached(clean, maxLimit),
+      );
+    }
+    return this.searchCatalogUncached(clean, maxLimit);
+  }
+
+  private async searchCatalogUncached(clean: string, maxLimit: number) {
     if (clean.length < 3) {
       return this.substringSearchCatalog(clean, maxLimit);
     }
@@ -658,6 +676,7 @@ export class AudioService implements OnModuleInit {
         speaker: true,
         coverUrl: true,
         trackCount: true,
+        latestPublishedAt: true,
         category: true,
         language: true,
         channelId: true,
@@ -678,13 +697,119 @@ export class AudioService implements OnModuleInit {
    * which the table does not store directly — derived here from the series.
    * Returns `null` when the series does not exist.
    */
-  async getSeries(id: string) {
+  async getSeries(
+    id: string,
+    opts?: { page?: number; limit?: number; sort?: string; q?: string },
+  ) {
+    const cleanQ = (opts?.q ?? '').trim();
+    const isPaginatedOrFiltered =
+      opts?.page !== undefined ||
+      opts?.limit !== undefined ||
+      cleanQ.length > 0 ||
+      (opts?.sort !== undefined && opts.sort.trim().length > 0);
+
+    if (!isPaginatedOrFiltered) {
+      if (this.cache) {
+        return this.cache.getOrSet('audio', `series:${id}`, 86400, () =>
+          this.getSeriesUncached(id),
+        );
+      }
+      return this.getSeriesUncached(id);
+    }
+
+    const page = Math.max(1, opts?.page ?? 1);
+    const limit = Math.min(100, Math.max(1, opts?.limit ?? 50));
+    const sort =
+      opts?.sort === 'oldest' || opts?.sort === 'az' ? opts.sort : 'newest';
+    const cacheKey = `series:${id}:p${page}:l${limit}:s${sort}:q${cleanQ.toLowerCase()}`;
+
     if (this.cache) {
-      return this.cache.getOrSet('audio', `series:${id}`, 86400, () =>
-        this.getSeriesUncached(id),
+      return this.cache.getOrSet('audio', cacheKey, 86400, () =>
+        this.getSeriesPageUncached(id, { page, limit, sort, q: cleanQ }),
       );
     }
-    return this.getSeriesUncached(id);
+    return this.getSeriesPageUncached(id, { page, limit, sort, q: cleanQ });
+  }
+
+  private mapTrackDto(track: any, seriesTitle: string) {
+    return {
+      id: track.id,
+      seriesId: track.seriesId,
+      seriesTitle,
+      title: track.title,
+      speaker: track.speaker,
+      durationSeconds: track.durationSeconds,
+      audioUrl: track.audioUrl,
+      streamUrl: track.streamUrl,
+      fallbackUrl: track.fallbackUrl,
+      coverUrl: track.ifCoverUrl,
+      ifCoverUrl: track.ifCoverUrl,
+      thumbnailUrl: track.thumbnailUrl,
+      youtubeVideoId: track.youtubeVideoId,
+      publishedAt: track.publishedAt ?? null,
+      scriptureBook: track.scriptureBook,
+      scriptureChapter: track.scriptureChapter,
+      scriptureVerse: track.scriptureVerse,
+    };
+  }
+
+  private async getSeriesPageUncached(
+    id: string,
+    opts: { page: number; limit: number; sort: 'newest' | 'oldest' | 'az'; q: string },
+  ) {
+    const series = await this.prisma.audioSeries.findUnique({
+      where: { id },
+      include: { channel: { select: { name: true, thumbnail: true } } },
+    });
+    if (!series) return null;
+
+    const where: Prisma.AudioTrackWhereInput = opts.q
+      ? {
+          seriesId: id,
+          OR: [
+            { title: { contains: opts.q, mode: 'insensitive' } },
+            { speaker: { contains: opts.q, mode: 'insensitive' } },
+            { youtubeVideoId: { contains: opts.q, mode: 'insensitive' } },
+          ],
+        }
+      : { seriesId: id };
+
+    const orderBy: Prisma.AudioTrackOrderByWithRelationInput[] =
+      opts.sort === 'oldest'
+        ? [{ publishedAt: 'asc' }, { createdAt: 'asc' }, { id: 'asc' }]
+        : opts.sort === 'az'
+          ? [{ title: 'asc' }, { id: 'asc' }]
+          : [{ publishedAt: 'desc' }, { createdAt: 'desc' }, { id: 'asc' }];
+
+    const skip = (opts.page - 1) * opts.limit;
+    const [totalTracks, tracks] = await Promise.all([
+      this.prisma.audioTrack.count({ where }),
+      this.prisma.audioTrack.findMany({
+        where,
+        orderBy,
+        skip,
+        take: opts.limit,
+      }),
+    ]);
+
+    return {
+      id: series.id,
+      title: series.title,
+      description: series.description,
+      speaker: series.speaker,
+      coverUrl: series.coverUrl,
+      trackCount: series.trackCount,
+      category: series.category,
+      language: series.language,
+      channelId: series.channelId,
+      channelName: series.channel?.name ?? null,
+      channelThumbnail: series.channel?.thumbnail ?? null,
+      totalTracks,
+      page: opts.page,
+      limit: opts.limit,
+      hasMore: skip + tracks.length < totalTracks,
+      tracks: tracks.map((t) => this.mapTrackDto(t, series.title)),
+    };
   }
 
   private async getSeriesUncached(id: string) {
@@ -706,24 +831,9 @@ export class AudioService implements OnModuleInit {
       channelId: series.channelId,
       channelName: series.channel?.name ?? null,
       channelThumbnail: series.channel?.thumbnail ?? null,
-      tracks: series.tracks.map((track) => ({
-        id: track.id,
-        seriesId: track.seriesId,
-        seriesTitle: series.title,
-        title: track.title,
-        speaker: track.speaker,
-        durationSeconds: track.durationSeconds,
-        audioUrl: track.audioUrl,
-        streamUrl: track.streamUrl,
-        fallbackUrl: track.fallbackUrl,
-        coverUrl: track.ifCoverUrl,
-        ifCoverUrl: track.ifCoverUrl,
-        thumbnailUrl: track.thumbnailUrl,
-        youtubeVideoId: track.youtubeVideoId,
-        scriptureBook: track.scriptureBook,
-        scriptureChapter: track.scriptureChapter,
-        scriptureVerse: track.scriptureVerse,
-      })),
+      tracks: series.tracks.map((track) =>
+        this.mapTrackDto(track, series.title),
+      ),
     };
   }
 

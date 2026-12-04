@@ -55,6 +55,7 @@ Widget buildPlatformVideoPlayer({
   required String videoId,
   double? startSeconds,
   ValueChanged<Duration>? onPositionChanged,
+  ValueChanged<bool>? onPlaybackStateChanged,
   VoidCallback? onEnded,
   bool isFullScreen = false,
   VoidCallback? onToggleFullScreen,
@@ -64,6 +65,7 @@ Widget buildPlatformVideoPlayer({
     videoId: videoId,
     startSeconds: startSeconds,
     onPositionChanged: onPositionChanged,
+    onPlaybackStateChanged: onPlaybackStateChanged,
     onEnded: onEnded,
     isFullScreen: isFullScreen,
     onToggleFullScreen: onToggleFullScreen,
@@ -75,6 +77,7 @@ class _WebVideoPlayerWrapper extends StatefulWidget {
   final String videoId;
   final double? startSeconds;
   final ValueChanged<Duration>? onPositionChanged;
+  final ValueChanged<bool>? onPlaybackStateChanged;
   final VoidCallback? onEnded;
   final bool isFullScreen;
   final VoidCallback? onToggleFullScreen;
@@ -84,6 +87,7 @@ class _WebVideoPlayerWrapper extends StatefulWidget {
     required this.videoId,
     this.startSeconds,
     this.onPositionChanged,
+    this.onPlaybackStateChanged,
     this.onEnded,
     this.isFullScreen = false,
     this.onToggleFullScreen,

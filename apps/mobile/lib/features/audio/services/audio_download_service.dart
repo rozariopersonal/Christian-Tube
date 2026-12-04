@@ -113,7 +113,19 @@ class AudioDownloadService extends ChangeNotifier {
     if (kIsWeb || tracks.isEmpty) return;
     final presentOnDisk = <AudioTrack>[];
     for (final track in tracks) {
+      final existing = _entries[track.id];
+      if (existing != null &&
+          (existing.status == AudioDownloadStatus.downloading ||
+              existing.status == AudioDownloadStatus.queued)) {
+        continue;
+      }
       final localUri = await _library.localUriFor(track);
+      final latest = _entries[track.id];
+      if (latest != null &&
+          (latest.status == AudioDownloadStatus.downloading ||
+              latest.status == AudioDownloadStatus.queued)) {
+        continue;
+      }
       _entries[track.id] = AudioDownloadEntry(
         track: track,
         status: localUri != null
@@ -284,11 +296,16 @@ class AudioDownloadService extends ChangeNotifier {
     );
     notifyListeners();
 
-    final urls = [
-      if (track.streamUrl != null && track.streamUrl!.isNotEmpty)
-        track.streamUrl!,
-      track.audioUrl,
-      if (track.fallbackUrl != null && track.fallbackUrl!.isNotEmpty)
+    final primary = track.effectiveStreamUrl;
+    final urls = <String>[
+      if (primary.isNotEmpty) primary,
+      if (track.audioUrl.isNotEmpty &&
+          track.audioUrl != primary &&
+          !track.audioUrl.contains('audio.com/'))
+        track.audioUrl,
+      if (track.fallbackUrl != null &&
+          track.fallbackUrl!.isNotEmpty &&
+          track.fallbackUrl != primary)
         track.fallbackUrl!,
     ];
 

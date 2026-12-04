@@ -335,7 +335,7 @@ class _BibleScreenState extends State<BibleScreen> {
   // ── Navigation helpers ────────────────────────────────────────────────
 
   Future<void> _pushManager() async {
-    await context.push('/bible-manager');
+    await context.push('/downloads?tab=bibles');
     _controller.fetchData();
   }
 

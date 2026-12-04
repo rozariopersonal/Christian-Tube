@@ -53,6 +53,21 @@ class AudioStorageService {
     return prefs.getInt('$_positionPrefix$trackId') ?? 0;
   }
 
+  /// Batch-reads saved playback positions for [trackIds] in a single
+  /// SharedPreferences pass (avoids N sequential async calls on large series).
+  Future<Map<String, int>> getPositionsForTracks(List<String> trackIds) async {
+    if (trackIds.isEmpty) return const {};
+    final prefs = await SharedPreferences.getInstance();
+    final result = <String, int>{};
+    for (final id in trackIds) {
+      final pos = prefs.getInt('$_positionPrefix$id') ?? 0;
+      if (pos > 0) {
+        result[id] = pos;
+      }
+    }
+    return result;
+  }
+
   /// Gets the timestamp when [trackId]'s position was last persisted.
   Future<DateTime?> getPositionUpdatedAt(String trackId) async {
     final prefs = await SharedPreferences.getInstance();

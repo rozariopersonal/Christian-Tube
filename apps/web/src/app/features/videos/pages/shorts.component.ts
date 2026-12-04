@@ -14,11 +14,14 @@ import { DomSanitizer, SafeResourceUrl } from '@angular/platform-browser';
 import { ActivatedRoute, RouterLink } from '@angular/router';
 import { InfiniteScrollTriggerDirective } from '../../../shared/ui/infinite-scroll-trigger.directive';
 import { NoteEditorModalComponent } from '../../../shared/ui/note-editor-modal.component';
+import { ToastService } from '../../../shared/ui/toast.service';
 import { VideoWatchedOverlaysComponent } from '../../../shared/ui/video-watched-overlays.component';
+import { AudioPlayerService } from '../../audio/services/audio-player.service';
 import { ChannelService } from '../../channels/services/channel.service';
 import { Video, formatViewCount } from '../models/video.model';
 import { VideoLibraryService } from '../services/video-library.service';
 import { VideoNotesService } from '../services/video-notes.service';
+import { VideoPlayerService } from '../services/video-player.service';
 import { VideoService } from '../services/video.service';
 import { UserSyncService } from '../../../core/services/user-sync.service';
 import { normalizeVideo } from '../models/video.model';
@@ -151,15 +154,6 @@ import { normalizeVideo } from '../models/video.model';
               (click)="next()"
             >
               <span class="material-symbols-rounded">keyboard_arrow_down</span>
-            </button>
-            <button
-              type="button"
-              class="rail-btn"
-              [class.active]="userSync.isLiked('liked_short', current.id)"
-              title="Like Short"
-              (click)="userSync.setLiked({ itemType: 'liked_short', itemId: current.id, liked: !userSync.isLiked('liked_short', current.id) })"
-            >
-              <span class="material-symbols-rounded">thumb_up</span>
             </button>
             <button
               type="button"
@@ -410,10 +404,15 @@ import { normalizeVideo } from '../models/video.model';
         inset: auto 0 0 0;
         padding: 28px 10px 10px;
         background: linear-gradient(to top, rgba(0, 0, 0, 0.82), transparent);
-        color: #ffffff;
+        color: var(--on-scrim);
         display: flex;
         flex-direction: column;
         gap: 3px;
+        z-index: 1;
+      }
+
+      .short-tile app-video-watched-overlays {
+        z-index: 2;
       }
 
       .short-title {
@@ -738,6 +737,9 @@ export class ShortsComponent implements OnInit, OnDestroy {
   readonly videos = inject(VideoService);
   readonly library = inject(VideoLibraryService);
   readonly notes = inject(VideoNotesService);
+  private readonly audioPlayer = inject(AudioPlayerService);
+  private readonly playerService = inject(VideoPlayerService);
+  private readonly toast = inject(ToastService);
   private lastShortSavedSec = -1;
 
   onShortVideoTimeUpdate(event: Event, short: Video): void {
@@ -837,10 +839,28 @@ export class ShortsComponent implements OnInit, OnDestroy {
 
       const index = this.videos.shorts().findIndex((short) => short.id === shortId);
       if (index >= 0) {
+        this.audioPlayer.pause();
+        this.playerService.closeMiniPlayer();
         this.playerShorts.set([...this.visibleShorts()]);
         this.activeIndex.set(index);
         this.requestedShortId.set(null);
       }
+    });
+
+    effect(() => {
+      const allShorts = this.videos.shorts();
+      const isStageActive = this.activeIndex() !== null;
+      if (!isStageActive) return;
+      untracked(() => {
+        if (this.statusFilter() === 'liked') return;
+        const current = this.playerShorts();
+        if (!current) return;
+        const seen = new Set(current.map((s) => s.id));
+        const additions = allShorts.filter((s) => !seen.has(s.id));
+        if (additions.length > 0) {
+          this.playerShorts.set([...current, ...additions]);
+        }
+      });
     });
 
     effect(() => {
@@ -874,13 +894,33 @@ export class ShortsComponent implements OnInit, OnDestroy {
   openShort(index: number): void {
     const shorts = this.visibleShorts();
     if (index < 0 || index >= shorts.length) return;
+    this.audioPlayer.pause();
+    this.playerService.closeMiniPlayer();
     this.playerShorts.set([...shorts]);
     this.activeIndex.set(index);
   }
 
   isShortLiked(id: string): boolean { return this.userSync.isLiked('liked_short', id); }
   toggleShortLike(short: Video): void {
-    this.userSync.setLiked({ itemType: 'liked_short', itemId: short.id, liked: !this.isShortLiked(short.id) });
+    const applied = this.userSync.setLiked({
+      itemType: 'liked_short',
+      itemId: short.id,
+      liked: !this.isShortLiked(short.id),
+      payloadSnapshot: {
+        id: short.id,
+        title: short.title,
+        thumbnailUrl: short.thumbnailUrl,
+        channelId: short.channelId,
+        channelTitle: short.channelTitle,
+        duration: short.duration,
+        viewCount: short.viewCount,
+        publishedAt: short.publishedAt,
+        type: short.type,
+      },
+    });
+    if (!applied) {
+      this.toast.show('Sign in to like Shorts', 'info');
+    }
   }
   toggleLikedFilter(): void {
     this.selectShortStatus('liked');
@@ -987,6 +1027,8 @@ export class ShortsComponent implements OnInit, OnDestroy {
   }
 
   ngOnInit(): void {
+    this.audioPlayer.pause();
+    this.playerService.closeMiniPlayer();
     void this.videos.fetchShorts();
     void this.channelService.loadSubscriptions();
     void this.channelService.fetchChannels();

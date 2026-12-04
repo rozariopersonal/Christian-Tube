@@ -44,6 +44,20 @@ export const routes: Routes = [
           ),
       },
       {
+        path: 'playlists',
+        loadComponent: () =>
+          import('./features/videos/pages/playlists.component').then(
+            (m) => m.PlaylistsComponent,
+          ),
+      },
+      {
+        path: 'playlists/:id',
+        loadComponent: () =>
+          import('./features/videos/pages/playlist-detail.component').then(
+            (m) => m.PlaylistDetailComponent,
+          ),
+      },
+      {
         path: 'shorts',
         loadComponent: () =>
           import('./features/videos/pages/shorts.component').then(
@@ -149,6 +163,27 @@ export const routes: Routes = [
           ),
       },
       {
+        path: 'library',
+        loadComponent: () =>
+          import('./features/library/pages/library-hub.component').then(
+            (m) => m.LibraryHubComponent,
+          ),
+      },
+      {
+        path: 'songs',
+        loadComponent: () =>
+          import('./features/songs/pages/songs-library.component').then(
+            (m) => m.SongsLibraryComponent,
+          ),
+      },
+      {
+        path: 'song/:id',
+        loadComponent: () =>
+          import('./features/songs/pages/song-reader.component').then(
+            (m) => m.SongReaderComponent,
+          ),
+      },
+      {
         path: 'audio',
         loadComponent: () =>
           import('./features/audio/pages/audio-library.component').then(
@@ -174,6 +209,13 @@ export const routes: Routes = [
         loadComponent: () =>
           import('./features/settings/pages/admin-users.component').then(
             (m) => m.AdminUsersComponent,
+          ),
+      },
+      {
+        path: 'design-system',
+        loadComponent: () =>
+          import('./features/design-system/pages/design-system-gallery.component').then(
+            (m) => m.DesignSystemGalleryComponent,
           ),
       },
     ],

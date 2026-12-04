@@ -1,6 +1,7 @@
 import 'dart:io';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:go_router/go_router.dart';
 import 'package:path/path.dart' as p;
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:sqflite_common_ffi/sqflite_ffi.dart';
@@ -552,5 +553,52 @@ void main() {
     );
     expect(find.text('Retry NASB'), findsOneWidget);
     expect(find.text('Re-download Tamil Bible'), findsNothing);
+  });
+
+  testWidgets('BibleScreen Offline Library & Downloads menu pushes /downloads?tab=bibles',
+      (tester) async {
+    final controller = BibleController(
+      initialVersionId: 'WEB',
+      initialBook: 'John',
+      initialChapter: 3,
+      initialVerse: null,
+      saveProgress: false,
+    );
+    addTearDown(controller.dispose);
+    await tester.runAsync(() async {
+      await controller.init();
+    });
+
+    String? pushedUri;
+    final router = GoRouter(
+      routes: [
+        GoRoute(
+          path: '/',
+          builder: (_, __) => BibleScreen(controller: controller),
+        ),
+        GoRoute(
+          path: '/downloads',
+          builder: (_, state) {
+            pushedUri = state.uri.toString();
+            return const Scaffold(body: Text('Downloads Route'));
+          },
+        ),
+      ],
+    );
+
+    await tester.pumpWidget(MaterialApp.router(
+      theme: ThemeData.dark().copyWith(extensions: const [AppTokens.dark]),
+      routerConfig: router,
+    ));
+    await tester.pumpAndSettle();
+
+    await tester.tap(find.byIcon(Icons.more_vert));
+    await tester.pumpAndSettle();
+
+    await tester.tap(find.text('Offline Library & Downloads'));
+    await tester.pumpAndSettle();
+
+    expect(pushedUri, '/downloads?tab=bibles');
+    expect(find.text('Downloads Route'), findsOneWidget);
   });
 }

@@ -75,14 +75,14 @@ import { AudioPlayerService } from '../services/audio-player.service';
       </header>
 
       <div class="mode-strip">
-        @for (m of ['featured', 'category', 'speaker', 'az']; track m) {
+        @for (fmt of ['youtube', 'archive', 'songs']; track fmt) {
           <button
             type="button"
             class="pill-chip"
-            [class.active]="mode() === m"
-            (click)="mode.set($any(m))"
+            [class.active]="format() === fmt"
+            (click)="format.set($any(fmt))"
           >
-            {{ modeLabel(m) }}
+            {{ formatLabel(fmt) }}
           </button>
         }
       </div>
@@ -114,17 +114,18 @@ import { AudioPlayerService } from '../services/audio-player.service';
           @for (s of displayedSeries(); track s.id) {
             <a class="series-card" [routerLink]="['/audio/series', s.id]">
               <div class="cover-wrap">
-                @if (s.coverUrl) {
-                  <img class="cover" [src]="s.coverUrl" [alt]="s.title" loading="lazy" />
+                @if (cardCover(s); as img) {
+                  <img class="cover" [src]="img" [alt]="s.title" loading="lazy" />
                 } @else {
                   <div class="cover fallback">
                     <span class="material-symbols-rounded">headphones</span>
                   </div>
                 }
-              </div>
-              <div class="series-meta">
-                <h3 class="series-title">{{ s.title }}</h3>
-                <p class="series-sub">{{ s.speaker }} · {{ s.trackCount }} tracks</p>
+                <div class="series-scrim"></div>
+                <div class="series-meta">
+                  <h3 class="series-title">{{ s.title }}</h3>
+                  <p class="series-sub">{{ s.trackCount }} tracks</p>
+                </div>
               </div>
             </a>
           }
@@ -266,11 +267,34 @@ import { AudioPlayerService } from '../services/audio-player.service';
       }
 
       .cover-wrap {
+        position: relative;
         aspect-ratio: 1 / 1;
-        border-radius: var(--radius-md);
+        border-radius: 14px;
         overflow: hidden;
         background-color: var(--surface-variant);
         border: 1px solid var(--surface-border);
+      }
+
+      .series-scrim {
+        position: absolute;
+        inset: 0;
+        background: linear-gradient(
+          to bottom,
+          transparent 40%,
+          color-mix(in srgb, var(--scrim) 82%, transparent) 100%
+        );
+        pointer-events: none;
+      }
+
+      .series-meta {
+        position: absolute;
+        left: 8px;
+        right: 8px;
+        bottom: 8px;
+        display: flex;
+        flex-direction: column;
+        gap: 2px;
+        pointer-events: none;
       }
 
       .cover {
@@ -288,9 +312,10 @@ import { AudioPlayerService } from '../services/audio-player.service';
 
       .series-title {
         margin: 0;
-        font-size: 14px;
-        font-weight: 600;
-        line-height: 1.3;
+        font-size: 13px;
+        font-weight: 700;
+        line-height: 1.25;
+        color: var(--on-scrim);
         display: -webkit-box;
         -webkit-line-clamp: 2;
         -webkit-box-orient: vertical;
@@ -298,9 +323,9 @@ import { AudioPlayerService } from '../services/audio-player.service';
       }
 
       .series-sub {
-        margin: 2px 0 0;
-        font-size: 12px;
-        color: var(--on-surface-muted);
+        margin: 0;
+        font-size: 11px;
+        color: var(--on-scrim-muted);
       }
 
       .status-msg {
@@ -321,7 +346,7 @@ export class AudioLibraryComponent implements OnInit {
 
   readonly search = signal<string>('');
   readonly selectedLanguages = signal<string[]>(this.prefs.preferredLanguages());
-  readonly mode = signal<'featured' | 'category' | 'speaker' | 'az'>('featured');
+  readonly format = signal<'youtube' | 'archive' | 'songs'>('youtube');
 
   constructor() {
     effect(() => {
@@ -386,7 +411,14 @@ export class AudioLibraryComponent implements OnInit {
     const selLangs = this.selectedLanguages();
     const allLangs = selLangs.length === 0 || selLangs.includes('All');
     const langSet = new Set(selLangs.map((l) => l.toLowerCase()));
-    const list = this.library.seriesList().filter((s) => {
+    const fmt = this.format();
+    return this.library.seriesList().filter((s) => {
+      const cat = s.category.toLowerCase();
+      const isSong = cat === 'songs';
+      const isYouTube = cat === 'youtube';
+      if (fmt === 'youtube' && !isYouTube) return false;
+      if (fmt === 'songs' && !isSong) return false;
+      if (fmt === 'archive' && (isSong || isYouTube)) return false;
       if (!allLangs && !langSet.has(canonicalLanguageCode(s.language).toLowerCase())) {
         return false;
       }
@@ -400,16 +432,6 @@ export class AudioLibraryComponent implements OnInit {
       }
       return true;
     });
-    if (this.mode() === 'az') {
-      return [...list].sort((a, b) => a.title.localeCompare(b.title));
-    }
-    if (this.mode() === 'speaker') {
-      return [...list].sort((a, b) => a.speaker.localeCompare(b.speaker));
-    }
-    if (this.mode() === 'category') {
-      return [...list].sort((a, b) => a.category.localeCompare(b.category));
-    }
-    return list;
   });
 
   ngOnInit(): void {
@@ -421,16 +443,21 @@ export class AudioLibraryComponent implements OnInit {
     this.destroyRef.onDestroy(unregister);
   }
 
-  modeLabel(m: string): string {
-    switch (m) {
-      case 'category':
-        return 'By Category';
-      case 'speaker':
-        return 'By Speaker';
-      case 'az':
-        return 'A–Z';
+  cardCover(s: { category: string; channelThumbnail?: string; coverUrl?: string }): string | undefined {
+    if (s.category.toLowerCase() === 'youtube' && s.channelThumbnail) {
+      return s.channelThumbnail;
+    }
+    return s.coverUrl;
+  }
+
+  formatLabel(fmt: string): string {
+    switch (fmt) {
+      case 'youtube':
+        return 'YouTube';
+      case 'songs':
+        return 'Songs';
       default:
-        return 'Featured';
+        return 'Archive';
     }
   }
 }

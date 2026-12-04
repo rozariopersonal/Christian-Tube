@@ -37,4 +37,13 @@ class ReleaseAssets {
       'https://raw.githubusercontent.com/$_repo/$_branch/$relativePath$query',
     ];
   }
+
+  /// Candidate URLs with the source repository first and the CDN second.
+  ///
+  /// Only for small control files such as `manifest.json`: jsDelivr can keep
+  /// serving a stale `@main` copy for hours, which would pin every revision-
+  /// bearing asset URL to an old dataset. Ordinary data assets stay CDN-first
+  /// because their `?rv=` suffix already busts the CDN cache.
+  static List<String> sourceFirstUrlsFor(String relativePath) =>
+      urlsFor(relativePath).reversed.toList();
 }

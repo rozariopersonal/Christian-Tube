@@ -10,6 +10,7 @@ import '../models/audio_series.dart';
 import '../widgets/audio_search_bar.dart';
 import '../widgets/audio_series_header.dart';
 import '../widgets/audio_track_list_tile.dart';
+import '../widgets/playback_queue_sheet.dart';
 
 /// Displays the tracks of an audio series with "Play All", individual track
 /// resume badges, live equalizers, responsive layout constraints, and an
@@ -32,6 +33,7 @@ class AudioSeriesScreen extends StatefulWidget {
 class _AudioSeriesScreenState extends State<AudioSeriesScreen> {
   late final AudioSeriesController _controller;
   final TextEditingController _searchController = TextEditingController();
+  final ScrollController _scrollController = ScrollController();
 
   @override
   void initState() {
@@ -40,10 +42,21 @@ class _AudioSeriesScreenState extends State<AudioSeriesScreen> {
       seriesId: widget.seriesId,
       initialSeries: widget.initialSeries,
     );
+    _scrollController.addListener(_onScroll);
+  }
+
+  void _onScroll() {
+    if (!_scrollController.hasClients) return;
+    if (_scrollController.position.extentAfter < 400) {
+      _controller.loadMore();
+    }
   }
 
   @override
   void dispose() {
+    _scrollController
+      ..removeListener(_onScroll)
+      ..dispose();
     _controller.dispose();
     _searchController.dispose();
     super.dispose();
@@ -71,12 +84,54 @@ class _AudioSeriesScreenState extends State<AudioSeriesScreen> {
             elevation: 0,
             title: Text(
               series?.title ?? 'Series',
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
               style: theme.textTheme.titleMedium?.copyWith(
                 color: tokens.onSurface,
                 fontWeight: FontWeight.bold,
               ),
             ),
             actions: [
+              ListenableBuilder(
+                listenable: AudioPlayerController.instance,
+                builder: (ctx, _) {
+                  final playerState = AudioPlayerController.instance.state;
+                  if (playerState.queue.isEmpty) return const SizedBox.shrink();
+                  return IconButton(
+                    icon: Badge.count(
+                      count: playerState.queue.length,
+                      child: Icon(
+                        Icons.queue_music_rounded,
+                        color: tokens.onSurfaceMuted,
+                        size: 21,
+                      ),
+                    ),
+                    tooltip: 'Playback Queue',
+                    onPressed: () => showPlaybackQueueSheet(ctx, playerState),
+                  );
+                },
+              ),
+              if (series != null)
+                PopupMenuButton<AudioTrackSort>(
+                  initialValue: state.sort,
+                  tooltip: 'Sort tracks',
+                  icon: Icon(Icons.sort, color: tokens.onSurfaceMuted, size: 21),
+                  onSelected: _controller.setSort,
+                  itemBuilder: (_) => const [
+                    PopupMenuItem(
+                      value: AudioTrackSort.newest,
+                      child: Text('Newest first'),
+                    ),
+                    PopupMenuItem(
+                      value: AudioTrackSort.oldest,
+                      child: Text('Oldest first'),
+                    ),
+                    PopupMenuItem(
+                      value: AudioTrackSort.az,
+                      child: Text('A–Z'),
+                    ),
+                  ],
+                ),
               if (series != null)
                 IconButton(
                   tooltip: 'Share',
@@ -93,18 +148,63 @@ class _AudioSeriesScreenState extends State<AudioSeriesScreen> {
           ),
           body: state.isLoading && series == null
               ? const Center(child: CircularProgressIndicator())
-              : MaxWidthBox(
-                  child: CustomScrollView(
-                    slivers: [
+              : !state.isLoading && series == null
+                  ? RefreshIndicator(
+                      onRefresh: _controller.refresh,
+                      child: LayoutBuilder(
+                        builder: (context, constraints) =>
+                            SingleChildScrollView(
+                          physics: const AlwaysScrollableScrollPhysics(),
+                          child: ConstrainedBox(
+                            constraints: BoxConstraints(
+                              minHeight: constraints.maxHeight,
+                            ),
+                            child: Center(
+                              child: Padding(
+                                padding: const EdgeInsets.all(24),
+                                child: Column(
+                                  mainAxisSize: MainAxisSize.min,
+                                  children: [
+                                    Icon(
+                                      Icons.music_off_rounded,
+                                      size: 48,
+                                      color: tokens.onSurfaceMuted,
+                                    ),
+                                    const SizedBox(height: 12),
+                                    Text(
+                                      'Audio series not found',
+                                      style:
+                                          theme.textTheme.titleMedium?.copyWith(
+                                        color: tokens.onSurface,
+                                        fontWeight: FontWeight.bold,
+                                      ),
+                                    ),
+                                    const SizedBox(height: 12),
+                                    OutlinedButton.icon(
+                                      onPressed: _controller.refresh,
+                                      icon: const Icon(Icons.refresh),
+                                      label: const Text('Retry'),
+                                    ),
+                                  ],
+                                ),
+                              ),
+                            ),
+                          ),
+                        ),
+                      ),
+                    )
+                  : MaxWidthBox(
+                      child: RefreshIndicator(
+                        onRefresh: _controller.refresh,
+                        child: CustomScrollView(
+                          controller: _scrollController,
+                          physics: const AlwaysScrollableScrollPhysics(),
+                          slivers: [
                       SliverToBoxAdapter(
                         child: AudioSeriesHeader(
                           series: series,
-                          onPlayAll: series != null && series.tracks.isNotEmpty
-                              ? () => AudioPlayerController.instance.playTrack(
-                                    series.tracks.first,
-                                    queue: series.tracks,
-                                  )
-                              : () {},
+                          resolveAllTracks: _controller.resolveAllTracks,
+                          onPlayAll: _controller.playAll,
                         ),
                       ),
 
@@ -114,7 +214,9 @@ class _AudioSeriesScreenState extends State<AudioSeriesScreen> {
                             padding: const EdgeInsets.fromLTRB(20, 0, 20, 8),
                             child: AudioSearchBar(
                               controller: _searchController,
-                              hintText: 'Search this series...',
+                              hintText: state.totalTracks > 0
+                                  ? 'Search ${state.totalTracks} tracks...'
+                                  : 'Search this series...',
                               onChanged: _controller.setSearchQuery,
                               onClear: _controller.clearSearch,
                             ),
@@ -126,13 +228,23 @@ class _AudioSeriesScreenState extends State<AudioSeriesScreen> {
                           child: Padding(
                             padding: const EdgeInsets.symmetric(horizontal: 20),
                             child: Text(
-                              state.filteredTracks.isEmpty
+                              state.filteredTracks.isEmpty && !state.isLoading
                                   ? 'No tracks match "${_searchController.text}".'
-                                  : '${state.filteredTracks.length} of ${series.tracks.length} tracks',
+                                  : '${state.filteredTracks.length} matching tracks',
                               style: theme.textTheme.bodySmall?.copyWith(
                                 color: tokens.onSurfaceMuted,
                               ),
                             ),
+                          ),
+                        ),
+
+                      if (series != null &&
+                          state.isLoading &&
+                          state.filteredTracks.isEmpty)
+                        const SliverToBoxAdapter(
+                          child: Padding(
+                            padding: EdgeInsets.symmetric(vertical: 32),
+                            child: Center(child: CircularProgressIndicator()),
                           ),
                         ),
 
@@ -146,10 +258,18 @@ class _AudioSeriesScreenState extends State<AudioSeriesScreen> {
                                 index: index,
                                 savedPositionSeconds:
                                     state.savedPositions[track.id] ?? 0,
-                                queue: series.tracks,
+                                queue: state.filteredTracks,
+                                onPlay: () => _controller.playTrack(track),
                               );
                             },
                             childCount: state.filteredTracks.length,
+                          ),
+                        ),
+                      if (state.isLoadingMore)
+                        const SliverToBoxAdapter(
+                          child: Padding(
+                            padding: EdgeInsets.symmetric(vertical: 20),
+                            child: Center(child: CircularProgressIndicator()),
                           ),
                         ),
                       const SliverToBoxAdapter(
@@ -158,6 +278,7 @@ class _AudioSeriesScreenState extends State<AudioSeriesScreen> {
                     ],
                   ),
                 ),
+              ),
         );
       },
     );

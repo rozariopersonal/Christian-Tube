@@ -3,21 +3,21 @@ import 'package:flutter/material.dart';
 
 import '../../../core/theme/app_tokens.dart';
 import '../models/audio_series.dart';
+import '../models/audio_track.dart';
 import 'audio_download_all_button.dart';
 
-/// Series detail header: cover art, title/speaker/description, and the
-/// Play All + Download All action row.
-///
-/// Design: larger cover (120px) with shadow, speaker chip, gradient Play All
-/// button, and a "Show more/less" expandable description.
+/// Series detail header: channel/cover artwork, title, track count, description,
+/// and single-line Play All + Download All action row.
 class AudioSeriesHeader extends StatefulWidget {
   final AudioSeries? series;
   final VoidCallback onPlayAll;
+  final Future<List<AudioTrack>> Function()? resolveAllTracks;
 
   const AudioSeriesHeader({
     super.key,
     required this.series,
     required this.onPlayAll,
+    this.resolveAllTracks,
   });
 
   @override
@@ -32,30 +32,36 @@ class _AudioSeriesHeaderState extends State<AudioSeriesHeader> {
     final theme = Theme.of(context);
     final tokens = context.tokens;
     final series = widget.series;
-    final coverUrl = series?.coverUrl;
+    final coverUrl = (series?.channelThumbnail != null &&
+            series!.channelThumbnail!.isNotEmpty)
+        ? series.channelThumbnail
+        : series?.coverUrl;
     final hasDescription =
         series?.description != null && series!.description.isNotEmpty;
+    final displayTrackCount = (series?.trackCount ?? 0) > 0
+        ? series!.trackCount
+        : (series?.tracks.length ?? 0);
 
     return Padding(
-      padding: const EdgeInsets.all(20),
+      padding: const EdgeInsets.fromLTRB(20, 12, 20, 16),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           Row(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              // Cover art ΓÇö 120├ù120 with shadow
+              // Cover art — 104×104 with shadow (prefers channel image)
               Container(
                 decoration: BoxDecoration(
                   borderRadius: BorderRadius.circular(16),
                   boxShadow: [
                     BoxShadow(
-                      color: theme.colorScheme.primary.withValues(alpha: 0.25),
-                      blurRadius: 16,
-                      offset: const Offset(0, 6),
+                      color: theme.colorScheme.primary.withValues(alpha: 0.22),
+                      blurRadius: 14,
+                      offset: const Offset(0, 5),
                     ),
                     BoxShadow(
-                      color: Colors.black.withValues(
+                      color: tokens.scrim.withValues(
                           alpha: tokens.isDark ? 0.4 : 0.12),
                       blurRadius: 8,
                       offset: const Offset(0, 2),
@@ -65,8 +71,8 @@ class _AudioSeriesHeaderState extends State<AudioSeriesHeader> {
                 child: ClipRRect(
                   borderRadius: BorderRadius.circular(16),
                   child: Container(
-                    width: 120,
-                    height: 120,
+                    width: 104,
+                    height: 104,
                     color: tokens.surfaceVariant,
                     child: coverUrl != null && coverUrl.isNotEmpty
                         ? CachedNetworkImage(
@@ -74,13 +80,13 @@ class _AudioSeriesHeaderState extends State<AudioSeriesHeader> {
                             fit: BoxFit.cover,
                             errorWidget: (_, __, ___) => Icon(
                               Icons.album,
-                              size: 48,
+                              size: 44,
                               color: theme.colorScheme.primary,
                             ),
                           )
                         : Icon(
                             Icons.album,
-                            size: 48,
+                            size: 44,
                             color: theme.colorScheme.primary,
                           ),
                   ),
@@ -88,56 +94,21 @@ class _AudioSeriesHeaderState extends State<AudioSeriesHeader> {
               ),
               const SizedBox(width: 16),
 
-              // Meta info
+              // Meta info (no speaker chip on track list page)
               Expanded(
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
                     Text(
                       series?.title ?? '',
+                      maxLines: 2,
+                      overflow: TextOverflow.ellipsis,
                       style: theme.textTheme.titleMedium?.copyWith(
                         fontWeight: FontWeight.bold,
                         color: tokens.onSurface,
-                        height: 1.2,
+                        height: 1.25,
                       ),
                     ),
-                    const SizedBox(height: 8),
-
-                    // Speaker chip
-                    if (series?.speaker != null)
-                      Container(
-                        padding: const EdgeInsets.symmetric(
-                            horizontal: 10, vertical: 4),
-                        decoration: BoxDecoration(
-                          border: Border.all(
-                            color: theme.colorScheme.primary
-                                .withValues(alpha: 0.4),
-                          ),
-                          borderRadius: BorderRadius.circular(20),
-                        ),
-                        child: Row(
-                          mainAxisSize: MainAxisSize.min,
-                          children: [
-                            Icon(
-                              Icons.person_outline_rounded,
-                              size: 13,
-                              color: theme.colorScheme.primary,
-                            ),
-                            const SizedBox(width: 4),
-                            Flexible(
-                              child: Text(
-                                series!.speaker,
-                                maxLines: 1,
-                                overflow: TextOverflow.ellipsis,
-                                style: theme.textTheme.labelSmall?.copyWith(
-                                  color: theme.colorScheme.primary,
-                                  fontWeight: FontWeight.w600,
-                                ),
-                              ),
-                            ),
-                          ],
-                        ),
-                      ),
                     const SizedBox(height: 8),
 
                     // Track count with music icon
@@ -149,11 +120,15 @@ class _AudioSeriesHeaderState extends State<AudioSeriesHeader> {
                           color: tokens.onSurfaceMuted,
                         ),
                         const SizedBox(width: 4),
-                        Text(
-                          '${series?.trackCount ?? 0} Tracks',
-                          style: theme.textTheme.bodySmall?.copyWith(
-                            color: tokens.onSurfaceMuted,
-                            fontWeight: FontWeight.w500,
+                        Flexible(
+                          child: Text(
+                            '$displayTrackCount Tracks',
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: theme.textTheme.bodySmall?.copyWith(
+                              color: tokens.onSurfaceMuted,
+                              fontWeight: FontWeight.w500,
+                            ),
                           ),
                         ),
                       ],
@@ -164,18 +139,18 @@ class _AudioSeriesHeaderState extends State<AudioSeriesHeader> {
             ],
           ),
 
-          // Expandable description
+          // Expandable description (2 lines collapsed)
           if (hasDescription) ...[
-            const SizedBox(height: 16),
+            const SizedBox(height: 12),
             AnimatedCrossFade(
               duration: const Duration(milliseconds: 200),
               firstChild: Text(
                 series.description,
-                maxLines: 3,
+                maxLines: 2,
                 overflow: TextOverflow.ellipsis,
                 style: theme.textTheme.bodySmall?.copyWith(
                   color: tokens.onSurfaceMuted,
-                  height: 1.5,
+                  height: 1.45,
                 ),
               ),
               secondChild: Text(
@@ -204,47 +179,56 @@ class _AudioSeriesHeaderState extends State<AudioSeriesHeader> {
             ),
           ],
 
-          // Play All + Download All actions
+          // Single-line Play All + Download All actions (wraps cleanly at large text scale)
           if (series != null && series.tracks.isNotEmpty) ...[
-            const SizedBox(height: 20),
-            Row(
+            const SizedBox(height: 14),
+            Wrap(
+              spacing: 8,
+              runSpacing: 8,
+              crossAxisAlignment: WrapCrossAlignment.center,
               children: [
-                Expanded(
-                  child: DecoratedBox(
-                    decoration: BoxDecoration(
-                      gradient: LinearGradient(
-                        colors: [
-                          theme.colorScheme.primary,
-                          theme.colorScheme.primary.withValues(alpha: 0.75),
-                        ],
-                      ),
-                      borderRadius: BorderRadius.circular(12),
-                      boxShadow: [
-                        BoxShadow(
-                          color:
-                              theme.colorScheme.primary.withValues(alpha: 0.4),
-                          blurRadius: 10,
-                          offset: const Offset(0, 3),
-                        ),
+                DecoratedBox(
+                  decoration: BoxDecoration(
+                    gradient: LinearGradient(
+                      colors: [
+                        theme.colorScheme.primary,
+                        theme.colorScheme.primary.withValues(alpha: 0.78),
                       ],
                     ),
-                    child: FilledButton.icon(
-                      style: FilledButton.styleFrom(
-                        backgroundColor: Colors.transparent,
-                        shadowColor: Colors.transparent,
-                        shape: RoundedRectangleBorder(
-                          borderRadius: BorderRadius.circular(12),
-                        ),
+                    borderRadius: BorderRadius.circular(24),
+                    boxShadow: [
+                      BoxShadow(
+                        color:
+                            theme.colorScheme.primary.withValues(alpha: 0.35),
+                        blurRadius: 10,
+                        offset: const Offset(0, 3),
                       ),
-                      onPressed: widget.onPlayAll,
-                      icon: const Icon(Icons.play_arrow_rounded, size: 20),
-                      label:
-                          Text('Play All (${series.tracks.length} Tracks)'),
+                    ],
+                  ),
+                  child: FilledButton.icon(
+                    style: FilledButton.styleFrom(
+                      backgroundColor: Colors.transparent,
+                      shadowColor: Colors.transparent,
+                      padding: const EdgeInsets.symmetric(horizontal: 14),
+                      shape: RoundedRectangleBorder(
+                        borderRadius: BorderRadius.circular(24),
+                      ),
+                    ),
+                    onPressed: widget.onPlayAll,
+                    icon: const Icon(Icons.play_arrow_rounded, size: 20),
+                    label: const Text(
+                      'Play All',
+                      maxLines: 1,
+                      softWrap: false,
+                      overflow: TextOverflow.ellipsis,
                     ),
                   ),
                 ),
-                const SizedBox(width: 10),
-                AudioDownloadAllButton(tracks: series.tracks),
+                AudioDownloadAllButton(
+                  tracks: series.tracks,
+                  totalTracks: displayTrackCount,
+                  resolveAllTracks: widget.resolveAllTracks,
+                ),
               ],
             ),
           ],

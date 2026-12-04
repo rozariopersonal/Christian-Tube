@@ -75,7 +75,10 @@ void main() {
             theme: ThemeData.light().copyWith(
               extensions: [AppTokens.light],
             ),
-            home: SettingsScreen(themeService: themeService),
+            home: SettingsScreen(
+              themeService: themeService,
+              initialTab: SettingsTab.app,
+            ),
           ),
         );
         await tester.pump();

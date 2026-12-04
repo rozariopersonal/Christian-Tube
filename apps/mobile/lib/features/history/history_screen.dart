@@ -7,6 +7,7 @@ import '../../core/layout/content_width.dart';
 import '../../core/link/deep_link_service.dart';
 import '../../core/models/video.dart';
 import '../../core/utils/formatters.dart';
+import '../../shared/ui/video_thumbnail_overlays.dart';
 import '../profile/user_service.dart';
 
 class HistoryScreen extends StatefulWidget {
@@ -237,16 +238,22 @@ class _HistoryScreenState extends State<HistoryScreen> {
                       child: Icon(Icons.play_circle_outline, color: context.tokens.onSurfaceDisabled),
                     ),
                   ),
+                  Positioned.fill(
+                    child: VideoWatchedOverlays(
+                      videoId: video.id,
+                      duration: video.duration,
+                      compact: true,
+                      badgeTopOffset: 4,
+                      badgeLeftOffset: 4,
+                    ),
+                  ),
                   if (video.duration != null && video.duration!.isNotEmpty)
                     Positioned(
                       bottom: 4,
                       right: 4,
-                      child: Container(
+                      child: ThumbnailGlassBadge(
                         padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 2),
-                        decoration: BoxDecoration(
-                          color: context.tokens.scrim.withValues(alpha: 0.8),
-                          borderRadius: BorderRadius.circular(4),
-                        ),
+                        borderRadius: 4,
                         child: Text(
                           video.duration!,
                           style: TextStyle(
@@ -290,7 +297,10 @@ class _HistoryScreenState extends State<HistoryScreen> {
                   ),
                   const SizedBox(height: 2),
                   Text(
-                    '${Formatters.formatViews(video.viewCount)} views • ${Formatters.formatTimeAgo(video.publishedAt)}',
+                    Formatters.formatPublishedAndViews(
+                      video.publishedAt,
+                      video.viewCount,
+                    ),
                     style: TextStyle(
                       fontSize: 13,
                       color: context.tokens.onSurfaceDisabled,

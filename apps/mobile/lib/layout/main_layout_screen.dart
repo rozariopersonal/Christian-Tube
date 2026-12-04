@@ -19,15 +19,19 @@ import '../features/update/services/update_preferences.dart';
 import '../features/audio/controllers/audio_player_controller.dart';
 import '../features/audio/widgets/mini_audio_player.dart';
 import '../features/feedback/widgets/floating_feedback_button.dart';
+import '../features/watch/controllers/video_queue_controller.dart';
+import '../features/watch/widgets/video_queue_mini_bar.dart';
 import '../shared/ui/sync_avatar_button.dart';
 
 class MainLayoutScreen extends StatefulWidget {
   final Widget child;
   final AuthService authService;
+  final VideoQueueController? videoQueueController;
   const MainLayoutScreen({
     super.key,
     required this.child,
     required this.authService,
+    this.videoQueueController,
   });
 
   @override
@@ -37,6 +41,9 @@ class MainLayoutScreen extends StatefulWidget {
 class _MainLayoutScreenState extends State<MainLayoutScreen>
     with WidgetsBindingObserver {
   int _lastSelectedTabIndex = 0;
+
+  VideoQueueController get _videoQueueController =>
+      widget.videoQueueController ?? VideoQueueController.instance;
 
   @override
   void initState() {
@@ -196,11 +203,16 @@ class _MainLayoutScreenState extends State<MainLayoutScreen>
     final isDark = theme.brightness == Brightness.dark;
     final tokens = theme.extension<AppTokens>();
     final currentPath = GoRouterState.of(context).uri.path;
-    if (kRootTabs.contains(currentPath)) {
+    final router = GoRouter.of(context);
+    final hasPushedRoute = router.canPop() ||
+        router.routerDelegate.currentConfiguration.matches
+            .any((m) => m is ShellRouteMatch && m.matches.length > 1);
+    if (kRootTabs.contains(currentPath) && !hasPushedRoute) {
       NavigationHistoryService.instance.recordTab(currentPath);
     }
     final selectedIndex = _getSelectedIndex(currentPath);
     final isAudioPage = currentPath.startsWith('/audio');
+    final isWatchRoute = currentPath.startsWith('/watch');
 
     return ShellBackHandler(
       path: currentPath,
@@ -219,7 +231,7 @@ class _MainLayoutScreenState extends State<MainLayoutScreen>
             isReaderFullscreen: service.isReaderFullscreen,
             isExplicitlyHidden: service.isExplicitlyHidden,
             currentPath: currentPath,
-            isWatchRoute: currentPath.startsWith('/watch'),
+            isWatchRoute: isWatchRoute,
             isWeb: kIsWeb,
           );
 
@@ -235,11 +247,18 @@ class _MainLayoutScreenState extends State<MainLayoutScreen>
                     const FloatingFeedbackButton(),
                   ],
                 ),
-                bottomNavigationBar: _buildBottomBar(
-                  isDark,
-                  selectedIndex,
-                  isAudioPage: isAudioPage,
-                  isHidden: isHidden,
+                bottomNavigationBar: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    if (!isWatchRoute)
+                      VideoQueueMiniBar(controller: _videoQueueController),
+                    _buildBottomBar(
+                      isDark,
+                      selectedIndex,
+                      isAudioPage: isAudioPage,
+                      isHidden: isHidden,
+                    ),
+                  ],
                 ),
               );
             case AppNavMode.rail:
@@ -265,6 +284,10 @@ class _MainLayoutScreenState extends State<MainLayoutScreen>
                               ],
                             ),
                           ),
+                          if (!isWatchRoute)
+                            VideoQueueMiniBar(
+                              controller: _videoQueueController,
+                            ),
                           if (_isAudioTabEnabled && isAudioPage)
                             ListenableBuilder(
                               listenable: AudioPlayerController.instance,

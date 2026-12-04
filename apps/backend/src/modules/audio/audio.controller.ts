@@ -19,8 +19,21 @@ export class AudioController {
 
   @Get('series/:id')
   @Header('Cache-Control', 'public, max-age=3600, stale-while-revalidate=86400')
-  async getSeries(@Param('id') id: string) {
-    const data = await this.audioService.getSeries(id);
+  async getSeries(
+    @Param('id') id: string,
+    @Query('page') page?: string,
+    @Query('limit') limit?: string,
+    @Query('sort') sort?: string,
+    @Query('q') q?: string,
+  ) {
+    const parsedPage = page !== undefined ? parseInt(page, 10) : undefined;
+    const parsedLimit = limit !== undefined ? parseInt(limit, 10) : undefined;
+    const data = await this.audioService.getSeries(id, {
+      page: Number.isFinite(parsedPage) ? parsedPage : undefined,
+      limit: Number.isFinite(parsedLimit) ? parsedLimit : undefined,
+      sort,
+      q,
+    });
     if (!data) {
       throw new NotFoundException(`Audio series not found: ${id}`);
     }

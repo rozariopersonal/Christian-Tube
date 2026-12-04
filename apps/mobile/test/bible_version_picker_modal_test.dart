@@ -1,8 +1,10 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:go_router/go_router.dart';
 import 'package:mobile/core/theme/app_tokens.dart';
 import 'package:mobile/features/engines/scripture/services/bible_recent_versions_service.dart';
 import 'package:mobile/features/engines/scripture/widgets/bible_version_picker_modal.dart';
+import 'package:mobile/shared/ui/bible_version_picker_sheet.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 void setSurfaceSize(WidgetTester tester, double width, double height) {
@@ -167,5 +169,52 @@ void main() {
 
     final recents = await BibleRecentVersionsService().getRecentVersions();
     expect(recents.first, 'NASB');
+  });
+
+  testWidgets('BibleVersionPickerSheet default onOpenManager pushes /downloads?tab=bibles',
+      (tester) async {
+    setSurfaceSize(tester, 400, 800);
+    String? pushedUri;
+    final router = GoRouter(
+      routes: [
+        GoRoute(
+          path: '/',
+          builder: (ctx, _) => Scaffold(
+            body: Center(
+              child: ElevatedButton(
+                onPressed: () => BibleVersionPickerSheet.show(
+                  ctx,
+                  activeVersionId: 'NIV',
+                  installedIdsOverride: const {'NIV'},
+                ),
+                child: const Text('Show Sheet'),
+              ),
+            ),
+          ),
+        ),
+        GoRoute(
+          path: '/downloads',
+          builder: (_, state) {
+            pushedUri = state.uri.toString();
+            return const Scaffold(body: Text('Downloads Route'));
+          },
+        ),
+      ],
+    );
+
+    await tester.pumpWidget(MaterialApp.router(
+      theme: testTheme(),
+      routerConfig: router,
+    ));
+    await tester.pumpAndSettle();
+
+    await tester.tap(find.text('Show Sheet'));
+    await tester.pumpAndSettle();
+
+    await tester.tap(find.text('Manage & Download More Translations'));
+    await tester.pumpAndSettle();
+
+    expect(pushedUri, '/downloads?tab=bibles');
+    expect(find.text('Downloads Route'), findsOneWidget);
   });
 }

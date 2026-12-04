@@ -1,4 +1,5 @@
 import 'package:flutter_test/flutter_test.dart';
+import 'package:mobile/features/audio/adapters/remote_audio_catalog_adapter.dart';
 import 'package:mobile/features/audio/controllers/audio_series_controller.dart';
 import 'package:mobile/features/audio/models/audio_series.dart';
 import 'package:mobile/features/audio/models/audio_track.dart';
@@ -21,6 +22,10 @@ class _FakeStorageService extends AudioStorageService {
 
   @override
   Future<int> getPosition(String trackId) async => 0;
+
+  @override
+  Future<Map<String, int>> getPositionsForTracks(List<String> trackIds) async =>
+      const {};
 }
 
 AudioTrack _track(String id, String title, {String speaker = 'Zac Poonen'}) {
@@ -109,4 +114,116 @@ void main() {
       controller.dispose();
     });
   });
+
+  group('AudioSeriesController pagination & search regression tests', () {
+    test('clearing search on a paginated series reloads full page 1', () async {
+      final allTracks = [
+        _track('t1', 'First Track'),
+        _track('t2', 'Second Track'),
+        _track('t3', 'Match Only'),
+      ];
+      final fake = _PaginatedFakeCatalogService(allTracks);
+      final controller = AudioSeriesController(
+        seriesId: 's1',
+        catalogService: fake,
+        storageService: _FakeStorageService(),
+      );
+
+      await Future<void>.delayed(const Duration(milliseconds: 20));
+      expect(controller.state.series?.tracks.length, 2);
+      expect(controller.state.hasMore, isTrue);
+
+      controller.setSearchQuery('Match');
+      await Future<void>.delayed(const Duration(milliseconds: 350));
+      expect(controller.state.series?.tracks.map((t) => t.id), ['t3']);
+      expect(controller.state.hasMore, isFalse);
+
+      controller.clearSearch();
+      await Future<void>.delayed(const Duration(milliseconds: 350));
+      expect(controller.state.series?.tracks.length, 2);
+      expect(controller.state.hasMore, isTrue);
+
+      controller.dispose();
+    });
+
+    test('loadMore deduplicates overlapping track IDs across pages', () async {
+      final allTracks = [
+        _track('t1', 'First Track'),
+        _track('t2', 'Second Track'),
+        _track('t3', 'Third Track'),
+      ];
+      final fake = _PaginatedFakeCatalogService(
+        allTracks,
+        overlapPage2WithLastOfPage1: true,
+      );
+      final controller = AudioSeriesController(
+        seriesId: 's1',
+        catalogService: fake,
+        storageService: _FakeStorageService(),
+      );
+
+      await Future<void>.delayed(const Duration(milliseconds: 20));
+      expect(controller.state.series?.tracks.map((t) => t.id), ['t1', 't2']);
+
+      await controller.loadMore();
+      expect(
+        controller.state.series?.tracks.map((t) => t.id),
+        ['t1', 't2', 't3'],
+      );
+
+      controller.dispose();
+    });
+  });
+}
+
+class _PaginatedFakeCatalogService extends AudioCatalogService {
+  final List<AudioTrack> allTracks;
+  final bool overlapPage2WithLastOfPage1;
+
+  _PaginatedFakeCatalogService(
+    this.allTracks, {
+    this.overlapPage2WithLastOfPage1 = false,
+  });
+
+  @override
+  Future<AudioSeriesPageResult?> getSeriesPage(
+    String seriesId, {
+    int page = 1,
+    int limit = 50,
+    String sort = 'newest',
+    String? query,
+  }) async {
+    final cleanQ = query?.trim().toLowerCase() ?? '';
+    final filtered = cleanQ.isEmpty
+        ? allTracks
+        : allTracks
+            .where((t) => t.title.toLowerCase().contains(cleanQ))
+            .toList();
+    if (cleanQ.isNotEmpty) {
+      return AudioSeriesPageResult(
+        series: _series(filtered),
+        page: 1,
+        totalTracks: filtered.length,
+        hasMore: false,
+      );
+    }
+    if (page == 1) {
+      final page1 = filtered.take(2).toList();
+      return AudioSeriesPageResult(
+        series: _series(page1),
+        page: 1,
+        totalTracks: filtered.length,
+        hasMore: filtered.length > 2,
+      );
+    }
+    final page2 = overlapPage2WithLastOfPage1
+        ? filtered.skip(1).toList()
+        : filtered.skip(2).toList();
+    return AudioSeriesPageResult(
+      series: _series(page2),
+      page: page,
+      totalTracks: filtered.length,
+      hasMore: false,
+    );
+  }
 }

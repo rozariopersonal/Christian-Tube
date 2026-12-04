@@ -18,7 +18,12 @@ export interface AudioSeries {
   description: string;
   speaker: string;
   coverUrl?: string;
+  channelId?: string;
+  channelName?: string;
+  channelThumbnail?: string;
   trackCount: number;
+  totalTracks?: number;
+  hasMore?: boolean;
   category: string;
   language: string;
   tracks: AudioTrack[];

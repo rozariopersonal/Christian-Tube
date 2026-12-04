@@ -125,6 +125,7 @@ void main() {
       );
 
       await Future<void>.delayed(const Duration(milliseconds: 50));
+      controller.selectFormat(AudioFormat.archive);
 
       expect(controller.state.filteredSeries.length, 3);
       expect(controller.state.isSearching, isFalse);
@@ -168,6 +169,7 @@ void main() {
       );
 
       await Future<void>.delayed(const Duration(milliseconds: 50));
+      controller.selectFormat(AudioFormat.archive);
 
       // Category grouping
       final byCat = controller.state.seriesByCategory;
@@ -289,6 +291,7 @@ void main() {
       );
 
       await Future<void>.delayed(const Duration(milliseconds: 50));
+      controller.selectFormat(AudioFormat.archive);
 
       controller.selectCategory('Foundations');
       controller.setSearchQuery('faith');
@@ -455,8 +458,9 @@ test('newest sort orders by recency, placing series without a date last',
       );
 
       await Future<void>.delayed(const Duration(milliseconds: 50));
+      controller.selectFormat(AudioFormat.archive);
 
-      // Default format is archive: no subscriptions yet, but archive content
+      // Archive format: no subscriptions yet, but archive content
       // must still be reachable and the CTA must not appear.
       expect(controller.state.filteredSeries.map((s) => s.id), ['a1']);
       expect(controller.state.shouldShowSubscribedCta, isFalse);

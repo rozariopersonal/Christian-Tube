@@ -6,6 +6,7 @@ import '../../core/theme/app_tokens.dart';
 import '../../features/engines/scripture/models/bible_version_meta.dart';
 import '../../features/engines/scripture/services/bible_download_manager.dart';
 import '../../features/engines/scripture/services/bible_recent_versions_service.dart';
+import '../../features/engines/scripture/services/online_bible_service.dart';
 import 'bible_version_native_names.dart';
 
 /// Global adaptive bottom sheet for picking a Bible translation.
@@ -69,7 +70,7 @@ class BibleVersionPickerSheet extends StatefulWidget {
         onOpenManager: onOpenManager ??
             () {
               if (ctx.mounted) {
-                ctx.push('/bible-manager');
+                ctx.push('/downloads?tab=bibles');
               }
             },
         installedIdsOverride: installedIdsOverride,
@@ -98,14 +99,20 @@ class _BibleVersionPickerSheetState extends State<BibleVersionPickerSheet> {
   void initState() {
     super.initState();
     _searchController.addListener(_onSearchChanged);
+    OnlineBibleService.availabilityRevision.addListener(_onAvailabilityChanged);
     _loadHistory();
   }
 
   @override
   void dispose() {
     _searchController.removeListener(_onSearchChanged);
+    OnlineBibleService.availabilityRevision.removeListener(_onAvailabilityChanged);
     _searchController.dispose();
     super.dispose();
+  }
+
+  void _onAvailabilityChanged() {
+    if (mounted) setState(() {});
   }
 
   void _onSearchChanged() {
@@ -144,8 +151,9 @@ class _BibleVersionPickerSheetState extends State<BibleVersionPickerSheet> {
   }
 
   void _handleSelectVersion(String versionId) async {
+    if (OnlineBibleService.isUnavailable(versionId)) return;
     await _recentService.recordRecentVersion(versionId);
-    if (!mounted) return;
+    if (!mounted || OnlineBibleService.isUnavailable(versionId)) return;
     widget.onSelectVersion(versionId);
     Navigator.of(context).pop(versionId);
   }
@@ -444,10 +452,16 @@ class _BibleVersionPickerSheetState extends State<BibleVersionPickerSheet> {
                     final meta = quickChips[index];
                     final isSelected = meta.id.toUpperCase() ==
                         widget.activeVersionId.toUpperCase();
+                    final isUnavailable =
+                        OnlineBibleService.isUnavailable(meta.id);
                     return _QuickRecentChip(
                       meta: meta,
                       isSelected: isSelected,
-                      onTap: () => _handleSelectVersion(meta.id),
+                      unavailableLabel:
+                          OnlineBibleService.unavailableLabel(meta.id),
+                      onTap: isUnavailable
+                          ? null
+                          : () => _handleSelectVersion(meta.id),
                     );
                   },
                 ),
@@ -636,12 +650,20 @@ class _BibleVersionPickerSheetState extends State<BibleVersionPickerSheet> {
       language: meta.language,
       languageCode: meta.languageCode,
     );
+    final unavailableLabel = OnlineBibleService.unavailableLabel(meta.id);
+    final isUnavailable = unavailableLabel != null;
 
-    return Material(
-      color: Colors.transparent,
-      child: InkWell(
-        borderRadius: BorderRadius.circular(10),
-        onTap: () => _handleSelectVersion(meta.id),
+    return Semantics(
+      button: true,
+      enabled: !isUnavailable,
+      label: unavailableLabel == null
+          ? meta.name
+          : '${meta.name}, $unavailableLabel',
+      child: Material(
+        color: Colors.transparent,
+        child: InkWell(
+          borderRadius: BorderRadius.circular(10),
+          onTap: isUnavailable ? null : () => _handleSelectVersion(meta.id),
         child: Padding(
           padding: const EdgeInsets.symmetric(vertical: 8, horizontal: 4),
           child: Row(
@@ -651,22 +673,24 @@ class _BibleVersionPickerSheetState extends State<BibleVersionPickerSheet> {
                 constraints: const BoxConstraints(minWidth: 62),
                 padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 4),
                 decoration: BoxDecoration(
-                  color: isSelected
+                  color: isSelected && !isUnavailable
                       ? tokens.accent.withValues(alpha: 0.14)
                       : tokens.surfaceVariant,
                   borderRadius: BorderRadius.circular(8),
                   border: Border.all(
-                    color: isSelected
+                    color: isSelected && !isUnavailable
                         ? tokens.accent
                         : tokens.surfaceBorder,
-                    width: isSelected ? 1.2 : 1.0,
+                    width: isSelected && !isUnavailable ? 1.2 : 1.0,
                   ),
                 ),
                 alignment: Alignment.center,
                 child: Text(
                   meta.id,
                   style: TextStyle(
-                    color: isSelected ? tokens.accent : tokens.onSurface,
+                    color: isUnavailable
+                        ? tokens.onSurfaceDisabled
+                        : (isSelected ? tokens.accent : tokens.onSurface),
                     fontSize: 11,
                     fontWeight: FontWeight.w700,
                     letterSpacing: 0.3,
@@ -685,7 +709,9 @@ class _BibleVersionPickerSheetState extends State<BibleVersionPickerSheet> {
                     Text(
                       meta.name,
                       style: TextStyle(
-                        color: isSelected ? tokens.accent : tokens.onSurface,
+                        color: isUnavailable
+                            ? tokens.onSurfaceDisabled
+                            : (isSelected ? tokens.accent : tokens.onSurface),
                         fontWeight:
                             isSelected ? FontWeight.bold : FontWeight.w500,
                         fontSize: 14,
@@ -702,15 +728,37 @@ class _BibleVersionPickerSheetState extends State<BibleVersionPickerSheet> {
                                 ? '${meta.language} ($nativeScript) • ${meta.sizeDisplay}'
                                 : '${meta.language} • ${meta.sizeDisplay}',
                             style: TextStyle(
-                              color: isSelected
-                                  ? tokens.accent.withValues(alpha: 0.8)
-                                  : tokens.onSurfaceMuted,
+                              color: isUnavailable
+                                  ? tokens.onSurfaceDisabled
+                                  : (isSelected
+                                      ? tokens.accent.withValues(alpha: 0.8)
+                                      : tokens.onSurfaceMuted),
                               fontSize: 11.5,
                             ),
                             maxLines: 1,
                             overflow: TextOverflow.ellipsis,
                           ),
                         ),
+                        if (isUnavailable) ...[
+                          const SizedBox(width: 6),
+                          Container(
+                            padding: const EdgeInsets.symmetric(
+                                horizontal: 5, vertical: 1),
+                            decoration: BoxDecoration(
+                              color: tokens.surfaceVariant,
+                              borderRadius: BorderRadius.circular(6),
+                              border: Border.all(color: tokens.surfaceBorder),
+                            ),
+                            child: Text(
+                              unavailableLabel,
+                              style: TextStyle(
+                                color: tokens.onSurfaceDisabled,
+                                fontSize: 9.5,
+                                fontWeight: FontWeight.w600,
+                              ),
+                            ),
+                          ),
+                        ],
                         if (isInstalled && !meta.isOnlineOnly) ...[
                           const SizedBox(width: 6),
                           Icon(
@@ -749,7 +797,9 @@ class _BibleVersionPickerSheetState extends State<BibleVersionPickerSheet> {
               isSelected
                   ? Icon(
                       Icons.check_circle_rounded,
-                      color: tokens.accent,
+                      color: isUnavailable
+                          ? tokens.onSurfaceDisabled
+                          : tokens.accent,
                       size: 20,
                     )
                   : Icon(
@@ -761,6 +811,7 @@ class _BibleVersionPickerSheetState extends State<BibleVersionPickerSheet> {
           ),
         ),
       ),
+    ),
     );
   }
 
@@ -801,11 +852,13 @@ class _BibleVersionPickerSheetState extends State<BibleVersionPickerSheet> {
 class _QuickRecentChip extends StatelessWidget {
   final BibleVersionMeta meta;
   final bool isSelected;
-  final VoidCallback onTap;
+  final String? unavailableLabel;
+  final VoidCallback? onTap;
 
   const _QuickRecentChip({
     required this.meta,
     required this.isSelected,
+    this.unavailableLabel,
     required this.onTap,
   });
 
@@ -820,11 +873,16 @@ class _QuickRecentChip extends StatelessWidget {
 
     final displayLang = nativeScript.isNotEmpty ? nativeScript : meta.language;
 
+    final isDisabled = onTap == null;
+
     return Semantics(
       button: true,
-      label: 'Switch to ${meta.name}',
+      enabled: !isDisabled,
+      label: unavailableLabel == null
+          ? 'Switch to ${meta.name}'
+          : 'Switch to ${meta.name}, $unavailableLabel',
       child: Material(
-        color: isSelected
+        color: isSelected && !isDisabled
             ? tokens.accent.withValues(alpha: 0.15)
             : tokens.surfaceVariant,
         borderRadius: BorderRadius.circular(16),
@@ -836,21 +894,31 @@ class _QuickRecentChip extends StatelessWidget {
             decoration: BoxDecoration(
               borderRadius: BorderRadius.circular(16),
               border: Border.all(
-                color: isSelected ? tokens.accent : tokens.surfaceBorder,
-                width: isSelected ? 1.2 : 1.0,
+                color: isSelected && !isDisabled
+                    ? tokens.accent
+                    : tokens.surfaceBorder,
+                width: isSelected && !isDisabled ? 1.2 : 1.0,
               ),
             ),
             child: Row(
               mainAxisSize: MainAxisSize.min,
               children: [
                 if (isSelected) ...[
-                  Icon(Icons.check, size: 12, color: tokens.accent),
+                  Icon(
+                    Icons.check,
+                    size: 12,
+                    color: isDisabled
+                        ? tokens.onSurfaceDisabled
+                        : tokens.accent,
+                  ),
                   const SizedBox(width: 4),
                 ],
                 Text(
                   meta.id,
                   style: TextStyle(
-                    color: isSelected ? tokens.accent : tokens.onSurface,
+                    color: isDisabled
+                        ? tokens.onSurfaceDisabled
+                        : (isSelected ? tokens.accent : tokens.onSurface),
                     fontWeight: isSelected ? FontWeight.bold : FontWeight.w600,
                     fontSize: 11.5,
                   ),
@@ -859,9 +927,11 @@ class _QuickRecentChip extends StatelessWidget {
                 Text(
                   displayLang,
                   style: TextStyle(
-                    color: isSelected
-                        ? tokens.accent.withValues(alpha: 0.85)
-                        : tokens.onSurfaceMuted,
+                    color: isDisabled
+                        ? tokens.onSurfaceDisabled
+                        : (isSelected
+                            ? tokens.accent.withValues(alpha: 0.85)
+                            : tokens.onSurfaceMuted),
                     fontSize: 10.5,
                   ),
                 ),

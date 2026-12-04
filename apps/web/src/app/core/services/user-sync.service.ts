@@ -12,10 +12,13 @@ export type SyncWatchItemType =
   | 'liked_video'
   | 'liked_short';
 
+export type PlaylistSyncAction =
+  'create' | 'update' | 'delete' | 'add_item' | 'remove_item' | 'reorder';
+
 export interface SyncOp {
   opId: string;
   userId: string;
-  kind: 'watch_item' | 'subscription' | 'preference';
+  kind: 'watch_item' | 'subscription' | 'preference' | 'playlist_op';
   itemType?: SyncWatchItemType;
   itemId: string;
   positionSeconds?: number;
@@ -25,6 +28,10 @@ export interface SyncOp {
   isActive?: boolean;
   prefField?: string;
   prefValue?: unknown;
+  playlistId?: string;
+  playlistAction?: PlaylistSyncAction;
+  playlistPayload?: Record<string, unknown>;
+  sequence?: number;
   clientUpdatedAt: number;
 }
 
@@ -43,6 +50,8 @@ export interface RemoteSyncState {
   subscriptionTombstones?: Record<string, number>;
   watchLater?: Array<{ video: Record<string, unknown>; updatedAt: number }>;
   watchLaterTombstones?: Record<string, number>;
+  playlists?: unknown[];
+  playlistTombstones?: Record<string, number>;
   videoHistory?: Array<{
     video: Record<string, unknown>;
     progressSeconds: number;
@@ -54,7 +63,10 @@ export interface RemoteSyncState {
   likedVideoTombstones?: Record<string, number>;
   likedShorts?: Array<{ video: Record<string, unknown>; likedAt: number }>;
   likedShortTombstones?: Record<string, number>;
-  videoPlayheads?: Record<string, { positionSeconds: number; updatedAt: number }>;
+  videoPlayheads?: Record<
+    string,
+    { positionSeconds: number; durationSeconds?: number; updatedAt: number }
+  >;
   audioPlayback?: {
     trackId?: string;
     positionSeconds: number;
@@ -66,7 +78,6 @@ export interface RemoteSyncState {
 
 const KEY_CLOCK_OFFSET = 'ct_web_clock_offset_v1';
 const KEY_PENDING_PREFIX = 'ct_web_sync_pending_v2_';
-const KEY_LAST_GUEST_ID = 'ct_web_last_guest_id_v1';
 
 @Injectable({ providedIn: 'root' })
 export class UserSyncService {
@@ -90,6 +101,8 @@ export class UserSyncService {
   private syncAllowed = false;
   private lastPullAt = 0;
   private inFlightSync: Promise<void> | null = null;
+  private inFlightPlaylistFlush: Promise<void> | null = null;
+  private playlistFlushRequested = false;
   private retryTimer: ReturnType<typeof setTimeout> | null = null;
   private retryDelayMs = 2000;
 
@@ -119,12 +132,6 @@ export class UserSyncService {
           this.activeUserId = user.id;
           if (!expired) {
             this.authPaused = false;
-          }
-
-          if (user.id.startsWith('guest_')) {
-            this.writeStorage(KEY_LAST_GUEST_ID, user.id);
-          } else {
-            this.handoffGuestPendingOps(user.id);
           }
 
           if (prevUserId !== user.id) {
@@ -160,10 +167,7 @@ export class UserSyncService {
         }
       });
       window.addEventListener('storage', (ev) => {
-        if (
-          this.activeUserId &&
-          ev.key === this.pendingKey(this.activeUserId)
-        ) {
+        if (this.activeUserId && ev.key === this.pendingKey(this.activeUserId)) {
           this.pendingOps.set(this.readPendingMap(this.activeUserId));
         }
       });
@@ -239,48 +243,106 @@ export class UserSyncService {
     void this.flushOutbox();
   }
 
+  enqueuePlaylistOp(input: {
+    playlistId: string;
+    action: PlaylistSyncAction;
+    payload?: Record<string, unknown>;
+    clientUpdatedAt?: number;
+  }): void {
+    const userId = this.auth.currentUser()?.id;
+    if (!userId || !input.playlistId) return;
+    const seq = ++this.operationSequence;
+    const ts = input.clientUpdatedAt ?? this.nowServerAligned();
+    const key = `playlist_op:${String(ts).padStart(15, '0')}:${String(seq).padStart(6, '0')}:${input.playlistId}:${input.action}`;
+    const op: SyncOp = {
+      opId: `${key}:${Date.now()}`,
+      userId,
+      kind: 'playlist_op',
+      itemId: input.playlistId,
+      playlistId: input.playlistId,
+      playlistAction: input.action,
+      playlistPayload: input.payload,
+      sequence: seq,
+      clientUpdatedAt: ts,
+    };
+    this.saveOp(userId, key, op);
+    void this.flushOutbox();
+  }
+
+  hasPendingPlaylistOps(playlistId: string): boolean {
+    if (!playlistId) return false;
+    return Object.values(this.pendingOps()).some(
+      (op) =>
+        op.kind === 'playlist_op' && (op.playlistId === playlistId || op.itemId === playlistId),
+    );
+  }
+
   likedItems(itemType: 'liked_video' | 'liked_short'): Array<Record<string, unknown>> {
     const state = this.remoteState();
     const items = itemType === 'liked_video' ? state?.likedVideos : state?.likedShorts;
-    const tombstones = itemType === 'liked_video' ? state?.likedVideoTombstones : state?.likedShortTombstones;
+    const tombstones =
+      itemType === 'liked_video' ? state?.likedVideoTombstones : state?.likedShortTombstones;
     const byId = new Map<string, Record<string, unknown>>();
     for (const item of items ?? []) {
-      const id = item.video['id'];
+      const id = item?.video?.['id'];
       if (typeof id === 'string' && id) byId.set(id, { ...item.video, id });
     }
     for (const id of Object.keys(tombstones ?? {})) byId.delete(id);
     for (const op of Object.values(this.pendingOps())) {
       if (op.kind !== 'watch_item' || op.itemType !== itemType) continue;
       if (op.isDeleted) byId.delete(op.itemId);
-      else byId.set(op.itemId, byId.get(op.itemId) ?? { id: op.itemId });
+      else byId.set(op.itemId, byId.get(op.itemId) ?? this.snapshotVideoForOp(op));
     }
     return [...byId.values()];
   }
 
   likedIds(itemType: 'liked_video' | 'liked_short'): Set<string> {
-    return new Set(this.likedItems(itemType).map((item) => item['id']).filter((id): id is string => typeof id === 'string' && !!id));
+    return new Set(
+      this.likedItems(itemType)
+        .map((item) => item['id'])
+        .filter((id): id is string => typeof id === 'string' && !!id),
+    );
   }
 
   isLiked(itemType: 'liked_video' | 'liked_short', itemId: string): boolean {
     return !!itemId && this.likedIds(itemType).has(itemId);
   }
 
-  setLiked(input: { itemType: 'liked_video' | 'liked_short'; itemId: string; liked: boolean }): void {
+  setLiked(input: {
+    itemType: 'liked_video' | 'liked_short';
+    itemId: string;
+    liked: boolean;
+    payloadSnapshot?: Record<string, unknown>;
+  }): boolean {
+    if (!this.auth.currentUser() || !input.itemId) {
+      return false;
+    }
+    const snapshot = input.payloadSnapshot
+      ? { ...input.payloadSnapshot, id: input.itemId }
+      : { id: input.itemId };
     this.remoteState.update((state) => {
       if (!state) return state;
       const isVideo = input.itemType === 'liked_video';
       const itemsKey = isVideo ? 'likedVideos' : 'likedShorts';
       const tombstonesKey = isVideo ? 'likedVideoTombstones' : 'likedShortTombstones';
-      const items = (state[itemsKey] ?? []).filter((item) => String(item.video['id'] ?? '') !== input.itemId);
+      const items = (state[itemsKey] ?? []).filter(
+        (item) => String(item.video?.['id'] ?? '') !== input.itemId,
+      );
       const tombstones = { ...(state[tombstonesKey] ?? {}) };
       if (input.liked) {
         delete tombstones[input.itemId];
-        items.unshift({ video: { id: input.itemId }, likedAt: this.nowServerAligned() });
+        items.unshift({ video: snapshot, likedAt: this.nowServerAligned() });
       } else tombstones[input.itemId] = this.nowServerAligned();
       return { ...state, [itemsKey]: items, [tombstonesKey]: tombstones };
     });
-    this.enqueueWatchItem({ itemType: input.itemType, itemId: input.itemId, isDeleted: !input.liked });
+    this.enqueueWatchItem({
+      itemType: input.itemType,
+      itemId: input.itemId,
+      payloadJson: input.payloadSnapshot ? JSON.stringify(input.payloadSnapshot) : undefined,
+      isDeleted: !input.liked,
+    });
     void this.pullAndFlush(true);
+    return true;
   }
 
   async pullAndFlush(force = false): Promise<void> {
@@ -301,15 +363,16 @@ export class UserSyncService {
         await this.flushOutbox();
         if (this.authPaused) return;
         const version = this.acknowledgementVersion;
-        const state = await firstValueFrom(
-          this.api.get<RemoteSyncState>('/api/user/state'),
-        );
+        const state = await firstValueFrom(this.api.get<RemoteSyncState>('/api/user/state'));
         if (state && typeof state.serverTime === 'number') {
           this.clockOffsetMs = state.serverTime - Date.now();
           this.writeStorage(KEY_CLOCK_OFFSET, String(this.clockOffsetMs));
         }
-        if (this.auth.currentUser()?.id === userId &&
-            version === this.acknowledgementVersion && state) {
+        if (
+          this.auth.currentUser()?.id === userId &&
+          version === this.acknowledgementVersion &&
+          state
+        ) {
           this.remoteState.set(state);
         }
         this.retryDelayMs = 2000;
@@ -338,18 +401,23 @@ export class UserSyncService {
     const watchOps: Array<[string, SyncOp]> = [];
     const prefOps: Array<[string, SyncOp]> = [];
     const subOps: Array<[string, SyncOp]> = [];
+    const playlistOps: Array<[string, SyncOp]> = [];
 
     for (const entry of entries) {
       if (entry[1].userId !== userId) continue;
       if (entry[1].kind === 'watch_item') watchOps.push(entry);
       else if (entry[1].kind === 'preference') prefOps.push(entry);
       else if (entry[1].kind === 'subscription') subOps.push(entry);
+      else if (entry[1].kind === 'playlist_op') playlistOps.push(entry);
     }
 
     const keysToRemove = new Set<string>();
     const acknowledgedSubscriptions: Array<[string, SyncOp]> = [];
+    const acknowledgedWatchOps: SyncOp[] = [];
     let acknowledgedPreferences: RemoteSyncState['preferences'];
+    let acknowledgedPreferenceWrite = false;
     let shouldRetry = false;
+    let needsRemoteRefresh = false;
 
     // 1. Batch watch items
     if (watchOps.length > 0) {
@@ -371,12 +439,14 @@ export class UserSyncService {
             })),
           }),
         );
-        const statusByOpId = new Map(
-          (res?.results || []).map((r) => [r.opId, r.status]),
-        );
+        const statusByOpId = new Map((res?.results || []).map((r) => [r.opId, r.status]));
         for (const [key, op] of watchOps) {
           const st = statusByOpId.get(op.opId);
-          if (st === 'ok' || st === 'rejected') {
+          if (st === 'ok') {
+            acknowledgedWatchOps.push(op);
+            keysToRemove.add(key);
+          } else if (st === 'rejected') {
+            needsRemoteRefresh = true;
             keysToRemove.add(key);
           } else {
             shouldRetry = true;
@@ -389,6 +459,7 @@ export class UserSyncService {
           return;
         }
         if (this.isPermanentClientError(err)) {
+          needsRemoteRefresh = true;
           for (const [key] of watchOps) keysToRemove.add(key);
         } else {
           shouldRetry = true;
@@ -413,6 +484,8 @@ export class UserSyncService {
         acknowledgedPreferences = await firstValueFrom(
           this.api.patch<RemoteSyncState['preferences']>('/api/user/preferences', body),
         );
+        acknowledgedPreferenceWrite = true;
+        if (!acknowledgedPreferences) needsRemoteRefresh = true;
         for (const [key] of prefOps) keysToRemove.add(key);
       } catch (err) {
         if (this.isAuthError(err)) {
@@ -421,6 +494,7 @@ export class UserSyncService {
           return;
         }
         if (this.isPermanentClientError(err)) {
+          needsRemoteRefresh = true;
           for (const [key] of prefOps) keysToRemove.add(key);
         } else {
           shouldRetry = true;
@@ -454,6 +528,7 @@ export class UserSyncService {
           return;
         }
         if (this.isPermanentClientError(err)) {
+          needsRemoteRefresh = true;
           keysToRemove.add(key);
         } else {
           shouldRetry = true;
@@ -464,11 +539,10 @@ export class UserSyncService {
     if (this.auth.currentUser()?.id !== userId) return;
     if (keysToRemove.size > 0) {
       const latestMap = this.readPendingMap(userId);
-      const completedSubscriptions = acknowledgedSubscriptions
-        .filter(([key, op]) => latestMap[key]?.opId === op.opId);
-      const preferencesAreCurrent = prefOps.some(([key, op]) =>
-        latestMap[key]?.opId === op.opId,
+      const completedSubscriptions = acknowledgedSubscriptions.filter(
+        ([key, op]) => latestMap[key]?.opId === op.opId,
       );
+      const preferencesAreCurrent = prefOps.some(([key, op]) => latestMap[key]?.opId === op.opId);
       for (const key of keysToRemove) {
         const sentOp = currentMap[key];
         const latestOp = latestMap[key];
@@ -477,46 +551,309 @@ export class UserSyncService {
         }
       }
       this.writePendingMap(userId, latestMap);
-      if (completedSubscriptions.length > 0 ||
-          (acknowledgedPreferences && preferencesAreCurrent)) {
+      if (
+        completedSubscriptions.length > 0 ||
+        acknowledgedWatchOps.length > 0 ||
+        acknowledgedPreferenceWrite
+      ) {
+        // Bump for every acknowledged write so an in-flight GET cannot install
+        // a snapshot captured before this write was applied.
         this.acknowledgedWrites++;
-        this.remoteState.update((state) => {
-          if (!state) return state;
-          const subscriptions = new Set(state.subscriptions);
-          for (const [, op] of completedSubscriptions) {
-            if (op.isActive) subscriptions.add(op.itemId);
-            else subscriptions.delete(op.itemId);
-          }
-          return {
-            ...state,
-            subscriptions: state.subscriptions ? [...subscriptions] : undefined,
-            preferences: preferencesAreCurrent
-              ? acknowledgedPreferences ?? state.preferences
-              : state.preferences,
-          };
-        });
+        this.remoteState.update((state) =>
+          this.patchRemoteState({
+            state,
+            watchOps: acknowledgedWatchOps,
+            subscriptions: completedSubscriptions.map(([, op]) => op),
+            preferences:
+              acknowledgedPreferenceWrite && preferencesAreCurrent
+                ? (acknowledgedPreferences ?? undefined)
+                : undefined,
+          }),
+        );
       }
     }
 
     if (shouldRetry) {
       this.scheduleRetry();
     }
+    if (needsRemoteRefresh && !this.authPaused) {
+      this.scheduleRemoteRefresh(userId);
+    }
+
+    // 4. Playlist operations (strictly sequential FIFO)
+    if (playlistOps.length > 0 && !this.authPaused) {
+      await this.flushPlaylistOps(userId);
+    }
   }
 
-  private handoffGuestPendingOps(newUserId: string): void {
-    const guestId = this.readStorage(KEY_LAST_GUEST_ID);
-    if (!guestId || guestId === newUserId) return;
+  private async flushPlaylistOps(userId: string): Promise<void> {
+    if (this.inFlightPlaylistFlush) {
+      this.playlistFlushRequested = true;
+      return this.inFlightPlaylistFlush;
+    }
 
-    const guestOps = this.readPendingMap(guestId);
-    const targetOps = this.readPendingMap(newUserId);
-    for (const [key, op] of Object.entries(guestOps)) {
-      if (!targetOps[key]) {
-        targetOps[key] = { ...op, userId: newUserId };
+    this.inFlightPlaylistFlush = (async () => {
+      do {
+        this.playlistFlushRequested = false;
+        if (this.authPaused || this.auth.currentUser()?.id !== userId || !this.auth.canSync()) {
+          return;
+        }
+        const currentMap = this.readPendingMap(userId);
+        const playlistOps = Object.entries(currentMap)
+          .filter(([, op]) => op.userId === userId && op.kind === 'playlist_op')
+          .sort(
+            ([ka, a], [kb, b]) =>
+              a.clientUpdatedAt - b.clientUpdatedAt ||
+              (a.sequence ?? 0) - (b.sequence ?? 0) ||
+              ka.localeCompare(kb),
+          );
+        if (playlistOps.length === 0) return;
+
+        let shouldRetry = false;
+        for (const [key, op] of playlistOps) {
+          if (this.auth.currentUser()?.id !== userId) return;
+          try {
+            await this.sendPlaylistOp(op);
+            const needsRefresh = op.playlistAction !== 'delete' && !this.hasPlaylistSnapshot(op);
+            this.acknowledgePlaylistOp(userId, key, op, !needsRefresh);
+            if (needsRefresh) this.scheduleRemoteRefresh(userId);
+          } catch (err) {
+            if (this.isAuthError(err)) {
+              this.authPaused = true;
+              this.auth.markSessionRejected();
+              return;
+            }
+            if (this.isPermanentClientError(err)) {
+              // Drop permanent 400/404/409/422 op so queue never deadlocks.
+              // The server may have won an LWW race, so refresh from it.
+              this.acknowledgePlaylistOp(userId, key, op, false);
+              this.scheduleRemoteRefresh(userId);
+              continue;
+            }
+            // Transient error (5xx, 429, network/0): stop FIFO loop and retain op + subsequent ops
+            shouldRetry = true;
+            break;
+          }
+        }
+
+        if (shouldRetry) {
+          this.scheduleRetry();
+          return;
+        }
+      } while (this.playlistFlushRequested);
+    })().finally(() => {
+      this.inFlightPlaylistFlush = null;
+    });
+
+    return this.inFlightPlaylistFlush;
+  }
+
+  private async sendPlaylistOp(op: SyncOp): Promise<void> {
+    const playlistId = op.playlistId ?? op.itemId;
+    const payload = op.playlistPayload ?? {};
+    const ts = op.clientUpdatedAt;
+
+    switch (op.playlistAction) {
+      case 'create':
+        await firstValueFrom(
+          this.api.post('/api/user/playlists', {
+            id: playlistId,
+            title: payload['title'],
+            description: payload['description'] ?? null,
+            clientUpdatedAt: ts,
+          }),
+        );
+        return;
+      case 'update':
+        await firstValueFrom(
+          this.api.patch(`/api/user/playlists/${encodeURIComponent(playlistId)}`, {
+            title: payload['title'],
+            description: payload['description'] ?? null,
+            clientUpdatedAt: ts,
+          }),
+        );
+        return;
+      case 'delete':
+        await firstValueFrom(
+          this.api.delete(
+            `/api/user/playlists/${encodeURIComponent(playlistId)}?clientUpdatedAt=${ts}`,
+          ),
+        );
+        return;
+      case 'add_item':
+        await firstValueFrom(
+          this.api.post(`/api/user/playlists/${encodeURIComponent(playlistId)}/items`, {
+            videoId: payload['videoId'],
+            clientUpdatedAt: ts,
+          }),
+        );
+        return;
+      case 'remove_item': {
+        const videoId = String(payload['videoId'] ?? '');
+        await firstValueFrom(
+          this.api.delete(
+            `/api/user/playlists/${encodeURIComponent(playlistId)}/items/${encodeURIComponent(videoId)}?clientUpdatedAt=${ts}`,
+          ),
+        );
+        return;
+      }
+      case 'reorder':
+        await firstValueFrom(
+          this.api.put(`/api/user/playlists/${encodeURIComponent(playlistId)}/items/reorder`, {
+            videoIds: Array.isArray(payload['videoIds']) ? payload['videoIds'] : [],
+            clientUpdatedAt: ts,
+          }),
+        );
+        return;
+    }
+  }
+
+  private acknowledgePlaylistOp(userId: string, key: string, op: SyncOp, patch = true): void {
+    const latestMap = this.readPendingMap(userId);
+    if (!latestMap[key] || latestMap[key].opId !== op.opId) return;
+    delete latestMap[key];
+    this.writePendingMap(userId, latestMap);
+    if (!patch) return;
+    this.acknowledgedWrites++;
+    this.remoteState.update((state) => this.patchRemoteState({ state, playlistOps: [op] }));
+  }
+
+  private hasPlaylistSnapshot(op: SyncOp): boolean {
+    const snapshot = op.playlistPayload?.['playlist'];
+    return Boolean(snapshot && typeof snapshot === 'object');
+  }
+
+  private scheduleRemoteRefresh(userId: string): void {
+    // Reject any state response started before this server-side decision, then
+    // wait for an existing pull to finish before issuing a fresh request.
+    this.acknowledgedWrites++;
+    void (async () => {
+      const inFlight = this.inFlightSync;
+      if (inFlight) await inFlight;
+      if (this.auth.currentUser()?.id === userId && !this.authPaused) {
+        await this.pullAndFlush(true);
+      }
+    })();
+  }
+
+  private patchRemoteState(input: {
+    state: RemoteSyncState | null;
+    watchOps?: SyncOp[];
+    playlistOps?: SyncOp[];
+    subscriptions?: SyncOp[];
+    preferences?: RemoteSyncState['preferences'];
+  }): RemoteSyncState | null {
+    const state = input.state;
+    if (!state) return state;
+    const next: RemoteSyncState = { ...state };
+
+    const subscriptions = input.subscriptions ?? [];
+    if (subscriptions.length > 0) {
+      const ids = new Set(next.subscriptions ?? []);
+      for (const op of subscriptions) {
+        if (op.isActive) ids.add(op.itemId);
+        else ids.delete(op.itemId);
+      }
+      next.subscriptions = [...ids];
+    }
+    if (input.preferences) {
+      next.preferences = input.preferences;
+    }
+
+    for (const op of input.watchOps ?? []) {
+      if (op.itemType === 'liked_video' || op.itemType === 'liked_short') {
+        // setLiked() already patched the richer snapshot eagerly.
+        continue;
+      }
+      const ts = op.clientUpdatedAt;
+      if (op.itemType === 'watch_later' || op.itemType === 'video_history') {
+        const isWatchLater = op.itemType === 'watch_later';
+        const itemsKey = isWatchLater ? 'watchLater' : 'videoHistory';
+        const tombstonesKey = isWatchLater ? 'watchLaterTombstones' : 'videoHistoryTombstones';
+        const video = this.snapshotVideoForOp(op);
+        const rows = (next[itemsKey] ?? []).filter(
+          (item) => String(item.video['id'] ?? '') !== op.itemId,
+        ) as any[];
+        const tombstones = { ...(next[tombstonesKey] ?? {}) };
+        if (op.isDeleted) {
+          tombstones[op.itemId] = ts;
+        } else {
+          delete tombstones[op.itemId];
+          rows.unshift(
+            isWatchLater
+              ? { video, updatedAt: ts }
+              : {
+                  video,
+                  progressSeconds: op.positionSeconds ?? 0,
+                  durationSeconds: op.durationSeconds ?? 0,
+                  watchedAt: ts,
+                },
+          );
+        }
+        (next as any)[itemsKey] = rows;
+        (next as any)[tombstonesKey] = tombstones;
+      } else if (op.itemType === 'video_playhead') {
+        next.videoPlayheads = {
+          ...(next.videoPlayheads ?? {}),
+          [op.itemId]: {
+            positionSeconds: op.positionSeconds ?? 0,
+            ...((op.durationSeconds ?? 0) > 0 ? { durationSeconds: op.durationSeconds } : {}),
+            updatedAt: ts,
+          },
+        };
+      } else if (op.itemType === 'audio_playback') {
+        next.audioPlayback = {
+          trackId: op.itemId === 'audio' ? undefined : op.itemId,
+          positionSeconds: op.positionSeconds ?? 0,
+          durationSeconds: op.durationSeconds ?? 0,
+          payloadJson: op.payloadJson ?? undefined,
+          updatedAt: ts,
+        };
       }
     }
-    this.writePendingMap(newUserId, targetOps);
-    this.removeStorage(this.pendingKey(guestId));
-    this.removeStorage(KEY_LAST_GUEST_ID);
+
+    const playlistOps = input.playlistOps ?? [];
+    if (playlistOps.length > 0) {
+      const rows = [...(next.playlists ?? [])] as Record<string, unknown>[];
+      const tombstones = { ...(next.playlistTombstones ?? {}) };
+      for (const op of playlistOps) {
+        if (op.playlistAction === 'delete') {
+          const id = op.playlistId ?? op.itemId;
+          for (let i = rows.length - 1; i >= 0; i--) {
+            if (String(rows[i]['id'] ?? '') === id) rows.splice(i, 1);
+          }
+          tombstones[id] = op.clientUpdatedAt;
+          continue;
+        }
+        const snapshot = op.playlistPayload?.['playlist'];
+        if (!snapshot || typeof snapshot !== 'object') continue;
+        const playlist = { ...(snapshot as Record<string, unknown>) };
+        playlist['id'] ??= op.playlistId ?? op.itemId;
+        for (let i = rows.length - 1; i >= 0; i--) {
+          if (String(rows[i]['id'] ?? '') === playlist['id']) rows.splice(i, 1);
+        }
+        rows.unshift(playlist);
+        delete tombstones[String(playlist['id'])];
+      }
+      next.playlists = rows;
+      next.playlistTombstones = tombstones;
+    }
+
+    return next;
+  }
+
+  private snapshotVideoForOp(op: SyncOp): Record<string, unknown> {
+    if (op.payloadJson) {
+      try {
+        const parsed = JSON.parse(op.payloadJson);
+        if (parsed && typeof parsed === 'object' && !Array.isArray(parsed)) {
+          return { ...(parsed as Record<string, unknown>), id: op.itemId };
+        }
+      } catch {
+        // fall through to id-only snapshot
+      }
+    }
+    return { id: op.itemId };
   }
 
   private saveOp(userId: string, key: string, op: SyncOp): void {
@@ -581,25 +918,9 @@ export class UserSyncService {
     }
   }
 
-  private readStorage(key: string): string | null {
-    try {
-      return localStorage.getItem(key);
-    } catch {
-      return null;
-    }
-  }
-
   private writeStorage(key: string, value: string): void {
     try {
       localStorage.setItem(key, value);
-    } catch {
-      // ignore
-    }
-  }
-
-  private removeStorage(key: string): void {
-    try {
-      localStorage.removeItem(key);
     } catch {
       // ignore
     }

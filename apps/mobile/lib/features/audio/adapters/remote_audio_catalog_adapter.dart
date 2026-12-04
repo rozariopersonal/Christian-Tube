@@ -8,6 +8,21 @@ import '../models/audio_track.dart';
 import 'audio_catalog_adapter.dart';
 import 'seed_audio_catalog.dart';
 
+/// Paginated series response returned by [RemoteAudioCatalogAdapter.fetchSeriesPage].
+class AudioSeriesPageResult {
+  final AudioSeries series;
+  final int totalTracks;
+  final int page;
+  final bool hasMore;
+
+  const AudioSeriesPageResult({
+    required this.series,
+    required this.totalTracks,
+    required this.page,
+    required this.hasMore,
+  });
+}
+
 /// Fetches the audio catalog and series tracklists from the backend database
 /// (DB-first) via `GET /api/audio/catalog` and `GET /api/audio/series/{id}`,
 /// with an offline fallback. Audio media itself streams directly from
@@ -27,6 +42,11 @@ class RemoteAudioCatalogAdapter implements AudioCatalogAdapter {
   static void invalidateCache() {
     _cachedCatalog = null;
     _cachedSeries.clear();
+  }
+
+  /// Clears the in-memory cache for a single [seriesId] on pull-to-refresh.
+  static void invalidateSeriesCache(String seriesId) {
+    _cachedSeries.remove(seriesId);
   }
 
   @visibleForTesting
@@ -150,6 +170,88 @@ class RemoteAudioCatalogAdapter implements AudioCatalogAdapter {
       _cachedSeries[seriesId] = fallback;
     }
     return fallback;
+  }
+
+  /// Fetches a single paginated/sorted/filtered page of tracks for [seriesId].
+  /// Falls back to offline SQLite mirror or seed series when offline.
+  Future<AudioSeriesPageResult?> fetchSeriesPage(
+    String seriesId, {
+    int page = 1,
+    int limit = 50,
+    String sort = 'newest',
+    String? query,
+  }) async {
+    final cleanQ = (query ?? '').trim();
+    final qp = <String, String>{
+      'page': page.toString(),
+      'limit': limit.toString(),
+      'sort': sort,
+      if (cleanQ.isNotEmpty) 'q': cleanQ,
+    };
+    final url = Uri.parse('${AppConfig.apiBaseUrl}/api/audio/series/$seriesId')
+        .replace(queryParameters: qp);
+    try {
+      final res = await _client.get(url).timeout(
+            const Duration(seconds: 8),
+          );
+      if (res.statusCode == 200) {
+        final body = jsonDecode(res.body) as Map<String, dynamic>;
+        final map = body['data'] as Map<String, dynamic>?;
+        if (map != null) {
+          final series = AudioSeries.fromJson(map);
+          final totalTracks =
+              (map['totalTracks'] as num?)?.toInt() ?? series.trackCount;
+          final respPage = (map['page'] as num?)?.toInt() ?? page;
+          final hasMore = map['hasMore'] == true;
+          return AudioSeriesPageResult(
+            series: series,
+            totalTracks: totalTracks,
+            page: respPage,
+            hasMore: hasMore,
+          );
+        }
+      }
+    } catch (_) {
+      // Fall through to offline fallback below.
+    }
+
+    // Offline fallback: slice/sort/filter local series
+    AudioSeries? local;
+    final offlineFallback = _offlineFallback;
+    if (offlineFallback != null && await _isOfflineReady(offlineFallback)) {
+      try {
+        local = await offlineFallback.fetchSeries(seriesId);
+      } catch (_) {}
+    }
+    local ??= _cachedSeries[seriesId] ?? SeedAudioCatalog.seriesById[seriesId];
+    if (local == null) return null;
+
+    var tracks = List<AudioTrack>.from(local.tracks);
+    if (cleanQ.isNotEmpty) {
+      final lower = cleanQ.toLowerCase();
+      tracks = tracks
+          .where((t) =>
+              t.title.toLowerCase().contains(lower) ||
+              t.speaker.toLowerCase().contains(lower) ||
+              (t.youtubeVideoId ?? '').toLowerCase().contains(lower))
+          .toList();
+    }
+    if (sort == 'az') {
+      tracks.sort((a, b) => a.title.toLowerCase().compareTo(b.title.toLowerCase()));
+    } else if (sort == 'oldest') {
+      tracks = tracks.reversed.toList();
+    }
+
+    final totalTracks = tracks.length;
+    final start = ((page - 1) * limit).clamp(0, totalTracks);
+    final end = (start + limit).clamp(0, totalTracks);
+    final pageTracks = tracks.sublist(start, end);
+    return AudioSeriesPageResult(
+      series: local.copyWith(tracks: pageTracks),
+      totalTracks: totalTracks,
+      page: page,
+      hasMore: end < totalTracks,
+    );
   }
 
   @override

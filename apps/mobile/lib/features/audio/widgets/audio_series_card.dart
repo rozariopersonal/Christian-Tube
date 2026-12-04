@@ -13,11 +13,13 @@ import '../models/audio_series.dart';
 class AudioSeriesCard extends StatefulWidget {
   final AudioSeries series;
   final VoidCallback onTap;
+  final bool preferChannelThumbnail;
 
   const AudioSeriesCard({
     super.key,
     required this.series,
     required this.onTap,
+    this.preferChannelThumbnail = false,
   });
 
   @override
@@ -84,7 +86,11 @@ class _AudioSeriesCardState extends State<AudioSeriesCard>
                   AspectRatio(
                     aspectRatio: 1,
                     child: _CoverBackground(
-                      coverUrl: widget.series.coverUrl,
+                      coverUrl: (widget.preferChannelThumbnail &&
+                              widget.series.channelThumbnail != null &&
+                              widget.series.channelThumbnail!.isNotEmpty)
+                          ? widget.series.channelThumbnail
+                          : widget.series.coverUrl,
                       tokens: tokens,
                       theme: theme,
                     ),
@@ -100,7 +106,7 @@ class _AudioSeriesCardState extends State<AudioSeriesCard>
                           stops: const [0.4, 1.0],
                           colors: [
                             Colors.transparent,
-                            Colors.black.withValues(alpha: 0.80),
+                            tokens.scrim.withValues(alpha: 0.80),
                           ],
                         ),
                       ),
@@ -119,10 +125,10 @@ class _AudioSeriesCardState extends State<AudioSeriesCard>
                           color: theme.colorScheme.primary,
                           borderRadius: BorderRadius.circular(6),
                         ),
-                        child: const Icon(
+                        child: Icon(
                           Icons.equalizer_rounded,
                           size: 13,
-                          color: Colors.white,
+                          color: tokens.onScrim,
                         ),
                       ),
                     ),
@@ -142,10 +148,10 @@ class _AudioSeriesCardState extends State<AudioSeriesCard>
                           overflow: TextOverflow.ellipsis,
                           style: theme.textTheme.bodySmall?.copyWith(
                             fontWeight: FontWeight.bold,
-                            color: Colors.white,
+                            color: tokens.onScrim,
                             height: 1.3,
-                            shadows: const [
-                              Shadow(blurRadius: 6, color: Colors.black54),
+                            shadows: [
+                              Shadow(blurRadius: 6, color: tokens.scrim.withValues(alpha: 0.54)),
                             ],
                           ),
                         ),
@@ -155,7 +161,7 @@ class _AudioSeriesCardState extends State<AudioSeriesCard>
                           maxLines: 1,
                           overflow: TextOverflow.ellipsis,
                           style: theme.textTheme.labelSmall?.copyWith(
-                            color: Colors.white70,
+                            color: tokens.onScrimMuted,
                           ),
                         ),
                       ],

@@ -21,6 +21,8 @@ export class VideoService {
 
   private offset = 0;
   private shortsOffset = 0;
+  private videosGen = 0;
+  private shortsGen = 0;
   private lastShortsChannelKey: string | null = null;
   private readonly limit = 24;
   private readonly shortsLimit = 30;
@@ -46,13 +48,14 @@ export class VideoService {
   }
 
   async fetchVideos(refresh = false): Promise<void> {
-    if (this.isLoading()) return;
+    if (this.isLoading() && !refresh) return;
     if (refresh) {
       this.offset = 0;
       this.hasMore.set(true);
     }
     if (!this.hasMore()) return;
 
+    const reqGen = ++this.videosGen;
     this.isLoading.set(true);
     this.error.set(null);
 
@@ -74,6 +77,7 @@ export class VideoService {
       const res = await firstValueFrom(
         this.api.get<unknown>('/api/videos', params),
       );
+      if (reqGen !== this.videosGen) return;
       const list = this.extractList(res).map((item) => normalizeVideo(item));
       if (refresh) {
         this.videos.set(list);
@@ -87,11 +91,14 @@ export class VideoService {
       this.offset += list.length;
       this.hasMore.set(list.length >= this.limit);
     } catch (err) {
+      if (reqGen !== this.videosGen) return;
       this.error.set(
         err instanceof Error ? err.message : 'Unable to load videos',
       );
     } finally {
-      this.isLoading.set(false);
+      if (reqGen === this.videosGen) {
+        this.isLoading.set(false);
+      }
     }
   }
 
@@ -187,10 +194,12 @@ export class VideoService {
   async fetchShorts(refresh = false): Promise<void> {
     const followedIds = this.channelService.subscribedIds();
     if (followedIds.length === 0) {
+      this.shortsGen++;
       this.shorts.set([]);
       this.shortsOffset = 0;
       this.shortsHasMore.set(false);
       this.shortsError.set(null);
+      this.shortsLoading.set(false);
       this.lastShortsChannelKey = '';
       return;
     }
@@ -200,7 +209,7 @@ export class VideoService {
       refresh = true;
     }
 
-    if (this.shortsLoading()) return;
+    if (this.shortsLoading() && !refresh) return;
     if (!refresh && this.shorts().length > 0 && !this.shortsHasMore()) return;
     if (refresh) {
       this.shortsOffset = 0;
@@ -208,6 +217,7 @@ export class VideoService {
     }
     if (!this.shortsHasMore()) return;
 
+    const reqGen = ++this.shortsGen;
     this.shortsLoading.set(true);
     this.shortsError.set(null);
     try {
@@ -219,6 +229,7 @@ export class VideoService {
           offset: this.shortsOffset,
         }),
       );
+      if (reqGen !== this.shortsGen) return;
       const list = this.extractList(res).map((item) => normalizeVideo(item));
       if (refresh || this.shortsOffset === 0) {
         this.shorts.set(list);
@@ -233,11 +244,14 @@ export class VideoService {
       this.shortsOffset += list.length;
       this.shortsHasMore.set(list.length >= this.shortsLimit);
     } catch (err) {
+      if (reqGen !== this.shortsGen) return;
       this.shortsError.set(
         err instanceof Error ? err.message : 'Unable to load shorts',
       );
     } finally {
-      this.shortsLoading.set(false);
+      if (reqGen === this.shortsGen) {
+        this.shortsLoading.set(false);
+      }
     }
   }
 

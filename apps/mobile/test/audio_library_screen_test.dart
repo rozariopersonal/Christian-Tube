@@ -3,7 +3,6 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:mobile/core/theme/app_tokens.dart';
 import 'package:mobile/features/audio/screens/audio_library_screen.dart';
 import 'package:mobile/features/audio/widgets/audio_search_bar.dart';
-import 'package:mobile/features/audio/widgets/audio_view_mode_segmented_bar.dart';
 import 'package:mobile/features/audio/adapters/remote_audio_catalog_adapter.dart';
 import 'package:mobile/features/audio/models/audio_series.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -42,12 +41,13 @@ void main() {
       // Verify Inline Search Bar
       expect(find.byType(AudioSearchBar), findsOneWidget);
 
-      // Verify Segmented View Mode
-      expect(find.byType(AudioViewModeSegmentedBar), findsOneWidget);
-      expect(find.text('Featured'), findsOneWidget);
-      expect(find.text('Categories'), findsOneWidget);
-      expect(find.text('Speakers'), findsOneWidget);
-      expect(find.text('A–Z'), findsOneWidget);
+      // Verify Format Tabs (YouTube first, Archive, Songs) and no Featured/Categories/Speakers tabs
+      expect(find.text('YouTube'), findsOneWidget);
+      expect(find.text('Archive'), findsOneWidget);
+      expect(find.text('Songs'), findsOneWidget);
+      expect(find.text('Featured'), findsNothing);
+      expect(find.text('Categories'), findsNothing);
+      expect(find.text('Speakers'), findsNothing);
     });
 
     testWidgets('typing in search bar instantly filters without error',
@@ -55,6 +55,10 @@ void main() {
       setSurfaceSize(tester, 600, 900);
       await tester.pumpWidget(buildAudioLibraryTestHarness());
       await tester.pump(const Duration(seconds: 4));
+
+      // Switch to Archive tab where 'Romans' seed series lives
+      await tester.tap(find.text('Archive'));
+      await tester.pump(const Duration(milliseconds: 300));
 
       final searchField = find.byType(TextField);
       expect(searchField, findsOneWidget);
@@ -71,34 +75,35 @@ void main() {
       await tester.tap(find.text('Clear Search'));
       await tester.pump(const Duration(milliseconds: 300));
 
-      // Expect back to default mode
-      expect(find.byType(AudioViewModeSegmentedBar), findsOneWidget);
+      // Expect back to format tabs
+      expect(find.text('YouTube'), findsOneWidget);
+      expect(find.text('Archive'), findsOneWidget);
 
       await tester.pump(const Duration(seconds: 4));
     });
 
-    testWidgets('switching view modes switches body content',
+    testWidgets('switching format tabs switches body content',
         (tester) async {
       setSurfaceSize(tester, 600, 900);
       await tester.pumpWidget(buildAudioLibraryTestHarness());
       await tester.pump(const Duration(seconds: 4));
 
-      // Tap Categories
-      final catBtn = find.text('Categories');
-      await tester.ensureVisible(catBtn);
-      await tester.tap(catBtn);
+      // Tap Archive
+      final archiveBtn = find.text('Archive');
+      await tester.ensureVisible(archiveBtn);
+      await tester.tap(archiveBtn);
       await tester.pump(const Duration(milliseconds: 300));
 
-      // Tap Speakers
-      final speakerBtn = find.text('Speakers');
-      await tester.ensureVisible(speakerBtn);
-      await tester.tap(speakerBtn);
+      // Tap Songs
+      final songsBtn = find.text('Songs');
+      await tester.ensureVisible(songsBtn);
+      await tester.tap(songsBtn);
       await tester.pump(const Duration(milliseconds: 300));
 
-      // Tap A–Z
-      final azBtn = find.text('A–Z');
-      await tester.ensureVisible(azBtn);
-      await tester.tap(azBtn);
+      // Tap YouTube
+      final ytBtn = find.text('YouTube');
+      await tester.ensureVisible(ytBtn);
+      await tester.tap(ytBtn);
       await tester.pump(const Duration(milliseconds: 300));
 
       await tester.pump(const Duration(seconds: 4));

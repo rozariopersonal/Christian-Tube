@@ -82,6 +82,14 @@ class ShellBackHandler extends StatelessWidget {
       context.go('/bible');
       return;
     }
+    if (path.startsWith('/watch-later') || path.startsWith('/watch-plans')) {
+      context.go('/profile');
+      return;
+    }
+    if (path.startsWith('/playlists/')) {
+      context.go('/playlists');
+      return;
+    }
     if (path.startsWith('/channels') ||
         path.startsWith('/search') ||
         path.startsWith('/watch')) {
@@ -112,9 +120,9 @@ class ShellBackHandler extends StatelessWidget {
     }
     if (path.startsWith('/watch-plans') ||
         path.startsWith('/downloads') ||
-        path.startsWith('/bible-manager') ||
         path.startsWith('/history') ||
         path.startsWith('/settings') ||
+        path.startsWith('/preferences') ||
         path.startsWith('/admin-users') ||
         path.startsWith('/subscriptions') ||
         path.startsWith('/saved-scriptures') ||

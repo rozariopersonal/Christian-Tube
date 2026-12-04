@@ -263,6 +263,19 @@ class _FlutterVideoControlsOverlayState
         return Stack(
           fit: StackFit.expand,
           children: [
+            // Translucent scrim rendered behind gesture detectors so empty video
+            // space stays tappable to hide controls or double-tap seek.
+            IgnorePointer(
+              child: AnimatedOpacity(
+                opacity: _showControls ? 1.0 : 0.0,
+                duration: const Duration(milliseconds: 250),
+                curve: Curves.easeInOut,
+                child: ColoredBox(
+                  color: tokens.scrim.withValues(alpha: 0.42),
+                ),
+              ),
+            ),
+
             // Tap to toggle controls background detector
             GestureDetector(
               behavior: HitTestBehavior.opaque,
@@ -352,79 +365,78 @@ class _FlutterVideoControlsOverlayState
               ),
             ),
 
-            // Main Animated Control HUD Overlay
+            // Main Animated Control HUD Overlay (interactive chrome only;
+            // empty space falls through to tap-to-hide and double-tap zones)
             IgnorePointer(
               ignoring: !_showControls,
               child: AnimatedOpacity(
                 opacity: _showControls ? 1.0 : 0.0,
                 duration: const Duration(milliseconds: 250),
                 curve: Curves.easeInOut,
-                child: Container(
-                  color: context.tokens.scrim.withValues(alpha: 0.42),
-                  child: Column(
-                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                    children: [
-                      // Top Bar (Empty space or gradient scrim)
-                      const SizedBox(height: 20),
+                child: Column(
+                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                  children: [
+                    // Top Bar (Empty space)
+                    const SizedBox(height: 20),
 
-                      // Center Playback Buttons: [-10s] [Play/Pause/Buffer] [+10s]
-                      Row(
-                        mainAxisAlignment: MainAxisAlignment.center,
-                        children: [
-                          // -10s Button
-                          _buildCircleButton(
-                            icon: Icons.replay_10_rounded,
-                            size: 24,
-                            buttonSize: 44,
-                            onTap: () => _seekBy(-10),
-                          ),
-                          const SizedBox(width: 24),
+                    // Center Playback Buttons: [-10s] [Play/Pause/Buffer] [+10s]
+                    Row(
+                      mainAxisAlignment: MainAxisAlignment.center,
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        // -10s Button
+                        _buildCircleButton(
+                          icon: Icons.replay_10_rounded,
+                          size: 24,
+                          buttonSize: 44,
+                          onTap: () => _seekBy(-10),
+                        ),
+                        const SizedBox(width: 24),
 
-                          // Center Play / Pause / Loading
-                          if (_isBuffering)
-                            Container(
-                              width: 60,
-                              height: 60,
-                              padding: const EdgeInsets.all(12),
-                              decoration: BoxDecoration(
-                                shape: BoxShape.circle,
-                                color: context.tokens.scrim.withValues(alpha: 0.6),
-                              ),
-                              child: CircularProgressIndicator(
-                                strokeWidth: 3.5,
-                                valueColor: AlwaysStoppedAnimation<Color>(
-                                  context.tokens.accent,
-                                ),
-                              ),
-                            )
-                          else
-                            _buildCircleButton(
-                              icon: _isEnded
-                                  ? Icons.replay_rounded
-                                  : _isPlaying
-                                      ? Icons.pause_rounded
-                                      : Icons.play_arrow_rounded,
-                              size: 38,
-                              buttonSize: 60,
-                              onTap: _togglePlayPause,
-                              isPrimary: true,
+                        // Center Play / Pause / Loading
+                        if (_isBuffering)
+                          Container(
+                            width: 60,
+                            height: 60,
+                            padding: const EdgeInsets.all(12),
+                            decoration: BoxDecoration(
+                              shape: BoxShape.circle,
+                              color: context.tokens.scrim.withValues(alpha: 0.6),
                             ),
-                          const SizedBox(width: 24),
-
-                          // +10s Button
+                            child: CircularProgressIndicator(
+                              strokeWidth: 3.5,
+                              valueColor: AlwaysStoppedAnimation<Color>(
+                                context.tokens.accent,
+                              ),
+                            ),
+                          )
+                        else
                           _buildCircleButton(
-                            icon: Icons.forward_10_rounded,
-                            size: 24,
-                            buttonSize: 44,
-                            onTap: () => _seekBy(10),
+                            icon: _isEnded
+                                ? Icons.replay_rounded
+                                : _isPlaying
+                                    ? Icons.pause_rounded
+                                    : Icons.play_arrow_rounded,
+                            size: 38,
+                            buttonSize: 60,
+                            onTap: _togglePlayPause,
+                            isPrimary: true,
                           ),
-                        ],
-                      ),
+                        const SizedBox(width: 24),
 
-                      // Bottom Controls Bar (Gradient scrim, time, amber scrubber, speed, fullscreen)
-                      _buildBottomBar(),
-                    ],
-                  ),
+                        // +10s Button
+                        _buildCircleButton(
+                          icon: Icons.forward_10_rounded,
+                          size: 24,
+                          buttonSize: 44,
+                          onTap: () => _seekBy(10),
+                        ),
+                      ],
+                    ),
+
+                    // Bottom Controls Bar (Gradient scrim, time, amber scrubber, speed, fullscreen)
+                    _buildBottomBar(),
+                  ],
                 ),
               ),
             ),

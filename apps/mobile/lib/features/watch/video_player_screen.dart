@@ -12,6 +12,7 @@ import '../../core/layout/content_width.dart';
 import '../../core/link/deep_link_service.dart';
 import '../../core/theme/app_tokens.dart';
 import '../../core/api/api_client.dart';
+import '../../core/services/user_preference_service.dart';
 import '../../core/services/user_sync_service.dart';
 import '../../core/models/video.dart';
 import '../../core/utils/formatters.dart';
@@ -20,11 +21,14 @@ import '../../shared/services/note_service.dart';
 import '../../shared/ui/channel_avatar.dart';
 import '../../shared/ui/media_note_helper.dart';
 import '../../shared/ui/recommendation_video_card.dart';
-import '../../shared/ui/video_options_bottom_sheet.dart';
+import '../playlists/services/playlist_service.dart';
+import '../playlists/services/watch_later_service.dart';
+import '../playlists/widgets/save_to_playlist_sheet.dart';
 import '../channels/channel_service.dart';
 import '../channels/channel_detail_screen.dart';
 import '../profile/user_service.dart';
 import '../../core/config/app_config.dart';
+import 'controllers/video_queue_controller.dart';
 import 'widgets/youtube_playlist_widget.dart';
 import 'players/universal_video_player.dart';
 import 'widgets/shorts_trimmer_sheet.dart';
@@ -42,6 +46,8 @@ class VideoPlayerScreen extends StatefulWidget {
   final String? playlistTitle;
   final int initialPlaylistIndex;
   final double? startSeconds;
+  final VideoQueueController? queueController;
+  final PlaylistService? playlistService;
 
   const VideoPlayerScreen({
     super.key,
@@ -51,13 +57,16 @@ class VideoPlayerScreen extends StatefulWidget {
     this.playlistTitle,
     this.initialPlaylistIndex = 0,
     this.startSeconds,
+    this.queueController,
+    this.playlistService,
   });
 
   @override
   State<VideoPlayerScreen> createState() => _VideoPlayerScreenState();
 }
 
-class _VideoPlayerScreenState extends State<VideoPlayerScreen> {
+class _VideoPlayerScreenState extends State<VideoPlayerScreen>
+    with WidgetsBindingObserver {
   static const _autoplayPreferenceKey = 'ct_video_autoplay_v1';
   static const _recommendationsPageSize = 20;
   final ApiClient _apiClient = ApiClient();
@@ -77,9 +86,17 @@ class _VideoPlayerScreenState extends State<VideoPlayerScreen> {
   String? _relatedCursorBeforeId;
   List<Video> _playlist = [];
   int _playlistIndex = 0;
+  bool _isQueueBound = false;
+
+  VideoQueueController get _queueController =>
+      widget.queueController ?? VideoQueueController.instance;
+
+  PlaylistService get _playlistService =>
+      widget.playlistService ?? PlaylistService.instance;
   bool _isDescriptionExpanded = false;
   bool _hasNote = false;
   AudioTrack? _matchedAudioTrack;
+  bool _isVideoActivelyPlaying = true;
 
   double _currentPositionSeconds = 0.0;
   double? _restoredStartSeconds;
@@ -98,6 +115,12 @@ class _VideoPlayerScreenState extends State<VideoPlayerScreen> {
   /// fullscreen until the device returns to portrait orientation.
   bool _userExitedFullscreen = false;
 
+  /// True while a programmatic portrait-lock cooldown is active after exiting
+  /// fullscreen on a phone. Prevents [_userExitedFullscreen] from being cleared
+  /// prematurely before [DeviceOrientation.values] is restored.
+  bool _isLockingPortraitForExit = false;
+  Timer? _portraitExitCooldownTimer;
+
   PlaylistLoopMode _loopMode = PlaylistLoopMode.off;
   bool _isShuffle = false;
   bool _isAutoplay = true;
@@ -105,12 +128,26 @@ class _VideoPlayerScreenState extends State<VideoPlayerScreen> {
   @override
   void initState() {
     super.initState();
+    WidgetsBinding.instance.addObserver(this);
     AudioPlayerController.instance.pause();
     _activeVideoId = widget.videoId;
     _video = widget.initialVideo;
     _activeStartSeconds = widget.startSeconds;
-    _playlist = widget.playlist != null ? List.from(widget.playlist!) : [];
-    _playlistIndex = widget.initialPlaylistIndex;
+    if (widget.playlist != null) {
+      _playlist = List.from(widget.playlist!);
+      _playlistIndex = widget.initialPlaylistIndex;
+    } else {
+      final qState = _queueController.state;
+      final qIdx = qState.queue.indexWhere((v) => v.id == widget.videoId);
+      if (qState.hasQueue && qIdx >= 0) {
+        _isQueueBound = true;
+        _playlist = List.of(qState.queue);
+        _playlistIndex = qState.currentVideo?.id == widget.videoId
+            ? qState.currentIndex
+            : qIdx;
+        _queueController.addListener(_onQueueChanged);
+      }
+    }
     _watchScrollController.addListener(_onWatchScroll);
 
     if (_video != null) {
@@ -145,10 +182,11 @@ class _VideoPlayerScreenState extends State<VideoPlayerScreen> {
   }
 
   Future<void> _loadNoteStatus() async {
+    final requestedId = _activeVideoId;
     try {
       final note = await NoteService.instance
-          .getNoteForTarget(UserItem.featureVideo, _activeVideoId);
-      if (mounted) {
+          .getNoteForTarget(UserItem.featureVideo, requestedId);
+      if (mounted && requestedId == _activeVideoId) {
         setState(() => _hasNote = note != null && !note.isEmpty);
       }
     } catch (_) {}
@@ -185,10 +223,80 @@ class _VideoPlayerScreenState extends State<VideoPlayerScreen> {
     } catch (_) {}
   }
 
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state == AppLifecycleState.paused) {
+      _handleBackgroundVideoToAudioHandoff();
+    } else if (state == AppLifecycleState.resumed) {
+      unawaited(_handleForegroundAudioToVideoResume());
+    }
+  }
+
+  /// Synchronously hands off an actively playing video to its pre-resolved
+  /// [_matchedAudioTrack] when the screen turns off or the app is backgrounded.
+  void _handleBackgroundVideoToAudioHandoff() {
+    if (kIsWeb) return;
+    if (!UserPreferenceService.instance.preferences.videoBackgroundAudioHandoff) {
+      return;
+    }
+    final track = _matchedAudioTrack;
+    if (track == null || !_isVideoActivelyPlaying) return;
+    if (AudioPlayerController.instance.activeVideoHandoff?.videoId ==
+        _activeVideoId) {
+      return;
+    }
+
+    _isVideoActivelyPlaying = false;
+    pausePlatformMainVideo();
+    final rawSec = _currentPositionSeconds.round();
+    final initialPosition = Duration(seconds: rawSec < 0 ? 0 : rawSec);
+
+    unawaited(
+      AudioPlayerController.instance.startVideoBackgroundHandoff(
+        track: track,
+        videoId: _activeVideoId,
+        initialPosition: initialPosition,
+      ),
+    );
+  }
+
+  /// Restores the video player to the latest background audio position on
+  /// foreground return, respecting lock-screen pauses and track skips.
+  Future<void> _handleForegroundAudioToVideoResume() async {
+    final activeHandoff = AudioPlayerController.instance.activeVideoHandoff;
+    if (activeHandoff == null || activeHandoff.videoId != _activeVideoId) {
+      return;
+    }
+
+    final completion =
+        await AudioPlayerController.instance.completeVideoBackgroundHandoff(
+      expectedVideoId: _activeVideoId,
+    );
+    if (completion == null || !mounted) return;
+
+    if (completion.trackChangedDuringBackground) {
+      _isVideoActivelyPlaying = false;
+      return;
+    }
+
+    final targetSec = completion.targetVideoPositionSeconds.toDouble();
+    _currentPositionSeconds = targetSec;
+    seekPlatformMainVideoTo(targetSec);
+
+    if (completion.wasAudioPlaying) {
+      _isVideoActivelyPlaying = true;
+      resumePlatformMainVideo();
+    } else {
+      _isVideoActivelyPlaying = false;
+      pausePlatformMainVideo();
+    }
+  }
+
   Future<void> _checkAudioTrack() async {
+    final requestedVideoId = _activeVideoId;
     try {
-      final track = await AudioCatalogService().findTrackByYoutubeId(_activeVideoId);
-      if (mounted) {
+      final track = await AudioCatalogService().findTrackByYoutubeId(requestedVideoId);
+      if (mounted && requestedVideoId == _activeVideoId) {
         setState(() {
           _matchedAudioTrack = track;
         });
@@ -196,8 +304,42 @@ class _VideoPlayerScreenState extends State<VideoPlayerScreen> {
     } catch (_) {}
   }
 
+  void _onQueueChanged() {
+    if (!mounted || !_isQueueBound) return;
+    final qState = _queueController.state;
+    if (!qState.hasQueue) {
+      _queueController.removeListener(_onQueueChanged);
+      setState(() {
+        _isQueueBound = false;
+        _playlist = [];
+        _playlistIndex = 0;
+      });
+      return;
+    }
+
+    final nextList = List<Video>.of(qState.queue);
+    final nextIndex = qState.currentIndex.clamp(0, nextList.length - 1);
+    final nextVideo = nextList[nextIndex];
+    if (nextVideo.id != _activeVideoId) {
+      _switchToPlaylistVideo(nextList, nextIndex);
+    } else {
+      setState(() {
+        _playlist = nextList;
+        _playlistIndex = nextIndex;
+      });
+    }
+  }
+
   void _playNextInPlaylist() {
     if (_playlist.isEmpty) return;
+    if (_isQueueBound) {
+      if (_playlistIndex < _playlist.length - 1) {
+        _queueController.skipNext();
+      } else if (_loopMode == PlaylistLoopMode.all) {
+        _queueController.selectAt(0);
+      }
+      return;
+    }
     if (_playlistIndex < _playlist.length - 1) {
       _selectVideoFromPlaylist(_playlistIndex + 1);
     } else if (_loopMode == PlaylistLoopMode.all) {
@@ -230,20 +372,37 @@ class _VideoPlayerScreenState extends State<VideoPlayerScreen> {
   }
 
   void _playPreviousInPlaylist() {
-    if (_playlist.isNotEmpty && _playlistIndex > 0) {
-      _selectVideoFromPlaylist(_playlistIndex - 1);
+    if (_playlist.isEmpty || _playlistIndex <= 0) return;
+    if (_isQueueBound) {
+      _queueController.skipPrevious();
+      return;
     }
+    _selectVideoFromPlaylist(_playlistIndex - 1);
   }
 
   void _selectVideoFromPlaylist(int index) {
     if (index < 0 || index >= _playlist.length) return;
+    if (_isQueueBound) {
+      _queueController.selectAt(index);
+      return;
+    }
+    _switchToPlaylistVideo(_playlist, index);
+  }
+
+  void _switchToPlaylistVideo(List<Video> list, int index) {
+    if (index < 0 || index >= list.length) return;
     _cancelAutoplayCountdown();
     _saveAndResetPosition();
-    final nextVid = _playlist[index];
+    unawaited(AudioPlayerController.instance.pause());
+    final nextVid = list[index];
     setState(() {
+      _playlist = list;
       _playlistIndex = index;
       _activeVideoId = nextVid.id;
       _video = nextVid;
+      _matchedAudioTrack = null;
+      _hasNote = false;
+      _isVideoActivelyPlaying = true;
       _activeStartSeconds = null;
       _restoredStartSeconds = null;
     });
@@ -255,6 +414,17 @@ class _VideoPlayerScreenState extends State<VideoPlayerScreen> {
   }
 
   void _toggleShuffle() {
+    if (_isQueueBound) {
+      final nextShuffle = !_isShuffle;
+      setState(() => _isShuffle = nextShuffle);
+      if (nextShuffle && _playlist.isNotEmpty) {
+        final current = _playlist[_playlistIndex];
+        final remaining = List<Video>.from(_playlist)..removeAt(_playlistIndex);
+        remaining.shuffle();
+        _queueController.setQueue([current, ...remaining], initialIndex: 0);
+      }
+      return;
+    }
     setState(() {
       _isShuffle = !_isShuffle;
       if (_isShuffle && _playlist.isNotEmpty) {
@@ -386,6 +556,7 @@ class _VideoPlayerScreenState extends State<VideoPlayerScreen> {
   }
 
   Future<void> _onPlaybackEnded() async {
+    _isVideoActivelyPlaying = false;
     if (!mounted || !_isAutoplay) return;
     final isCurrentPlaylistVideo = _playlistIndex >= 0 &&
         _playlistIndex < _playlist.length &&
@@ -435,8 +606,17 @@ class _VideoPlayerScreenState extends State<VideoPlayerScreen> {
 
   void _saveAndResetPosition() {
     _positionSaveTimer?.cancel();
+    _positionSaveTimer = null;
     if (_currentPositionSeconds > 0) {
-      UserService().saveVideoPosition(_activeVideoId, _currentPositionSeconds);
+      final durationSec = _video != null
+          ? Short.parseDurationInSeconds(_video!.duration)
+          : null;
+      UserService().saveVideoPosition(
+        _activeVideoId,
+        _currentPositionSeconds,
+        durationSeconds:
+            durationSec != null && durationSec > 0 ? durationSec : null,
+      );
     }
     _currentPositionSeconds = 0;
   }
@@ -482,7 +662,16 @@ class _VideoPlayerScreenState extends State<VideoPlayerScreen> {
   void _navigateToVideo(Video video) {
     _cancelAutoplayCountdown();
     _saveAndResetPosition();
+    unawaited(AudioPlayerController.instance.pause());
     final playlistIndex = _playlist.indexWhere((item) => item.id == video.id);
+    if (_isQueueBound) {
+      if (playlistIndex >= 0) {
+        _queueController.selectAt(playlistIndex);
+        return;
+      }
+      _isQueueBound = false;
+      _queueController.removeListener(_onQueueChanged);
+    }
     setState(() {
       if (playlistIndex >= 0) {
         _playlistIndex = playlistIndex;
@@ -492,18 +681,72 @@ class _VideoPlayerScreenState extends State<VideoPlayerScreen> {
       }
       _activeVideoId = video.id;
       _video = video;
+      _matchedAudioTrack = null;
+      _hasNote = false;
+      _isVideoActivelyPlaying = true;
       _activeStartSeconds = null;
       _restoredStartSeconds = null;
     });
     _loadRelatedVideos(reset: true);
     _loadVideoDetails();
+    _checkAudioTrack();
+    _loadNoteStatus();
   }
 
 
+  void _enterFullScreen() {
+    _portraitExitCooldownTimer?.cancel();
+    _portraitExitCooldownTimer = null;
+    _isLockingPortraitForExit = false;
+    setState(() {
+      _isFullScreen = true;
+      _userExitedFullscreen = false;
+    });
+  }
+
+  void _exitFullScreen({required bool isPhone}) {
+    _portraitExitCooldownTimer?.cancel();
+    _portraitExitCooldownTimer = null;
+
+    if (!isPhone) {
+      // On tablets / desktop, exiting fullscreen must not force portrait lock.
+      _isLockingPortraitForExit = false;
+      setState(() {
+        _isFullScreen = false;
+        _userExitedFullscreen = false;
+      });
+      SystemChrome.setPreferredOrientations(DeviceOrientation.values);
+      return;
+    }
+
+    // On phones, temporarily lock portrait while keeping _userExitedFullscreen
+    // latched across the cooldown so sensor-based landscape auto-fullscreen
+    // does not immediately re-trigger.
+    _isLockingPortraitForExit = true;
+    setState(() {
+      _isFullScreen = false;
+      _userExitedFullscreen = true;
+    });
+    SystemChrome.setPreferredOrientations([
+      DeviceOrientation.portraitUp,
+      DeviceOrientation.portraitDown,
+    ]);
+    _portraitExitCooldownTimer = Timer(const Duration(milliseconds: 500), () {
+      if (!mounted) return;
+      SystemChrome.setPreferredOrientations(DeviceOrientation.values);
+      _isLockingPortraitForExit = false;
+    });
+  }
+
   @override
   void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
+    if (_isQueueBound) {
+      _queueController.removeListener(_onQueueChanged);
+    }
     _positionSaveTimer?.cancel();
     _autoplayCountdownTimer?.cancel();
+    _portraitExitCooldownTimer?.cancel();
     _watchScrollController
       ..removeListener(_onWatchScroll)
       ..dispose();
@@ -515,10 +758,8 @@ class _VideoPlayerScreenState extends State<VideoPlayerScreen> {
         durationSeconds: dur > 0 ? dur : null,
       );
     }
-    SystemChrome.setPreferredOrientations([
-      DeviceOrientation.portraitUp,
-      DeviceOrientation.portraitDown,
-    ]);
+    SystemChrome.setPreferredOrientations(DeviceOrientation.values);
+    SystemChrome.setEnabledSystemUIMode(SystemUiMode.edgeToEdge);
     super.dispose();
   }
 
@@ -532,12 +773,17 @@ class _VideoPlayerScreenState extends State<VideoPlayerScreen> {
     // On tablets, web, and desktop, landscape is normal orientation and renders
     // the two-column YouTube layout.
     final isPhoneLandscape = isPhone && orientation == Orientation.landscape;
-    // When the device returns to portrait, clear the "user exited" gate so that
-    // the next landscape rotation can auto-enter fullscreen again.
-    if (!isPhoneLandscape && _userExitedFullscreen) {
+    // When the device returns to portrait after any programmatic exit cooldown
+    // completes, clear the "user exited" gate so the next landscape rotation
+    // can auto-enter fullscreen again.
+    if (!isPhoneLandscape &&
+        _userExitedFullscreen &&
+        !_isLockingPortraitForExit) {
       // Schedule outside build to avoid setState-during-build.
       SchedulerBinding.instance.addPostFrameCallback((_) {
-        if (mounted) setState(() => _userExitedFullscreen = false);
+        if (mounted && !_isLockingPortraitForExit) {
+          setState(() => _userExitedFullscreen = false);
+        }
       });
     }
     // Auto-enter fullscreen on phone landscape ONLY when the user hasn't
@@ -550,39 +796,30 @@ class _VideoPlayerScreenState extends State<VideoPlayerScreen> {
       startSeconds: _activeStartSeconds ?? _restoredStartSeconds,
       isFullScreen: isFullscreen,
       onToggleFullScreen: () {
-        if (_isFullScreen || isPhoneLandscape) {
-          // Exiting fullscreen: lock portrait so the sensor-based auto-fullscreen
-          // doesn't immediately re-trigger while the device is still landscape.
-          setState(() {
-            _isFullScreen = false;
-            _userExitedFullscreen = true;
-          });
-          SystemChrome.setPreferredOrientations([
-            DeviceOrientation.portraitUp,
-            DeviceOrientation.portraitDown,
-          ]);
-          Future.delayed(const Duration(milliseconds: 500), () {
-            if (mounted) {
-              SystemChrome.setPreferredOrientations(DeviceOrientation.values);
-            }
-          });
+        if (isFullscreen) {
+          _exitFullScreen(isPhone: isPhone);
         } else {
-          setState(() => _isFullScreen = true);
+          _enterFullScreen();
         }
+      },
+      onPlaybackStateChanged: (isPlaying) {
+        _isVideoActivelyPlaying = isPlaying;
       },
       onPositionChanged: (pos) {
         _currentPositionSeconds = pos.inMilliseconds / 1000.0;
-        _positionSaveTimer?.cancel();
-        _positionSaveTimer = Timer(const Duration(seconds: 4), () {
-          if (_currentPositionSeconds > 0) {
-            final dur = UserService.parseDurationSeconds(_video?.duration);
-            UserService().saveVideoPosition(
-              _activeVideoId,
-              _currentPositionSeconds,
-              durationSeconds: dur > 0 ? dur : null,
-            );
-          }
-        });
+        if (_positionSaveTimer == null || !_positionSaveTimer!.isActive) {
+          _positionSaveTimer = Timer(const Duration(seconds: 4), () {
+            if (!mounted) return;
+            if (_currentPositionSeconds > 0) {
+              final dur = UserService.parseDurationSeconds(_video?.duration);
+              UserService().saveVideoPosition(
+                _activeVideoId,
+                _currentPositionSeconds,
+                durationSeconds: dur > 0 ? dur : null,
+              );
+            }
+          });
+        }
       },
       onEnded: _onPlaybackEnded,
       builder: (context, player) {
@@ -597,24 +834,10 @@ class _VideoPlayerScreenState extends State<VideoPlayerScreen> {
 
         if (isFullscreen) {
           return PopScope(
-            canPop: !_isFullScreen,
+            canPop: !isFullscreen,
             onPopInvokedWithResult: (didPop, result) {
-              if (!didPop && _isFullScreen) {
-                // Exiting fullscreen via back button: also lock portrait.
-                setState(() {
-                  _isFullScreen = false;
-                  _userExitedFullscreen = true;
-                });
-                SystemChrome.setPreferredOrientations([
-                  DeviceOrientation.portraitUp,
-                  DeviceOrientation.portraitDown,
-                ]);
-                Future.delayed(const Duration(milliseconds: 500), () {
-                  if (mounted) {
-                    SystemChrome.setPreferredOrientations(
-                        DeviceOrientation.values);
-                  }
-                });
+              if (!didPop && isFullscreen) {
+                _exitFullScreen(isPhone: isPhone);
               }
             },
             child: Scaffold(
@@ -846,7 +1069,7 @@ class _VideoPlayerScreenState extends State<VideoPlayerScreen> {
 
     return LayoutBuilder(
       builder: (context, constraints) {
-        if (constraints.maxWidth >= 720) {
+        if (ScreenClass.ofWidth(constraints.maxWidth) != ScreenClass.compact) {
           return Row(
             crossAxisAlignment: CrossAxisAlignment.center,
             children: [
@@ -1032,18 +1255,36 @@ class _VideoPlayerScreenState extends State<VideoPlayerScreen> {
   // ── Action Buttons (Like, Clip, Share, Save, YouTube) ──────────────────────
   Widget _buildActionButtons(BuildContext context) {
     return AnimatedBuilder(
-      animation: UserSyncService.instance,
+      animation: Listenable.merge([
+        UserService(),
+        UserSyncService.instance,
+        WatchLaterService.instance,
+        PlaylistService.instance,
+      ]),
       builder: (context, _) {
         final targetId = _video?.id ?? _activeVideoId;
-        final likeItemType = _video?.type == 'SHORT'
+        final isShort = _video?.type == 'SHORT';
+        final likeItemType = isShort
             ? UserSyncService.likedShortType
             : UserSyncService.likedVideoType;
         final isLiked = targetId.isNotEmpty &&
-            UserSyncService.instance.isLiked(likeItemType, targetId);
+            (isShort
+                ? UserSyncService.instance.isLiked(likeItemType, targetId)
+                : UserService().isVideoLiked(targetId));
+        final isSaved = targetId.isNotEmpty &&
+            (WatchLaterService.instance.isWatchLater(targetId) ||
+                PlaylistService.instance.isVideoInAnyPlaylist(targetId));
         return VideoActionBar(
           isLiked: isLiked,
+          isSaved: isSaved,
           onToggleLike: () {
             if (targetId.isEmpty) return;
+            if (!isShort) {
+              unawaited(
+                UserService().setVideoLiked(targetId, !isLiked, video: _video),
+              );
+              return;
+            }
             if (UserSyncService.instance.activeUserId == null) {
               ScaffoldMessenger.of(context).showSnackBar(
                 const SnackBar(
@@ -1054,10 +1295,12 @@ class _VideoPlayerScreenState extends State<VideoPlayerScreen> {
               );
               return;
             }
-            UserSyncService.instance.setLiked(
-              itemType: likeItemType,
-              itemId: targetId,
-              liked: !isLiked,
+            unawaited(
+              UserSyncService.instance.setLiked(
+                itemType: likeItemType,
+                itemId: targetId,
+                liked: !isLiked,
+              ),
             );
           },
           matchedAudioTrack: _matchedAudioTrack,
@@ -1065,6 +1308,7 @@ class _VideoPlayerScreenState extends State<VideoPlayerScreen> {
               ? null
               : () {
                   final pos = _currentPositionSeconds.toInt();
+                  _isVideoActivelyPlaying = false;
                   pausePlatformMainVideo();
                   AudioPlayerController.instance.playTrack(
                     _matchedAudioTrack!,
@@ -1078,7 +1322,7 @@ class _VideoPlayerScreenState extends State<VideoPlayerScreen> {
           onShare: _shareVideo,
           onSave: () {
             if (_video != null) {
-              VideoOptionsBottomSheet.show(
+              SaveToPlaylistSheet.show(
                 context,
                 video: _video!,
               );
@@ -1167,7 +1411,9 @@ class _VideoPlayerScreenState extends State<VideoPlayerScreen> {
   // ── Playlist Widget ────────────────────────────────────────────────────────
   Widget _buildPlaylistWidget(BuildContext context) {
     return YouTubePlaylistWidget(
-      title: widget.playlistTitle ?? 'Playlist',
+      title: _isQueueBound
+          ? 'Play Now'
+          : (widget.playlistTitle ?? 'Playlist'),
       playlist: _playlist,
       currentIndex: _playlistIndex,
       onSelectVideo: _selectVideoFromPlaylist,
@@ -1179,6 +1425,36 @@ class _VideoPlayerScreenState extends State<VideoPlayerScreen> {
       onToggleShuffle: _toggleShuffle,
       isAutoplay: _isAutoplay,
       onToggleAutoplay: _setAutoplay,
+      onRemoveVideo: _isQueueBound ? _queueController.removeAt : null,
+      onClear: _isQueueBound ? _queueController.clear : null,
+      onSaveAsPlaylist: _isQueueBound ? _openSaveQueueAsPlaylistDialog : null,
+    );
+  }
+
+  Future<void> _openSaveQueueAsPlaylistDialog() async {
+    if (_playlist.isEmpty) return;
+    final name = await showDialog<String>(
+      context: context,
+      builder: (_) => const _SaveQueuePlaylistDialog(),
+    );
+    if (name == null || name.isEmpty || !mounted) return;
+
+    final videos = List<Video>.of(_playlist);
+    if (videos.isEmpty) return;
+
+    final created = await _playlistService.createPlaylistWithVideos(
+      name,
+      videos: videos,
+    );
+    if (!mounted) return;
+    ScaffoldMessenger.maybeOf(context)?.showSnackBar(
+      SnackBar(
+        content: Text(
+          'Saved "${created.title}" (${created.videoCount} videos)',
+        ),
+        behavior: SnackBarBehavior.floating,
+        duration: const Duration(seconds: 2),
+      ),
     );
   }
 
@@ -1305,6 +1581,59 @@ class _VideoPlayerScreenState extends State<VideoPlayerScreen> {
               ),
             ),
           ),
+        ),
+      ],
+    );
+  }
+}
+
+class _SaveQueuePlaylistDialog extends StatefulWidget {
+  const _SaveQueuePlaylistDialog();
+
+  @override
+  State<_SaveQueuePlaylistDialog> createState() =>
+      _SaveQueuePlaylistDialogState();
+}
+
+class _SaveQueuePlaylistDialogState extends State<_SaveQueuePlaylistDialog> {
+  final TextEditingController _nameController = TextEditingController();
+
+  @override
+  void dispose() {
+    _nameController.dispose();
+    super.dispose();
+  }
+
+  void _submit() {
+    final trimmed = _nameController.text.trim();
+    if (trimmed.isEmpty) return;
+    Navigator.of(context).pop(trimmed);
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return AlertDialog(
+      title: const Text('Save Queue as Playlist'),
+      content: SingleChildScrollView(
+        child: TextField(
+          controller: _nameController,
+          autofocus: true,
+          textInputAction: TextInputAction.done,
+          onSubmitted: (_) => _submit(),
+          decoration: const InputDecoration(
+            labelText: 'Playlist name',
+            hintText: 'e.g. Sunday Watch Queue',
+          ),
+        ),
+      ),
+      actions: [
+        TextButton(
+          onPressed: () => Navigator.of(context).pop(),
+          child: const Text('Cancel'),
+        ),
+        FilledButton(
+          onPressed: _submit,
+          child: const Text('Save'),
         ),
       ],
     );

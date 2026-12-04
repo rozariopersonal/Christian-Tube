@@ -114,6 +114,12 @@ services:
         sync: false
       - key: AUTH_REJECT_LEGACY_GUEST_IMPERSONATION
         value: "false"
+      - key: AUDIO_COM_CLIENT_ID
+        sync: false
+      - key: AUDIO_COM_REFRESH_TOKEN
+        sync: false
+      - key: FIREBASE_SERVICE_ACCOUNT_JSON
+        sync: false
 
   # ─── christianapp-test Staging API (develop branch, free tier auto-sleep) ─
   - type: web
@@ -185,3 +191,9 @@ services:
         sync: false
       - key: AUTH_REJECT_LEGACY_GUEST_IMPERSONATION
         value: "false"
+      - key: UPSTASH_VECTOR_REST_URL
+        sync: false
+      - key: UPSTASH_VECTOR_REST_TOKEN
+        sync: false
+      - key: UPSTASH_VIDEO_VECTOR_READ_ONLY
+        value: "true"

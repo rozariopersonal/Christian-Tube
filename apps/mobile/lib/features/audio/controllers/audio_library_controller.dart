@@ -12,7 +12,7 @@ import '../services/audio_subscription_filter.dart';
 import '../services/audio_sync_manager.dart';
 import 'audio_player_controller.dart';
 
-enum AudioFormat { archive, songs, youtube }
+enum AudioFormat { youtube, archive, songs }
 
 enum AudioViewMode {
   featured,
@@ -70,7 +70,7 @@ class AudioLibraryViewState {
     this.asyncSearchResults,
     this.lastPlayedTrack,
     this.lastPlayedSeconds = 0,
-    this.selectedFormat = AudioFormat.archive,
+    this.selectedFormat = AudioFormat.youtube,
     this.selectedCategory = 'All',
     this.selectedLanguages = const {'All'},
     this.availableLanguages = const ['All'],
@@ -88,7 +88,8 @@ class AudioLibraryViewState {
 
   bool get isSearching => searchQuery.trim().isNotEmpty;
 
-  bool get hasChannelSubscriptions => subscribedChannelIds.isNotEmpty;
+  bool get hasChannelSubscriptions =>
+      subscribedChannelIds.isNotEmpty || subscribedChannelNames.isNotEmpty;
 
   /// Whether the YouTube tab should render its "subscribe" call to action:
   /// there is nothing to show because the user has no channel subscriptions.
@@ -267,7 +268,6 @@ class AudioLibraryController extends ChangeNotifier {
     'The Church',
     'Conferences',
     'Archive',
-    'YouTube',
   ];
 
   final AudioCatalogService _catalogService;
@@ -288,6 +288,7 @@ class AudioLibraryController extends ChangeNotifier {
   LibraryLanguagesController get languageController => _langController;
 
   bool _disposed = false;
+  int _loadEpoch = 0;
 
   AudioLibraryController({
     AudioCatalogService? catalogService,
@@ -348,16 +349,13 @@ class AudioLibraryController extends ChangeNotifier {
   }
 
   Future<void> loadData({bool forceRefresh = false}) async {
+    final epoch = ++_loadEpoch;
     // Check cloud for playback updates across devices in background
     AudioPlayerController.instance.syncWithCloud();
 
     final syncManager = AudioSyncManager(_catalogService.localAdapter);
 
     if (forceRefresh) {
-      // On explicit refresh: refresh the dataset revision FIRST so CDN URLs
-      // pick up the new cache-busting query, clear in-memory caches, then
-      // re-sync the local SQLite mirror and only THEN read the catalog. This
-      // removes the stale-count race for both the CDN and SQLite paths.
       await ReleaseRevision.load();
       _catalogService.invalidateCaches();
       try {
@@ -371,11 +369,47 @@ class AudioLibraryController extends ChangeNotifier {
       });
     }
 
-    final catalog = await _catalogService.getCatalog(forceRefresh: forceRefresh);
-    final lastTrack = await _storageService.getLastTrack();
-    int lastSec = 0;
-    if (lastTrack != null) {
-      lastSec = await _storageService.getPosition(lastTrack.id);
+    if (_disposed || epoch != _loadEpoch) return;
+
+    // Instant paint: emit local SQLite mirror immediately on cold start before
+    // waiting on the backend HTTP request (which can take seconds on cold start).
+    if (!forceRefresh && _state.seriesList.isEmpty) {
+      try {
+        if (await _catalogService.localAdapter.isReady) {
+          final cached = await _catalogService.localAdapter.fetchCatalog();
+          if (cached.isNotEmpty && !_disposed && epoch == _loadEpoch) {
+            await _applyCatalog(cached);
+          }
+        }
+      } catch (_) {}
+    }
+
+    try {
+      final catalog =
+          await _catalogService.getCatalog(forceRefresh: forceRefresh);
+      if (_disposed || epoch != _loadEpoch) return;
+      await _applyCatalog(catalog, skipLastTrackLookup: !forceRefresh);
+    } catch (e) {
+      debugPrint('AudioLibraryController loadData error: $e');
+      if (!_disposed && epoch == _loadEpoch && _state.isLoading) {
+        _state = _state.copyWith(isLoading: false);
+        notifyListeners();
+      }
+    }
+  }
+
+  Future<void> _applyCatalog(
+    List<AudioSeries> catalog, {
+    bool skipLastTrackLookup = false,
+  }) async {
+    AudioTrack? lastTrack = _state.lastPlayedTrack;
+    int lastSec = _state.lastPlayedSeconds;
+    if (!skipLastTrackLookup || lastTrack == null) {
+      lastTrack = await _storageService.getLastTrack();
+      lastSec = 0;
+      if (lastTrack != null) {
+        lastSec = await _storageService.getPosition(lastTrack.id);
+      }
     }
 
     final counts = <String, int>{'All': 0};
@@ -436,12 +470,12 @@ class AudioLibraryController extends ChangeNotifier {
   Future<void> _performAsyncSearch(String query) async {
     try {
       final results = await _catalogService.search(query);
-      if (_disposed || _state.searchQuery != query) return;
+      if (_disposed || _state.searchQuery.trim() != query) return;
       _state = _state.copyWith(asyncSearchResults: results);
       notifyListeners();
     } catch (_) {
       // Clear async search results on error so old query results don't linger
-      if (!_disposed && _state.searchQuery == query) {
+      if (!_disposed && _state.searchQuery.trim() == query) {
         _state = _state.copyWith(clearAsyncSearchResults: true);
         notifyListeners();
       }
@@ -468,7 +502,7 @@ class AudioLibraryController extends ChangeNotifier {
 
   void resetFilters() {
     _state = _state.copyWith(
-      selectedFormat: AudioFormat.archive,
+      selectedFormat: AudioFormat.youtube,
       selectedCategory: 'All',
       searchQuery: '',
       viewMode: AudioViewMode.featured,

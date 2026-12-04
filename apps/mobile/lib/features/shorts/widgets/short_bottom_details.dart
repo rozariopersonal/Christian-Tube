@@ -5,7 +5,6 @@ import '../../../core/models/local_short_item.dart';
 import '../../../core/theme/app_tokens.dart';
 import '../../../core/utils/formatters.dart';
 import '../../../shared/ui/channel_avatar.dart';
-import 'shorts_chrome.dart';
 
 class ShortBottomDetails extends StatelessWidget {
   final Short short;
@@ -46,13 +45,22 @@ class ShortBottomDetails extends StatelessWidget {
         duration: const Duration(milliseconds: 300),
         child: Container(
           width: double.infinity,
-          padding: const EdgeInsets.only(left: 16, right: 16, bottom: 20, top: 40),
+          padding: EdgeInsets.only(
+            left: 16,
+            right: 16,
+            bottom: 16 + MediaQuery.paddingOf(context).bottom,
+            top: 40,
+          ),
           decoration: BoxDecoration(
             gradient: LinearGradient(
               begin: Alignment.bottomCenter,
               end: Alignment.topCenter,
-              colors: context.shortsBottomGradient,
-              stops: const [0.0, 0.50, 0.70, 0.88, 1.0],
+              colors: [
+                context.tokens.scrim.withValues(alpha: 0.90),
+                context.tokens.scrim.withValues(alpha: 0.55),
+                context.tokens.scrim.withValues(alpha: 0.0),
+              ],
+              stops: const [0.0, 0.55, 1.0],
             ),
           ),
           child: Column(
@@ -81,28 +89,25 @@ class ShortBottomDetails extends StatelessWidget {
                         ),
                       ],
                     ),
-                    child: Builder(builder: (ctx) {
-                      final onAccent = context.accent.computeLuminance() > 0.45
-                          ? context.shortsChromeFg
-                          : context.shortsChromeFgMuted;
-                      return Row(
-                        mainAxisSize: MainAxisSize.min,
-                        children: [
-                          Icon(Icons.play_circle_fill, size: 16, color: onAccent),
-                          const SizedBox(width: 6),
-                          Text(
-                            'Watch Full Sermon',
-                            style: TextStyle(
-                              color: onAccent,
-                              fontSize: 12,
-                              fontWeight: FontWeight.bold,
-                            ),
+                    child: Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        Icon(Icons.play_circle_fill,
+                            size: 16, color: context.tokens.onScrim),
+                        const SizedBox(width: 6),
+                        Text(
+                          'Watch Full Sermon',
+                          style: TextStyle(
+                            color: context.tokens.onScrim,
+                            fontSize: 12,
+                            fontWeight: FontWeight.bold,
                           ),
-                          const SizedBox(width: 4),
-                          Icon(Icons.arrow_forward_ios, size: 10, color: onAccent),
-                        ],
-                      );
-                    }),
+                        ),
+                        const SizedBox(width: 4),
+                        Icon(Icons.arrow_forward_ios,
+                            size: 10, color: context.tokens.onScrim),
+                      ],
+                    ),
                   ),
                 ),
                 const SizedBox(height: 10),
@@ -126,13 +131,12 @@ class ShortBottomDetails extends StatelessWidget {
                           maxLines: 1,
                           overflow: TextOverflow.ellipsis,
                           style: TextStyle(
-                            color: context.shortsChromeFg,
+                            color: context.tokens.onScrim,
                             fontWeight: FontWeight.bold,
                             fontSize: 14,
                             shadows: [
                               Shadow(
-                                  color: context.shortsChromeShadow,
-                                  blurRadius: 4),
+                                  color: context.tokens.scrim, blurRadius: 4),
                             ],
                           ),
                         ),
@@ -140,12 +144,12 @@ class ShortBottomDetails extends StatelessWidget {
                           Text(
                             '✂️ Clipped by ${short.creatorName}',
                             style: TextStyle(
-                              color: context.shortsChromeFgMuted,
+                              color: context.tokens.onScrimMuted,
                               fontSize: 11,
                               fontWeight: FontWeight.w500,
                               shadows: [
                                 Shadow(
-                                    color: context.shortsChromeShadow,
+                                    color: context.tokens.scrim,
                                     blurRadius: 4),
                               ],
                             ),
@@ -167,30 +171,38 @@ class ShortBottomDetails extends StatelessWidget {
                         maxLines: 2,
                         overflow: TextOverflow.ellipsis,
                         style: TextStyle(
-                          color: context.shortsChromeFg,
+                          color: context.tokens.onScrim,
                           fontSize: 13,
                           shadows: [
-                            Shadow(color: context.shortsChromeShadow, blurRadius: 6),
+                            Shadow(color: context.tokens.scrim, blurRadius: 6),
                           ],
                         ),
                       ),
                     ),
                     const SizedBox(width: 6),
                     Container(
-                      padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
+                      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
                       decoration: BoxDecoration(
-                        color: context.shortsChromeFg.withValues(alpha: 0.12),
-                        borderRadius: BorderRadius.circular(8),
+                        color: context.tokens.onScrim.withValues(alpha: 0.15),
+                        border: Border.all(
+                          color: context.tokens.onScrim.withValues(alpha: 0.15),
+                          width: 1,
+                        ),
+                        borderRadius: BorderRadius.circular(12),
                       ),
                       child: Row(
                         mainAxisSize: MainAxisSize.min,
                         children: [
                           Text(
                             'More',
-                            style: TextStyle(color: context.shortsChromeFgMuted, fontSize: 10, fontWeight: FontWeight.bold),
+                            style: TextStyle(
+                                color: context.tokens.onScrim,
+                                fontSize: 11,
+                                fontWeight: FontWeight.w600),
                           ),
                           const SizedBox(width: 2),
-                          Icon(Icons.expand_more_rounded, size: 12, color: context.shortsChromeFgMuted),
+                          Icon(Icons.expand_more_rounded,
+                              size: 13, color: context.tokens.onScrim),
                         ],
                       ),
                     ),
@@ -257,21 +269,16 @@ class ShortBottomDetails extends StatelessWidget {
                                     ),
                                   ],
                                 ),
-                                child: Builder(builder: (ctx) {
-                                  final onAccent = context.accent.computeLuminance() > 0.45
-                                      ? context.shortsChromeFg
-                                      : context.shortsChromeFgMuted;
-                                  return Text(
-                                    Formatters.formatDuration(
-                                      Duration(seconds: currentPosition.toInt()),
-                                    ),
-                                    style: TextStyle(
-                                      color: onAccent,
-                                      fontSize: 11,
-                                      fontWeight: FontWeight.bold,
-                                    ),
-                                  );
-                                }),
+                                child: Text(
+                                  Formatters.formatDuration(
+                                    Duration(seconds: currentPosition.toInt()),
+                                  ),
+                                  style: TextStyle(
+                                    color: context.tokens.onScrim,
+                                    fontSize: 11,
+                                    fontWeight: FontWeight.bold,
+                                  ),
+                                ),
                               ),
                             ),
 
@@ -280,7 +287,7 @@ class ShortBottomDetails extends StatelessWidget {
                             height: trackHeight,
                             width: totalWidth,
                             decoration: BoxDecoration(
-                              color: context.tokens.onSurfaceDisabled,
+                              color: context.tokens.onScrim.withValues(alpha: 0.25),
                               borderRadius: BorderRadius.circular(3),
                             ),
                           ),
@@ -319,7 +326,7 @@ class ShortBottomDetails extends StatelessWidget {
                               height: thumbSize,
                               decoration: BoxDecoration(
                                 shape: BoxShape.circle,
-                                color: context.shortsChromeFg,
+                                color: context.tokens.onScrim,
                                 border: Border.all(
                                   color: context.accent,
                                   width: isScrubbing ? 3.5 : 2.5,
@@ -333,7 +340,7 @@ class ShortBottomDetails extends StatelessWidget {
                                     spreadRadius: isScrubbing ? 2 : 0,
                                   ),
                                   BoxShadow(
-                                    color: context.shortsChromeShadow.withValues(alpha: 0.54),
+                                    color: context.tokens.scrim.withValues(alpha: 0.54),
                                     blurRadius: 4,
                                     offset: const Offset(0, 1),
                                   ),
@@ -358,7 +365,7 @@ class ShortBottomDetails extends StatelessWidget {
                       Duration(seconds: currentPosition.toInt()),
                     ),
                     style: TextStyle(
-                      color: context.shortsChromeFgMuted,
+                      color: context.tokens.onScrimMuted,
                       fontSize: 11,
                       fontWeight: FontWeight.w600,
                     ),
@@ -375,7 +382,7 @@ class ShortBottomDetails extends StatelessWidget {
                       ),
                     ),
                     style: TextStyle(
-                      color: context.shortsChromeFgMuted,
+                      color: context.tokens.onScrimMuted,
                       fontSize: 11,
                       fontWeight: FontWeight.w600,
                     ),

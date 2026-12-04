@@ -8,6 +8,32 @@ import '../services/audio_playback_service.dart';
 import '../services/audio_storage_service.dart';
 import '../services/audio_sync_service.dart';
 
+/// Snapshot of an active video-to-audio background handoff.
+@immutable
+class VideoAudioHandoffState {
+  final String videoId;
+  final String audioTrackId;
+
+  const VideoAudioHandoffState({
+    required this.videoId,
+    required this.audioTrackId,
+  });
+}
+
+/// Result returned when returning from a background video-to-audio handoff.
+@immutable
+class VideoHandoffCompletion {
+  final int targetVideoPositionSeconds;
+  final bool wasAudioPlaying;
+  final bool trackChangedDuringBackground;
+
+  const VideoHandoffCompletion({
+    required this.targetVideoPositionSeconds,
+    required this.wasAudioPlaying,
+    required this.trackChangedDuringBackground,
+  });
+}
+
 /// Top-level audio player controller adhering to the project's Architecture Standard:
 /// - Single derived immutable state broadcast via [ChangeNotifier].
 /// - Consumers read [controller.state.field], never scattered internals.
@@ -39,6 +65,10 @@ class AudioPlayerController extends ChangeNotifier {
   DateTime? _lastPositionSaveTime;
   int? _lastSavedPositionSec;
   int _currentPlayRequestId = 0;
+  String? _loadedTrackId;
+  bool _engineNeedsReload = false;
+  VideoAudioHandoffState? _activeVideoHandoff;
+  VideoAudioHandoffState? get activeVideoHandoff => _activeVideoHandoff;
 
   AudioPlayerController({
     AudioPlaybackService? playbackService,
@@ -105,15 +135,20 @@ class AudioPlayerController extends ChangeNotifier {
     });
 
     _stateSub = _playbackService.playerStateStream.listen((ps) {
-      AudioPlaybackStatus newStatus = _state.status;
+      final prevStatus = _state.status;
+      AudioPlaybackStatus newStatus = prevStatus;
+      bool justCompleted = false;
       if (ps.processingState == ProcessingState.loading ||
           ps.processingState == ProcessingState.buffering) {
         newStatus = AudioPlaybackStatus.loading;
       } else if (ps.processingState == ProcessingState.completed) {
         newStatus = AudioPlaybackStatus.completed;
-        _onTrackCompleted();
+        justCompleted = prevStatus != AudioPlaybackStatus.completed;
       } else if (ps.playing) {
         newStatus = AudioPlaybackStatus.playing;
+      } else if (ps.processingState == ProcessingState.idle &&
+          _state.currentTrack == null) {
+        newStatus = AudioPlaybackStatus.idle;
       } else {
         newStatus = AudioPlaybackStatus.paused;
       }
@@ -121,6 +156,9 @@ class AudioPlayerController extends ChangeNotifier {
       if (newStatus != _state.status) {
         _state = _state.copyWith(status: newStatus);
         notifyListeners();
+      }
+      if (justCompleted) {
+        _onTrackCompleted();
       }
     });
 
@@ -169,15 +207,22 @@ class AudioPlayerController extends ChangeNotifier {
       final shouldUpdate = localUpdatedAt == null ||
           remote.updatedAt.isAfter(localUpdatedAt);
 
-      if (shouldUpdate && !_state.isPlaying) {
+      if (shouldUpdate &&
+          !_state.isPlaying &&
+          _state.status != AudioPlaybackStatus.loading) {
         await _storageService.savePlaybackState(
           track: remote.track,
           positionSeconds: remote.positionSeconds,
+          queue: [remote.track],
+          queueIndex: 0,
           updatedAt: remote.updatedAt,
         );
 
+        _engineNeedsReload = true;
         _state = _state.copyWith(
           currentTrack: remote.track,
+          queue: [remote.track],
+          queueIndex: 0,
           position: Duration(seconds: remote.positionSeconds),
           duration: Duration(seconds: remote.durationSeconds),
           isMiniPlayerVisible: true,
@@ -201,20 +246,26 @@ class AudioPlayerController extends ChangeNotifier {
     AudioTrack track, {
     List<AudioTrack>? queue,
     int? resumePositionSec,
+    bool isVideoHandoff = false,
   }) async {
+    if (!isVideoHandoff) {
+      _activeVideoHandoff = null;
+    }
     final requestId = ++_currentPlayRequestId;
     final effectiveQueue = queue ?? [track];
     final queueIdx = effectiveQueue.indexWhere((t) => t.id == track.id);
 
-    // Check if we have a saved resume position
-    int startPos = resumePositionSec ?? 0;
-    if (startPos == 0) {
+    // Check if we have a saved resume position unless caller explicitly specified one
+    int startPos;
+    if (resumePositionSec != null) {
+      startPos = resumePositionSec < 0 ? 0 : resumePositionSec;
+    } else {
       startPos = await _storageService.getPosition(track.id);
       if (requestId != _currentPlayRequestId) return;
-      // If position is near the end, start from beginning
-      if (track.durationSeconds > 5 && startPos >= track.durationSeconds - 5) {
-        startPos = 0;
-      }
+    }
+    // If position is near the end, start from beginning
+    if (track.durationSeconds > 5 && startPos >= track.durationSeconds - 5) {
+      startPos = 0;
     }
 
     _state = _state.copyWith(
@@ -235,6 +286,8 @@ class AudioPlayerController extends ChangeNotifier {
         initialPositionSec: startPos,
       );
       if (requestId != _currentPlayRequestId) return;
+      _loadedTrackId = track.id;
+      _engineNeedsReload = false;
       if (dur != null) {
         _state = _state.copyWith(duration: dur);
       }
@@ -258,6 +311,9 @@ class AudioPlayerController extends ChangeNotifier {
       );
     } catch (e) {
       if (requestId == _currentPlayRequestId) {
+        if (isVideoHandoff) {
+          _activeVideoHandoff = null;
+        }
         _state = _state.copyWith(
           status: AudioPlaybackStatus.error,
           errorMessage: errorMessageFrom(e),
@@ -316,9 +372,11 @@ class AudioPlayerController extends ChangeNotifier {
         if (_state.status == AudioPlaybackStatus.completed) {
           await seek(Duration.zero);
           await _playbackService.play();
-        } else if (_state.status == AudioPlaybackStatus.error ||
+        } else if (_engineNeedsReload ||
+            _loadedTrackId != _state.currentTrack!.id ||
+            _state.status == AudioPlaybackStatus.error ||
             _playbackService.playerState.processingState == ProcessingState.idle) {
-          // Fresh session launch or error retry: reload track into just_audio!
+          // Fresh session launch, cloud-synced track/position, or error retry: reload track into just_audio!
           await playTrack(
             _state.currentTrack!,
             queue: _state.queue.isNotEmpty ? _state.queue : [_state.currentTrack!],
@@ -331,8 +389,16 @@ class AudioPlayerController extends ChangeNotifier {
     }
   }
 
-  /// Pauses playback if currently playing.
+  /// Pauses playback if currently playing or cancels an in-flight load.
   Future<void> pause() async {
+    if (_state.status == AudioPlaybackStatus.loading) {
+      _currentPlayRequestId++;
+      _state = _state.copyWith(status: AudioPlaybackStatus.paused);
+      notifyListeners();
+      await _playbackService.pause();
+      await flushPlayback();
+      return;
+    }
     if (_state.isPlaying) {
       await _playbackService.pause();
       await flushPlayback();
@@ -442,7 +508,7 @@ class AudioPlayerController extends ChangeNotifier {
         timer.cancel();
         _state = _state.copyWith(clearSleepTimer: true);
         notifyListeners();
-        _playbackService.pause();
+        unawaited(pause());
       } else {
         _state = _state.copyWith(sleepTimerRemainingSeconds: remainingSeconds);
         notifyListeners();
@@ -458,6 +524,7 @@ class AudioPlayerController extends ChangeNotifier {
       await playTrack(
         _state.queue[nextIdx],
         queue: _state.queue,
+        resumePositionSec: 0,
       );
     }
   }
@@ -473,11 +540,294 @@ class AudioPlayerController extends ChangeNotifier {
       await playTrack(
         _state.queue[prevIdx],
         queue: _state.queue,
+        resumePositionSec: 0,
       );
     }
   }
 
+  /// Replaces the active queue for [seriesId] (e.g. after background-fetching
+  /// remaining pages of a large series) while preserving the current track.
+  void updateQueueForSeries(String seriesId, List<AudioTrack> fullQueue) {
+    final cur = _state.currentTrack;
+    if (cur == null || cur.seriesId != seriesId || fullQueue.isEmpty) return;
+    final idx = fullQueue.indexWhere((t) => t.id == cur.id);
+    _state = _state.copyWith(
+      queue: fullQueue,
+      queueIndex: idx >= 0 ? idx : _state.queueIndex,
+    );
+    notifyListeners();
+  }
+
+  /// Plays [track] immediately.
+  ///
+  /// If [track] is already in [state.queue], jumps to its existing index and
+  /// starts playback without duplicating it. Otherwise prepends [track] to the
+  /// front of the queue and starts playback immediately.
+  Future<void> playNow(AudioTrack track) async {
+    final existingIdx = _state.queue.indexWhere((t) => t.id == track.id);
+    if (existingIdx >= 0) {
+      await playTrack(
+        track,
+        queue: _state.queue,
+      );
+      return;
+    }
+    final updatedQueue = [track, ..._state.queue];
+    await playTrack(
+      track,
+      queue: updatedQueue,
+    );
+  }
+
+  /// Inserts [track] immediately after the currently playing track.
+  ///
+  /// Deduplicates if [track] is already in the queue without interrupting
+  /// [state.currentTrack]. If the queue is empty, starts playing immediately.
+  Future<void> playNext(AudioTrack track) async {
+    if (_state.queue.isEmpty || _state.currentTrack == null) {
+      await playTrack(track, queue: [track]);
+      return;
+    }
+
+    final current = _state.currentTrack!;
+    if (track.id == current.id) {
+      return;
+    }
+
+    final updatedQueue = List<AudioTrack>.from(_state.queue)
+      ..removeWhere((t) => t.id == track.id);
+    final currentIdx = _resolveCurrentIndex(updatedQueue);
+    final insertIdx = currentIdx >= 0
+        ? (currentIdx + 1).clamp(0, updatedQueue.length)
+        : 0;
+    updatedQueue.insert(insertIdx, track);
+
+    _state = _state.copyWith(
+      queue: updatedQueue,
+      queueIndex: currentIdx >= 0 ? currentIdx : 0,
+    );
+    notifyListeners();
+    await _persistQueueState();
+  }
+
+  /// Appends [track] to the end of the queue.
+  ///
+  /// Deduplicates if [track] is already in the queue without interrupting
+  /// [state.currentTrack]. If the queue is empty, starts playing immediately.
+  Future<void> addToQueue(AudioTrack track) async {
+    if (_state.queue.isEmpty || _state.currentTrack == null) {
+      await playTrack(track, queue: [track]);
+      return;
+    }
+
+    final current = _state.currentTrack!;
+    if (track.id == current.id) {
+      return;
+    }
+
+    final updatedQueue = List<AudioTrack>.from(_state.queue)
+      ..removeWhere((t) => t.id == track.id)
+      ..add(track);
+    final currentIdx = _resolveCurrentIndex(updatedQueue);
+
+    _state = _state.copyWith(
+      queue: updatedQueue,
+      queueIndex: currentIdx >= 0 ? currentIdx : _state.queueIndex,
+    );
+    notifyListeners();
+    await _persistQueueState();
+  }
+
+  /// Removes the track at [index] from the queue, keeping [state.queueIndex]
+  /// aligned with [state.currentTrack].
+  ///
+  /// If [index] is the currently playing track, advances to the next track
+  /// (or clears/stops playback if the queue becomes empty).
+  Future<void> removeFromQueue(int index) async {
+    if (index < 0 || index >= _state.queue.length) return;
+
+    final updatedQueue = List<AudioTrack>.from(_state.queue)..removeAt(index);
+    if (updatedQueue.isEmpty) {
+      await clearQueue(keepCurrent: false);
+      return;
+    }
+
+    if (index == _state.queueIndex) {
+      final nextIndex =
+          index < updatedQueue.length ? index : updatedQueue.length - 1;
+      await playTrack(
+        updatedQueue[nextIndex],
+        queue: updatedQueue,
+        resumePositionSec: 0,
+      );
+      return;
+    }
+
+    final resolvedIdx = _resolveCurrentIndex(updatedQueue);
+    final alignedIndex = resolvedIdx >= 0
+        ? resolvedIdx
+        : (index < _state.queueIndex
+            ? _state.queueIndex - 1
+            : _state.queueIndex);
+
+    _state = _state.copyWith(
+      queue: updatedQueue,
+      queueIndex: alignedIndex,
+    );
+    notifyListeners();
+    await _persistQueueState();
+  }
+
+  /// Reorders a track from [oldIndex] to [newIndex] using standard
+  /// [ReorderableListView] index semantics (adjusting for [newIndex > oldIndex])
+  /// while keeping [state.queueIndex] aligned with [state.currentTrack].
+  Future<void> reorderQueue(int oldIndex, int newIndex) async {
+    if (oldIndex < 0 || oldIndex >= _state.queue.length) return;
+    if (newIndex < 0 || newIndex > _state.queue.length) return;
+
+    var targetIndex = newIndex;
+    if (targetIndex > oldIndex) {
+      targetIndex -= 1;
+    }
+    if (targetIndex == oldIndex) return;
+
+    final updatedQueue = List<AudioTrack>.from(_state.queue);
+    final moved = updatedQueue.removeAt(oldIndex);
+    updatedQueue.insert(targetIndex, moved);
+
+    final resolvedIdx = _resolveCurrentIndex(updatedQueue);
+    final alignedIndex = resolvedIdx >= 0
+        ? resolvedIdx
+        : _reorderedIndex(_state.queueIndex, oldIndex, targetIndex);
+
+    _state = _state.copyWith(
+      queue: updatedQueue,
+      queueIndex: alignedIndex,
+    );
+    notifyListeners();
+    await _persistQueueState();
+  }
+
+  /// Clears the playback queue.
+  ///
+  /// When [keepCurrent] is true and a track is active, keeps only
+  /// [state.currentTrack] at index 0. Otherwise stops playback and resets the
+  /// player state to idle/empty.
+  Future<void> clearQueue({bool keepCurrent = false}) async {
+    if (keepCurrent && _state.currentTrack != null) {
+      final current = _state.currentTrack!;
+      _state = _state.copyWith(
+        queue: [current],
+        queueIndex: 0,
+      );
+      notifyListeners();
+      await _persistQueueState();
+      return;
+    }
+
+    _currentPlayRequestId++;
+    _positionSaveDebounce?.cancel();
+    _sleepTimer?.cancel();
+    _activeVideoHandoff = null;
+    _loadedTrackId = null;
+    _engineNeedsReload = false;
+
+    await _playbackService.stop();
+
+    _state = _state.copyWith(
+      status: AudioPlaybackStatus.idle,
+      clearCurrentTrack: true,
+      queue: const [],
+      queueIndex: -1,
+      position: Duration.zero,
+      duration: Duration.zero,
+      bufferedPosition: Duration.zero,
+      isMiniPlayerVisible: false,
+      clearSleepTimer: true,
+      clearError: true,
+    );
+    notifyListeners();
+  }
+
+  int _resolveCurrentIndex(List<AudioTrack> queue) {
+    final current = _state.currentTrack;
+    if (current == null) return -1;
+    return queue.indexWhere((t) => t.id == current.id);
+  }
+
+  int _reorderedIndex(int currentIndex, int oldIndex, int targetIndex) {
+    if (currentIndex == oldIndex) return targetIndex;
+    if (oldIndex < currentIndex && targetIndex >= currentIndex) {
+      return currentIndex - 1;
+    }
+    if (oldIndex > currentIndex && targetIndex <= currentIndex) {
+      return currentIndex + 1;
+    }
+    return currentIndex;
+  }
+
+  Future<void> _persistQueueState() async {
+    final track = _state.currentTrack;
+    if (track == null) return;
+    await _storageService.savePlaybackState(
+      track: track,
+      positionSeconds: _state.position.inSeconds,
+      queue: _state.queue,
+      queueIndex: _state.queueIndex,
+    );
+  }
+
+  /// Starts background audio playback when a playing video transitions to
+  /// background/screen-off.
+  Future<void> startVideoBackgroundHandoff({
+    required AudioTrack track,
+    required String videoId,
+    required Duration initialPosition,
+  }) async {
+    _activeVideoHandoff = VideoAudioHandoffState(
+      videoId: videoId,
+      audioTrackId: track.id,
+    );
+    await playTrack(
+      track,
+      queue: [track],
+      resumePositionSec: initialPosition.inSeconds,
+      isVideoHandoff: true,
+    );
+  }
+
+  /// Completes a background video-to-audio handoff on foreground return.
+  Future<VideoHandoffCompletion?> completeVideoBackgroundHandoff({
+    required String expectedVideoId,
+  }) async {
+    final handoff = _activeVideoHandoff;
+    if (handoff == null || handoff.videoId != expectedVideoId) {
+      return null;
+    }
+    _activeVideoHandoff = null;
+
+    if (_state.currentTrack?.id != handoff.audioTrackId) {
+      return const VideoHandoffCompletion(
+        targetVideoPositionSeconds: 0,
+        wasAudioPlaying: false,
+        trackChangedDuringBackground: true,
+      );
+    }
+
+    final wasPlaying =
+        _state.isPlaying || _state.status == AudioPlaybackStatus.loading;
+    final posSec = _state.position.inSeconds;
+    await pause();
+
+    return VideoHandoffCompletion(
+      targetVideoPositionSeconds: posSec < 0 ? 0 : posSec,
+      wasAudioPlaying: wasPlaying,
+      trackChangedDuringBackground: false,
+    );
+  }
+
   void dismissMiniPlayer() {
+    _activeVideoHandoff = null;
     _state = _state.copyWith(isMiniPlayerVisible: false);
     notifyListeners();
   }
@@ -487,7 +837,7 @@ class AudioPlayerController extends ChangeNotifier {
     if (_state.stopAtEndOfTrack) {
       _state = _state.copyWith(stopAtEndOfTrack: false);
       notifyListeners();
-      pause();
+      unawaited(_playbackService.pause().then((_) => flushPlayback()));
       return;
     }
 

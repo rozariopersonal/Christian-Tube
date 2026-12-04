@@ -8,13 +8,24 @@ import '../services/audio_download_service.dart';
 /// Header "Download All" button. Shows aggregate state across the series and
 /// downloads any tracks that are not already downloaded locally. Hidden on web
 /// where the block-file downloader is unavailable.
-class AudioDownloadAllButton extends StatelessWidget {
+class AudioDownloadAllButton extends StatefulWidget {
   final List<AudioTrack> tracks;
+  final int? totalTracks;
+  final Future<List<AudioTrack>> Function()? resolveAllTracks;
 
   const AudioDownloadAllButton({
     super.key,
     required this.tracks,
+    this.totalTracks,
+    this.resolveAllTracks,
   });
+
+  @override
+  State<AudioDownloadAllButton> createState() => _AudioDownloadAllButtonState();
+}
+
+class _AudioDownloadAllButtonState extends State<AudioDownloadAllButton> {
+  bool _resolving = false;
 
   @override
   Widget build(BuildContext context) {
@@ -27,6 +38,8 @@ class AudioDownloadAllButton extends StatelessWidget {
             ? AppTokens.dark
             : AppTokens.light);
     final downloadService = AudioDownloadService.instance;
+    final tracks = widget.tracks;
+    final effectiveTotal = widget.totalTracks ?? tracks.length;
 
     return ListenableBuilder(
       listenable: downloadService,
@@ -52,8 +65,9 @@ class AudioDownloadAllButton extends StatelessWidget {
           }
         }
 
-        final allDownloaded = completed == tracks.length && tracks.isNotEmpty;
-        final anyRunning = running > 0;
+        final allDownloaded =
+            tracks.isNotEmpty && completed >= effectiveTotal;
+        final anyRunning = running > 0 || _resolving;
         final anyFailed = failed > 0;
 
         IconData icon;
@@ -79,13 +93,35 @@ class AudioDownloadAllButton extends StatelessWidget {
         return OutlinedButton.icon(
           onPressed: allDownloaded || anyRunning
               ? null
-              : () => downloadService.downloadTracks(tracks),
+              : () async {
+                  if (widget.resolveAllTracks != null) {
+                    setState(() => _resolving = true);
+                  }
+                  try {
+                    final toDownload = widget.resolveAllTracks != null
+                        ? await widget.resolveAllTracks!()
+                        : tracks;
+                    if (toDownload.isNotEmpty) {
+                      await downloadService.downloadTracks(toDownload);
+                    }
+                  } finally {
+                    if (mounted && _resolving) {
+                      setState(() => _resolving = false);
+                    }
+                  }
+                },
           style: OutlinedButton.styleFrom(
             backgroundColor: bg,
             foregroundColor: tokens.onSurface,
+            padding: const EdgeInsets.symmetric(horizontal: 14),
           ),
-          icon: Icon(icon, size: 20),
-          label: Text(label),
+          icon: Icon(icon, size: 18),
+          label: Text(
+            label,
+            maxLines: 1,
+            softWrap: false,
+            overflow: TextOverflow.ellipsis,
+          ),
         );
       },
     );

@@ -63,9 +63,15 @@ class ShortPlayerOverlay extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return Stack(
-      fit: StackFit.expand,
-      children: [
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        final topInset = MediaQuery.paddingOf(context).top + 60;
+        const bottomInset = 250.0;
+        final availableHeight = constraints.maxHeight - topInset - bottomInset;
+
+        return Stack(
+          fit: StackFit.expand,
+          children: [
         // 2. Full-Screen Tap Arena (Dynamic HUD Auto-Hide, Play/Pause, Double-Tap Heart)
         if (!isNonPlayableLocalShort)
           Positioned.fill(
@@ -177,11 +183,11 @@ class ShortPlayerOverlay extends StatelessWidget {
         ),
 
         // 5. Vertical Position Rail
-        if (!isNonPlayableLocalShort)
+        if (!isNonPlayableLocalShort && availableHeight >= 48)
           Positioned(
             right: 2,
-            top: MediaQuery.paddingOf(context).top + 60,
-            bottom: 250,
+            top: topInset,
+            bottom: bottomInset,
             child: IgnorePointer(
               ignoring: !areControlsVisible,
               child: AnimatedOpacity(
@@ -195,7 +201,7 @@ class ShortPlayerOverlay extends StatelessWidget {
                   ),
                   child: FractionallySizedBox(
                     alignment: Alignment.topCenter,
-                    heightFactor: verticalRailHeightFactor,
+                    heightFactor: verticalRailHeightFactor.clamp(0.0, 1.0),
                     child: Container(
                       decoration: BoxDecoration(
                         color: context.accent,
@@ -208,6 +214,8 @@ class ShortPlayerOverlay extends StatelessWidget {
             ),
           ),
       ],
+    );
+      },
     );
   }
 }

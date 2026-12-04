@@ -4,23 +4,20 @@ import 'package:go_router/go_router.dart';
 import '../../../core/layout/content_width.dart';
 import '../../../core/theme/app_tokens.dart';
 import '../../../shared/services/library_languages_controller.dart';
-import '../../../shared/ui/language_dropdown.dart';
 import '../controllers/audio_library_controller.dart';
+import '../controllers/audio_player_controller.dart';
 import '../models/audio_series.dart';
 import '../widgets/audio_category_chips.dart';
 import '../widgets/audio_category_rail.dart';
 import '../widgets/audio_continue_listening_card.dart';
-import '../widgets/audio_grouped_sections.dart';
 import '../widgets/audio_search_bar.dart';
 import '../widgets/audio_series_carousel.dart';
 import '../widgets/audio_series_grid.dart';
 import '../widgets/audio_channel_grid.dart';
-import '../widgets/audio_view_mode_segmented_bar.dart';
+import '../widgets/playback_queue_sheet.dart';
 
-/// Main Audio tab screen — browse sermon series with real-time inline search,
-/// segmented view modes (Featured, By Category, By Speaker, A–Z), horizontal
-/// category rails, and language filtering. Thin assembler: all behavior
-/// lives in [AudioLibraryController], the widgets are presentational.
+/// Main Audio tab screen — browse YouTube channels, Archive series, and Songs
+/// with real-time inline search, horizontal category rails, and language filtering.
 class AudioLibraryScreen extends StatefulWidget {
   final LibraryLanguagesController? langController;
 
@@ -77,6 +74,24 @@ class _AudioLibraryScreenState extends State<AudioLibraryScreen> {
               ),
             ),
             actions: [
+              ListenableBuilder(
+                listenable: AudioPlayerController.instance,
+                builder: (ctx, _) {
+                  final playerState = AudioPlayerController.instance.state;
+                  if (playerState.queue.isEmpty) return const SizedBox.shrink();
+                  return IconButton(
+                    icon: Badge.count(
+                      count: playerState.queue.length,
+                      child: Icon(
+                        Icons.queue_music_rounded,
+                        color: tokens.onSurfaceMuted,
+                      ),
+                    ),
+                    tooltip: 'Playback Queue',
+                    onPressed: () => showPlaybackQueueSheet(ctx, playerState),
+                  );
+                },
+              ),
               IconButton(
                 icon: const Icon(Icons.refresh),
                 color: tokens.onSurfaceMuted,
@@ -109,57 +124,17 @@ class _AudioLibraryScreenState extends State<AudioLibraryScreen> {
                                 },
                               ),
                             ),
-                            const SizedBox(height: 12),
 
-                            // 2. Language Selector
-                            Padding(
-                              padding: const EdgeInsets.symmetric(horizontal: 20),
-                              child: LanguageDropdown(
-                                selectedLanguages:
-                                    _controller.languageController.state.selectedLanguages,
-                                availableLanguages: state.availableLanguages,
-                                itemCounts: state.languageTrackCounts,
-                                onLanguagesSelected:
-                                    _controller.languageController.selectLanguages,
-                                itemNoun: 'tracks',
-                                headerTitle: 'Audio by Language',
-                              ),
-                            ),
-                            const SizedBox(height: 12),
-
-                            // 3. Format and View Mode Selectors
+                            // 2. Format Toggle Pills (YouTube first & default, Archive, Songs)
                             if (!state.isSearching) ...[
+                              const SizedBox(height: 12),
                               Padding(
                                 padding: const EdgeInsets.symmetric(horizontal: 20),
-                                child: Row(
-                                  children: [
-                                    Expanded(
-                                      child: SegmentedButton<AudioFormat>(
-                                        segments: const [
-                                          ButtonSegment(value: AudioFormat.archive, label: Text('Archive')),
-                                          ButtonSegment(value: AudioFormat.songs, label: Text('Songs')),
-                                          ButtonSegment(value: AudioFormat.youtube, label: Text('YouTube')),
-                                        ],
-                                        selected: {state.selectedFormat},
-                                        onSelectionChanged: (set) => _controller.selectFormat(set.first),
-                                      ),
-                                    ),
-                                  ],
+                                child: _FormatTogglePills(
+                                  selected: state.selectedFormat,
+                                  onSelected: _controller.selectFormat,
                                 ),
                               ),
-                              // The view-mode selector only applies to
-                              // Archive/Songs; the YouTube tab is a single
-                              // subscribed-channel surface with its own sort.
-                              if (state.selectedFormat != AudioFormat.youtube) ...[
-                                const SizedBox(height: 14),
-                                Padding(
-                                  padding: const EdgeInsets.symmetric(horizontal: 20),
-                                  child: AudioViewModeSegmentedBar(
-                                    currentMode: state.viewMode,
-                                    onModeChanged: _controller.setViewMode,
-                                  ),
-                                ),
-                              ],
                             ],
                           ],
                         ),
@@ -263,41 +238,12 @@ class _AudioLibraryScreenState extends State<AudioLibraryScreen> {
       );
     }
 
-    // B. YOUTUBE — dedicated subscribed-channel grid. Category chips and the
-    // view-mode selector only apply to Archive/Songs; the grid owns its own
-    // empty state (including the subscribe call to action).
+    // B. YOUTUBE — dedicated subscribed-channel grid.
     if (state.selectedFormat == AudioFormat.youtube) {
       return _buildYouTubeContent(state);
     }
 
-    // C. BY CATEGORY (ACCORDION / GROUPED SECTIONS)
-    if (state.viewMode == AudioViewMode.byCategory) {
-      return AudioGroupedSections(
-        groups: state.seriesByCategory,
-        onOpenSeries: _openSeries,
-        emptyMessage: 'No audio categories found for selected language.',
-      );
-    }
-
-    // D. BY SPEAKER (ACCORDION / GROUPED SECTIONS)
-    if (state.viewMode == AudioViewMode.bySpeaker) {
-      return AudioGroupedSections(
-        groups: state.seriesBySpeaker,
-        onOpenSeries: _openSeries,
-        emptyMessage: 'No speakers found for selected language.',
-      );
-    }
-
-    // E. ALPHABETICAL (A–Z)
-    if (state.viewMode == AudioViewMode.alphabetical) {
-      return AudioGroupedSections(
-        groups: state.seriesAlphabetical,
-        onOpenSeries: _openSeries,
-        emptyMessage: 'No audio series found for selected language.',
-      );
-    }
-
-    // F. FEATURED (DEFAULT)
+    // C. ARCHIVE / SONGS HOME (Featured layout directly)
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
@@ -429,16 +375,84 @@ class _AudioLibraryScreenState extends State<AudioLibraryScreen> {
           ),
           const SizedBox(height: 20),
         ],
-        // Always rendered: the grid owns its empty state, including the
+        // Always rendered: the list owns its empty state, including the
         // subscribe call to action when there are no subscriptions.
         AudioChannelGrid(
           state: state,
           onReset: _controller.resetFilters,
           onSubscribe: () => context.push('/channels'),
           onOpenSeries: _openSeries,
-          onChannelSortChanged: _controller.setChannelSort,
         ),
       ],
+    );
+  }
+}
+
+class _FormatTogglePills extends StatelessWidget {
+  final AudioFormat selected;
+  final ValueChanged<AudioFormat> onSelected;
+
+  const _FormatTogglePills({
+    required this.selected,
+    required this.onSelected,
+  });
+
+  static const _tabs = [
+    (AudioFormat.youtube, 'YouTube'),
+    (AudioFormat.archive, 'Archive'),
+    (AudioFormat.songs, 'Songs'),
+  ];
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final tokens = context.tokens;
+
+    return Wrap(
+      spacing: 8,
+      runSpacing: 8,
+      children: _tabs.map((entry) {
+        final format = entry.$1;
+        final label = entry.$2;
+        final isSelected = format == selected;
+
+        return Semantics(
+          button: true,
+          selected: isSelected,
+          child: Material(
+            color: Colors.transparent,
+            child: InkWell(
+              onTap: () => onSelected(format),
+              borderRadius: BorderRadius.circular(999),
+              child: Ink(
+                padding:
+                    const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
+                decoration: BoxDecoration(
+                  color: isSelected
+                      ? theme.colorScheme.primary
+                      : tokens.surfaceVariant,
+                  borderRadius: BorderRadius.circular(999),
+                  border: Border.all(
+                    color: isSelected
+                        ? theme.colorScheme.primary
+                        : tokens.surfaceBorder,
+                    width: 1,
+                  ),
+                ),
+                child: Text(
+                  label,
+                  style: theme.textTheme.labelLarge?.copyWith(
+                    color: isSelected
+                        ? theme.colorScheme.onPrimary
+                        : tokens.onSurfaceMuted,
+                    fontWeight: isSelected ? FontWeight.w600 : FontWeight.w500,
+                  ),
+                ),
+              ),
+            ),
+          ),
+        );
+      }).toList(),
     );
   }
 }

@@ -1,5 +1,5 @@
 import 'dart:async';
-import 'dart:math';
+import 'dart:math' as math;
 import 'package:cached_network_image/cached_network_image.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
@@ -53,6 +53,14 @@ class _ShortsTrimmerSheetState extends State<ShortsTrimmerSheet> {
   Timer? _seekThrottleTimer;
   final ScrollController _timelineScrollController = ScrollController();
 
+  double get _minClipDuration =>
+      _totalDuration > 0 ? math.min(15.0, _totalDuration) : 1.0;
+
+  double get _maxClipDuration =>
+      math.min(180.0, math.max(_minClipDuration, _totalDuration));
+
+  double get _maxStartTime => math.max(0.0, _totalDuration - _clipDuration);
+
   double get _clipEndTime =>
       (_clipStartTime + _clipDuration).clamp(0.0, _totalDuration);
 
@@ -65,11 +73,10 @@ class _ShortsTrimmerSheetState extends State<ShortsTrimmerSheet> {
     _totalDuration =
         widget.totalDurationSeconds > 0 ? widget.totalDurationSeconds : 1800.0;
 
-    // Auto-capture preceding 60 seconds up to current playhead
+    // Auto-capture preceding 60 seconds up to current playhead, clamped safely
     final playhead = widget.currentPlayheadSeconds.clamp(0.0, _totalDuration);
-    _clipDuration = 60.0.clamp(15.0, _totalDuration);
-    _clipStartTime =
-        (playhead - _clipDuration).clamp(0.0, _totalDuration - _clipDuration);
+    _clipDuration = 60.0.clamp(_minClipDuration, _maxClipDuration);
+    _clipStartTime = (playhead - _clipDuration).clamp(0.0, _maxStartTime);
     _livePlayheadNotifier.value = _clipStartTime;
 
     final cleanTitle = widget.sourceVideoTitle.trim();
@@ -114,11 +121,7 @@ class _ShortsTrimmerSheetState extends State<ShortsTrimmerSheet> {
   void _nudgeStartTime(double deltaSec) {
     HapticFeedback.selectionClick();
     setState(() {
-      final newStart = (_clipStartTime + deltaSec).clamp(
-        0.0,
-        _totalDuration - _clipDuration,
-      );
-      _clipStartTime = newStart;
+      _clipStartTime = (_clipStartTime + deltaSec).clamp(0.0, _maxStartTime);
     });
     _triggerThrottledSeek(_clipStartTime);
   }
@@ -126,12 +129,9 @@ class _ShortsTrimmerSheetState extends State<ShortsTrimmerSheet> {
   void _nudgeEndTime(double deltaSec) {
     HapticFeedback.selectionClick();
     setState(() {
-      final newDur = (_clipDuration + deltaSec).clamp(15.0, 180.0);
-      if (_clipStartTime + newDur <= _totalDuration) {
-        _clipDuration = newDur;
-      } else {
-        _clipDuration = _totalDuration - _clipStartTime;
-      }
+      _clipDuration =
+          (_clipDuration + deltaSec).clamp(_minClipDuration, _maxClipDuration);
+      _clipStartTime = _clipStartTime.clamp(0.0, _maxStartTime);
     });
     _triggerThrottledSeek(_clipStartTime);
   }
@@ -140,7 +140,7 @@ class _ShortsTrimmerSheetState extends State<ShortsTrimmerSheet> {
     HapticFeedback.mediumImpact();
     setState(() {
       _clipStartTime = (widget.currentPlayheadSeconds - (_clipDuration / 2))
-          .clamp(0.0, _totalDuration - _clipDuration);
+          .clamp(0.0, _maxStartTime);
     });
     _triggerThrottledSeek(_clipStartTime);
   }
@@ -148,11 +148,8 @@ class _ShortsTrimmerSheetState extends State<ShortsTrimmerSheet> {
   void _setDurationPreset(double duration) {
     HapticFeedback.selectionClick();
     setState(() {
-      _clipDuration = duration.clamp(15.0, _totalDuration);
-      if (_clipStartTime + _clipDuration > _totalDuration) {
-        _clipStartTime =
-            (_totalDuration - _clipDuration).clamp(0.0, _totalDuration);
-      }
+      _clipDuration = duration.clamp(_minClipDuration, _maxClipDuration);
+      _clipStartTime = _clipStartTime.clamp(0.0, _maxStartTime);
     });
     _triggerThrottledSeek(_clipStartTime);
   }
@@ -239,7 +236,7 @@ class _ShortsTrimmerSheetState extends State<ShortsTrimmerSheet> {
     final tokens = context.tokens;
 
     return Container(
-      height: min(MediaQuery.sizeOf(context).height * 0.94, 900.0),
+      height: math.min(MediaQuery.sizeOf(context).height * 0.94, 900.0),
       padding: EdgeInsets.only(bottom: bottomInset),
       decoration: BoxDecoration(
         color: tokens.background,
@@ -251,21 +248,20 @@ class _ShortsTrimmerSheetState extends State<ShortsTrimmerSheet> {
           Padding(
             padding: const EdgeInsets.fromLTRB(20, 12, 12, 8),
             child: Row(
-              mainAxisAlignment: MainAxisAlignment.spaceBetween,
               children: [
-                Row(
-                  children: [
-                    Icon(Icons.content_cut, color: tokens.accent, size: 22),
-                    const SizedBox(width: 8),
-                    Text(
-                      'Create Short (Up to 3 mins)',
-                      style: TextStyle(
-                        color: tokens.onSurface,
-                        fontSize: 18,
-                        fontWeight: FontWeight.bold,
-                      ),
+                Icon(Icons.content_cut, color: tokens.accent, size: 22),
+                const SizedBox(width: 8),
+                Expanded(
+                  child: Text(
+                    'Create Short (Up to 3 mins)',
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: TextStyle(
+                      color: tokens.onSurface,
+                      fontSize: 18,
+                      fontWeight: FontWeight.bold,
                     ),
-                  ],
+                  ),
                 ),
                 IconButton(
                   icon: Icon(Icons.close, color: tokens.onSurfaceMuted),
@@ -302,114 +298,105 @@ class _ShortsTrimmerSheetState extends State<ShortsTrimmerSheet> {
 
                   // 2. VIEWFINDER DRAG HINT & TOOLBAR
                   const SizedBox(height: 8),
-                  Row(
-                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                  Wrap(
+                    spacing: 8,
+                    runSpacing: 8,
+                    crossAxisAlignment: WrapCrossAlignment.center,
                     children: [
                       // Framing Style Switch (9:16 Vertical Short vs 16:9 Landscape)
-                      Row(
-                        children: [
-                          _buildFramingPill(
-                            mode: ShortsFramingMode.portrait9x16,
-                            label: '9:16 Short',
-                            icon: Icons.crop_portrait,
-                          ),
-                          const SizedBox(width: 6),
-                          _buildFramingPill(
-                            mode: ShortsFramingMode.landscape16x9,
-                            label: '16:9 Landscape',
-                            icon: Icons.stay_current_landscape,
-                          ),
-                        ],
+                      _buildFramingPill(
+                        mode: ShortsFramingMode.portrait9x16,
+                        label: '9:16 Short',
+                        icon: Icons.crop_portrait,
                       ),
-
-                      // Play/Pause & Loop preview toggles
-                      Row(
-                        children: [
-                          InkWell(
-                            onTap: () {
-                              HapticFeedback.selectionClick();
-                              _previewPlayerKey.currentState?.togglePlayPause();
-                            },
+                      _buildFramingPill(
+                        mode: ShortsFramingMode.landscape16x9,
+                        label: '16:9 Landscape',
+                        icon: Icons.stay_current_landscape,
+                      ),
+                      // Play/Pause preview toggle
+                      InkWell(
+                        onTap: () {
+                          HapticFeedback.selectionClick();
+                          _previewPlayerKey.currentState?.togglePlayPause();
+                        },
+                        borderRadius: BorderRadius.circular(20),
+                        child: Container(
+                          padding: const EdgeInsets.symmetric(
+                              horizontal: 8, vertical: 4),
+                          decoration: BoxDecoration(
+                            color: tokens.surface,
                             borderRadius: BorderRadius.circular(20),
-                            child: Container(
-                              padding: const EdgeInsets.symmetric(
-                                  horizontal: 8, vertical: 4),
-                              decoration: BoxDecoration(
-                                color: tokens.surface,
-                                borderRadius: BorderRadius.circular(20),
-                                border: Border.all(
-                                  color: tokens.accent.withValues(alpha: 0.6),
-                                ),
-                              ),
-                              child: Row(
-                                mainAxisSize: MainAxisSize.min,
-                                children: [
-                                  Icon(
-                                    Icons.play_arrow_rounded,
-                                    size: 13,
-                                    color: tokens.accent,
-                                  ),
-                                  const SizedBox(width: 3),
-                                  Text(
-                                    'Play/Pause',
-                                    style: TextStyle(
-                                      color: tokens.onSurface,
-                                      fontSize: 11,
-                                      fontWeight: FontWeight.bold,
-                                    ),
-                                  ),
-                                ],
-                              ),
+                            border: Border.all(
+                              color: tokens.accent.withValues(alpha: 0.6),
                             ),
                           ),
-                          const SizedBox(width: 6),
-                          // Loop preview toggle
-                          InkWell(
-                            onTap: () {
-                              HapticFeedback.selectionClick();
-                              setState(() {
-                                _isLooping = !_isLooping;
-                              });
-                            },
+                          child: Row(
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              Icon(
+                                Icons.play_arrow_rounded,
+                                size: 13,
+                                color: tokens.accent,
+                              ),
+                              const SizedBox(width: 3),
+                              Text(
+                                'Play/Pause',
+                                style: TextStyle(
+                                  color: tokens.onSurface,
+                                  fontSize: 11,
+                                  fontWeight: FontWeight.bold,
+                                ),
+                              ),
+                            ],
+                          ),
+                        ),
+                      ),
+                      // Loop preview toggle
+                      InkWell(
+                        onTap: () {
+                          HapticFeedback.selectionClick();
+                          setState(() {
+                            _isLooping = !_isLooping;
+                          });
+                        },
+                        borderRadius: BorderRadius.circular(20),
+                        child: Container(
+                          padding: const EdgeInsets.symmetric(
+                              horizontal: 8, vertical: 4),
+                          decoration: BoxDecoration(
+                            color: tokens.surface,
                             borderRadius: BorderRadius.circular(20),
-                            child: Container(
-                              padding: const EdgeInsets.symmetric(
-                                  horizontal: 8, vertical: 4),
-                              decoration: BoxDecoration(
-                                color: tokens.surface,
-                                borderRadius: BorderRadius.circular(20),
-                                border: Border.all(
+                            border: Border.all(
+                              color: _isLooping
+                                  ? tokens.accent
+                                  : tokens.surfaceBorder,
+                            ),
+                          ),
+                          child: Row(
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              Icon(
+                                Icons.repeat,
+                                size: 12,
+                                color: _isLooping
+                                    ? tokens.accent
+                                    : tokens.onSurfaceMuted,
+                              ),
+                              const SizedBox(width: 4),
+                              Text(
+                                _isLooping ? 'Loop On' : 'Loop Off',
+                                style: TextStyle(
                                   color: _isLooping
                                       ? tokens.accent
-                                      : tokens.surfaceBorder,
+                                      : tokens.onSurfaceMuted,
+                                  fontSize: 11,
+                                  fontWeight: FontWeight.bold,
                                 ),
                               ),
-                              child: Row(
-                                mainAxisSize: MainAxisSize.min,
-                                children: [
-                                  Icon(
-                                    Icons.repeat,
-                                    size: 12,
-                                    color: _isLooping
-                                        ? tokens.accent
-                                        : tokens.onSurfaceMuted,
-                                  ),
-                                  const SizedBox(width: 4),
-                                  Text(
-                                    _isLooping ? 'Loop On' : 'Loop Off',
-                                    style: TextStyle(
-                                      color: _isLooping
-                                          ? tokens.accent
-                                          : tokens.onSurfaceMuted,
-                                      fontSize: 11,
-                                      fontWeight: FontWeight.bold,
-                                    ),
-                                  ),
-                                ],
-                              ),
-                            ),
+                            ],
                           ),
-                        ],
+                        ),
                       ),
                     ],
                   ),
@@ -417,16 +404,23 @@ class _ShortsTrimmerSheetState extends State<ShortsTrimmerSheet> {
                   if (is9x16) ...[
                     const SizedBox(height: 6),
                     Row(
+                      crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
-                        Icon(Icons.touch_app_outlined,
-                            color: tokens.accent, size: 13),
+                        Padding(
+                          padding: const EdgeInsets.only(top: 2),
+                          child: Icon(Icons.touch_app_outlined,
+                              color: tokens.accent, size: 13),
+                        ),
                         const SizedBox(width: 5),
-                        Text(
-                          'Drag on the preview to move the 9:16 crop window across the stage',
-                          style: TextStyle(
-                            color: tokens.onSurfaceMuted,
-                            fontSize: 11,
-                            fontStyle: FontStyle.italic,
+                        Expanded(
+                          child: Text(
+                            'Drag on the preview to move the 9:16 crop window across the stage',
+                            softWrap: true,
+                            style: TextStyle(
+                              color: tokens.onSurfaceMuted,
+                              fontSize: 11,
+                              fontStyle: FontStyle.italic,
+                            ),
                           ),
                         ),
                       ],
@@ -436,37 +430,43 @@ class _ShortsTrimmerSheetState extends State<ShortsTrimmerSheet> {
                   const SizedBox(height: 18),
 
                   // 3. TIMELINE TRACK & FINE-TUNE SCRUBBING
-                  Row(
-                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                    children: [
-                      Text(
-                        'POSITION IN FULL VIDEO',
-                        style: TextStyle(
-                          color: tokens.onSurfaceMuted,
-                          fontSize: 12,
-                          fontWeight: FontWeight.bold,
-                          letterSpacing: 1.1,
-                        ),
-                      ),
-                      Container(
-                        padding: const EdgeInsets.symmetric(
-                            horizontal: 8, vertical: 2),
-                        decoration: BoxDecoration(
-                          color: tokens.surface,
-                          borderRadius: BorderRadius.circular(8),
-                          border: Border.all(color: tokens.surfaceBorder),
-                        ),
-                        child: Text(
-                          '${_formatSeconds(_clipStartTime)}  ➔  ${_formatSeconds(_clipEndTime)}',
+                  SizedBox(
+                    width: double.infinity,
+                    child: Wrap(
+                      alignment: WrapAlignment.spaceBetween,
+                      crossAxisAlignment: WrapCrossAlignment.center,
+                      spacing: 8,
+                      runSpacing: 6,
+                      children: [
+                        Text(
+                          'POSITION IN FULL VIDEO',
                           style: TextStyle(
-                            color: tokens.onSurface,
+                            color: tokens.onSurfaceMuted,
                             fontSize: 12,
-                            fontWeight: FontWeight.w600,
-                            fontFamily: 'monospace',
+                            fontWeight: FontWeight.bold,
+                            letterSpacing: 1.1,
                           ),
                         ),
-                      ),
-                    ],
+                        Container(
+                          padding: const EdgeInsets.symmetric(
+                              horizontal: 8, vertical: 2),
+                          decoration: BoxDecoration(
+                            color: tokens.surface,
+                            borderRadius: BorderRadius.circular(8),
+                            border: Border.all(color: tokens.surfaceBorder),
+                          ),
+                          child: Text(
+                            '${_formatSeconds(_clipStartTime)}  ➔  ${_formatSeconds(_clipEndTime)}',
+                            style: TextStyle(
+                              color: tokens.onSurface,
+                              fontSize: 12,
+                              fontWeight: FontWeight.w600,
+                              fontFamily: 'monospace',
+                            ),
+                          ),
+                        ),
+                      ],
+                    ),
                   ),
                   const SizedBox(height: 8),
 
@@ -666,8 +666,10 @@ class _ShortsTrimmerSheetState extends State<ShortsTrimmerSheet> {
                                     (livePlayhead / _totalDuration)
                                         .clamp(0.0, 1.0);
                                 return Positioned(
-                                  left: (livePct * trackWidth)
-                                      .clamp(0.0, trackWidth - 2.5),
+                                  left: (livePct * trackWidth).clamp(
+                                    0.0,
+                                    math.max(0.0, trackWidth - 2.5),
+                                  ),
                                   top: 0,
                                   bottom: 0,
                                   child: Container(
@@ -693,20 +695,23 @@ class _ShortsTrimmerSheetState extends State<ShortsTrimmerSheet> {
                               child: GestureDetector(
                                 behavior: HitTestBehavior.opaque,
                                 onHorizontalDragUpdate: (details) {
+                                  if (trackWidth <= 0) return;
                                   final double deltaPct =
-                                      details.primaryDelta! / trackWidth;
+                                      (details.primaryDelta ?? 0.0) /
+                                          trackWidth;
                                   final double deltaSec =
                                       deltaPct * _totalDuration;
                                   setState(() {
                                     _clipStartTime =
                                         (_clipStartTime + deltaSec).clamp(
                                       0.0,
-                                      _totalDuration - _clipDuration,
+                                      _maxStartTime,
                                     );
                                   });
                                   _triggerThrottledSeek(_clipStartTime);
                                 },
                                 onTapDown: (details) {
+                                  if (trackWidth <= 0) return;
                                   final tapX = details.localPosition.dx;
                                   final tapPct =
                                       (tapX / trackWidth).clamp(0.0, 1.0);
@@ -715,7 +720,7 @@ class _ShortsTrimmerSheetState extends State<ShortsTrimmerSheet> {
                                     _clipStartTime =
                                         (tapSec - (_clipDuration / 2)).clamp(
                                       0.0,
-                                      _totalDuration - _clipDuration,
+                                      _maxStartTime,
                                     );
                                   });
                                   _triggerThrottledSeek(_clipStartTime);
@@ -735,18 +740,18 @@ class _ShortsTrimmerSheetState extends State<ShortsTrimmerSheet> {
                     crossAxisAlignment: CrossAxisAlignment.center,
                     children: [
                       // Start Nudge (-5s, -1s, +1s, +5s)
-                      Row(
-                        mainAxisSize: MainAxisSize.min,
+                      Wrap(
+                        alignment: WrapAlignment.center,
+                        crossAxisAlignment: WrapCrossAlignment.center,
+                        spacing: 4,
+                        runSpacing: 4,
                         children: [
-                          Text('Start: ',
+                          Text('Start:',
                               style: TextStyle(
                                   color: tokens.onSurfaceMuted, fontSize: 11)),
                           _buildNudgeBtn('-5s', () => _nudgeStartTime(-5.0)),
-                          const SizedBox(width: 3),
                           _buildNudgeBtn('-1s', () => _nudgeStartTime(-1.0)),
-                          const SizedBox(width: 3),
                           _buildNudgeBtn('+1s', () => _nudgeStartTime(1.0)),
-                          const SizedBox(width: 3),
                           _buildNudgeBtn('+5s', () => _nudgeStartTime(5.0)),
                         ],
                       ),
@@ -783,18 +788,18 @@ class _ShortsTrimmerSheetState extends State<ShortsTrimmerSheet> {
                       ),
                       const SizedBox(height: 8),
                       // End Nudge (-5s, -1s, +1s, +5s)
-                      Row(
-                        mainAxisSize: MainAxisSize.min,
+                      Wrap(
+                        alignment: WrapAlignment.center,
+                        crossAxisAlignment: WrapCrossAlignment.center,
+                        spacing: 4,
+                        runSpacing: 4,
                         children: [
-                          Text('End: ',
+                          Text('End:',
                               style: TextStyle(
                                   color: tokens.onSurfaceMuted, fontSize: 11)),
                           _buildNudgeBtn('-5s', () => _nudgeEndTime(-5.0)),
-                          const SizedBox(width: 3),
                           _buildNudgeBtn('-1s', () => _nudgeEndTime(-1.0)),
-                          const SizedBox(width: 3),
                           _buildNudgeBtn('+1s', () => _nudgeEndTime(1.0)),
-                          const SizedBox(width: 3),
                           _buildNudgeBtn('+5s', () => _nudgeEndTime(5.0)),
                         ],
                       ),
@@ -804,87 +809,105 @@ class _ShortsTrimmerSheetState extends State<ShortsTrimmerSheet> {
                   const SizedBox(height: 20),
 
                   // 4. DURATION CONTROL & PRESETS
-                  Row(
-                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                    children: [
-                      Text(
-                        'CLIP DURATION',
-                        style: TextStyle(
-                          color: tokens.onSurfaceMuted,
-                          fontSize: 12,
-                          fontWeight: FontWeight.bold,
-                          letterSpacing: 1.1,
-                        ),
-                      ),
-                      Container(
-                        padding: const EdgeInsets.symmetric(
-                            horizontal: 10, vertical: 4),
-                        decoration: BoxDecoration(
-                          color: tokens.accent.withValues(alpha: 0.2),
-                          borderRadius: BorderRadius.circular(12),
-                          border: Border.all(color: tokens.accent),
-                        ),
-                        child: Text(
-                          _formatSeconds(_clipDuration),
+                  SizedBox(
+                    width: double.infinity,
+                    child: Wrap(
+                      alignment: WrapAlignment.spaceBetween,
+                      crossAxisAlignment: WrapCrossAlignment.center,
+                      spacing: 8,
+                      runSpacing: 6,
+                      children: [
+                        Text(
+                          'CLIP DURATION',
                           style: TextStyle(
-                            color: tokens.accent,
-                            fontSize: 13,
+                            color: tokens.onSurfaceMuted,
+                            fontSize: 12,
                             fontWeight: FontWeight.bold,
+                            letterSpacing: 1.1,
                           ),
                         ),
-                      ),
-                    ],
+                        Container(
+                          padding: const EdgeInsets.symmetric(
+                              horizontal: 10, vertical: 4),
+                          decoration: BoxDecoration(
+                            color: tokens.accent.withValues(alpha: 0.2),
+                            borderRadius: BorderRadius.circular(12),
+                            border: Border.all(color: tokens.accent),
+                          ),
+                          child: Text(
+                            _formatSeconds(_clipDuration),
+                            style: TextStyle(
+                              color: tokens.accent,
+                              fontSize: 13,
+                              fontWeight: FontWeight.bold,
+                            ),
+                          ),
+                        ),
+                      ],
+                    ),
                   ),
                   const SizedBox(height: 6),
 
                   // Quick Presets: 15s, 30s, 60s, 180s
-                  Row(
+                  Wrap(
+                    spacing: 8,
+                    runSpacing: 8,
                     children: [
                       _buildPresetChip('15s', 15.0),
-                      const SizedBox(width: 8),
                       _buildPresetChip('30s', 30.0),
-                      const SizedBox(width: 8),
                       _buildPresetChip('60s (Standard)', 60.0),
-                      const SizedBox(width: 8),
                       _buildPresetChip('180s (Max)', 180.0),
                     ],
                   ),
 
                   const SizedBox(height: 6),
-                  SliderTheme(
-                    data: SliderTheme.of(context).copyWith(
-                      trackHeight: 6,
-                      activeTrackColor: tokens.accent,
-                      inactiveTrackColor: tokens.surfaceBorder,
-                      thumbColor: tokens.accent,
-                      thumbShape:
-                          const RoundSliderThumbShape(enabledThumbRadius: 10),
-                      overlayColor: tokens.accent.withValues(alpha: 0.2),
-                      valueIndicatorColor: tokens.accent,
-                      valueIndicatorTextStyle: TextStyle(
-                        color: tokens.accent.computeLuminance() > 0.45
-                            ? Colors.black
-                            : Colors.white,
-                        fontWeight: FontWeight.bold,
-                      ),
-                    ),
-                    child: Slider(
-                      value: _clipDuration,
-                      min: 15.0,
-                      max: 180.0,
-                      divisions: 33,
-                      label: _formatSeconds(_clipDuration),
-                      onChanged: (val) {
-                        setState(() {
-                          _clipDuration = val;
-                          if (_clipStartTime + _clipDuration > _totalDuration) {
-                            _clipStartTime = (_totalDuration - _clipDuration)
-                                .clamp(0.0, _totalDuration);
-                          }
-                        });
-                        _triggerThrottledSeek(_clipStartTime);
-                      },
-                    ),
+                  Builder(
+                    builder: (context) {
+                      final double minDur = _minClipDuration;
+                      final double maxDur = _maxClipDuration;
+                      final double range = maxDur - minDur;
+                      final bool canSlide = range > 0;
+                      final int? divisions = !canSlide
+                          ? null
+                          : (range >= 5.0
+                              ? (range / 5.0).round()
+                              : (range >= 1.0 ? range.round() : null));
+                      return SliderTheme(
+                        data: SliderTheme.of(context).copyWith(
+                          trackHeight: 6,
+                          activeTrackColor: tokens.accent,
+                          inactiveTrackColor: tokens.surfaceBorder,
+                          thumbColor: tokens.accent,
+                          thumbShape: const RoundSliderThumbShape(
+                              enabledThumbRadius: 10),
+                          overlayColor: tokens.accent.withValues(alpha: 0.2),
+                          valueIndicatorColor: tokens.accent,
+                          valueIndicatorTextStyle: TextStyle(
+                            color: tokens.accent.computeLuminance() > 0.45
+                                ? tokens.scrim
+                                : tokens.onScrim,
+                            fontWeight: FontWeight.bold,
+                          ),
+                        ),
+                        child: Slider(
+                          value: _clipDuration.clamp(minDur, maxDur),
+                          min: minDur,
+                          max: maxDur,
+                          divisions: divisions,
+                          label: _formatSeconds(_clipDuration),
+                          onChanged: canSlide
+                              ? (val) {
+                                  setState(() {
+                                    _clipDuration = val.clamp(minDur, maxDur);
+                                    _clipStartTime = _clipStartTime.clamp(
+                                        0.0, _maxStartTime);
+                                  });
+                                  _triggerThrottledSeek(_clipStartTime);
+                                }
+                              : null,
+                        ),
+                      );
+                    },
                   ),
 
                   const SizedBox(height: 20),
@@ -945,16 +968,22 @@ class _ShortsTrimmerSheetState extends State<ShortsTrimmerSheet> {
                   const SizedBox(height: 24),
 
                   // 6. PUBLISH BUTTON
-                  SizedBox(
-                    width: double.infinity,
-                    height: 52,
+                  ConstrainedBox(
+                    constraints: const BoxConstraints(
+                      minWidth: double.infinity,
+                      minHeight: 48,
+                    ),
                     child: ElevatedButton(
                       onPressed: _onPublish,
                       style: ElevatedButton.styleFrom(
                         backgroundColor: tokens.accent,
                         foregroundColor: tokens.accent.computeLuminance() > 0.45
-                            ? Colors.black
-                            : Colors.white,
+                            ? tokens.scrim
+                            : tokens.onScrim,
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 16,
+                          vertical: 14,
+                        ),
                         shape: RoundedRectangleBorder(
                           borderRadius: BorderRadius.circular(14),
                         ),
@@ -962,14 +991,19 @@ class _ShortsTrimmerSheetState extends State<ShortsTrimmerSheet> {
                       ),
                       child: const Row(
                         mainAxisAlignment: MainAxisAlignment.center,
+                        mainAxisSize: MainAxisSize.min,
                         children: [
                           Icon(Icons.rocket_launch, size: 20),
                           SizedBox(width: 10),
-                          Text(
-                            'Publish Short (720p)',
-                            style: TextStyle(
-                              fontSize: 16,
-                              fontWeight: FontWeight.bold,
+                          Flexible(
+                            child: Text(
+                              'Publish Short (720p)',
+                              textAlign: TextAlign.center,
+                              softWrap: true,
+                              style: TextStyle(
+                                fontSize: 16,
+                                fontWeight: FontWeight.bold,
+                              ),
                             ),
                           ),
                         ],
@@ -1024,14 +1058,18 @@ class _ShortsTrimmerSheetState extends State<ShortsTrimmerSheet> {
                   : context.tokens.onSurfaceMuted,
             ),
             const SizedBox(width: 4),
-            Text(
-              label,
-              style: TextStyle(
-                color: isSelected
-                    ? context.tokens.accent
-                    : context.tokens.onSurfaceMuted,
-                fontSize: 11.5,
-                fontWeight: isSelected ? FontWeight.bold : FontWeight.w500,
+            Flexible(
+              child: Text(
+                label,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: TextStyle(
+                  color: isSelected
+                      ? context.tokens.accent
+                      : context.tokens.onSurfaceMuted,
+                  fontSize: 11.5,
+                  fontWeight: isSelected ? FontWeight.bold : FontWeight.w500,
+                ),
               ),
             ),
           ],

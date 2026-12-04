@@ -108,96 +108,19 @@ class _WatchPlansScreenState extends State<WatchPlansScreen> {
     await prefs.setString(key, jsonEncode(data));
   }
 
-  void _showCreatePlanDialog() {
-    final titleCtrl = TextEditingController();
-    final descCtrl = TextEditingController();
-    int targetMins = 20;
-
-    showDialog(
+  Future<void> _showCreatePlanDialog() async {
+    final messenger = ScaffoldMessenger.of(context);
+    final newPlan = await showDialog<WatchPlan>(
       context: context,
-      builder: (ctx) => StatefulBuilder(
-        builder: (context, setDialogState) {
-          return AlertDialog(
-            shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
-            title: Row(
-              children: [
-                Icon(Icons.playlist_add, color: Theme.of(context).colorScheme.primary),
-                const SizedBox(width: 8),
-                Text('Create ${AppConfig.appName} Plan'),
-              ],
-            ),
-            content: SingleChildScrollView(
-              child: Column(
-                mainAxisSize: MainAxisSize.min,
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  TextField(
-                    controller: titleCtrl,
-                    decoration: const InputDecoration(
-                      labelText: 'Plan Title *',
-                      hintText: 'e.g. Daily Calculus Sprint',
-                      border: OutlineInputBorder(),
-                    ),
-                  ),
-                  const SizedBox(height: 12),
-                  TextField(
-                    controller: descCtrl,
-                    maxLines: 2,
-                    decoration: const InputDecoration(
-                      labelText: 'Description (Optional)',
-                      hintText: 'What are your learning goals?',
-                      border: OutlineInputBorder(),
-                    ),
-                  ),
-                  const SizedBox(height: 16),
-                  Text('Daily Goal: $targetMins minutes/day', style: const TextStyle(fontWeight: FontWeight.bold)),
-                  Slider(
-                    value: targetMins.toDouble(),
-                    min: 5,
-                    max: 60,
-                    divisions: 11,
-                    label: '$targetMins mins',
-                    onChanged: (val) {
-                      setDialogState(() => targetMins = val.toInt());
-                    },
-                  ),
-                ],
-              ),
-            ),
-            actions: [
-              TextButton(
-                onPressed: () => Navigator.pop(ctx),
-                child: const Text('Cancel'),
-              ),
-              ElevatedButton(
-                onPressed: () {
-                  final title = titleCtrl.text.trim();
-                  if (title.isNotEmpty) {
-                    final newPlan = WatchPlan(
-                      id: 'plan_${DateTime.now().millisecondsSinceEpoch}',
-                      title: title,
-                      description: descCtrl.text.trim().isNotEmpty ? descCtrl.text.trim() : null,
-                      targetMinutesPerDay: targetMins,
-                      completedVideosCount: 0,
-                      streakDays: 0,
-                      createdAt: DateTime.now(),
-                    );
-                    setState(() {
-                      _plans.insert(0, newPlan);
-                    });
-                    _savePlans();
-                    Navigator.pop(ctx);
-                    ScaffoldMessenger.of(context).showSnackBar(
-                      SnackBar(content: Text('Created plan "$title"!')),
-                    );
-                  }
-                },
-                child: const Text('Create Plan'),
-              ),
-            ],
-          );
-        },
-      ),
+      builder: (_) => const _CreateWatchPlanDialog(),
+    );
+    if (newPlan == null || !mounted) return;
+    setState(() {
+      _plans.insert(0, newPlan);
+    });
+    _savePlans();
+    messenger.showSnackBar(
+      SnackBar(content: Text('Created plan "${newPlan.title}"!')),
     );
   }
 
@@ -208,7 +131,11 @@ class _WatchPlansScreenState extends State<WatchPlansScreen> {
     return Scaffold(
       appBar: AppBar(
         automaticallyImplyLeading: false,
-        title: Text('${AppConfig.appName} Watch Plans'),
+        title: Text(
+          '${AppConfig.appName} Watch Plans',
+          maxLines: 1,
+          overflow: TextOverflow.ellipsis,
+        ),
         actions: [
           IconButton(
             icon: const Icon(Icons.add_circle_outline),
@@ -296,23 +223,31 @@ class _WatchPlansScreenState extends State<WatchPlansScreen> {
                                   style: TextStyle(color: context.tokens.onSurfaceMuted, fontSize: 13),
                                 ),
                               const SizedBox(height: 14),
-                              Row(
-                                crossAxisAlignment: CrossAxisAlignment.center,
+                              Wrap(
+                                spacing: 12,
+                                runSpacing: 8,
+                                alignment: WrapAlignment.spaceBetween,
+                                crossAxisAlignment: WrapCrossAlignment.center,
                                 children: [
-                                  Expanded(
-                                    child: Wrap(
-                                      spacing: 12,
-                                      runSpacing: 8,
-                                      crossAxisAlignment: WrapCrossAlignment.center,
-                                      children: [
-                                        Icon(Icons.timer_outlined, size: 16, color: theme.colorScheme.primary),
-                                        const SizedBox(width: 6),
-                                        Text('${plan.targetMinutesPerDay} mins/day', style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w500)),
-                                        Icon(Icons.check_circle_outline, size: 16, color: Theme.of(context).colorScheme.primary),
-                                        const SizedBox(width: 6),
-                                        Text('${plan.completedVideosCount} completed', style: const TextStyle(fontSize: 13)),
-                                      ],
-                                    ),
+                                  Row(
+                                    mainAxisSize: MainAxisSize.min,
+                                    children: [
+                                      Icon(Icons.timer_outlined, size: 16, color: theme.colorScheme.primary),
+                                      const SizedBox(width: 6),
+                                      Flexible(
+                                        child: Text('${plan.targetMinutesPerDay} mins/day', style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w500)),
+                                      ),
+                                    ],
+                                  ),
+                                  Row(
+                                    mainAxisSize: MainAxisSize.min,
+                                    children: [
+                                      Icon(Icons.check_circle_outline, size: 16, color: Theme.of(context).colorScheme.primary),
+                                      const SizedBox(width: 6),
+                                      Flexible(
+                                        child: Text('${plan.completedVideosCount} completed', style: const TextStyle(fontSize: 13)),
+                                      ),
+                                    ],
                                   ),
                                   TextButton(
                                     onPressed: () {
@@ -330,6 +265,113 @@ class _WatchPlansScreenState extends State<WatchPlansScreen> {
                   },
                 ),
               ),
+    );
+  }
+}
+
+class _CreateWatchPlanDialog extends StatefulWidget {
+  const _CreateWatchPlanDialog();
+
+  @override
+  State<_CreateWatchPlanDialog> createState() => _CreateWatchPlanDialogState();
+}
+
+class _CreateWatchPlanDialogState extends State<_CreateWatchPlanDialog> {
+  final TextEditingController _titleCtrl = TextEditingController();
+  final TextEditingController _descCtrl = TextEditingController();
+  int _targetMins = 20;
+
+  @override
+  void dispose() {
+    _titleCtrl.dispose();
+    _descCtrl.dispose();
+    super.dispose();
+  }
+
+  void _submit() {
+    final title = _titleCtrl.text.trim();
+    if (title.isEmpty) return;
+    final desc = _descCtrl.text.trim();
+    final newPlan = WatchPlan(
+      id: 'plan_${DateTime.now().millisecondsSinceEpoch}',
+      title: title,
+      description: desc.isNotEmpty ? desc : null,
+      targetMinutesPerDay: _targetMins,
+      completedVideosCount: 0,
+      streakDays: 0,
+      createdAt: DateTime.now(),
+    );
+    Navigator.pop(context, newPlan);
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return AlertDialog(
+      insetPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 24),
+      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
+      title: Row(
+        children: [
+          Icon(
+            Icons.playlist_add,
+            color: Theme.of(context).colorScheme.primary,
+          ),
+          const SizedBox(width: 8),
+          Expanded(
+            child: Text('Create ${AppConfig.appName} Plan'),
+          ),
+        ],
+      ),
+      content: SingleChildScrollView(
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            TextField(
+              controller: _titleCtrl,
+              decoration: const InputDecoration(
+                labelText: 'Plan Title *',
+                hintText: 'e.g. Daily Calculus Sprint',
+                border: OutlineInputBorder(),
+              ),
+            ),
+            const SizedBox(height: 12),
+            TextField(
+              controller: _descCtrl,
+              maxLines: 2,
+              decoration: const InputDecoration(
+                labelText: 'Description (Optional)',
+                hintText: 'What are your learning goals?',
+                border: OutlineInputBorder(),
+              ),
+            ),
+            const SizedBox(height: 16),
+            Text(
+              'Daily Goal: $_targetMins minutes/day',
+              style: const TextStyle(fontWeight: FontWeight.bold),
+            ),
+            Slider(
+              value: _targetMins.toDouble(),
+              min: 5,
+              max: 60,
+              divisions: 11,
+              label: '$_targetMins mins',
+              onChanged: (val) {
+                setState(() => _targetMins = val.toInt());
+              },
+            ),
+          ],
+        ),
+      ),
+      actions: [
+        TextButton(
+          onPressed: () => Navigator.pop(context),
+          child: const Text('Cancel'),
+        ),
+        ElevatedButton(
+          onPressed: _submit,
+          child: const Text('Create Plan'),
+        ),
+      ],
     );
   }
 }

@@ -74,7 +74,7 @@ import { AuthService } from './auth.service';
               <div class="popover-identity">
                 <div class="popover-name">{{ user.displayName }}</div>
                 <div class="popover-email">
-                  {{ isGuest(user) ? 'Guest session' : user.email }}
+                  {{ user.email }}
                 </div>
               </div>
               <button
@@ -104,23 +104,6 @@ import { AuthService } from './auth.service';
                   </button>
                 }
               </div>
-            } @else if (isGuest(user)) {
-              <div class="status-pill">
-                <span class="material-symbols-rounded" aria-hidden="true">cloud_off</span>
-                <span>Guest session · Local changes saved on this device</span>
-              </div>
-              <div class="gsi-section">
-                <div #gsiHost class="gsi-host"></div>
-                @if (!gsiRendered()) {
-                  <button
-                    type="button"
-                    class="primary-btn"
-                    (click)="auth.promptGoogleSignIn()"
-                  >
-                    Sign in with Google
-                  </button>
-                }
-              </div>
             } @else {
               <div class="status-pill ok">
                 <span class="material-symbols-rounded" aria-hidden="true">cloud_done</span>
@@ -129,6 +112,19 @@ import { AuthService } from './auth.service';
             }
 
             <div class="popover-actions">
+              <a class="menu-link" routerLink="/watch-later" (click)="close()">
+                <span class="material-symbols-rounded">watch_later</span>
+                <span>Watch Later</span>
+              </a>
+              <a class="menu-link" routerLink="/playlists" (click)="close()">
+                <span class="material-symbols-rounded">playlist_play</span>
+                <span>Playlists</span>
+              </a>
+              <a class="menu-link" routerLink="/history" (click)="close()">
+                <span class="material-symbols-rounded">history</span>
+                <span>History</span>
+              </a>
+              <div class="menu-divider"></div>
               <a class="menu-link" routerLink="/settings" (click)="close()">
                 <span class="material-symbols-rounded">tune</span>
                 <span>Settings</span>
@@ -196,13 +192,33 @@ import { AuthService } from './auth.service';
                   Sign in with Google
                 </button>
               }
-              <button
-                type="button"
-                class="ghost-btn full"
-                (click)="continueAsGuest()"
-              >
-                Continue as Guest
-              </button>
+            </div>
+
+            <div class="popover-actions">
+              <a class="menu-link" routerLink="/settings" (click)="close()">
+                <span class="material-symbols-rounded">tune</span>
+                <span>Settings</span>
+              </a>
+            </div>
+
+            <div class="popover-actions">
+              <div class="menu-divider"></div>
+              <a class="menu-link" routerLink="/watch-later" (click)="close()">
+                <span class="material-symbols-rounded">watch_later</span>
+                <span>Watch Later</span>
+              </a>
+              <a class="menu-link" routerLink="/playlists" (click)="close()">
+                <span class="material-symbols-rounded">playlist_play</span>
+                <span>Playlists</span>
+              </a>
+              <a class="menu-link" routerLink="/history" (click)="close()">
+                <span class="material-symbols-rounded">history</span>
+                <span>History</span>
+              </a>
+              <a class="menu-link" routerLink="/settings" (click)="close()">
+                <span class="material-symbols-rounded">tune</span>
+                <span>Settings</span>
+              </a>
             </div>
           }
         </div>
@@ -463,15 +479,11 @@ import { AuthService } from './auth.service';
         font-weight: 500;
       }
 
-      .ghost-btn.full {
-        width: 100%;
-      }
-
       .danger-btn {
         padding: 8px 14px;
         border-radius: var(--radius-pill);
-        background-color: #dc2626;
-        color: #ffffff;
+        background-color: var(--error);
+        color: var(--on-error);
         font-size: 13px;
         font-weight: 600;
       }
@@ -633,10 +645,6 @@ export class AccountAvatarMenuComponent {
     }
   }
 
-  isGuest(user: { isGuest?: boolean; id: string }): boolean {
-    return Boolean(user.isGuest) || user.id.startsWith('guest_');
-  }
-
   initials(name: string): string {
     const clean = (name || 'U').trim();
     const parts = clean.split(/\s+/);
@@ -650,11 +658,6 @@ export class AccountAvatarMenuComponent {
     this.open.set(false);
     this.confirmingSignOut.set(false);
     this.auth.signOut();
-  }
-
-  async continueAsGuest(): Promise<void> {
-    await this.auth.signInAsGuest();
-    this.close();
   }
 
   private tryRenderGsiButton(host: HTMLElement): void {
