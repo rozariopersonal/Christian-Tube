@@ -17,6 +17,9 @@ appId: org.rozario.christiantube.mobile
 - assertVisible:
     text: "All"
 - takeScreenshot: "01_main_feed"
+- tapOn:
+    text: "Later"
+    optional: true
 
 # 3. Test Navigation Shell: Words (Micro-feed / Scripture) Tab
 - tapOn:
