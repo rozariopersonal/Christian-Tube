@@ -315,6 +315,17 @@ jobs:
           sudo udevadm trigger --name-match=kvm
           ls -l /dev/kvm || echo "::warning::KVM not available on this runner; emulator will use software emulation"
 
+      - name: Build x86_64 APK for E2E Emulator
+        env:
+          KEYSTORE_BASE64: ${{ secrets.KEYSTORE_BASE64 }}
+          KEYSTORE_PASSWORD: ${{ secrets.KEYSTORE_PASSWORD }}
+          KEY_ALIAS: ${{ secrets.KEY_ALIAS }}
+          KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
+        run: |
+          cd apps/mobile
+          flutter build apk --release --target-platform=android-x64 --build-name="${{ env.VERSION_NAME }}" --android-skip-build-dependency-validation
+          cp build/app/outputs/flutter-apk/app-release.apk ../../e2e-x64.apk
+
       - name: 'Gate 3: E2E Quality Gate (Android Emulator Smoke Test)'
         continue-on-error: ${{ github.ref != 'refs/heads/main' }}
         uses: reactivecircus/android-emulator-runner@v2
@@ -329,8 +340,8 @@ jobs:
           disable-animations: true
           script: |
             export PATH="$PATH:$HOME/.maestro/bin"
-            echo "Installing ${{ env.TARGET_APK_NAME }} on emulator..."
-            adb install ./${{ env.TARGET_APK_NAME }}
+            echo "Installing e2e-x64.apk on x86_64 emulator..."
+            adb install ./e2e-x64.apk
             echo "Running Maestro smoke flow..."
             maestro test .maestro/smoke_flow.yaml
 
