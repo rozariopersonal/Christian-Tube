@@ -28,6 +28,7 @@ import '../channels/channel_service.dart';
 import '../channels/channel_detail_screen.dart';
 import '../profile/user_service.dart';
 import '../../core/config/app_config.dart';
+import 'controllers/video_queue_controller.dart';
 import 'widgets/youtube_playlist_widget.dart';
 import 'players/universal_video_player.dart';
 import 'widgets/shorts_trimmer_sheet.dart';
@@ -45,6 +46,8 @@ class VideoPlayerScreen extends StatefulWidget {
   final String? playlistTitle;
   final int initialPlaylistIndex;
   final double? startSeconds;
+  final VideoQueueController? queueController;
+  final PlaylistService? playlistService;
 
   const VideoPlayerScreen({
     super.key,
@@ -54,6 +57,8 @@ class VideoPlayerScreen extends StatefulWidget {
     this.playlistTitle,
     this.initialPlaylistIndex = 0,
     this.startSeconds,
+    this.queueController,
+    this.playlistService,
   });
 
   @override
@@ -81,6 +86,13 @@ class _VideoPlayerScreenState extends State<VideoPlayerScreen>
   String? _relatedCursorBeforeId;
   List<Video> _playlist = [];
   int _playlistIndex = 0;
+  bool _isQueueBound = false;
+
+  VideoQueueController get _queueController =>
+      widget.queueController ?? VideoQueueController.instance;
+
+  PlaylistService get _playlistService =>
+      widget.playlistService ?? PlaylistService.instance;
   bool _isDescriptionExpanded = false;
   bool _hasNote = false;
   AudioTrack? _matchedAudioTrack;
@@ -121,8 +133,21 @@ class _VideoPlayerScreenState extends State<VideoPlayerScreen>
     _activeVideoId = widget.videoId;
     _video = widget.initialVideo;
     _activeStartSeconds = widget.startSeconds;
-    _playlist = widget.playlist != null ? List.from(widget.playlist!) : [];
-    _playlistIndex = widget.initialPlaylistIndex;
+    if (widget.playlist != null) {
+      _playlist = List.from(widget.playlist!);
+      _playlistIndex = widget.initialPlaylistIndex;
+    } else {
+      final qState = _queueController.state;
+      final qIdx = qState.queue.indexWhere((v) => v.id == widget.videoId);
+      if (qState.hasQueue && qIdx >= 0) {
+        _isQueueBound = true;
+        _playlist = List.of(qState.queue);
+        _playlistIndex = qState.currentVideo?.id == widget.videoId
+            ? qState.currentIndex
+            : qIdx;
+        _queueController.addListener(_onQueueChanged);
+      }
+    }
     _watchScrollController.addListener(_onWatchScroll);
 
     if (_video != null) {
@@ -279,8 +304,42 @@ class _VideoPlayerScreenState extends State<VideoPlayerScreen>
     } catch (_) {}
   }
 
+  void _onQueueChanged() {
+    if (!mounted || !_isQueueBound) return;
+    final qState = _queueController.state;
+    if (!qState.hasQueue) {
+      _queueController.removeListener(_onQueueChanged);
+      setState(() {
+        _isQueueBound = false;
+        _playlist = [];
+        _playlistIndex = 0;
+      });
+      return;
+    }
+
+    final nextList = List<Video>.of(qState.queue);
+    final nextIndex = qState.currentIndex.clamp(0, nextList.length - 1);
+    final nextVideo = nextList[nextIndex];
+    if (nextVideo.id != _activeVideoId) {
+      _switchToPlaylistVideo(nextList, nextIndex);
+    } else {
+      setState(() {
+        _playlist = nextList;
+        _playlistIndex = nextIndex;
+      });
+    }
+  }
+
   void _playNextInPlaylist() {
     if (_playlist.isEmpty) return;
+    if (_isQueueBound) {
+      if (_playlistIndex < _playlist.length - 1) {
+        _queueController.skipNext();
+      } else if (_loopMode == PlaylistLoopMode.all) {
+        _queueController.selectAt(0);
+      }
+      return;
+    }
     if (_playlistIndex < _playlist.length - 1) {
       _selectVideoFromPlaylist(_playlistIndex + 1);
     } else if (_loopMode == PlaylistLoopMode.all) {
@@ -313,18 +372,31 @@ class _VideoPlayerScreenState extends State<VideoPlayerScreen>
   }
 
   void _playPreviousInPlaylist() {
-    if (_playlist.isNotEmpty && _playlistIndex > 0) {
-      _selectVideoFromPlaylist(_playlistIndex - 1);
+    if (_playlist.isEmpty || _playlistIndex <= 0) return;
+    if (_isQueueBound) {
+      _queueController.skipPrevious();
+      return;
     }
+    _selectVideoFromPlaylist(_playlistIndex - 1);
   }
 
   void _selectVideoFromPlaylist(int index) {
     if (index < 0 || index >= _playlist.length) return;
+    if (_isQueueBound) {
+      _queueController.selectAt(index);
+      return;
+    }
+    _switchToPlaylistVideo(_playlist, index);
+  }
+
+  void _switchToPlaylistVideo(List<Video> list, int index) {
+    if (index < 0 || index >= list.length) return;
     _cancelAutoplayCountdown();
     _saveAndResetPosition();
     unawaited(AudioPlayerController.instance.pause());
-    final nextVid = _playlist[index];
+    final nextVid = list[index];
     setState(() {
+      _playlist = list;
       _playlistIndex = index;
       _activeVideoId = nextVid.id;
       _video = nextVid;
@@ -342,6 +414,17 @@ class _VideoPlayerScreenState extends State<VideoPlayerScreen>
   }
 
   void _toggleShuffle() {
+    if (_isQueueBound) {
+      final nextShuffle = !_isShuffle;
+      setState(() => _isShuffle = nextShuffle);
+      if (nextShuffle && _playlist.isNotEmpty) {
+        final current = _playlist[_playlistIndex];
+        final remaining = List<Video>.from(_playlist)..removeAt(_playlistIndex);
+        remaining.shuffle();
+        _queueController.setQueue([current, ...remaining], initialIndex: 0);
+      }
+      return;
+    }
     setState(() {
       _isShuffle = !_isShuffle;
       if (_isShuffle && _playlist.isNotEmpty) {
@@ -581,6 +664,14 @@ class _VideoPlayerScreenState extends State<VideoPlayerScreen>
     _saveAndResetPosition();
     unawaited(AudioPlayerController.instance.pause());
     final playlistIndex = _playlist.indexWhere((item) => item.id == video.id);
+    if (_isQueueBound) {
+      if (playlistIndex >= 0) {
+        _queueController.selectAt(playlistIndex);
+        return;
+      }
+      _isQueueBound = false;
+      _queueController.removeListener(_onQueueChanged);
+    }
     setState(() {
       if (playlistIndex >= 0) {
         _playlistIndex = playlistIndex;
@@ -650,6 +741,9 @@ class _VideoPlayerScreenState extends State<VideoPlayerScreen>
   @override
   void dispose() {
     WidgetsBinding.instance.removeObserver(this);
+    if (_isQueueBound) {
+      _queueController.removeListener(_onQueueChanged);
+    }
     _positionSaveTimer?.cancel();
     _autoplayCountdownTimer?.cancel();
     _portraitExitCooldownTimer?.cancel();
@@ -1317,7 +1411,9 @@ class _VideoPlayerScreenState extends State<VideoPlayerScreen>
   // ── Playlist Widget ────────────────────────────────────────────────────────
   Widget _buildPlaylistWidget(BuildContext context) {
     return YouTubePlaylistWidget(
-      title: widget.playlistTitle ?? 'Playlist',
+      title: _isQueueBound
+          ? 'Play Now'
+          : (widget.playlistTitle ?? 'Playlist'),
       playlist: _playlist,
       currentIndex: _playlistIndex,
       onSelectVideo: _selectVideoFromPlaylist,
@@ -1329,6 +1425,36 @@ class _VideoPlayerScreenState extends State<VideoPlayerScreen>
       onToggleShuffle: _toggleShuffle,
       isAutoplay: _isAutoplay,
       onToggleAutoplay: _setAutoplay,
+      onRemoveVideo: _isQueueBound ? _queueController.removeAt : null,
+      onClear: _isQueueBound ? _queueController.clear : null,
+      onSaveAsPlaylist: _isQueueBound ? _openSaveQueueAsPlaylistDialog : null,
+    );
+  }
+
+  Future<void> _openSaveQueueAsPlaylistDialog() async {
+    if (_playlist.isEmpty) return;
+    final name = await showDialog<String>(
+      context: context,
+      builder: (_) => const _SaveQueuePlaylistDialog(),
+    );
+    if (name == null || name.isEmpty || !mounted) return;
+
+    final videos = List<Video>.of(_playlist);
+    if (videos.isEmpty) return;
+
+    final created = await _playlistService.createPlaylistWithVideos(
+      name,
+      videos: videos,
+    );
+    if (!mounted) return;
+    ScaffoldMessenger.maybeOf(context)?.showSnackBar(
+      SnackBar(
+        content: Text(
+          'Saved "${created.title}" (${created.videoCount} videos)',
+        ),
+        behavior: SnackBarBehavior.floating,
+        duration: const Duration(seconds: 2),
+      ),
     );
   }
 
@@ -1455,6 +1581,59 @@ class _VideoPlayerScreenState extends State<VideoPlayerScreen>
               ),
             ),
           ),
+        ),
+      ],
+    );
+  }
+}
+
+class _SaveQueuePlaylistDialog extends StatefulWidget {
+  const _SaveQueuePlaylistDialog();
+
+  @override
+  State<_SaveQueuePlaylistDialog> createState() =>
+      _SaveQueuePlaylistDialogState();
+}
+
+class _SaveQueuePlaylistDialogState extends State<_SaveQueuePlaylistDialog> {
+  final TextEditingController _nameController = TextEditingController();
+
+  @override
+  void dispose() {
+    _nameController.dispose();
+    super.dispose();
+  }
+
+  void _submit() {
+    final trimmed = _nameController.text.trim();
+    if (trimmed.isEmpty) return;
+    Navigator.of(context).pop(trimmed);
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return AlertDialog(
+      title: const Text('Save Queue as Playlist'),
+      content: SingleChildScrollView(
+        child: TextField(
+          controller: _nameController,
+          autofocus: true,
+          textInputAction: TextInputAction.done,
+          onSubmitted: (_) => _submit(),
+          decoration: const InputDecoration(
+            labelText: 'Playlist name',
+            hintText: 'e.g. Sunday Watch Queue',
+          ),
+        ),
+      ),
+      actions: [
+        TextButton(
+          onPressed: () => Navigator.of(context).pop(),
+          child: const Text('Cancel'),
+        ),
+        FilledButton(
+          onPressed: _submit,
+          child: const Text('Save'),
         ),
       ],
     );

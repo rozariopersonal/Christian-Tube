@@ -160,23 +160,56 @@ class PlaylistService extends ChangeNotifier {
     String title, {
     String? description,
     Video? initialVideo,
+  }) {
+    final initialVideos =
+        initialVideo != null ? [initialVideo] : const <Video>[];
+    return _createPlaylistInternal(
+      title,
+      description: description,
+      videos: initialVideos,
+    );
+  }
+
+  /// Creates a new playlist pre-populated with [videos] (deduplicated by
+  /// `video.id` in insertion order), persisting once and enqueuing `create`
+  /// followed by `add_item` sync operations.
+  Future<Playlist> createPlaylistWithVideos(
+    String name, {
+    required List<Video> videos,
+    String? description,
+  }) {
+    final seenIds = <String>{};
+    final uniqueVideos = <Video>[];
+    for (final video in videos) {
+      if (video.id.isEmpty || !seenIds.add(video.id)) continue;
+      uniqueVideos.add(video);
+    }
+    return _createPlaylistInternal(
+      name,
+      description: description,
+      videos: uniqueVideos,
+    );
+  }
+
+  Future<Playlist> _createPlaylistInternal(
+    String title, {
+    String? description,
+    required List<Video> videos,
   }) async {
     final trimmedTitle = title.trim();
     final trimmedDesc = description?.trim();
     final id = _idGenerator();
     final now = DateTime.now();
     final ts = _sync.nowServerAligned();
-    final initialVideos =
-        initialVideo != null ? [initialVideo] : const <Video>[];
 
     final created = Playlist(
       id: id,
       title: trimmedTitle,
       description:
           (trimmedDesc != null && trimmedDesc.isNotEmpty) ? trimmedDesc : null,
-      thumbnailUrl: initialVideo?.thumbnailUrl,
-      videoCount: initialVideos.length,
-      videos: initialVideos,
+      thumbnailUrl: videos.isNotEmpty ? videos.first.thumbnailUrl : null,
+      videoCount: videos.length,
+      videos: videos,
       createdAt: now,
       updatedAt: now,
       clientUpdatedAt: ts,
@@ -196,12 +229,12 @@ class PlaylistService extends ChangeNotifier {
       },
     );
 
-    if (initialVideo != null) {
+    for (final video in videos) {
       await _sync.enqueuePlaylistOp(
         opType: 'add_item',
         playlistId: id,
         payload: {
-          'videoId': initialVideo.id,
+          'videoId': video.id,
           'playlist': created.toJson(),
         },
       );
