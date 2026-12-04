@@ -14,6 +14,7 @@ class AudioTrackListTile extends StatelessWidget {
   final int savedPositionSeconds;
   final List<AudioTrack> queue;
   final VoidCallback? onPlay;
+  final AudioPlayerController? controller;
 
   const AudioTrackListTile({
     super.key,
@@ -22,31 +23,30 @@ class AudioTrackListTile extends StatelessWidget {
     required this.savedPositionSeconds,
     required this.queue,
     this.onPlay,
+    this.controller,
   });
 
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
-    final tokens = theme.extension<AppTokens>() ??
-        (theme.brightness == Brightness.dark
-            ? AppTokens.dark
-            : AppTokens.light);
+    final tokens = context.tokens;
+    final activeController = controller ?? AudioPlayerController.instance;
 
     return ListenableBuilder(
-      listenable: AudioPlayerController.instance,
+      listenable: activeController,
       builder: (context, _) {
-        final state = AudioPlayerController.instance.state;
+        final state = activeController.state;
         final isCurrentTrack = state.currentTrack?.id == track.id;
         final isPlaying = isCurrentTrack && state.isPlaying;
         final savedPos = savedPositionSeconds;
 
         void playFromHere() {
           if (isCurrentTrack) {
-            AudioPlayerController.instance.togglePlayPause();
+            activeController.togglePlayPause();
           } else if (onPlay != null) {
             onPlay!();
           } else {
-            AudioPlayerController.instance.playTrack(
+            activeController.playTrack(
               track,
               queue: queue,
               resumePositionSec: savedPos > 5 ? savedPos : null,
@@ -217,10 +217,11 @@ class AudioTrackListTile extends StatelessWidget {
 
                           const SizedBox(height: 8),
 
-                          // Unboxed ghost action icons (Download, Video, Share)
+                          // Unboxed ghost action icons (Download, Video, Share, Queue)
                           AudioTrackActionIcons(
                             track: track,
                             positionSeconds: activePos,
+                            controller: activeController,
                           ),
                         ],
                       ),

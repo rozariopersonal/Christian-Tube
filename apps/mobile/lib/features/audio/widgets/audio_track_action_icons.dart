@@ -4,6 +4,7 @@ import 'package:share_plus/share_plus.dart';
 
 import '../../../core/link/deep_link_service.dart';
 import '../../../core/theme/app_tokens.dart';
+import '../controllers/audio_player_controller.dart';
 import '../models/audio_track.dart';
 import 'audio_track_download_control.dart';
 
@@ -75,29 +76,32 @@ void shareAudioTrack(AudioTrack track) {
   );
 }
 
-/// Shared unboxed ghost action icons row (Download, Watch Video, Share) used
-/// by both the always-expanded track list item and the mini audio player.
+enum _TrackQueueAction { playNow, playNext, addToQueue }
+
+/// Shared unboxed ghost action icons row (Download, Watch Video, Share, Queue)
+/// used by both the always-expanded track list item and the mini audio player.
 class AudioTrackActionIcons extends StatelessWidget {
   final AudioTrack track;
   final int positionSeconds;
   final Widget? trailing;
+  final AudioPlayerController? controller;
+  final bool showQueueMenu;
 
   const AudioTrackActionIcons({
     super.key,
     required this.track,
     required this.positionSeconds,
     this.trailing,
+    this.controller,
+    this.showQueueMenu = true,
   });
 
   @override
   Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    final tokens = theme.extension<AppTokens>() ??
-        (theme.brightness == Brightness.dark
-            ? AppTokens.dark
-            : AppTokens.light);
+    final tokens = context.tokens;
     final hasVideo =
         track.youtubeVideoId != null && track.youtubeVideoId!.isNotEmpty;
+    final activeController = controller ?? AudioPlayerController.instance;
 
     return Row(
       children: [
@@ -118,11 +122,111 @@ class AudioTrackActionIcons extends StatelessWidget {
           color: tokens.onSurfaceMuted,
           onPressed: () => shareAudioTrack(track),
         ),
+        if (showQueueMenu) ...[
+          const SizedBox(width: 8),
+          _QueueActionMenuButton(
+            track: track,
+            controller: activeController,
+            iconColor: tokens.onSurfaceMuted,
+          ),
+        ],
         if (trailing != null) ...[
           const Spacer(),
           trailing!,
         ],
       ],
+    );
+  }
+}
+
+class _QueueActionMenuButton extends StatelessWidget {
+  final AudioTrack track;
+  final AudioPlayerController controller;
+  final Color iconColor;
+
+  const _QueueActionMenuButton({
+    required this.track,
+    required this.controller,
+    required this.iconColor,
+  });
+
+  void _showFeedback(BuildContext context, String message) {
+    final messenger = ScaffoldMessenger.maybeOf(context);
+    if (messenger == null) return;
+    messenger
+      ..hideCurrentSnackBar()
+      ..showSnackBar(
+        SnackBar(
+          content: Text(message),
+          duration: const Duration(seconds: 2),
+        ),
+      );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final tokens = context.tokens;
+    final primary = context.primary;
+
+    return PopupMenuButton<_TrackQueueAction>(
+      tooltip: 'Queue options',
+      color: tokens.surfaceElevated,
+      padding: EdgeInsets.zero,
+      onSelected: (action) {
+        switch (action) {
+          case _TrackQueueAction.playNow:
+            controller.playNow(track);
+          case _TrackQueueAction.playNext:
+            controller.playNext(track);
+            _showFeedback(context, 'Added to Play Next');
+          case _TrackQueueAction.addToQueue:
+            controller.addToQueue(track);
+            _showFeedback(context, 'Added to Play Now queue');
+        }
+      },
+      itemBuilder: (ctx) => [
+        PopupMenuItem<_TrackQueueAction>(
+          value: _TrackQueueAction.playNow,
+          child: Row(
+            children: [
+              Icon(Icons.bolt_rounded, size: 18, color: primary),
+              const SizedBox(width: 10),
+              Text('Play Now', style: TextStyle(color: tokens.onSurface)),
+            ],
+          ),
+        ),
+        PopupMenuItem<_TrackQueueAction>(
+          value: _TrackQueueAction.playNext,
+          child: Row(
+            children: [
+              Icon(Icons.playlist_play_rounded, size: 18, color: tokens.onSurface),
+              const SizedBox(width: 10),
+              Text('Play Next', style: TextStyle(color: tokens.onSurface)),
+            ],
+          ),
+        ),
+        PopupMenuItem<_TrackQueueAction>(
+          value: _TrackQueueAction.addToQueue,
+          child: Row(
+            children: [
+              Icon(Icons.add_to_queue_rounded, size: 18, color: tokens.onSurface),
+              const SizedBox(width: 10),
+              Text('Add to Queue', style: TextStyle(color: tokens.onSurface)),
+            ],
+          ),
+        ),
+      ],
+      child: SizedBox(
+        width: 28,
+        height: 28,
+        child: Center(
+          child: Icon(
+            Icons.playlist_add_rounded,
+            size: 18,
+            color: iconColor,
+          ),
+        ),
+      ),
     );
   }
 }
