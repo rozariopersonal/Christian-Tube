@@ -6,6 +6,7 @@ import 'package:mobile/core/utils/formatters.dart';
 import 'package:mobile/shared/ui/recommendation_video_card.dart';
 import 'package:mobile/shared/ui/search_video_card.dart';
 import 'package:mobile/shared/ui/video_card.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 
 ThemeData _testTheme() {
   return ThemeData(
@@ -238,5 +239,68 @@ void main() {
     expect(heartButtonRect.center.dy, closeTo(avatarRect.center.dy, 1.0));
     expect(watchLaterButtonRect.center.dy, closeTo(avatarRect.center.dy, 1.0));
     expect(menuButtonRect.center.dy, closeTo(avatarRect.center.dy, 1.0));
+  });
+
+  testWidgets('VideoCard heart, watch later, and options actions work on tap',
+      (tester) async {
+    SharedPreferences.setMockInitialValues({});
+    final video = _makeVideo(viewCount: 1200);
+    var optionsTapped = false;
+
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: _testTheme(),
+        home: Scaffold(
+          body: VideoCard(
+            video: video,
+            onTap: () {},
+            onOptionTap: () => optionsTapped = true,
+          ),
+        ),
+      ),
+    );
+
+    // Tap heart to like and again to unlike.
+    await tester.tap(find.byIcon(Icons.favorite_border_rounded));
+    await tester.pumpAndSettle();
+    expect(find.byIcon(Icons.favorite_rounded), findsOneWidget);
+
+    await tester.tap(find.byIcon(Icons.favorite_rounded));
+    await tester.pumpAndSettle();
+    expect(find.byIcon(Icons.favorite_border_rounded), findsOneWidget);
+
+    // Tap watch later to save and again to remove.
+    await tester.tap(find.byIcon(Icons.watch_later_outlined));
+    await tester.pumpAndSettle();
+    final watchLaterActiveFinder = find.descendant(
+      of: find.byType(IconButton),
+      matching: find.byIcon(Icons.watch_later_rounded),
+    );
+    expect(watchLaterActiveFinder, findsOneWidget);
+    expect(find.text('Saved to Watch Later'), findsOneWidget);
+
+    await tester.pump(const Duration(seconds: 3));
+    await tester.tap(watchLaterActiveFinder);
+    await tester.pumpAndSettle();
+    expect(find.byIcon(Icons.watch_later_outlined), findsOneWidget);
+    expect(find.text('Removed from Watch Later'), findsOneWidget);
+
+    // Tap three-dot menu with custom onOptionTap.
+    await tester.tap(find.byIcon(Icons.more_vert));
+    await tester.pumpAndSettle();
+    expect(optionsTapped, isTrue);
+
+    // Tap three-dot menu without onOptionTap opens VideoOptionsBottomSheet.
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: _testTheme(),
+        home: Scaffold(
+          body: VideoCard(video: video, onTap: () {}),
+        ),
+      ),
+    );
+    await tester.tap(find.byIcon(Icons.more_vert));
+    await tester.pumpAndSettle();
+    expect(find.text('Save to Playlist'), findsOneWidget);
   });
 }
