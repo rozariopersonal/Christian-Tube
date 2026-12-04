@@ -4,11 +4,13 @@ import 'package:share_plus/share_plus.dart';
 import '../../../core/layout/content_width.dart';
 import '../../../core/link/deep_link_service.dart';
 import '../../../core/theme/app_tokens.dart';
+import '../controllers/audio_player_controller.dart';
 import '../controllers/audio_series_controller.dart';
 import '../models/audio_series.dart';
 import '../widgets/audio_search_bar.dart';
 import '../widgets/audio_series_header.dart';
 import '../widgets/audio_track_list_tile.dart';
+import '../widgets/playback_queue_sheet.dart';
 
 /// Displays the tracks of an audio series with "Play All", individual track
 /// resume badges, live equalizers, responsive layout constraints, and an
@@ -90,6 +92,25 @@ class _AudioSeriesScreenState extends State<AudioSeriesScreen> {
               ),
             ),
             actions: [
+              ListenableBuilder(
+                listenable: AudioPlayerController.instance,
+                builder: (ctx, _) {
+                  final playerState = AudioPlayerController.instance.state;
+                  if (playerState.queue.isEmpty) return const SizedBox.shrink();
+                  return IconButton(
+                    icon: Badge.count(
+                      count: playerState.queue.length,
+                      child: Icon(
+                        Icons.queue_music_rounded,
+                        color: tokens.onSurfaceMuted,
+                        size: 21,
+                      ),
+                    ),
+                    tooltip: 'Playback Queue',
+                    onPressed: () => showPlaybackQueueSheet(ctx, playerState),
+                  );
+                },
+              ),
               if (series != null)
                 PopupMenuButton<AudioTrackSort>(
                   initialValue: state.sort,

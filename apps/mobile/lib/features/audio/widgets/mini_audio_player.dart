@@ -8,6 +8,7 @@ import '../controllers/audio_player_controller.dart';
 import '../models/playback_state.dart';
 import 'audio_track_action_icons.dart';
 import 'full_audio_player_sheet.dart';
+import 'playback_queue_sheet.dart';
 
 /// Standard height reserved for the floating mini audio player.
 const double kMiniAudioPlayerHeight = 122.0;
@@ -160,6 +161,27 @@ class MiniAudioPlayer extends StatelessWidget {
                                   ),
                                 ),
                                 const SizedBox(width: 8),
+                                IconButton(
+                                  icon: Badge.count(
+                                    count: state.queue.length,
+                                    isLabelVisible: state.queue.isNotEmpty,
+                                    child: Icon(
+                                      Icons.queue_music_rounded,
+                                      size: 20,
+                                      color: tokens.onSurfaceMuted,
+                                    ),
+                                  ),
+                                  tooltip: 'Playback Queue',
+                                  visualDensity: VisualDensity.compact,
+                                  padding: const EdgeInsets.all(4),
+                                  constraints: const BoxConstraints(
+                                    minWidth: 30,
+                                    minHeight: 30,
+                                  ),
+                                  onPressed: () =>
+                                      showPlaybackQueueSheet(context, state),
+                                ),
+                                const SizedBox(width: 2),
                                 if (state.isLoading)
                                   SizedBox(
                                     width: 34,
