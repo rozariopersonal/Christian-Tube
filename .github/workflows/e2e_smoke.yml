@@ -4,6 +4,9 @@ name: E2E Smoke Test (manual, no release)
 # Never tags, never publishes. Use it to iterate on .maestro/smoke_flow.yaml
 # without going through release.yml.
 on:
+  push:
+    branches:
+      - 'ci/e2e-**'
   workflow_dispatch:
     inputs:
       ref:
