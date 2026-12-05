@@ -48,8 +48,9 @@ appId: org.rozario.christiantube.mobile
 # 5. Interact with Metadata & Actions
 # Tap Like
 - tapOn: "Like"
-- assertVisible: "Liked"
-  optional: true
+- assertVisible:
+    text: "Liked"
+    optional: true
 
 # Tap Share
 - tapOn: "Share"
@@ -62,13 +63,12 @@ appId: org.rozario.christiantube.mobile
 - tapOn: "Subscribe"
 - assertVisible:
     text: "Subscribed"
-
-  optional: true
+    optional: true
 
 # 6. Expand description
-- tapOn: "Description"
-  optional: true
-- pressKey: Back
+- tapOn:
+    text: "Description"
+    optional: true
 
 # 7. Play a related video, then restore the first video with Back
 - scrollUntilVisible:
