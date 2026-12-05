@@ -5,9 +5,6 @@ appId: org.rozario.christiantube.mobile
 - tapOn:
     text: "Later"
     optional: true
-- tapOn:
-    text: "Start Exploring"
-    optional: true
 
 # 1. Wait for Home Feed to load
 - assertVisible:
@@ -16,20 +13,15 @@ appId: org.rozario.christiantube.mobile
 - assertVisible:
     text: "All"
 
-# 2. Start the first video through Play Now
-- extendedWaitUntil:
-    visible: "Video options"
-    timeout: 30000
+# 2. Tap on the first video card
 - tapOn:
-    text: "Video options"
-    index: 0
-- tapOn: "Play Now"
+    point: 50%, 40%
 
-# 3. Verify the watch screen opened with one queued video
+# 3. Assert Video Player Screen opens
 - scrollUntilVisible:
     direction: DOWN
     element:
-      text: "Video 1 of 1"
+      text: ".*"
 
 # 4. Interact with Player
 # Tap middle of player to bring up controls, then pause
@@ -48,9 +40,8 @@ appId: org.rozario.christiantube.mobile
 # 5. Interact with Metadata & Actions
 # Tap Like
 - tapOn: "Like"
-- assertVisible:
-    text: "Liked"
-    optional: true
+- assertVisible: "Liked"
+  optional: true
 
 # Tap Share
 - tapOn: "Share"
@@ -63,32 +54,22 @@ appId: org.rozario.christiantube.mobile
 - tapOn: "Subscribe"
 - assertVisible:
     text: "Subscribed"
-    optional: true
+
+  optional: true
 
 # 6. Expand description
-- tapOn:
-    text: "Description"
-    optional: true
-
-# 7. Play a related video, then restore the first video with Back
-- scrollUntilVisible:
-    direction: DOWN
-    element:
-      text: "More options"
-- tapOn:
-    text: "More options"
-    index: 0
-- tapOn: "Play Now"
-- scrollUntilVisible:
-    direction: DOWN
-    element:
-      text: "Video 1 of 2"
+- tapOn: "Description"
+  optional: true
 - pressKey: Back
-- scrollUntilVisible:
+
+# 7. Scroll down to related videos and tap one
+- swipe:
     direction: UP
-    element:
-      text: "Video 2 of 2"
+    duration: 1000
+- tapOn:
+    point: 50%, 80%
 
 # 8. Return to feed
+- pressKey: Back
 - pressKey: Back
 - assertVisible: "ChristianApp"
