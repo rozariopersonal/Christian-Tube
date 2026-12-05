@@ -5,6 +5,9 @@ appId: org.rozario.christiantube.mobile
 - tapOn:
     text: "Later"
     optional: true
+- tapOn:
+    text: "Start Exploring"
+    optional: true
 
 # 1. Wait for Home Feed to load
 - assertVisible:
@@ -14,13 +17,19 @@ appId: org.rozario.christiantube.mobile
     text: "All"
 
 # 2. Start the first video through Play Now
+- extendedWaitUntil:
+    visible: "Video options"
+    timeout: 30000
 - tapOn:
     text: "Video options"
     index: 0
 - tapOn: "Play Now"
 
 # 3. Verify the watch screen opened with one queued video
-- assertVisible: "Video 1 of 1"
+- scrollUntilVisible:
+    direction: DOWN
+    element:
+      text: "Video 1 of 1"
 
 # 4. Interact with Player
 # Tap middle of player to bring up controls, then pause
@@ -70,7 +79,10 @@ appId: org.rozario.christiantube.mobile
     text: "More options"
     index: 0
 - tapOn: "Play Now"
-- assertVisible: "Video 1 of 2"
+- scrollUntilVisible:
+    direction: DOWN
+    element:
+      text: "Video 1 of 2"
 - pressKey: Back
 - scrollUntilVisible:
     direction: UP

@@ -116,4 +116,3 @@ describe('WatchVideoComponent Play Now', () => {
     expect(component.library.queue()).toEqual([]);
   });
 });
-
