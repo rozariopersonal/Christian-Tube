@@ -127,6 +127,21 @@ class AudioStorageService {
     return write;
   }
 
+  /// Clears the saved session after earlier writes while preserving listening history.
+  Future<void> clearPlaybackState() {
+    final clearedAt = DateTime.now().toUtc();
+    final write = _pendingPlaybackWrite.then((_) async {
+      final prefs = await SharedPreferences.getInstance();
+      await prefs.remove(_lastTrackKey);
+      await prefs.remove(_lastQueueKey);
+      await prefs.remove(_lastQueueIndexKey);
+      await prefs.setString(_lastPlaybackUpdatedAtKey, clearedAt.toIso8601String());
+    });
+    _pendingPlaybackWrite = write.then<void>((_) {},
+        onError: (Object _, StackTrace __) {});
+    return write;
+  }
+
   /// Restores the complete playback session state if one was previously persisted.
   Future<StoredPlaybackState?> getLastPlaybackState() async {
     final prefs = await SharedPreferences.getInstance();

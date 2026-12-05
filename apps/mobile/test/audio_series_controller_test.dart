@@ -57,6 +57,22 @@ AudioSeries _series(List<AudioTrack> tracks) {
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
 
+  test('playing a song selects only the requested track', () async {
+    final tracks = [_track('1', 'First'), _track('2', 'Second')];
+    final songs = _series(tracks).copyWith(category: 'Songs');
+    final played = <AudioTrack>[];
+    final controller = AudioSeriesController(
+      seriesId: 's1',
+      initialSeries: songs,
+      catalogService: _FakeCatalogService(songs),
+      storageService: _FakeStorageService(),
+      playSong: (track) async => played.add(track),
+    );
+    await controller.playTrack(tracks.first);
+    expect(played, [tracks.first]);
+    controller.dispose();
+  });
+
   group('AudioSeriesViewState in-channel search', () {
     final tracks = [
       _track('1', 'Romans Exposition – Justification by Faith'),

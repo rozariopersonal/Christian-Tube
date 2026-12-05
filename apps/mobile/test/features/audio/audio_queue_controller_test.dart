@@ -135,6 +135,10 @@ class _SavedSnapshot {
 
 class _FakeStorageService implements AudioStorageService {
   final List<_SavedSnapshot> savedStates = [];
+  int clearCalls = 0;
+
+  @override
+  Future<void> clearPlaybackState() async { clearCalls++; }
   final Map<String, int> positions = {};
 
   @override
@@ -511,6 +515,7 @@ void main() {
       expect(controller.state.queueIndex, -1);
       expect(controller.state.isMiniPlayerVisible, isFalse);
       expect(playback.stopCalls, 1);
+      expect(storage.clearCalls, 1);
     });
   });
 
