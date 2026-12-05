@@ -179,7 +179,9 @@ class AudioPlayerController extends ChangeNotifier {
   /// Restores session state from local storage immediately, then asynchronously checks
   /// if cloud has a newer timestamp from another device.
   Future<void> _restoreLastPlayedTrack() async {
+    final requestId = _currentPlayRequestId;
     final stored = await _storageService.getLastPlaybackState();
+    if (requestId != _currentPlayRequestId) return;
     if (stored != null && _state.currentTrack == null) {
       _state = _state.copyWith(
         currentTrack: stored.track,
@@ -193,14 +195,17 @@ class AudioPlayerController extends ChangeNotifier {
     }
 
     // Check cloud synchronization in background across devices
-    _pullRemotePlayback(localUpdatedAt: stored?.updatedAt);
+    final updatedAt = stored?.updatedAt ?? await _storageService.getLastTrackUpdatedAt();
+    if (requestId != _currentPlayRequestId) return;
+    _pullRemotePlayback(localUpdatedAt: updatedAt);
   }
 
   /// Checks the backend for newer playback progress from another device.
   Future<void> _pullRemotePlayback({DateTime? localUpdatedAt}) async {
     try {
+      final requestId = _currentPlayRequestId;
       final remote = await _syncService.pullPlayback();
-      if (remote == null) return;
+      if (remote == null || requestId != _currentPlayRequestId) return;
 
       // Only update if remote state is newer than our local state,
       // and we are not currently playing a different track.
@@ -217,6 +222,7 @@ class AudioPlayerController extends ChangeNotifier {
           queueIndex: 0,
           updatedAt: remote.updatedAt,
         );
+        if (requestId != _currentPlayRequestId) return;
 
         _engineNeedsReload = true;
         _state = _state.copyWith(
@@ -719,8 +725,6 @@ class AudioPlayerController extends ChangeNotifier {
     _loadedTrackId = null;
     _engineNeedsReload = false;
 
-    await _playbackService.stop();
-
     _state = _state.copyWith(
       status: AudioPlaybackStatus.idle,
       clearCurrentTrack: true,
@@ -734,6 +738,9 @@ class AudioPlayerController extends ChangeNotifier {
       clearError: true,
     );
     notifyListeners();
+    final clearSaved = _storageService.clearPlaybackState();
+    await _playbackService.stop();
+    await clearSaved;
   }
 
   int _resolveCurrentIndex(List<AudioTrack> queue) {

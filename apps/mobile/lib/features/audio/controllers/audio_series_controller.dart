@@ -85,6 +85,7 @@ class AudioSeriesController extends ChangeNotifier {
   final String seriesId;
   final AudioCatalogService _catalogService;
   final AudioStorageService _storageService;
+  final Future<void> Function(AudioTrack) _playSong;
 
   AudioSeriesViewState _state;
   AudioSeriesViewState get state => _state;
@@ -101,7 +102,9 @@ class AudioSeriesController extends ChangeNotifier {
     AudioSeries? initialSeries,
     AudioCatalogService? catalogService,
     AudioStorageService? storageService,
-  })  : _catalogService = catalogService ?? AudioCatalogService(),
+    Future<void> Function(AudioTrack)? playSong,
+  })  : _playSong = playSong ?? ((track) => AudioPlayerController.instance.playNow(track)),
+        _catalogService = catalogService ?? AudioCatalogService(),
         _storageService = storageService ?? AudioStorageService(),
         _state = AudioSeriesViewState(
           series: initialSeries,
@@ -305,10 +308,13 @@ class AudioSeriesController extends ChangeNotifier {
     }
   }
 
-  /// Plays [track] immediately with the loaded queue and background-fetches
-  /// remaining tracks when paginated so playback continues past page 1.
+  /// Plays a song individually, or starts a sermon series from [track].
   Future<void> playTrack(AudioTrack track) async {
     final playEpoch = ++_playEpoch;
+    if (_state.series?.category.toLowerCase() == 'songs') {
+      await _playSong(track);
+      return;
+    }
     final tracks = _state.filteredTracks;
     final savedPos = _state.savedPositions[track.id] ?? 0;
     await AudioPlayerController.instance.playTrack(
