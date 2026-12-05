@@ -62,6 +62,8 @@ appId: org.rozario.christiantube.mobile
       text: ".*Settings & Preferences.*"
     direction: DOWN
 - tapOn: ".*Settings & Preferences.*"
+- tapOn:
+    text: ".*Tab 3 of 3.*"
 - scrollUntilVisible:
     element:
       text: ".*Check for Updates.*"
