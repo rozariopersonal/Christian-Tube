@@ -76,10 +76,8 @@ void shareAudioTrack(AudioTrack track) {
   );
 }
 
-enum _TrackQueueAction { playNow, playNext, addToQueue }
-
-/// Shared unboxed ghost action icons row (Download, Watch Video, Share, Queue)
-/// used by both the always-expanded track list item and the mini audio player.
+/// Shared unboxed ghost action icons row (Download, Watch Video, Share,
+/// Play Next, Add to Queue) used by both the track list item and mini player.
 class AudioTrackActionIcons extends StatelessWidget {
   final AudioTrack track;
   final int positionSeconds;
@@ -94,60 +92,6 @@ class AudioTrackActionIcons extends StatelessWidget {
     this.trailing,
     this.controller,
     this.showQueueMenu = true,
-  });
-
-  @override
-  Widget build(BuildContext context) {
-    final tokens = context.tokens;
-    final hasVideo =
-        track.youtubeVideoId != null && track.youtubeVideoId!.isNotEmpty;
-    final activeController = controller ?? AudioPlayerController.instance;
-
-    return Row(
-      children: [
-        AudioTrackDownloadControl(track: track, compact: true),
-        if (hasVideo) ...[
-          const SizedBox(width: 8),
-          _GhostIconButton(
-            icon: Icons.videocam_outlined,
-            tooltip: 'Watch video',
-            color: tokens.onSurfaceMuted,
-            onPressed: () => openTrackVideo(context, track, positionSeconds),
-          ),
-        ],
-        const SizedBox(width: 8),
-        _GhostIconButton(
-          icon: Icons.share_outlined,
-          tooltip: 'Share',
-          color: tokens.onSurfaceMuted,
-          onPressed: () => shareAudioTrack(track),
-        ),
-        if (showQueueMenu) ...[
-          const SizedBox(width: 8),
-          _QueueActionMenuButton(
-            track: track,
-            controller: activeController,
-            iconColor: tokens.onSurfaceMuted,
-          ),
-        ],
-        if (trailing != null) ...[
-          const Spacer(),
-          trailing!,
-        ],
-      ],
-    );
-  }
-}
-
-class _QueueActionMenuButton extends StatelessWidget {
-  final AudioTrack track;
-  final AudioPlayerController controller;
-  final Color iconColor;
-
-  const _QueueActionMenuButton({
-    required this.track,
-    required this.controller,
-    required this.iconColor,
   });
 
   void _showFeedback(BuildContext context, String message) {
@@ -166,67 +110,81 @@ class _QueueActionMenuButton extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final tokens = context.tokens;
-    final primary = context.primary;
+    final hasVideo =
+        track.youtubeVideoId != null && track.youtubeVideoId!.isNotEmpty;
+    final activeController = controller ?? AudioPlayerController.instance;
 
-    return PopupMenuButton<_TrackQueueAction>(
-      tooltip: 'Queue options',
-      color: tokens.surfaceElevated,
-      padding: EdgeInsets.zero,
-      onSelected: (action) {
-        switch (action) {
-          case _TrackQueueAction.playNow:
-            controller.playNow(track);
-          case _TrackQueueAction.playNext:
-            controller.playNext(track);
-            _showFeedback(context, 'Added to Play Next');
-          case _TrackQueueAction.addToQueue:
-            controller.addToQueue(track);
-            _showFeedback(context, 'Added to Play Now queue');
-        }
-      },
-      itemBuilder: (ctx) => [
-        PopupMenuItem<_TrackQueueAction>(
-          value: _TrackQueueAction.playNow,
-          child: Row(
-            children: [
-              Icon(Icons.bolt_rounded, size: 18, color: primary),
-              const SizedBox(width: 10),
-              Text('Play Now', style: TextStyle(color: tokens.onSurface)),
-            ],
+    return Row(
+      children: [
+        Expanded(
+          child: SingleChildScrollView(
+            scrollDirection: Axis.horizontal,
+            child: Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                AudioTrackDownloadControl(track: track, compact: true),
+                if (hasVideo) ...[
+                  const SizedBox(width: 4),
+                  _GhostIconButton(
+                    icon: Icons.videocam_outlined,
+                    tooltip: 'Watch video',
+                    color: tokens.onSurfaceMuted,
+                    onPressed: () =>
+                        openTrackVideo(context, track, positionSeconds),
+                  ),
+                ],
+                const SizedBox(width: 4),
+                _GhostIconButton(
+                  icon: Icons.share_outlined,
+                  tooltip: 'Share',
+                  color: tokens.onSurfaceMuted,
+                  onPressed: () => shareAudioTrack(track),
+                ),
+                if (showQueueMenu) ...[
+                  Padding(
+                    padding: const EdgeInsets.symmetric(horizontal: 6),
+                    child: Container(
+                      width: 1,
+                      height: 16,
+                      color: tokens.surfaceBorder,
+                    ),
+                  ),
+                  _GhostIconButton(
+                    icon: Icons.bolt_rounded,
+                    tooltip: 'Play Now',
+                    color: tokens.onSurfaceMuted,
+                    onPressed: () => activeController.playNow(track),
+                  ),
+                  const SizedBox(width: 4),
+                  _GhostIconButton(
+                    icon: Icons.playlist_play_rounded,
+                    tooltip: 'Play Next',
+                    color: tokens.onSurfaceMuted,
+                    onPressed: () {
+                      activeController.playNext(track);
+                      _showFeedback(context, 'Added to Play Next');
+                    },
+                  ),
+                  const SizedBox(width: 4),
+                  _GhostIconButton(
+                    icon: Icons.add_to_queue_rounded,
+                    tooltip: 'Add to Queue',
+                    color: tokens.onSurfaceMuted,
+                    onPressed: () {
+                      activeController.addToQueue(track);
+                      _showFeedback(context, 'Added to Play Now queue');
+                    },
+                  ),
+                ],
+              ],
+            ),
           ),
         ),
-        PopupMenuItem<_TrackQueueAction>(
-          value: _TrackQueueAction.playNext,
-          child: Row(
-            children: [
-              Icon(Icons.playlist_play_rounded, size: 18, color: tokens.onSurface),
-              const SizedBox(width: 10),
-              Text('Play Next', style: TextStyle(color: tokens.onSurface)),
-            ],
-          ),
-        ),
-        PopupMenuItem<_TrackQueueAction>(
-          value: _TrackQueueAction.addToQueue,
-          child: Row(
-            children: [
-              Icon(Icons.add_to_queue_rounded, size: 18, color: tokens.onSurface),
-              const SizedBox(width: 10),
-              Text('Add to Queue', style: TextStyle(color: tokens.onSurface)),
-            ],
-          ),
-        ),
+        if (trailing != null) ...[
+          const SizedBox(width: 8),
+          trailing!,
+        ],
       ],
-      child: SizedBox(
-        width: 28,
-        height: 28,
-        child: Center(
-          child: Icon(
-            Icons.playlist_add_rounded,
-            size: 18,
-            color: iconColor,
-          ),
-        ),
-      ),
     );
   }
 }
@@ -247,11 +205,11 @@ class _GhostIconButton extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return IconButton(
-      icon: Icon(icon, size: 18, color: color),
+      icon: Icon(icon, size: 20, color: color),
       tooltip: tooltip,
       onPressed: onPressed,
-      constraints: const BoxConstraints(minWidth: 28, minHeight: 28),
-      padding: const EdgeInsets.all(2),
+      constraints: const BoxConstraints(minWidth: 36, minHeight: 36),
+      padding: const EdgeInsets.all(6),
       visualDensity: VisualDensity.compact,
     );
   }

@@ -167,28 +167,22 @@ void main() {
       );
 
       // Play Now
-      await tester.tap(find.byTooltip('Queue options'));
-      await tester.pumpAndSettle();
-      expect(find.text('Play Now'), findsOneWidget);
-      expect(find.text('Play Next'), findsOneWidget);
-      expect(find.text('Add to Queue'), findsOneWidget);
+      expect(find.byTooltip('Play Now'), findsOneWidget);
+      expect(find.byTooltip('Play Next'), findsOneWidget);
+      expect(find.byTooltip('Add to Queue'), findsOneWidget);
 
-      await tester.tap(find.text('Play Now'));
+      await tester.tap(find.byTooltip('Play Now'));
       await tester.pumpAndSettle();
       expect(controller.playNowCalls, [track2]);
 
       // Play Next
-      await tester.tap(find.byTooltip('Queue options'));
-      await tester.pumpAndSettle();
-      await tester.tap(find.text('Play Next'));
+      await tester.tap(find.byTooltip('Play Next'));
       await tester.pumpAndSettle();
       expect(controller.playNextCalls, [track2]);
       expect(find.text('Added to Play Next'), findsOneWidget);
 
       // Add to Queue
-      await tester.tap(find.byTooltip('Queue options'));
-      await tester.pumpAndSettle();
-      await tester.tap(find.text('Add to Queue'));
+      await tester.tap(find.byTooltip('Add to Queue'));
       await tester.pumpAndSettle();
       expect(controller.addToQueueCalls, [track2]);
       expect(find.text('Added to Play Now queue'), findsOneWidget);
@@ -220,7 +214,9 @@ void main() {
           ),
         );
         await tester.pumpAndSettle();
-        expect(find.byTooltip('Queue options'), findsOneWidget);
+        expect(find.byTooltip('Play Now'), findsOneWidget);
+        expect(find.byTooltip('Play Next'), findsOneWidget);
+        expect(find.byTooltip('Add to Queue'), findsOneWidget);
         expect(tester.takeException(), isNull);
         controller.dispose();
       });
