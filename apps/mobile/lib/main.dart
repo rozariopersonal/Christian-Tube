@@ -336,6 +336,7 @@ class _ChristianAppState extends State<ChristianApp> {
                   playlistTitle: playlistTitle,
                   initialPlaylistIndex: initialIndex,
                   startSeconds: startSec,
+                  playNow: extraMap?['playNow'] == true,
                 );
               },
             ),

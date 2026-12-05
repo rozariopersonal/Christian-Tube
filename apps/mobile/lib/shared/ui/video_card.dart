@@ -239,6 +239,7 @@ class VideoCard extends StatelessWidget {
                       },
                     ),
                     IconButton(
+                      tooltip: 'Video options',
                       icon: const Icon(Icons.more_vert, size: 18),
                       padding: EdgeInsets.zero,
                       constraints:
@@ -375,6 +376,7 @@ class VideoGridCard extends StatelessWidget {
                 ),
               ),
               IconButton(
+                tooltip: 'Video options',
                 icon: Icon(Icons.more_vert, size: 16, color: tokens.onSurfaceMuted),
                 padding: EdgeInsets.zero,
                 constraints: const BoxConstraints(minWidth: 32, minHeight: 32),

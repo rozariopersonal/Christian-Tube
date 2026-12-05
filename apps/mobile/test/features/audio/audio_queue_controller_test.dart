@@ -24,6 +24,7 @@ class _FakePlaybackService implements AudioPlaybackService {
   int playCalls = 0;
   int pauseCalls = 0;
   int stopCalls = 0;
+  Completer<void>? playbackCompletion;
 
   @override
   Stream<Duration> get positionStream => _posController.stream;
@@ -78,6 +79,7 @@ class _FakePlaybackService implements AudioPlaybackService {
     playing = true;
     _processingState = ProcessingState.ready;
     _stateController.add(PlayerState(true, ProcessingState.ready));
+    await playbackCompletion?.future;
   }
 
   @override
@@ -267,6 +269,22 @@ void main() {
   });
 
   group('playNow', () {
+    test('persists at startup and preserves later queue edits when playback ends',
+        () async {
+      final playbackDone = Completer<void>();
+      playback.playbackCompletion = playbackDone;
+      final play = controller.playNow(t1);
+      await pumpEventQueue();
+
+      expect(controller.state.isPlaying, isTrue);
+      expect(storage.savedStates.last.queue?.map((track) => track.id), ['t1']);
+
+      await controller.addToQueue(t2);
+      playbackDone.complete();
+      await play;
+
+      expect(storage.savedStates.last.queue?.map((track) => track.id), ['t1', 't2']);
+    });
     test('starts playing immediately on empty queue', () async {
       await controller.playNow(t1);
 

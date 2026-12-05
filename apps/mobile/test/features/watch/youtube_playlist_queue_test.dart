@@ -1,12 +1,14 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:go_router/go_router.dart';
 import 'package:mobile/core/models/video.dart';
 import 'package:mobile/core/theme/app_tokens.dart';
 import 'package:mobile/features/playlists/services/playlist_service.dart';
 import 'package:mobile/features/watch/controllers/video_queue_controller.dart';
 import 'package:mobile/features/watch/video_player_screen.dart';
 import 'package:mobile/features/watch/widgets/youtube_playlist_widget.dart';
+import 'package:mobile/shared/ui/video_options_bottom_sheet.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 Video _makeVideo(
@@ -268,6 +270,109 @@ void main() {
       queueController.selectAt(2);
       await tester.pump(const Duration(milliseconds: 100));
       expect(find.text('Video 3 of 3'), findsOneWidget);
+    });
+
+    testWidgets('Back restores the previous watch route and queue selection',
+        (tester) async {
+      _setSurfaceSize(tester, 400, 900);
+      final previous = sampleVideos[0];
+      final next = sampleVideos[1];
+      queueController.playNow(previous);
+      final router = GoRouter(
+        initialLocation: '/watch/v1',
+        routes: [
+          GoRoute(
+            path: '/watch/:id',
+            builder: (context, state) {
+              final id = state.pathParameters['id']!;
+              final extra = state.extra as Map<String, dynamic>?;
+              final video = sampleVideos.firstWhere((video) => video.id == id);
+              return Scaffold(
+                body: Stack(
+                  children: [
+                    VideoPlayerScreen(
+                      videoId: id,
+                      initialVideo: video,
+                      playNow: extra?['playNow'] == true,
+                      queueController: queueController,
+                      playlistService: playlistService,
+                    ),
+                    Positioned(
+                      right: 0,
+                      child: TextButton(
+                        onPressed: () => VideoOptionsBottomSheet.show(
+                          context,
+                          video: next,
+                          queueController: queueController,
+                          playlistService: playlistService,
+                        ),
+                        child: const Text('Open video options'),
+                      ),
+                    ),
+                  ],
+                ),
+              );
+            },
+          ),
+        ],
+      );
+      addTearDown(router.dispose);
+
+      await tester.pumpWidget(
+        MaterialApp.router(theme: _testTheme(), routerConfig: router),
+      );
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Open video options'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.widgetWithText(ListTile, 'Play Now'));
+      await tester.pumpAndSettle();
+
+      expect(queueController.state.currentVideo?.id, next.id);
+      expect(find.text(next.title), findsWidgets);
+      expect(find.byType(VideoPlayerScreen, skipOffstage: false), findsNWidgets(2));
+
+      router.pop();
+      await tester.pumpAndSettle();
+
+      expect(queueController.state.currentVideo?.id, previous.id);
+      expect(find.text(previous.title), findsWidgets);
+      expect(find.text(next.title), findsNothing);
+      expect(tester.takeException(), isNull);
+    });
+
+    testWidgets('Loop Video keeps the current video after Play Now or countdown',
+        (tester) async {
+      _setSurfaceSize(tester, 400, 900);
+      final current = sampleVideos[0];
+      queueController.setQueue(sampleVideos);
+      await tester.pumpWidget(buildPlayerScreen(current));
+      await tester.pumpAndSettle();
+
+      tester.widget<YouTubePlaylistWidget>(find.byType(YouTubePlaylistWidget))
+          .onToggleLoop(PlaylistLoopMode.one);
+      await tester.pumpAndSettle();
+
+      final dynamic player = tester.widget(find.byWidgetPredicate(
+        (widget) => widget.runtimeType.toString() == '_MobileVideoPlayerWrapper',
+      ));
+      await player.onEnded();
+      await tester.pump();
+      final playNow = find.widgetWithText(FilledButton, 'Play now');
+      final countdown = find.ancestor(of: playNow, matching: find.byType(Column));
+      expect(
+        find.descendant(of: countdown.first, matching: find.text(current.title)),
+        findsOneWidget,
+      );
+      await tester.tap(playNow);
+      await tester.pumpAndSettle();
+      expect(queueController.state.currentVideo?.id, current.id);
+
+      await player.onEnded();
+      for (var second = 0; second < 5; second++) {
+        await tester.pump(const Duration(seconds: 1));
+      }
+      expect(queueController.state.currentVideo?.id, current.id);
+      expect(find.widgetWithText(FilledButton, 'Play now'), findsNothing);
     });
 
     testWidgets('removes item from queue and gracefully detaches on Clear',

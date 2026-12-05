@@ -119,12 +119,15 @@ class VideoOptionsBottomSheet extends StatelessWidget {
               title: const Text('Play Now'),
               onTap: () {
                 final router = GoRouter.maybeOf(context);
-                queue.playNow(video);
                 Navigator.pop(context);
-                if (onPlayNow != null) {
-                  onPlayNow!();
+                if (onPlayNow != null || router == null) {
+                  queue.playNow(video);
+                  onPlayNow?.call();
                 } else {
-                  router?.push('/watch/${video.id}', extra: video);
+                  router.push('/watch/${video.id}', extra: {
+                    'video': video,
+                    'playNow': true,
+                  });
                 }
               },
             ),

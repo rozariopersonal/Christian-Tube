@@ -387,7 +387,7 @@ function ensureYouTubeIframeApi(): Promise<void> {
                 <input
                   type="checkbox"
                   [ngModel]="library.autoplay()"
-                  (ngModelChange)="library.setAutoplay($event)"
+                  (ngModelChange)="setAutoplay($event)"
                 />
               </label>
             </div>
@@ -1118,6 +1118,7 @@ export class WatchVideoComponent implements OnInit, OnDestroy {
   private ytPlayer: YTPlayerInstance | null = null;
   private progressTimer: ReturnType<typeof setInterval> | null = null;
   private countdownTimer: ReturnType<typeof setInterval> | null = null;
+  private pendingQueueVideoId: string | null = null;
   private initialStartSeconds = 0;
   readonly recommendationsHasMore = signal<boolean>(false);
   private recommendationsInitialLoadComplete = false;
@@ -1344,6 +1345,10 @@ export class WatchVideoComponent implements OnInit, OnDestroy {
 
     const v = await this.videoService.fetchVideoById(id);
     if (generation !== this.recommendationsGeneration) return;
+    if (v && v.id === this.pendingQueueVideoId) {
+      this.library.removeFromQueue(v.id);
+    }
+    this.pendingQueueVideoId = null;
     this.video.set(v);
     this.loading.set(false);
 
@@ -1498,18 +1503,29 @@ export class WatchVideoComponent implements OnInit, OnDestroy {
     void this.startAutoplayCountdown();
   }
 
+  setAutoplay(enabled: boolean): void {
+    this.library.setAutoplay(enabled);
+    if (!enabled) this.cancelCountdown();
+  }
+
   private async startAutoplayCountdown(): Promise<void> {
+    const generation = this.recommendationsGeneration;
     if (!this.nextUpVideo() && this.recommendationsHasMore()) {
-      await this.loadMoreRecommendations(this.recommendationsGeneration);
+      await this.loadMoreRecommendations(generation);
     }
-    if (!this.library.autoplay() || !this.nextUpVideo()) return;
+    if (generation !== this.recommendationsGeneration ||
+        !this.library.autoplay() || !this.nextUpVideo()) return;
     this.cancelCountdown();
     this.countdown.set(5);
     this.countdownTimer = setInterval(() => {
+      if (!this.library.autoplay() || !this.nextUpVideo()) {
+        this.cancelCountdown();
+        return;
+      }
       const cur = this.countdown();
       if (cur === null) return;
       if (cur <= 1) {
-        this.playNextNow();
+        void this.playNextNow();
       } else {
         this.countdown.set(cur - 1);
       }
@@ -1524,25 +1540,28 @@ export class WatchVideoComponent implements OnInit, OnDestroy {
     this.countdown.set(null);
   }
 
-  playNextNow(): void {
+  async playNextNow(): Promise<void> {
     this.cancelCountdown();
-    const pl = this.activePlaylist();
-    const nextTrack = this.nextPlaylistTrack();
-    if (pl && nextTrack) {
-      void this.router.navigate(['/watch', nextTrack.id], {
-        queryParams: { playlist: pl.id },
-      });
-      return;
+    if (this.pendingQueueVideoId !== null) return;
+    const next = this.nextUpVideo();
+    if (!next) return;
+
+    const playlistId = this.nextPlaylistTrack() ? this.activePlaylistId() : null;
+    if (!playlistId) {
+      const head = this.library.queue()[0];
+      if (head && head.id === this.video()?.id) this.library.removeFromQueue(head.id);
+      if (this.library.queue()[0]?.id === next.id) this.pendingQueueVideoId = next.id;
     }
-    const currentId = this.video()?.id;
-    let queued = this.library.consumeNextInQueue();
-    while (queued?.id === currentId) {
-      queued = this.library.consumeNextInQueue();
+
+    try {
+      const navigated = playlistId
+        ? await this.router.navigate(['/watch', next.id], { queryParams: { playlist: playlistId } })
+        : await this.router.navigate(['/watch', next.id]);
+      if (navigated) return;
+    } catch {
+      // The queue still holds the video for another attempt.
     }
-    const next = queued ?? this.related()[0] ?? null;
-    if (next) {
-      void this.router.navigate(['/watch', next.id]);
-    }
+    if (this.pendingQueueVideoId === next.id) this.pendingQueueVideoId = null;
   }
 
   loadNextRecommendationsPage(): void {

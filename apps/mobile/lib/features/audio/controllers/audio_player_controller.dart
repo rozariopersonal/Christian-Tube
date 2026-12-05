@@ -291,23 +291,10 @@ class AudioPlayerController extends ChangeNotifier {
       if (dur != null) {
         _state = _state.copyWith(duration: dur);
       }
-      await _playbackService.play();
-      if (requestId != _currentPlayRequestId) return;
-
-      final now = DateTime.now().toUtc();
-      await _storageService.savePlaybackState(
-        track: track,
-        positionSeconds: startPos,
-        queue: effectiveQueue,
-        queueIndex: queueIdx >= 0 ? queueIdx : 0,
-        updatedAt: now,
-      );
-      _syncService.pushPlayback(
-        track: track,
-        positionSeconds: startPos,
-        durationSeconds: track.durationSeconds,
-        force: true,
-        updatedAt: now,
+      // Persist at startup while the engine's play future is still pending.
+      await Future.wait<void>(
+        [_playbackService.play(), flushPlayback()],
+        eagerError: true,
       );
     } catch (e) {
       if (requestId == _currentPlayRequestId) {
