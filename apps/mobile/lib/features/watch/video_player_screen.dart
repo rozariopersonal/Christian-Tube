@@ -47,6 +47,7 @@ class VideoPlayerScreen extends StatefulWidget {
   final int initialPlaylistIndex;
   final double? startSeconds;
   final VideoQueueController? queueController;
+  final bool playNow;
   final PlaylistService? playlistService;
 
   const VideoPlayerScreen({
@@ -58,6 +59,7 @@ class VideoPlayerScreen extends StatefulWidget {
     this.initialPlaylistIndex = 0,
     this.startSeconds,
     this.queueController,
+    this.playNow = false,
     this.playlistService,
   });
 
@@ -124,6 +126,8 @@ class _VideoPlayerScreenState extends State<VideoPlayerScreen>
   PlaylistLoopMode _loopMode = PlaylistLoopMode.off;
   bool _isShuffle = false;
   bool _isAutoplay = true;
+  bool _routeIsCurrent = false;
+  bool _handledPlayNow = false;
 
   @override
   void initState() {
@@ -150,13 +154,18 @@ class _VideoPlayerScreenState extends State<VideoPlayerScreen>
     }
     _watchScrollController.addListener(_onWatchScroll);
 
-    if (_video != null) {
-      UserService().addToHistory(_video!);
-    }
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted) return;
+      final video = _video;
+      if (video != null) UserService().addToHistory(video);
+      _channelService.loadSubscriptions();
+      _channelService.fetchChannels();
+    });
 
     if (widget.startSeconds == null) {
-      UserService().getVideoPosition(_activeVideoId).then((saved) {
-        if (!mounted) return;
+      final requestedId = _activeVideoId;
+      UserService().getVideoPosition(requestedId).then((saved) {
+        if (!mounted || requestedId != _activeVideoId) return;
         final dur = UserService.parseDurationSeconds(_video?.duration);
         final wasWatched =
             UserService().isWatched(_activeVideoId, durationSeconds: dur);
@@ -172,13 +181,47 @@ class _VideoPlayerScreenState extends State<VideoPlayerScreen>
       });
     }
 
-    _channelService.loadSubscriptions();
-    _channelService.fetchChannels();
     _loadAutoplayPreference();
     if (_video != null) _loadRelatedVideos(reset: true);
     _loadVideoDetails();
     _checkAudioTrack();
     _loadNoteStatus();
+  }
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    final isCurrent = ModalRoute.isCurrentOf(context) ?? true;
+    if (_routeIsCurrent == isCurrent) return;
+    _routeIsCurrent = isCurrent;
+    if (isCurrent) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted && _routeIsCurrent) _syncQueueWithRoute();
+      });
+    }
+  }
+
+  void _syncQueueWithRoute() {
+    final video = widget.initialVideo;
+    if (widget.playNow && !_handledPlayNow && video != null) {
+      _handledPlayNow = true;
+      if (!_isQueueBound) {
+        _isQueueBound = true;
+        _queueController.addListener(_onQueueChanged);
+      }
+      _queueController.playNow(video);
+      return;
+    }
+    if (!_isQueueBound) return;
+    final queue = _queueController.state;
+    final index = queue.queue.indexWhere((video) => video.id == _activeVideoId);
+    if (index < 0) {
+      _detachQueue();
+    } else if (index != queue.currentIndex) {
+      _queueController.selectAt(index);
+    } else {
+      _onQueueChanged();
+    }
   }
 
   Future<void> _loadNoteStatus() async {
@@ -305,15 +348,10 @@ class _VideoPlayerScreenState extends State<VideoPlayerScreen>
   }
 
   void _onQueueChanged() {
-    if (!mounted || !_isQueueBound) return;
+    if (!mounted || !_isQueueBound || !_routeIsCurrent) return;
     final qState = _queueController.state;
     if (!qState.hasQueue) {
-      _queueController.removeListener(_onQueueChanged);
-      setState(() {
-        _isQueueBound = false;
-        _playlist = [];
-        _playlistIndex = 0;
-      });
+      _detachQueue();
       return;
     }
 
@@ -328,6 +366,15 @@ class _VideoPlayerScreenState extends State<VideoPlayerScreen>
         _playlistIndex = nextIndex;
       });
     }
+  }
+
+  void _detachQueue() {
+    _queueController.removeListener(_onQueueChanged);
+    setState(() {
+      _isQueueBound = false;
+      _playlist = [];
+      _playlistIndex = 0;
+    });
   }
 
   void _playNextInPlaylist() {
@@ -347,28 +394,30 @@ class _VideoPlayerScreenState extends State<VideoPlayerScreen>
     }
   }
 
-  void _playNextNow() {
-    _cancelAutoplayCountdown();
-    final isCurrentPlaylistVideo = _playlistIndex >= 0 &&
+  Video? get _nextAutoplayVideo {
+    final inPlaylist = _playlistIndex >= 0 &&
         _playlistIndex < _playlist.length &&
         _playlist[_playlistIndex].id == _activeVideoId;
-    if (isCurrentPlaylistVideo && _playlistIndex < _playlist.length - 1) {
-      _playNextInPlaylist();
+    if (inPlaylist) {
+      if (_loopMode == PlaylistLoopMode.one) return _playlist[_playlistIndex];
+      final nextIndex = _playlistIndex + 1;
+      if (nextIndex < _playlist.length) return _playlist[nextIndex];
+      if (_loopMode == PlaylistLoopMode.all) return _playlist.first;
+    }
+    return _relatedVideos.firstOrNull;
+  }
+
+  void _playNextNow() {
+    _cancelAutoplayCountdown();
+    final next = _nextAutoplayVideo;
+    if (next == null) return;
+    if (next.id == _activeVideoId) {
+      _saveAndResetPosition();
+      seekPlatformMainVideoTo(0);
+      resumePlatformMainVideo();
       return;
     }
-    if (isCurrentPlaylistVideo && _loopMode == PlaylistLoopMode.all) {
-      _selectVideoFromPlaylist(0);
-      return;
-    }
-    if (_relatedVideos.isNotEmpty) {
-      _navigateToVideo(_relatedVideos.first);
-    } else if (_hasMoreRelated) {
-      _loadMoreRelatedVideos(_relatedGeneration).then((_) {
-        if (mounted && _relatedVideos.isNotEmpty) {
-          _navigateToVideo(_relatedVideos.first);
-        }
-      });
-    }
+    _navigateToVideo(next);
   }
 
   void _playPreviousInPlaylist() {
@@ -557,39 +606,34 @@ class _VideoPlayerScreenState extends State<VideoPlayerScreen>
 
   Future<void> _onPlaybackEnded() async {
     _isVideoActivelyPlaying = false;
-    if (!mounted || !_isAutoplay) return;
-    final isCurrentPlaylistVideo = _playlistIndex >= 0 &&
-        _playlistIndex < _playlist.length &&
-        _playlist[_playlistIndex].id == _activeVideoId;
-    if (isCurrentPlaylistVideo && _playlistIndex < _playlist.length - 1) {
-      _startAutoplayCountdown(_playNextInPlaylist);
-      return;
-    }
-    if (isCurrentPlaylistVideo && _loopMode == PlaylistLoopMode.all) {
-      _startAutoplayCountdown(() => _selectVideoFromPlaylist(0));
-      return;
-    }
-    if (_relatedVideos.isEmpty && _hasMoreRelated) {
+    if (!mounted || !_isAutoplay || !_routeIsCurrent) return;
+    final endedVideoId = _activeVideoId;
+    if (_nextAutoplayVideo == null && _hasMoreRelated) {
       await _loadMoreRelatedVideos(_relatedGeneration);
     }
-    if (_relatedVideos.isNotEmpty) {
-      _startAutoplayCountdown(() => _navigateToVideo(_relatedVideos.first));
+    if (mounted &&
+        _isAutoplay &&
+        _routeIsCurrent &&
+        _activeVideoId == endedVideoId &&
+        _nextAutoplayVideo != null) {
+      _startAutoplayCountdown();
     }
   }
 
-  void _startAutoplayCountdown(VoidCallback playNext) {
+  void _startAutoplayCountdown() {
     _cancelAutoplayCountdown();
     setState(() => _autoplayCountdown = 5);
     _autoplayCountdownTimer = Timer.periodic(const Duration(seconds: 1), (timer) {
-      if (!mounted || !_isAutoplay) {
-        timer.cancel();
+      if (!mounted ||
+          !_isAutoplay ||
+          !_routeIsCurrent ||
+          _nextAutoplayVideo == null) {
+        _cancelAutoplayCountdown();
         return;
       }
       final remaining = _autoplayCountdown ?? 0;
       if (remaining <= 1) {
-        timer.cancel();
-        setState(() => _autoplayCountdown = null);
-        playNext();
+        _playNextNow();
       } else {
         setState(() => _autoplayCountdown = remaining - 1);
       }
@@ -1530,9 +1574,8 @@ class _VideoPlayerScreenState extends State<VideoPlayerScreen>
   Widget _buildPlayerSurface(BuildContext context, Widget player) {
     final tokens = context.tokens;
     if (_autoplayCountdown == null) return player;
-    final nextVideo = _playlist.isNotEmpty && _playlistIndex < _playlist.length - 1
-        ? _playlist[_playlistIndex + 1]
-        : (_relatedVideos.isNotEmpty ? _relatedVideos.first : null);
+    final nextVideo = _nextAutoplayVideo;
+    if (nextVideo == null) return player;
     return Stack(
       fit: StackFit.expand,
       children: [
@@ -1550,19 +1593,17 @@ class _VideoPlayerScreenState extends State<VideoPlayerScreen>
                     style: TextStyle(color: tokens.onScrimMuted),
                     textAlign: TextAlign.center,
                   ),
-                  if (nextVideo != null) ...[
-                    const SizedBox(height: 8),
-                    Text(
-                      nextVideo.title,
-                      maxLines: 2,
-                      overflow: TextOverflow.ellipsis,
-                      textAlign: TextAlign.center,
-                      style: TextStyle(
-                        color: tokens.onScrim,
-                        fontWeight: FontWeight.bold,
-                      ),
+                  const SizedBox(height: 8),
+                  Text(
+                    nextVideo.title,
+                    maxLines: 2,
+                    overflow: TextOverflow.ellipsis,
+                    textAlign: TextAlign.center,
+                    style: TextStyle(
+                      color: tokens.onScrim,
+                      fontWeight: FontWeight.bold,
                     ),
-                  ],
+                  ),
                   const SizedBox(height: 12),
                   Wrap(
                     spacing: 8,

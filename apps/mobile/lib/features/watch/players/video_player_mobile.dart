@@ -80,10 +80,27 @@ class _MobileVideoPlayerWrapper extends StatefulWidget {
 
 class _MobileVideoPlayerWrapperState extends State<_MobileVideoPlayerWrapper> {
   InAppWebViewController? _webViewController;
+  bool _routeVisible = true;
 
   @override
-  void initState() {
-    super.initState();
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    final visible = TickerMode.valuesOf(context).enabled;
+    if (_routeVisible == visible) return;
+    _routeVisible = visible;
+    final controller = _webViewController;
+    if (visible) {
+      _activeMainWebViewController = controller;
+    } else {
+      _pauseOwnPlayer();
+      if (_activeMainWebViewController == controller) {
+        _activeMainWebViewController = null;
+      }
+    }
+  }
+
+  void _pauseOwnPlayer() {
+    _webViewController?.evaluateJavascript(source: 'pauseVideo();');
   }
 
   @override
@@ -287,7 +304,7 @@ class _MobileVideoPlayerWrapperState extends State<_MobileVideoPlayerWrapper> {
             ),
             onWebViewCreated: (controller) {
               _webViewController = controller;
-              _activeMainWebViewController = controller;
+              if (_routeVisible) _activeMainWebViewController = controller;
               controller.addJavaScriptHandler(
                 handlerName: 'onTimeUpdate',
                 callback: (args) {
@@ -304,6 +321,10 @@ class _MobileVideoPlayerWrapperState extends State<_MobileVideoPlayerWrapper> {
                 callback: (args) {
                   if (!mounted || args.isEmpty) return;
                   final state = args[0];
+                  if (!_routeVisible) {
+                    if (state == 1) _pauseOwnPlayer();
+                    return;
+                  }
                   if (state == 1) {
                     widget.onPlaybackStateChanged?.call(true);
                   } else if (state == 2 || state == 0 || state == 5) {

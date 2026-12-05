@@ -266,13 +266,6 @@ export class VideoLibraryService {
     this.queue.set([]);
   }
 
-  consumeNextInQueue(): Video | null {
-    const [next, ...rest] = this.queue();
-    if (!next) return null;
-    this.queue.set(rest);
-    return next;
-  }
-
   setAutoplay(enabled: boolean): void {
     this.autoplay.set(enabled);
     try {

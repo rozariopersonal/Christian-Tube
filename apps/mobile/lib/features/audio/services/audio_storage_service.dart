@@ -32,6 +32,8 @@ class AudioStorageService {
   static const _lastQueueIndexKey = 'audio_last_queue_index';
   static const _historyKey = 'audio_history_ids';
 
+  Future<void> _pendingPlaybackWrite = Future.value();
+
   /// Saves the playback position in seconds for [trackId], with an ISO timestamp.
   Future<void> savePosition(
     String trackId,
@@ -76,7 +78,7 @@ class AudioStorageService {
     return DateTime.tryParse(raw);
   }
 
-  /// Atomically saves the complete playback session state: active track, playhead position,
+  /// Saves the complete playback session state: active track, playhead position,
   /// optional surrounding playlist queue, and updated timestamp.
   Future<void> savePlaybackState({
     required AudioTrack track,
@@ -84,37 +86,45 @@ class AudioStorageService {
     List<AudioTrack>? queue,
     int? queueIndex,
     DateTime? updatedAt,
-  }) async {
-    final prefs = await SharedPreferences.getInstance();
+  }) {
     final effectiveTime = updatedAt ?? DateTime.now().toUtc();
+    final write = _pendingPlaybackWrite.then((_) async {
+      final prefs = await SharedPreferences.getInstance();
 
-    // 1. Save track JSON & timestamp
-    await prefs.setString(_lastTrackKey, jsonEncode(track.toJson()));
-    await prefs.setString(
-      _lastPlaybackUpdatedAtKey,
-      effectiveTime.toIso8601String(),
+      // 1. Save track JSON & timestamp
+      await prefs.setString(_lastTrackKey, jsonEncode(track.toJson()));
+      await prefs.setString(
+        _lastPlaybackUpdatedAtKey,
+        effectiveTime.toIso8601String(),
+      );
+
+      // 2. Save position
+      await prefs.setInt('$_positionPrefix${track.id}', positionSeconds);
+      await prefs.setString(
+        '$_posUpdatedAtPrefix${track.id}',
+        effectiveTime.toIso8601String(),
+      );
+
+      // 3. Save queue if provided
+      if (queue != null && queue.isNotEmpty) {
+        final queueJson = jsonEncode(queue.map((t) => t.toJson()).toList());
+        await prefs.setString(_lastQueueKey, queueJson);
+        await prefs.setInt(_lastQueueIndexKey, queueIndex ?? 0);
+      }
+
+      // 4. Update history
+      final history = prefs.getStringList(_historyKey) ?? [];
+      history.remove(track.id);
+      history.insert(0, track.id);
+      if (history.length > 50) history.removeLast();
+      await prefs.setStringList(_historyKey, history);
+    });
+    // Preserve invocation order even when one write fails.
+    _pendingPlaybackWrite = write.then<void>(
+      (_) {},
+      onError: (Object _, StackTrace __) {},
     );
-
-    // 2. Save position
-    await prefs.setInt('$_positionPrefix${track.id}', positionSeconds);
-    await prefs.setString(
-      '$_posUpdatedAtPrefix${track.id}',
-      effectiveTime.toIso8601String(),
-    );
-
-    // 3. Save queue if provided
-    if (queue != null && queue.isNotEmpty) {
-      final queueJson = jsonEncode(queue.map((t) => t.toJson()).toList());
-      await prefs.setString(_lastQueueKey, queueJson);
-      await prefs.setInt(_lastQueueIndexKey, queueIndex ?? 0);
-    }
-
-    // 4. Update history
-    final history = prefs.getStringList(_historyKey) ?? [];
-    history.remove(track.id);
-    history.insert(0, track.id);
-    if (history.length > 50) history.removeLast();
-    await prefs.setStringList(_historyKey, history);
+    return write;
   }
 
   /// Restores the complete playback session state if one was previously persisted.

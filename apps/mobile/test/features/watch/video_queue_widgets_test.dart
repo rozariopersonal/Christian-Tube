@@ -81,7 +81,7 @@ void main() {
   });
 
   group('VideoOptionsBottomSheet queue actions', () {
-    testWidgets('Play Now queues video, closes sheet, and pushes /watch/:id',
+    testWidgets('Play Now closes the sheet and passes a queue request to watch',
         (tester) async {
       String? pushedId;
       Object? pushedExtra;
@@ -118,10 +118,9 @@ void main() {
       await tester.tap(find.text('Play Now'));
       await tester.pumpAndSettle();
 
-      expect(controller.state.currentVideo?.id, 'v1');
-      expect(controller.state.isMiniBarVisible, isTrue);
+      expect(controller.state.hasQueue, isFalse);
       expect(pushedId, 'v1');
-      expect(pushedExtra, v1);
+      expect(pushedExtra, {'video': v1, 'playNow': true});
       expect(find.text('Watch:v1'), findsOneWidget);
       expect(tester.takeException(), isNull);
     });
