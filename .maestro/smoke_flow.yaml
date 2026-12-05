@@ -59,9 +59,9 @@ appId: org.rozario.christiantube.mobile
 - tapOn: "Profile & Settings"
 - scrollUntilVisible:
     element:
-      text: "Settings & Preferences"
+      text: ".*Settings & Preferences.*"
     direction: DOWN
-- tapOn: "Settings & Preferences"
+- tapOn: ".*Settings & Preferences.*"
 - scrollUntilVisible:
     element:
       text: ".*Check for Updates.*"
