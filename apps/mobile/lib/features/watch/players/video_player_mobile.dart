@@ -92,6 +92,7 @@ class _MobileVideoPlayerWrapperState extends State<_MobileVideoPlayerWrapper> {
     if (visible) {
       _activeMainWebViewController = controller;
     } else {
+      widget.onPlaybackStateChanged?.call(false);
       _pauseOwnPlayer();
       if (_activeMainWebViewController == controller) {
         _activeMainWebViewController = null;
@@ -308,7 +309,7 @@ class _MobileVideoPlayerWrapperState extends State<_MobileVideoPlayerWrapper> {
               controller.addJavaScriptHandler(
                 handlerName: 'onTimeUpdate',
                 callback: (args) {
-                  if (!mounted) return;
+                  if (!mounted || !_routeVisible) return;
                   if (args.isNotEmpty && args[0] is num) {
                     final sec = (args[0] as num).toDouble();
                     widget.onPositionChanged

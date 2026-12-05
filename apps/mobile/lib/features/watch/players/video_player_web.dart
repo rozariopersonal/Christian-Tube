@@ -98,6 +98,7 @@ class _WebVideoPlayerWrapperState extends State<_WebVideoPlayerWrapper> {
     if (visible) {
       _activeMainIframe = _iframe;
     } else {
+      widget.onPlaybackStateChanged?.call(false);
       _sendVideoCommand(_iframe, 'pauseVideo');
       if (_activeMainIframe == _iframe) _activeMainIframe = null;
     }
