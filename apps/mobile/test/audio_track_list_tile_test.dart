@@ -1,5 +1,7 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:go_router/go_router.dart';
 import 'package:mobile/core/theme/app_tokens.dart';
 import 'package:mobile/features/audio/controllers/audio_player_controller.dart';
 import 'package:mobile/features/audio/models/audio_track.dart';
@@ -161,6 +163,94 @@ void main() {
       expect(find.byType(CircularProgressIndicator), findsOneWidget);
       expect(find.byIcon(Icons.play_arrow_rounded), findsNothing);
       expect(find.byIcon(Icons.pause_rounded), findsNothing);
+      expect(tester.takeException(), isNull);
+    });
+
+    testWidgets('play button changes from loading to pause when playback starts',
+        (tester) async {
+      setSurfaceSize(tester, 400, 600);
+
+      await tester.pumpWidget(
+        buildTileHarness(
+          track: testTrackLongTitle,
+          status: AudioPlaybackStatus.loading,
+        ),
+      );
+      await tester.pump();
+      expect(find.byType(CircularProgressIndicator), findsOneWidget);
+
+      AudioPlayerController.instance.setStateForTesting(const AudioPlayerState(
+        currentTrack: testTrackLongTitle,
+        queue: [testTrackLongTitle],
+        queueIndex: 0,
+        status: AudioPlaybackStatus.playing,
+      ));
+      await tester.pump();
+
+      expect(find.byType(CircularProgressIndicator), findsNothing);
+      expect(find.byIcon(Icons.pause_rounded), findsOneWidget);
+      expect(tester.takeException(), isNull);
+    });
+
+    testWidgets('inline video and share actions remain functional',
+        (tester) async {
+      setSurfaceSize(tester, 400, 600);
+      const shareChannel = MethodChannel('dev.fluttercommunity.plus/share');
+      MethodCall? shareCall;
+      TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
+          .setMockMethodCallHandler(shareChannel, (call) async {
+        shareCall = call;
+        return 'success';
+      });
+      addTearDown(() => TestDefaultBinaryMessengerBinding
+          .instance.defaultBinaryMessenger
+          .setMockMethodCallHandler(shareChannel, null));
+
+      final router = GoRouter(
+        initialLocation: '/',
+        routes: [
+          GoRoute(
+            path: '/',
+            builder: (context, state) => Scaffold(
+              body: ListView(
+                children: const [
+                  AudioTrackListTile(
+                    track: testTrackLongTitle,
+                    index: 0,
+                    savedPositionSeconds: 12,
+                    queue: [testTrackLongTitle],
+                  ),
+                ],
+              ),
+            ),
+          ),
+          GoRoute(
+            path: '/watch/:videoId',
+            builder: (context, state) => Text(
+              'Video ${state.pathParameters['videoId']}',
+            ),
+          ),
+        ],
+      );
+      addTearDown(router.dispose);
+
+      await tester.pumpWidget(
+        MaterialApp.router(
+          routerConfig: router,
+          theme: ThemeData.dark().copyWith(extensions: [AppTokens.dark]),
+        ),
+      );
+
+      await tester.tap(find.byTooltip('Watch video'));
+      await tester.pumpAndSettle();
+      expect(find.text('Video abc123xyz'), findsOneWidget);
+
+      router.go('/');
+      await tester.pumpAndSettle();
+      await tester.tap(find.byTooltip('Share'));
+      await tester.pumpAndSettle();
+      expect(shareCall?.method, 'share');
+      expect(shareCall?.arguments['subject'], contains(testTrackLongTitle.title));
       expect(tester.takeException(), isNull);
     });
 
