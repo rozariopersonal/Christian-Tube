@@ -713,7 +713,7 @@ class _BooksCatalogScreenState extends State<BooksCatalogScreen> {
                     switch (value) {
                       case 'downloads':
                         context
-                            .push('/downloads?tab=3')
+                            .push('/downloads?tab=books')
                             .then((_) => _loadCatalog());
                         break;
                       case 'view':
@@ -765,7 +765,7 @@ class _BooksCatalogScreenState extends State<BooksCatalogScreen> {
                   tooltip: 'Offline Downloads & Commentaries',
                   onPressed: () {
                     context
-                        .push('/downloads?tab=3')
+                        .push('/downloads?tab=books')
                         .then((_) => _loadCatalog());
                   },
                 ),

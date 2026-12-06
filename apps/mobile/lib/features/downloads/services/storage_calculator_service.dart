@@ -107,13 +107,17 @@ class StorageCalculatorService {
         final seriesEntities = audioDir.listSync();
         for (final entity in seriesEntities) {
           if (entity is Directory) {
-            audioSeriesCount++;
             final trackFiles = entity.listSync();
+            var seriesTracks = 0;
             for (final track in trackFiles) {
               if (track is File && !track.path.endsWith('.part')) {
+                seriesTracks++;
                 audioTracksCount++;
                 audioBytes += await track.length();
               }
+            }
+            if (seriesTracks > 0) {
+              audioSeriesCount++;
             }
           }
         }
