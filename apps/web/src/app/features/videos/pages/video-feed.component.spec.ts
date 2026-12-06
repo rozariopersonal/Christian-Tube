@@ -8,6 +8,7 @@ import { provideRouter } from '@angular/router';
 import { AuthService } from '../../../core/auth/auth.service';
 import { UserSyncService } from '../../../core/services/user-sync.service';
 import { ChannelService } from '../../channels/services/channel.service';
+import { VideoLibraryService } from '../services/video-library.service';
 import { VideoService } from '../services/video.service';
 import { VideoFeedComponent } from './video-feed.component';
 
@@ -210,5 +211,22 @@ describe('VideoFeedComponent', () => {
 
     expect(videos.videos().map((v) => v.id)).toEqual(['sub-video-1']);
     expect(videos.shorts().map((s) => s.id)).toEqual(['sub-short-1']);
+  });
+
+  it('shows empty favourite videos state and toggles local VideoLibraryService favourites', () => {
+    const library = TestBed.inject(VideoLibraryService);
+    expect(library.isFavourite('vid-local-1')).toBe(false);
+    expect(library.toggleFavourite('vid-local-1')).toBe(true);
+    expect(library.isFavourite('vid-local-1')).toBe(true);
+    expect(library.toggleFavourite('vid-local-1')).toBe(false);
+    expect(library.isFavourite('vid-local-1')).toBe(false);
+
+    fixture.detectChanges();
+    fixture.componentInstance.selectFavourite();
+    fixture.detectChanges();
+
+    expect((fixture.nativeElement as HTMLElement).textContent).toContain(
+      'No favourite videos yet.',
+    );
   });
 });

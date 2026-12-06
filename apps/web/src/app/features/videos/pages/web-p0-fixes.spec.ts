@@ -303,7 +303,7 @@ describe('Web P0 Video UI Fixes (W-1, W-2, W-3, W-4, W-6)', () => {
     expect(toastSpy).not.toHaveBeenCalled();
   });
 
-  it('CP-1: ShortsComponent passes payloadSnapshot on favourite and shows toast when signed out', () => {
+  it('CP-1: ShortsComponent passes payloadSnapshot on favourite and shows toast when signed out', async () => {
     TestBed.configureTestingModule({
       imports: [ShortsComponent],
       providers: [provideRouter([]), provideHttpClient(), provideHttpClientTesting()],
@@ -341,12 +341,36 @@ describe('Web P0 Video UI Fixes (W-1, W-2, W-3, W-4, W-6)', () => {
     );
     expect(toastSpy).toHaveBeenCalledWith('Sign in to favourite Shorts', 'info');
 
+    // Empty favourite filter renders empty state
+    comp.toggleFavouriteFilter();
+    fixture.detectChanges();
+    expect(comp.statusFilter()).toBe('favourite');
+    expect((fixture.nativeElement as HTMLElement).textContent).toContain('No favourite Shorts yet.');
+
     // Signed in: setFavourite returns true and favourite filter shows it immediately
     toastSpy.mockClear();
     auth.currentUser.set({ id: 'u1', email: 'test@example.com', name: 'Test' } as never);
     userSync.remoteState.set({ serverTime: Date.now(), favouriteShorts: [] });
     comp.toggleShortFavourite(short);
+    fixture.detectChanges();
     expect(comp.isShortFavourite('s-fav-1')).toBe(true);
+    expect(comp.visibleShorts().map((s) => s.id)).toContain('s-fav-1');
     expect(toastSpy).not.toHaveBeenCalled();
+
+    // Open stage and toggle favourite via rail button
+    comp.openShort(0);
+    fixture.detectChanges();
+    const favBtn = (fixture.nativeElement as HTMLElement).querySelector(
+      'button.rail-btn[title="Favourite"]',
+    ) as HTMLButtonElement | null;
+    expect(favBtn).not.toBeNull();
+    favBtn!.click();
+    fixture.detectChanges();
+    expect(comp.isShortFavourite('s-fav-1')).toBe(false);
+    TestBed.flushEffects();
+    await Promise.resolve();
+    httpMock
+      .match((r) => r.url.includes('/api/channels/subscriptions') || r.url.includes('/api/user/items'))
+      .forEach((r) => r.flush([]));
   });
 });

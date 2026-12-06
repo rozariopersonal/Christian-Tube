@@ -89,4 +89,51 @@ void main() {
     expect(prefs.getStringList('favourite_video_ids_v1'), isNull);
     expect(prefs.getString('favourite_video_snapshots_v1'), isNull);
   });
+
+  test('signed-in snapshot fallback uses local metadata when remote title is empty or remoteState is null',
+      () async {
+    final userService = UserService();
+    final sync = UserSyncService.instance;
+    final video = _sampleVideo('vid-fallback-1', title: 'Local Cached Title');
+
+    // Save local favourite first while signed out
+    await userService.setVideoFavourite(video.id, true, video: video);
+
+    // Sign in with remoteState still null: getFavouriteVideoSnapshots falls back to local snapshot
+    sync.setActiveUserForTesting('user-2');
+    expect(
+      userService.getFavouriteVideoSnapshots().map((v) => v.title),
+      contains('Local Cached Title'),
+    );
+
+    // Remote state arrives with id-only entry (empty title): falls back to local snapshot
+    sync.setRemoteStateForTesting({
+      'favouriteVideos': [
+        {
+          'video': {'id': video.id},
+          'favouriteAt': 1500,
+        },
+      ],
+      'favouriteVideoTombstones': <String, dynamic>{},
+    });
+    expect(
+      userService.getFavouriteVideoSnapshots().map((v) => v.title),
+      contains('Local Cached Title'),
+    );
+
+    // Cold reload while signed in reconciles SharedPreferences with synced remote IDs
+    userService.resetFavouriteForTesting();
+    sync.setRemoteStateForTesting({
+      'favouriteVideos': [
+        {
+          'video': _sampleVideo('vid-remote-only', title: 'Remote Only').toJson(),
+          'favouriteAt': 2000,
+        },
+      ],
+      'favouriteVideoTombstones': <String, dynamic>{},
+    });
+    userService.getFavouriteVideoSnapshots();
+    await Future<void>.delayed(const Duration(milliseconds: 20));
+    expect(userService.favouriteVideoIds, equals({'vid-remote-only'}));
+  });
 }

@@ -3,6 +3,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:mobile/core/models/short.dart';
 import 'package:mobile/core/services/user_sync_service.dart';
 import 'package:mobile/core/theme/app_tokens.dart';
+import 'package:mobile/features/shorts/services/community_shorts_controller.dart';
 import 'package:mobile/features/shorts/widgets/community_shorts_grid.dart';
 import 'package:mobile/features/shorts/widgets/short_action_bar.dart';
 import 'package:mobile/features/shorts/widgets/short_player_overlay.dart';
@@ -56,6 +57,50 @@ void main() {
     await tester.tap(find.text('Favourite'));
     await tester.pump();
     expect(find.text('Sign in to save favourite Shorts'), findsOneWidget);
+
+    // Signed-in tap toggles favourite state via UserSyncService
+    UserSyncService.instance.setActiveUserForTesting('user_1');
+    UserSyncService.instance.setRemoteStateForTesting({
+      'favouriteShorts': <dynamic>[],
+      'favouriteShortTombstones': <String, dynamic>{},
+    });
+    await tester.pump();
+    await tester.tap(find.text('Favourite'));
+    await tester.pump(const Duration(seconds: 1));
+    expect(
+      UserSyncService.instance.isFavourite(
+        UserSyncService.favouriteShortType,
+        'short_1',
+      ),
+      isTrue,
+    );
+    expect(find.byIcon(Icons.favorite_rounded), findsOneWidget);
+    await tester.pumpAndSettle();
+  });
+
+  test('CommunityShortsController.setFavouriteOnly filters and includes synced favourites',
+      () {
+    UserSyncService.instance.setActiveUserForTesting('user_1');
+    UserSyncService.instance.setRemoteStateForTesting({
+      'favouriteShorts': [
+        {
+          'video': _sampleShort().toJson(),
+          'favouriteAt': 1000,
+        },
+      ],
+      'favouriteShortTombstones': <String, dynamic>{},
+    });
+
+    final controller = CommunityShortsController();
+    addTearDown(controller.dispose);
+
+    expect(controller.favouriteOnly, isFalse);
+    controller.setFavouriteOnly(true);
+    expect(controller.favouriteOnly, isTrue);
+    // Calling with same value is a no-op
+    controller.setFavouriteOnly(true);
+    expect(controller.displayShorts.map((s) => s.id), contains('short_1'));
+    expect(controller.filteredShorts.map((s) => s.id), contains('short_1'));
   });
 
   testWidgets(
