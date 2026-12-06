@@ -225,11 +225,6 @@ class _VideoFeedScreenState extends State<VideoFeedScreen> {
                   ]
                 : [
                     IconButton(
-                      icon: const Icon(Icons.notifications_none_outlined),
-                      tooltip: 'Notifications',
-                      onPressed: () {},
-                    ),
-                    IconButton(
                       icon: const Icon(Icons.search),
                       tooltip: 'Search',
                       onPressed: () => context.push('/search'),

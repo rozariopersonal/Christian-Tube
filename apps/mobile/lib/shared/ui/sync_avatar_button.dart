@@ -1,9 +1,9 @@
 import 'package:cached_network_image/cached_network_image.dart';
 import 'package:flutter/material.dart';
+import 'package:go_router/go_router.dart';
 import '../../core/models/user.dart';
 import '../../core/theme/app_tokens.dart';
 import '../../features/auth/auth_service.dart';
-import '../../features/auth/widgets/account_sync_panel.dart';
 
 /// Profile avatar trigger that surfaces sync-paused / session-expired state
 /// via an accent ring and `sync_problem` badge without layout shift.
@@ -61,12 +61,7 @@ class SyncAvatarButton extends StatelessWidget {
         child: InkWell(
           key: const ValueKey('btn_profile'),
           borderRadius: BorderRadius.circular(radius + 8),
-          onTap: onTapOverride ??
-              () {
-                if (auth != null) {
-                  AccountSyncPanel.show(context, authService: auth);
-                }
-              },
+          onTap: onTapOverride ?? () => context.push('/profile'),
           child: Padding(
             padding: const EdgeInsets.all(6),
             child: Stack(
