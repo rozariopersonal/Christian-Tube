@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 
+import '../../../core/layout/content_width.dart';
 import '../../../core/theme/app_tokens.dart';
 import '../controllers/audio_library_controller.dart';
 import '../models/audio_series.dart';
@@ -35,17 +36,20 @@ class AudioChannelGrid extends StatelessWidget {
     final sorted = state.channelSortedSeries;
     final totalTracks = sorted.fold<int>(0, (sum, s) => sum + s.trackCount);
 
-    return AudioSeriesListSection(
-      title: 'YouTube Channels (${sorted.length})',
-      seriesList: sorted,
-      onOpenSeries: onOpenSeries,
-      preferChannelThumbnail: true,
-      activeSeriesId: activeSeriesId,
-      totalTracksLabel: AudioSeriesListTile.formatTrackCount(totalTracks),
-      emptyMessage: 'No channels found.',
-      emptyWidget: state.shouldShowSubscribedCta
-          ? _buildSubscribeCta(context, theme, tokens)
-          : null,
+    return MaxWidthBox(
+      padding: EdgeInsets.zero,
+      child: AudioSeriesListSection(
+        title: 'YouTube Channels (${sorted.length})',
+        seriesList: sorted,
+        onOpenSeries: onOpenSeries,
+        preferChannelThumbnail: true,
+        activeSeriesId: activeSeriesId,
+        totalTracksLabel: AudioSeriesListTile.formatTrackCount(totalTracks),
+        emptyMessage: 'No channels found.',
+        emptyWidget: state.shouldShowSubscribedCta
+            ? _buildSubscribeCta(context, theme, tokens)
+            : null,
+      ),
     );
   }
 

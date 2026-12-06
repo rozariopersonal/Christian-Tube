@@ -16,6 +16,7 @@ class AudioSeriesListSection extends StatelessWidget {
   final int? maxItems;
   final VoidCallback? onSeeAll;
   final VoidCallback? onReset;
+  final String resetLabel;
   final String? totalTracksLabel;
   final Widget? emptyWidget;
   final String emptyMessage;
@@ -31,6 +32,7 @@ class AudioSeriesListSection extends StatelessWidget {
     this.maxItems,
     this.onSeeAll,
     this.onReset,
+    this.resetLabel = 'Reset',
     this.totalTracksLabel,
     this.emptyWidget,
     this.emptyMessage = 'No audio series found.',
@@ -123,7 +125,7 @@ class AudioSeriesListSection extends StatelessWidget {
             borderRadius: BorderRadius.circular(20),
           ),
           child: Text(
-            'Reset',
+            resetLabel,
             style: theme.textTheme.labelSmall?.copyWith(
               color: theme.colorScheme.primary,
               fontWeight: FontWeight.bold,

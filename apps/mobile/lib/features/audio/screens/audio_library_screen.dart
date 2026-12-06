@@ -229,6 +229,7 @@ class _AudioLibraryScreenState extends State<AudioLibraryScreen> {
           _searchController.clear();
           _controller.clearSearch();
         },
+        resetLabel: 'Clear Search',
         subtitleBuilder: (series) {
           final trackLabel =
               AudioSeriesListTile.formatTrackCount(series.trackCount);
