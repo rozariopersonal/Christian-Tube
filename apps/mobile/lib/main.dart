@@ -51,6 +51,7 @@ import 'features/bible/services/bible_passage_navigator.dart';
 import 'features/books/screens/books_catalog_screen.dart';
 import 'features/books/screens/book_reader_screen.dart';
 import 'shared/services/library_languages_controller.dart';
+import 'features/downloads/models/download_category.dart';
 import 'features/downloads/screens/downloads_manager_screen.dart';
 import 'features/library/screens/library_screen.dart';
 import 'features/audio/screens/audio_library_screen.dart';
@@ -365,15 +366,9 @@ class _ChristianAppState extends State<ChristianApp> {
             GoRoute(
               path: '/downloads',
               builder: (context, state) {
-                final tabStr = state.uri.queryParameters['tab']?.toLowerCase();
-                var tab = int.tryParse(tabStr ?? '') ?? 0;
-                if (tabStr == 'bibles' || tabStr == 'bible') tab = 1;
-                if (tabStr == 'dictionaries' || tabStr == 'dict') tab = 2;
-                if (tabStr == 'books' || tabStr == 'book') tab = 3;
-                if (tabStr == 'audio' || tabStr == 'sermons') tab = 4;
-                if (tabStr == 'songs' || tabStr == 'hymns') tab = 5;
-                if (tabStr == 'fonts' || tabStr == 'font') tab = 6;
-                return DownloadsManagerScreen(initialTab: tab);
+                final tabStr = state.uri.queryParameters['tab'];
+                final category = DownloadCategory.fromQueryParam(tabStr);
+                return DownloadsManagerScreen(initialCategory: category);
               },
             ),
             GoRoute(
