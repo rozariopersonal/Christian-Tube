@@ -84,6 +84,41 @@ describe('AudioService', () => {
       });
     });
 
+    it('re-syncs tracks when force=true even if trackCount is unchanged', async () => {
+      const { service, prisma } = makeService();
+      global.fetch = jest.fn()
+        // manifest.json
+        .mockResolvedValueOnce(jsonResponse({ revision: 'abc123' }))
+        // catalog.json
+        .mockResolvedValueOnce(jsonResponse([
+          { id: 's1', title: 'S1', speaker: 'ZP', category: 'X', trackCount: 3 },
+        ]))
+        // series JSON for s1 (same trackCount, updated durationSeconds)
+        .mockResolvedValueOnce(jsonResponse({
+          id: 's1',
+          tracks: [
+            { id: 't1', durationSeconds: 1800 },
+            { id: 't2', durationSeconds: 2400 },
+            { id: 't3', durationSeconds: 2100 },
+          ],
+        }));
+
+      prisma.audioSeries.findUnique.mockResolvedValue({
+        id: 's1',
+        trackCount: 3,
+      });
+      prisma.audioSeries.upsert.mockResolvedValue({ id: 's1' });
+      prisma.audioTrack.createMany.mockResolvedValue({ count: 3 });
+      prisma.audioSeries.update.mockResolvedValue({ id: 's1', trackCount: 3 });
+
+      await service.syncCatalogFromGitHub(true);
+
+      expect(prisma.audioTrack.deleteMany).toHaveBeenCalledWith({
+        where: { seriesId: 's1' },
+      });
+      expect(prisma.audioTrack.createMany).toHaveBeenCalled();
+    });
+
     it('backfills channelId from a matching Channel row by slug-of-name', async () => {
       const { service, prisma } = makeService();
       global.fetch = jest.fn()
