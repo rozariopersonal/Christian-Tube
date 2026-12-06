@@ -330,6 +330,57 @@ void main() {
         controller.dispose();
       });
     }
+
+    testWidgets('respects bottom safe area and hides 0:00 for unknown duration',
+        (tester) async {
+      _setSurfaceSize(tester, 400, 700);
+      tester.view.padding = const FakeViewPadding(bottom: 34);
+      const zeroTrack = AudioTrack(
+        id: 't_zero',
+        title: 'Archive Zero Duration Track',
+        seriesId: 's1',
+        seriesTitle: 'Archive',
+        speaker: 'Zac Poonen',
+        durationSeconds: 0,
+        audioUrl: 'https://example.com/zero.mp3',
+      );
+      final controller = _TestAudioPlayerController();
+      controller.setStateForTesting(const AudioPlayerState(
+        status: AudioPlaybackStatus.playing,
+        currentTrack: zeroTrack,
+        queue: [zeroTrack],
+        queueIndex: 0,
+      ));
+
+      await tester.pumpWidget(
+        MaterialApp(
+          theme: ThemeData.light().copyWith(extensions: [AppTokens.light]),
+          home: Scaffold(
+            body: Builder(
+              builder: (ctx) => Center(
+                child: ElevatedButton(
+                  onPressed: () => showPlaybackQueueSheet(
+                    ctx,
+                    controller.state,
+                    controller: controller,
+                  ),
+                  child: const Text('Open Queue'),
+                ),
+              ),
+            ),
+          ),
+        ),
+      );
+      await tester.tap(find.text('Open Queue'));
+      await tester.pumpAndSettle();
+
+      expect(find.text('Zac Poonen'), findsOneWidget);
+      expect(find.textContaining('0:00'), findsNothing);
+      final listRect = tester.getRect(find.byType(ReorderableListView));
+      expect(listRect.bottom, lessThanOrEqualTo(700 - 34));
+      expect(tester.takeException(), isNull);
+      controller.dispose();
+    });
   });
 
   group('MiniAudioPlayer Queue Entry Point', () {

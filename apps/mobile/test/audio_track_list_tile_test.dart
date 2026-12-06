@@ -4,8 +4,10 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:go_router/go_router.dart';
 import 'package:mobile/core/theme/app_tokens.dart';
 import 'package:mobile/features/audio/controllers/audio_player_controller.dart';
+import 'package:mobile/features/audio/models/audio_series.dart';
 import 'package:mobile/features/audio/models/audio_track.dart';
 import 'package:mobile/features/audio/models/playback_state.dart';
+import 'package:mobile/features/audio/widgets/audio_series_header.dart';
 import 'package:mobile/features/audio/widgets/audio_track_action_icons.dart';
 import 'package:mobile/features/audio/widgets/audio_track_list_tile.dart';
 import 'package:mobile/features/audio/widgets/full_player_cover_art.dart';
@@ -98,8 +100,10 @@ void main() {
         expect(textWidget.maxLines, 2);
         expect(textWidget.softWrap, isTrue);
 
-        // Indian readable date + duration (no speaker or verse chip)
-        expect(find.textContaining('12 Jan 2025 · 52:00'), findsOneWidget);
+        // Indian readable date + styled duration badge (no speaker or verse chip)
+        expect(find.text('12 Jan 2025'), findsOneWidget);
+        expect(find.text('52:00'), findsOneWidget);
+        expect(find.byIcon(Icons.schedule_rounded), findsOneWidget);
         expect(find.text('1TI 3:16'), findsNothing);
         expect(find.textContaining('Zac Poonen'), findsNothing);
 
@@ -146,6 +150,65 @@ void main() {
       expect(find.byIcon(Icons.pause_rounded), findsOneWidget);
       expect(find.byIcon(Icons.equalizer_rounded), findsOneWidget);
       expect(tester.takeException(), isNull);
+    });
+
+    testWidgets('hides 0:00 and shows Audio pill when durationSeconds is 0',
+        (tester) async {
+      setSurfaceSize(tester, 400, 600);
+      const zeroDurationTrack = AudioTrack(
+        id: 'track_zero',
+        title: 'Archive Sermon Without Duration',
+        seriesId: 'series_1',
+        seriesTitle: 'Archive',
+        speaker: 'Zac Poonen',
+        publishedAt: '2025-01-12T10:00:00Z',
+        durationSeconds: 0,
+        audioUrl: 'https://example.com/zero.mp3',
+      );
+
+      await tester.pumpWidget(buildTileHarness(track: zeroDurationTrack));
+      await tester.pump();
+      await tester.pump(const Duration(seconds: 4));
+
+      expect(find.text('0:00'), findsNothing);
+      expect(find.text('Audio'), findsOneWidget);
+      expect(tester.takeException(), isNull);
+    });
+
+    testWidgets('AudioSeriesHeader Play All and Download All have equal height',
+        (tester) async {
+      setSurfaceSize(tester, 400, 600);
+      const series = AudioSeries(
+        id: 's1',
+        title: 'Foundations',
+        description: '',
+        speaker: 'Zac Poonen',
+        trackCount: 1,
+        category: 'Archive',
+        tracks: [testTrackLongTitle],
+      );
+
+      await tester.pumpWidget(
+        MaterialApp(
+          theme: ThemeData.dark().copyWith(extensions: [AppTokens.dark]),
+          home: Scaffold(
+            body: AudioSeriesHeader(
+              series: series,
+              onPlayAll: () {},
+            ),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      final playAllSize = tester.getSize(find.text('Play All').hitTestable());
+      final playAllButton =
+          tester.getSize(find.widgetWithText(FilledButton, 'Play All'));
+      final downloadAllButton =
+          tester.getSize(find.widgetWithText(OutlinedButton, 'Download All'));
+
+      expect(playAllSize.height, greaterThan(0));
+      expect(playAllButton.height, downloadAllButton.height);
     });
 
     testWidgets('renders loading spinner in play button while audio is loading',

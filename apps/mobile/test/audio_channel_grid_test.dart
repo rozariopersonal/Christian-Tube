@@ -103,7 +103,7 @@ void main() {
     await tester.pumpWidget(buildHarness(singleTrackState, (_) {}));
     await tester.pump();
 
-    expect(find.text('1 track · en'), findsOneWidget);
+    expect(find.text('1 track · English'), findsOneWidget);
     expect(find.text('1 track'), findsOneWidget);
   });
 

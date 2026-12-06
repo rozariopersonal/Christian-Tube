@@ -2,6 +2,7 @@ import 'package:cached_network_image/cached_network_image.dart';
 import 'package:flutter/material.dart';
 
 import '../../../core/theme/app_tokens.dart';
+import '../../../shared/ui/language_meta.dart';
 import '../models/audio_series.dart';
 
 /// Clean divider-list row for an [AudioSeries], featuring a 48x48 rounded-square
@@ -43,9 +44,9 @@ class AudioSeriesListTile extends StatelessWidget {
   String _resolveSubtitle() {
     if (subtitleOverride != null) return subtitleOverride!;
     final trackLabel = formatTrackCount(series.trackCount);
-    return series.language.isNotEmpty
-        ? '$trackLabel · ${series.language}'
-        : trackLabel;
+    if (series.language.isEmpty) return trackLabel;
+    final languageName = LanguageMeta.fromCode(series.language).shortLabel;
+    return '$trackLabel · $languageName';
   }
 
   @override

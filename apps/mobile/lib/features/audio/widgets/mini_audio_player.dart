@@ -39,12 +39,14 @@ class MiniAudioPlayer extends StatelessWidget {
 
     final dateText = formatIndianDate(track.publishedAt);
     final elapsedText = formatDurationClock(state.position.inSeconds);
-    final totalText = state.duration.inSeconds > 0
-        ? formatDurationClock(state.duration.inSeconds)
-        : track.formattedDuration;
-    final metaText = dateText.isNotEmpty
-        ? '$dateText · $elapsedText / $totalText'
-        : '$elapsedText / $totalText';
+    final totalSeconds = state.duration.inSeconds > 0
+        ? state.duration.inSeconds
+        : track.durationSeconds;
+    final totalText =
+        totalSeconds > 0 ? formatDurationClock(totalSeconds) : '';
+    final timeText =
+        totalText.isNotEmpty ? '$elapsedText / $totalText' : elapsedText;
+    final metaText = dateText.isNotEmpty ? '$dateText · $timeText' : timeText;
 
     return SizedBox(
       height: kMiniAudioPlayerHeight,

@@ -48,11 +48,7 @@ class AudioTrackListTile extends StatelessWidget {
           } else if (onPlay != null) {
             onPlay!();
           } else {
-            activeController.playTrack(
-              track,
-              queue: queue,
-              resumePositionSec: savedPos > 5 ? savedPos : null,
-            );
+            activeController.playNow(track);
           }
         }
 
@@ -143,30 +139,36 @@ class AudioTrackListTile extends StatelessWidget {
                                         ),
                                       ],
                                     ),
-                                    const SizedBox(height: 4),
-                                    Text.rich(
-                                      TextSpan(
-                                        children: [
-                                          if (dateText.isNotEmpty) ...[
-                                            TextSpan(text: dateText),
-                                            const TextSpan(text: ' · '),
-                                          ],
-                                          TextSpan(text: track.formattedDuration),
-                                          if (remainingText.isNotEmpty)
-                                            TextSpan(
-                                              text: ' · $remainingText',
-                                              style: TextStyle(
-                                                color: theme.colorScheme.primary,
-                                                fontWeight: FontWeight.w500,
-                                              ),
+                                    const SizedBox(height: 5),
+                                    Wrap(
+                                      crossAxisAlignment:
+                                          WrapCrossAlignment.center,
+                                      spacing: 6,
+                                      runSpacing: 4,
+                                      children: [
+                                        if (dateText.isNotEmpty)
+                                          Text(
+                                            dateText,
+                                            style: theme.textTheme.bodySmall
+                                                ?.copyWith(
+                                              color: tokens.onSurfaceMuted,
                                             ),
-                                        ],
-                                      ),
-                                      maxLines: 1,
-                                      overflow: TextOverflow.ellipsis,
-                                      style: theme.textTheme.bodySmall?.copyWith(
-                                        color: tokens.onSurfaceMuted,
-                                      ),
+                                          ),
+                                        _TrackDurationBadge(
+                                          durationSeconds: track.durationSeconds,
+                                          formattedDuration:
+                                              track.formattedDuration,
+                                        ),
+                                        if (remainingText.isNotEmpty)
+                                          Text(
+                                            '· $remainingText',
+                                            style: theme.textTheme.bodySmall
+                                                ?.copyWith(
+                                              color: theme.colorScheme.primary,
+                                              fontWeight: FontWeight.w600,
+                                            ),
+                                          ),
+                                      ],
                                     ),
                                   ],
                                 ),
@@ -257,6 +259,53 @@ class AudioTrackListTile extends StatelessWidget {
           ),
         );
       },
+    );
+  }
+}
+
+class _TrackDurationBadge extends StatelessWidget {
+  final int durationSeconds;
+  final String formattedDuration;
+
+  const _TrackDurationBadge({
+    required this.durationSeconds,
+    required this.formattedDuration,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final tokens = context.tokens;
+    final hasDuration = durationSeconds > 0;
+
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 2),
+      decoration: BoxDecoration(
+        color: tokens.surfaceVariant,
+        borderRadius: BorderRadius.circular(6),
+        border: Border.all(color: tokens.surfaceBorder),
+      ),
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          if (hasDuration) ...[
+            Icon(
+              Icons.schedule_rounded,
+              size: 12,
+              color: tokens.onSurfaceMuted,
+            ),
+            const SizedBox(width: 4),
+          ],
+          Text(
+            hasDuration ? formattedDuration : 'Audio',
+            style: theme.textTheme.labelSmall?.copyWith(
+              color: hasDuration ? tokens.onSurface : tokens.onSurfaceMuted,
+              fontWeight: FontWeight.w600,
+              fontFeatures: const [FontFeature.tabularFigures()],
+            ),
+          ),
+        ],
+      ),
     );
   }
 }

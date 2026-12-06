@@ -113,6 +113,8 @@ class _AudioDownloadAllButtonState extends State<AudioDownloadAllButton> {
           style: OutlinedButton.styleFrom(
             backgroundColor: bg,
             foregroundColor: tokens.onSurface,
+            minimumSize: const Size(0, 40),
+            tapTargetSize: MaterialTapTargetSize.shrinkWrap,
             padding: const EdgeInsets.symmetric(horizontal: 14),
           ),
           icon: Icon(icon, size: 18),

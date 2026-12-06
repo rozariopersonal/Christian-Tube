@@ -1,10 +1,47 @@
 import 'package:flutter_test/flutter_test.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 import 'package:mobile/features/audio/adapters/remote_audio_catalog_adapter.dart';
+import 'package:mobile/features/audio/controllers/audio_player_controller.dart';
 import 'package:mobile/features/audio/controllers/audio_series_controller.dart';
 import 'package:mobile/features/audio/models/audio_series.dart';
 import 'package:mobile/features/audio/models/audio_track.dart';
+import 'package:mobile/features/audio/models/playback_state.dart';
 import 'package:mobile/features/audio/services/audio_catalog_service.dart';
 import 'package:mobile/features/audio/services/audio_storage_service.dart';
+
+class _FakePlayerController extends AudioPlayerController {
+  AudioPlayerState _fakeState = const AudioPlayerState();
+
+  _FakePlayerController();
+
+  @override
+  AudioPlayerState get state => _fakeState;
+
+  @override
+  Future<void> playNow(AudioTrack track) async {
+    final updated = [track, ..._fakeState.queue.where((t) => t.id != track.id)];
+    _fakeState = _fakeState.copyWith(
+      currentTrack: track,
+      queue: updated,
+      queueIndex: 0,
+    );
+  }
+
+  @override
+  Future<void> playTrack(
+    AudioTrack track, {
+    List<AudioTrack>? queue,
+    int? resumePositionSec,
+    bool isVideoHandoff = false,
+  }) async {
+    final effective = queue ?? [track];
+    _fakeState = _fakeState.copyWith(
+      currentTrack: track,
+      queue: effective,
+      queueIndex: effective.indexWhere((t) => t.id == track.id),
+    );
+  }
+}
 
 class _FakeCatalogService extends AudioCatalogService {
   final AudioSeries? series;
@@ -70,6 +107,29 @@ void main() {
     );
     await controller.playTrack(tracks.first);
     expect(played, [tracks.first]);
+    controller.dispose();
+  });
+
+  test('playing an archive track plays only that track without queueing the group',
+      () async {
+    SharedPreferences.setMockInitialValues({});
+    final tracks = [_track('1', 'First'), _track('2', 'Second')];
+    final archive = _series(tracks).copyWith(category: 'Archive');
+    final fakePlayer = _FakePlayerController();
+    final controller = AudioSeriesController(
+      seriesId: 's1',
+      initialSeries: archive,
+      catalogService: _FakeCatalogService(archive),
+      storageService: _FakeStorageService(),
+      playerController: fakePlayer,
+    );
+
+    await controller.playTrack(tracks.first);
+    expect(fakePlayer.state.queue, [tracks.first]);
+
+    await controller.playAll();
+    expect(fakePlayer.state.queue, tracks);
+    fakePlayer.dispose();
     controller.dispose();
   });
 

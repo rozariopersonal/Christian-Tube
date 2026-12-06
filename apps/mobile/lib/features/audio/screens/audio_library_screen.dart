@@ -4,6 +4,7 @@ import 'package:go_router/go_router.dart';
 import '../../../core/layout/content_width.dart';
 import '../../../core/theme/app_tokens.dart';
 import '../../../shared/services/library_languages_controller.dart';
+import '../../../shared/ui/language_meta.dart';
 import '../controllers/audio_library_controller.dart';
 import '../controllers/audio_player_controller.dart';
 import '../models/audio_series.dart';
@@ -236,7 +237,8 @@ class _AudioLibraryScreenState extends State<AudioLibraryScreen> {
           final parts = <String>[
             trackLabel,
             if (series.category.isNotEmpty) series.category,
-            if (series.language.isNotEmpty) series.language,
+            if (series.language.isNotEmpty)
+              LanguageMeta.fromCode(series.language).shortLabel,
           ];
           return parts.join(' · ');
         },
