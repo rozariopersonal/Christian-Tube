@@ -33,8 +33,8 @@ void main() {
                 isMyCreationsSelected: false,
                 myCreationsCount: 3,
                 onMyCreationsTap: () {},
-                likedOnly: false,
-                onLikedOnlyChanged: (_) {},
+                favouriteOnly: false,
+                onFavouriteOnlyChanged: (_) {},
                 filterChannels: const [],
                 selectedChannelIds: const {},
                 onChannelFilterTap: () {},
@@ -46,7 +46,7 @@ void main() {
         );
 
         expect(find.text('My Creations'), findsOneWidget);
-        expect(find.text('Liked'), findsOneWidget);
+        expect(find.text('Favourite'), findsOneWidget);
         expect(find.text('Channels'), findsOneWidget);
         expect(find.text('Watched'), findsOneWidget);
         expect(find.text('Unwatched'), findsOneWidget);
@@ -59,7 +59,7 @@ void main() {
   testWidgets('ShortsFilterBar invokes callbacks when chips are tapped',
       (tester) async {
     bool myCreationsTapped = false;
-    bool? likedVal;
+    bool? favouriteVal;
     bool channelsTapped = false;
     String? watchStatus;
 
@@ -71,8 +71,8 @@ void main() {
             isMyCreationsSelected: false,
             myCreationsCount: 2,
             onMyCreationsTap: () => myCreationsTapped = true,
-            likedOnly: false,
-            onLikedOnlyChanged: (v) => likedVal = v,
+            favouriteOnly: false,
+            onFavouriteOnlyChanged: (v) => favouriteVal = v,
             filterChannels: const [],
             selectedChannelIds: const {},
             onChannelFilterTap: () => channelsTapped = true,
@@ -87,9 +87,9 @@ void main() {
     await tester.pump();
     expect(myCreationsTapped, isTrue);
 
-    await tester.tap(find.text('Liked'));
+    await tester.tap(find.text('Favourite'));
     await tester.pump();
-    expect(likedVal, isTrue);
+    expect(favouriteVal, isTrue);
 
     await tester.tap(find.text('Channels'));
     await tester.pump();

@@ -72,8 +72,8 @@ class SyncOp {
 }
 
 class UserSyncService extends ChangeNotifier {
-  static const String likedVideoType = 'liked_video';
-  static const String likedShortType = 'liked_short';
+  static const String favouriteVideoType = 'favourite_video';
+  static const String favouriteShortType = 'favourite_short';
   static const String watchLaterType = 'watch_later';
   static final UserSyncService instance = UserSyncService._internal();
   factory UserSyncService() => instance;
@@ -131,14 +131,14 @@ class UserSyncService extends ChangeNotifier {
   String? get activeUserId => _activeUserId;
   int get acknowledgementVersion => _acknowledgementVersion;
 
-  Set<String> likedIds(String itemType) {
+  Set<String> favouriteIds(String itemType) {
     final ids = <String>{
-      for (final item in likedItems(itemType))
+      for (final item in favouriteItems(itemType))
         if (item['id'] is String) item['id'] as String,
     };
-    final tombstoneKey = itemType == likedVideoType
-        ? 'likedVideoTombstones'
-        : 'likedShortTombstones';
+    final tombstoneKey = itemType == favouriteVideoType
+        ? 'favouriteVideoTombstones'
+        : 'favouriteShortTombstones';
     final tombstones = _remoteState?[tombstoneKey];
     if (tombstones is Map) {
       for (final id in tombstones.keys) {
@@ -156,12 +156,13 @@ class UserSyncService extends ChangeNotifier {
     return ids;
   }
 
-  List<Map<String, dynamic>> likedItems(String itemType) {
+  List<Map<String, dynamic>> favouriteItems(String itemType) {
     final itemsById = <String, Map<String, dynamic>>{};
-    final itemsKey = itemType == likedVideoType ? 'likedVideos' : 'likedShorts';
-    final tombstoneKey = itemType == likedVideoType
-        ? 'likedVideoTombstones'
-        : 'likedShortTombstones';
+    final itemsKey =
+        itemType == favouriteVideoType ? 'favouriteVideos' : 'favouriteShorts';
+    final tombstoneKey = itemType == favouriteVideoType
+        ? 'favouriteVideoTombstones'
+        : 'favouriteShortTombstones';
     final rows = _remoteState?[itemsKey];
     if (rows is List) {
       for (final row in rows.whereType<Map>()) {
@@ -189,20 +190,20 @@ class UserSyncService extends ChangeNotifier {
     return itemsById.values.toList(growable: false);
   }
 
-  bool isLiked(String itemType, String itemId) =>
-      itemId.isNotEmpty && likedIds(itemType).contains(itemId);
+  bool isFavourite(String itemType, String itemId) =>
+      itemId.isNotEmpty && favouriteIds(itemType).contains(itemId);
 
-  Future<void> setLiked({
+  Future<void> setFavourite({
     required String itemType,
     required String itemId,
-    required bool liked,
+    required bool favourite,
   }) async {
     final state = _remoteState;
     if (state != null) {
-      final isVideo = itemType == likedVideoType;
-      final itemsKey = isVideo ? 'likedVideos' : 'likedShorts';
+      final isVideo = itemType == favouriteVideoType;
+      final itemsKey = isVideo ? 'favouriteVideos' : 'favouriteShorts';
       final tombstonesKey =
-          isVideo ? 'likedVideoTombstones' : 'likedShortTombstones';
+          isVideo ? 'favouriteVideoTombstones' : 'favouriteShortTombstones';
       final rows = ((state[itemsKey] as List?) ?? const [])
           .whereType<Map>()
           .where((row) => (row['video'] as Map?)?['id']?.toString() != itemId)
@@ -212,11 +213,11 @@ class UserSyncService extends ChangeNotifier {
         (state[tombstonesKey] as Map?) ?? const {},
       );
       final timestamp = nowServerAligned();
-      if (liked) {
+      if (favourite) {
         tombstones.remove(itemId);
         rows.insert(0, {
           'video': {'id': itemId},
-          'likedAt': timestamp
+          'favouriteAt': timestamp
         });
       } else {
         tombstones[itemId] = timestamp;
@@ -227,7 +228,7 @@ class UserSyncService extends ChangeNotifier {
     await enqueueWatchItem(
       itemType: itemType,
       itemId: itemId,
-      isDeleted: !liked,
+      isDeleted: !favourite,
     );
     unawaited(pullAndFlush(force: true));
   }
@@ -251,8 +252,8 @@ class UserSyncService extends ChangeNotifier {
         'subscribed_channel_ids',
         'user_watch_history_v1',
         'video_playheads_map_v1',
-        'liked_video_ids_v1',
-        'liked_video_snapshots_v1',
+        'favourite_video_ids_v1',
+        'favourite_video_snapshots_v1',
       ];
       for (final k in exactKeys) {
         await prefs.remove(k);
@@ -865,9 +866,10 @@ class UserSyncService extends ChangeNotifier {
     }
 
     for (final op in watchOps) {
-      // Likes are patched eagerly by setLiked(); re-patching here would
+      // Favourites are patched eagerly by setFavourite(); re-patching here would
       // replace the rich video payload with an id-only placeholder.
-      if (op.itemType == likedVideoType || op.itemType == likedShortType) {
+      if (op.itemType == favouriteVideoType ||
+          op.itemType == favouriteShortType) {
         continue;
       }
       switch (op.itemType) {

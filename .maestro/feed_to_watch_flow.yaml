@@ -38,9 +38,9 @@ appId: org.rozario.christiantube.mobile
     optional: true
 
 # 5. Interact with Metadata & Actions
-# Tap Like
-- tapOn: "Like"
-- assertVisible: "Liked"
+# Tap Favourite
+- tapOn: "Favourite"
+- assertVisible: "Favourite, tap to remove"
   optional: true
 
 # Tap Share

@@ -238,8 +238,8 @@ describe('Web P0 Video UI Fixes (W-1, W-2, W-3, W-4, W-6)', () => {
     expect(comp.previousVideos().map((v) => v.id)).toEqual(['v-new-2', 'v-new-1']);
   });
 
-  it('CP-1: WatchVideoComponent passes payloadSnapshot on like and shows toast when signed out', async () => {
-    const paramMap$ = new BehaviorSubject(convertToParamMap({ id: 'v-like-1' }));
+  it('CP-1: WatchVideoComponent passes payloadSnapshot on favourite and shows toast when signed out', async () => {
+    const paramMap$ = new BehaviorSubject(convertToParamMap({ id: 'v-fav-1' }));
     const queryParamMap$ = new BehaviorSubject(convertToParamMap({}));
 
     TestBed.configureTestingModule({
@@ -263,13 +263,13 @@ describe('Web P0 Video UI Fixes (W-1, W-2, W-3, W-4, W-6)', () => {
     const toast = TestBed.inject(ToastService);
     const auth = TestBed.inject(AuthService);
 
-    const sample = makeVideo('v-like-1', '2026-01-10T00:00:00Z');
+    const sample = makeVideo('v-fav-1', '2026-01-10T00:00:00Z');
     vi.spyOn(videoService, 'fetchVideoById').mockResolvedValue(sample);
     vi.spyOn(videoService, 'fetchChannelPosition').mockResolvedValue({ newer: 0, older: 0 });
     vi.spyOn(userSync, 'pullAndFlush').mockResolvedValue();
     vi.spyOn(userSync, 'flushOutbox').mockResolvedValue();
 
-    const setLikedSpy = vi.spyOn(userSync, 'setLiked');
+    const setFavouriteSpy = vi.spyOn(userSync, 'setFavourite');
     const toastSpy = vi.spyOn(toast, 'show');
 
     const fixture = TestBed.createComponent(WatchVideoComponent);
@@ -277,33 +277,33 @@ describe('Web P0 Video UI Fixes (W-1, W-2, W-3, W-4, W-6)', () => {
     fixture.detectChanges();
     await new Promise((r) => setTimeout(r, 0));
 
-    // Signed out: setLiked returns false and toast prompts sign-in
-    comp.toggleLike();
-    expect(setLikedSpy).toHaveBeenCalledWith(
+    // Signed out: setFavourite returns false and toast prompts sign-in
+    comp.toggleFavourite();
+    expect(setFavouriteSpy).toHaveBeenCalledWith(
       expect.objectContaining({
-        itemType: 'liked_video',
-        itemId: 'v-like-1',
-        liked: true,
+        itemType: 'favourite_video',
+        itemId: 'v-fav-1',
+        favourite: true,
         payloadSnapshot: expect.objectContaining({
-          id: 'v-like-1',
-          title: 'Video v-like-1',
+          id: 'v-fav-1',
+          title: 'Video v-fav-1',
           channelTitle: 'Grace Channel',
           type: 'VIDEO',
         }),
       }),
     );
-    expect(toastSpy).toHaveBeenCalledWith('Sign in to like videos', 'info');
+    expect(toastSpy).toHaveBeenCalledWith('Sign in to favourite videos', 'info');
 
-    // Signed in: setLiked returns true and no sign-in toast is shown
+    // Signed in: setFavourite returns true and no sign-in toast is shown
     toastSpy.mockClear();
     auth.currentUser.set({ id: 'u1', email: 'test@example.com', name: 'Test' } as never);
-    userSync.remoteState.set({ serverTime: Date.now(), likedVideos: [] });
-    comp.toggleLike();
-    expect(comp.isLiked()).toBe(true);
+    userSync.remoteState.set({ serverTime: Date.now(), favouriteVideos: [] });
+    comp.toggleFavourite();
+    expect(comp.isFavourite()).toBe(true);
     expect(toastSpy).not.toHaveBeenCalled();
   });
 
-  it('CP-1: ShortsComponent passes payloadSnapshot on like and shows toast when signed out', () => {
+  it('CP-1: ShortsComponent passes payloadSnapshot on favourite and shows toast when signed out', () => {
     TestBed.configureTestingModule({
       imports: [ShortsComponent],
       providers: [provideRouter([]), provideHttpClient(), provideHttpClientTesting()],
@@ -315,7 +315,7 @@ describe('Web P0 Video UI Fixes (W-1, W-2, W-3, W-4, W-6)', () => {
 
     vi.spyOn(userSync, 'pullAndFlush').mockResolvedValue();
     vi.spyOn(userSync, 'flushOutbox').mockResolvedValue();
-    const setLikedSpy = vi.spyOn(userSync, 'setLiked');
+    const setFavouriteSpy = vi.spyOn(userSync, 'setFavourite');
     const toastSpy = vi.spyOn(toast, 'show');
 
     const fixture = TestBed.createComponent(ShortsComponent);
@@ -323,30 +323,30 @@ describe('Web P0 Video UI Fixes (W-1, W-2, W-3, W-4, W-6)', () => {
     fixture.detectChanges();
     httpMock.match((r) => r.url.includes('/api/channels')).forEach((r) => r.flush([]));
 
-    const short = makeVideo('s-like-1', '2026-01-12T00:00:00Z', { type: 'SHORT' });
+    const short = makeVideo('s-fav-1', '2026-01-12T00:00:00Z', { type: 'SHORT' });
 
-    // Signed out: setLiked returns false and toast prompts sign-in
-    comp.toggleShortLike(short);
-    expect(setLikedSpy).toHaveBeenCalledWith(
+    // Signed out: setFavourite returns false and toast prompts sign-in
+    comp.toggleShortFavourite(short);
+    expect(setFavouriteSpy).toHaveBeenCalledWith(
       expect.objectContaining({
-        itemType: 'liked_short',
-        itemId: 's-like-1',
-        liked: true,
+        itemType: 'favourite_short',
+        itemId: 's-fav-1',
+        favourite: true,
         payloadSnapshot: expect.objectContaining({
-          id: 's-like-1',
-          title: 'Video s-like-1',
+          id: 's-fav-1',
+          title: 'Video s-fav-1',
           type: 'SHORT',
         }),
       }),
     );
-    expect(toastSpy).toHaveBeenCalledWith('Sign in to like Shorts', 'info');
+    expect(toastSpy).toHaveBeenCalledWith('Sign in to favourite Shorts', 'info');
 
-    // Signed in: setLiked returns true and liked filter shows it immediately
+    // Signed in: setFavourite returns true and favourite filter shows it immediately
     toastSpy.mockClear();
     auth.currentUser.set({ id: 'u1', email: 'test@example.com', name: 'Test' } as never);
-    userSync.remoteState.set({ serverTime: Date.now(), likedShorts: [] });
-    comp.toggleShortLike(short);
-    expect(comp.isShortLiked('s-like-1')).toBe(true);
+    userSync.remoteState.set({ serverTime: Date.now(), favouriteShorts: [] });
+    comp.toggleShortFavourite(short);
+    expect(comp.isShortFavourite('s-fav-1')).toBe(true);
     expect(toastSpy).not.toHaveBeenCalled();
   });
 });

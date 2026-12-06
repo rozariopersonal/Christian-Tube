@@ -1296,7 +1296,7 @@ class _VideoPlayerScreenState extends State<VideoPlayerScreen>
     );
   }
 
-  // ── Action Buttons (Like, Clip, Share, Save, YouTube) ──────────────────────
+  // ── Action Buttons (Favourite, Clip, Share, Save, YouTube) ─────────────────
   Widget _buildActionButtons(BuildContext context) {
     return AnimatedBuilder(
       animation: Listenable.merge([
@@ -1308,31 +1308,33 @@ class _VideoPlayerScreenState extends State<VideoPlayerScreen>
       builder: (context, _) {
         final targetId = _video?.id ?? _activeVideoId;
         final isShort = _video?.type == 'SHORT';
-        final likeItemType = isShort
-            ? UserSyncService.likedShortType
-            : UserSyncService.likedVideoType;
-        final isLiked = targetId.isNotEmpty &&
+        final favouriteItemType = isShort
+            ? UserSyncService.favouriteShortType
+            : UserSyncService.favouriteVideoType;
+        final isFavourite = targetId.isNotEmpty &&
             (isShort
-                ? UserSyncService.instance.isLiked(likeItemType, targetId)
-                : UserService().isVideoLiked(targetId));
+                ? UserSyncService.instance
+                    .isFavourite(favouriteItemType, targetId)
+                : UserService().isVideoFavourite(targetId));
         final isSaved = targetId.isNotEmpty &&
             (WatchLaterService.instance.isWatchLater(targetId) ||
                 PlaylistService.instance.isVideoInAnyPlaylist(targetId));
         return VideoActionBar(
-          isLiked: isLiked,
+          isFavourite: isFavourite,
           isSaved: isSaved,
-          onToggleLike: () {
+          onToggleFavourite: () {
             if (targetId.isEmpty) return;
             if (!isShort) {
               unawaited(
-                UserService().setVideoLiked(targetId, !isLiked, video: _video),
+                UserService()
+                    .setVideoFavourite(targetId, !isFavourite, video: _video),
               );
               return;
             }
             if (UserSyncService.instance.activeUserId == null) {
               ScaffoldMessenger.of(context).showSnackBar(
                 const SnackBar(
-                  content: Text('Sign in to save liked videos'),
+                  content: Text('Sign in to save favourite videos'),
                   duration: Duration(seconds: 2),
                   behavior: SnackBarBehavior.floating,
                 ),
@@ -1340,10 +1342,10 @@ class _VideoPlayerScreenState extends State<VideoPlayerScreen>
               return;
             }
             unawaited(
-              UserSyncService.instance.setLiked(
-                itemType: likeItemType,
+              UserSyncService.instance.setFavourite(
+                itemType: favouriteItemType,
                 itemId: targetId,
-                liked: !isLiked,
+                favourite: !isFavourite,
               ),
             );
           },

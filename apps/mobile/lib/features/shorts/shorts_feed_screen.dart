@@ -436,14 +436,14 @@ class _ShortsFeedScreenState extends State<ShortsFeedScreen> {
                 _orchestrator.fetchCloudCreations();
               }
             },
-            likedOnly: _communityController.likedOnly,
-            onLikedOnlyChanged: (value) {
+            favouriteOnly: _communityController.favouriteOnly,
+            onFavouriteOnlyChanged: (value) {
               if (_activeTab != ShortsViewTab.community) {
                 setState(() {
                   _activeTab = ShortsViewTab.community;
                 });
               }
-              _communityController.setLikedOnly(value);
+              _communityController.setFavouriteOnly(value);
             },
             filterChannels: _shortsFilterChannels,
             selectedChannelIds: _communityController.selectedChannelIds,
@@ -499,8 +499,8 @@ class _ShortsFeedScreenState extends State<ShortsFeedScreen> {
             filterChannels: _shortsFilterChannels,
             selectedChannelIds: _communityController.selectedChannelIds,
             onChannelFilterTap: _openShortsChannelFilter,
-            likedOnly: _communityController.likedOnly,
-            onLikedOnlyChanged: _communityController.setLikedOnly,
+            favouriteOnly: _communityController.favouriteOnly,
+            onFavouriteOnlyChanged: _communityController.setFavouriteOnly,
             watchStatusFilter: _communityController.watchStatusFilter,
             onWatchStatusChanged: _communityController.setWatchStatusFilter,
             showFilterBar: false,

@@ -17,7 +17,7 @@ void main() {
 
   setUp(() {
     SharedPreferences.setMockInitialValues({});
-    UserService().resetLikesForTesting();
+    UserService().resetFavouriteForTesting();
   });
 
   final sampleVideo = Video(
@@ -33,7 +33,7 @@ void main() {
   );
 
   testWidgets(
-      'CP-1: VideoPlayerScreen passes video snapshot to UserService.setVideoLiked and toggles cleanly',
+      'CP-1: VideoPlayerScreen passes video snapshot to UserService.setVideoFavourite and toggles cleanly',
       (tester) async {
     tester.view.physicalSize = const Size(1000, 900);
     tester.view.devicePixelRatio = 1.0;
@@ -50,40 +50,43 @@ void main() {
     );
     await tester.pump(const Duration(milliseconds: 200));
 
-    expect(UserService().isVideoLiked(sampleVideo.id), isFalse);
-    expect(find.text('Like'), findsOneWidget);
+    expect(UserService().isVideoFavourite(sampleVideo.id), isFalse);
+    expect(find.text('Favourite'), findsOneWidget);
+    expect(find.byIcon(Icons.favorite_border_rounded), findsOneWidget);
 
-    await tester.tap(find.text('Like'));
+    await tester.tap(find.text('Favourite'));
     await tester.pump(const Duration(milliseconds: 100));
 
-    expect(UserService().isVideoLiked(sampleVideo.id), isTrue);
+    expect(UserService().isVideoFavourite(sampleVideo.id), isTrue);
     expect(
-      UserService().getLikedVideoSnapshots().map((v) => v.id),
+      UserService().getFavouriteVideoSnapshots().map((v) => v.id),
       contains(sampleVideo.id),
     );
     expect(
-      UserService().getLikedVideoSnapshots().first.title,
+      UserService().getFavouriteVideoSnapshots().first.title,
       equals(sampleVideo.title),
     );
-    expect(find.text('Liked'), findsOneWidget);
+    expect(find.text('Favourite'), findsOneWidget);
+    expect(find.byIcon(Icons.favorite_rounded), findsOneWidget);
 
-    // Tapping again unlikes and removes the snapshot
-    await tester.tap(find.text('Liked'));
+    // Tapping again removes favourite and the snapshot
+    await tester.tap(find.text('Favourite'));
     await tester.pump(const Duration(milliseconds: 100));
 
-    expect(UserService().isVideoLiked(sampleVideo.id), isFalse);
-    expect(UserService().getLikedVideoSnapshots(), isEmpty);
-    expect(find.text('Like'), findsOneWidget);
+    expect(UserService().isVideoFavourite(sampleVideo.id), isFalse);
+    expect(UserService().getFavouriteVideoSnapshots(), isEmpty);
+    expect(find.text('Favourite'), findsOneWidget);
+    expect(find.byIcon(Icons.favorite_border_rounded), findsOneWidget);
   });
 
   testWidgets(
-      'CP-1: VideoFeedScreen Liked filter displays locally liked video snapshot even when feed is empty',
+      'CP-1: VideoFeedScreen Favourite filter displays locally saved favourite video snapshot even when feed is empty',
       (tester) async {
     tester.view.physicalSize = const Size(400, 800);
     tester.view.devicePixelRatio = 1.0;
     addTearDown(tester.view.reset);
 
-    await UserService().setVideoLiked(
+    await UserService().setVideoFavourite(
       sampleVideo.id,
       true,
       video: sampleVideo,
@@ -97,7 +100,7 @@ void main() {
     );
     await tester.pump(const Duration(milliseconds: 200));
 
-    await tester.tap(find.text('Liked'));
+    await tester.tap(find.text('Favourite'));
     await tester.pump(const Duration(milliseconds: 200));
 
     expect(find.text(sampleVideo.title), findsOneWidget);

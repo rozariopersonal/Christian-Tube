@@ -214,7 +214,7 @@ All search inputs (global topbar, compact page headers, modal sheets) must use:
 2. **Duplicate Controls & Overlay Bug Fixes (Web & Mobile):**
    - Fix `VideoCardComponent` duplicate `Watched` badge (remove old `.watched-badge`, keep `<app-video-watched-overlays>`).
    - Fix `VideoFeedComponent` `.shelf-thumb-wrap` missing `position: relative`, and `ShortsComponent` `.progress-track` hidden behind `.short-scrim` (`z-index`).
-   - Remove duplicate `Liked` filter chips in `VideoFeedComponent` (web & mobile) and duplicate Like buttons (`favorite` + `thumb_up`) in `WatchVideoComponent` and `ShortsComponent`.
+   - Remove duplicate `Favourite` filter chips in `VideoFeedComponent` (web & mobile) and duplicate Favourite buttons (`favorite` + `thumb_up`) in `WatchVideoComponent` and `ShortsComponent`.
 3. **Modals, Search Bars & Readers:**
    - Route `NoteEditorModalComponent`, `ChannelsComponent`, `AdminUsersComponent`, `WatchVideoComponent`, `SettingsComponent`, and `LanguageDropdownComponent` modals through `<app-modal-sheet>`, and use `showAdaptiveBottomSheet` in mobile `ShortsChannelFilterSheet` and `AccountSyncPanel`.
    - Standardize compact search inputs across web to `<app-search-input />` (`--radius-pill`).

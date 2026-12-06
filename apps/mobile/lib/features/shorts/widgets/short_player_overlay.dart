@@ -16,8 +16,8 @@ class ShortPlayerOverlay extends StatelessWidget {
   final Short short;
   final LocalShortItem? localItem;
 
-  final bool showLikeBurst;
-  final VoidCallback? onDoubleTapLike;
+  final bool showFavouriteBurst;
+  final VoidCallback? onDoubleTapFavourite;
   final VoidCallback onShare;
   final VoidCallback? onNote;
   final bool hasNote;
@@ -44,8 +44,8 @@ class ShortPlayerOverlay extends StatelessWidget {
     required this.areControlsVisible,
     required this.short,
     this.localItem,
-    this.showLikeBurst = false,
-    this.onDoubleTapLike,
+    this.showFavouriteBurst = false,
+    this.onDoubleTapFavourite,
     required this.onShare,
     this.onNote,
     this.hasNote = false,
@@ -78,7 +78,7 @@ class ShortPlayerOverlay extends StatelessWidget {
             child: GestureDetector(
               behavior: HitTestBehavior.opaque,
               onTap: onScreenTap,
-              onDoubleTap: onDoubleTapLike,
+              onDoubleTap: onDoubleTapFavourite,
               child: Stack(
                 alignment: Alignment.center,
                 children: [
@@ -102,7 +102,7 @@ class ShortPlayerOverlay extends StatelessWidget {
                       ),
                     ),
                   // Double-Tap Heart Burst Feedback Overlay
-                  if (showLikeBurst)
+                  if (showFavouriteBurst)
                     TweenAnimationBuilder<double>(
                       tween: Tween<double>(begin: 0.6, end: 1.1),
                       duration: const Duration(milliseconds: 220),
@@ -161,7 +161,7 @@ class ShortPlayerOverlay extends StatelessWidget {
           ),
         ),
 
-        // 3. Floating Right Action Bar (Like, Share)
+        // 3. Floating Right Action Bar (Favourite, Share)
         // Moved after ShortBottomDetails in the Stack to guarantee it sits on top (z-index)
         Positioned(
           right: 14,
@@ -176,7 +176,7 @@ class ShortPlayerOverlay extends StatelessWidget {
                 onShare: onShare,
                 onNote: onNote,
                 hasNote: hasNote,
-                enableLike: localItem == null,
+                enableFavourite: localItem == null,
               ),
             ),
           ),

@@ -286,7 +286,7 @@ model MicroFeedItem {
   category         String   @default("General")
   backgroundPreset String   @default("mountain_dawn")
   tags             String[] @default([])
-  likesCount       Int      @default(0)
+  favouritesCount  Int      @default(0)
   sharesCount      Int      @default(0)
   isFeatured       Boolean  @default(false)
   createdAt        DateTime @default(now())
@@ -358,7 +358,7 @@ model UserPlayback {
 model UserWatchItem {
   id              String   @id @default(uuid())
   userId          String
-  itemType        String   // watch_later | video_history | video_playhead | audio_playback | liked_video | liked_short
+  itemType        String   // watch_later | video_history | video_playhead | audio_playback | favourite_video | favourite_short
   itemId          String   // videoId, shortId, or "audio"
   positionSeconds Int      @default(0)
   durationSeconds Int      @default(0)

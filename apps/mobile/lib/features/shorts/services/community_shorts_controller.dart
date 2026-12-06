@@ -168,16 +168,17 @@ class CommunityShortsController extends ChangeNotifier {
   bool _hasMore = true;
   bool get hasMore => _hasMore;
 
-  bool _likedOnly = false;
-  bool get likedOnly => _likedOnly;
+  bool _favouriteOnly = false;
+  bool get favouriteOnly => _favouriteOnly;
 
   String _watchStatusFilter = 'all';
   String get watchStatusFilter => _watchStatusFilter;
 
   List<Short> get displayShorts {
     final byId = <String, Short>{for (final short in _shorts) short.id: short};
-    if (_likedOnly) {
-      for (final item in UserSyncService.instance.likedItems(UserSyncService.likedShortType)) {
+    if (_favouriteOnly) {
+      for (final item in UserSyncService.instance
+          .favouriteItems(UserSyncService.favouriteShortType)) {
         if (item['id'] is String && item['title'] is String && (item['title'] as String).isNotEmpty) {
           byId.putIfAbsent(item['id'] as String, () => Short.fromJson(item));
         }
@@ -187,11 +188,12 @@ class CommunityShortsController extends ChangeNotifier {
   }
 
   List<Short> get filteredShorts {
-    final likedIds = UserSyncService.instance.likedIds(UserSyncService.likedShortType);
+    final favouriteIds = UserSyncService.instance
+        .favouriteIds(UserSyncService.favouriteShortType);
     final selectedIds = _selectedChannelIds;
     final userService = UserService();
     return displayShorts.where((short) {
-      if (_likedOnly && !likedIds.contains(short.id)) return false;
+      if (_favouriteOnly && !favouriteIds.contains(short.id)) return false;
       if (selectedIds != null && !selectedIds.contains(short.channelId)) return false;
       final dur = short.durationSeconds > 0 ? short.durationSeconds : null;
       switch (_watchStatusFilter) {
@@ -220,9 +222,9 @@ class CommunityShortsController extends ChangeNotifier {
     _safeNotify();
   }
 
-  void setLikedOnly(bool likedOnly) {
-    if (_likedOnly == likedOnly) return;
-    _likedOnly = likedOnly;
+  void setFavouriteOnly(bool favouriteOnly) {
+    if (_favouriteOnly == favouriteOnly) return;
+    _favouriteOnly = favouriteOnly;
     _safeNotify();
   }
 

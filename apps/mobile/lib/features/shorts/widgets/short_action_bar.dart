@@ -10,7 +10,7 @@ class ShortActionBar extends StatelessWidget {
   final VoidCallback onShare;
   final VoidCallback? onNote;
   final bool hasNote;
-  final bool enableLike;
+  final bool enableFavourite;
 
   const ShortActionBar({
     super.key,
@@ -18,7 +18,7 @@ class ShortActionBar extends StatelessWidget {
     required this.onShare,
     this.onNote,
     this.hasNote = false,
-    this.enableLike = true,
+    this.enableFavourite = true,
   });
 
   @override
@@ -26,8 +26,8 @@ class ShortActionBar extends StatelessWidget {
     return Column(
       mainAxisSize: MainAxisSize.min,
       children: [
-        if (enableLike) ...[
-          _buildLikeButton(context),
+        if (enableFavourite) ...[
+          _buildFavouriteButton(context),
           const SizedBox(height: 14),
         ],
         if (onNote != null) ...[
@@ -86,37 +86,37 @@ class ShortActionBar extends StatelessWidget {
     );
   }
 
-  Widget _buildLikeButton(BuildContext context) {
+  Widget _buildFavouriteButton(BuildContext context) {
     final tokens = context.tokens;
     return AnimatedBuilder(
       animation: UserSyncService.instance,
       builder: (context, _) {
-        final isLiked = UserSyncService.instance.isLiked(
-          UserSyncService.likedShortType,
+        final isFavourite = UserSyncService.instance.isFavourite(
+          UserSyncService.favouriteShortType,
           short.id,
         );
-        final Color fg = isLiked ? context.accent : tokens.onScrim;
+        final Color fg = isFavourite ? context.accent : tokens.onScrim;
         return Semantics(
           button: true,
-          toggled: isLiked,
-          label: isLiked ? 'Liked, tap to remove like' : 'Like',
+          toggled: isFavourite,
+          label: isFavourite ? 'Favourite, tap to remove' : 'Favourite',
           child: GestureDetector(
             onTap: () {
               HapticFeedback.lightImpact();
               if (UserSyncService.instance.activeUserId == null) {
                 ScaffoldMessenger.of(context).showSnackBar(
                   const SnackBar(
-                    content: Text('Sign in to save liked Shorts'),
+                    content: Text('Sign in to save favourite Shorts'),
                     duration: Duration(seconds: 2),
                     behavior: SnackBarBehavior.floating,
                   ),
                 );
                 return;
               }
-              UserSyncService.instance.setLiked(
-                itemType: UserSyncService.likedShortType,
+              UserSyncService.instance.setFavourite(
+                itemType: UserSyncService.favouriteShortType,
                 itemId: short.id,
-                liked: !isLiked,
+                favourite: !isFavourite,
               );
             },
             child: ConstrainedBox(
@@ -125,25 +125,25 @@ class ShortActionBar extends StatelessWidget {
                 mainAxisSize: MainAxisSize.min,
                 children: [
                   AnimatedScale(
-                    scale: isLiked ? 1.12 : 1.0,
+                    scale: isFavourite ? 1.12 : 1.0,
                     duration: const Duration(milliseconds: 180),
                     curve: Curves.easeOutBack,
                     child: Container(
                       padding: const EdgeInsets.all(11),
                       decoration: BoxDecoration(
                         shape: BoxShape.circle,
-                        color: isLiked
+                        color: isFavourite
                             ? context.accent.withValues(alpha: 0.28)
                             : tokens.scrim.withValues(alpha: 0.45),
                         border: Border.all(
-                          color: isLiked
+                          color: isFavourite
                               ? context.accent
                               : tokens.onScrim.withValues(alpha: 0.20),
                           width: 1.0,
                         ),
                       ),
                       child: Icon(
-                        isLiked
+                        isFavourite
                             ? Icons.favorite_rounded
                             : Icons.favorite_border_rounded,
                         color: fg,
@@ -153,7 +153,7 @@ class ShortActionBar extends StatelessWidget {
                   ),
                   const SizedBox(height: 4),
                   Text(
-                    isLiked ? 'Liked' : 'Like',
+                    'Favourite',
                     style: TextStyle(
                       color: fg,
                       fontWeight: FontWeight.w600,

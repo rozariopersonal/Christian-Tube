@@ -388,10 +388,10 @@ describe('UsersService', () => {
         .mockResolvedValueOnce([
           { itemId: 'v-wl', isDeleted: false, clientUpdatedAt: new Date(5000) },
           { itemId: 'v-removed', isDeleted: true, clientUpdatedAt: new Date(6000) },
-        ]) // liked_video
+        ]) // favourite_video
         .mockResolvedValueOnce([
           { itemId: 's-wl', isDeleted: false, clientUpdatedAt: new Date(7000) },
-        ]) // liked_short
+        ]) // favourite_short
         .mockResolvedValueOnce([{ itemId: 'v-wl', positionSeconds: 12, isDeleted: false, clientUpdatedAt: new Date(4000) }]); // video_playhead
       prisma.userWatchItem.findFirst.mockResolvedValue(null);
       prisma.video.findMany.mockResolvedValue([
@@ -403,11 +403,11 @@ describe('UsersService', () => {
       expect(state.subscriptions).toEqual(['ch-1']);
       expect(state.subscriptionTombstones).toEqual({ 'ch-2': 2000 });
       expect(state.watchLater).toHaveLength(1);
-      expect(state.likedVideos).toHaveLength(1);
-      expect(state.likedVideos[0].likedAt).toBe(5000);
-      expect(state.likedVideoTombstones).toEqual({ 'v-removed': 6000 });
-      expect(state.likedShorts).toHaveLength(1);
-      expect(state.likedShorts[0].video.type).toBe('SHORT');
+      expect(state.favouriteVideos).toHaveLength(1);
+      expect(state.favouriteVideos[0].favouriteAt).toBe(5000);
+      expect(state.favouriteVideoTombstones).toEqual({ 'v-removed': 6000 });
+      expect(state.favouriteShorts).toHaveLength(1);
+      expect(state.favouriteShorts[0].video.type).toBe('SHORT');
       expect(state.videoPlayheads['v-wl']).toEqual({ positionSeconds: 12, updatedAt: 4000 });
       expect(state.playlists).toEqual([]);
       expect(state.playlistTombstones).toEqual({});

@@ -17,8 +17,8 @@ export type WatchItemType =
   | 'video_history'
   | 'video_playhead'
   | 'audio_playback'
-  | 'liked_video'
-  | 'liked_short';
+  | 'favourite_video'
+  | 'favourite_short';
 
 export interface WatchItemInput {
   opId?: string;
@@ -36,8 +36,8 @@ const VALID_WATCH_ITEM_TYPES = new Set<string>([
   'video_history',
   'video_playhead',
   'audio_playback',
-  'liked_video',
-  'liked_short',
+  'favourite_video',
+  'favourite_short',
 ]);
 
 const PREF_FIELDS = [
@@ -463,8 +463,8 @@ export class UsersService {
       subRows,
       watchLaterRows,
       historyRows,
-      likedVideoRows,
-      likedShortRows,
+      favouriteVideoRows,
+      favouriteShortRows,
       playheadRows,
       audioRow,
     ] = await Promise.all([
@@ -491,14 +491,14 @@ export class UsersService {
         : Promise.resolve([]),
       watchItemModel?.findMany
         ? watchItemModel.findMany({
-            where: { userId, itemType: 'liked_video' },
+            where: { userId, itemType: 'favourite_video' },
             orderBy: { clientUpdatedAt: 'desc' },
             take: 1000,
           })
         : Promise.resolve([]),
       watchItemModel?.findMany
         ? watchItemModel.findMany({
-            where: { userId, itemType: 'liked_short' },
+            where: { userId, itemType: 'favourite_short' },
             orderBy: { clientUpdatedAt: 'desc' },
             take: 1000,
           })
@@ -538,10 +538,10 @@ export class UsersService {
         ...(historyRows || [])
           .filter((r: any) => !r.isDeleted)
           .map((r: any) => String(r.itemId)),
-        ...(likedVideoRows || [])
+        ...(favouriteVideoRows || [])
           .filter((r: any) => !r.isDeleted)
           .map((r: any) => String(r.itemId)),
-        ...(likedShortRows || [])
+        ...(favouriteShortRows || [])
           .filter((r: any) => !r.isDeleted)
           .map((r: any) => String(r.itemId)),
       ]),
@@ -591,30 +591,30 @@ export class UsersService {
       }
     }
 
-    const likedVideos: any[] = [];
-    const likedVideoTombstones: Record<string, number> = {};
-    for (const row of likedVideoRows || []) {
+    const favouriteVideos: any[] = [];
+    const favouriteVideoTombstones: Record<string, number> = {};
+    for (const row of favouriteVideoRows || []) {
       const ts = new Date(row.clientUpdatedAt).getTime();
       if (row.isDeleted) {
-        likedVideoTombstones[row.itemId] = ts;
+        favouriteVideoTombstones[row.itemId] = ts;
         continue;
       }
       const rawVideo = videoMap.get(row.itemId) ?? this.parseVideoSnapshot(row.payloadJson);
-      const video = rawVideo ? this.serializeLikedVideo(rawVideo) : null;
-      if (video) likedVideos.push({ video, likedAt: ts });
+      const video = rawVideo ? this.serializeFavouriteVideo(rawVideo) : null;
+      if (video) favouriteVideos.push({ video, favouriteAt: ts });
     }
 
-    const likedShorts: any[] = [];
-    const likedShortTombstones: Record<string, number> = {};
-    for (const row of likedShortRows || []) {
+    const favouriteShorts: any[] = [];
+    const favouriteShortTombstones: Record<string, number> = {};
+    for (const row of favouriteShortRows || []) {
       const ts = new Date(row.clientUpdatedAt).getTime();
       if (row.isDeleted) {
-        likedShortTombstones[row.itemId] = ts;
+        favouriteShortTombstones[row.itemId] = ts;
         continue;
       }
       const rawVideo = videoMap.get(row.itemId) ?? this.parseVideoSnapshot(row.payloadJson);
-      const video = rawVideo ? this.serializeLikedVideo(rawVideo) : null;
-      if (video) likedShorts.push({ video, likedAt: ts });
+      const video = rawVideo ? this.serializeFavouriteVideo(rawVideo) : null;
+      if (video) favouriteShorts.push({ video, favouriteAt: ts });
     }
 
     const videoPlayheads: Record<string, { positionSeconds: number; updatedAt: number }> = {};
@@ -664,10 +664,10 @@ export class UsersService {
       playlistTombstones: playlistSlice.playlistTombstones,
       videoHistory,
       videoHistoryTombstones,
-      likedVideos,
-      likedVideoTombstones,
-      likedShorts,
-      likedShortTombstones,
+      favouriteVideos,
+      favouriteVideoTombstones,
+      favouriteShorts,
+      favouriteShortTombstones,
       videoPlayheads,
       audioPlayback,
     };
@@ -683,7 +683,7 @@ export class UsersService {
     }
   }
 
-  private serializeLikedVideo(video: any) {
+  private serializeFavouriteVideo(video: any) {
     return {
       id: String(video.id ?? ''),
       type: String(video.type ?? 'VIDEO'),

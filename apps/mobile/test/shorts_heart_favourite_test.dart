@@ -49,16 +49,17 @@ void main() {
     );
 
     expect(find.byIcon(Icons.favorite_border_rounded), findsOneWidget);
-    expect(find.text('Like'), findsOneWidget);
+    expect(find.text('Favourite'), findsOneWidget);
     expect(find.byIcon(Icons.thumb_up_rounded), findsNothing);
     expect(find.byIcon(Icons.thumb_up_outlined), findsNothing);
 
-    await tester.tap(find.text('Like'));
+    await tester.tap(find.text('Favourite'));
     await tester.pump();
-    expect(find.text('Sign in to save liked Shorts'), findsOneWidget);
+    expect(find.text('Sign in to save favourite Shorts'), findsOneWidget);
   });
 
-  testWidgets('ShortPlayerOverlay double-tap invokes onDoubleTapLike and renders burst',
+  testWidgets(
+      'ShortPlayerOverlay double-tap invokes onDoubleTapFavourite and renders burst',
       (tester) async {
     var doubleTapped = false;
     await tester.pumpWidget(
@@ -72,8 +73,8 @@ void main() {
             onScreenTap: () {},
             areControlsVisible: true,
             short: _sampleShort(),
-            showLikeBurst: true,
-            onDoubleTapLike: () => doubleTapped = true,
+            showFavouriteBurst: true,
+            onDoubleTapFavourite: () => doubleTapped = true,
             onShare: () {},
             isScrubbing: false,
             currentPosition: 0,
@@ -100,7 +101,7 @@ void main() {
     expect(doubleTapped, isTrue);
   });
 
-  testWidgets('CommunityShortsGrid uses heart icon on Liked filter chip',
+  testWidgets('CommunityShortsGrid uses heart icon on Favourite filter chip',
       (tester) async {
     final controller = ScrollController();
     addTearDown(controller.dispose);
@@ -118,14 +119,14 @@ void main() {
             filterChannels: const [],
             selectedChannelIds: const {},
             onChannelFilterTap: () {},
-            likedOnly: false,
-            onLikedOnlyChanged: (_) {},
+            favouriteOnly: false,
+            onFavouriteOnlyChanged: (_) {},
           ),
         ),
       ),
     );
 
-    expect(find.text('Liked'), findsOneWidget);
+    expect(find.text('Favourite'), findsOneWidget);
     expect(find.byIcon(Icons.favorite_border_rounded), findsOneWidget);
     expect(find.byIcon(Icons.thumb_up_alt_outlined), findsNothing);
   });

@@ -46,7 +46,7 @@ describe('VideoFeedComponent', () => {
 
     const chips = (fixture.nativeElement as HTMLElement).querySelectorAll('.pill-chip');
     expect(Array.from(chips).map((c) => c.textContent?.trim())).toEqual([
-      'favorite Liked',
+      'favorite Favourite',
       'All',
       'Watched',
       'Unwatched',
@@ -85,7 +85,7 @@ describe('VideoFeedComponent', () => {
       (fixture.nativeElement as HTMLElement).querySelectorAll('.pill-chip'),
     ).map((c) => c.textContent?.trim());
     expect(labels).not.toContain('Followed Channels');
-    expect(labels).toContain('favorite Liked');
+    expect(labels).toContain('favorite Favourite');
     expect(labels.find((label) => label === 'All')).toBe('All');
     expect(labels.find((label) => label?.includes('Grace Church'))).toContain(
       'Grace Church',
@@ -99,21 +99,21 @@ describe('VideoFeedComponent', () => {
     );
   });
 
-  it('CP-1: Liked filter displays videos from payloadSnapshot even when not in loaded feed and merges richer feed video', () => {
+  it('CP-1: Favourite filter displays videos from payloadSnapshot even when not in loaded feed and merges richer feed video', () => {
     const auth = TestBed.inject(AuthService);
     const userSync = TestBed.inject(UserSyncService);
     vi.spyOn(userSync, 'pullAndFlush').mockResolvedValue();
     vi.spyOn(userSync, 'flushOutbox').mockResolvedValue();
     auth.currentUser.set({ id: 'u1', email: 'test@example.com', name: 'Test' } as never);
-    userSync.remoteState.set({ serverTime: Date.now(), likedVideos: [] });
+    userSync.remoteState.set({ serverTime: Date.now(), favouriteVideos: [] });
 
-    userSync.setLiked({
-      itemType: 'liked_video',
+    userSync.setFavourite({
+      itemType: 'favourite_video',
       itemId: 'search-vid-1',
-      liked: true,
+      favourite: true,
       payloadSnapshot: {
         id: 'search-vid-1',
-        title: 'Liked From Search',
+        title: 'Favourite From Search',
         thumbnailUrl: 'https://example.com/s1.jpg',
         channelId: 'ch-9',
         channelTitle: 'Search Channel',
@@ -123,10 +123,10 @@ describe('VideoFeedComponent', () => {
         type: 'VIDEO',
       },
     });
-    userSync.setLiked({
-      itemType: 'liked_video',
+    userSync.setFavourite({
+      itemType: 'favourite_video',
       itemId: 'feed-vid-1',
-      liked: true,
+      favourite: true,
       payloadSnapshot: {
         id: 'feed-vid-1',
         title: 'Brief Title',
@@ -158,12 +158,12 @@ describe('VideoFeedComponent', () => {
     ]);
 
     fixture.detectChanges();
-    fixture.componentInstance.selectLiked();
+    fixture.componentInstance.selectFavourite();
     fixture.detectChanges();
 
     const displayed = fixture.componentInstance.displayVideos();
     expect(displayed.map((v) => v.id)).toContain('search-vid-1');
-    expect(displayed.find((v) => v.id === 'search-vid-1')?.title).toBe('Liked From Search');
+    expect(displayed.find((v) => v.id === 'search-vid-1')?.title).toBe('Favourite From Search');
     expect(displayed.find((v) => v.id === 'feed-vid-1')?.title).toBe('Richer Loaded Title');
   });
 

@@ -15,7 +15,7 @@ export interface WatchHistoryEntry {
 const HISTORY_STORAGE_KEY = 'ct_web_watch_history_v1';
 const WATCH_LATER_STORAGE_KEY = 'ct_web_watch_later_v1';
 const PLAYHEADS_STORAGE_KEY = 'ct_web_video_playheads_v1';
-const LIKED_VIDEOS_STORAGE_KEY = 'ct_web_liked_videos_v1';
+const FAVOURITE_VIDEOS_STORAGE_KEY = 'ct_web_favourite_videos_v1';
 const AUTOPLAY_STORAGE_KEY = 'ct_web_autoplay_v1';
 const RECENT_SEARCHES_KEY = 'ct_web_recent_searches_v1';
 
@@ -32,7 +32,7 @@ export class VideoLibraryService {
 
   readonly history = signal<WatchHistoryEntry[]>([]);
   readonly watchLater = signal<Video[]>([]);
-  readonly likedIds = signal<string[]>([]);
+  readonly favouriteIds = signal<string[]>([]);
   readonly playheads = signal<Record<string, VideoPlayheadEntry>>({});
   readonly queue = signal<Video[]>([]);
   readonly autoplay = signal<boolean>(this.readBool(AUTOPLAY_STORAGE_KEY, true));
@@ -64,7 +64,7 @@ export class VideoLibraryService {
   private reloadFromUserCache(): void {
     this.history.set(this.readUserJson(HISTORY_STORAGE_KEY, []));
     this.watchLater.set(this.readUserJson(WATCH_LATER_STORAGE_KEY, []));
-    this.likedIds.set(this.readUserJson(LIKED_VIDEOS_STORAGE_KEY, []));
+    this.favouriteIds.set(this.readUserJson(FAVOURITE_VIDEOS_STORAGE_KEY, []));
     this.playheads.set(this.readUserJson(PLAYHEADS_STORAGE_KEY, {}));
     this.recentSearches.set(this.readJson(RECENT_SEARCHES_KEY, []));
     if (!this.auth.isAuthenticated()) {
@@ -76,17 +76,17 @@ export class VideoLibraryService {
     return this.watchLaterIds().has(videoId);
   }
 
-  isLiked(videoId: string): boolean {
-    return this.likedIds().includes(videoId);
+  isFavourite(videoId: string): boolean {
+    return this.favouriteIds().includes(videoId);
   }
 
-  toggleLike(videoId: string): boolean {
-    const exists = this.isLiked(videoId);
+  toggleFavourite(videoId: string): boolean {
+    const exists = this.isFavourite(videoId);
     const next = exists
-      ? this.likedIds().filter((id) => id !== videoId)
-      : [videoId, ...this.likedIds()];
-    this.likedIds.set(next);
-    this.writeUserJson(LIKED_VIDEOS_STORAGE_KEY, next);
+      ? this.favouriteIds().filter((id) => id !== videoId)
+      : [videoId, ...this.favouriteIds()];
+    this.favouriteIds.set(next);
+    this.writeUserJson(FAVOURITE_VIDEOS_STORAGE_KEY, next);
     return !exists;
   }
 

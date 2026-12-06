@@ -344,8 +344,8 @@ void main() {
                     onQueue: () {},
                   ),
                   VideoActionBar(
-                    isLiked: false,
-                    onToggleLike: () {},
+                    isFavourite: false,
+                    onToggleFavourite: () {},
                     matchedAudioTrack: trackWithThumb,
                     onListenAudio: () {},
                     onClip: () {},

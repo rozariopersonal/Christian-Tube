@@ -161,7 +161,8 @@ class VideoCard extends StatelessWidget {
                         WatchLaterService.instance,
                       ]),
                       builder: (context, _) {
-                        final isLiked = UserService().isVideoLiked(video.id);
+                        final isFavourite =
+                            UserService().isVideoFavourite(video.id);
                         final inWatchLater =
                             WatchLaterService.instance.isWatchLater(video.id);
                         return Row(
@@ -169,15 +170,15 @@ class VideoCard extends StatelessWidget {
                           children: [
                             IconButton(
                               icon: Icon(
-                                isLiked
+                                isFavourite
                                     ? Icons.favorite_rounded
                                     : Icons.favorite_border_rounded,
                                 size: 18,
-                                color: isLiked
+                                color: isFavourite
                                     ? context.accent
                                     : tokens.onSurfaceMuted,
                               ),
-                              tooltip: isLiked ? 'Liked' : 'Like',
+                              tooltip: 'Favourite',
                               padding: EdgeInsets.zero,
                               constraints: const BoxConstraints(
                                   minWidth: 28, minHeight: 36),
@@ -188,9 +189,9 @@ class VideoCard extends StatelessWidget {
                               ),
                               onPressed: () {
                                 unawaited(
-                                  UserService().setVideoLiked(
+                                  UserService().setVideoFavourite(
                                     video.id,
-                                    !isLiked,
+                                    !isFavourite,
                                     video: video,
                                   ),
                                 );

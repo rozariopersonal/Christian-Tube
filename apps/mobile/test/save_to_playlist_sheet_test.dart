@@ -147,8 +147,8 @@ void main() {
               SingleChildScrollView(
                 scrollDirection: Axis.horizontal,
                 child: VideoActionBar(
-                  isLiked: false,
-                  onToggleLike: () {},
+                  isFavourite: false,
+                  onToggleFavourite: () {},
                   onClip: () {},
                   onShare: () {},
                   onSave: () {},
