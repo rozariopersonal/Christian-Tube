@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:mobile/core/theme/app_tokens.dart';
+import 'package:mobile/features/update/controllers/update_download_controller.dart';
 import 'package:mobile/features/update/widgets/update_dialog.dart';
 import 'package:mobile/features/update/services/update_preferences.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -138,6 +139,65 @@ void main() {
 
       // State is downloading or retrying; verify Cancel button is visible
       expect(find.text('Cancel Download'), findsOneWidget);
+    });
+
+    testWidgets('renders complete state with installer and close actions', (tester) async {
+      final controller = UpdateDownloadController()
+        ..state = const UpdateDownloadState(path: '/tmp/christian-app.apk');
+      addTearDown(controller.dispose);
+
+      await tester.pumpWidget(
+        wrapWithApp(
+          UpdateDialog(updateData: sampleUpdateData, controller: controller),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      expect(find.text('Download complete'), findsOneWidget);
+      expect(find.text('Continue in the Android installer.'), findsOneWidget);
+      expect(find.text('Open installer'), findsOneWidget);
+      expect(find.text('Close'), findsOneWidget);
+      expect(tester.takeException(), isNull);
+    });
+
+    testWidgets('renders error state with Retry and browser fallback', (tester) async {
+      final controller = UpdateDownloadController()
+        ..state = const UpdateDownloadState(error: 'Connection dropped');
+      addTearDown(controller.dispose);
+
+      await tester.pumpWidget(
+        wrapWithApp(
+          UpdateDialog(updateData: sampleUpdateData, controller: controller),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      expect(find.text('Connection dropped'), findsOneWidget);
+      expect(find.text('Download in browser'), findsOneWidget);
+      expect(find.text('Retry'), findsOneWidget);
+      expect(tester.takeException(), isNull);
+    });
+
+    testWidgets('renders empty notes fallback and release notes link', (tester) async {
+      await tester.pumpWidget(
+        wrapWithApp(
+          const UpdateDialog(
+            updateData: {
+              'currentVersion': 'v1.242.0',
+              'latestVersion': 'v1.251.0',
+              'releaseNotes': '',
+              'sizeBytes': 28500000,
+              'downloadUrl': 'https://example.com/app.apk',
+              'releaseUrl': 'https://example.com/releases/v1.251.0',
+            },
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      expect(find.text('No release notes available.'), findsOneWidget);
+      expect(find.text('View full release notes'), findsOneWidget);
+      expect(tester.takeException(), isNull);
     });
   });
 }
