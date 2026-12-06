@@ -100,8 +100,10 @@ export class AudioService implements OnModuleInit {
 
   /**
    * Syncs the audio catalog from the GitHub releases repo into PostgreSQL.
+   * When `force` is true, every series' tracks are re-synced even when
+   * `trackCount` has not changed (e.g. after backfilling `durationSeconds`).
    */
-  async syncCatalogFromGitHub() {
+  async syncCatalogFromGitHub(force: boolean = false) {
     if (this.isSyncing) {
       this.logger.warn('Sync is already in progress. Skipping...');
       throw new Error('Sync already in progress');
@@ -201,11 +203,13 @@ export class AudioService implements OnModuleInit {
           },
         });
 
-        // 4. Delta Sync tracks: fetch the series JSON whenever the published
-        //    trackCount differs from the stored one (grew OR shrank), or the
-        //    series is new. Never skip because a count decreased.
-        if (!existingSeries || existingSeries.trackCount !== catalogCount) {
-          this.logger.log(`Syncing tracks for series: ${seriesData.id} (${existingSeries?.trackCount ?? 'new'} -> ${catalogCount})`);
+        // 4. Delta Sync tracks: fetch the series JSON whenever forced, the
+        //    published trackCount differs from the stored one (grew OR shrank),
+        //    or the series is new. Never skip because a count decreased.
+        if (force || !existingSeries || existingSeries.trackCount !== catalogCount) {
+          this.logger.log(
+            `Syncing tracks for series: ${seriesData.id} (${existingSeries?.trackCount ?? 'new'} -> ${catalogCount}${force ? ', forced' : ''})`,
+          );
           await this.syncSeriesTracks(seriesData.id, revision);
         }
       }

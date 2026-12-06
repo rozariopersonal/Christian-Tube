@@ -101,15 +101,22 @@ export class AudioController {
   }
 
   @Post('trigger-sync')
-  async triggerSync(@Headers('x-api-key') apiKey?: string) {
+  async triggerSync(
+    @Headers('x-api-key') apiKey?: string,
+    @Query('force') force?: string,
+  ) {
     const expectedKey = this.configService.get<string>('ADMIN_API_KEY');
     if (!expectedKey || apiKey !== expectedKey) {
       throw new UnauthorizedException('Invalid or missing API key');
     }
 
-    this.audioService.syncCatalogFromGitHub().catch(err => {
+    const isForce = force === 'true' || force === '1';
+    this.audioService.syncCatalogFromGitHub(isForce).catch(err => {
       console.error('Background sync failed:', err);
     });
-    return { status: 'accepted', message: 'Audio catalog sync initiated' };
+    return {
+      status: 'accepted',
+      message: isForce ? 'Forced audio catalog sync initiated' : 'Audio catalog sync initiated',
+    };
   }
 }
