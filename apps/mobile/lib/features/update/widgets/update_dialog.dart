@@ -9,8 +9,13 @@ import '../services/update_preferences.dart';
 import '../update_service.dart';
 
 class UpdateDialog extends StatefulWidget {
-  const UpdateDialog({super.key, required this.updateData});
+  const UpdateDialog({
+    super.key,
+    required this.updateData,
+    @visibleForTesting this.controller,
+  });
   final Map<String, dynamic> updateData;
+  final UpdateDownloadController? controller;
 
   static Future<void> show(BuildContext context, Map<String, dynamic> data) {
     if (kIsWeb) return Future.value();
@@ -25,11 +30,14 @@ class UpdateDialog extends StatefulWidget {
 }
 
 class _UpdateDialogState extends State<UpdateDialog> {
-  final _download = UpdateDownloadController();
+  late final UpdateDownloadController _download =
+      widget.controller ?? UpdateDownloadController();
 
   @override
   void dispose() {
-    _download.dispose();
+    if (widget.controller == null) {
+      _download.dispose();
+    }
     super.dispose();
   }
 
