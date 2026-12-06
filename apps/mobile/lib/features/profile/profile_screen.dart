@@ -109,11 +109,6 @@ class ProfileScreen extends StatelessWidget {
                   ]
                 : [
                     IconButton(
-                      icon: const Icon(Icons.notifications_none_outlined),
-                      tooltip: 'Notifications',
-                      onPressed: () {},
-                    ),
-                    IconButton(
                       icon: const Icon(Icons.settings_outlined),
                       tooltip: 'Settings',
                       onPressed: () {
