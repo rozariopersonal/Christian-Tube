@@ -569,27 +569,27 @@ describe('UserSyncService', () => {
     expect(userSync.hasPendingPlaylistOps('pl-500')).toBe(true);
   });
 
-  it('setLiked returns false when signed out and does not enqueue or mutate state', () => {
+  it('setFavourite returns false when signed out and does not enqueue or mutate state', () => {
     authService.currentUser.set(null);
     TestBed.flushEffects();
 
-    const applied = userSync.setLiked({
-      itemType: 'liked_video',
+    const applied = userSync.setFavourite({
+      itemType: 'favourite_video',
       itemId: 'vid-guest',
-      liked: true,
+      favourite: true,
       payloadSnapshot: { title: 'Guest Video', channelTitle: 'Ch' },
     });
 
     expect(applied).toBe(false);
     expect(Object.keys(userSync.pendingOps())).toEqual([]);
-    expect(userSync.isLiked('liked_video', 'vid-guest')).toBe(false);
+    expect(userSync.isFavourite('favourite_video', 'vid-guest')).toBe(false);
   });
 
-  it('setLiked returns true when signed in, preserves payloadSnapshot in optimistic state and payloadJson', async () => {
+  it('setFavourite returns true when signed in, preserves payloadSnapshot in optimistic state and payloadJson', async () => {
     authService.currentUser.set({
-      id: 'user-like',
-      email: 'like@example.com',
-      displayName: 'Liker',
+      id: 'user-fav',
+      email: 'fav@example.com',
+      displayName: 'Favouriter',
     });
     TestBed.flushEffects();
     await Promise.resolve();
@@ -599,7 +599,7 @@ describe('UserSyncService', () => {
       .flush({
         serverTime: Date.now(),
         // Include a malformed row without video to verify optional chaining safety
-        likedVideos: [{ video: undefined as unknown as Record<string, unknown>, likedAt: 1 }],
+        favouriteVideos: [{ video: undefined as unknown as Record<string, unknown>, favouriteAt: 1 }],
       });
     await Promise.resolve();
 
@@ -609,20 +609,20 @@ describe('UserSyncService', () => {
       channelTitle: 'CFC',
     };
 
-    const applied = userSync.setLiked({
-      itemType: 'liked_video',
+    const applied = userSync.setFavourite({
+      itemType: 'favourite_video',
       itemId: 'vid-42',
-      liked: true,
+      favourite: true,
       payloadSnapshot: snapshot,
     });
 
     expect(applied).toBe(true);
-    expect(userSync.isLiked('liked_video', 'vid-42')).toBe(true);
-    const optimistic = userSync.likedItems('liked_video').find((v) => v['id'] === 'vid-42');
+    expect(userSync.isFavourite('favourite_video', 'vid-42')).toBe(true);
+    const optimistic = userSync.favouriteItems('favourite_video').find((v) => v['id'] === 'vid-42');
     expect(optimistic?.['title']).toBe('Grace Upon Grace');
     expect(optimistic?.['channelTitle']).toBe('CFC');
 
-    const pending = userSync.pendingOps()['liked_video:vid-42'];
+    const pending = userSync.pendingOps()['favourite_video:vid-42'];
     expect(pending?.payloadJson).toBe(JSON.stringify(snapshot));
 
     const batchReqs = httpMock.match((r) => r.url.endsWith('/api/user/watch-items/batch'));
@@ -642,7 +642,7 @@ describe('UserSyncService', () => {
       .forEach((req) =>
         req.flush({
           serverTime: Date.now(),
-          likedVideos: [{ video: { ...snapshot, id: 'vid-42' }, likedAt: Date.now() }],
+          favouriteVideos: [{ video: { ...snapshot, id: 'vid-42' }, favouriteAt: Date.now() }],
         }),
       );
     await new Promise((r) => setTimeout(r, 0));

@@ -253,11 +253,11 @@ export class WordsService implements OnModuleInit {
     return removed;
   }
 
-  async like(id: string) {
+  async favourite(id: string) {
     const updated = await this.prisma.microFeedItem.update({
       where: { id },
       data: {
-        likesCount: { increment: 1 },
+        favouritesCount: { increment: 1 },
       },
     });
     await this.cache?.invalidate('words');

@@ -6,8 +6,8 @@ import '../../audio/models/audio_track.dart';
 
 /// Action pill row rendered below the video player & channel header.
 class VideoActionBar extends StatelessWidget {
-  final bool isLiked;
-  final VoidCallback onToggleLike;
+  final bool isFavourite;
+  final VoidCallback onToggleFavourite;
   final AudioTrack? matchedAudioTrack;
   final VoidCallback? onListenAudio;
   final VoidCallback onClip;
@@ -20,8 +20,8 @@ class VideoActionBar extends StatelessWidget {
 
   const VideoActionBar({
     super.key,
-    required this.isLiked,
-    required this.onToggleLike,
+    required this.isFavourite,
+    required this.onToggleFavourite,
     this.matchedAudioTrack,
     this.onListenAudio,
     required this.onClip,
@@ -47,9 +47,9 @@ class VideoActionBar extends StatelessWidget {
             highlighted: true,
             onTap: onListenAudio!,
           ),
-        _HeartLikePill(
-          isLiked: isLiked,
-          onTap: onToggleLike,
+        _HeartFavouritePill(
+          isFavourite: isFavourite,
+          onTap: onToggleFavourite,
         ),
         _ActionPill(
           icon: Icons.content_cut,
@@ -80,12 +80,12 @@ class VideoActionBar extends StatelessWidget {
   }
 }
 
-class _HeartLikePill extends StatelessWidget {
-  final bool isLiked;
+class _HeartFavouritePill extends StatelessWidget {
+  final bool isFavourite;
   final VoidCallback onTap;
 
-  const _HeartLikePill({
-    required this.isLiked,
+  const _HeartFavouritePill({
+    required this.isFavourite,
     required this.onTap,
   });
 
@@ -95,22 +95,22 @@ class _HeartLikePill extends StatelessWidget {
     final labelStyle = Theme.of(context).textTheme.labelLarge?.copyWith(
           fontSize: 13,
           fontWeight: FontWeight.w600,
-          color: isLiked ? context.accent : tokens.onSurface,
+          color: isFavourite ? context.accent : tokens.onSurface,
         );
 
     return Semantics(
       button: true,
-      toggled: isLiked,
-      label: isLiked ? 'Liked, tap to remove like' : 'Like',
+      toggled: isFavourite,
+      label: isFavourite ? 'Favourite, tap to remove' : 'Favourite',
       child: Tooltip(
-        message: isLiked ? 'Liked' : 'Like',
+        message: 'Favourite',
         child: Material(
-          color: isLiked
+          color: isFavourite
               ? context.accent.withValues(alpha: 0.14)
               : tokens.surfaceVariant,
           shape: RoundedRectangleBorder(
             borderRadius: BorderRadius.circular(20),
-            side: isLiked
+            side: isFavourite
                 ? BorderSide(color: context.accent.withValues(alpha: 0.5))
                 : BorderSide.none,
           ),
@@ -129,20 +129,20 @@ class _HeartLikePill extends StatelessWidget {
                   mainAxisSize: MainAxisSize.min,
                   children: [
                     AnimatedScale(
-                      scale: isLiked ? 1.12 : 1.0,
+                      scale: isFavourite ? 1.12 : 1.0,
                       duration: const Duration(milliseconds: 180),
                       curve: Curves.easeOutBack,
                       child: Icon(
-                        isLiked
+                        isFavourite
                             ? Icons.favorite_rounded
                             : Icons.favorite_border_rounded,
                         size: 16,
-                        color: isLiked ? context.accent : tokens.onSurface,
+                        color: isFavourite ? context.accent : tokens.onSurface,
                       ),
                     ),
                     const SizedBox(width: 5),
                     Text(
-                      isLiked ? 'Liked' : 'Like',
+                      'Favourite',
                       style: labelStyle,
                     ),
                   ],

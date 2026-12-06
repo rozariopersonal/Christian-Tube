@@ -42,7 +42,7 @@ class _VideoFeedScreenState extends State<VideoFeedScreen> {
   );
 
   String _selectedCategory = 'All';
-  bool _showLikedOnly = false;
+  bool _showFavouriteOnly = false;
 
   @override
   void initState() {
@@ -72,7 +72,7 @@ class _VideoFeedScreenState extends State<VideoFeedScreen> {
     if (_scrollController.hasClients) {
       _savedScrollOffset = _scrollController.offset;
     }
-    if (_showLikedOnly) return;
+    if (_showFavouriteOnly) return;
     if (_scrollController.position.pixels >=
         _scrollController.position.maxScrollExtent - 400) {
       _videoService.fetchVideos();
@@ -89,7 +89,7 @@ class _VideoFeedScreenState extends State<VideoFeedScreen> {
   static const String _filterWatched = '__watched__';
   static const String _filterUnwatched = '__unwatched__';
   static const String _filterInProgress = '__in_progress__';
-  static const String _filterLiked = '__liked__';
+  static const String _filterFavourite = '__favourite__';
 
   List<Video> _applyStatusFilter(List<Video> raw) {
     final userService = UserService();
@@ -108,8 +108,8 @@ class _VideoFeedScreenState extends State<VideoFeedScreen> {
                 userService.progressFraction(v.id, duration: v.duration) > 0 &&
                 !userService.isWatched(v.id, duration: v.duration))
             .toList();
-      case _filterLiked:
-        return raw.where((v) => userService.isVideoLiked(v.id)).toList();
+      case _filterFavourite:
+        return raw.where((v) => userService.isVideoFavourite(v.id)).toList();
       default:
         return raw;
     }
@@ -128,22 +128,22 @@ class _VideoFeedScreenState extends State<VideoFeedScreen> {
         final tokens = context.tokens;
         final videos = _videoService.videos;
         final userService = UserService();
-        final likedIds = userService.likedVideoIds;
-        final likedById = <String, Video>{};
-        for (final video in userService.getLikedVideoSnapshots()) {
+        final favouriteIds = userService.favouriteVideoIds;
+        final favouriteById = <String, Video>{};
+        for (final video in userService.getFavouriteVideoSnapshots()) {
           if (video.id.isNotEmpty &&
               video.type != 'SHORT' &&
               video.title.isNotEmpty) {
-            likedById[video.id] = video;
+            favouriteById[video.id] = video;
           }
         }
         for (final video in videos) {
-          if (likedIds.contains(video.id) && video.type != 'SHORT') {
-            likedById[video.id] = video;
+          if (favouriteIds.contains(video.id) && video.type != 'SHORT') {
+            favouriteById[video.id] = video;
           }
         }
-        final baseVideos = _showLikedOnly
-            ? likedById.values.toList(growable: false)
+        final baseVideos = _showFavouriteOnly
+            ? favouriteById.values.toList(growable: false)
             : videos;
         final displayVideos = _applyStatusFilter(baseVideos);
         final channels = _channelService.channels;
@@ -248,12 +248,13 @@ class _VideoFeedScreenState extends State<VideoFeedScreen> {
                   children: [
                     InkWell(
                       onTap: () {
-                        final showingLiked = !_showLikedOnly;
+                        final showingFavourite = !_showFavouriteOnly;
                         setState(() {
-                          _showLikedOnly = showingLiked;
-                          _selectedCategory = showingLiked ? 'Liked' : 'All';
+                          _showFavouriteOnly = showingFavourite;
+                          _selectedCategory =
+                              showingFavourite ? 'Favourite' : 'All';
                         });
-                        if (!showingLiked) {
+                        if (!showingFavourite) {
                           _videoService.setFilter(
                             channelId: null,
                             onlySubscribed: subscribedIds.isNotEmpty,
@@ -264,19 +265,19 @@ class _VideoFeedScreenState extends State<VideoFeedScreen> {
                       child: Container(
                         margin: const EdgeInsets.only(right: 8),
                         padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 6),
-                        decoration: BoxDecoration(color: _selectedCategory == 'Liked' ? tokens.onSurface : tokens.surfaceVariant, borderRadius: BorderRadius.circular(8)),
+                        decoration: BoxDecoration(color: _selectedCategory == 'Favourite' ? tokens.onSurface : tokens.surfaceVariant, borderRadius: BorderRadius.circular(8)),
                         child: Row(
                           mainAxisSize: MainAxisSize.min,
                           children: [
                             Icon(
-                              _selectedCategory == 'Liked'
+                              _selectedCategory == 'Favourite'
                                   ? Icons.favorite_rounded
                                   : Icons.favorite_border_rounded,
                               size: 16,
-                              color: _selectedCategory == 'Liked' ? tokens.surface : tokens.onSurfaceMuted,
+                              color: _selectedCategory == 'Favourite' ? tokens.surface : tokens.onSurfaceMuted,
                             ),
                             const SizedBox(width: 6),
-                            Text('Liked', style: TextStyle(fontSize: 13, fontWeight: FontWeight.w600, color: _selectedCategory == 'Liked' ? tokens.surface : tokens.onSurfaceMuted)),
+                            Text('Favourite', style: TextStyle(fontSize: 13, fontWeight: FontWeight.w600, color: _selectedCategory == 'Favourite' ? tokens.surface : tokens.onSurfaceMuted)),
                           ],
                         ),
                       ),
@@ -284,7 +285,7 @@ class _VideoFeedScreenState extends State<VideoFeedScreen> {
                     // "All" / "All Subscriptions" Pill
                     InkWell(
                       onTap: () {
-                        setState(() { _selectedCategory = 'All'; _showLikedOnly = false; });
+                        setState(() { _selectedCategory = 'All'; _showFavouriteOnly = false; });
                         _videoService.setFilter(
                           channelId: null,
                           onlySubscribed: subscribedIds.isNotEmpty,
@@ -329,7 +330,7 @@ class _VideoFeedScreenState extends State<VideoFeedScreen> {
                           onTap: () {
                             final isSelected = _selectedCategory == entry.$1;
                             setState(() {
-                              _showLikedOnly = false;
+                              _showFavouriteOnly = false;
                               _selectedCategory =
                                   isSelected ? 'All' : entry.$1;
                             });
@@ -374,7 +375,7 @@ class _VideoFeedScreenState extends State<VideoFeedScreen> {
                         child: InkWell(
                           onTap: () {
                             setState(() {
-                              _showLikedOnly = false;
+                              _showFavouriteOnly = false;
                               _selectedCategory = isSelected ? 'All' : ch.id;
                             });
                             _videoService.setFilter(
@@ -467,14 +468,14 @@ class _VideoFeedScreenState extends State<VideoFeedScreen> {
               ),
             ),
           ),
-          body: _buildBody(displayVideos, subscribedIds.isEmpty && !_showLikedOnly),
+          body: _buildBody(displayVideos, subscribedIds.isEmpty && !_showFavouriteOnly),
         );
       },
     );
   }
 
   Widget _buildBody(List<Video> videos, bool hasNoSubscriptions) {
-    if (_videoService.isLoading && videos.isEmpty && !_showLikedOnly) {
+    if (_videoService.isLoading && videos.isEmpty && !_showFavouriteOnly) {
       return Center(child: CircularProgressIndicator(color: context.primary));
     }
 
@@ -545,7 +546,7 @@ class _VideoFeedScreenState extends State<VideoFeedScreen> {
             mainAxisAlignment: MainAxisAlignment.center,
             children: [
               Icon(
-                _showLikedOnly
+                _showFavouriteOnly
                     ? Icons.favorite_border_rounded
                     : Icons.video_library_outlined,
                 size: 56,
@@ -553,13 +554,13 @@ class _VideoFeedScreenState extends State<VideoFeedScreen> {
               ),
               const SizedBox(height: 16),
               Text(
-                _showLikedOnly ? 'No liked videos yet.' : 'No videos found for selected filter',
+                _showFavouriteOnly ? 'No favourite videos yet.' : 'No videos found for selected filter',
                 style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 16),
               ),
               const SizedBox(height: 16),
               ElevatedButton(
                 onPressed: () {
-                  setState(() { _selectedCategory = 'All'; _showLikedOnly = false; });
+                  setState(() { _selectedCategory = 'All'; _showFavouriteOnly = false; });
                   _videoService.setFilter(
                       channelId: null, onlySubscribed: true);
                 },
@@ -590,11 +591,11 @@ class _VideoFeedScreenState extends State<VideoFeedScreen> {
       child: ListView.separated(
         controller: _scrollController,
         padding: const EdgeInsets.symmetric(vertical: 8),
-        itemCount: videos.length + (!_showLikedOnly ? 1 : 0),
+        itemCount: videos.length + (!_showFavouriteOnly ? 1 : 0),
         separatorBuilder: (_, __) => const SizedBox(height: 12),
         itemBuilder: (context, index) {
           if (index == videos.length) {
-            if (_videoService.hasMore && !_showLikedOnly) {
+            if (_videoService.hasMore && !_showFavouriteOnly) {
               return const Padding(
                 padding: EdgeInsets.symmetric(vertical: 24),
                 child: Center(child: CircularProgressIndicator()),
@@ -630,10 +631,10 @@ class _VideoFeedScreenState extends State<VideoFeedScreen> {
           mainAxisSpacing: 16,
           childAspectRatio: 1.1,
         ),
-        itemCount: videos.length + (!_showLikedOnly ? 1 : 0),
+        itemCount: videos.length + (!_showFavouriteOnly ? 1 : 0),
         itemBuilder: (context, index) {
           if (index == videos.length) {
-            if (_videoService.hasMore && !_showLikedOnly) {
+            if (_videoService.hasMore && !_showFavouriteOnly) {
               return const Center(
                 child: Padding(
                   padding: EdgeInsets.all(24),

@@ -184,9 +184,9 @@ function ensureYouTubeIframeApi(): Promise<void> {
                 }
 
                 <div class="bar-actions">
-                  <button type="button" class="pill-chip" [class.active]="isLiked()" (click)="toggleLike()" [attr.aria-pressed]="isLiked()">
-                    <span class="material-symbols-rounded" [class.filled]="isLiked()">favorite</span>
-                    {{ isLiked() ? 'Liked' : 'Like' }}
+                  <button type="button" class="pill-chip" [class.active]="isFavourite()" (click)="toggleFavourite()" [attr.aria-pressed]="isFavourite()">
+                    <span class="material-symbols-rounded" [class.filled]="isFavourite()">favorite</span>
+                    Favourite
                   </button>
 
                   <button
@@ -1158,21 +1158,21 @@ export class WatchVideoComponent implements OnInit, OnDestroy {
     this.saveModal.open(v);
   }
 
-  readonly isLiked = computed(() => {
+  readonly isFavourite = computed(() => {
     const v = this.video();
     if (!v) return false;
-    const itemType = v.type === 'SHORT' ? 'liked_short' : 'liked_video';
-    return this.userSync.isLiked(itemType, v.id);
+    const itemType = v.type === 'SHORT' ? 'favourite_short' : 'favourite_video';
+    return this.userSync.isFavourite(itemType, v.id);
   });
 
-  toggleLike(): void {
+  toggleFavourite(): void {
     const video = this.video();
     if (!video) return;
-    const itemType = video.type === 'SHORT' ? 'liked_short' : 'liked_video';
-    const applied = this.userSync.setLiked({
+    const itemType = video.type === 'SHORT' ? 'favourite_short' : 'favourite_video';
+    const applied = this.userSync.setFavourite({
       itemType,
       itemId: video.id,
-      liked: !this.isLiked(),
+      favourite: !this.isFavourite(),
       payloadSnapshot: {
         id: video.id,
         title: video.title,
@@ -1186,7 +1186,7 @@ export class WatchVideoComponent implements OnInit, OnDestroy {
       },
     });
     if (!applied) {
-      this.toast.show('Sign in to like videos', 'info');
+      this.toast.show('Sign in to favourite videos', 'info');
     }
   }
 

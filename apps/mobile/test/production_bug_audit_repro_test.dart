@@ -1102,8 +1102,8 @@ void main() {
             filterChannels: const [],
             selectedChannelIds: const {},
             onChannelFilterTap: () {},
-            likedOnly: true,
-            onLikedOnlyChanged: (_) {},
+            favouriteOnly: true,
+            onFavouriteOnlyChanged: (_) {},
           ),
         ),
       ),
@@ -1222,7 +1222,7 @@ void main() {
   });
 
   // =========================================================================
-  // 22. VIDEO FEED: Status filter pills switch cleanly without stuck Liked mode
+  // 22. VIDEO FEED: Status filter pills switch cleanly without stuck Favourite mode
   // =========================================================================
   testWidgets(
       'VideoFeedScreen status filter pills (Watched / Unwatched) toggle cleanly',
@@ -1251,7 +1251,7 @@ void main() {
     await tester.pump();
     await tester.tap(find.text('Unwatched'));
     await tester.pump();
-    await tester.tap(find.text('Liked'));
+    await tester.tap(find.text('Favourite'));
     await tester.pump();
     await tester.pumpWidget(const SizedBox());
     await tester.pump(const Duration(seconds: 1));

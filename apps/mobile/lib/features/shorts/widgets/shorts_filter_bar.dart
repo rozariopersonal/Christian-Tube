@@ -5,7 +5,7 @@ import '../../../shared/ui/channel_avatar.dart';
 
 /// Single-line horizontally scrollable filter & mode chip bar for the Shorts screen.
 ///
-/// Includes `My Creations` alongside the community feed filters (`Liked`,
+/// Includes `My Creations` alongside the community feed filters (`Favourite`,
 /// `Channels`, `Watched`, `Unwatched`, `In Progress`) using [AppTokens].
 class ShortsFilterBar extends StatelessWidget {
   final bool isMyCreationsSelected;
@@ -13,8 +13,8 @@ class ShortsFilterBar extends StatelessWidget {
   final int activeCreationJobs;
   final VoidCallback? onMyCreationsTap;
 
-  final bool likedOnly;
-  final ValueChanged<bool> onLikedOnlyChanged;
+  final bool favouriteOnly;
+  final ValueChanged<bool> onFavouriteOnlyChanged;
 
   final List<Channel> filterChannels;
   final Set<String> selectedChannelIds;
@@ -29,8 +29,8 @@ class ShortsFilterBar extends StatelessWidget {
     this.myCreationsCount = 0,
     this.activeCreationJobs = 0,
     this.onMyCreationsTap,
-    required this.likedOnly,
-    required this.onLikedOnlyChanged,
+    required this.favouriteOnly,
+    required this.onFavouriteOnlyChanged,
     required this.filterChannels,
     required this.selectedChannelIds,
     required this.onChannelFilterTap,
@@ -63,12 +63,12 @@ class ShortsFilterBar extends StatelessWidget {
             const SizedBox(width: 8),
           ],
           _ShortsFilterChipPill(
-            label: 'Liked',
-            icon: isCommunity && likedOnly
+            label: 'Favourite',
+            icon: isCommunity && favouriteOnly
                 ? Icons.favorite_rounded
                 : Icons.favorite_border_rounded,
-            selected: isCommunity && likedOnly,
-            onTap: () => onLikedOnlyChanged(!(isCommunity && likedOnly)),
+            selected: isCommunity && favouriteOnly,
+            onTap: () => onFavouriteOnlyChanged(!(isCommunity && favouriteOnly)),
           ),
           const SizedBox(width: 8),
           _ShortsFilterChipPill(

@@ -185,7 +185,7 @@ class _SavedScripturesScreenState extends State<SavedScripturesScreen> {
             ),
             const SizedBox(height: 8),
             Text(
-              'When you find inspiring verses in the Words feed, tap the Save bookmark icon to keep them in your personal favorites collection.',
+              'When you find inspiring verses in the Words feed, tap the Save bookmark icon to keep them in your personal favourite collection.',
               textAlign: TextAlign.center,
               style: TextStyle(
                 fontSize: 14,

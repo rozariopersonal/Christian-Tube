@@ -67,8 +67,8 @@ class _FullscreenShortsPlayerState extends State<FullscreenShortsPlayer> {
   Set<String> _notedShortIds = {};
   final Map<String, int> _lastSavedSecondByShort = {};
 
-  bool _showLikeBurst = false;
-  Timer? _likeBurstTimer;
+  bool _showFavouriteBurst = false;
+  Timer? _favouriteBurstTimer;
 
   int get _itemCount => widget.shorts?.length ?? widget.localItems?.length ?? 0;
 
@@ -130,10 +130,10 @@ class _FullscreenShortsPlayerState extends State<FullscreenShortsPlayer> {
       _wasPlayingBeforeHidden = !widget.isVisible;
       _areControlsVisible = true;
       _isScrubbing = false;
-      _showLikeBurst = false;
+      _showFavouriteBurst = false;
       _currentPosition = 0.0;
       _totalDuration = 0.0;
-      _likeBurstTimer?.cancel();
+      _favouriteBurstTimer?.cancel();
       if (_isPlaying) {
         _startAutoHideTimer();
       } else {
@@ -201,7 +201,7 @@ class _FullscreenShortsPlayerState extends State<FullscreenShortsPlayer> {
     _pageController.dispose();
     _autoHideTimer?.cancel();
     _overlayTimer?.cancel();
-    _likeBurstTimer?.cancel();
+    _favouriteBurstTimer?.cancel();
     _activePlayerCount = (_activePlayerCount - 1).clamp(0, 1 << 30);
     if (_activePlayerCount == 0) {
       BottomBarVisibilityService.instance.setShortPlaying(false);
@@ -209,15 +209,15 @@ class _FullscreenShortsPlayerState extends State<FullscreenShortsPlayer> {
     super.dispose();
   }
 
-  void _triggerLikeBurst() {
-    _likeBurstTimer?.cancel();
+  void _triggerFavouriteBurst() {
+    _favouriteBurstTimer?.cancel();
     setState(() {
-      _showLikeBurst = true;
+      _showFavouriteBurst = true;
     });
-    _likeBurstTimer = Timer(const Duration(milliseconds: 650), () {
+    _favouriteBurstTimer = Timer(const Duration(milliseconds: 650), () {
       if (mounted) {
         setState(() {
-          _showLikeBurst = false;
+          _showFavouriteBurst = false;
         });
       }
     });
@@ -377,26 +377,26 @@ class _FullscreenShortsPlayerState extends State<FullscreenShortsPlayer> {
           areControlsVisible: _areControlsVisible,
           short: short,
           localItem: localItem,
-          showLikeBurst: isCurrentActive && _showLikeBurst,
-          onDoubleTapLike: (localItem == null && !isNonPlayableLocalShort)
+          showFavouriteBurst: isCurrentActive && _showFavouriteBurst,
+          onDoubleTapFavourite: (localItem == null && !isNonPlayableLocalShort)
               ? () {
                   HapticFeedback.lightImpact();
                   if (UserSyncService.instance.activeUserId == null) {
                     ScaffoldMessenger.of(context).showSnackBar(
                       const SnackBar(
-                        content: Text('Sign in to save liked Shorts'),
+                        content: Text('Sign in to save favourite Shorts'),
                         duration: Duration(seconds: 2),
                         behavior: SnackBarBehavior.floating,
                       ),
                     );
                     return;
                   }
-                  UserSyncService.instance.setLiked(
-                    itemType: UserSyncService.likedShortType,
+                  UserSyncService.instance.setFavourite(
+                    itemType: UserSyncService.favouriteShortType,
                     itemId: short.id,
-                    liked: true,
+                    favourite: true,
                   );
-                  _triggerLikeBurst();
+                  _triggerFavouriteBurst();
                 }
               : null,
           onShare: () => ShortsDialogService.shareShort(context, short,
@@ -474,12 +474,12 @@ class _FullscreenShortsPlayerState extends State<FullscreenShortsPlayer> {
                     itemCount: _itemCount,
                     onPageChanged: (index) {
                       HapticFeedback.lightImpact();
-                      _likeBurstTimer?.cancel();
+                      _favouriteBurstTimer?.cancel();
                       setState(() {
                         _currentPage = index;
                         _isPlaying = widget.isVisible;
                         _areControlsVisible = true;
-                        _showLikeBurst = false;
+                        _showFavouriteBurst = false;
                         _currentPosition = 0.0;
                         _totalDuration = 0.0;
                       });

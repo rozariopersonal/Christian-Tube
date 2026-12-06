@@ -70,8 +70,8 @@ void main() {
         // Channel title is rendered
         expect(find.text('Grace Community'), findsOneWidget);
 
-        // Action buttons are rendered with heart-only Like (no hand/dislike)
-        expect(find.text('Like'), findsOneWidget);
+        // Action buttons are rendered with heart-only Favourite (no hand/dislike)
+        expect(find.text('Favourite'), findsOneWidget);
         expect(find.byIcon(Icons.favorite_border_rounded), findsOneWidget);
         expect(find.byIcon(Icons.thumb_up), findsNothing);
         expect(find.byIcon(Icons.thumb_up_outlined), findsNothing);
@@ -83,17 +83,17 @@ void main() {
       });
     }
 
-    testWidgets('VideoActionBar toggles heart Like <-> Liked without counts or dislike',
+    testWidgets('VideoActionBar toggles heart Favourite without counts or dislike',
         (tester) async {
-      var isLiked = false;
+      var isFavourite = false;
       await tester.pumpWidget(
         MaterialApp(
           theme: testTheme(),
           home: Scaffold(
             body: StatefulBuilder(
               builder: (context, setState) => VideoActionBar(
-                isLiked: isLiked,
-                onToggleLike: () => setState(() => isLiked = !isLiked),
+                isFavourite: isFavourite,
+                onToggleFavourite: () => setState(() => isFavourite = !isFavourite),
                 onClip: () {},
                 onShare: () {},
                 onSave: () {},
@@ -104,22 +104,22 @@ void main() {
         ),
       );
 
-      expect(find.text('Like'), findsOneWidget);
+      expect(find.text('Favourite'), findsOneWidget);
       expect(find.byIcon(Icons.favorite_border_rounded), findsOneWidget);
       expect(find.byIcon(Icons.thumb_up), findsNothing);
       expect(find.byIcon(Icons.thumb_down), findsNothing);
 
-      await tester.tap(find.text('Like'));
+      await tester.tap(find.text('Favourite'));
       await tester.pumpAndSettle();
 
-      expect(find.text('Liked'), findsOneWidget);
+      expect(find.text('Favourite'), findsOneWidget);
       expect(find.byIcon(Icons.favorite_rounded), findsOneWidget);
       expect(find.text('1'), findsNothing);
 
-      await tester.tap(find.text('Liked'));
+      await tester.tap(find.text('Favourite'));
       await tester.pumpAndSettle();
 
-      expect(find.text('Like'), findsOneWidget);
+      expect(find.text('Favourite'), findsOneWidget);
       expect(find.byIcon(Icons.favorite_border_rounded), findsOneWidget);
     });
 

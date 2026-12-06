@@ -448,7 +448,7 @@ interface NavGroup {
                 <div class="spec-stage">
                   <div class="stage-row">
                     <ca-icon-button icon="notifications" label="Notifications" [badgeCount]="4" />
-                    <ca-icon-button icon="favorite" label="Like" [selected]="liked()" (clicked)="liked.set(!liked())" />
+                    <ca-icon-button icon="favorite" label="Favourite" [selected]="favourite()" (clicked)="favourite.set(!favourite())" />
                     <ca-icon-button icon="share" label="Share" variant="tonal" />
                     <ca-icon-button icon="add" label="Create" variant="filled" />
                     <ca-icon-button icon="subtitles" label="Captions" variant="immersive" [badgeDot]="true" />
@@ -1759,7 +1759,7 @@ export class DesignSystemGalleryComponent {
   protected readonly playBtnLoading = signal(false);
   protected readonly playBtnDisabled = signal(false);
 
-  protected readonly liked = signal(true);
+  protected readonly favourite = signal(true);
   protected readonly selectedCard = signal(false);
   protected readonly chipCategories = ['All', 'Sermons', 'Bible Study', 'Worship'];
   protected readonly selectedChip = signal('Sermons');

@@ -18,8 +18,8 @@ class CommunityShortsGrid extends StatelessWidget {
   final List<Channel> filterChannels;
   final Set<String> selectedChannelIds;
   final VoidCallback onChannelFilterTap;
-  final bool likedOnly;
-  final ValueChanged<bool> onLikedOnlyChanged;
+  final bool favouriteOnly;
+  final ValueChanged<bool> onFavouriteOnlyChanged;
   final String watchStatusFilter;
   final ValueChanged<String>? onWatchStatusChanged;
   final bool showFilterBar;
@@ -35,8 +35,8 @@ class CommunityShortsGrid extends StatelessWidget {
     required this.filterChannels,
     required this.selectedChannelIds,
     required this.onChannelFilterTap,
-    required this.likedOnly,
-    required this.onLikedOnlyChanged,
+    required this.favouriteOnly,
+    required this.onFavouriteOnlyChanged,
     this.watchStatusFilter = 'all',
     this.onWatchStatusChanged,
     this.showFilterBar = true,
@@ -57,8 +57,8 @@ class CommunityShortsGrid extends StatelessWidget {
               child: Padding(
                 padding: const EdgeInsets.only(top: 8, bottom: 10),
                 child: ShortsFilterBar(
-                  likedOnly: likedOnly,
-                  onLikedOnlyChanged: onLikedOnlyChanged,
+                  favouriteOnly: favouriteOnly,
+                  onFavouriteOnlyChanged: onFavouriteOnlyChanged,
                   filterChannels: filterChannels,
                   selectedChannelIds: selectedChannelIds,
                   onChannelFilterTap: onChannelFilterTap,

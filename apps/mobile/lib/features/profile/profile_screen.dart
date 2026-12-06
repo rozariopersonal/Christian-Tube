@@ -451,8 +451,8 @@ class ProfileScreen extends StatelessWidget {
                     valueListenable: SavedScriptureService().savedCountNotifier,
                     builder: (context, count, _) => Text(
                       count == 1
-                          ? '1 favorite verse saved'
-                          : '$count favorite verses saved',
+                          ? '1 favourite verse saved'
+                          : '$count favourite verses saved',
                       style: TextStyle(
                           color: context.tokens.onSurfaceMuted, fontSize: 13),
                     ),

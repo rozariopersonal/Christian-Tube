@@ -3,6 +3,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:mobile/core/models/short.dart';
 import 'package:mobile/core/services/user_sync_service.dart';
 import 'package:mobile/core/theme/app_tokens.dart';
+import 'package:mobile/features/shorts/services/community_shorts_controller.dart';
 import 'package:mobile/features/shorts/widgets/community_shorts_grid.dart';
 import 'package:mobile/features/shorts/widgets/short_action_bar.dart';
 import 'package:mobile/features/shorts/widgets/short_player_overlay.dart';
@@ -49,16 +50,61 @@ void main() {
     );
 
     expect(find.byIcon(Icons.favorite_border_rounded), findsOneWidget);
-    expect(find.text('Like'), findsOneWidget);
+    expect(find.text('Favourite'), findsOneWidget);
     expect(find.byIcon(Icons.thumb_up_rounded), findsNothing);
     expect(find.byIcon(Icons.thumb_up_outlined), findsNothing);
 
-    await tester.tap(find.text('Like'));
+    await tester.tap(find.text('Favourite'));
     await tester.pump();
-    expect(find.text('Sign in to save liked Shorts'), findsOneWidget);
+    expect(find.text('Sign in to save favourite Shorts'), findsOneWidget);
+
+    // Signed-in tap toggles favourite state via UserSyncService
+    UserSyncService.instance.setActiveUserForTesting('user_1');
+    UserSyncService.instance.setRemoteStateForTesting({
+      'favouriteShorts': <dynamic>[],
+      'favouriteShortTombstones': <String, dynamic>{},
+    });
+    await tester.pump();
+    await tester.tap(find.text('Favourite'));
+    await tester.pump(const Duration(seconds: 1));
+    expect(
+      UserSyncService.instance.isFavourite(
+        UserSyncService.favouriteShortType,
+        'short_1',
+      ),
+      isTrue,
+    );
+    expect(find.byIcon(Icons.favorite_rounded), findsOneWidget);
+    await tester.pumpAndSettle();
   });
 
-  testWidgets('ShortPlayerOverlay double-tap invokes onDoubleTapLike and renders burst',
+  test('CommunityShortsController.setFavouriteOnly filters and includes synced favourites',
+      () {
+    UserSyncService.instance.setActiveUserForTesting('user_1');
+    UserSyncService.instance.setRemoteStateForTesting({
+      'favouriteShorts': [
+        {
+          'video': _sampleShort().toJson(),
+          'favouriteAt': 1000,
+        },
+      ],
+      'favouriteShortTombstones': <String, dynamic>{},
+    });
+
+    final controller = CommunityShortsController();
+    addTearDown(controller.dispose);
+
+    expect(controller.favouriteOnly, isFalse);
+    controller.setFavouriteOnly(true);
+    expect(controller.favouriteOnly, isTrue);
+    // Calling with same value is a no-op
+    controller.setFavouriteOnly(true);
+    expect(controller.displayShorts.map((s) => s.id), contains('short_1'));
+    expect(controller.filteredShorts.map((s) => s.id), contains('short_1'));
+  });
+
+  testWidgets(
+      'ShortPlayerOverlay double-tap invokes onDoubleTapFavourite and renders burst',
       (tester) async {
     var doubleTapped = false;
     await tester.pumpWidget(
@@ -72,8 +118,8 @@ void main() {
             onScreenTap: () {},
             areControlsVisible: true,
             short: _sampleShort(),
-            showLikeBurst: true,
-            onDoubleTapLike: () => doubleTapped = true,
+            showFavouriteBurst: true,
+            onDoubleTapFavourite: () => doubleTapped = true,
             onShare: () {},
             isScrubbing: false,
             currentPosition: 0,
@@ -100,7 +146,7 @@ void main() {
     expect(doubleTapped, isTrue);
   });
 
-  testWidgets('CommunityShortsGrid uses heart icon on Liked filter chip',
+  testWidgets('CommunityShortsGrid uses heart icon on Favourite filter chip',
       (tester) async {
     final controller = ScrollController();
     addTearDown(controller.dispose);
@@ -118,14 +164,14 @@ void main() {
             filterChannels: const [],
             selectedChannelIds: const {},
             onChannelFilterTap: () {},
-            likedOnly: false,
-            onLikedOnlyChanged: (_) {},
+            favouriteOnly: false,
+            onFavouriteOnlyChanged: (_) {},
           ),
         ),
       ),
     );
 
-    expect(find.text('Liked'), findsOneWidget);
+    expect(find.text('Favourite'), findsOneWidget);
     expect(find.byIcon(Icons.favorite_border_rounded), findsOneWidget);
     expect(find.byIcon(Icons.thumb_up_alt_outlined), findsNothing);
   });

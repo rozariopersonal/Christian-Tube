@@ -10,7 +10,6 @@ class Short {
   final String channelTitle;
   final String? channelAvatarUrl;
   final int viewCount;
-  final int likeCount;
   final DateTime publishedAt;
   final String? duration;
   final int durationSeconds;
@@ -35,7 +34,6 @@ class Short {
     required this.channelTitle,
     this.channelAvatarUrl,
     this.viewCount = 0,
-    this.likeCount = 0,
     required this.publishedAt,
     this.duration,
     this.durationSeconds = 0,
@@ -154,7 +152,6 @@ class Short {
           json['channel_avatar_url'] ??
           json['channelThumbnail'],
       viewCount: json['viewCount'] ?? json['view_count'] ?? 0,
-      likeCount: json['likeCount'] ?? json['like_count'] ?? 0,
       publishedAt: json['publishedAt'] != null
           ? DateTime.tryParse(json['publishedAt'].toString()) ?? DateTime.now()
           : DateTime.now(),
@@ -197,7 +194,6 @@ class Short {
       channelTitle: video.channelTitle,
       channelAvatarUrl: video.channelAvatarUrl,
       viewCount: video.viewCount,
-      likeCount: 0,
       publishedAt: video.publishedAt,
       duration: video.duration,
       durationSeconds: durationSec,
@@ -223,7 +219,6 @@ class Short {
       'channelTitle': channelTitle,
       'channelAvatarUrl': channelAvatarUrl,
       'viewCount': viewCount,
-      'likeCount': likeCount,
       'publishedAt': publishedAt.toIso8601String(),
       'directStreamUrl': directStreamUrl,
     };

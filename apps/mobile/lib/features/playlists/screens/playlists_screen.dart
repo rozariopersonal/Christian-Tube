@@ -187,7 +187,7 @@ class PlaylistsScreen extends StatelessWidget {
             ),
             const SizedBox(height: 8),
             Text(
-              'Organize your favorite sermons and teachings into personal playlists.',
+              'Organize your favourite sermons and teachings into personal playlists.',
               textAlign: TextAlign.center,
               style: theme.textTheme.bodyMedium?.copyWith(
                 color: tokens.onSurfaceMuted,

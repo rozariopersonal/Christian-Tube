@@ -39,8 +39,8 @@ import { UserSyncService } from '../../../core/services/user-sync.service';
         }
 
         <div class="filter-strip max-width-box">
-          <button type="button" class="pill-chip" [class.active]="filterMode() === 'liked'" (click)="selectLiked()">
-            <span class="material-symbols-rounded" [class.filled]="filterMode() === 'liked'">favorite</span> Liked
+          <button type="button" class="pill-chip" [class.active]="filterMode() === 'favourite'" (click)="selectFavourite()">
+            <span class="material-symbols-rounded" [class.filled]="filterMode() === 'favourite'">favorite</span> Favourite
           </button>
           <button
             type="button"
@@ -111,7 +111,7 @@ import { UserSyncService } from '../../../core/services/user-sync.service';
               Retry
             </button>
           </div>
-        } @else if (displayVideos().length === 0 && videos.isLoading() && filterMode() !== 'liked') {
+        } @else if (displayVideos().length === 0 && videos.isLoading() && filterMode() !== 'favourite') {
           <div class="video-grid">
             @for (i of [1, 2, 3, 4, 5, 6, 7, 8]; track i) {
               <div class="skeleton-card">
@@ -123,8 +123,8 @@ import { UserSyncService } from '../../../core/services/user-sync.service';
           </div>
         } @else if (displayVideos().length === 0) {
           <div class="state-card">
-              <span class="material-symbols-rounded state-icon">{{ filterMode() === 'liked' ? 'favorite' : 'video_library' }}</span>
-              <p>{{ filterMode() === 'liked' ? 'No liked videos yet.' : 'No videos found for this category.' }}</p>
+              <span class="material-symbols-rounded state-icon">{{ filterMode() === 'favourite' ? 'favorite' : 'video_library' }}</span>
+              <p>{{ filterMode() === 'favourite' ? 'No favourite videos yet.' : 'No videos found for this category.' }}</p>
             <button type="button" class="pill-chip active" (click)="selectAll()">
               Show All Videos
             </button>
@@ -180,7 +180,7 @@ import { UserSyncService } from '../../../core/services/user-sync.service';
             </div>
           }
 
-          @if (videos.hasMore() && filterMode() !== 'liked') {
+          @if (videos.hasMore() && filterMode() !== 'favourite') {
             <div
               class="load-more-wrap"
               appInfiniteScrollTrigger
@@ -461,7 +461,7 @@ export class VideoFeedComponent implements OnInit {
 
   readonly appName = AppConfig.appName;
   readonly filterMode = signal<
-    'all' | 'watched' | 'unwatched' | 'in_progress' | 'liked' | 'channel'
+    'all' | 'watched' | 'unwatched' | 'in_progress' | 'favourite' | 'channel'
   >('all');
   readonly selectedChannelId = signal<string | null>(null);
 
@@ -476,13 +476,13 @@ export class VideoFeedComponent implements OnInit {
         return list.filter((v) => !this.library.isWatched(v.id));
       case 'in_progress':
         return list.filter((v) => this.library.isInProgress(v.id));
-      case 'liked': {
+      case 'favourite': {
         const byId = new Map<string, ReturnType<typeof normalizeVideo>>();
-        for (const item of this.userSync.likedItems('liked_video')) {
+        for (const item of this.userSync.favouriteItems('favourite_video')) {
           const video = normalizeVideo(item);
           if (video.id && video.title) byId.set(video.id, video);
         }
-        const ids = this.userSync.likedIds('liked_video');
+        const ids = this.userSync.favouriteIds('favourite_video');
         for (const video of list) if (ids.has(video.id)) byId.set(video.id, video);
         return [...byId.values()];
       }
@@ -533,20 +533,20 @@ export class VideoFeedComponent implements OnInit {
     this.applyFilter();
   }
 
-  selectStatus(mode: 'watched' | 'unwatched' | 'in_progress' | 'liked'): void {
+  selectStatus(mode: 'watched' | 'unwatched' | 'in_progress' | 'favourite'): void {
     if (this.filterMode() === mode) {
       this.selectAll();
       return;
     }
     this.filterMode.set(mode);
     this.selectedChannelId.set(null);
-    if (mode !== 'liked') {
+    if (mode !== 'favourite') {
       this.applyFilter();
     }
   }
 
-  selectLiked(): void {
-    this.selectStatus('liked');
+  selectFavourite(): void {
+    this.selectStatus('favourite');
   }
 
   selectChannel(channelId: string): void {

@@ -9,8 +9,8 @@ export type SyncWatchItemType =
   | 'video_history'
   | 'video_playhead'
   | 'audio_playback'
-  | 'liked_video'
-  | 'liked_short';
+  | 'favourite_video'
+  | 'favourite_short';
 
 export type PlaylistSyncAction =
   'create' | 'update' | 'delete' | 'add_item' | 'remove_item' | 'reorder';
@@ -59,10 +59,10 @@ export interface RemoteSyncState {
     watchedAt: number;
   }>;
   videoHistoryTombstones?: Record<string, number>;
-  likedVideos?: Array<{ video: Record<string, unknown>; likedAt: number }>;
-  likedVideoTombstones?: Record<string, number>;
-  likedShorts?: Array<{ video: Record<string, unknown>; likedAt: number }>;
-  likedShortTombstones?: Record<string, number>;
+  favouriteVideos?: Array<{ video: Record<string, unknown>; favouriteAt: number }>;
+  favouriteVideoTombstones?: Record<string, number>;
+  favouriteShorts?: Array<{ video: Record<string, unknown>; favouriteAt: number }>;
+  favouriteShortTombstones?: Record<string, number>;
   videoPlayheads?: Record<
     string,
     { positionSeconds: number; durationSeconds?: number; updatedAt: number }
@@ -277,11 +277,13 @@ export class UserSyncService {
     );
   }
 
-  likedItems(itemType: 'liked_video' | 'liked_short'): Array<Record<string, unknown>> {
+  favouriteItems(itemType: 'favourite_video' | 'favourite_short'): Array<Record<string, unknown>> {
     const state = this.remoteState();
-    const items = itemType === 'liked_video' ? state?.likedVideos : state?.likedShorts;
+    const items = itemType === 'favourite_video' ? state?.favouriteVideos : state?.favouriteShorts;
     const tombstones =
-      itemType === 'liked_video' ? state?.likedVideoTombstones : state?.likedShortTombstones;
+      itemType === 'favourite_video'
+        ? state?.favouriteVideoTombstones
+        : state?.favouriteShortTombstones;
     const byId = new Map<string, Record<string, unknown>>();
     for (const item of items ?? []) {
       const id = item?.video?.['id'];
@@ -296,22 +298,22 @@ export class UserSyncService {
     return [...byId.values()];
   }
 
-  likedIds(itemType: 'liked_video' | 'liked_short'): Set<string> {
+  favouriteIds(itemType: 'favourite_video' | 'favourite_short'): Set<string> {
     return new Set(
-      this.likedItems(itemType)
+      this.favouriteItems(itemType)
         .map((item) => item['id'])
         .filter((id): id is string => typeof id === 'string' && !!id),
     );
   }
 
-  isLiked(itemType: 'liked_video' | 'liked_short', itemId: string): boolean {
-    return !!itemId && this.likedIds(itemType).has(itemId);
+  isFavourite(itemType: 'favourite_video' | 'favourite_short', itemId: string): boolean {
+    return !!itemId && this.favouriteIds(itemType).has(itemId);
   }
 
-  setLiked(input: {
-    itemType: 'liked_video' | 'liked_short';
+  setFavourite(input: {
+    itemType: 'favourite_video' | 'favourite_short';
     itemId: string;
-    liked: boolean;
+    favourite: boolean;
     payloadSnapshot?: Record<string, unknown>;
   }): boolean {
     if (!this.auth.currentUser() || !input.itemId) {
@@ -322,16 +324,16 @@ export class UserSyncService {
       : { id: input.itemId };
     this.remoteState.update((state) => {
       if (!state) return state;
-      const isVideo = input.itemType === 'liked_video';
-      const itemsKey = isVideo ? 'likedVideos' : 'likedShorts';
-      const tombstonesKey = isVideo ? 'likedVideoTombstones' : 'likedShortTombstones';
+      const isVideo = input.itemType === 'favourite_video';
+      const itemsKey = isVideo ? 'favouriteVideos' : 'favouriteShorts';
+      const tombstonesKey = isVideo ? 'favouriteVideoTombstones' : 'favouriteShortTombstones';
       const items = (state[itemsKey] ?? []).filter(
         (item) => String(item.video?.['id'] ?? '') !== input.itemId,
       );
       const tombstones = { ...(state[tombstonesKey] ?? {}) };
-      if (input.liked) {
+      if (input.favourite) {
         delete tombstones[input.itemId];
-        items.unshift({ video: snapshot, likedAt: this.nowServerAligned() });
+        items.unshift({ video: snapshot, favouriteAt: this.nowServerAligned() });
       } else tombstones[input.itemId] = this.nowServerAligned();
       return { ...state, [itemsKey]: items, [tombstonesKey]: tombstones };
     });
@@ -339,7 +341,7 @@ export class UserSyncService {
       itemType: input.itemType,
       itemId: input.itemId,
       payloadJson: input.payloadSnapshot ? JSON.stringify(input.payloadSnapshot) : undefined,
-      isDeleted: !input.liked,
+      isDeleted: !input.favourite,
     });
     void this.pullAndFlush(true);
     return true;
@@ -761,8 +763,8 @@ export class UserSyncService {
     }
 
     for (const op of input.watchOps ?? []) {
-      if (op.itemType === 'liked_video' || op.itemType === 'liked_short') {
-        // setLiked() already patched the richer snapshot eagerly.
+      if (op.itemType === 'favourite_video' || op.itemType === 'favourite_short') {
+        // setFavourite() already patched the richer snapshot eagerly.
         continue;
       }
       const ts = op.clientUpdatedAt;
