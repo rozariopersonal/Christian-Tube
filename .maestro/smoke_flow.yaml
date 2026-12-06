@@ -55,8 +55,15 @@ appId: org.rozario.christiantube.mobile
     id: "tab_Videos"
 - assertVisible:
     text: "ChristianApp"
-- tapOn: "Profile"
-- tapOn: "Settings"
+- tapOn: "Account & Settings"
+- tapOn: "Profile & Settings"
+- scrollUntilVisible:
+    element:
+      text: ".*Settings & Preferences.*"
+    direction: DOWN
+- tapOn: ".*Settings & Preferences.*"
+- tapOn:
+    text: ".*Tab 3 of 3.*"
 - scrollUntilVisible:
     element:
       text: ".*Check for Updates.*"
