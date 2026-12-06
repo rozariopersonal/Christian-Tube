@@ -8,6 +8,7 @@ import 'package:mobile/features/playlists/services/playlist_service.dart';
 import 'package:mobile/features/watch/controllers/video_queue_controller.dart';
 import 'package:mobile/features/watch/video_player_screen.dart';
 import 'package:mobile/features/watch/widgets/youtube_playlist_widget.dart';
+import 'package:mobile/shared/ui/recommendation_video_card.dart';
 import 'package:mobile/shared/ui/video_options_bottom_sheet.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
@@ -537,5 +538,42 @@ void main() {
         expect(tester.takeException(), isNull);
       });
     }
+
+    testWidgets(
+        'mobile compact virtualizes related videos with SliverList and shows caught-up footer',
+        (tester) async {
+      _setSurfaceSize(tester, 390, 844);
+      final related = [
+        _makeVideo('rel_1', title: 'Related Teaching One'),
+        _makeVideo('rel_2', title: 'Related Teaching Two'),
+      ];
+
+      await tester.pumpWidget(
+        MaterialApp(
+          theme: _testTheme(),
+          home: VideoPlayerScreen(
+            videoId: sampleVideos[0].id,
+            initialVideo: sampleVideos[0],
+            queueController: queueController,
+            playlistService: playlistService,
+            initialRelatedVideos: related,
+          ),
+        ),
+      );
+      await tester.pump(const Duration(milliseconds: 200));
+
+      expect(find.byType(SliverList), findsOneWidget);
+
+      await tester.drag(find.byType(CustomScrollView), const Offset(0, -350));
+      await tester.pumpAndSettle();
+
+      expect(find.byType(RecommendationVideoCard), findsNWidgets(2));
+      expect(find.text('Related Teaching One'), findsOneWidget);
+      expect(find.text('You’re all caught up'), findsOneWidget);
+
+      await tester.tap(find.text('Related Teaching One'));
+      await tester.pump(const Duration(milliseconds: 200));
+      expect(tester.takeException(), isNull);
+    });
   });
 }

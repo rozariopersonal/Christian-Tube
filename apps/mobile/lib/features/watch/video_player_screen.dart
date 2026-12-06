@@ -49,6 +49,8 @@ class VideoPlayerScreen extends StatefulWidget {
   final VideoQueueController? queueController;
   final bool playNow;
   final PlaylistService? playlistService;
+  @visibleForTesting
+  final List<Video>? initialRelatedVideos;
 
   const VideoPlayerScreen({
     super.key,
@@ -61,6 +63,7 @@ class VideoPlayerScreen extends StatefulWidget {
     this.queueController,
     this.playNow = false,
     this.playlistService,
+    this.initialRelatedVideos,
   });
 
   @override
@@ -182,7 +185,12 @@ class _VideoPlayerScreenState extends State<VideoPlayerScreen>
     }
 
     _loadAutoplayPreference();
-    if (_video != null) _loadRelatedVideos(reset: true);
+    if (widget.initialRelatedVideos != null) {
+      _relatedVideos = List.of(widget.initialRelatedVideos!);
+      _hasMoreRelated = false;
+    } else if (_video != null) {
+      _loadRelatedVideos(reset: true);
+    }
     _loadVideoDetails();
     _checkAudioTrack();
     _loadNoteStatus();
