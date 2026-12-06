@@ -21,6 +21,7 @@ class YouTubePlaylistWidget extends StatefulWidget {
   final Function(int index)? onRemoveVideo;
   final Function()? onClear;
   final Function()? onSaveAsPlaylist;
+  final bool scrollableList;
 
   const YouTubePlaylistWidget({
     super.key,
@@ -39,6 +40,7 @@ class YouTubePlaylistWidget extends StatefulWidget {
     this.onRemoveVideo,
     this.onClear,
     this.onSaveAsPlaylist,
+    this.scrollableList = true,
   });
 
   @override
@@ -115,9 +117,12 @@ class _YouTubePlaylistWidgetState extends State<YouTubePlaylistWidget> {
                   const SizedBox(height: 10),
 
                   // Action Row: Loop, Shuffle, Prev, Next
-                  Row(
-                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                    children: [
+                  SizedBox(
+                    width: double.infinity,
+                    child: Wrap(
+                      alignment: WrapAlignment.spaceBetween,
+                      crossAxisAlignment: WrapCrossAlignment.center,
+                      children: [
                       // Loop Button
                       IconButton(
                         icon: Icon(
@@ -172,6 +177,7 @@ class _YouTubePlaylistWidgetState extends State<YouTubePlaylistWidget> {
                             : null,
                       ),
                     ],
+                  ),
                   ),
                   const SizedBox(height: 2),
 
@@ -260,9 +266,15 @@ class _YouTubePlaylistWidgetState extends State<YouTubePlaylistWidget> {
           if (_isExpanded) ...[
             const Divider(height: 1),
             Container(
-              constraints: const BoxConstraints(maxHeight: 320),
+              constraints: widget.scrollableList
+                  ? const BoxConstraints(maxHeight: 320)
+                  : null,
               child: ListView.separated(
                 shrinkWrap: true,
+                primary: false,
+                physics: widget.scrollableList
+                    ? null
+                    : const NeverScrollableScrollPhysics(),
                 padding: const EdgeInsets.symmetric(vertical: 8),
                 itemCount: widget.playlist.length,
                 separatorBuilder: (_, __) => const Divider(height: 1, indent: 64),
