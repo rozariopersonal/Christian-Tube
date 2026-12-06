@@ -4,9 +4,14 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:mobile/core/theme/app_tokens.dart';
+import 'package:mobile/features/books/models/book.dart';
+import 'package:mobile/features/books/services/book_service.dart';
 import 'package:mobile/features/downloads/controllers/downloads_controller.dart';
 import 'package:mobile/features/downloads/models/download_category.dart';
+import 'package:mobile/features/downloads/models/downloads_state.dart';
+import 'package:mobile/features/downloads/models/storage_breakdown.dart';
 import 'package:mobile/features/downloads/screens/downloads_manager_screen.dart';
+import 'package:mobile/features/downloads/services/storage_calculator_service.dart';
 import 'package:mobile/features/downloads/widgets/categories/articles_category_view.dart';
 import 'package:mobile/features/downloads/widgets/categories/audio_category_view.dart';
 import 'package:mobile/features/downloads/widgets/categories/bibles_category_view.dart';
@@ -14,18 +19,30 @@ import 'package:mobile/features/downloads/widgets/categories/books_category_view
 import 'package:mobile/features/downloads/widgets/categories/dictionaries_category_view.dart';
 import 'package:mobile/features/downloads/widgets/categories/fonts_category_view.dart';
 import 'package:mobile/features/downloads/widgets/categories/songs_category_view.dart';
+import 'package:mobile/features/downloads/widgets/common/download_action_pill.dart';
+import 'package:mobile/features/downloads/widgets/common/download_confirm_dialog.dart';
 import 'package:mobile/features/downloads/widgets/common/download_empty_state.dart';
 import 'package:mobile/features/downloads/widgets/common/downloads_bento_overview.dart';
 import 'package:mobile/features/downloads/widgets/common/downloads_navigation_widgets.dart';
 import 'package:mobile/features/downloads/widgets/common/downloads_search_results.dart';
 import 'package:mobile/features/downloads/widgets/common/floating_download_dock.dart';
+import 'package:mobile/features/downloads/widgets/common/smart_storage_cleanup_sheet.dart';
 import 'package:mobile/features/downloads/widgets/common/storage_donut_card.dart';
 import 'package:mobile/features/songs/services/songs_download_manager.dart';
+import 'package:mobile/shared/models/font_catalog.dart';
+import 'package:mobile/shared/services/reader_fonts_service.dart';
 import 'package:mocktail/mocktail.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:sqflite_common_ffi/sqflite_ffi.dart';
 
 class _MockSongsDownloadManager extends Mock implements SongsDownloadManager {}
+
+class _MockBookService extends Mock implements BookService {}
+
+class _MockStorageCalculatorService extends Mock
+    implements StorageCalculatorService {}
+
+class _MockReaderFontsService extends Mock implements ReaderFontsService {}
 
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
@@ -498,6 +515,205 @@ void main() {
       expect(tester.takeException(), isNull);
 
       await tester.pump(const Duration(seconds: 11));
+    });
+
+    testWidgets(
+        'DownloadActionPill renders all states and showDownloadConfirmDialog returns choice',
+        (tester) async {
+      bool? dialogChoice;
+      await tester.pumpWidget(
+        MaterialApp(
+          theme: ThemeData(extensions: const [AppTokens.dark]),
+          home: Scaffold(
+            body: Builder(
+              builder: (ctx) => Wrap(
+                spacing: 8,
+                children: [
+                  const DownloadActionPill(
+                    isInstalled: false,
+                    isDownloading: false,
+                    isOnlineOnly: true,
+                  ),
+                  const DownloadActionPill(
+                    isInstalled: true,
+                    isDownloading: false,
+                    isProtected: true,
+                  ),
+                  const DownloadActionPill(
+                    isInstalled: true,
+                    isDownloading: false,
+                    isCoveredByBundle: true,
+                  ),
+                  const DownloadActionPill(
+                    isInstalled: false,
+                    isDownloading: true,
+                    isIndeterminate: true,
+                  ),
+                  const DownloadActionPill(
+                    isInstalled: false,
+                    isDownloading: true,
+                    progress: 0.42,
+                  ),
+                  DownloadActionPill(
+                    isInstalled: true,
+                    isDownloading: false,
+                    onResync: () {},
+                    onDelete: () async {
+                      dialogChoice = await showDownloadConfirmDialog(
+                        ctx,
+                        title: 'Remove?',
+                        message: 'Confirm removal',
+                      );
+                    },
+                  ),
+                ],
+              ),
+            ),
+          ),
+        ),
+      );
+
+      expect(find.text('Online Only'), findsOneWidget);
+      expect(find.text('Default'), findsOneWidget);
+      expect(find.text('In Bundle ✓'), findsOneWidget);
+      expect(find.text('Saving…'), findsOneWidget);
+      expect(find.text('42%'), findsOneWidget);
+      expect(find.text('Re-sync'), findsOneWidget);
+
+      await tester.tap(find.byIcon(Icons.delete_outline));
+      await tester.pumpAndSettle();
+      expect(find.text('Remove?'), findsOneWidget);
+      await tester.tap(find.text('Remove'));
+      await tester.pumpAndSettle();
+      expect(dialogChoice, isTrue);
+    });
+
+    testWidgets(
+        'SmartStorageCleanupSheet, StorageDonutCard, DownloadsWebInfoScaffold, and Book/Audio cards render & clean',
+        (tester) async {
+      final mockStorage = _MockStorageCalculatorService();
+      const nonZero = StorageBreakdown(
+        biblesBytes: 1024 * 1024,
+        audioBytes: 2 * 1024 * 1024,
+        fontsBytes: 512 * 1024,
+        articlesBytes: 1024 * 1024,
+        songsBytes: 1024 * 1024,
+        audioTracksCount: 3,
+        audioSeriesCount: 1,
+        fontsCount: 2,
+        articlesCount: 1,
+        songsInstalled: true,
+      );
+      when(() => mockStorage.calculateBreakdown(
+            bibleManager: any(named: 'bibleManager'),
+            dictManager: any(named: 'dictManager'),
+            bookService: any(named: 'bookService'),
+            songsManager: any(named: 'songsManager'),
+            articlesManager: any(named: 'articlesManager'),
+          )).thenAnswer((_) async => nonZero);
+      when(() => mockStorage.scanDownloadedAudioSeries()).thenAnswer(
+        (_) async => const [
+          AudioDownloadedSeriesItem(
+            seriesId: 'grace_series',
+            title: 'Grace Series',
+            trackCount: 3,
+            totalBytes: 2 * 1024 * 1024,
+          ),
+        ],
+      );
+
+      final mockBook = _MockBookService();
+      when(() => mockBook.addListener(any())).thenReturn(null);
+      when(() => mockBook.removeListener(any())).thenReturn(null);
+      when(() => mockBook.initialize()).thenAnswer((_) async {});
+      when(() => mockBook.isInstalled()).thenAnswer((_) async => false);
+      when(() => mockBook.isDownloading).thenReturn(false);
+      when(() => mockBook.downloadProgress).thenReturn(0.0);
+      when(() => mockBook.isBookDownloading(any())).thenReturn(false);
+      when(() => mockBook.getInstalledBookIds()).thenAnswer((_) async => {'b1'});
+      when(() => mockBook.getCatalogFromAsset()).thenAnswer(
+        (_) async => const [
+          Book(
+            id: 'b1',
+            title: 'True Discipleship',
+            author: 'William MacDonald',
+            description: 'Discipleship guide',
+            coverFile: '',
+            totalPages: 120,
+            totalLines: 1200,
+            createdAt: '2026-01-01',
+            language: 'en',
+            subject: 'Discipleship',
+            downloadSizeFormatted: '500 KB',
+          ),
+        ],
+      );
+
+      final mockFonts = _MockReaderFontsService();
+      when(() => mockFonts.addListener(any())).thenReturn(null);
+      when(() => mockFonts.removeListener(any())).thenReturn(null);
+      when(() => mockFonts.loadCatalog())
+          .thenAnswer((_) async => const FontCatalog());
+      when(() => mockFonts.scanInstalledFonts()).thenAnswer((_) async {});
+      when(() => mockFonts.isFamilyInstalledSync(any())).thenReturn(false);
+      when(() => mockFonts.isLoading(any())).thenReturn(false);
+
+      final ctrl = (await tester.runAsync(() async {
+        final c = DownloadsController(
+          bookService: mockBook,
+          storageService: mockStorage,
+          fontsService: mockFonts,
+        );
+        await c.refreshAll();
+        return c;
+      }))!;
+      addTearDown(ctrl.dispose);
+
+      await tester.pumpWidget(
+        MaterialApp(
+          theme: ThemeData(extensions: const [AppTokens.dark]),
+          home: Scaffold(
+            body: SingleChildScrollView(
+              child: Column(
+                children: [
+                  StorageDonutCard(
+                    controller: ctrl,
+                    vertical: true,
+                    onOptimize: () {},
+                  ),
+                  BooksCategoryView(controller: ctrl),
+                  AudioCategoryView(controller: ctrl),
+                  SizedBox(
+                    height: 500,
+                    child: SmartStorageCleanupSheet(controller: ctrl),
+                  ),
+                ],
+              ),
+            ),
+          ),
+        ),
+      );
+      await tester.pump();
+
+      expect(find.text('True Discipleship'), findsOneWidget);
+      expect(find.text('Grace Series'), findsOneWidget);
+      expect(find.text('Smart Storage Cleaner'), findsOneWidget);
+
+      await tester.tap(find.text('Downloaded Audio Sermons'));
+      await tester.pump();
+      expect(find.textContaining('Clean Up'), findsOneWidget);
+
+      await tester.pumpWidget(
+        MaterialApp(
+          theme: ThemeData(extensions: const [AppTokens.dark]),
+          home: const DownloadsWebInfoScaffold(),
+        ),
+      );
+      await tester.pump();
+      expect(find.text('Live Streaming Active on Web'), findsOneWidget);
+
+      await tester.pumpWidget(const SizedBox.shrink());
+      await tester.pump(const Duration(seconds: 1));
     });
   });
 }

@@ -256,18 +256,20 @@ class _SmartStorageCleanupSheetState extends State<SmartStorageCleanupSheet> {
     final tokens = context.tokens;
     final textTheme = Theme.of(context).textTheme;
 
-    return Container(
-      margin: const EdgeInsets.only(bottom: AppDimens.md),
-      decoration: BoxDecoration(
+    return Padding(
+      padding: const EdgeInsets.only(bottom: AppDimens.md),
+      child: Material(
         color: tokens.surfaceVariant,
-        borderRadius: BorderRadius.circular(AppDimens.radiusMd),
-        border: Border.all(
-          color: value
-              ? tokens.accent.withValues(alpha: 0.5)
-              : tokens.surfaceBorder,
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(AppDimens.radiusMd),
+          side: BorderSide(
+            color: value
+                ? tokens.accent.withValues(alpha: 0.5)
+                : tokens.surfaceBorder,
+          ),
         ),
-      ),
-      child: CheckboxListTile(
+        clipBehavior: Clip.antiAlias,
+        child: CheckboxListTile(
         value: value,
         onChanged: _isCleaning ? null : onChanged,
         activeColor: tokens.accent,
@@ -293,6 +295,7 @@ class _SmartStorageCleanupSheetState extends State<SmartStorageCleanupSheet> {
             color: tokens.onSurfaceMuted,
           ),
         ),
+      ),
       ),
     );
   }
