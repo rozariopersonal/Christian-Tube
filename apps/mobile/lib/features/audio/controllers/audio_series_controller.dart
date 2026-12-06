@@ -85,7 +85,11 @@ class AudioSeriesController extends ChangeNotifier {
   final String seriesId;
   final AudioCatalogService _catalogService;
   final AudioStorageService _storageService;
+  final AudioPlayerController? _playerControllerOverride;
   final Future<void> Function(AudioTrack) _playSong;
+
+  AudioPlayerController get _playerController =>
+      _playerControllerOverride ?? AudioPlayerController.instance;
 
   AudioSeriesViewState _state;
   AudioSeriesViewState get state => _state;
@@ -102,8 +106,13 @@ class AudioSeriesController extends ChangeNotifier {
     AudioSeries? initialSeries,
     AudioCatalogService? catalogService,
     AudioStorageService? storageService,
+    AudioPlayerController? playerController,
     Future<void> Function(AudioTrack)? playSong,
-  })  : _playSong = playSong ?? ((track) => AudioPlayerController.instance.playNow(track)),
+  })  : _playerControllerOverride = playerController,
+        _playSong = playSong ??
+            ((track) =>
+                (playerController ?? AudioPlayerController.instance)
+                    .playNow(track)),
         _catalogService = catalogService ?? AudioCatalogService(),
         _storageService = storageService ?? AudioStorageService(),
         _state = AudioSeriesViewState(
@@ -297,32 +306,25 @@ class AudioSeriesController extends ChangeNotifier {
               full.length <= loadedCount) {
             return;
           }
-          if (AudioPlayerController.instance.state.currentTrack?.seriesId !=
-              seriesId) {
+          if (_playerController.state.currentTrack?.seriesId != seriesId) {
             return;
           }
           final sorted = _sortTracks(full, _state.sort);
-          AudioPlayerController.instance.updateQueueForSeries(seriesId, sorted);
+          _playerController.updateQueueForSeries(seriesId, sorted);
         }),
       );
     }
   }
 
-  /// Plays a song individually, or starts a sermon series from [track].
+  /// Plays [track] individually (via Play Now), without queueing the whole
+  /// series. Use [playAll] to queue the full series explicitly.
   Future<void> playTrack(AudioTrack track) async {
-    final playEpoch = ++_playEpoch;
+    ++_playEpoch;
     if (_state.series?.category.toLowerCase() == 'songs') {
       await _playSong(track);
       return;
     }
-    final tracks = _state.filteredTracks;
-    final savedPos = _state.savedPositions[track.id] ?? 0;
-    await AudioPlayerController.instance.playTrack(
-      track,
-      queue: tracks.isNotEmpty ? tracks : [track],
-      resumePositionSec: savedPos > 5 ? savedPos : null,
-    );
-    _expandQueueInBackground(tracks.length, playEpoch);
+    await _playerController.playNow(track);
   }
 
   /// Starts Play All immediately on the loaded tracks and background-fetches
@@ -331,7 +333,7 @@ class AudioSeriesController extends ChangeNotifier {
     final playEpoch = ++_playEpoch;
     final tracks = _state.filteredTracks;
     if (tracks.isEmpty) return;
-    await AudioPlayerController.instance.playTrack(
+    await _playerController.playTrack(
       tracks.first,
       queue: tracks,
     );

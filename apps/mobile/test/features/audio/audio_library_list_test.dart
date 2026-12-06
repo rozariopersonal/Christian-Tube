@@ -88,8 +88,8 @@ void main() {
         ),
       );
 
-      expect(find.text('1 track · en'), findsOneWidget);
-      expect(find.text('16 tracks · ta'), findsOneWidget);
+      expect(find.text('1 track · English'), findsOneWidget);
+      expect(find.text('16 tracks · Tamil'), findsOneWidget);
       expect(find.byIcon(Icons.graphic_eq_rounded), findsOneWidget);
 
       await tester.tap(find.text('River of Life Christian Fellowship'));

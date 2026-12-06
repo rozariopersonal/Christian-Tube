@@ -209,13 +209,15 @@ class _AudioSeriesHeaderState extends State<AudioSeriesHeader> {
                     style: FilledButton.styleFrom(
                       backgroundColor: Colors.transparent,
                       shadowColor: Colors.transparent,
+                      minimumSize: const Size(0, 40),
+                      tapTargetSize: MaterialTapTargetSize.shrinkWrap,
                       padding: const EdgeInsets.symmetric(horizontal: 14),
                       shape: RoundedRectangleBorder(
                         borderRadius: BorderRadius.circular(24),
                       ),
                     ),
                     onPressed: widget.onPlayAll,
-                    icon: const Icon(Icons.play_arrow_rounded, size: 20),
+                    icon: const Icon(Icons.play_arrow_rounded, size: 18),
                     label: const Text(
                       'Play All',
                       maxLines: 1,

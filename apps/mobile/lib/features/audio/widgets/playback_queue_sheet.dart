@@ -87,11 +87,13 @@ class _PlaybackQueueSheetBodyState extends State<_PlaybackQueueSheetBody> {
         final queue = liveState.queue;
         final controller = widget.controller;
 
-        return ConstrainedBox(
-          constraints: BoxConstraints(
-            maxHeight: MediaQuery.sizeOf(context).height * 0.7,
-          ),
-          child: Column(
+        return SafeArea(
+          top: false,
+          child: ConstrainedBox(
+            constraints: BoxConstraints(
+              maxHeight: MediaQuery.sizeOf(context).height * 0.7,
+            ),
+            child: Column(
             mainAxisSize: MainAxisSize.min,
             children: [
               const SizedBox(height: 12),
@@ -179,7 +181,7 @@ class _PlaybackQueueSheetBodyState extends State<_PlaybackQueueSheetBody> {
                   child: ReorderableListView.builder(
                     shrinkWrap: true,
                     buildDefaultDragHandles: false,
-                    padding: const EdgeInsets.symmetric(vertical: 8),
+                    padding: const EdgeInsets.only(top: 8, bottom: 12),
                     itemCount: queue.length,
                     onReorderItem: (oldIndex, newIndex) =>
                         controller.reorderQueue(
@@ -209,6 +211,7 @@ class _PlaybackQueueSheetBodyState extends State<_PlaybackQueueSheetBody> {
                 ),
             ],
           ),
+        ),
         );
       },
     );
@@ -239,9 +242,11 @@ class _QueueTrackRow extends StatelessWidget {
     final primary = context.primary;
     final theme = Theme.of(context);
     final creator = track.speaker.isNotEmpty ? track.speaker : track.seriesTitle;
-    final subtitleText = creator.isNotEmpty
-        ? '$creator · ${track.formattedDuration}'
-        : track.formattedDuration;
+    final hasDuration = track.durationSeconds > 0;
+    final subtitleText = [
+      if (creator.isNotEmpty) creator,
+      if (hasDuration) track.formattedDuration,
+    ].join(' · ');
 
     return Material(
       color: isCurrent
