@@ -453,5 +453,89 @@ void main() {
       expect(playlistSaveFinder, findsNothing);
       expect(find.text('Clear'), findsNothing);
     });
+
+    testWidgets(
+        'mobile compact pins player above CustomScrollView and dragging expanded queue scrolls page',
+        (tester) async {
+      _setSurfaceSize(tester, 390, 844);
+      final longQueue = List.generate(
+        10,
+        (i) => Video(
+          id: 'vq_$i',
+          title: 'Queue Video $i',
+          thumbnailUrl: 'https://example.com/$i.jpg',
+          channelTitle: 'Grace Church',
+          channelId: 'ch_1',
+          viewCount: 100 + i,
+          publishedAt: DateTime.now(),
+          duration: '10:00',
+        ),
+      );
+      queueController.setQueue(longQueue, initialIndex: 0);
+
+      await tester.pumpWidget(buildPlayerScreen(longQueue[0]));
+      await tester.pump(const Duration(milliseconds: 100));
+
+      final playlistWidget = tester.widget<YouTubePlaylistWidget>(
+        find.byType(YouTubePlaylistWidget),
+      );
+      expect(playlistWidget.scrollableList, isFalse);
+
+      // Expand the Play Now queue.
+      await tester.ensureVisible(find.text('Play Now'));
+      await tester.tap(find.text('Play Now'));
+      await tester.pumpAndSettle();
+
+      // Inner ListView uses NeverScrollableScrollPhysics so it does not trap scroll.
+      final queueListView = tester.widget<ListView>(
+        find.descendant(
+          of: find.byType(YouTubePlaylistWidget),
+          matching: find.byType(ListView),
+        ),
+      );
+      expect(queueListView.physics, isA<NeverScrollableScrollPhysics>());
+
+      // Record player top position and CustomScrollView offset before drag.
+      final playerTopBefore =
+          tester.getTopLeft(find.byType(AspectRatio).first).dy;
+      final scrollViewFinder = find.byType(CustomScrollView);
+      expect(scrollViewFinder, findsOneWidget);
+      final scrollableState = tester.state<ScrollableState>(
+        find.descendant(
+          of: scrollViewFinder,
+          matching: find.byType(Scrollable),
+        ).first,
+      );
+      final offsetBefore = scrollableState.position.pixels;
+
+      // Drag upward starting on an expanded queue item: page scrolls, player stays pinned.
+      await tester.drag(find.text('Queue Video 1'), const Offset(0, -250));
+      await tester.pumpAndSettle();
+
+      expect(scrollableState.position.pixels, greaterThan(offsetBefore));
+      expect(
+        tester.getTopLeft(find.byType(AspectRatio).first).dy,
+        equals(playerTopBefore),
+      );
+      expect(tester.takeException(), isNull);
+    });
+
+    for (final width in [320.0, 600.0, 840.0, 1400.0]) {
+      testWidgets(
+          'renders expanded Play Queue without overflow at $width logical px',
+          (tester) async {
+        _setSurfaceSize(tester, width, width > 800 ? 900 : 700);
+        queueController.setQueue(sampleVideos, initialIndex: 0);
+
+        await tester.pumpWidget(buildPlayerScreen(sampleVideos[0]));
+        await tester.pump(const Duration(milliseconds: 100));
+
+        await tester.ensureVisible(find.text('Play Now'));
+        await tester.tap(find.text('Play Now'));
+        await tester.pumpAndSettle();
+
+        expect(tester.takeException(), isNull);
+      });
+    }
   });
 }

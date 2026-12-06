@@ -896,12 +896,12 @@ class _VideoPlayerScreenState extends State<VideoPlayerScreen>
           body: SafeArea(
             top: false,
             bottom: true,
-            child: SingleChildScrollView(
-              controller: _watchScrollController,
-              child: screenClass.isCompact
-                  ? _buildCompactLayout(context, playerSurface)
-                  : _buildExpandedLayout(context, playerSurface),
-            ),
+            child: screenClass.isCompact
+                ? _buildCompactLayout(context, playerSurface)
+                : SingleChildScrollView(
+                    controller: _watchScrollController,
+                    child: _buildExpandedLayout(context, playerSurface),
+                  ),
           ),
         );
       },
@@ -990,7 +990,6 @@ class _VideoPlayerScreenState extends State<VideoPlayerScreen>
   Widget _buildCompactLayout(BuildContext context, Widget player) {
     final tokens = context.tokens;
     return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
       children: [
         AspectRatio(
           aspectRatio: 16 / 9,
@@ -999,41 +998,61 @@ class _VideoPlayerScreenState extends State<VideoPlayerScreen>
             child: player,
           ),
         ),
-        const SizedBox(height: 12),
-        Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 14),
-          child: _buildTitle(context, fontSize: 16),
-        ),
-        const SizedBox(height: 6),
-        Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 14),
-          child: _buildViewsAndDate(context),
-        ),
-        const SizedBox(height: 12),
-        Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 14),
-          child: _buildChannelInfo(context),
-        ),
-        const SizedBox(height: 12),
-        SingleChildScrollView(
-          scrollDirection: Axis.horizontal,
-          padding: const EdgeInsets.symmetric(horizontal: 14),
-          child: _buildActionButtons(context),
-        ),
-        const SizedBox(height: 12),
-        Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 14),
-          child: _buildDescriptionCard(context),
-        ),
-        const SizedBox(height: 14),
-        if (_playlist.isNotEmpty)
-          Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 4),
-            child: _buildPlaylistWidget(context),
+        Expanded(
+          child: CustomScrollView(
+            controller: _watchScrollController,
+            slivers: [
+              SliverToBoxAdapter(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    const SizedBox(height: 12),
+                    Padding(
+                      padding: const EdgeInsets.symmetric(horizontal: 14),
+                      child: _buildTitle(context, fontSize: 16),
+                    ),
+                    const SizedBox(height: 6),
+                    Padding(
+                      padding: const EdgeInsets.symmetric(horizontal: 14),
+                      child: _buildViewsAndDate(context),
+                    ),
+                    const SizedBox(height: 12),
+                    Padding(
+                      padding: const EdgeInsets.symmetric(horizontal: 14),
+                      child: _buildChannelInfo(context),
+                    ),
+                    const SizedBox(height: 12),
+                    SingleChildScrollView(
+                      scrollDirection: Axis.horizontal,
+                      padding: const EdgeInsets.symmetric(horizontal: 14),
+                      child: _buildActionButtons(context),
+                    ),
+                    const SizedBox(height: 12),
+                    Padding(
+                      padding: const EdgeInsets.symmetric(horizontal: 14),
+                      child: _buildDescriptionCard(context),
+                    ),
+                    const SizedBox(height: 14),
+                    if (_playlist.isNotEmpty)
+                      Padding(
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 14,
+                          vertical: 4,
+                        ),
+                        child: _buildPlaylistWidget(
+                          context,
+                          scrollableList: false,
+                        ),
+                      ),
+                    _buildRelatedHeader(context),
+                  ],
+                ),
+              ),
+              ..._relatedSlivers(context),
+              const SliverToBoxAdapter(child: SizedBox(height: 32)),
+            ],
           ),
-        _buildRelatedHeader(context),
-        ..._relatedCards(context),
-        const SizedBox(height: 32),
+        ),
       ],
     );
   }
@@ -1455,7 +1474,10 @@ class _VideoPlayerScreenState extends State<VideoPlayerScreen>
   }
 
   // ── Playlist Widget ────────────────────────────────────────────────────────
-  Widget _buildPlaylistWidget(BuildContext context) {
+  Widget _buildPlaylistWidget(
+    BuildContext context, {
+    bool scrollableList = true,
+  }) {
     return YouTubePlaylistWidget(
       title: _isQueueBound
           ? 'Play Now'
@@ -1474,6 +1496,7 @@ class _VideoPlayerScreenState extends State<VideoPlayerScreen>
       onRemoveVideo: _isQueueBound ? _queueController.removeAt : null,
       onClear: _isQueueBound ? _queueController.clear : null,
       onSaveAsPlaylist: _isQueueBound ? _openSaveQueueAsPlaylistDialog : null,
+      scrollableList: scrollableList,
     );
   }
 
@@ -1531,6 +1554,61 @@ class _VideoPlayerScreenState extends State<VideoPlayerScreen>
         ],
       ),
     );
+  }
+
+  List<Widget> _relatedSlivers(BuildContext context) {
+    if (_relatedVideos.isEmpty && _isLoadingRelated) {
+      return const [
+        SliverToBoxAdapter(
+          child: Padding(
+            padding: EdgeInsets.all(16),
+            child: Center(child: CircularProgressIndicator()),
+          ),
+        ),
+      ];
+    }
+    if (_relatedVideos.isEmpty) {
+      return const [
+        SliverToBoxAdapter(
+          child: Padding(
+            padding: EdgeInsets.all(16),
+            child: Center(child: Text('No more videos from this channel.')),
+          ),
+        ),
+      ];
+    }
+    return [
+      SliverList.builder(
+        itemCount: _relatedVideos.length,
+        itemBuilder: (context, index) {
+          final video = _relatedVideos[index];
+          return RecommendationVideoCard(
+            key: ValueKey(video.id),
+            video: video,
+            onTap: () => _navigateToVideo(video),
+          );
+        },
+      ),
+      if (_isLoadingRelated)
+        const SliverToBoxAdapter(
+          child: Padding(
+            padding: EdgeInsets.all(16),
+            child: Center(child: CircularProgressIndicator()),
+          ),
+        ),
+      if (!_hasMoreRelated)
+        SliverToBoxAdapter(
+          child: Padding(
+            padding: const EdgeInsets.all(16),
+            child: Center(
+              child: Text(
+                'You’re all caught up',
+                style: TextStyle(color: context.tokens.onSurfaceMuted),
+              ),
+            ),
+          ),
+        ),
+    ];
   }
 
   List<Widget> _relatedCards(BuildContext context) {
