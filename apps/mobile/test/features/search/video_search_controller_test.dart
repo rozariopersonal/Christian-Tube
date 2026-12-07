@@ -429,5 +429,79 @@ void main() {
       expect(controller.state.isSelectionMode, isFalse);
       expect(controller.state.hasSearched, isFalse);
     });
+
+    test('refresh, Shorts pagination, and All both-fail error handling',
+        () async {
+      final shortsPage1 = List.generate(24, (i) => _short('s$i'));
+      final service = _FakeVideoSearchService();
+      service.onSearchShorts = ({
+        required query,
+        required sort,
+        required limit,
+        required offset,
+        cancelToken,
+      }) async {
+        if (offset == 0) return shortsPage1;
+        return [_short('s23'), _short('s24')];
+      };
+      service.onSearchVideos = ({
+        required query,
+        required sort,
+        required limit,
+        required offset,
+        cancelToken,
+      }) async =>
+          [_video('v1')];
+
+      final controller = VideoSearchController(service: service);
+      addTearDown(controller.dispose);
+
+      // Videos -> All symmetric reuse when Shorts not yet fetched
+      await controller.selectFilter(VideoSearchFilter.videos);
+      await controller.search('grace');
+      expect(service.videoCalls, 1);
+      expect(service.shortCalls, 0);
+
+      await controller.selectFilter(
+        VideoSearchFilter.all,
+        currentInputText: 'grace',
+      );
+      expect(service.videoCalls, 1);
+      expect(service.shortCalls, 1);
+
+      // Shorts pagination deduplicates
+      await controller.selectFilter(VideoSearchFilter.shorts);
+      await controller.search('grace');
+      expect(controller.state.hasMore, isTrue);
+      await controller.loadMore();
+      expect(controller.state.shorts.length, 25);
+
+      // Refresh re-runs current query
+      await controller.refresh();
+      expect(controller.state.submittedQuery, 'grace');
+
+      // All mode both-fail surfaces full errorMessage
+      service.onSearchVideos = ({
+        required query,
+        required sort,
+        required limit,
+        required offset,
+        cancelToken,
+      }) async {
+        throw DioException(requestOptions: RequestOptions(path: '/api/search'));
+      };
+      service.onSearchShorts = ({
+        required query,
+        required sort,
+        required limit,
+        required offset,
+        cancelToken,
+      }) async {
+        throw DioException(requestOptions: RequestOptions(path: '/api/search'));
+      };
+      await controller.selectFilter(VideoSearchFilter.all);
+      await controller.search('offline');
+      expect(controller.state.errorMessage, isNotNull);
+    });
   });
 }

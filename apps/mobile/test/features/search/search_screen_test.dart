@@ -13,6 +13,8 @@ import 'package:mobile/features/search/models/video_search_models.dart';
 import 'package:mobile/features/search/search_screen.dart';
 import 'package:mobile/features/search/services/video_search_service.dart';
 import 'package:mobile/features/watch/controllers/video_queue_controller.dart';
+import 'package:mobile/features/search/widgets/search_empty_states.dart';
+import 'package:mobile/features/search/widgets/search_shimmer_loading.dart';
 import 'package:mobile/shared/ui/search_video_card.dart';
 import 'package:mobile/shared/ui/video_card.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -329,6 +331,8 @@ void main() {
         await tester.pumpAndSettle();
         await tester.tap(find.text('Select all'));
         await tester.pumpAndSettle();
+        await tester.ensureVisible(find.text('Create Playlist'));
+        await tester.pumpAndSettle();
         await tester.tap(find.text('Create Playlist'));
         await tester.pumpAndSettle();
 
@@ -366,6 +370,117 @@ void main() {
       expect(find.text('No results for "xyz"'), findsOneWidget);
       expect(find.text('Try All'), findsOneWidget);
       expect(find.text('Clear search'), findsOneWidget);
+
+      await tester.tap(find.text('Clear search'));
+      await tester.pumpAndSettle();
+      expect(controller.state.hasSearched, isFalse);
     });
+
+    testWidgets(
+      'shimmer loading, error state retry, sort menu, shorts grid, and compact playlist sheet',
+      (tester) async {
+        tester.view.physicalSize = const Size(400, 900);
+        tester.view.devicePixelRatio = 1.0;
+        addTearDown(tester.view.resetPhysicalSize);
+        addTearDown(tester.view.resetDevicePixelRatio);
+
+        // 1. Shimmer loading across compact & expanded for all filters
+        for (final filter in VideoSearchFilter.values) {
+          await tester.pumpWidget(
+            _wrap(SearchShimmerLoading(filter: filter), width: 400),
+          );
+          await tester.pump();
+          expect(tester.takeException(), isNull);
+        }
+        await tester.pumpWidget(
+          _wrap(
+            const SearchShimmerLoading(filter: VideoSearchFilter.all),
+            width: 1000,
+          ),
+        );
+        await tester.pump();
+        expect(tester.takeException(), isNull);
+
+        // 2. Error state & Retry chip
+        var retried = false;
+        await tester.pumpWidget(
+          _wrap(
+            SearchErrorState(
+              message: 'Could not complete search.',
+              onRetry: () => retried = true,
+            ),
+            width: 400,
+          ),
+        );
+        await tester.pumpAndSettle();
+        await tester.tap(find.text('Retry'));
+        expect(retried, isTrue);
+
+        // 3. Sort menu, Shorts See all -> Shorts grid, and compact Create Playlist sheet + Play Now bulk
+        final service = _FakeSearchService(
+          videos: [_video('v1'), _video('v2')],
+          shorts: [_short('s1'), _short('s2'), _short('s3'), _short('s4')],
+        );
+        final controller = VideoSearchController(service: service);
+        final playlists = _FakePlaylistService();
+        final queue = VideoQueueController();
+        addTearDown(controller.dispose);
+        addTearDown(playlists.dispose);
+        addTearDown(queue.dispose);
+
+        await controller.search('grace');
+
+        await tester.pumpWidget(
+          _wrap(
+            SearchScreen(
+              controller: controller,
+              watchLaterService: _FakeWatchLaterService(),
+              playlistService: playlists,
+              queueController: queue,
+            ),
+            width: 400,
+          ),
+        );
+        await tester.pumpAndSettle();
+
+        // Open Sort menu & select Newest
+        await tester.ensureVisible(find.text('Relevance'));
+        await tester.pumpAndSettle();
+        await tester.tap(find.text('Relevance'));
+        await tester.pumpAndSettle();
+        await tester.tap(find.text('Newest'));
+        await tester.pumpAndSettle();
+        expect(controller.state.sort, VideoSearchSort.latest);
+
+        // Tap See all on Shorts shelf -> switches to Shorts grid
+        await tester.tap(find.text('See all'));
+        await tester.pumpAndSettle();
+        expect(controller.state.filter, VideoSearchFilter.shorts);
+
+        // Switch back to Videos -> compact Create Playlist bottom sheet
+        await tester.tap(find.text('Videos'));
+        await tester.pumpAndSettle();
+        await tester.tap(find.text('Select'));
+        await tester.pumpAndSettle();
+        await tester.tap(find.text('Select all'));
+        await tester.pumpAndSettle();
+        await tester.ensureVisible(find.text('Create Playlist'));
+        await tester.pumpAndSettle();
+        await tester.tap(find.text('Create Playlist'));
+        await tester.pumpAndSettle();
+        await tester.tap(find.text('Create'));
+        await tester.pumpAndSettle();
+        expect(playlists.created.length, 1);
+
+        // Bulk Play Now queues selected videos
+        await tester.tap(find.text('Select'));
+        await tester.pumpAndSettle();
+        await tester.tap(find.text('Select all'));
+        await tester.pumpAndSettle();
+        await tester.tap(find.text('Play Now'));
+        await tester.pumpAndSettle();
+        expect(queue.state.queue.map((v) => v.id), ['v1', 'v2']);
+      },
+    );
   });
 }
