@@ -6,22 +6,20 @@ import '../../../core/api/github_data_service.dart';
 import '../../../core/layout/content_width.dart';
 import '../../../core/theme/app_tokens.dart';
 import '../../../shared/services/library_languages_controller.dart';
+import '../../../shared/ui/hub_dashboard_card.dart';
 import '../../../shared/ui/language_dropdown.dart';
 import '../../../shared/ui/language_meta.dart';
 import '../../articles/models/wftw_index_entry.dart';
 import '../../articles/services/wftw_index_service.dart';
-import '../../articles/widgets/wftw_shelf.dart';
 import '../../books/models/book.dart';
 import '../../books/models/user_reading_progress.dart';
 import '../../songs/models/song.dart';
 import '../../songs/services/songs_catalog_service.dart';
-import '../../songs/widgets/song_shelf.dart';
 import '../services/library_data_loader.dart';
-import '../widgets/library_section_header.dart';
 
-/// Library hub — one scrolling landing for everything users read:
-/// recent books (with progress), the multi-language Articles collection
-/// (which includes the Word-for-the-Week teachings), and songs.
+/// Library Hub — surfaces the shared language selector, a pinned `Continue
+/// Reading` hero card, and 3 clickable `HubDashboardCard`s (`Books`,
+/// `Articles`, `Songbook`) pushing dedicated full-library views.
 class LibraryScreen extends StatefulWidget {
   final LibraryDataLoader? loader;
   final ArticlesCatalogLoader? articlesLoader;
@@ -55,24 +53,23 @@ class _LibraryScreenState extends State<LibraryScreen> {
   Map<String, UserReadingProgress> _progressMap = const {};
   List<WftwIndexEntry> _allArticles = const [];
   List<Song> _allSongs = const [];
+  bool _isLoading = true;
 
   static const int _recentBookLimit = 10;
-  static const int _shelfCount = 8;
-  static const int _songShelfCount = 10;
 
   @override
   void initState() {
     super.initState();
     _loader = widget.loader ?? BookServiceLibraryLoader();
-    _articlesLoader = widget.articlesLoader ??
-        () => WftwIndexService().getRecentArticles();
+    _articlesLoader =
+        widget.articlesLoader ?? () => WftwIndexService().getRecentArticles();
     _languagesLoader = widget.languagesLoader;
-    _songsLoader = widget.songsLoader ??
-        () => SongsCatalogService().getSongs();
+    _songsLoader = widget.songsLoader ?? () => SongsCatalogService().getSongs();
     _ownsLangController = widget.langController != null &&
         widget.langController != LibraryLanguagesController.instance;
-    _langController = (widget.langController ?? LibraryLanguagesController.instance)
-      ..addListener(_onLanguagesChanged);
+    _langController =
+        (widget.langController ?? LibraryLanguagesController.instance)
+          ..addListener(_onLanguagesChanged);
     _loadData();
   }
 
@@ -130,6 +127,9 @@ class _LibraryScreenState extends State<LibraryScreen> {
   }
 
   Future<void> _loadData() async {
+    if (mounted) {
+      setState(() => _isLoading = true);
+    }
     List<Book> books = const [];
     List<Book> recentBooks = const [];
     Map<String, UserReadingProgress> progressMap = const {};
@@ -189,52 +189,73 @@ class _LibraryScreenState extends State<LibraryScreen> {
     setState(() {
       _allArticles = allArticles;
       _allSongs = allSongs;
+      _isLoading = false;
     });
   }
 
-  void _openReader(Book book) async {
-    final progress = _progressMap[book.id];
-    int targetPage = 1;
-    int? targetLine;
-
-    if (progress != null && progress.currentPage > 1) {
-      final tokens = context.tokens;
-      final shouldResume = await showDialog<bool>(
-        context: context,
-        builder: (ctx) => AlertDialog(
-          backgroundColor: tokens.surface,
-          title: Text('Resume Reading?', style: TextStyle(color: tokens.onSurface)),
-          content: SingleChildScrollView(
-            child: Text(
-              'You were previously on page ${progress.currentPage}. Would you like to resume from where you left off or start over from the beginning?',
-              style: TextStyle(color: tokens.onSurfaceMuted),
-            ),
-          ),
-          actions: [
-            TextButton(
-              onPressed: () => Navigator.of(ctx).pop(false),
-              child: Text('Start Over', style: TextStyle(color: tokens.onSurfaceMuted)),
-            ),
-            FilledButton(
-              onPressed: () => Navigator.of(ctx).pop(true),
-              style: FilledButton.styleFrom(backgroundColor: tokens.accent),
-              child: const Text('Resume'),
-            ),
-          ],
-        ),
-      );
-
-      if (shouldResume == null) return;
-      targetPage = shouldResume ? progress.currentPage : 1;
-      targetLine = shouldResume ? progress.currentLine : 1;
+  Future<void> _resumeBook(
+    Book book,
+    UserReadingProgress? progress,
+  ) async {
+    final targetPage =
+        (progress != null && progress.currentPage > 1) ? progress.currentPage : 1;
+    final targetLine =
+        (progress != null && progress.currentLine > 1) ? progress.currentLine : null;
+    final lineParam = targetLine != null ? '&line=$targetLine' : '';
+    await context.push('/books/${book.id}?page=$targetPage$lineParam');
+    if (mounted) {
+      _refreshRecentProgress();
     }
+  }
 
-    final lineParam = (targetLine != null && targetLine > 1) ? '&line=$targetLine' : '';
-    await context.push(
-      '/books/${book.id}?page=$targetPage$lineParam',
-    );
-    if (!mounted) return;
-    _refreshRecentProgress();
+  Future<void> _openBooks() async {
+    await context.push('/books', extra: {'langController': _langController});
+    if (mounted) {
+      _refreshRecentProgress();
+    }
+  }
+
+  void _openArticles() {
+    context.push('/articles', extra: {'langController': _langController});
+  }
+
+  void _openSongs() {
+    context.push('/songs', extra: {'langController': _langController});
+  }
+
+  String _canonical(String raw) => LanguageMeta.canonicalCode(raw);
+
+  List<Book> _booksForLang(String code) => _allBooks
+      .where((b) => _canonical(b.language) == code.toLowerCase())
+      .toList();
+
+  List<WftwIndexEntry> _articlesForLang(String code) => _allArticles
+      .where((a) => _canonical(a.lang) == code.toLowerCase())
+      .toList();
+
+  List<Song> _songsForLang(String code) => _allSongs
+      .where((s) => _canonical(s.language) == code.toLowerCase())
+      .toList();
+
+  int get _allItemCount =>
+      _allBooks.length + _allArticles.length + _allSongs.length;
+
+  List<Book> get _catalogBooksForLanguage {
+    final state = _langController.state;
+    if (state.isAllLanguages) return _allBooks;
+    return _allBooks.where((b) => state.includes(b.language)).toList();
+  }
+
+  List<WftwIndexEntry> get _articlesForLanguage {
+    final state = _langController.state;
+    if (state.isAllLanguages) return _allArticles;
+    return _allArticles.where((a) => state.includes(a.lang)).toList();
+  }
+
+  List<Song> get _songsForLanguage {
+    final state = _langController.state;
+    if (state.isAllLanguages) return _allSongs;
+    return _allSongs.where((s) => state.includes(s.language)).toList();
   }
 
   @override
@@ -245,6 +266,7 @@ class _LibraryScreenState extends State<LibraryScreen> {
       backgroundColor: tokens.background,
       appBar: AppBar(
         automaticallyImplyLeading: false,
+        titleSpacing: 16,
         backgroundColor: tokens.background,
         elevation: 0,
         title: Column(
@@ -259,7 +281,7 @@ class _LibraryScreenState extends State<LibraryScreen> {
               ),
             ),
             Text(
-              'Books • Songs • Articles',
+              'Books • Articles • Songbook',
               style: TextStyle(color: tokens.onSurfaceMuted, fontSize: 13),
             ),
           ],
@@ -272,71 +294,36 @@ class _LibraryScreenState extends State<LibraryScreen> {
           ),
         ],
       ),
-      body: MaxWidthBox(
-        maxWidth: 1080,
-        child: RefreshIndicator(
-          onRefresh: _loadData,
-          color: tokens.accent,
-          child: CustomScrollView(
-            physics: const AlwaysScrollableScrollPhysics(),
-            slivers: [
-                    SliverToBoxAdapter(
-                      child: _buildLanguageFilter(tokens),
-                    ),
-                    if (!_hasAnyContentForLanguage)
-                      SliverFillRemaining(
-                        hasScrollBody: false,
-                        child: Center(
-                          child: Padding(
-                            padding: const EdgeInsets.all(24),
-                            child: Column(
-                              mainAxisSize: MainAxisSize.min,
-                              children: [
-                                Icon(Icons.search_off_rounded,
-                                    size: 48, color: tokens.onSurfaceMuted),
-                                const SizedBox(height: 16),
-                                Text(
-                                  'No library content found for the selected language.',
-                                  textAlign: TextAlign.center,
-                                  style: TextStyle(
-                                      color: tokens.onSurfaceMuted,
-                                      fontSize: 14),
-                                ),
-                              ],
-                            ),
-                          ),
-                        ),
-                      )
-                    else ...[
-                      if (_catalogBooksForLanguage.isNotEmpty)
-                        SliverToBoxAdapter(
-                          child: _buildBooksSection(tokens),
-                        ),
-                      if (_filteredSongs.isNotEmpty)
-                        SliverToBoxAdapter(
-                          child: SongShelf(
-                            songs: _filteredSongs,
-                            onViewAll: _openSongs,
-                            onTapSong: _openSong,
-                          ),
-                        ),
-                      if (_filteredArticles.isNotEmpty)
-                        SliverToBoxAdapter(
-                          child: WftwShelf(
-                            entries: _filteredArticles,
-                            title: 'Articles',
-                            icon: Icons.article_outlined,
-                            onViewAll: _openArticles,
-                            onTapArticle: _openArticle,
-                          ),
-                        ),
-                    ],
-                    const SliverToBoxAdapter(
-                      child: SizedBox(height: 40),
+      body: Column(
+        children: [
+          if (_isLoading && _allBooks.isEmpty)
+            LinearProgressIndicator(
+              minHeight: 2,
+              color: tokens.accent,
+              backgroundColor: tokens.surfaceVariant,
+            ),
+          Expanded(
+            child: MaxWidthBox(
+              maxWidth: 1080,
+              child: RefreshIndicator(
+                onRefresh: _loadData,
+                color: tokens.accent,
+                child: ListView(
+                  physics: const AlwaysScrollableScrollPhysics(),
+                  padding: const EdgeInsets.only(bottom: 40),
+                  children: [
+                    _buildLanguageFilter(tokens),
+                    _buildContinueReadingCard(tokens),
+                    Padding(
+                      padding: const EdgeInsets.fromLTRB(16, 16, 16, 0),
+                      child: _buildDashboardCards(context, tokens),
                     ),
                   ],
                 ),
               ),
+            ),
+          ),
+        ],
       ),
     );
   }
@@ -365,231 +352,218 @@ class _LibraryScreenState extends State<LibraryScreen> {
     );
   }
 
-  List<Book> _booksForLang(String code) => _allBooks
-      .where((b) => _canonical(b.language) == code.toLowerCase())
-      .toList();
+  Widget _buildContinueReadingCard(AppTokens tokens) {
+    final recentBook = _recentBooks.firstOrNull;
+    if (recentBook == null) return const SizedBox.shrink();
 
-  List<WftwIndexEntry> _articlesForLang(String code) => _allArticles
-      .where((a) => _canonical(a.lang) == code.toLowerCase())
-      .toList();
+    final theme = Theme.of(context);
+    final progress = _progressMap[recentBook.id];
+    final langState = _langController.state;
+    final differsFromFilter = !langState.includes(recentBook.language);
+    final currentPage = progress?.currentPage ?? 1;
+    final completion = (progress?.completionPercent ?? 0.0).clamp(0.0, 1.0);
 
-  List<Song> _songsForLang(String code) => _allSongs
-      .where((s) => _canonical(s.language) == code.toLowerCase())
-      .toList();
-
-  String _canonical(String raw) => LanguageMeta.canonicalCode(raw);
-
-  int get _allItemCount =>
-      _allBooks.length + _allArticles.length + _allSongs.length;
-
-  List<Book> get _catalogBooksForLanguage {
-    final state = _langController.state;
-    if (state.isAllLanguages) return _allBooks;
-    return _allBooks
-        .where((b) => state.includes(b.language))
-        .toList();
-  }
-
-  bool get _hasAnyContentForLanguage =>
-      _catalogBooksForLanguage.isNotEmpty ||
-      _filteredSongs.isNotEmpty ||
-      _filteredArticles.isNotEmpty;
-
-  List<Book> get _filteredBooks {
-    final state = _langController.state;
-    if (state.isAllLanguages) return _recentBooks;
-    return _recentBooks
-        .where((b) => state.includes(b.language))
-        .toList();
-  }
-
-  List<WftwIndexEntry> get _filteredArticles {
-    final state = _langController.state;
-    final filtered = state.isAllLanguages
-        ? _allArticles
-        : _allArticles.where((a) => state.includes(a.lang)).toList();
-    return filtered.length <= _shelfCount
-        ? filtered
-        : filtered.sublist(0, _shelfCount);
-  }
-
-  List<Song> get _filteredSongs {
-    final state = _langController.state;
-    final filtered = state.isAllLanguages
-        ? _allSongs
-        : _allSongs.where((s) => state.includes(s.language)).toList();
-    return filtered.length <= _songShelfCount
-        ? filtered
-        : filtered.sublist(0, _songShelfCount);
-  }
-
-  Widget _buildBooksSection(AppTokens tokens) {
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        LibrarySectionHeader(
-          icon: Icons.collections_bookmark_outlined,
-          title: 'Books',
-          onViewAll: () => context.push(
-            '/books',
-            extra: {'langController': _langController},
-          ),
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(16, 16, 16, 0),
+      child: Material(
+        color: tokens.surface,
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(16),
+          side: BorderSide(color: tokens.surfaceBorder, width: 1),
         ),
-        if (_filteredBooks.isNotEmpty)
-          SizedBox(
-            height: 96,
-            child: ListView.builder(
-              scrollDirection: Axis.horizontal,
-              padding: const EdgeInsets.symmetric(horizontal: 16),
-              itemCount: _filteredBooks.length,
-              itemBuilder: (context, index) {
-                final book = _filteredBooks[index];
-                final progress = _progressMap[book.id];
-                return Container(
-                  width: 230,
-                  margin: const EdgeInsets.only(right: 12),
-                  padding: const EdgeInsets.all(12),
-                  decoration: BoxDecoration(
-                    color: tokens.surface,
-                    borderRadius: BorderRadius.circular(14),
-                    border: Border.all(color: tokens.surfaceBorder),
-                  ),
-                  child: InkWell(
-                    onTap: () => _openReader(book),
-                    child: Row(
-                      children: [
-                        ClipRRect(
-                          borderRadius: BorderRadius.circular(6),
-                          child: Container(
-                            width: 48,
-                            height: 72,
-                            color: tokens.surface,
-                            child: book.coverFile.isNotEmpty
-                                ? CachedNetworkImage(
-                                    imageUrl:
-                                        GitHubDataService.bookCoverUrl(book.coverFile),
-                                    fit: BoxFit.cover,
-                                    placeholder: (_, __) =>
-                                        Container(color: tokens.surface),
-                                    errorWidget: (context, url, error) => Icon(
-                                        Icons.menu_book, color: tokens.accent, size: 22),
-                                  )
-                                : Icon(Icons.menu_book, color: tokens.accent, size: 22),
-                          ),
-                        ),
-                        const SizedBox(width: 12),
-                        Expanded(
-                          child: Column(
-                            crossAxisAlignment: CrossAxisAlignment.start,
-                            mainAxisAlignment: MainAxisAlignment.center,
-                            children: [
-                              Text(
-                                book.title,
-                                maxLines: 2,
-                                overflow: TextOverflow.ellipsis,
-                                style: TextStyle(
-                                  color: tokens.onSurface,
-                                  fontWeight: FontWeight.bold,
-                                  fontSize: 12.5,
-                                ),
-                              ),
-                              const SizedBox(height: 3),
-                              Text(
-                                '${book.author} • p. ${progress?.currentPage ?? 1}/${book.totalPages}',
-                                maxLines: 1,
-                                overflow: TextOverflow.ellipsis,
-                                style: TextStyle(
-                                  color: tokens.onSurfaceMuted,
-                                  fontSize: 13,
-                                ),
-                              ),
-                              const SizedBox(height: 5),
-                              ClipRRect(
-                                borderRadius: BorderRadius.circular(3),
-                                child: LinearProgressIndicator(
-                                  value: progress?.completionPercent ?? 0.0,
-                                  minHeight: 3.5,
-                                  backgroundColor: tokens.surface,
-                                  valueColor:
-                                      AlwaysStoppedAnimation<Color>(tokens.accent),
-                                ),
-                              ),
-                            ],
-                          ),
-                        ),
-                      ],
-                    ),
-                  ),
-                );
-              },
+        clipBehavior: Clip.antiAlias,
+        child: InkWell(
+          onTap: () => _resumeBook(recentBook, progress),
+          borderRadius: BorderRadius.circular(16),
+          child: Container(
+            padding: const EdgeInsets.all(16),
+            decoration: BoxDecoration(
+              gradient: LinearGradient(
+                begin: Alignment.centerLeft,
+                end: Alignment.centerRight,
+                colors: [
+                  tokens.surfaceElevated,
+                  tokens.surfaceVariant,
+                ],
+              ),
             ),
-          )
-        else
-          Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 16),
-            child: Material(
-              color: tokens.surface,
-              borderRadius: BorderRadius.circular(14),
-              child: InkWell(
-                borderRadius: BorderRadius.circular(14),
-                onTap: () => context.push(
-                  '/books',
-                  extra: {'langController': _langController},
+            child: Row(
+              children: [
+                ClipRRect(
+                  borderRadius: BorderRadius.circular(10),
+                  child: Container(
+                    width: 48,
+                    height: 68,
+                    color: tokens.surfaceVariant,
+                    child: recentBook.coverFile.isNotEmpty
+                        ? CachedNetworkImage(
+                            imageUrl: GitHubDataService.bookCoverUrl(
+                              recentBook.coverFile,
+                            ),
+                            fit: BoxFit.cover,
+                            errorWidget: (_, __, ___) => Icon(
+                              Icons.menu_book_rounded,
+                              color: tokens.accent,
+                              size: 24,
+                            ),
+                          )
+                        : Icon(
+                            Icons.menu_book_rounded,
+                            color: tokens.accent,
+                            size: 24,
+                          ),
+                  ),
                 ),
-                child: Padding(
-                  padding: const EdgeInsets.all(16),
-                  child: Row(
+                const SizedBox(width: 12),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
-                      Container(
-                        width: 48,
-                        height: 56,
-                        decoration: BoxDecoration(
-                          color: tokens.accent.withValues(alpha: 0.16),
-                          borderRadius: BorderRadius.circular(10),
-                        ),
-                        child: Icon(Icons.menu_book_rounded,
-                            color: tokens.accent, size: 24),
+                      Row(
+                        children: [
+                          Flexible(
+                            child: Text(
+                              'Continue Reading',
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: theme.textTheme.labelSmall?.copyWith(
+                                color: tokens.onSurfaceMuted,
+                                fontWeight: FontWeight.w600,
+                              ),
+                            ),
+                          ),
+                          if (differsFromFilter &&
+                              recentBook.language.isNotEmpty) ...[
+                            const SizedBox(width: 6),
+                            Container(
+                              padding: const EdgeInsets.symmetric(
+                                horizontal: 5,
+                                vertical: 1,
+                              ),
+                              decoration: BoxDecoration(
+                                color: tokens.surface,
+                                borderRadius: BorderRadius.circular(4),
+                                border: Border.all(color: tokens.surfaceBorder),
+                              ),
+                              child: Text(
+                                LanguageMeta.fromCode(recentBook.language)
+                                    .shortLabel,
+                                style: theme.textTheme.labelSmall?.copyWith(
+                                  fontSize: 10,
+                                  color: tokens.onSurfaceMuted,
+                                ),
+                              ),
+                            ),
+                          ],
+                        ],
                       ),
-                      const SizedBox(width: 14),
-                      const Expanded(
-                        child: Text(
-                          'Explore the Books library',
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
+                      const SizedBox(height: 2),
+                      Text(
+                        recentBook.title,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: theme.textTheme.bodyMedium?.copyWith(
+                          fontWeight: FontWeight.bold,
+                          color: tokens.onSurface,
                         ),
                       ),
-                      Icon(Icons.chevron_right_rounded,
-                          color: tokens.onSurfaceMuted, size: 22),
+                      const SizedBox(height: 2),
+                      Text(
+                        'Page $currentPage of ${recentBook.totalPages}',
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: theme.textTheme.bodySmall?.copyWith(
+                          color: tokens.onSurfaceMuted,
+                        ),
+                      ),
+                      const SizedBox(height: 6),
+                      ClipRRect(
+                        borderRadius: BorderRadius.circular(4),
+                        child: SizedBox(
+                          height: 5,
+                          child: LinearProgressIndicator(
+                            value: completion,
+                            backgroundColor: tokens.surface,
+                            valueColor:
+                                AlwaysStoppedAnimation<Color>(tokens.accent),
+                          ),
+                        ),
+                      ),
                     ],
                   ),
                 ),
-              ),
+                const SizedBox(width: 12),
+                FilledButton(
+                  style: FilledButton.styleFrom(
+                    backgroundColor: tokens.accent,
+                    foregroundColor: theme.colorScheme.onPrimary,
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 14,
+                      vertical: 8,
+                    ),
+                    minimumSize: const Size(0, 36),
+                    shape: RoundedRectangleBorder(
+                      borderRadius: BorderRadius.circular(10),
+                    ),
+                  ),
+                  onPressed: () => _resumeBook(recentBook, progress),
+                  child: const Text(
+                    'Resume',
+                    style: TextStyle(fontWeight: FontWeight.w600),
+                  ),
+                ),
+              ],
             ),
           ),
-      ],
+        ),
+      ),
     );
   }
 
-  void _openArticles() {
-    context.push('/articles', extra: {'langController': _langController});
-  }
+  Widget _buildDashboardCards(BuildContext context, AppTokens tokens) {
+    final books = _catalogBooksForLanguage;
+    final articles = _articlesForLanguage;
+    final songs = _songsForLanguage;
+    final inProgressBooks = _recentBooks
+        .where((b) => _langController.state.includes(b.language))
+        .length;
 
-  void _openSongs() {
-    context.push('/songs', extra: {'langController': _langController});
-  }
+    final cards = [
+      HubDashboardCard(
+        icon: Icons.collections_bookmark_outlined,
+        title: 'Books',
+        kpiSubtitle:
+            '${books.length} ${books.length == 1 ? 'Book' : 'Books'}${inProgressBooks > 0 ? ' · $inProgressBooks In Progress' : ''}',
+        highlightText:
+            books.isNotEmpty ? books.first.title : 'Explore the Books catalog',
+        statusBadge: inProgressBooks > 0 ? '$inProgressBooks Active' : null,
+        tags: [if (books.isNotEmpty) 'Offline & Reader'],
+        onTap: _openBooks,
+      ),
+      HubDashboardCard(
+        icon: Icons.article_outlined,
+        title: 'Articles',
+        kpiSubtitle:
+            '${articles.length} ${articles.length == 1 ? 'Article' : 'Articles'}',
+        highlightText: articles.isNotEmpty
+            ? articles.first.title
+            : 'No articles for the selected language',
+        tags: const ['Word for the Week'],
+        onTap: _openArticles,
+      ),
+      HubDashboardCard(
+        icon: Icons.lyrics_outlined,
+        title: 'Songbook',
+        kpiSubtitle:
+            '${songs.length} ${songs.length == 1 ? 'Song' : 'Songs'}',
+        highlightText: songs.isNotEmpty
+            ? songs.first.title
+            : 'No songs for the selected language',
+        tags: const ['Lyrics'],
+        onTap: _openSongs,
+      ),
+    ];
 
-  void _openSong(Song song) {
-    context.push('/song/${song.id}', extra: song);
-  }
-
-  void _openArticle(WftwIndexEntry entry) {
-    final lang = entry.lang == 'en' ? null : entry.lang;
-    final uri = lang != null
-        ? Uri(path: '/article/${entry.id}', queryParameters: {'lang': lang}).toString()
-        : '/article/${entry.id}';
-    context.push(
-      uri,
-      extra: {'title': entry.title, if (lang != null) 'lang': lang},
-    );
+    return HubCardGrid(cards: cards);
   }
 }

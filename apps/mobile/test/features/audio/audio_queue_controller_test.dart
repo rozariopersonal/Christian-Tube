@@ -158,6 +158,9 @@ class _FakeStorageService implements AudioStorageService {
   Future<AudioTrack?> getLastTrack() async => null;
 
   @override
+  Future<Set<String>> getInProgressSeriesIds() async => const {};
+
+  @override
   Future<DateTime?> getLastTrackUpdatedAt() async => null;
 
   @override

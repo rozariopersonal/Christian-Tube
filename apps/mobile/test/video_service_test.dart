@@ -194,4 +194,44 @@ void main() {
     expect(service.errorMessage, isNull);
     expect(service.videos.map((v) => v.id), ['ok_1']);
   });
+
+  test(
+      'supports multi-select channelIds, ViewFilters persistence, and prunes unsubscribed IDs',
+      () async {
+    final seenChannelIds = <String?>[];
+    final dio = Dio(BaseOptions(baseUrl: 'http://localhost:3000'))
+      ..httpClientAdapter = _AsyncStubAdapter((opts) async {
+        seenChannelIds.add(opts.queryParameters['channelIds'] as String?);
+        return _jsonResponse([
+          _videoJson('v1', channelId: 'UC1'),
+          _videoJson('v2', channelId: 'UC2'),
+        ]);
+      });
+
+    final service = VideoService.forTesting(dio: dio);
+    service.updateSubscribedChannelIds({'UC1', 'UC2', 'UC3'});
+    await Future<void>.delayed(const Duration(milliseconds: 20));
+
+    service.setViewFilters(
+      favouriteOnly: true,
+      watchStatus: 'watched',
+      channelIds: const {'UC1', 'UC2'},
+    );
+    await Future<void>.delayed(const Duration(milliseconds: 20));
+
+    expect(service.favouriteOnly, isTrue);
+    expect(service.watchStatus, 'watched');
+    expect(service.selectedChannelIds, {'UC1', 'UC2'});
+    expect(seenChannelIds.last, anyOf('UC1,UC2', 'UC2,UC1'));
+
+    // Unsubscribing from UC2 prunes it from selectedChannelIds.
+    service.updateSubscribedChannelIds({'UC1', 'UC3'});
+    await Future<void>.delayed(const Duration(milliseconds: 20));
+    expect(service.selectedChannelIds, {'UC1'});
+
+    service.resetAllFilters();
+    expect(service.favouriteOnly, isFalse);
+    expect(service.watchStatus, 'all');
+    expect(service.selectedChannelIds, isEmpty);
+  });
 }

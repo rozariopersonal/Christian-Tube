@@ -496,5 +496,107 @@ test('newest sort orders by recency, placing series without a date last',
 
       controller.dispose();
     });
+
+    test('seriesForSection filters by downloaded and in-progress series without mutating selectedFormat',
+        () async {
+      SharedPreferences.setMockInitialValues({
+        'audio_downloaded_series_v1': ['arch_1'],
+        'audio_in_progress_series_ids': ['song_1'],
+      });
+      final yt = _youtubeSeries('yt_1', 'Grace Channel', 20);
+      final arch1 = _series('arch_1', 'Romans', category: 'Bible Survey');
+      final arch2 = _series('arch_2', 'Acts', category: 'Foundations');
+      final song1 = _series('song_1', 'Hymns', category: 'Songs');
+
+      final controller = AudioLibraryController(
+        catalogService: _FakeCatalogService([yt, arch1, arch2, song1]),
+        storageService: _FakeStorageService(),
+        langController: LibraryLanguagesController(),
+        channelService: _FakeChannelService({'Grace Channel'}),
+      );
+
+      await Future<void>.delayed(const Duration(milliseconds: 80));
+
+      expect(
+        controller.state
+            .seriesForSection(AudioFormat.archive, status: 'downloaded')
+            .map((s) => s.id),
+        ['arch_1'],
+      );
+      expect(
+        controller.state
+            .seriesForSection(
+              AudioFormat.archive,
+              category: 'Foundations',
+              status: 'all',
+            )
+            .map((s) => s.id),
+        ['arch_2'],
+      );
+      expect(
+        controller.state
+            .seriesForSection(AudioFormat.songs, status: 'in_progress')
+            .map((s) => s.id),
+        ['song_1'],
+      );
+
+      controller.dispose();
+    });
+
+    test('eligibleSearchSeries and seriesForSection support language filtering and YouTube sorts',
+        () async {
+      final ytAlpha = _youtubeSeries(
+        'yt_a',
+        'Alpha Channel',
+        10,
+        language: 'ta',
+        latestPublishedAt: DateTime.utc(2025, 1, 1),
+      );
+      final ytBeta = _youtubeSeries(
+        'yt_b',
+        'Beta Channel',
+        30,
+        language: 'ta',
+        latestPublishedAt: DateTime.utc(2026, 5, 1),
+      );
+      final ytUnsub = _youtubeSeries('yt_u', 'Unsubscribed', 99, language: 'ta');
+      final archEn = _series('arch_en', 'English Study', language: 'en');
+      final archTa = _series('arch_ta', 'Tamil Study', language: 'ta');
+
+      final lang = LibraryLanguagesController({'ta'});
+      final controller = AudioLibraryController(
+        catalogService: _FakeCatalogService([
+          ytAlpha,
+          ytBeta,
+          ytUnsub,
+          archEn,
+          archTa,
+        ]),
+        storageService: _FakeStorageService(),
+        langController: lang,
+        channelService: _FakeChannelService({'Alpha Channel', 'Beta Channel'}),
+      );
+
+      await Future<void>.delayed(const Duration(milliseconds: 50));
+
+      expect(
+        controller.state.eligibleSearchSeries.map((s) => s.id),
+        ['yt_a', 'yt_b', 'arch_ta'],
+      );
+      expect(
+        controller.state
+            .seriesForSection(AudioFormat.youtube, sort: AudioChannelSort.name)
+            .map((s) => s.id),
+        ['yt_a', 'yt_b'],
+      );
+      expect(
+        controller.state
+            .seriesForSection(AudioFormat.youtube, sort: AudioChannelSort.newest)
+            .map((s) => s.id),
+        ['yt_b', 'yt_a'],
+      );
+
+      controller.dispose();
+    });
   });
 }

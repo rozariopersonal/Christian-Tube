@@ -3,6 +3,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:mobile/core/models/video.dart';
 import 'package:mobile/core/theme/app_tokens.dart';
 import 'package:mobile/features/feed/video_feed_screen.dart';
+import 'package:mobile/features/feed/video_service.dart';
 import 'package:mobile/features/profile/user_service.dart';
 import 'package:mobile/features/watch/video_player_screen.dart';
 import 'package:mobile/shared/ui/video_card.dart';
@@ -19,6 +20,11 @@ void main() {
   setUp(() {
     SharedPreferences.setMockInitialValues({});
     UserService().resetFavouriteForTesting();
+    VideoService().resetFiltersForTesting();
+  });
+
+  tearDown(() {
+    VideoService().resetFiltersForTesting();
   });
 
   final sampleVideo = Video(

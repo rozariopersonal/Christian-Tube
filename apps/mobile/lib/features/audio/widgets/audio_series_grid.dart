@@ -13,6 +13,9 @@ class AudioSeriesGrid extends StatelessWidget {
   final VoidCallback onReset;
   final ValueChanged<AudioSeries> onOpenSeries;
   final String? activeSeriesId;
+  final List<AudioSeries>? seriesOverride;
+  final String? titleOverride;
+  final bool? showResetOverride;
 
   const AudioSeriesGrid({
     super.key,
@@ -20,11 +23,14 @@ class AudioSeriesGrid extends StatelessWidget {
     required this.onReset,
     required this.onOpenSeries,
     this.activeSeriesId,
+    this.seriesOverride,
+    this.titleOverride,
+    this.showResetOverride,
   });
 
   @override
   Widget build(BuildContext context) {
-    final filtered = state.filteredSeries;
+    final filtered = seriesOverride ?? state.filteredSeries;
     final isAllLang = state.isAllLanguagesSelected;
     final String langSuffix;
     if (isAllLang) {
@@ -36,14 +42,16 @@ class AudioSeriesGrid extends StatelessWidget {
       langSuffix = ' · ${state.selectedLanguages.length} Languages';
     }
 
-    final baseTitle = state.selectedFormat == AudioFormat.songs
-        ? 'Song Collections'
-        : (state.selectedCategory == 'All'
-            ? 'All Series'
-            : state.selectedCategory);
+    final baseTitle = titleOverride ??
+        (state.selectedFormat == AudioFormat.songs
+            ? 'Song Collections'
+            : (state.selectedCategory == 'All'
+                ? 'All Series'
+                : state.selectedCategory));
 
     final headerTitle = '$baseTitle (${filtered.length}$langSuffix)';
-    final showReset = state.selectedCategory != 'All' || !isAllLang;
+    final showReset =
+        showResetOverride ?? (state.selectedCategory != 'All' || !isAllLang);
     final totalTracks = filtered.fold<int>(0, (sum, s) => sum + s.trackCount);
 
     return AudioSeriesListSection(
@@ -52,6 +60,7 @@ class AudioSeriesGrid extends StatelessWidget {
       onOpenSeries: onOpenSeries,
       activeSeriesId: activeSeriesId,
       onReset: showReset ? onReset : null,
+      resetLabel: 'Reset filters',
       totalTracksLabel: AudioSeriesListTile.formatTrackCount(totalTracks),
       emptyMessage: 'No series found for the selected filter.',
     );

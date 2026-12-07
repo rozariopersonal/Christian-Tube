@@ -222,6 +222,29 @@ class CommunityShortsController extends ChangeNotifier {
     _safeNotify();
   }
 
+  /// Sets [filter] directly without toggle-off behavior (used on sheet Apply).
+  void setWatchStatus(String filter) {
+    if (_watchStatusFilter == filter) return;
+    _watchStatusFilter = filter;
+    _safeNotify();
+  }
+
+  /// Clears channel, favourite, and watch-status filters together.
+  Future<void> resetFilters() async {
+    final hadChannels =
+        _selectedChannelIds != null && _selectedChannelIds!.isNotEmpty;
+    final hadLocal = _favouriteOnly || _watchStatusFilter != 'all';
+    _favouriteOnly = false;
+    _watchStatusFilter = 'all';
+    if (hadChannels) {
+      await setChannelFilter(const {});
+      return;
+    }
+    if (hadLocal) {
+      _safeNotify();
+    }
+  }
+
   void setFavouriteOnly(bool favouriteOnly) {
     if (_favouriteOnly == favouriteOnly) return;
     _favouriteOnly = favouriteOnly;

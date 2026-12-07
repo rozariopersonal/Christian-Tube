@@ -105,9 +105,14 @@ class _MainLayoutScreenState extends State<MainLayoutScreen>
   int _getSelectedIndex(String currentPath) {
     // Build the destination paths in the same order they appear in the bar.
     final destinations = _destinationPaths();
+    final normalizedPath = (currentPath.startsWith('/books') ||
+            currentPath.startsWith('/articles') ||
+            currentPath.startsWith('/songs'))
+        ? '/library'
+        : currentPath;
     for (var i = 0; i < destinations.length; i++) {
       final path = destinations[i];
-      if (currentPath.startsWith(path)) {
+      if (normalizedPath.startsWith(path)) {
         _lastSelectedTabIndex = i;
         break;
       }
@@ -148,6 +153,15 @@ class _MainLayoutScreenState extends State<MainLayoutScreen>
     final destinations = _destinationPaths();
     if (index < 0 || index >= destinations.length) return;
     final targetPath = destinations[index];
+    if (targetPath == '/audio' || targetPath == '/library') {
+      final router = GoRouter.of(context);
+      final currentPath = GoRouterState.of(context).uri.path;
+      if (currentPath != targetPath) {
+        while (router.canPop()) {
+          router.pop();
+        }
+      }
+    }
     NavigationHistoryService.instance.recordTab(targetPath);
     context.go(targetPath);
   }

@@ -39,7 +39,7 @@ class AudioContinueListeningCard extends StatelessWidget {
             : 0.0;
 
         return Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 20),
+          padding: const EdgeInsets.symmetric(horizontal: 16),
           child: Container(
             padding: const EdgeInsets.all(16),
             decoration: BoxDecoration(
@@ -51,11 +51,13 @@ class AudioContinueListeningCard extends StatelessWidget {
                   tokens.surfaceVariant,
                 ],
               ),
-              borderRadius: BorderRadius.circular(20),
+              borderRadius: BorderRadius.circular(16),
               border: Border.all(color: tokens.surfaceBorder, width: 0.8),
               boxShadow: [
                 BoxShadow(
-                  color: Colors.black.withValues(alpha: tokens.isDark ? 0.3 : 0.08),
+                  color: tokens.scrim.withValues(
+                    alpha: tokens.isDark ? 0.3 : 0.08,
+                  ),
                   blurRadius: 12,
                   offset: const Offset(0, 3),
                 ),

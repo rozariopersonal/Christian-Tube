@@ -31,6 +31,7 @@ class AudioStorageService {
   static const _lastQueueKey = 'audio_last_queue_json';
   static const _lastQueueIndexKey = 'audio_last_queue_index';
   static const _historyKey = 'audio_history_ids';
+  static const _inProgressSeriesKey = 'audio_in_progress_series_ids';
 
   Future<void> _pendingPlaybackWrite = Future.value();
 
@@ -118,6 +119,14 @@ class AudioStorageService {
       history.insert(0, track.id);
       if (history.length > 50) history.removeLast();
       await prefs.setStringList(_historyKey, history);
+
+      if (track.seriesId.isNotEmpty) {
+        final seriesIds = prefs.getStringList(_inProgressSeriesKey) ?? [];
+        seriesIds.remove(track.seriesId);
+        seriesIds.insert(0, track.seriesId);
+        if (seriesIds.length > 50) seriesIds.removeLast();
+        await prefs.setStringList(_inProgressSeriesKey, seriesIds);
+      }
     });
     // Preserve invocation order even when one write fails.
     _pendingPlaybackWrite = write.then<void>(
@@ -198,6 +207,12 @@ class AudioStorageService {
   Future<AudioTrack?> getLastTrack() async {
     final state = await getLastPlaybackState();
     return state?.track;
+  }
+
+  /// Returns series IDs with saved playback activity for fast O(1) filtering.
+  Future<Set<String>> getInProgressSeriesIds() async {
+    final prefs = await SharedPreferences.getInstance();
+    return (prefs.getStringList(_inProgressSeriesKey) ?? []).toSet();
   }
 
   /// Returns timestamp of last track update.

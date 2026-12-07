@@ -205,7 +205,7 @@ void main() {
 
       expect(find.text('Song Collections (2 · 2 Languages)'), findsOneWidget);
       expect(find.textContaining('ΓÇó'), findsNothing);
-      expect(find.text('Reset'), findsOneWidget);
+      expect(find.text('Reset filters'), findsOneWidget);
       expect(find.text('CFC Songs & Hymns'), findsOneWidget);
       expect(find.text('Maasilla Valibam'), findsOneWidget);
     });

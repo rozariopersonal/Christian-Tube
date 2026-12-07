@@ -4,9 +4,9 @@ import 'package:mobile/core/models/short.dart';
 import 'package:mobile/core/services/user_sync_service.dart';
 import 'package:mobile/core/theme/app_tokens.dart';
 import 'package:mobile/features/shorts/services/community_shorts_controller.dart';
-import 'package:mobile/features/shorts/widgets/community_shorts_grid.dart';
 import 'package:mobile/features/shorts/widgets/short_action_bar.dart';
 import 'package:mobile/features/shorts/widgets/short_player_overlay.dart';
+import 'package:mobile/shared/ui/content_filter_bar.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 ThemeData _testTheme() => ThemeData(
@@ -147,26 +147,25 @@ void main() {
     expect(doubleTapped, isTrue);
   });
 
-  testWidgets('CommunityShortsGrid uses heart icon on Favourite filter chip',
+  testWidgets('ContentFilterBar uses heart icon on Favourite filter chip',
       (tester) async {
-    final controller = ScrollController();
-    addTearDown(controller.dispose);
     await tester.pumpWidget(
       MaterialApp(
         theme: _testTheme(),
         home: Scaffold(
-          body: CommunityShortsGrid(
-            allShorts: const [],
-            filteredShorts: const [],
-            scrollController: controller,
-            onRefresh: () async {},
-            isLoadingMore: false,
-            onShortTap: (_) {},
-            filterChannels: const [],
-            selectedChannelIds: const {},
-            onChannelFilterTap: () {},
-            favouriteOnly: false,
-            onFavouriteOnlyChanged: (_) {},
+          body: ContentFilterBar(
+            activeFilterCount: 0,
+            onOpenFilters: () {},
+            isAllSelected: true,
+            quickChips: [
+              FilterQuickChip(
+                id: 'favourite',
+                label: 'Favourite',
+                icon: Icons.favorite_border_rounded,
+                selected: false,
+                onTap: () {},
+              ),
+            ],
           ),
         ),
       ),

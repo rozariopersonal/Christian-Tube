@@ -17,6 +17,8 @@ class AudioChannelGrid extends StatelessWidget {
   final ValueChanged<AudioSeries> onOpenSeries;
   final ValueChanged<AudioChannelSort>? onChannelSortChanged;
   final String? activeSeriesId;
+  final List<AudioSeries>? seriesOverride;
+  final bool? showResetOverride;
 
   const AudioChannelGrid({
     super.key,
@@ -26,6 +28,8 @@ class AudioChannelGrid extends StatelessWidget {
     required this.onOpenSeries,
     this.onChannelSortChanged,
     this.activeSeriesId,
+    this.seriesOverride,
+    this.showResetOverride,
   });
 
   @override
@@ -33,8 +37,9 @@ class AudioChannelGrid extends StatelessWidget {
     final theme = Theme.of(context);
     final tokens = context.tokens;
 
-    final sorted = state.channelSortedSeries;
+    final sorted = seriesOverride ?? state.channelSortedSeries;
     final totalTracks = sorted.fold<int>(0, (sum, s) => sum + s.trackCount);
+    final showReset = showResetOverride ?? false;
 
     return MaxWidthBox(
       padding: EdgeInsets.zero,
@@ -44,9 +49,15 @@ class AudioChannelGrid extends StatelessWidget {
         onOpenSeries: onOpenSeries,
         preferChannelThumbnail: true,
         activeSeriesId: activeSeriesId,
+        onReset: showReset ? onReset : null,
+        resetLabel: 'Reset filters',
         totalTracksLabel: AudioSeriesListTile.formatTrackCount(totalTracks),
-        emptyMessage: 'No channels found.',
-        emptyWidget: state.shouldShowSubscribedCta
+        emptyMessage: showReset
+            ? 'No channels match the selected filters.'
+            : 'No channels found.',
+        emptyWidget: !showReset &&
+                !state.hasChannelSubscriptions &&
+                sorted.isEmpty
             ? _buildSubscribeCta(context, theme, tokens)
             : null,
       ),
