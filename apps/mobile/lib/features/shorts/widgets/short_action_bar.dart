@@ -95,16 +95,17 @@ class ShortActionBar extends StatelessWidget {
           UserSyncService.favouriteShortType,
           short.id,
         );
-        final Color fg = isFavourite ? context.accent : tokens.onScrim;
+        final Color fg = isFavourite ? tokens.favourite : tokens.onScrim;
         return Semantics(
           button: true,
           toggled: isFavourite,
           label: isFavourite ? 'Favourite, tap to remove' : 'Favourite',
           child: GestureDetector(
-            onTap: () {
+            onTap: () async {
               HapticFeedback.lightImpact();
+              final messenger = ScaffoldMessenger.of(context);
               if (UserSyncService.instance.activeUserId == null) {
-                ScaffoldMessenger.of(context).showSnackBar(
+                messenger.showSnackBar(
                   const SnackBar(
                     content: Text('Sign in to save favourite Shorts'),
                     duration: Duration(seconds: 2),
@@ -113,10 +114,23 @@ class ShortActionBar extends StatelessWidget {
                 );
                 return;
               }
-              UserSyncService.instance.setFavourite(
+              final nextFavourite = !isFavourite;
+              await UserSyncService.instance.setFavourite(
                 itemType: UserSyncService.favouriteShortType,
                 itemId: short.id,
-                favourite: !isFavourite,
+                favourite: nextFavourite,
+              );
+              messenger.hideCurrentSnackBar();
+              messenger.showSnackBar(
+                SnackBar(
+                  content: Text(
+                    nextFavourite
+                        ? 'Saved to Favourites'
+                        : 'Removed from Favourites',
+                  ),
+                  duration: const Duration(seconds: 2),
+                  behavior: SnackBarBehavior.floating,
+                ),
               );
             },
             child: ConstrainedBox(
@@ -133,11 +147,11 @@ class ShortActionBar extends StatelessWidget {
                       decoration: BoxDecoration(
                         shape: BoxShape.circle,
                         color: isFavourite
-                            ? context.accent.withValues(alpha: 0.28)
+                            ? tokens.favourite.withValues(alpha: 0.28)
                             : tokens.scrim.withValues(alpha: 0.45),
                         border: Border.all(
                           color: isFavourite
-                              ? context.accent
+                              ? tokens.favourite
                               : tokens.onScrim.withValues(alpha: 0.20),
                           width: 1.0,
                         ),

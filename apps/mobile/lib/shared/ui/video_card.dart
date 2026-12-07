@@ -1,5 +1,3 @@
-import 'dart:async';
-
 import 'package:cached_network_image/cached_network_image.dart';
 import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
@@ -175,10 +173,12 @@ class VideoCard extends StatelessWidget {
                                     : Icons.favorite_border_rounded,
                                 size: 18,
                                 color: isFavourite
-                                    ? context.accent
+                                    ? tokens.favourite
                                     : tokens.onSurfaceMuted,
                               ),
-                              tooltip: 'Favourite',
+                              tooltip: isFavourite
+                                  ? 'Remove from Favourites'
+                                  : 'Save to Favourites',
                               padding: EdgeInsets.zero,
                               constraints: const BoxConstraints(
                                   minWidth: 28, minHeight: 36),
@@ -187,12 +187,24 @@ class VideoCard extends StatelessWidget {
                                 minimumSize: const Size(28, 36),
                                 padding: EdgeInsets.zero,
                               ),
-                              onPressed: () {
-                                unawaited(
-                                  UserService().setVideoFavourite(
-                                    video.id,
-                                    !isFavourite,
-                                    video: video,
+                              onPressed: () async {
+                                final messenger = ScaffoldMessenger.of(context);
+                                final nextFavourite = !isFavourite;
+                                await UserService().setVideoFavourite(
+                                  video.id,
+                                  nextFavourite,
+                                  video: video,
+                                );
+                                messenger.hideCurrentSnackBar();
+                                messenger.showSnackBar(
+                                  SnackBar(
+                                    content: Text(
+                                      nextFavourite
+                                          ? 'Saved to Favourites'
+                                          : 'Removed from Favourites',
+                                    ),
+                                    behavior: SnackBarBehavior.floating,
+                                    duration: const Duration(seconds: 2),
                                   ),
                                 );
                               },
@@ -204,7 +216,7 @@ class VideoCard extends StatelessWidget {
                                     : Icons.watch_later_outlined,
                                 size: 18,
                                 color: inWatchLater
-                                    ? context.accent
+                                    ? tokens.watchLater
                                     : tokens.onSurfaceMuted,
                               ),
                               tooltip: inWatchLater
@@ -222,6 +234,7 @@ class VideoCard extends StatelessWidget {
                                 final messenger = ScaffoldMessenger.of(context);
                                 final saved = await WatchLaterService.instance
                                     .toggleWatchLater(video);
+                                messenger.hideCurrentSnackBar();
                                 messenger.showSnackBar(
                                   SnackBar(
                                     content: Text(

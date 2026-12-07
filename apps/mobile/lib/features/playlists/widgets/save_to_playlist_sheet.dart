@@ -230,7 +230,7 @@ class _SaveToPlaylistSheetState extends State<SaveToPlaylistSheet> {
                     inWatchLater
                         ? Icons.watch_later_rounded
                         : Icons.watch_later_outlined,
-                    color: inWatchLater ? context.accent : tokens.onSurfaceMuted,
+                    color: inWatchLater ? tokens.watchLater : tokens.onSurfaceMuted,
                   ),
                   title: Text(
                     'Watch Later',

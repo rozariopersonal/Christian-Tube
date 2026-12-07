@@ -75,6 +75,7 @@ void main() {
       isTrue,
     );
     expect(find.byIcon(Icons.favorite_rounded), findsOneWidget);
+    expect(find.text('Saved to Favourites'), findsOneWidget);
     await tester.pumpAndSettle();
   });
 

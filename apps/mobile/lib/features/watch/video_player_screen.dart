@@ -1349,17 +1349,29 @@ class _VideoPlayerScreenState extends State<VideoPlayerScreen>
         return VideoActionBar(
           isFavourite: isFavourite,
           isSaved: isSaved,
-          onToggleFavourite: () {
+          onToggleFavourite: () async {
             if (targetId.isEmpty) return;
+            final messenger = ScaffoldMessenger.of(context);
+            final nextFavourite = !isFavourite;
             if (!isShort) {
-              unawaited(
-                UserService()
-                    .setVideoFavourite(targetId, !isFavourite, video: _video),
+              await UserService()
+                  .setVideoFavourite(targetId, nextFavourite, video: _video);
+              messenger.hideCurrentSnackBar();
+              messenger.showSnackBar(
+                SnackBar(
+                  content: Text(
+                    nextFavourite
+                        ? 'Saved to Favourites'
+                        : 'Removed from Favourites',
+                  ),
+                  duration: const Duration(seconds: 2),
+                  behavior: SnackBarBehavior.floating,
+                ),
               );
               return;
             }
             if (UserSyncService.instance.activeUserId == null) {
-              ScaffoldMessenger.of(context).showSnackBar(
+              messenger.showSnackBar(
                 const SnackBar(
                   content: Text('Sign in to save favourite videos'),
                   duration: Duration(seconds: 2),
@@ -1368,11 +1380,21 @@ class _VideoPlayerScreenState extends State<VideoPlayerScreen>
               );
               return;
             }
-            unawaited(
-              UserSyncService.instance.setFavourite(
-                itemType: favouriteItemType,
-                itemId: targetId,
-                favourite: !isFavourite,
+            await UserSyncService.instance.setFavourite(
+              itemType: favouriteItemType,
+              itemId: targetId,
+              favourite: nextFavourite,
+            );
+            messenger.hideCurrentSnackBar();
+            messenger.showSnackBar(
+              SnackBar(
+                content: Text(
+                  nextFavourite
+                      ? 'Saved to Favourites'
+                      : 'Removed from Favourites',
+                ),
+                duration: const Duration(seconds: 2),
+                behavior: SnackBarBehavior.floating,
               ),
             );
           },
