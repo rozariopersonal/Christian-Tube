@@ -73,7 +73,7 @@ class RemoteAudioCatalogAdapter implements AudioCatalogAdapter {
     final url = Uri.parse('${AppConfig.apiBaseUrl}/api/audio/catalog');
     try {
       final res = await _client.get(url).timeout(
-            const Duration(seconds: 8),
+            const Duration(seconds: 25),
           );
       if (res.statusCode == 200) {
         final body = jsonDecode(res.body) as Map<String, dynamic>;
@@ -90,14 +90,14 @@ class RemoteAudioCatalogAdapter implements AudioCatalogAdapter {
     }
 
     // Offline: prefer the synced local mirror over the tiny embedded seed.
+    // Never cache fallback/seed data in `_cachedCatalog` so subsequent calls
+    // can retry the backend once it becomes reachable.
     final offline = await _tryOfflineCatalog();
     if (offline != null) {
-      _cachedCatalog = offline;
       return offline;
     }
 
     // Fallback seed catalog if offline
-    _cachedCatalog = SeedAudioCatalog.catalog;
     return SeedAudioCatalog.catalog;
   }
 
@@ -135,7 +135,7 @@ class RemoteAudioCatalogAdapter implements AudioCatalogAdapter {
     final url = Uri.parse('${AppConfig.apiBaseUrl}/api/audio/series/$seriesId');
     try {
       final res = await _client.get(url).timeout(
-            const Duration(seconds: 8),
+            const Duration(seconds: 20),
           );
       if (res.statusCode == 200) {
         final body = jsonDecode(res.body) as Map<String, dynamic>;
@@ -164,12 +164,8 @@ class RemoteAudioCatalogAdapter implements AudioCatalogAdapter {
       }
     }
 
-    // Return seed series if available
-    final fallback = SeedAudioCatalog.seriesById[seriesId];
-    if (fallback != null) {
-      _cachedSeries[seriesId] = fallback;
-    }
-    return fallback;
+    // Return seed series if available (do not cache so backend can be retried)
+    return SeedAudioCatalog.seriesById[seriesId];
   }
 
   /// Fetches a single paginated/sorted/filtered page of tracks for [seriesId].
@@ -192,7 +188,7 @@ class RemoteAudioCatalogAdapter implements AudioCatalogAdapter {
         .replace(queryParameters: qp);
     try {
       final res = await _client.get(url).timeout(
-            const Duration(seconds: 8),
+            const Duration(seconds: 20),
           );
       if (res.statusCode == 200) {
         final body = jsonDecode(res.body) as Map<String, dynamic>;
