@@ -2,18 +2,22 @@ import 'package:flutter/material.dart';
 import 'package:share_plus/share_plus.dart';
 
 import '../../../core/config/app_config.dart';
+import '../../../core/layout/adaptivity.dart';
 import '../../../core/layout/content_width.dart';
 import '../../../core/link/deep_link_service.dart';
+import '../../../core/theme/app_motion.dart';
 import '../../../core/theme/app_tokens.dart';
 import '../../../features/engines/scripture/models/scripture_theme_state.dart';
 import '../../../shared/services/reader_appearance.dart';
 import '../../../shared/services/reader_fonts_service.dart';
-import '../../../shared/ui/widgets/reader_appearance_action_button.dart';
+import '../../../shared/ui/app_staggered_entrance.dart';
+import '../../../shared/ui/language_meta.dart';
 import '../models/song.dart';
 import '../services/songs_catalog_service.dart';
 import '../services/song_transliteration_controller.dart';
 
-/// Full lyrics reader for a single song.
+/// Card-free editorial lyrics reader that automatically adapts to the app's
+/// active Light, Dark Slate, or AMOLED theme tokens.
 class SongReaderScreen extends StatefulWidget {
   final String? songId;
   final Song? initialSong;
@@ -63,7 +67,9 @@ class _SongReaderScreenState extends State<SongReaderScreen> {
         });
       }
     } catch (_) {
-      if (mounted) setState(() => _song = widget.initialSong ?? const Song.empty());
+      if (mounted) {
+        setState(() => _song = widget.initialSong ?? const Song.empty());
+      }
     } finally {
       if (mounted) setState(() => _loading = false);
     }
@@ -100,6 +106,14 @@ class _SongReaderScreenState extends State<SongReaderScreen> {
   }
 
   bool get _showTranslit => _translit.showTransliteration;
+
+  void _shareSong(Song s, String title) {
+    final link = DeepLinkService.song(s.id);
+    Share.share(
+      '$title — ${s.author ?? s.collection ?? AppConfig.appName}\n$link',
+      subject: title,
+    );
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -162,53 +176,95 @@ class _SongReaderScreenState extends State<SongReaderScreen> {
         _showTranslit && (s.titleRoman?.isNotEmpty ?? false)
             ? s.titleRoman!
             : s.title;
-    final author = s.author;
     final resolvedFamily = ScriptureThemeCatalog.resolveFontFamily(
       _appearance.fontFamily,
       _appearance.languageCode,
     );
+    final collapseActions =
+        needsCollapsedActions(MediaQuery.sizeOf(context).width);
+    final langLabel = LanguageMeta.fromCode(s.language).englishName.toUpperCase();
 
     return Scaffold(
-      backgroundColor: _appearance.background(tokens),
+      backgroundColor: tokens.background,
       appBar: AppBar(
         automaticallyImplyLeading: false,
-        backgroundColor: _appearance.surface(tokens),
+        titleSpacing: 16,
+        backgroundColor: tokens.background,
         elevation: 0,
         title: Text(
-          title,
+          s.collection ?? 'Songbook',
           maxLines: 1,
           overflow: TextOverflow.ellipsis,
           style: TextStyle(
-            color: _appearance.textColor(tokens),
-            fontWeight: FontWeight.bold,
+            color: tokens.onSurfaceMuted,
+            fontWeight: FontWeight.w600,
+            fontSize: 15,
           ),
         ),
-        actions: [
-          ReaderAppearanceActionButton(appearance: _appearance),
-          IconButton(
-            tooltip: 'Share',
-            icon: Icon(Icons.share_outlined, color: _appearance.mutedTextColor(tokens), size: 21),
-            onPressed: () {
-              final link = DeepLinkService.song(s.id);
-              Share.share(
-                '$title — ${s.author ?? s.collection ?? AppConfig.appName}\n$link',
-                subject: title,
-              );
-            },
-          ),
-          if (translitAvailable)
-            IconButton(
-              tooltip: _showTranslit ? 'Show original script' : 'Show transliteration',
-              icon: Icon(
-                _showTranslit ? Icons.translate : Icons.translate_rounded,
-                color: tokens.onSurfaceMuted,
-                size: 21,
-              ),
-              onPressed: () {
-                _translit.showTransliteration = !_showTranslit;
-              },
-            ),
-        ],
+        actions: collapseActions
+            ? [
+                PopupMenuButton<String>(
+                  icon: Icon(Icons.more_vert, color: tokens.onSurfaceMuted),
+                  tooltip: 'Song options',
+                  onSelected: (value) {
+                    if (value == 'translit') {
+                      _translit.showTransliteration = !_showTranslit;
+                    } else if (value == 'font_inc') {
+                      _appearance.fontSize = (_appearance.fontSize + 1).clamp(14.0, 26.0);
+                    } else if (value == 'font_dec') {
+                      _appearance.fontSize = (_appearance.fontSize - 1).clamp(14.0, 26.0);
+                    } else if (value == 'share') {
+                      _shareSong(s, title);
+                    }
+                  },
+                  itemBuilder: (_) => [
+                    if (translitAvailable)
+                      PopupMenuItem(
+                        value: 'translit',
+                        child: Text(_showTranslit ? 'Show original script' : 'Show Romanized'),
+                      ),
+                    const PopupMenuItem(value: 'font_inc', child: Text('Increase font size')),
+                    const PopupMenuItem(value: 'font_dec', child: Text('Decrease font size')),
+                    const PopupMenuItem(value: 'share', child: Text('Share')),
+                  ],
+                ),
+              ]
+            : [
+                if (translitAvailable)
+                  IconButton(
+                    tooltip: _showTranslit
+                        ? 'Show original script'
+                        : 'Show Romanized',
+                    icon: Icon(
+                      Icons.translate_rounded,
+                      color: _showTranslit ? tokens.accent : tokens.onSurfaceMuted,
+                      size: 21,
+                    ),
+                    onPressed: () {
+                      _translit.showTransliteration = !_showTranslit;
+                    },
+                  ),
+                IconButton(
+                  tooltip: 'Decrease font size',
+                  icon: Icon(Icons.text_decrease_rounded,
+                      color: tokens.onSurfaceMuted, size: 20),
+                  onPressed: () => _appearance.fontSize =
+                      (_appearance.fontSize - 1).clamp(14.0, 26.0),
+                ),
+                IconButton(
+                  tooltip: 'Increase font size',
+                  icon: Icon(Icons.text_increase_rounded,
+                      color: tokens.onSurfaceMuted, size: 20),
+                  onPressed: () => _appearance.fontSize =
+                      (_appearance.fontSize + 1).clamp(14.0, 26.0),
+                ),
+                IconButton(
+                  tooltip: 'Share',
+                  icon: Icon(Icons.share_outlined,
+                      color: tokens.onSurfaceMuted, size: 21),
+                  onPressed: () => _shareSong(s, title),
+                ),
+              ],
       ),
       body: Scrollbar(
         controller: _scrollController,
@@ -218,64 +274,134 @@ class _SongReaderScreenState extends State<SongReaderScreen> {
             parent: BouncingScrollPhysics(),
           ),
           padding: EdgeInsets.fromLTRB(
-            24,
             20,
-            24,
-            MediaQuery.paddingOf(context).bottom + 32,
+            12,
+            20,
+            MediaQuery.paddingOf(context).bottom + 36,
           ),
           child: MaxWidthBox(
             maxWidth: kReadingMaxWidth,
-            child: AnimatedDefaultTextStyle(
-              duration: const Duration(milliseconds: 220),
-              curve: Curves.easeInOutCubic,
-              style: TextStyle(
-                color: _appearance.textColor(tokens),
-                fontFamily: resolvedFamily,
-                fontSize: _appearance.fontSize,
-                height: _appearance.lineHeight,
-                fontWeight: _appearance.fontWeight,
-                fontStyle: _appearance.fontStyle,
-              ),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text(
-                    title,
-                    style: theme.textTheme.headlineSmall?.copyWith(
-                      color: tokens.onSurface,
-                      fontWeight: FontWeight.bold,
-                    ),
-                  ),
-                  if (author != null || s.collection != null) ...[
-                    const SizedBox(height: 8),
-                    Text(
-                      [if (author != null) author, if (s.collection != null) s.collection!]
-                          .join(' • '),
-                      style: theme.textTheme.bodyMedium?.copyWith(
-                        color: tokens.onSurfaceMuted,
+            padding: EdgeInsets.zero,
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                AppContentSwitcher(
+                  child: Column(
+                    key: ValueKey('header_${_showTranslit}_${s.id}'),
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Row(
+                        children: [
+                          Container(
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: 8,
+                              vertical: 3,
+                            ),
+                            decoration: BoxDecoration(
+                              color: tokens.accent.withValues(alpha: 0.14),
+                              borderRadius: BorderRadius.circular(6),
+                            ),
+                            child: Text(
+                              langLabel,
+                              style: TextStyle(
+                                color: tokens.accent,
+                                fontSize: 11,
+                                fontWeight: FontWeight.w700,
+                              ),
+                            ),
+                          ),
+                          if (s.collection != null &&
+                              s.collection!.trim().isNotEmpty) ...[
+                            const SizedBox(width: 8),
+                            Expanded(
+                              child: Text(
+                                s.collection!,
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                                style: theme.textTheme.bodySmall?.copyWith(
+                                  color: tokens.onSurfaceMuted,
+                                  fontSize: 13,
+                                ),
+                              ),
+                            ),
+                          ],
+                        ],
                       ),
-                    ),
-                  ],
-                  const SizedBox(height: 24),
-                  for (var i = 0; i < s.verses.length; i++) ...[
-                    _VerseBlock(
-                      number: i + 1,
-                      primaryText: s.verses[i],
-                      romanText: _showTranslit ? _romanAt(i) : null,
-                      showRoman: _showTranslit,
-                      textColor: _appearance.textColor(tokens),
-                      romanColor: _appearance.mutedTextColor(tokens),
-                      fontSize: _appearance.fontSize,
-                      lineHeight: _appearance.lineHeight,
+                      const SizedBox(height: 10),
+                      Text(
+                        title,
+                        style: theme.textTheme.headlineSmall?.copyWith(
+                          color: tokens.onSurface,
+                          fontWeight: FontWeight.bold,
+                        ),
+                      ),
+                      if (!_showTranslit &&
+                          (s.titleRoman?.isNotEmpty ?? false)) ...[
+                        const SizedBox(height: 4),
+                        Text(
+                          s.titleRoman!,
+                          style: theme.textTheme.bodyMedium?.copyWith(
+                            color: tokens.onSurfaceMuted,
+                          ),
+                        ),
+                      ],
+                      if (s.author != null && s.author!.trim().isNotEmpty) ...[
+                        const SizedBox(height: 4),
+                        Text(
+                          'By ${s.author!}',
+                          style: theme.textTheme.bodySmall?.copyWith(
+                            color: tokens.onSurfaceMuted,
+                            fontSize: 13,
+                          ),
+                        ),
+                      ],
+                    ],
+                  ),
+                ),
+                const SizedBox(height: 18),
+                Divider(height: 1, thickness: 1, color: tokens.surfaceBorder),
+                const SizedBox(height: 24),
+                AppContentSwitcher(
+                  child: AnimatedDefaultTextStyle(
+                    key: ValueKey('verses_${_showTranslit}_${s.id}'),
+                    duration: AppMotion.resolve(context, AppMotion.fast),
+                    curve: AppMotion.decelerate,
+                    style: TextStyle(
+                      color: tokens.onSurface,
                       fontFamily: resolvedFamily,
+                      fontSize: _appearance.fontSize,
+                      height: 1.75,
                       fontWeight: _appearance.fontWeight,
                       fontStyle: _appearance.fontStyle,
-                      textDecoration: _appearance.textDecoration,
                     ),
-                    if (i != s.verses.length - 1) const SizedBox(height: 16),
-                  ],
-                ],
-              ),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        for (var i = 0; i < s.verses.length; i++) ...[
+                          AppStaggeredEntrance(
+                            index: i,
+                            child: _StanzaBlock(
+                              number: i + 1,
+                              primaryText: s.verses[i],
+                              romanText: _showTranslit ? _romanAt(i) : null,
+                              showRoman: _showTranslit,
+                              textColor: tokens.onSurface,
+                              romanColor: tokens.onSurfaceMuted,
+                              accentColor: tokens.accent,
+                              fontSize: _appearance.fontSize,
+                              fontFamily: resolvedFamily,
+                              fontWeight: _appearance.fontWeight,
+                              fontStyle: _appearance.fontStyle,
+                            ),
+                          ),
+                          if (i != s.verses.length - 1)
+                            const SizedBox(height: 28),
+                        ],
+                      ],
+                    ),
+                  ),
+                ),
+              ],
             ),
           ),
         ),
@@ -283,8 +409,6 @@ class _SongReaderScreenState extends State<SongReaderScreen> {
     );
   }
 
-  /// Resolves the transliteration for verse [i], tolerating a short/mismatched
-  /// [Song.versesRoman] list by treating missing entries as empty.
   String _romanAt(int i) {
     final versesRoman = _song?.versesRoman ?? const <String>[];
     if (i < 0 || i >= versesRoman.length) return '';
@@ -292,75 +416,70 @@ class _SongReaderScreenState extends State<SongReaderScreen> {
   }
 }
 
-class _VerseBlock extends StatelessWidget {
+/// Card-free editorial stanza: left-gutter tabular index + flowing lyric lines.
+class _StanzaBlock extends StatelessWidget {
   final int number;
   final String primaryText;
   final String? romanText;
   final bool showRoman;
   final Color textColor;
   final Color romanColor;
+  final Color accentColor;
   final double fontSize;
-  final double lineHeight;
   final String? fontFamily;
   final FontWeight fontWeight;
   final FontStyle fontStyle;
-  final TextDecoration textDecoration;
 
-  const _VerseBlock({
+  const _StanzaBlock({
     required this.number,
     required this.primaryText,
     this.romanText,
     required this.showRoman,
     required this.textColor,
     required this.romanColor,
+    required this.accentColor,
     required this.fontSize,
-    required this.lineHeight,
     this.fontFamily,
     this.fontWeight = FontWeight.normal,
     this.fontStyle = FontStyle.normal,
-    this.textDecoration = TextDecoration.none,
   });
 
   @override
   Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
+    final displayText = showRoman && (romanText?.isNotEmpty ?? false)
+        ? romanText!
+        : primaryText;
+
+    return Row(
+      crossAxisAlignment: CrossAxisAlignment.baseline,
+      textBaseline: TextBaseline.alphabetic,
       children: [
-        Text(
-          'Verse $number',
-          style: theme.textTheme.labelMedium?.copyWith(
-            color: theme.colorScheme.primary,
-            fontWeight: FontWeight.w600,
-            letterSpacing: 0.5,
-          ),
-        ),
-        const SizedBox(height: 6),
-        Text(
-          primaryText,
-          style: TextStyle(
-            color: textColor,
-            fontSize: fontSize,
-            height: lineHeight,
-            fontFamily: fontFamily,
-            fontWeight: fontWeight,
-            fontStyle: fontStyle,
-            decoration: textDecoration,
-          ),
-        ),
-        if (showRoman && (romanText?.isNotEmpty ?? false)) ...[
-          const SizedBox(height: 6),
-          Text(
-            romanText!,
+        SizedBox(
+          width: 24,
+          child: Text(
+            '$number',
             style: TextStyle(
-              color: romanColor,
-              fontSize: fontSize * 0.9,
-              height: lineHeight * 0.95,
-              fontStyle: FontStyle.italic,
-              fontFamily: fontFamily,
+              color: accentColor,
+              fontSize: 13,
+              fontWeight: FontWeight.w700,
+              fontFeatures: const [FontFeature.tabularFigures()],
             ),
           ),
-        ],
+        ),
+        const SizedBox(width: 10),
+        Expanded(
+          child: Text(
+            displayText,
+            style: TextStyle(
+              color: textColor,
+              fontSize: fontSize,
+              height: 1.75,
+              fontFamily: fontFamily,
+              fontWeight: fontWeight,
+              fontStyle: fontStyle,
+            ),
+          ),
+        ),
       ],
     );
   }

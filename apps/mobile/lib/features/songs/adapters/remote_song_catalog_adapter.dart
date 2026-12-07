@@ -218,8 +218,39 @@ class RemoteSongCatalogAdapter implements SongCatalogAdapter {
   Future<List<Song>> search(String query, {int limit = 50}) async {
     final term = query.trim();
     if (term.isEmpty) return const [];
-    final songs = await fetchSongs();
+    var songs = await fetchSongs();
+    final hasAnyVerses = songs.any((s) => s.verses.isNotEmpty);
+    if (!hasAnyVerses && _httpClient == null) {
+      final full = await _fetchFullCatalogForSearch();
+      if (full.isNotEmpty) songs = full;
+    }
     return songs.where((s) => s.matchesQuery(term)).take(limit).toList();
+  }
+
+  Future<List<Song>> _fetchFullCatalogForSearch() async {
+    for (final url in GitHubDataService.songsCatalogUrls()) {
+      try {
+        final res = await _dio.get<String>(
+          url,
+          options: Options(responseType: ResponseType.plain),
+        );
+        if (res.statusCode == 200 && res.data != null) {
+          final decoded = jsonDecode(res.data!);
+          final rawList =
+              decoded is Map<String, dynamic> ? decoded['songs'] : decoded;
+          if (rawList is! List<dynamic>) continue;
+          final parsed = rawList
+              .map((e) => Song.fromJson(e as Map<String, dynamic>))
+              .toList();
+          _cachedSongs = parsed;
+          for (final s in parsed) {
+            _cachedById[s.id] = s;
+          }
+          return parsed;
+        }
+      } catch (_) {}
+    }
+    return const [];
   }
 }
 

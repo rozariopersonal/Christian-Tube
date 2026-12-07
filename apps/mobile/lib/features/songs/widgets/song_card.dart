@@ -1,10 +1,12 @@
 import 'package:flutter/material.dart';
 
 import '../../../../core/theme/app_tokens.dart';
+import '../../../../shared/ui/language_meta.dart';
 import '../models/song.dart';
 
-/// A compact song tile: title, author/collection, and a first-line preview.
-/// Rendered as a full-width row in the songs browse list.
+/// Unified Songbook card: `surface` fill + `1px surfaceBorder`, 14dp radius,
+/// leading `lyrics_outlined` badge, title + optional Romanized subtitle,
+/// `13px` metadata (`Language · Collection · Author`), and trailing chevron.
 class SongCard extends StatelessWidget {
   final Song song;
   final VoidCallback onTap;
@@ -15,15 +17,24 @@ class SongCard extends StatelessWidget {
   Widget build(BuildContext context) {
     final tokens = context.tokens;
     final theme = Theme.of(context);
-    final preview = song.verses.isEmpty || song.verses.first.isEmpty
-        ? null
-        : song.verses.first.split('\n').first;
+    final langName = LanguageMeta.fromCode(song.language).englishName;
+    final metaParts = <String>[
+      langName,
+      if (song.collection != null && song.collection!.trim().isNotEmpty)
+        song.collection!.trim(),
+      if (song.author != null && song.author!.trim().isNotEmpty)
+        song.author!.trim(),
+    ];
 
     return Material(
-      color: tokens.surfaceVariant,
-      borderRadius: BorderRadius.circular(12),
+      color: tokens.surface,
+      shape: RoundedRectangleBorder(
+        borderRadius: BorderRadius.circular(14),
+        side: BorderSide(color: tokens.surfaceBorder, width: 1),
+      ),
+      clipBehavior: Clip.antiAlias,
       child: InkWell(
-        borderRadius: BorderRadius.circular(12),
+        borderRadius: BorderRadius.circular(14),
         onTap: onTap,
         child: Padding(
           padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
@@ -33,14 +44,17 @@ class SongCard extends StatelessWidget {
                 width: 44,
                 height: 44,
                 decoration: BoxDecoration(
-                  color: tokens.accent.withValues(alpha: 0.12),
-                  borderRadius: BorderRadius.circular(11),
+                  color: tokens.accent.withValues(alpha: 0.14),
+                  borderRadius: BorderRadius.circular(12),
                 ),
                 alignment: Alignment.center,
-                child: Icon(Icons.music_note_rounded,
-                    color: tokens.accent, size: 22),
+                child: Icon(
+                  Icons.lyrics_outlined,
+                  color: tokens.accent,
+                  size: 22,
+                ),
               ),
-              const SizedBox(width: 14),
+              const SizedBox(width: 12),
               Expanded(
                 child: Column(
                   mainAxisAlignment: MainAxisAlignment.center,
@@ -48,24 +62,44 @@ class SongCard extends StatelessWidget {
                   children: [
                     Text(
                       song.title,
-                      maxLines: 2,
-                      overflow: TextOverflow.ellipsis,
-                      style: theme.textTheme.labelLarge?.copyWith(
-                        color: tokens.onSurface,
-                        fontWeight: FontWeight.bold,
-                      ),
-                    ),
-                    if (preview != null) const SizedBox(height: 2),
-                    Text(
-                      preview ?? (song.author ?? ''),
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
-                      style: theme.textTheme.labelSmall?.copyWith(
+                      style: theme.textTheme.titleSmall?.copyWith(
+                        color: tokens.onSurface,
+                        fontWeight: FontWeight.w600,
+                      ),
+                    ),
+                    if (song.titleRoman != null &&
+                        song.titleRoman!.trim().isNotEmpty) ...[
+                      const SizedBox(height: 2),
+                      Text(
+                        song.titleRoman!,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: theme.textTheme.bodySmall?.copyWith(
+                          color: tokens.onSurfaceMuted,
+                          fontSize: 13,
+                        ),
+                      ),
+                    ],
+                    const SizedBox(height: 2),
+                    Text(
+                      metaParts.join(' · '),
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: theme.textTheme.bodySmall?.copyWith(
                         color: tokens.onSurfaceMuted,
+                        fontSize: 13,
                       ),
                     ),
                   ],
                 ),
+              ),
+              const SizedBox(width: 8),
+              Icon(
+                Icons.chevron_right_rounded,
+                color: tokens.onSurfaceMuted,
+                size: 20,
               ),
             ],
           ),

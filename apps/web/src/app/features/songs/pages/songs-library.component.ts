@@ -1,53 +1,74 @@
 import {
   ChangeDetectionStrategy,
   Component,
-  OnDestroy,
+  DestroyRef,
   OnInit,
   computed,
+  effect,
   inject,
   signal,
 } from '@angular/core';
 import { RouterLink } from '@angular/router';
 import { ScreenClassService } from '../../../core/layout/screen-class.service';
+import { ContentPreferencesService } from '../../../core/services/content-preferences.service';
 import { HeaderSearchService } from '../../../core/services/header-search.service';
-import { SUPPORTED_LANGUAGES } from '../../../shared/ui/language-meta';
+import { LanguageDropdownComponent } from '../../../shared/ui/language-dropdown.component';
+import {
+  canonicalLanguageCode,
+  languageMetaFromCode,
+} from '../../../shared/ui/language-meta';
 import { SearchInputComponent } from '../../../shared/ui/search-input.component';
 import { SongsService } from '../services/songs.service';
 
 @Component({
   selector: 'app-songs-library',
   standalone: true,
-  imports: [RouterLink, SearchInputComponent],
+  imports: [RouterLink, SearchInputComponent, LanguageDropdownComponent],
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
     <div class="max-width-box songs-page">
       <header class="page-head">
-        <div>
-          <h1 class="font-display">Songs & Hymns</h1>
-          <p class="subtitle">Browse worship lyrics across languages and collections</p>
+        <div class="title-col">
+          <div class="title-row">
+            <h1 class="font-display">Songbook</h1>
+            <span class="type-pill">Lyrics</span>
+          </div>
+          <p class="subtitle">{{ subtitleLabel() }}</p>
         </div>
-        @if (languages().length > 1) {
-          <div class="lang-chips" role="tablist" aria-label="Filter by language">
-            <button
-              type="button"
-              class="pill-chip"
-              [class.active]="selectedLang() === 'all'"
-              (click)="selectedLang.set('all')"
-            >
-              All ({{ songsService.songs().length }})
-            </button>
-            @for (lang of languages(); track lang) {
+
+        <div class="header-filters">
+          @if (languages().length > 1) {
+            <div class="lang-strip" role="tablist" aria-label="Filter by language">
               <button
                 type="button"
                 class="pill-chip"
-                [class.active]="selectedLang() === lang"
-                (click)="selectedLang.set(lang)"
+                [class.active]="isAllQuickSelected()"
+                (click)="selectAllQuickLanguages()"
               >
-                {{ langLabel(lang) }}
+                All
               </button>
-            }
-          </div>
-        }
+              @for (code of quickLanguages(); track code) {
+                <button
+                  type="button"
+                  class="pill-chip"
+                  [class.active]="selectedLanguages().includes(code)"
+                  (click)="selectLanguageChip(code)"
+                >
+                  {{ langLabel(code) }}
+                </button>
+              }
+            </div>
+
+            <app-language-dropdown
+              [selectedLanguages]="selectedLanguages()"
+              [availableLanguages]="languages()"
+              [itemCounts]="languageCounts()"
+              itemNoun="songs"
+              headerTitle="Songbook Languages"
+              (languagesChange)="selectedLanguages.set($event)"
+            />
+          }
+        </div>
       </header>
 
       @if (screen.isCompact()) {
@@ -55,7 +76,7 @@ import { SongsService } from '../services/songs.service';
           <app-search-input
             placeholder="Search songs, lyrics, authors..."
             [value]="query()"
-            (valueChange)="query.set($event)"
+            (valueChange)="onSearchChange($event)"
           />
         </div>
       }
@@ -73,7 +94,7 @@ import { SongsService } from '../services/songs.service';
           }
         </div>
       } @else if (songsService.error()) {
-        <div class="state-card">
+        <div class="state-card ca-text-swap">
           <span class="material-symbols-rounded state-ico">error_outline</span>
           <h3>Unable to load songs</h3>
           <p class="muted">{{ songsService.error() }}</p>
@@ -82,29 +103,31 @@ import { SongsService } from '../services/songs.service';
           </button>
         </div>
       } @else if (filteredSongs().length === 0) {
-        <div class="state-card">
+        <div class="state-card ca-text-swap">
           <span class="material-symbols-rounded state-ico">music_off</span>
           <h3>No matching songs</h3>
           <p class="muted">Try adjusting your search or language filter.</p>
+          <button type="button" class="pill-chip active" (click)="resetFilters()">
+            Reset Filters
+          </button>
         </div>
       } @else {
         <div class="songs-grid">
           @for (song of visibleSongs(); track song.id) {
-            <a class="song-card" [routerLink]="['/song', song.id]">
+            <a
+              class="song-card ca-stagger-item ca-interactive-card"
+              [style.--stagger-i]="$index < 8 ? $index : 7"
+              [routerLink]="['/song', song.id]"
+            >
               <div class="song-icon-box">
-                <span class="material-symbols-rounded">music_note</span>
+                <span class="material-symbols-rounded">lyrics</span>
               </div>
               <div class="song-meta">
                 <strong class="song-title">{{ song.title }}</strong>
                 @if (song.titleRoman) {
                   <span class="song-roman">{{ song.titleRoman }}</span>
                 }
-                <div class="song-sub">
-                  <span>{{ langLabel(song.language) }}</span>
-                  @if (song.collection || song.author) {
-                    <span>· {{ song.collection || song.author }}</span>
-                  }
-                </div>
+                <div class="song-sub">{{ songMetaLine(song) }}</div>
               </div>
               <span class="material-symbols-rounded chevron">chevron_right</span>
             </a>
@@ -138,9 +161,15 @@ import { SongsService } from '../services/songs.service';
       .page-head {
         display: flex;
         flex-wrap: wrap;
-        align-items: flex-end;
+        align-items: center;
         justify-content: space-between;
         gap: 12px;
+      }
+
+      .title-row {
+        display: flex;
+        align-items: center;
+        gap: 8px;
       }
 
       .page-head h1 {
@@ -150,16 +179,44 @@ import { SongsService } from '../services/songs.service';
         letter-spacing: -0.3px;
       }
 
+      .type-pill {
+        display: inline-flex;
+        align-items: center;
+        padding: 2px 8px;
+        border-radius: var(--radius-pill);
+        background-color: var(--accent-soft);
+        color: var(--accent);
+        font-size: 12px;
+        font-weight: 600;
+      }
+
       .subtitle {
-        margin: 4px 0 0;
+        margin: 3px 0 0;
         font-size: 13px;
         color: var(--on-surface-muted);
       }
 
-      .lang-chips {
+      .header-filters {
         display: flex;
+        align-items: center;
+        gap: 10px;
         flex-wrap: wrap;
+        min-width: 0;
+        max-width: 100%;
+      }
+
+      .lang-strip {
+        display: flex;
+        align-items: center;
         gap: 8px;
+        overflow-x: auto;
+        scrollbar-width: none;
+        min-width: 0;
+        max-width: 100%;
+      }
+
+      .lang-strip::-webkit-scrollbar {
+        display: none;
       }
 
       .compact-search-wrap {
@@ -177,12 +234,11 @@ import { SongsService } from '../services/songs.service';
         align-items: center;
         gap: 12px;
         padding: 12px 14px;
-        border-radius: var(--radius-md);
+        border-radius: 14px;
         background-color: var(--surface);
         border: 1px solid var(--surface-border);
         color: var(--on-surface);
         text-decoration: none;
-        transition: border-color 0.15s ease, background-color 0.15s ease;
       }
 
       .song-card:hover {
@@ -193,7 +249,7 @@ import { SongsService } from '../services/songs.service';
       .song-icon-box {
         width: 44px;
         height: 44px;
-        border-radius: 11px;
+        border-radius: var(--radius-md);
         background-color: var(--accent-soft);
         color: var(--accent);
         display: grid;
@@ -212,26 +268,19 @@ import { SongsService } from '../services/songs.service';
       .song-title {
         font-size: 14px;
         font-weight: 600;
-        line-height: 1.3;
+        line-height: 1.35;
         overflow: hidden;
         text-overflow: ellipsis;
         white-space: nowrap;
       }
 
-      .song-roman {
-        font-size: 12px;
-        color: var(--on-surface-muted);
-        overflow: hidden;
-        text-overflow: ellipsis;
-        white-space: nowrap;
-      }
-
+      .song-roman,
       .song-sub {
-        display: flex;
-        align-items: center;
-        gap: 4px;
-        font-size: 12px;
+        font-size: 13px;
         color: var(--on-surface-muted);
+        overflow: hidden;
+        text-overflow: ellipsis;
+        white-space: nowrap;
       }
 
       .chevron {
@@ -283,7 +332,7 @@ import { SongsService } from '../services/songs.service';
       .sk-icon {
         width: 44px;
         height: 44px;
-        border-radius: 11px;
+        border-radius: var(--radius-md);
         background-color: var(--surface-variant);
       }
 
@@ -310,30 +359,66 @@ import { SongsService } from '../services/songs.service';
     `,
   ],
 })
-export class SongsLibraryComponent implements OnInit, OnDestroy {
+export class SongsLibraryComponent implements OnInit {
   readonly songsService = inject(SongsService);
   readonly screen = inject(ScreenClassService);
+  private readonly prefs = inject(ContentPreferencesService);
   private readonly headerSearch = inject(HeaderSearchService);
-  private unregisterSearch?: () => void;
+  private readonly destroyRef = inject(DestroyRef);
 
   readonly query = signal('');
-  readonly selectedLang = signal('all');
+  readonly selectedLanguages = signal<string[]>(this.prefs.preferredLanguages());
   readonly visibleLimit = signal(60);
   readonly skeletons = Array.from({ length: 8 });
 
-  readonly languages = computed(() => {
-    const set = new Set<string>();
+  constructor() {
+    effect(() => {
+      this.selectedLanguages.set(this.prefs.preferredLanguages());
+    });
+  }
+
+  readonly languageCounts = computed(() => {
+    const counts: Record<string, number> = {
+      All: this.songsService.songs().length,
+    };
     for (const s of this.songsService.songs()) {
-      if (s.language) set.add(s.language);
+      const code = canonicalLanguageCode(s.language);
+      counts[code] = (counts[code] ?? 0) + 1;
     }
-    return Array.from(set).sort();
+    return counts;
+  });
+
+  readonly languages = computed(() => {
+    const counts = this.languageCounts();
+    return Object.keys(counts)
+      .filter((k) => k !== 'All')
+      .sort((a, b) => (counts[b] ?? 0) - (counts[a] ?? 0));
+  });
+
+  readonly quickLanguages = computed(() => {
+    const counts = this.languageCounts();
+    const pref = this.prefs.preferredLanguages().filter((l) => l.toLowerCase() !== 'all');
+    const sel = this.selectedLanguages().filter((l) => l.toLowerCase() !== 'all');
+    return Array.from(new Set([...pref, ...sel])).filter(
+      (code) => (counts[code] ?? 0) > 0,
+    );
+  });
+
+  readonly isAllQuickSelected = computed(() => {
+    const quick = this.quickLanguages();
+    const sel = new Set(this.selectedLanguages());
+    return quick.length > 0 && quick.every((c) => sel.has(c));
   });
 
   readonly filteredSongs = computed(() => {
-    const lang = this.selectedLang();
+    const selLangs = this.selectedLanguages();
+    const allLangs = selLangs.length === 0 || selLangs.includes('All');
+    const langSet = new Set(selLangs.map((l) => l.toLowerCase()));
     const q = this.query().trim().toLowerCase();
     return this.songsService.songs().filter((song) => {
-      if (lang !== 'all' && song.language !== lang) return false;
+      if (!allLangs && !langSet.has(canonicalLanguageCode(song.language).toLowerCase())) {
+        return false;
+      }
       if (!q) return true;
       return (
         song.title.toLowerCase().includes(q) ||
@@ -350,20 +435,65 @@ export class SongsLibraryComponent implements OnInit, OnDestroy {
     this.filteredSongs().slice(0, this.visibleLimit()),
   );
 
+  readonly subtitleLabel = computed(() => {
+    const count = this.filteredSongs().length;
+    const noun = count === 1 ? 'song' : 'songs';
+    const sel = this.selectedLanguages();
+    if (sel.length === 0 || sel.includes('All')) {
+      return `${count} ${noun} • All Languages`;
+    }
+    if (sel.length === 1) {
+      return `${count} ${noun} • ${this.langLabel(sel[0])}`;
+    }
+    return `${count} ${noun} • ${sel.length} Languages`;
+  });
+
   ngOnInit(): void {
     void this.songsService.loadCatalog();
-    this.unregisterSearch = this.headerSearch.register({
+    const unregister = this.headerSearch.register({
       placeholder: 'Search songs, lyrics, authors...',
-      onChange: (q) => this.query.set(q),
+      onChange: (q) => this.onSearchChange(q),
     });
+    this.destroyRef.onDestroy(unregister);
   }
 
-  ngOnDestroy(): void {
-    this.unregisterSearch?.();
+  onSearchChange(val: string): void {
+    this.query.set(val);
+    if (val.trim().length > 0) {
+      void this.songsService.ensureFullCatalogForSearch();
+    }
+  }
+
+  selectAllQuickLanguages(): void {
+    const quick = this.quickLanguages();
+    this.selectedLanguages.set(quick.length > 0 ? quick : ['All']);
+  }
+
+  selectLanguageChip(code: string): void {
+    const cur = this.selectedLanguages().filter((l) => l.toLowerCase() !== 'all');
+    const next = cur.includes(code)
+      ? cur.filter((c) => c !== code)
+      : [...cur, code];
+    if (next.length === 0) {
+      this.selectAllQuickLanguages();
+    } else {
+      this.selectedLanguages.set(next);
+    }
+  }
+
+  resetFilters(): void {
+    this.query.set('');
+    this.selectedLanguages.set(['All']);
   }
 
   langLabel(code: string): string {
-    const clean = code.trim().toLowerCase();
-    return SUPPORTED_LANGUAGES[clean]?.englishName ?? code.toUpperCase();
+    return languageMetaFromCode(code).englishName;
+  }
+
+  songMetaLine(song: { language: string; collection?: string; author?: string }): string {
+    const parts = [this.langLabel(song.language)];
+    if (song.collection?.trim()) parts.push(song.collection.trim());
+    if (song.author?.trim()) parts.push(song.author.trim());
+    return parts.join(' · ');
   }
 }

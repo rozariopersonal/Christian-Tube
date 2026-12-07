@@ -38,6 +38,7 @@ import 'features/profile/settings_screen.dart';
 import 'features/profile/subscriptions_screen.dart';
 import 'features/profile/user_service.dart';
 import 'features/onboarding/screens/onboarding_screen.dart';
+import 'core/navigation/app_page_transitions.dart';
 import 'core/navigation/navigation_history_service.dart';
 import 'core/services/user_preference_service.dart';
 import 'features/search/models/video_search_models.dart';
@@ -447,13 +448,16 @@ class _ChristianAppState extends State<ChristianApp> {
             ),
             GoRoute(
               path: '/song/:id',
-              builder: (context, state) {
+              pageBuilder: (context, state) {
                 final songId = state.pathParameters['id'] ?? '';
                 final extra = state.extra;
                 final song = extra is Song ? extra : null;
-                return SongReaderScreen(
-                  songId: songId,
-                  initialSong: song,
+                return AppPageTransitions.sharedAxis(
+                  key: state.pageKey,
+                  child: SongReaderScreen(
+                    songId: songId,
+                    initialSong: song,
+                  ),
                 );
               },
             ),

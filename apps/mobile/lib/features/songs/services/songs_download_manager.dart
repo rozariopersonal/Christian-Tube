@@ -156,6 +156,7 @@ class SongsDownloadManager extends ChangeNotifier {
       } catch (_) {}
 
       _installed = true;
+      SqliteSongsCatalogAdapter.clearMemoryCache();
       return true;
     } catch (e) {
       debugPrint('SongsDownloadManager error: $e');
@@ -181,6 +182,7 @@ class SongsDownloadManager extends ChangeNotifier {
       debugPrint('Error removing songs database: $e');
     } finally {
       _installed = false;
+      SqliteSongsCatalogAdapter.clearMemoryCache();
       notifyListeners();
     }
   }
