@@ -14,7 +14,7 @@ class VideoSearchController extends ChangeNotifier {
 
   final VideoSearchService _service;
 
-  VideoSearchState _state = const VideoSearchState();
+  VideoSearchState _state;
   VideoSearchState get state => _state;
 
   int _searchSeq = 0;
@@ -28,8 +28,11 @@ class VideoSearchController extends ChangeNotifier {
   bool _videosLoadedForCurrentQuery = false;
   bool _shortsLoadedForCurrentQuery = false;
 
-  VideoSearchController({VideoSearchService? service})
-      : _service = service ?? VideoSearchService();
+  VideoSearchController({
+    VideoSearchService? service,
+    VideoSearchFilter initialFilter = VideoSearchFilter.all,
+  })  : _service = service ?? VideoSearchService(),
+        _state = VideoSearchState(filter: initialFilter);
 
   void _emit(VideoSearchState next) {
     if (_disposed) return;
