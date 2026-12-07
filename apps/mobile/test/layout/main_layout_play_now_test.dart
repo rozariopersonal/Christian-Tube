@@ -4,6 +4,10 @@ import 'package:go_router/go_router.dart';
 import 'package:mobile/core/models/video.dart';
 import 'package:mobile/core/navigation/navigation_history_service.dart';
 import 'package:mobile/core/theme/app_tokens.dart';
+import 'package:mobile/features/audio/controllers/audio_player_controller.dart';
+import 'package:mobile/features/audio/models/audio_track.dart';
+import 'package:mobile/features/audio/models/playback_state.dart';
+import 'package:mobile/features/audio/widgets/mini_audio_player.dart';
 import 'package:mobile/features/auth/auth_service.dart';
 import 'package:mobile/features/watch/controllers/video_queue_controller.dart';
 import 'package:mobile/features/watch/widgets/video_queue_mini_bar.dart';
@@ -70,6 +74,14 @@ Future<GoRouter> _pumpShell(
             builder: (_, state) => Scaffold(
               body: Center(
                 child: Text('WATCH_${state.pathParameters['id']}'),
+              ),
+            ),
+          ),
+          GoRoute(
+            path: '/audio/series/:id',
+            builder: (_, state) => Scaffold(
+              body: Center(
+                child: Text('AUDIO_SERIES_${state.pathParameters['id']}'),
               ),
             ),
           ),
@@ -177,6 +189,45 @@ void main() {
         expect(find.text('WATCH_v1'), findsOneWidget);
         expect(find.byType(VideoQueueMiniBar), findsNothing);
         expect(find.text('Active Queue Video'), findsNothing);
+        expect(tester.takeException(), isNull);
+      },
+    );
+
+    testWidgets(
+      'shows MiniAudioPlayer on compact /audio/series/:id when AppNavMode.hidden is active',
+      (tester) async {
+        final controller = VideoQueueController();
+        const track = AudioTrack(
+          id: 't1',
+          title: 'Walking in the Light',
+          seriesId: 's1',
+          seriesTitle: 'Living by Faith',
+          speaker: 'Zac Poonen',
+          durationSeconds: 1800,
+          audioUrl: 'https://www.cfcindia.org/01.mp3',
+        );
+        AudioPlayerController.instance.setStateForTesting(
+          const AudioPlayerState(
+            status: AudioPlaybackStatus.playing,
+            currentTrack: track,
+            isMiniPlayerVisible: true,
+          ),
+        );
+        addTearDown(() {
+          AudioPlayerController.instance.setStateForTesting(
+            const AudioPlayerState(),
+          );
+        });
+
+        await _pumpShell(
+          tester,
+          size: const Size(320, 800),
+          queueController: controller,
+          initialLocation: '/audio/series/s1',
+        );
+
+        expect(find.text('AUDIO_SERIES_s1'), findsOneWidget);
+        expect(find.byType(MiniAudioPlayer), findsOneWidget);
         expect(tester.takeException(), isNull);
       },
     );

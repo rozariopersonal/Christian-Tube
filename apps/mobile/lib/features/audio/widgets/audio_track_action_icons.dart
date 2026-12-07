@@ -84,6 +84,7 @@ class AudioTrackActionIcons extends StatelessWidget {
   final Widget? trailing;
   final AudioPlayerController? controller;
   final bool showQueueMenu;
+  final Color? foregroundColor;
 
   const AudioTrackActionIcons({
     super.key,
@@ -92,6 +93,7 @@ class AudioTrackActionIcons extends StatelessWidget {
     this.trailing,
     this.controller,
     this.showQueueMenu = true,
+    this.foregroundColor,
   });
 
   void _showFeedback(BuildContext context, String message) {
@@ -110,6 +112,9 @@ class AudioTrackActionIcons extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final tokens = context.tokens;
+    final iconColor = foregroundColor ?? tokens.onSurfaceMuted;
+    final dividerColor =
+        foregroundColor?.withValues(alpha: 0.25) ?? tokens.surfaceBorder;
     final hasVideo =
         track.youtubeVideoId != null && track.youtubeVideoId!.isNotEmpty;
     final activeController = controller ?? AudioPlayerController.instance;
@@ -122,13 +127,17 @@ class AudioTrackActionIcons extends StatelessWidget {
             child: Row(
               mainAxisSize: MainAxisSize.min,
               children: [
-                AudioTrackDownloadControl(track: track, compact: true),
+                AudioTrackDownloadControl(
+                  track: track,
+                  compact: true,
+                  foregroundColor: foregroundColor,
+                ),
                 if (hasVideo) ...[
                   const SizedBox(width: 4),
                   _GhostIconButton(
                     icon: Icons.videocam_outlined,
                     tooltip: 'Watch video',
-                    color: tokens.onSurfaceMuted,
+                    color: iconColor,
                     onPressed: () =>
                         openTrackVideo(context, track, positionSeconds),
                   ),
@@ -137,7 +146,7 @@ class AudioTrackActionIcons extends StatelessWidget {
                 _GhostIconButton(
                   icon: Icons.share_outlined,
                   tooltip: 'Share',
-                  color: tokens.onSurfaceMuted,
+                  color: iconColor,
                   onPressed: () => shareAudioTrack(track),
                 ),
                 if (showQueueMenu) ...[
@@ -146,20 +155,20 @@ class AudioTrackActionIcons extends StatelessWidget {
                     child: Container(
                       width: 1,
                       height: 16,
-                      color: tokens.surfaceBorder,
+                      color: dividerColor,
                     ),
                   ),
                   _GhostIconButton(
                     icon: Icons.bolt_rounded,
                     tooltip: 'Play Now',
-                    color: tokens.onSurfaceMuted,
+                    color: iconColor,
                     onPressed: () => activeController.playNow(track),
                   ),
                   const SizedBox(width: 4),
                   _GhostIconButton(
                     icon: Icons.playlist_play_rounded,
                     tooltip: 'Play Next',
-                    color: tokens.onSurfaceMuted,
+                    color: iconColor,
                     onPressed: () {
                       activeController.playNext(track);
                       _showFeedback(context, 'Added to Play Next');
@@ -169,7 +178,7 @@ class AudioTrackActionIcons extends StatelessWidget {
                   _GhostIconButton(
                     icon: Icons.add_to_queue_rounded,
                     tooltip: 'Add to Queue',
-                    color: tokens.onSurfaceMuted,
+                    color: iconColor,
                     onPressed: () {
                       activeController.addToQueue(track);
                       _showFeedback(context, 'Added to Play Now queue');

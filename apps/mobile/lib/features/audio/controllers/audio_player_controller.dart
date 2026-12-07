@@ -326,11 +326,13 @@ class AudioPlayerController extends ChangeNotifier {
     }
     if (errorStr.contains('html') ||
         errorStr.contains('text/html') ||
-        errorStr.contains('unsupported') ||
-        errorStr.contains('not a valid audio') ||
-        errorStr.contains('parser') ||
-        errorStr.contains('source error')) {
+        errorStr.contains('not a valid audio')) {
       return 'Received a webpage instead of audio. The source URL may be a player page, not a direct audio file.';
+    }
+    if (errorStr.contains('source error') ||
+        errorStr.contains('unsupported') ||
+        errorStr.contains('parser')) {
+      return 'Unable to play this audio source. Please check your connection and try again.';
     }
     if (errorStr.contains('cors') ||
         errorStr.contains('cross-origin') ||

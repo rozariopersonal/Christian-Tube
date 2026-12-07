@@ -322,7 +322,29 @@ class _MainLayoutScreenState extends State<MainLayoutScreen>
                 ),
               );
             case AppNavMode.hidden:
-              return Scaffold(body: widget.child);
+              final showHiddenAudioMini = _isAudioTabEnabled &&
+                  isAudioPage &&
+                  !service.isShortPlaying &&
+                  !service.isReaderFullscreen &&
+                  !service.isExplicitlyHidden;
+              return Scaffold(
+                body: widget.child,
+                bottomNavigationBar: showHiddenAudioMini
+                    ? ListenableBuilder(
+                        listenable: AudioPlayerController.instance,
+                        builder: (context, _) {
+                          final state = AudioPlayerController.instance.state;
+                          if (state.isMiniPlayerVisible && state.hasTrack) {
+                            return SafeArea(
+                              top: false,
+                              child: MiniAudioPlayer(state: state),
+                            );
+                          }
+                          return const SizedBox.shrink();
+                        },
+                      )
+                    : null,
+              );
           }
         },
       ),
