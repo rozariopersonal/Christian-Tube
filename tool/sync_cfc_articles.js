@@ -176,6 +176,60 @@ const MONTHS = {
   'Jul': '07', 'Aug': '08', 'Sep': '09', 'Oct': '10', 'Nov': '11', 'Dec': '12'
 };
 
+const MONTHS_LOWER = {
+  jan: '01', january: '01',
+  feb: '02', february: '02',
+  mar: '03', march: '03',
+  apr: '04', april: '04',
+  may: '05',
+  jun: '06', june: '06',
+  jul: '07', july: '07',
+  aug: '08', august: '08',
+  sep: '09', sept: '09', september: '09',
+  oct: '10', october: '10',
+  nov: '11', november: '11',
+  dec: '12', december: '12',
+};
+
+function resolveMonthStr(rawMonth) {
+  if (!rawMonth) return null;
+  const cleaned = rawMonth.trim().toLowerCase().replace(/\.$/, '');
+  if (MONTHS_LOWER[cleaned]) return MONTHS_LOWER[cleaned];
+  if (cleaned.length >= 3 && MONTHS_LOWER[cleaned.slice(0, 3)]) {
+    return MONTHS_LOWER[cleaned.slice(0, 3)];
+  }
+  return null;
+}
+
+/**
+ * Fallback date extractor from an individual WFTW article page HTML when a
+ * language grid card omits or localizes `wftw-month` / `wftw-year`.
+ */
+function extractArticlePageDate(html) {
+  const isoMatch =
+    html.match(/<time[^>]*datetime=["'](\d{4})-(\d{2})-(\d{2})/i) ||
+    html.match(/article:published_time["']\s+content=["'](\d{4})-(\d{2})-(\d{2})/i);
+  if (isoMatch) {
+    return {
+      year: parseInt(isoMatch[1], 10),
+      monthStr: isoMatch[2],
+      day: parseInt(isoMatch[3], 10),
+    };
+  }
+  const dayM = html.match(/<div class="wftw-day">\s*(\d+)\s*<\/div>/i);
+  const monM = html.match(/<div class="wftw-month">\s*([^<]+?)\s*<\/div>/i);
+  const yrM = html.match(/<div class="wftw-year">\s*(\d{4})\s*<\/div>/i);
+  const monthStr = monM ? resolveMonthStr(monM[1]) : null;
+  if (dayM && monthStr && yrM) {
+    return {
+      year: parseInt(yrM[1].trim(), 10),
+      monthStr,
+      day: parseInt(dayM[1].trim(), 10),
+    };
+  }
+  return null;
+}
+
 /**
  * Extracts the article body HTML from a WFTW article page.
  * Order of preference:
@@ -312,7 +366,7 @@ async function scrapeMonth(year, monthNum) {
           const dateObj = {
               day: dayMatch[1].trim(),
               month: monthMatch[1].trim(),
-              monthStr: MONTHS[monthMatch[1].trim()] || monthNum.toString().padStart(2, '0'),
+              monthStr: resolveMonthStr(monthMatch[1]) || MONTHS[monthMatch[1].trim()] || monthNum.toString().padStart(2, '0'),
               year: parseInt(yearMatch[1].trim(), 10)
           };
           const articleUrl = titleMatch[1];
@@ -337,7 +391,8 @@ async function scrapeLangMonth(lang, langEntry, year, monthNum, seenUrls) {
   const url = `${langEntry.base}/wftw?y=${year}&m=${monthNum}`;
   const html = await fetch(url);
 
-  const dir = path.join(RELEASES_ARTICLES_DIR, lang);
+  const dirCode = lang.toLowerCase();
+  const dir = path.join(RELEASES_ARTICLES_DIR, dirCode);
   if (!fs.existsSync(dir)) fs.mkdirSync(dir, { recursive: true });
 
   const monthStr = monthNum.toString().padStart(2, '0');
@@ -346,69 +401,96 @@ async function scrapeLangMonth(lang, langEntry, year, monthNum, seenUrls) {
   let found = 0;
   while ((block = excerptsRegex.exec(html)) !== null) {
       const dayMatch = block[1].match(/<div class="wftw-day">\s*(\d+)\s*<\/div>/i);
+      const monthMatch = block[1].match(/<div class="wftw-month">\s*([^<]+?)\s*<\/div>/i);
+      const yearMatch = block[1].match(/<div class="wftw-year">\s*(\d{4})\s*<\/div>/i);
       const titleMatch = block[1].match(/<a href="(https?:\/\/[^"]+\/wftw\/[^"]+)">([\s\S]*?)<\/a>/i);
       if (!dayMatch || !titleMatch) continue;
 
       const dayNum = parseInt(dayMatch[1].trim(), 10);
       if (Number.isNaN(dayNum)) continue;
 
+      const parsedMonthStr = monthMatch ? resolveMonthStr(monthMatch[1]) : null;
+      const parsedYear = yearMatch ? parseInt(yearMatch[1].trim(), 10) : null;
+      if (parsedMonthStr && parsedYear && (parsedYear !== year || parsedMonthStr !== monthStr)) {
+          // Sparse language month pages pad their grid with articles from other months;
+          // skip them here so they are only captured on their true month page.
+          continue;
+      }
+
       const articleUrl = titleMatch[1];
-      // Sparse language months pad their grid with the most recent article(s),
-      // which then bubble up in every later month page. A URL already captured
-      // for this language this run belongs to an earlier month — skip it.
       if (seenUrls.has(articleUrl)) {
-          console.log(`[${lang}] seen (pad skip): ${articleUrl}`);
+          console.log(`[${dirCode}] seen (pad skip): ${articleUrl}`);
           continue;
       }
       seenUrls.add(articleUrl);
 
       const dateObj = {
           day: dayNum,
-          month: '',
-          monthStr,
-          year: year
+          month: monthMatch ? monthMatch[1].trim() : '',
+          monthStr: parsedMonthStr || monthStr,
+          year: parsedYear || year,
+          needsPageDateFallback: !(parsedMonthStr && parsedYear),
       };
       const title = cleanHtml(titleMatch[2]);
       found++;
 
       const articleId = `${dateObj.year}_${dateObj.monthStr}_${dayNum.toString().padStart(2, '0')}`;
       const outPath = path.join(dir, `${articleId}.json`);
-      if (fs.existsSync(outPath)) {
-          console.log(`[${lang}] exists: ${articleId}`);
+      if (!dateObj.needsPageDateFallback && fs.existsSync(outPath)) {
+          console.log(`[${dirCode}] exists: ${articleId}`);
           continue;
       }
       try {
-          await processLangArticle(lang, dir, articleUrl, title, dateObj);
+          await processLangArticle(dirCode, dir, articleUrl, title, dateObj);
       } catch (e) {
           // A bad page must not abort the language crawl; the missing file is
           // retried on the next run.
-          console.error(`[${lang}] SKIP (continue): ${title} -- ${e.message}`);
+          console.error(`[${dirCode}] SKIP (continue): ${title} -- ${e.message}`);
       }
   }
   return found;
 }
 
 async function processLangArticle(lang, dir, url, title, dateObj) {
-  const articleId = `${dateObj.year}_${dateObj.monthStr}_${dateObj.day.toString().padStart(2, '0')}`;
+  const html = await fetch(url);
+  let resolvedYear = dateObj.year;
+  let resolvedMonthStr = dateObj.monthStr;
+  let resolvedDay = dateObj.day;
+  if (dateObj.needsPageDateFallback) {
+    const pageDate = extractArticlePageDate(html);
+    if (pageDate) {
+      resolvedYear = pageDate.year;
+      resolvedMonthStr = pageDate.monthStr;
+      resolvedDay = pageDate.day;
+    }
+  }
+
+  const dayPadded = resolvedDay.toString().padStart(2, '0');
+  const articleId = `${resolvedYear}_${resolvedMonthStr}_${dayPadded}`;
+  const outPath = path.join(dir, `${articleId}.json`);
+  if (dateObj.needsPageDateFallback && fs.existsSync(outPath)) {
+    console.log(`[${lang}] exists: ${articleId}`);
+    return;
+  }
+
   console.log(`[${lang}] Processing article: ${articleId} - ${title}`);
 
-  const html = await fetch(url);
   const contentHtml = extractBodyHtml(html);
   const { lines } = buildLines(contentHtml, title);
 
   const articleJson = {
     id: articleId,
     title: title,
-    date: `${dateObj.year}-${dateObj.monthStr}-${dateObj.day.toString().padStart(2, '0')}`,
+    date: `${resolvedYear}-${resolvedMonthStr}-${dayPadded}`,
     author: "Zac Poonen",
     lines: lines
   };
-  fs.writeFileSync(path.join(dir, `${articleId}.json`), JSON.stringify(articleJson, null, 2));
+  fs.writeFileSync(outPath, JSON.stringify(articleJson, null, 2));
 }
 
 /** Deep backfill for one language: current month down to its floor year. */
 async function crawlLangDeep(langEntry) {
-  const lang = langEntry.code;
+  const lang = langEntry.code.toLowerCase();
   console.log(`\n=== Deep crawl ${langEntry.label} (${lang}) ===`);
   const seenUrls = new Set();
 
@@ -553,7 +635,7 @@ function finishLanguages() {
   langCounts.push({ code: 'en', count: en.length });
 
   for (const entry of LANGUAGE_MANIFEST) {
-    const code = entry.code;
+    const code = entry.code.toLowerCase();
     if (code === 'en') continue;
     const dir = path.join(RELEASES_ARTICLES_DIR, code);
     const index = buildLangIndex(dir);
@@ -573,7 +655,7 @@ function finishLanguages() {
 
   // Language manifest for the app's language picker. Names come from the
   // tool manifest; order: most articles first.
-  const nameOf = new Map(LANGUAGE_MANIFEST.map((l) => [l.code, l.label]));
+  const nameOf = new Map(LANGUAGE_MANIFEST.map((l) => [l.code.toLowerCase(), l.label]));
   const manifest = langCounts
     .sort((a, b) => b.count - a.count)
     .map((c) => ({ code: c.code, name: nameOf.get(c.code) || c.code, count: c.count }));

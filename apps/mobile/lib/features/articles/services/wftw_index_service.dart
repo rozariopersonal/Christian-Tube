@@ -83,6 +83,25 @@ class WftwIndexService {
     }
   }
 
+  Future<void> _pruneStaleFiles(File keepFile, String baseName) async {
+    try {
+      final dir = keepFile.parent;
+      if (!await dir.exists()) return;
+      final prefix = '${baseName}_';
+      await for (final entity in dir.list()) {
+        if (entity is! File) continue;
+        try {
+          final name = p.basename(entity.path);
+          if ((name.startsWith(prefix) || name == '$baseName.json') &&
+              name.endsWith('.json') &&
+              entity.path != keepFile.path) {
+            await entity.delete();
+          }
+        } catch (_) {}
+      }
+    } catch (_) {}
+  }
+
   /// Recent articles preview for instant Library shelf rendering (~5-6 KB).
   Future<List<WftwIndexEntry>> getRecentArticles({bool forceRefresh = false}) async {
     if (!forceRefresh && _recentCache != null && _recentCache!.isNotEmpty) {
@@ -119,6 +138,7 @@ class WftwIndexService {
           if (cacheFile != null) {
             try {
               await cacheFile.writeAsString(response.data!);
+              await _pruneStaleFiles(cacheFile, 'recent');
             } catch (_) {}
           }
           return recent;
@@ -160,6 +180,7 @@ class WftwIndexService {
           if (cacheFile != null) {
             try {
               await cacheFile.writeAsString(response.data!);
+              await _pruneStaleFiles(cacheFile, 'index');
             } catch (_) {}
           }
           return entries;
