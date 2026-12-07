@@ -154,6 +154,112 @@ void main() {
     });
 
     testWidgets(
+        'does not switch away from current short when list refreshes with same targetVersion',
+        (tester) async {
+      final initialItems = [
+        _makeLocalItem(id: 'local_a', title: 'Alpha Short'),
+        _makeLocalItem(id: 'local_b', title: 'Beta Short'),
+      ];
+
+      await tester.pumpWidget(
+        _wrapWithTheme(
+          FullscreenShortsPlayer(
+            localItems: initialItems,
+            initialIndex: 0,
+            targetVersion: 1,
+            onClose: () {},
+          ),
+        ),
+      );
+      await tester.pump();
+
+      // Swipe to Beta Short (page 1)
+      await tester.drag(find.byType(PageView), const Offset(0, -600));
+      await tester.pumpAndSettle();
+      expect(find.text('Beta Short'), findsWidgets);
+
+      // Background refresh replaces index 0 and drops Beta Short from the feed,
+      // while targetVersion stays at 1 (no explicit user navigation).
+      final refreshedItems = [
+        _makeLocalItem(id: 'local_z', title: 'Refreshed First Short'),
+        _makeLocalItem(id: 'local_c', title: 'Gamma Short'),
+      ];
+
+      await tester.pumpWidget(
+        _wrapWithTheme(
+          FullscreenShortsPlayer(
+            localItems: refreshedItems,
+            initialIndex: 0,
+            targetVersion: 1,
+            onClose: () {},
+          ),
+        ),
+      );
+      await tester.pump();
+      await tester.pump();
+
+      // Still playing Beta Short; did not jump back to initialIndex 0 or swap to Gamma Short
+      expect(find.text('Beta Short'), findsWidgets);
+      expect(find.text('Refreshed First Short'), findsNothing);
+
+      // Swipe to newly appended items (page 2: Refreshed First Short, page 3: Gamma Short)
+      await tester.drag(find.byType(PageView), const Offset(0, -600));
+      await tester.pumpAndSettle();
+      expect(find.text('Refreshed First Short'), findsWidgets);
+
+      await tester.drag(find.byType(PageView), const Offset(0, -600));
+      await tester.pumpAndSettle();
+      expect(find.text('Gamma Short'), findsWidgets);
+
+      await tester.pumpWidget(const SizedBox.shrink());
+      await tester.pump();
+    });
+
+    testWidgets(
+        'switches active short when targetVersion increments even at same initialIndex',
+        (tester) async {
+      final initialItems = [
+        _makeLocalItem(id: 'local_a', title: 'Alpha Short'),
+        _makeLocalItem(id: 'local_b', title: 'Beta Short'),
+      ];
+      final updatedItems = [
+        _makeLocalItem(id: 'local_z', title: 'Search Selected Short'),
+        ...initialItems,
+      ];
+
+      await tester.pumpWidget(
+        _wrapWithTheme(
+          FullscreenShortsPlayer(
+            localItems: initialItems,
+            initialIndex: 0,
+            targetVersion: 1,
+            onClose: () {},
+          ),
+        ),
+      );
+      await tester.pump();
+      expect(find.text('Alpha Short'), findsWidgets);
+
+      await tester.pumpWidget(
+        _wrapWithTheme(
+          FullscreenShortsPlayer(
+            localItems: updatedItems,
+            initialIndex: 0,
+            targetVersion: 2,
+            onClose: () {},
+          ),
+        ),
+      );
+      await tester.pump();
+      await tester.pump();
+
+      expect(find.text('Search Selected Short'), findsWidgets);
+
+      await tester.pumpWidget(const SizedBox.shrink());
+      await tester.pump();
+    });
+
+    testWidgets(
         'BottomBarVisibilityService.isShortPlaying tracks active player count without leaking on dispose',
         (tester) async {
       BottomBarVisibilityService.instance.setShortPlaying(false);

@@ -26,6 +26,7 @@ class FullscreenShortsPlayer extends StatefulWidget {
   final List<Short>? shorts;
   final List<LocalShortItem>? localItems;
   final int initialIndex;
+  final int? targetVersion;
   final VoidCallback onClose;
   final VoidCallback? onLoadMore;
   final ShortsOrchestratorService? orchestrator;
@@ -36,6 +37,7 @@ class FullscreenShortsPlayer extends StatefulWidget {
     this.shorts,
     this.localItems,
     required this.initialIndex,
+    this.targetVersion,
     required this.onClose,
     this.onLoadMore,
     this.orchestrator,
@@ -52,6 +54,8 @@ class _FullscreenShortsPlayerState extends State<FullscreenShortsPlayer> {
 
   late PageController _pageController;
   late int _currentPage;
+  List<Short>? _activeShorts;
+  List<LocalShortItem>? _activeLocalItems;
 
   bool _isPlaying = true;
   bool _wasPlayingBeforeHidden = false;
@@ -70,7 +74,7 @@ class _FullscreenShortsPlayerState extends State<FullscreenShortsPlayer> {
   bool _showFavouriteBurst = false;
   Timer? _favouriteBurstTimer;
 
-  int get _itemCount => widget.shorts?.length ?? widget.localItems?.length ?? 0;
+  int get _itemCount => _activeShorts?.length ?? _activeLocalItems?.length ?? 0;
 
   String? _shortIdAt(FullscreenShortsPlayer w, int index) {
     if (w.shorts != null) {
@@ -86,9 +90,78 @@ class _FullscreenShortsPlayerState extends State<FullscreenShortsPlayer> {
     return null;
   }
 
+  String? _activeShortIdAt(int index) {
+    if (_activeShorts != null) {
+      if (index >= 0 && index < _activeShorts!.length) {
+        return _activeShorts![index].id;
+      }
+      return null;
+    }
+    if (_activeLocalItems != null) {
+      if (index >= 0 && index < _activeLocalItems!.length) {
+        return _activeLocalItems![index].id;
+      }
+      return null;
+    }
+    return null;
+  }
+
+  void _syncActiveListsFromWidget() {
+    _activeShorts = widget.shorts != null ? List<Short>.of(widget.shorts!) : null;
+    _activeLocalItems = widget.localItems != null
+        ? List<LocalShortItem>.of(widget.localItems!)
+        : null;
+  }
+
+  void _mergeActiveListsFromWidget() {
+    if (widget.shorts != null) {
+      if (_activeShorts == null) {
+        _activeShorts = List<Short>.of(widget.shorts!);
+      } else {
+        final byId = <String, Short>{
+          for (final s in widget.shorts!) s.id: s,
+        };
+        final existingIds = <String>{};
+        final merged = <Short>[];
+        for (final existing in _activeShorts!) {
+          existingIds.add(existing.id);
+          merged.add(byId[existing.id] ?? existing);
+        }
+        for (final incoming in widget.shorts!) {
+          if (existingIds.add(incoming.id)) {
+            merged.add(incoming);
+          }
+        }
+        _activeShorts = merged;
+      }
+    }
+    if (widget.localItems != null) {
+      if (_activeLocalItems == null) {
+        _activeLocalItems = List<LocalShortItem>.of(widget.localItems!);
+      } else {
+        final byId = <String, LocalShortItem>{
+          for (final item in widget.localItems!) item.id: item,
+        };
+        final existingIds = <String>{};
+        final merged = <LocalShortItem>[];
+        for (final existing in _activeLocalItems!) {
+          existingIds.add(existing.id);
+          merged.add(byId[existing.id] ?? existing);
+        }
+        for (final incoming in widget.localItems!) {
+          if (existingIds.add(incoming.id)) {
+            merged.add(incoming);
+          }
+        }
+        _activeLocalItems = merged;
+      }
+    }
+  }
+
   @override
   void initState() {
     super.initState();
+    _syncActiveListsFromWidget();
     final maxIndex = _itemCount > 0 ? _itemCount - 1 : 0;
     _currentPage = widget.initialIndex.clamp(0, maxIndex);
     _isPlaying = widget.isVisible;
@@ -118,43 +191,55 @@ class _FullscreenShortsPlayerState extends State<FullscreenShortsPlayer> {
       }
     }
 
-    final oldTargetId = _shortIdAt(oldWidget, oldWidget.initialIndex);
-    final newTargetId = _shortIdAt(widget, widget.initialIndex);
-    final targetChanged = widget.initialIndex != oldWidget.initialIndex ||
-        (newTargetId != null && newTargetId != oldTargetId);
+    final bool targetChanged;
+    if (widget.targetVersion != null || oldWidget.targetVersion != null) {
+      targetChanged = widget.targetVersion != oldWidget.targetVersion ||
+          widget.initialIndex != oldWidget.initialIndex;
+    } else {
+      final oldTargetId = _shortIdAt(oldWidget, oldWidget.initialIndex);
+      final newTargetId = _shortIdAt(widget, widget.initialIndex);
+      targetChanged = widget.initialIndex != oldWidget.initialIndex ||
+          (newTargetId != null && newTargetId != oldTargetId);
+    }
 
-    if (targetChanged && _itemCount > 0) {
-      final targetPage = widget.initialIndex.clamp(0, _itemCount - 1);
-      _currentPage = targetPage;
-      _isPlaying = widget.isVisible;
-      _wasPlayingBeforeHidden = !widget.isVisible;
-      _areControlsVisible = true;
-      _isScrubbing = false;
-      _showFavouriteBurst = false;
-      _currentPosition = 0.0;
-      _totalDuration = 0.0;
-      _favouriteBurstTimer?.cancel();
-      if (_isPlaying) {
-        _startAutoHideTimer();
-      } else {
-        _autoHideTimer?.cancel();
+    if (targetChanged) {
+      _syncActiveListsFromWidget();
+      if (_itemCount > 0) {
+        final targetPage = widget.initialIndex.clamp(0, _itemCount - 1);
+        _currentPage = targetPage;
+        _isPlaying = widget.isVisible;
+        _wasPlayingBeforeHidden = !widget.isVisible;
+        _areControlsVisible = true;
+        _isScrubbing = false;
+        _showFavouriteBurst = false;
+        _currentPosition = 0.0;
+        _totalDuration = 0.0;
+        _favouriteBurstTimer?.cancel();
+        if (_isPlaying) {
+          _startAutoHideTimer();
+        } else {
+          _autoHideTimer?.cancel();
+        }
+        WidgetsBinding.instance.addPostFrameCallback((_) {
+          if (mounted &&
+              _pageController.hasClients &&
+              _pageController.page?.round() != _currentPage) {
+            _pageController.jumpToPage(_currentPage);
+          }
+        });
       }
-      WidgetsBinding.instance.addPostFrameCallback((_) {
-        if (mounted &&
-            _pageController.hasClients &&
-            _pageController.page?.round() != _currentPage) {
-          _pageController.jumpToPage(_currentPage);
-        }
-      });
-    } else if (_itemCount > 0 && _currentPage >= _itemCount) {
-      _currentPage = _itemCount - 1;
-      WidgetsBinding.instance.addPostFrameCallback((_) {
-        if (mounted &&
-            _pageController.hasClients &&
-            _pageController.page?.round() != _currentPage) {
-          _pageController.jumpToPage(_currentPage);
-        }
-      });
+    } else {
+      _mergeActiveListsFromWidget();
+      if (_itemCount > 0 && _currentPage >= _itemCount) {
+        _currentPage = _itemCount - 1;
+        WidgetsBinding.instance.addPostFrameCallback((_) {
+          if (mounted &&
+              _pageController.hasClients &&
+              _pageController.page?.round() != _currentPage) {
+            _pageController.jumpToPage(_currentPage);
+          }
+        });
+      }
     }
   }
 
@@ -274,11 +359,11 @@ class _FullscreenShortsPlayerState extends State<FullscreenShortsPlayer> {
     final isCurrentActive = index == _currentPage;
     final slotIndex = index % 3;
 
-    final short = widget.shorts != null
-        ? widget.shorts![index]
-        : widget.localItems![index].toShort();
+    final short = _activeShorts != null
+        ? _activeShorts![index]
+        : _activeLocalItems![index].toShort();
     final localItem =
-        widget.localItems != null ? widget.localItems![index] : null;
+        _activeLocalItems != null ? _activeLocalItems![index] : null;
 
     final hasLocalVideo = localItem != null &&
         localItem.localVideoPath != null &&
@@ -490,8 +575,9 @@ class _FullscreenShortsPlayerState extends State<FullscreenShortsPlayer> {
                       }
                     },
                     itemBuilder: (context, index) {
+                      final shortId = _activeShortIdAt(index) ?? '$index';
                       return _ShortPageItem(
-                        key: ValueKey('short_page_$index'),
+                        key: ValueKey('short_page_$shortId'),
                         index: index,
                         currentPage: _currentPage,
                         child: _buildShortPlayerStack(index),
