@@ -1,7 +1,13 @@
-import { HttpException, HttpStatus, NotFoundException } from '@nestjs/common';
+import {
+  BadRequestException,
+  HttpException,
+  HttpStatus,
+  NotFoundException,
+} from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import axios from 'axios';
-import { OnlineBibleService } from './online-bible.service';
+import { BibleController } from './bible.controller';
+import { OnlineBibleService, decodeHtmlEntities } from './online-bible.service';
 
 jest.mock('axios');
 const mockedAxios = axios as jest.Mocked<typeof axios>;
@@ -285,5 +291,131 @@ describe('OnlineBibleService', () => {
       if (origYv !== undefined) process.env.YOUVERSION_APP_KEY = origYv;
       if (origAb !== undefined) process.env.API_BIBLE_KEY = origAb;
     }
+  });
+
+  it('fetches from API.Bible JSON, parses spans and single verses, and upserts', async () => {
+    mockedAxios.get.mockResolvedValue({
+      status: 200,
+      data: {
+        data: {
+          content: [
+            {
+              items: [
+                { name: 'verse', attrs: { number: '1-2' } },
+                { type: 'text', text: 'First   two verses.' },
+                { name: 'verse', attrs: { sid: 'GEN.1.3' } },
+                { type: 'text', text: 'Third verse.' },
+              ],
+            },
+          ],
+        },
+      },
+    });
+
+    const service = new OnlineBibleService(
+      prisma as any,
+      configService,
+      cacheService as any,
+    );
+
+    const res = await service.getChapter('NLT', 1, 1);
+    expect(res.provider).toBe('apibible');
+    expect(res.verses).toEqual([
+      {
+        version_id: 'NLT',
+        book_name: 'Genesis',
+        book_number: 1,
+        chapter: 1,
+        verse: 1,
+        verse_end: 2,
+        verse_span: '1-2',
+        text: 'First two verses.',
+      },
+      {
+        version_id: 'NLT',
+        book_name: 'Genesis',
+        book_number: 1,
+        chapter: 1,
+        verse: 3,
+        text: 'Third verse.',
+      },
+    ]);
+    expect(prisma.onlineBibleChapter.upsert).toHaveBeenCalledTimes(1);
+  });
+
+  it('validates versionId, bookNumber, and chapter, and parses Retry-After headers', async () => {
+    const service = new OnlineBibleService(
+      prisma as any,
+      configService,
+      cacheService as any,
+    );
+
+    await expect(service.getChapter('UNKNOWN', 1, 1)).rejects.toBeInstanceOf(
+      NotFoundException,
+    );
+    await expect(service.getChapter('NIV', 0, 1)).rejects.toBeInstanceOf(
+      BadRequestException,
+    );
+    await expect(service.getChapter('NIV', 1, 0)).rejects.toBeInstanceOf(
+      BadRequestException,
+    );
+
+    mockedAxios.get.mockRejectedValueOnce({
+      isAxiosError: true,
+      response: {
+        status: 429,
+        headers: { 'retry-after': '120' },
+        data: 'Rate limit exceeded.',
+      },
+    });
+
+    await expect(service.getChapter('NIV', 1, 1)).rejects.toMatchObject({
+      status: HttpStatus.TOO_MANY_REQUESTS,
+      response: expect.objectContaining({ retryAfterSec: 120 }),
+    });
+
+    prisma.onlineBibleChapter.count.mockResolvedValue(42);
+    const status = await service.getOnlineStatus();
+    expect(status.cachedChaptersCount).toBe(42);
+    expect(status.providers.youversion.inCooldown).toBe(true);
+    expect(status.providers.youversion.retryAfterSec).toBeGreaterThan(0);
+    expect(status.providers.apibible.configured).toBe(true);
+  });
+
+  it('decodes numeric and hex HTML entities', () => {
+    expect(decodeHtmlEntities('A &#38; B &#x2014; C &unknown;')).toBe(
+      'A & B \u2014 C &unknown;',
+    );
+  });
+
+  it('BibleController sets Cache-Control on 200 and Retry-After on 429', async () => {
+    const mockOnlineService = {
+      getOnlineStatus: jest.fn().mockResolvedValue({ cachedChaptersCount: 1 }),
+      getChapter: jest.fn().mockResolvedValue({
+        versionId: 'NIV',
+        bookNumber: 43,
+        chapter: 3,
+        provider: 'youversion',
+        verses: [],
+      }),
+    };
+    const controller = new BibleController({} as any, mockOnlineService as any);
+    const res = { setHeader: jest.fn() } as any;
+
+    await controller.getOnlineChapter('NIV', 43, 3, res);
+    expect(res.setHeader).toHaveBeenCalledWith('Cache-Control', 'public, max-age=86400');
+
+    mockOnlineService.getChapter.mockRejectedValueOnce(
+      new HttpException(
+        { statusCode: 429, message: 'Rate limited', retryAfterSec: 90 },
+        HttpStatus.TOO_MANY_REQUESTS,
+      ),
+    );
+    await expect(controller.getOnlineChapter('NIV', 43, 4, res)).rejects.toBeInstanceOf(
+      HttpException,
+    );
+    expect(res.setHeader).toHaveBeenCalledWith('Retry-After', '90');
+    await controller.getOnlineStatus();
+    expect(mockOnlineService.getOnlineStatus).toHaveBeenCalled();
   });
 });
