@@ -290,12 +290,14 @@ class VideoGridCard extends StatelessWidget {
   final Video video;
   final VoidCallback? onTap;
   final VoidCallback? onOptionTap;
+  final bool showOptionsButton;
 
   const VideoGridCard({
     super.key,
     required this.video,
     this.onTap,
     this.onOptionTap,
+    this.showOptionsButton = true,
   });
 
   @override
@@ -389,22 +391,23 @@ class VideoGridCard extends StatelessWidget {
                   style: theme.textTheme.bodySmall?.copyWith(color: tokens.onSurfaceMuted),
                 ),
               ),
-              IconButton(
-                tooltip: 'Video options',
-                icon: Icon(Icons.more_vert, size: 16, color: tokens.onSurfaceMuted),
-                padding: EdgeInsets.zero,
-                constraints: const BoxConstraints(minWidth: 32, minHeight: 32),
-                onPressed: () {
-                  if (onOptionTap != null) {
-                    onOptionTap!();
-                  } else {
-                    VideoOptionsBottomSheet.show(
-                      context,
-                      video: video,
-                    );
-                  }
-                },
-              ),
+              if (showOptionsButton)
+                IconButton(
+                  tooltip: 'Video options',
+                  icon: Icon(Icons.more_vert, size: 16, color: tokens.onSurfaceMuted),
+                  padding: EdgeInsets.zero,
+                  constraints: const BoxConstraints(minWidth: 32, minHeight: 32),
+                  onPressed: () {
+                    if (onOptionTap != null) {
+                      onOptionTap!();
+                    } else {
+                      VideoOptionsBottomSheet.show(
+                        context,
+                        video: video,
+                      );
+                    }
+                  },
+                ),
             ],
           ),
         ],

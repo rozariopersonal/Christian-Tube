@@ -1,0 +1,371 @@
+import 'package:flutter/material.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:mobile/core/config/app_config.dart';
+import 'package:mobile/core/layout/shell_back_handler.dart';
+import 'package:mobile/core/models/playlist.dart';
+import 'package:mobile/core/models/short.dart';
+import 'package:mobile/core/models/video.dart';
+import 'package:mobile/core/theme/app_tokens.dart';
+import 'package:mobile/features/playlists/services/playlist_service.dart';
+import 'package:mobile/features/playlists/services/watch_later_service.dart';
+import 'package:mobile/features/search/controllers/video_search_controller.dart';
+import 'package:mobile/features/search/models/video_search_models.dart';
+import 'package:mobile/features/search/search_screen.dart';
+import 'package:mobile/features/search/services/video_search_service.dart';
+import 'package:mobile/features/watch/controllers/video_queue_controller.dart';
+import 'package:mobile/shared/ui/search_video_card.dart';
+import 'package:mobile/shared/ui/video_card.dart';
+import 'package:shared_preferences/shared_preferences.dart';
+
+Video _video(String id, {String? title}) => Video(
+      id: id,
+      title: title ?? 'Saved by Grace Through Faith — Exposition $id',
+      thumbnailUrl: '',
+      channelId: 'ch1',
+      channelTitle: 'Desiring God',
+      viewCount: 48000,
+      publishedAt: DateTime(2025, 1, 1),
+      duration: '34:18',
+      type: 'VIDEO',
+    );
+
+Short _short(String id, {String? title}) => Short(
+      id: id,
+      title: title ?? 'What Grace Really Means $id',
+      videoUrl: 'https://www.youtube.com/shorts/$id',
+      thumbnailUrl: '',
+      channelId: 'ch1',
+      channelTitle: 'Desiring God',
+      viewCount: 18000,
+      publishedAt: DateTime(2025, 1, 1),
+      duration: '0:52',
+      durationSeconds: 52,
+    );
+
+class _FakeSearchService extends VideoSearchService {
+  List<Video> videos;
+  List<Short> shorts;
+  bool throwOnSearch = false;
+
+  _FakeSearchService({
+    this.videos = const [],
+    this.shorts = const [],
+  });
+
+  @override
+  Future<List<Video>> searchVideos({
+    required String query,
+    required VideoSearchSort sort,
+    int limit = 24,
+    int offset = 0,
+    cancelToken,
+  }) async {
+    if (throwOnSearch) throw Exception('network error');
+    return offset == 0 ? videos : const [];
+  }
+
+  @override
+  Future<List<Short>> searchShorts({
+    required String query,
+    required VideoSearchSort sort,
+    int limit = 24,
+    int offset = 0,
+    cancelToken,
+  }) async {
+    if (throwOnSearch) throw Exception('network error');
+    return offset == 0 ? shorts : const [];
+  }
+}
+
+class _FakeWatchLaterService extends WatchLaterService {
+  final Set<String> savedIds;
+  int toggleCalls = 0;
+
+  _FakeWatchLaterService({Set<String>? initial})
+      : savedIds = initial ?? <String>{},
+        super.forTesting();
+
+  @override
+  bool isWatchLater(String videoId) => savedIds.contains(videoId);
+
+  @override
+  Future<bool> toggleWatchLater(Video video) async {
+    toggleCalls++;
+    if (savedIds.contains(video.id)) {
+      savedIds.remove(video.id);
+      notifyListeners();
+      return false;
+    }
+    savedIds.add(video.id);
+    notifyListeners();
+    return true;
+  }
+}
+
+class _FakePlaylistService extends PlaylistService {
+  final List<(String, List<Video>)> created = [];
+
+  _FakePlaylistService() : super.forTesting();
+
+  @override
+  Future<Playlist> createPlaylistWithVideos(
+    String name, {
+    required List<Video> videos,
+    String? description,
+  }) async {
+    created.add((name, List<Video>.from(videos)));
+    return Playlist(
+      id: 'pl_${created.length}',
+      title: name,
+      videos: videos,
+      createdAt: DateTime(2025, 1, 1),
+      updatedAt: DateTime(2025, 1, 1),
+    );
+  }
+}
+
+Widget _wrap(
+  Widget child, {
+  required double width,
+  double textScale = 1.0,
+  bool dark = true,
+}) {
+  return MediaQuery(
+    data: MediaQueryData(
+      size: Size(width, 900),
+      textScaler: TextScaler.linear(textScale),
+    ),
+    child: MaterialApp(
+      theme: dark
+          ? ThemeData.dark().copyWith(extensions: const [AppTokens.dark])
+          : ThemeData.light().copyWith(extensions: const [AppTokens.light]),
+      home: child,
+    ),
+  );
+}
+
+void main() {
+  setUpAll(() {
+    SharedPreferences.setMockInitialValues({});
+  });
+
+  tearDown(() {
+    ShellBackHandler.resetInterceptors();
+  });
+
+  group('SearchScreen responsive & no-overflow contract (AGENTS.md)', () {
+    for (final width in const [320.0, 600.0, 840.0, 1400.0]) {
+      testWidgets(
+        'renders results and selection mode without overflow at ${width.toInt()}dp (2.0x text scale)',
+        (tester) async {
+          tester.view.physicalSize = Size(width, 900);
+          tester.view.devicePixelRatio = 1.0;
+          addTearDown(tester.view.resetPhysicalSize);
+          addTearDown(tester.view.resetDevicePixelRatio);
+
+          tester.view.physicalSize = const Size(840, 900);
+        tester.view.devicePixelRatio = 1.0;
+        addTearDown(tester.view.resetPhysicalSize);
+        addTearDown(tester.view.resetDevicePixelRatio);
+
+        final service = _FakeSearchService(
+            videos: [_video('v1'), _video('v2'), _video('v3')],
+            shorts: [_short('s1'), _short('s2'), _short('s3'), _short('s4')],
+          );
+          final controller = VideoSearchController(service: service);
+          addTearDown(controller.dispose);
+          await controller.search('grace');
+
+          await tester.pumpWidget(
+            _wrap(
+              SearchScreen(
+                controller: controller,
+                watchLaterService: _FakeWatchLaterService(),
+                playlistService: _FakePlaylistService(),
+                queueController: VideoQueueController(),
+              ),
+              width: width,
+              textScale: 2.0,
+              dark: width != 600.0, // exercises both dark and light themes
+            ),
+          );
+          await tester.pumpAndSettle();
+
+          expect(tester.takeException(), isNull);
+          // No leading back button
+          expect(find.byIcon(Icons.arrow_back), findsNothing);
+          // Compact uses SearchVideoCard; medium/expanded use VideoGridCard
+          if (width < 600) {
+            expect(find.byType(SearchVideoCard), findsWidgets);
+            expect(find.byType(VideoGridCard), findsNothing);
+          } else {
+            expect(find.byType(VideoGridCard), findsWidgets);
+            expect(find.byType(SearchVideoCard), findsNothing);
+          }
+
+          // Enter selection mode & verify zero overflow with bottom bar
+          controller.enterSelectionMode(initialVideoId: 'v1');
+          await tester.pumpAndSettle();
+          expect(tester.takeException(), isNull);
+          expect(find.text('Play Now'), findsOneWidget);
+          expect(find.text('Watch Later'), findsOneWidget);
+          expect(find.text('Create Playlist'), findsOneWidget);
+        },
+      );
+    }
+  });
+
+  group('SearchScreen workflows & actions', () {
+    testWidgets('idle topic chip triggers search and updates text field',
+        (tester) async {
+      final originalCategories = AppConfig.defaultCategories;
+      AppConfig.defaultCategories = const ['All', 'Sermons', 'Worship'];
+      addTearDown(() => AppConfig.defaultCategories = originalCategories);
+
+      final service = _FakeSearchService(videos: [_video('v1')]);
+      final controller = VideoSearchController(service: service);
+      addTearDown(controller.dispose);
+
+      await tester.pumpWidget(
+        _wrap(
+          SearchScreen(
+            controller: controller,
+            watchLaterService: _FakeWatchLaterService(),
+            playlistService: _FakePlaylistService(),
+            queueController: VideoQueueController(),
+          ),
+          width: 400,
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      expect(find.text('Search videos & shorts'), findsOneWidget);
+      await tester.tap(find.text('Sermons'));
+      await tester.pumpAndSettle();
+
+      expect(controller.state.submittedQuery, 'Sermons');
+      expect(find.byType(SearchVideoCard), findsOneWidget);
+    });
+
+    testWidgets('Play all populates VideoQueueController', (tester) async {
+      final service = _FakeSearchService(videos: [_video('v1'), _video('v2')]);
+      final controller = VideoSearchController(service: service);
+      final queue = VideoQueueController();
+      addTearDown(controller.dispose);
+      addTearDown(queue.dispose);
+
+      await controller.search('grace');
+
+      await tester.pumpWidget(
+        _wrap(
+          SearchScreen(
+            controller: controller,
+            watchLaterService: _FakeWatchLaterService(),
+            playlistService: _FakePlaylistService(),
+            queueController: queue,
+          ),
+          width: 400,
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      await tester.tap(find.text('Play all'));
+      await tester.pumpAndSettle();
+
+      expect(queue.state.queue.map((v) => v.id), ['v1', 'v2']);
+      expect(queue.state.currentIndex, 0);
+    });
+
+    testWidgets(
+      'Multi-select Watch Later is idempotent and Create Playlist pre-fills query',
+      (tester) async {
+        tester.view.physicalSize = const Size(840, 900);
+        tester.view.devicePixelRatio = 1.0;
+        addTearDown(tester.view.resetPhysicalSize);
+        addTearDown(tester.view.resetDevicePixelRatio);
+
+        final service = _FakeSearchService(
+          videos: [_video('v1'), _video('v2')],
+        );
+        final controller = VideoSearchController(service: service);
+        final watchLater = _FakeWatchLaterService(initial: {'v1'});
+        final playlists = _FakePlaylistService();
+        final queue = VideoQueueController();
+        addTearDown(controller.dispose);
+        addTearDown(watchLater.dispose);
+        addTearDown(playlists.dispose);
+        addTearDown(queue.dispose);
+
+        await controller.search('grace');
+
+        await tester.pumpWidget(
+          _wrap(
+            SearchScreen(
+              controller: controller,
+              watchLaterService: watchLater,
+              playlistService: playlists,
+              queueController: queue,
+            ),
+            width: 840,
+          ),
+        );
+        await tester.pumpAndSettle();
+
+        // Enter selection mode & select all
+        await tester.tap(find.text('Select'));
+        await tester.pumpAndSettle();
+        await tester.tap(find.text('Select all'));
+        await tester.pumpAndSettle();
+
+        // Bulk Watch Later skips already-saved v1, saves only v2
+        await tester.tap(find.text('Watch Later'));
+        await tester.pumpAndSettle();
+        expect(watchLater.savedIds, {'v1', 'v2'});
+        expect(watchLater.toggleCalls, 1);
+        expect(find.text('Saved 1 video to Watch Later'), findsOneWidget);
+
+        // Create Playlist pre-fills "Grace" and creates with selected videos
+        await tester.tap(find.text('Select'));
+        await tester.pumpAndSettle();
+        await tester.tap(find.text('Select all'));
+        await tester.pumpAndSettle();
+        await tester.tap(find.text('Create Playlist'));
+        await tester.pumpAndSettle();
+
+        expect(find.text('Create'), findsOneWidget);
+        await tester.tap(find.text('Create'));
+        await tester.pumpAndSettle();
+
+        expect(playlists.created.length, 1);
+        expect(playlists.created.first.$1, 'Grace');
+        expect(playlists.created.first.$2.map((v) => v.id), ['v1', 'v2']);
+      },
+    );
+
+    testWidgets('empty state shows Try All on Videos tab and Clear search',
+        (tester) async {
+      final service = _FakeSearchService(videos: const [], shorts: const []);
+      final controller = VideoSearchController(service: service);
+      addTearDown(controller.dispose);
+      await controller.selectFilter(VideoSearchFilter.videos);
+      await controller.search('xyz');
+
+      await tester.pumpWidget(
+        _wrap(
+          SearchScreen(
+            controller: controller,
+            watchLaterService: _FakeWatchLaterService(),
+            playlistService: _FakePlaylistService(),
+            queueController: VideoQueueController(),
+          ),
+          width: 400,
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      expect(find.text('No results for "xyz"'), findsOneWidget);
+      expect(find.text('Try All'), findsOneWidget);
+      expect(find.text('Clear search'), findsOneWidget);
+    });
+  });
+}

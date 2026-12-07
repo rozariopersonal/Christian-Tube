@@ -8,6 +8,7 @@ import 'core/config/app_config.dart';
 import 'core/engines/active_engine.g.dart';
 import 'core/link/deep_link_controller.dart';
 import 'core/models/playlist.dart';
+import 'core/models/short.dart';
 import 'core/models/video.dart';
 import 'core/models/watch_plan.dart';
 import 'core/services/notification_service.dart';
@@ -203,11 +204,18 @@ class _ChristianAppState extends State<ChristianApp> {
                     state.uri.queryParameters['videoId'] ??
                     extraMap?['shortId'] as String?;
                 final initialIndex = extraMap?['initialIndex'] as int?;
+                final rawShorts = extraMap?['initialShorts'];
+                final initialShorts = rawShorts is List<Short>
+                    ? rawShorts
+                    : (rawShorts is List
+                        ? rawShorts.whereType<Short>().toList(growable: false)
+                        : null);
                 return ShortsFeedScreen(
                   authService: _authService,
                   channelService: _channelService,
                   initialShortId: shortId,
                   initialIndex: initialIndex,
+                  initialShorts: initialShorts,
                 );
               },
             ),
