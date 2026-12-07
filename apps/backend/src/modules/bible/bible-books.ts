@@ -1,0 +1,81 @@
+export interface BibleBookMeta {
+  bookNumber: number;
+  usfm: string;
+  englishName: string;
+}
+
+const BOOKS: BibleBookMeta[] = [
+  { bookNumber: 1, usfm: 'GEN', englishName: 'Genesis' },
+  { bookNumber: 2, usfm: 'EXO', englishName: 'Exodus' },
+  { bookNumber: 3, usfm: 'LEV', englishName: 'Leviticus' },
+  { bookNumber: 4, usfm: 'NUM', englishName: 'Numbers' },
+  { bookNumber: 5, usfm: 'DEU', englishName: 'Deuteronomy' },
+  { bookNumber: 6, usfm: 'JOS', englishName: 'Joshua' },
+  { bookNumber: 7, usfm: 'JDG', englishName: 'Judges' },
+  { bookNumber: 8, usfm: 'RUT', englishName: 'Ruth' },
+  { bookNumber: 9, usfm: '1SA', englishName: '1 Samuel' },
+  { bookNumber: 10, usfm: '2SA', englishName: '2 Samuel' },
+  { bookNumber: 11, usfm: '1KI', englishName: '1 Kings' },
+  { bookNumber: 12, usfm: '2KI', englishName: '2 Kings' },
+  { bookNumber: 13, usfm: '1CH', englishName: '1 Chronicles' },
+  { bookNumber: 14, usfm: '2CH', englishName: '2 Chronicles' },
+  { bookNumber: 15, usfm: 'EZR', englishName: 'Ezra' },
+  { bookNumber: 16, usfm: 'NEH', englishName: 'Nehemiah' },
+  { bookNumber: 17, usfm: 'EST', englishName: 'Esther' },
+  { bookNumber: 18, usfm: 'JOB', englishName: 'Job' },
+  { bookNumber: 19, usfm: 'PSA', englishName: 'Psalms' },
+  { bookNumber: 20, usfm: 'PRO', englishName: 'Proverbs' },
+  { bookNumber: 21, usfm: 'ECC', englishName: 'Ecclesiastes' },
+  { bookNumber: 22, usfm: 'SNG', englishName: 'Song of Solomon' },
+  { bookNumber: 23, usfm: 'ISA', englishName: 'Isaiah' },
+  { bookNumber: 24, usfm: 'JER', englishName: 'Jeremiah' },
+  { bookNumber: 25, usfm: 'LAM', englishName: 'Lamentations' },
+  { bookNumber: 26, usfm: 'EZK', englishName: 'Ezekiel' },
+  { bookNumber: 27, usfm: 'DAN', englishName: 'Daniel' },
+  { bookNumber: 28, usfm: 'HOS', englishName: 'Hosea' },
+  { bookNumber: 29, usfm: 'JOL', englishName: 'Joel' },
+  { bookNumber: 30, usfm: 'AMO', englishName: 'Amos' },
+  { bookNumber: 31, usfm: 'OBA', englishName: 'Obadiah' },
+  { bookNumber: 32, usfm: 'JON', englishName: 'Jonah' },
+  { bookNumber: 33, usfm: 'MIC', englishName: 'Micah' },
+  { bookNumber: 34, usfm: 'NAM', englishName: 'Nahum' },
+  { bookNumber: 35, usfm: 'HAB', englishName: 'Habakkuk' },
+  { bookNumber: 36, usfm: 'ZEP', englishName: 'Zephaniah' },
+  { bookNumber: 37, usfm: 'HAG', englishName: 'Haggai' },
+  { bookNumber: 38, usfm: 'ZEC', englishName: 'Zechariah' },
+  { bookNumber: 39, usfm: 'MAL', englishName: 'Malachi' },
+  { bookNumber: 40, usfm: 'MAT', englishName: 'Matthew' },
+  { bookNumber: 41, usfm: 'MRK', englishName: 'Mark' },
+  { bookNumber: 42, usfm: 'LUK', englishName: 'Luke' },
+  { bookNumber: 43, usfm: 'JHN', englishName: 'John' },
+  { bookNumber: 44, usfm: 'ACT', englishName: 'Acts' },
+  { bookNumber: 45, usfm: 'ROM', englishName: 'Romans' },
+  { bookNumber: 46, usfm: '1CO', englishName: '1 Corinthians' },
+  { bookNumber: 47, usfm: '2CO', englishName: '2 Corinthians' },
+  { bookNumber: 48, usfm: 'GAL', englishName: 'Galatians' },
+  { bookNumber: 49, usfm: 'EPH', englishName: 'Ephesians' },
+  { bookNumber: 50, usfm: 'PHP', englishName: 'Philippians' },
+  { bookNumber: 51, usfm: 'COL', englishName: 'Colossians' },
+  { bookNumber: 52, usfm: '1TH', englishName: '1 Thessalonians' },
+  { bookNumber: 53, usfm: '2TH', englishName: '2 Thessalonians' },
+  { bookNumber: 54, usfm: '1TI', englishName: '1 Timothy' },
+  { bookNumber: 55, usfm: '2TI', englishName: '2 Timothy' },
+  { bookNumber: 56, usfm: 'TIT', englishName: 'Titus' },
+  { bookNumber: 57, usfm: 'PHM', englishName: 'Philemon' },
+  { bookNumber: 58, usfm: 'HEB', englishName: 'Hebrews' },
+  { bookNumber: 59, usfm: 'JAS', englishName: 'James' },
+  { bookNumber: 60, usfm: '1PE', englishName: '1 Peter' },
+  { bookNumber: 61, usfm: '2PE', englishName: '2 Peter' },
+  { bookNumber: 62, usfm: '1JN', englishName: '1 John' },
+  { bookNumber: 63, usfm: '2JN', englishName: '2 John' },
+  { bookNumber: 64, usfm: '3JN', englishName: '3 John' },
+  { bookNumber: 65, usfm: 'JUD', englishName: 'Jude' },
+  { bookNumber: 66, usfm: 'REV', englishName: 'Revelation' },
+];
+
+export function getBibleBookMeta(bookNumber: number): BibleBookMeta | undefined {
+  if (!Number.isInteger(bookNumber) || bookNumber < 1 || bookNumber > BOOKS.length) {
+    return undefined;
+  }
+  return BOOKS[bookNumber - 1];
+}

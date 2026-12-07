@@ -14,6 +14,9 @@ class WebBibleDataAdapter implements BibleDataAdapter {
   final Set<String> _webInstalledVersions = {};
   final Map<String, List<Map<String, dynamic>>> _liveChapterCache = {};
   final Map<String, String> _resolvedPassageCache = {};
+  static const String _onlineLruIndexKey = 'online_bible_lru_index';
+  static const String _onlineChapterPrefPrefix = 'online_bible_ch_';
+  static const int _maxWebOnlineCachedChapters = 60;
 
   static const _cdnVersions = {
     'ASV', 'BBE', 'DIODATI', 'ELBERFELDER', 'ELBERFELDER1905', 'HIN_IRV',
@@ -44,6 +47,73 @@ class WebBibleDataAdapter implements BibleDataAdapter {
     for (final item in verses) {
       _addVerse(versionId, bookNumber, chapter, item['verse'] as int, item['text'] as String);
     }
+    _saveWebOnlineChapterToPrefs(versionId, bookNumber, chapter, verses);
+  }
+
+  String _webOnlinePrefKey(String versionId, int bookNumber, int chapter) =>
+      '$_onlineChapterPrefPrefix${versionId.toUpperCase()}_${bookNumber}_$chapter';
+
+  Future<bool> _hasWebOnlineChapterInPrefs(
+    String versionId,
+    int bookNumber,
+    int chapter,
+  ) async {
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      return prefs.containsKey(_webOnlinePrefKey(versionId, bookNumber, chapter));
+    } catch (_) {
+      return false;
+    }
+  }
+
+  Future<List<Map<String, dynamic>>> _loadWebOnlineChapterFromPrefs(
+    String versionId,
+    int bookNumber,
+    int chapter,
+  ) async {
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      final key = _webOnlinePrefKey(versionId, bookNumber, chapter);
+      final raw = prefs.getString(key);
+      if (raw == null || raw.isEmpty) return const [];
+      final decoded = jsonDecode(raw);
+      if (decoded is! List) return const [];
+      final verses = decoded
+          .whereType<Map>()
+          .map((e) => Map<String, dynamic>.from(e))
+          .toList();
+      if (verses.isNotEmpty) {
+        final index = List<String>.from(prefs.getStringList(_onlineLruIndexKey) ?? const []);
+        index.remove(key);
+        index.add(key);
+        await prefs.setStringList(_onlineLruIndexKey, index);
+      }
+      return verses;
+    } catch (_) {
+      return const [];
+    }
+  }
+
+  Future<void> _saveWebOnlineChapterToPrefs(
+    String versionId,
+    int bookNumber,
+    int chapter,
+    List<Map<String, dynamic>> verses,
+  ) async {
+    if (verses.isEmpty) return;
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      final key = _webOnlinePrefKey(versionId, bookNumber, chapter);
+      await prefs.setString(key, jsonEncode(verses));
+      final index = List<String>.from(prefs.getStringList(_onlineLruIndexKey) ?? const []);
+      index.remove(key);
+      index.add(key);
+      while (index.length > _maxWebOnlineCachedChapters) {
+        final evicted = index.removeAt(0);
+        await prefs.remove(evicted);
+      }
+      await prefs.setStringList(_onlineLruIndexKey, index);
+    } catch (_) {}
   }
 
   void _addVerse(String versionId, int book, int chapter, int verse, String text) {
@@ -514,6 +584,13 @@ class WebBibleDataAdapter implements BibleDataAdapter {
     return BibleDownloadManager.catalog.any((v) => v.id.toLowerCase() == versionId.toLowerCase());
   }
 
+  Future<bool> _isWebOnlineChapterCached(String versionId, int bookNumber, int chapter) async {
+    final bName = BookNameService.englishNameFor(bookNumber);
+    final k = '${versionId.toLowerCase()}_${bName}_$chapter';
+    if (_liveChapterCache.containsKey(k)) return true;
+    return _hasWebOnlineChapterInPrefs(versionId, bookNumber, chapter);
+  }
+
   @override
   Future<List<Map<String, dynamic>>> getChapter(String versionId, String bookName, int chapter) async {
     final cacheKey = '${versionId.toLowerCase()}_${bookName}_$chapter';
@@ -525,12 +602,8 @@ class WebBibleDataAdapter implements BibleDataAdapter {
             versionId,
             bNum,
             chapter,
-            radius: 2,
-            isCachedLocally: (b, c) async {
-              final bName = BookNameService.englishNameFor(b);
-              final k = '${versionId.toLowerCase()}_${bName}_$c';
-              return _liveChapterCache.containsKey(k);
-            },
+            radius: 1,
+            isCachedLocally: (b, c) => _isWebOnlineChapterCached(versionId, b, c),
           );
         }
       }
@@ -538,26 +611,41 @@ class WebBibleDataAdapter implements BibleDataAdapter {
     }
 
     final bookNum = BookNameService.englishBookNames.indexOf(bookName) + 1;
-    if (OnlineBibleService.isOnlineVersion(versionId) && bookNum > 0) {
-      final liveResults = await OnlineBibleService.fetchLiveChapter(versionId, bookNum, chapter);
-      if (liveResults.isNotEmpty) {
-        _liveChapterCache[cacheKey] = liveResults;
-        for (final item in liveResults) {
+    if (OnlineBibleService.isOnlineVersion(versionId)) {
+      if (bookNum <= 0) return const [];
+      final prefsCached = await _loadWebOnlineChapterFromPrefs(versionId, bookNum, chapter);
+      if (prefsCached.isNotEmpty) {
+        _liveChapterCache[cacheKey] = prefsCached;
+        for (final item in prefsCached) {
           _addVerse(versionId, bookNum, chapter, item['verse'] as int, item['text'] as String);
         }
         OnlineBibleService.prefetchAdjacentChapters(
           versionId,
           bookNum,
           chapter,
-          radius: 2,
-          isCachedLocally: (b, c) async {
-            final bName = BookNameService.englishNameFor(b);
-            final k = '${versionId.toLowerCase()}_${bName}_$c';
-            return _liveChapterCache.containsKey(k);
-          },
+          radius: 1,
+          isCachedLocally: (b, c) => _isWebOnlineChapterCached(versionId, b, c),
+        );
+        return prefsCached;
+      }
+
+      final liveResults = await OnlineBibleService.fetchLiveChapter(versionId, bookNum, chapter);
+      if (liveResults.isNotEmpty) {
+        _liveChapterCache[cacheKey] = liveResults;
+        for (final item in liveResults) {
+          _addVerse(versionId, bookNum, chapter, item['verse'] as int, item['text'] as String);
+        }
+        await _saveWebOnlineChapterToPrefs(versionId, bookNum, chapter, liveResults);
+        OnlineBibleService.prefetchAdjacentChapters(
+          versionId,
+          bookNum,
+          chapter,
+          radius: 1,
+          isCachedLocally: (b, c) => _isWebOnlineChapterCached(versionId, b, c),
         );
         return liveResults;
       }
+      return const [];
     }
 
     if (bookNum > 0) {
@@ -624,12 +712,21 @@ class WebBibleDataAdapter implements BibleDataAdapter {
     });
     results.sort((a, b) => (a['verse'] as int).compareTo(b['verse'] as int));
     if (results.isEmpty && OnlineBibleService.isOnlineVersion(versionId)) {
+      final prefsCached = await _loadWebOnlineChapterFromPrefs(versionId, bookNum, chapter);
+      if (prefsCached.isNotEmpty) {
+        _liveChapterCache[cacheKey] = prefsCached;
+        for (final item in prefsCached) {
+          _addVerse(versionId, bookNum, chapter, item['verse'] as int, item['text'] as String);
+        }
+        return prefsCached;
+      }
       final liveResults = await OnlineBibleService.fetchLiveChapter(versionId, bookNum, chapter);
       if (liveResults.isNotEmpty) {
         _liveChapterCache[cacheKey] = liveResults;
         for (final item in liveResults) {
           _addVerse(versionId, bookNum, chapter, item['verse'] as int, item['text'] as String);
         }
+        await _saveWebOnlineChapterToPrefs(versionId, bookNum, chapter, liveResults);
         return liveResults;
       }
     }

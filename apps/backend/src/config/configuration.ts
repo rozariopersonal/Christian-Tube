@@ -106,6 +106,8 @@ export default () => {
       maxChunks: parseInt(process.env.CONTENT_SEARCH_MAX_CHUNKS || '60', 10),
     },
     internalJobSecret: process.env.INTERNAL_JOB_SECRET,
+    youVersionAppKey: process.env.YOUVERSION_APP_KEY,
+    apiBibleKey: process.env.API_BIBLE_KEY,
     githubToken: process.env.GITHUB_TOKEN || process.env.GITHUB_FEEDBACK_TOKEN,
     githubRepo: process.env.GITHUB_REPO || 'rozariopersonal/Christian-Tube',
     auth: {

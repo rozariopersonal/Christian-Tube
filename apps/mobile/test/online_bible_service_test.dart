@@ -20,20 +20,53 @@ class _AllowAllHttpOverrides extends HttpOverrides {
   }
 }
 
-class _ApiBibleFixtureAdapter implements HttpClientAdapter {
+class _BackendProxyFixtureAdapter implements HttpClientAdapter {
+  int requestCount = 0;
+
   @override
   Future<ResponseBody> fetch(
     RequestOptions options,
     Stream<Uint8List>? requestStream,
     Future<void>? cancelFuture,
   ) async {
-    final content = <Map<String, dynamic>>[];
-    for (var verse = 1; verse <= 6; verse++) {
-      content.add({'name': 'verse', 'attrs': {'number': verse == 1 ? '1-2' : '$verse'}});
-      content.add({'type': 'text', 'text': 'Verse $verse'});
-    }
-    return ResponseBody.fromString(jsonEncode({'data': {'content': content}}), 200,
-        headers: {Headers.contentTypeHeader: [Headers.jsonContentType]});
+    requestCount++;
+    final segments = options.uri.pathSegments;
+    final versionId = segments.length >= 4 ? segments[segments.length - 3] : 'MSG';
+    final bookNum = int.tryParse(segments.length >= 2 ? segments[segments.length - 2] : '1') ?? 1;
+    final chapter = int.tryParse(segments.isNotEmpty ? segments.last : '1') ?? 1;
+
+    final verses = <Map<String, dynamic>>[
+      {
+        'version_id': versionId,
+        'book_name': 'Genesis',
+        'book_number': bookNum,
+        'chapter': chapter,
+        'verse': 1,
+        'verse_end': 2,
+        'verse_span': '1-2',
+        'text': 'Verse 1',
+      },
+      for (var verse = 2; verse <= 6; verse++)
+        {
+          'version_id': versionId,
+          'book_name': 'Genesis',
+          'book_number': bookNum,
+          'chapter': chapter,
+          'verse': verse,
+          'text': 'Verse $verse',
+        },
+    ];
+    return ResponseBody.fromString(
+      jsonEncode({
+        'versionId': versionId,
+        'bookNumber': bookNum,
+        'chapter': chapter,
+        'provider': 'youversion',
+        'verses': verses,
+      }),
+      200,
+      headers: {Headers.contentTypeHeader: [Headers.jsonContentType]},
+    );
   }
 
   @override
@@ -61,22 +94,6 @@ class _HttpStatusFixtureAdapter implements HttpClientAdapter {
         statusCode,
         headers: headers,
       );
-
-  @override
-  void close({bool force = false}) {}
-}
-
-class _SequenceHttpAdapter implements HttpClientAdapter {
-  final ResponseBody Function(RequestOptions options) handler;
-
-  _SequenceHttpAdapter(this.handler);
-
-  @override
-  Future<ResponseBody> fetch(
-    RequestOptions options,
-    Stream<Uint8List>? requestStream,
-    Future<void>? cancelFuture,
-  ) async => handler(options);
 
   @override
   void close({bool force = false}) {}
@@ -117,12 +134,20 @@ void main() {
       expect(ids.contains('HIN_HCV'), isTrue);
     });
 
-    test('NASB, NLT, and MSG configs have valid API configurations', () {
+    test('NASB and Indian YouVersion configs have valid provider configurations', () {
       final nasb = OnlineBibleService.getConfig('NASB');
       expect(nasb, isNotNull);
-      expect(nasb!.provider, equals(OnlineProvider.apiBible));
+      expect(nasb!.provider, equals(OnlineProvider.youVersion));
       expect(nasb.apiBibleId, equals('b8ee27bcd1cae43a-01'));
       expect(nasb.youVersionId, equals(100));
+      expect(nasb.fallbackProvider, equals(OnlineProvider.apiBible));
+
+      for (final yvId in ['HIN_HCV', 'TAM_TCV', 'MAL_MCV', 'BEN_BCV', 'GUJ_IRV', 'ASM_IRV']) {
+        final cfg = OnlineBibleService.getConfig(yvId);
+        expect(cfg, isNotNull, reason: '$yvId should exist');
+        expect(cfg!.provider, equals(OnlineProvider.youVersion));
+        expect(cfg.youVersionId, greaterThan(0));
+      }
 
       final nlt = OnlineBibleService.getConfig('NLT');
       expect(nlt, isNotNull);
@@ -306,19 +331,14 @@ void main() {
       expect(OnlineBibleService.unavailableLabel('MSG'), 'Access unavailable');
     });
 
-    test('preserves primary 429 over fallback 503 and clears on fallback success', () async {
+    test('marks NASB rateLimited on backend 429 and clears on subsequent 200 recovery', () async {
       OnlineBibleService.clearRateLimitStateForTest();
       final previous = OnlineBibleService.swapHttpClientAdapter(
-        _SequenceHttpAdapter((options) {
-          if (options.uri.host.contains('api.bible')) {
-            return ResponseBody.fromString('Too many requests', 429, headers: {
-              Headers.contentTypeHeader: ['text/plain'],
-            });
-          }
-          return ResponseBody.fromString('Service unavailable', 503, headers: {
-            Headers.contentTypeHeader: ['text/plain'],
-          });
-        }),
+        _HttpStatusFixtureAdapter(
+          429,
+          body: jsonEncode({'message': 'Too many requests'}),
+          headers: {Headers.contentTypeHeader: [Headers.jsonContentType]},
+        ),
       );
       addTearDown(() {
         OnlineBibleService.swapHttpClientAdapter(previous);
@@ -331,22 +351,7 @@ void main() {
       expect(OnlineBibleService.unavailableLabel('NASB'), 'API limit reached');
 
       OnlineBibleService.clearRateLimitStateForTest();
-      OnlineBibleService.swapHttpClientAdapter(
-        _SequenceHttpAdapter((options) {
-          if (options.uri.host.contains('api.bible')) {
-            return ResponseBody.fromString('Too many requests', 429, headers: {
-              Headers.contentTypeHeader: ['text/plain'],
-            });
-          }
-          return ResponseBody.fromString(
-            jsonEncode({
-              'content': '<span class="yv-v" v="1"></span>In the beginning',
-            }),
-            200,
-            headers: {Headers.contentTypeHeader: [Headers.jsonContentType]},
-          );
-        }),
-      );
+      OnlineBibleService.swapHttpClientAdapter(_BackendProxyFixtureAdapter());
 
       final recovered = await OnlineBibleService.fetchLiveChapter('NASB', 1, 5);
       expect(recovered, isNotEmpty);
@@ -355,7 +360,7 @@ void main() {
 
     test('memory cache hit does not clear active rate limit state', () async {
       OnlineBibleService.clearRateLimitStateForTest();
-      final previous = OnlineBibleService.swapHttpClientAdapter(_ApiBibleFixtureAdapter());
+      final previous = OnlineBibleService.swapHttpClientAdapter(_BackendProxyFixtureAdapter());
       addTearDown(() {
         OnlineBibleService.swapHttpClientAdapter(previous);
         OnlineBibleService.clearRateLimitStateForTest();
@@ -371,7 +376,7 @@ void main() {
     });
 
     test('parses MSG chapter responses with clubbed verse spans', () async {
-      final previous = OnlineBibleService.swapHttpClientAdapter(_ApiBibleFixtureAdapter());
+      final previous = OnlineBibleService.swapHttpClientAdapter(_BackendProxyFixtureAdapter());
       try {
         final verses = await OnlineBibleService.fetchLiveChapter('MSG', 1, 1);
         expect(verses, hasLength(6));
@@ -381,6 +386,36 @@ void main() {
       } finally {
         OnlineBibleService.swapHttpClientAdapter(previous);
       }
+    });
+
+    test('WebBibleDataAdapter persists online chapters in SharedPreferences LRU cache across restarts', () async {
+      SharedPreferences.setMockInitialValues({});
+      OnlineBibleService.clearRateLimitStateForTest();
+      final fixture = _BackendProxyFixtureAdapter();
+      final previous = OnlineBibleService.swapHttpClientAdapter(fixture);
+      addTearDown(() {
+        OnlineBibleService.swapHttpClientAdapter(previous);
+        OnlineBibleService.clearRateLimitStateForTest();
+      });
+
+      final adapter1 = WebBibleDataAdapter();
+      await adapter1.initialize();
+      final firstRead = await adapter1.getChapter('NIV', 'Genesis', 9);
+      expect(firstRead, hasLength(6));
+      expect(firstRead.first['verse_span'], '1-2');
+      await adapter1.close();
+
+      final callsAfterFirstRead = fixture.requestCount;
+      expect(callsAfterFirstRead, greaterThanOrEqualTo(1));
+
+      // New adapter instance (simulating page reload) reads from SharedPreferences without hitting backend
+      final adapter2 = WebBibleDataAdapter();
+      await adapter2.initialize();
+      final secondRead = await adapter2.getChapter('NIV', 'Genesis', 9);
+      expect(secondRead, hasLength(6));
+      expect(secondRead.first['verse_span'], '1-2');
+      expect(fixture.requestCount, equals(callsAfterFirstRead));
+      await adapter2.close();
     });
   });
 

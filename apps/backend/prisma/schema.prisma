@@ -508,3 +508,17 @@ model WebSession {
 
   @@index([expiresAt])
 }
+
+model OnlineBibleChapter {
+  id         Int      @id @default(autoincrement())
+  versionId  String
+  bookNumber Int
+  chapter    Int
+  provider   String
+  verses     Json     @db.JsonB
+  createdAt  DateTime @default(now())
+  updatedAt  DateTime @updatedAt
+
+  @@unique([versionId, bookNumber, chapter])
+  @@index([versionId])
+}
