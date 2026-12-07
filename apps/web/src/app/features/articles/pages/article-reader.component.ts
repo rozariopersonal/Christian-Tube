@@ -44,7 +44,12 @@ import {
   ScriptureRefParserService,
   ScriptureSpanToken,
 } from '../../books/services/scripture-ref-parser.service';
-import { ArticleData, ArticleLine } from '../models/article.model';
+import {
+  ArticleData,
+  ArticleLine,
+  formatArticleDate,
+  isArticleQuote,
+} from '../models/article.model';
 import { ArticlesService } from '../services/articles.service';
 
 @Component({
@@ -195,13 +200,20 @@ import { ArticlesService } from '../services/articles.service';
         [attr.data-margin]="appearance.bookMargin()"
       >
         @if (loading()) {
-          <p class="status-msg">Loading article...</p>
+          <div class="reader-skeleton" aria-label="Loading article">
+            <div class="sk-eyebrow"></div>
+            <div class="sk-title"></div>
+            <div class="sk-meta"></div>
+            @for (_ of skeletons; track $index) {
+              <div class="sk-para" [class.short]="$index % 3 === 2"></div>
+            }
+          </div>
         } @else if (error()) {
-          <p class="status-msg">{{ error() }}</p>
+          <p class="status-msg ca-text-swap">{{ error() }}</p>
         } @else if (article(); as art) {
-          <div class="spread-viewport" #spreadViewport>
+          <div class="spread-viewport ca-page-forward" #spreadViewport>
             <div class="spread-track" [attr.data-cols]="isPaginated() ? effectiveCols() : 1">
-            <header class="article-hero">
+            <header class="article-hero ca-text-swap">
               <span class="hero-eyebrow">
                 Word for the Week · {{ lang().toUpperCase() }}
               </span>
@@ -210,7 +222,7 @@ import { ArticlesService } from '../services/articles.service';
                 <span>{{ art.author }}</span>
                 @if (art.date) {
                   <span>·</span>
-                  <span>{{ art.date }}</span>
+                  <span>{{ formatDate(art.date) }}</span>
                 }
                 <span>·</span>
                 <span>{{ readingMinutes() }} min read</span>
@@ -228,10 +240,55 @@ import { ArticlesService } from '../services/articles.service';
             >
             @for (item of parsedLines(); track $index) {
               @if (item.line.isHeading) {
-                <h2 class="article-heading">{{ item.line.text }}</h2>
+                <h2
+                  class="article-heading"
+                  [class.ca-stagger-item]="!isPaginated() && $index < 8"
+                  [style.--stagger-i]="$index"
+                >{{ item.line.text }}</h2>
+              } @else if (isQuoteLine(item.line)) {
+                <blockquote
+                  class="article-quote"
+                  [class.ca-stagger-item]="!isPaginated() && $index < 8"
+                  [style.--stagger-i]="$index"
+                >
+                  <span class="quote-glyph" aria-hidden="true">“</span>
+                  <p
+                    class="article-para quote-text"
+                    [attr.data-hl-scope]="articleScopeKey()"
+                    [attr.data-hl-line]="$index"
+                    (mouseup)="onTextSelectionChange()"
+                    (touchend)="onTextSelectionChange()"
+                  >
+                    @for (tok of item.tokens; track $index) {
+                      @if (tok.ref) {
+                        <button
+                          type="button"
+                          class="scripture-link"
+                          [class.inline-hl]="!!tok.highlightColor"
+                          [style.background-color]="tok.highlightColor ?? null"
+                          [style.color]="tok.highlightColor ? contrastColor(tok.highlightColor) : null"
+                          (click)="activeScriptureRef.set(tok.ref!)"
+                        >
+                          {{ tok.text }}
+                        </button>
+                      } @else if (tok.highlightColor) {
+                        <mark
+                          class="inline-hl"
+                          [style.background-color]="tok.highlightColor"
+                          [style.color]="contrastColor(tok.highlightColor)"
+                          (click)="onHighlightMarkClick($event, tok.highlightRange)"
+                        >{{ tok.text }}</mark>
+                      } @else {
+                        <span>{{ tok.text }}</span>
+                      }
+                    }
+                  </p>
+                </blockquote>
               } @else {
                 <p
                   class="article-para"
+                  [class.ca-stagger-item]="!isPaginated() && $index < 8"
+                  [style.--stagger-i]="$index"
                   [attr.data-hl-scope]="articleScopeKey()"
                   [attr.data-hl-line]="$index"
                   (mouseup)="onTextSelectionChange()"
@@ -658,6 +715,73 @@ import { ArticlesService } from '../services/articles.service';
         margin: 0;
       }
 
+      .article-quote {
+        margin: 0.4em 0 1.35em;
+        padding: 14px 16px;
+        border-radius: var(--radius-lg);
+        background: color-mix(in srgb, var(--accent) 8%, transparent);
+        border: 1px solid color-mix(in srgb, var(--accent) 22%, transparent);
+        border-left: 4px solid var(--accent);
+        display: flex;
+        align-items: flex-start;
+        gap: 10px;
+      }
+
+      .quote-glyph {
+        font-size: 2rem;
+        line-height: 0.9;
+        font-weight: 700;
+        color: color-mix(in srgb, var(--accent) 55%, transparent);
+        user-select: none;
+        flex-shrink: 0;
+      }
+
+      .quote-text {
+        margin: 0;
+        font-style: italic;
+        font-weight: 500;
+      }
+
+      .reader-skeleton {
+        padding: 20px 0;
+        display: flex;
+        flex-direction: column;
+        gap: 12px;
+      }
+
+      .sk-eyebrow {
+        width: 140px;
+        height: 20px;
+        border-radius: var(--radius-full);
+        background: var(--surface-variant);
+      }
+
+      .sk-title {
+        width: 78%;
+        height: 28px;
+        border-radius: var(--radius-sm);
+        background: var(--surface-variant);
+      }
+
+      .sk-meta {
+        width: 180px;
+        height: 14px;
+        margin-bottom: 12px;
+        border-radius: var(--radius-sm);
+        background: var(--surface-variant);
+      }
+
+      .sk-para {
+        width: 100%;
+        height: 15px;
+        border-radius: var(--radius-sm);
+        background: var(--surface-variant);
+      }
+
+      .sk-para.short {
+        width: 72%;
+      }
+
       .inline-hl {
         color: #111827;
         border-radius: 3px;
@@ -955,19 +1079,29 @@ export class ArticleReaderComponent implements OnInit, AfterViewInit {
     );
   }
 
+  private loadSeq = 0;
+  readonly skeletons = Array.from({ length: 6 });
+  readonly formatDate = formatArticleDate;
+  readonly isQuoteLine = isArticleQuote;
+
   private async load(id: string, lang: string): Promise<void> {
+    const seq = ++this.loadSeq;
     this.lang.set(lang);
     this.loading.set(true);
     this.error.set(null);
     try {
       const data = await this.articlesService.fetchArticle(id, lang);
+      if (seq !== this.loadSeq) return;
       this.article.set(data);
     } catch (err) {
+      if (seq !== this.loadSeq) return;
       this.error.set(
         err instanceof Error ? err.message : 'Unable to load article',
       );
     } finally {
-      this.loading.set(false);
+      if (seq === this.loadSeq) {
+        this.loading.set(false);
+      }
     }
   }
 

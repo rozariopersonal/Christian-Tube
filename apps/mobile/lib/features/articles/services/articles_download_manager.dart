@@ -8,6 +8,7 @@ import 'package:path_provider/path_provider.dart';
 import 'package:sqflite/sqflite.dart';
 
 import '../../../core/api/github_data_service.dart';
+import 'article_sync_service.dart';
 
 /// Manages per-language offline articles downloads (e.g. English, Tamil, German).
 class ArticlesDownloadManager extends ChangeNotifier {
@@ -126,6 +127,8 @@ class ArticlesDownloadManager extends ChangeNotifier {
       final compressed = await File(tempGz).readAsBytes();
       final decompressed = gzip.decode(compressed);
 
+      await ArticleSyncService().clearCacheForLanguage(code);
+
       final targetPath = await _dbPath(code);
       final target = File(targetPath);
       if (await target.exists()) await target.delete();
@@ -135,6 +138,7 @@ class ArticlesDownloadManager extends ChangeNotifier {
       }
 
       await target.writeAsBytes(decompressed, flush: true);
+      await ArticleSyncService().clearCacheForLanguage(code);
       try {
         await File(tempGz).delete();
       } catch (_) {}
@@ -157,6 +161,7 @@ class ArticlesDownloadManager extends ChangeNotifier {
     if (kIsWeb) return false;
 
     try {
+      await ArticleSyncService().clearCacheForLanguage(code);
       final targetPath = await _dbPath(code);
       final target = File(targetPath);
       if (await target.exists()) await target.delete();

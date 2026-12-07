@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import '../../../core/theme/app_tokens.dart';
+import '../../../shared/ui/app_staggered_entrance.dart';
 import '../../library/widgets/library_section_header.dart';
 import '../models/wftw_index_entry.dart';
 
@@ -43,7 +44,7 @@ class WftwShelf extends StatelessWidget {
             itemCount: entries.length,
             itemBuilder: (context, index) {
               final entry = entries[index];
-              return Padding(
+              final tile = Padding(
                 padding: const EdgeInsets.only(right: 12),
                 child: SizedBox(
                   width: 210,
@@ -54,6 +55,9 @@ class WftwShelf extends StatelessWidget {
                   ),
                 ),
               );
+              return index < 8
+                  ? AppStaggeredEntrance(index: index, child: tile)
+                  : tile;
             },
           ),
         ),

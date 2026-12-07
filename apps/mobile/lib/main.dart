@@ -432,17 +432,20 @@ class _ChristianAppState extends State<ChristianApp> {
             ),
             GoRoute(
               path: '/article/:id',
-              builder: (context, state) {
+              pageBuilder: (context, state) {
                 final articleId = state.pathParameters['id'] ?? '';
                 final extra = state.extra;
                 final extraMap = extra is Map<String, dynamic> ? extra : null;
                 final lang = (state.uri.queryParameters['lang'] ??
                         extraMap?['lang'] as String?)
                     ?.trim();
-                return ArticleReaderScreen(
-                  articleId: articleId,
-                  initialTitle: extraMap?['title'] as String?,
-                  lang: (lang == null || lang.isEmpty) ? 'en' : lang,
+                return AppPageTransitions.sharedAxis(
+                  key: state.pageKey,
+                  child: ArticleReaderScreen(
+                    articleId: articleId,
+                    initialTitle: extraMap?['title'] as String?,
+                    lang: (lang == null || lang.isEmpty) ? 'en' : lang,
+                  ),
                 );
               },
             ),

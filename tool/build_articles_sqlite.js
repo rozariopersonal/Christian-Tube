@@ -123,10 +123,11 @@ function main() {
   const entries = fs.readdirSync(ARTICLES_DIR, { withFileTypes: true });
   for (const ent of entries) {
     if (ent.isDirectory() && ent.name !== 'wftw' && ent.name !== 'en') {
-      const code = ent.name;
+      const code = ent.name.toLowerCase();
       console.log(`Processing ${code}...`);
-      const langDir = path.join(ARTICLES_DIR, code);
-      buildSqliteForLang(code, langDir, langDir);
+      const langDir = path.join(ARTICLES_DIR, ent.name);
+      const outDir = path.join(ARTICLES_DIR, code);
+      buildSqliteForLang(code, langDir, outDir);
     }
   }
 
