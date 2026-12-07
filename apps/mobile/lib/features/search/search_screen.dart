@@ -1,574 +1,729 @@
-import 'package:dio/dio.dart';
+import 'dart:math' as math;
+
 import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
+
+import '../../core/layout/adaptivity.dart';
 import '../../core/layout/content_width.dart';
-import '../../core/theme/app_tokens.dart';
-import '../../core/api/api_client.dart';
+import '../../core/layout/shell_back_handler.dart';
+import '../../core/models/short.dart';
 import '../../core/models/video.dart';
-import '../../shared/ui/bible_version_pill.dart';
+import '../../core/theme/app_tokens.dart';
 import '../../shared/ui/search_video_card.dart';
-import '../../core/config/app_config.dart';
-import '../bible/models/bible_reference.dart';
-import '../bible/models/bible_search_hit.dart';
-import '../bible/services/bible_passage_navigator.dart';
-import '../bible/services/bible_search_service.dart';
-import '../bible/services/bible_settings_service.dart';
-import '../engines/scripture/services/bible_download_manager.dart';
+import '../../shared/ui/video_card.dart';
+import '../playlists/services/playlist_service.dart';
+import '../playlists/services/watch_later_service.dart';
+import '../watch/controllers/video_queue_controller.dart';
+import 'controllers/video_search_controller.dart';
+import 'models/video_search_models.dart';
+import 'widgets/search_chip_button.dart';
+import 'widgets/search_empty_states.dart';
+import 'widgets/search_filter_bar.dart';
+import 'widgets/search_header_bar.dart';
+import 'widgets/search_selection_bar.dart';
+import 'widgets/search_shimmer_loading.dart';
+import 'widgets/search_short_card.dart';
 
-enum _GlobalSearchFilter { all, videos, shorts, bible }
-
-enum _SearchSort { relevance, latest, popular }
-
+/// Thin assembler for Video & Shorts search opened from `VideoFeedScreen`.
 class SearchScreen extends StatefulWidget {
-  const SearchScreen({super.key});
+  @visibleForTesting
+  final VideoSearchController? controller;
+  @visibleForTesting
+  final WatchLaterService? watchLaterService;
+  @visibleForTesting
+  final PlaylistService? playlistService;
+  @visibleForTesting
+  final VideoQueueController? queueController;
+
+  const SearchScreen({
+    super.key,
+    this.controller,
+    this.watchLaterService,
+    this.playlistService,
+    this.queueController,
+  });
 
   @override
   State<SearchScreen> createState() => _SearchScreenState();
 }
 
 class _SearchScreenState extends State<SearchScreen> {
-  static const int _pageSize = 24;
-
-  final TextEditingController _searchController = TextEditingController();
+  late final VideoSearchController _controller;
+  late final bool _ownsController;
+  final TextEditingController _textController = TextEditingController();
+  final FocusNode _focusNode = FocusNode();
   final ScrollController _scrollController = ScrollController();
-  final ApiClient _apiClient = ApiClient();
-  final BibleSearchService _bibleSearch = BibleSearchService();
 
-  List<Video> _searchResults = [];
-  List<BibleSearchHit> _rawBibleResults = [];
-  List<BibleSearchHit> _bibleResults = [];
-  String _bibleVersionId = BibleDownloadManager.defaultVersionId;
-  _GlobalSearchFilter _filter = _GlobalSearchFilter.all;
-  _SearchSort _sort = _SearchSort.relevance;
+  VoidCallback? _removeBackInterceptor;
+  SearchBulkAction? _activeBulkAction;
 
-  bool _isLoading = false;
-  bool _isLoadingMore = false;
-  bool _hasSearched = false;
-  bool _hasMore = false;
-  String _submittedQuery = '';
-  String? _errorMessage;
-  int _offset = 0;
-  int _searchSeq = 0;
-  CancelToken? _activeCancelToken;
-
-  bool get _bibleEnabled => AppConfig.instanceId != 'centum_academy';
+  WatchLaterService get _watchLater =>
+      widget.watchLaterService ?? WatchLaterService.instance;
+  PlaylistService get _playlists =>
+      widget.playlistService ?? PlaylistService.instance;
+  VideoQueueController get _queue =>
+      widget.queueController ?? VideoQueueController.instance;
 
   @override
   void initState() {
     super.initState();
+    _ownsController = widget.controller == null;
+    _controller = widget.controller ?? VideoSearchController();
+    _controller.addListener(_onControllerChanged);
     _scrollController.addListener(_onScroll);
-    if (_bibleEnabled) {
-      _loadActiveVersion();
-    }
-  }
-
-  Future<void> _loadActiveVersion() async {
-    try {
-      final settings = await BibleSettingsService().loadSettings();
-      final saved = settings.lastVersion?.trim();
-      if (mounted && saved != null && saved.isNotEmpty) {
-        setState(() => _bibleVersionId = saved);
-      }
-    } catch (_) {}
+    _syncBackInterceptor();
   }
 
   @override
   void dispose() {
-    _activeCancelToken?.cancel('disposed');
+    _removeBackInterceptor?.call();
+    _removeBackInterceptor = null;
+    _controller.removeListener(_onControllerChanged);
+    if (_ownsController) {
+      _controller.dispose();
+    }
     _scrollController.removeListener(_onScroll);
     _scrollController.dispose();
-    _searchController.dispose();
+    _textController.dispose();
+    _focusNode.dispose();
     super.dispose();
   }
 
+  void _onControllerChanged() {
+    _syncBackInterceptor();
+    if (mounted) setState(() {});
+  }
+
+  void _syncBackInterceptor() {
+    final inSelection = _controller.state.isSelectionMode;
+    if (inSelection && _removeBackInterceptor == null) {
+      _removeBackInterceptor = ShellBackHandler.registerInterceptor(() {
+        if (_controller.state.isSelectionMode) {
+          _controller.exitSelectionMode();
+          return true;
+        }
+        return false;
+      });
+    } else if (!inSelection && _removeBackInterceptor != null) {
+      _removeBackInterceptor?.call();
+      _removeBackInterceptor = null;
+    }
+  }
+
   void _onScroll() {
-    if (!_hasMore || _isLoading || _isLoadingMore) return;
-    if (_filter == _GlobalSearchFilter.bible) return;
+    if (!_scrollController.hasClients) return;
     final pos = _scrollController.position;
     if (pos.pixels >= pos.maxScrollExtent - 240) {
-      _loadMoreVideos();
+      _controller.loadMore();
     }
   }
 
-  String _apiTypeForFilter() {
-    switch (_filter) {
-      case _GlobalSearchFilter.videos:
-        return 'VIDEO';
-      case _GlobalSearchFilter.shorts:
-        return 'SHORT';
-      case _GlobalSearchFilter.all:
-      case _GlobalSearchFilter.bible:
-        return 'ALL';
+  void _scrollToTop() {
+    if (_scrollController.hasClients) {
+      _scrollController.jumpTo(0);
     }
   }
 
-  String _apiSortValue() {
-    switch (_sort) {
-      case _SearchSort.latest:
-        return 'latest';
-      case _SearchSort.popular:
-        return 'popular';
-      case _SearchSort.relevance:
-        return 'relevance';
-    }
-  }
-
-  Future<void> _performSearch(String query) async {
-    final trimmed = query.trim();
+  void _submitSearch(String raw) {
+    final trimmed = raw.trim();
     if (trimmed.isEmpty) return;
-
-    _activeCancelToken?.cancel('superseded');
-    final cancelToken = CancelToken();
-    _activeCancelToken = cancelToken;
-    final seq = ++_searchSeq;
-
-    setState(() {
-      _isLoading = true;
-      _isLoadingMore = false;
-      _hasSearched = true;
-      _submittedQuery = trimmed;
-      _errorMessage = null;
-      _offset = 0;
-      _hasMore = false;
-    });
-
-    try {
-      final shouldFetchVideos = _filter != _GlobalSearchFilter.bible;
-      final shouldFetchBible =
-          _bibleEnabled &&
-          (_filter == _GlobalSearchFilter.all || _filter == _GlobalSearchFilter.bible);
-
-      final videosFuture = shouldFetchVideos
-          ? _fetchVideos(trimmed, offset: 0, cancelToken: cancelToken)
-          : Future<List<Video>>.value(const []);
-      final bibleFuture = shouldFetchBible
-          ? _bibleSearch.search(trimmed, versionId: _bibleVersionId, limit: 20)
-          : Future<List<BibleSearchHit>>.value(const []);
-
-      final results = await Future.wait([videosFuture, bibleFuture]);
-      if (!mounted || seq != _searchSeq) return;
-
-      final videos = results[0] as List<Video>;
-      final rawBible = results[1] as List<BibleSearchHit>;
-      final localizedBible = shouldFetchBible && rawBible.isNotEmpty
-          ? await _bibleSearch.localizeHits(
-              rawBible,
-              versionId: _bibleVersionId,
-            )
-          : rawBible;
-      if (!mounted || seq != _searchSeq) return;
-
-      setState(() {
-        _searchResults = videos;
-        _rawBibleResults = rawBible;
-        _bibleResults = localizedBible;
-        _offset = videos.length;
-        _hasMore = shouldFetchVideos && videos.length >= _pageSize;
-        _errorMessage = null;
-      });
-    } on DioException catch (e) {
-      if (CancelToken.isCancel(e)) return;
-      if (!mounted || seq != _searchSeq) return;
-      setState(() {
-        _errorMessage = 'Could not complete search. Check your connection and try again.';
-      });
-    } catch (e) {
-      debugPrint('Search error: $e');
-      if (!mounted || seq != _searchSeq) return;
-      setState(() {
-        _errorMessage = 'Something went wrong while searching. Please try again.';
-      });
-    } finally {
-      if (mounted && seq == _searchSeq) {
-        setState(() => _isLoading = false);
-      }
-    }
+    FocusScope.of(context).unfocus();
+    _scrollToTop();
+    _controller.search(trimmed);
   }
 
-  Future<void> _loadMoreVideos() async {
-    final trimmed = _submittedQuery;
-    if (trimmed.isEmpty || _isLoadingMore || !_hasMore) return;
-
-    final seq = _searchSeq;
-    final cancelToken = _activeCancelToken ?? CancelToken();
-    setState(() => _isLoadingMore = true);
-
-    try {
-      final batch = await _fetchVideos(
-        trimmed,
-        offset: _offset,
-        cancelToken: cancelToken,
-      );
-      if (!mounted || seq != _searchSeq) return;
-      final existingIds = _searchResults.map((v) => v.id).toSet();
-      final next = batch.where((v) => !existingIds.contains(v.id)).toList();
-      setState(() {
-        _searchResults = [..._searchResults, ...next];
-        _offset += batch.length;
-        _hasMore = batch.length >= _pageSize;
-      });
-    } on DioException catch (e) {
-      if (CancelToken.isCancel(e)) return;
-      if (mounted && seq == _searchSeq) {
-        setState(() => _hasMore = false);
-      }
-    } catch (e) {
-      debugPrint('Load more search error: $e');
-      if (mounted && seq == _searchSeq) {
-        setState(() => _hasMore = false);
-      }
-    } finally {
-      if (mounted && seq == _searchSeq) {
-        setState(() => _isLoadingMore = false);
-      }
-    }
-  }
-
-  Future<void> _switchBibleVersion(String newVersionId) async {
-    final clean = newVersionId.trim();
-    if (clean.isEmpty || clean == _bibleVersionId) return;
-    setState(() => _bibleVersionId = clean);
-    if (_rawBibleResults.isEmpty) return;
-    final localized = await _bibleSearch.localizeHits(
-      _rawBibleResults,
-      versionId: clean,
+  void _selectTopic(String topic) {
+    _textController.value = TextEditingValue(
+      text: topic,
+      selection: TextSelection.collapsed(offset: topic.length),
     );
-    if (mounted) {
-      setState(() => _bibleResults = localized);
-    }
+    FocusScope.of(context).unfocus();
+    _scrollToTop();
+    _controller.search(topic);
   }
 
-  Future<List<Video>> _fetchVideos(
-    String query, {
-    required int offset,
-    required CancelToken cancelToken,
-  }) async {
-    final response = await _apiClient.dio.get(
-      '/api/search',
-      queryParameters: {
-        'q': query,
-        'type': _apiTypeForFilter(),
-        'sort': _apiSortValue(),
-        'limit': _pageSize,
-        'offset': offset,
+  void _clearSearch() {
+    _textController.clear();
+    _controller.clear();
+    _focusNode.requestFocus();
+  }
+
+  void _selectFilter(VideoSearchFilter next) {
+    _scrollToTop();
+    _controller.selectFilter(next, currentInputText: _textController.text);
+  }
+
+  void _selectSort(VideoSearchSort next) {
+    _scrollToTop();
+    _controller.selectSort(next, currentInputText: _textController.text);
+  }
+
+  void _openVideo(Video video) {
+    context.push('/watch/${video.id}', extra: {'video': video});
+  }
+
+  void _openShort(List<Short> shorts, int index) {
+    final target = shorts[index];
+    context.push(
+      '/shorts?id=${Uri.encodeComponent(target.id)}',
+      extra: {
+        'shortId': target.id,
+        'initialShorts': shorts,
+        'initialIndex': index,
       },
-      cancelToken: cancelToken,
     );
-
-    if (response.statusCode == 200 && response.data != null) {
-      final dynamic raw = response.data;
-      final List<dynamic> list =
-          raw is List ? raw : (raw['videos'] ?? raw['data'] ?? []);
-      return list
-          .whereType<Map<String, dynamic>>()
-          .map((v) => Video.fromJson(v))
-          .toList();
-    }
-    return const [];
   }
 
-  void _selectFilter(_GlobalSearchFilter next) {
-    if (_filter == next) return;
-    setState(() => _filter = next);
-    if (_searchController.text.trim().isNotEmpty) {
-      _performSearch(_searchController.text);
+  void _playVideosQueue(List<Video> videos) {
+    if (videos.isEmpty) return;
+    _queue.setQueue(videos, initialIndex: 0);
+    final first = videos.first;
+    final router = GoRouter.maybeOf(context);
+    if (router != null) {
+      router.push(
+        '/watch/${first.id}',
+        extra: {
+          'video': first,
+          'playNow': true,
+        },
+      );
     }
   }
 
-  void _selectSort(_SearchSort next) {
-    if (_sort == next) return;
-    setState(() => _sort = next);
-    if (_searchController.text.trim().isNotEmpty &&
-        _filter != _GlobalSearchFilter.bible) {
-      _performSearch(_searchController.text);
+  void _handlePlayAll() {
+    final videos = _controller.state.videos;
+    if (videos.isEmpty) return;
+    _playVideosQueue(videos);
+  }
+
+  void _handleBulkPlayNow() {
+    if (_activeBulkAction != null) return;
+    final selected = _controller.state.selectedVideos;
+    if (selected.isEmpty) return;
+    _controller.exitSelectionMode();
+    _playVideosQueue(selected);
+  }
+
+  Future<void> _handleBulkWatchLater() async {
+    if (_activeBulkAction != null) return;
+    final selected = _controller.state.selectedVideos;
+    if (selected.isEmpty) return;
+
+    setState(() => _activeBulkAction = SearchBulkAction.watchLater);
+    try {
+      var savedCount = 0;
+      for (final video in selected) {
+        if (!_watchLater.isWatchLater(video.id)) {
+          final saved = await _watchLater.toggleWatchLater(video);
+          if (saved) savedCount++;
+        }
+      }
+      if (!mounted) return;
+      _controller.exitSelectionMode();
+      final msg = savedCount == 0
+          ? 'Already in Watch Later'
+          : 'Saved $savedCount video${savedCount == 1 ? '' : 's'} to Watch Later';
+      _showSnack(msg);
+    } catch (_) {
+      if (!mounted) return;
+      _showSnack('Could not update Watch Later. Please try again.');
+    } finally {
+      if (mounted) {
+        setState(() => _activeBulkAction = null);
+      }
     }
   }
 
-  void _openBibleHit(BibleSearchHit hit) {
-    final chapter = hit.chapter;
-    final verse = hit.verse;
-    final bookNum = hit.bookNumber;
-    if (chapter == null || verse == null || bookNum == null) return;
-    BiblePassageNavigator.instance.navigateTo(
-      BibleReference(
-        bookNumber: bookNum,
-        chapter: chapter,
-        verse: verse,
-        versionId: _bibleVersionId,
+  Future<void> _handleBulkCreatePlaylist() async {
+    if (_activeBulkAction != null) return;
+    final selected = _controller.state.selectedVideos;
+    if (selected.isEmpty) return;
+
+    final title = await showCreatePlaylistPrompt(
+      context,
+      initialTitle: _controller.state.submittedQuery,
+      videoCount: selected.length,
+    );
+    if (!mounted || title == null || title.trim().isEmpty) return;
+
+    setState(() => _activeBulkAction = SearchBulkAction.createPlaylist);
+    try {
+      await _playlists.createPlaylistWithVideos(
+        title.trim(),
+        videos: selected,
+      );
+      if (!mounted) return;
+      _controller.exitSelectionMode();
+      _showSnack(
+        'Created "${title.trim()}" with ${selected.length} video${selected.length == 1 ? '' : 's'}',
+      );
+    } catch (_) {
+      if (!mounted) return;
+      _showSnack('Could not create playlist. Please try again.');
+    } finally {
+      if (mounted) {
+        setState(() => _activeBulkAction = null);
+      }
+    }
+  }
+
+  void _showSnack(String message) {
+    final messenger = ScaffoldMessenger.maybeOf(context);
+    messenger?.hideCurrentSnackBar();
+    messenger?.showSnackBar(
+      SnackBar(
+        content: Text(message),
+        behavior: SnackBarBehavior.floating,
+        duration: const Duration(seconds: 2),
       ),
-      context: context,
     );
+  }
+
+  double _videoGridMainAxisExtent(BuildContext context, double maxWidth) {
+    final crossAxisCount = math.max(
+      1,
+      (maxWidth / (GridExtents.feed * 1.15)).ceil(),
+    );
+    final tileWidth =
+        (maxWidth - 24 - (crossAxisCount - 1) * 12) / crossAxisCount;
+    final thumbHeight = tileWidth * 9 / 16;
+    final textScale = MediaQuery.textScalerOf(context).scale(1.0);
+    // Title (2 lines) + spacing + metadata row + options/selection padding breathing room
+    final footerHeight = (112.0 * textScale).clamp(112.0, 220.0);
+    return thumbHeight + footerHeight;
   }
 
   @override
   Widget build(BuildContext context) {
-    final visibleVideos =
-        _filter == _GlobalSearchFilter.bible ? const <Video>[] : _searchResults;
-    final visibleBible = !_bibleEnabled ||
-            _filter == _GlobalSearchFilter.videos ||
-            _filter == _GlobalSearchFilter.shorts
-        ? const <BibleSearchHit>[]
-        : (_filter == _GlobalSearchFilter.all
-            ? _bibleResults.take(3).toList()
-            : _bibleResults);
-    final hasAnyResults = visibleVideos.isNotEmpty || visibleBible.isNotEmpty;
-
-    final availableFilters = _bibleEnabled
-        ? _GlobalSearchFilter.values
-        : const [
-            _GlobalSearchFilter.all,
-            _GlobalSearchFilter.videos,
-            _GlobalSearchFilter.shorts,
-          ];
+    final tokens = context.tokens;
+    final state = _controller.state;
+    final showSelectionBar = state.isSelectionMode &&
+        state.filter != VideoSearchFilter.shorts &&
+        state.videos.isNotEmpty;
 
     return Scaffold(
-      appBar: AppBar(
-        automaticallyImplyLeading: false,
-        title: TextField(
-          controller: _searchController,
-          autofocus: true,
-          textInputAction: TextInputAction.search,
-          decoration: InputDecoration(
-            hintText: 'Search ${AppConfig.appName}...',
-            border: InputBorder.none,
-          ),
-          onSubmitted: _performSearch,
-        ),
-        actions: [
-          IconButton(
-            icon: const Icon(Icons.clear),
-            onPressed: () {
-              _activeCancelToken?.cancel('cleared');
-              _searchSeq++;
-              _searchController.clear();
-              setState(() {
-                _searchResults = [];
-                _rawBibleResults = [];
-                _bibleResults = [];
-                _hasSearched = false;
-                _submittedQuery = '';
-                _hasMore = false;
-                _errorMessage = null;
-                _isLoading = false;
-                _isLoadingMore = false;
-              });
-            },
-          ),
-          IconButton(
-            icon: const Icon(Icons.search),
-            onPressed: () => _performSearch(_searchController.text),
-          ),
-        ],
-      ),
+      backgroundColor: tokens.background,
+      bottomNavigationBar: showSelectionBar
+          ? SearchSelectionBar(
+              selectedCount: state.selectedVideoIds.length,
+              activeAction: _activeBulkAction,
+              onPlayNow: _handleBulkPlayNow,
+              onWatchLater: _handleBulkWatchLater,
+              onCreatePlaylist: _handleBulkCreatePlaylist,
+            )
+          : null,
       body: Column(
         children: [
-          MaxWidthBox(
-            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
-            child: SingleChildScrollView(
-              scrollDirection: Axis.horizontal,
-              child: Row(
-                children: [
-                  for (final f in availableFilters) ...[
-                    ChoiceChip(
-                      label: Text(
-                        f == _GlobalSearchFilter.all
-                            ? 'All'
-                            : f == _GlobalSearchFilter.videos
-                                ? 'Videos'
-                                : f == _GlobalSearchFilter.shorts
-                                    ? 'Shorts'
-                                    : 'Bible',
-                      ),
-                      selected: _filter == f,
-                      onSelected: (_) => _selectFilter(f),
-                    ),
-                    const SizedBox(width: 8),
-                  ],
-                  if (_filter != _GlobalSearchFilter.bible)
-                    PopupMenuButton<_SearchSort>(
-                      initialValue: _sort,
-                      onSelected: _selectSort,
-                      itemBuilder: (_) => const [
-                        PopupMenuItem(
-                          value: _SearchSort.relevance,
-                          child: Text('Relevance'),
-                        ),
-                        PopupMenuItem(
-                          value: _SearchSort.latest,
-                          child: Text('Newest'),
-                        ),
-                        PopupMenuItem(
-                          value: _SearchSort.popular,
-                          child: Text('Most viewed'),
-                        ),
-                      ],
-                      child: Chip(
-                        avatar: const Icon(Icons.sort, size: 16),
-                        label: Text(
-                          _sort == _SearchSort.relevance
-                              ? 'Relevance'
-                              : _sort == _SearchSort.latest
-                                  ? 'Newest'
-                                  : 'Popular',
-                        ),
-                      ),
+          SearchHeaderBar(
+            controller: _textController,
+            focusNode: _focusNode,
+            onSubmitted: _submitSearch,
+            onClear: _clearSearch,
+          ),
+          SearchFilterBar(
+            selectedFilter: state.filter,
+            selectedSort: state.sort,
+            onSelectFilter: _selectFilter,
+            onSelectSort: _selectSort,
+          ),
+          if (state.isRefreshing)
+            LinearProgressIndicator(
+              minHeight: 2,
+              color: context.accent,
+              backgroundColor: tokens.surfaceVariant,
+            ),
+          if (showSelectionBar)
+            SearchSelectionHeader(
+              selectedCount: state.selectedVideoIds.length,
+              allSelected: state.allVideosSelected,
+              onToggleSelectAll: _controller.toggleSelectAllVideos,
+              onCancel: _controller.exitSelectionMode,
+            ),
+          Expanded(child: _buildBody(context, state)),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildBody(BuildContext context, VideoSearchState state) {
+    if (state.isLoading && !state.hasResultsForActiveTab) {
+      return SearchShimmerLoading(filter: state.filter);
+    }
+
+    if (state.errorMessage != null && !state.hasResultsForActiveTab) {
+      return SearchErrorState(
+        message: state.errorMessage!,
+        onRetry: () => _controller.search(
+          _textController.text.trim().isNotEmpty
+              ? _textController.text
+              : state.submittedQuery,
+        ),
+      );
+    }
+
+    if (!state.hasSearched) {
+      return SearchIdleState(onSelectTopic: _selectTopic);
+    }
+
+    if (!state.hasResultsForActiveTab) {
+      return SearchNoResultsState(
+        query: state.submittedQuery,
+        activeFilter: state.filter,
+        onTryAll: () => _selectFilter(VideoSearchFilter.all),
+        onClear: _clearSearch,
+      );
+    }
+
+    return RefreshIndicator(
+      onRefresh: _controller.refresh,
+      child: MaxWidthBox(
+        child: LayoutBuilder(
+          builder: (context, constraints) {
+            final isCompact = ScreenClass.of(context).isCompact;
+            return CustomScrollView(
+              controller: _scrollController,
+              physics: const AlwaysScrollableScrollPhysics(),
+              keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
+              slivers: [
+                if (state.filter == VideoSearchFilter.shorts)
+                  ..._buildShortsGridSlivers(state)
+                else ...[
+                  if (state.filter == VideoSearchFilter.all &&
+                      state.shorts.isNotEmpty)
+                    ..._buildShortsShelfSlivers(state),
+                  if (state.videos.isNotEmpty)
+                    ..._buildVideosSlivers(
+                      context,
+                      state,
+                      isCompact: isCompact,
+                      maxWidth: constraints.maxWidth,
                     ),
                 ],
+                _buildFooterSliver(state),
+                const SliverPadding(padding: EdgeInsets.only(bottom: 28)),
+              ],
+            );
+          },
+        ),
+      ),
+    );
+  }
+
+  List<Widget> _buildShortsShelfSlivers(VideoSearchState state) {
+    final tokens = context.tokens;
+    final theme = Theme.of(context);
+    final shorts = state.shorts;
+
+    return [
+      SliverToBoxAdapter(
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(12, 12, 12, 8),
+          child: Row(
+            children: [
+              Expanded(
+                child: Text(
+                  'SHORTS',
+                  style: theme.textTheme.labelMedium?.copyWith(
+                    fontWeight: FontWeight.w700,
+                    letterSpacing: 0.6,
+                    color: tokens.onSurfaceMuted,
+                  ),
+                ),
+              ),
+              if (shorts.length > 3 && !state.isSelectionMode)
+                SearchChipButton(
+                  label: 'See all',
+                  outlined: true,
+                  padding:
+                      const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
+                  onTap: () => _selectFilter(VideoSearchFilter.shorts),
+                ),
+            ],
+          ),
+        ),
+      ),
+      SliverToBoxAdapter(
+        child: SizedBox(
+          height: 196,
+          child: ListView.separated(
+            scrollDirection: Axis.horizontal,
+            padding: const EdgeInsets.symmetric(horizontal: 12),
+            itemCount: shorts.length,
+            separatorBuilder: (_, __) => const SizedBox(width: 10),
+            itemBuilder: (context, index) => SizedBox(
+              width: 126,
+              child: SearchShortCard(
+                short: shorts[index],
+                dimmed: state.isSelectionMode,
+                onTap: () => _openShort(shorts, index),
               ),
             ),
           ),
-          Expanded(
-            child: _isLoading
-                ? const Center(child: CircularProgressIndicator())
-                : _errorMessage != null
-                    ? Center(
-                        child: Padding(
-                          padding: const EdgeInsets.all(24),
-                          child: Column(
-                            mainAxisAlignment: MainAxisAlignment.center,
-                            children: [
-                              Icon(Icons.wifi_off_rounded,
-                                  size: 48,
-                                  color: context.tokens.onSurfaceDisabled),
-                              const SizedBox(height: 12),
-                              Text(
-                                _errorMessage!,
-                                textAlign: TextAlign.center,
-                              ),
-                              const SizedBox(height: 12),
-                              FilledButton.tonal(
-                                onPressed: () =>
-                                    _performSearch(_searchController.text),
-                                child: const Text('Retry'),
-                              ),
-                            ],
-                          ),
-                        ),
-                      )
-                    : !hasAnyResults
-                        ? Center(
-                            child: Padding(
-                              padding: const EdgeInsets.all(24),
-                              child: Column(
-                                mainAxisAlignment: MainAxisAlignment.center,
-                                children: [
-                                  Icon(
-                                    _hasSearched
-                                        ? Icons.search_off_rounded
-                                        : Icons.search,
-                                    size: 64,
-                                    color: context.tokens.onSurfaceDisabled,
-                                  ),
-                                  const SizedBox(height: 12),
-                                  Text(
-                                    _hasSearched
-                                        ? 'No results for "$_submittedQuery"'
-                                        : (_bibleEnabled
-                                            ? 'Search videos, shorts, and Bible verses'
-                                            : 'Search ${AppConfig.appName} videos, lessons, and clips'),
-                                    textAlign: TextAlign.center,
-                                  ),
-                                ],
-                              ),
-                            ),
-                          )
-                        : MaxWidthBox(
-                            child: ListView(
-                              controller: _scrollController,
-                              padding: const EdgeInsets.only(bottom: 24),
-                              children: [
-                                if (visibleBible.isNotEmpty) ...[
-                                  Padding(
-                                    padding: const EdgeInsets.fromLTRB(
-                                        16, 8, 16, 4),
-                                    child: Wrap(
-                                      crossAxisAlignment:
-                                          WrapCrossAlignment.center,
-                                      spacing: 8,
-                                      runSpacing: 4,
-                                      children: [
-                                        Text(
-                                          'Bible',
-                                          style: Theme.of(context)
-                                              .textTheme
-                                              .titleSmall
-                                              ?.copyWith(
-                                                  fontWeight: FontWeight.w700),
-                                        ),
-                                        BibleVersionPill(
-                                          activeVersionId: _bibleVersionId,
-                                          onSelectVersion: _switchBibleVersion,
-                                        ),
-                                        if (_filter ==
-                                                _GlobalSearchFilter.all &&
-                                            _bibleResults.length > 3)
-                                          TextButton(
-                                            onPressed: () {
-                                              context.push(
-                                                '/bible/search?q=${Uri.encodeComponent(_submittedQuery)}&version=${Uri.encodeComponent(_bibleVersionId)}',
-                                              );
-                                            },
-                                            child: const Text('See all Bible'),
-                                          ),
-                                      ],
-                                    ),
-                                  ),
-                                  for (final hit in visibleBible)
-                                    Padding(
-                                      padding: const EdgeInsets.symmetric(
-                                          horizontal: 16, vertical: 4),
-                                      child: Card(
-                                        elevation: 0,
-                                        color: context.tokens.surface,
-                                        shape: RoundedRectangleBorder(
-                                          borderRadius:
-                                              BorderRadius.circular(12),
-                                          side: BorderSide(
-                                              color:
-                                                  context.tokens.surfaceBorder),
-                                        ),
-                                        child: ListTile(
-                                          title: Text(
-                                            hit.displayReference,
-                                            style: Theme.of(context)
-                                                .textTheme
-                                                .labelLarge
-                                                ?.copyWith(
-                                                  color: context.accent,
-                                                  fontWeight: FontWeight.w700,
-                                                ),
-                                          ),
-                                          subtitle: Text(
-                                            hit.text,
-                                            maxLines: 3,
-                                            overflow: TextOverflow.ellipsis,
-                                          ),
-                                          trailing: hit.isPassage
-                                              ? const Chip(
-                                                  label: Text('Passage'),
-                                                  visualDensity:
-                                                      VisualDensity.compact,
-                                                )
-                                              : null,
-                                          onTap: () => _openBibleHit(hit),
-                                        ),
-                                      ),
-                                    ),
-                                ],
-                                for (final video in visibleVideos)
-                                  SearchVideoCard(video: video),
-                                if (_isLoadingMore)
-                                  const Padding(
-                                    padding: EdgeInsets.symmetric(vertical: 16),
-                                    child: Center(
-                                      child: CircularProgressIndicator(),
-                                    ),
-                                  ),
-                              ],
-                            ),
-                          ),
+        ),
+      ),
+    ];
+  }
+
+  List<Widget> _buildShortsGridSlivers(VideoSearchState state) {
+    final shorts = state.shorts;
+    return [
+      SliverPadding(
+        padding: const EdgeInsets.fromLTRB(12, 12, 12, 4),
+        sliver: SliverGrid(
+          delegate: SliverChildBuilderDelegate(
+            (context, index) => SearchShortCard(
+              short: shorts[index],
+              onTap: () => _openShort(shorts, index),
+            ),
+            childCount: shorts.length,
           ),
-        ],
+          gridDelegate: const SliverGridDelegateWithMaxCrossAxisExtent(
+            maxCrossAxisExtent: 180,
+            crossAxisSpacing: 10,
+            mainAxisSpacing: 12,
+            childAspectRatio: 9 / 14,
+          ),
+        ),
+      ),
+    ];
+  }
+
+  List<Widget> _buildVideosSlivers(
+    BuildContext context,
+    VideoSearchState state, {
+    required bool isCompact,
+    required double maxWidth,
+  }) {
+    final tokens = context.tokens;
+    final theme = Theme.of(context);
+    final videos = state.videos;
+    final selectedSet = state.selectedVideoIds.toSet();
+    final headerLabel = state.filter == VideoSearchFilter.all
+        ? 'VIDEOS'
+        : '${videos.length} VIDEO${videos.length == 1 ? '' : 'S'}';
+
+    return [
+      SliverToBoxAdapter(
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(12, 14, 12, 8),
+          child: Wrap(
+            alignment: WrapAlignment.spaceBetween,
+            crossAxisAlignment: WrapCrossAlignment.center,
+            spacing: 8,
+            runSpacing: 8,
+            children: [
+              Text(
+                headerLabel,
+                style: theme.textTheme.labelMedium?.copyWith(
+                  fontWeight: FontWeight.w700,
+                  letterSpacing: 0.6,
+                  color: tokens.onSurfaceMuted,
+                ),
+              ),
+              if (!state.isSelectionMode)
+                Wrap(
+                  spacing: 8,
+                  runSpacing: 6,
+                  children: [
+                    SearchChipButton(
+                      label: 'Play all',
+                      icon: Icons.play_arrow_rounded,
+                      selected: true,
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 10,
+                        vertical: 5,
+                      ),
+                      onTap: _handlePlayAll,
+                    ),
+                    SearchChipButton(
+                      label: 'Select',
+                      outlined: true,
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 10,
+                        vertical: 5,
+                      ),
+                      onTap: () => _controller.enterSelectionMode(),
+                    ),
+                  ],
+                ),
+            ],
+          ),
+        ),
+      ),
+      if (isCompact)
+        SliverList(
+          delegate: SliverChildBuilderDelegate(
+            (context, index) {
+              final video = videos[index];
+              final isSelected = selectedSet.contains(video.id);
+              return SearchVideoCard(
+                video: video,
+                isSelectionMode: state.isSelectionMode,
+                isSelected: isSelected,
+                onTap: state.isSelectionMode
+                    ? () => _controller.toggleVideoSelection(video.id)
+                    : () => _openVideo(video),
+                onLongPress: state.isSelectionMode
+                    ? null
+                    : () => _controller.enterSelectionMode(
+                          initialVideoId: video.id,
+                        ),
+              );
+            },
+            childCount: videos.length,
+          ),
+        )
+      else
+        SliverPadding(
+          padding: const EdgeInsets.symmetric(horizontal: 12),
+          sliver: SliverGrid(
+            delegate: SliverChildBuilderDelegate(
+              (context, index) {
+                final video = videos[index];
+                final isSelected = selectedSet.contains(video.id);
+                return _SelectableVideoGridItem(
+                  video: video,
+                  isSelectionMode: state.isSelectionMode,
+                  isSelected: isSelected,
+                  onTap: state.isSelectionMode
+                      ? () => _controller.toggleVideoSelection(video.id)
+                      : () => _openVideo(video),
+                  onLongPress: state.isSelectionMode
+                      ? null
+                      : () => _controller.enterSelectionMode(
+                            initialVideoId: video.id,
+                          ),
+                );
+              },
+              childCount: videos.length,
+            ),
+            gridDelegate: SliverGridDelegateWithMaxCrossAxisExtent(
+              maxCrossAxisExtent: GridExtents.feed * 1.15,
+              crossAxisSpacing: 12,
+              mainAxisSpacing: 16,
+              mainAxisExtent: _videoGridMainAxisExtent(context, maxWidth),
+            ),
+          ),
+        ),
+    ];
+  }
+
+  Widget _buildFooterSliver(VideoSearchState state) {
+    if (state.isLoadingMore) {
+      return const SliverToBoxAdapter(
+        child: Padding(
+          padding: EdgeInsets.symmetric(vertical: 16),
+          child: Center(
+            child: SizedBox(
+              width: 24,
+              height: 24,
+              child: CircularProgressIndicator(strokeWidth: 2.5),
+            ),
+          ),
+        ),
+      );
+    }
+
+    if (state.loadMoreError != null) {
+      return SliverToBoxAdapter(
+        child: Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
+          child: Column(
+            children: [
+              Text(
+                state.loadMoreError!,
+                textAlign: TextAlign.center,
+                style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                      color: context.tokens.onSurfaceMuted,
+                    ),
+              ),
+              const SizedBox(height: 8),
+              SearchChipButton(
+                label: 'Retry',
+                icon: Icons.refresh_rounded,
+                outlined: true,
+                onTap: _controller.loadMore,
+              ),
+            ],
+          ),
+        ),
+      );
+    }
+
+    return const SliverToBoxAdapter(child: SizedBox.shrink());
+  }
+}
+
+class _SelectableVideoGridItem extends StatelessWidget {
+  final Video video;
+  final bool isSelectionMode;
+  final bool isSelected;
+  final VoidCallback onTap;
+  final VoidCallback? onLongPress;
+
+  const _SelectableVideoGridItem({
+    required this.video,
+    required this.isSelectionMode,
+    required this.isSelected,
+    required this.onTap,
+    this.onLongPress,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    final tokens = context.tokens;
+
+    return GestureDetector(
+      onLongPress: onLongPress,
+      child: AnimatedContainer(
+        duration: const Duration(milliseconds: 140),
+        padding: EdgeInsets.all(isSelectionMode ? 6 : 0),
+        decoration: isSelectionMode
+            ? BoxDecoration(
+                color: isSelected
+                    ? context.accent.withValues(alpha: 0.10)
+                    : tokens.surface,
+                borderRadius: BorderRadius.circular(14),
+                border: Border.all(
+                  color: isSelected ? context.accent : tokens.surfaceBorder,
+                  width: isSelected ? 1.5 : 1,
+                ),
+              )
+            : null,
+        child: Stack(
+          children: [
+            VideoGridCard(
+              video: video,
+              onTap: onTap,
+              showOptionsButton: !isSelectionMode,
+            ),
+            if (isSelectionMode)
+              Positioned(
+                top: 8,
+                left: 8,
+                child: IgnorePointer(
+                  child: Container(
+                    width: 24,
+                    height: 24,
+                    decoration: BoxDecoration(
+                      color: isSelected
+                          ? context.accent
+                          : tokens.scrim.withValues(alpha: 0.65),
+                      shape: BoxShape.circle,
+                      border: Border.all(color: tokens.onScrim, width: 1.5),
+                    ),
+                    child: isSelected
+                        ? Icon(
+                            Icons.check_rounded,
+                            size: 15,
+                            color: tokens.onScrim,
+                          )
+                        : null,
+                  ),
+                ),
+              ),
+          ],
+        ),
       ),
     );
   }

@@ -30,6 +30,7 @@ enum ShortsViewTab {
 class ShortsFeedScreen extends StatefulWidget {
   final String? initialShortId;
   final int? initialIndex;
+  final List<Short>? initialShorts;
   final AuthService? authService;
   final ChannelService? channelService;
   final CommunityShortsController? communityController;
@@ -38,6 +39,7 @@ class ShortsFeedScreen extends StatefulWidget {
     super.key,
     this.initialShortId,
     this.initialIndex,
+    this.initialShorts,
     this.authService,
     this.channelService,
     this.communityController,
@@ -76,6 +78,13 @@ class _ShortsFeedScreenState extends State<ShortsFeedScreen> {
         CommunityShortsController(
           subscribedChannelIds: _subscribedShortsChannelIds,
         );
+
+    if (widget.initialShorts != null && widget.initialShorts!.isNotEmpty) {
+      _selectedCommunityShorts = List<Short>.unmodifiable(widget.initialShorts!);
+      _selectedCommunityIndex = (widget.initialIndex ?? 0)
+          .clamp(0, widget.initialShorts!.length - 1);
+      AudioPlayerController.instance.pause();
+    }
 
     final bool waitingForInitialSubs = _authService.isAuthenticated &&
         _channelService.subscribedChannelIds.isEmpty;
@@ -192,6 +201,16 @@ class _ShortsFeedScreenState extends State<ShortsFeedScreen> {
 
   void _closeShortPlayer() {
     stopAllPlatformShorts();
+    BottomBarVisibilityService.instance.setShortPlaying(false);
+    if (widget.initialShorts != null &&
+        widget.initialShorts!.isNotEmpty &&
+        mounted) {
+      final router = GoRouter.maybeOf(context);
+      if (router != null && router.canPop()) {
+        router.pop();
+        return;
+      }
+    }
     if (mounted) {
       setState(() {
         _selectedCommunityIndex = null;
@@ -208,12 +227,12 @@ class _ShortsFeedScreenState extends State<ShortsFeedScreen> {
         });
       }
     }
-    BottomBarVisibilityService.instance.setShortPlaying(false);
   }
 
 
 
   void _applyInitialTarget() {
+    if (_selectedCommunityShorts != null) return;
     if (_communityController.shorts.isEmpty) return;
     int target = -1;
     if (widget.initialShortId != null && widget.initialShortId!.isNotEmpty) {
@@ -510,7 +529,9 @@ class _ShortsFeedScreenState extends State<ShortsFeedScreen> {
             shorts: _selectedCommunityShorts ?? _communityController.filteredShorts,
             initialIndex: _selectedCommunityIndex!,
             onClose: _closeShortPlayer,
-            onLoadMore: _communityController.loadMoreShorts,
+            onLoadMore: _selectedCommunityShorts == null
+                ? _communityController.loadMoreShorts
+                : null,
             isVisible: isTabVisible,
           );
         }
