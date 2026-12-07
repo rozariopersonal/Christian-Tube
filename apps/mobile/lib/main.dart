@@ -56,7 +56,9 @@ import 'shared/services/library_languages_controller.dart';
 import 'features/downloads/models/download_category.dart';
 import 'features/downloads/screens/downloads_manager_screen.dart';
 import 'features/library/screens/library_screen.dart';
+import 'features/audio/controllers/audio_library_controller.dart';
 import 'features/audio/screens/audio_library_screen.dart';
+import 'features/audio/screens/audio_section_screen.dart';
 import 'features/audio/screens/audio_series_screen.dart';
 import 'features/audio/models/audio_series.dart';
 import 'features/articles/screens/article_browser_screen.dart';
@@ -307,6 +309,27 @@ class _ChristianAppState extends State<ChristianApp> {
               },
             ),
             GoRoute(
+              path: '/audio/youtube',
+              builder: (context, state) => _buildAudioSection(
+                AudioFormat.youtube,
+                state.extra,
+              ),
+            ),
+            GoRoute(
+              path: '/audio/archive',
+              builder: (context, state) => _buildAudioSection(
+                AudioFormat.archive,
+                state.extra,
+              ),
+            ),
+            GoRoute(
+              path: '/audio/songs',
+              builder: (context, state) => _buildAudioSection(
+                AudioFormat.songs,
+                state.extra,
+              ),
+            ),
+            GoRoute(
               path: '/audio/series/:id',
               builder: (context, state) {
                 final seriesId = state.pathParameters['id'] ?? '';
@@ -533,6 +556,20 @@ class _ChristianAppState extends State<ChristianApp> {
         });
       }
     });
+  }
+
+  Widget _buildAudioSection(AudioFormat format, Object? extra) {
+    if (AppConfig.instanceId == 'centum_academy') {
+      return const Scaffold(
+        body: Center(
+          child: Text('Audio not available for this instance'),
+        ),
+      );
+    }
+    return AudioSectionScreen(
+      format: format,
+      controller: extra is AudioLibraryController ? extra : null,
+    );
   }
 
   @override

@@ -33,6 +33,7 @@ import 'package:mobile/features/audio/models/audio_series.dart';
 import 'package:mobile/features/audio/models/audio_track.dart';
 import 'package:mobile/features/audio/services/audio_catalog_service.dart';
 import 'package:mobile/features/audio/services/audio_download_service.dart';
+import 'package:mobile/features/feed/video_service.dart';
 import 'package:mobile/features/audio/services/audio_local_library.dart';
 import 'package:mobile/features/audio/services/audio_playback_service.dart';
 import 'package:mobile/features/audio/services/audio_storage_service.dart';
@@ -1099,11 +1100,6 @@ void main() {
             onRefresh: () async {},
             isLoadingMore: false,
             onShortTap: (i) => tappedIndex = i,
-            filterChannels: const [],
-            selectedChannelIds: const {},
-            onChannelFilterTap: () {},
-            favouriteOnly: true,
-            onFavouriteOnlyChanged: (_) {},
           ),
         ),
       ),
@@ -1247,12 +1243,23 @@ void main() {
       ),
     );
     await tester.pump(const Duration(milliseconds: 50));
+    await tester.tap(find.bySemanticsLabel('Filters'));
+    await tester.pumpAndSettle();
     await tester.tap(find.text('Watched'));
     await tester.pump();
+    await tester.tap(find.text('Apply (1)'));
+    await tester.pumpAndSettle();
+
+    await tester.tap(find.bySemanticsLabel('Filters'));
+    await tester.pumpAndSettle();
     await tester.tap(find.text('Unwatched'));
     await tester.pump();
+    await tester.tap(find.text('Apply (1)'));
+    await tester.pumpAndSettle();
+
     await tester.tap(find.text('Favourite'));
     await tester.pump();
+    VideoService().resetFiltersForTesting();
     await tester.pumpWidget(const SizedBox());
     await tester.pump(const Duration(seconds: 1));
   });

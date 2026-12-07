@@ -1,12 +1,10 @@
 import 'package:flutter/material.dart';
 import 'package:cached_network_image/cached_network_image.dart';
 import '../../../core/layout/adaptivity.dart';
-import '../../../core/models/channel.dart';
 import '../../../core/models/short.dart';
 import '../../../core/theme/app_tokens.dart';
 import '../../../core/utils/formatters.dart';
 import '../../../shared/ui/video_thumbnail_overlays.dart';
-import 'shorts_filter_bar.dart';
 
 class CommunityShortsGrid extends StatelessWidget {
   final List<Short> allShorts;
@@ -15,14 +13,7 @@ class CommunityShortsGrid extends StatelessWidget {
   final Future<void> Function() onRefresh;
   final bool isLoadingMore;
   final Function(int index) onShortTap;
-  final List<Channel> filterChannels;
-  final Set<String> selectedChannelIds;
-  final VoidCallback onChannelFilterTap;
-  final bool favouriteOnly;
-  final ValueChanged<bool> onFavouriteOnlyChanged;
-  final String watchStatusFilter;
-  final ValueChanged<String>? onWatchStatusChanged;
-  final bool showFilterBar;
+  final VoidCallback? onResetFilters;
 
   const CommunityShortsGrid({
     super.key,
@@ -32,14 +23,7 @@ class CommunityShortsGrid extends StatelessWidget {
     required this.onRefresh,
     required this.isLoadingMore,
     required this.onShortTap,
-    required this.filterChannels,
-    required this.selectedChannelIds,
-    required this.onChannelFilterTap,
-    required this.favouriteOnly,
-    required this.onFavouriteOnlyChanged,
-    this.watchStatusFilter = 'all',
-    this.onWatchStatusChanged,
-    this.showFilterBar = true,
+    this.onResetFilters,
   });
 
   @override
@@ -52,35 +36,29 @@ class CommunityShortsGrid extends StatelessWidget {
         controller: scrollController,
         physics: const BouncingScrollPhysics(),
         slivers: [
-          if (showFilterBar)
-            SliverToBoxAdapter(
-              child: Padding(
-                padding: const EdgeInsets.only(top: 8, bottom: 10),
-                child: ShortsFilterBar(
-                  favouriteOnly: favouriteOnly,
-                  onFavouriteOnlyChanged: onFavouriteOnlyChanged,
-                  filterChannels: filterChannels,
-                  selectedChannelIds: selectedChannelIds,
-                  onChannelFilterTap: onChannelFilterTap,
-                  watchStatusFilter: watchStatusFilter,
-                  onWatchStatusChanged: onWatchStatusChanged,
-                ),
-              ),
-            )
-          else
-            const SliverToBoxAdapter(child: SizedBox(height: 6)),
+          const SliverToBoxAdapter(child: SizedBox(height: 6)),
           if (filteredShorts.isEmpty)
             SliverToBoxAdapter(
               child: Padding(
                 padding: const EdgeInsets.fromLTRB(24, 36, 24, 24),
-                child: Center(
-                  child: Text(
-                    'No Shorts from the selected channels.',
-                    textAlign: TextAlign.center,
-                    style: Theme.of(context).textTheme.bodyMedium?.copyWith(
-                          color: context.tokens.onSurfaceMuted,
-                        ),
-                  ),
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Text(
+                      'No Shorts match the selected filters.',
+                      textAlign: TextAlign.center,
+                      style: Theme.of(context).textTheme.bodyMedium?.copyWith(
+                            color: context.tokens.onSurfaceMuted,
+                          ),
+                    ),
+                    if (onResetFilters != null) ...[
+                      const SizedBox(height: 12),
+                      OutlinedButton(
+                        onPressed: onResetFilters,
+                        child: const Text('Reset filters'),
+                      ),
+                    ],
+                  ],
                 ),
               ),
             )

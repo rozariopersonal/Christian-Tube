@@ -31,7 +31,9 @@ class VideoService extends ChangeNotifier {
   String? _errorMessage;
 
   String? _selectedCategory;
-  String? _selectedChannelId;
+  Set<String> _selectedChannelIds = {};
+  bool _favouriteOnly = false;
+  String _watchStatus = 'all';
   Set<String> _subscribedChannelIds = {};
   bool _onlySubscribed = true;
 
@@ -65,14 +67,33 @@ class VideoService extends ChangeNotifier {
   bool get hasMore => _hasMore;
   String? get errorMessage => _errorMessage;
   String? get selectedCategory => _selectedCategory;
-  String? get selectedChannelId => _selectedChannelId;
+  String? get selectedChannelId =>
+      _selectedChannelIds.length == 1 ? _selectedChannelIds.first : null;
+  Set<String> get selectedChannelIds => Set.unmodifiable(_selectedChannelIds);
+  bool get favouriteOnly => _favouriteOnly;
+  String get watchStatus => _watchStatus;
   bool get onlySubscribed => _onlySubscribed;
+
+  /// Exposed for widget/unit test teardown isolation on the singleton.
+  @visibleForTesting
+  void resetFiltersForTesting() {
+    _selectedCategory = null;
+    _selectedChannelIds = {};
+    _favouriteOnly = false;
+    _watchStatus = 'all';
+    _onlySubscribed = true;
+    notifyListeners();
+  }
 
   void updateSubscribedChannelIds(Set<String> ids, {bool triggerRefresh = false}) {
     final changed = !setEquals(_subscribedChannelIds, ids);
     _subscribedChannelIds = Set.from(ids);
+    if (_selectedChannelIds.isNotEmpty) {
+      _selectedChannelIds =
+          _selectedChannelIds.intersection(_subscribedChannelIds);
+    }
     if (changed) {
-      if (_onlySubscribed) {
+      if (_onlySubscribed || _selectedChannelIds.isEmpty) {
         if (_subscribedChannelIds.isEmpty) {
           _requestGeneration++;
           _videos = [];
@@ -94,13 +115,64 @@ class VideoService extends ChangeNotifier {
     }
   }
 
-  void setFilter({String? category, String? channelId, bool? onlySubscribed}) {
+  void setFilter({
+    String? category,
+    String? channelId,
+    Set<String>? channelIds,
+    bool? onlySubscribed,
+    bool? favouriteOnly,
+    String? watchStatus,
+  }) {
     _selectedCategory = category;
-    _selectedChannelId = channelId;
+    if (channelIds != null) {
+      _selectedChannelIds = Set.of(channelIds);
+    } else if (channelId != null) {
+      _selectedChannelIds = channelId.isEmpty ? {} : {channelId};
+    } else {
+      _selectedChannelIds = {};
+    }
     if (onlySubscribed != null) {
       _onlySubscribed = onlySubscribed;
     }
+    if (favouriteOnly != null) {
+      _favouriteOnly = favouriteOnly;
+    }
+    if (watchStatus != null) {
+      _watchStatus = watchStatus;
+    }
     refreshVideos();
+  }
+
+  void setViewFilters({
+    bool? favouriteOnly,
+    String? watchStatus,
+    Set<String>? channelIds,
+  }) {
+    final prevChannels = _selectedChannelIds;
+    if (favouriteOnly != null) _favouriteOnly = favouriteOnly;
+    if (watchStatus != null) _watchStatus = watchStatus;
+    if (channelIds != null) {
+      _selectedChannelIds = Set.of(channelIds);
+    }
+    if (!setEquals(prevChannels, _selectedChannelIds)) {
+      refreshVideos();
+    } else {
+      notifyListeners();
+    }
+  }
+
+  void resetAllFilters() {
+    final hadChannelFilter = _selectedChannelIds.isNotEmpty;
+    _selectedCategory = null;
+    _selectedChannelIds = {};
+    _favouriteOnly = false;
+    _watchStatus = 'all';
+    _onlySubscribed = true;
+    if (hadChannelFilter) {
+      refreshVideos();
+    } else {
+      notifyListeners();
+    }
   }
 
   Future<void> refreshVideos() async {
@@ -109,7 +181,7 @@ class VideoService extends ChangeNotifier {
     _hasMore = true;
     _errorMessage = null;
     if ((_selectedCategory != null && _selectedCategory != 'All') ||
-        (_selectedChannelId != null && _selectedChannelId!.isNotEmpty)) {
+        _selectedChannelIds.isNotEmpty) {
       _videos = [];
     }
     await fetchVideos(forceRefresh: true);
@@ -138,8 +210,10 @@ class VideoService extends ChangeNotifier {
         queryParams['category'] = _selectedCategory;
       }
 
-      if (_selectedChannelId != null && _selectedChannelId!.isNotEmpty) {
-        queryParams['channelId'] = _selectedChannelId;
+      if (_selectedChannelIds.length == 1) {
+        queryParams['channelId'] = _selectedChannelIds.first;
+      } else if (_selectedChannelIds.length > 1) {
+        queryParams['channelIds'] = _selectedChannelIds.join(',');
       } else if (_onlySubscribed) {
         if (_subscribedChannelIds.isEmpty) {
           _videos = [];
@@ -174,7 +248,7 @@ class VideoService extends ChangeNotifier {
           _videos = newVideos;
           final isUnfilteredHomeFeed =
               (_selectedCategory == null || _selectedCategory == 'All') &&
-                  (_selectedChannelId == null || _selectedChannelId!.isEmpty);
+                  _selectedChannelIds.isEmpty;
           if (isUnfilteredHomeFeed) {
             _saveCachedFeed(newVideos);
           }

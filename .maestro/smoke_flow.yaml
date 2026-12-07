@@ -36,11 +36,11 @@ appId: org.rozario.christiantube.mobile
     text: ".*"
 - takeScreenshot: "02_words_tab"
 
-# 4. Test Navigation Shell: Audio Library Tab
+# 4. Test Navigation Shell: Audio Hub Tab
 - tapOn:
     id: "tab_Audio"
 - assertVisible:
-    text: "Audio Library"
+    text: "YouTube Audio"
 - takeScreenshot: "03_audio_tab"
 
 # 5. Test Navigation Shell: Bible Tab

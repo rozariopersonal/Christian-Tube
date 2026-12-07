@@ -1,11 +1,16 @@
 import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
+import '../../core/layout/content_width.dart';
 import '../../core/models/channel.dart';
 import '../../core/models/short.dart';
 import '../../core/theme/app_tokens.dart';
+import '../../shared/ui/content_filter_bar.dart';
+import '../../shared/ui/content_filter_sheet.dart';
+import '../../shared/ui/search_chip_button.dart';
 import '../auth/auth_service.dart';
 import '../channels/channel_service.dart';
+import '../profile/user_service.dart';
 import 'players/shorts_player.dart';
 import '../../core/services/bottom_bar_visibility_service.dart';
 import '../../core/services/user_sync_service.dart';
@@ -15,8 +20,6 @@ import 'widgets/community_shorts_grid.dart';
 import 'widgets/empty_community_shorts.dart';
 import 'widgets/empty_my_creations.dart';
 import 'widgets/fullscreen_shorts_player.dart';
-import 'widgets/shorts_filter_bar.dart';
-import 'widgets/shorts_channel_filter_sheet.dart';
 import 'services/shorts_dialog_service.dart';
 import 'services/community_shorts_controller.dart';
 import '../audio/controllers/audio_player_controller.dart';
@@ -144,14 +147,37 @@ class _ShortsFeedScreenState extends State<ShortsFeedScreen> {
         .toList();
   }
 
-  Future<void> _openShortsChannelFilter() async {
-    final selectedIds = await ShortsChannelFilterSheet.show(
+  List<FilterChannelOption> get _channelOptions => _shortsFilterChannels
+      .map(
+        (c) => FilterChannelOption(
+          id: c.id,
+          name: c.name,
+          avatarUrl: c.avatarUrl,
+        ),
+      )
+      .toList(growable: false);
+
+  void _resetScrollForUserFilter() {
+    _savedCommunityScrollOffset = 0.0;
+    if (_communityScrollController.hasClients) {
+      _communityScrollController.jumpTo(0.0);
+    }
+  }
+
+  Future<void> _openShortsFilterSheet() async {
+    final result = await ContentFilterSheet.show(
       context,
-      channels: _shortsFilterChannels,
-      selectedChannelIds: _communityController.selectedChannelIds,
+      itemNoun: 'Shorts',
+      statusOptions: FilterStatusOption.videoAndShortDefaults,
+      initialStatus: _communityController.watchStatusFilter,
+      channels: _channelOptions,
+      initialChannelIds: _communityController.selectedChannelIds,
+      onManageChannels: () => context.push('/channels'),
     );
-    if (selectedIds == null || !mounted) return;
-    await _communityController.setChannelFilter(selectedIds);
+    if (result == null || !mounted) return;
+    _resetScrollForUserFilter();
+    _communityController.setWatchStatus(result.status);
+    await _communityController.setChannelFilter(result.channelIds);
   }
 
   void _onChannelContextChanged() {
@@ -270,6 +296,12 @@ class _ShortsFeedScreenState extends State<ShortsFeedScreen> {
   void _handleTabReset() {
     if (!mounted) return;
     _closeShortPlayer();
+    if (_activeTab == ShortsViewTab.myCreations) {
+      setState(() {
+        _activeTab = ShortsViewTab.community;
+      });
+      return;
+    }
     if (_activeTab == ShortsViewTab.community &&
         _communityScrollController.hasClients &&
         _communityScrollController.offset > 0) {
@@ -291,7 +323,12 @@ class _ShortsFeedScreenState extends State<ShortsFeedScreen> {
 
   @override
   Widget build(BuildContext context) {
-    final String currentPath = GoRouterState.of(context).uri.path;
+    String currentPath = '/shorts';
+    try {
+      currentPath = GoRouterState.of(context).uri.path;
+    } catch (_) {
+      // Standalone widget tests may mount ShortsFeedScreen without GoRouter.
+    }
     final bool isShortsTabActive = currentPath.startsWith('/shorts');
     final modalRoute = ModalRoute.of(context);
     final bool isRouteCurrent = modalRoute?.isCurrent ?? true;
@@ -320,7 +357,8 @@ class _ShortsFeedScreenState extends State<ShortsFeedScreen> {
           children: [
             if (!isPlayerOpen) ...[
               _buildTopBar(context),
-              _buildFilterBar(),
+              _buildModeToggle(context),
+              if (_activeTab == ShortsViewTab.community) _buildFilterBar(),
             ],
             Expanded(
               child: _activeTab == ShortsViewTab.community
@@ -359,25 +397,29 @@ class _ShortsFeedScreenState extends State<ShortsFeedScreen> {
                       ),
                 ),
                 const SizedBox(width: 8),
-                ListenableBuilder(
-                  listenable: Listenable.merge([
-                    _communityController,
-                    _orchestrator,
-                    UserSyncService.instance,
-                  ]),
-                  builder: (context, _) {
-                    final String countLabel =
-                        _activeTab == ShortsViewTab.myCreations
-                            ? '${_orchestrator.localShorts.length} ${_orchestrator.localShorts.length == 1 ? 'Creation' : 'Creations'}'
-                            : '${_communityController.filteredShorts.length} Shorts';
-                    return Text(
-                      countLabel,
-                      style: Theme.of(context).textTheme.labelMedium?.copyWith(
-                            color: tokens.onSurfaceMuted,
-                            fontWeight: FontWeight.w600,
-                          ),
-                    );
-                  },
+                Flexible(
+                  child: ListenableBuilder(
+                    listenable: Listenable.merge([
+                      _communityController,
+                      _orchestrator,
+                      UserSyncService.instance,
+                    ]),
+                    builder: (context, _) {
+                      final String countLabel =
+                          _activeTab == ShortsViewTab.myCreations
+                              ? '${_orchestrator.localShorts.length} ${_orchestrator.localShorts.length == 1 ? 'Creation' : 'Creations'}'
+                              : '${_communityController.filteredShorts.length} Shorts';
+                      return Text(
+                        countLabel,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: Theme.of(context).textTheme.labelMedium?.copyWith(
+                              color: tokens.onSurfaceMuted,
+                              fontWeight: FontWeight.w600,
+                            ),
+                      );
+                    },
+                  ),
                 ),
               ],
             ),
@@ -408,70 +450,189 @@ class _ShortsFeedScreenState extends State<ShortsFeedScreen> {
     );
   }
 
-  Widget _buildFilterBar() {
-    return Padding(
-      padding: const EdgeInsets.only(bottom: 6),
-      child: ListenableBuilder(
-        listenable: Listenable.merge([
-          _communityController,
-          _orchestrator,
-          UserSyncService.instance,
-        ]),
-        builder: (context, _) {
-          return ShortsFilterBar(
-            isMyCreationsSelected: _activeTab == ShortsViewTab.myCreations,
-            myCreationsCount: _orchestrator.localShorts.length,
-            activeCreationJobs: _orchestrator.activeJobsCount,
-            onMyCreationsTap: () {
-              _closeShortPlayer();
-              if (_activeTab == ShortsViewTab.myCreations) {
-                setState(() {
-                  _activeTab = ShortsViewTab.community;
-                });
-              } else {
-                setState(() {
-                  _activeTab = ShortsViewTab.myCreations;
-                });
-                _orchestrator.fetchCloudCreations();
-              }
-            },
-            favouriteOnly: _communityController.favouriteOnly,
-            onFavouriteOnlyChanged: (value) {
-              if (_activeTab != ShortsViewTab.community) {
-                setState(() {
-                  _activeTab = ShortsViewTab.community;
-                });
-              }
-              _communityController.setFavouriteOnly(value);
-            },
-            filterChannels: _shortsFilterChannels,
-            selectedChannelIds: _communityController.selectedChannelIds,
-            onChannelFilterTap: () {
-              if (_activeTab != ShortsViewTab.community) {
-                setState(() {
-                  _activeTab = ShortsViewTab.community;
-                });
-              }
-              _openShortsChannelFilter();
-            },
-            watchStatusFilter: _communityController.watchStatusFilter,
-            onWatchStatusChanged: (status) {
-              if (_activeTab != ShortsViewTab.community) {
-                setState(() {
-                  _activeTab = ShortsViewTab.community;
-                });
-              }
-              _communityController.setWatchStatusFilter(status);
-            },
+  Widget _buildModeToggle(BuildContext context) {
+    final tokens = context.tokens;
+    return ListenableBuilder(
+      listenable: _orchestrator,
+      builder: (context, _) {
+        final activeJobs = _orchestrator.activeJobsCount;
+        final creationsCount = _orchestrator.localShorts.length;
+        final badgeCount = activeJobs > 0 ? activeJobs : creationsCount;
+        final isCreations = _activeTab == ShortsViewTab.myCreations;
+
+        Widget? trailingBadge;
+        if (badgeCount > 0) {
+          final isJob = activeJobs > 0;
+          final badgeFg = isCreations
+              ? tokens.surface
+              : (isJob ? Theme.of(context).colorScheme.onPrimary : tokens.onSurface);
+          final badgeBg = isCreations
+              ? tokens.surface.withValues(alpha: 0.2)
+              : (isJob ? tokens.accent : tokens.surface);
+          trailingBadge = Container(
+            padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 1),
+            decoration: BoxDecoration(
+              color: badgeBg,
+              borderRadius: BorderRadius.circular(999),
+            ),
+            child: Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                if (isJob) ...[
+                  Icon(Icons.bolt_rounded, size: 11, color: badgeFg),
+                  const SizedBox(width: 2),
+                ],
+                Text(
+                  '$badgeCount',
+                  style: TextStyle(
+                    fontSize: 11,
+                    fontWeight: FontWeight.w700,
+                    color: badgeFg,
+                  ),
+                ),
+              ],
+            ),
           );
-        },
-      ),
+        }
+
+        return MaxWidthBox(
+          heightFactor: 1.0,
+          padding: const EdgeInsets.fromLTRB(16, 2, 16, 6),
+          alignment: Alignment.centerLeft,
+          child: SingleChildScrollView(
+            scrollDirection: Axis.horizontal,
+            child: Container(
+              padding: const EdgeInsets.all(3),
+              decoration: BoxDecoration(
+                color: tokens.surfaceVariant,
+                borderRadius: BorderRadius.circular(10),
+                border: Border.all(color: tokens.surfaceBorder, width: 1),
+              ),
+              child: Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  SearchChipButton(
+                    label: 'Feed',
+                    selected: _activeTab == ShortsViewTab.community,
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 14,
+                      vertical: 6,
+                    ),
+                    onTap: () {
+                      _closeShortPlayer();
+                      if (_activeTab != ShortsViewTab.community) {
+                        setState(() => _activeTab = ShortsViewTab.community);
+                      }
+                    },
+                  ),
+                  const SizedBox(width: 4),
+                  SearchChipButton(
+                    label: 'Creations',
+                    icon: Icons.movie_creation_outlined,
+                    trailing: trailingBadge,
+                    selected: isCreations,
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 14,
+                      vertical: 6,
+                    ),
+                    onTap: () {
+                      _closeShortPlayer();
+                      if (!isCreations) {
+                        setState(() => _activeTab = ShortsViewTab.myCreations);
+                        _orchestrator.fetchCloudCreations();
+                      }
+                    },
+                  ),
+                ],
+              ),
+            ),
+          ),
+        );
+      },
+    );
+  }
+
+  Widget _buildFilterBar() {
+    return ListenableBuilder(
+      listenable: Listenable.merge([
+        _communityController,
+        _orchestrator,
+        UserSyncService.instance,
+        UserService(),
+      ]),
+      builder: (context, _) {
+        final userService = UserService();
+        final freq = <String, int>{};
+        final seenIds = <String>{};
+        for (final s in _communityController.displayShorts) {
+          if (!seenIds.add(s.id) || s.channelId.isEmpty) continue;
+          final dur = s.durationSeconds > 0 ? s.durationSeconds : null;
+          final engaged = userService.isWatched(
+                s.id,
+                duration: s.duration,
+                durationSeconds: dur,
+              ) ||
+              userService.progressFraction(
+                    s.id,
+                    duration: s.duration,
+                    durationSeconds: dur,
+                  ) >
+                  0;
+          if (engaged) {
+            freq[s.channelId] = (freq[s.channelId] ?? 0) + 1;
+          }
+        }
+        final topChannels = rankFrequentChannels(_channelOptions, freq);
+        final selectedIds = _communityController.selectedChannelIds;
+        final watchStatus = _communityController.watchStatusFilter;
+        final favouriteOnly = _communityController.favouriteOnly;
+        final activeFilterCount =
+            selectedIds.length + (watchStatus != 'all' ? 1 : 0);
+
+        return ContentFilterBar(
+          activeFilterCount: activeFilterCount,
+          onOpenFilters: _openShortsFilterSheet,
+          isAllSelected: !favouriteOnly && activeFilterCount == 0,
+          onSelectAll: () {
+            _resetScrollForUserFilter();
+            _communityController.resetFilters();
+          },
+          quickChips: [
+            FilterQuickChip(
+              id: 'favourite',
+              label: 'Favourite',
+              icon: favouriteOnly
+                  ? Icons.favorite_rounded
+                  : Icons.favorite_border_rounded,
+              selected: favouriteOnly,
+              onTap: () {
+                _resetScrollForUserFilter();
+                _communityController.setFavouriteOnly(!favouriteOnly);
+              },
+            ),
+          ],
+          frequentChannels: topChannels,
+          selectedChannelIds: selectedIds,
+          onToggleChannel: (channelId) {
+            _resetScrollForUserFilter();
+            final next = Set<String>.from(selectedIds);
+            if (!next.add(channelId)) {
+              next.remove(channelId);
+            }
+            _communityController.setChannelFilter(next);
+          },
+        );
+      },
     );
   }
 
   Widget _buildCommunityFeed(bool isTabVisible) {
     return ListenableBuilder(
-      listenable: Listenable.merge([_communityController, UserSyncService.instance]),
+      listenable: Listenable.merge([
+        _communityController,
+        UserSyncService.instance,
+        UserService(),
+      ]),
       builder: (context, _) {
         if (_communityController.isLoading) {
           return Center(
@@ -479,8 +640,10 @@ class _ShortsFeedScreenState extends State<ShortsFeedScreen> {
           );
         }
 
-        if (_communityController.displayShorts.isEmpty &&
-            _communityController.selectedChannelIds.isEmpty) {
+        final isUnfiltered = _communityController.selectedChannelIds.isEmpty &&
+            !_communityController.favouriteOnly &&
+            _communityController.watchStatusFilter == 'all';
+        if (_communityController.displayShorts.isEmpty && isUnfiltered) {
           return EmptyCommunityShorts(
             onRefresh: _communityController.fetchShorts,
           );
@@ -495,14 +658,10 @@ class _ShortsFeedScreenState extends State<ShortsFeedScreen> {
             onRefresh: _communityController.fetchShorts,
             isLoadingMore: _communityController.isLoadingMore,
             onShortTap: _openCommunityShortAt,
-            filterChannels: _shortsFilterChannels,
-            selectedChannelIds: _communityController.selectedChannelIds,
-            onChannelFilterTap: _openShortsChannelFilter,
-            favouriteOnly: _communityController.favouriteOnly,
-            onFavouriteOnlyChanged: _communityController.setFavouriteOnly,
-            watchStatusFilter: _communityController.watchStatusFilter,
-            onWatchStatusChanged: _communityController.setWatchStatusFilter,
-            showFilterBar: false,
+            onResetFilters: () {
+              _resetScrollForUserFilter();
+              _communityController.resetFilters();
+            },
           );
         } else {
           currentView = FullscreenShortsPlayer(

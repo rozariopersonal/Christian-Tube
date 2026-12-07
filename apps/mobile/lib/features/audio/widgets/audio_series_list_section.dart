@@ -48,7 +48,7 @@ class AudioSeriesListSection extends StatelessWidget {
         : seriesList;
 
     return Padding(
-      padding: const EdgeInsets.symmetric(horizontal: 20),
+      padding: const EdgeInsets.symmetric(horizontal: 16),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
@@ -74,13 +74,25 @@ class AudioSeriesListSection extends StatelessWidget {
             emptyWidget ??
                 Center(
                   child: Padding(
-                    padding: const EdgeInsets.all(40),
-                    child: Text(
-                      emptyMessage,
-                      textAlign: TextAlign.center,
-                      style: theme.textTheme.bodyMedium?.copyWith(
-                        color: tokens.onSurfaceMuted,
-                      ),
+                    padding: const EdgeInsets.all(32),
+                    child: Column(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        Text(
+                          emptyMessage,
+                          textAlign: TextAlign.center,
+                          style: theme.textTheme.bodyMedium?.copyWith(
+                            color: tokens.onSurfaceMuted,
+                          ),
+                        ),
+                        if (onReset != null) ...[
+                          const SizedBox(height: 12),
+                          OutlinedButton(
+                            onPressed: onReset,
+                            child: Text(resetLabel),
+                          ),
+                        ],
+                      ],
                     ),
                   ),
                 )
