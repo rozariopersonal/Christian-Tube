@@ -24,8 +24,10 @@ import 'widgets/search_selection_bar.dart';
 import 'widgets/search_shimmer_loading.dart';
 import 'widgets/search_short_card.dart';
 
-/// Thin assembler for Video & Shorts search opened from `VideoFeedScreen`.
+/// Thin assembler for Video & Shorts search opened from `VideoFeedScreen`
+/// or `ShortsFeedScreen`.
 class SearchScreen extends StatefulWidget {
+  final VideoSearchFilter initialFilter;
   @visibleForTesting
   final VideoSearchController? controller;
   @visibleForTesting
@@ -37,6 +39,7 @@ class SearchScreen extends StatefulWidget {
 
   const SearchScreen({
     super.key,
+    this.initialFilter = VideoSearchFilter.all,
     this.controller,
     this.watchLaterService,
     this.playlistService,
@@ -68,7 +71,8 @@ class _SearchScreenState extends State<SearchScreen> {
   void initState() {
     super.initState();
     _ownsController = widget.controller == null;
-    _controller = widget.controller ?? VideoSearchController();
+    _controller = widget.controller ??
+        VideoSearchController(initialFilter: widget.initialFilter);
     _controller.addListener(_onControllerChanged);
     _scrollController.addListener(_onScroll);
     _syncBackInterceptor();
@@ -319,6 +323,11 @@ class _SearchScreenState extends State<SearchScreen> {
             focusNode: _focusNode,
             onSubmitted: _submitSearch,
             onClear: _clearSearch,
+            hintText: switch (state.filter) {
+              VideoSearchFilter.shorts => 'Search shorts...',
+              VideoSearchFilter.videos => 'Search videos...',
+              VideoSearchFilter.all => 'Search videos and shorts...',
+            },
           ),
           SearchFilterBar(
             selectedFilter: state.filter,

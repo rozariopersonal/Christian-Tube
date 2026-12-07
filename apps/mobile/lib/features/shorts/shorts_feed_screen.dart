@@ -7,7 +7,6 @@ import '../../core/theme/app_tokens.dart';
 import '../auth/auth_service.dart';
 import '../channels/channel_service.dart';
 import 'players/shorts_player.dart';
-import '../search/shorts_search_delegate.dart';
 import '../../core/services/bottom_bar_visibility_service.dart';
 import '../../core/services/user_sync_service.dart';
 import 'services/shorts_orchestrator_service.dart';
@@ -389,26 +388,7 @@ class _ShortsFeedScreenState extends State<ShortsFeedScreen> {
               IconButton(
                 icon: Icon(Icons.search, color: tokens.onSurface, size: 22),
                 tooltip: 'Search Shorts',
-                onPressed: () async {
-                  final selectedShort = await showSearch<Short?>(
-                    context: context,
-                    delegate: ShortsSearchDelegate(),
-                  );
-                  if (selectedShort != null && mounted) {
-                    setState(() {
-                      _activeTab = ShortsViewTab.community;
-                    });
-                    final idx = _communityController.shorts
-                        .indexWhere((s) => s.id == selectedShort.id);
-                    if (idx != -1) {
-                      _openCommunityShortAt(idx);
-                    } else {
-                      _communityController
-                          .insertShortAtBeginning(selectedShort);
-                      _openCommunityShortAt(0);
-                    }
-                  }
-                },
+                onPressed: () => context.push('/search?filter=shorts'),
               ),
               IconButton(
                 icon: Icon(Icons.refresh, color: tokens.onSurface, size: 22),

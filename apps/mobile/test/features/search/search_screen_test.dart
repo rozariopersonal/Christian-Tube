@@ -482,5 +482,28 @@ void main() {
         expect(queue.state.queue.map((v) => v.id), ['v1', 'v2']);
       },
     );
+
+    testWidgets(
+      'initialFilter preselects Shorts filter and updates hint text',
+      (tester) async {
+        final queue = VideoQueueController();
+        addTearDown(queue.dispose);
+        await tester.pumpWidget(
+          _wrap(
+            SearchScreen(
+              initialFilter: VideoSearchFilter.shorts,
+              watchLaterService: _FakeWatchLaterService(),
+              playlistService: _FakePlaylistService(),
+              queueController: queue,
+            ),
+            width: 400,
+          ),
+        );
+        await tester.pumpAndSettle();
+
+        expect(find.text('Search shorts...'), findsOneWidget);
+        expect(find.text('Shorts'), findsOneWidget);
+      },
+    );
   });
 }

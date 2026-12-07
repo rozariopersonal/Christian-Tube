@@ -503,5 +503,30 @@ void main() {
       await controller.search('offline');
       expect(controller.state.errorMessage, isNotNull);
     });
+
+    test('initialFilter preselects filter and fetches only that type', () async {
+      final service = _FakeVideoSearchService();
+      service.onSearchShorts = ({
+        required query,
+        required sort,
+        required limit,
+        required offset,
+        cancelToken,
+      }) async =>
+          [_short('s1')];
+
+      final controller = VideoSearchController(
+        service: service,
+        initialFilter: VideoSearchFilter.shorts,
+      );
+      addTearDown(controller.dispose);
+
+      expect(controller.state.filter, VideoSearchFilter.shorts);
+
+      await controller.search('grace');
+      expect(service.videoCalls, 0);
+      expect(service.shortCalls, 1);
+      expect(controller.state.shorts.map((s) => s.id), ['s1']);
+    });
   });
 }
