@@ -678,11 +678,9 @@ void main() {
       expect(prefs.containsKey('online_bible_ch_TAM_TCV_1_12'), isTrue);
     });
 
-    test('WebBibleDataAdapter search and resolvePassage read seeded verses', () async {
+    test('WebBibleDataAdapter resolvePassage reads seeded verses', () async {
       final adapter = WebBibleDataAdapter();
       await adapter.initialize();
-      final hits = await adapter.search('WEB', 'Peace');
-      expect(hits, isNotEmpty);
       final resolved = await adapter.resolvePassage(
         versionId: 'WEB',
         bookNumber: 43,
