@@ -45,6 +45,30 @@ class FullscreenShortsPlayer extends StatefulWidget {
   }) : assert(shorts != null || localItems != null,
             'Must provide either shorts or localItems');
 
+  @visibleForTesting
+  static List<T>? mergeListById<T>(
+    List<T>? current,
+    List<T>? incoming,
+    String Function(T) idOf,
+  ) {
+    if (incoming == null) return current;
+    if (current == null) return List<T>.of(incoming);
+    final byId = <String, T>{for (final item in incoming) idOf(item): item};
+    final existingIds = <String>{};
+    final merged = <T>[];
+    for (final existing in current) {
+      final id = idOf(existing);
+      existingIds.add(id);
+      merged.add(byId[id] ?? existing);
+    }
+    for (final item in incoming) {
+      if (existingIds.add(idOf(item))) {
+        merged.add(item);
+      }
+    }
+    return merged;
+  }
+
   @override
   State<FullscreenShortsPlayer> createState() => _FullscreenShortsPlayerState();
 }
@@ -114,48 +138,10 @@ class _FullscreenShortsPlayerState extends State<FullscreenShortsPlayer> {
   }
 
   void _mergeActiveListsFromWidget() {
-    if (widget.shorts != null) {
-      if (_activeShorts == null) {
-        _activeShorts = List<Short>.of(widget.shorts!);
-      } else {
-        final byId = <String, Short>{
-          for (final s in widget.shorts!) s.id: s,
-        };
-        final existingIds = <String>{};
-        final merged = <Short>[];
-        for (final existing in _activeShorts!) {
-          existingIds.add(existing.id);
-          merged.add(byId[existing.id] ?? existing);
-        }
-        for (final incoming in widget.shorts!) {
-          if (existingIds.add(incoming.id)) {
-            merged.add(incoming);
-          }
-        }
-        _activeShorts = merged;
-      }
-    }
-    if (widget.localItems != null) {
-      if (_activeLocalItems == null) {
-        _activeLocalItems = List<LocalShortItem>.of(widget.localItems!);
-      } else {
-        final byId = <String, LocalShortItem>{
-          for (final item in widget.localItems!) item.id: item,
-        };
-        final existingIds = <String>{};
-        final merged = <LocalShortItem>[];
-        for (final existing in _activeLocalItems!) {
-          existingIds.add(existing.id);
-          merged.add(byId[existing.id] ?? existing);
-        }
-        for (final incoming in widget.localItems!) {
-          if (existingIds.add(incoming.id)) {
-            merged.add(incoming);
-          }
-        }
-        _activeLocalItems = merged;
-      }
-    }
+    _activeShorts = FullscreenShortsPlayer.mergeListById(
+        _activeShorts, widget.shorts, (s) => s.id);
+    _activeLocalItems = FullscreenShortsPlayer.mergeListById(
+        _activeLocalItems, widget.localItems, (i) => i.id);
   }
 
   @override

@@ -246,6 +246,7 @@ void main() {
             localItems: updatedItems,
             initialIndex: 0,
             targetVersion: 2,
+            isVisible: false,
             onClose: () {},
           ),
         ),
@@ -257,6 +258,32 @@ void main() {
 
       await tester.pumpWidget(const SizedBox.shrink());
       await tester.pump();
+    });
+
+    test('mergeListById preserves existing order and appends new shorts', () {
+      final s1 = _makeShort(id: 's1', title: 'One');
+      final s2 = _makeShort(id: 's2', title: 'Two');
+      final s2Updated = _makeShort(id: 's2', title: 'Two Updated');
+      final s3 = _makeShort(id: 's3', title: 'Three');
+
+      expect(
+        FullscreenShortsPlayer.mergeListById<Short>(null, [s1], (s) => s.id)
+            ?.map((s) => s.id),
+        ['s1'],
+      );
+      expect(
+        FullscreenShortsPlayer.mergeListById<Short>([s1], null, (s) => s.id)
+            ?.map((s) => s.id),
+        ['s1'],
+      );
+
+      final merged = FullscreenShortsPlayer.mergeListById<Short>(
+        [s1, s2],
+        [s3, s2Updated],
+        (s) => s.id,
+      )!;
+      expect(merged.map((s) => s.id), ['s1', 's2', 's3']);
+      expect(merged[1].title, 'Two Updated');
     });
 
     testWidgets(
