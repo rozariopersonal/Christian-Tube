@@ -10,6 +10,8 @@ export class PrismaService extends PrismaClient implements OnModuleInit, OnModul
       await this.$connect();
       this.logger.log('✅ Prisma connected successfully to PostgreSQL database.');
 
+      await this.ensureOnlineBibleSchema();
+
       // Auto-create core tables on boot if not already present
       await this.$executeRawUnsafe(`
         CREATE TABLE IF NOT EXISTS "WebSession" (
@@ -229,6 +231,31 @@ export class PrismaService extends PrismaClient implements OnModuleInit, OnModul
         this.logger.warn(
           `Embedding schema step '${name}' failed: ${e.message}`,
         );
+      }
+    }
+  }
+
+  async ensureOnlineBibleSchema() {
+    const statements = [
+      `CREATE TABLE IF NOT EXISTS "OnlineBibleChapter" (
+        "id" SERIAL NOT NULL,
+        "versionId" TEXT NOT NULL,
+        "bookNumber" INTEGER NOT NULL,
+        "chapter" INTEGER NOT NULL,
+        "provider" TEXT NOT NULL,
+        "verses" JSONB NOT NULL,
+        "createdAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
+        "updatedAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
+        CONSTRAINT "OnlineBibleChapter_pkey" PRIMARY KEY ("id")
+      )`,
+      `CREATE INDEX IF NOT EXISTS "OnlineBibleChapter_versionId_idx" ON "OnlineBibleChapter"("versionId")`,
+      `CREATE UNIQUE INDEX IF NOT EXISTS "OnlineBibleChapter_versionId_bookNumber_chapter_key" ON "OnlineBibleChapter"("versionId", "bookNumber", "chapter")`,
+    ];
+    for (const sql of statements) {
+      try {
+        await this.$executeRawUnsafe(sql);
+      } catch (e: any) {
+        this.logger.warn(`OnlineBibleChapter schema init failed: ${e.message}`);
       }
     }
   }
