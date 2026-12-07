@@ -545,7 +545,13 @@ Every change to the Flutter mobile client is subject to a 3-tier quality gate lo
      - **Mobile**: unit/widget/adaptivity tests (`flutter test --coverage`, covering `320`/`600`/`840`/`1400` widths and light/dark/AMOLED) and golden tests (`matchesGoldenFile`) for shared UI/layout changes.
      - **Web**: Angular/Vitest component specs (`npm test -- --watch=false --coverage`) and Playwright visual snapshots (`toHaveScreenshot`) when UI changes.
      - **Backend**: Jest unit specs (`npm test -- --runInBand --coverage`) and Postgres integration specs (`*.int.spec.ts` via `npm run test:int`) for API/DB changes.
-  2. **80% Diff-Coverage Gate**: Verify `node scripts/check-diff-coverage.mjs --lcov <app>/coverage/lcov.info --prefix <app>/ --min 80` passes (also enforced in `pr_validation.yml`).
+  2. **80% Diff-Coverage Gate (MANDATORY)**:
+     - PR CI (`pr_validation.yml`) enforces **>= 80% line coverage on every changed/added line** against `origin/develop` for `apps/mobile/`, `apps/web/`, and `apps/backend/`.
+     - Before pushing, agents **must** run `flutter test --coverage` (or the app's `--coverage` test command) and verify locally with the exact CI base:
+       ```bash
+       node scripts/check-diff-coverage.mjs --lcov apps/mobile/coverage/lcov.info --prefix apps/mobile/ --min 80 --base origin/develop
+       ```
+     - Keep new/changed logic in small, shared, testable helpers (avoid duplicating blocks across branches/types) and ensure every new branch, helper, and callback is exercised by unit/widget tests so diff coverage stays >= 80%.
   3. **Mobile Static & Unit Checks**: `flutter analyze --no-fatal-infos` and `flutter test --coverage` (must pass with zero errors).
   4. **Local Mobile E2E (Critical Flows)**: `.\scripts\test-e2e.ps1` (Windows) or `./scripts/test-e2e.sh` (macOS/Linux) against a running emulator or connected device (records `.mp4` video and scenario `.png` screenshots to `e2e-results/mobile/`).
   5. **Local Web E2E (`apps/web/**` changes)**: Run `npm run e2e` in `apps/web` (or `E2E_LIVE=1 npm run e2e` against a local backend), generating Playwright's HTML report with screenshots and videos in `apps/web/playwright-report/`.
