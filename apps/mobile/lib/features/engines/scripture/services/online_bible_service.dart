@@ -1,10 +1,9 @@
-import 'dart:async';
+﻿import 'dart:async';
 import 'dart:convert';
 import 'package:dio/dio.dart';
 import 'package:flutter/foundation.dart';
+import '../../../../core/config/app_config.dart';
 import '../../../bible/models/bible_book.dart';
-import '../../../bible/models/book_abbreviation.dart';
-import 'book_name_service.dart';
 
 enum OnlineProvider { apiBible, youVersion }
 
@@ -61,9 +60,6 @@ class OnlineBibleConfig {
 }
 
 class OnlineBibleService {
-  static const String apiBibleKey = '7-rV1sxCwAuLPp4A2jAmQ';
-  static const String youVersionAppKey = 'uXc7kDxs9Ay9ClVThpIsSIGHiw2clfTWgSOPgAl1B0V6Z6jM';
-
   static final Map<String, OnlineBibleConfig> _configs = {
     // English Modern
     'NASB': const OnlineBibleConfig(
@@ -71,10 +67,10 @@ class OnlineBibleService {
       name: 'New American Standard Bible (1995)',
       language: 'English',
       languageCode: 'en',
-      provider: OnlineProvider.apiBible,
+      provider: OnlineProvider.youVersion,
       apiBibleId: 'b8ee27bcd1cae43a-01',
       youVersionId: 100,
-      fallbackProvider: OnlineProvider.youVersion,
+      fallbackProvider: OnlineProvider.apiBible,
     ),
     'NLT': const OnlineBibleConfig(
       versionId: 'NLT',
@@ -115,16 +111,18 @@ class OnlineBibleService {
       name: 'Hindi Contemporary Version',
       language: 'Hindi',
       languageCode: 'hi',
-      provider: OnlineProvider.apiBible,
+      provider: OnlineProvider.youVersion,
       apiBibleId: '2133003bb8b5e62b-01',
+      youVersionId: 1628,
     ),
     'TAM_TCV': const OnlineBibleConfig(
       versionId: 'TAM_TCV',
       name: 'Tamil Contemporary Version',
       language: 'Tamil',
       languageCode: 'ta',
-      provider: OnlineProvider.apiBible,
+      provider: OnlineProvider.youVersion,
       apiBibleId: '032ec262506b719f-01',
+      youVersionId: 2730,
     ),
     'TEL_TCV': const OnlineBibleConfig(
       versionId: 'TEL_TCV',
@@ -139,8 +137,9 @@ class OnlineBibleService {
       name: 'Malayalam Contemporary Version',
       language: 'Malayalam',
       languageCode: 'ml',
-      provider: OnlineProvider.apiBible,
+      provider: OnlineProvider.youVersion,
       apiBibleId: 'de295e9ba65f6d0f-01',
+      youVersionId: 2431,
     ),
     'KAN_KCV': const OnlineBibleConfig(
       versionId: 'KAN_KCV',
@@ -155,8 +154,9 @@ class OnlineBibleService {
       name: 'Bengali Contemporary Version',
       language: 'Bengali',
       languageCode: 'bn',
-      provider: OnlineProvider.apiBible,
+      provider: OnlineProvider.youVersion,
       apiBibleId: 'efd8a351a07d4264-01',
+      youVersionId: 2412,
     ),
     'MAR_MCV': const OnlineBibleConfig(
       versionId: 'MAR_MCV',
@@ -187,16 +187,18 @@ class OnlineBibleService {
       name: 'Gujarati IRV',
       language: 'Gujarati',
       languageCode: 'gu',
-      provider: OnlineProvider.apiBible,
+      provider: OnlineProvider.youVersion,
       apiBibleId: 'a3644a98420c2703-01',
+      youVersionId: 1911,
     ),
     'ASM_IRV': const OnlineBibleConfig(
       versionId: 'ASM_IRV',
       name: 'Assamese IRV',
       language: 'Assamese',
       languageCode: 'as',
-      provider: OnlineProvider.apiBible,
+      provider: OnlineProvider.youVersion,
       apiBibleId: 'd199679f805f5b29-01',
+      youVersionId: 1979,
     ),
   };
 
@@ -209,8 +211,8 @@ class OnlineBibleService {
       _configs[versionId.toUpperCase()];
 
   static final Dio _dio = Dio(BaseOptions(
-    connectTimeout: const Duration(seconds: 12),
-    receiveTimeout: const Duration(seconds: 15),
+    connectTimeout: const Duration(seconds: 15),
+    receiveTimeout: const Duration(seconds: 20),
   ));
 
   @visibleForTesting
@@ -483,44 +485,40 @@ class OnlineBibleService {
   ) async {
     if (isUnavailable(config.versionId)) return const [];
 
-    final bookUsfm = BookAbbreviation.abbreviationFor(bookNumber) ?? 'GEN';
-    final bookName = BookNameService.englishNameFor(bookNumber);
+    final baseUrl = AppConfig.apiBaseUrl.replaceAll(RegExp(r'/+$'), '');
+    final url = '$baseUrl/api/bible/online/${config.versionId}/$bookNumber/$chapter';
 
-    final providers = [
-      config.provider,
-      if (config.fallbackProvider != null) config.fallbackProvider!,
-    ];
-    Object? lastError;
-    var failureReason = OnlineBibleUnavailableReason.temporarilyUnavailable;
-    Duration? failureCooldown;
-    for (final provider in providers) {
-      try {
-        final verses = provider == OnlineProvider.apiBible
-            ? await _fetchApiBible(config, bookUsfm, bookNumber, bookName, chapter)
-            : await _fetchYouVersion(config, bookUsfm, bookNumber, bookName, chapter);
-        if (verses.isNotEmpty) {
-          _clearUnavailable(config.versionId);
-          return verses;
+    try {
+      final res = await _dio.get<dynamic>(
+        url,
+        options: Options(responseType: ResponseType.json),
+      );
+      if (res.statusCode == 200 && res.data != null) {
+        final dynamic rawData = res.data;
+        final Map<String, dynamic> data = rawData is String
+            ? jsonDecode(rawData) as Map<String, dynamic>
+            : (rawData as Map<String, dynamic>);
+        final rawVerses = data['verses'];
+        if (rawVerses is List) {
+          final verses = rawVerses
+              .whereType<Map>()
+              .map((v) => Map<String, dynamic>.from(v))
+              .toList();
+          if (verses.isNotEmpty) {
+            _clearUnavailable(config.versionId);
+            return verses;
+          }
         }
-        lastError = StateError('Empty response from provider for ${config.versionId}');
-      } catch (error) {
-        lastError = error;
-        final reason = _reasonForError(error);
-        final retryAfter = _retryAfterDuration(error);
-        if (reason == OnlineBibleUnavailableReason.rateLimited ||
-            (reason == OnlineBibleUnavailableReason.accessUnavailable &&
-                failureReason == OnlineBibleUnavailableReason.temporarilyUnavailable)) {
-          failureReason = reason;
-          failureCooldown = retryAfter;
-        } else if (reason == failureReason && retryAfter != null) {
-          failureCooldown ??= retryAfter;
-        }
-        debugPrint('OnlineBibleService provider fetch failed for ${config.versionId}: $error');
       }
-    }
-    _markUnavailable(config.versionId, failureReason, cooldown: failureCooldown);
-    if (lastError != null && failureReason == OnlineBibleUnavailableReason.temporarilyUnavailable) {
-      debugPrint('OnlineBibleService ${config.versionId} unavailable: $lastError');
+      _markUnavailable(
+        config.versionId,
+        OnlineBibleUnavailableReason.temporarilyUnavailable,
+      );
+    } catch (error) {
+      final reason = _reasonForError(error);
+      final retryAfter = _retryAfterDuration(error);
+      _markUnavailable(config.versionId, reason, cooldown: retryAfter);
+      debugPrint('OnlineBibleService backend fetch failed for ${config.versionId}: $error');
     }
     return const [];
   }
@@ -531,7 +529,7 @@ class OnlineBibleService {
     String versionId,
     int bookNumber,
     int chapter, {
-    int radius = 2,
+    int radius = 1,
     Future<bool> Function(int book, int ch)? isCachedLocally,
   }) {
     if (!isOnlineVersion(versionId) || isUnavailable(versionId)) return;
@@ -600,178 +598,5 @@ class OnlineBibleService {
     } finally {
       _isPrefetching = false;
     }
-  }
-
-  static Future<List<Map<String, dynamic>>> _fetchApiBible(
-    OnlineBibleConfig config,
-    String bookUsfm,
-    int bookNumber,
-    String bookName,
-    int chapter,
-  ) async {
-    final url =
-        'https://api.scripture.api.bible/v1/bibles/${config.apiBibleId}/chapters/$bookUsfm.$chapter?content-type=json&include-notes=false&include-titles=false&include-chapter-numbers=false&include-verse-numbers=true&include-verse-spans=true';
-
-    final res = await _dio.get<dynamic>(
-      url,
-      options: Options(
-        headers: {'api-key': apiBibleKey},
-        responseType: ResponseType.json,
-      ),
-    );
-
-    if (res.statusCode != 200 || res.data == null) return const [];
-
-    final dynamic rawData = res.data;
-    final Map<String, dynamic> data = rawData is String
-        ? jsonDecode(rawData) as Map<String, dynamic>
-        : (rawData as Map<String, dynamic>);
-
-    final inner = data['data'];
-    if (inner is! Map) return const [];
-    final content = inner['content'];
-    if (content is! List) return const [];
-
-    final rawVerses = <String, String>{};
-    String? currentKey;
-
-    void walk(dynamic node) {
-      if (node == null || node is! Map) return;
-      final name = node['name'] as String?;
-      final attrs = node['attrs'] as Map?;
-
-      if (name == 'verse' && attrs != null) {
-        final numAttr = attrs['number'] ?? attrs['sid'];
-        if (numAttr != null) {
-          currentKey = numAttr.toString().trim();
-          if (!rawVerses.containsKey(currentKey)) {
-            rawVerses[currentKey!] = '';
-          }
-          return;
-        }
-      }
-
-      final type = node['type'] as String?;
-      final text = node['text'] as String?;
-      if (type == 'text' && text != null && currentKey != null) {
-        rawVerses[currentKey!] = (rawVerses[currentKey!] ?? '') + text;
-      }
-
-      final items = node['items'];
-      if (items is List) {
-        for (final child in items) {
-          walk(child);
-        }
-      }
-    }
-
-    for (final n in content) {
-      walk(n);
-    }
-
-    final Map<int, Map<String, dynamic>> finalVerses = {};
-    for (final entry in rawVerses.entries) {
-      final cleanText = entry.value.replaceAll(RegExp(r'\s+'), ' ').trim();
-      if (cleanText.isEmpty) continue;
-
-      final spanMatch = RegExp(r'(\d+)\s*[-–]\s*(\d+)').firstMatch(entry.key);
-      if (spanMatch != null) {
-        final start = int.tryParse(spanMatch.group(1)!) ?? 1;
-        final end = int.tryParse(spanMatch.group(2)!) ?? start;
-        finalVerses[start] = {
-          'version_id': config.versionId,
-          'book_name': bookName,
-          'book_number': bookNumber,
-          'chapter': chapter,
-          'verse': start,
-          'verse_end': end,
-          'verse_span': '$start-$end',
-          'text': cleanText,
-        };
-      } else {
-        final singleMatch = RegExp(r'(\d+)$').firstMatch(entry.key);
-        if (singleMatch != null) {
-          final v = int.tryParse(singleMatch.group(1)!) ?? 1;
-          finalVerses[v] = {
-            'version_id': config.versionId,
-            'book_name': bookName,
-            'book_number': bookNumber,
-            'chapter': chapter,
-            'verse': v,
-            'text': cleanText,
-          };
-        }
-      }
-    }
-
-    final sortedNumbers = finalVerses.keys.toList()..sort();
-    return sortedNumbers.map((v) => finalVerses[v]!).toList();
-  }
-
-  static Future<List<Map<String, dynamic>>> _fetchYouVersion(
-    OnlineBibleConfig config,
-    String bookUsfm,
-    int bookNumber,
-    String bookName,
-    int chapter,
-  ) async {
-    final url =
-        'https://api.youversion.com/v1/bibles/${config.youVersionId}/passages/$bookUsfm.$chapter?format=html';
-
-    final res = await _dio.get<dynamic>(
-      url,
-      options: Options(
-        headers: {'X-YVP-App-Key': youVersionAppKey},
-        responseType: ResponseType.json,
-      ),
-    );
-
-    if (res.statusCode != 200 || res.data == null) return const [];
-
-    final dynamic rawData = res.data;
-    final Map<String, dynamic> data = rawData is String
-        ? jsonDecode(rawData) as Map<String, dynamic>
-        : (rawData as Map<String, dynamic>);
-
-    final html = data['content'] as String? ?? '';
-    final verses = <Map<String, dynamic>>[];
-
-    final regex = RegExp(
-      r'<span class="yv-v" v="(\d+)"><\/span>(?:<span class="yv-vlbl">([^<]+)<\/span>)?([\s\S]*?)(?=(?:<span class="yv-v" v="\d+"><\/span>|$))',
-    );
-
-    for (final m in regex.allMatches(html)) {
-      final vNum = int.tryParse(m.group(1) ?? '1') ?? 1;
-      final rawLbl = m.group(2)?.trim();
-      final rawVerseText = m.group(3) ?? '';
-      final text = rawVerseText
-          .replaceAll(RegExp(r'<[^>]+>'), '')
-          .replaceAll(RegExp(r'\s+'), ' ')
-          .trim();
-      if (text.isNotEmpty) {
-        final verseMap = <String, dynamic>{
-          'version_id': config.versionId,
-          'book_name': bookName,
-          'book_number': bookNumber,
-          'chapter': chapter,
-          'verse': vNum,
-          'text': text,
-        };
-        if (rawLbl != null && rawLbl.contains(RegExp(r'[-–]'))) {
-          final spanMatch = RegExp(r'(\d+)\s*[-–]\s*(\d+)').firstMatch(rawLbl);
-          if (spanMatch != null) {
-            final start = int.tryParse(spanMatch.group(1)!) ?? vNum;
-            final end = int.tryParse(spanMatch.group(2)!) ?? start;
-            verseMap['verse'] = start;
-            verseMap['verse_end'] = end;
-            verseMap['verse_span'] = '$start-$end';
-          }
-        }
-        verses.add(verseMap);
-      }
-    }
-
-    verses.sort((a, b) => (a['verse'] as int).compareTo(b['verse'] as int));
-    return verses;
   }
 }
