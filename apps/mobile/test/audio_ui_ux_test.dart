@@ -519,4 +519,62 @@ void main() {
       expect(tester.takeException(), isNull);
     });
   });
+
+  group('MiniAudioPlayer Accent Contrast Theme', () {
+    testWidgets('uses full-contrast primary background and onPrimary controls',
+        (tester) async {
+      const accent = Color(0xFFDC2626);
+      final scheme = ColorScheme.fromSeed(
+        seedColor: accent,
+        brightness: Brightness.dark,
+        primary: accent,
+      );
+
+      await tester.pumpWidget(
+        MaterialApp(
+          theme: ThemeData(
+            useMaterial3: true,
+            colorScheme: scheme,
+            extensions: const [AppTokens.dark],
+          ),
+          home: Scaffold(
+            body: Align(
+              alignment: Alignment.bottomCenter,
+              child: MiniAudioPlayer(
+                state: AudioPlayerState(
+                  status: AudioPlaybackStatus.playing,
+                  currentTrack: testTrack1,
+                  duration: const Duration(seconds: 1200),
+                  position: const Duration(seconds: 120),
+                  isMiniPlayerVisible: true,
+                ),
+              ),
+            ),
+          ),
+        ),
+      );
+      await tester.pump();
+
+      final cardMaterial = tester
+          .widgetList<Material>(
+            find.descendant(
+              of: find.byType(MiniAudioPlayer),
+              matching: find.byType(Material),
+            ),
+          )
+          .firstWhere((m) => m.shape is RoundedRectangleBorder);
+      expect(cardMaterial.color, scheme.primary);
+
+      final playButtonMaterial = tester
+          .widgetList<Material>(
+            find.descendant(
+              of: find.byType(MiniAudioPlayer),
+              matching: find.byType(Material),
+            ),
+          )
+          .firstWhere((m) => m.shape is CircleBorder);
+      expect(playButtonMaterial.color, scheme.onPrimary);
+      expect(tester.takeException(), isNull);
+    });
+  });
 }

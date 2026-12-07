@@ -10,11 +10,13 @@ import '../services/audio_download_service.dart';
 class AudioTrackDownloadControl extends StatelessWidget {
   final AudioTrack track;
   final bool compact;
+  final Color? foregroundColor;
 
   const AudioTrackDownloadControl({
     super.key,
     required this.track,
     this.compact = false,
+    this.foregroundColor,
   });
 
   @override
@@ -49,7 +51,7 @@ class AudioTrackDownloadControl extends StatelessWidget {
             // Downloaded: allow removal.
             return IconButton(
               icon: Icon(Icons.download_done, size: iconSize),
-              color: theme.colorScheme.primary,
+              color: foregroundColor ?? theme.colorScheme.primary,
               constraints: constraints,
               padding: padding,
               visualDensity: compact ? VisualDensity.compact : null,
@@ -68,7 +70,7 @@ class AudioTrackDownloadControl extends StatelessWidget {
                 child: CircularProgressIndicator(
                   value: progress,
                   strokeWidth: compact ? 1.8 : 2.2,
-                  color: theme.colorScheme.primary,
+                  color: foregroundColor ?? theme.colorScheme.primary,
                 ),
               ),
               constraints: constraints,
@@ -80,7 +82,7 @@ class AudioTrackDownloadControl extends StatelessWidget {
           case AudioDownloadStatus.failed:
             return IconButton(
               icon: Icon(Icons.error_outline, size: iconSize),
-              color: theme.colorScheme.error,
+              color: foregroundColor ?? theme.colorScheme.error,
               constraints: constraints,
               padding: padding,
               visualDensity: compact ? VisualDensity.compact : null,
@@ -92,7 +94,7 @@ class AudioTrackDownloadControl extends StatelessWidget {
             // Not downloaded: show cloud-download icon.
             return IconButton(
               icon: Icon(Icons.download_outlined, size: iconSize),
-              color: tokens.onSurfaceMuted,
+              color: foregroundColor ?? tokens.onSurfaceMuted,
               constraints: constraints,
               padding: padding,
               visualDensity: compact ? VisualDensity.compact : null,

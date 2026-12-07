@@ -17,8 +17,12 @@ async function bootstrap() {
   // XML Body Parser for Google WebSub Push Notifications
   app.use(text({ type: ['application/xml', 'text/xml', 'application/atom+xml'] }));
 
-  // Security Middleware
-  app.use(helmet());
+  // Security Middleware — allow cross-origin media streaming (/audio/stream/:id)
+  app.use(
+    helmet({
+      crossOriginResourcePolicy: { policy: 'cross-origin' },
+    }),
+  );
   app.enableCors({
     origin: true,
     credentials: true,
