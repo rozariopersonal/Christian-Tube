@@ -326,6 +326,15 @@ class _AudioSectionScreenState extends State<AudioSectionScreen> {
     List<AudioSeries> filtered,
     String? activeSeriesId,
   ) {
+    if (state.isLoading && state.seriesList.isEmpty) {
+      return Padding(
+        padding: const EdgeInsets.symmetric(vertical: 64),
+        child: Center(
+          child: CircularProgressIndicator(color: context.tokens.accent),
+        ),
+      );
+    }
+
     if (widget.format == AudioFormat.youtube) {
       return AudioChannelGrid(
         state: state,

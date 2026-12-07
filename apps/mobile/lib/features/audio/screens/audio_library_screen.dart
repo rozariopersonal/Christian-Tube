@@ -5,6 +5,7 @@ import '../../../core/layout/content_width.dart';
 import '../../../core/theme/app_tokens.dart';
 import '../../../shared/services/library_languages_controller.dart';
 import '../../../shared/ui/hub_dashboard_card.dart';
+import '../adapters/seed_audio_catalog.dart';
 import '../controllers/audio_library_controller.dart';
 import '../controllers/audio_player_controller.dart';
 import '../models/audio_series.dart';
@@ -158,6 +159,49 @@ class _AudioLibraryScreenState extends State<AudioLibraryScreen> {
                       child: Column(
                         crossAxisAlignment: CrossAxisAlignment.stretch,
                         children: [
+                          if (!state.isLoading &&
+                              identical(
+                                  state.seriesList, SeedAudioCatalog.catalog))
+                            Padding(
+                              padding:
+                                  const EdgeInsets.fromLTRB(16, 0, 16, 12),
+                              child: Container(
+                                padding: const EdgeInsets.symmetric(
+                                  horizontal: 12,
+                                  vertical: 8,
+                                ),
+                                decoration: BoxDecoration(
+                                  color: tokens.surfaceVariant,
+                                  borderRadius: BorderRadius.circular(12),
+                                  border:
+                                      Border.all(color: tokens.surfaceBorder),
+                                ),
+                                child: Row(
+                                  children: [
+                                    Icon(
+                                      Icons.cloud_off_rounded,
+                                      size: 18,
+                                      color: tokens.onSurfaceMuted,
+                                    ),
+                                    const SizedBox(width: 8),
+                                    Expanded(
+                                      child: Text(
+                                        'Offline — showing sample catalog',
+                                        style:
+                                            theme.textTheme.bodySmall?.copyWith(
+                                          color: tokens.onSurfaceMuted,
+                                        ),
+                                      ),
+                                    ),
+                                    TextButton(
+                                      onPressed: () => _controller.loadData(
+                                          forceRefresh: true),
+                                      child: const Text('Retry'),
+                                    ),
+                                  ],
+                                ),
+                              ),
+                            ),
                           if (state.lastPlayedTrack != null) ...[
                             AudioContinueListeningCard(
                               track: state.lastPlayedTrack!,

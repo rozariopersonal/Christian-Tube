@@ -1,5 +1,8 @@
+import 'dart:convert';
+
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
+import 'package:mobile/features/audio/adapters/seed_audio_catalog.dart';
 import 'package:mobile/features/audio/controllers/audio_library_controller.dart';
 import 'package:mobile/features/audio/models/audio_series.dart';
 import 'package:mobile/features/audio/models/audio_track.dart';
@@ -595,6 +598,111 @@ test('newest sort orders by recency, placing series without a date last',
             .map((s) => s.id),
         ['yt_b', 'yt_a'],
       );
+
+      controller.dispose();
+    });
+  });
+
+  group('SharedPreferences catalog cache & seed fallback protection', () {
+    test('paints cached catalog from SharedPreferences and saves fresh catalog',
+        () async {
+      final cachedSeries = _series('cached_song', 'Cached Song',
+          category: 'Songs');
+      SharedPreferences.setMockInitialValues({
+        'ct_cached_audio_catalog': jsonEncode([cachedSeries.toJson()]),
+      });
+
+      final freshSeries = _series('fresh_song', 'Fresh Song',
+          category: 'Songs');
+      final controller = AudioLibraryController(
+        catalogService: _FakeCatalogService([freshSeries]),
+        storageService: _FakeStorageService(),
+        langController: LibraryLanguagesController({'All'}),
+        channelService: _FakeChannelService(const {}),
+      );
+
+      await Future<void>.delayed(const Duration(milliseconds: 50));
+
+      expect(controller.state.seriesList.map((s) => s.id), ['fresh_song']);
+      expect(controller.state.isLoading, isFalse);
+
+      final prefs = await SharedPreferences.getInstance();
+      final savedRaw = prefs.getString('ct_cached_audio_catalog');
+      expect(savedRaw, isNotNull);
+      final savedList = jsonDecode(savedRaw!) as List<dynamic>;
+      expect((savedList.single as Map<String, dynamic>)['id'], 'fresh_song');
+
+      controller.dispose();
+    });
+
+    test('preserves SharedPreferences catalog when remote falls back to seed',
+        () async {
+      final cachedSong = _series('cached_song', 'Cached Song',
+          category: 'Songs');
+      SharedPreferences.setMockInitialValues({
+        'ct_cached_audio_catalog': jsonEncode([cachedSong.toJson()]),
+      });
+
+      final controller = AudioLibraryController(
+        catalogService: _FakeCatalogService(SeedAudioCatalog.catalog),
+        storageService: _FakeStorageService(),
+        langController: LibraryLanguagesController({'All'}),
+        channelService: _FakeChannelService(const {}),
+      );
+
+      await Future<void>.delayed(const Duration(milliseconds: 50));
+
+      expect(controller.state.seriesList.map((s) => s.id), ['cached_song']);
+      expect(controller.state.isLoading, isFalse);
+
+      // Pull-to-refresh while offline should also preserve the cached catalog.
+      await controller.loadData(forceRefresh: true);
+      expect(controller.state.seriesList.map((s) => s.id), ['cached_song']);
+
+      controller.dispose();
+    });
+
+    test('ignores corrupt SharedPreferences cache and loads from service',
+        () async {
+      SharedPreferences.setMockInitialValues({
+        'ct_cached_audio_catalog': '{not valid json',
+      });
+
+      final fresh = _series('s1', 'Song One', category: 'Songs');
+      final controller = AudioLibraryController(
+        catalogService: _FakeCatalogService([fresh]),
+        storageService: _FakeStorageService(),
+        langController: LibraryLanguagesController({'All'}),
+        channelService: _FakeChannelService(const {}),
+      );
+
+      await Future<void>.delayed(const Duration(milliseconds: 50));
+
+      expect(controller.state.seriesList.map((s) => s.id), ['s1']);
+      expect(controller.state.isLoading, isFalse);
+
+      controller.dispose();
+    });
+
+    test('refreshLocalStatus retries loadData when stuck on seed fallback',
+        () async {
+      SharedPreferences.setMockInitialValues({});
+      final fakeService = _FakeCatalogService(SeedAudioCatalog.catalog);
+      final controller = AudioLibraryController(
+        catalogService: fakeService,
+        storageService: _FakeStorageService(),
+        langController: LibraryLanguagesController({'All'}),
+        channelService: _FakeChannelService(const {}),
+      );
+
+      await Future<void>.delayed(const Duration(milliseconds: 50));
+      expect(controller.state.seriesList, same(SeedAudioCatalog.catalog));
+      final callsBefore = fakeService.catalogCalls;
+
+      await controller.refreshLocalStatus();
+      await Future<void>.delayed(const Duration(milliseconds: 50));
+
+      expect(fakeService.catalogCalls, greaterThan(callsBefore));
 
       controller.dispose();
     });

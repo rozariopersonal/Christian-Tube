@@ -1,9 +1,13 @@
+import 'dart:convert';
+
 import 'package:flutter/foundation.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 
 import '../../../core/api/release_revision.dart';
 import '../../../shared/services/library_languages_controller.dart';
 import '../../../shared/ui/language_meta.dart';
 import '../../channels/channel_service.dart';
+import '../adapters/seed_audio_catalog.dart';
 import '../models/audio_series.dart';
 import '../models/audio_track.dart';
 import '../services/audio_catalog_service.dart';
@@ -369,6 +373,8 @@ class AudioLibraryViewState {
 /// state, and category/language filtering. The screen is a thin assembler that
 /// only listens to [state].
 class AudioLibraryController extends ChangeNotifier {
+  static const String _catalogCacheKey = 'ct_cached_audio_catalog';
+
   static const categories = [
     'All',
     'Bible Survey',
@@ -495,47 +501,87 @@ class AudioLibraryController extends ChangeNotifier {
     }
   }
 
+  Future<List<AudioSeries>> _loadCachedCatalog() async {
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      final cachedJson = prefs.getString(_catalogCacheKey);
+      if (cachedJson == null || cachedJson.isEmpty) return const [];
+      final List<dynamic> list = jsonDecode(cachedJson);
+      return list
+          .whereType<Map<String, dynamic>>()
+          .map((e) => AudioSeries.fromJson(e))
+          .toList();
+    } catch (_) {
+      // Corrupt/old cache is non-fatal; fall through to SQLite / network.
+      return const [];
+    }
+  }
+
+  Future<void> _saveCachedCatalog(List<AudioSeries> catalog) async {
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      final encoded = jsonEncode(
+        catalog.map((s) => s.copyWith(tracks: const []).toJson()).toList(),
+      );
+      await prefs.setString(_catalogCacheKey, encoded);
+    } catch (_) {}
+  }
+
   Future<void> loadData({bool forceRefresh = false}) async {
     final epoch = ++_loadEpoch;
     // Check cloud for playback updates across devices in background
     AudioPlayerController.instance.syncWithCloud();
 
-    final syncManager = AudioSyncManager(_catalogService.localAdapter);
-
     if (forceRefresh) {
       await ReleaseRevision.load();
       _catalogService.invalidateCaches();
-      try {
-        await syncManager.syncCatalog(fullRefresh: true);
-      } catch (e) {
-        debugPrint('Explicit sync failed: $e');
-      }
-    } else {
-      syncManager.syncCatalog(fullRefresh: false).catchError((e) {
-        debugPrint('Background sync failed: $e');
-      });
     }
 
     if (_disposed || epoch != _loadEpoch) return;
 
-    // Instant paint: emit local SQLite mirror immediately on cold start before
-    // waiting on the backend HTTP request (which can take seconds on cold start).
+    // Stale-while-revalidate instant paint: prefer SharedPreferences (works on
+    // mobile + web), falling back to the local SQLite mirror if ready.
     if (!forceRefresh && _state.seriesList.isEmpty) {
-      try {
-        if (await _catalogService.localAdapter.isReady) {
-          final cached = await _catalogService.localAdapter.fetchCatalog();
-          if (cached.isNotEmpty && !_disposed && epoch == _loadEpoch) {
-            await _applyCatalog(cached);
+      final prefsCached = await _loadCachedCatalog();
+      if (_disposed || epoch != _loadEpoch) return;
+      if (prefsCached.isNotEmpty) {
+        await _applyCatalog(prefsCached, isLoading: true);
+      } else {
+        try {
+          if (await _catalogService.localAdapter.isReady) {
+            final sqliteCached =
+                await _catalogService.localAdapter.fetchCatalog();
+            if (sqliteCached.isNotEmpty && !_disposed && epoch == _loadEpoch) {
+              await _applyCatalog(sqliteCached, isLoading: true);
+              _saveCachedCatalog(sqliteCached);
+            }
           }
-        }
-      } catch (_) {}
+        } catch (_) {}
+      }
     }
+
+    if (_disposed || epoch != _loadEpoch) return;
 
     try {
       final catalog =
           await _catalogService.getCatalog(forceRefresh: forceRefresh);
       if (_disposed || epoch != _loadEpoch) return;
-      await _applyCatalog(catalog, skipLastTrackLookup: !forceRefresh);
+      final isSeed = identical(catalog, SeedAudioCatalog.catalog);
+      if (isSeed && _state.seriesList.isNotEmpty) {
+        if (_state.isLoading) {
+          _state = _state.copyWith(isLoading: false);
+          notifyListeners();
+        }
+      } else {
+        await _applyCatalog(
+          catalog,
+          skipLastTrackLookup: !forceRefresh,
+          isLoading: false,
+        );
+        if (!isSeed && catalog.isNotEmpty) {
+          _saveCachedCatalog(catalog);
+        }
+      }
     } catch (e) {
       debugPrint('AudioLibraryController loadData error: $e');
       if (!_disposed && epoch == _loadEpoch && _state.isLoading) {
@@ -543,11 +589,35 @@ class AudioLibraryController extends ChangeNotifier {
         notifyListeners();
       }
     }
+
+    if (_disposed || epoch != _loadEpoch) return;
+
+    // Run full SQLite tracklist sync in the background after the fast catalog
+    // request settles so it never competes on cold start or blocks refresh.
+    final syncManager = AudioSyncManager(_catalogService.localAdapter);
+    syncManager.syncCatalog(fullRefresh: forceRefresh).then((_) async {
+      if (_disposed || epoch != _loadEpoch) return;
+      if (identical(_state.seriesList, SeedAudioCatalog.catalog) ||
+          _state.seriesList.isEmpty) {
+        try {
+          if (await _catalogService.localAdapter.isReady) {
+            final synced = await _catalogService.localAdapter.fetchCatalog();
+            if (synced.isNotEmpty && !_disposed && epoch == _loadEpoch) {
+              await _applyCatalog(synced, isLoading: false);
+              _saveCachedCatalog(synced);
+            }
+          }
+        } catch (_) {}
+      }
+    }).catchError((e) {
+      debugPrint('Background sync failed: $e');
+    });
   }
 
   Future<void> _applyCatalog(
     List<AudioSeries> catalog, {
     bool skipLastTrackLookup = false,
+    bool isLoading = false,
   }) async {
     AudioTrack? lastTrack = _state.lastPlayedTrack;
     int lastSec = _state.lastPlayedSeconds;
@@ -589,7 +659,7 @@ class AudioLibraryController extends ChangeNotifier {
 
     if (_disposed) return;
     _state = _state.copyWith(
-      isLoading: false,
+      isLoading: isLoading,
       seriesList: catalog,
       lastPlayedTrack: lastTrack,
       lastPlayedSeconds: lastSec,
@@ -617,6 +687,11 @@ class AudioLibraryController extends ChangeNotifier {
       );
       notifyListeners();
     } catch (_) {}
+    if (!_disposed &&
+        identical(_state.seriesList, SeedAudioCatalog.catalog) &&
+        !_state.isLoading) {
+      loadData();
+    }
   }
 
   void selectCategory(String category) {
