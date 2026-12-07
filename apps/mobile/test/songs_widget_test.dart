@@ -82,9 +82,10 @@ void main() {
         await tester.pumpAndSettle();
 
         expect(find.text('Amazing Grace'), findsWidgets);
-        expect(find.text('John Newton • Hymnal'), findsOneWidget);
-        expect(find.text('Verse 1'), findsOneWidget);
-        expect(find.text('Verse 2'), findsOneWidget);
+        expect(find.text('By John Newton'), findsOneWidget);
+        expect(find.text('Hymnal'), findsWidgets);
+        expect(find.text('1'), findsOneWidget);
+        expect(find.text('2'), findsOneWidget);
         expect(tester.takeException(), isNull);
       });
     }
@@ -127,7 +128,7 @@ void main() {
       await tester.pumpAndSettle();
 
       expect(find.text('Song not found'), findsOneWidget);
-      expect(find.text('Verse 1'), findsNothing);
+      expect(find.text('1'), findsNothing);
       expect(tester.takeException(), isNull);
     });
   });
@@ -155,7 +156,7 @@ void main() {
         ));
         await tester.pumpAndSettle();
 
-        expect(find.text('Songs'), findsWidgets);
+        expect(find.text('Songbook'), findsWidgets);
         expect(find.text('Song A'), findsOneWidget);
         expect(find.text('Song B'), findsOneWidget);
         expect(find.text('Song C'), findsOneWidget);
@@ -163,7 +164,7 @@ void main() {
       });
     }
 
-    testWidgets('shows segmented control and group headers',
+    testWidgets('shows language filter bar without grouping tabs',
         (tester) async {
       setSurfaceSize(tester, 400, 800);
       await tester.pumpWidget(MaterialApp(
@@ -172,26 +173,13 @@ void main() {
       ));
       await tester.pumpAndSettle();
 
-      // Album grouping is default
-      expect(find.text('Album1'), findsOneWidget);
-      expect(find.text('Album2'), findsOneWidget);
-      expect(find.text('Songs'), findsWidgets);
-    });
-
-    testWidgets('groups by author after switching', (tester) async {
-      setSurfaceSize(tester, 400, 800);
-      await tester.pumpWidget(MaterialApp(
-        theme: testTheme(),
-        home: SongsLibraryScreen(service: fakeService()),
-      ));
-      await tester.pumpAndSettle();
-
-      // Tap the Authors segment button
-      await tester.tap(find.text('Authors'));
-      await tester.pumpAndSettle();
-
-      expect(find.text('Author1'), findsOneWidget);
-      expect(find.text('Author2'), findsOneWidget);
+      expect(find.text('Songbook'), findsOneWidget);
+      expect(find.text('Albums'), findsNothing);
+      expect(find.text('Authors'), findsNothing);
+      expect(find.text('Collections'), findsNothing);
+      expect(find.text('All'), findsOneWidget);
+      expect(find.text('English'), findsOneWidget);
+      expect(find.text('Tamil'), findsOneWidget);
     });
 
     testWidgets('search field filters the list', (tester) async {
@@ -252,7 +240,8 @@ void main() {
       await tester.enterText(find.byType(TextField), 'zzzz');
       await tester.pumpAndSettle();
 
-      expect(find.textContaining('No songs found'), findsOneWidget);
+      expect(find.text('No matching songs'), findsOneWidget);
+      expect(find.text('Reset Filters'), findsOneWidget);
       expect(find.text('Song A'), findsNothing);
     });
 

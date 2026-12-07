@@ -191,3 +191,80 @@ a {
     border-radius: var(--radius-xl);
   }
 }
+
+/* Reusable Route, List & Content Transitions */
+@keyframes caPageForwardIn {
+  from {
+    opacity: 0;
+    transform: translate3d(20px, 0, 0);
+  }
+  to {
+    opacity: 1;
+    transform: translate3d(0, 0, 0);
+  }
+}
+
+@keyframes caPageBackIn {
+  from {
+    opacity: 0;
+    transform: translate3d(-16px, 0, 0);
+  }
+  to {
+    opacity: 1;
+    transform: translate3d(0, 0, 0);
+  }
+}
+
+@keyframes caFadeSlideUp {
+  from {
+    opacity: 0;
+    transform: translate3d(0, 8px, 0);
+  }
+  to {
+    opacity: 1;
+    transform: translate3d(0, 0, 0);
+  }
+}
+
+@keyframes caTextSwap {
+  from {
+    opacity: 0;
+    transform: translate3d(0, 4px, 0);
+  }
+  to {
+    opacity: 1;
+    transform: translate3d(0, 0, 0);
+  }
+}
+
+.ca-page-forward {
+  animation: caPageForwardIn var(--dur-emphasis) var(--ease-decelerate) both;
+}
+
+.ca-page-back {
+  animation: caPageBackIn var(--dur-normal) var(--ease-decelerate) both;
+}
+
+.ca-stagger-item {
+  animation: caFadeSlideUp var(--dur-normal) var(--ease-decelerate) both;
+  animation-delay: calc(var(--stagger-i, 0) * 26ms);
+}
+
+.ca-text-swap {
+  animation: caTextSwap var(--dur-normal) var(--ease-decelerate) both;
+}
+
+.ca-interactive-card {
+  transition:
+    border-color var(--dur-fast) var(--ease-standard),
+    background-color var(--dur-fast) var(--ease-standard),
+    transform var(--dur-fast) var(--ease-standard);
+}
+
+.ca-interactive-card:hover {
+  transform: translate3d(0, -1px, 0);
+}
+
+.ca-interactive-card:active {
+  transform: scale(0.985);
+}

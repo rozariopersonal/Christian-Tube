@@ -40,6 +40,8 @@ function normalizeSong(raw: RawSong): Song {
 export class SongsService {
   private readonly releaseData = inject(ReleaseDataService);
   private readonly songCache = new Map<string, Song>();
+  private fullCatalogLoaded = false;
+  private fullCatalogPromise: Promise<void> | null = null;
 
   readonly songs = signal<Song[]>([]);
   readonly loading = signal<boolean>(false);
@@ -53,10 +55,12 @@ export class SongsService {
     this.error.set(null);
     try {
       let raw: unknown;
+      let isFull = false;
       try {
         raw = await this.releaseData.getJson<unknown>('songs/catalog_lite.json', !force);
       } catch {
         raw = await this.releaseData.getJson<unknown>('songs/catalog.json', !force);
+        isFull = true;
       }
       const list = Array.isArray(raw)
         ? raw
@@ -67,8 +71,10 @@ export class SongsService {
       for (const song of parsed) {
         if (song.verses.length > 0) {
           this.songCache.set(song.id, song);
+          isFull = true;
         }
       }
+      if (isFull) this.fullCatalogLoaded = true;
       this.songs.set(parsed);
       return parsed;
     } catch (err) {
@@ -78,6 +84,37 @@ export class SongsService {
     } finally {
       this.loading.set(false);
     }
+  }
+
+  /** Lazily hydrates full verses for client-side lyric search without blocking initial load. */
+  async ensureFullCatalogForSearch(): Promise<void> {
+    if (this.fullCatalogLoaded) return;
+    if (this.fullCatalogPromise) return this.fullCatalogPromise;
+    this.fullCatalogPromise = (async () => {
+      try {
+        const raw = await this.releaseData.getJson<unknown>('songs/catalog.json', true);
+        const list = Array.isArray(raw)
+          ? raw
+          : raw && typeof raw === 'object' && Array.isArray((raw as { songs?: unknown }).songs)
+            ? (raw as { songs: unknown[] }).songs
+            : [];
+        const parsed = list.map((item) => normalizeSong(item as RawSong)).filter((s) => s.id);
+        if (parsed.length > 0) {
+          for (const song of parsed) {
+            if (song.verses.length > 0) {
+              this.songCache.set(song.id, song);
+            }
+          }
+          this.songs.set(parsed);
+          this.fullCatalogLoaded = true;
+        }
+      } catch {
+        // Metadata search remains active if full catalog is unavailable
+      } finally {
+        this.fullCatalogPromise = null;
+      }
+    })();
+    return this.fullCatalogPromise;
   }
 
   async getSong(id: string): Promise<Song | null> {

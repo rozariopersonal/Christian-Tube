@@ -3,49 +3,48 @@ import 'package:flutter/foundation.dart';
 import '../../../shared/services/library_languages_controller.dart';
 import '../../../shared/ui/language_meta.dart';
 import '../models/song.dart';
-import '../models/song_collection.dart';
 import '../services/songs_catalog_service.dart';
 
-/// How the songs browser groups its listing.
-enum SongGroupMode { albums, authors, collections }
-
-/// Immutable snapshot of the songs browse state.
+/// Immutable snapshot of the Songbook browse state.
 @immutable
 class SongsViewState {
   final bool isLoading;
+  final bool isSearching;
   final List<Song> songs;
-  final SongGroupMode groupMode;
+  final List<Song>? searchHits;
 
   /// Trimmed search text. Empty means no search filter is active.
   final String query;
 
   const SongsViewState({
     this.isLoading = true,
+    this.isSearching = false,
     this.songs = const [],
-    this.groupMode = SongGroupMode.albums,
+    this.searchHits,
     this.query = '',
   });
 
   SongsViewState copyWith({
     bool? isLoading,
+    bool? isSearching,
     List<Song>? songs,
-    SongGroupMode? groupMode,
+    List<Song>? searchHits,
+    bool clearSearchHits = false,
     String? query,
   }) {
     return SongsViewState(
       isLoading: isLoading ?? this.isLoading,
+      isSearching: isSearching ?? this.isSearching,
       songs: songs ?? this.songs,
-      groupMode: groupMode ?? this.groupMode,
+      searchHits: clearSearchHits ? null : (searchHits ?? this.searchHits),
       query: query ?? this.query,
     );
   }
 }
 
-/// Owns the Songs browse lifecycle: loading the catalog, filtering by the
-/// global language, and grouping into albums / authors / collections.
-///
-/// Language filtering reads the shared [LibraryLanguagesController], making
-/// songs part of the app-wide single language source of truth.
+/// Owns the Songbook browse lifecycle: loading the catalog, filtering by the
+/// global language, and delegating search (titles, authors, collections, and
+/// lyrics) to [SongsCatalogService.search].
 class SongsLibraryController extends ChangeNotifier {
   final SongsCatalogService _service;
   final LibraryLanguagesController _langController;
@@ -53,14 +52,10 @@ class SongsLibraryController extends ChangeNotifier {
   SongsViewState _state = const SongsViewState();
   SongsViewState get state => _state;
 
+  int _searchSeq = 0;
+
   /// The shared language controller backing the browse filter.
   LibraryLanguagesController get languageController => _langController;
-
-  List<Song>? _lastSongs;
-  Set<String>? _lastLangs;
-  String? _lastQuery;
-  SongGroupMode? _lastGroupMode;
-  List<SongCollection>? _cachedGroupedSongs;
 
   SongsLibraryController({
     SongsCatalogService? service,
@@ -87,8 +82,6 @@ class SongsLibraryController extends ChangeNotifier {
     try {
       final songs = await _service.getSongs(forceRefresh: forceRefresh);
       if (!forceRefresh && songs.isEmpty && _state.songs.isNotEmpty) {
-        // Transient failure (e.g. network hiccup) — keep the last-known list
-        // instead of wiping the shelf with an empty result.
         _state = _state.copyWith(isLoading: false);
         notifyListeners();
         return;
@@ -102,17 +95,45 @@ class SongsLibraryController extends ChangeNotifier {
     notifyListeners();
   }
 
-  void setGroupMode(SongGroupMode mode) {
-    if (_state.groupMode == mode) return;
-    _state = _state.copyWith(groupMode: mode);
-    notifyListeners();
-  }
-
-  void setSearchQuery(String query) {
+  Future<void> setSearchQuery(String query) async {
     final q = query.trim();
     if (_state.query == q) return;
-    _state = _state.copyWith(query: q);
+    final seq = ++_searchSeq;
+
+    if (q.isEmpty) {
+      _state = _state.copyWith(
+        query: '',
+        isSearching: false,
+        clearSearchHits: true,
+      );
+      notifyListeners();
+      return;
+    }
+
+    // Immediate metadata filter while async FTS5/full-lyric search resolves.
+    final instant = filteredSongs
+        .where((s) => s.matchesQuery(q))
+        .toList(growable: false);
+    _state = _state.copyWith(
+      query: q,
+      isSearching: true,
+      searchHits: instant,
+    );
     notifyListeners();
+
+    try {
+      final hits = await _service.search(q, limit: 100);
+      if (seq != _searchSeq) return;
+      _state = _state.copyWith(
+        isSearching: false,
+        searchHits: hits,
+      );
+      notifyListeners();
+    } catch (_) {
+      if (seq != _searchSeq) return;
+      _state = _state.copyWith(isSearching: false);
+      notifyListeners();
+    }
   }
 
   void _announceLanguages(List<Song> songs) {
@@ -123,9 +144,7 @@ class SongsLibraryController extends ChangeNotifier {
     _langController.announceLanguages(codes);
   }
 
-  /// Per-language song counts across the whole loaded catalog (plus `All`),
-  /// used to render truthful item counts in the shared dropdown. Keys are
-  /// canonical language codes so they match the global selection.
+  /// Per-language song counts across the whole loaded catalog (plus `All`).
   Map<String, int> get languageCounts {
     final counts = <String, int>{'All': 0};
     for (final s in _state.songs) {
@@ -146,61 +165,14 @@ class SongsLibraryController extends ChangeNotifier {
 
   /// Language-filtered songs further narrowed by the active search query.
   List<Song> get searchResults {
-    final songs = filteredSongs;
     final query = _state.query;
-    if (query.isEmpty) return songs;
-    return songs.where((s) => s.matchesQuery(query)).toList();
-  }
-
-  List<SongCollection> get groupedSongs {
-    final langs = _langController.state.selectedLanguages;
-    if (_cachedGroupedSongs != null &&
-        _lastSongs == _state.songs &&
-        _lastQuery == _state.query &&
-        _lastGroupMode == _state.groupMode &&
-        setEquals(_lastLangs, langs)) {
-      return _cachedGroupedSongs!;
+    if (query.isEmpty) return filteredSongs;
+    final hits = _state.searchHits;
+    if (hits == null) {
+      return filteredSongs.where((s) => s.matchesQuery(query)).toList();
     }
-
-    final songs = searchResults;
-    final Map<String, List<Song>> groups = {};
-    final Map<String, String?> subtitles = {};
-
-    switch (_state.groupMode) {
-      case SongGroupMode.albums:
-        for (final s in songs) {
-          final key = (s.album?.isNotEmpty ?? false) ? s.album! : 'Uncategorized';
-          if (!groups.containsKey(key)) subtitles[key] = s.author;
-          groups.putIfAbsent(key, () => []).add(s);
-        }
-      case SongGroupMode.authors:
-        for (final s in songs) {
-          final key = (s.author?.isNotEmpty ?? false) ? s.author! : 'Unknown Author';
-          groups.putIfAbsent(key, () => []).add(s);
-        }
-      case SongGroupMode.collections:
-        for (final s in songs) {
-          final key =
-              (s.collection?.isNotEmpty ?? false) ? s.collection! : 'General';
-          if (!groups.containsKey(key)) subtitles[key] = s.language;
-          groups.putIfAbsent(key, () => []).add(s);
-        }
-    }
-
-    final sortedKeys = groups.keys.toList()..sort();
-    final result = sortedKeys
-        .map((k) => SongCollection(
-              label: k,
-              subtitle: subtitles[k],
-              songs: groups[k]!,
-            ))
-        .toList();
-
-    _lastSongs = _state.songs;
-    _lastQuery = _state.query;
-    _lastGroupMode = _state.groupMode;
-    _lastLangs = Set.of(langs);
-    _cachedGroupedSongs = result;
-    return result;
+    final langState = _langController.state;
+    if (langState.isAllLanguages) return hits;
+    return hits.where((s) => langState.includes(s.language)).toList();
   }
 }

@@ -16,10 +16,10 @@ import { SongsService } from '../services/songs.service';
   standalone: true,
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
-    <div class="max-width-box song-reader-page">
+    <div class="max-width-box song-reader-page ca-page-forward">
       @if (loading()) {
         <div class="state-card">
-          <span class="material-symbols-rounded state-ico">music_note</span>
+          <span class="material-symbols-rounded state-ico">lyrics</span>
           <p class="muted">Loading song lyrics...</p>
         </div>
       } @else if (!song()) {
@@ -29,70 +29,79 @@ import { SongsService } from '../services/songs.service';
           <p class="muted">This song could not be loaded.</p>
         </div>
       } @else {
-        <header class="song-header">
-          <div class="song-title-block">
-            <h1 class="font-display">{{ song()!.title }}</h1>
-            @if (song()!.titleRoman) {
-              <p class="roman-title">{{ song()!.titleRoman }}</p>
-            }
-            @if (song()!.author || song()!.collection) {
-              <p class="meta-line">
-                {{ song()!.collection || '' }}
-                @if (song()!.collection && song()!.author) {
-                  ·
+        <div class="reading-measure">
+          <header class="editorial-header">
+            <div class="header-top">
+              <div class="badges-row">
+                <span class="lang-badge">{{ song()!.language.toUpperCase() }}</span>
+                @if (song()!.collection) {
+                  <span class="collection-label">{{ song()!.collection }}</span>
                 }
-                {{ song()!.author || '' }}
-              </p>
-            }
-          </div>
+              </div>
 
-          <div class="toolbar-pills">
-            @if (hasRoman()) {
-              <button
-                type="button"
-                class="pill-chip"
-                [class.active]="showRoman()"
-                (click)="showRoman.set(!showRoman())"
-              >
-                <span class="material-symbols-rounded">translate</span>
-                <span>{{ showRoman() ? 'Native' : 'Romanized' }}</span>
-              </button>
-            }
-            <div class="font-stepper">
-              <button
-                type="button"
-                class="step-btn"
-                aria-label="Decrease font size"
-                (click)="appearance.stepFontSize(-1)"
-              >
-                A-
-              </button>
-              <span class="font-size-val">{{ appearance.fontSize() }}px</span>
-              <button
-                type="button"
-                class="step-btn"
-                aria-label="Increase font size"
-                (click)="appearance.stepFontSize(1)"
-              >
-                A+
-              </button>
+              <div class="toolbar-pills">
+                @if (hasRoman()) {
+                  <button
+                    type="button"
+                    class="pill-chip"
+                    [class.active]="showRoman()"
+                    (click)="showRoman.set(!showRoman())"
+                  >
+                    <span class="material-symbols-rounded">translate</span>
+                    <span>{{ showRoman() ? 'Native' : 'Romanized' }}</span>
+                  </button>
+                }
+                <div class="font-stepper">
+                  <button
+                    type="button"
+                    class="step-btn"
+                    aria-label="Decrease font size"
+                    (click)="appearance.stepFontSize(-1)"
+                  >
+                    A-
+                  </button>
+                  <span class="font-size-val">{{ appearance.fontSize() }}px</span>
+                  <button
+                    type="button"
+                    class="step-btn"
+                    aria-label="Increase font size"
+                    (click)="appearance.stepFontSize(1)"
+                  >
+                    A+
+                  </button>
+                </div>
+              </div>
             </div>
-          </div>
-        </header>
 
-        <div class="verses-stack">
-          @for (verse of activeVerses(); track $index) {
-            <article class="verse-card">
-              <span class="verse-num">{{ $index + 1 }}</span>
-              <p
-                class="verse-text"
-                [style.fontSize.px]="appearance.fontSize()"
-                [style.lineHeight]="appearance.lineHeight()"
+            <div class="song-title-block ca-text-swap">
+              <h1 class="font-display">
+                {{ showRoman() && song()!.titleRoman ? song()!.titleRoman : song()!.title }}
+              </h1>
+              @if (!showRoman() && song()!.titleRoman) {
+                <p class="roman-title">{{ song()!.titleRoman }}</p>
+              }
+              @if (song()!.author) {
+                <p class="meta-line">By {{ song()!.author }}</p>
+              }
+            </div>
+          </header>
+
+          <div class="stanzas-flow">
+            @for (verse of activeVerses(); track $index) {
+              <section
+                class="stanza-block ca-stagger-item"
+                [style.--stagger-i]="$index < 8 ? $index : 7"
               >
-                {{ verse }}
-              </p>
-            </article>
-          }
+                <span class="stanza-num tabular-nums">{{ $index + 1 }}</span>
+                <p
+                  class="stanza-text"
+                  [style.fontSize.px]="appearance.fontSize()"
+                >
+                  {{ verse }}
+                </p>
+              </section>
+            }
+          </div>
         </div>
       }
     </div>
@@ -100,29 +109,61 @@ import { SongsService } from '../services/songs.service';
   styles: [
     `
       .song-reader-page {
-        padding-top: 16px;
-        padding-bottom: 48px;
-        display: flex;
-        flex-direction: column;
-        gap: 20px;
+        padding-top: 20px;
+        padding-bottom: 56px;
       }
 
-      .song-header {
+      .reading-measure {
+        max-width: 720px;
+        margin-inline: auto;
+        display: flex;
+        flex-direction: column;
+        gap: 24px;
+      }
+
+      .editorial-header {
+        display: flex;
+        flex-direction: column;
+        gap: 12px;
+        padding-bottom: 20px;
+        border-bottom: 1px solid var(--surface-border);
+      }
+
+      .header-top {
         display: flex;
         flex-wrap: wrap;
-        align-items: flex-start;
+        align-items: center;
         justify-content: space-between;
-        gap: 12px;
-        padding: 16px;
-        border-radius: var(--radius-lg);
-        background-color: var(--surface);
-        border: 1px solid var(--surface-border);
+        gap: 10px;
+      }
+
+      .badges-row {
+        display: flex;
+        align-items: center;
+        gap: 8px;
+      }
+
+      .lang-badge {
+        padding: 2px 8px;
+        border-radius: 6px;
+        background-color: var(--accent-soft);
+        color: var(--accent);
+        font-size: 12px;
+        font-weight: 700;
+      }
+
+      .collection-label {
+        font-size: 13px;
+        color: var(--on-surface-muted);
+        font-weight: 500;
       }
 
       .song-title-block h1 {
         margin: 0;
-        font-size: 20px;
+        font-size: 22px;
         font-weight: 700;
+        line-height: 1.3;
+        color: var(--on-surface);
       }
 
       .roman-title {
@@ -134,8 +175,7 @@ import { SongsService } from '../services/songs.service';
       .meta-line {
         margin: 4px 0 0;
         font-size: 13px;
-        color: var(--accent);
-        font-weight: 500;
+        color: var(--on-surface-muted);
       }
 
       .toolbar-pills {
@@ -167,41 +207,38 @@ import { SongsService } from '../services/songs.service';
         font-size: 12px;
         color: var(--on-surface-muted);
         padding: 0 4px;
+        font-variant-numeric: tabular-nums;
       }
 
-      .verses-stack {
+      .stanzas-flow {
         display: flex;
         flex-direction: column;
-        gap: 12px;
+        gap: 28px;
       }
 
-      .verse-card {
+      .stanza-block {
         display: flex;
+        align-items: baseline;
         gap: 14px;
-        padding: 16px;
-        border-radius: var(--radius-lg);
-        background-color: var(--surface);
-        border: 1px solid var(--surface-border);
       }
 
-      .verse-num {
-        width: 26px;
-        height: 26px;
-        border-radius: var(--radius-pill);
-        background-color: var(--accent-soft);
-        color: var(--accent);
-        font-size: 12px;
-        font-weight: 700;
-        display: grid;
-        place-items: center;
+      .stanza-num {
+        width: 24px;
         flex-shrink: 0;
-        margin-top: 2px;
+        font-size: 13px;
+        font-weight: 700;
+        color: var(--accent);
+        user-select: none;
       }
 
-      .verse-text {
+      .stanza-text {
+        flex: 1;
+        min-width: 0;
         margin: 0;
         white-space: pre-line;
+        line-height: 1.75;
         color: var(--on-surface);
+        transition: font-size var(--dur-fast) var(--ease-decelerate);
       }
 
       .state-card {

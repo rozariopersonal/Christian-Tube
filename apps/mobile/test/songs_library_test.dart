@@ -133,71 +133,23 @@ void main() {
   });
 
   group('SongsLibraryController', () {
-    test('loads songs and groups by album', () async {
+    test('loads flat catalog without artificial groupings', () async {
       final controller = SongsLibraryController(
         service: SongsCatalogService(
           adapter: _FakeCatalogAdapter([
-            _song(id: 'a', title: 'A', author: 'X', album: 'One'),
-            _song(id: 'b', title: 'B', author: 'X', album: 'One'),
-            _song(id: 'c', title: 'C', author: 'Y', album: 'Two'),
+            _song(id: 'a', title: 'A', author: 'X', collection: 'One'),
+            _song(id: 'b', title: 'B', author: 'X', collection: 'One'),
+            _song(id: 'c', title: 'C', author: 'Y', collection: 'Two'),
           ]),
         ),
       );
-      // Give the async load a tick.
       await Future<void>.delayed(Duration.zero);
       await Future<void>.delayed(Duration.zero);
 
       expect(controller.state.isLoading, isFalse);
       expect(controller.state.songs.length, 3);
       expect(controller.filteredSongs.length, 3);
-
-      final groups = controller.groupedSongs;
-      expect(groups.length, 2);
-      expect(groups.map((g) => g.label), containsAll(['One', 'Two']));
-      final one = groups.firstWhere((g) => g.label == 'One');
-      expect(one.songs.length, 2);
-      expect(one.subtitle, 'X');
-      controller.dispose();
-    });
-
-    test('album grouping subtitle keeps the first song author, not the last',
-        () async {
-      final controller = SongsLibraryController(
-        service: SongsCatalogService(
-          adapter: _FakeCatalogAdapter([
-            _song(id: 'a', title: 'A', author: 'Zed', album: 'One'),
-            _song(id: 'b', title: 'B', author: 'Amy', album: 'One'),
-          ]),
-        ),
-      );
-      await Future<void>.delayed(Duration.zero);
-      await Future<void>.delayed(Duration.zero);
-
-      final groups = controller.groupedSongs;
-      final one = groups.firstWhere((g) => g.label == 'One');
-      // First song's author, not the last-processed song.
-      expect(one.subtitle, 'Zed');
-      controller.dispose();
-    });
-
-    test('groups by author', () async {
-      final controller = SongsLibraryController(
-        service: SongsCatalogService(
-          adapter: _FakeCatalogAdapter([
-            _song(id: 'a', title: 'A', author: 'X', album: 'One'),
-            _song(id: 'b', title: 'B', author: 'Y', album: 'One'),
-            _song(id: 'c', title: 'C', author: 'X', album: 'Two'),
-          ]),
-        ),
-      );
-      await Future<void>.delayed(Duration.zero);
-      await Future<void>.delayed(Duration.zero);
-
-      controller.setGroupMode(SongGroupMode.authors);
-      final groups = controller.groupedSongs;
-      expect(groups.map((g) => g.label), containsAll(['X', 'Y']));
-      final x = groups.firstWhere((g) => g.label == 'X');
-      expect(x.songs.length, 2);
+      expect(controller.searchResults.map((s) => s.id), ['a', 'b', 'c']);
       controller.dispose();
     });
 
@@ -223,44 +175,20 @@ void main() {
       await Future<void>.delayed(Duration.zero);
       await Future<void>.delayed(Duration.zero);
 
-      controller.setSearchQuery('grace');
+      await controller.setSearchQuery('grace');
       expect(controller.searchResults.length, 2);
       expect(controller.searchResults.map((s) => s.id).toSet(),
           {'a', 'c'});
 
-      // Author and title-substring matches count too.
-      controller.setSearchQuery('john');
+      await controller.setSearchQuery('john');
       expect(controller.searchResults.length, 2);
-      controller.setSearchQuery('rejoice');
+      await controller.setSearchQuery('rejoice');
       expect(controller.searchResults.length, 1);
 
-      // Whitespace-only and empty queries disable the search filter.
-      controller.setSearchQuery('   ');
+      await controller.setSearchQuery('   ');
       expect(controller.searchResults.length, 4);
-      controller.setSearchQuery('');
+      await controller.setSearchQuery('');
       expect(controller.searchResults.length, 4);
-      controller.dispose();
-    });
-
-    test('search query filters grouped songs before grouping', () async {
-      final controller = SongsLibraryController(
-        service: SongsCatalogService(
-          adapter: _FakeCatalogAdapter([
-            _song(id: 'a', title: 'Grace', album: 'One'),
-            _song(id: 'b', title: 'Hope', album: 'One'),
-            _song(id: 'c', title: 'Grace Forever', album: 'Two'),
-          ]),
-        ),
-      );
-      await Future<void>.delayed(Duration.zero);
-      await Future<void>.delayed(Duration.zero);
-
-      controller.setSearchQuery('grace');
-      final groups = controller.groupedSongs;
-      expect(groups.map((g) => g.label), containsAll(['One', 'Two']));
-      final one = groups.firstWhere((g) => g.label == 'One');
-      expect(one.songs.length, 1);
-      expect(one.songs.first.id, 'a');
       controller.dispose();
     });
 
@@ -283,11 +211,11 @@ void main() {
       await Future<void>.delayed(Duration.zero);
       await Future<void>.delayed(Duration.zero);
 
-      controller.setSearchQuery('enakkaai');
+      await controller.setSearchQuery('enakkaai');
       expect(controller.searchResults.length, 1);
       expect(controller.searchResults.first.id, 'ta-1');
 
-      controller.setSearchQuery('tamil line');
+      await controller.setSearchQuery('tamil line');
       expect(controller.searchResults.length, 1);
       controller.dispose();
     });

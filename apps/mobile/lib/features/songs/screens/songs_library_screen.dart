@@ -4,19 +4,23 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
 
+import '../../../core/layout/adaptivity.dart';
 import '../../../core/layout/content_width.dart';
 import '../../../core/theme/app_tokens.dart';
 import '../../../shared/services/library_languages_controller.dart';
-import '../../../shared/ui/language_dropdown.dart';
+import '../../../shared/ui/app_staggered_entrance.dart';
+import '../../../shared/ui/content_filter_bar.dart';
+import '../../../shared/ui/language_meta.dart';
+import '../../../shared/ui/language_picker_sheet.dart';
 import '../controllers/songs_library_controller.dart';
-import '../models/song_collection.dart';
+import '../models/song.dart';
 import '../services/songs_catalog_service.dart';
 import '../services/songs_download_manager.dart';
 import '../widgets/song_card.dart';
 
-/// The unified songs browser: browse by album, author, or collection, filtered
-/// by the shared library language selection. On native platforms an optional
-/// offline SQLite package can be downloaded via the AppBar action.
+/// Unified Songbook browser: flat catalog filtered by the shared
+/// [LibraryLanguagesController] via [ContentFilterBar] and searched via FTS5 /
+/// full-lyric matching.
 class SongsLibraryScreen extends StatefulWidget {
   final SongsCatalogService? service;
   final LibraryLanguagesController? langController;
@@ -55,14 +59,40 @@ class _SongsLibraryScreenState extends State<SongsLibraryScreen> {
     super.dispose();
   }
 
-  void _openSong(SongCollection collection, int index) {
-    final song = collection.songs[index];
+  void _openSong(Song song) {
     context.push('/song/${song.id}', extra: song);
   }
 
-  /// AppBar control for the optional offline songs package: shows a progress
-  /// spinner while downloading, an offline-ready badge once installed, and a
-  /// download button otherwise. Hidden on web (no sqflite there).
+  void _openLanguageSheet() {
+    final langState = _controller.languageController.state;
+    final counts = _controller.languageCounts;
+    final available = ['All', ...langState.availableLanguages.where((l) => l.toLowerCase() != 'all')];
+    showAdaptiveBottomSheet<void>(
+      context: context,
+      backgroundColor: Colors.transparent,
+      isScrollControlled: true,
+      builder: (_) => LanguagePickerSheet(
+        selectedLanguages: langState.selectedLanguages,
+        availableLanguages: available,
+        itemCounts: counts,
+        onLanguagesSelected: _controller.languageController.selectLanguages,
+        itemNoun: 'songs',
+        headerTitle: 'Songbook Languages',
+      ),
+    );
+  }
+
+  String _subtitleLabel(int count) {
+    final langState = _controller.languageController.state;
+    final noun = count == 1 ? 'song' : 'songs';
+    if (langState.isAllLanguages) return '$count $noun • All Languages';
+    if (langState.selectedLanguages.length == 1) {
+      final name = LanguageMeta.fromCode(langState.selectedLanguages.first).englishName;
+      return '$count $noun • $name';
+    }
+    return '$count $noun • ${langState.selectedLanguages.length} Languages';
+  }
+
   Widget _buildOfflineAction() {
     return ListenableBuilder(
       listenable: _downloadManager,
@@ -70,15 +100,18 @@ class _SongsLibraryScreenState extends State<SongsLibraryScreen> {
         final tokens = context.tokens;
         if (_downloadManager.isDownloading) {
           return Center(
-            child: SizedBox(
-              width: 22,
-              height: 22,
-              child: CircularProgressIndicator(
-                strokeWidth: 2.5,
-                value: _downloadManager.downloadProgress > 0
-                    ? _downloadManager.downloadProgress
-                    : null,
-                color: tokens.accent,
+            child: Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 12),
+              child: SizedBox(
+                width: 20,
+                height: 20,
+                child: CircularProgressIndicator(
+                  strokeWidth: 2.5,
+                  value: _downloadManager.downloadProgress > 0
+                      ? _downloadManager.downloadProgress
+                      : null,
+                  color: tokens.accent,
+                ),
               ),
             ),
           );
@@ -103,7 +136,7 @@ class _SongsLibraryScreenState extends State<SongsLibraryScreen> {
     final ok = await _downloadManager.download();
     if (!mounted) return;
     if (ok) {
-      await _controller.load(forceRefresh: false);
+      await _controller.load(forceRefresh: true);
     } else {
       ScaffoldMessenger.of(context).showSnackBar(
         const SnackBar(
@@ -152,81 +185,151 @@ class _SongsLibraryScreenState extends State<SongsLibraryScreen> {
   @override
   Widget build(BuildContext context) {
     return ListenableBuilder(
-      listenable: _controller,
+      listenable: Listenable.merge([_controller, _controller.languageController]),
       builder: (context, _) {
         final state = _controller.state;
+        final songs = _controller.searchResults;
         final tokens = context.tokens;
+        final langState = _controller.languageController.state;
+        final width = MediaQuery.sizeOf(context).width;
+        final collapseActions = needsCollapsedActions(width);
+
+        final availableLangs = langState.availableLanguages
+            .where((l) => l.toLowerCase() != 'all')
+            .toList(growable: false);
+        final activeFilterCount = langState.isAllLanguages ? 0 : 1;
+
         return Scaffold(
           backgroundColor: tokens.background,
           appBar: AppBar(
             automaticallyImplyLeading: false,
+            titleSpacing: 16,
             backgroundColor: tokens.background,
             elevation: 0,
-            title: Text(
-              'Songs',
-              style: TextStyle(color: tokens.onSurface, fontWeight: FontWeight.bold),
+            title: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  'Songbook',
+                  style: TextStyle(
+                    color: tokens.onSurface,
+                    fontWeight: FontWeight.bold,
+                    fontSize: 18,
+                  ),
+                ),
+                if (!state.isLoading)
+                  Text(
+                    _subtitleLabel(songs.length),
+                    style: TextStyle(
+                      color: tokens.onSurfaceMuted,
+                      fontSize: 13,
+                    ),
+                  ),
+              ],
             ),
-            actions: [
-              IconButton(
-                icon: Icon(Icons.refresh, color: tokens.onSurfaceMuted, size: 21),
-                tooltip: 'Refresh songs',
-                onPressed: () => _controller.load(forceRefresh: true),
-              ),
-              if (!kIsWeb) _buildOfflineAction(),
-            ],
+            actions: collapseActions
+                ? [
+                    PopupMenuButton<String>(
+                      icon: Icon(Icons.more_vert, color: tokens.onSurfaceMuted),
+                      tooltip: 'More',
+                      onSelected: (value) {
+                        if (value == 'refresh') {
+                          _controller.load(forceRefresh: true);
+                        } else if (value == 'offline') {
+                          if (_downloadManager.isInstalled) {
+                            _onRemoveOffline(context);
+                          } else {
+                            _onDownloadOffline(context);
+                          }
+                        }
+                      },
+                      itemBuilder: (_) => [
+                        const PopupMenuItem(
+                          value: 'refresh',
+                          child: Text('Refresh songs'),
+                        ),
+                        if (!kIsWeb)
+                          PopupMenuItem(
+                            value: 'offline',
+                            child: Text(
+                              _downloadManager.isInstalled
+                                  ? 'Remove offline Songbook'
+                                  : 'Download offline Songbook',
+                            ),
+                          ),
+                      ],
+                    ),
+                  ]
+                : [
+                    IconButton(
+                      icon: Icon(Icons.refresh, color: tokens.onSurfaceMuted, size: 21),
+                      tooltip: 'Refresh songs',
+                      onPressed: () => _controller.load(forceRefresh: true),
+                    ),
+                    if (!kIsWeb) _buildOfflineAction(),
+                  ],
+            bottom: availableLangs.length > 1
+                ? PreferredSize(
+                    preferredSize: const Size.fromHeight(48),
+                    child: ContentFilterBar(
+                      activeFilterCount: activeFilterCount,
+                      onOpenFilters: _openLanguageSheet,
+                      isAllSelected: langState.isAllLanguages,
+                      onSelectAll: () =>
+                          _controller.languageController.selectLanguages({'All'}),
+                      quickChips: [
+                        for (final code in availableLangs)
+                          FilterQuickChip(
+                            id: code,
+                            label: LanguageMeta.fromCode(code).englishName,
+                            selected: !langState.isAllLanguages &&
+                                langState.includes(code),
+                            onTap: () =>
+                                _controller.languageController.selectLanguages({code}),
+                          ),
+                      ],
+                    ),
+                  )
+                : null,
           ),
-          body: state.isLoading
-              ? Center(
-                  child: CircularProgressIndicator(color: tokens.accent),
-                )
-              : RefreshIndicator(
-                  onRefresh: () => _controller.load(forceRefresh: true),
-                  color: tokens.accent,
-                  child: Scrollbar(
-                    child: CustomScrollView(
-                      physics: const AlwaysScrollableScrollPhysics(
-                        parent: BouncingScrollPhysics(),
-                      ),
-                      keyboardDismissBehavior:
-                          ScrollViewKeyboardDismissBehavior.onDrag,
-                      slivers: [
-                        SliverToBoxAdapter(
-                          child: Center(
+          body: AppContentSwitcher(
+            child: state.isLoading && state.songs.isEmpty
+                ? _buildSkeletonBody(tokens)
+                : RefreshIndicator(
+                    key: const ValueKey('songs_loaded'),
+                    onRefresh: () => _controller.load(forceRefresh: true),
+                    color: tokens.accent,
+                    child: Scrollbar(
+                      child: CustomScrollView(
+                        physics: const AlwaysScrollableScrollPhysics(
+                          parent: BouncingScrollPhysics(),
+                        ),
+                        keyboardDismissBehavior:
+                            ScrollViewKeyboardDismissBehavior.onDrag,
+                        slivers: [
+                          SliverToBoxAdapter(
                             child: MaxWidthBox(
                               maxWidth: 1080,
                               child: _buildSearchField(tokens),
                             ),
                           ),
-                        ),
-                        SliverToBoxAdapter(
-                          child: Center(
-                            child: MaxWidthBox(
-                              maxWidth: 1080,
-                              child: _buildLanguageFilter(tokens),
+                          if (songs.isEmpty)
+                            SliverFillRemaining(
+                              hasScrollBody: false,
+                              child: _buildEmptyState(tokens, state.query),
+                            )
+                          else
+                            _buildSongsSliver(context, songs),
+                          SliverToBoxAdapter(
+                            child: SizedBox(
+                              height: MediaQuery.paddingOf(context).bottom + 24,
                             ),
                           ),
-                        ),
-                        SliverToBoxAdapter(
-                          child: Center(
-                            child: MaxWidthBox(
-                              maxWidth: 1080,
-                              child: _buildSegmentControl(tokens),
-                            ),
-                          ),
-                        ),
-                        SliverPadding(
-                          padding: const EdgeInsets.symmetric(vertical: 8),
-                          sliver: _buildGroupList(tokens),
-                        ),
-                        SliverToBoxAdapter(
-                          child: SizedBox(
-                            height: MediaQuery.paddingOf(context).bottom + 24,
-                          ),
-                        ),
-                      ],
+                        ],
+                      ),
                     ),
                   ),
-                ),
+          ),
         );
       },
     );
@@ -235,12 +338,12 @@ class _SongsLibraryScreenState extends State<SongsLibraryScreen> {
   Widget _buildSearchField(AppTokens tokens) {
     final theme = Theme.of(context);
     return Padding(
-      padding: const EdgeInsets.fromLTRB(16, 8, 16, 0),
+      padding: const EdgeInsets.fromLTRB(16, 12, 16, 8),
       child: TextField(
         controller: _searchController,
         onChanged: (val) {
           _searchDebounceTimer?.cancel();
-          _searchDebounceTimer = Timer(const Duration(milliseconds: 250), () {
+          _searchDebounceTimer = Timer(const Duration(milliseconds: 220), () {
             if (mounted) {
               _controller.setSearchQuery(val);
             }
@@ -248,7 +351,7 @@ class _SongsLibraryScreenState extends State<SongsLibraryScreen> {
         },
         textInputAction: TextInputAction.search,
         decoration: InputDecoration(
-          hintText: 'Search songs, authors, lyrics…',
+          hintText: 'Search songs, lyrics, authors…',
           hintStyle: theme.textTheme.bodyMedium?.copyWith(
             color: tokens.onSurfaceMuted,
           ),
@@ -270,145 +373,176 @@ class _SongsLibraryScreenState extends State<SongsLibraryScreen> {
           ),
           filled: true,
           fillColor: tokens.surfaceVariant,
+          contentPadding: const EdgeInsets.symmetric(vertical: 10),
+          enabledBorder: OutlineInputBorder(
+            borderRadius: BorderRadius.circular(9999),
+            borderSide: BorderSide(color: tokens.surfaceBorder, width: 1),
+          ),
+          focusedBorder: OutlineInputBorder(
+            borderRadius: BorderRadius.circular(9999),
+            borderSide: BorderSide(color: tokens.accent, width: 1.5),
+          ),
           border: OutlineInputBorder(
-            borderRadius: BorderRadius.circular(12),
-            borderSide: BorderSide.none,
+            borderRadius: BorderRadius.circular(9999),
+            borderSide: BorderSide(color: tokens.surfaceBorder, width: 1),
           ),
         ),
       ),
     );
   }
 
-  Widget _buildLanguageFilter(AppTokens tokens) {
-    final langState = _controller.languageController.state;
-    if (langState.availableLanguages.length <= 1) return const SizedBox.shrink();
-    return Padding(
-      padding: const EdgeInsets.fromLTRB(16, 8, 16, 0),
-      child: LanguageDropdown(
-        selectedLanguages: langState.selectedLanguages,
-        availableLanguages: langState.availableLanguages,
-        itemCounts: _controller.languageCounts,
-        onLanguagesSelected: _controller.languageController.selectLanguages,
-        itemNoun: 'songs',
-        headerTitle: 'Songs by Language',
-      ),
-    );
-  }
-
-  Widget _buildSegmentControl(AppTokens tokens) {
-    return Padding(
-      padding: const EdgeInsets.fromLTRB(16, 16, 16, 4),
-      child: SegmentedButton<SongGroupMode>(
-        segments: const [
-          ButtonSegment(
-            value: SongGroupMode.albums,
-            label: Text('Albums'),
-            icon: Icon(Icons.album_outlined),
-          ),
-          ButtonSegment(
-            value: SongGroupMode.authors,
-            label: Text('Authors'),
-            icon: Icon(Icons.person_outline),
-          ),
-          ButtonSegment(
-            value: SongGroupMode.collections,
-            label: Text('Collections'),
-            icon: Icon(Icons.library_music_outlined),
-          ),
-        ],
-        selected: {_controller.state.groupMode},
-        onSelectionChanged: (sel) =>
-            _controller.setGroupMode(sel.first),
-        style: ButtonStyle(
-          foregroundColor: WidgetStateProperty.resolveWith((states) =>
-              states.contains(WidgetState.selected)
-                  ? tokens.accent
-                  : tokens.onSurface),
-          backgroundColor: WidgetStateProperty.resolveWith((states) =>
-              states.contains(WidgetState.selected)
-                  ? tokens.accent.withValues(alpha: 0.12)
-                  : tokens.surfaceVariant),
-        ),
-      ),
-    );
-  }
-
-  Widget _buildGroupList(AppTokens tokens) {
-    final groups = _controller.groupedSongs;
-    if (groups.isEmpty) {
-      final query = _controller.state.query;
-      return SliverToBoxAdapter(
-        child: Padding(
-          padding: const EdgeInsets.symmetric(vertical: 48),
-          child: Center(
-            child: Text(
-              query.isNotEmpty
-                  ? 'No songs found for "$query".'
-                  : 'No songs found for the selected language.',
-              textAlign: TextAlign.center,
-              style: TextStyle(color: tokens.onSurfaceMuted),
+  Widget _buildSongsSliver(BuildContext context, List<Song> songs) {
+    final screenClass = ScreenClass.of(context);
+    if (screenClass.isCompact) {
+      return SliverPadding(
+        padding: const EdgeInsets.fromLTRB(16, 4, 16, 0),
+        sliver: SliverList.builder(
+          itemCount: songs.length,
+          itemBuilder: (context, i) => Padding(
+            padding: const EdgeInsets.only(bottom: 10),
+            child: AppStaggeredEntrance(
+              index: i,
+              child: SongCard(
+                song: songs[i],
+                onTap: () => _openSong(songs[i]),
+              ),
             ),
           ),
         ),
       );
     }
 
-    return SliverMainAxisGroup(
-      slivers: [
-        for (final group in groups) ...[
-          _buildGroupHeader(tokens, group),
-          SliverPadding(
-            padding: const EdgeInsets.fromLTRB(16, 4, 16, 0),
-            sliver: SliverList.builder(
-              itemCount: group.songs.length,
-              itemBuilder: (context, i) => Center(
-                child: MaxWidthBox(
-                  maxWidth: 1080,
-                  child: Padding(
-                    padding: const EdgeInsets.only(bottom: 8),
-                    child: SongCard(
-                      song: group.songs[i],
-                      onTap: () => _openSong(group, i),
-                    ),
-                  ),
-                ),
+    return SliverPadding(
+      padding: const EdgeInsets.fromLTRB(16, 4, 16, 0),
+      sliver: SliverToBoxAdapter(
+        child: MaxWidthBox(
+          maxWidth: 1080,
+          padding: EdgeInsets.zero,
+          child: GridView.builder(
+            shrinkWrap: true,
+            physics: const NeverScrollableScrollPhysics(),
+            gridDelegate: const SliverGridDelegateWithMaxCrossAxisExtent(
+              maxCrossAxisExtent: 460,
+              mainAxisExtent: 88,
+              mainAxisSpacing: 12,
+              crossAxisSpacing: 12,
+            ),
+            itemCount: songs.length,
+            itemBuilder: (context, i) => AppStaggeredEntrance(
+              index: i,
+              child: SongCard(
+                song: songs[i],
+                onTap: () => _openSong(songs[i]),
               ),
             ),
           ),
-        ],
-      ],
+        ),
+      ),
     );
   }
 
-  Widget _buildGroupHeader(AppTokens tokens, SongCollection group) {
-    return SliverToBoxAdapter(
-      child: Center(
-        child: MaxWidthBox(
-          maxWidth: 1080,
-          child: Padding(
-            padding: const EdgeInsets.fromLTRB(16, 16, 16, 0),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(
-                  group.label,
-                  style: TextStyle(
-                    color: tokens.onSurface,
-                    fontWeight: FontWeight.bold,
-                    fontSize: 16,
-                  ),
+  Widget _buildEmptyState(AppTokens tokens, String query) {
+    return Center(
+      child: Padding(
+        padding: const EdgeInsets.all(24),
+        child: Container(
+          constraints: const BoxConstraints(maxWidth: 380),
+          padding: const EdgeInsets.all(24),
+          decoration: BoxDecoration(
+            color: tokens.surface,
+            borderRadius: BorderRadius.circular(16),
+            border: Border.all(color: tokens.surfaceBorder),
+          ),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Icon(Icons.music_off_rounded, size: 40, color: tokens.onSurfaceMuted),
+              const SizedBox(height: 12),
+              Text(
+                'No matching songs',
+                style: TextStyle(
+                  color: tokens.onSurface,
+                  fontSize: 16,
+                  fontWeight: FontWeight.w600,
                 ),
-                if (group.subtitle != null)
-                  Padding(
-                    padding: const EdgeInsets.only(top: 2),
-                    child: Text(
-                      group.subtitle!,
-                      style: TextStyle(color: tokens.onSurfaceMuted, fontSize: 12),
+              ),
+              const SizedBox(height: 6),
+              Text(
+                query.isNotEmpty
+                    ? 'No songs found for "$query".'
+                    : 'No songs found for the selected language.',
+                textAlign: TextAlign.center,
+                style: TextStyle(color: tokens.onSurfaceMuted, fontSize: 13),
+              ),
+              const SizedBox(height: 16),
+              FilledButton(
+                style: FilledButton.styleFrom(backgroundColor: tokens.accent),
+                onPressed: () {
+                  _searchDebounceTimer?.cancel();
+                  _searchController.clear();
+                  _controller.setSearchQuery('');
+                  _controller.languageController.selectLanguages({'All'});
+                },
+                child: const Text('Reset Filters'),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+
+  Widget _buildSkeletonBody(AppTokens tokens) {
+    return ListView.builder(
+      key: const ValueKey('songs_skeleton'),
+      padding: const EdgeInsets.fromLTRB(16, 16, 16, 24),
+      itemCount: 8,
+      itemBuilder: (_, __) => Container(
+        height: 74,
+        margin: const EdgeInsets.only(bottom: 10),
+        padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+        decoration: BoxDecoration(
+          color: tokens.surface,
+          borderRadius: BorderRadius.circular(14),
+          border: Border.all(color: tokens.surfaceBorder),
+        ),
+        child: Row(
+          children: [
+            Container(
+              width: 44,
+              height: 44,
+              decoration: BoxDecoration(
+                color: tokens.surfaceVariant,
+                borderRadius: BorderRadius.circular(12),
+              ),
+            ),
+            const SizedBox(width: 12),
+            Expanded(
+              child: Column(
+                mainAxisAlignment: MainAxisAlignment.center,
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Container(
+                    height: 13,
+                    width: 180,
+                    decoration: BoxDecoration(
+                      color: tokens.surfaceVariant,
+                      borderRadius: BorderRadius.circular(6),
                     ),
                   ),
-              ],
+                  const SizedBox(height: 8),
+                  Container(
+                    height: 11,
+                    width: 110,
+                    decoration: BoxDecoration(
+                      color: tokens.surfaceVariant,
+                      borderRadius: BorderRadius.circular(6),
+                    ),
+                  ),
+                ],
+              ),
             ),
-          ),
+          ],
         ),
       ),
     );
