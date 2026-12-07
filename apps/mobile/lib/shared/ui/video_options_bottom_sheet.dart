@@ -172,7 +172,7 @@ class VideoOptionsBottomSheet extends StatelessWidget {
                 inWatchLater
                     ? Icons.watch_later_rounded
                     : Icons.watch_later_outlined,
-                color: inWatchLater ? context.accent : null,
+                color: inWatchLater ? tokens.watchLater : null,
               ),
               title: Text(
                 inWatchLater ? 'Remove from Watch Later' : 'Save to Watch Later',
@@ -181,6 +181,7 @@ class VideoOptionsBottomSheet extends StatelessWidget {
                 final messenger = ScaffoldMessenger.of(context);
                 Navigator.pop(context);
                 final saved = await wl.toggleWatchLater(video);
+                messenger.hideCurrentSnackBar();
                 messenger.showSnackBar(
                   SnackBar(
                     content: Text(

@@ -120,7 +120,7 @@ class ShortPlayerOverlay extends StatelessWidget {
                         child: Icon(
                           Icons.favorite_rounded,
                           size: 72,
-                          color: context.accent,
+                          color: context.tokens.favourite,
                         ),
                       ),
                     ),

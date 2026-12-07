@@ -34,6 +34,12 @@ class AppTokens extends ThemeExtension<AppTokens> {
   /// App accent color (secondary brand color).
   final Color accent;
 
+  /// Fixed semantic color for the Favourite toggle & heart indicators.
+  final Color favourite;
+
+  /// Fixed semantic color for the Watch Later toggle & clock indicators.
+  final Color watchLater;
+
   /// Dark scrim used over media / immersive surfaces.
   final Color scrim;
 
@@ -56,6 +62,8 @@ class AppTokens extends ThemeExtension<AppTokens> {
     required this.onSurfaceMuted,
     required this.onSurfaceDisabled,
     required this.accent,
+    this.favourite = const Color(0xFFE11D48),
+    this.watchLater = const Color(0xFFD97706),
     required this.scrim,
     required this.onScrim,
     required this.onScrimMuted,
@@ -72,6 +80,8 @@ class AppTokens extends ThemeExtension<AppTokens> {
     onSurfaceMuted: Colors.black54,
     onSurfaceDisabled: Colors.black38,
     accent: Color(0xFF3B82F6),
+    favourite: Color(0xFFE11D48),
+    watchLater: Color(0xFFD97706),
     scrim: Colors.black,
     onScrim: Colors.white,
     onScrimMuted: Colors.white70,
@@ -88,6 +98,8 @@ class AppTokens extends ThemeExtension<AppTokens> {
     onSurfaceMuted: Colors.white60,
     onSurfaceDisabled: Colors.white38,
     accent: Color(0xFF3B82F6),
+    favourite: Color(0xFFF43F5E),
+    watchLater: Color(0xFFF59E0B),
     scrim: Colors.black,
     onScrim: Colors.white,
     onScrimMuted: Colors.white70,
@@ -105,6 +117,8 @@ class AppTokens extends ThemeExtension<AppTokens> {
     Color? onSurfaceMuted,
     Color? onSurfaceDisabled,
     Color? accent,
+    Color? favourite,
+    Color? watchLater,
     Color? scrim,
     Color? onScrim,
     Color? onScrimMuted,
@@ -120,6 +134,8 @@ class AppTokens extends ThemeExtension<AppTokens> {
       onSurfaceMuted: onSurfaceMuted ?? this.onSurfaceMuted,
       onSurfaceDisabled: onSurfaceDisabled ?? this.onSurfaceDisabled,
       accent: accent ?? this.accent,
+      favourite: favourite ?? this.favourite,
+      watchLater: watchLater ?? this.watchLater,
       scrim: scrim ?? this.scrim,
       onScrim: onScrim ?? this.onScrim,
       onScrimMuted: onScrimMuted ?? this.onScrimMuted,
@@ -140,6 +156,8 @@ class AppTokens extends ThemeExtension<AppTokens> {
       onSurfaceMuted: Color.lerp(onSurfaceMuted, other.onSurfaceMuted, t)!,
       onSurfaceDisabled: Color.lerp(onSurfaceDisabled, other.onSurfaceDisabled, t)!,
       accent: Color.lerp(accent, other.accent, t)!,
+      favourite: Color.lerp(favourite, other.favourite, t)!,
+      watchLater: Color.lerp(watchLater, other.watchLater, t)!,
       scrim: Color.lerp(scrim, other.scrim, t)!,
       onScrim: Color.lerp(onScrim, other.onScrim, t)!,
       onScrimMuted: Color.lerp(onScrimMuted, other.onScrimMuted, t)!,

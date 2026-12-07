@@ -95,7 +95,7 @@ class _HeartFavouritePill extends StatelessWidget {
     final labelStyle = Theme.of(context).textTheme.labelLarge?.copyWith(
           fontSize: 13,
           fontWeight: FontWeight.w600,
-          color: isFavourite ? context.accent : tokens.onSurface,
+          color: isFavourite ? tokens.favourite : tokens.onSurface,
         );
 
     return Semantics(
@@ -106,12 +106,12 @@ class _HeartFavouritePill extends StatelessWidget {
         message: 'Favourite',
         child: Material(
           color: isFavourite
-              ? context.accent.withValues(alpha: 0.14)
+              ? tokens.favourite.withValues(alpha: 0.14)
               : tokens.surfaceVariant,
           shape: RoundedRectangleBorder(
             borderRadius: BorderRadius.circular(20),
             side: isFavourite
-                ? BorderSide(color: context.accent.withValues(alpha: 0.5))
+                ? BorderSide(color: tokens.favourite.withValues(alpha: 0.5))
                 : BorderSide.none,
           ),
           child: InkWell(
@@ -137,7 +137,7 @@ class _HeartFavouritePill extends StatelessWidget {
                             ? Icons.favorite_rounded
                             : Icons.favorite_border_rounded,
                         size: 16,
-                        color: isFavourite ? context.accent : tokens.onSurface,
+                        color: isFavourite ? tokens.favourite : tokens.onSurface,
                       ),
                     ),
                     const SizedBox(width: 5),

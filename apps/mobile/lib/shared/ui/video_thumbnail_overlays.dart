@@ -87,7 +87,7 @@ class VideoWatchedOverlays extends StatelessWidget {
               icon: Icons.watch_later_rounded,
               label: 'Watch Later',
               compact: compact,
-              iconColor: context.accent,
+              iconColor: tokens.watchLater,
               tokens: tokens,
             ),
           if (playlists.isNotEmpty)
