@@ -79,7 +79,7 @@ import { CuratedVideosService, VideoGroup } from '../services/curated-videos.ser
   `,
   styles: [
     `
-      .group-page { max-width: 800px; margin: 0 auto; padding: 20px 16px; display: grid; gap: 16px; }
+      .group-page { width: 100%; max-width: none; margin: 0 auto; padding: 20px 16px; display: grid; gap: 16px; }
       .panel { background: var(--ct-surface, #1a1d24); border: 1px solid var(--ct-surface-border, rgba(255,255,255,0.1)); border-radius: 12px; padding: 16px; display: grid; gap: 12px; }
       .preview-row { display: flex; align-items: center; gap: 10px; }
       input { padding: 10px 12px; border-radius: 8px; border: 1px solid var(--ct-surface-border, rgba(255,255,255,0.14)); background: var(--ct-surface-variant, #111318); color: inherit; }

@@ -23,17 +23,11 @@ export type CaWidthVariant = 'reading' | 'standard' | 'player' | 'ultra';
         margin-inline: auto;
       }
 
-      .width-reading {
-        max-width: 720px;
-      }
-      .width-standard {
-        max-width: 1080px;
-      }
-      .width-player {
-        max-width: 1280px;
-      }
+      .width-reading,
+      .width-standard,
+      .width-player,
       .width-ultra {
-        max-width: 1600px;
+        max-width: none;
       }
 
       .is-padded {
