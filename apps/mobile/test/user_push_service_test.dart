@@ -1,0 +1,329 @@
+import 'dart:async';
+
+import 'package:dio/dio.dart';
+import 'package:firebase_messaging/firebase_messaging.dart';
+import 'package:flutter/widgets.dart';
+import 'package:flutter_local_notifications/flutter_local_notifications.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:mobile/core/services/notification_service.dart';
+import 'package:mobile/core/services/user_push_service.dart';
+import 'package:mocktail/mocktail.dart';
+
+class _MockNotificationService extends Mock implements NotificationService {}
+
+class _MockLocalNotifPlugin extends Mock
+    implements FlutterLocalNotificationsPlugin {}
+
+class _MockFirebaseMessaging extends Mock implements FirebaseMessaging {}
+
+class _MockDio extends Mock implements Dio {}
+
+void main() {
+  setUpAll(() {
+    registerFallbackValue(const NotificationDetails());
+  });
+
+  setUp(() {
+    UserPushService.instance.resetForTest();
+  });
+
+  group('UserPushService.extractRouteFromMessage', () {
+    test('returns explicit route for new_video message', () {
+      const msg = RemoteMessage(
+        data: {
+          'type': 'new_video',
+          'videoId': 'abc123',
+          'route': '/watch/abc123',
+        },
+      );
+      expect(UserPushService.extractRouteFromMessage(msg), '/watch/abc123');
+    });
+
+    test('falls back to /shorts when mediaKind is SHORT and route is absent', () {
+      const msg = RemoteMessage(
+        data: {
+          'type': 'new_video',
+          'videoId': 'short1',
+          'mediaKind': 'SHORT',
+        },
+      );
+      expect(UserPushService.extractRouteFromMessage(msg), '/shorts');
+    });
+
+    test('returns null for non-new_video message types', () {
+      const msg = RemoteMessage(
+        data: {
+          'type': 'new_video_audio',
+          'videoId': 'abc123',
+        },
+      );
+      expect(UserPushService.extractRouteFromMessage(msg), isNull);
+    });
+  });
+
+  group('UserPushService foreground, background & token lifecycle', () {
+    test('handleForegroundMessage shows local notification for new_video', () async {
+      final mockNotif = _MockNotificationService();
+      when(
+        () => mockNotif.showNewVideoNotification(
+          id: any(named: 'id'),
+          title: any(named: 'title'),
+          body: any(named: 'body'),
+          payload: any(named: 'payload'),
+        ),
+      ).thenAnswer((_) async {});
+
+      const msg = RemoteMessage(
+        notification: RemoteNotification(
+          title: 'Grace Church',
+          body: 'Sunday Sermon',
+        ),
+        data: {
+          'type': 'new_video',
+          'videoId': 'vid99',
+          'route': '/watch/vid99',
+        },
+      );
+
+      await UserPushService.instance.handleForegroundMessage(
+        msg,
+        notificationService: mockNotif,
+      );
+
+      verify(
+        () => mockNotif.showNewVideoNotification(
+          id: any(named: 'id'),
+          title: 'Grace Church',
+          body: 'Sunday Sermon',
+          payload: '/watch/vid99',
+        ),
+      ).called(1);
+    });
+
+    test('handleForegroundMessage ignores non-new_video messages', () async {
+      final mockNotif = _MockNotificationService();
+      const msg = RemoteMessage(data: {'type': 'other'});
+
+      await UserPushService.instance.handleForegroundMessage(
+        msg,
+        notificationService: mockNotif,
+      );
+
+      verifyNever(
+        () => mockNotif.showNewVideoNotification(
+          id: any(named: 'id'),
+          title: any(named: 'title'),
+          body: any(named: 'body'),
+          payload: any(named: 'payload'),
+        ),
+      );
+    });
+
+    test('syncTokenIfSignedIn registers token and unregisterOnSignOut deletes it', () async {
+      final mockDio = _MockDio();
+      when(
+        () => mockDio.post(any(), data: any(named: 'data')),
+      ).thenAnswer(
+        (_) async => Response(
+          requestOptions: RequestOptions(path: '/notifications/device-token'),
+          statusCode: 200,
+        ),
+      );
+      when(
+        () => mockDio.delete(any(), data: any(named: 'data')),
+      ).thenAnswer(
+        (_) async => Response(
+          requestOptions: RequestOptions(path: '/notifications/device-token'),
+          statusCode: 200,
+        ),
+      );
+
+      await UserPushService.instance.syncTokenIfSignedIn(
+        dio: mockDio,
+        tokenOverride: 'fcm-tok-1',
+        isAuthenticatedOverride: true,
+      );
+      verify(
+        () => mockDio.post(
+          '/notifications/device-token',
+          data: any(named: 'data'),
+        ),
+      ).called(1);
+
+      await UserPushService.instance.unregisterOnSignOut(
+        dio: mockDio,
+        tokenOverride: 'fcm-tok-1',
+      );
+      verify(
+        () => mockDio.delete(
+          '/notifications/device-token',
+          data: {'token': 'fcm-tok-1'},
+        ),
+      ).called(1);
+    });
+
+    test('syncTokenIfSignedIn and unregisterOnSignOut handle errors gracefully', () async {
+      final mockDio = _MockDio();
+      when(() => mockDio.post(any(), data: any(named: 'data')))
+          .thenThrow(Exception('offline'));
+      when(() => mockDio.delete(any(), data: any(named: 'data')))
+          .thenThrow(Exception('offline'));
+
+      await UserPushService.instance.syncTokenIfSignedIn(
+        dio: mockDio,
+        tokenOverride: 'fcm-tok-err',
+        isAuthenticatedOverride: true,
+      );
+      await UserPushService.instance.unregisterOnSignOut(
+        dio: mockDio,
+        tokenOverride: 'fcm-tok-err',
+      );
+    });
+
+    testWidgets('initialize registers token, handles refresh, openedApp and initialMessage',
+        (tester) async {
+      final mockMessaging = _MockFirebaseMessaging();
+      final mockDio = _MockDio();
+      final refreshController = StreamController<String>();
+      final openedController = StreamController<RemoteMessage>();
+      final foregroundController = StreamController<RemoteMessage>();
+      final navigated = <String>[];
+
+      when(() => mockMessaging.requestPermission()).thenAnswer(
+        (_) async => const NotificationSettings(
+          authorizationStatus: AuthorizationStatus.authorized,
+          alert: AppleNotificationSetting.enabled,
+          announcement: AppleNotificationSetting.disabled,
+          badge: AppleNotificationSetting.enabled,
+          carPlay: AppleNotificationSetting.disabled,
+          lockScreen: AppleNotificationSetting.enabled,
+          notificationCenter: AppleNotificationSetting.enabled,
+          showPreviews: AppleShowPreviewSetting.always,
+          timeSensitive: AppleNotificationSetting.disabled,
+          criticalAlert: AppleNotificationSetting.disabled,
+          sound: AppleNotificationSetting.enabled,
+          providesAppNotificationSettings: AppleNotificationSetting.disabled,
+        ),
+      );
+      when(() => mockMessaging.getToken()).thenAnswer((_) async => 'tok-init');
+      when(() => mockMessaging.onTokenRefresh)
+          .thenAnswer((_) => refreshController.stream);
+      when(() => mockMessaging.getInitialMessage()).thenAnswer(
+        (_) async => const RemoteMessage(
+          data: {'type': 'new_video', 'videoId': 'vInit', 'route': '/watch/vInit'},
+        ),
+      );
+      when(() => mockDio.post(any(), data: any(named: 'data'))).thenAnswer(
+        (_) async => Response(
+          requestOptions: RequestOptions(path: '/notifications/device-token'),
+          statusCode: 200,
+        ),
+      );
+
+      await UserPushService.instance.initialize(
+        onNavigate: navigated.add,
+        messagingOverride: mockMessaging,
+        onMessageStream: foregroundController.stream,
+        onMessageOpenedAppStream: openedController.stream,
+        isAndroidOverride: true,
+        skipFirebaseInit: true,
+        attachAuthListener: false,
+        dio: mockDio,
+        isAuthenticatedOverride: true,
+      );
+
+      await tester.pumpWidget(const SizedBox());
+      await tester.pump();
+      expect(UserPushService.instance.registeredToken, 'tok-init');
+      expect(navigated, contains('/watch/vInit'));
+
+      openedController.add(
+        const RemoteMessage(
+          data: {'type': 'new_video', 'videoId': 'vBg', 'route': '/watch/vBg'},
+        ),
+      );
+      refreshController.add('tok-refreshed');
+      await tester.pump();
+
+      expect(navigated, contains('/watch/vBg'));
+      expect(UserPushService.instance.registeredToken, 'tok-refreshed');
+
+      await refreshController.close();
+      await openedController.close();
+      await foregroundController.close();
+    });
+
+    test('appFcmBackgroundHandler dispatches new_video_audio and catches errors', () async {
+      TestWidgetsFlutterBinding.ensureInitialized();
+      var called = false;
+      await appFcmBackgroundHandler(
+        const RemoteMessage(data: {'type': 'new_video_audio'}),
+        onAdminAudio: () async {
+          called = true;
+        },
+      );
+      expect(called, isTrue);
+
+      await appFcmBackgroundHandler(
+        const RemoteMessage(data: {'type': 'new_video_audio'}),
+        onAdminAudio: () async => throw Exception('boom'),
+      );
+    });
+
+    test('initialize catches messaging errors gracefully and syncTokenIfSignedIn guards empty/unauth',
+        () async {
+      final mockMessaging = _MockFirebaseMessaging();
+      when(() => mockMessaging.requestPermission()).thenThrow(Exception('no gms'));
+
+      await UserPushService.instance.initialize(
+        onNavigate: (_) {},
+        messagingOverride: mockMessaging,
+        isAndroidOverride: true,
+        skipFirebaseInit: true,
+        attachAuthListener: false,
+      );
+
+      final mockDio = _MockDio();
+      await UserPushService.instance.syncTokenIfSignedIn(
+        dio: mockDio,
+        tokenOverride: '',
+        isAuthenticatedOverride: true,
+      );
+      await UserPushService.instance.syncTokenIfSignedIn(
+        dio: mockDio,
+        tokenOverride: 'tok',
+        isAuthenticatedOverride: false,
+      );
+      await UserPushService.instance.unregisterOnSignOut(
+        dio: mockDio,
+        tokenOverride: '',
+      );
+      verifyZeroInteractions(mockDio);
+    });
+
+    test('NotificationService.showNewVideoNotification delegates to plugin', () async {
+      final mockPlugin = _MockLocalNotifPlugin();
+      when(
+        () => mockPlugin.show(
+          any(),
+          any(),
+          any(),
+          any(),
+          payload: any(named: 'payload'),
+        ),
+      ).thenAnswer((_) async {});
+
+      await NotificationService().showNewVideoNotification(
+        id: 42,
+        title: 'Channel',
+        body: 'Title',
+        payload: '/watch/42',
+        pluginOverride: mockPlugin,
+      );
+
+      verify(
+        () => mockPlugin.show(42, 'Channel', 'Title', any(), payload: '/watch/42'),
+      ).called(1);
+    });
+  });
+}
