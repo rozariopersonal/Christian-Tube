@@ -12,7 +12,6 @@ import 'core/models/short.dart';
 import 'core/models/video.dart';
 import 'core/models/watch_plan.dart';
 import 'core/services/notification_service.dart';
-import 'core/services/user_push_service.dart';
 import 'core/theme/app_tokens.dart';
 import 'core/theme/theme_service.dart';
 import 'core/web/url_strategy.dart'
@@ -582,9 +581,6 @@ class _ChristianAppState extends State<ChristianApp> {
     NotificationService.onNotificationPayload = (payload) {
       _router.push(payload);
     };
-    UserPushService.instance.initialize(
-      onNavigate: (route) => _router.push(route),
-    );
     // Initialize admin background audio processor, FCM push & pending badge when signed in as Admin
     _wasAdmin = _authService.isAdmin;
     if (_wasAdmin) {

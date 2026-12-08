@@ -159,5 +159,28 @@ describe('ChannelService (requests & YouTube search)', () => {
       videoRequests: 3,
       total: 5,
     });
+
+    isAdminSig.set(false);
+    await service.refreshPendingRequestsSummary();
+    expect(service.pendingRequestsSummary()).toEqual({
+      channelRequests: 0,
+      videoRequests: 0,
+      total: 0,
+    });
+  });
+
+  it('approveRequest and rejectRequest refresh pendingRequestsSummary', async () => {
+    isAdminSig.set(true);
+    apiMock.post.mockReturnValue(of({ ok: true }));
+    apiMock.get.mockReturnValue(of([]));
+
+    const approved = await service.approveRequest('req-1');
+    expect(approved.ok).toBe(true);
+    expect(apiMock.get).toHaveBeenCalledWith('/api/channels/requests/summary');
+
+    apiMock.get.mockClear();
+    const rejected = await service.rejectRequest('req-2', 'duplicate');
+    expect(rejected.ok).toBe(true);
+    expect(apiMock.get).toHaveBeenCalledWith('/api/channels/requests/summary');
   });
 });
