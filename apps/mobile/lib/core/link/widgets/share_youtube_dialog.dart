@@ -545,11 +545,11 @@ class _ShareYoutubeDialogState extends State<ShareYoutubeDialog> {
 
         if (!_isDetectedShort) ...[
           const SizedBox(height: 12),
-          DecoratedBox(
-            decoration: BoxDecoration(
-              color: tokens.surfaceVariant,
+          Material(
+            color: tokens.surfaceVariant,
+            shape: RoundedRectangleBorder(
               borderRadius: BorderRadius.circular(12),
-              border: Border.all(color: tokens.surfaceBorder),
+              side: BorderSide(color: tokens.surfaceBorder),
             ),
             child: CheckboxListTile(
               value: _selectedKind == 'SONG',

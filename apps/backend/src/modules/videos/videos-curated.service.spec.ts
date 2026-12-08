@@ -577,5 +577,26 @@ describe('VideosService — curated videos, search, and video requests', () => {
         data: { trackCount: 2, latestPublishedAt: new Date('2026-02-01T00:00:00Z') },
       });
     });
+
+    it('succeeds when post-save audio series sync or cache invalidation fails', async () => {
+      const { service, prisma, cache } = makeHarness();
+      prisma.video.upsert.mockResolvedValueOnce({
+        id: sampleResolved.id,
+        title: sampleResolved.title,
+        mediaKind: 'SHORT',
+        groupId: null,
+        group: null,
+        channel: null,
+      });
+      prisma.audioTrack.findMany.mockRejectedValueOnce(new Error('pipeline table error'));
+      cache.invalidate.mockRejectedValueOnce(new Error('redis down'));
+
+      const res = await service.addCuratedVideo({
+        videoUrlOrId: sampleResolved.id,
+        mediaKind: 'SHORT',
+      });
+      expect(res.status).toBe('added');
+      expect(res.video.id).toBe(sampleResolved.id);
+    });
   });
 });
