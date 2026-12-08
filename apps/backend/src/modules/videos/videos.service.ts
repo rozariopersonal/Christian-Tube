@@ -1606,12 +1606,16 @@ export class VideosService implements OnModuleInit {
     };
 
     if (this.cache) {
-      return this.cache.getOrSet(
-        "video-search",
-        `yt-search:${clean.toLowerCase()}`,
-        900,
-        load,
-      );
+      try {
+        return await this.cache.getOrSet(
+          "video-search",
+          `yt-search:${clean.toLowerCase()}`,
+          900,
+          load,
+        );
+      } catch (err) {
+        this.logger.warn(`searchYoutubeVideos cache failed, falling back: ${err}`);
+      }
     }
     return load();
   }

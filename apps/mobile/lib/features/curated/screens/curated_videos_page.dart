@@ -39,18 +39,30 @@ class _CuratedVideosPageState extends State<CuratedVideosPage> {
   final FocusNode _searchFocus = FocusNode();
   late String _defaultKind;
 
+  bool _loadedAdminInitial = false;
+
   @override
   void initState() {
     super.initState();
     final k = widget.initialKind?.toUpperCase();
     _defaultKind = (k == 'SHORT' || k == 'SONG') ? k! : 'VIDEO';
+    _authService.addListener(_onAuthChanged);
     if (_authService.isAdmin) {
+      _loadedAdminInitial = true;
+      _controller.loadInitial(includeAdminGroups: true);
+    }
+  }
+
+  void _onAuthChanged() {
+    if (_authService.isAdmin && !_loadedAdminInitial) {
+      _loadedAdminInitial = true;
       _controller.loadInitial(includeAdminGroups: true);
     }
   }
 
   @override
   void dispose() {
+    _authService.removeListener(_onAuthChanged);
     _inputCtrl.dispose();
     _searchFocus.dispose();
     if (_ownsController) {
@@ -93,30 +105,33 @@ class _CuratedVideosPageState extends State<CuratedVideosPage> {
     final tokens = context.tokens;
     final theme = Theme.of(context);
 
-    if (!_authService.isAdmin) {
-      return Scaffold(
-        backgroundColor: tokens.background,
-        appBar: AppBar(
-          automaticallyImplyLeading: false,
-          title: const Text('Curated Videos'),
-        ),
-        body: Center(
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              Icon(Icons.lock_outline, size: 48, color: tokens.onSurfaceMuted),
-              const SizedBox(height: 12),
-              const Text('Admin access required'),
-              const SizedBox(height: 16),
-              FilledButton(
-                onPressed: () => context.go('/feed'),
-                child: const Text('Back to Home'),
+    return ListenableBuilder(
+      listenable: _authService,
+      builder: (context, _) {
+        if (!_authService.isAdmin) {
+          return Scaffold(
+            backgroundColor: tokens.background,
+            appBar: AppBar(
+              automaticallyImplyLeading: false,
+              title: const Text('Curated Videos'),
+            ),
+            body: Center(
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Icon(Icons.lock_outline, size: 48, color: tokens.onSurfaceMuted),
+                  const SizedBox(height: 12),
+                  const Text('Admin access required'),
+                  const SizedBox(height: 16),
+                  FilledButton(
+                    onPressed: () => context.go('/feed'),
+                    child: const Text('Back to Home'),
+                  ),
+                ],
               ),
-            ],
-          ),
-        ),
-      );
-    }
+            ),
+          );
+        }
 
     return Scaffold(
       backgroundColor: tokens.background,
@@ -271,6 +286,8 @@ class _CuratedVideosPageState extends State<CuratedVideosPage> {
           );
         },
       ),
+        );
+      },
     );
   }
 
