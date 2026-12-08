@@ -81,4 +81,18 @@ void main() {
     ]);
     expect(ReleaseAssets.revision, 'cdn-fallback');
   });
+
+  test('loadCached seeds revision from SharedPreferences without network I/O',
+      () async {
+    SharedPreferences.setMockInitialValues({
+      'release_asset_revision': 'cached-rev-42',
+    });
+    final client = _ManifestClient({});
+    ReleaseRevision.httpClientOverride = client;
+
+    await ReleaseRevision.loadCached();
+
+    expect(ReleaseAssets.revision, 'cached-rev-42');
+    expect(client.requested, isEmpty);
+  });
 }
