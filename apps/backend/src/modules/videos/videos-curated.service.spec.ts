@@ -100,6 +100,10 @@ describe('VideosService — curated videos, search, and video requests', () => {
             deleteIds: jest.fn().mockResolvedValue(undefined),
           };
 
+    const push: any = {
+      notifyAdminRequest: jest.fn().mockResolvedValue(undefined),
+    };
+
     const service = new VideosService(
       prisma,
       configService,
@@ -107,9 +111,11 @@ describe('VideosService — curated videos, search, and video requests', () => {
       cache,
       youtube,
       vector,
+      undefined,
+      push,
     );
 
-    return { service, prisma, cache, youtube, vector };
+    return { service, prisma, cache, youtube, vector, push };
   }
 
   describe('searchYoutubeVideos', () => {
@@ -231,13 +237,17 @@ describe('VideosService — curated videos, search, and video requests', () => {
   });
 
   describe('submitVideoRequest', () => {
-    it('submits a new video request and invalidates search cache', async () => {
-      const { service, prisma, cache } = makeHarness();
+    it('submits a new video request, notifies admin push, and invalidates search cache', async () => {
+      const { service, prisma, cache, push } = makeHarness();
       prisma.videoRequest.create.mockResolvedValue({
         id: 'req-1',
         youtubeVideoId: sampleResolved.id,
+        title: sampleResolved.title,
+        submittedBy: 'user-1',
+        requestedKind: 'SONG',
         status: 'PENDING',
       });
+      push.notifyAdminRequest.mockRejectedValueOnce(new Error('fcm down'));
 
       const res = await service.submitVideoRequest(
         {
@@ -252,6 +262,13 @@ describe('VideosService — curated videos, search, and video requests', () => {
       expect(res.status).toBe('submitted');
       expect(res.request.id).toBe('req-1');
       expect(cache.invalidate).toHaveBeenCalledWith('video-search');
+      expect(push.notifyAdminRequest).toHaveBeenCalledWith(
+        expect.objectContaining({
+          kind: 'video',
+          requestId: 'req-1',
+          mediaKind: 'SONG',
+        }),
+      );
     });
 
     it('rejects duplicates, pending duplicates, and per-user rate limit', async () => {

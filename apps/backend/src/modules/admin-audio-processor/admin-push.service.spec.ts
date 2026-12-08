@@ -80,4 +80,28 @@ describe('AdminPushService', () => {
     });
     expect(cache.srem).toHaveBeenCalledWith('ct:audio_proc:fcm_tokens', 'tok-2');
   });
+
+  it('sends data-only push for notifyNewVideo and swallows multicast errors', async () => {
+    const { service, sendEachForMulticast } = makeService();
+
+    await service.notifyNewVideo({
+      id: 'vid-1',
+      title: 'Sunday Sermon',
+      channelName: 'Grace',
+    });
+    expect(sendEachForMulticast).toHaveBeenCalledWith(
+      expect.objectContaining({
+        data: expect.objectContaining({ type: 'new_video_audio', videoId: 'vid-1' }),
+      }),
+    );
+
+    sendEachForMulticast.mockRejectedValueOnce(new Error('network error'));
+    await expect(
+      service.notifyAdminRequest({
+        kind: 'video',
+        requestId: 'vreq-err',
+        title: 'Test',
+      }),
+    ).resolves.toBeUndefined();
+  });
 });
