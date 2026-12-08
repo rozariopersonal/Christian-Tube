@@ -8,8 +8,7 @@ import '../../../core/services/user_preference_service.dart';
 import '../../../shared/ui/language_meta.dart';
 import '../../auth/auth_service.dart';
 import '../../channels/channel_service.dart';
-import '../../engines/scripture/models/bible_version_meta.dart';
-import '../../engines/scripture/services/bible_download_manager.dart';
+import '../services/onboarding_bible_version_resolver.dart';
 
 /// Immutable UI and behavioral state for single-screen Quick Start onboarding.
 @immutable
@@ -30,7 +29,7 @@ class OnboardingState {
 
   const OnboardingState({
     this.selectedLanguages = const {'en'},
-    this.primaryBibleVersionId = 'NASB',
+    this.primaryBibleVersionId = 'NLT',
     this.isLoadingChannels = false,
     this.channelsLoaded = false,
     this.popularChannelsCount = 0,
@@ -119,14 +118,13 @@ class OnboardingState {
 /// and preference persistence.
 class OnboardingController extends ChangeNotifier {
   static const int _maxAutoFollowChannels = 4;
-  static const String _fallbackBibleVersionId = 'NASB';
 
   final AuthService _authService;
   final ChannelService _channelService;
   final UserPreferenceService _preferenceService;
   final bool _wasSignedOutOnEntry;
 
-  OnboardingState _state = const OnboardingState();
+  late OnboardingState _state;
   bool _disposed = false;
   bool _userEditedLanguages = false;
   bool _isHandlingSignIn = false;
@@ -138,10 +136,28 @@ class OnboardingController extends ChangeNotifier {
     required AuthService authService,
     ChannelService? channelService,
     UserPreferenceService? preferenceService,
+    String? deviceLanguageCode,
   })  : _authService = authService,
         _channelService = channelService ?? ChannelService(),
         _preferenceService = preferenceService ?? UserPreferenceService(),
         _wasSignedOutOnEntry = !authService.isAuthenticated {
+    final localeLanguage =
+        (deviceLanguageCode ?? PlatformDispatcher.instance.locale.languageCode)
+            .trim()
+            .toLowerCase()
+            .split(RegExp(r'[-_]'))
+            .first;
+    final initialLanguage =
+        LanguageMeta.supportedLanguages.containsKey(localeLanguage)
+            ? localeLanguage
+            : 'en';
+    final initialLanguages = <String>{initialLanguage};
+    _state = OnboardingState(
+      selectedLanguages: initialLanguages,
+      primaryBibleVersionId: OnboardingBibleVersionResolver.resolve(
+        initialLanguages,
+      ),
+    );
     _authService.addListener(_onAuthChanged);
   }
 
@@ -157,6 +173,7 @@ class OnboardingController extends ChangeNotifier {
   /// local preferences, and checks returning-user cloud state only when the
   /// user entered signed out.
   Future<void> initialize() async {
+    await _preferenceService.initialize();
     _prefillFromPreferences(_preferenceService.preferences);
     final channelsFuture = _loadChannels();
     _inFlightChannelsLoad = channelsFuture;
@@ -167,6 +184,7 @@ class OnboardingController extends ChangeNotifier {
   }
 
   void _prefillFromPreferences(UserPreference pref) {
+    if (!_preferenceService.hasSavedPreferences) return;
     if (_userEditedLanguages || pref.languages.isEmpty) return;
     final restoredLanguages = pref.languages
         .map((e) => e.trim().toLowerCase())
@@ -202,8 +220,10 @@ class OnboardingController extends ChangeNotifier {
         _state.copyWith(
           isLoadingChannels: false,
           channelsLoaded: true,
-          popularChannelsCount:
-              math.min(_maxAutoFollowChannels, _channelService.channels.length),
+          popularChannelsCount: math.min(
+            _maxAutoFollowChannels,
+            _channelService.channels.length,
+          ),
         ),
       );
       return;
@@ -220,8 +240,10 @@ class OnboardingController extends ChangeNotifier {
       _state.copyWith(
         isLoadingChannels: false,
         channelsLoaded: _channelService.channels.isNotEmpty,
-        popularChannelsCount:
-            math.min(_maxAutoFollowChannels, _channelService.channels.length),
+        popularChannelsCount: math.min(
+          _maxAutoFollowChannels,
+          _channelService.channels.length,
+        ),
       ),
     );
   }
@@ -260,49 +282,17 @@ class OnboardingController extends ChangeNotifier {
     return true;
   }
 
-  /// Derives the primary Bible version ID from [languages] using
-  /// [BibleDownloadManager.catalog], keeping [current] if it still matches any
-  /// selected language, and falling back to `'NASB'` when no catalog version
-  /// matches.
+  /// Derives the primary Bible version from [languages], retaining a current
+  /// version only while its language remains selected. No unrelated fallback
+  /// is used when the selected languages have no catalog version.
   static String derivePrimaryBibleVersion(
     Set<String> languages, {
     String? current,
   }) {
-    final normalized = languages
-        .map((e) => e.trim().toLowerCase())
-        .where((e) => e.isNotEmpty)
-        .toSet();
-    if (normalized.isEmpty) return _fallbackBibleVersionId;
-
-    if (current != null && current.trim().isNotEmpty) {
-      final upperCurrent = current.trim().toUpperCase();
-      for (final meta in BibleDownloadManager.catalog) {
-        if (meta.id.toUpperCase() == upperCurrent &&
-            normalized.any((lang) => _versionMatchesLanguage(meta, lang))) {
-          return meta.id;
-        }
-      }
-    }
-
-    for (final lang in normalized) {
-      for (final meta in BibleDownloadManager.catalog) {
-        if (_versionMatchesLanguage(meta, lang)) {
-          return meta.id;
-        }
-      }
-    }
-
-    return _fallbackBibleVersionId;
-  }
-
-  static bool _versionMatchesLanguage(
-    BibleVersionMeta meta,
-    String normalizedLangCode,
-  ) {
-    if (meta.languageCode.trim().toLowerCase() == normalizedLangCode) {
-      return true;
-    }
-    return LanguageMeta.canonicalCode(meta.language) == normalizedLangCode;
+    return OnboardingBibleVersionResolver.resolve(
+      languages,
+      currentVersionId: current,
+    );
   }
 
   /// Triggers Google Sign-In and immediately checks whether the signed-in user
@@ -362,7 +352,9 @@ class OnboardingController extends ChangeNotifier {
     _updateState(_state.copyWith(isCheckingReturningUser: true));
 
     try {
-      final pref = await _preferenceService.fetchPreferences(auth: _authService);
+      final pref = await _preferenceService.fetchPreferences(
+        auth: _authService,
+      );
       await _channelService.loadSubscriptions();
 
       if (_wasSignedOutOnEntry && pref.hasCompletedOnboarding) {

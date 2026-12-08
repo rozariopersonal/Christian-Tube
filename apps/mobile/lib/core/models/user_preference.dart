@@ -14,7 +14,7 @@ class UserPreference {
 
   const UserPreference({
     this.languages = const ['en'],
-    this.primaryBibleVersionId = 'NASB',
+    this.primaryBibleVersionId = 'NLT',
     this.themeMode = 'system',
     this.accentColor = 'blue',
     this.defaultPage = 'feed',
@@ -27,9 +27,15 @@ class UserPreference {
   factory UserPreference.defaults() => const UserPreference();
 
   factory UserPreference.fromJson(Map<String, dynamic> json) {
-    List<String> parseStringList(dynamic value, [List<String> fallback = const []]) {
+    List<String> parseStringList(
+      dynamic value, [
+      List<String> fallback = const [],
+    ]) {
       if (value is List) {
-        return value.map((e) => e.toString().trim()).where((e) => e.isNotEmpty).toList();
+        return value
+            .map((e) => e.toString().trim())
+            .where((e) => e.isNotEmpty)
+            .toList();
       }
       return fallback;
     }
@@ -39,13 +45,12 @@ class UserPreference {
       primaryBibleVersionId:
           (json['primaryBibleVersionId'] as String?)?.trim().isNotEmpty == true
               ? (json['primaryBibleVersionId'] as String).trim()
-              : 'NASB',
+              : 'NLT',
       themeMode: (json['themeMode'] as String?) ?? 'system',
       accentColor: (json['accentColor'] as String?) ?? 'blue',
-      defaultPage:
-          (json['defaultPage'] as String?)?.trim().isNotEmpty == true
-              ? (json['defaultPage'] as String).trim()
-              : 'feed',
+      defaultPage: (json['defaultPage'] as String?)?.trim().isNotEmpty == true
+          ? (json['defaultPage'] as String).trim()
+          : 'feed',
       lockScreenWordFeedEnabled: json['lockScreenWordFeedEnabled'] == true,
       lockScreenRefreshIntervalMinutes:
           (json['lockScreenRefreshIntervalMinutes'] as num?)?.toInt() ?? 60,
@@ -88,8 +93,8 @@ class UserPreference {
       defaultPage: defaultPage ?? this.defaultPage,
       lockScreenWordFeedEnabled:
           lockScreenWordFeedEnabled ?? this.lockScreenWordFeedEnabled,
-      lockScreenRefreshIntervalMinutes:
-          lockScreenRefreshIntervalMinutes ?? this.lockScreenRefreshIntervalMinutes,
+      lockScreenRefreshIntervalMinutes: lockScreenRefreshIntervalMinutes ??
+          this.lockScreenRefreshIntervalMinutes,
       hasCompletedOnboarding:
           hasCompletedOnboarding ?? this.hasCompletedOnboarding,
       videoBackgroundAudioHandoff:
