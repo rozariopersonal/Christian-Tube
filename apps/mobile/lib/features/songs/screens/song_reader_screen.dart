@@ -109,10 +109,12 @@ class _SongReaderScreenState extends State<SongReaderScreen> {
 
   void _shareSong(Song s, String title) {
     final link = DeepLinkService.song(s.id);
-    Share.share(
-      '$title — ${s.author ?? s.collection ?? AppConfig.appName}\n$link',
-      subject: title,
+    final text = s.formatShareText(
+      link: link,
+      romanized: _showTranslit,
+      fallbackAttribution: AppConfig.appName,
     );
+    Share.share(text, subject: title);
   }
 
   @override

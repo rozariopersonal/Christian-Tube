@@ -130,6 +130,86 @@ void main() {
       expect(plain.hasTransliteration, isFalse);
       expect(withEmptyRoman.hasTransliteration, isFalse);
     });
+
+    test('formatShareText includes title, attribution, verses, and link', () {
+      final song = _song(
+        id: 's1',
+        title: 'Amazing Grace',
+        author: 'John Newton',
+        verses: const [
+          'Amazing grace\nhow sweet the sound',
+          'Twas grace that taught\nmy heart to fear',
+        ],
+      );
+
+      final shared = song.formatShareText(
+        link: 'https://example.com/song/s1',
+        fallbackAttribution: 'ChristianApp',
+      );
+
+      expect(
+        shared,
+        'Amazing Grace — John Newton\n'
+        '\n'
+        'Amazing grace\nhow sweet the sound\n'
+        '\n'
+        'Twas grace that taught\nmy heart to fear\n'
+        '\n'
+        'https://example.com/song/s1',
+      );
+    });
+
+    test('formatShareText respects romanized flag with per-verse fallback', () {
+      const song = Song(
+        id: 'ta-1',
+        title: 'எனக்காய் ஜீவன்',
+        titleRoman: 'Enakkaai Jeevan',
+        collection: 'Tamil Hymns',
+        language: 'ta',
+        verses: ['தமிழ் வரி 1', 'தமிழ் வரி 2'],
+        versesRoman: ['Tamil vari 1', ''],
+      );
+
+      final shared = song.formatShareText(
+        link: 'https://example.com/song/ta-1',
+        romanized: true,
+        fallbackAttribution: 'ChristianApp',
+      );
+
+      expect(
+        shared,
+        'Enakkaai Jeevan — Tamil Hymns\n'
+        '\n'
+        'Tamil vari 1\n'
+        '\n'
+        'தமிழ் வரி 2\n'
+        '\n'
+        'https://example.com/song/ta-1',
+      );
+    });
+
+    test('formatShareText handles empty verses and blank metadata', () {
+      const song = Song(
+        id: 's-empty',
+        title: 'Untitled Hymn',
+        author: '   ',
+        collection: '',
+        language: 'en',
+        verses: ['  ', ''],
+      );
+
+      final shared = song.formatShareText(
+        link: 'https://example.com/song/s-empty',
+        fallbackAttribution: 'ChristianApp',
+      );
+
+      expect(
+        shared,
+        'Untitled Hymn — ChristianApp\n'
+        '\n'
+        'https://example.com/song/s-empty',
+      );
+    });
   });
 
   group('SongsLibraryController', () {
