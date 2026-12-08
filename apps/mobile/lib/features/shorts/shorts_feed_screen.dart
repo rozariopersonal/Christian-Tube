@@ -72,6 +72,7 @@ class _ShortsFeedScreenState extends State<ShortsFeedScreen> {
   int? _selectedCommunityIndex;
   List<Short>? _selectedCommunityShorts;
   int? _selectedCreationIndex;
+  int _playerTargetVersion = 0;
 
   StreamSubscription<void>? _shortsResetSub;
   bool _hasFetchedInitialShorts = false;
@@ -230,7 +231,7 @@ class _ShortsFeedScreenState extends State<ShortsFeedScreen> {
             widget.initialShortId != oldWidget.initialShortId) ||
         (widget.initialIndex != null &&
             widget.initialIndex != oldWidget.initialIndex)) {
-      _applyInitialTarget();
+      _applyInitialTarget(force: true);
     }
   }
 
@@ -244,6 +245,7 @@ class _ShortsFeedScreenState extends State<ShortsFeedScreen> {
     setState(() {
       _selectedCommunityShorts = null;
       _selectedCommunityIndex = index;
+      _playerTargetVersion++;
     });
   }
 
@@ -253,6 +255,7 @@ class _ShortsFeedScreenState extends State<ShortsFeedScreen> {
     AudioPlayerController.instance.pause();
     setState(() {
       _selectedCreationIndex = index;
+      _playerTargetVersion++;
     });
   }
 
@@ -288,8 +291,9 @@ class _ShortsFeedScreenState extends State<ShortsFeedScreen> {
 
 
 
-  void _applyInitialTarget() {
+  void _applyInitialTarget({bool force = false}) {
     if (_selectedCommunityShorts != null) return;
+    if (!force && _selectedCommunityIndex != null) return;
     if (_communityController.shorts.isEmpty) return;
     int target = -1;
     if (widget.initialShortId != null && widget.initialShortId!.isNotEmpty) {
@@ -753,6 +757,7 @@ class _ShortsFeedScreenState extends State<ShortsFeedScreen> {
           currentView = FullscreenShortsPlayer(
             shorts: _selectedCommunityShorts ?? _communityController.filteredShorts,
             initialIndex: _selectedCommunityIndex!,
+            targetVersion: _playerTargetVersion,
             onClose: _closeShortPlayer,
             onLoadMore: _selectedCommunityShorts == null
                 ? _communityController.loadMoreShorts
@@ -799,6 +804,7 @@ class _ShortsFeedScreenState extends State<ShortsFeedScreen> {
           currentView = FullscreenShortsPlayer(
             localItems: items,
             initialIndex: _selectedCreationIndex!,
+            targetVersion: _playerTargetVersion,
             onClose: _closeShortPlayer,
             orchestrator: _orchestrator,
             isVisible: isTabVisible,
