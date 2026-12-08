@@ -43,7 +43,14 @@ class _FakeCoordinator implements AdminAudioBackgroundCoordinator {
   Future<void> enqueueImmediateRun({bool forceProcess = false}) async {}
 
   @override
-  void requestStop() {}
+  Future<void> requestStop() async {}
+
+  @override
+  Future<LocalAudioProcessorRunSnapshot> loadRunSnapshot() async =>
+      const LocalAudioProcessorRunSnapshot();
+
+  @override
+  Future<void> recordRunFailure(Object error) async {}
 
   @override
   Future<void> cleanupOnSignOut({String? fcmToken}) async {}
@@ -62,6 +69,13 @@ class _FakeJobStore implements AdminAudioJobStore {
       const [];
 
   @override
+  Future<LocalAudioJobSummary> summarize() async => const LocalAudioJobSummary(
+        total: 2,
+        completed: 1,
+        errors: 1,
+      );
+
+  @override
   Future<void> upsert(LocalAudioJobRecord record) async {}
 
   @override
@@ -74,6 +88,24 @@ class _FakeJobStore implements AdminAudioJobStore {
 void main() {
   final sampleReport = AudioProcessorReport(
     pendingCount: 3,
+    videoTotals: const AudioProcessorVideoTotals(
+      total: 100,
+      completed: 60,
+      pending: 35,
+      errors: 4,
+      skipped: 1,
+    ),
+    channelStats: const [
+      AudioProcessorChannelStats(
+        channelName: 'CFC DAILY DEVOTION TAMIL',
+        total: 25,
+        completed: 20,
+        pending: 4,
+        errors: 1,
+        streamReady: 15,
+        streamAwaiting: 5,
+      ),
+    ],
     last24h: const AudioProcessorWindowStats(
       completed: 4,
       failed: 1,
@@ -87,6 +119,12 @@ void main() {
       skipped: 5,
       mobileCompleted: 10,
       desktopCompleted: 8,
+    ),
+    streamUrlStats: const AudioProcessorStreamUrlStats(
+      uploaded: 40,
+      resolved: 31,
+      awaiting: 9,
+      requeued: 2,
     ),
     lastDesktopSyncAt: DateTime.utc(2026, 11, 27, 6, 30),
     audioComAuthError: 'Audio.com returned 401 Unauthorized',
@@ -113,8 +151,82 @@ void main() {
     ],
   );
 
+  test('parses stream URL processing counts from report JSON', () {
+    final report = AudioProcessorReport.fromJson({
+      'streamUrlStats': {
+        'uploaded': 12,
+        'resolved': 8,
+        'awaiting': 3,
+        'requeued': 1,
+      },
+    });
+
+    expect(report.streamUrlStats.uploaded, 12);
+    expect(report.streamUrlStats.resolved, 8);
+    expect(report.streamUrlStats.awaiting, 3);
+    expect(report.streamUrlStats.requeued, 1);
+  });
+
+  test('parses all-time totals and channel processing counts', () {
+    final report = AudioProcessorReport.fromJson({
+      'videoTotals': {
+        'total': 12,
+        'completed': 8,
+        'pending': 3,
+        'errors': 1,
+      },
+      'channelStats': [
+        {
+          'channelName': 'CFC India',
+          'total': 12,
+          'completed': 8,
+          'pending': 3,
+          'errors': 1,
+          'streamReady': 7,
+          'streamAwaiting': 1,
+        },
+      ],
+    });
+
+    expect(report.videoTotals.total, 12);
+    expect(report.videoTotals.completed, 8);
+    expect(report.channelStats.single.channelName, 'CFC India');
+    expect(report.channelStats.single.streamAwaiting, 1);
+  });
+
+  test('parses per-device local job totals from the job store', () {
+    final summary = LocalAudioJobSummary.fromDbRow({
+      'total': 8,
+      'completed': 5,
+      'pending': 1,
+      'errors': 1,
+      'skipped': 1,
+      'lastCompletedAt': '2026-12-07T10:00:00.000Z',
+    });
+
+    expect(summary.total, 8);
+    expect(summary.completed, 5);
+    expect(summary.errors, 1);
+    expect(summary.lastCompletedAt, DateTime.utc(2026, 12, 7, 10));
+  });
+
+  test('marks stale background run snapshots as no longer running', () {
+    final snapshot = LocalAudioProcessorRunSnapshot.fromJson({
+      'running': true,
+      'status': 'Processing video 1/2',
+      'updatedAt': DateTime.now()
+          .toUtc()
+          .subtract(const Duration(minutes: 20))
+          .toIso8601String(),
+    });
+
+    expect(snapshot.running, isFalse);
+    expect(snapshot.status, 'Last run stopped responding');
+  });
+
   for (final width in [320.0, 600.0, 840.0, 1400.0]) {
-    testWidgets('renders without overflow at ${width.toInt()}px', (tester) async {
+    testWidgets('renders without overflow at ${width.toInt()}px',
+        (tester) async {
       tester.view.physicalSize = Size(width, 900);
       tester.view.devicePixelRatio = 1.0;
       addTearDown(tester.view.reset);
@@ -135,9 +247,15 @@ void main() {
       );
       await tester.pumpAndSettle();
 
-      expect(find.text('Audio Processor'), findsOneWidget);
+      expect(find.text('Audio Processor Report'), findsOneWidget);
       expect(find.text('Audio.com Token Expired'), findsOneWidget);
       expect(find.text('Auto-Process without asking'), findsOneWidget);
+      expect(find.text('Audio.com Stream URLs'), findsOneWidget);
+      expect(find.text('Queued to re-upload'), findsOneWidget);
+      expect(find.text('This Android device'), findsOneWidget);
+      expect(find.text('Per-channel progress'), findsOneWidget);
+      expect(find.text('Tracked 2'), findsOneWidget);
+      expect(find.text('CFC DAILY DEVOTION TAMIL'), findsOneWidget);
       expect(tester.takeException(), isNull);
     });
   }

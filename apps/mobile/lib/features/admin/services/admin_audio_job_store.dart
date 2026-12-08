@@ -76,6 +76,24 @@ class AdminAudioJobStore {
     return rows.map(LocalAudioJobRecord.fromDbRow).toList(growable: false);
   }
 
+  Future<LocalAudioJobSummary> summarize() async {
+    final db = await _open();
+    if (db == null) return const LocalAudioJobSummary();
+    final rows = await db.rawQuery('''
+      SELECT
+        COUNT(*) AS total,
+        SUM(CASE WHEN status = 'completed' THEN 1 ELSE 0 END) AS completed,
+        SUM(CASE WHEN status NOT IN ('completed', 'failed', 'dead', 'short', 'ignored', 'skipped') THEN 1 ELSE 0 END) AS pending,
+        SUM(CASE WHEN status IN ('failed', 'dead') THEN 1 ELSE 0 END) AS errors,
+        SUM(CASE WHEN status IN ('short', 'ignored', 'skipped') THEN 1 ELSE 0 END) AS skipped,
+        MAX(CASE WHEN status = 'completed' THEN updatedAt END) AS lastCompletedAt
+      FROM admin_audio_jobs
+    ''');
+    return rows.isEmpty
+        ? const LocalAudioJobSummary()
+        : LocalAudioJobSummary.fromDbRow(rows.first);
+  }
+
   Future<void> clearAll() async {
     final db = await _open();
     if (db == null) return;

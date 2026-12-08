@@ -36,6 +36,7 @@ import 'features/playlists/services/playlist_service.dart';
 import 'features/playlists/services/watch_later_service.dart';
 import 'features/profile/admin_users_screen.dart';
 import 'features/admin/screens/audio_processor_report_screen.dart';
+import 'features/admin/services/admin_audio_route_guard.dart';
 import 'features/admin/services/admin_audio_background_coordinator.dart';
 import 'features/admin/services/admin_fcm_service.dart';
 import 'features/admin/services/admin_pending_requests_service.dart';
@@ -575,7 +576,7 @@ class _ChristianAppState extends State<ChristianApp> {
             GoRoute(
               path: '/admin/audio-processor',
               redirect: (context, state) =>
-                  AuthService().isAdmin ? null : '/profile',
+                  adminAudioProcessorRedirect(_authService.isAdmin),
               builder: (context, state) => const AudioProcessorReportScreen(),
             ),
           ],

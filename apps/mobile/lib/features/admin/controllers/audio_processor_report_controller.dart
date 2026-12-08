@@ -17,6 +17,8 @@ class AudioProcessorReportState {
   final AudioProcessorSettings settings;
   final ActivityFilter filter;
   final List<LocalAudioJobRecord> localJobs;
+  final LocalAudioJobSummary deviceSummary;
+  final LocalAudioProcessorRunSnapshot deviceRunSnapshot;
 
   const AudioProcessorReportState({
     this.loading = true,
@@ -29,6 +31,8 @@ class AudioProcessorReportState {
     this.settings = const AudioProcessorSettings(),
     this.filter = ActivityFilter.all,
     this.localJobs = const [],
+    this.deviceSummary = const LocalAudioJobSummary(),
+    this.deviceRunSnapshot = const LocalAudioProcessorRunSnapshot(),
   });
 
   List<AudioProcessorActivityItem> get filteredActivity {
@@ -37,7 +41,9 @@ class AudioProcessorReportState {
       case ActivityFilter.all:
         return items;
       case ActivityFilter.completed:
-        return items.where((e) => e.status == 'completed').toList(growable: false);
+        return items
+            .where((e) => e.status == 'completed')
+            .toList(growable: false);
       case ActivityFilter.failed:
         return items.where((e) => e.isFailed).toList(growable: false);
       case ActivityFilter.skipped:
@@ -57,6 +63,8 @@ class AudioProcessorReportState {
     AudioProcessorSettings? settings,
     ActivityFilter? filter,
     List<LocalAudioJobRecord>? localJobs,
+    LocalAudioJobSummary? deviceSummary,
+    LocalAudioProcessorRunSnapshot? deviceRunSnapshot,
   }) {
     return AudioProcessorReportState(
       loading: loading ?? this.loading,
@@ -69,6 +77,8 @@ class AudioProcessorReportState {
       settings: settings ?? this.settings,
       filter: filter ?? this.filter,
       localJobs: localJobs ?? this.localJobs,
+      deviceSummary: deviceSummary ?? this.deviceSummary,
+      deviceRunSnapshot: deviceRunSnapshot ?? this.deviceRunSnapshot,
     );
   }
 }
@@ -101,6 +111,8 @@ class AudioProcessorReportController extends ChangeNotifier {
         _api.fetchReport(),
         _coordinator.loadSettings(),
         _jobStore.listRecent(limit: 30),
+        _jobStore.summarize(),
+        _coordinator.loadRunSnapshot(),
       ]);
       _emit(
         _state.copyWith(
@@ -108,6 +120,8 @@ class AudioProcessorReportController extends ChangeNotifier {
           report: results[0] as AudioProcessorReport,
           settings: results[1] as AudioProcessorSettings,
           localJobs: results[2] as List<LocalAudioJobRecord>,
+          deviceSummary: results[3] as LocalAudioJobSummary,
+          deviceRunSnapshot: results[4] as LocalAudioProcessorRunSnapshot,
         ),
       );
     } catch (e) {
@@ -149,6 +163,7 @@ class AudioProcessorReportController extends ChangeNotifier {
         },
       );
     } catch (e) {
+      await _coordinator.recordRunFailure(e);
       _emit(_state.copyWith(errorMessage: e.toString()));
     } finally {
       _emit(_state.copyWith(running: false, liveStatus: 'Idle'));
@@ -156,14 +171,18 @@ class AudioProcessorReportController extends ChangeNotifier {
     }
   }
 
-  void stopRun() {
-    _coordinator.requestStop();
+  Future<void> stopRun() async {
     _emit(_state.copyWith(liveStatus: 'Stopping...'));
+    await _coordinator.requestStop();
+    _emit(_state.copyWith(
+      deviceRunSnapshot: await _coordinator.loadRunSnapshot(),
+    ));
   }
 
   Future<void> markIgnored(String videoId) async {
     try {
-      await _api.markIgnored(videoId, reason: 'Ignored by admin from Report Page');
+      await _api.markIgnored(videoId,
+          reason: 'Ignored by admin from Report Page');
       await load();
     } catch (e) {
       _emit(_state.copyWith(errorMessage: e.toString()));
