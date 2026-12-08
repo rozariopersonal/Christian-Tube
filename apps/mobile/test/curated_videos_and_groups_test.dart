@@ -1326,6 +1326,56 @@ void main() {
       expect(find.text('Gospel Hymns'), findsOneWidget);
       expect(find.byIcon(Icons.music_note_rounded), findsOneWidget);
     });
+
+    testWidgets('CuratedVideosPage non-admin routes to Submit and admin taps None & search-via-Add', (tester) async {
+      final ctrl = CuratedVideosController(
+        curatedService: _FakeCuratedVideosService(),
+        groupsService: _FakeVideoGroupsService(),
+      );
+      final router = GoRouter(
+        routes: [
+          GoRoute(
+            path: '/',
+            builder: (_, __) => CuratedVideosPage(
+              key: const Key('non-admin-router'),
+              authService: _FakeAuthService(isAdmin: false),
+            ),
+          ),
+          GoRoute(
+            path: '/feed',
+            builder: (_, __) => const Scaffold(body: Text('FeedRoutePage')),
+          ),
+        ],
+      );
+      await tester.pumpWidget(
+        MaterialApp.router(
+          theme: ThemeData.dark().copyWith(extensions: const [AppTokens.dark]),
+          routerConfig: router,
+        ),
+      );
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Back to Home'));
+      await tester.pumpAndSettle();
+      expect(find.text('FeedRoutePage'), findsOneWidget);
+
+      await tester.pumpWidget(
+        _wrapAtWidth(
+          600,
+          CuratedVideosPage(
+            key: const Key('admin-none-search'),
+            controller: ctrl,
+            authService: _FakeAuthService(isAdmin: true),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('No Group'));
+      await tester.pump();
+      await tester.enterText(find.byType(TextField).first, 'grace teaching');
+      await tester.tap(find.byType(FilledButton).first);
+      await tester.pumpAndSettle();
+      expect(find.text('Search Result Video'), findsOneWidget);
+    });
   });
 }
 
