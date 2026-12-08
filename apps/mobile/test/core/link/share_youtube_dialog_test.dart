@@ -125,8 +125,10 @@ void main() {
       await tester.pump();
       await tester.pump(const Duration(milliseconds: 100));
 
-      expect(find.text('Request Video'), findsOneWidget);
+      expect(find.text('Submit Video / Short Request'), findsOneWidget);
       expect(find.byType(VideoCard), findsOneWidget);
+      expect(find.text('Video'), findsOneWidget);
+      expect(find.text('Part of Songs'), findsOneWidget);
       expect(find.byIcon(Icons.favorite_border_rounded), findsNothing);
       expect(find.byIcon(Icons.favorite_rounded), findsNothing);
       expect(find.byIcon(Icons.watch_later_outlined), findsNothing);
@@ -153,7 +155,7 @@ void main() {
       ).called(1);
     });
 
-    testWidgets('admin video share renders Add Video Directly and calls addCuratedVideo', (
+    testWidgets('admin video share renders unified title, Add button, and Part of Songs toggle', (
       tester,
     ) async {
       final auth = _MockAuthService();
@@ -176,24 +178,30 @@ void main() {
       await tester.pump();
       await tester.pump(const Duration(milliseconds: 100));
 
-      expect(find.text('Add Video Directly'), findsOneWidget);
-      expect(find.text('Add to Video Feed'), findsOneWidget);
+      expect(find.text('Submit Video / Short Request'), findsOneWidget);
+      expect(find.text('Add'), findsOneWidget);
+      expect(find.text('Part of Songs'), findsOneWidget);
 
-      await tester.ensureVisible(find.text('Add to Video Feed'));
+      await tester.ensureVisible(find.text('Part of Songs'));
+      await tester.tap(find.text('Part of Songs'));
       await tester.pump();
-      await tester.tap(find.text('Add to Video Feed'));
+      expect(find.text('Song'), findsOneWidget);
+
+      await tester.ensureVisible(find.text('Add'));
+      await tester.pump();
+      await tester.tap(find.text('Add'));
       await tester.pump(const Duration(milliseconds: 100));
 
       verify(
         () => ctrl.addCuratedVideo(
           urlOrId: 'K9xT4mQ2pLw',
-          mediaKind: 'VIDEO',
+          mediaKind: 'SONG',
           groupId: null,
         ),
       ).called(1);
     });
 
-    testWidgets('short share renders Shorts Home tile without overflow at 320px', (
+    testWidgets('short share renders VideoCard preview and Add without overflow at 320px', (
       tester,
     ) async {
       tester.view.physicalSize = const Size(320, 640);
@@ -220,9 +228,11 @@ void main() {
       await tester.pump();
       await tester.pump(const Duration(milliseconds: 100));
 
-      expect(find.text('SHORTS'), findsOneWidget);
-      expect(find.text('Add Short Directly'), findsOneWidget);
-      expect(find.text('Add to Shorts Home'), findsOneWidget);
+      expect(find.text('Submit Video / Short Request'), findsOneWidget);
+      expect(find.byType(VideoCard), findsOneWidget);
+      expect(find.text('Short'), findsOneWidget);
+      expect(find.text('Part of Songs'), findsNothing);
+      expect(find.text('Add'), findsOneWidget);
       expect(tester.takeException(), isNull);
     });
 
