@@ -76,4 +76,23 @@ class NotificationService {
     final NotificationDetails platformDetails = NotificationDetails(android: androidDetails);
     await _notificationsPlugin.show(id, title, body, platformDetails, payload: payload);
   }
+
+  Future<void> showNewVideoNotification({
+    required int id,
+    required String title,
+    required String body,
+    String? payload,
+  }) async {
+    final AndroidNotificationDetails androidDetails = AndroidNotificationDetails(
+      '${AppConfig.instanceId}_new_videos_channel',
+      '${AppConfig.appName} New Videos',
+      channelDescription: 'Notifications when subscribed channels upload new videos',
+      importance: Importance.high,
+      priority: Priority.high,
+      showWhen: true,
+    );
+
+    final NotificationDetails platformDetails = NotificationDetails(android: androidDetails);
+    await _notificationsPlugin.show(id, title, body, platformDetails, payload: payload);
+  }
 }

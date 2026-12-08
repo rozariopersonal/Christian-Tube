@@ -1,6 +1,7 @@
-import { Injectable, Logger } from '@nestjs/common';
+import { Injectable, Logger, Optional } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { CacheService } from '../cache/cache.service';
+import { FirebaseAdminService } from '../notifications/firebase-admin.service';
 
 @Injectable()
 export class AdminPushService {
@@ -11,6 +12,7 @@ export class AdminPushService {
   constructor(
     private readonly configService: ConfigService,
     private readonly cache: CacheService,
+    @Optional() private readonly firebaseAdmin?: FirebaseAdminService,
   ) {}
 
   private deviceTokensKey(): string {
@@ -18,6 +20,9 @@ export class AdminPushService {
   }
 
   private ensureFirebase(): any {
+    if (this.firebaseAdmin) {
+      return this.firebaseAdmin.getApp();
+    }
     if (this.firebaseApp) return this.firebaseApp;
     if (this.initAttempted) return null;
     this.initAttempted = true;

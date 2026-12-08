@@ -23,6 +23,7 @@ import { AudioModule } from './modules/audio/audio.module';
 import { BibleModule } from './modules/bible/bible.module';
 import { VideoVectorModule } from './modules/video-vector/video-vector.module';
 import { VideoGroupsModule } from './modules/video-groups/video-groups.module';
+import { NotificationsModule } from './modules/notifications/notifications.module';
 
 @Module({
   imports: [
@@ -52,6 +53,7 @@ import { VideoGroupsModule } from './modules/video-groups/video-groups.module';
     AudioModule,
     BibleModule,
     VideoVectorModule,
+    NotificationsModule,
   ],
 })
 export class AppModule {}

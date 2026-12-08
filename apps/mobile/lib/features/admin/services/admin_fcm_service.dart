@@ -38,7 +38,7 @@ class AdminFcmService {
       if (Firebase.apps.isEmpty) {
         await Firebase.initializeApp();
       }
-      FirebaseMessaging.onBackgroundMessage(adminFcmBackgroundHandler);
+      // Background FCM handling is unified in UserPushService (appFcmBackgroundHandler).
 
       final messaging = FirebaseMessaging.instance;
       await messaging.requestPermission();
