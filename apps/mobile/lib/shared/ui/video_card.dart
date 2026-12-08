@@ -14,12 +14,14 @@ class VideoCard extends StatelessWidget {
   final Video video;
   final VoidCallback? onTap;
   final VoidCallback? onOptionTap;
+  final bool showActions;
 
   const VideoCard({
     super.key,
     required this.video,
     this.onTap,
     this.onOptionTap,
+    this.showActions = true,
   });
 
   @override
@@ -155,127 +157,129 @@ class VideoCard extends StatelessWidget {
                         ],
                       ),
                     ),
-                    ListenableBuilder(
-                      listenable: Listenable.merge([
-                        UserService(),
-                        WatchLaterService.instance,
-                      ]),
-                      builder: (context, _) {
-                        final isFavourite =
-                            UserService().isVideoFavourite(video.id);
-                        final inWatchLater =
-                            WatchLaterService.instance.isWatchLater(video.id);
-                        return Row(
-                          mainAxisSize: MainAxisSize.min,
-                          children: [
-                            IconButton(
-                              icon: Icon(
-                                isFavourite
-                                    ? Icons.favorite_rounded
-                                    : Icons.favorite_border_rounded,
-                                size: 18,
-                                color: isFavourite
-                                    ? tokens.favourite
-                                    : tokens.onSurfaceMuted,
-                              ),
-                              tooltip: isFavourite
-                                  ? 'Remove from Favourites'
-                                  : 'Save to Favourites',
-                              padding: EdgeInsets.zero,
-                              constraints: const BoxConstraints(
-                                  minWidth: 28, minHeight: 36),
-                              style: IconButton.styleFrom(
-                                tapTargetSize: MaterialTapTargetSize.shrinkWrap,
-                                minimumSize: const Size(28, 36),
+                    if (showActions) ...[
+                      ListenableBuilder(
+                        listenable: Listenable.merge([
+                          UserService(),
+                          WatchLaterService.instance,
+                        ]),
+                        builder: (context, _) {
+                          final isFavourite =
+                              UserService().isVideoFavourite(video.id);
+                          final inWatchLater =
+                              WatchLaterService.instance.isWatchLater(video.id);
+                          return Row(
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              IconButton(
+                                icon: Icon(
+                                  isFavourite
+                                      ? Icons.favorite_rounded
+                                      : Icons.favorite_border_rounded,
+                                  size: 18,
+                                  color: isFavourite
+                                      ? tokens.favourite
+                                      : tokens.onSurfaceMuted,
+                                ),
+                                tooltip: isFavourite
+                                    ? 'Remove from Favourites'
+                                    : 'Save to Favourites',
                                 padding: EdgeInsets.zero,
-                              ),
-                              onPressed: () async {
-                                final messenger = ScaffoldMessenger.of(context);
-                                final nextFavourite = !isFavourite;
-                                await UserService().setVideoFavourite(
-                                  video.id,
-                                  nextFavourite,
-                                  video: video,
-                                );
-                                messenger.hideCurrentSnackBar();
-                                messenger.showSnackBar(
-                                  SnackBar(
-                                    content: Text(
-                                      nextFavourite
-                                          ? 'Saved to Favourites'
-                                          : 'Removed from Favourites',
+                                constraints: const BoxConstraints(
+                                    minWidth: 28, minHeight: 36),
+                                style: IconButton.styleFrom(
+                                  tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                                  minimumSize: const Size(28, 36),
+                                  padding: EdgeInsets.zero,
+                                ),
+                                onPressed: () async {
+                                  final messenger = ScaffoldMessenger.of(context);
+                                  final nextFavourite = !isFavourite;
+                                  await UserService().setVideoFavourite(
+                                    video.id,
+                                    nextFavourite,
+                                    video: video,
+                                  );
+                                  messenger.hideCurrentSnackBar();
+                                  messenger.showSnackBar(
+                                    SnackBar(
+                                      content: Text(
+                                        nextFavourite
+                                            ? 'Saved to Favourites'
+                                            : 'Removed from Favourites',
+                                      ),
+                                      behavior: SnackBarBehavior.floating,
+                                      duration: const Duration(seconds: 2),
                                     ),
-                                    behavior: SnackBarBehavior.floating,
-                                    duration: const Duration(seconds: 2),
-                                  ),
-                                );
-                              },
-                            ),
-                            IconButton(
-                              icon: Icon(
-                                inWatchLater
-                                    ? Icons.watch_later_rounded
-                                    : Icons.watch_later_outlined,
-                                size: 18,
-                                color: inWatchLater
-                                    ? tokens.watchLater
-                                    : tokens.onSurfaceMuted,
+                                  );
+                                },
                               ),
-                              tooltip: inWatchLater
-                                  ? 'Remove from Watch Later'
-                                  : 'Save to Watch Later',
-                              padding: EdgeInsets.zero,
-                              constraints: const BoxConstraints(
-                                  minWidth: 28, minHeight: 36),
-                              style: IconButton.styleFrom(
-                                tapTargetSize: MaterialTapTargetSize.shrinkWrap,
-                                minimumSize: const Size(28, 36),
+                              IconButton(
+                                icon: Icon(
+                                  inWatchLater
+                                      ? Icons.watch_later_rounded
+                                      : Icons.watch_later_outlined,
+                                  size: 18,
+                                  color: inWatchLater
+                                      ? tokens.watchLater
+                                      : tokens.onSurfaceMuted,
+                                ),
+                                tooltip: inWatchLater
+                                    ? 'Remove from Watch Later'
+                                    : 'Save to Watch Later',
                                 padding: EdgeInsets.zero,
-                              ),
-                              onPressed: () async {
-                                final messenger = ScaffoldMessenger.of(context);
-                                final saved = await WatchLaterService.instance
-                                    .toggleWatchLater(video);
-                                messenger.hideCurrentSnackBar();
-                                messenger.showSnackBar(
-                                  SnackBar(
-                                    content: Text(
-                                      saved
-                                          ? 'Saved to Watch Later'
-                                          : 'Removed from Watch Later',
+                                constraints: const BoxConstraints(
+                                    minWidth: 28, minHeight: 36),
+                                style: IconButton.styleFrom(
+                                  tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                                  minimumSize: const Size(28, 36),
+                                  padding: EdgeInsets.zero,
+                                ),
+                                onPressed: () async {
+                                  final messenger = ScaffoldMessenger.of(context);
+                                  final saved = await WatchLaterService.instance
+                                      .toggleWatchLater(video);
+                                  messenger.hideCurrentSnackBar();
+                                  messenger.showSnackBar(
+                                    SnackBar(
+                                      content: Text(
+                                        saved
+                                            ? 'Saved to Watch Later'
+                                            : 'Removed from Watch Later',
+                                      ),
+                                      behavior: SnackBarBehavior.floating,
+                                      duration: const Duration(seconds: 2),
                                     ),
-                                    behavior: SnackBarBehavior.floating,
-                                    duration: const Duration(seconds: 2),
-                                  ),
-                                );
-                              },
-                            ),
-                          ],
-                        );
-                      },
-                    ),
-                    IconButton(
-                      tooltip: 'Video options',
-                      icon: const Icon(Icons.more_vert, size: 18),
-                      padding: EdgeInsets.zero,
-                      constraints:
-                          const BoxConstraints(minWidth: 28, minHeight: 36),
-                      style: IconButton.styleFrom(
-                        tapTargetSize: MaterialTapTargetSize.shrinkWrap,
-                        minimumSize: const Size(28, 36),
-                        padding: EdgeInsets.zero,
-                      ),
-                      onPressed: () {
-                        if (onOptionTap != null) {
-                          onOptionTap!();
-                        } else {
-                          VideoOptionsBottomSheet.show(
-                            context,
-                            video: video,
+                                  );
+                                },
+                              ),
+                            ],
                           );
-                        }
-                      },
-                    ),
+                        },
+                      ),
+                      IconButton(
+                        tooltip: 'Video options',
+                        icon: const Icon(Icons.more_vert, size: 18),
+                        padding: EdgeInsets.zero,
+                        constraints:
+                            const BoxConstraints(minWidth: 28, minHeight: 36),
+                        style: IconButton.styleFrom(
+                          tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                          minimumSize: const Size(28, 36),
+                          padding: EdgeInsets.zero,
+                        ),
+                        onPressed: () {
+                          if (onOptionTap != null) {
+                            onOptionTap!();
+                          } else {
+                            VideoOptionsBottomSheet.show(
+                              context,
+                              video: video,
+                            );
+                          }
+                        },
+                      ),
+                    ],
                   ],
                 ),
               ],

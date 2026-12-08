@@ -127,6 +127,11 @@ void main() {
 
       expect(find.text('Request Video'), findsOneWidget);
       expect(find.byType(VideoCard), findsOneWidget);
+      expect(find.byIcon(Icons.favorite_border_rounded), findsNothing);
+      expect(find.byIcon(Icons.favorite_rounded), findsNothing);
+      expect(find.byIcon(Icons.watch_later_outlined), findsNothing);
+      expect(find.byIcon(Icons.watch_later_rounded), findsNothing);
+      expect(find.byIcon(Icons.more_vert), findsNothing);
       expect(find.text('Submit Request'), findsOneWidget);
 
       await tester.ensureVisible(find.text('Submit Request'));
@@ -416,6 +421,19 @@ void main() {
       expect(
         ShareYoutubeDialog.formatErrorMessage(DioException(requestOptions: req)),
         'Network error while extracting YouTube details.',
+      );
+      expect(
+        ShareYoutubeDialog.formatErrorMessage(
+          DioException(
+            requestOptions: req,
+            response: Response(requestOptions: req, statusCode: 429),
+          ),
+        ),
+        'Too many requests. Please wait a moment and try again.',
+      );
+      expect(
+        ShareYoutubeDialog.formatErrorMessage('status code of 429'),
+        'Too many requests. Please wait a moment and try again.',
       );
       expect(
         ShareYoutubeDialog.formatErrorMessage('status code of 404'),

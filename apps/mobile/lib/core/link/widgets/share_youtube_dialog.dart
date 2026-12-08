@@ -62,6 +62,9 @@ class ShareYoutubeDialog extends StatefulWidget {
         if (msg is List && msg.isNotEmpty) return msg.first.toString();
         return msg.toString();
       }
+      if (status == 429) {
+        return 'Too many requests. Please wait a moment and try again.';
+      }
       if (status == 404) {
         return 'This backend environment does not support YouTube link extraction yet.';
       }
@@ -71,11 +74,18 @@ class ShareYoutubeDialog extends StatefulWidget {
       return 'Network error while extracting YouTube details.';
     }
     final raw = error.toString();
+    if (raw.contains('status code of 429')) {
+      return 'Too many requests. Please wait a moment and try again.';
+    }
     if (raw.contains('status code of 500')) {
       return 'Server error (HTTP 500) while extracting YouTube details. Please try again.';
     }
     if (raw.contains('status code of 404')) {
       return 'This backend environment does not support YouTube link extraction yet (HTTP 404).';
+    }
+    final statusMatch = RegExp(r'status code of (\d{3})').firstMatch(raw);
+    if (statusMatch != null) {
+      return 'Server returned HTTP ${statusMatch.group(1)}. Please try again.';
     }
     return raw;
   }
@@ -200,7 +210,9 @@ class _ShareYoutubeDialogState extends State<ShareYoutubeDialog> {
       ok = created != null;
       feedback = ok
           ? 'Added "${created.title}" to ${_selectedKind == 'SHORT' ? 'Shorts Home' : 'Video Feed'}'
-          : (_curatedCtrl.state.errorMessage ?? 'Failed to add video');
+          : ShareYoutubeDialog.formatErrorMessage(
+              _curatedCtrl.state.errorMessage ?? 'Failed to add video',
+            );
     } else {
       ok = await _curatedCtrl.submitVideoRequest(
         youtubeUrl: r.url ?? widget.target.normalizedUrl,
@@ -214,7 +226,9 @@ class _ShareYoutubeDialogState extends State<ShareYoutubeDialog> {
       );
       feedback = ok
           ? 'Request submitted! Admins will review it shortly.'
-          : (_curatedCtrl.state.errorMessage ?? 'Failed to submit request');
+          : ShareYoutubeDialog.formatErrorMessage(
+              _curatedCtrl.state.errorMessage ?? 'Failed to submit request',
+            );
     }
 
     if (!mounted) return;
@@ -478,7 +492,7 @@ class _ShareYoutubeDialogState extends State<ShareYoutubeDialog> {
               child: VideoCard(
                 video: _toVideoModel(r),
                 onTap: () {},
-                onOptionTap: () {},
+                showActions: false,
               ),
             ),
           ),
