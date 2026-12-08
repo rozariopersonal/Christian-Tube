@@ -14,6 +14,7 @@ describe('BibleVersionPickerComponent online availability', () => {
   let versions: ReturnType<typeof signal<string[]>>;
   let preferredLanguages: ReturnType<typeof signal<string[]>>;
   let toggleVersion: ReturnType<typeof vi.fn>;
+  let ensureAvailabilityChecked: ReturnType<typeof vi.fn>;
   let selected: string[];
 
   beforeEach(async () => {
@@ -22,6 +23,7 @@ describe('BibleVersionPickerComponent online availability', () => {
     versions = signal(['nlt']);
     preferredLanguages = signal(['en']);
     toggleVersion = vi.fn(() => 'comparison-changed');
+    ensureAvailabilityChecked = vi.fn().mockResolvedValue(undefined);
     const selectionStub = {
       selectedVersionsSignal: () => versions,
       getSelectedVersions: () => versions(),
@@ -44,6 +46,7 @@ describe('BibleVersionPickerComponent online availability', () => {
               ? 'Temporarily unavailable'
               : null;
       },
+      ensureAvailabilityChecked,
     };
 
     await TestBed.configureTestingModule({
@@ -62,6 +65,7 @@ describe('BibleVersionPickerComponent online availability', () => {
   });
 
   it('disables MSG after its online provider is unavailable and guards selection', () => {
+    expect(ensureAvailabilityChecked).toHaveBeenCalledTimes(1);
     fixture.nativeElement.querySelector('.version-trigger').click();
     fixture.detectChanges();
     unavailableState.set({ msg: { reason: 'temporarilyUnavailable', retryAt: Date.now() + 1000 } });

@@ -226,11 +226,16 @@ class OnlineBibleService {
   static final Map<String, Future<List<Map<String, dynamic>>>> _inFlight = {};
   static final List<OnlineChapterListener> _chapterListeners = [];
   static final Map<String, OnlineBibleAvailabilityState> _unavailable = {};
+  static final Map<OnlineProvider, OnlineBibleAvailabilityState>
+      _providerUnavailable = {};
   static final Map<String, Timer> _availabilityTimers = {};
   static final ValueNotifier<int> availabilityRevision = ValueNotifier(0);
   static const Duration rateLimitCooldown = Duration(minutes: 15);
   static const Duration unavailableCooldown = Duration(minutes: 5);
+  static const Duration probeCooldown = Duration(minutes: 2);
   static const Duration maxRetryAfterCooldown = Duration(hours: 24);
+  static DateTime? _lastProbeAt;
+  static Future<void>? _probeInFlight;
 
   @visibleForTesting
   static DateTime Function() nowProvider = DateTime.now;
@@ -408,8 +413,168 @@ class OnlineBibleService {
     }
     _availabilityTimers.clear();
     _unavailable.clear();
+    _providerUnavailable.clear();
+    _lastProbeAt = null;
+    _probeInFlight = null;
     nowProvider = DateTime.now;
     availabilityRevision.value++;
+  }
+
+  /// Proactively checks backend `/api/bible/online/status` once per cooldown
+  /// window so rate-limited online versions are disabled before selection.
+  static Future<void> ensureAvailabilityChecked({bool force = false}) {
+    if (!force && Zone.current[const Symbol('test.invoker')] != null) {
+      return Future<void>.value();
+    }
+    if (_probeInFlight != null) return _probeInFlight!;
+    final now = nowProvider();
+    if (!force &&
+        _lastProbeAt != null &&
+        now.difference(_lastProbeAt!) < probeCooldown) {
+      return Future<void>.value();
+    }
+    _lastProbeAt = now;
+    final future = _fetchOnlineStatus().whenComplete(() {
+      _probeInFlight = null;
+    });
+    _probeInFlight = future;
+    return future;
+  }
+
+  static Future<void> _fetchOnlineStatus() async {
+    final baseUrl = AppConfig.apiBaseUrl.replaceAll(RegExp(r'/+$'), '');
+    try {
+      final res = await _dio.get<dynamic>(
+        '$baseUrl/api/bible/online/status',
+        options: Options(
+          responseType: ResponseType.json,
+          sendTimeout: const Duration(seconds: 5),
+          receiveTimeout: const Duration(seconds: 5),
+        ),
+      );
+      if (res.statusCode != 200 || res.data == null) return;
+      final dynamic raw = res.data;
+      final Map<String, dynamic> data = raw is String
+          ? jsonDecode(raw) as Map<String, dynamic>
+          : Map<String, dynamic>.from(raw as Map);
+      final providers = data['providers'];
+      if (providers is! Map) return;
+      _applyBackendProviderStatus(
+        OnlineProvider.apiBible,
+        providers['apibible'],
+      );
+      _applyBackendProviderStatus(
+        OnlineProvider.youVersion,
+        providers['youversion'],
+      );
+    } catch (_) {
+      // Non-fatal: offline or unreachable backend should not disable cached versions.
+    }
+  }
+
+  static void _applyBackendProviderStatus(
+    OnlineProvider provider,
+    dynamic rawStatus,
+  ) {
+    if (rawStatus is! Map) return;
+    final configured = rawStatus['configured'] != false;
+    final inCooldown = rawStatus['inCooldown'] == true;
+    final reasonStr = rawStatus['reason']?.toString();
+    final retryAfterSec = (rawStatus['retryAfterSec'] as num?)?.toInt() ?? 0;
+
+    if (!configured) {
+      _markProviderUnavailable(
+        provider,
+        OnlineBibleUnavailableReason.accessUnavailable,
+      );
+      return;
+    }
+    if (inCooldown) {
+      final reason = reasonStr == 'rateLimited'
+          ? OnlineBibleUnavailableReason.rateLimited
+          : reasonStr == 'accessUnavailable'
+              ? OnlineBibleUnavailableReason.accessUnavailable
+              : OnlineBibleUnavailableReason.temporarilyUnavailable;
+      final cooldown = retryAfterSec > 0
+          ? Duration(seconds: retryAfterSec)
+          : (reason == OnlineBibleUnavailableReason.rateLimited
+              ? rateLimitCooldown
+              : unavailableCooldown);
+      _markProviderUnavailable(provider, reason, cooldown: cooldown);
+      return;
+    }
+    _clearProviderUnavailable(provider);
+  }
+
+  static void _markProviderUnavailable(
+    OnlineProvider provider,
+    OnlineBibleUnavailableReason reason, {
+    Duration? cooldown,
+  }) {
+    final duration = cooldown ??
+        (reason == OnlineBibleUnavailableReason.rateLimited
+            ? rateLimitCooldown
+            : unavailableCooldown);
+    _providerUnavailable[provider] = OnlineBibleAvailabilityState(
+      reason: reason,
+      retryAt: nowProvider().add(duration),
+    );
+    _syncProviderFailuresToVersions();
+  }
+
+  static void _clearProviderUnavailable(OnlineProvider provider) {
+    if (_providerUnavailable.remove(provider) == null) return;
+    final now = nowProvider();
+    for (final config in _configs.values) {
+      final providers = <OnlineProvider>[
+        config.provider,
+        if (config.fallbackProvider != null) config.fallbackProvider!,
+      ];
+      if (!providers.contains(provider)) continue;
+      final hasHealthy = providers.any((p) {
+        final state = _providerUnavailable[p];
+        return state == null || !now.isBefore(state.retryAt);
+      });
+      if (hasHealthy) {
+        _clearUnavailable(config.versionId);
+      }
+    }
+  }
+
+  static void _syncProviderFailuresToVersions() {
+    final now = nowProvider();
+    for (final config in _configs.values) {
+      final providers = <OnlineProvider>[
+        config.provider,
+        if (config.fallbackProvider != null) config.fallbackProvider!,
+      ];
+      final activeStates = <OnlineBibleAvailabilityState>[];
+      for (final p in providers) {
+        final state = _providerUnavailable[p];
+        if (state != null && now.isBefore(state.retryAt)) {
+          activeStates.add(state);
+        }
+      }
+      if (activeStates.length != providers.length) continue;
+
+      var combinedReason = OnlineBibleUnavailableReason.temporarilyUnavailable;
+      var minRetryAt = activeStates.first.retryAt;
+      for (final state in activeStates) {
+        if (state.retryAt.isBefore(minRetryAt)) minRetryAt = state.retryAt;
+        if (state.reason == OnlineBibleUnavailableReason.rateLimited ||
+            (state.reason == OnlineBibleUnavailableReason.accessUnavailable &&
+                combinedReason ==
+                    OnlineBibleUnavailableReason.temporarilyUnavailable)) {
+          combinedReason = state.reason;
+        }
+      }
+      final remaining = minRetryAt.difference(now);
+      _markUnavailable(
+        config.versionId,
+        combinedReason,
+        cooldown: remaining.inSeconds > 0 ? remaining : const Duration(seconds: 1),
+      );
+    }
   }
 
   static final List<({String versionId, int bookNumber, int chapter})> _prefetchQueue = [];
@@ -518,6 +683,10 @@ class OnlineBibleService {
       final reason = _reasonForError(error);
       final retryAfter = _retryAfterDuration(error);
       _markUnavailable(config.versionId, reason, cooldown: retryAfter);
+      if (config.fallbackProvider == null &&
+          reason == OnlineBibleUnavailableReason.rateLimited) {
+        _markProviderUnavailable(config.provider, reason, cooldown: retryAfter);
+      }
       debugPrint('OnlineBibleService backend fetch failed for ${config.versionId}: $error');
     }
     return const [];

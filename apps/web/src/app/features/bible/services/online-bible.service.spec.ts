@@ -176,4 +176,32 @@ describe('OnlineBibleService availability tracking', () => {
     ]);
     expect(service.unavailableLabel('msg')).toBe('API limit reached');
   });
+
+  it('proactively checks providers on ensureAvailabilityChecked and disables all rate-limited versions', async () => {
+    const checkPromise = service.ensureAvailabilityChecked();
+    await new Promise((resolve) => setTimeout(resolve, 0));
+
+    http
+      .expectOne((request) => request.url.includes('api.scripture.api.bible') && request.url.includes('PSA.117'))
+      .flush('Rate limit exceeded', { status: 429, statusText: 'Too Many Requests' });
+    http
+      .expectOne((request) => request.url.includes('api.youversion.com') && request.url.includes('PSA.117'))
+      .flush({ content: '<span class="yv-v" v="1">Praise the Lord</span>' });
+
+    await checkPromise;
+
+    expect(service.isUnavailable('msg')).toBe(true);
+    expect(service.unavailableLabel('msg')).toBe('API limit reached');
+    expect(service.isUnavailable('nlt')).toBe(true);
+    expect(service.unavailableLabel('nlt')).toBe('API limit reached');
+    expect(service.isUnavailable('tam_tcv')).toBe(true);
+    expect(service.unavailableLabel('tam_tcv')).toBe('API limit reached');
+    // NASB has a healthy youVersion fallback, and NIV uses youVersion
+    expect(service.isUnavailable('nasb')).toBe(false);
+    expect(service.isUnavailable('niv')).toBe(false);
+
+    // Calling again within cooldown does not re-probe
+    await service.ensureAvailabilityChecked();
+    http.expectNone((request) => request.url.includes('PSA.117'));
+  });
 });

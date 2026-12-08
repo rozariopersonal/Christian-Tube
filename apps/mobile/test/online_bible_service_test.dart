@@ -571,6 +571,48 @@ void main() {
         expect(selectedComparison, isNull);
       }
     });
+
+    test('ensureAvailabilityChecked disables all rate-limited provider versions from backend status',
+        () async {
+      OnlineBibleService.clearRateLimitStateForTest();
+      final previous = OnlineBibleService.swapHttpClientAdapter(
+        _HttpStatusFixtureAdapter(
+          200,
+          body: jsonEncode({
+            'providers': {
+              'apibible': {
+                'configured': true,
+                'inCooldown': true,
+                'reason': 'rateLimited',
+                'retryAfterSec': 300,
+              },
+              'youversion': {
+                'configured': true,
+                'inCooldown': false,
+                'reason': null,
+                'retryAfterSec': 0,
+              },
+            },
+          }),
+          headers: {Headers.contentTypeHeader: [Headers.jsonContentType]},
+        ),
+      );
+      addTearDown(() {
+        OnlineBibleService.swapHttpClientAdapter(previous);
+        OnlineBibleService.clearRateLimitStateForTest();
+      });
+
+      await OnlineBibleService.ensureAvailabilityChecked(force: true);
+
+      expect(OnlineBibleService.isUnavailable('MSG'), isTrue);
+      expect(OnlineBibleService.unavailableLabel('MSG'), 'API limit reached');
+      expect(OnlineBibleService.isUnavailable('TEL_TCV'), isTrue);
+      expect(OnlineBibleService.unavailableLabel('TEL_TCV'), 'API limit reached');
+      expect(OnlineBibleService.isUnavailable('NLT'), isTrue);
+      expect(OnlineBibleService.isUnavailable('TAM_TCV'), isFalse);
+      expect(OnlineBibleService.isUnavailable('NIV'), isFalse);
+      expect(OnlineBibleService.isUnavailable('NASB'), isFalse);
+    });
   });
 
   group('On-device SQLite & Web LRU Cache Tests', () {
