@@ -1,6 +1,7 @@
 import 'dart:convert';
 import 'dart:typed_data';
 import 'package:dio/dio.dart';
+import 'package:go_router/go_router.dart';
 import 'package:mobile/core/models/short.dart';
 import 'package:mobile/core/models/video.dart';
 import 'package:mobile/core/models/video_group.dart';
@@ -8,6 +9,9 @@ import 'package:mobile/core/theme/app_tokens.dart';
 import 'package:mobile/features/auth/auth_service.dart';
 import 'package:mobile/features/audio/models/audio_series.dart';
 import 'package:mobile/features/audio/services/audio_subscription_filter.dart';
+import 'package:mobile/features/audio/widgets/audio_series_header.dart';
+import 'package:mobile/features/audio/widgets/audio_series_list_tile.dart';
+import 'package:mobile/features/channels/channels_screen.dart';
 import 'package:mobile/features/curated/controllers/curated_videos_controller.dart';
 import 'package:mobile/features/curated/screens/curated_videos_page.dart';
 import 'package:mobile/features/curated/screens/group_editor_page.dart';
@@ -914,7 +918,281 @@ void main() {
       );
       expect(find.byIcon(Icons.folder_rounded), findsOneWidget);
     });
+
+    testWidgets('SubmitVideoPage Suggest New, None, group chip, and error display', (tester) async {
+      final ctrl = CuratedVideosController(
+        curatedService: _FailingCuratedVideosService(),
+        groupsService: _FakeVideoGroupsService(),
+      );
+      await tester.pumpWidget(
+        _wrapAtWidth(
+          600,
+          SubmitVideoPage(controller: ctrl),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      await tester.tap(find.text('Testimony'));
+      await tester.pump();
+      await tester.tap(find.text('Suggest New'));
+      await tester.pumpAndSettle();
+      expect(find.text('Suggested Group Name'), findsOneWidget);
+
+      await tester.enterText(
+        find.widgetWithText(TextField, 'Suggested Group Name'),
+        'Revival Sermons',
+      );
+      await tester.enterText(
+        find.widgetWithText(TextField, 'Note for Admin (optional)'),
+        'Great sermon',
+      );
+      await tester.tap(find.text('None'));
+      await tester.pump();
+
+      await tester.enterText(
+        find.widgetWithText(TextField, 'YouTube URL or search query'),
+        'https://youtu.be/dQw4w9WgXcQ',
+      );
+      await tester.ensureVisible(find.text('Submit'));
+      await tester.tap(find.text('Submit'));
+      await tester.pumpAndSettle();
+      expect(find.textContaining('submit failed'), findsOneWidget);
+    });
+
+    testWidgets('CuratedVideosPage empty state, error display, and GoRouter navigation', (tester) async {
+      final emptyCtrl = CuratedVideosController(
+        curatedService: _FailingCuratedVideosService(),
+        groupsService: _FakeVideoGroupsService(),
+      );
+      await tester.pumpWidget(
+        _wrapAtWidth(
+          600,
+          CuratedVideosPage(
+            key: const Key('empty-curated'),
+            controller: emptyCtrl,
+            authService: _FakeAuthService(isAdmin: true),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+      expect(find.text('No curated videos yet'), findsOneWidget);
+
+      final ctrl = CuratedVideosController(
+        curatedService: _FakeCuratedVideosService(),
+        groupsService: _FakeVideoGroupsService(),
+      );
+      final router = GoRouter(
+        routes: [
+          GoRoute(
+            path: '/',
+            builder: (_, __) => CuratedVideosPage(
+              key: const Key('routed-curated'),
+              controller: ctrl,
+              authService: _FakeAuthService(isAdmin: true),
+            ),
+          ),
+          GoRoute(
+            path: '/curated-videos/:id',
+            builder: (ctx, _) => Scaffold(
+              body: ElevatedButton(
+                onPressed: () => ctx.pop(true),
+                child: const Text('PopEdited'),
+              ),
+            ),
+          ),
+          GoRoute(
+            path: '/video-groups/edit',
+            builder: (ctx, _) => Scaffold(
+              body: ElevatedButton(
+                onPressed: () => ctx.pop(),
+                child: const Text('PopGroups'),
+              ),
+            ),
+          ),
+        ],
+      );
+      await tester.pumpWidget(
+        MaterialApp.router(
+          theme: ThemeData.dark().copyWith(extensions: const [AppTokens.dark]),
+          routerConfig: router,
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      await tester.ensureVisible(find.text('Edit Groups'));
+      await tester.tap(find.text('Edit Groups'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('PopGroups'));
+      await tester.pumpAndSettle();
+
+      await tester.ensureVisible(find.text('Curated Sermon Clip'));
+      await tester.tap(find.text('Curated Sermon Clip'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('PopEdited'));
+      await tester.pumpAndSettle();
+    });
+
+    testWidgets('GroupEditorPage empty state, icon/color pickers, cancel, and error snackbar', (tester) async {
+      await tester.pumpWidget(
+        _wrapAtWidth(
+          600,
+          GroupEditorPage(
+            key: const Key('empty-failing-groups'),
+            groupsService: _EmptyFailingVideoGroupsService(),
+            authService: _FakeAuthService(isAdmin: true),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+      expect(find.text('No groups yet'), findsOneWidget);
+
+      await tester.tap(find.byIcon(Icons.church_rounded).first);
+      await tester.pump();
+      await tester.enterText(find.byType(TextField).first, 'Fail Group');
+      await tester.ensureVisible(find.byType(FilledButton).first);
+      await tester.tap(find.byType(FilledButton).first);
+      await tester.pumpAndSettle();
+      expect(find.textContaining('Failed to save group'), findsOneWidget);
+
+      // Cancel edit on populated list
+      await tester.pumpWidget(
+        _wrapAtWidth(
+          600,
+          GroupEditorPage(
+            key: const Key('cancel-edit-groups'),
+            groupsService: _FakeVideoGroupsService(),
+            authService: _FakeAuthService(isAdmin: true),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+      await tester.ensureVisible(find.byIcon(Icons.edit_outlined).first);
+      await tester.tap(find.byIcon(Icons.edit_outlined).first);
+      await tester.pumpAndSettle();
+      await tester.ensureVisible(find.text('Cancel'));
+      await tester.tap(find.text('Cancel'));
+      await tester.pumpAndSettle();
+      expect(find.text('Visible (Active)'), findsNothing);
+    });
+
+    testWidgets('AudioSeriesHeader and AudioSeriesListTile render group icon when groupName set', (tester) async {
+      const series = AudioSeries(
+        id: 'grp-song-1',
+        title: 'Hymns of Faith',
+        description: 'Curated hymns',
+        speaker: 'Various',
+        category: 'Songs',
+        trackCount: 3,
+        groupId: 'grp-1',
+        groupName: 'Hymns',
+        groupIconName: 'music_note',
+        groupIconColor: 'accent',
+      );
+      await tester.pumpWidget(
+        _wrapAtWidth(
+          600,
+          Scaffold(
+            body: Column(
+              children: [
+                AudioSeriesHeader(series: series, onPlayAll: () {}),
+                AudioSeriesListTile(series: series, onTap: () {}),
+              ],
+            ),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+      expect(find.byIcon(Icons.music_note_rounded), findsNWidgets(3));
+    });
+
+    testWidgets('ChannelsScreen renders New (+) action and navigates to /submit-video', (tester) async {
+      final router = GoRouter(
+        routes: [
+          GoRoute(
+            path: '/',
+            builder: (_, __) => const ChannelsScreen(),
+          ),
+          GoRoute(
+            path: '/submit-video',
+            builder: (_, __) => const Scaffold(body: Text('SubmitRoute')),
+          ),
+          GoRoute(
+            path: '/curated-videos',
+            builder: (_, __) => const Scaffold(body: Text('CuratedRoute')),
+          ),
+        ],
+      );
+      await tester.pumpWidget(
+        MaterialApp.router(
+          theme: ThemeData.dark().copyWith(extensions: const [AppTokens.dark]),
+          routerConfig: router,
+        ),
+      );
+      await tester.pumpAndSettle();
+      await tester.tap(find.byIcon(Icons.add_rounded));
+      await tester.pumpAndSettle();
+      expect(find.text('SubmitRoute'), findsOneWidget);
+    });
+
+    testWidgets('ContentFilterSheet toggles group chips inside sheet', (tester) async {
+      const groups = [
+        FilterGroupOption(
+          id: 'g1',
+          name: 'Testimony',
+          iconName: 'church',
+          iconColor: 'accent',
+        ),
+        FilterGroupOption(
+          id: 'g2',
+          name: 'Worship',
+          iconName: 'music_note',
+          iconColor: 'blue',
+        ),
+      ];
+      await tester.pumpWidget(
+        _wrapAtWidth(
+          600,
+          const Scaffold(
+            body: ContentFilterSheet(
+              itemNoun: 'videos',
+              statusOptions: FilterStatusOption.videoAndShortDefaults,
+              initialStatus: 'all',
+              groups: groups,
+              initialGroupIds: {'g1'},
+              channels: [],
+              initialChannelIds: {},
+              categories: ['All'],
+              initialCategory: 'All',
+            ),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Worship'));
+      await tester.pump();
+      await tester.tap(find.text('Testimony'));
+      await tester.pump();
+      expect(find.text('Worship'), findsOneWidget);
+    });
   });
+}
+
+class _EmptyFailingVideoGroupsService extends VideoGroupsService {
+  _EmptyFailingVideoGroupsService() : super.forTesting();
+
+  @override
+  Future<List<VideoGroup>> fetchAdminGroups() async => const [];
+
+  @override
+  Future<VideoGroup> createGroup({
+    required String name,
+    String? description,
+    String? iconName,
+    String? iconColor,
+    String? coverUrl,
+    int? sortOrder,
+  }) async =>
+      throw Exception('create failed');
 }
 
 class _FailingCuratedVideosService extends CuratedVideosService {
