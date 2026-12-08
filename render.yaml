@@ -138,7 +138,7 @@ services:
       - key: INSTANCE_ID
         value: christian_tube
       - key: YOUTUBE_SYNC_ENABLED
-        value: "false"
+        value: "true"
       - key: SYNC_ON_BOOT
         value: "false"
       - key: CLONE_DB_ON_DEPLOY
