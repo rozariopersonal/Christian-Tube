@@ -647,6 +647,7 @@ class _ShortsFeedScreenState extends State<ShortsFeedScreen> {
         final selectedGroups = _communityController.selectedGroupIds;
         final watchStatus = _communityController.watchStatusFilter;
         final favouriteOnly = _communityController.favouriteOnly;
+        final curatedOnly = _communityController.curatedOnly;
         final activeFilterCount = selectedIds.length +
             selectedGroups.length +
             (watchStatus != 'all' ? 1 : 0);
@@ -654,7 +655,7 @@ class _ShortsFeedScreenState extends State<ShortsFeedScreen> {
         return ContentFilterBar(
           activeFilterCount: activeFilterCount,
           onOpenFilters: _openShortsFilterSheet,
-          isAllSelected: !favouriteOnly && activeFilterCount == 0,
+          isAllSelected: !favouriteOnly && !curatedOnly && activeFilterCount == 0,
           onSelectAll: () {
             _resetScrollForUserFilter();
             _communityController.resetFilters();
@@ -670,6 +671,18 @@ class _ShortsFeedScreenState extends State<ShortsFeedScreen> {
               onTap: () {
                 _resetScrollForUserFilter();
                 _communityController.setFavouriteOnly(!favouriteOnly);
+              },
+            ),
+            FilterQuickChip(
+              id: 'curated',
+              label: 'Curated',
+              icon: curatedOnly
+                  ? Icons.video_collection_rounded
+                  : Icons.video_collection_outlined,
+              selected: curatedOnly,
+              onTap: () {
+                _resetScrollForUserFilter();
+                _communityController.setCuratedOnly(!curatedOnly);
               },
             ),
           ],
@@ -713,7 +726,9 @@ class _ShortsFeedScreenState extends State<ShortsFeedScreen> {
         }
 
         final isUnfiltered = _communityController.selectedChannelIds.isEmpty &&
+            _communityController.selectedGroupIds.isEmpty &&
             !_communityController.favouriteOnly &&
+            !_communityController.curatedOnly &&
             _communityController.watchStatusFilter == 'all';
         if (_communityController.displayShorts.isEmpty && isUnfiltered) {
           return EmptyCommunityShorts(

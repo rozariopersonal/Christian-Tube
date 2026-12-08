@@ -53,6 +53,9 @@ import { UserSyncService } from '../../../core/services/user-sync.service';
           <button type="button" class="pill-chip" [class.active]="filterMode() === 'favourite'" (click)="selectFavourite()">
             <span class="material-symbols-rounded" [class.filled]="filterMode() === 'favourite'">favorite</span> Favourite
           </button>
+          <button type="button" class="pill-chip" [class.active]="filterMode() === 'curated'" (click)="selectStatus('curated')">
+            <span class="material-symbols-rounded">video_library</span> Curated
+          </button>
           <button
             type="button"
             class="pill-chip"
@@ -499,7 +502,7 @@ export class VideoFeedComponent implements OnInit {
   readonly appName = AppConfig.appName;
   readonly selectedGroupId = signal<string | null>(null);
   readonly filterMode = signal<
-    'all' | 'watched' | 'unwatched' | 'in_progress' | 'favourite' | 'channel'
+    'all' | 'watched' | 'unwatched' | 'in_progress' | 'favourite' | 'curated' | 'channel'
   >('all');
   readonly selectedChannelId = signal<string | null>(null);
 
@@ -514,6 +517,8 @@ export class VideoFeedComponent implements OnInit {
         return list.filter((v) => !this.library.isWatched(v.id));
       case 'in_progress':
         return list.filter((v) => this.library.isInProgress(v.id));
+      case 'curated':
+        return list.filter((v) => !v.channelId);
       case 'favourite': {
         const byId = new Map<string, ReturnType<typeof normalizeVideo>>();
         for (const item of this.userSync.favouriteItems('favourite_video')) {
@@ -581,7 +586,7 @@ export class VideoFeedComponent implements OnInit {
     this.applyFilter();
   }
 
-  selectStatus(mode: 'watched' | 'unwatched' | 'in_progress' | 'favourite'): void {
+  selectStatus(mode: 'watched' | 'unwatched' | 'in_progress' | 'favourite' | 'curated'): void {
     if (this.filterMode() === mode) {
       this.selectAll();
       return;
@@ -627,6 +632,7 @@ export class VideoFeedComponent implements OnInit {
       category: 'All',
       subscribedIds: subs,
       onlySubscribed: mode === 'all' && subs.length > 0 && !gid,
+      curatedOnly: mode === 'curated',
     });
   }
 }

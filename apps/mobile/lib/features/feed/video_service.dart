@@ -34,6 +34,7 @@ class VideoService extends ChangeNotifier {
   Set<String> _selectedChannelIds = {};
   Set<String> _selectedGroupIds = {};
   bool _favouriteOnly = false;
+  bool _curatedOnly = false;
   String _watchStatus = 'all';
   Set<String> _subscribedChannelIds = {};
   bool _onlySubscribed = true;
@@ -73,6 +74,7 @@ class VideoService extends ChangeNotifier {
   Set<String> get selectedChannelIds => Set.unmodifiable(_selectedChannelIds);
   Set<String> get selectedGroupIds => Set.unmodifiable(_selectedGroupIds);
   bool get favouriteOnly => _favouriteOnly;
+  bool get curatedOnly => _curatedOnly;
   String get watchStatus => _watchStatus;
   bool get onlySubscribed => _onlySubscribed;
 
@@ -83,6 +85,7 @@ class VideoService extends ChangeNotifier {
     _selectedChannelIds = {};
     _selectedGroupIds = {};
     _favouriteOnly = false;
+    _curatedOnly = false;
     _watchStatus = 'all';
     _onlySubscribed = true;
     notifyListeners();
@@ -156,22 +159,34 @@ class VideoService extends ChangeNotifier {
 
   void setViewFilters({
     bool? favouriteOnly,
+    bool? curatedOnly,
     String? watchStatus,
     Set<String>? channelIds,
     Set<String>? groupIds,
   }) {
     final prevChannels = _selectedChannelIds;
     final prevGroups = _selectedGroupIds;
+    final prevCurated = _curatedOnly;
     if (favouriteOnly != null) _favouriteOnly = favouriteOnly;
+    if (curatedOnly != null) {
+      _curatedOnly = curatedOnly;
+      if (curatedOnly) {
+        _selectedChannelIds = {};
+      }
+    }
     if (watchStatus != null) _watchStatus = watchStatus;
     if (channelIds != null) {
       _selectedChannelIds = Set.of(channelIds);
+      if (_selectedChannelIds.isNotEmpty) {
+        _curatedOnly = false;
+      }
     }
     if (groupIds != null) {
       _selectedGroupIds = Set.of(groupIds);
     }
     if (!setEquals(prevChannels, _selectedChannelIds) ||
-        !setEquals(prevGroups, _selectedGroupIds)) {
+        !setEquals(prevGroups, _selectedGroupIds) ||
+        prevCurated != _curatedOnly) {
       refreshVideos();
     } else {
       notifyListeners();
@@ -179,12 +194,14 @@ class VideoService extends ChangeNotifier {
   }
 
   void resetAllFilters() {
-    final hadSourceFilter =
-        _selectedChannelIds.isNotEmpty || _selectedGroupIds.isNotEmpty;
+    final hadSourceFilter = _selectedChannelIds.isNotEmpty ||
+        _selectedGroupIds.isNotEmpty ||
+        _curatedOnly;
     _selectedCategory = null;
     _selectedChannelIds = {};
     _selectedGroupIds = {};
     _favouriteOnly = false;
+    _curatedOnly = false;
     _watchStatus = 'all';
     _onlySubscribed = true;
     if (hadSourceFilter) {
@@ -201,7 +218,8 @@ class VideoService extends ChangeNotifier {
     _errorMessage = null;
     if ((_selectedCategory != null && _selectedCategory != 'All') ||
         _selectedChannelIds.isNotEmpty ||
-        _selectedGroupIds.isNotEmpty) {
+        _selectedGroupIds.isNotEmpty ||
+        _curatedOnly) {
       _videos = [];
     }
     await fetchVideos(forceRefresh: true);
@@ -230,7 +248,12 @@ class VideoService extends ChangeNotifier {
         queryParams['category'] = _selectedCategory;
       }
 
-      if (_selectedChannelIds.isNotEmpty || _selectedGroupIds.isNotEmpty) {
+      if (_curatedOnly) {
+        queryParams['curatedOnly'] = 'true';
+        if (_selectedGroupIds.isNotEmpty) {
+          queryParams['groupIds'] = _selectedGroupIds.join(',');
+        }
+      } else if (_selectedChannelIds.isNotEmpty || _selectedGroupIds.isNotEmpty) {
         if (_selectedChannelIds.length == 1 && _selectedGroupIds.isEmpty) {
           queryParams['channelId'] = _selectedChannelIds.first;
         } else if (_selectedChannelIds.isNotEmpty) {

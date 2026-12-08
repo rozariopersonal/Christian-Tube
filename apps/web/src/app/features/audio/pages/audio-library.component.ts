@@ -90,9 +90,19 @@ import { AudioPlayerService } from '../services/audio-player.service';
             type="button"
             class="pill-chip"
             [class.active]="format() === fmt"
-            (click)="format.set($any(fmt))"
+            (click)="format.set($any(fmt)); curatedOnly.set(false)"
           >
             {{ formatLabel(fmt) }}
+          </button>
+        }
+        @if (format() === 'youtube' || format() === 'songs') {
+          <button
+            type="button"
+            class="pill-chip"
+            [class.active]="curatedOnly()"
+            (click)="curatedOnly.set(!curatedOnly())"
+          >
+            <span class="material-symbols-rounded">video_library</span> Curated
           </button>
         }
       </div>
@@ -358,6 +368,7 @@ export class AudioLibraryComponent implements OnInit {
   readonly search = signal<string>('');
   readonly selectedLanguages = signal<string[]>(this.prefs.preferredLanguages());
   readonly format = signal<'youtube' | 'archive' | 'songs'>('youtube');
+  readonly curatedOnly = signal<boolean>(false);
 
   constructor() {
     effect(() => {
@@ -430,6 +441,16 @@ export class AudioLibraryComponent implements OnInit {
       if (fmt === 'youtube' && !isYouTube) return false;
       if (fmt === 'songs' && !isSong) return false;
       if (fmt === 'archive' && (isSong || isYouTube)) return false;
+      if (
+        (fmt === 'youtube' || fmt === 'songs') &&
+        this.curatedOnly() &&
+        !(
+          (Boolean((s as any).groupId) || s.id.startsWith('grp-')) &&
+          !s.channelId
+        )
+      ) {
+        return false;
+      }
       if (!allLangs && s.language && !langSet.has(canonicalLanguageCode(s.language).toLowerCase())) {
         return false;
       }

@@ -31,6 +31,7 @@ export class VideoService {
   private activeCategory: string | null = null;
   private subscribedIds: string[] = [];
   private onlySubscribed = false;
+  private curatedOnly = false;
 
   setFilter(opts: {
     channelId?: string | null;
@@ -38,6 +39,7 @@ export class VideoService {
     category?: string | null;
     subscribedIds?: string[];
     onlySubscribed?: boolean;
+    curatedOnly?: boolean;
   }): void {
     this.activeChannelId = opts.channelId ?? null;
     if (opts.groupIds !== undefined) {
@@ -49,6 +51,7 @@ export class VideoService {
       this.subscribedIds = opts.subscribedIds;
     }
     this.onlySubscribed = Boolean(opts.onlySubscribed);
+    this.curatedOnly = Boolean(opts.curatedOnly);
     void this.fetchVideos(true);
   }
 
@@ -70,7 +73,12 @@ export class VideoService {
         limit: this.limit,
         type: 'VIDEO',
       };
-      if (this.activeChannelId) {
+      if (this.curatedOnly) {
+        params['curatedOnly'] = 'true';
+        if (this.activeGroupIds.length > 0) {
+          params['groupIds'] = this.activeGroupIds.join(',');
+        }
+      } else if (this.activeChannelId) {
         params['channelId'] = this.activeChannelId;
       } else if (this.activeGroupIds.length > 0) {
         params['groupIds'] = this.activeGroupIds.join(',');
@@ -204,9 +212,13 @@ export class VideoService {
       .filter((v) => v.id !== video.id);
   }
 
-  async fetchShorts(refresh = false, groupIds: string[] = []): Promise<void> {
+  async fetchShorts(
+    refresh = false,
+    groupIds: string[] = [],
+    curatedOnly = false,
+  ): Promise<void> {
     const followedIds = this.channelService.subscribedIds();
-    const channelKey = `${[...followedIds].sort().join(',')}::${[...groupIds].sort().join(',')}`;
+    const channelKey = `${[...followedIds].sort().join(',')}::${[...groupIds].sort().join(',')}::${curatedOnly ? '1' : '0'}`;
     if (this.lastShortsChannelKey !== null && this.lastShortsChannelKey !== channelKey) {
       refresh = true;
     }
@@ -228,7 +240,12 @@ export class VideoService {
         limit: this.shortsLimit,
         offset: this.shortsOffset,
       };
-      if (groupIds.length > 0) {
+      if (curatedOnly) {
+        params['curatedOnly'] = 'true';
+        if (groupIds.length > 0) {
+          params['groupIds'] = groupIds.join(',');
+        }
+      } else if (groupIds.length > 0) {
         params['groupIds'] = groupIds.join(',');
       } else {
         params['channelIds'] =

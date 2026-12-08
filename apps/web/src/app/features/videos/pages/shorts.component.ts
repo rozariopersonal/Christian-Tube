@@ -213,6 +213,9 @@ import { normalizeVideo } from '../models/video.model';
           <button type="button" class="pill-chip" [class.active]="statusFilter() === 'favourite'" (click)="selectShortStatus('favourite')">
             <span class="material-symbols-rounded" [class.filled]="statusFilter() === 'favourite'">favorite</span> Favourite
           </button>
+          <button type="button" class="pill-chip" [class.active]="statusFilter() === 'curated'" (click)="selectShortStatus('curated')">
+            <span class="material-symbols-rounded">video_library</span> Curated
+          </button>
           <button
             type="button"
             class="pill-chip"
@@ -792,7 +795,7 @@ export class ShortsComponent implements OnInit, OnDestroy {
 
   readonly activeIndex = signal<number | null>(null);
   readonly selectedChannelId = signal<string | null>(null);
-  readonly statusFilter = signal<'all' | 'watched' | 'unwatched' | 'in_progress' | 'favourite'>('all');
+  readonly statusFilter = signal<'all' | 'watched' | 'unwatched' | 'in_progress' | 'favourite' | 'curated'>('all');
   private readonly playerShorts = signal<Video[] | null>(null);
   readonly shortChannels = computed(() => {
     const channelsWithLoadedShorts = new Set(
@@ -829,6 +832,8 @@ export class ShortsComponent implements OnInit, OnDestroy {
       shorts = shorts.filter((short) => !this.library.isWatched(short.id));
     } else if (status === 'in_progress') {
       shorts = shorts.filter((short) => this.library.isInProgress(short.id));
+    } else if (status === 'curated') {
+      shorts = shorts.filter((short) => !short.channelId);
     }
     return shorts;
   });
@@ -1065,12 +1070,19 @@ export class ShortsComponent implements OnInit, OnDestroy {
     return this.channelService.subscribedIds().includes(channelId);
   }
 
-  selectShortStatus(status: 'all' | 'watched' | 'unwatched' | 'in_progress' | 'favourite'): void {
+  selectShortStatus(status: 'all' | 'watched' | 'unwatched' | 'in_progress' | 'favourite' | 'curated'): void {
     const next =
       status !== 'all' && this.statusFilter() === status ? 'all' : status;
+    const prev = this.statusFilter();
     this.statusFilter.set(next);
     if (next === 'all') {
       this.selectedChannelId.set(null);
+    }
+    if (next === 'curated') {
+      this.selectedChannelId.set(null);
+      void this.videos.fetchShorts(true, [], true);
+    } else if (prev === 'curated') {
+      void this.videos.fetchShorts(true, [], false);
     }
   }
 

@@ -48,6 +48,7 @@ describe('VideoFeedComponent', () => {
     const chips = (fixture.nativeElement as HTMLElement).querySelectorAll('.pill-chip');
     expect(Array.from(chips).map((c) => c.textContent?.trim())).toEqual([
       'favorite Favourite',
+      'video_library Curated',
       'All',
       'Watched',
       'Unwatched',

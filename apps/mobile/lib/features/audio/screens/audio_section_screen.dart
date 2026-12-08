@@ -41,6 +41,7 @@ class _AudioSectionScreenState extends State<AudioSectionScreen> {
 
   String _selectedCategory = 'All';
   String _statusFilter = 'all';
+  bool _curatedOnly = false;
   AudioChannelSort _channelSort = AudioChannelSort.mostTracks;
 
   @override
@@ -83,6 +84,11 @@ class _AudioSectionScreenState extends State<AudioSectionScreen> {
     if (widget.format == AudioFormat.archive && _selectedCategory != 'All') {
       count++;
     }
+    if ((widget.format == AudioFormat.youtube ||
+            widget.format == AudioFormat.songs) &&
+        _curatedOnly) {
+      count++;
+    }
     return count;
   }
 
@@ -102,6 +108,7 @@ class _AudioSectionScreenState extends State<AudioSectionScreen> {
     setState(() {
       _selectedCategory = 'All';
       _statusFilter = 'all';
+      _curatedOnly = false;
       _channelSort = AudioChannelSort.mostTracks;
     });
   }
@@ -153,11 +160,25 @@ class _AudioSectionScreenState extends State<AudioSectionScreen> {
           (AudioChannelSort.name, 'A–Z'),
         ];
         return [
+          FilterQuickChip(
+            id: 'curated',
+            label: 'Curated',
+            icon: _curatedOnly
+                ? Icons.video_collection_rounded
+                : Icons.video_collection_outlined,
+            selected: _curatedOnly,
+            onTap: () {
+              _scrollToTop();
+              setState(() => _curatedOnly = !_curatedOnly);
+            },
+          ),
           for (final entry in sortTabs)
             FilterQuickChip(
               id: entry.$1.name,
               label: entry.$2,
-              selected: _channelSort == entry.$1 && _statusFilter == 'all',
+              selected: _channelSort == entry.$1 &&
+                  _statusFilter == 'all' &&
+                  !_curatedOnly,
               onTap: () {
                 _scrollToTop();
                 setState(() => _channelSort = entry.$1);
@@ -185,6 +206,18 @@ class _AudioSectionScreenState extends State<AudioSectionScreen> {
           ('in_progress', 'In Progress'),
         ];
         return [
+          FilterQuickChip(
+            id: 'curated',
+            label: 'Curated',
+            icon: _curatedOnly
+                ? Icons.video_collection_rounded
+                : Icons.video_collection_outlined,
+            selected: _curatedOnly,
+            onTap: () {
+              _scrollToTop();
+              setState(() => _curatedOnly = !_curatedOnly);
+            },
+          ),
           for (final entry in statusQuick)
             FilterQuickChip(
               id: entry.$1,
@@ -218,6 +251,7 @@ class _AudioSectionScreenState extends State<AudioSectionScreen> {
           category: _selectedCategory,
           status: _statusFilter,
           sort: _channelSort,
+          curatedOnly: _curatedOnly,
         );
 
         return Scaffold(

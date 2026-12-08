@@ -70,6 +70,7 @@ class CommunityShortsController extends ChangeNotifier {
   /// never sees a stale subscriptions-filtered snapshot, and vice versa.
   /// Exposed for test assertions.
   String get activeCacheKey {
+    if (_curatedOnly) return '${_cacheKeyAll}_curated';
     final ids = _activeChannelIds;
     final groups = _selectedGroupIds;
     if (ids == null && (groups == null || groups.isEmpty)) return _cacheKeyAll;
@@ -179,6 +180,9 @@ class CommunityShortsController extends ChangeNotifier {
   bool _favouriteOnly = false;
   bool get favouriteOnly => _favouriteOnly;
 
+  bool _curatedOnly = false;
+  bool get curatedOnly => _curatedOnly;
+
   String _watchStatusFilter = 'all';
   String get watchStatusFilter => _watchStatusFilter;
 
@@ -203,6 +207,7 @@ class CommunityShortsController extends ChangeNotifier {
     final userService = UserService();
     return displayShorts.where((short) {
       if (_favouriteOnly && !favouriteIds.contains(short.id)) return false;
+      if (_curatedOnly && short.channelId.isNotEmpty) return false;
       final hasChannels = selectedIds != null && selectedIds.isNotEmpty;
       final hasGroups = selectedGroups != null && selectedGroups.isNotEmpty;
       if (hasChannels || hasGroups) {
@@ -251,10 +256,12 @@ class CommunityShortsController extends ChangeNotifier {
         _selectedChannelIds != null && _selectedChannelIds!.isNotEmpty;
     final hadGroups =
         _selectedGroupIds != null && _selectedGroupIds!.isNotEmpty;
+    final hadCurated = _curatedOnly;
     final hadLocal = _favouriteOnly || _watchStatusFilter != 'all';
     _favouriteOnly = false;
+    _curatedOnly = false;
     _watchStatusFilter = 'all';
-    if (hadChannels || hadGroups) {
+    if (hadChannels || hadGroups || hadCurated) {
       await setSourceFilters(channelIds: const {}, groupIds: const {});
       return;
     }
@@ -267,6 +274,21 @@ class CommunityShortsController extends ChangeNotifier {
     if (_favouriteOnly == favouriteOnly) return;
     _favouriteOnly = favouriteOnly;
     _safeNotify();
+  }
+
+  Future<void> setCuratedOnly(bool curatedOnly) async {
+    if (_curatedOnly == curatedOnly) return;
+    _curatedOnly = curatedOnly;
+    if (curatedOnly) {
+      _selectedChannelIds = null;
+    }
+    _page = 1;
+    _hasMore = true;
+    _shorts = [];
+    _isLoading = true;
+    await _loadCachedShorts();
+    _safeNotify();
+    await fetchShorts();
   }
 
   /// Applies an OR-based channel filter. An empty selection clears the filter.
@@ -282,8 +304,12 @@ class CommunityShortsController extends ChangeNotifier {
   }) async {
     final nextChannels = channelIds.isEmpty ? null : Set<String>.of(channelIds);
     final nextGroups = groupIds.isEmpty ? null : Set<String>.of(groupIds);
+    if (nextChannels != null && nextChannels.isNotEmpty) {
+      _curatedOnly = false;
+    }
     if (_filtersEqual(_selectedChannelIds, nextChannels) &&
-        _filtersEqual(_selectedGroupIds, nextGroups)) {
+        _filtersEqual(_selectedGroupIds, nextGroups) &&
+        _shorts.isNotEmpty) {
       return;
     }
     _selectedChannelIds = nextChannels;
@@ -299,13 +325,15 @@ class CommunityShortsController extends ChangeNotifier {
 
   Future<void> fetchShorts() async {
     final cacheKeySnapshot = activeCacheKey;
+    final curatedSnapshot = _curatedOnly;
     final explicitChannels = _selectedChannelIds;
     final explicitGroups = _selectedGroupIds;
     final filterSnapshot = _activeChannelIds == null
         ? null
         : Set<String>.of(_activeChannelIds!);
     final groupSnapshot = explicitGroups == null ? null : Set<String>.of(explicitGroups);
-    final includeGroups = (explicitChannels == null || explicitChannels.isEmpty) &&
+    final includeGroups = !curatedSnapshot &&
+        (explicitChannels == null || explicitChannels.isEmpty) &&
         (groupSnapshot == null || groupSnapshot.isEmpty);
     _page = 1;
     _hasMore = true;
@@ -320,7 +348,12 @@ class CommunityShortsController extends ChangeNotifier {
           'type': 'SHORT',
           'limit': 30,
           'offset': 0,
-          if (filterSnapshot != null && (groupSnapshot == null || groupSnapshot.isEmpty || (explicitChannels != null && explicitChannels.isNotEmpty)))
+          if (curatedSnapshot) 'curatedOnly': 'true',
+          if (!curatedSnapshot &&
+              filterSnapshot != null &&
+              (groupSnapshot == null ||
+                  groupSnapshot.isEmpty ||
+                  (explicitChannels != null && explicitChannels.isNotEmpty)))
             'channelIds': filterSnapshot.join(','),
           if (groupSnapshot != null && groupSnapshot.isNotEmpty)
             'groupIds': groupSnapshot.join(','),
@@ -329,7 +362,8 @@ class CommunityShortsController extends ChangeNotifier {
       );
       if (response.statusCode == 200 && response.data != null) {
         // Ignore a response that resolved under a now-stale filter mode.
-        if (!_filtersEqual(filterSnapshot, _activeChannelIds) ||
+        if (curatedSnapshot != _curatedOnly ||
+            !_filtersEqual(filterSnapshot, _activeChannelIds) ||
             !_filtersEqual(groupSnapshot, _selectedGroupIds)) {
           return;
         }
@@ -371,13 +405,15 @@ class CommunityShortsController extends ChangeNotifier {
   Future<void> loadMoreShorts() async {
     if (_isLoadingMore || !_hasMore) return;
 
+    final curatedSnapshot = _curatedOnly;
     final explicitChannels = _selectedChannelIds;
     final groupSnapshot =
         _selectedGroupIds == null ? null : Set<String>.of(_selectedGroupIds!);
     final filterSnapshot = _activeChannelIds == null
         ? null
         : Set<String>.of(_activeChannelIds!);
-    final includeGroups = (explicitChannels == null || explicitChannels.isEmpty) &&
+    final includeGroups = !curatedSnapshot &&
+        (explicitChannels == null || explicitChannels.isEmpty) &&
         (groupSnapshot == null || groupSnapshot.isEmpty);
     _isLoadingMore = true;
     _safeNotify();
@@ -391,7 +427,12 @@ class CommunityShortsController extends ChangeNotifier {
           'type': 'SHORT',
           'limit': 30,
           'offset': offset,
-          if (filterSnapshot != null && (groupSnapshot == null || groupSnapshot.isEmpty || (explicitChannels != null && explicitChannels.isNotEmpty)))
+          if (curatedSnapshot) 'curatedOnly': 'true',
+          if (!curatedSnapshot &&
+              filterSnapshot != null &&
+              (groupSnapshot == null ||
+                  groupSnapshot.isEmpty ||
+                  (explicitChannels != null && explicitChannels.isNotEmpty)))
             'channelIds': filterSnapshot.join(','),
           if (groupSnapshot != null && groupSnapshot.isNotEmpty)
             'groupIds': groupSnapshot.join(','),
@@ -399,7 +440,8 @@ class CommunityShortsController extends ChangeNotifier {
         },
       );
       if (response.statusCode == 200 && response.data != null) {
-        if (!_filtersEqual(filterSnapshot, _activeChannelIds) ||
+        if (curatedSnapshot != _curatedOnly ||
+            !_filtersEqual(filterSnapshot, _activeChannelIds) ||
             !_filtersEqual(groupSnapshot, _selectedGroupIds)) {
           return;
         }

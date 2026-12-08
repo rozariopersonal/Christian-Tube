@@ -175,6 +175,7 @@ class _VideoFeedScreenState extends State<VideoFeedScreen> {
             favouriteById[video.id] = video;
           }
         }
+        final curatedOnly = _videoService.curatedOnly;
         final baseVideos = favouriteOnly
             ? ((selectedChannelIds.isEmpty && selectedGroupIds.isEmpty)
                 ? favouriteById.values.toList(growable: false)
@@ -187,7 +188,12 @@ class _VideoFeedScreenState extends State<VideoFeedScreen> {
                             selectedGroupIds.contains(v.groupId)))
                     .toList(growable: false))
             : videos;
-        final displayVideos = _applyStatusFilter(baseVideos, watchStatus);
+        var displayVideos = _applyStatusFilter(baseVideos, watchStatus);
+        if (curatedOnly) {
+          displayVideos = displayVideos
+              .where((v) => v.channelId.isEmpty)
+              .toList(growable: false);
+        }
         final channels = _channelService.channels;
         final subscribedIds = _channelService.subscribedChannelIds;
         final subscribedChannels =
@@ -317,7 +323,8 @@ class _VideoFeedScreenState extends State<VideoFeedScreen> {
                 activeFilterCount: activeFilterCount,
                 onOpenFilters: () =>
                     _openFilterSheet(channelOptions, groupOptions),
-                isAllSelected: !favouriteOnly && activeFilterCount == 0,
+                isAllSelected:
+                    !favouriteOnly && !curatedOnly && activeFilterCount == 0,
                 onSelectAll: () {
                   _resetScrollForUserFilter();
                   _videoService.resetAllFilters();
@@ -334,6 +341,20 @@ class _VideoFeedScreenState extends State<VideoFeedScreen> {
                       _resetScrollForUserFilter();
                       _videoService.setViewFilters(
                         favouriteOnly: !favouriteOnly,
+                      );
+                    },
+                  ),
+                  FilterQuickChip(
+                    id: 'curated',
+                    label: 'Curated',
+                    icon: curatedOnly
+                        ? Icons.video_collection_rounded
+                        : Icons.video_collection_outlined,
+                    selected: curatedOnly,
+                    onTap: () {
+                      _resetScrollForUserFilter();
+                      _videoService.setViewFilters(
+                        curatedOnly: !curatedOnly,
                       );
                     },
                   ),
@@ -365,6 +386,7 @@ class _VideoFeedScreenState extends State<VideoFeedScreen> {
             displayVideos,
             subscribedIds.isEmpty &&
                 !favouriteOnly &&
+                !curatedOnly &&
                 displayVideos.isEmpty &&
                 !_videoService.isLoading &&
                 selectedGroupIds.isEmpty,
@@ -376,8 +398,10 @@ class _VideoFeedScreenState extends State<VideoFeedScreen> {
 
   Widget _buildBody(List<Video> videos, bool hasNoSubscriptions) {
     final favouriteOnly = _videoService.favouriteOnly;
+    final curatedOnly = _videoService.curatedOnly;
     final watchStatus = _videoService.watchStatus;
     final isUnfiltered = !favouriteOnly &&
+        !curatedOnly &&
         watchStatus == 'all' &&
         _videoService.selectedChannelIds.isEmpty &&
         _videoService.selectedGroupIds.isEmpty;

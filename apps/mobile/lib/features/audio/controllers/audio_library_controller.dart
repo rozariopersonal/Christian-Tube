@@ -187,6 +187,7 @@ class AudioLibraryViewState {
     String category = 'All',
     String status = 'all',
     AudioChannelSort sort = AudioChannelSort.mostTracks,
+    bool curatedOnly = false,
   }) {
     final activeInProgress = <String>{
       ...inProgressSeriesIds,
@@ -201,6 +202,12 @@ class AudioLibraryViewState {
       if (format == AudioFormat.songs && !isSong) return false;
       if (format == AudioFormat.youtube && !isYouTube) return false;
       if (format == AudioFormat.archive && (isSong || isYouTube)) return false;
+
+      if (curatedOnly &&
+          !(s.isCuratedSeries &&
+              (s.channelId == null || s.channelId!.isEmpty))) {
+        return false;
+      }
 
       if (format == AudioFormat.youtube &&
           !isSubscribedAudioSeries(

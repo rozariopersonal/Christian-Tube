@@ -33,6 +33,7 @@ interface VideoQuery {
   groupId?: string;
   groupIds?: string | string[];
   includeGroups?: boolean | string;
+  curatedOnly?: boolean | string;
   search?: string;
   sort?: "latest" | "popular" | "oldest" | "relevance";
   limit?: number;
@@ -175,6 +176,7 @@ export class VideosService implements OnModuleInit {
     const channelIds = this.parseChannelIds(query.channelIds).join(",");
     const groupIds = this.parseChannelIds(query.groupIds).join(",");
     const incGrp = this.isTruthyFlag(query.includeGroups) ? "1" : "0";
+    const cur = this.isTruthyFlag(query.curatedOnly) ? "1" : "0";
     const limit = this.clampLimit(query.limit);
     const offset = this.clampOffset(query.offset);
     const search = (query.search || "").trim().toLowerCase().replace(/\s+/g, " ");
@@ -188,6 +190,7 @@ export class VideosService implements OnModuleInit {
       `grp=${query.groupId || ""}`,
       `grps=${groupIds}`,
       `incGrp=${incGrp}`,
+      `cur=${cur}`,
       `sort=${sort}`,
       `q=${search}`,
       `lim=${limit}`,
@@ -203,6 +206,7 @@ export class VideosService implements OnModuleInit {
     const channelIds = this.parseChannelIds(query.channelIds).join(",");
     const groupIds = this.parseChannelIds(query.groupIds).join(",");
     const incGrp = this.isTruthyFlag(query.includeGroups) ? "1" : "0";
+    const cur = this.isTruthyFlag(query.curatedOnly) ? "1" : "0";
     const search = (query.search || "").trim().toLowerCase().replace(/\s+/g, " ");
     return [
       `cand`,
@@ -213,6 +217,7 @@ export class VideosService implements OnModuleInit {
       `grp=${query.groupId || ""}`,
       `grps=${groupIds}`,
       `incGrp=${incGrp}`,
+      `cur=${cur}`,
       `q=${search}`,
     ].join(":");
   }
@@ -628,6 +633,18 @@ export class VideosService implements OnModuleInit {
     const channelIds = this.parseChannelIds(query.channelIds);
     const groupIds = this.parseChannelIds(query.groupIds);
     const includeGroups = this.isTruthyFlag(query.includeGroups);
+    const curatedOnly = this.isTruthyFlag(query.curatedOnly);
+
+    if (curatedOnly) {
+      this.appendAndClause(where, { channelId: null });
+      if (query.groupId) {
+        this.appendAndClause(where, { groupId: query.groupId });
+      } else if (groupIds.length > 0) {
+        this.appendAndClause(where, { groupId: { in: groupIds } });
+      }
+      return;
+    }
+
     const sourceOr: any[] = [];
 
     if (query.channelId) {
@@ -676,6 +693,23 @@ export class VideosService implements OnModuleInit {
     const channelIds = this.parseChannelIds(query.channelIds);
     const groupIds = this.parseChannelIds(query.groupIds);
     const includeGroups = this.isTruthyFlag(query.includeGroups);
+    const curatedOnly = this.isTruthyFlag(query.curatedOnly);
+
+    if (curatedOnly) {
+      parts.push(`v."channelId" IS NULL`);
+      if (query.groupId) {
+        params.push(query.groupId);
+        parts.push(`v."groupId" = $${params.length}`);
+      } else if (groupIds.length > 0) {
+        params.push(groupIds);
+        parts.push(`v."groupId" = ANY($${params.length}::text[])`);
+      }
+      return {
+        clause: parts.length ? ` AND ${parts.join(" AND ")}` : "",
+        params,
+      };
+    }
+
     const sourceClauses: string[] = [];
 
     if (query.channelId) {
