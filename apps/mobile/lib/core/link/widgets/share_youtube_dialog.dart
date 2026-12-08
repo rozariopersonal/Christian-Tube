@@ -454,10 +454,13 @@ class _ShareYoutubeDialogState extends State<ShareYoutubeDialog> {
         ? 'Short'
         : (_selectedKind == 'SONG' ? 'Song' : 'Video');
 
+    final hasDuration =
+        r.duration != null && r.duration!.isNotEmpty && r.duration != '0:00';
+
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        // Status & auto-detected type pills
+        // Status, auto-detected type & duration pills
         Wrap(
           spacing: 8,
           runSpacing: 8,
@@ -491,6 +494,34 @@ class _ShareYoutubeDialogState extends State<ShareYoutubeDialog> {
                 ),
               ),
             ),
+            if (hasDuration)
+              Container(
+                padding:
+                    const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+                decoration: BoxDecoration(
+                  color: tokens.surfaceVariant,
+                  borderRadius: BorderRadius.circular(999),
+                  border: Border.all(color: tokens.surfaceBorder),
+                ),
+                child: Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Icon(
+                      Icons.schedule_rounded,
+                      size: 13,
+                      color: tokens.onSurfaceMuted,
+                    ),
+                    const SizedBox(width: 4),
+                    Text(
+                      r.duration!,
+                      style: theme.textTheme.labelMedium?.copyWith(
+                        color: tokens.onSurface,
+                        fontWeight: FontWeight.w600,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
           ],
         ),
         const SizedBox(height: 12),
