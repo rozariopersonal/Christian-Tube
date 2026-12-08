@@ -1365,6 +1365,9 @@ void main() {
     });
 
     testWidgets('CuratedVideoDetailPage supports curated, search, request, and submit modes at 390 and 900 px', (tester) async {
+      tester.view.physicalSize = const Size(1200, 2200);
+      tester.view.devicePixelRatio = 1.0;
+      addTearDown(tester.view.resetPhysicalSize);
       final fakeSvc = _FakeCuratedVideosService();
       final fakeGroups = _FakeVideoGroupsService();
 
@@ -1392,24 +1395,28 @@ void main() {
             service: fakeSvc,
             groupsService: fakeGroups,
             authService: _FakeAuthService(isAdmin: true),
+            playerBuilder: (_) => const SizedBox.expand(),
           ),
         ),
       );
-      await tester.pumpAndSettle();
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 100));
       expect(find.text('Detail Curated Video'), findsOneWidget);
       await tester.tap(find.text('Short'));
       await tester.pump();
       await tester.tap(find.text('New Group'));
-      await tester.pumpAndSettle();
+      await tester.pump();
       await tester.enterText(find.byType(TextField).first, 'Easter');
       await tester.tap(find.text('Create Group'));
-      await tester.pumpAndSettle();
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 50));
       await tester.tap(find.text('Ungrouped'));
       await tester.pump();
       await tester.tap(find.text('Remove'));
-      await tester.pumpAndSettle();
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 50));
       await tester.tap(find.text('Cancel'));
-      await tester.pumpAndSettle();
+      await tester.pump();
       expect(tester.takeException(), isNull);
 
       // 2. Search mode at 900px (wide 2-column): switch to Song & Add
@@ -1435,6 +1442,7 @@ void main() {
               service: fakeSvc,
               groupsService: fakeGroups,
               authService: _FakeAuthService(isAdmin: true),
+              playerBuilder: (_) => const SizedBox.expand(),
             ),
           ),
         ],
@@ -1452,12 +1460,13 @@ void main() {
           ),
         ),
       );
-      await tester.pumpAndSettle();
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 100));
       expect(find.text('Search Detail Video'), findsOneWidget);
       await tester.tap(find.text('Song'));
       await tester.pump();
       await tester.tap(find.text('Add'));
-      await tester.pumpAndSettle();
+      await tester.pump();
 
       // 3. Request mode: Approve & Reject
       await tester.pumpWidget(
@@ -1485,10 +1494,12 @@ void main() {
             service: fakeSvc,
             groupsService: fakeGroups,
             authService: _FakeAuthService(isAdmin: true),
+            playerBuilder: (_) => const SizedBox.expand(),
           ),
         ),
       );
-      await tester.pumpAndSettle();
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 100));
       expect(find.text('Approve'), findsOneWidget);
       expect(find.text('Reject'), findsOneWidget);
 
@@ -1513,16 +1524,19 @@ void main() {
             service: fakeSvc,
             groupsService: fakeGroups,
             authService: _FakeAuthService(isAdmin: false),
+            playerBuilder: (_) => const SizedBox.expand(),
           ),
         ),
       );
-      await tester.pumpAndSettle();
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 100));
       expect(find.text('Suggest Group'), findsOneWidget);
       await tester.tap(find.text('Suggest New'));
-      await tester.pumpAndSettle();
+      await tester.pump();
       await tester.enterText(find.byType(TextField).first, 'Hymns');
+      await tester.ensureVisible(find.text('Use Suggested Group'));
       await tester.tap(find.text('Use Suggested Group'));
-      await tester.pumpAndSettle();
+      await tester.pump();
       expect(find.text('Suggested: Hymns'), findsOneWidget);
     });
 

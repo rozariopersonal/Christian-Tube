@@ -38,6 +38,7 @@ class CuratedVideoDetailPage extends StatefulWidget {
   final CuratedVideosService? service;
   final VideoGroupsService? groupsService;
   final AuthService? authService;
+  final WidgetBuilder? playerBuilder;
 
   const CuratedVideoDetailPage({
     super.key,
@@ -47,6 +48,7 @@ class CuratedVideoDetailPage extends StatefulWidget {
     this.service,
     this.groupsService,
     this.authService,
+    this.playerBuilder,
   });
 
   @override
@@ -436,7 +438,9 @@ class _CuratedVideoDetailPageState extends State<CuratedVideoDetailPage> {
   Widget _buildPlayer(BuildContext context, {bool rounded = false}) {
     final child = AspectRatio(
       aspectRatio: 16 / 9,
-      child: YoutubePlayer(controller: _ytController),
+      child: widget.playerBuilder != null
+          ? widget.playerBuilder!(context)
+          : YoutubePlayer(controller: _ytController),
     );
     if (!rounded) return child;
     return ClipRRect(
