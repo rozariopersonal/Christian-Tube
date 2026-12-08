@@ -8,9 +8,6 @@ import 'core/api/release_revision.dart';
 import 'core/config/app_config.dart';
 import 'core/engines/active_engine.g.dart';
 import 'core/link/deep_link_controller.dart';
-import 'core/link/share_intent_controller.dart';
-import 'core/link/share_intent_parser.dart';
-import 'core/link/widgets/share_youtube_dialog.dart';
 import 'core/models/playlist.dart';
 import 'core/models/short.dart';
 import 'core/models/video.dart';
@@ -592,20 +589,6 @@ class _ChristianAppState extends State<ChristianApp> {
     );
     BiblePassageNavigator.instance.init(_router);
     DeepLinkController.instance.attach(_router);
-    WidgetsBinding.instance.addPostFrameCallback((_) {
-      if (!mounted) return;
-      ShareIntentController.instance.attach(
-        authService: _authService,
-        onTarget: _openSharedYoutubePopup,
-        onUnsupported: () {
-          _showShareMessage('Share a YouTube video or channel link.');
-        },
-        onRequireSignIn: () {
-          _router.push('/profile');
-          _showShareMessage('Sign in to add or request this YouTube link.');
-        },
-      );
-    });
     NotificationService.onNotificationPayload = (payload) {
       _router.push(payload);
     };
@@ -636,34 +619,6 @@ class _ChristianAppState extends State<ChristianApp> {
           _router.push(payload);
         });
       }
-    });
-  }
-
-  void _openSharedYoutubePopup(ParsedShareTarget target, {int attempts = 0}) {
-    if (!mounted) return;
-    final ctx = _rootNavigatorKey.currentContext;
-    if (ctx != null && ctx.mounted) {
-      showShareYoutubeDialog(ctx, target: target);
-      return;
-    }
-    if (attempts >= 10) return;
-    Future.delayed(const Duration(milliseconds: 100), () {
-      _openSharedYoutubePopup(target, attempts: attempts + 1);
-    });
-  }
-
-  void _showShareMessage(String message, {int attempts = 0}) {
-    if (!mounted) return;
-    final ctx = _rootNavigatorKey.currentContext;
-    if (ctx != null && ctx.mounted) {
-      ScaffoldMessenger.maybeOf(ctx)?.showSnackBar(
-        SnackBar(content: Text(message)),
-      );
-      return;
-    }
-    if (attempts >= 10) return;
-    Future.delayed(const Duration(milliseconds: 100), () {
-      _showShareMessage(message, attempts: attempts + 1);
     });
   }
 
