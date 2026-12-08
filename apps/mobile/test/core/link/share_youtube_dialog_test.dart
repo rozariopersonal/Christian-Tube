@@ -379,7 +379,7 @@ void main() {
 
       expect(
         find.text(
-          'Server error (HTTP 500) while extracting YouTube details. Please try again.',
+          'Server error (HTTP 500). Please try again.',
         ),
         findsOneWidget,
       );

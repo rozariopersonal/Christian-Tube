@@ -78,7 +78,7 @@ class ShareYoutubeDialog extends StatefulWidget {
       return 'Too many requests. Please wait a moment and try again.';
     }
     if (raw.contains('status code of 500')) {
-      return 'Server error (HTTP 500) while extracting YouTube details. Please try again.';
+      return 'Server error (HTTP 500). Please try again.';
     }
     if (raw.contains('status code of 404')) {
       return 'This backend environment does not support YouTube link extraction yet (HTTP 404).';
