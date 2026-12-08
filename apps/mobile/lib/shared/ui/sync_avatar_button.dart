@@ -101,7 +101,7 @@ class SyncAvatarButton extends StatelessWidget {
                       ),
                     ),
                   )
-                else if (auth?.isAdmin == true)
+                else if (_readIsAdmin(auth))
                   ListenableBuilder(
                     listenable: AdminPendingRequestsService.instance,
                     builder: (context, _) {
@@ -141,6 +141,15 @@ class SyncAvatarButton extends StatelessWidget {
         ),
       ),
     );
+  }
+
+  bool _readIsAdmin(AuthService? auth) {
+    if (auth == null) return false;
+    try {
+      return auth.isAdmin == true;
+    } catch (_) {
+      return false;
+    }
   }
 }
 
