@@ -23,7 +23,7 @@ class OnlineBibleAvailabilityState {
   });
 
   String get label => switch (reason) {
-        OnlineBibleUnavailableReason.rateLimited => 'API limit reached',
+        OnlineBibleUnavailableReason.rateLimited => 'Unavailable',
         OnlineBibleUnavailableReason.accessUnavailable => 'Access unavailable',
         OnlineBibleUnavailableReason.temporarilyUnavailable =>
           'Temporarily unavailable',

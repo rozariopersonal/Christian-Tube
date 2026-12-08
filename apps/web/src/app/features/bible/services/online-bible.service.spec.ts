@@ -43,7 +43,7 @@ describe('OnlineBibleService availability tracking', () => {
 
     await expect(pending).rejects.toBeTruthy();
     expect(service.isUnavailable('msg')).toBe(true);
-    expect(service.unavailableLabel('MSG')).toBe('API limit reached');
+    expect(service.unavailableLabel('MSG')).toBe('Unavailable');
   });
 
   it('labels access and temporary provider errors and blocks retry during cooldown', async () => {
@@ -120,7 +120,7 @@ describe('OnlineBibleService availability tracking', () => {
       });
 
     await expect(pending).rejects.toBeTruthy();
-    expect(service.unavailableLabel('nlt')).toBe('API limit reached');
+    expect(service.unavailableLabel('nlt')).toBe('Unavailable');
 
     fakeNow += 29_000;
     expect(service.isUnavailable('nlt')).toBe(true);
@@ -136,7 +136,7 @@ describe('OnlineBibleService availability tracking', () => {
       .expectOne((request) => request.url.includes('/bibles/6f11a7de016f942e-01/chapters/GEN.2'))
       .flush({ message: 'API rate limit exceeded' }, { status: 403, statusText: 'Forbidden' });
     await expect(msgPending).rejects.toBeTruthy();
-    expect(service.unavailableLabel('msg')).toBe('API limit reached');
+    expect(service.unavailableLabel('msg')).toBe('Unavailable');
 
     const nasbPending = service.fetchChapter('nasb', 1, 3);
     await new Promise((resolve) => setTimeout(resolve, 0));
@@ -149,7 +149,7 @@ describe('OnlineBibleService availability tracking', () => {
       .flush('Service unavailable', { status: 503, statusText: 'Unavailable' });
 
     await expect(nasbPending).rejects.toBeTruthy();
-    expect(service.unavailableLabel('nasb')).toBe('API limit reached');
+    expect(service.unavailableLabel('nasb')).toBe('Unavailable');
   });
 
   it('keeps cached chapters readable without clearing active rate-limit status', async () => {
@@ -174,7 +174,7 @@ describe('OnlineBibleService availability tracking', () => {
     await expect(service.fetchChapter('msg', 1, 4)).resolves.toEqual([
       { verse: 1, text: 'Cached verse' },
     ]);
-    expect(service.unavailableLabel('msg')).toBe('API limit reached');
+    expect(service.unavailableLabel('msg')).toBe('Unavailable');
   });
 
   it('proactively checks providers on ensureAvailabilityChecked and disables all rate-limited versions', async () => {
@@ -191,11 +191,11 @@ describe('OnlineBibleService availability tracking', () => {
     await checkPromise;
 
     expect(service.isUnavailable('msg')).toBe(true);
-    expect(service.unavailableLabel('msg')).toBe('API limit reached');
+    expect(service.unavailableLabel('msg')).toBe('Unavailable');
     expect(service.isUnavailable('nlt')).toBe(true);
-    expect(service.unavailableLabel('nlt')).toBe('API limit reached');
+    expect(service.unavailableLabel('nlt')).toBe('Unavailable');
     expect(service.isUnavailable('tam_tcv')).toBe(true);
-    expect(service.unavailableLabel('tam_tcv')).toBe('API limit reached');
+    expect(service.unavailableLabel('tam_tcv')).toBe('Unavailable');
     // NASB has a healthy youVersion fallback, and NIV uses youVersion
     expect(service.isUnavailable('nasb')).toBe(false);
     expect(service.isUnavailable('niv')).toBe(false);

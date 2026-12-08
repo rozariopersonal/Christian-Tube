@@ -139,7 +139,7 @@ export class OnlineBibleService {
   unavailableLabel(versionId: string): string | null {
     if (!this.isUnavailable(versionId)) return null;
     const reason = this.unavailableVersions()[versionId.toLowerCase()]?.reason;
-    if (reason === 'rateLimited') return 'API limit reached';
+    if (reason === 'rateLimited') return 'Unavailable';
     if (reason === 'accessUnavailable') return 'Access unavailable';
     return 'Temporarily unavailable';
   }

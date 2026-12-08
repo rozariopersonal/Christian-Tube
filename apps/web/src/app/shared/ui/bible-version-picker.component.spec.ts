@@ -39,7 +39,7 @@ describe('BibleVersionPickerComponent online availability', () => {
       unavailableLabel: (id: string) => {
         const reason = unavailableState()[id.toLowerCase()]?.reason;
         return reason === 'rateLimited'
-          ? 'API limit reached'
+          ? 'Unavailable'
           : reason === 'accessUnavailable'
             ? 'Access unavailable'
             : reason
@@ -121,7 +121,7 @@ describe('BibleVersionPickerComponent online availability', () => {
     expect(msgRow).toBeTruthy();
     expect(msgRow?.querySelector<HTMLButtonElement>('.ver-main')?.disabled).toBe(true);
     expect(msgRow?.querySelector<HTMLButtonElement>('.ver-compare-btn')?.disabled).toBe(true);
-    expect(msgRow?.textContent).toContain('API limit reached');
+    expect(msgRow?.textContent).toContain('Unavailable');
   });
 
   it('disables unavailable unselected versions in BibleParallelSheetComponent while allowing removal', () => {
@@ -145,7 +145,7 @@ describe('BibleVersionPickerComponent online availability', () => {
     const nltBtn = rows.find((r) => r.textContent?.includes('New Living Translation'));
 
     expect(msgBtn?.disabled).toBe(true);
-    expect(msgBtn?.textContent).toContain('API limit reached');
+    expect(msgBtn?.textContent).toContain('Unavailable');
     msgBtn?.click();
     expect(toggled).toEqual([]);
 

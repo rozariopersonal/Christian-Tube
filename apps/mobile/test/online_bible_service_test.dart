@@ -271,7 +271,7 @@ void main() {
       expect(verses, isEmpty);
       expect(OnlineBibleService.isUnavailable('nlt'), isTrue);
       expect(OnlineBibleService.isRateLimited('NLT'), isTrue);
-      expect(OnlineBibleService.unavailableLabel('NLT'), 'API limit reached');
+      expect(OnlineBibleService.unavailableLabel('NLT'), 'Unavailable');
     });
 
     test('honors Retry-After header and deterministic clock expiry', () async {
@@ -320,7 +320,7 @@ void main() {
 
       await OnlineBibleService.fetchLiveChapter('MSG', 1, 2);
       expect(OnlineBibleService.isRateLimited('MSG'), isTrue);
-      expect(OnlineBibleService.unavailableLabel('MSG'), 'API limit reached');
+      expect(OnlineBibleService.unavailableLabel('MSG'), 'Unavailable');
 
       OnlineBibleService.clearRateLimitStateForTest();
       OnlineBibleService.swapHttpClientAdapter(
@@ -353,7 +353,7 @@ void main() {
       final failed = await OnlineBibleService.fetchLiveChapter('NASB', 1, 4);
       expect(failed, isEmpty);
       expect(OnlineBibleService.isRateLimited('NASB'), isTrue);
-      expect(OnlineBibleService.unavailableLabel('NASB'), 'API limit reached');
+      expect(OnlineBibleService.unavailableLabel('NASB'), 'Unavailable');
 
       OnlineBibleService.clearRateLimitStateForTest();
       OnlineBibleService.swapHttpClientAdapter(_BackendProxyFixtureAdapter());
@@ -503,7 +503,7 @@ void main() {
       );
       await tester.pumpAndSettle();
 
-      expect(find.text('API limit reached'), findsWidgets);
+      expect(find.text('Unavailable'), findsWidgets);
       await tester.tap(find.text('NASB').last);
       await tester.pumpAndSettle();
       expect(selected, isNull);
@@ -565,7 +565,7 @@ void main() {
       await tester.pump();
 
       if (find.text('NASB').evaluate().isNotEmpty) {
-        expect(find.text('API limit reached'), findsOneWidget);
+        expect(find.text('Unavailable'), findsOneWidget);
         await tester.tap(find.text('NASB').first);
         await tester.pumpAndSettle();
         expect(selectedComparison, isNull);
@@ -605,9 +605,9 @@ void main() {
       await OnlineBibleService.ensureAvailabilityChecked(force: true);
 
       expect(OnlineBibleService.isUnavailable('MSG'), isTrue);
-      expect(OnlineBibleService.unavailableLabel('MSG'), 'API limit reached');
+      expect(OnlineBibleService.unavailableLabel('MSG'), 'Unavailable');
       expect(OnlineBibleService.isUnavailable('TEL_TCV'), isTrue);
-      expect(OnlineBibleService.unavailableLabel('TEL_TCV'), 'API limit reached');
+      expect(OnlineBibleService.unavailableLabel('TEL_TCV'), 'Unavailable');
       expect(OnlineBibleService.isUnavailable('NLT'), isTrue);
       expect(OnlineBibleService.isUnavailable('TAM_TCV'), isFalse);
       expect(OnlineBibleService.isUnavailable('NIV'), isFalse);
