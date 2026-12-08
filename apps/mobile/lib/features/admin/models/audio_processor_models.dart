@@ -27,9 +27,8 @@ class PendingAudioVideo {
       title: (json['title'] ?? 'Untitled').toString(),
       channelName: (json['channelName'] ?? 'Unknown').toString(),
       channelId: (json['channelId'] ?? '').toString(),
-      publishedAt:
-          DateTime.tryParse((json['publishedAt'] ?? '').toString()) ??
-              DateTime.now().toUtc(),
+      publishedAt: DateTime.tryParse((json['publishedAt'] ?? '').toString()) ??
+          DateTime.now().toUtc(),
       duration: (json['duration'] ?? '').toString(),
       thumbnail: (json['thumbnail'] ?? '').toString(),
       isSongChannel: json['isSongChannel'] == true,
@@ -61,6 +60,154 @@ class AudioProcessorWindowStats {
       skipped: (json['skipped'] as num?)?.toInt() ?? 0,
       mobileCompleted: (json['mobileCompleted'] as num?)?.toInt() ?? 0,
       desktopCompleted: (json['desktopCompleted'] as num?)?.toInt() ?? 0,
+    );
+  }
+}
+
+class AudioProcessorStreamUrlStats {
+  final int uploaded;
+  final int resolved;
+  final int awaiting;
+  final int requeued;
+
+  const AudioProcessorStreamUrlStats({
+    this.uploaded = 0,
+    this.resolved = 0,
+    this.awaiting = 0,
+    this.requeued = 0,
+  });
+
+  factory AudioProcessorStreamUrlStats.fromJson(Map<String, dynamic>? json) {
+    if (json == null) return const AudioProcessorStreamUrlStats();
+    return AudioProcessorStreamUrlStats(
+      uploaded: (json['uploaded'] as num?)?.toInt() ?? 0,
+      resolved: (json['resolved'] as num?)?.toInt() ?? 0,
+      awaiting: (json['awaiting'] as num?)?.toInt() ?? 0,
+      requeued: (json['requeued'] as num?)?.toInt() ?? 0,
+    );
+  }
+}
+
+class AudioProcessorVideoTotals {
+  final int total;
+  final int completed;
+  final int pending;
+  final int errors;
+  final int skipped;
+
+  const AudioProcessorVideoTotals({
+    this.total = 0,
+    this.completed = 0,
+    this.pending = 0,
+    this.errors = 0,
+    this.skipped = 0,
+  });
+
+  factory AudioProcessorVideoTotals.fromJson(Map<String, dynamic>? json) {
+    if (json == null) return const AudioProcessorVideoTotals();
+    return AudioProcessorVideoTotals(
+      total: (json['total'] as num?)?.toInt() ?? 0,
+      completed: (json['completed'] as num?)?.toInt() ?? 0,
+      pending: (json['pending'] as num?)?.toInt() ?? 0,
+      errors: (json['errors'] as num?)?.toInt() ?? 0,
+      skipped: (json['skipped'] as num?)?.toInt() ?? 0,
+    );
+  }
+}
+
+class AudioProcessorChannelStats {
+  final String channelName;
+  final int total;
+  final int completed;
+  final int pending;
+  final int errors;
+  final int skipped;
+  final int streamReady;
+  final int streamAwaiting;
+
+  const AudioProcessorChannelStats({
+    required this.channelName,
+    this.total = 0,
+    this.completed = 0,
+    this.pending = 0,
+    this.errors = 0,
+    this.skipped = 0,
+    this.streamReady = 0,
+    this.streamAwaiting = 0,
+  });
+
+  factory AudioProcessorChannelStats.fromJson(Map<String, dynamic> json) =>
+      AudioProcessorChannelStats(
+        channelName: (json['channelName'] ?? 'Unknown').toString(),
+        total: (json['total'] as num?)?.toInt() ?? 0,
+        completed: (json['completed'] as num?)?.toInt() ?? 0,
+        pending: (json['pending'] as num?)?.toInt() ?? 0,
+        errors: (json['errors'] as num?)?.toInt() ?? 0,
+        skipped: (json['skipped'] as num?)?.toInt() ?? 0,
+        streamReady: (json['streamReady'] as num?)?.toInt() ?? 0,
+        streamAwaiting: (json['streamAwaiting'] as num?)?.toInt() ?? 0,
+      );
+}
+
+class LocalAudioJobSummary {
+  final int total;
+  final int completed;
+  final int pending;
+  final int errors;
+  final int skipped;
+  final DateTime? lastCompletedAt;
+
+  const LocalAudioJobSummary({
+    this.total = 0,
+    this.completed = 0,
+    this.pending = 0,
+    this.errors = 0,
+    this.skipped = 0,
+    this.lastCompletedAt,
+  });
+
+  factory LocalAudioJobSummary.fromDbRow(Map<String, Object?> row) =>
+      LocalAudioJobSummary(
+        total: (row['total'] as int?) ?? 0,
+        completed: (row['completed'] as int?) ?? 0,
+        pending: (row['pending'] as int?) ?? 0,
+        errors: (row['errors'] as int?) ?? 0,
+        skipped: (row['skipped'] as int?) ?? 0,
+        lastCompletedAt: row['lastCompletedAt'] == null
+            ? null
+            : DateTime.tryParse(row['lastCompletedAt'].toString()),
+      );
+}
+
+class LocalAudioProcessorRunSnapshot {
+  final bool running;
+  final String status;
+  final int completed;
+  final int total;
+  final DateTime? updatedAt;
+
+  const LocalAudioProcessorRunSnapshot({
+    this.running = false,
+    this.status = 'Idle',
+    this.completed = 0,
+    this.total = 0,
+    this.updatedAt,
+  });
+
+  factory LocalAudioProcessorRunSnapshot.fromJson(Map<String, dynamic>? json) {
+    if (json == null) return const LocalAudioProcessorRunSnapshot();
+    final updatedAt = DateTime.tryParse((json['updatedAt'] ?? '').toString());
+    final stale = updatedAt != null &&
+        DateTime.now().toUtc().difference(updatedAt.toUtc()) >
+            const Duration(minutes: 15);
+    return LocalAudioProcessorRunSnapshot(
+      running: json['running'] == true && !stale,
+      status: stale
+          ? 'Last run stopped responding'
+          : (json['status'] ?? 'Idle').toString(),
+      completed: (json['completed'] as num?)?.toInt() ?? 0,
+      total: (json['total'] as num?)?.toInt() ?? 0,
+      updatedAt: updatedAt,
     );
   }
 }
@@ -112,8 +259,11 @@ class AudioProcessorActivityItem {
 
 class AudioProcessorReport {
   final int pendingCount;
+  final AudioProcessorVideoTotals videoTotals;
+  final List<AudioProcessorChannelStats> channelStats;
   final AudioProcessorWindowStats last24h;
   final AudioProcessorWindowStats last7d;
+  final AudioProcessorStreamUrlStats streamUrlStats;
   final DateTime? lastDesktopSyncAt;
   final int desktopPushedCount;
   final String? audioComAuthError;
@@ -123,8 +273,11 @@ class AudioProcessorReport {
 
   const AudioProcessorReport({
     this.pendingCount = 0,
+    this.videoTotals = const AudioProcessorVideoTotals(),
+    this.channelStats = const [],
     this.last24h = const AudioProcessorWindowStats(),
     this.last7d = const AudioProcessorWindowStats(),
+    this.streamUrlStats = const AudioProcessorStreamUrlStats(),
     this.lastDesktopSyncAt,
     this.desktopPushedCount = 0,
     this.audioComAuthError,
@@ -137,14 +290,25 @@ class AudioProcessorReport {
     final desktop = json['desktopSync'] as Map<String, dynamic>?;
     final authErr = json['audioComAuthError'] as Map<String, dynamic>?;
     final rawList = (json['recentActivity'] as List?) ?? const [];
+    final rawChannels = (json['channelStats'] as List?) ?? const [];
 
     return AudioProcessorReport(
       pendingCount: (json['pendingCount'] as num?)?.toInt() ?? 0,
+      videoTotals: AudioProcessorVideoTotals.fromJson(
+        json['videoTotals'] as Map<String, dynamic>?,
+      ),
+      channelStats: rawChannels
+          .whereType<Map<String, dynamic>>()
+          .map(AudioProcessorChannelStats.fromJson)
+          .toList(growable: false),
       last24h: AudioProcessorWindowStats.fromJson(
         json['last24h'] as Map<String, dynamic>?,
       ),
       last7d: AudioProcessorWindowStats.fromJson(
         json['last7d'] as Map<String, dynamic>?,
+      ),
+      streamUrlStats: AudioProcessorStreamUrlStats.fromJson(
+        json['streamUrlStats'] as Map<String, dynamic>?,
       ),
       lastDesktopSyncAt: desktop?['lastDesktopSyncAt'] != null
           ? DateTime.tryParse(desktop!['lastDesktopSyncAt'].toString())
@@ -234,9 +398,8 @@ class LocalAudioJobRecord {
       bytesUploaded: row['bytesUploaded'] as int?,
       durationSeconds: row['durationSeconds'] as int?,
       error: row['error']?.toString(),
-      updatedAt:
-          DateTime.tryParse((row['updatedAt'] ?? '').toString()) ??
-              DateTime.now().toUtc(),
+      updatedAt: DateTime.tryParse((row['updatedAt'] ?? '').toString()) ??
+          DateTime.now().toUtc(),
     );
   }
 }

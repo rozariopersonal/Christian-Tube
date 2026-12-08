@@ -6,6 +6,7 @@ import '../../../../core/theme/app_tokens.dart';
 import '../controllers/audio_processor_report_controller.dart';
 import '../models/audio_processor_models.dart';
 import '../services/admin_audio_background_coordinator.dart';
+import '../widgets/audio_processor_report_sections.dart';
 
 class AudioProcessorReportScreen extends StatefulWidget {
   final AudioProcessorReportController? controller;
@@ -61,7 +62,7 @@ class _AudioProcessorReportScreenState
         elevation: 0,
         titleSpacing: 16,
         title: Text(
-          'Audio Processor',
+          'Audio Processor Report',
           style: Theme.of(context).textTheme.titleLarge?.copyWith(
                 color: tokens.onSurface,
                 fontWeight: FontWeight.bold,
@@ -109,13 +110,32 @@ class _AudioProcessorReportScreenState
                         report: state.report,
                         screenClass: screenClass,
                       ),
+                      const SizedBox(height: 12),
+                      _StreamUrlStatsSection(
+                          stats: state.report.streamUrlStats),
                       if (_isAndroid) ...[
+                        const SizedBox(height: 12),
+                        AudioProcessorDeviceSection(
+                          summary: state.deviceSummary,
+                          recentJobs: state.localJobs,
+                          running: state.running,
+                          liveStatus: state.liveStatus,
+                          progressDone: state.progressDone,
+                          progressTotal: state.progressTotal,
+                          runSnapshot: state.deviceRunSnapshot,
+                        ),
                         const SizedBox(height: 12),
                         _SettingsCard(
                           settings: state.settings,
                           fcmConfigured: state.report.fcmConfigured,
                           fcmDeviceCount: state.report.fcmDeviceCount,
                           onChanged: _controller.updateSettings,
+                        ),
+                      ],
+                      if (state.report.channelStats.isNotEmpty) ...[
+                        const SizedBox(height: 16),
+                        AudioProcessorChannelSection(
+                          channels: state.report.channelStats,
                         ),
                       ],
                       const SizedBox(height: 16),
@@ -315,6 +335,13 @@ class _LiveStatusCard extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final tokens = context.tokens;
+    final isRunning = state.running || state.deviceRunSnapshot.running;
+    final statusLabel =
+        state.running ? state.liveStatus : state.deviceRunSnapshot.status;
+    final progressDone =
+        state.running ? state.progressDone : state.deviceRunSnapshot.completed;
+    final progressTotal =
+        state.running ? state.progressTotal : state.deviceRunSnapshot.total;
     final syncAt = state.report.lastDesktopSyncAt;
     final syncLabel = syncAt != null
         ? DateFormat('MMM d, h:mm a').format(syncAt.toLocal())
@@ -340,7 +367,7 @@ class _LiveStatusCard extends StatelessWidget {
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
                   Text(
-                    state.running ? 'Processing Active' : 'Status: ${state.liveStatus}',
+                    isRunning ? 'Processing Active' : 'Status: $statusLabel',
                     style: Theme.of(context).textTheme.titleMedium?.copyWith(
                           color: tokens.onSurface,
                           fontWeight: FontWeight.bold,
@@ -356,11 +383,11 @@ class _LiveStatusCard extends StatelessWidget {
                 ],
               ),
               if (isAndroid)
-                state.running
+                isRunning
                     ? OutlinedButton.icon(
                         onPressed: onStop,
                         icon: const Icon(Icons.stop_rounded, size: 18),
-                        label: const Text('Stop'),
+                        label: const Text('Stop after current video'),
                       )
                     : FilledButton.icon(
                         onPressed: onRunNow,
@@ -369,16 +396,14 @@ class _LiveStatusCard extends StatelessWidget {
                       ),
             ],
           ),
-          if (state.running) ...[
+          if (isRunning) ...[
             const SizedBox(height: 12),
             LinearProgressIndicator(
-              value: state.progressTotal > 0
-                  ? state.progressDone / state.progressTotal
-                  : null,
+              value: progressTotal > 0 ? progressDone / progressTotal : null,
             ),
             const SizedBox(height: 6),
             Text(
-              state.liveStatus,
+              statusLabel,
               maxLines: 2,
               overflow: TextOverflow.ellipsis,
               style: Theme.of(context).textTheme.bodySmall?.copyWith(
@@ -403,11 +428,12 @@ class _SummaryStatsSection extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final totals = report.videoTotals;
     final stats = [
-      ('Pending (72h)', '${report.pendingCount}', Icons.hourglass_top_rounded),
-      ('Completed (24h)', '${report.last24h.completed}', Icons.check_circle_outline),
-      ('Failed (7d)', '${report.last7d.failed}', Icons.error_outline_rounded),
-      ('Skipped (7d)', '${report.last7d.skipped}', Icons.skip_next_rounded),
+      ('Total videos', '${totals.total}', Icons.video_library_outlined),
+      ('Processed', '${totals.completed}', Icons.check_circle_outline),
+      ('Pending / active', '${totals.pending}', Icons.hourglass_top_rounded),
+      ('Errors', '${totals.errors}', Icons.error_outline_rounded),
     ];
 
     return Column(
@@ -444,18 +470,20 @@ class _SummaryStatsSection extends StatelessWidget {
                       children: [
                         Text(
                           value,
-                          style: Theme.of(context).textTheme.titleMedium?.copyWith(
-                                color: tokens.onSurface,
-                                fontWeight: FontWeight.bold,
-                              ),
+                          style:
+                              Theme.of(context).textTheme.titleMedium?.copyWith(
+                                    color: tokens.onSurface,
+                                    fontWeight: FontWeight.bold,
+                                  ),
                         ),
                         Text(
                           label,
                           maxLines: 1,
                           overflow: TextOverflow.ellipsis,
-                          style: Theme.of(context).textTheme.bodySmall?.copyWith(
-                                color: tokens.onSurfaceMuted,
-                              ),
+                          style:
+                              Theme.of(context).textTheme.bodySmall?.copyWith(
+                                    color: tokens.onSurfaceMuted,
+                                  ),
                         ),
                       ],
                     ),
@@ -467,10 +495,94 @@ class _SummaryStatsSection extends StatelessWidget {
         ),
         const SizedBox(height: 8),
         Text(
-          'Last 7 days: ${report.last7d.mobileCompleted} via Mobile • ${report.last7d.desktopCompleted} via Desktop',
+          'Last 24 hours: ${report.last24h.mobileCompleted} via mobile · ${report.last24h.desktopCompleted} via desktop  |  Last 7 days: ${report.last7d.failed} errors · ${report.last7d.skipped} skipped',
           style: Theme.of(context).textTheme.bodySmall?.copyWith(
                 color: context.tokens.onSurfaceMuted,
               ),
+        ),
+      ],
+    );
+  }
+}
+
+class _StreamUrlStatsSection extends StatelessWidget {
+  final AudioProcessorStreamUrlStats stats;
+
+  const _StreamUrlStatsSection({required this.stats});
+
+  @override
+  Widget build(BuildContext context) {
+    final entries = [
+      ('Uploaded', stats.uploaded, Icons.cloud_upload_outlined),
+      ('Stream ready', stats.resolved, Icons.play_circle_outline_rounded),
+      ('Awaiting stream', stats.awaiting, Icons.hourglass_empty_rounded),
+      ('Queued to re-upload', stats.requeued, Icons.replay_rounded),
+    ];
+
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Text(
+          'Audio.com Stream URLs',
+          style: Theme.of(context).textTheme.titleMedium?.copyWith(
+                color: context.tokens.onSurface,
+                fontWeight: FontWeight.bold,
+              ),
+        ),
+        const SizedBox(height: 8),
+        GridView.builder(
+          shrinkWrap: true,
+          physics: const NeverScrollableScrollPhysics(),
+          itemCount: entries.length,
+          gridDelegate: const SliverGridDelegateWithMaxCrossAxisExtent(
+            maxCrossAxisExtent: 260,
+            mainAxisSpacing: 10,
+            crossAxisSpacing: 10,
+            childAspectRatio: 2.1,
+          ),
+          itemBuilder: (context, index) {
+            final (label, value, icon) = entries[index];
+            final tokens = context.tokens;
+            return Container(
+              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+              decoration: BoxDecoration(
+                color: tokens.surface,
+                borderRadius: BorderRadius.circular(14),
+                border: Border.all(color: tokens.surfaceBorder),
+              ),
+              child: Row(
+                children: [
+                  Icon(icon, color: tokens.accent, size: 22),
+                  const SizedBox(width: 10),
+                  Expanded(
+                    child: Column(
+                      mainAxisAlignment: MainAxisAlignment.center,
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(
+                          '$value',
+                          style:
+                              Theme.of(context).textTheme.titleMedium?.copyWith(
+                                    color: tokens.onSurface,
+                                    fontWeight: FontWeight.bold,
+                                  ),
+                        ),
+                        Text(
+                          label,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style:
+                              Theme.of(context).textTheme.bodySmall?.copyWith(
+                                    color: tokens.onSurfaceMuted,
+                                  ),
+                        ),
+                      ],
+                    ),
+                  ),
+                ],
+              ),
+            );
+          },
         ),
       ],
     );
@@ -502,73 +614,80 @@ class _SettingsCard extends StatelessWidget {
       child: Padding(
         padding: const EdgeInsets.all(14),
         child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Text(
-            'Background Settings',
-            style: Theme.of(context).textTheme.titleSmall?.copyWith(
-                  color: tokens.onSurface,
-                  fontWeight: FontWeight.bold,
-                ),
-          ),
-          SwitchListTile(
-            contentPadding: EdgeInsets.zero,
-            title: Text(
-              'Auto-Process without asking',
-              style: TextStyle(color: tokens.onSurface, fontSize: 14),
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text(
+              'This device · Background settings',
+              style: Theme.of(context).textTheme.titleSmall?.copyWith(
+                    color: tokens.onSurface,
+                    fontWeight: FontWeight.bold,
+                  ),
             ),
-            subtitle: Text(
-              'Automatically convert new videos (last 72h) in background',
-              style: TextStyle(color: tokens.onSurfaceMuted, fontSize: 13),
+            Text(
+              'These controls affect only this Android device.',
+              style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                    color: tokens.onSurfaceMuted,
+                  ),
             ),
-            value: settings.autoProcess,
-            onChanged: (v) => onChanged(settings.copyWith(autoProcess: v)),
-          ),
-          SwitchListTile(
-            contentPadding: EdgeInsets.zero,
-            title: Text(
-              'Wi-Fi only',
-              style: TextStyle(color: tokens.onSurface, fontSize: 14),
-            ),
-            value: settings.wifiOnly,
-            onChanged: (v) => onChanged(settings.copyWith(wifiOnly: v)),
-          ),
-          SwitchListTile(
-            contentPadding: EdgeInsets.zero,
-            title: Text(
-              'Pause below 20% battery',
-              style: TextStyle(color: tokens.onSurface, fontSize: 14),
-            ),
-            value: settings.pauseBelow20Battery,
-            onChanged: (v) =>
-                onChanged(settings.copyWith(pauseBelow20Battery: v)),
-          ),
-          const SizedBox(height: 4),
-          Wrap(
-            spacing: 8,
-            runSpacing: 6,
-            children: [
-              Chip(
-                avatar: Icon(
-                  fcmConfigured
-                      ? Icons.notifications_active_outlined
-                      : Icons.notifications_off_outlined,
-                  size: 16,
-                ),
-                label: Text(
-                  fcmConfigured
-                      ? 'Push Ready ($fcmDeviceCount device${fcmDeviceCount == 1 ? '' : 's'})'
-                      : 'Push Pending Firebase Key',
-                ),
+            const SizedBox(height: 4),
+            SwitchListTile(
+              contentPadding: EdgeInsets.zero,
+              title: Text(
+                'Auto-Process without asking',
+                style: TextStyle(color: tokens.onSurface, fontSize: 14),
               ),
-              const Chip(
-                avatar: Icon(Icons.schedule_rounded, size: 16),
-                label: Text('3h Catch-Up Active'),
+              subtitle: Text(
+                'Automatically convert new videos (last 72h) in background',
+                style: TextStyle(color: tokens.onSurfaceMuted, fontSize: 13),
               ),
-            ],
-          ),
-        ],
-      ),
+              value: settings.autoProcess,
+              onChanged: (v) => onChanged(settings.copyWith(autoProcess: v)),
+            ),
+            SwitchListTile(
+              contentPadding: EdgeInsets.zero,
+              title: Text(
+                'Wi-Fi only',
+                style: TextStyle(color: tokens.onSurface, fontSize: 14),
+              ),
+              value: settings.wifiOnly,
+              onChanged: (v) => onChanged(settings.copyWith(wifiOnly: v)),
+            ),
+            SwitchListTile(
+              contentPadding: EdgeInsets.zero,
+              title: Text(
+                'Pause below 20% battery',
+                style: TextStyle(color: tokens.onSurface, fontSize: 14),
+              ),
+              value: settings.pauseBelow20Battery,
+              onChanged: (v) =>
+                  onChanged(settings.copyWith(pauseBelow20Battery: v)),
+            ),
+            const SizedBox(height: 4),
+            Wrap(
+              spacing: 8,
+              runSpacing: 6,
+              children: [
+                Chip(
+                  avatar: Icon(
+                    fcmConfigured
+                        ? Icons.notifications_active_outlined
+                        : Icons.notifications_off_outlined,
+                    size: 16,
+                  ),
+                  label: Text(
+                    fcmConfigured
+                        ? 'Push Ready ($fcmDeviceCount device${fcmDeviceCount == 1 ? '' : 's'})'
+                        : 'Push Pending Firebase Key',
+                  ),
+                ),
+                const Chip(
+                  avatar: Icon(Icons.schedule_rounded, size: 16),
+                  label: Text('3h Catch-Up Active'),
+                ),
+              ],
+            ),
+          ],
+        ),
       ),
     );
   }
@@ -643,7 +762,8 @@ class _ActivitySection extends StatelessWidget {
           )
         else
           ...items.map((item) {
-            final timeStr = DateFormat('MMM d, h:mm a').format(item.at.toLocal());
+            final timeStr =
+                DateFormat('MMM d, h:mm a').format(item.at.toLocal());
             return Padding(
               padding: const EdgeInsets.only(bottom: 8),
               child: Material(
@@ -723,7 +843,8 @@ class _StatusIcon extends StatelessWidget {
       case 'dead':
         return Icon(Icons.error_rounded, color: cs.error, size: 22);
       default:
-        return Icon(Icons.skip_next_rounded, color: tokens.onSurfaceMuted, size: 22);
+        return Icon(Icons.skip_next_rounded,
+            color: tokens.onSurfaceMuted, size: 22);
     }
   }
 }
