@@ -145,6 +145,69 @@ describe('YoutubeService — curation URL parsing, resolving, and search', () =>
         embeddable: true,
       });
     });
+
+    it('falls back to oEmbed + watch-page duration when API key is missing/throttled', async () => {
+      const svc = makeService();
+      jest.spyOn(svc, 'verifyVideosVisibility').mockResolvedValueOnce(new Map());
+      (axios.get as jest.Mock).mockImplementation((url: string) => {
+        if (url.includes('/oembed')) {
+          return Promise.resolve({
+            data: {
+              title: 'Short Devotional',
+              author_name: 'Spurgeon Clips',
+              thumbnail_url: 'https://i.ytimg.com/vi/dQw4w9WgXcQ/hqdefault.jpg',
+            },
+          });
+        }
+        return Promise.resolve({
+          data: '<script>var x = {"lengthSeconds":"58"};</script>',
+        });
+      });
+
+      const resolved = await svc.resolveVideoForCuration('dQw4w9WgXcQ');
+      expect(resolved).toMatchObject({
+        id: 'dQw4w9WgXcQ',
+        title: 'Short Devotional',
+        channelName: 'Spurgeon Clips',
+        duration: '0:58',
+        durationSeconds: 58,
+      });
+
+      // Also covers itemprop="duration", H:MM:SS formatting, and watch-page error fallback
+      jest.spyOn(svc, 'verifyVideosVisibility').mockResolvedValueOnce(new Map());
+      (axios.get as jest.Mock).mockImplementation((url: string) => {
+        if (url.includes('/oembed')) {
+          return Promise.resolve({
+            data: {
+              title: 'Long Sermon',
+              author_name: 'Church',
+              thumbnail_url: 'https://i.ytimg.com/vi/dQw4w9WgXcQ/hqdefault.jpg',
+            },
+          });
+        }
+        return Promise.resolve({
+          data: '<meta itemprop="duration" content="PT1H2M5S">',
+        });
+      });
+      const longResolved = await svc.resolveVideoForCuration('dQw4w9WgXcQ');
+      expect(longResolved).toMatchObject({
+        duration: '1:02:05',
+        durationSeconds: 3725,
+      });
+
+      jest.spyOn(svc, 'verifyVideosVisibility').mockResolvedValueOnce(new Map());
+      (axios.get as jest.Mock).mockImplementation((url: string) => {
+        if (url.includes('/oembed')) {
+          return Promise.resolve({ data: { title: 'Fallback' } });
+        }
+        return Promise.reject(new Error('watch page blocked'));
+      });
+      const fallbackZero = await svc.resolveVideoForCuration('dQw4w9WgXcQ');
+      expect(fallbackZero).toMatchObject({
+        duration: '0:00',
+        durationSeconds: 0,
+      });
+    });
   });
 
   describe('searchVideos', () => {

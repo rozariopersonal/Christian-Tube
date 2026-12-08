@@ -1,6 +1,5 @@
 import 'dart:math' as math;
 
-import 'package:cached_network_image/cached_network_image.dart';
 import 'package:dio/dio.dart';
 import 'package:flutter/material.dart';
 
@@ -9,7 +8,6 @@ import '../../../features/channels/channel_service.dart';
 import '../../../features/curated/controllers/curated_videos_controller.dart';
 import '../../../shared/ui/channel_card.dart';
 import '../../../shared/ui/video_card.dart';
-import '../../../shared/ui/video_thumbnail_overlays.dart';
 import '../../models/channel_request.dart';
 import '../../models/video.dart';
 import '../../models/video_group.dart';
@@ -78,7 +76,7 @@ class ShareYoutubeDialog extends StatefulWidget {
       return 'Too many requests. Please wait a moment and try again.';
     }
     if (raw.contains('status code of 500')) {
-      return 'Server error (HTTP 500) while extracting YouTube details. Please try again.';
+      return 'Server error (HTTP 500). Please try again.';
     }
     if (raw.contains('status code of 404')) {
       return 'This backend environment does not support YouTube link extraction yet (HTTP 404).';
@@ -109,6 +107,7 @@ class _ShareYoutubeDialogState extends State<ShareYoutubeDialog> {
   YoutubeSearchResult? _videoResult;
   Map<String, dynamic>? _channelResult;
   late String _selectedKind;
+  bool _isDetectedShort = false;
   String? _selectedGroupId;
 
   bool get _isAdmin {
@@ -122,6 +121,7 @@ class _ShareYoutubeDialogState extends State<ShareYoutubeDialog> {
   @override
   void initState() {
     super.initState();
+    _isDetectedShort = widget.target.isShort;
     _selectedKind = widget.target.defaultMediaKind;
     _resolveTarget();
   }
@@ -162,10 +162,13 @@ class _ShareYoutubeDialogState extends State<ShareYoutubeDialog> {
         final match = results.isNotEmpty ? results.first : null;
         setState(() {
           _videoResult = match;
-          if (match != null &&
-              (match.isShort || widget.target.isShort) &&
-              _selectedKind == 'VIDEO') {
-            _selectedKind = 'SHORT';
+          if (match != null) {
+            _isDetectedShort = match.isShort || widget.target.isShort;
+            if (_isDetectedShort) {
+              _selectedKind = 'SHORT';
+            } else if (_selectedKind == 'SHORT') {
+              _selectedKind = 'VIDEO';
+            }
           }
           _selectedGroupId ??= _curatedCtrl.state.selectedGroupId;
           _loading = false;
@@ -294,10 +297,7 @@ class _ShareYoutubeDialogState extends State<ShareYoutubeDialog> {
     if (widget.target.isChannel) {
       return _isAdmin ? 'Add Channel Directly' : 'Request Channel';
     }
-    if (_selectedKind == 'SHORT') {
-      return _isAdmin ? 'Add Short Directly' : 'Request Short';
-    }
-    return _isAdmin ? 'Add Video Directly' : 'Request Video';
+    return 'Submit Video / Short Request';
   }
 
   Video _toVideoModel(YoutubeSearchResult r) {
@@ -448,72 +448,137 @@ class _ShareYoutubeDialogState extends State<ShareYoutubeDialog> {
         ? 'Already Added'
         : (alreadyPending
             ? 'Pending Review'
-            : (_isAdmin
-                ? (_selectedKind == 'SHORT'
-                    ? 'Add to Shorts Home'
-                    : 'Add to Video Feed')
-                : 'Submit Request'));
+            : (_isAdmin ? 'Add' : 'Submit Request'));
+
+    final detectedTypeLabel = _isDetectedShort
+        ? 'Short'
+        : (_selectedKind == 'SONG' ? 'Song' : 'Video');
+
+    final hasDuration =
+        r.duration != null && r.duration!.isNotEmpty && r.duration != '0:00';
 
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        // Status pill
-        Align(
-          alignment: Alignment.centerLeft,
-          child: Container(
-            padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
-            decoration: BoxDecoration(
-              color: tokens.surfaceVariant,
-              borderRadius: BorderRadius.circular(999),
-              border: Border.all(color: tokens.surfaceBorder),
-            ),
-            child: Text(
-              statusText,
-              style: theme.textTheme.labelMedium?.copyWith(
-                color: tokens.onSurfaceMuted,
-              ),
-            ),
-          ),
-        ),
-        const SizedBox(height: 12),
-
-        // Full-thumbnail feed/home component preview
-        if (_selectedKind == 'SHORT')
-          _buildShortsHomeTile(theme, tokens, r)
-        else
-          ClipRRect(
-            borderRadius: BorderRadius.circular(12),
-            child: DecoratedBox(
-              decoration: BoxDecoration(
-                color: tokens.background,
-                border: Border.all(color: tokens.surfaceBorder),
-                borderRadius: BorderRadius.circular(12),
-              ),
-              child: VideoCard(
-                video: _toVideoModel(r),
-                onTap: () {},
-                showActions: false,
-              ),
-            ),
-          ),
-
-        const SizedBox(height: 12),
-
-        // Kind chips
+        // Status, auto-detected type & duration pills
         Wrap(
           spacing: 8,
           runSpacing: 8,
-          children: ['VIDEO', 'SHORT', 'SONG'].map((kind) {
-            final selected = _selectedKind == kind;
-            return ChoiceChip(
-              label: Text(kind),
-              selected: selected,
-              onSelected: _submitting
-                  ? null
-                  : (_) => setState(() => _selectedKind = kind),
-            );
-          }).toList(),
+          children: [
+            Container(
+              padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+              decoration: BoxDecoration(
+                color: tokens.surfaceVariant,
+                borderRadius: BorderRadius.circular(999),
+                border: Border.all(color: tokens.surfaceBorder),
+              ),
+              child: Text(
+                statusText,
+                style: theme.textTheme.labelMedium?.copyWith(
+                  color: tokens.onSurfaceMuted,
+                ),
+              ),
+            ),
+            Container(
+              padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+              decoration: BoxDecoration(
+                color: tokens.surfaceVariant,
+                borderRadius: BorderRadius.circular(999),
+                border: Border.all(color: tokens.surfaceBorder),
+              ),
+              child: Text(
+                detectedTypeLabel,
+                style: theme.textTheme.labelMedium?.copyWith(
+                  color: tokens.onSurface,
+                  fontWeight: FontWeight.w600,
+                ),
+              ),
+            ),
+            if (hasDuration)
+              Container(
+                padding:
+                    const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+                decoration: BoxDecoration(
+                  color: tokens.surfaceVariant,
+                  borderRadius: BorderRadius.circular(999),
+                  border: Border.all(color: tokens.surfaceBorder),
+                ),
+                child: Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Icon(
+                      Icons.schedule_rounded,
+                      size: 13,
+                      color: tokens.onSurfaceMuted,
+                    ),
+                    const SizedBox(width: 4),
+                    Text(
+                      r.duration!,
+                      style: theme.textTheme.labelMedium?.copyWith(
+                        color: tokens.onSurface,
+                        fontWeight: FontWeight.w600,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+          ],
         ),
+        const SizedBox(height: 12),
+
+        // Unified thumbnail preview for videos, shorts, and songs
+        ClipRRect(
+          borderRadius: BorderRadius.circular(12),
+          child: DecoratedBox(
+            decoration: BoxDecoration(
+              color: tokens.background,
+              border: Border.all(color: tokens.surfaceBorder),
+              borderRadius: BorderRadius.circular(12),
+            ),
+            child: VideoCard(
+              video: _toVideoModel(r),
+              onTap: () {},
+              showActions: false,
+            ),
+          ),
+        ),
+
+        if (!_isDetectedShort) ...[
+          const SizedBox(height: 12),
+          Material(
+            color: tokens.surfaceVariant,
+            shape: RoundedRectangleBorder(
+              borderRadius: BorderRadius.circular(12),
+              side: BorderSide(color: tokens.surfaceBorder),
+            ),
+            child: CheckboxListTile(
+              value: _selectedKind == 'SONG',
+              onChanged: _submitting
+                  ? null
+                  : (checked) => setState(
+                        () => _selectedKind = (checked ?? false) ? 'SONG' : 'VIDEO',
+                      ),
+              title: Text(
+                'Part of Songs',
+                style: theme.textTheme.bodyMedium?.copyWith(
+                  color: tokens.onSurface,
+                  fontWeight: FontWeight.w600,
+                ),
+              ),
+              subtitle: Text(
+                'Also include this video in the Songs section',
+                style: theme.textTheme.bodySmall?.copyWith(
+                  color: tokens.onSurfaceMuted,
+                ),
+              ),
+              controlAffinity: ListTileControlAffinity.trailing,
+              contentPadding: const EdgeInsets.symmetric(horizontal: 12),
+              shape: RoundedRectangleBorder(
+                borderRadius: BorderRadius.circular(12),
+              ),
+            ),
+          ),
+        ],
 
         if (groups.isNotEmpty) ...[
           const SizedBox(height: 12),
@@ -583,175 +648,6 @@ class _ShareYoutubeDialogState extends State<ShareYoutubeDialog> {
           ],
         ),
       ],
-    );
-  }
-
-  Widget _buildShortsHomeTile(
-    ThemeData theme,
-    AppTokens tokens,
-    YoutubeSearchResult r,
-  ) {
-    final poster = SizedBox(
-      width: 136,
-      child: AspectRatio(
-        aspectRatio: 9 / 14,
-        child: ClipRRect(
-          borderRadius: BorderRadius.circular(12),
-          child: Stack(
-            fit: StackFit.expand,
-            children: [
-              CachedNetworkImage(
-                imageUrl: r.thumbnail,
-                fit: BoxFit.cover,
-                placeholder: (ctx, url) =>
-                    Container(color: tokens.surfaceVariant),
-                errorWidget: (ctx, url, err) => Container(
-                  color: tokens.surfaceVariant,
-                  child: Icon(
-                    Icons.broken_image,
-                    color: tokens.onSurfaceDisabled,
-                  ),
-                ),
-              ),
-              Positioned.fill(
-                child: DecoratedBox(
-                  decoration: BoxDecoration(
-                    gradient: LinearGradient(
-                      begin: Alignment.topCenter,
-                      end: Alignment.bottomCenter,
-                      colors: [
-                        tokens.scrim.withValues(alpha: 0.05),
-                        tokens.scrim.withValues(alpha: 0.78),
-                      ],
-                    ),
-                  ),
-                ),
-              ),
-              Positioned(
-                top: 8,
-                left: 8,
-                child: ThumbnailGlassBadge(
-                  padding: const EdgeInsets.symmetric(
-                    horizontal: 6,
-                    vertical: 2,
-                  ),
-                  borderRadius: 4,
-                  child: Text(
-                    'SHORTS',
-                    style: TextStyle(
-                      color: tokens.onScrim,
-                      fontSize: 10,
-                      fontWeight: FontWeight.w700,
-                    ),
-                  ),
-                ),
-              ),
-              if (r.duration != null &&
-                  r.duration!.isNotEmpty &&
-                  r.duration != '0:00')
-                Positioned(
-                  top: 8,
-                  right: 8,
-                  child: ThumbnailGlassBadge(
-                    padding: const EdgeInsets.symmetric(
-                      horizontal: 6,
-                      vertical: 2,
-                    ),
-                    borderRadius: 4,
-                    child: Text(
-                      r.duration!,
-                      style: TextStyle(
-                        color: tokens.onScrim,
-                        fontSize: 10,
-                        fontWeight: FontWeight.w600,
-                      ),
-                    ),
-                  ),
-                ),
-              Positioned(
-                left: 8,
-                right: 8,
-                bottom: 8,
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    Text(
-                      r.title,
-                      maxLines: 2,
-                      overflow: TextOverflow.ellipsis,
-                      style: theme.textTheme.labelMedium?.copyWith(
-                        color: tokens.onScrim,
-                        fontWeight: FontWeight.w600,
-                      ),
-                    ),
-                    Text(
-                      r.channelName,
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: theme.textTheme.labelSmall?.copyWith(
-                        color: tokens.onScrimMuted,
-                      ),
-                    ),
-                  ],
-                ),
-              ),
-            ],
-          ),
-        ),
-      ),
-    );
-
-    final details = Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        Text(
-          r.title,
-          style: theme.textTheme.titleSmall?.copyWith(
-            fontWeight: FontWeight.w600,
-            color: tokens.onSurface,
-          ),
-        ),
-        const SizedBox(height: 4),
-        Text(
-          r.channelName,
-          style: theme.textTheme.bodySmall?.copyWith(
-            color: tokens.onSurfaceMuted,
-          ),
-        ),
-        if (r.duration != null && r.duration!.isNotEmpty) ...[
-          const SizedBox(height: 4),
-          Text(
-            'Duration: ${r.duration}',
-            style: theme.textTheme.bodySmall?.copyWith(
-              color: tokens.onSurfaceMuted,
-            ),
-          ),
-        ],
-      ],
-    );
-
-    return LayoutBuilder(
-      builder: (context, constraints) {
-        if (constraints.maxWidth < 300) {
-          return Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Center(child: poster),
-              const SizedBox(height: 12),
-              details,
-            ],
-          );
-        }
-        return Row(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            poster,
-            const SizedBox(width: 12),
-            Expanded(child: details),
-          ],
-        );
-      },
     );
   }
 

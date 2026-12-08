@@ -1079,10 +1079,13 @@ export class YoutubeService {
 
     // Fallback: oEmbed when API key is missing/throttled
     try {
-      const oembedRes = await axios.get(
-        `https://www.youtube.com/oembed?url=${encodeURIComponent(`https://www.youtube.com/watch?v=${videoId}`)}&format=json`,
-        { timeout: 8000 },
-      );
+      const [oembedRes, watchDurationSeconds] = await Promise.all([
+        axios.get(
+          `https://www.youtube.com/oembed?url=${encodeURIComponent(`https://www.youtube.com/watch?v=${videoId}`)}&format=json`,
+          { timeout: 8000 },
+        ),
+        this.fetchDurationSecondsFromWatchPage(videoId),
+      ]);
       const data = oembedRes.data || {};
       return {
         id: videoId,
@@ -1093,8 +1096,8 @@ export class YoutubeService {
         channelName: data.author_name || 'YouTube',
         channelThumbnail: null,
         publishedAt: new Date(),
-        duration: '0:00',
-        durationSeconds: 0,
+        duration: this.formatDurationSeconds(watchDurationSeconds),
+        durationSeconds: watchDurationSeconds,
         viewCount: 0,
         tags: [],
         embeddable: true,
@@ -1102,6 +1105,49 @@ export class YoutubeService {
     } catch {
       throw new BadRequestException('Could not verify this YouTube video');
     }
+  }
+
+  private formatDurationSeconds(totalSeconds: number): string {
+    if (!Number.isFinite(totalSeconds) || totalSeconds <= 0) {
+      return '0:00';
+    }
+    const sec = Math.floor(totalSeconds);
+    const hours = Math.floor(sec / 3600);
+    const minutes = Math.floor((sec % 3600) / 60);
+    const seconds = sec % 60;
+    const pad2 = (n: number) => n.toString().padStart(2, '0');
+    if (hours > 0) {
+      return `${hours}:${pad2(minutes)}:${pad2(seconds)}`;
+    }
+    return `${minutes}:${pad2(seconds)}`;
+  }
+
+  private async fetchDurationSecondsFromWatchPage(videoId: string): Promise<number> {
+    try {
+      const res = await axios.get<string>(`https://www.youtube.com/watch?v=${videoId}`, {
+        timeout: 4000,
+        responseType: 'text',
+        headers: {
+          'User-Agent':
+            'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36',
+          'Accept-Language': 'en-US,en;q=0.9',
+        },
+      });
+      const html = typeof res.data === 'string' ? res.data : '';
+      const lengthMatch = html.match(/"lengthSeconds"\s*:\s*"(\d+)"/);
+      if (lengthMatch) {
+        const parsed = parseInt(lengthMatch[1], 10);
+        if (Number.isFinite(parsed) && parsed > 0) return parsed;
+      }
+      const metaMatch = html.match(/itemprop=["']duration["'][^>]*content=["'](PT[^"']+)["']/i);
+      if (metaMatch) {
+        const parsed = parseIsoDurationSeconds(metaMatch[1]);
+        if (parsed > 0) return parsed;
+      }
+    } catch {
+      // Best-effort fallback only
+    }
+    return 0;
   }
 
   async searchVideos(query: string): Promise<Array<{

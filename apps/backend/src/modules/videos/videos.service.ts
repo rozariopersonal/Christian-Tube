@@ -1963,18 +1963,30 @@ export class VideosService implements OnModuleInit {
       return { video: saved, group: resolvedGroup };
     });
 
-    await this.syncAudioSeriesForVideoMove(
-      video,
-      mediaKind,
-      group ? { id: group.id, name: group.name } : null,
-    );
+    try {
+      await this.syncAudioSeriesForVideoMove(
+        video,
+        mediaKind,
+        group ? { id: group.id, name: group.name } : null,
+      );
+    } catch (err: any) {
+      this.logger.warn(
+        `syncAudioSeriesForVideoMove failed for ${video.id}: ${err?.message || err}`,
+      );
+    }
 
     if (mediaKind !== "SONG") {
       this.videoVector?.upsertVideos([video]).catch(() => {});
     } else {
       this.videoVector?.deleteIds([video.id]).catch(() => {});
     }
-    await this.invalidateCurationCaches();
+    try {
+      await this.invalidateCurationCaches();
+    } catch (err: any) {
+      this.logger.warn(
+        `invalidateCurationCaches failed for ${video.id}: ${err?.message || err}`,
+      );
+    }
 
     return {
       status: "added",
