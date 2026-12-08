@@ -1,3 +1,4 @@
+import 'dart:async' show unawaited;
 import 'package:flutter/foundation.dart' show debugPrint, kIsWeb;
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
@@ -96,10 +97,10 @@ void main() async {
   configureUrlStrategy();
   await AppConfig.initialize();
 
-  // Resolve the dataset revision (used to cache-bust every release-asset URL)
-  // before the first frame so book covers / fonts render at the current
-  // revision instead of a stale cached copy.
-  await ReleaseRevision.load();
+  // Seed cached dataset revision from prefs immediately, then refresh from
+  // the live manifest in the background so startup never blocks on network IO.
+  await ReleaseRevision.loadCached();
+  unawaited(ReleaseRevision.load());
   await UserPreferenceService().initialize();
 
   // Run secondary initializations in background to eliminate startup blank screen
@@ -116,19 +117,19 @@ void main() async {
     } catch (_) {}
   }
 
-  // Native: initialize background audio playback with a bounded timeout so
-  // AudioService is ready before AudioPlayerController is instantiated.
+  // Native: initialize background audio playback without blocking the first
+  // Flutter frame so slow AudioService binding cannot hold the white splash.
   if (!kIsWeb) {
-    try {
-      await JustAudioBackground.init(
+    unawaited(
+      JustAudioBackground.init(
         androidNotificationChannelId: 'org.rozario.christiantube.mobile.channel.audio',
         androidNotificationChannelName: 'Audio playback',
         androidNotificationOngoing: true,
         androidNotificationIcon: 'mipmap/ic_launcher',
-      ).timeout(const Duration(seconds: 3));
-    } catch (e) {
-      debugPrint('JustAudioBackground init warning: $e');
-    }
+      ).timeout(const Duration(seconds: 3)).catchError((Object e) {
+        debugPrint('JustAudioBackground init warning: $e');
+      }),
+    );
   }
 
   runApp(const ChristianApp());
@@ -142,7 +143,8 @@ Future<void> screensaverMain() async {
   WidgetsFlutterBinding.ensureInitialized();
   initPlatformDatabases();
   await AppConfig.initialize();
-  await ReleaseRevision.load();
+  await ReleaseRevision.loadCached();
+  unawaited(ReleaseRevision.load());
   await UserPreferenceService().initialize();
   runApp(const ScriptureScreensaverApp());
 }
