@@ -453,6 +453,8 @@ describe('VideosService — curated videos, search, and video requests', () => {
       expect(deleted).toEqual({ status: 'deleted', id: 'standalone-1' });
       expect(prisma.audioSeries.deleteMany).toHaveBeenCalledWith({ where: { id: 'grp-g1' } });
       expect(vector.deleteIds).toHaveBeenCalledWith(['standalone-1']);
+    });
+
     it('enqueues pending audio extraction when adminAudioProcessor is provided and handles missing youtubeService', async () => {
       const adminAudioProcessor: any = {
         enqueuePendingVideo: jest.fn().mockResolvedValue(undefined),
