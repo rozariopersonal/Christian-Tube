@@ -2,6 +2,7 @@ import 'dart:convert';
 import 'dart:typed_data';
 import 'package:dio/dio.dart';
 import 'package:go_router/go_router.dart';
+import 'package:mobile/core/link/deep_link_service.dart';
 import 'package:mobile/core/models/short.dart';
 import 'package:mobile/core/models/video.dart';
 import 'package:mobile/core/models/video_group.dart';
@@ -9,6 +10,7 @@ import 'package:mobile/core/theme/app_tokens.dart';
 import 'package:mobile/features/auth/auth_service.dart';
 import 'package:mobile/features/audio/models/audio_series.dart';
 import 'package:mobile/features/audio/services/audio_subscription_filter.dart';
+import 'package:mobile/features/audio/widgets/audio_search_delegate.dart';
 import 'package:mobile/features/audio/widgets/audio_series_header.dart';
 import 'package:mobile/features/audio/widgets/audio_series_list_tile.dart';
 import 'package:mobile/features/channels/channels_screen.dart';
@@ -1174,7 +1176,174 @@ void main() {
       await tester.pump();
       expect(find.text('Worship'), findsOneWidget);
     });
+
+    test('Short.fromVideo preserves group fields and DeepLinkService.youtubeVideoId parses URLs', () {
+      final v = Video(
+        id: 'abc12345678',
+        title: 'Sermon Short',
+        thumbnailUrl: 'https://img/1.jpg',
+        channelId: '',
+        channelTitle: 'YouTube',
+        publishedAt: DateTime(2026, 1, 1),
+        groupId: 'grp-1',
+        groupName: 'Youth',
+        groupIconName: 'church',
+        groupIconColor: 'accent',
+        mediaKind: 'SHORT',
+      );
+      final s = Short.fromVideo(v);
+      expect(s.groupId, 'grp-1');
+      expect(s.groupName, 'Youth');
+      expect(s.groupIconName, 'church');
+      expect(s.groupIconColor, 'accent');
+      expect(s.mediaKind, 'SHORT');
+
+      expect(
+        DeepLinkService.youtubeVideoId('https://www.youtube.com/watch?v=dQw4w9WgXcQ'),
+        'dQw4w9WgXcQ',
+      );
+      expect(
+        DeepLinkService.youtubeVideoId('https://youtu.be/dQw4w9WgXcQ'),
+        'dQw4w9WgXcQ',
+      );
+      expect(
+        DeepLinkService.youtubeVideoId('https://www.youtube.com/shorts/abc12345678'),
+        'abc12345678',
+      );
+    });
+
+    testWidgets('GroupEditorPage locks non-admin and handles delete Cancel', (tester) async {
+      await tester.pumpWidget(
+        _wrapAtWidth(
+          600,
+          GroupEditorPage(
+            key: const Key('locked-groups'),
+            groupsService: _FakeVideoGroupsService(),
+            authService: _FakeAuthService(isAdmin: false),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+      expect(find.text('Admin access required'), findsOneWidget);
+
+      await tester.pumpWidget(
+        _wrapAtWidth(
+          600,
+          GroupEditorPage(
+            key: const Key('cancel-del-groups'),
+            groupsService: _FakeVideoGroupsService(),
+            authService: _FakeAuthService(isAdmin: true),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+      await tester.ensureVisible(find.byIcon(Icons.delete_outline).first);
+      await tester.tap(find.byIcon(Icons.delete_outline).first);
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Cancel'));
+      await tester.pumpAndSettle();
+      expect(find.text('Testimony'), findsOneWidget);
+    });
+
+    testWidgets('SubmitVideoPage and CuratedVideosPage handle keyboard submit and isShort tap', (tester) async {
+      final shortCtrl = CuratedVideosController(
+        curatedService: _ShortSearchCuratedService(),
+        groupsService: _FakeVideoGroupsService(),
+      );
+      await tester.pumpWidget(
+        _wrapAtWidth(
+          600,
+          SubmitVideoPage(
+            key: const Key('submit-kbd'),
+            controller: shortCtrl,
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+      await tester.enterText(find.byType(TextField).first, 'prayer short');
+      await tester.testTextInput.receiveAction(TextInputAction.done);
+      await tester.pumpAndSettle();
+      expect(find.text('Prayer Clip'), findsOneWidget);
+      await tester.tap(find.text('Prayer Clip'));
+      await tester.pumpAndSettle();
+
+      await tester.pumpWidget(
+        _wrapAtWidth(
+          600,
+          CuratedVideosPage(
+            key: const Key('curated-kbd'),
+            controller: shortCtrl,
+            authService: _FakeAuthService(isAdmin: true),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+      await tester.enterText(find.byType(TextField).first, 'prayer short');
+      await tester.testTextInput.receiveAction(TextInputAction.done);
+      await tester.pumpAndSettle();
+      expect(find.text('Prayer Clip'), findsOneWidget);
+
+      await tester.enterText(find.byType(TextField).first, 'dQw4w9WgXcQ');
+      await tester.testTextInput.receiveAction(TextInputAction.done);
+      await tester.pumpAndSettle();
+      expect(find.textContaining('Added'), findsOneWidget);
+    });
+
+    testWidgets('AudioSearchDelegate renders GroupAvatar for curated series without coverUrl', (tester) async {
+      final delegate = AudioSearchDelegate(const [
+          AudioSeries(
+            id: 'grp-1',
+            title: 'Gospel Hymns',
+            description: 'Hymns',
+            speaker: 'Choir',
+            category: 'Songs',
+            trackCount: 4,
+            groupId: 'g1',
+            groupName: 'Hymns',
+            groupIconName: 'music_note',
+            groupIconColor: 'accent',
+          ),
+          AudioSeries(
+            id: 'ser-2',
+            title: 'Gospel Messages',
+            description: 'Sermons',
+            speaker: 'Brother',
+            category: 'Sermons',
+            trackCount: 2,
+            coverUrl: 'https://img/s2.jpg',
+          ),
+        ],
+      )..query = 'Gospel';
+      await tester.pumpWidget(
+        _wrapAtWidth(
+          600,
+          Builder(
+            builder: (ctx) => Scaffold(body: delegate.buildSuggestions(ctx)),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+      expect(find.text('Gospel Hymns'), findsOneWidget);
+      expect(find.byIcon(Icons.music_note_rounded), findsOneWidget);
+    });
   });
+}
+
+class _ShortSearchCuratedService extends _FakeCuratedVideosService {
+  @override
+  Future<List<YoutubeSearchResult>> searchYoutube(
+    String query, {
+    int limit = 15,
+  }) async =>
+      const [
+        YoutubeSearchResult(
+          id: 'shoRt123456',
+          title: 'Prayer Clip',
+          channelName: 'Shorts Ch',
+          thumbnail: 'https://img.youtube.com/vi/shoRt123456/hqdefault.jpg',
+          isShort: true,
+        ),
+      ];
 }
 
 class _EmptyFailingVideoGroupsService extends VideoGroupsService {
