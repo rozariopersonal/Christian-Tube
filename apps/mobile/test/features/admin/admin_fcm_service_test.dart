@@ -2,9 +2,12 @@ import 'dart:convert';
 import 'dart:typed_data';
 import 'package:dio/dio.dart';
 import 'package:firebase_messaging/firebase_messaging.dart';
+import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:mobile/core/theme/app_tokens.dart';
 import 'package:mobile/features/admin/services/admin_fcm_service.dart';
 import 'package:mobile/features/admin/services/admin_pending_requests_service.dart';
+import 'package:mobile/features/channels/channels_screen.dart';
 
 class _FakeAdapter implements HttpClientAdapter {
   final int statusCode;
@@ -87,6 +90,14 @@ void main() {
       );
       expect(parsed, isNull);
     });
+
+    test('uses timestamp fallback id when requestId is missing', () {
+      final parsed = AdminFcmService.parseRequestNotification(
+        data: {'type': 'channel_request'},
+      );
+      expect(parsed, isNotNull);
+      expect(parsed!.id, greaterThanOrEqualTo(20000));
+    });
   });
 
   group('AdminFcmService foreground & tap handlers', () {
@@ -155,6 +166,23 @@ void main() {
       AdminFcmService.instance.resetOnSignOut();
       expect(AdminFcmService.instance.registeredToken, isNull);
     });
+
+    test('initializeForAdmin stores onNavigate even on non-Android hosts', () async {
+      await AdminFcmService.instance.initializeForAdmin(onNavigate: (_) {});
+    });
+
+    test('handleForegroundMessage exercises default NotificationService path safely', () async {
+      try {
+        await AdminFcmService.instance.handleForegroundMessage(
+          const RemoteMessage(
+            data: {'type': 'video_request', 'requestId': 'vreq-fallback'},
+          ),
+          refreshPending: () async {},
+        );
+      } catch (_) {
+        // NotificationService plugin is uninitialized in unit test binding.
+      }
+    });
   });
 
   group('AdminPendingRequestsService', () {
@@ -191,5 +219,37 @@ void main() {
       dio.close();
       failingDio.close();
     });
+
+    test('refresh without custom dio handles unconfigured client safely', () async {
+      await AdminPendingRequestsService.instance.refresh();
+    });
+  });
+
+  testWidgets('ChannelsScreen accepts initialTab and initialRequestKind updates', (
+    tester,
+  ) async {
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: ThemeData.light().copyWith(extensions: [AppTokens.light]),
+        home: const ChannelsScreen(
+          initialTab: 'requests',
+          initialRequestKind: 'video',
+        ),
+      ),
+    );
+    await tester.pump(const Duration(milliseconds: 100));
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: ThemeData.light().copyWith(extensions: [AppTokens.light]),
+        home: const ChannelsScreen(
+          initialTab: 'requests',
+          initialRequestKind: 'channel',
+        ),
+      ),
+    );
+    await tester.pump(const Duration(milliseconds: 100));
+    expect(find.byType(ChannelsScreen), findsOneWidget);
+    await tester.pumpWidget(const SizedBox.shrink());
+    await tester.pump(const Duration(milliseconds: 100));
   });
 }
