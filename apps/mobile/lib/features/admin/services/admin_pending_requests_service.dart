@@ -1,3 +1,4 @@
+import 'package:dio/dio.dart';
 import 'package:flutter/foundation.dart';
 import '../../../../core/api/api_client.dart';
 
@@ -15,12 +16,12 @@ class AdminPendingRequestsService extends ChangeNotifier {
   int get videoRequests => _videoRequests;
   int get total => _channelRequests + _videoRequests;
 
-  Future<void> refresh({ApiClient? apiClient}) async {
+  Future<void> refresh({Dio? dio}) async {
     if (_loading) return;
     _loading = true;
     try {
-      final client = apiClient ?? ApiClient();
-      final resp = await client.dio.get('/channels/requests/summary');
+      final client = dio ?? ApiClient().dio;
+      final resp = await client.get('/channels/requests/summary');
       final data = resp.data;
       if (data is Map<String, dynamic>) {
         final nextChannels = (data['channelRequests'] as num?)?.toInt() ?? 0;
@@ -42,6 +43,13 @@ class AdminPendingRequestsService extends ChangeNotifier {
     if (_channelRequests == 0 && _videoRequests == 0) return;
     _channelRequests = 0;
     _videoRequests = 0;
+    notifyListeners();
+  }
+
+  @visibleForTesting
+  void setCountsForTesting(int channelRequests, int videoRequests) {
+    _channelRequests = channelRequests;
+    _videoRequests = videoRequests;
     notifyListeners();
   }
 }

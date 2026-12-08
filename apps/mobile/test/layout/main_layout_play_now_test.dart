@@ -4,6 +4,7 @@ import 'package:go_router/go_router.dart';
 import 'package:mobile/core/models/video.dart';
 import 'package:mobile/core/navigation/navigation_history_service.dart';
 import 'package:mobile/core/theme/app_tokens.dart';
+import 'package:mobile/features/admin/services/admin_pending_requests_service.dart';
 import 'package:mobile/features/audio/controllers/audio_player_controller.dart';
 import 'package:mobile/features/audio/models/audio_track.dart';
 import 'package:mobile/features/audio/models/playback_state.dart';
@@ -27,10 +28,11 @@ Video _makeVideo(String id, String title) {
   );
 }
 
-_MockAuthService _createMockAuth() {
+_MockAuthService _createMockAuth({bool isAdmin = false}) {
   final mockAuth = _MockAuthService();
   when(() => mockAuth.currentUser).thenReturn(null);
   when(() => mockAuth.isAuthenticated).thenReturn(false);
+  when(() => mockAuth.isAdmin).thenReturn(isAdmin);
   when(() => mockAuth.sessionExpired).thenReturn(false);
   when(() => mockAuth.addListener(any())).thenReturn(null);
   when(() => mockAuth.removeListener(any())).thenReturn(null);
@@ -42,6 +44,7 @@ Future<GoRouter> _pumpShell(
   required Size size,
   required VideoQueueController queueController,
   String initialLocation = '/feed',
+  bool isAdmin = false,
 }) async {
   tester.view.physicalSize = size;
   tester.view.devicePixelRatio = 1.0;
@@ -51,7 +54,7 @@ Future<GoRouter> _pumpShell(
   NavigationHistoryService.instance.reset();
   NavigationHistoryService.instance.setInitialTab('/feed');
 
-  final mockAuth = _createMockAuth();
+  final mockAuth = _createMockAuth(isAdmin: isAdmin);
 
   final router = GoRouter(
     initialLocation: initialLocation,
@@ -229,6 +232,22 @@ void main() {
         expect(find.text('AUDIO_SERIES_s1'), findsOneWidget);
         expect(find.byType(MiniAudioPlayer), findsOneWidget);
         expect(tester.takeException(), isNull);
+      },
+    );
+
+    testWidgets(
+      'shows admin pending requests badge on SyncAvatarButton at 840dp',
+      (tester) async {
+        AdminPendingRequestsService.instance.setCountsForTesting(2, 1);
+        addTearDown(AdminPendingRequestsService.instance.clear);
+
+        await _pumpShell(
+          tester,
+          size: const Size(840, 800),
+          queueController: VideoQueueController(),
+          isAdmin: true,
+        );
+        expect(find.text('3'), findsOneWidget);
       },
     );
   });

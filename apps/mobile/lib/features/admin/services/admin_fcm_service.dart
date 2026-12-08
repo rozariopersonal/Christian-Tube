@@ -52,6 +52,11 @@ class AdminFcmService {
 
   String? get registeredToken => _registeredToken;
 
+  @visibleForTesting
+  void setOnNavigateForTest(void Function(String route)? fn) {
+    _onNavigate = fn;
+  }
+
   bool get _isAndroid =>
       !kIsWeb && defaultTargetPlatform == TargetPlatform.android;
 
@@ -132,33 +137,15 @@ class AdminFcmService {
         });
 
         FirebaseMessaging.onMessage.listen((message) {
-          final type = message.data['type'];
-          if (type == 'new_video_audio') {
-            AdminAudioBackgroundCoordinator.instance.enqueueImmediateRun();
-            return;
-          }
-          final parsed = parseRequestNotification(
-            data: message.data,
-            notificationTitle: message.notification?.title,
-            notificationBody: message.notification?.body,
-          );
-          if (parsed != null) {
-            NotificationService().showNotification(
-              id: parsed.id,
-              title: parsed.title,
-              body: parsed.body,
-              payload: parsed.route,
-            );
-            AdminPendingRequestsService.instance.refresh();
-          }
+          handleForegroundMessage(message);
         });
 
-        FirebaseMessaging.onMessageOpenedApp.listen(_handleNotificationTap);
+        FirebaseMessaging.onMessageOpenedApp.listen(handleNotificationTap);
       }
 
       final initialMessage = await messaging.getInitialMessage();
       if (initialMessage != null) {
-        _handleNotificationTap(initialMessage);
+        handleNotificationTap(initialMessage);
       }
 
       _initialized = true;
@@ -168,7 +155,43 @@ class AdminFcmService {
     }
   }
 
-  void _handleNotificationTap(RemoteMessage message) {
+  @visibleForTesting
+  Future<void> handleForegroundMessage(
+    RemoteMessage message, {
+    Future<void> Function({
+      required int id,
+      required String title,
+      required String body,
+      String? payload,
+    })? showLocalNotification,
+    Future<void> Function()? enqueueAudio,
+    Future<void> Function()? refreshPending,
+  }) async {
+    final type = message.data['type'];
+    if (type == 'new_video_audio') {
+      await (enqueueAudio ??
+          AdminAudioBackgroundCoordinator.instance.enqueueImmediateRun)();
+      return;
+    }
+    final parsed = parseRequestNotification(
+      data: message.data,
+      notificationTitle: message.notification?.title,
+      notificationBody: message.notification?.body,
+    );
+    if (parsed != null) {
+      final show = showLocalNotification ?? NotificationService().showNotification;
+      await show(
+        id: parsed.id,
+        title: parsed.title,
+        body: parsed.body,
+        payload: parsed.route,
+      );
+      await (refreshPending ?? AdminPendingRequestsService.instance.refresh)();
+    }
+  }
+
+  @visibleForTesting
+  void handleNotificationTap(RemoteMessage message) {
     final parsed = parseRequestNotification(
       data: message.data,
       notificationTitle: message.notification?.title,

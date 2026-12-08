@@ -12,7 +12,6 @@ import '../core/services/user_sync_service.dart';
 import '../features/user_items/services/user_item_sync_service.dart';
 import '../core/theme/app_tokens.dart';
 import '../core/config/app_config.dart';
-import '../features/admin/services/admin_pending_requests_service.dart';
 import '../features/auth/auth_service.dart';
 import '../features/shorts/players/shorts_player.dart';
 import '../features/update/update_service.dart';
@@ -410,14 +409,11 @@ class _MainLayoutScreenState extends State<MainLayoutScreen>
                       (d) => NavigationDestination(
                         icon: Semantics(
                           identifier: 'tab_${d.label}',
-                          child: _buildNavIcon(d.icon, d.label == 'Profile'),
+                          child: Icon(d.icon),
                         ),
                         selectedIcon: Semantics(
                           identifier: 'tab_${d.label}',
-                          child: _buildNavIcon(
-                            d.selectedIcon,
-                            d.label == 'Profile',
-                          ),
+                          child: Icon(d.selectedIcon),
                         ),
                         label: d.label,
                       ),
@@ -485,11 +481,11 @@ class _MainLayoutScreenState extends State<MainLayoutScreen>
             (d) => NavigationRailDestination(
               icon: Semantics(
                 identifier: 'tab_${d.label}',
-                child: _buildNavIcon(d.icon, d.label == 'Profile'),
+                child: Icon(d.icon),
               ),
               selectedIcon: Semantics(
                 identifier: 'tab_${d.label}',
-                child: _buildNavIcon(d.selectedIcon, d.label == 'Profile'),
+                child: Icon(d.selectedIcon),
               ),
               label: Text(d.label),
             ),
@@ -504,23 +500,6 @@ class _MainLayoutScreenState extends State<MainLayoutScreen>
           ),
         ),
       ),
-    );
-  }
-
-  Widget _buildNavIcon(IconData icon, bool isProfileTab) {
-    if (!isProfileTab || !widget.authService.isAdmin) {
-      return Icon(icon);
-    }
-    return ListenableBuilder(
-      listenable: AdminPendingRequestsService.instance,
-      builder: (context, _) {
-        final count = AdminPendingRequestsService.instance.total;
-        return Badge.count(
-          count: count,
-          isLabelVisible: count > 0,
-          child: Icon(icon),
-        );
-      },
     );
   }
 }
