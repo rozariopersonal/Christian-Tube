@@ -612,6 +612,33 @@ void main() {
       expect(OnlineBibleService.isUnavailable('TAM_TCV'), isFalse);
       expect(OnlineBibleService.isUnavailable('NIV'), isFalse);
       expect(OnlineBibleService.isUnavailable('NASB'), isFalse);
+
+      // Recovery: backend reports apibible recovered & youversion unconfigured
+      OnlineBibleService.swapHttpClientAdapter(
+        _HttpStatusFixtureAdapter(
+          200,
+          body: jsonEncode({
+            'providers': {
+              'apibible': {
+                'configured': true,
+                'inCooldown': false,
+                'reason': null,
+                'retryAfterSec': 0,
+              },
+              'youversion': {
+                'configured': false,
+                'inCooldown': false,
+                'reason': null,
+                'retryAfterSec': 0,
+              },
+            },
+          }),
+          headers: {Headers.contentTypeHeader: [Headers.jsonContentType]},
+        ),
+      );
+      await OnlineBibleService.ensureAvailabilityChecked(force: true);
+      expect(OnlineBibleService.isUnavailable('MSG'), isFalse);
+      expect(OnlineBibleService.unavailableLabel('NIV'), 'Access unavailable');
     });
   });
 
