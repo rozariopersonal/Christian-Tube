@@ -58,6 +58,7 @@ describe('VideosService — curated videos, search, and video requests', () => {
         findMany: jest.fn().mockResolvedValue([]),
         findFirst: jest.fn().mockResolvedValue(null),
         deleteMany: jest.fn().mockResolvedValue({ count: 0 }),
+        updateMany: jest.fn().mockResolvedValue({ count: 1 }),
         count: jest.fn().mockResolvedValue(0),
         upsert: jest.fn(),
       },
@@ -369,8 +370,9 @@ describe('VideosService — curated videos, search, and video requests', () => {
       expect(prisma.$executeRawUnsafe).toHaveBeenCalled();
     });
 
-    it('adds a SONG curated video with existing audioUrl directly into group audioSeries', async () => {
+    it('moves existing audio track into group audioSeries when video has audioUrl', async () => {
       const { service, prisma } = makeHarness();
+      prisma.audioTrack.findMany.mockResolvedValueOnce([{ seriesId: 'grp-old' }]);
       prisma.videoGroup.create.mockResolvedValueOnce({
         id: 'grp-songs',
         name: 'Worship',
@@ -396,6 +398,7 @@ describe('VideosService — curated videos, search, and video requests', () => {
       });
       expect(res.status).toBe('added');
       expect(prisma.audioSeries.upsert).toHaveBeenCalled();
+      expect(prisma.audioTrack.updateMany).toHaveBeenCalled();
     });
 
     it('updates curated video mediaKind and group', async () => {
