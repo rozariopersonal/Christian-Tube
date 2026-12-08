@@ -74,6 +74,14 @@ class YoutubeSearchResult {
   final bool isShort;
   final String? mediaKindHint;
   final String? url;
+  final bool isExisting;
+  final String? existingMediaKind;
+  final String? existingGroupId;
+  final String? existingGroupName;
+  final String? existingChannelName;
+  final bool isPending;
+  final String? pendingKind;
+  final bool isChannelSynced;
 
   const YoutubeSearchResult({
     required this.id,
@@ -86,11 +94,20 @@ class YoutubeSearchResult {
     this.isShort = false,
     this.mediaKindHint,
     this.url,
+    this.isExisting = false,
+    this.existingMediaKind,
+    this.existingGroupId,
+    this.existingGroupName,
+    this.existingChannelName,
+    this.isPending = false,
+    this.pendingKind,
+    this.isChannelSynced = false,
   });
 
   factory YoutubeSearchResult.fromJson(Map<String, dynamic> json) {
     final id = (json['id'] ?? json['videoId'] ?? '').toString();
-    final isShort = json['isShort'] == true;
+    final isShort =
+        json['isShort'] == true || json['videoType']?.toString() == 'SHORT';
     return YoutubeSearchResult(
       id: id,
       title: (json['title'] ?? '').toString(),
@@ -108,6 +125,14 @@ class YoutubeSearchResult {
       mediaKindHint: json['mediaKindHint'] as String? ??
           (isShort ? 'SHORT' : 'VIDEO'),
       url: json['url'] as String?,
+      isExisting: json['isExisting'] == true,
+      existingMediaKind: json['existingMediaKind'] as String?,
+      existingGroupId: json['existingGroupId'] as String?,
+      existingGroupName: json['existingGroupName'] as String?,
+      existingChannelName: json['existingChannelName'] as String?,
+      isPending: json['isPending'] == true,
+      pendingKind: json['pendingKind'] as String?,
+      isChannelSynced: json['isChannelSynced'] == true,
     );
   }
 }
@@ -119,9 +144,11 @@ class VideoRequestItem {
   final String? title;
   final String? thumbnail;
   final String? channelName;
+  final String? duration;
   final String mediaKind;
   final String? groupId;
   final String? suggestedGroupName;
+  final String? requestedGroupIcon;
   final String? category;
   final String? note;
   final String status;
@@ -136,9 +163,11 @@ class VideoRequestItem {
     this.title,
     this.thumbnail,
     this.channelName,
+    this.duration,
     this.mediaKind = 'VIDEO',
     this.groupId,
     this.suggestedGroupName,
+    this.requestedGroupIcon,
     this.category,
     this.note,
     required this.status,
@@ -149,21 +178,26 @@ class VideoRequestItem {
 
   factory VideoRequestItem.fromJson(Map<String, dynamic> json) {
     final requester = json['requestedBy'] as Map<String, dynamic>?;
+    final submittedBy = json['submittedBy'] as String?;
     return VideoRequestItem(
       id: (json['id'] ?? '').toString(),
-      youtubeUrl: (json['youtubeUrl'] ?? '').toString(),
-      videoId: json['videoId'] as String?,
+      youtubeUrl: (json['videoUrl'] ?? json['youtubeUrl'] ?? '').toString(),
+      videoId: (json['youtubeVideoId'] ?? json['videoId']) as String?,
       title: json['title'] as String?,
       thumbnail: json['thumbnail'] as String?,
       channelName: json['channelName'] as String?,
-      mediaKind: (json['mediaKind'] ?? 'VIDEO').toString(),
+      duration: json['duration'] as String?,
+      mediaKind:
+          (json['requestedKind'] ?? json['mediaKind'] ?? 'VIDEO').toString(),
       groupId: json['groupId'] as String?,
-      suggestedGroupName: json['suggestedGroupName'] as String?,
+      suggestedGroupName:
+          (json['requestedGroupName'] ?? json['suggestedGroupName']) as String?,
+      requestedGroupIcon: json['requestedGroupIcon'] as String?,
       category: json['category'] as String?,
-      note: json['note'] as String?,
+      note: (json['notes'] ?? json['note']) as String?,
       status: (json['status'] ?? 'PENDING').toString(),
       requesterName: requester?['name'] as String?,
-      requesterEmail: requester?['email'] as String?,
+      requesterEmail: (requester?['email'] as String?) ?? submittedBy,
       createdAt: DateTime.tryParse((json['createdAt'] ?? '').toString()) ??
           DateTime.now(),
     );

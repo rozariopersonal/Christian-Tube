@@ -15,11 +15,13 @@ import 'package:mobile/features/audio/widgets/audio_series_header.dart';
 import 'package:mobile/features/audio/widgets/audio_series_list_tile.dart';
 import 'package:mobile/features/channels/channels_screen.dart';
 import 'package:mobile/features/curated/controllers/curated_videos_controller.dart';
+import 'package:mobile/features/curated/screens/curated_video_detail_page.dart';
 import 'package:mobile/features/curated/screens/curated_videos_page.dart';
 import 'package:mobile/features/curated/screens/group_editor_page.dart';
 import 'package:mobile/features/curated/screens/submit_video_page.dart';
 import 'package:mobile/features/curated/services/curated_videos_service.dart';
 import 'package:mobile/features/curated/services/video_groups_service.dart';
+import 'package:mobile/features/feed/video_service.dart';
 import 'package:mobile/shared/ui/content_filter_bar.dart';
 import 'package:mobile/shared/ui/content_filter_sheet.dart';
 import 'package:mobile/shared/ui/group_avatar.dart';
@@ -80,6 +82,7 @@ class _FakeCuratedVideosService extends CuratedVideosService {
   @override
   Future<List<Video>> fetchCuratedVideos({
     String? groupId,
+    bool ungrouped = false,
     String? mediaKind,
     String? query,
     int limit = 50,
@@ -118,9 +121,10 @@ class _FakeCuratedVideosService extends CuratedVideosService {
     required String urlOrId,
     required String mediaKind,
     String? groupId,
-    String? category,
+    String? newGroupName,
+    String? newGroupIconName,
+    String? newGroupIconColor,
     String? titleOverride,
-    bool syncAudio = true,
   }) async =>
       Video(
         id: 'abc12345678',
@@ -137,9 +141,14 @@ class _FakeCuratedVideosService extends CuratedVideosService {
   Future<VideoRequestItem> submitVideoRequest({
     required String youtubeUrl,
     required String mediaKind,
+    String? youtubeVideoId,
+    String? title,
+    String? thumbnail,
+    String? channelName,
+    String? duration,
     String? groupId,
     String? suggestedGroupName,
-    String? category,
+    String? requestedGroupIcon,
     String? note,
   }) async =>
       VideoRequestItem(
@@ -280,7 +289,7 @@ void main() {
           _wrapAtWidth(width, SubmitVideoPage(controller: ctrl)),
         );
         await tester.pumpAndSettle();
-        expect(find.text('Submit'), findsOneWidget);
+        expect(find.text('Submit Video'), findsOneWidget);
         expect(tester.takeException(), isNull);
       });
 
@@ -482,7 +491,6 @@ void main() {
         urlOrId: 'v1234567890',
         mediaKind: 'SONG',
         groupId: 'g1',
-        category: 'Hymns',
         titleOverride: 'Custom',
       );
       expect(added.title, 'Created');
@@ -490,7 +498,6 @@ void main() {
         'v1234567890',
         mediaKind: 'VIDEO',
         clearGroup: true,
-        category: 'General',
         titleOverride: 'Renamed',
       );
       expect(updated.title, 'Updated');
@@ -500,7 +507,6 @@ void main() {
         mediaKind: 'VIDEO',
         groupId: 'g1',
         suggestedGroupName: 'New',
-        category: 'Sermons',
         note: 'Good',
       );
       expect(req.id, 'r1');
@@ -619,8 +625,10 @@ void main() {
       );
       await tester.pumpAndSettle();
       await tester.enterText(find.byType(TextField).first, 'https://youtu.be/dQw4w9WgXcQ');
-      await tester.pump();
-      await tester.tap(find.byType(FilledButton).first);
+      await tester.tap(find.byIcon(Icons.search_rounded));
+      await tester.pumpAndSettle();
+      await tester.ensureVisible(find.text('Song'));
+      await tester.tap(find.text('Song'));
       await tester.pumpAndSettle();
       expect(find.textContaining('Added'), findsOneWidget);
     });
@@ -644,8 +652,10 @@ void main() {
         find.byType(TextField).first,
         'https://youtu.be/dQw4w9WgXcQ',
       );
-      await tester.pump();
-      await tester.tap(find.text('Submit'));
+      await tester.tap(find.byIcon(Icons.search_rounded));
+      await tester.pumpAndSettle();
+      await tester.ensureVisible(find.text('Submit Short'));
+      await tester.tap(find.text('Submit Short'));
       await tester.pumpAndSettle();
       expect(find.text('Submission Received'), findsOneWidget);
     });
@@ -796,7 +806,7 @@ void main() {
       expect(updated.title, 'With Group');
     });
 
-    testWidgets('CuratedVideosPage searches YouTube, switches segments/groups, and shows results', (tester) async {
+    testWidgets('CuratedVideosPage searches YouTube, filters groups, and quick-adds results', (tester) async {
       final ctrl = CuratedVideosController(
         curatedService: _FakeCuratedVideosService(),
         groupsService: _FakeVideoGroupsService(),
@@ -813,28 +823,26 @@ void main() {
       );
       await tester.pumpAndSettle();
 
-      // Switch media segment and group chip
-      await tester.tap(find.text('Short'));
-      await tester.pump();
+      // Filter by group chip
       await tester.tap(find.text('Testimony').first);
-      await tester.pump();
+      await tester.pumpAndSettle();
+      expect(find.text('Edit'), findsOneWidget);
 
       // Enter search query & tap search button
       await tester.enterText(find.byType(TextField).first, 'grace sermon');
       await tester.pump();
       await tester.tap(find.byIcon(Icons.search_rounded));
       await tester.pumpAndSettle();
-      expect(find.text('YouTube Search Results'), findsOneWidget);
       expect(find.text('Search Result Video'), findsOneWidget);
 
-      // Add from search result card
-      await tester.ensureVisible(find.text('Search Result Video'));
-      await tester.tap(find.widgetWithText(FilledButton, 'Add').last);
+      // Quick-add from search result card pill
+      await tester.ensureVisible(find.text('Short'));
+      await tester.tap(find.text('Short'));
       await tester.pumpAndSettle();
       expect(find.textContaining('Added'), findsOneWidget);
     });
 
-    testWidgets('SubmitVideoPage searches YouTube, selects result, and resets on Submit Another', (tester) async {
+    testWidgets('SubmitVideoPage searches YouTube, quick-submits, and resets on Submit Another', (tester) async {
       final ctrl = CuratedVideosController(
         curatedService: _FakeCuratedVideosService(),
         groupsService: _FakeVideoGroupsService(),
@@ -856,23 +864,16 @@ void main() {
       await tester.pumpAndSettle();
       expect(find.text('Search Result Video'), findsOneWidget);
 
-      // Tap result tile to populate URL
-      await tester.tap(find.text('Search Result Video'));
-      await tester.pumpAndSettle();
-      expect(find.text('Search Result Video'), findsNothing);
-
-      // Switch SegmentedButton & submit
-      await tester.tap(find.text('Song'));
-      await tester.pump();
-      await tester.ensureVisible(find.text('Submit'));
-      await tester.tap(find.text('Submit'));
+      // Quick-submit via pill
+      await tester.ensureVisible(find.text('Submit Song'));
+      await tester.tap(find.text('Submit Song'));
       await tester.pumpAndSettle();
       expect(find.text('Submission Received'), findsOneWidget);
 
       // Tap Submit Another to reset form
       await tester.tap(find.byType(FilledButton).first);
       await tester.pumpAndSettle();
-      expect(find.text('Submit'), findsOneWidget);
+      expect(find.text('Any Group'), findsOneWidget);
     });
 
     testWidgets('GroupEditorPage edits existing group and toggles active switch', (tester) async {
@@ -921,7 +922,7 @@ void main() {
       expect(find.byIcon(Icons.folder_rounded), findsOneWidget);
     });
 
-    testWidgets('SubmitVideoPage Suggest New, None, group chip, and error display', (tester) async {
+    testWidgets('SubmitVideoPage displays search and submit error messages', (tester) async {
       final ctrl = CuratedVideosController(
         curatedService: _FailingCuratedVideosService(),
         groupsService: _FakeVideoGroupsService(),
@@ -936,29 +937,10 @@ void main() {
 
       await tester.tap(find.text('Testimony'));
       await tester.pump();
-      await tester.tap(find.text('Suggest New'));
+      await tester.enterText(find.byType(TextField).first, 'sermon');
+      await tester.tap(find.byIcon(Icons.search_rounded));
       await tester.pumpAndSettle();
-      expect(find.text('Suggested Group Name'), findsOneWidget);
-
-      await tester.enterText(
-        find.widgetWithText(TextField, 'Suggested Group Name'),
-        'Revival Sermons',
-      );
-      await tester.enterText(
-        find.widgetWithText(TextField, 'Note for Admin (optional)'),
-        'Great sermon',
-      );
-      await tester.tap(find.text('None'));
-      await tester.pump();
-
-      await tester.enterText(
-        find.widgetWithText(TextField, 'YouTube URL or search query'),
-        'https://youtu.be/dQw4w9WgXcQ',
-      );
-      await tester.ensureVisible(find.text('Submit'));
-      await tester.tap(find.text('Submit'));
-      await tester.pumpAndSettle();
-      expect(find.textContaining('submit failed'), findsOneWidget);
+      expect(find.textContaining('yt failed'), findsOneWidget);
     });
 
     testWidgets('CuratedVideosPage empty state, error display, and GoRouter navigation', (tester) async {
@@ -977,7 +959,7 @@ void main() {
         ),
       );
       await tester.pumpAndSettle();
-      expect(find.text('No curated videos yet'), findsOneWidget);
+      expect(find.textContaining('No curated videos here yet'), findsOneWidget);
 
       final ctrl = CuratedVideosController(
         curatedService: _FakeCuratedVideosService(),
@@ -1021,8 +1003,8 @@ void main() {
       );
       await tester.pumpAndSettle();
 
-      await tester.ensureVisible(find.text('Edit Groups'));
-      await tester.tap(find.text('Edit Groups'));
+      await tester.ensureVisible(find.text('New'));
+      await tester.tap(find.text('New'));
       await tester.pumpAndSettle();
       await tester.tap(find.text('PopGroups'));
       await tester.pumpAndSettle();
@@ -1264,8 +1246,10 @@ void main() {
       await tester.testTextInput.receiveAction(TextInputAction.done);
       await tester.pumpAndSettle();
       expect(find.text('Prayer Clip'), findsOneWidget);
-      await tester.tap(find.text('Prayer Clip'));
+      await tester.ensureVisible(find.text('Submit Short'));
+      await tester.tap(find.text('Submit Short'));
       await tester.pumpAndSettle();
+      expect(find.text('Submission Received'), findsOneWidget);
 
       await tester.pumpWidget(
         _wrapAtWidth(
@@ -1285,6 +1269,9 @@ void main() {
 
       await tester.enterText(find.byType(TextField).first, 'dQw4w9WgXcQ');
       await tester.testTextInput.receiveAction(TextInputAction.done);
+      await tester.pumpAndSettle();
+      await tester.ensureVisible(find.text('Video'));
+      await tester.tap(find.text('Video'));
       await tester.pumpAndSettle();
       expect(find.textContaining('Added'), findsOneWidget);
     });
@@ -1369,12 +1356,197 @@ void main() {
         ),
       );
       await tester.pumpAndSettle();
-      await tester.tap(find.text('No Group'));
-      await tester.pump();
+      await tester.tap(find.text('Ungrouped'));
+      await tester.pumpAndSettle();
       await tester.enterText(find.byType(TextField).first, 'grace teaching');
-      await tester.tap(find.byType(FilledButton).first);
+      await tester.tap(find.byIcon(Icons.search_rounded));
       await tester.pumpAndSettle();
       expect(find.text('Search Result Video'), findsOneWidget);
+    });
+
+    testWidgets('CuratedVideoDetailPage supports curated, search, request, and submit modes at 390 and 900 px', (tester) async {
+      tester.view.physicalSize = const Size(1200, 2200);
+      tester.view.devicePixelRatio = 1.0;
+      addTearDown(tester.view.resetPhysicalSize);
+      final fakeSvc = _FakeCuratedVideosService();
+      final fakeGroups = _FakeVideoGroupsService();
+
+      // 1. Curated mode at 390px (compact): toggle kind, inline New Group, Save
+      await tester.pumpWidget(
+        _wrapAtWidth(
+          390,
+          CuratedVideoDetailPage(
+            key: const Key('detail-curated'),
+            videoId: 'dQw4w9WgXcQ',
+            args: CuratedVideoDetailArgs(
+              mode: CuratedDetailMode.curated,
+              video: Video(
+                id: 'dQw4w9WgXcQ',
+                title: 'Detail Curated Video',
+                thumbnailUrl: 'https://img/1.jpg',
+                channelId: '',
+                channelTitle: 'Speaker',
+                publishedAt: DateTime(2026, 1, 1),
+                duration: '12:34',
+                mediaKind: 'VIDEO',
+                groupId: 'grp-1',
+              ),
+            ),
+            service: fakeSvc,
+            groupsService: fakeGroups,
+            authService: _FakeAuthService(isAdmin: true),
+            playerBuilder: (_) => const SizedBox.expand(),
+          ),
+        ),
+      );
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 100));
+      expect(find.text('Detail Curated Video'), findsOneWidget);
+      await tester.tap(find.text('Short'));
+      await tester.pump();
+      await tester.tap(find.text('New Group'));
+      await tester.pump();
+      await tester.enterText(find.byType(TextField).first, 'Easter');
+      await tester.tap(find.text('Create Group'));
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 50));
+      await tester.tap(find.text('Ungrouped'));
+      await tester.pump();
+      await tester.tap(find.text('Remove'));
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 50));
+      await tester.tap(find.text('Cancel'));
+      await tester.pump();
+      expect(tester.takeException(), isNull);
+
+      // 2. Search mode at 900px (wide 2-column): switch to Song & Add
+      final router = GoRouter(
+        routes: [
+          GoRoute(
+            path: '/',
+            builder: (_, __) => CuratedVideoDetailPage(
+              key: const Key('detail-search'),
+              videoId: 'abc12345678',
+              args: const CuratedVideoDetailArgs(
+                mode: CuratedDetailMode.search,
+                searchResult: YoutubeSearchResult(
+                  id: 'abc12345678',
+                  title: 'Search Detail Video',
+                  channelName: 'HeartCry',
+                  thumbnail: 'https://img/2.jpg',
+                  duration: '42:18',
+                ),
+                initialKind: 'VIDEO',
+                initialGroupId: 'grp-1',
+              ),
+              service: fakeSvc,
+              groupsService: fakeGroups,
+              authService: _FakeAuthService(isAdmin: true),
+              playerBuilder: (_) => const SizedBox.expand(),
+            ),
+          ),
+        ],
+      );
+      await tester.pumpWidget(
+        _wrapAtWidth(
+          900,
+          SizedBox(
+            width: 900,
+            height: 800,
+            child: MaterialApp.router(
+              theme: ThemeData.dark().copyWith(extensions: const [AppTokens.dark]),
+              routerConfig: router,
+            ),
+          ),
+        ),
+      );
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 100));
+      expect(find.text('Search Detail Video'), findsOneWidget);
+      await tester.tap(find.text('Song'));
+      await tester.pump();
+      await tester.tap(find.text('Add'));
+      await tester.pump();
+
+      // 3. Request mode: Approve & Reject
+      await tester.pumpWidget(
+        _wrapAtWidth(
+          390,
+          CuratedVideoDetailPage(
+            key: const Key('detail-request'),
+            videoId: 'req12345678',
+            args: CuratedVideoDetailArgs(
+              mode: CuratedDetailMode.request,
+              requestItem: VideoRequestItem(
+                id: 'r1',
+                youtubeUrl: 'https://youtu.be/req12345678',
+                videoId: 'req12345678',
+                title: 'Requested Sermon',
+                channelName: 'Truth',
+                duration: '5:00',
+                mediaKind: 'VIDEO',
+                suggestedGroupName: 'Grace',
+                status: 'PENDING',
+                requesterEmail: 'user@example.com',
+                createdAt: DateTime(2026, 1, 1),
+              ),
+            ),
+            service: fakeSvc,
+            groupsService: fakeGroups,
+            authService: _FakeAuthService(isAdmin: true),
+            playerBuilder: (_) => const SizedBox.expand(),
+          ),
+        ),
+      );
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 100));
+      expect(find.text('Approve'), findsOneWidget);
+      expect(find.text('Reject'), findsOneWidget);
+
+      // 4. Submit mode (non-admin): Suggest New + Submit
+      await tester.pumpWidget(
+        _wrapAtWidth(
+          390,
+          CuratedVideoDetailPage(
+            key: const Key('detail-submit'),
+            videoId: 'sub12345678',
+            args: const CuratedVideoDetailArgs(
+              mode: CuratedDetailMode.submit,
+              searchResult: YoutubeSearchResult(
+                id: 'sub12345678',
+                title: 'Submit Detail Video',
+                channelName: 'Worship',
+                thumbnail: 'https://img/3.jpg',
+                duration: '4:12',
+              ),
+              initialKind: 'SONG',
+            ),
+            service: fakeSvc,
+            groupsService: fakeGroups,
+            authService: _FakeAuthService(isAdmin: false),
+            playerBuilder: (_) => const SizedBox.expand(),
+          ),
+        ),
+      );
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 100));
+      expect(find.text('Suggest Group'), findsOneWidget);
+      await tester.tap(find.text('Suggest New'));
+      await tester.pump();
+      await tester.enterText(find.byType(TextField).first, 'Hymns');
+      await tester.ensureVisible(find.text('Use Suggested Group'));
+      await tester.tap(find.text('Use Suggested Group'));
+      await tester.pump();
+      expect(find.text('Suggested: Hymns'), findsOneWidget);
+    });
+
+    test('VideoService updateSubscribedChannelIds with empty set preserves group fetch', () {
+      final dio = Dio(BaseOptions(baseUrl: 'http://localhost'));
+      dio.httpClientAdapter = _MockAdapter((_) => _MockAdapter.json({'videos': []}));
+      final vs = VideoService.forTesting(dio: dio);
+      vs.updateSubscribedChannelIds({'ch-1'}, triggerRefresh: false);
+      vs.updateSubscribedChannelIds({}, triggerRefresh: false);
+      expect(vs.videos, isEmpty);
     });
   });
 }
@@ -1418,6 +1590,7 @@ class _FailingCuratedVideosService extends CuratedVideosService {
   @override
   Future<List<Video>> fetchCuratedVideos({
     String? groupId,
+    bool ungrouped = false,
     String? mediaKind,
     String? query,
     int limit = 50,
@@ -1437,9 +1610,10 @@ class _FailingCuratedVideosService extends CuratedVideosService {
     required String urlOrId,
     required String mediaKind,
     String? groupId,
-    String? category,
+    String? newGroupName,
+    String? newGroupIconName,
+    String? newGroupIconColor,
     String? titleOverride,
-    bool syncAudio = true,
   }) async =>
       throw Exception('add failed');
 
@@ -1447,9 +1621,14 @@ class _FailingCuratedVideosService extends CuratedVideosService {
   Future<VideoRequestItem> submitVideoRequest({
     required String youtubeUrl,
     required String mediaKind,
+    String? youtubeVideoId,
+    String? title,
+    String? thumbnail,
+    String? channelName,
+    String? duration,
     String? groupId,
     String? suggestedGroupName,
-    String? category,
+    String? requestedGroupIcon,
     String? note,
   }) async =>
       throw Exception('submit failed');

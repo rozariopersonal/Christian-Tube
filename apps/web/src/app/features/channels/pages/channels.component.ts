@@ -234,18 +234,28 @@ import {
               @for (vreq of videoRequests(); track vreq.id) {
                 <div class="request-row">
                   <div class="req-details">
-                    <strong>{{ vreq.title || vreq.youtubeUrl }}</strong>
-                    <p class="req-url">{{ vreq.youtubeUrl }}</p>
-                    @if (vreq.suggestedGroupName) {
-                      <p class="req-notes">Suggested Group: {{ vreq.suggestedGroupName }}</p>
+                    <strong>{{ vreq.title || vreq.videoUrl }}</strong>
+                    <p class="req-url">{{ vreq.videoUrl }}</p>
+                    @if (vreq.requestedGroupName) {
+                      <p class="req-notes">Suggested Group: {{ vreq.requestedGroupName }}</p>
                     }
-                    @if (vreq.note) {
-                      <p class="req-notes">{{ vreq.note }}</p>
+                    @if (vreq.notes) {
+                      <p class="req-notes">{{ vreq.notes }}</p>
                     }
                   </div>
                   <div class="req-actions">
-                    <span class="status-badge">{{ vreq.mediaKind }} · {{ vreq.status }}</span>
+                    <span class="status-badge">{{ vreq.requestedKind }} · {{ vreq.status }}</span>
                     @if (vreq.status === 'PENDING') {
+                      @if (vreq.youtubeVideoId) {
+                        <a
+                          class="pill-chip"
+                          [routerLink]="['/curated-videos', vreq.youtubeVideoId]"
+                          [queryParams]="{ mode: 'request', requestId: vreq.id }"
+                          [state]="{ mode: 'request', requestItem: vreq }"
+                        >
+                          Play
+                        </a>
+                      }
                       <button
                         type="button"
                         class="pill-chip active"

@@ -221,10 +221,10 @@ describe('VideosService — curated videos, search, and video requests', () => {
         }),
       );
 
-      await service.listCuratedVideos({ groupId: 'g1' });
+      await service.listCuratedVideos({ groupId: 'g1', q: 'faith' });
       expect(prisma.video.findMany).toHaveBeenLastCalledWith(
         expect.objectContaining({
-          where: expect.objectContaining({ groupId: 'g1' }),
+          where: expect.objectContaining({ groupId: 'g1', AND: expect.any(Array) }),
         }),
       );
     });
@@ -252,6 +252,12 @@ describe('VideosService — curated videos, search, and video requests', () => {
       expect(res.status).toBe('submitted');
       expect(res.request.id).toBe('req-1');
       expect(cache.invalidate).toHaveBeenCalledWith('video-search');
+
+      prisma.videoGroup.findUnique.mockResolvedValueOnce({ name: 'Grace', iconName: 'church' });
+      await service.submitVideoRequest({ videoUrl: sampleResolved.id, groupId: 'g1' }, 'user-2');
+      expect(prisma.videoGroup.findUnique).toHaveBeenCalledWith(
+        expect.objectContaining({ where: { id: 'g1' } }),
+      );
     });
 
     it('rejects duplicates, pending duplicates, and per-user rate limit', async () => {
@@ -279,6 +285,7 @@ describe('VideosService — curated videos, search, and video requests', () => {
       const { service, prisma } = makeHarness();
       prisma.videoRequest.findMany.mockResolvedValue([{ id: 'r1', status: 'PENDING' }]);
       expect(await service.listVideoRequests()).toHaveLength(1);
+      expect(await service.listVideoRequests('PENDING')).toHaveLength(1);
 
       prisma.videoRequest.findUnique.mockResolvedValueOnce(null);
       await expect(service.rejectVideoRequest('missing')).rejects.toThrow(NotFoundException);

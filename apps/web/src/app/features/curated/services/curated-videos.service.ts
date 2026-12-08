@@ -25,21 +25,34 @@ export interface YoutubeSearchResult {
   channelId?: string;
   thumbnail: string;
   duration?: string;
-  isShort: boolean;
+  isShort?: boolean;
+  videoType?: string;
   mediaKindHint?: string;
   url?: string;
+  isExisting?: boolean;
+  existingMediaKind?: string | null;
+  existingGroupId?: string | null;
+  existingGroupName?: string | null;
+  existingChannelName?: string | null;
+  isPending?: boolean;
+  pendingKind?: string | null;
+  isChannelSynced?: boolean;
 }
 
 export interface VideoRequestItem {
   id: string;
-  youtubeUrl: string;
-  videoId?: string;
+  videoUrl: string;
+  youtubeVideoId?: string;
   title?: string;
-  mediaKind: string;
-  groupId?: string;
-  suggestedGroupName?: string;
-  note?: string;
+  thumbnail?: string;
+  channelName?: string;
+  duration?: string;
+  requestedKind: string;
+  requestedGroupName?: string;
+  requestedGroupIcon?: string;
+  notes?: string;
   status: string;
+  submittedBy?: string;
   createdAt: string;
 }
 
@@ -115,14 +128,15 @@ export class CuratedVideosService {
 
   async fetchCuratedVideos(opts?: {
     groupId?: string;
+    ungrouped?: boolean;
     mediaKind?: string;
     q?: string;
   }): Promise<Video[]> {
+    const isUngrouped = opts?.ungrouped || opts?.groupId === 'UNGROUPED';
     const res = await firstValueFrom(
       this.api.get<unknown>('/api/videos/curated', {
-        limit: 50,
-        offset: 0,
-        groupId: opts?.groupId || undefined,
+        groupId: !isUngrouped && opts?.groupId ? opts.groupId : undefined,
+        ungrouped: isUngrouped ? 'true' : undefined,
         mediaKind: opts?.mediaKind || undefined,
         q: opts?.q || undefined,
       }),
@@ -134,19 +148,31 @@ export class CuratedVideosService {
   }
 
   async addCuratedVideo(body: {
-    urlOrId: string;
+    videoUrlOrId?: string;
+    urlOrId?: string;
     mediaKind: string;
     groupId?: string;
-    category?: string;
+    newGroupName?: string;
+    newGroupIconName?: string;
+    newGroupIconColor?: string;
     titleOverride?: string;
   }): Promise<Video> {
+    const videoUrlOrId = (body.videoUrlOrId ?? body.urlOrId ?? '').trim();
+    const payload: Record<string, unknown> = {
+      videoUrlOrId,
+      mediaKind: body.mediaKind,
+    };
+    if (body.groupId) payload['groupId'] = body.groupId;
+    if (body.newGroupName?.trim()) payload['newGroupName'] = body.newGroupName.trim();
+    if (body.newGroupIconName) payload['newGroupIconName'] = body.newGroupIconName;
+    if (body.newGroupIconColor) payload['newGroupIconColor'] = body.newGroupIconColor;
+    if (body.titleOverride?.trim()) payload['titleOverride'] = body.titleOverride.trim();
+
     const res = await firstValueFrom(
-      this.api.post<Record<string, unknown>>('/api/videos/curated', {
-        ...body,
-        syncAudio: true,
-      }),
+      this.api.post<Record<string, unknown>>('/api/videos/curated', payload),
     );
-    return normalizeVideo(res);
+    const rawVideo = (res['video'] as Record<string, unknown> | undefined) ?? res;
+    return normalizeVideo(rawVideo);
   }
 
   async updateCuratedVideo(
@@ -154,13 +180,17 @@ export class CuratedVideosService {
     body: {
       mediaKind?: string;
       groupId?: string | null;
+      newGroupName?: string;
+      newGroupIconName?: string;
+      newGroupIconColor?: string;
       titleOverride?: string;
     },
   ): Promise<Video> {
     const res = await firstValueFrom(
       this.api.patch<Record<string, unknown>>(`/api/videos/curated/${id}`, body),
     );
-    return normalizeVideo(res);
+    const rawVideo = (res['video'] as Record<string, unknown> | undefined) ?? res;
+    return normalizeVideo(rawVideo);
   }
 
   async deleteCuratedVideo(id: string): Promise<void> {
@@ -168,15 +198,43 @@ export class CuratedVideosService {
   }
 
   async submitVideoRequest(body: {
-    youtubeUrl: string;
-    mediaKind: string;
+    videoUrl?: string;
+    youtubeUrl?: string;
+    youtubeVideoId?: string;
+    title?: string;
+    thumbnail?: string;
+    channelName?: string;
+    duration?: string;
+    requestedKind?: string;
+    mediaKind?: string;
     groupId?: string;
+    requestedGroupName?: string;
     suggestedGroupName?: string;
+    requestedGroupIcon?: string;
+    notes?: string;
     note?: string;
   }): Promise<VideoRequestItem> {
-    return firstValueFrom(
-      this.api.post<VideoRequestItem>('/api/videos/request', body),
+    const videoUrl = (body.videoUrl ?? body.youtubeUrl ?? '').trim();
+    const payload: Record<string, unknown> = {
+      videoUrl,
+      requestedKind: body.requestedKind ?? body.mediaKind ?? 'VIDEO',
+    };
+    if (body.youtubeVideoId) payload['youtubeVideoId'] = body.youtubeVideoId;
+    if (body.title) payload['title'] = body.title;
+    if (body.thumbnail) payload['thumbnail'] = body.thumbnail;
+    if (body.channelName) payload['channelName'] = body.channelName;
+    if (body.duration) payload['duration'] = body.duration;
+    if (body.groupId) payload['groupId'] = body.groupId;
+    const reqGroupName = (body.requestedGroupName ?? body.suggestedGroupName ?? '').trim();
+    if (reqGroupName) payload['requestedGroupName'] = reqGroupName;
+    if (body.requestedGroupIcon) payload['requestedGroupIcon'] = body.requestedGroupIcon;
+    const notes = (body.notes ?? body.note ?? '').trim();
+    if (notes) payload['notes'] = notes;
+
+    const res = await firstValueFrom(
+      this.api.post<VideoRequestItem | { request?: VideoRequestItem }>('/api/videos/request', payload),
     );
+    return (res as { request?: VideoRequestItem })?.request ?? (res as VideoRequestItem);
   }
 
   async fetchVideoRequests(status = 'ALL'): Promise<VideoRequestItem[]> {
@@ -186,15 +244,27 @@ export class CuratedVideosService {
     return Array.isArray(res) ? res : [];
   }
 
-  async approveVideoRequest(id: string): Promise<void> {
+  async approveVideoRequest(
+    id: string,
+    opts?: {
+      mediaKind?: string;
+      groupId?: string;
+      newGroupName?: string;
+      newGroupIconName?: string;
+      newGroupIconColor?: string;
+    },
+  ): Promise<void> {
     await firstValueFrom(
-      this.api.post<void>(`/api/videos/requests/${id}/approve`, {}),
+      this.api.post<void>(`/api/videos/requests/${id}/approve`, opts ?? {}),
     );
   }
 
-  async rejectVideoRequest(id: string): Promise<void> {
+  async rejectVideoRequest(id: string, reason?: string): Promise<void> {
     await firstValueFrom(
-      this.api.post<void>(`/api/videos/requests/${id}/reject`, {}),
+      this.api.post<void>(
+        `/api/videos/requests/${id}/reject`,
+        reason?.trim() ? { reason: reason.trim() } : {},
+      ),
     );
   }
 }
