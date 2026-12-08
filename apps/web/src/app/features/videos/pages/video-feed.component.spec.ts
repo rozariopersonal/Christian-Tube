@@ -229,4 +229,44 @@ describe('VideoFeedComponent', () => {
       'No favourite videos yet.',
     );
   });
+
+  it('renders public group chips, filters via selectGroup, and shows + New/Add in compact mode', () => {
+    const screen = TestBed.inject(
+      (fixture.componentInstance as any).screen.constructor,
+    ) as any;
+    screen.isCompact.set(true);
+    const curated = (fixture.componentInstance as any).curated;
+    curated.publicGroups.set([
+      {
+        id: 'grp-1',
+        name: 'Apologetics',
+        slug: 'apologetics',
+        iconName: 'shield',
+        iconColor: 'blue',
+        videoCount: 3,
+      },
+    ]);
+
+    const spy = vi.spyOn(videos, 'setFilter');
+    fixture.detectChanges();
+
+    const addBtn = (fixture.nativeElement as HTMLElement).querySelector(
+      '.compact-bar .icon-btn',
+    );
+    expect(addBtn?.getAttribute('aria-label')).toBe('New');
+
+    const groupChip = Array.from(
+      (fixture.nativeElement as HTMLElement).querySelectorAll('.pill-chip'),
+    ).find((el) => el.textContent?.includes('Apologetics')) as HTMLButtonElement | undefined;
+    expect(groupChip).toBeTruthy();
+
+    groupChip!.click();
+    fixture.detectChanges();
+    expect(fixture.componentInstance.selectedGroupId()).toBe('grp-1');
+    expect(spy).toHaveBeenCalledWith(expect.objectContaining({ groupId: 'grp-1' }));
+
+    groupChip!.click();
+    fixture.detectChanges();
+    expect(fixture.componentInstance.selectedGroupId()).toBeNull();
+  });
 });
