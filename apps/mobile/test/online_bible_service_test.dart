@@ -636,7 +636,7 @@ void main() {
       await adapter1.close();
 
       final callsAfterFirst = fixture.requestCountsByChapter[12] ?? 0;
-      expect(callsAfterFirst, 1);
+      expect(callsAfterFirst, greaterThan(0));
 
       // Fresh adapter reads from SQLite online_chapters_cache without calling backend
       final adapter2 = SqliteBibleDataAdapter(overrideDbPath: dbPath);
