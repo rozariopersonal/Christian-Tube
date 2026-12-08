@@ -4,13 +4,16 @@ import {
   Injectable,
   Logger,
   NotFoundException,
-} from '@nestjs/common';
-import * as crypto from 'crypto';
-import { PrismaService } from '../prisma/prisma.service';
-import { CacheService } from '../cache/cache.service';
-import { extractVideoMetadata, isSongChannel } from '../sync/metadata-extractor';
-import { AudioComApiService } from './audio-com-api.service';
-import { AdminPushService } from './admin-push.service';
+} from "@nestjs/common";
+import * as crypto from "crypto";
+import { PrismaService } from "../prisma/prisma.service";
+import { CacheService } from "../cache/cache.service";
+import {
+  extractVideoMetadata,
+  isSongChannel,
+} from "../sync/metadata-extractor";
+import { AudioComApiService } from "./audio-com-api.service";
+import { AdminPushService } from "./admin-push.service";
 
 export interface PendingAudioVideo {
   id: string;
@@ -31,8 +34,8 @@ export interface ActivityEvent {
   videoId: string;
   title: string;
   channelName: string;
-  status: 'completed' | 'failed' | 'dead' | 'short' | 'ignored';
-  source: 'mobile' | 'desktop';
+  status: "completed" | "failed" | "dead" | "short" | "ignored";
+  source: "mobile" | "desktop";
   adminEmail?: string;
   bytesUploaded?: number;
   durationSeconds?: number;
@@ -58,13 +61,36 @@ interface UploadSessionPayload {
   groupName: string | null;
 }
 
+const DAILY_DEVOTION_CHANNEL_PATTERN = /daily\s+devotion(?:s|al)?/i;
+const PRIORITY_CHANNEL_FRAGMENTS = [
+  "cfc india",
+  "chennai",
+  "rlcf",
+  "river of life",
+  "nccf",
+  "thirukattupalli",
+  "thanjavur",
+  "thanjavaur",
+  "mumbai",
+  "kottayam",
+  "huligi",
+];
+
+function channelPriority(channelName: string): number {
+  if (DAILY_DEVOTION_CHANNEL_PATTERN.test(channelName)) return 0;
+  const normalized = channelName.toLowerCase();
+  if (PRIORITY_CHANNEL_FRAGMENTS.some((part) => normalized.includes(part)))
+    return 1;
+  return 2;
+}
+
 function slugify(text: string): string {
-  const cleaned = (text || '')
+  const cleaned = (text || "")
     .trim()
     .toLowerCase()
-    .replace(/[^a-z0-9]+/g, '_')
-    .replace(/^_+|_+$/g, '');
-  return cleaned || 'misc';
+    .replace(/[^a-z0-9]+/g, "_")
+    .replace(/^_+|_+$/g, "");
+  return cleaned || "misc";
 }
 
 @Injectable()
@@ -84,11 +110,11 @@ export class AdminAudioProcessorService {
   }
 
   private pendingSetKey(): string {
-    return this.key('pending_72h');
+    return this.key("pending_72h");
   }
 
   private pendingSeededKey(): string {
-    return this.key('pending_72h_seeded');
+    return this.key("pending_72h_seeded");
   }
 
   private pendingMetaKey(videoId: string): string {
@@ -104,15 +130,15 @@ export class AdminAudioProcessorService {
   }
 
   private activityLogKey(): string {
-    return this.key('activity_log');
+    return this.key("activity_log");
   }
 
   private desktopSyncKey(): string {
-    return this.key('desktop_sync');
+    return this.key("desktop_sync");
   }
 
   private authErrorKey(): string {
-    return this.key('auth_error');
+    return this.key("auth_error");
   }
 
   /**
@@ -134,12 +160,23 @@ export class AdminAudioProcessorService {
     groupName?: string | null;
     group?: { name?: string | null } | null;
   }): Promise<void> {
-    if (!video?.id || video.audioUrl || video.type === 'SHORT' || video.mediaKind === 'SHORT') return;
-    const pubDate = video.publishedAt instanceof Date ? video.publishedAt : new Date(video.publishedAt);
+    if (
+      !video?.id ||
+      video.audioUrl ||
+      video.type === "SHORT" ||
+      video.mediaKind === "SHORT"
+    )
+      return;
+    const pubDate =
+      video.publishedAt instanceof Date
+        ? video.publishedAt
+        : new Date(video.publishedAt);
     if (Number.isNaN(pubDate.getTime())) return;
 
     const curatedDate = video.curatedAt
-      ? (video.curatedAt instanceof Date ? video.curatedAt : new Date(video.curatedAt))
+      ? video.curatedAt instanceof Date
+        ? video.curatedAt
+        : new Date(video.curatedAt)
       : null;
     const effectiveMs =
       curatedDate && !Number.isNaN(curatedDate.getTime())
@@ -152,28 +189,41 @@ export class AdminAudioProcessorService {
 
     const item: PendingAudioVideo = {
       id: video.id,
-      title: video.title || 'Untitled',
-      channelName: video.channelName || 'Unknown',
-      channelId: video.channelId || '',
+      title: video.title || "Untitled",
+      channelName: video.channelName || "Unknown",
+      channelId: video.channelId || "",
       publishedAt: pubDate.toISOString(),
       curatedAt: curatedDate ? curatedDate.toISOString() : undefined,
-      duration: video.duration || '',
-      thumbnail: video.thumbnail || `https://img.youtube.com/vi/${video.id}/hqdefault.jpg`,
-      isSongChannel: video.mediaKind === 'SONG' || isSongChannel(video.channelName || ''),
-      mediaKind: video.mediaKind || 'VIDEO',
+      duration: video.duration || "",
+      thumbnail:
+        video.thumbnail ||
+        `https://img.youtube.com/vi/${video.id}/hqdefault.jpg`,
+      isSongChannel:
+        video.mediaKind === "SONG" || isSongChannel(video.channelName || ""),
+      mediaKind: video.mediaKind || "VIDEO",
       groupId: video.groupId ?? null,
       groupName: video.group?.name ?? video.groupName ?? null,
     };
 
     const ttlSec = this.defaultWindowHours * 3600;
     await this.cache.zadd(this.pendingSetKey(), effectiveMs, video.id);
-    await this.cache.setString(this.pendingMetaKey(video.id), JSON.stringify(item), ttlSec);
-    await this.cache.setString(this.pendingSeededKey(), '1', ttlSec);
+    await this.cache.setString(
+      this.pendingMetaKey(video.id),
+      JSON.stringify(item),
+      ttlSec,
+    );
+    await this.cache.setString(this.pendingSeededKey(), "1", ttlSec);
 
     // Fire-and-forget FCM wakeup (non-blocking)
     this.push
-      .notifyNewVideo({ id: item.id, title: item.title, channelName: item.channelName })
-      .catch((err) => this.logger.warn(`Admin push warning: ${err?.message || err}`));
+      .notifyNewVideo({
+        id: item.id,
+        title: item.title,
+        channelName: item.channelName,
+      })
+      .catch((err) =>
+        this.logger.warn(`Admin push warning: ${err?.message || err}`),
+      );
   }
 
   /**
@@ -186,8 +236,8 @@ export class AdminAudioProcessorService {
     const cutoff = new Date(Date.now() - hours * 3600 * 1000);
     const rows = await this.prisma.video.findMany({
       where: {
-        type: 'VIDEO',
-        mediaKind: { not: 'SHORT' },
+        type: "VIDEO",
+        mediaKind: { not: "SHORT" },
         audioUrl: null,
         OR: [{ publishedAt: { gte: cutoff } }, { curatedAt: { gte: cutoff } }],
         AND: [
@@ -203,48 +253,62 @@ export class AdminAudioProcessorService {
         ],
       },
       include: { pipelineStatus: true, group: { select: { name: true } } },
-      orderBy: [{ curatedAt: 'desc' }, { publishedAt: 'desc' }],
+      orderBy: [{ curatedAt: "desc" }, { publishedAt: "desc" }],
       take: 100,
     });
 
     const ttlSec = hours * 3600;
     for (const v of rows) {
       const ingest = (v.pipelineStatus?.ingest as Record<string, any>) || {};
-      const status = String(ingest.status || 'pending');
-      if (status === 'completed' || status === 'ignored' || status === 'dead') continue;
-      const effectiveMs = v.curatedAt ? v.curatedAt.getTime() : v.publishedAt.getTime();
+      const status = String(ingest.status || "pending");
+      if (status === "completed" || status === "ignored" || status === "dead")
+        continue;
+      const effectiveMs = v.curatedAt
+        ? v.curatedAt.getTime()
+        : v.publishedAt.getTime();
       const item: PendingAudioVideo = {
         id: v.id,
         title: v.title,
         channelName: v.channelName,
-        channelId: v.channelId || '',
+        channelId: v.channelId || "",
         publishedAt: v.publishedAt.toISOString(),
         curatedAt: v.curatedAt ? v.curatedAt.toISOString() : undefined,
         duration: v.duration,
         thumbnail: v.thumbnail,
-        isSongChannel: v.mediaKind === 'SONG' || isSongChannel(v.channelName),
-        mediaKind: v.mediaKind || 'VIDEO',
+        isSongChannel: v.mediaKind === "SONG" || isSongChannel(v.channelName),
+        mediaKind: v.mediaKind || "VIDEO",
         groupId: v.groupId ?? null,
         groupName: v.group?.name ?? null,
       };
       await this.cache.zadd(this.pendingSetKey(), effectiveMs, v.id);
-      await this.cache.setString(this.pendingMetaKey(v.id), JSON.stringify(item), ttlSec);
+      await this.cache.setString(
+        this.pendingMetaKey(v.id),
+        JSON.stringify(item),
+        ttlSec,
+      );
     }
-    await this.cache.setString(this.pendingSeededKey(), '1', ttlSec);
+    await this.cache.setString(this.pendingSeededKey(), "1", ttlSec);
   }
 
-  async getPendingVideos(hours = this.defaultWindowHours): Promise<PendingAudioVideo[]> {
-    const effectiveHours = Math.max(1, Math.min(168, Number(hours) || this.defaultWindowHours));
+  async getPendingVideos(
+    hours = this.defaultWindowHours,
+  ): Promise<PendingAudioVideo[]> {
+    const effectiveHours = Math.max(
+      1,
+      Math.min(168, Number(hours) || this.defaultWindowHours),
+    );
     await this.ensurePendingSeeded(effectiveHours);
 
     const cutoffMs = Date.now() - effectiveHours * 3600 * 1000;
-    await this.cache.zremrangebyscore(this.pendingSetKey(), '-inf', cutoffMs);
+    await this.cache.zremrangebyscore(this.pendingSetKey(), "-inf", cutoffMs);
 
     const ids = await this.cache.zrange(this.pendingSetKey(), 0, -1);
     if (ids.length === 0) return [];
 
     // Single-batch MGET (2 Redis round-trips total, 0 Neon queries)
-    const rawItems = await this.cache.mgetStrings(ids.map((id) => this.pendingMetaKey(id)));
+    const rawItems = await this.cache.mgetStrings(
+      ids.map((id) => this.pendingMetaKey(id)),
+    );
     const result: PendingAudioVideo[] = [];
     for (let i = 0; i < ids.length; i++) {
       const raw = rawItems[i];
@@ -255,8 +319,11 @@ export class AdminAudioProcessorService {
         // ignore malformed entry
       }
     }
-    // Newest first for mobile processing (curatedAt takes precedence)
+    // Match desktop channel priorities; within each tier, honor curation then publish date.
     result.sort((a, b) => {
+      const priority =
+        channelPriority(a.channelName) - channelPriority(b.channelName);
+      if (priority !== 0) return priority;
       const aMs = new Date(a.curatedAt || a.publishedAt).getTime();
       const bMs = new Date(b.curatedAt || b.publishedAt).getTime();
       return bMs - aMs;
@@ -264,12 +331,21 @@ export class AdminAudioProcessorService {
     return result;
   }
 
-  async claimVideo(videoId: string, adminEmail: string): Promise<{ claimed: true; videoId: string }> {
-    if (!videoId) throw new BadRequestException('videoId is required');
+  async claimVideo(
+    videoId: string,
+    adminEmail: string,
+  ): Promise<{ claimed: true; videoId: string }> {
+    if (!videoId) throw new BadRequestException("videoId is required");
 
-    const acquired = await this.cache.setNxEx(this.claimLockKey(videoId), adminEmail || 'admin', 900);
+    const acquired = await this.cache.setNxEx(
+      this.claimLockKey(videoId),
+      adminEmail || "admin",
+      900,
+    );
     if (!acquired) {
-      throw new ConflictException(`Video ${videoId} is already claimed by another admin`);
+      throw new ConflictException(
+        `Video ${videoId} is already claimed by another admin`,
+      );
     }
 
     // Double-check if already completed in Neon
@@ -292,7 +368,9 @@ export class AdminAudioProcessorService {
   ): Promise<{ uploadSessionId: string; uploadUrl: string }> {
     const { videoId, mime, size } = params;
     if (!videoId || !mime || !size || size <= 0) {
-      throw new BadRequestException('videoId, mime, and positive size are required');
+      throw new BadRequestException(
+        "videoId, mime, and positive size are required",
+      );
     }
 
     const video = await this.prisma.video.findUnique({
@@ -303,8 +381,9 @@ export class AdminAudioProcessorService {
       throw new NotFoundException(`Video ${videoId} not found`);
     }
 
-    const mediaKind = video.mediaKind || 'VIDEO';
-    const channelName = video.channelName || video.channel?.name || 'General Sermons';
+    const mediaKind = video.mediaKind || "VIDEO";
+    const channelName =
+      video.channelName || video.channel?.name || "General Sermons";
     const meta = extractVideoMetadata({
       title: video.title,
       description: video.description,
@@ -313,21 +392,21 @@ export class AdminAudioProcessorService {
     });
     const speaker = meta.speaker || channelName;
     const language = video.groupId
-      ? (meta.language || '')
-      : (meta.language || video.channel?.language || 'English');
+      ? meta.language || ""
+      : meta.language || video.channel?.language || "English";
     const category =
-      mediaKind === 'SONG'
-        ? 'Songs'
+      mediaKind === "SONG"
+        ? "Songs"
         : !video.channelId
-          ? 'YouTube'
+          ? "YouTube"
           : isSongChannel(channelName)
-            ? 'Songs'
-            : 'YouTube';
+            ? "Songs"
+            : "YouTube";
     const tags = [
       ...(video.tags || []),
       speaker,
       language,
-      meta.secondaryLanguage || '',
+      meta.secondaryLanguage || "",
       video.group?.name || channelName,
     ].filter(Boolean);
 
@@ -339,7 +418,7 @@ export class AdminAudioProcessorService {
       tags,
     });
 
-    const uploadSessionId = crypto.randomBytes(16).toString('hex');
+    const uploadSessionId = crypto.randomBytes(16).toString("hex");
     const session: UploadSessionPayload = {
       audioId: created.audioId,
       successHook: created.successHook,
@@ -348,7 +427,9 @@ export class AdminAudioProcessorService {
       title: video.title,
       channelName,
       channelId: video.channelId,
-      thumbnail: video.thumbnail || `https://img.youtube.com/vi/${video.id}/hqdefault.jpg`,
+      thumbnail:
+        video.thumbnail ||
+        `https://img.youtube.com/vi/${video.id}/hqdefault.jpg`,
       publishedAt: video.publishedAt.toISOString(),
       speaker,
       language,
@@ -359,7 +440,11 @@ export class AdminAudioProcessorService {
     };
 
     // Store opaque session in Redis (TTL 30m) — successHook is never exposed to mobile
-    await this.cache.setString(this.uploadSessionKey(uploadSessionId), JSON.stringify(session), 1800);
+    await this.cache.setString(
+      this.uploadSessionKey(uploadSessionId),
+      JSON.stringify(session),
+      1800,
+    );
 
     return {
       uploadSessionId,
@@ -372,28 +457,35 @@ export class AdminAudioProcessorService {
     durationSeconds?: number;
     bytesUploaded?: number;
   }): Promise<{ audioUrl: string; streamUrl: string | null }> {
-    const raw = await this.cache.getString(this.uploadSessionKey(params.uploadSessionId));
+    const raw = await this.cache.getString(
+      this.uploadSessionKey(params.uploadSessionId),
+    );
     if (!raw) {
-      throw new NotFoundException('Upload session expired or not found');
+      throw new NotFoundException("Upload session expired or not found");
     }
     const session = JSON.parse(raw) as UploadSessionPayload;
 
     const isGroupOrCurated =
-      session.mediaKind === 'SONG' || !session.channelId || Boolean(session.groupId);
+      session.mediaKind === "SONG" ||
+      !session.channelId ||
+      Boolean(session.groupId);
     const seriesId =
-      session.mediaKind === 'SONG'
+      session.mediaKind === "SONG"
         ? session.groupId
           ? `grp-song-${session.groupId}`
-          : 'grp-song-curated'
+          : "grp-song-curated"
         : !session.channelId
           ? session.groupId
             ? `grp-yt-${session.groupId}`
-            : 'grp-yt-curated'
+            : "grp-yt-curated"
           : slugify(session.channelName);
     const seriesTitle = isGroupOrCurated
-      ? session.groupName || (session.mediaKind === 'SONG' ? 'Curated Songs' : 'Curated Videos')
+      ? session.groupName ||
+        (session.mediaKind === "SONG" ? "Curated Songs" : "Curated Videos")
       : session.channelName;
-    const seriesSpeaker = session.groupId ? 'Curated Collection' : session.speaker;
+    const seriesSpeaker = session.groupId
+      ? "Curated Collection"
+      : session.speaker;
     const collectionName = isGroupOrCurated ? seriesTitle : session.channelName;
 
     // 1. Trigger Audio.com success hook & add to collection (auto-rollover at 1000-item cap)
@@ -401,7 +493,11 @@ export class AdminAudioProcessorService {
     await this.audioCom.addToChannelCollection(collectionName, session.audioId);
 
     // 2. Quick 3-4s stream URL check (avoids HTTP gateway timeouts)
-    const streamUrl = await this.audioCom.resolveStreamUrl(session.audioId, 2, 1800);
+    const streamUrl = await this.audioCom.resolveStreamUrl(
+      session.audioId,
+      2,
+      1800,
+    );
     const audioUrl = `https://audio.com/${session.audioId}`;
     const durationSec = Math.max(0, Math.floor(params.durationSeconds || 0));
     const pubDate = new Date(session.publishedAt);
@@ -471,7 +567,9 @@ export class AdminAudioProcessorService {
       pubDate,
     );
 
-    for (const sid of [prevSeriesId, seriesId].filter((x): x is string => Boolean(x))) {
+    for (const sid of [prevSeriesId, seriesId].filter((x): x is string =>
+      Boolean(x),
+    )) {
       await this.prisma.$executeRawUnsafe(
         `UPDATE "AudioSeries" SET
            "trackCount"=(SELECT COUNT(*) FROM "AudioTrack" WHERE "seriesId"=$1),
@@ -480,7 +578,7 @@ export class AdminAudioProcessorService {
          WHERE "id"=$1`,
         sid,
       );
-      if (sid === prevSeriesId && sid.startsWith('grp-')) {
+      if (sid === prevSeriesId && sid.startsWith("grp-")) {
         await this.prisma.$executeRawUnsafe(
           `DELETE FROM "AudioSeries" WHERE "id"=$1 AND "trackCount"=0`,
           sid,
@@ -494,11 +592,11 @@ export class AdminAudioProcessorService {
     });
 
     const ingestPayload = {
-      status: 'completed',
+      status: "completed",
       retryCount: 0,
       lastRetryAt: null,
       lastError: null,
-      processedBy: 'mobile',
+      processedBy: "mobile",
       processedAt: new Date().toISOString(),
     };
     await this.prisma.$executeRawUnsafe(
@@ -521,24 +619,29 @@ export class AdminAudioProcessorService {
       videoId: session.videoId,
       title: session.title,
       channelName: session.channelName,
-      status: 'completed',
-      source: 'mobile',
+      status: "completed",
+      source: "mobile",
       adminEmail: session.adminEmail,
       bytesUploaded: params.bytesUploaded,
       durationSeconds: durationSec,
       at: new Date().toISOString(),
     });
-    await this.cache.invalidate('videos', 'channels', 'audio');
+    await this.cache.invalidate("videos", "channels", "audio");
 
     // 5. If Audio.com is still transcoding, backfill streamUrl asynchronously
     if (!streamUrl) {
-      this.backfillStreamUrlAsync(session.videoId, session.audioId).catch(() => {});
+      this.backfillStreamUrlAsync(session.videoId, session.audioId).catch(
+        () => {},
+      );
     }
 
     return { audioUrl, streamUrl };
   }
 
-  private async backfillStreamUrlAsync(videoId: string, audioId: string): Promise<void> {
+  private async backfillStreamUrlAsync(
+    videoId: string,
+    audioId: string,
+  ): Promise<void> {
     await new Promise((r) => setTimeout(r, 10000));
     const resolved = await this.audioCom.resolveStreamUrl(audioId, 3, 5000);
     if (resolved) {
@@ -547,22 +650,36 @@ export class AdminAudioProcessorService {
         resolved,
         videoId,
       );
-      await this.cache.invalidate('audio');
+      await this.cache.invalidate("audio");
     }
   }
 
   async markShort(videoId: string, adminEmail: string): Promise<{ ok: true }> {
     const video = await this.prisma.video.findUnique({
       where: { id: videoId },
-      select: { id: true, title: true, channelName: true, mediaKind: true, curatedAt: true },
+      select: {
+        id: true,
+        title: true,
+        channelName: true,
+        mediaKind: true,
+        curatedAt: true,
+      },
     });
     if (video) {
-      if (video.mediaKind === 'SONG' || (video.curatedAt != null && video.mediaKind === 'VIDEO')) {
-        this.logger.log(`Ignoring mobile markShort for curated ${video.mediaKind} ${videoId}`);
+      if (
+        video.mediaKind === "SONG" ||
+        (video.curatedAt != null && video.mediaKind === "VIDEO")
+      ) {
+        this.logger.log(
+          `Ignoring mobile markShort for curated ${video.mediaKind} ${videoId}`,
+        );
         await this.cache.delKey(this.claimLockKey(videoId));
         return { ok: true };
       }
-      await this.prisma.video.update({ where: { id: videoId }, data: { type: 'SHORT' } });
+      await this.prisma.video.update({
+        where: { id: videoId },
+        data: { type: "SHORT" },
+      });
       await this.prisma.$executeRawUnsafe(
         `INSERT INTO "VideoPipelineStatus" ("videoId", "ingest", "updatedAt")
          VALUES ($1, $2::jsonb, CURRENT_TIMESTAMP)
@@ -571,9 +688,9 @@ export class AdminAudioProcessorService {
            "updatedAt" = CURRENT_TIMESTAMP`,
         videoId,
         JSON.stringify({
-          status: 'ignored',
-          lastError: 'Ignored: YouTube Short detected (mobile)',
-          processedBy: 'mobile',
+          status: "ignored",
+          lastError: "Ignored: YouTube Short detected (mobile)",
+          processedBy: "mobile",
           processedAt: new Date().toISOString(),
         }),
       );
@@ -581,19 +698,23 @@ export class AdminAudioProcessorService {
         videoId,
         title: video.title,
         channelName: video.channelName,
-        status: 'short',
-        source: 'mobile',
+        status: "short",
+        source: "mobile",
         adminEmail,
         at: new Date().toISOString(),
       });
     }
     await this.removeFromPending(videoId);
     await this.cache.delKey(this.claimLockKey(videoId));
-    await this.cache.invalidate('videos', 'shorts');
+    await this.cache.invalidate("videos", "shorts");
     return { ok: true };
   }
 
-  async markIgnored(videoId: string, adminEmail: string, reason?: string): Promise<{ ok: true }> {
+  async markIgnored(
+    videoId: string,
+    adminEmail: string,
+    reason?: string,
+  ): Promise<{ ok: true }> {
     const video = await this.prisma.video.findUnique({
       where: { id: videoId },
       select: { id: true, title: true, channelName: true },
@@ -607,9 +728,9 @@ export class AdminAudioProcessorService {
            "updatedAt" = CURRENT_TIMESTAMP`,
         videoId,
         JSON.stringify({
-          status: 'ignored',
-          lastError: reason || 'Ignored manually by admin',
-          processedBy: 'mobile',
+          status: "ignored",
+          lastError: reason || "Ignored manually by admin",
+          processedBy: "mobile",
           processedAt: new Date().toISOString(),
         }),
       );
@@ -617,10 +738,10 @@ export class AdminAudioProcessorService {
         videoId,
         title: video.title,
         channelName: video.channelName,
-        status: 'ignored',
-        source: 'mobile',
+        status: "ignored",
+        source: "mobile",
         adminEmail,
-        error: reason || 'Ignored manually by admin',
+        error: reason || "Ignored manually by admin",
         at: new Date().toISOString(),
       });
     }
@@ -636,7 +757,7 @@ export class AdminAudioProcessorService {
     const { videoId, error, permanent } = params;
     await this.cache.delKey(this.claimLockKey(videoId));
 
-    const status = permanent ? 'dead' : 'failed';
+    const status = permanent ? "dead" : "failed";
     const video = await this.prisma.video.findUnique({
       where: { id: videoId },
       select: { id: true, title: true, channelName: true },
@@ -652,9 +773,9 @@ export class AdminAudioProcessorService {
         videoId,
         JSON.stringify({
           status,
-          lastError: (error || 'Unknown error').slice(0, 1000),
+          lastError: (error || "Unknown error").slice(0, 1000),
           lastRetryAt: new Date().toISOString(),
-          processedBy: 'mobile',
+          processedBy: "mobile",
         }),
       );
       if (permanent) {
@@ -665,9 +786,9 @@ export class AdminAudioProcessorService {
         title: video.title,
         channelName: video.channelName,
         status,
-        source: 'mobile',
+        source: "mobile",
         adminEmail,
-        error: (error || 'Unknown error').slice(0, 300),
+        error: (error || "Unknown error").slice(0, 300),
         at: new Date().toISOString(),
       });
     }
@@ -675,12 +796,101 @@ export class AdminAudioProcessorService {
   }
 
   async getReport(): Promise<Record<string, any>> {
-    const [pendingIds, rawEvents, rawDesktop, rawAuthErr, fcmDeviceCount] = await Promise.all([
+    const [
+      pendingIds,
+      rawEvents,
+      rawDesktop,
+      rawAuthErr,
+      fcmDeviceCount,
+      rawStreamUrlStats,
+      rawChannelStats,
+    ] = await Promise.all([
       this.cache.zrange(this.pendingSetKey(), 0, -1),
       this.cache.lrange(this.activityLogKey(), 0, 99),
       this.cache.getString(this.desktopSyncKey()),
       this.cache.getString(this.authErrorKey()),
       this.push.getRegisteredTokenCount(),
+      this.prisma.$queryRawUnsafe<
+        Array<{
+          uploaded: number | bigint;
+          resolved: number | bigint;
+          awaiting: number | bigint;
+          requeued: number | bigint;
+        }>
+      >(`
+        SELECT
+          COUNT(*) FILTER (WHERE t."youtubeVideoId" IS NOT NULL)::int AS uploaded,
+          COUNT(*) FILTER (
+            WHERE t."youtubeVideoId" IS NOT NULL
+              AND NULLIF(BTRIM(t."streamUrl"), '') IS NOT NULL
+          )::int AS resolved,
+          COUNT(*) FILTER (
+            WHERE t."youtubeVideoId" IS NOT NULL
+              AND NULLIF(BTRIM(t."streamUrl"), '') IS NULL
+          )::int AS awaiting,
+          (
+            SELECT COUNT(*)::int
+            FROM "Video" v
+            JOIN "VideoPipelineStatus" s ON s."videoId" = v.id
+            WHERE v.type = 'VIDEO'
+              AND v."audioUrl" IS NULL
+              AND s.ingest->>'status' = 'pending'
+              AND s.ingest->>'lastError' = 'Audio.com item unavailable; queued for re-upload'
+          ) AS requeued
+        FROM "AudioTrack" t
+        JOIN "Video" v ON v.id = t."youtubeVideoId"
+        JOIN "VideoPipelineStatus" s ON s."videoId" = v.id
+        WHERE v.type = 'VIDEO'
+          AND t."audioUrl" LIKE 'https://audio.com/%'
+          AND s.ingest->>'status' = 'completed'
+          AND s.ingest->>'processedBy' IN ('desktop', 'mobile')
+      `),
+      this.prisma.$queryRawUnsafe<
+        Array<{
+          channelName: string;
+          total: number | bigint;
+          completed: number | bigint;
+          pending: number | bigint;
+          errors: number | bigint;
+          skipped: number | bigint;
+          streamReady: number | bigint;
+          streamAwaiting: number | bigint;
+        }>
+      >(`
+        WITH video_status AS (
+          SELECT
+            v.id,
+            COALESCE(NULLIF(BTRIM(v."channelName"), ''), 'Unknown') AS "channelName",
+            COALESCE(NULLIF(s.ingest->>'status', ''), 'pending') AS status
+          FROM "Video" v
+          LEFT JOIN "VideoPipelineStatus" s ON s."videoId" = v.id
+          WHERE v.type = 'VIDEO'
+        ), stream_status AS (
+          SELECT
+            t."youtubeVideoId" AS "videoId",
+            BOOL_OR(NULLIF(BTRIM(t."streamUrl"), '') IS NOT NULL) AS ready,
+            BOOL_OR(NULLIF(BTRIM(t."streamUrl"), '') IS NULL) AS awaiting
+          FROM "AudioTrack" t
+          WHERE t."youtubeVideoId" IS NOT NULL
+            AND t."audioUrl" LIKE 'https://audio.com/%'
+          GROUP BY t."youtubeVideoId"
+        )
+        SELECT
+          v."channelName",
+          COUNT(*)::int AS total,
+          COUNT(*) FILTER (WHERE v.status = 'completed')::int AS completed,
+          COUNT(*) FILTER (
+            WHERE v.status NOT IN ('completed', 'failed', 'dead', 'ignored', 'short', 'skipped')
+          )::int AS pending,
+          COUNT(*) FILTER (WHERE v.status IN ('failed', 'dead'))::int AS errors,
+          COUNT(*) FILTER (WHERE v.status IN ('ignored', 'short', 'skipped'))::int AS skipped,
+          COUNT(*) FILTER (WHERE ss.ready IS TRUE)::int AS "streamReady",
+          COUNT(*) FILTER (WHERE ss.awaiting IS TRUE AND ss.ready IS NOT TRUE)::int AS "streamAwaiting"
+        FROM video_status v
+        LEFT JOIN stream_status ss ON ss."videoId" = v.id
+        GROUP BY v."channelName"
+        ORDER BY v."channelName" ASC
+      `),
     ]);
 
     const events: ActivityEvent[] = [];
@@ -699,11 +909,19 @@ export class AdminAudioProcessorService {
     const countStats = (sinceMs: number) => {
       const subset = events.filter((e) => new Date(e.at).getTime() >= sinceMs);
       return {
-        completed: subset.filter((e) => e.status === 'completed').length,
-        failed: subset.filter((e) => e.status === 'failed' || e.status === 'dead').length,
-        skipped: subset.filter((e) => e.status === 'short' || e.status === 'ignored').length,
-        mobileCompleted: subset.filter((e) => e.status === 'completed' && e.source === 'mobile').length,
-        desktopCompleted: subset.filter((e) => e.status === 'completed' && e.source === 'desktop').length,
+        completed: subset.filter((e) => e.status === "completed").length,
+        failed: subset.filter(
+          (e) => e.status === "failed" || e.status === "dead",
+        ).length,
+        skipped: subset.filter(
+          (e) => e.status === "short" || e.status === "ignored",
+        ).length,
+        mobileCompleted: subset.filter(
+          (e) => e.status === "completed" && e.source === "mobile",
+        ).length,
+        desktopCompleted: subset.filter(
+          (e) => e.status === "completed" && e.source === "desktop",
+        ).length,
       };
     };
 
@@ -725,20 +943,62 @@ export class AdminAudioProcessorService {
       }
     }
 
+    const streamUrlStats = rawStreamUrlStats[0] || {
+      uploaded: 0,
+      resolved: 0,
+      awaiting: 0,
+      requeued: 0,
+    };
+
+    const channelStats = rawChannelStats
+      .map((row) => ({
+        channelName: row.channelName,
+        total: Number(row.total),
+        completed: Number(row.completed),
+        pending: Number(row.pending),
+        errors: Number(row.errors),
+        skipped: Number(row.skipped),
+        streamReady: Number(row.streamReady),
+        streamAwaiting: Number(row.streamAwaiting),
+      }))
+      .sort(
+        (a, b) =>
+          channelPriority(a.channelName) - channelPriority(b.channelName) ||
+          a.channelName.localeCompare(b.channelName),
+      );
+    const videoTotals = channelStats.reduce(
+      (totals, channel) => ({
+        total: totals.total + channel.total,
+        completed: totals.completed + channel.completed,
+        pending: totals.pending + channel.pending,
+        errors: totals.errors + channel.errors,
+        skipped: totals.skipped + channel.skipped,
+      }),
+      { total: 0, completed: 0, pending: 0, errors: 0, skipped: 0 },
+    );
+
     return {
       pendingCount: pendingIds.length,
+      videoTotals,
+      channelStats,
       last24h: countStats(h24),
       last7d: countStats(d7),
       desktopSync,
       audioComAuthError: authError,
       fcmConfigured: this.push.isConfigured(),
       fcmDeviceCount,
+      streamUrlStats: {
+        uploaded: Number(streamUrlStats.uploaded),
+        resolved: Number(streamUrlStats.resolved),
+        awaiting: Number(streamUrlStats.awaiting),
+        requeued: Number(streamUrlStats.requeued),
+      },
       recentActivity: events.slice(0, 50),
     };
   }
 
   async registerDeviceToken(token: string): Promise<{ ok: true }> {
-    if (!token) throw new BadRequestException('token is required');
+    if (!token) throw new BadRequestException("token is required");
     await this.push.registerToken(token);
     return { ok: true };
   }
@@ -754,6 +1014,10 @@ export class AdminAudioProcessorService {
   }
 
   private async appendActivity(event: ActivityEvent): Promise<void> {
-    await this.cache.lpushTrim(this.activityLogKey(), JSON.stringify(event), 100);
+    await this.cache.lpushTrim(
+      this.activityLogKey(),
+      JSON.stringify(event),
+      100,
+    );
   }
 }

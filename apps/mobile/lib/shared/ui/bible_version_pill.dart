@@ -2,6 +2,7 @@ import 'dart:ui';
 import 'package:flutter/material.dart';
 
 import '../../core/theme/app_tokens.dart';
+import '../../features/engines/scripture/services/online_bible_service.dart';
 import 'bible_version_native_names.dart';
 import 'bible_version_picker_sheet.dart';
 
@@ -58,6 +59,7 @@ class BibleVersionPill extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    OnlineBibleService.ensureAvailabilityChecked();
     final tokens = context.tokens;
     final isDark = context.isDark;
     final accent = tokens.accent;

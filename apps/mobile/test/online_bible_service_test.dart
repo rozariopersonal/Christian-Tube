@@ -25,6 +25,7 @@ class _AllowAllHttpOverrides extends HttpOverrides {
 
 class _BackendProxyFixtureAdapter implements HttpClientAdapter {
   int requestCount = 0;
+  final Map<int, int> requestCountsByChapter = {};
 
   @override
   Future<ResponseBody> fetch(
@@ -37,6 +38,11 @@ class _BackendProxyFixtureAdapter implements HttpClientAdapter {
     final versionId = segments.length >= 4 ? segments[segments.length - 3] : 'MSG';
     final bookNum = int.tryParse(segments.length >= 2 ? segments[segments.length - 2] : '1') ?? 1;
     final chapter = int.tryParse(segments.isNotEmpty ? segments.last : '1') ?? 1;
+    requestCountsByChapter.update(
+      chapter,
+      (count) => count + 1,
+      ifAbsent: () => 1,
+    );
 
     final verses = <Map<String, dynamic>>[
       {
@@ -271,7 +277,7 @@ void main() {
       expect(verses, isEmpty);
       expect(OnlineBibleService.isUnavailable('nlt'), isTrue);
       expect(OnlineBibleService.isRateLimited('NLT'), isTrue);
-      expect(OnlineBibleService.unavailableLabel('NLT'), 'API limit reached');
+      expect(OnlineBibleService.unavailableLabel('NLT'), 'Unavailable');
     });
 
     test('honors Retry-After header and deterministic clock expiry', () async {
@@ -320,7 +326,7 @@ void main() {
 
       await OnlineBibleService.fetchLiveChapter('MSG', 1, 2);
       expect(OnlineBibleService.isRateLimited('MSG'), isTrue);
-      expect(OnlineBibleService.unavailableLabel('MSG'), 'API limit reached');
+      expect(OnlineBibleService.unavailableLabel('MSG'), 'Unavailable');
 
       OnlineBibleService.clearRateLimitStateForTest();
       OnlineBibleService.swapHttpClientAdapter(
@@ -353,7 +359,7 @@ void main() {
       final failed = await OnlineBibleService.fetchLiveChapter('NASB', 1, 4);
       expect(failed, isEmpty);
       expect(OnlineBibleService.isRateLimited('NASB'), isTrue);
-      expect(OnlineBibleService.unavailableLabel('NASB'), 'API limit reached');
+      expect(OnlineBibleService.unavailableLabel('NASB'), 'Unavailable');
 
       OnlineBibleService.clearRateLimitStateForTest();
       OnlineBibleService.swapHttpClientAdapter(_BackendProxyFixtureAdapter());
@@ -503,7 +509,7 @@ void main() {
       );
       await tester.pumpAndSettle();
 
-      expect(find.text('API limit reached'), findsWidgets);
+      expect(find.text('Unavailable'), findsWidgets);
       await tester.tap(find.text('NASB').last);
       await tester.pumpAndSettle();
       expect(selected, isNull);
@@ -565,11 +571,80 @@ void main() {
       await tester.pump();
 
       if (find.text('NASB').evaluate().isNotEmpty) {
-        expect(find.text('API limit reached'), findsOneWidget);
+        expect(find.text('Unavailable'), findsOneWidget);
         await tester.tap(find.text('NASB').first);
         await tester.pumpAndSettle();
         expect(selectedComparison, isNull);
       }
+    });
+
+    test('ensureAvailabilityChecked disables all rate-limited provider versions from backend status',
+        () async {
+      OnlineBibleService.clearRateLimitStateForTest();
+      final previous = OnlineBibleService.swapHttpClientAdapter(
+        _HttpStatusFixtureAdapter(
+          200,
+          body: jsonEncode({
+            'providers': {
+              'apibible': {
+                'configured': true,
+                'inCooldown': true,
+                'reason': 'rateLimited',
+                'retryAfterSec': 300,
+              },
+              'youversion': {
+                'configured': true,
+                'inCooldown': false,
+                'reason': null,
+                'retryAfterSec': 0,
+              },
+            },
+          }),
+          headers: {Headers.contentTypeHeader: [Headers.jsonContentType]},
+        ),
+      );
+      addTearDown(() {
+        OnlineBibleService.swapHttpClientAdapter(previous);
+        OnlineBibleService.clearRateLimitStateForTest();
+      });
+
+      await OnlineBibleService.ensureAvailabilityChecked(force: true);
+
+      expect(OnlineBibleService.isUnavailable('MSG'), isTrue);
+      expect(OnlineBibleService.unavailableLabel('MSG'), 'Unavailable');
+      expect(OnlineBibleService.isUnavailable('TEL_TCV'), isTrue);
+      expect(OnlineBibleService.unavailableLabel('TEL_TCV'), 'Unavailable');
+      expect(OnlineBibleService.isUnavailable('NLT'), isTrue);
+      expect(OnlineBibleService.isUnavailable('TAM_TCV'), isFalse);
+      expect(OnlineBibleService.isUnavailable('NIV'), isFalse);
+      expect(OnlineBibleService.isUnavailable('NASB'), isFalse);
+
+      // Recovery: backend reports apibible recovered & youversion unconfigured
+      OnlineBibleService.swapHttpClientAdapter(
+        _HttpStatusFixtureAdapter(
+          200,
+          body: jsonEncode({
+            'providers': {
+              'apibible': {
+                'configured': true,
+                'inCooldown': false,
+                'reason': null,
+                'retryAfterSec': 0,
+              },
+              'youversion': {
+                'configured': false,
+                'inCooldown': false,
+                'reason': null,
+                'retryAfterSec': 0,
+              },
+            },
+          }),
+          headers: {Headers.contentTypeHeader: [Headers.jsonContentType]},
+        ),
+      );
+      await OnlineBibleService.ensureAvailabilityChecked(force: true);
+      expect(OnlineBibleService.isUnavailable('MSG'), isFalse);
+      expect(OnlineBibleService.unavailableLabel('NIV'), 'Access unavailable');
     });
   });
 
@@ -629,8 +704,8 @@ void main() {
       expect(await adapter1.hasChapterLocally('NIV', 1, 12), isTrue);
       await adapter1.close();
 
-      final callsAfterFirst = fixture.requestCount;
-      expect(callsAfterFirst, greaterThanOrEqualTo(1));
+      final callsAfterFirst = fixture.requestCountsByChapter[12] ?? 0;
+      expect(callsAfterFirst, greaterThan(0));
 
       // Fresh adapter reads from SQLite online_chapters_cache without calling backend
       final adapter2 = SqliteBibleDataAdapter(overrideDbPath: dbPath);
@@ -639,7 +714,7 @@ void main() {
       expect(ch2, hasLength(6));
       expect(ch2.first['verse_span'], '1-2');
       expect(ch2.first['verse_end'], 2);
-      expect(fixture.requestCount, equals(callsAfterFirst));
+      expect(fixture.requestCountsByChapter[12], equals(callsAfterFirst));
 
       await adapter2.deleteVersion('NIV');
       await adapter2.close();

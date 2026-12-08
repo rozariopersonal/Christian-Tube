@@ -213,7 +213,6 @@ class _AudioSectionScreenState extends State<AudioSectionScreen> {
       ]),
       builder: (context, _) {
         final state = _controller.state;
-        final isAdmin = AuthService().isAdmin;
         final filtered = state.seriesForSection(
           widget.format,
           category: _selectedCategory,
@@ -236,25 +235,6 @@ class _AudioSectionScreenState extends State<AudioSectionScreen> {
               ),
             ),
             actions: [
-              if (widget.format == AudioFormat.songs ||
-                  widget.format == AudioFormat.youtube)
-                IconButton(
-                  icon: const Icon(Icons.add_rounded),
-                  color: tokens.onSurfaceMuted,
-                  tooltip: isAdmin ? 'Add' : 'New',
-                  onPressed: () async {
-                    final kind =
-                        widget.format == AudioFormat.songs ? 'SONG' : 'VIDEO';
-                    await context.push(
-                      isAdmin
-                          ? '/curated-videos?kind=$kind'
-                          : '/submit-video?kind=$kind',
-                    );
-                    if (mounted) {
-                      _controller.loadData(forceRefresh: true);
-                    }
-                  },
-                ),
               IconButton(
                 icon: const Icon(Icons.search_rounded),
                 color: tokens.onSurfaceMuted,

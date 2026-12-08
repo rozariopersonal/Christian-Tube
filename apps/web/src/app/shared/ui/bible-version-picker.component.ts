@@ -3,6 +3,7 @@ import {
   Component,
   ElementRef,
   HostListener,
+  OnInit,
   ViewChild,
   computed,
   inject,
@@ -516,11 +517,15 @@ export interface BibleVersionSelectionEvent {
     `,
   ],
 })
-export class BibleVersionPickerComponent {
+export class BibleVersionPickerComponent implements OnInit {
   private readonly el = inject(ElementRef<HTMLElement>);
   private readonly selectionService = inject(BibleVersionSelectionService);
   private readonly contentPrefs = inject(ContentPreferencesService);
   private readonly onlineBible = inject(OnlineBibleService);
+
+  ngOnInit(): void {
+    void this.onlineBible.ensureAvailabilityChecked?.();
+  }
 
   readonly contextKey = input.required<string>();
   readonly maxSelections = input<number>(DEFAULT_MAX_VERSIONS);

@@ -203,6 +203,15 @@ describe('VideosService — curated videos, search, and video requests', () => {
         expect.any(Function),
       );
     });
+
+    it('still returns resolved metadata if Postgres enrichment fails', async () => {
+      const { service, prisma, youtube } = makeHarness({ cache: null });
+      youtube.searchVideos.mockResolvedValue([sampleResolved]);
+      prisma.video.findMany.mockRejectedValueOnce(new Error('db unavailable'));
+      const res = await service.searchYoutubeVideos('https://youtu.be/dQw4w9WgXcQ');
+      expect(res).toHaveLength(1);
+      expect(res[0].id).toBe(sampleResolved.id);
+    });
   });
 
   describe('listCuratedVideos', () => {
@@ -567,6 +576,27 @@ describe('VideosService — curated videos, search, and video requests', () => {
         where: { id: 'custom-series' },
         data: { trackCount: 2, latestPublishedAt: new Date('2026-02-01T00:00:00Z') },
       });
+    });
+
+    it('succeeds when post-save audio series sync or cache invalidation fails', async () => {
+      const { service, prisma, cache } = makeHarness();
+      prisma.video.upsert.mockResolvedValueOnce({
+        id: sampleResolved.id,
+        title: sampleResolved.title,
+        mediaKind: 'SHORT',
+        groupId: null,
+        group: null,
+        channel: null,
+      });
+      prisma.audioTrack.findMany.mockRejectedValueOnce(new Error('pipeline table error'));
+      cache.invalidate.mockRejectedValueOnce(new Error('redis down'));
+
+      const res = await service.addCuratedVideo({
+        videoUrlOrId: sampleResolved.id,
+        mediaKind: 'SHORT',
+      });
+      expect(res.status).toBe('added');
+      expect(res.video.id).toBe(sampleResolved.id);
     });
   });
 });

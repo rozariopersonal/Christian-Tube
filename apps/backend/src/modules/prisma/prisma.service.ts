@@ -11,18 +11,32 @@ export class PrismaService extends PrismaClient implements OnModuleInit, OnModul
       this.logger.log('✅ Prisma connected successfully to PostgreSQL database.');
 
       await this.ensureOnlineBibleSchema();
+      await this.ensureCoreSchema();
+      await this.ensureEmbeddingSchema();
+      this.logger.log('✅ PostgreSQL database tables verified and created.');
+    } catch (e: any) {
+      this.logger.error(`⚠️ Prisma connection or table init error: ${e.message}`);
+    }
+  }
 
-      // Auto-create core tables on boot if not already present
-      await this.$executeRawUnsafe(`
-        CREATE TABLE IF NOT EXISTS "WebSession" (
+  private async ensureCoreSchema() {
+    const statements: [string, string][] = [
+      [
+        'WebSession table',
+        `CREATE TABLE IF NOT EXISTS "WebSession" (
           "tokenHash" TEXT NOT NULL PRIMARY KEY,
           "userId" TEXT NOT NULL,
           "email" TEXT NOT NULL,
           "expiresAt" TIMESTAMP(3) NOT NULL
-        );
-        CREATE INDEX IF NOT EXISTS "WebSession_expiresAt_idx" ON "WebSession"("expiresAt");
-
-        CREATE TABLE IF NOT EXISTS "Channel" (
+        )`,
+      ],
+      [
+        'WebSession index',
+        `CREATE INDEX IF NOT EXISTS "WebSession_expiresAt_idx" ON "WebSession"("expiresAt")`,
+      ],
+      [
+        'Channel table',
+        `CREATE TABLE IF NOT EXISTS "Channel" (
           "id" TEXT NOT NULL PRIMARY KEY,
           "name" TEXT NOT NULL,
           "description" TEXT,
@@ -36,17 +50,26 @@ export class PrismaService extends PrismaClient implements OnModuleInit, OnModul
           "lastSyncedAt" TIMESTAMP(3),
           "createdAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
           "updatedAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP
-        );
-
-        ALTER TABLE "Channel" ADD COLUMN IF NOT EXISTS "syncCursor" TEXT;
-        ALTER TABLE "Channel" ADD COLUMN IF NOT EXISTS "syncStatus" TEXT DEFAULT 'IDLE';
-
-        DO $$ BEGIN
+        )`,
+      ],
+      [
+        'Channel syncCursor column',
+        `ALTER TABLE "Channel" ADD COLUMN IF NOT EXISTS "syncCursor" TEXT`,
+      ],
+      [
+        'Channel syncStatus column',
+        `ALTER TABLE "Channel" ADD COLUMN IF NOT EXISTS "syncStatus" TEXT DEFAULT 'IDLE'`,
+      ],
+      [
+        'VideoKind enum',
+        `DO $$ BEGIN
           CREATE TYPE "VideoKind" AS ENUM ('VIDEO', 'SHORT', 'SONG');
         EXCEPTION WHEN duplicate_object THEN NULL;
-        END $$;
-
-        CREATE TABLE IF NOT EXISTS "VideoGroup" (
+        END $$`,
+      ],
+      [
+        'VideoGroup table',
+        `CREATE TABLE IF NOT EXISTS "VideoGroup" (
           "id" TEXT NOT NULL PRIMARY KEY,
           "name" TEXT NOT NULL,
           "slug" TEXT NOT NULL UNIQUE,
@@ -57,9 +80,11 @@ export class PrismaService extends PrismaClient implements OnModuleInit, OnModul
           "isActive" BOOLEAN NOT NULL DEFAULT true,
           "createdAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
           "updatedAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP
-        );
-
-        CREATE TABLE IF NOT EXISTS "Video" (
+        )`,
+      ],
+      [
+        'Video table',
+        `CREATE TABLE IF NOT EXISTS "Video" (
           "id" TEXT NOT NULL PRIMARY KEY,
           "type" TEXT NOT NULL DEFAULT 'VIDEO',
           "mediaKind" "VideoKind" NOT NULL DEFAULT 'VIDEO',
@@ -79,14 +104,27 @@ export class PrismaService extends PrismaClient implements OnModuleInit, OnModul
           "category" TEXT,
           "createdAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
           "updatedAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP
-        );
-
-        ALTER TABLE "Video" ALTER COLUMN "channelId" DROP NOT NULL;
-        ALTER TABLE "Video" ADD COLUMN IF NOT EXISTS "groupId" TEXT;
-        ALTER TABLE "Video" ADD COLUMN IF NOT EXISTS "mediaKind" "VideoKind" NOT NULL DEFAULT 'VIDEO';
-        ALTER TABLE "Video" ADD COLUMN IF NOT EXISTS "curatedAt" TIMESTAMP(3);
-
-        CREATE TABLE IF NOT EXISTS "VideoRequest" (
+        )`,
+      ],
+      [
+        'Video channelId nullability',
+        `ALTER TABLE "Video" ALTER COLUMN "channelId" DROP NOT NULL`,
+      ],
+      [
+        'Video groupId column',
+        `ALTER TABLE "Video" ADD COLUMN IF NOT EXISTS "groupId" TEXT`,
+      ],
+      [
+        'Video mediaKind column',
+        `ALTER TABLE "Video" ADD COLUMN IF NOT EXISTS "mediaKind" "VideoKind" NOT NULL DEFAULT 'VIDEO'`,
+      ],
+      [
+        'Video curatedAt column',
+        `ALTER TABLE "Video" ADD COLUMN IF NOT EXISTS "curatedAt" TIMESTAMP(3)`,
+      ],
+      [
+        'VideoRequest table',
+        `CREATE TABLE IF NOT EXISTS "VideoRequest" (
           "id" TEXT NOT NULL PRIMARY KEY,
           "videoUrl" TEXT NOT NULL,
           "youtubeVideoId" TEXT NOT NULL,
@@ -102,16 +140,20 @@ export class PrismaService extends PrismaClient implements OnModuleInit, OnModul
           "submittedBy" TEXT,
           "createdAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
           "updatedAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP
-        );
-
-        DO $$ BEGIN
+        )`,
+      ],
+      [
+        'AudioSeries groupId compatibility block',
+        `DO $$ BEGIN
           IF to_regclass('"AudioSeries"') IS NOT NULL THEN
             ALTER TABLE "AudioSeries" ADD COLUMN IF NOT EXISTS "groupId" TEXT;
             CREATE INDEX IF NOT EXISTS "AudioSeries_groupId_idx" ON "AudioSeries"("groupId");
           END IF;
-        END $$;
-
-        CREATE TABLE IF NOT EXISTS "ChannelRequest" (
+        END $$`,
+      ],
+      [
+        'ChannelRequest table',
+        `CREATE TABLE IF NOT EXISTS "ChannelRequest" (
           "id" TEXT NOT NULL PRIMARY KEY,
           "channelUrl" TEXT NOT NULL,
           "channelName" TEXT,
@@ -120,10 +162,15 @@ export class PrismaService extends PrismaClient implements OnModuleInit, OnModul
           "submittedBy" TEXT,
           "createdAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
           "updatedAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP
-        );
-        ALTER TABLE "ChannelRequest" ADD COLUMN IF NOT EXISTS "channelName" TEXT;
-
-        CREATE TABLE IF NOT EXISTS "User" (
+        )`,
+      ],
+      [
+        'ChannelRequest channelName column',
+        `ALTER TABLE "ChannelRequest" ADD COLUMN IF NOT EXISTS "channelName" TEXT`,
+      ],
+      [
+        'User table',
+        `CREATE TABLE IF NOT EXISTS "User" (
           "id" TEXT NOT NULL PRIMARY KEY,
           "email" TEXT NOT NULL UNIQUE,
           "displayName" TEXT,
@@ -133,9 +180,11 @@ export class PrismaService extends PrismaClient implements OnModuleInit, OnModul
           "lastLoginAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
           "createdAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
           "updatedAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP
-        );
-
-        CREATE TABLE IF NOT EXISTS "MicroFeedItem" (
+        )`,
+      ],
+      [
+        'MicroFeedItem table',
+        `CREATE TABLE IF NOT EXISTS "MicroFeedItem" (
           "id" TEXT NOT NULL PRIMARY KEY,
           "engine" TEXT NOT NULL DEFAULT 'scripture',
           "bookNumber" INTEGER,
@@ -149,37 +198,93 @@ export class PrismaService extends PrismaClient implements OnModuleInit, OnModul
           "category" TEXT NOT NULL DEFAULT 'General',
           "backgroundPreset" TEXT NOT NULL DEFAULT 'mountain_dawn',
           "tags" TEXT[] DEFAULT ARRAY[]::TEXT[],
-          "favouritesCount" INTEGER NOT NULL DEFAULT 0,
+          "likesCount" INTEGER NOT NULL DEFAULT 0,
           "sharesCount" INTEGER NOT NULL DEFAULT 0,
           "isFeatured" BOOLEAN NOT NULL DEFAULT false,
           "createdAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
           "updatedAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP
-        );
+        )`,
+      ],
+      [
+        'Video channelId index',
+        `CREATE INDEX IF NOT EXISTS "Video_channelId_idx" ON "Video"("channelId")`,
+      ],
+      [
+        'Video groupId index',
+        `CREATE INDEX IF NOT EXISTS "Video_groupId_idx" ON "Video"("groupId")`,
+      ],
+      [
+        'Video mediaKind index',
+        `CREATE INDEX IF NOT EXISTS "Video_mediaKind_idx" ON "Video"("mediaKind")`,
+      ],
+      [
+        'Video curatedAt index',
+        `CREATE INDEX IF NOT EXISTS "Video_curatedAt_idx" ON "Video"("curatedAt")`,
+      ],
+      [
+        'Video publishedAt index',
+        `CREATE INDEX IF NOT EXISTS "Video_publishedAt_idx" ON "Video"("publishedAt")`,
+      ],
+      [
+        'Video type index',
+        `CREATE INDEX IF NOT EXISTS "Video_type_idx" ON "Video"("type")`,
+      ],
+      [
+        'Video category index',
+        `CREATE INDEX IF NOT EXISTS "Video_category_idx" ON "Video"("category")`,
+      ],
+      [
+        'VideoGroup isActive index',
+        `CREATE INDEX IF NOT EXISTS "VideoGroup_isActive_idx" ON "VideoGroup"("isActive")`,
+      ],
+      [
+        'VideoGroup name index',
+        `CREATE INDEX IF NOT EXISTS "VideoGroup_name_idx" ON "VideoGroup"("name")`,
+      ],
+      [
+        'VideoRequest status index',
+        `CREATE INDEX IF NOT EXISTS "VideoRequest_status_createdAt_idx" ON "VideoRequest"("status", "createdAt")`,
+      ],
+      [
+        'VideoRequest youtubeVideoId index',
+        `CREATE INDEX IF NOT EXISTS "VideoRequest_youtubeVideoId_idx" ON "VideoRequest"("youtubeVideoId")`,
+      ],
+      [
+        'Channel isActive index',
+        `CREATE INDEX IF NOT EXISTS "Channel_isActive_idx" ON "Channel"("isActive")`,
+      ],
+      [
+        'Channel category index',
+        `CREATE INDEX IF NOT EXISTS "Channel_category_idx" ON "Channel"("category")`,
+      ],
+      [
+        'User isBlocked index',
+        `CREATE INDEX IF NOT EXISTS "User_isBlocked_idx" ON "User"("isBlocked")`,
+      ],
+      [
+        'User email index',
+        `CREATE INDEX IF NOT EXISTS "User_email_idx" ON "User"("email")`,
+      ],
+      [
+        'MicroFeedItem engine index',
+        `CREATE INDEX IF NOT EXISTS "MicroFeedItem_engine_idx" ON "MicroFeedItem"("engine")`,
+      ],
+      [
+        'MicroFeedItem category index',
+        `CREATE INDEX IF NOT EXISTS "MicroFeedItem_category_idx" ON "MicroFeedItem"("category")`,
+      ],
+      [
+        'MicroFeedItem isFeatured index',
+        `CREATE INDEX IF NOT EXISTS "MicroFeedItem_isFeatured_idx" ON "MicroFeedItem"("isFeatured")`,
+      ],
+    ];
 
-        CREATE INDEX IF NOT EXISTS "Video_channelId_idx" ON "Video"("channelId");
-        CREATE INDEX IF NOT EXISTS "Video_groupId_idx" ON "Video"("groupId");
-        CREATE INDEX IF NOT EXISTS "Video_mediaKind_idx" ON "Video"("mediaKind");
-        CREATE INDEX IF NOT EXISTS "Video_curatedAt_idx" ON "Video"("curatedAt");
-        CREATE INDEX IF NOT EXISTS "Video_publishedAt_idx" ON "Video"("publishedAt");
-        CREATE INDEX IF NOT EXISTS "Video_type_idx" ON "Video"("type");
-        CREATE INDEX IF NOT EXISTS "Video_category_idx" ON "Video"("category");
-        CREATE INDEX IF NOT EXISTS "VideoGroup_isActive_idx" ON "VideoGroup"("isActive");
-        CREATE INDEX IF NOT EXISTS "VideoGroup_name_idx" ON "VideoGroup"("name");
-        CREATE INDEX IF NOT EXISTS "VideoRequest_status_createdAt_idx" ON "VideoRequest"("status", "createdAt");
-        CREATE INDEX IF NOT EXISTS "VideoRequest_youtubeVideoId_idx" ON "VideoRequest"("youtubeVideoId");
-        CREATE INDEX IF NOT EXISTS "Channel_isActive_idx" ON "Channel"("isActive");
-        CREATE INDEX IF NOT EXISTS "Channel_category_idx" ON "Channel"("category");
-        CREATE INDEX IF NOT EXISTS "User_isBlocked_idx" ON "User"("isBlocked");
-        CREATE INDEX IF NOT EXISTS "User_email_idx" ON "User"("email");
-        CREATE INDEX IF NOT EXISTS "MicroFeedItem_engine_idx" ON "MicroFeedItem"("engine");
-        CREATE INDEX IF NOT EXISTS "MicroFeedItem_category_idx" ON "MicroFeedItem"("category");
-        CREATE INDEX IF NOT EXISTS "MicroFeedItem_isFeatured_idx" ON "MicroFeedItem"("isFeatured");
-      `);
-
-      await this.ensureEmbeddingSchema();
-      this.logger.log('✅ PostgreSQL database tables verified and created.');
-    } catch (e: any) {
-      this.logger.error(`⚠️ Prisma connection or table init error: ${e.message}`);
+    for (const [name, sql] of statements) {
+      try {
+        await this.$executeRawUnsafe(sql);
+      } catch (e: any) {
+        this.logger.warn(`Core schema step '${name}' failed: ${e.message}`);
+      }
     }
   }
 
@@ -206,13 +311,19 @@ export class PrismaService extends PrismaClient implements OnModuleInit, OnModul
            CONSTRAINT "VideoPipelineStatus_videoId_fkey"
              FOREIGN KEY ("videoId") REFERENCES "Video"("id")
              ON DELETE CASCADE ON UPDATE CASCADE
-         );
-         CREATE INDEX IF NOT EXISTS "VideoPipelineStatus_transcription_status_idx"
-           ON "VideoPipelineStatus" ((transcription->>'status'))
-           WHERE transcription->>'status' IN ('pending', 'failed');
-         CREATE INDEX IF NOT EXISTS "VideoPipelineStatus_embedding_status_idx"
-           ON "VideoPipelineStatus" ((embedding->>'status'))
-           WHERE embedding->>'status' IN ('pending', 'failed');`,
+         )`,
+      ],
+      [
+        "VideoPipelineStatus transcription status index",
+        `CREATE INDEX IF NOT EXISTS "VideoPipelineStatus_transcription_status_idx"
+          ON "VideoPipelineStatus" ((transcription->>'status'))
+          WHERE transcription->>'status' IN ('pending', 'failed')`,
+      ],
+      [
+        "VideoPipelineStatus embedding status index",
+        `CREATE INDEX IF NOT EXISTS "VideoPipelineStatus_embedding_status_idx"
+          ON "VideoPipelineStatus" ((embedding->>'status'))
+          WHERE embedding->>'status' IN ('pending', 'failed')`,
       ],
       [
         "VideoChunk table",
@@ -240,15 +351,27 @@ export class PrismaService extends PrismaClient implements OnModuleInit, OnModul
            CONSTRAINT "VideoChunk_videoId_fkey"
              FOREIGN KEY ("videoId") REFERENCES "Video"("id")
              ON DELETE CASCADE ON UPDATE CASCADE
-         );`,
+         )`,
       ],
       [
         "VideoChunk split columns",
-        `ALTER TABLE "VideoChunk" ALTER COLUMN "embedding" DROP NOT NULL;
-         ALTER TABLE "VideoChunk" ALTER COLUMN "model" DROP NOT NULL;
-         ALTER TABLE "VideoChunk" ADD COLUMN IF NOT EXISTS "embeddingStatus" TEXT DEFAULT 'pending';
-         ALTER TABLE "VideoChunk" ADD COLUMN IF NOT EXISTS "embeddingError" TEXT;
-         ALTER TABLE "VideoChunk" ADD COLUMN IF NOT EXISTS "embeddingRetryCount" INTEGER DEFAULT 0;`,
+        `ALTER TABLE "VideoChunk" ALTER COLUMN "embedding" DROP NOT NULL`,
+      ],
+      [
+        "VideoChunk model nullability",
+        `ALTER TABLE "VideoChunk" ALTER COLUMN "model" DROP NOT NULL`,
+      ],
+      [
+        "VideoChunk embeddingStatus column",
+        `ALTER TABLE "VideoChunk" ADD COLUMN IF NOT EXISTS "embeddingStatus" TEXT DEFAULT 'pending'`,
+      ],
+      [
+        "VideoChunk embeddingError column",
+        `ALTER TABLE "VideoChunk" ADD COLUMN IF NOT EXISTS "embeddingError" TEXT`,
+      ],
+      [
+        "VideoChunk embeddingRetryCount column",
+        `ALTER TABLE "VideoChunk" ADD COLUMN IF NOT EXISTS "embeddingRetryCount" INTEGER DEFAULT 0`,
       ],
       [
         "Transcription table",
@@ -265,20 +388,32 @@ export class PrismaService extends PrismaClient implements OnModuleInit, OnModul
            CONSTRAINT "Transcription_videoId_fkey"
              FOREIGN KEY ("videoId") REFERENCES "Video"("id")
              ON DELETE CASCADE ON UPDATE CASCADE
-         );
-         CREATE INDEX IF NOT EXISTS "Transcription_contentVersion_idx"
-           ON "Transcription"("contentVersion");`,
+         )`,
+      ],
+      [
+        "Transcription contentVersion index",
+        `CREATE INDEX IF NOT EXISTS "Transcription_contentVersion_idx"
+          ON "Transcription"("contentVersion")`,
       ],
       [
         "VideoChunk indexes",
-        `CREATE UNIQUE INDEX IF NOT EXISTS "VideoChunk_videoId_seq_key" ON "VideoChunk"("videoId", "seq");
-         CREATE INDEX IF NOT EXISTS "VideoChunk_model_version_idx" ON "VideoChunk"("model", "version");
-         CREATE INDEX IF NOT EXISTS "VideoChunk_embedding_status_idx"
+        `CREATE UNIQUE INDEX IF NOT EXISTS "VideoChunk_videoId_seq_key" ON "VideoChunk"("videoId", "seq")`,
+      ],
+      [
+        "VideoChunk model version index",
+        `CREATE INDEX IF NOT EXISTS "VideoChunk_model_version_idx" ON "VideoChunk"("model", "version")`,
+      ],
+      [
+        "VideoChunk embedding status index",
+        `CREATE INDEX IF NOT EXISTS "VideoChunk_embedding_status_idx"
            ON "VideoChunk"("embeddingStatus")
-           WHERE "embeddingStatus" IS DISTINCT FROM 'completed';
-         CREATE INDEX IF NOT EXISTS "VideoChunk_embedding_hnsw_idx"
+           WHERE "embeddingStatus" IS DISTINCT FROM 'completed'`,
+      ],
+      [
+        "VideoChunk embedding HNSW index",
+        `CREATE INDEX IF NOT EXISTS "VideoChunk_embedding_hnsw_idx"
            ON "VideoChunk" USING hnsw ("embedding" vector_cosine_ops)
-           WITH (m = 16, ef_construction = 64);`,
+           WITH (m = 16, ef_construction = 64)`,
       ],
     ];
 

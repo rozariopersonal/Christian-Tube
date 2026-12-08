@@ -131,11 +131,11 @@ describe('UsersService', () => {
         }),
       );
       const createData = prisma.userPreference.create.mock.calls[0][0].data;
-      expect(createData.videoChannelIds).toBeUndefined();
-      expect(createData.shortsChannelIds).toBeUndefined();
-      expect(createData.bibleVersionIds).toBeUndefined();
-      expect(createData.dailyReminderEnabled).toBeUndefined();
-      expect(createData.dailyReminderTime).toBeUndefined();
+      expect(createData.videoChannelIds).toEqual([]);
+      expect(createData.shortsChannelIds).toEqual([]);
+      expect(createData.bibleVersionIds).toEqual([]);
+      expect(createData.dailyReminderEnabled).toBe(false);
+      expect(createData.dailyReminderTime).toBe('07:00');
       expect(res).toEqual(defaultPref);
     });
 
@@ -192,11 +192,11 @@ describe('UsersService', () => {
         }),
       );
       const upsertCreate = prisma.userPreference.upsert.mock.calls[0][0].create;
-      expect(upsertCreate.videoChannelIds).toBeUndefined();
-      expect(upsertCreate.shortsChannelIds).toBeUndefined();
-      expect(upsertCreate.bibleVersionIds).toBeUndefined();
-      expect(upsertCreate.dailyReminderEnabled).toBeUndefined();
-      expect(upsertCreate.dailyReminderTime).toBeUndefined();
+      expect(upsertCreate.videoChannelIds).toEqual([]);
+      expect(upsertCreate.shortsChannelIds).toEqual([]);
+      expect(upsertCreate.bibleVersionIds).toEqual([]);
+      expect(upsertCreate.dailyReminderEnabled).toBe(false);
+      expect(upsertCreate.dailyReminderTime).toBe('07:00');
       expect(prisma.channelSubscription.upsert).not.toHaveBeenCalled();
       expect(prisma.channelSubscription.deleteMany).not.toHaveBeenCalled();
       expect(res).toEqual(savedPref);

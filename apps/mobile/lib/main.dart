@@ -1,3 +1,4 @@
+import 'dart:async' show unawaited;
 import 'package:flutter/foundation.dart' show debugPrint, kIsWeb;
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
@@ -7,6 +8,9 @@ import 'core/api/release_revision.dart';
 import 'core/config/app_config.dart';
 import 'core/engines/active_engine.g.dart';
 import 'core/link/deep_link_controller.dart';
+import 'core/link/share_intent_controller.dart';
+import 'core/link/share_intent_parser.dart';
+import 'core/link/widgets/share_youtube_dialog.dart';
 import 'core/models/playlist.dart';
 import 'core/models/short.dart';
 import 'core/models/video.dart';
@@ -36,6 +40,7 @@ import 'features/playlists/services/playlist_service.dart';
 import 'features/playlists/services/watch_later_service.dart';
 import 'features/profile/admin_users_screen.dart';
 import 'features/admin/screens/audio_processor_report_screen.dart';
+import 'features/admin/services/admin_audio_route_guard.dart';
 import 'features/admin/services/admin_audio_background_coordinator.dart';
 import 'features/admin/services/admin_fcm_service.dart';
 import 'features/admin/services/admin_pending_requests_service.dart';
@@ -93,10 +98,10 @@ void main() async {
   configureUrlStrategy();
   await AppConfig.initialize();
 
-  // Resolve the dataset revision (used to cache-bust every release-asset URL)
-  // before the first frame so book covers / fonts render at the current
-  // revision instead of a stale cached copy.
-  await ReleaseRevision.load();
+  // Seed cached dataset revision from prefs immediately, then refresh from
+  // the live manifest in the background so startup never blocks on network IO.
+  await ReleaseRevision.loadCached();
+  unawaited(ReleaseRevision.load());
   await UserPreferenceService().initialize();
 
   // Run secondary initializations in background to eliminate startup blank screen
@@ -113,19 +118,19 @@ void main() async {
     } catch (_) {}
   }
 
-  // Native: initialize background audio playback with a bounded timeout so
-  // AudioService is ready before AudioPlayerController is instantiated.
+  // Native: initialize background audio playback without blocking the first
+  // Flutter frame so slow AudioService binding cannot hold the white splash.
   if (!kIsWeb) {
-    try {
-      await JustAudioBackground.init(
+    unawaited(
+      JustAudioBackground.init(
         androidNotificationChannelId: 'org.rozario.christiantube.mobile.channel.audio',
         androidNotificationChannelName: 'Audio playback',
         androidNotificationOngoing: true,
         androidNotificationIcon: 'mipmap/ic_launcher',
-      ).timeout(const Duration(seconds: 3));
-    } catch (e) {
-      debugPrint('JustAudioBackground init warning: $e');
-    }
+      ).timeout(const Duration(seconds: 3)).catchError((Object e) {
+        debugPrint('JustAudioBackground init warning: $e');
+      }),
+    );
   }
 
   runApp(const ChristianApp());
@@ -139,7 +144,8 @@ Future<void> screensaverMain() async {
   WidgetsFlutterBinding.ensureInitialized();
   initPlatformDatabases();
   await AppConfig.initialize();
-  await ReleaseRevision.load();
+  await ReleaseRevision.loadCached();
+  unawaited(ReleaseRevision.load());
   await UserPreferenceService().initialize();
   runApp(const ScriptureScreensaverApp());
 }
@@ -159,6 +165,7 @@ class _ChristianAppState extends State<ChristianApp> {
   final UserPreferenceService _preferenceService = UserPreferenceService();
   bool _wasAdmin = false;
 
+  final GlobalKey<NavigatorState> _rootNavigatorKey = GlobalKey<NavigatorState>();
   late final GoRouter _router;
 
   @override
@@ -178,6 +185,7 @@ class _ChristianAppState extends State<ChristianApp> {
     }
 
     _router = GoRouter(
+      navigatorKey: _rootNavigatorKey,
       initialLocation: initialLoc,
       redirect: (context, state) {
         if (state.matchedLocation == '/' || state.matchedLocation.isEmpty) {
@@ -575,7 +583,7 @@ class _ChristianAppState extends State<ChristianApp> {
             GoRoute(
               path: '/admin/audio-processor',
               redirect: (context, state) =>
-                  AuthService().isAdmin ? null : '/profile',
+                  adminAudioProcessorRedirect(_authService.isAdmin),
               builder: (context, state) => const AudioProcessorReportScreen(),
             ),
           ],
@@ -584,6 +592,20 @@ class _ChristianAppState extends State<ChristianApp> {
     );
     BiblePassageNavigator.instance.init(_router);
     DeepLinkController.instance.attach(_router);
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted) return;
+      ShareIntentController.instance.attach(
+        authService: _authService,
+        onTarget: _openSharedYoutubePopup,
+        onUnsupported: () {
+          _showShareMessage('Share a YouTube video or channel link.');
+        },
+        onRequireSignIn: () {
+          _router.push('/profile');
+          _showShareMessage('Sign in to add or request this YouTube link.');
+        },
+      );
+    });
     NotificationService.onNotificationPayload = (payload) {
       _router.push(payload);
     };
@@ -614,6 +636,34 @@ class _ChristianAppState extends State<ChristianApp> {
           _router.push(payload);
         });
       }
+    });
+  }
+
+  void _openSharedYoutubePopup(ParsedShareTarget target, {int attempts = 0}) {
+    if (!mounted) return;
+    final ctx = _rootNavigatorKey.currentContext;
+    if (ctx != null && ctx.mounted) {
+      showShareYoutubeDialog(ctx, target: target);
+      return;
+    }
+    if (attempts >= 10) return;
+    Future.delayed(const Duration(milliseconds: 100), () {
+      _openSharedYoutubePopup(target, attempts: attempts + 1);
+    });
+  }
+
+  void _showShareMessage(String message, {int attempts = 0}) {
+    if (!mounted) return;
+    final ctx = _rootNavigatorKey.currentContext;
+    if (ctx != null && ctx.mounted) {
+      ScaffoldMessenger.maybeOf(ctx)?.showSnackBar(
+        SnackBar(content: Text(message)),
+      );
+      return;
+    }
+    if (attempts >= 10) return;
+    Future.delayed(const Duration(milliseconds: 100), () {
+      _showShareMessage(message, attempts: attempts + 1);
     });
   }
 

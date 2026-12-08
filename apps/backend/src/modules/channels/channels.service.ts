@@ -321,60 +321,6 @@ export class ChannelsService {
       }
     }
 
-    // 3. If remote YouTube search yielded nothing, attempt web search resolution on YouTube
-    // (Never blocked by local DB matches.)
-    if (remoteResults.length === 0) {
-      try {
-        const webSearchUrl = `https://www.youtube.com/results?search_query=${encodeURIComponent(q)}&sp=EgIQAg%253D%253D`;
-        const res = await axios.get(webSearchUrl, {
-          headers: {
-            'User-Agent':
-              'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36',
-            'Accept-Language': 'en-US,en;q=0.9',
-          },
-          timeout: 8000,
-        });
-
-        const html = res.data;
-        if (typeof html === 'string') {
-          const jsonMatch =
-            html.match(/var ytInitialData = ({[\s\S]*?});<\/script>/) ||
-            html.match(/window\["ytInitialData"\]\s*=\s*({[\s\S]*?});/);
-          if (jsonMatch) {
-            const data = JSON.parse(jsonMatch[1]);
-            const contents =
-              data?.contents?.twoColumnSearchResultsRenderer?.primaryContents?.sectionListRenderer?.contents?.[0]
-                ?.itemSectionRenderer?.contents || [];
-
-            for (const item of contents) {
-              const chRenderer = item.channelRenderer;
-              if (chRenderer) {
-                const id = chRenderer.channelId;
-                if (id && !seenIds.has(id)) {
-                  seenIds.add(id);
-                  const title = chRenderer.title?.simpleText || 'Channel';
-                  const thumb = chRenderer.thumbnail?.thumbnails?.[0]?.url || null;
-                  const desc = chRenderer.descriptionSnippet?.runs?.map((r: any) => r.text).join('') || null;
-
-                  remoteResults.push({
-                    id,
-                    name: title,
-                    handle: chRenderer.navigationEndpoint?.browseEndpoint?.canonicalBaseUrl || null,
-                    thumbnail: thumb ? (thumb.startsWith('//') ? `https:${thumb}` : thumb) : null,
-                    description: desc,
-                    subscriberCount: null,
-                    videoCount: null,
-                  });
-                }
-              }
-            }
-          }
-        }
-      } catch (err: any) {
-        this.logger.warn(`Web YouTube search scraper error: ${err.message}`);
-      }
-    }
-
     return remoteResults;
   }
 

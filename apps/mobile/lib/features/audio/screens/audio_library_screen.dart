@@ -94,7 +94,6 @@ class _AudioLibraryScreenState extends State<AudioLibraryScreen> {
       builder: (context, _) {
         final state = _controller.state;
         final isInitialLoading = state.isLoading && state.seriesList.isEmpty;
-        final isAdmin = AuthService().isAdmin;
 
         return Scaffold(
           backgroundColor: tokens.background,
@@ -111,17 +110,6 @@ class _AudioLibraryScreenState extends State<AudioLibraryScreen> {
               ),
             ),
             actions: [
-              IconButton(
-                icon: const Icon(Icons.add_rounded),
-                color: tokens.onSurfaceMuted,
-                tooltip: isAdmin ? 'Add' : 'New',
-                onPressed: () async {
-                  await context.push(isAdmin ? '/curated-videos' : '/submit-video');
-                  if (mounted) {
-                    _controller.loadData(forceRefresh: true);
-                  }
-                },
-              ),
               IconButton(
                 icon: const Icon(Icons.search_rounded),
                 color: tokens.onSurfaceMuted,

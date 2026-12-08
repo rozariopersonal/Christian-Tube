@@ -31,7 +31,8 @@ WHERE (
   AND (COALESCE(s.ingest->>'status', 'pending') IS NULL OR COALESCE(s.ingest->>'status', 'pending') IN ({status_ph}))
   {retry_clause}
   {channel_clause}
-ORDER BY CASE WHEN v."publishedAt" >= NOW() - INTERVAL '7 days' THEN 0 ELSE 1 END,{priority_clause}
+ORDER BY {priority_clause}
+         CASE WHEN v."publishedAt" >= NOW() - INTERVAL '7 days' THEN 0 ELSE 1 END,
          CASE c.language
            WHEN 'Tamil' THEN 0
            WHEN 'English' THEN 1
