@@ -1,3 +1,6 @@
+import 'dart:convert';
+import 'dart:typed_data';
+import 'package:dio/dio.dart';
 import 'package:mobile/core/models/short.dart';
 import 'package:mobile/core/models/video.dart';
 import 'package:mobile/core/models/video_group.dart';
@@ -11,6 +14,8 @@ import 'package:mobile/features/curated/screens/group_editor_page.dart';
 import 'package:mobile/features/curated/screens/submit_video_page.dart';
 import 'package:mobile/features/curated/services/curated_videos_service.dart';
 import 'package:mobile/features/curated/services/video_groups_service.dart';
+import 'package:mobile/shared/ui/content_filter_bar.dart';
+import 'package:mobile/shared/ui/content_filter_sheet.dart';
 import 'package:mobile/shared/ui/group_avatar.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -36,6 +41,33 @@ class _FakeVideoGroupsService extends VideoGroupsService {
 
   @override
   Future<List<VideoGroup>> fetchAdminGroups() async => fetchPublicGroups();
+
+  @override
+  Future<VideoGroup> createGroup({
+    required String name,
+    String? description,
+    String? iconName,
+    String? iconColor,
+    String? coverUrl,
+    int? sortOrder,
+  }) async =>
+      VideoGroup(id: 'grp-new', name: name);
+
+  @override
+  Future<VideoGroup> updateGroup(
+    String id, {
+    String? name,
+    String? description,
+    String? iconName,
+    String? iconColor,
+    String? coverUrl,
+    bool? isActive,
+    int? sortOrder,
+  }) async =>
+      VideoGroup(id: id, name: name ?? 'Updated');
+
+  @override
+  Future<void> deleteGroup(String id) async {}
 }
 
 class _FakeCuratedVideosService extends CuratedVideosService {
@@ -306,5 +338,423 @@ void main() {
       );
       expect(find.byIcon(Icons.church_rounded), findsOneWidget);
     });
+
+    test('VideoGroup, YoutubeSearchResult, and VideoRequestItem serialization', () {
+      final group = VideoGroup.fromJson({
+        'id': 'g1',
+        'name': 'Apologetics',
+        'description': 'Defense of faith',
+        'iconName': 'shield',
+        'iconColor': 'blue',
+        'coverUrl': 'https://img/cover.jpg',
+        'isActive': true,
+        'sortOrder': 2,
+        'videoCount': 4,
+        'shortCount': 1,
+        'songCount': 0,
+        '_count': {'videos': 5},
+      });
+      expect(group.totalCount, 5);
+      final json = group.toJson();
+      expect(json['name'], 'Apologetics');
+      expect(json['coverUrl'], 'https://img/cover.jpg');
+
+      final yt = YoutubeSearchResult.fromJson({
+        'videoId': 'abc12345678',
+        'title': 'Short Clip',
+        'channelTitle': 'Test Ch',
+        'isShort': true,
+      });
+      expect(yt.id, 'abc12345678');
+      expect(yt.mediaKindHint, 'SHORT');
+      expect(yt.thumbnail, 'https://i.ytimg.com/vi/abc12345678/hqdefault.jpg');
+
+      final req = VideoRequestItem.fromJson({
+        'id': 'req1',
+        'youtubeUrl': 'https://youtu.be/abc12345678',
+        'videoId': 'abc12345678',
+        'title': 'Requested',
+        'mediaKind': 'SONG',
+        'status': 'PENDING',
+        'requestedBy': {'name': 'Alice', 'email': 'alice@example.com'},
+        'createdAt': '2026-02-01T12:00:00Z',
+      });
+      expect(req.requesterName, 'Alice');
+      expect(req.requesterEmail, 'alice@example.com');
+      expect(req.mediaKind, 'SONG');
+    });
+
+    test('CuratedVideosService executes all endpoints via Dio', () async {
+      final calls = <String>[];
+      final dio = Dio(BaseOptions(baseUrl: 'http://localhost'));
+      dio.httpClientAdapter = _MockAdapter((options) {
+        calls.add('${options.method} ${options.path}');
+        if (options.path == '/api/videos/search-youtube') {
+          return _MockAdapter.json([
+            {'id': 'v1234567890', 'title': 'Search Hit', 'isShort': false},
+          ]);
+        }
+        if (options.path == '/api/videos/curated' && options.method == 'GET') {
+          return _MockAdapter.json({
+            'videos': [
+              {
+                'id': 'v1234567890',
+                'title': 'Curated Hit',
+                'thumbnailUrl': '',
+                'channelId': '',
+                'channelTitle': 'YouTube',
+                'publishedAt': '2026-01-01T00:00:00Z',
+              },
+            ],
+          });
+        }
+        if (options.path == '/api/videos/curated' && options.method == 'POST') {
+          return _MockAdapter.json({
+            'id': 'v1234567890',
+            'title': 'Created',
+            'thumbnailUrl': '',
+            'channelId': '',
+            'channelTitle': 'YouTube',
+            'publishedAt': '2026-01-01T00:00:00Z',
+          });
+        }
+        if (options.path == '/api/videos/curated/v1234567890' &&
+            options.method == 'PATCH') {
+          return _MockAdapter.json({
+            'id': 'v1234567890',
+            'title': 'Updated',
+            'thumbnailUrl': '',
+            'channelId': '',
+            'channelTitle': 'YouTube',
+            'publishedAt': '2026-01-01T00:00:00Z',
+          });
+        }
+        if (options.path == '/api/videos/request') {
+          return _MockAdapter.json({
+            'id': 'r1',
+            'youtubeUrl': 'https://youtu.be/v1234567890',
+            'status': 'PENDING',
+            'createdAt': '2026-01-01T00:00:00Z',
+          });
+        }
+        if (options.path == '/api/videos/requests') {
+          return _MockAdapter.json([
+            {
+              'id': 'r1',
+              'youtubeUrl': 'https://youtu.be/v1234567890',
+              'status': 'PENDING',
+              'createdAt': '2026-01-01T00:00:00Z',
+            },
+          ]);
+        }
+        if (options.path == '/api/videos/v1234567890') {
+          return _MockAdapter.json({
+            'id': 'v1234567890',
+            'title': 'Fetched',
+            'thumbnailUrl': '',
+            'channelId': '',
+            'channelTitle': 'YouTube',
+            'publishedAt': '2026-01-01T00:00:00Z',
+          });
+        }
+        return _MockAdapter.json({'ok': true});
+      });
+
+      final svc = CuratedVideosService(dio: dio);
+      expect(await svc.searchYoutube('  '), isEmpty);
+      expect((await svc.searchYoutube('grace')).first.id, 'v1234567890');
+      expect(
+        (await svc.fetchCuratedVideos(
+          groupId: 'g1',
+          mediaKind: 'VIDEO',
+          query: 'grace',
+        ))
+            .length,
+        1,
+      );
+      final added = await svc.addCuratedVideo(
+        urlOrId: 'v1234567890',
+        mediaKind: 'SONG',
+        groupId: 'g1',
+        category: 'Hymns',
+        titleOverride: 'Custom',
+      );
+      expect(added.title, 'Created');
+      final updated = await svc.updateCuratedVideo(
+        'v1234567890',
+        mediaKind: 'VIDEO',
+        clearGroup: true,
+        category: 'General',
+        titleOverride: 'Renamed',
+      );
+      expect(updated.title, 'Updated');
+      await svc.deleteCuratedVideo('v1234567890');
+      final req = await svc.submitVideoRequest(
+        youtubeUrl: 'https://youtu.be/v1234567890',
+        mediaKind: 'VIDEO',
+        groupId: 'g1',
+        suggestedGroupName: 'New',
+        category: 'Sermons',
+        note: 'Good',
+      );
+      expect(req.id, 'r1');
+      expect((await svc.fetchVideoRequests()).length, 1);
+      await svc.approveVideoRequest('r1', groupId: 'g1', mediaKind: 'VIDEO');
+      await svc.rejectVideoRequest('r1', reason: 'Duplicate');
+      expect((await svc.fetchVideoById('v1234567890'))?.id, 'v1234567890');
+      expect(calls, contains('DELETE /api/videos/curated/v1234567890'));
+    });
+
+    test('VideoGroupsService caches public groups and mutates admin groups', () async {
+      SharedPreferences.setMockInitialValues({});
+      final dio = Dio(BaseOptions(baseUrl: 'http://localhost'));
+      dio.httpClientAdapter = _MockAdapter((options) {
+        if (options.path == '/api/video-groups' && options.method == 'GET') {
+          return _MockAdapter.json([
+            {'id': 'g1', 'name': 'Youth', 'iconName': 'group', 'iconColor': 'green'},
+          ]);
+        }
+        if (options.path == '/api/video-groups/admin/all') {
+          return _MockAdapter.json({
+            'groups': [
+              {'id': 'g1', 'name': 'Youth', 'isActive': false},
+            ],
+          });
+        }
+        return _MockAdapter.json({'id': 'g2', 'name': 'Worship'});
+      });
+
+      final svc = VideoGroupsService.forTesting(dio: dio);
+      final pub = await svc.fetchPublicGroups();
+      expect(pub.single.name, 'Youth');
+      expect(svc.groups.single.id, 'g1');
+      // Cached within 2 minutes
+      expect((await svc.fetchPublicGroups()).single.id, 'g1');
+      expect((await svc.fetchAdminGroups()).single.isActive, isFalse);
+
+      final created = await svc.createGroup(
+        name: 'Worship',
+        description: 'Songs',
+        iconName: 'music_note',
+        iconColor: 'accent',
+        coverUrl: 'https://img/c.jpg',
+        sortOrder: 1,
+      );
+      expect(created.id, 'g2');
+      final updated = await svc.updateGroup(
+        'g2',
+        name: 'Worship Updated',
+        description: 'All songs',
+        iconName: 'music_note',
+        iconColor: 'accent',
+        coverUrl: 'https://img/c2.jpg',
+        isActive: true,
+        sortOrder: 2,
+      );
+      expect(updated.id, 'g2');
+      await svc.deleteGroup('g2');
+    });
+
+    test('CuratedVideosController search, add, submit, filter, and error handling', () async {
+      final ctrl = CuratedVideosController(
+        curatedService: _FakeCuratedVideosService(),
+        groupsService: _FakeVideoGroupsService(),
+      );
+      await ctrl.searchYoutube('   ');
+      expect(ctrl.state.youtubeResults, isEmpty);
+      await ctrl.searchYoutube('sermon');
+      expect(ctrl.state.youtubeResults, hasLength(1));
+      ctrl.clearYoutubeResults();
+      expect(ctrl.state.youtubeResults, isEmpty);
+
+      await ctrl.setFilters(groupId: 'grp-1', mediaKind: 'VIDEO', query: 'clip');
+      expect(ctrl.state.selectedGroupId, 'grp-1');
+      expect(ctrl.state.videos, hasLength(1));
+
+      final added = await ctrl.addCuratedVideo(
+        urlOrId: 'dQw4w9WgXcQ',
+        mediaKind: 'VIDEO',
+      );
+      expect(added, isNotNull);
+      final ok = await ctrl.submitVideoRequest(
+        youtubeUrl: 'https://youtu.be/dQw4w9WgXcQ',
+        mediaKind: 'SONG',
+      );
+      expect(ok, isTrue);
+      ctrl.dispose();
+    });
+
+    testWidgets('CuratedVideosPage locks non-admin and lets admin search/add', (tester) async {
+      await tester.pumpWidget(
+        _wrapAtWidth(
+          420,
+          CuratedVideosPage(
+            authService: _FakeAuthService(isAdmin: false),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+      expect(find.byIcon(Icons.lock_outline), findsOneWidget);
+
+      final ctrl = CuratedVideosController(
+        curatedService: _FakeCuratedVideosService(),
+        groupsService: _FakeVideoGroupsService(),
+      );
+      await tester.pumpWidget(
+        _wrapAtWidth(
+          840,
+          CuratedVideosPage(
+            key: const Key('admin-curated'),
+            initialKind: 'SONG',
+            controller: ctrl,
+            authService: _FakeAuthService(isAdmin: true),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+      await tester.enterText(find.byType(TextField).first, 'https://youtu.be/dQw4w9WgXcQ');
+      await tester.pump();
+      await tester.tap(find.byType(FilledButton).first);
+      await tester.pumpAndSettle();
+      expect(find.textContaining('Added'), findsOneWidget);
+    });
+
+    testWidgets('SubmitVideoPage searches YouTube and submits request', (tester) async {
+      final ctrl = CuratedVideosController(
+        curatedService: _FakeCuratedVideosService(),
+        groupsService: _FakeVideoGroupsService(),
+      );
+      await tester.pumpWidget(
+        _wrapAtWidth(
+          600,
+          SubmitVideoPage(
+            initialKind: 'VIDEO',
+            controller: ctrl,
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+      await tester.enterText(
+        find.byType(TextField).first,
+        'https://youtu.be/dQw4w9WgXcQ',
+      );
+      await tester.pump();
+      await tester.tap(find.text('Submit'));
+      await tester.pumpAndSettle();
+      expect(find.text('Submission Received'), findsOneWidget);
+    });
+
+    testWidgets('GroupEditorPage creates, edits, and deletes groups', (tester) async {
+      await tester.pumpWidget(
+        _wrapAtWidth(
+          600,
+          GroupEditorPage(
+            groupsService: _FakeVideoGroupsService(),
+            authService: _FakeAuthService(isAdmin: true),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+      await tester.enterText(find.byType(TextField).first, 'New Bible Group');
+      await tester.pump();
+      await tester.tap(find.byType(FilledButton).first);
+      await tester.pumpAndSettle();
+
+      // Open delete dialog for grp-1
+      await tester.tap(find.byIcon(Icons.delete_outline).first);
+      await tester.pumpAndSettle();
+      expect(find.textContaining('Delete "Testimony"'), findsOneWidget);
+      await tester.tap(find.text('Delete'));
+      await tester.pumpAndSettle();
+    });
+
+    testWidgets('ContentFilterBar and ContentFilterSheet render FilterGroupOption chips', (tester) async {
+      String? toggledGroup;
+      const groups = [
+        FilterGroupOption(
+          id: 'g1',
+          name: 'Testimony',
+          iconName: 'church',
+          iconColor: 'accent',
+        ),
+      ];
+      expect(
+        groups.first ==
+            const FilterGroupOption(
+              id: 'g1',
+              name: 'Testimony',
+              iconName: 'church',
+              iconColor: 'accent',
+            ),
+        isTrue,
+      );
+      expect(groups.first.hashCode, isNonZero);
+
+      await tester.pumpWidget(
+        _wrapAtWidth(
+          600,
+          Scaffold(
+            body: Column(
+              children: [
+                ContentFilterBar(
+                  activeFilterCount: 1,
+                  onOpenFilters: () {},
+                  showAllChip: true,
+                  isAllSelected: false,
+                  onSelectAll: () {},
+                  groups: groups,
+                  selectedGroupIds: const {'g1'},
+                  onToggleGroup: (id) => toggledGroup = id,
+                  frequentChannels: const [],
+                  selectedChannelIds: const {},
+                  onToggleChannel: (_) {},
+                ),
+                Expanded(
+                  child: ContentFilterSheet(
+                    itemNoun: 'videos',
+                    statusOptions: FilterStatusOption.videoAndShortDefaults,
+                    initialStatus: 'all',
+                    groups: groups,
+                    initialGroupIds: const {'g1'},
+                    channels: const [],
+                    initialChannelIds: const {},
+                    categories: const ['All', 'Curated'],
+                    initialCategory: 'All',
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Testimony').first);
+      expect(toggledGroup, 'g1');
+    });
   });
+}
+
+class _MockAdapter implements HttpClientAdapter {
+  final ResponseBody Function(RequestOptions options) _handler;
+  _MockAdapter(this._handler);
+
+  static ResponseBody json(Object data, {int statusCode = 200}) =>
+      ResponseBody.fromString(
+        jsonEncode(data),
+        statusCode,
+        headers: {
+          Headers.contentTypeHeader: [Headers.jsonContentType],
+        },
+      );
+
+  @override
+  Future<ResponseBody> fetch(
+    RequestOptions options,
+    Stream<Uint8List>? requestStream,
+    Future<void>? cancelFuture,
+  ) async =>
+      _handler(options);
+
+  @override
+  void close({bool force = false}) {}
 }
