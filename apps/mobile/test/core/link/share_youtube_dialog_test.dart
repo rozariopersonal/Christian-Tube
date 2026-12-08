@@ -1,3 +1,4 @@
+import 'package:dio/dio.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:mobile/core/link/share_intent_parser.dart';
@@ -9,6 +10,7 @@ import 'package:mobile/core/theme/app_tokens.dart';
 import 'package:mobile/features/auth/auth_service.dart';
 import 'package:mobile/features/channels/channel_service.dart';
 import 'package:mobile/features/curated/controllers/curated_videos_controller.dart';
+import 'package:mobile/features/curated/services/video_groups_service.dart';
 import 'package:mobile/shared/ui/channel_card.dart';
 import 'package:mobile/shared/ui/video_card.dart';
 import 'package:mocktail/mocktail.dart';
@@ -19,6 +21,8 @@ class _MockCuratedVideosController extends Mock
     implements CuratedVideosController {}
 
 class _MockChannelService extends Mock implements ChannelService {}
+
+class _MockVideoGroupsService extends Mock implements VideoGroupsService {}
 
 void main() {
   setUpAll(() {
@@ -374,6 +378,64 @@ void main() {
         ),
         findsOneWidget,
       );
+    });
+
+    test('formatErrorMessage handles DioException and 404 strings cleanly', () {
+      final req = RequestOptions(path: '/api/videos/search-youtube');
+      expect(
+        ShareYoutubeDialog.formatErrorMessage(
+          DioException(
+            requestOptions: req,
+            response: Response(
+              requestOptions: req,
+              statusCode: 400,
+              data: {'message': ['Bad link']},
+            ),
+          ),
+        ),
+        'Bad link',
+      );
+      expect(
+        ShareYoutubeDialog.formatErrorMessage(
+          DioException(
+            requestOptions: req,
+            response: Response(requestOptions: req, statusCode: 404),
+          ),
+        ),
+        contains('does not support YouTube link extraction'),
+      );
+      expect(
+        ShareYoutubeDialog.formatErrorMessage(
+          DioException(
+            requestOptions: req,
+            response: Response(requestOptions: req, statusCode: 503),
+          ),
+        ),
+        'Server returned HTTP 503. Please try again.',
+      );
+      expect(
+        ShareYoutubeDialog.formatErrorMessage(DioException(requestOptions: req)),
+        'Network error while extracting YouTube details.',
+      );
+      expect(
+        ShareYoutubeDialog.formatErrorMessage('status code of 404'),
+        contains('HTTP 404'),
+      );
+    });
+
+    test('CuratedVideosController.loadGroupsOnly isolates errors', () async {
+      final groupsSvc = _MockVideoGroupsService();
+      when(() => groupsSvc.fetchAdminGroups())
+          .thenAnswer((_) async => const [VideoGroup(id: 'g1', name: 'G1')]);
+      when(() => groupsSvc.fetchPublicGroups(forceRefresh: true))
+          .thenThrow(Exception('groups down'));
+
+      final ctrl = CuratedVideosController(groupsService: groupsSvc);
+      await ctrl.loadGroupsOnly(includeAdminGroups: true);
+      expect(ctrl.state.groups, hasLength(1));
+      await ctrl.loadGroupsOnly(includeAdminGroups: false);
+      expect(ctrl.state.errorMessage, isNull);
+      ctrl.dispose();
     });
   });
 }

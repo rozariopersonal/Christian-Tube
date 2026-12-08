@@ -52,6 +52,34 @@ class ShareYoutubeDialog extends StatefulWidget {
     this.authService,
   });
 
+  @visibleForTesting
+  static String formatErrorMessage(Object error) {
+    if (error is DioException) {
+      final status = error.response?.statusCode;
+      final data = error.response?.data;
+      if (data is Map && data['message'] != null) {
+        final msg = data['message'];
+        if (msg is List && msg.isNotEmpty) return msg.first.toString();
+        return msg.toString();
+      }
+      if (status == 404) {
+        return 'This backend environment does not support YouTube link extraction yet.';
+      }
+      if (status != null) {
+        return 'Server returned HTTP $status. Please try again.';
+      }
+      return 'Network error while extracting YouTube details.';
+    }
+    final raw = error.toString();
+    if (raw.contains('status code of 500')) {
+      return 'Server error (HTTP 500) while extracting YouTube details. Please try again.';
+    }
+    if (raw.contains('status code of 404')) {
+      return 'This backend environment does not support YouTube link extraction yet (HTTP 404).';
+    }
+    return raw;
+  }
+
   @override
   State<ShareYoutubeDialog> createState() => _ShareYoutubeDialogState();
 }
@@ -132,7 +160,7 @@ class _ShareYoutubeDialogState extends State<ShareYoutubeDialog> {
           _selectedGroupId ??= _curatedCtrl.state.selectedGroupId;
           _loading = false;
           if (_videoResult == null) {
-            _error = _formatErrorMessage(
+            _error = ShareYoutubeDialog.formatErrorMessage(
               _curatedCtrl.state.errorMessage ??
                   'Could not extract video details for this link.',
             );
@@ -143,36 +171,9 @@ class _ShareYoutubeDialogState extends State<ShareYoutubeDialog> {
       if (!mounted) return;
       setState(() {
         _loading = false;
-        _error = _formatErrorMessage(e);
+        _error = ShareYoutubeDialog.formatErrorMessage(e);
       });
     }
-  }
-
-  String _formatErrorMessage(Object error) {
-    if (error is DioException) {
-      final status = error.response?.statusCode;
-      final data = error.response?.data;
-      if (data is Map && data['message'] != null) {
-        final msg = data['message'];
-        if (msg is List && msg.isNotEmpty) return msg.first.toString();
-        return msg.toString();
-      }
-      if (status == 404) {
-        return 'This backend environment does not support YouTube link extraction yet.';
-      }
-      if (status != null) {
-        return 'Server returned HTTP $status. Please try again.';
-      }
-      return 'Network error while extracting YouTube details.';
-    }
-    final raw = error.toString();
-    if (raw.contains('status code of 500')) {
-      return 'Server error (HTTP 500) while extracting YouTube details. Please try again.';
-    }
-    if (raw.contains('status code of 404')) {
-      return 'This backend environment does not support YouTube link extraction yet (HTTP 404).';
-    }
-    return raw;
   }
 
   Future<void> _submitVideo() async {
