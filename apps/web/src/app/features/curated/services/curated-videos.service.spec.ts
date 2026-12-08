@@ -4,6 +4,11 @@ import {
   provideHttpClientTesting,
 } from '@angular/common/http/testing';
 import { TestBed } from '@angular/core/testing';
+import { provideRouter } from '@angular/router';
+import { AuthService } from '../../../core/auth/auth.service';
+import { GroupAvatarComponent } from '../../../shared/ui/group-avatar.component';
+import { VideoCardComponent } from '../../../shared/ui/video-card.component';
+import { VideoService } from '../../videos/services/video.service';
 import { CuratedVideosService } from './curated-videos.service';
 
 describe('CuratedVideosService', () => {
@@ -12,7 +17,7 @@ describe('CuratedVideosService', () => {
 
   beforeEach(() => {
     TestBed.configureTestingModule({
-      providers: [provideHttpClient(), provideHttpClientTesting()],
+      providers: [provideHttpClient(), provideHttpClientTesting(), provideRouter([])],
     });
     service = TestBed.inject(CuratedVideosService);
     httpMock = TestBed.inject(HttpTestingController);
@@ -30,6 +35,12 @@ describe('CuratedVideosService', () => {
       .flush([{ id: 'g1', name: 'Testimony', isActive: true, sortOrder: 0, videoCount: 1, shortCount: 0, songCount: 0, totalCount: 1 }]);
     const groups = await pubPromise;
     expect(groups).toHaveLength(1);
+
+    const adminPromise = service.fetchAdminGroups();
+    httpMock
+      .expectOne((r) => r.url.endsWith('/api/video-groups/admin/all'))
+      .flush([{ id: 'g1', name: 'Testimony', isActive: true, sortOrder: 0, videoCount: 1, shortCount: 0, songCount: 0, totalCount: 1 }]);
+    expect(await adminPromise).toHaveLength(1);
 
     const createPromise = service.createGroup({ name: 'New Group', iconName: 'church' });
     httpMock
@@ -76,17 +87,35 @@ describe('CuratedVideosService', () => {
       .flush({ id: 'vid12345678', title: 'Faith Talk', channelId: '', channelName: 'CH' });
     expect((await addPromise).id).toBe('vid12345678');
 
+    const patchPromise = service.updateCuratedVideo('vid12345678', { mediaKind: 'SONG', groupId: null });
+    httpMock
+      .expectOne((r) => r.method === 'PATCH' && r.url.endsWith('/api/videos/curated/vid12345678'))
+      .flush({ id: 'vid12345678', title: 'Faith Talk', channelId: '', channelName: 'CH', mediaKind: 'SONG' });
+    expect((await patchPromise).mediaKind).toBe('SONG');
+
     const listPromise = service.fetchCuratedVideos({ groupId: 'g1' });
     httpMock
       .expectOne((r) => r.method === 'GET' && r.url.includes('/api/videos/curated'))
       .flush({ videos: [{ id: 'vid12345678', title: 'Faith Talk' }] });
     expect(await listPromise).toHaveLength(1);
 
+    const delCuratedPromise = service.deleteCuratedVideo('vid12345678');
+    httpMock
+      .expectOne((r) => r.method === 'DELETE' && r.url.endsWith('/api/videos/curated/vid12345678'))
+      .flush({});
+    await delCuratedPromise;
+
     const reqPromise = service.submitVideoRequest({ youtubeUrl: 'https://youtu.be/vid12345678', mediaKind: 'VIDEO' });
     httpMock
       .expectOne((r) => r.method === 'POST' && r.url.endsWith('/api/videos/request'))
       .flush({ id: 'r1', youtubeUrl: 'https://youtu.be/vid12345678', mediaKind: 'VIDEO', status: 'PENDING', createdAt: '2026-01-01' });
     expect((await reqPromise).id).toBe('r1');
+
+    const reqsPromise = service.fetchVideoRequests('PENDING');
+    httpMock
+      .expectOne((r) => r.method === 'GET' && r.url.includes('/api/videos/requests'))
+      .flush([{ id: 'r1', youtubeUrl: 'https://youtu.be/vid12345678', mediaKind: 'VIDEO', status: 'PENDING', createdAt: '2026-01-01' }]);
+    expect(await reqsPromise).toHaveLength(1);
 
     const modPromise = service.approveVideoRequest('r1');
     httpMock
@@ -100,4 +129,52 @@ describe('CuratedVideosService', () => {
       .flush({});
     await rejPromise;
   });
+
+  it('renders GroupAvatarComponent, standalone VideoCard groupName, and VideoService group filters', async () => {
+    const avatarFixture = TestBed.createComponent(GroupAvatarComponent);
+    avatarFixture.componentInstance.iconName = 'church';
+    avatarFixture.componentInstance.iconColor = 'accent';
+    avatarFixture.componentInstance.label = 'Church';
+    avatarFixture.detectChanges();
+    expect(avatarFixture.nativeElement.textContent).toContain('⛪');
+
+    const cardFixture = TestBed.createComponent(VideoCardComponent);
+    cardFixture.componentRef.setInput('video', {
+      id: 'v1',
+      title: 'Standalone Video',
+      thumbnailUrl: 'https://img/1.jpg',
+      channelId: '',
+      channelTitle: 'Speaker',
+      viewCount: 10,
+      publishedAt: '2026-01-01T00:00:00Z',
+      isLive: false,
+      groupName: 'Testimony',
+    });
+    cardFixture.detectChanges();
+    expect(cardFixture.nativeElement.textContent).toContain('Testimony');
+
+    const videoService = TestBed.inject(VideoService);
+    videoService.setFilter({ groupIds: ['g1'] });
+    const req = httpMock.expectOne((r) => r.url.endsWith('/api/videos'));
+    expect(req.request.params.get('groupIds')).toBe('g1');
+    req.flush({ videos: [] });
+
+    const relPromise = videoService.fetchRelatedVideos({
+      id: 'v1',
+      title: 'T',
+      thumbnailUrl: '',
+      channelId: '',
+      channelTitle: 'S',
+      viewCount: 0,
+      publishedAt: '2026-01-01',
+      isLive: false,
+      groupId: 'g1',
+    });
+    const relReq = httpMock.expectOne((r) => r.url.endsWith('/api/videos'));
+    expect(relReq.request.params.get('groupId')).toBe('g1');
+    relReq.flush({ videos: [] });
+    await relPromise;
+    expect(TestBed.inject(AuthService).isAdmin()).toBe(false);
+  });
 });
+
