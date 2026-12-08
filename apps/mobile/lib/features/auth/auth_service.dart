@@ -12,6 +12,7 @@ import '../../core/config/app_config.dart';
 import '../../core/models/user.dart';
 import '../../core/models/user_preference.dart';
 import '../../core/services/user_preference_service.dart';
+import '../../core/services/user_push_service.dart';
 import '../../core/services/user_sync_service.dart';
 import '../../shared/services/reader_fonts_service.dart';
 import '../articles/services/articles_download_manager.dart';
@@ -451,6 +452,7 @@ class AuthService extends ChangeNotifier {
     await UserSyncService.instance.clearAllDeviceData();
     await UserItemSyncService.instance.clearForSignOut();
     await UserPreferenceService.instance.clearForSignOut();
+    await UserPushService.instance.unregisterOnSignOut();
     await _wipeAllDownloadsAndLocalDatabases();
 
     try {

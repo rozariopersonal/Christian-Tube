@@ -1,4 +1,4 @@
-import { Component, OnInit, inject, signal } from '@angular/core';
+import { Component, OnInit, computed, inject, signal } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { ActivatedRoute, Router, RouterLink } from '@angular/router';
 import { GroupAvatarComponent } from '../../../shared/ui/group-avatar.component';
@@ -14,143 +14,209 @@ import {
   standalone: true,
   imports: [FormsModule, RouterLink, GroupAvatarComponent],
   template: `
-    <div class="curated-page">
+    <div class="curated-page max-width-box">
       <header class="page-head">
-        <div>
-          <h1>Curated Videos</h1>
-          <p class="muted">Add individual YouTube videos, shorts, or songs without syncing channels.</p>
+        <div class="head-left">
+          <h1 class="font-display">Curated Videos</h1>
+          <span class="kind-badge">Default: {{ kindLabel(defaultKind()) }}</span>
         </div>
-        <a routerLink="/video-groups/edit" class="btn-outline">Manage Groups</a>
+        <button type="button" class="icon-btn" title="Refresh" (click)="loadAll()">
+          <span class="material-symbols-rounded">refresh</span>
+        </button>
       </header>
 
-      <section class="panel">
-        <div class="input-row">
-          <input
-            type="text"
-            [(ngModel)]="queryInput"
-            placeholder="Search YouTube or paste URL / ID..."
-            (keyup.enter)="handleInputSubmit()"
-          />
-          <button class="btn-outline" (click)="searchYoutube()" [disabled]="searching()">
-            {{ searching() ? 'Searching...' : 'Search' }}
+      <div class="search-pill-bar">
+        <button type="button" class="icon-btn-sm" title="Search" (click)="searchYoutube()">
+          <span class="material-symbols-rounded">search</span>
+        </button>
+        <input
+          type="text"
+          [(ngModel)]="queryInput"
+          placeholder="Search YouTube or paste URL..."
+          (keyup.enter)="searchYoutube()"
+        />
+        @if (queryInput) {
+          <button type="button" class="icon-btn-sm" title="Clear" (click)="clearSearch()">
+            <span class="material-symbols-rounded">close</span>
           </button>
-          <button class="btn-primary" (click)="handleInputSubmit()" [disabled]="submitting()">
-            {{ submitting() ? 'Adding...' : 'Add' }}
-          </button>
-        </div>
+        }
+      </div>
 
-        <div class="chips-row">
-          @for (k of ['VIDEO', 'SHORT', 'SONG']; track k) {
-            <button
-              type="button"
-              class="chip"
-              [class.active]="mediaKind() === k"
-              (click)="mediaKind.set(k)"
-            >
-              {{ k }}
-            </button>
-          }
-        </div>
-
-        <div class="chips-row">
+      <div class="filter-strip">
+        <button
+          type="button"
+          class="chip"
+          [class.selected]="selectedFilter() === 'ALL'"
+          (click)="selectFilter('ALL')"
+        >
+          All ({{ videos().length }})
+        </button>
+        @for (g of groups(); track g.id) {
           <button
             type="button"
             class="chip"
-            [class.active]="selectedGroupId() === null"
-            (click)="selectedGroupId.set(null)"
+            [class.selected]="selectedFilter() === g.id"
+            (click)="selectFilter(g.id)"
           >
-            No Group
+            <app-group-avatar [iconName]="g.iconName" [iconColor]="g.iconColor" [size]="18" />
+            {{ g.name }}
           </button>
-          @for (g of groups(); track g.id) {
-            <button
-              type="button"
-              class="chip"
-              [class.active]="selectedGroupId() === g.id"
-              (click)="selectedGroupId.set(g.id)"
-            >
-              <app-group-avatar [iconName]="g.iconName" [iconColor]="g.iconColor" [size]="18" />
-              {{ g.name }}
-            </button>
-          }
-        </div>
-
-        @if (error()) {
-          <p class="error-text">{{ error() }}</p>
         }
-      </section>
+        @if (selectedGroup(); as sg) {
+          <a class="chip outlined" [routerLink]="['/video-groups/edit']" [queryParams]="{ id: sg.id }">
+            <span class="material-symbols-rounded sm">edit</span> Edit
+          </a>
+        }
+        <button
+          type="button"
+          class="chip"
+          [class.selected]="selectedFilter() === 'UNGROUPED'"
+          (click)="selectFilter('UNGROUPED')"
+        >
+          Ungrouped
+        </button>
+        <a class="chip outlined" routerLink="/video-groups/edit">
+          <span class="material-symbols-rounded sm">add</span> New
+        </a>
+      </div>
 
-      @if (searchResults().length > 0) {
-        <section class="panel">
-          <h2>YouTube Results</h2>
-          <div class="list">
-            @for (r of searchResults(); track r.id) {
-              <div class="row-card">
-                <img [src]="r.thumbnail" [alt]="r.title" class="thumb" />
-                <div class="meta">
-                  <strong>{{ r.title }}</strong>
-                  <span class="muted">{{ r.channelName }} @if (r.duration) { · {{ r.duration }} }</span>
-                </div>
-                <button
-                  type="button"
-                  class="btn-primary"
-                  [disabled]="submitting()"
-                  (click)="addDirect(r.id, r.isShort ? 'SHORT' : mediaKind())"
-                >
-                  Add
-                </button>
-              </div>
-            }
-          </div>
-        </section>
+      @if (error()) {
+        <p class="error-text">{{ error() }}</p>
       }
 
-      <section class="panel">
-        <h2>Curated Library ({{ videos().length }})</h2>
-        @if (loading()) {
-          <p class="muted">Loading curated videos...</p>
-        } @else if (videos().length === 0) {
-          <p class="muted">No curated videos yet.</p>
-        } @else {
-          <div class="list">
-            @for (v of videos(); track v.id) {
-              <a [routerLink]="['/curated-videos', v.id]" class="row-card link-card">
-                <img [src]="v.thumbnailUrl" [alt]="v.title" class="thumb" />
-                <div class="meta">
-                  <strong>{{ v.title }}</strong>
-                  <span class="muted">
-                    {{ v.mediaKind || v.type || 'VIDEO' }}
-                    @if (v.groupName) { · {{ v.groupName }} }
-                    · {{ v.channelTitle }}
-                  </span>
+      @if (searching()) {
+        <p class="muted center-msg">Searching YouTube...</p>
+      } @else if (searchResults().length > 0) {
+        <div class="curated-grid">
+          @for (r of searchResults(); track r.id) {
+            <div class="search-video-card" [class.added-card]="r.isExisting">
+              <div class="svc-row" (click)="openSearchDetail(r)">
+                <div class="svc-thumb-wrap">
+                  <img [src]="r.thumbnail" [alt]="r.title" class="svc-thumb" />
+                  @if (r.duration && r.duration !== '0:00') {
+                    <span class="svc-dur">{{ r.duration }}</span>
+                  }
                 </div>
-                <span class="chevron">›</span>
-              </a>
-            }
-          </div>
-        }
-      </section>
+                <div class="svc-meta">
+                  <div class="svc-title">{{ r.title }}</div>
+                  <div class="svc-channel">{{ r.channelName }}</div>
+                  @if (r.isExisting) {
+                    <div class="svc-sub accent-text">
+                      {{ r.existingGroupName || 'Ungrouped' }} · {{ r.existingMediaKind || 'VIDEO' }}
+                    </div>
+                  }
+                </div>
+              </div>
+              <div class="svc-actions">
+                <div class="pill-row">
+                  <button
+                    type="button"
+                    class="action-pill"
+                    [class.active]="r.existingMediaKind === 'VIDEO'"
+                    [class.default-hint]="!r.isExisting && defaultKind() === 'VIDEO'"
+                    [disabled]="submitting()"
+                    (click)="quickAdd(r.id, 'VIDEO')"
+                  >
+                    <span class="material-symbols-rounded sm">play_circle</span> Video
+                  </button>
+                  <button
+                    type="button"
+                    class="action-pill"
+                    [class.active]="r.existingMediaKind === 'SHORT'"
+                    [class.default-hint]="!r.isExisting && defaultKind() === 'SHORT'"
+                    [disabled]="submitting()"
+                    (click)="quickAdd(r.id, 'SHORT')"
+                  >
+                    <span class="material-symbols-rounded sm">bolt</span> Short
+                  </button>
+                  <button
+                    type="button"
+                    class="action-pill"
+                    [class.active]="r.existingMediaKind === 'SONG'"
+                    [class.default-hint]="!r.isExisting && defaultKind() === 'SONG'"
+                    [disabled]="submitting()"
+                    (click)="quickAdd(r.id, 'SONG')"
+                  >
+                    <span class="material-symbols-rounded sm">music_note</span> Song
+                  </button>
+                </div>
+                <button type="button" class="icon-btn-sm" title="Play & Choose Group" (click)="openSearchDetail(r)">
+                  <span class="material-symbols-rounded">chevron_right</span>
+                </button>
+              </div>
+            </div>
+          }
+        </div>
+      } @else if (loading()) {
+        <p class="muted center-msg">Loading curated videos...</p>
+      } @else if (filteredVideos().length === 0) {
+        <p class="muted center-msg">No curated videos here yet. Search YouTube above or tap + from Videos, Shorts, or Songs.</p>
+      } @else {
+        <div class="curated-grid">
+          @for (v of filteredVideos(); track v.id) {
+            <a
+              [routerLink]="['/curated-videos', v.id]"
+              [state]="{ mode: 'curated', video: v }"
+              class="search-video-card link-card"
+            >
+              <div class="svc-row">
+                <div class="svc-thumb-wrap">
+                  <img [src]="v.thumbnailUrl" [alt]="v.title" class="svc-thumb" />
+                  @if (v.duration && v.duration !== '0:00') {
+                    <span class="svc-dur">{{ v.duration }}</span>
+                  }
+                </div>
+                <div class="svc-meta">
+                  <div class="svc-title">{{ v.title }}</div>
+                  <div class="svc-channel">{{ v.channelTitle }}</div>
+                  <div class="svc-sub">
+                    @if (v.groupName) {
+                      <app-group-avatar [iconName]="v.groupIconName" [iconColor]="v.groupIconColor" [size]="15" />
+                    }
+                    {{ v.groupName || 'Ungrouped' }} · {{ v.mediaKind || v.type || 'VIDEO' }}
+                  </div>
+                </div>
+              </div>
+            </a>
+          }
+        </div>
+      }
     </div>
   `,
   styles: [
     `
-      .curated-page { max-width: 960px; margin: 0 auto; padding: 20px 16px; display: grid; gap: 16px; }
-      .page-head { display: flex; justify-content: space-between; align-items: center; gap: 12px; flex-wrap: wrap; }
-      .muted { color: var(--ct-on-surface-muted, #9aa0a6); font-size: 0.9rem; }
-      .panel { background: var(--ct-surface, #1a1d24); border: 1px solid var(--ct-surface-border, rgba(255,255,255,0.1)); border-radius: 12px; padding: 16px; display: grid; gap: 12px; }
-      .input-row { display: flex; gap: 8px; flex-wrap: wrap; }
-      .input-row input { flex: 1; min-width: 220px; padding: 10px 12px; border-radius: 8px; border: 1px solid var(--ct-surface-border, rgba(255,255,255,0.14)); background: var(--ct-surface-variant, #111318); color: inherit; }
-      .chips-row { display: flex; flex-wrap: wrap; gap: 8px; }
-      .chip { display: inline-flex; align-items: center; gap: 6px; padding: 6px 12px; border-radius: 999px; border: 1px solid var(--ct-surface-border, rgba(255,255,255,0.14)); background: transparent; color: inherit; cursor: pointer; }
-      .chip.active { background: var(--ct-accent, #ff8a3d); color: #111; border-color: transparent; font-weight: 600; }
-      .btn-primary { padding: 8px 16px; border-radius: 8px; border: none; background: var(--ct-accent, #ff8a3d); color: #111; font-weight: 600; cursor: pointer; }
-      .btn-outline { padding: 8px 14px; border-radius: 8px; border: 1px solid var(--ct-surface-border, rgba(255,255,255,0.2)); background: transparent; color: inherit; text-decoration: none; cursor: pointer; }
-      .list { display: grid; gap: 10px; }
-      .row-card { display: flex; align-items: center; gap: 12px; padding: 10px; border-radius: 10px; background: var(--ct-surface-variant, #14171d); text-decoration: none; color: inherit; }
-      .thumb { width: 96px; aspect-ratio: 16 / 9; object-fit: cover; border-radius: 6px; flex-shrink: 0; }
-      .meta { flex: 1; min-width: 0; display: grid; gap: 2px; }
-      .meta strong { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+      .curated-page { margin: 0 auto; padding: 16px; display: grid; gap: 12px; }
+      .page-head { display: flex; justify-content: space-between; align-items: center; gap: 12px; }
+      .head-left { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+      .head-left h1 { margin: 0; font-size: 1.35rem; }
+      .kind-badge { padding: 4px 10px; border-radius: 16px; font-size: 12px; font-weight: 600; background: rgba(59, 130, 246, 0.14); color: var(--accent, #3B82F6); border: 1px solid rgba(59, 130, 246, 0.4); }
+      .search-pill-bar { display: flex; align-items: center; gap: 8px; min-height: 44px; padding: 4px 10px; border-radius: 24px; background: var(--surface-variant); border: 1px solid var(--surface-border); }
+      .search-pill-bar input { flex: 1; border: none; background: transparent; color: var(--on-surface); outline: none; font-size: 14px; min-width: 0; }
+      .filter-strip { display: flex; flex-wrap: nowrap; overflow-x: auto; gap: 8px; padding-bottom: 10px; border-bottom: 1px solid var(--surface-border); }
+      .chip { display: inline-flex; align-items: center; gap: 6px; height: 34px; padding: 0 12px; border-radius: 8px; border: 1px solid transparent; background: var(--surface-variant); color: var(--on-surface); font-size: 13px; font-weight: 500; cursor: pointer; white-space: nowrap; text-decoration: none; }
+      .chip.selected { background: var(--accent, #3B82F6); color: #fff; font-weight: 600; }
+      .chip.outlined { background: transparent; border-color: var(--surface-border); }
+      .curated-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(320px, 1fr)); gap: 10px; }
+      .search-video-card { background: var(--surface); border: 1px solid var(--surface-border); border-radius: 12px; overflow: hidden; color: inherit; text-decoration: none; display: flex; flex-direction: column; }
+      .search-video-card.added-card { border-color: var(--accent, #3B82F6); }
+      .svc-row { display: flex; gap: 12px; padding: 10px; cursor: pointer; align-items: flex-start; }
+      .svc-thumb-wrap { position: relative; width: 132px; aspect-ratio: 16 / 9; border-radius: 8px; overflow: hidden; flex-shrink: 0; background: #000; }
+      .svc-thumb { width: 100%; height: 100%; object-fit: cover; }
+      .svc-dur { position: absolute; right: 5px; bottom: 5px; padding: 2px 5px; border-radius: 4px; background: rgba(0, 0, 0, 0.78); color: #fff; font-size: 10px; font-weight: 600; }
+      .svc-meta { flex: 1; min-width: 0; display: grid; gap: 4px; }
+      .svc-title { font-weight: 600; font-size: 14px; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+      .svc-channel, .svc-sub { font-size: 12px; color: var(--on-surface-muted); display: flex; align-items: center; gap: 5px; }
+      .accent-text { color: var(--accent, #3B82F6); font-weight: 600; }
+      .svc-actions { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 6px 8px 8px 10px; border-top: 1px solid var(--surface-border); }
+      .pill-row { display: flex; flex-wrap: wrap; gap: 6px; }
+      .action-pill { display: inline-flex; align-items: center; gap: 4px; padding: 5px 10px; border-radius: 18px; border: 1px solid transparent; background: var(--surface-variant); color: var(--on-surface); font-size: 12px; font-weight: 600; cursor: pointer; }
+      .action-pill.active { background: rgba(59, 130, 246, 0.14); color: var(--accent, #3B82F6); border-color: var(--accent, #3B82F6); }
+      .action-pill.default-hint { border-color: rgba(59, 130, 246, 0.4); }
+      .icon-btn, .icon-btn-sm { background: transparent; border: none; color: var(--on-surface-muted); cursor: pointer; display: inline-flex; align-items: center; justify-content: center; padding: 6px; border-radius: 50%; }
+      .material-symbols-rounded.sm { font-size: 16px; }
+      .muted { color: var(--on-surface-muted); font-size: 13px; }
+      .center-msg { text-align: center; padding: 28px 16px; }
       .error-text { color: #ef5350; margin: 0; }
-      .chevron { font-size: 1.4rem; opacity: 0.6; }
     `,
   ],
 })
@@ -160,8 +226,8 @@ export class CuratedVideosComponent implements OnInit {
   private readonly router = inject(Router);
 
   queryInput = '';
-  readonly mediaKind = signal<string>('VIDEO');
-  readonly selectedGroupId = signal<string | null>(null);
+  readonly defaultKind = signal<string>('VIDEO');
+  readonly selectedFilter = signal<string>('ALL');
   readonly groups = signal<VideoGroup[]>([]);
   readonly videos = signal<Video[]>([]);
   readonly searchResults = signal<YoutubeSearchResult[]>([]);
@@ -170,21 +236,41 @@ export class CuratedVideosComponent implements OnInit {
   readonly submitting = signal(false);
   readonly error = signal<string | null>(null);
 
+  readonly selectedGroup = computed(() => {
+    const f = this.selectedFilter();
+    if (f === 'ALL' || f === 'UNGROUPED') return null;
+    return this.groups().find((g) => g.id === f) ?? null;
+  });
+
+  readonly filteredVideos = computed(() => {
+    const f = this.selectedFilter();
+    const list = this.videos();
+    if (f === 'ALL') return list;
+    if (f === 'UNGROUPED') return list.filter((v) => !v.groupId);
+    return list.filter((v) => v.groupId === f);
+  });
+
   ngOnInit(): void {
     const kind = this.route.snapshot.queryParamMap.get('kind')?.toUpperCase();
     if (kind === 'SHORT' || kind === 'SONG' || kind === 'VIDEO') {
-      this.mediaKind.set(kind);
+      this.defaultKind.set(kind);
     }
     void this.loadAll();
   }
 
-  private looksLikeUrlOrId(v: string): boolean {
-    const t = v.trim();
-    return (
-      t.includes('youtube.com') ||
-      t.includes('youtu.be') ||
-      /^[a-zA-Z0-9_-]{11}$/.test(t)
-    );
+  kindLabel(k: string): string {
+    if (k === 'SHORT') return 'Short';
+    if (k === 'SONG') return 'Song';
+    return 'Video';
+  }
+
+  selectFilter(val: string): void {
+    this.selectedFilter.set(val);
+  }
+
+  clearSearch(): void {
+    this.queryInput = '';
+    this.searchResults.set([]);
   }
 
   async loadAll(): Promise<void> {
@@ -205,7 +291,10 @@ export class CuratedVideosComponent implements OnInit {
 
   async searchYoutube(): Promise<void> {
     const q = this.queryInput.trim();
-    if (!q) return;
+    if (!q) {
+      this.searchResults.set([]);
+      return;
+    }
     this.searching.set(true);
     this.error.set(null);
     try {
@@ -217,32 +306,39 @@ export class CuratedVideosComponent implements OnInit {
     }
   }
 
-  async handleInputSubmit(): Promise<void> {
-    const v = this.queryInput.trim();
-    if (!v) return;
-    if (this.looksLikeUrlOrId(v)) {
-      await this.addDirect(v, this.mediaKind());
-    } else {
-      await this.searchYoutube();
-    }
-  }
-
-  async addDirect(urlOrId: string, kind: string): Promise<void> {
+  async quickAdd(videoId: string, kind: string): Promise<void> {
     this.submitting.set(true);
     this.error.set(null);
+    const f = this.selectedFilter();
+    const groupId = f !== 'ALL' && f !== 'UNGROUPED' ? f : undefined;
     try {
       await this.service.addCuratedVideo({
-        urlOrId,
+        videoUrlOrId: videoId,
         mediaKind: kind,
-        groupId: this.selectedGroupId() ?? undefined,
+        groupId,
       });
-      this.queryInput = '';
-      this.searchResults.set([]);
       await this.loadAll();
+      if (this.queryInput.trim()) {
+        this.searchResults.set(await this.service.searchYoutube(this.queryInput.trim()));
+      }
     } catch (e) {
       this.error.set(e instanceof Error ? e.message : 'Failed to add video');
     } finally {
       this.submitting.set(false);
     }
+  }
+
+  openSearchDetail(r: YoutubeSearchResult): void {
+    const f = this.selectedFilter();
+    const groupId = f !== 'ALL' && f !== 'UNGROUPED' ? f : null;
+    void this.router.navigate(['/curated-videos', r.id], {
+      queryParams: { mode: 'search', kind: this.defaultKind() },
+      state: {
+        mode: 'search',
+        searchResult: r,
+        initialKind: this.defaultKind(),
+        initialGroupId: groupId,
+      },
+    });
   }
 }

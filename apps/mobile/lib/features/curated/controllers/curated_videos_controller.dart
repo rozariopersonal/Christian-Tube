@@ -179,9 +179,10 @@ class CuratedVideosController extends ChangeNotifier {
     required String urlOrId,
     required String mediaKind,
     String? groupId,
-    String? category,
+    String? newGroupName,
+    String? newGroupIconName,
+    String? newGroupIconColor,
     String? titleOverride,
-    bool syncAudio = true,
   }) async {
     _emit(_state.copyWith(isSubmitting: true, clearError: true));
     try {
@@ -189,9 +190,10 @@ class CuratedVideosController extends ChangeNotifier {
         urlOrId: urlOrId,
         mediaKind: mediaKind,
         groupId: groupId,
-        category: category,
+        newGroupName: newGroupName,
+        newGroupIconName: newGroupIconName,
+        newGroupIconColor: newGroupIconColor,
         titleOverride: titleOverride,
-        syncAudio: syncAudio,
       );
       await loadInitial();
       _emit(_state.copyWith(isSubmitting: false));
@@ -205,9 +207,14 @@ class CuratedVideosController extends ChangeNotifier {
   Future<bool> submitVideoRequest({
     required String youtubeUrl,
     required String mediaKind,
+    String? youtubeVideoId,
+    String? title,
+    String? thumbnail,
+    String? channelName,
+    String? duration,
     String? groupId,
     String? suggestedGroupName,
-    String? category,
+    String? requestedGroupIcon,
     String? note,
   }) async {
     _emit(_state.copyWith(isSubmitting: true, clearError: true));
@@ -215,9 +222,14 @@ class CuratedVideosController extends ChangeNotifier {
       await _curatedService.submitVideoRequest(
         youtubeUrl: youtubeUrl,
         mediaKind: mediaKind,
+        youtubeVideoId: youtubeVideoId,
+        title: title,
+        thumbnail: thumbnail,
+        channelName: channelName,
+        duration: duration,
         groupId: groupId,
         suggestedGroupName: suggestedGroupName,
-        category: category,
+        requestedGroupIcon: requestedGroupIcon,
         note: note,
       );
       _emit(_state.copyWith(isSubmitting: false));

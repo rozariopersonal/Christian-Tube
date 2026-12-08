@@ -8,11 +8,13 @@ import '../../auth/auth_service.dart';
 import '../services/video_groups_service.dart';
 
 class GroupEditorPage extends StatefulWidget {
+  final String? initialGroupId;
   final VideoGroupsService? groupsService;
   final AuthService? authService;
 
   const GroupEditorPage({
     super.key,
+    this.initialGroupId,
     this.groupsService,
     this.authService,
   });
@@ -59,6 +61,14 @@ class _GroupEditorPageState extends State<GroupEditorPage> {
           _groups = list;
           _loading = false;
         });
+        if (widget.initialGroupId != null && _editingId == null) {
+          final match = list
+              .where((g) => g.id == widget.initialGroupId)
+              .firstOrNull;
+          if (match != null) {
+            _startEdit(match);
+          }
+        }
       }
     } catch (_) {
       if (mounted) setState(() => _loading = false);

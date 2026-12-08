@@ -1,5 +1,6 @@
 import { Component, OnInit, inject, signal } from '@angular/core';
 import { FormsModule } from '@angular/forms';
+import { ActivatedRoute } from '@angular/router';
 import {
   GroupAvatarComponent,
   WEB_GROUP_ICONS,
@@ -98,6 +99,7 @@ import { CuratedVideosService, VideoGroup } from '../services/curated-videos.ser
 })
 export class GroupEditorComponent implements OnInit {
   private readonly service = inject(CuratedVideosService);
+  private readonly route = inject(ActivatedRoute);
 
   readonly iconsMap = WEB_GROUP_ICONS;
   readonly iconKeys = Object.keys(WEB_GROUP_ICONS);
@@ -123,7 +125,13 @@ export class GroupEditorComponent implements OnInit {
   }
 
   async load(): Promise<void> {
-    this.groups.set(await this.service.fetchAdminGroups());
+    const list = await this.service.fetchAdminGroups();
+    this.groups.set(list);
+    const idParam = this.route.snapshot.queryParamMap.get('id');
+    if (idParam && !this.editingId()) {
+      const match = list.find((g) => g.id === idParam);
+      if (match) this.startEdit(match);
+    }
   }
 
   startEdit(g: VideoGroup | null): void {

@@ -1620,17 +1620,29 @@ export class VideosService implements OnModuleInit {
     groupId?: string;
     ungrouped?: boolean;
     mediaKind?: MediaKindValue;
+    q?: string;
   }) {
     const where: any = {
       OR: [{ channelId: null }, { curatedAt: { not: null } }, { groupId: { not: null } }],
     };
-    if (opts?.ungrouped) {
+    if (opts?.ungrouped || opts?.groupId === "UNGROUPED") {
       where.groupId = null;
     } else if (opts?.groupId) {
       where.groupId = opts.groupId;
     }
     if (opts?.mediaKind) {
       where.mediaKind = opts.mediaKind;
+    }
+    const q = opts?.q?.trim();
+    if (q) {
+      where.AND = [
+        {
+          OR: [
+            { title: { contains: q, mode: "insensitive" } },
+            { channelName: { contains: q, mode: "insensitive" } },
+          ],
+        },
+      ];
     }
 
     const rows = await this.prisma.video.findMany({
@@ -1690,6 +1702,19 @@ export class VideosService implements OnModuleInit {
       }
     }
 
+    let requestedGroupName = dto.requestedGroupName?.trim() || null;
+    let requestedGroupIcon = dto.requestedGroupIcon?.trim() || null;
+    if (!requestedGroupName && dto.groupId) {
+      const grp = await this.prisma.videoGroup.findUnique({
+        where: { id: dto.groupId },
+        select: { name: true, iconName: true },
+      });
+      if (grp) {
+        requestedGroupName = grp.name;
+        requestedGroupIcon = requestedGroupIcon || grp.iconName;
+      }
+    }
+
     const created = await this.prisma.videoRequest.create({
       data: {
         videoUrl: `https://www.youtube.com/watch?v=${resolved.id}`,
@@ -1699,8 +1724,8 @@ export class VideosService implements OnModuleInit {
         channelName: resolved.channelName || dto.channelName || "YouTube",
         duration: resolved.duration || dto.duration || "0:00",
         requestedKind: dto.requestedKind || "VIDEO",
-        requestedGroupName: dto.requestedGroupName?.trim() || null,
-        requestedGroupIcon: dto.requestedGroupIcon?.trim() || null,
+        requestedGroupName,
+        requestedGroupIcon,
         notes: dto.notes?.trim() || null,
         status: "PENDING",
         submittedBy: submittedBy || "Anonymous",
@@ -1724,8 +1749,12 @@ export class VideosService implements OnModuleInit {
     return { status: "submitted", request: created };
   }
 
-  async listVideoRequests() {
+  async listVideoRequests(status?: string) {
+    const normalized = status?.trim().toUpperCase();
+    const where =
+      normalized && normalized !== "ALL" ? { status: normalized } : undefined;
     return this.prisma.videoRequest.findMany({
+      where,
       orderBy: [{ status: "asc" }, { createdAt: "desc" }],
       take: 200,
     });
@@ -1876,6 +1905,7 @@ export class VideosService implements OnModuleInit {
         select: { channelId: true },
       });
 
+      const nextTitle = dto.titleOverride?.trim() || resolved.title;
       const saved = await tx.video.upsert({
         where: { id: resolved.id },
         update: {
@@ -1884,7 +1914,7 @@ export class VideosService implements OnModuleInit {
           groupId: resolvedGroup?.id ?? null,
           curatedAt: new Date(),
           category,
-          title: resolved.title,
+          title: nextTitle,
           description: resolved.description,
           thumbnail: resolved.thumbnail,
           channelName: resolved.channelName,
@@ -1899,7 +1929,7 @@ export class VideosService implements OnModuleInit {
           channelId: existing?.channelId ?? null,
           groupId: resolvedGroup?.id ?? null,
           curatedAt: new Date(),
-          title: resolved.title,
+          title: nextTitle,
           description: resolved.description,
           thumbnail: resolved.thumbnail,
           channelName: resolved.channelName,
@@ -1974,6 +2004,7 @@ export class VideosService implements OnModuleInit {
           groupId: resolvedGroup?.id ?? null,
           category: nextCategory,
           curatedAt: existing.curatedAt ?? new Date(),
+          ...(dto.titleOverride?.trim() ? { title: dto.titleOverride.trim() } : {}),
         },
         include: { group: true, channel: true },
       });

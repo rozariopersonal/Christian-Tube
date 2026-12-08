@@ -7,6 +7,7 @@ import { CacheService } from '../cache/cache.service';
 import { VideoVectorService } from '../video-vector/video-vector.service';
 import { extractVideoMetadata, isSongChannel } from './metadata-extractor';
 import { AdminAudioProcessorService } from '../admin-audio-processor/admin-audio-processor.service';
+import { VideoPushService } from '../notifications/video-push.service';
 
 function isActiveOrUpcomingBroadcast(video: any): boolean {
   const broadcastState = video?.snippet?.liveBroadcastContent;
@@ -26,7 +27,33 @@ export class SyncService implements OnModuleInit {
     @Optional() private readonly cache?: CacheService,
     @Optional() private readonly adminAudioProcessor?: AdminAudioProcessorService,
     @Optional() private readonly videoVector?: VideoVectorService,
+    @Optional() private readonly videoPushService?: VideoPushService,
   ) {}
+
+  private notifyIfNewVideo(
+    isNew: boolean,
+    saved: any,
+    options: { fullSync?: boolean } = {},
+  ) {
+    if (!isNew || !this.videoPushService || !saved?.id) return;
+    this.videoPushService
+      .notifyNewVideoIfEligible(
+        {
+          id: saved.id,
+          title: saved.title,
+          channelId: saved.channelId,
+          channelName: saved.channelName,
+          thumbnail: saved.thumbnail,
+          publishedAt: saved.publishedAt,
+          type: saved.type,
+          mediaKind: saved.mediaKind,
+        },
+        options,
+      )
+      .catch((e: any) => {
+        this.logger.warn(`Video push notify warning for ${saved.id}: ${e?.message || e}`);
+      });
+  }
 
   private queueVectorUpsert(videos: any[]) {
     if (!this.videoVector || !videos.length) return;
@@ -398,6 +425,7 @@ export class SyncService implements OnModuleInit {
               existingCurated.groupId != null ||
               existingCurated.mediaKind !== 'VIDEO');
 
+          const isNewVideo = existingCurated == null;
           const saved = await this.prisma.video.upsert({
             where: { id: videoId },
             update: {
@@ -457,6 +485,7 @@ export class SyncService implements OnModuleInit {
               type: videoType,
             })
             .catch(() => {});
+          this.notifyIfNewVideo(isNewVideo, saved, { fullSync: options.full });
           syncedForVector.push(saved);
           totalSyncedInRun++;
         } catch (videoErr: any) {
@@ -552,8 +581,11 @@ export class SyncService implements OnModuleInit {
         for (const v of pageVideos) {
           try {
             const payload = overrideType ? { ...v, videoType: overrideType } : v;
-            syncedForVector.push(await this.upsertScrapedVideo(payload, channel, defaultCategory));
-            syncedCount++;
+            const saved = await this.upsertScrapedVideo(payload, channel, defaultCategory, options.full);
+            if (saved) {
+              syncedForVector.push(saved);
+              syncedCount++;
+            }
           } catch (err: any) {
             this.logger.warn(`Scraped video upsert failed for ${v.videoId}: ${err.message}`);
           }
@@ -606,7 +638,12 @@ export class SyncService implements OnModuleInit {
   /**
    * Helper to upsert a scraped video into PostgreSQL
    */
-  private async upsertScrapedVideo(v: ExtractedVideo, channel: any, defaultCategory?: string | null) {
+  private async upsertScrapedVideo(
+    v: ExtractedVideo,
+    channel: any,
+    defaultCategory?: string | null,
+    fullSync = false,
+  ) {
     const normalizedTitle = (v.title || '').trim().toLowerCase();
     if (normalizedTitle === 'private video' || normalizedTitle === '[private video]') {
       return;
@@ -643,6 +680,7 @@ export class SyncService implements OnModuleInit {
         existingCurated.groupId != null ||
         existingCurated.mediaKind !== 'VIDEO');
 
+    const isNewVideo = existingCurated == null && Boolean(v.publishedAt);
     const saved = await this.prisma.video.upsert({
       where: { id: v.videoId },
       update: {
@@ -675,6 +713,7 @@ export class SyncService implements OnModuleInit {
         metadata: videoMetadata as any,
       },
     });
+    this.notifyIfNewVideo(isNewVideo, saved, { fullSync });
     return saved;
   }
 
@@ -801,6 +840,12 @@ export class SyncService implements OnModuleInit {
         channelTitle: snippet?.channelTitle || channelName,
       });
 
+      const existingVideo = await this.prisma.video.findUnique({
+        where: { id: videoId },
+        select: { id: true },
+      });
+      const isNewVideo = existingVideo == null;
+
       const saved = await this.prisma.video.upsert({
         where: { id: videoId },
         update: {
@@ -833,6 +878,7 @@ export class SyncService implements OnModuleInit {
         },
       });
       this.queueVectorUpsert([saved]);
+      this.notifyIfNewVideo(isNewVideo, saved);
       this.logger.log(`✅ Live synced new video ${videoId} via WebSub push`);
       await this.cache?.invalidate('videos', 'channels', 'video-search');
       this.adminAudioProcessor
@@ -990,6 +1036,12 @@ export class SyncService implements OnModuleInit {
       channelTitle: channelName,
     });
 
+    const existingVideo = await this.prisma.video.findUnique({
+      where: { id: videoId },
+      select: { id: true },
+    });
+    const isNewVideo = existingVideo == null;
+
     const saved = await this.prisma.video.upsert({
       where: { id: videoId },
       update: {
@@ -1037,6 +1089,7 @@ export class SyncService implements OnModuleInit {
       },
     });
     this.queueVectorUpsert([saved]);
+    this.notifyIfNewVideo(isNewVideo, saved);
 
     // Record in ShortCreation table if creator info is present
     if (isShort && (parsedMeta?.creatorUserId || parsedMeta?.creatorEmail)) {

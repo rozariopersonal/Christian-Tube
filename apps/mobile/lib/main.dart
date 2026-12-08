@@ -12,6 +12,7 @@ import 'core/models/short.dart';
 import 'core/models/video.dart';
 import 'core/models/watch_plan.dart';
 import 'core/services/notification_service.dart';
+import 'core/services/user_push_service.dart';
 import 'core/theme/app_tokens.dart';
 import 'core/theme/theme_service.dart';
 import 'core/web/url_strategy.dart'
@@ -302,6 +303,9 @@ class _ChristianAppState extends State<ChristianApp> {
               builder: (context, state) => CuratedVideoDetailPage(
                 videoId: state.pathParameters['id'] ?? '',
                 initialVideo: state.extra is Video ? state.extra as Video : null,
+                args: state.extra is CuratedVideoDetailArgs
+                    ? state.extra as CuratedVideoDetailArgs
+                    : null,
               ),
             ),
             GoRoute(
@@ -318,7 +322,9 @@ class _ChristianAppState extends State<ChristianApp> {
             ),
             GoRoute(
               path: '/video-groups/edit',
-              builder: (context, state) => const GroupEditorPage(),
+              builder: (context, state) => GroupEditorPage(
+                initialGroupId: state.uri.queryParameters['id'],
+              ),
             ),
             GoRoute(
               path: '/library',
@@ -581,6 +587,9 @@ class _ChristianAppState extends State<ChristianApp> {
     NotificationService.onNotificationPayload = (payload) {
       _router.push(payload);
     };
+    UserPushService.instance.initialize(
+      onNavigate: (route) => _router.push(route),
+    );
     // Initialize admin background audio processor, FCM push & pending badge when signed in as Admin
     _wasAdmin = _authService.isAdmin;
     if (_wasAdmin) {

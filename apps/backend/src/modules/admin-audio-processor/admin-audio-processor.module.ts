@@ -4,9 +4,10 @@ import { AdminAudioProcessorService } from './admin-audio-processor.service';
 import { AudioComApiService } from './audio-com-api.service';
 import { AdminPushService } from './admin-push.service';
 import { AuthModule } from '../auth/auth.module';
+import { NotificationsModule } from '../notifications/notifications.module';
 
 @Module({
-  imports: [AuthModule],
+  imports: [AuthModule, NotificationsModule],
   controllers: [AdminAudioProcessorController],
   providers: [
     AdminAudioProcessorService,

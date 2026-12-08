@@ -10,6 +10,7 @@ import '../../shared/ui/channel_card.dart';
 import '../../shared/ui/channel_follow_tile.dart';
 import '../admin/services/admin_pending_requests_service.dart';
 import '../auth/auth_service.dart';
+import '../curated/screens/curated_video_detail_page.dart';
 import '../curated/services/curated_videos_service.dart';
 import 'channel_detail_screen.dart';
 import 'channel_service.dart';
@@ -681,6 +682,26 @@ class _ChannelsScreenState extends State<ChannelsScreen>
                       spacing: 8,
                       runSpacing: 8,
                       children: [
+                        OutlinedButton.icon(
+                          onPressed: isBusy
+                              ? null
+                              : () async {
+                                  final vid = req.videoId ?? '';
+                                  if (vid.isEmpty) return;
+                                  final changed = await context.push<bool>(
+                                    '/curated-videos/$vid',
+                                    extra: CuratedVideoDetailArgs(
+                                      mode: CuratedDetailMode.request,
+                                      requestItem: req,
+                                    ),
+                                  );
+                                  if (changed == true && mounted) {
+                                    await _loadVideoRequests();
+                                  }
+                                },
+                          icon: const Icon(Icons.play_arrow_rounded, size: 18),
+                          label: const Text('Play'),
+                        ),
                         TextButton.icon(
                           onPressed: isBusy
                               ? null

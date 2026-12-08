@@ -28,17 +28,19 @@ class CuratedVideosService {
 
   Future<List<Video>> fetchCuratedVideos({
     String? groupId,
+    bool ungrouped = false,
     String? mediaKind,
     String? query,
     int limit = 50,
     int offset = 0,
   }) async {
+    final isUngrouped = ungrouped || groupId == 'UNGROUPED';
     final resp = await _dio.get(
       '/api/videos/curated',
       queryParameters: {
-        'limit': limit,
-        'offset': offset,
-        if (groupId != null && groupId.isNotEmpty) 'groupId': groupId,
+        if (!isUngrouped && groupId != null && groupId.isNotEmpty)
+          'groupId': groupId,
+        if (isUngrouped) 'ungrouped': 'true',
         if (mediaKind != null && mediaKind.isNotEmpty) 'mediaKind': mediaKind,
         if (query != null && query.trim().isNotEmpty) 'q': query.trim(),
       },
@@ -55,24 +57,30 @@ class CuratedVideosService {
     required String urlOrId,
     required String mediaKind,
     String? groupId,
-    String? category,
+    String? newGroupName,
+    String? newGroupIconName,
+    String? newGroupIconColor,
     String? titleOverride,
-    bool syncAudio = true,
   }) async {
     final resp = await _dio.post(
       '/api/videos/curated',
       data: {
-        'urlOrId': urlOrId.trim(),
+        'videoUrlOrId': urlOrId.trim(),
         'mediaKind': mediaKind,
         if (groupId != null && groupId.isNotEmpty) 'groupId': groupId,
-        if (category != null && category.trim().isNotEmpty)
-          'category': category.trim(),
+        if (newGroupName != null && newGroupName.trim().isNotEmpty)
+          'newGroupName': newGroupName.trim(),
+        if (newGroupIconName != null && newGroupIconName.isNotEmpty)
+          'newGroupIconName': newGroupIconName,
+        if (newGroupIconColor != null && newGroupIconColor.isNotEmpty)
+          'newGroupIconColor': newGroupIconColor,
         if (titleOverride != null && titleOverride.trim().isNotEmpty)
           'titleOverride': titleOverride.trim(),
-        'syncAudio': syncAudio,
       },
     );
-    return Video.fromJson(resp.data as Map<String, dynamic>);
+    final raw = resp.data as Map<String, dynamic>;
+    final videoMap = (raw['video'] as Map<String, dynamic>?) ?? raw;
+    return Video.fromJson(videoMap);
   }
 
   Future<Video> updateCuratedVideo(
@@ -80,7 +88,9 @@ class CuratedVideosService {
     String? mediaKind,
     String? groupId,
     bool clearGroup = false,
-    String? category,
+    String? newGroupName,
+    String? newGroupIconName,
+    String? newGroupIconColor,
     String? titleOverride,
   }) async {
     final resp = await _dio.patch(
@@ -91,12 +101,19 @@ class CuratedVideosService {
           'groupId': null
         else if (groupId != null)
           'groupId': groupId,
-        if (category != null) 'category': category,
+        if (newGroupName != null && newGroupName.trim().isNotEmpty)
+          'newGroupName': newGroupName.trim(),
+        if (newGroupIconName != null && newGroupIconName.isNotEmpty)
+          'newGroupIconName': newGroupIconName,
+        if (newGroupIconColor != null && newGroupIconColor.isNotEmpty)
+          'newGroupIconColor': newGroupIconColor,
         if (titleOverride != null && titleOverride.trim().isNotEmpty)
           'titleOverride': titleOverride.trim(),
       },
     );
-    return Video.fromJson(resp.data as Map<String, dynamic>);
+    final raw = resp.data as Map<String, dynamic>;
+    final videoMap = (raw['video'] as Map<String, dynamic>?) ?? raw;
+    return Video.fromJson(videoMap);
   }
 
   Future<void> deleteCuratedVideo(String id) async {
@@ -106,25 +123,39 @@ class CuratedVideosService {
   Future<VideoRequestItem> submitVideoRequest({
     required String youtubeUrl,
     required String mediaKind,
+    String? youtubeVideoId,
+    String? title,
+    String? thumbnail,
+    String? channelName,
+    String? duration,
     String? groupId,
     String? suggestedGroupName,
-    String? category,
+    String? requestedGroupIcon,
     String? note,
   }) async {
     final resp = await _dio.post(
       '/api/videos/request',
       data: {
-        'youtubeUrl': youtubeUrl.trim(),
-        'mediaKind': mediaKind,
+        'videoUrl': youtubeUrl.trim(),
+        'requestedKind': mediaKind,
+        if (youtubeVideoId != null && youtubeVideoId.isNotEmpty)
+          'youtubeVideoId': youtubeVideoId,
+        if (title != null && title.trim().isNotEmpty) 'title': title.trim(),
+        if (thumbnail != null && thumbnail.isNotEmpty) 'thumbnail': thumbnail,
+        if (channelName != null && channelName.trim().isNotEmpty)
+          'channelName': channelName.trim(),
+        if (duration != null && duration.isNotEmpty) 'duration': duration,
         if (groupId != null && groupId.isNotEmpty) 'groupId': groupId,
         if (suggestedGroupName != null && suggestedGroupName.trim().isNotEmpty)
-          'suggestedGroupName': suggestedGroupName.trim(),
-        if (category != null && category.trim().isNotEmpty)
-          'category': category.trim(),
-        if (note != null && note.trim().isNotEmpty) 'note': note.trim(),
+          'requestedGroupName': suggestedGroupName.trim(),
+        if (requestedGroupIcon != null && requestedGroupIcon.isNotEmpty)
+          'requestedGroupIcon': requestedGroupIcon,
+        if (note != null && note.trim().isNotEmpty) 'notes': note.trim(),
       },
     );
-    return VideoRequestItem.fromJson(resp.data as Map<String, dynamic>);
+    final raw = resp.data as Map<String, dynamic>;
+    final reqMap = (raw['request'] as Map<String, dynamic>?) ?? raw;
+    return VideoRequestItem.fromJson(reqMap);
   }
 
   Future<List<VideoRequestItem>> fetchVideoRequests({
@@ -146,12 +177,21 @@ class CuratedVideosService {
     String requestId, {
     String? groupId,
     String? mediaKind,
+    String? newGroupName,
+    String? newGroupIconName,
+    String? newGroupIconColor,
   }) async {
     await _dio.post(
       '/api/videos/requests/$requestId/approve',
       data: {
         if (groupId != null && groupId.isNotEmpty) 'groupId': groupId,
         if (mediaKind != null && mediaKind.isNotEmpty) 'mediaKind': mediaKind,
+        if (newGroupName != null && newGroupName.trim().isNotEmpty)
+          'newGroupName': newGroupName.trim(),
+        if (newGroupIconName != null && newGroupIconName.isNotEmpty)
+          'newGroupIconName': newGroupIconName,
+        if (newGroupIconColor != null && newGroupIconColor.isNotEmpty)
+          'newGroupIconColor': newGroupIconColor,
       },
     );
   }
