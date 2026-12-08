@@ -1560,33 +1560,40 @@ export class VideosService implements OnModuleInit {
       const ids = results.map((r) => r.id);
       const ytChannelIds = results.map((r) => r.channelId).filter(Boolean);
 
-      const [existingVideos, pendingReqs, existingChannels] = await Promise.all([
-        this.prisma.video.findMany({
-          where: { id: { in: ids } },
-          select: {
-            id: true,
-            mediaKind: true,
-            groupId: true,
-            channelId: true,
-            group: { select: { name: true } },
-            channel: { select: { name: true } },
-          },
-        }),
-        this.prisma.videoRequest.findMany({
-          where: { youtubeVideoId: { in: ids }, status: "PENDING" },
-          select: { youtubeVideoId: true, requestedKind: true },
-        }),
-        ytChannelIds.length > 0
-          ? this.prisma.channel.findMany({
-              where: { id: { in: ytChannelIds } },
-              select: { id: true },
-            })
-          : Promise.resolve([]),
-      ]);
+      let existingMap = new Map<string, any>();
+      let pendingMap = new Map<string, any>();
+      let syncedChannelSet = new Set<string>();
+      try {
+        const [existingVideos, pendingReqs, existingChannels] = await Promise.all([
+          this.prisma.video.findMany({
+            where: { id: { in: ids } },
+            select: {
+              id: true,
+              mediaKind: true,
+              groupId: true,
+              channelId: true,
+              group: { select: { name: true } },
+              channel: { select: { name: true } },
+            },
+          }),
+          this.prisma.videoRequest.findMany({
+            where: { youtubeVideoId: { in: ids }, status: "PENDING" },
+            select: { youtubeVideoId: true, requestedKind: true },
+          }),
+          ytChannelIds.length > 0
+            ? this.prisma.channel.findMany({
+                where: { id: { in: ytChannelIds } },
+                select: { id: true },
+              })
+            : Promise.resolve([]),
+        ]);
 
-      const existingMap = new Map(existingVideos.map((v) => [v.id, v]));
-      const pendingMap = new Map(pendingReqs.map((r) => [r.youtubeVideoId, r]));
-      const syncedChannelSet = new Set(existingChannels.map((c) => c.id));
+        existingMap = new Map(existingVideos.map((v) => [v.id, v]));
+        pendingMap = new Map(pendingReqs.map((r) => [r.youtubeVideoId, r]));
+        syncedChannelSet = new Set(existingChannels.map((c) => c.id));
+      } catch (e: any) {
+        this.logger.warn(`searchYoutubeVideos enrichment skipped: ${e?.message ?? e}`);
+      }
 
       return results.map((r) => {
         const existing = existingMap.get(r.id);

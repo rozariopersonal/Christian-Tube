@@ -1,6 +1,7 @@
 import 'dart:math' as math;
 
 import 'package:cached_network_image/cached_network_image.dart';
+import 'package:dio/dio.dart';
 import 'package:flutter/material.dart';
 
 import '../../../features/auth/auth_service.dart';
@@ -50,6 +51,34 @@ class ShareYoutubeDialog extends StatefulWidget {
     this.channelService,
     this.authService,
   });
+
+  @visibleForTesting
+  static String formatErrorMessage(Object error) {
+    if (error is DioException) {
+      final status = error.response?.statusCode;
+      final data = error.response?.data;
+      if (data is Map && data['message'] != null) {
+        final msg = data['message'];
+        if (msg is List && msg.isNotEmpty) return msg.first.toString();
+        return msg.toString();
+      }
+      if (status == 404) {
+        return 'This backend environment does not support YouTube link extraction yet.';
+      }
+      if (status != null) {
+        return 'Server returned HTTP $status. Please try again.';
+      }
+      return 'Network error while extracting YouTube details.';
+    }
+    final raw = error.toString();
+    if (raw.contains('status code of 500')) {
+      return 'Server error (HTTP 500) while extracting YouTube details. Please try again.';
+    }
+    if (raw.contains('status code of 404')) {
+      return 'This backend environment does not support YouTube link extraction yet (HTTP 404).';
+    }
+    return raw;
+  }
 
   @override
   State<ShareYoutubeDialog> createState() => _ShareYoutubeDialogState();
@@ -115,7 +144,7 @@ class _ShareYoutubeDialogState extends State<ShareYoutubeDialog> {
         });
       } else {
         await Future.wait([
-          _curatedCtrl.loadInitial(includeAdminGroups: _isAdmin),
+          _curatedCtrl.loadGroupsOnly(includeAdminGroups: _isAdmin),
           _curatedCtrl.searchYoutube(widget.target.normalizedUrl),
         ]);
         if (!mounted) return;
@@ -131,9 +160,10 @@ class _ShareYoutubeDialogState extends State<ShareYoutubeDialog> {
           _selectedGroupId ??= _curatedCtrl.state.selectedGroupId;
           _loading = false;
           if (_videoResult == null) {
-            _error =
-                _curatedCtrl.state.errorMessage ??
-                'Could not extract video details for this link.';
+            _error = ShareYoutubeDialog.formatErrorMessage(
+              _curatedCtrl.state.errorMessage ??
+                  'Could not extract video details for this link.',
+            );
           }
         });
       }
@@ -141,7 +171,7 @@ class _ShareYoutubeDialogState extends State<ShareYoutubeDialog> {
       if (!mounted) return;
       setState(() {
         _loading = false;
-        _error = e.toString();
+        _error = ShareYoutubeDialog.formatErrorMessage(e);
       });
     }
   }
