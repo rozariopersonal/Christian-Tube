@@ -140,6 +140,7 @@ class AudioProcessorReportController extends ChangeNotifier {
 
   Future<void> runNow() async {
     if (_state.running) return;
+    String? runError;
     _emit(
       _state.copyWith(
         running: true,
@@ -164,10 +165,13 @@ class AudioProcessorReportController extends ChangeNotifier {
       );
     } catch (e) {
       await _coordinator.recordRunFailure(e);
-      _emit(_state.copyWith(errorMessage: e.toString()));
+      runError = e.toString();
     } finally {
       _emit(_state.copyWith(running: false, liveStatus: 'Idle'));
       await load();
+      if (runError != null) {
+        _emit(_state.copyWith(errorMessage: runError));
+      }
     }
   }
 

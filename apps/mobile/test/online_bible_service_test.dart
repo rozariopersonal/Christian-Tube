@@ -25,6 +25,7 @@ class _AllowAllHttpOverrides extends HttpOverrides {
 
 class _BackendProxyFixtureAdapter implements HttpClientAdapter {
   int requestCount = 0;
+  final Map<int, int> requestCountsByChapter = {};
 
   @override
   Future<ResponseBody> fetch(
@@ -37,6 +38,11 @@ class _BackendProxyFixtureAdapter implements HttpClientAdapter {
     final versionId = segments.length >= 4 ? segments[segments.length - 3] : 'MSG';
     final bookNum = int.tryParse(segments.length >= 2 ? segments[segments.length - 2] : '1') ?? 1;
     final chapter = int.tryParse(segments.isNotEmpty ? segments.last : '1') ?? 1;
+    requestCountsByChapter.update(
+      chapter,
+      (count) => count + 1,
+      ifAbsent: () => 1,
+    );
 
     final verses = <Map<String, dynamic>>[
       {
@@ -629,8 +635,8 @@ void main() {
       expect(await adapter1.hasChapterLocally('NIV', 1, 12), isTrue);
       await adapter1.close();
 
-      final callsAfterFirst = fixture.requestCount;
-      expect(callsAfterFirst, greaterThanOrEqualTo(1));
+      final callsAfterFirst = fixture.requestCountsByChapter[12] ?? 0;
+      expect(callsAfterFirst, 1);
 
       // Fresh adapter reads from SQLite online_chapters_cache without calling backend
       final adapter2 = SqliteBibleDataAdapter(overrideDbPath: dbPath);
@@ -639,7 +645,7 @@ void main() {
       expect(ch2, hasLength(6));
       expect(ch2.first['verse_span'], '1-2');
       expect(ch2.first['verse_end'], 2);
-      expect(fixture.requestCount, equals(callsAfterFirst));
+      expect(fixture.requestCountsByChapter[12], equals(callsAfterFirst));
 
       await adapter2.deleteVersion('NIV');
       await adapter2.close();

@@ -15,6 +15,9 @@ describe("AdminAudioProcessorService", () => {
         findUnique: jest.fn().mockResolvedValue(null),
         update: jest.fn().mockResolvedValue({}),
       },
+      audioTrack: {
+        findMany: jest.fn().mockResolvedValue([]),
+      },
       $queryRawUnsafe: jest.fn().mockResolvedValue([
         {
           uploaded: 0,
@@ -188,6 +191,158 @@ describe("AdminAudioProcessorService", () => {
     expect(prisma.$queryRawUnsafe).toHaveBeenCalledWith(
       expect.stringContaining('GROUP BY v."channelName"'),
     );
+  });
+
+  it("counts recent activity statuses and mobile/desktop completion sources", async () => {
+    const now = new Date().toISOString();
+    cache.lrange.mockResolvedValueOnce(
+      [
+        { status: "completed", source: "mobile" },
+        { status: "completed", source: "desktop" },
+        { status: "failed", source: "mobile" },
+        { status: "dead", source: "desktop" },
+        { status: "short", source: "mobile" },
+        { status: "ignored", source: "mobile" },
+      ].map((event, index) =>
+        JSON.stringify({
+          videoId: `video-${index}`,
+          title: "Sermon",
+          channelName: "CFC India",
+          at: now,
+          ...event,
+        }),
+      ),
+    );
+    prisma.$queryRawUnsafe
+      .mockResolvedValueOnce([
+        { uploaded: 0, resolved: 0, awaiting: 0, requeued: 0 },
+      ])
+      .mockResolvedValueOnce([]);
+
+    const report = await service.getReport();
+
+    expect(report.last24h).toEqual({
+      completed: 2,
+      failed: 2,
+      skipped: 2,
+      mobileCompleted: 1,
+      desktopCompleted: 1,
+    });
+    expect(report.recentActivity).toHaveLength(6);
+  });
+
+  it("completes a channel upload and stores its stream URL in the catalog", async () => {
+    cache.getString.mockResolvedValueOnce(
+      JSON.stringify({
+        audioId: "audio-1",
+        successHook: "https://internal.audio/hook",
+        videoId: "video-1",
+        adminEmail: "admin@test.com",
+        title: "Sunday message",
+        channelName: "CFC India",
+        channelId: "channel-1",
+        thumbnail: "https://img/video-1",
+        publishedAt: "2026-12-01T00:00:00.000Z",
+        speaker: "Zac Poonen",
+        language: "English",
+        category: "Sermon",
+        mediaKind: "VIDEO",
+        groupId: null,
+        groupName: null,
+      }),
+    );
+
+    const result = await service.completeUpload({
+      uploadSessionId: "session-1",
+      durationSeconds: 65.9,
+      bytesUploaded: 1000,
+    });
+
+    expect(result).toEqual({
+      audioUrl: "https://audio.com/audio-1",
+      streamUrl: "https://cdn.audio.com/stream.mp3",
+    });
+    expect(audioCom.addToChannelCollection).toHaveBeenCalledWith(
+      "CFC India",
+      "audio-1",
+    );
+    expect(prisma.video.update).toHaveBeenCalledWith({
+      where: { id: "video-1" },
+      data: { audioUrl: "https://audio.com/audio-1" },
+    });
+    expect(cache.invalidate).toHaveBeenCalledWith(
+      "videos",
+      "channels",
+      "audio",
+    );
+  });
+
+  it("keeps curated songs in their grouped series and removes empty old series", async () => {
+    cache.getString.mockResolvedValueOnce(
+      JSON.stringify({
+        audioId: "song-1",
+        successHook: null,
+        videoId: "video-song-1",
+        adminEmail: "admin@test.com",
+        title: "Amazing Grace",
+        channelName: "CFC Songs",
+        channelId: "channel-2",
+        thumbnail: "https://img/song-1",
+        publishedAt: "2026-12-01T00:00:00.000Z",
+        speaker: "Choir",
+        language: "Tamil",
+        category: "Song",
+        mediaKind: "SONG",
+        groupId: "collection-1",
+        groupName: "Tamil Hymns",
+      }),
+    );
+    prisma.audioTrack.findMany.mockResolvedValueOnce([
+      { seriesId: "grp-legacy-collection" },
+    ]);
+
+    await service.completeUpload({
+      uploadSessionId: "song-session",
+      durationSeconds: 180,
+    });
+
+    expect(prisma.$executeRawUnsafe).toHaveBeenCalledWith(
+      expect.stringContaining('DELETE FROM "AudioSeries"'),
+      "grp-legacy-collection",
+    );
+    expect(audioCom.addToChannelCollection).toHaveBeenCalledWith(
+      "Tamil Hymns",
+      "song-1",
+    );
+  });
+
+  it("ignores new-video events that are not eligible for mobile audio", async () => {
+    await service.enqueuePendingVideo({
+      id: "already-audio",
+      title: "Already processed",
+      channelName: "CFC India",
+      channelId: "channel-1",
+      publishedAt: new Date(),
+      audioUrl: "https://audio.com/already-audio",
+    });
+    await service.enqueuePendingVideo({
+      id: "short-video",
+      title: "Short",
+      channelName: "CFC India",
+      channelId: "channel-1",
+      publishedAt: new Date(),
+      type: "SHORT",
+    });
+
+    expect(cache.zadd).not.toHaveBeenCalled();
+  });
+
+  it("requires a token before registering an admin device", async () => {
+    await expect(service.registerDeviceToken("")).rejects.toThrow(
+      "token is required",
+    );
+    await service.registerDeviceToken("token-1");
+    expect(push.registerToken).toHaveBeenCalledWith("token-1");
   });
 
   it("rejects duplicate claim with 409 Conflict", async () => {

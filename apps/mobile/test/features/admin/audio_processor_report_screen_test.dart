@@ -10,17 +10,23 @@ import 'package:mobile/features/admin/services/admin_audio_processor_api.dart';
 
 class _FakeApi extends AdminAudioProcessorApi {
   final AudioProcessorReport fakeReport;
+  final List<String> ignoredVideos = [];
   _FakeApi(this.fakeReport) : super();
 
   @override
   Future<AudioProcessorReport> fetchReport() async => fakeReport;
 
   @override
-  Future<void> markIgnored(String videoId, {String? reason}) async {}
+  Future<void> markIgnored(String videoId, {String? reason}) async {
+    ignoredVideos.add(videoId);
+  }
 }
 
 class _FakeCoordinator implements AdminAudioBackgroundCoordinator {
   AudioProcessorSettings _settings = const AudioProcessorSettings();
+  int stopRequests = 0;
+  int recordedFailures = 0;
+  bool failRun = false;
 
   @override
   bool get isAndroidSupported => true;
@@ -43,14 +49,18 @@ class _FakeCoordinator implements AdminAudioBackgroundCoordinator {
   Future<void> enqueueImmediateRun({bool forceProcess = false}) async {}
 
   @override
-  Future<void> requestStop() async {}
+  Future<void> requestStop() async {
+    stopRequests++;
+  }
 
   @override
   Future<LocalAudioProcessorRunSnapshot> loadRunSnapshot() async =>
       const LocalAudioProcessorRunSnapshot();
 
   @override
-  Future<void> recordRunFailure(Object error) async {}
+  Future<void> recordRunFailure(Object error) async {
+    recordedFailures++;
+  }
 
   @override
   Future<void> cleanupOnSignOut({String? fcmToken}) async {}
@@ -59,8 +69,11 @@ class _FakeCoordinator implements AdminAudioBackgroundCoordinator {
   Future<int> runBackgroundCheck({
     bool forceProcess = false,
     void Function(String status, int done, int total)? onProgress,
-  }) async =>
-      0;
+  }) async {
+    onProgress?.call('Processing 1/1: Sunday service', 0, 1);
+    if (failRun) throw StateError('processor unavailable');
+    return 1;
+  }
 }
 
 class _FakeJobStore implements AdminAudioJobStore {
@@ -222,6 +235,74 @@ void main() {
 
     expect(snapshot.running, isFalse);
     expect(snapshot.status, 'Last run stopped responding');
+  });
+
+  test('controller filters activity and updates this-device settings',
+      () async {
+    final api = _FakeApi(sampleReport);
+    final coordinator = _FakeCoordinator();
+    final controller = AudioProcessorReportController(
+      api: api,
+      coordinator: coordinator,
+      jobStore: _FakeJobStore(),
+    );
+    await controller.load();
+
+    controller.setFilter(ActivityFilter.failed);
+    expect(controller.state.filteredActivity.map((e) => e.videoId), ['vid_2']);
+    controller.setFilter(ActivityFilter.skipped);
+    expect(controller.state.filteredActivity, isEmpty);
+
+    await controller.updateSettings(
+      const AudioProcessorSettings(autoProcess: true, wifiOnly: false),
+    );
+    expect(coordinator._settings.autoProcess, isTrue);
+    expect(coordinator._settings.wifiOnly, isFalse);
+  });
+
+  test('controller starts and stops its local run', () async {
+    final coordinator = _FakeCoordinator();
+    final controller = AudioProcessorReportController(
+      api: _FakeApi(sampleReport),
+      coordinator: coordinator,
+      jobStore: _FakeJobStore(),
+    );
+
+    await controller.runNow();
+    expect(controller.state.running, isFalse);
+    expect(controller.state.liveStatus, 'Idle');
+    expect(controller.state.report, sampleReport);
+
+    await controller.stopRun();
+    expect(coordinator.stopRequests, 1);
+  });
+
+  test('controller keeps a run error visible after reloading the report',
+      () async {
+    final coordinator = _FakeCoordinator()..failRun = true;
+    final controller = AudioProcessorReportController(
+      api: _FakeApi(sampleReport),
+      coordinator: coordinator,
+      jobStore: _FakeJobStore(),
+    );
+
+    await controller.runNow();
+
+    expect(coordinator.recordedFailures, 1);
+    expect(controller.state.errorMessage, contains('processor unavailable'));
+  });
+
+  test('controller marks an activity item ignored on the server', () async {
+    final api = _FakeApi(sampleReport);
+    final controller = AudioProcessorReportController(
+      api: api,
+      coordinator: _FakeCoordinator(),
+      jobStore: _FakeJobStore(),
+    );
+
+    await controller.markIgnored('vid_2');
+
+    expect(api.ignoredVideos, ['vid_2']);
   });
 
   for (final width in [320.0, 600.0, 840.0, 1400.0]) {
