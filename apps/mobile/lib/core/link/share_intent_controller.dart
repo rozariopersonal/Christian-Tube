@@ -20,7 +20,6 @@ class ShareIntentController {
   VoidCallback? _onUnsupported;
   VoidCallback? _onRequireSignIn;
   ParsedShareTarget? _pendingTarget;
-  bool _attached = false;
 
   @visibleForTesting
   ParsedShareTarget? get pendingTarget => _pendingTarget;
@@ -55,10 +54,7 @@ class ShareIntentController {
       return null;
     });
 
-    if (!_attached) {
-      _attached = true;
-      await _checkInitialSharedText();
-    }
+    await _checkInitialSharedText();
   }
 
   Future<void> _checkInitialSharedText() async {
@@ -110,7 +106,6 @@ class ShareIntentController {
     _onUnsupported = null;
     _onRequireSignIn = null;
     _pendingTarget = null;
-    _attached = false;
     _channel = _defaultChannel;
   }
 }
