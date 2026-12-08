@@ -424,6 +424,46 @@ describe('VideosService — curated videos, search, and video requests', () => {
       });
       expect(res.status).toBe('updated');
       expect(vector.upsertVideos).toHaveBeenCalled();
+
+      // Updating to SONG deletes vector index and moving to SHORT cleans up audioTrack
+      prisma.video.findUnique.mockResolvedValueOnce({
+        id: sampleResolved.id,
+        mediaKind: 'VIDEO',
+        group: null,
+        channel: null,
+        curatedAt: new Date(),
+      });
+      prisma.video.update.mockResolvedValueOnce({
+        id: sampleResolved.id,
+        mediaKind: 'SONG',
+        groupId: null,
+        group: null,
+        channel: null,
+      });
+      await service.updateCuratedVideo(sampleResolved.id, { mediaKind: 'SONG' });
+      expect(vector.deleteIds).toHaveBeenCalledWith([sampleResolved.id]);
+
+      prisma.video.findUnique.mockResolvedValueOnce({
+        id: sampleResolved.id,
+        mediaKind: 'VIDEO',
+        group: null,
+        channel: null,
+        curatedAt: new Date(),
+      });
+      prisma.video.update.mockResolvedValueOnce({
+        id: sampleResolved.id,
+        mediaKind: 'SHORT',
+        groupId: null,
+        group: null,
+        channel: null,
+      });
+      prisma.audioTrack.findMany.mockResolvedValueOnce([{ seriesId: 'grp-old' }]);
+      prisma.audioTrack.count.mockResolvedValueOnce(1);
+      prisma.audioTrack.findFirst.mockResolvedValueOnce({ publishedAt: new Date() });
+      await service.updateCuratedVideo(sampleResolved.id, { mediaKind: 'SHORT' });
+      expect(prisma.audioTrack.deleteMany).toHaveBeenCalledWith({
+        where: { youtubeVideoId: sampleResolved.id },
+      });
     });
 
     it('detaches channel-owned videos on delete and deletes standalone videos + empty grp audio series', async () => {
