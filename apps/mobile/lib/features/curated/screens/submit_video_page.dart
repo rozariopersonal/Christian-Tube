@@ -186,12 +186,13 @@ class _SubmitVideoPageState extends State<SubmitVideoPage> {
                 ),
                 if (state.youtubeResults.isNotEmpty) ...[
                   const SizedBox(height: 12),
-                  Container(
-                    decoration: BoxDecoration(
-                      color: tokens.surface,
+                  Material(
+                    color: tokens.surface,
+                    shape: RoundedRectangleBorder(
                       borderRadius: BorderRadius.circular(12),
-                      border: Border.all(color: tokens.surfaceBorder),
+                      side: BorderSide(color: tokens.surfaceBorder),
                     ),
+                    clipBehavior: Clip.antiAlias,
                     child: Column(
                       children: state.youtubeResults.take(5).map((r) {
                         return ListTile(

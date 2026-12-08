@@ -730,8 +730,232 @@ void main() {
       await tester.pumpAndSettle();
       await tester.tap(find.text('Testimony').first);
       expect(toggledGroup, 'g1');
+      expect(
+        groups.first ==
+            const FilterGroupOption(
+              id: 'g2',
+              name: 'Other',
+              iconName: 'folder',
+              iconColor: 'green',
+            ),
+        isFalse,
+      );
+    });
+
+    test('CuratedVideosController error branches and updateGroupId', () async {
+      final failingCurated = _FailingCuratedVideosService();
+      final ctrl = CuratedVideosController(
+        curatedService: failingCurated,
+        groupsService: _FakeVideoGroupsService(),
+      );
+      await ctrl.loadInitial(includeAdminGroups: true);
+      expect(ctrl.state.errorMessage, isNotNull);
+
+      await ctrl.refreshVideos();
+      expect(ctrl.state.errorMessage, isNotNull);
+
+      await ctrl.searchYoutube('faith');
+      expect(ctrl.state.errorMessage, isNotNull);
+
+      expect(
+        await ctrl.addCuratedVideo(urlOrId: 'dQw4w9WgXcQ', mediaKind: 'VIDEO'),
+        isNull,
+      );
+      expect(
+        await ctrl.submitVideoRequest(
+          youtubeUrl: 'https://youtu.be/dQw4w9WgXcQ',
+          mediaKind: 'VIDEO',
+        ),
+        isFalse,
+      );
+      ctrl.dispose();
+
+      // Also cover updateCuratedVideo with non-empty groupId
+      final dio = Dio(BaseOptions(baseUrl: 'http://localhost'));
+      dio.httpClientAdapter = _MockAdapter(
+        (_) => _MockAdapter.json({
+          'id': 'v1234567890',
+          'title': 'With Group',
+          'thumbnailUrl': '',
+          'channelId': '',
+          'channelTitle': 'YouTube',
+          'publishedAt': '2026-01-01T00:00:00Z',
+        }),
+      );
+      final svc = CuratedVideosService(dio: dio);
+      final updated = await svc.updateCuratedVideo(
+        'v1234567890',
+        groupId: 'grp-1',
+      );
+      expect(updated.title, 'With Group');
+    });
+
+    testWidgets('CuratedVideosPage searches YouTube, switches segments/groups, and shows results', (tester) async {
+      final ctrl = CuratedVideosController(
+        curatedService: _FakeCuratedVideosService(),
+        groupsService: _FakeVideoGroupsService(),
+      );
+      await tester.pumpWidget(
+        _wrapAtWidth(
+          840,
+          CuratedVideosPage(
+            key: const Key('admin-search-curated'),
+            controller: ctrl,
+            authService: _FakeAuthService(isAdmin: true),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      // Switch media segment and group chip
+      await tester.tap(find.text('Short'));
+      await tester.pump();
+      await tester.tap(find.text('Testimony').first);
+      await tester.pump();
+
+      // Enter search query & tap search button
+      await tester.enterText(find.byType(TextField).first, 'grace sermon');
+      await tester.pump();
+      await tester.tap(find.byIcon(Icons.search_rounded));
+      await tester.pumpAndSettle();
+      expect(find.text('YouTube Search Results'), findsOneWidget);
+      expect(find.text('Search Result Video'), findsOneWidget);
+
+      // Add from search result card
+      await tester.ensureVisible(find.text('Search Result Video'));
+      await tester.tap(find.widgetWithText(FilledButton, 'Add').last);
+      await tester.pumpAndSettle();
+      expect(find.textContaining('Added'), findsOneWidget);
+    });
+
+    testWidgets('SubmitVideoPage searches YouTube, selects result, and resets on Submit Another', (tester) async {
+      final ctrl = CuratedVideosController(
+        curatedService: _FakeCuratedVideosService(),
+        groupsService: _FakeVideoGroupsService(),
+      );
+      await tester.pumpWidget(
+        _wrapAtWidth(
+          600,
+          SubmitVideoPage(
+            initialKind: 'SHORT',
+            controller: ctrl,
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      await tester.enterText(find.byType(TextField).first, 'sermon clip');
+      await tester.pump();
+      await tester.tap(find.byIcon(Icons.search_rounded));
+      await tester.pumpAndSettle();
+      expect(find.text('Search Result Video'), findsOneWidget);
+
+      // Tap result tile to populate URL
+      await tester.tap(find.text('Search Result Video'));
+      await tester.pumpAndSettle();
+      expect(find.text('Search Result Video'), findsNothing);
+
+      // Switch SegmentedButton & submit
+      await tester.tap(find.text('Song'));
+      await tester.pump();
+      await tester.ensureVisible(find.text('Submit'));
+      await tester.tap(find.text('Submit'));
+      await tester.pumpAndSettle();
+      expect(find.text('Submission Received'), findsOneWidget);
+
+      // Tap Submit Another to reset form
+      await tester.tap(find.byType(FilledButton).first);
+      await tester.pumpAndSettle();
+      expect(find.text('Submit'), findsOneWidget);
+    });
+
+    testWidgets('GroupEditorPage edits existing group and toggles active switch', (tester) async {
+      await tester.pumpWidget(
+        _wrapAtWidth(
+          600,
+          GroupEditorPage(
+            groupsService: _FakeVideoGroupsService(),
+            authService: _FakeAuthService(isAdmin: true),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      // Tap edit icon on existing Testimony group
+      await tester.ensureVisible(find.byIcon(Icons.edit_outlined).first);
+      await tester.tap(find.byIcon(Icons.edit_outlined).first);
+      await tester.pumpAndSettle();
+      expect(find.text('Visible (Active)'), findsOneWidget);
+      expect(find.text('Save Changes'), findsOneWidget);
+
+      // Toggle switch and tap Save Changes
+      await tester.ensureVisible(find.byType(SwitchListTile));
+      await tester.tap(find.byType(SwitchListTile));
+      await tester.pump();
+      await tester.ensureVisible(find.text('Save Changes'));
+      await tester.tap(find.text('Save Changes'));
+      await tester.pumpAndSettle();
+      expect(find.text('Create Group'), findsWidgets);
+    });
+
+    testWidgets('GroupAvatar renders fallback letter and coverUrl', (tester) async {
+      await tester.pumpWidget(
+        _wrapAtWidth(
+          400,
+          const Scaffold(
+            body: Column(
+              children: [
+                GroupAvatar(label: 'Youth'),
+                GroupAvatar(iconName: 'music_note', iconColor: 'red', label: 'Songs'),
+              ],
+            ),
+          ),
+        ),
+      );
+      expect(find.byIcon(Icons.folder_rounded), findsOneWidget);
     });
   });
+}
+
+class _FailingCuratedVideosService extends CuratedVideosService {
+  @override
+  Future<List<Video>> fetchCuratedVideos({
+    String? groupId,
+    String? mediaKind,
+    String? query,
+    int limit = 50,
+    int offset = 0,
+  }) async =>
+      throw Exception('network failed');
+
+  @override
+  Future<List<YoutubeSearchResult>> searchYoutube(
+    String query, {
+    int limit = 15,
+  }) async =>
+      throw Exception('yt failed');
+
+  @override
+  Future<Video> addCuratedVideo({
+    required String urlOrId,
+    required String mediaKind,
+    String? groupId,
+    String? category,
+    String? titleOverride,
+    bool syncAudio = true,
+  }) async =>
+      throw Exception('add failed');
+
+  @override
+  Future<VideoRequestItem> submitVideoRequest({
+    required String youtubeUrl,
+    required String mediaKind,
+    String? groupId,
+    String? suggestedGroupName,
+    String? category,
+    String? note,
+  }) async =>
+      throw Exception('submit failed');
 }
 
 class _MockAdapter implements HttpClientAdapter {

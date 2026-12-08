@@ -207,14 +207,16 @@ class _GroupEditorPageState extends State<GroupEditorPage> {
           child: ListView(
             padding: const EdgeInsets.all(16),
             children: [
-              Container(
-                padding: const EdgeInsets.all(16),
-                decoration: BoxDecoration(
-                  color: tokens.surface,
+              Material(
+                color: tokens.surface,
+                shape: RoundedRectangleBorder(
                   borderRadius: BorderRadius.circular(14),
-                  border: Border.all(color: tokens.surfaceBorder),
+                  side: BorderSide(color: tokens.surfaceBorder),
                 ),
-                child: Column(
+                clipBehavior: Clip.antiAlias,
+                child: Padding(
+                  padding: const EdgeInsets.all(16),
+                  child: Column(
                   crossAxisAlignment: CrossAxisAlignment.stretch,
                   children: [
                     Row(
@@ -363,6 +365,7 @@ class _GroupEditorPageState extends State<GroupEditorPage> {
                       ],
                     ),
                   ],
+                ),
                 ),
               ),
               const SizedBox(height: 20),
