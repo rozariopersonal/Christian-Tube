@@ -1,0 +1,33 @@
+name: Daily Staging DB Reset & Restart
+
+on:
+  schedule:
+    # Runs daily at 02:00 UTC (07:30 AM IST)
+    - cron: '0 2 * * *'
+  workflow_dispatch:
+
+jobs:
+  reset-and-restart:
+    name: Reset Staging DB from Production & Restart Backend
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Reset Neon staging branch from production
+        env:
+          NEON_API_KEY: ${{ secrets.NEON_API_KEY }}
+        run: |
+          npx --yes neonctl@latest branches reset br-holy-rain-a5tgjhog \
+            --parent \
+            --project-id solitary-frog-82543755
+
+      - name: Restart Render staging backend
+        env:
+          RENDER_API_KEY: ${{ secrets.RENDER_API_KEY }}
+          RENDER_STAGING_DEPLOY_HOOK: ${{ secrets.RENDER_STAGING_DEPLOY_HOOK }}
+        run: |
+          if [ -n "$RENDER_STAGING_DEPLOY_HOOK" ]; then
+            curl -fsS -X POST "$RENDER_STAGING_DEPLOY_HOOK"
+          else
+            curl -fsS -X POST "https://api.render.com/v1/services/srv-dc24972vcj2c73a6hmig/restart" \
+              -H "Authorization: Bearer $RENDER_API_KEY"
+          fi
