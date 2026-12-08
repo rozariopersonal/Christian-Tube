@@ -316,7 +316,7 @@ describe("AdminAudioProcessorService", () => {
     );
   });
 
-  it("ignores new-video events that are not eligible for mobile audio", async () => {
+  it("filters ineligible new videos and queues eligible channel videos", async () => {
     await service.enqueuePendingVideo({
       id: "already-audio",
       title: "Already processed",
@@ -333,8 +333,24 @@ describe("AdminAudioProcessorService", () => {
       publishedAt: new Date(),
       type: "SHORT",
     });
+    await service.enqueuePendingVideo({
+      id: "fresh-video",
+      title: "Fresh sermon",
+      channelName: "CFC India",
+      channelId: "channel-1",
+      publishedAt: new Date(),
+    });
 
-    expect(cache.zadd).not.toHaveBeenCalled();
+    expect(cache.zadd).toHaveBeenCalledWith(
+      expect.stringContaining("pending_72h"),
+      expect.any(Number),
+      "fresh-video",
+    );
+    expect(push.notifyNewVideo).toHaveBeenCalledWith({
+      id: "fresh-video",
+      title: "Fresh sermon",
+      channelName: "CFC India",
+    });
   });
 
   it("requires a token before registering an admin device", async () => {
