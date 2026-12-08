@@ -253,7 +253,7 @@ void main() {
       await foregroundController.close();
     });
 
-    test('appFcmBackgroundHandler dispatches new_video_audio', () async {
+    test('appFcmBackgroundHandler dispatches new_video_audio and catches errors', () async {
       TestWidgetsFlutterBinding.ensureInitialized();
       var called = false;
       await appFcmBackgroundHandler(
@@ -263,6 +263,42 @@ void main() {
         },
       );
       expect(called, isTrue);
+
+      await appFcmBackgroundHandler(
+        const RemoteMessage(data: {'type': 'new_video_audio'}),
+        onAdminAudio: () async => throw Exception('boom'),
+      );
+    });
+
+    test('initialize catches messaging errors gracefully and syncTokenIfSignedIn guards empty/unauth',
+        () async {
+      final mockMessaging = _MockFirebaseMessaging();
+      when(() => mockMessaging.requestPermission()).thenThrow(Exception('no gms'));
+
+      await UserPushService.instance.initialize(
+        onNavigate: (_) {},
+        messagingOverride: mockMessaging,
+        isAndroidOverride: true,
+        skipFirebaseInit: true,
+        attachAuthListener: false,
+      );
+
+      final mockDio = _MockDio();
+      await UserPushService.instance.syncTokenIfSignedIn(
+        dio: mockDio,
+        tokenOverride: '',
+        isAuthenticatedOverride: true,
+      );
+      await UserPushService.instance.syncTokenIfSignedIn(
+        dio: mockDio,
+        tokenOverride: 'tok',
+        isAuthenticatedOverride: false,
+      );
+      await UserPushService.instance.unregisterOnSignOut(
+        dio: mockDio,
+        tokenOverride: '',
+      );
+      verifyZeroInteractions(mockDio);
     });
 
     test('NotificationService.showNewVideoNotification delegates to plugin', () async {
