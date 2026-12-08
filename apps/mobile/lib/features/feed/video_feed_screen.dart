@@ -72,17 +72,6 @@ class _VideoFeedScreenState extends State<VideoFeedScreen> {
     );
   }
 
-  Future<void> _openAddOrSubmit(bool isAdmin) async {
-    final target = isAdmin ? '/curated-videos?kind=VIDEO' : '/submit-video?kind=VIDEO';
-    await context.push(target);
-    if (mounted) {
-      await Future.wait([
-        _groupsService.fetchPublicGroups(forceRefresh: true),
-        _videoService.refreshVideos(),
-      ]);
-    }
-  }
-
   void _onScroll() {
     if (_scrollController.hasClients) {
       _savedScrollOffset = _scrollController.offset;
@@ -166,7 +155,6 @@ class _VideoFeedScreenState extends State<VideoFeedScreen> {
         UserService(),
       ]),
       builder: (context, _) {
-        final isAdmin = _authService.isAdmin;
         final videos = _videoService.videos;
         final favouriteOnly = _videoService.favouriteOnly;
         final watchStatus = _videoService.watchStatus;
@@ -281,9 +269,6 @@ class _VideoFeedScreenState extends State<VideoFeedScreen> {
                       tooltip: 'More',
                       onSelected: (value) {
                         switch (value) {
-                          case 'add_or_submit':
-                            _openAddOrSubmit(isAdmin);
-                            break;
                           case 'search':
                             context.push('/search');
                             break;
@@ -293,14 +278,6 @@ class _VideoFeedScreenState extends State<VideoFeedScreen> {
                         }
                       },
                       itemBuilder: (context) => [
-                        PopupMenuItem(
-                          value: 'add_or_submit',
-                          child: ListTile(
-                            leading: const Icon(Icons.add_rounded),
-                            title: Text(isAdmin ? 'Add' : 'New'),
-                            contentPadding: EdgeInsets.zero,
-                          ),
-                        ),
                         const PopupMenuItem(
                           value: 'search',
                           child: ListTile(
@@ -321,11 +298,6 @@ class _VideoFeedScreenState extends State<VideoFeedScreen> {
                     ),
                   ]
                 : [
-                    IconButton(
-                      icon: const Icon(Icons.add_rounded),
-                      tooltip: isAdmin ? 'Add' : 'New',
-                      onPressed: () => _openAddOrSubmit(isAdmin),
-                    ),
                     IconButton(
                       icon: const Icon(Icons.search),
                       tooltip: 'Search',
