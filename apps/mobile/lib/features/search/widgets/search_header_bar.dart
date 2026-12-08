@@ -15,6 +15,7 @@ class SearchHeaderBar extends StatelessWidget {
   final ValueChanged<String> onSubmitted;
   final VoidCallback onClear;
   final String hintText;
+  final bool autofocus;
 
   const SearchHeaderBar({
     super.key,
@@ -23,6 +24,7 @@ class SearchHeaderBar extends StatelessWidget {
     required this.onSubmitted,
     required this.onClear,
     this.hintText = 'Search videos and shorts...',
+    this.autofocus = true,
   });
 
   @override
@@ -66,7 +68,7 @@ class SearchHeaderBar extends StatelessWidget {
                 child: TextField(
                   controller: controller,
                   focusNode: focusNode,
-                  autofocus: true,
+                  autofocus: autofocus,
                   textInputAction: TextInputAction.search,
                   style: theme.textTheme.bodyMedium?.copyWith(
                     color: tokens.onSurface,

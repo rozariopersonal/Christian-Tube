@@ -5,6 +5,7 @@ import '../../core/layout/content_width.dart';
 import '../../core/theme/app_tokens.dart';
 import 'channel_avatar.dart';
 import 'content_filter_bar.dart';
+import 'group_avatar.dart';
 import 'search_chip_button.dart';
 
 /// Status option displayed inside [ContentFilterSheet].
@@ -38,11 +39,13 @@ class FilterStatusOption {
 class ContentFilterSheetResult {
   final String status;
   final Set<String> channelIds;
+  final Set<String> groupIds;
   final String category;
 
   const ContentFilterSheetResult({
     required this.status,
     required this.channelIds,
+    this.groupIds = const {},
     this.category = 'All',
   });
 }
@@ -62,6 +65,8 @@ class ContentFilterSheet extends StatefulWidget {
   /// list renders the `"No followed channels yet"` state.
   final List<FilterChannelOption>? channels;
   final Set<String> initialChannelIds;
+  final List<FilterGroupOption>? groups;
+  final Set<String> initialGroupIds;
   final VoidCallback? onManageChannels;
 
   const ContentFilterSheet({
@@ -73,6 +78,8 @@ class ContentFilterSheet extends StatefulWidget {
     this.initialCategory = 'All',
     this.channels,
     this.initialChannelIds = const {},
+    this.groups,
+    this.initialGroupIds = const {},
     this.onManageChannels,
   });
 
@@ -85,6 +92,8 @@ class ContentFilterSheet extends StatefulWidget {
     String initialCategory = 'All',
     List<FilterChannelOption>? channels,
     Set<String> initialChannelIds = const {},
+    List<FilterGroupOption>? groups,
+    Set<String> initialGroupIds = const {},
     VoidCallback? onManageChannels,
   }) {
     final isCompact = ScreenClass.of(context).isCompact;
@@ -105,6 +114,8 @@ class ContentFilterSheet extends StatefulWidget {
         initialCategory: initialCategory,
         channels: channels,
         initialChannelIds: initialChannelIds,
+        groups: groups,
+        initialGroupIds: initialGroupIds,
         onManageChannels: onManageChannels,
       ),
     );
@@ -119,6 +130,7 @@ class _ContentFilterSheetState extends State<ContentFilterSheet> {
   late String _status;
   late String _category;
   late Set<String> _selectedChannelIds;
+  late Set<String> _selectedGroupIds;
   String _searchQuery = '';
 
   @override
@@ -127,6 +139,7 @@ class _ContentFilterSheetState extends State<ContentFilterSheet> {
     _status = widget.initialStatus;
     _category = widget.initialCategory;
     _selectedChannelIds = Set<String>.from(widget.initialChannelIds);
+    _selectedGroupIds = Set<String>.from(widget.initialGroupIds);
   }
 
   @override
@@ -136,7 +149,7 @@ class _ContentFilterSheetState extends State<ContentFilterSheet> {
   }
 
   int get _stagedCount {
-    var count = _selectedChannelIds.length;
+    var count = _selectedChannelIds.length + _selectedGroupIds.length;
     if (_status != 'all') count++;
     if (_category != 'All' && _category.isNotEmpty) count++;
     return count;
@@ -147,8 +160,19 @@ class _ContentFilterSheetState extends State<ContentFilterSheet> {
       _status = 'all';
       _category = 'All';
       _selectedChannelIds.clear();
+      _selectedGroupIds.clear();
       _searchController.clear();
       _searchQuery = '';
+    });
+  }
+
+  void _toggleGroup(String id) {
+    setState(() {
+      if (_selectedGroupIds.contains(id)) {
+        _selectedGroupIds.remove(id);
+      } else {
+        _selectedGroupIds.add(id);
+      }
     });
   }
 
@@ -167,6 +191,7 @@ class _ContentFilterSheetState extends State<ContentFilterSheet> {
       ContentFilterSheetResult(
         status: _status,
         channelIds: Set<String>.unmodifiable(_selectedChannelIds),
+        groupIds: Set<String>.unmodifiable(_selectedGroupIds),
         category: _category,
       ),
     );
@@ -245,171 +270,237 @@ class _ContentFilterSheetState extends State<ContentFilterSheet> {
               ),
             ),
 
-            // Status options
-            if (widget.statusOptions.isNotEmpty) ...[
-              Padding(
-                padding: const EdgeInsets.symmetric(horizontal: 16),
-                child: Text(
-                  'Status',
-                  style: theme.textTheme.labelMedium?.copyWith(
-                    color: tokens.onSurfaceMuted,
-                    fontWeight: FontWeight.w600,
-                  ),
-                ),
-              ),
-              const SizedBox(height: 8),
-              Padding(
-                padding: const EdgeInsets.symmetric(horizontal: 16),
-                child: Wrap(
-                  spacing: 8,
-                  runSpacing: 8,
-                  children: [
-                    for (final option in widget.statusOptions)
-                      SearchChipButton(
-                        label: option.label,
-                        selected: _status == option.id,
-                        onTap: () => setState(() => _status = option.id),
-                      ),
-                  ],
-                ),
-              ),
-              const SizedBox(height: 16),
-            ],
-
-            // Optional category chips (Audio Archive)
-            if (widget.categories.isNotEmpty) ...[
-              Padding(
-                padding: const EdgeInsets.symmetric(horizontal: 16),
-                child: Text(
-                  'Category',
-                  style: theme.textTheme.labelMedium?.copyWith(
-                    color: tokens.onSurfaceMuted,
-                    fontWeight: FontWeight.w600,
-                  ),
-                ),
-              ),
-              const SizedBox(height: 8),
-              ConstrainedBox(
-                constraints: const BoxConstraints(maxHeight: 160),
-                child: SingleChildScrollView(
-                  padding: const EdgeInsets.symmetric(horizontal: 16),
-                  child: Wrap(
-                    spacing: 8,
-                    runSpacing: 8,
-                    children: [
-                      for (final cat in widget.categories)
-                        SearchChipButton(
-                          label: cat,
-                          selected: _category == cat,
-                          onTap: () => setState(() => _category = cat),
-                        ),
-                    ],
-                  ),
-                ),
-              ),
-              const SizedBox(height: 16),
-            ],
-
-            // Optional searchable multi-select channel list
-            if (channels != null) ...[
-              Padding(
-                padding: const EdgeInsets.symmetric(horizontal: 16),
-                child: Row(
-                  children: [
-                    Expanded(
-                      child: Text(
-                        _selectedChannelIds.isEmpty
-                            ? 'Channels (${channels.length})'
-                            : 'Channels (${_selectedChannelIds.length} selected)',
-                        style: theme.textTheme.labelMedium?.copyWith(
-                          color: tokens.onSurfaceMuted,
-                          fontWeight: FontWeight.w600,
-                        ),
-                      ),
-                    ),
-                    if (widget.onManageChannels != null)
-                      TextButton(
-                        onPressed: _openManageChannels,
-                        style: TextButton.styleFrom(
-                          visualDensity: VisualDensity.compact,
-                          padding: const EdgeInsets.symmetric(horizontal: 8),
-                        ),
-                        child: const Text('Explore channels'),
-                      ),
-                  ],
-                ),
-              ),
-              if (channels.isEmpty)
-                Padding(
-                  padding: const EdgeInsets.fromLTRB(16, 8, 16, 20),
-                  child: Container(
-                    padding: const EdgeInsets.all(16),
-                    decoration: BoxDecoration(
-                      color: tokens.surfaceVariant,
-                      borderRadius: BorderRadius.circular(12),
-                      border: Border.all(color: tokens.surfaceBorder),
-                    ),
-                    child: Text(
-                      'No followed channels yet.',
-                      textAlign: TextAlign.center,
-                      style: theme.textTheme.bodyMedium?.copyWith(
-                        color: tokens.onSurfaceMuted,
-                      ),
-                    ),
-                  ),
-                )
-              else ...[
-                const SizedBox(height: 6),
-                Padding(
-                  padding: const EdgeInsets.symmetric(horizontal: 16),
-                  child: TextField(
-                    controller: _searchController,
-                    onChanged: (value) => setState(() => _searchQuery = value),
-                    style: TextStyle(color: tokens.onSurface),
-                    decoration: InputDecoration(
-                      hintText: 'Search channels',
-                      hintStyle: TextStyle(color: tokens.onSurfaceMuted),
-                      prefixIcon: Icon(
-                        Icons.search_rounded,
-                        color: tokens.onSurfaceMuted,
-                        size: 20,
-                      ),
-                      suffixIcon: _searchQuery.isNotEmpty
-                          ? IconButton(
-                              icon: Icon(
-                                Icons.close_rounded,
+            Flexible(
+              child: CustomScrollView(
+                shrinkWrap: true,
+                keyboardDismissBehavior:
+                    ScrollViewKeyboardDismissBehavior.onDrag,
+                slivers: [
+                  SliverToBoxAdapter(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: [
+                        // Status options
+                        if (widget.statusOptions.isNotEmpty) ...[
+                          Padding(
+                            padding: const EdgeInsets.symmetric(horizontal: 16),
+                            child: Text(
+                              'Status',
+                              style: theme.textTheme.labelMedium?.copyWith(
                                 color: tokens.onSurfaceMuted,
-                                size: 18,
+                                fontWeight: FontWeight.w600,
                               ),
-                              tooltip: 'Clear search',
-                              onPressed: () {
-                                _searchController.clear();
-                                setState(() => _searchQuery = '');
-                              },
+                            ),
+                          ),
+                          const SizedBox(height: 8),
+                          Padding(
+                            padding: const EdgeInsets.symmetric(horizontal: 16),
+                            child: Wrap(
+                              spacing: 8,
+                              runSpacing: 8,
+                              children: [
+                                for (final option in widget.statusOptions)
+                                  SearchChipButton(
+                                    label: option.label,
+                                    selected: _status == option.id,
+                                    onTap: () =>
+                                        setState(() => _status = option.id),
+                                  ),
+                              ],
+                            ),
+                          ),
+                          const SizedBox(height: 16),
+                        ],
+
+                        // Optional category chips (Audio Archive)
+                        if (widget.categories.isNotEmpty) ...[
+                          Padding(
+                            padding: const EdgeInsets.symmetric(horizontal: 16),
+                            child: Text(
+                              'Category',
+                              style: theme.textTheme.labelMedium?.copyWith(
+                                color: tokens.onSurfaceMuted,
+                                fontWeight: FontWeight.w600,
+                              ),
+                            ),
+                          ),
+                          const SizedBox(height: 8),
+                          Padding(
+                            padding: const EdgeInsets.symmetric(horizontal: 16),
+                            child: Wrap(
+                              spacing: 8,
+                              runSpacing: 8,
+                              children: [
+                                for (final cat in widget.categories)
+                                  SearchChipButton(
+                                    label: cat,
+                                    selected: _category == cat,
+                                    onTap: () =>
+                                        setState(() => _category = cat),
+                                  ),
+                              ],
+                            ),
+                          ),
+                          const SizedBox(height: 16),
+                        ],
+
+                        // Optional Groups section
+                        if (widget.groups != null &&
+                            widget.groups!.isNotEmpty) ...[
+                          Padding(
+                            padding: const EdgeInsets.symmetric(horizontal: 16),
+                            child: Text(
+                              _selectedGroupIds.isEmpty
+                                  ? 'Groups (${widget.groups!.length})'
+                                  : 'Groups (${_selectedGroupIds.length} selected)',
+                              style: theme.textTheme.labelMedium?.copyWith(
+                                color: tokens.onSurfaceMuted,
+                                fontWeight: FontWeight.w600,
+                              ),
+                            ),
+                          ),
+                          const SizedBox(height: 8),
+                          Padding(
+                            padding: const EdgeInsets.symmetric(horizontal: 16),
+                            child: Wrap(
+                              spacing: 8,
+                              runSpacing: 8,
+                              children: [
+                                for (final group in widget.groups!)
+                                  SearchChipButton(
+                                    label: group.name,
+                                    maxWidth: 180,
+                                    leading: GroupAvatar(
+                                      iconName: group.iconName,
+                                      iconColor: group.iconColor,
+                                      label: group.name,
+                                      size: 18,
+                                    ),
+                                    selected:
+                                        _selectedGroupIds.contains(group.id),
+                                    onTap: () => _toggleGroup(group.id),
+                                  ),
+                              ],
+                            ),
+                          ),
+                          const SizedBox(height: 16),
+                        ],
+
+                        // Optional searchable multi-select channel list header
+                        if (channels != null) ...[
+                          Padding(
+                            padding: const EdgeInsets.symmetric(horizontal: 16),
+                            child: Row(
+                              children: [
+                                Expanded(
+                                  child: Text(
+                                    _selectedChannelIds.isEmpty
+                                        ? 'Channels (${channels.length})'
+                                        : 'Channels (${_selectedChannelIds.length} selected)',
+                                    style:
+                                        theme.textTheme.labelMedium?.copyWith(
+                                      color: tokens.onSurfaceMuted,
+                                      fontWeight: FontWeight.w600,
+                                    ),
+                                  ),
+                                ),
+                                if (widget.onManageChannels != null)
+                                  TextButton(
+                                    onPressed: _openManageChannels,
+                                    style: TextButton.styleFrom(
+                                      visualDensity: VisualDensity.compact,
+                                      padding: const EdgeInsets.symmetric(
+                                          horizontal: 8),
+                                    ),
+                                    child: const Text('Explore channels'),
+                                  ),
+                              ],
+                            ),
+                          ),
+                          if (channels.isEmpty)
+                            Padding(
+                              padding:
+                                  const EdgeInsets.fromLTRB(16, 8, 16, 20),
+                              child: Container(
+                                padding: const EdgeInsets.all(16),
+                                decoration: BoxDecoration(
+                                  color: tokens.surfaceVariant,
+                                  borderRadius: BorderRadius.circular(12),
+                                  border:
+                                      Border.all(color: tokens.surfaceBorder),
+                                ),
+                                child: Text(
+                                  'No followed channels yet.',
+                                  textAlign: TextAlign.center,
+                                  style: theme.textTheme.bodyMedium?.copyWith(
+                                    color: tokens.onSurfaceMuted,
+                                  ),
+                                ),
+                              ),
                             )
-                          : null,
-                      filled: true,
-                      fillColor: tokens.surfaceVariant,
-                      isDense: true,
-                      contentPadding: const EdgeInsets.symmetric(
-                        horizontal: 12,
-                        vertical: 10,
-                      ),
-                      enabledBorder: OutlineInputBorder(
-                        borderRadius: BorderRadius.circular(8),
-                        borderSide: BorderSide(color: tokens.surfaceBorder),
-                      ),
-                      focusedBorder: OutlineInputBorder(
-                        borderRadius: BorderRadius.circular(8),
-                        borderSide: BorderSide(color: tokens.accent),
-                      ),
+                          else ...[
+                            const SizedBox(height: 6),
+                            Padding(
+                              padding:
+                                  const EdgeInsets.symmetric(horizontal: 16),
+                              child: TextField(
+                                controller: _searchController,
+                                onChanged: (value) =>
+                                    setState(() => _searchQuery = value),
+                                style: TextStyle(color: tokens.onSurface),
+                                decoration: InputDecoration(
+                                  hintText: 'Search channels',
+                                  hintStyle:
+                                      TextStyle(color: tokens.onSurfaceMuted),
+                                  prefixIcon: Icon(
+                                    Icons.search_rounded,
+                                    color: tokens.onSurfaceMuted,
+                                    size: 20,
+                                  ),
+                                  suffixIcon: _searchQuery.isNotEmpty
+                                      ? IconButton(
+                                          icon: Icon(
+                                            Icons.close_rounded,
+                                            color: tokens.onSurfaceMuted,
+                                            size: 18,
+                                          ),
+                                          tooltip: 'Clear search',
+                                          onPressed: () {
+                                            _searchController.clear();
+                                            setState(() => _searchQuery = '');
+                                          },
+                                        )
+                                      : null,
+                                  filled: true,
+                                  fillColor: tokens.surfaceVariant,
+                                  isDense: true,
+                                  contentPadding: const EdgeInsets.symmetric(
+                                    horizontal: 12,
+                                    vertical: 10,
+                                  ),
+                                  enabledBorder: OutlineInputBorder(
+                                    borderRadius: BorderRadius.circular(8),
+                                    borderSide:
+                                        BorderSide(color: tokens.surfaceBorder),
+                                  ),
+                                  focusedBorder: OutlineInputBorder(
+                                    borderRadius: BorderRadius.circular(8),
+                                    borderSide:
+                                        BorderSide(color: tokens.accent),
+                                  ),
+                                ),
+                              ),
+                            ),
+                            const SizedBox(height: 8),
+                          ],
+                        ],
+                      ],
                     ),
                   ),
-                ),
-                const SizedBox(height: 8),
-                Flexible(
-                  child: filteredChannels.isEmpty
-                      ? Padding(
+                  if (channels != null && channels.isNotEmpty)
+                    if (filteredChannels.isEmpty)
+                      SliverToBoxAdapter(
+                        child: Padding(
                           padding: const EdgeInsets.all(20),
                           child: Column(
                             mainAxisSize: MainAxisSize.min,
@@ -431,12 +522,12 @@ class _ContentFilterSheetState extends State<ContentFilterSheet> {
                               ),
                             ],
                           ),
-                        )
-                      : ListView.builder(
-                          shrinkWrap: true,
-                          keyboardDismissBehavior:
-                              ScrollViewKeyboardDismissBehavior.onDrag,
-                          padding: const EdgeInsets.fromLTRB(12, 0, 12, 8),
+                        ),
+                      )
+                    else
+                      SliverPadding(
+                        padding: const EdgeInsets.fromLTRB(12, 0, 12, 8),
+                        sliver: SliverList.builder(
                           itemCount: filteredChannels.length,
                           itemBuilder: (context, index) {
                             final channel = filteredChannels[index];
@@ -495,9 +586,10 @@ class _ContentFilterSheetState extends State<ContentFilterSheet> {
                             );
                           },
                         ),
-                ),
-              ],
-            ],
+                      ),
+                ],
+              ),
+            ),
 
             // Sticky footer CTA
             Container(

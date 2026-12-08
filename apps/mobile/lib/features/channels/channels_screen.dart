@@ -1,12 +1,15 @@
 import 'package:flutter/material.dart';
+import 'package:go_router/go_router.dart';
 import 'package:google_fonts/google_fonts.dart';
 import '../../core/layout/adaptivity.dart';
 import '../../core/layout/content_width.dart';
 import '../../core/models/channel_request.dart';
+import '../../core/models/video_group.dart';
 import '../../core/theme/app_tokens.dart';
 import '../../shared/ui/channel_card.dart';
 import '../../shared/ui/channel_follow_tile.dart';
 import '../auth/auth_service.dart';
+import '../curated/services/curated_videos_service.dart';
 import 'channel_detail_screen.dart';
 import 'channel_service.dart';
 import 'widgets/add_channel_sheet.dart';
@@ -29,12 +32,16 @@ class ChannelsScreen extends StatefulWidget {
 class _ChannelsScreenState extends State<ChannelsScreen>
     with SingleTickerProviderStateMixin {
   final ChannelService _channelService = ChannelService();
+  final CuratedVideosService _curatedService = CuratedVideosService();
   final AuthService _authService = AuthService();
   final TextEditingController _searchController = TextEditingController();
   late TabController _tabController;
   String _searchQuery = '';
   bool _wasAdmin = false;
   final Set<String> _busyRequestIds = {};
+  int _requestsSegment = 0; // 0 = Channel Requests, 1 = Video Requests
+  List<VideoRequestItem> _videoRequests = const [];
+  bool _loadingVideoRequests = false;
 
   @override
   void initState() {
@@ -45,10 +52,27 @@ class _ChannelsScreenState extends State<ChannelsScreen>
     if (_wasAdmin) {
       _channelService.fetchAdminChannels();
       _channelService.fetchRequests();
+      _loadVideoRequests();
     } else {
       _channelService.fetchChannels();
     }
     _authService.addListener(_onAuthChanged);
+  }
+
+  Future<void> _loadVideoRequests() async {
+    if (!mounted) return;
+    setState(() => _loadingVideoRequests = true);
+    try {
+      final list = await _curatedService.fetchVideoRequests(status: 'ALL');
+      if (mounted) {
+        setState(() {
+          _videoRequests = list;
+          _loadingVideoRequests = false;
+        });
+      }
+    } catch (_) {
+      if (mounted) setState(() => _loadingVideoRequests = false);
+    }
   }
 
   void _onAuthChanged() {
@@ -56,6 +80,7 @@ class _ChannelsScreenState extends State<ChannelsScreen>
     if (isAdminNow && !_wasAdmin) {
       _channelService.fetchAdminChannels();
       _channelService.fetchRequests();
+      _loadVideoRequests();
     }
     _wasAdmin = isAdminNow;
     if (mounted) setState(() {});
@@ -98,6 +123,18 @@ class _ChannelsScreenState extends State<ChannelsScreen>
               ),
             ),
             actions: [
+              IconButton(
+                icon: const Icon(Icons.add_rounded),
+                tooltip: isAdmin ? 'Add' : 'New',
+                onPressed: () async {
+                  await context.push(
+                    isAdmin ? '/curated-videos' : '/submit-video',
+                  );
+                  if (mounted && isAdmin) {
+                    _loadVideoRequests();
+                  }
+                },
+              ),
               if (isAdmin)
                 IconButton(
                   icon: Icon(
@@ -458,6 +495,219 @@ class _ChannelsScreenState extends State<ChannelsScreen>
   }
 
   Widget _buildRequestsList(List<Map<String, dynamic>> requests) {
+    final pendingVideoCount =
+        _videoRequests.where((r) => r.status == 'PENDING').length;
+
+    return Column(
+      children: [
+        Padding(
+          padding: const EdgeInsets.fromLTRB(16, 12, 16, 4),
+          child: MaxWidthBox(
+            heightFactor: 1.0,
+            padding: EdgeInsets.zero,
+            child: SegmentedButton<int>(
+              segments: [
+                ButtonSegment(
+                  value: 0,
+                  label: Text(
+                    'Channels (${requests.where((r) => r['status'] == 'PENDING').length})',
+                  ),
+                ),
+                ButtonSegment(
+                  value: 1,
+                  label: Text('Videos ($pendingVideoCount)'),
+                ),
+              ],
+              selected: {_requestsSegment},
+              onSelectionChanged: (sel) =>
+                  setState(() => _requestsSegment = sel.first),
+            ),
+          ),
+        ),
+        Expanded(
+          child: _requestsSegment == 1
+              ? _buildVideoRequestsList()
+              : _buildChannelRequestsList(requests),
+        ),
+      ],
+    );
+  }
+
+  Widget _buildVideoRequestsList() {
+    if (_loadingVideoRequests && _videoRequests.isEmpty) {
+      return const Center(child: CircularProgressIndicator());
+    }
+    if (_videoRequests.isEmpty) {
+      return Center(
+        child: Text(
+          'No video submissions yet',
+          style: TextStyle(color: context.tokens.onSurfaceMuted),
+        ),
+      );
+    }
+    return RefreshIndicator(
+      onRefresh: _loadVideoRequests,
+      child: MaxWidthBox(
+        child: ListView.separated(
+          padding: const EdgeInsets.all(16),
+          itemCount: _videoRequests.length,
+          separatorBuilder: (_, __) => const SizedBox(height: 12),
+          itemBuilder: (context, index) {
+            final req = _videoRequests[index];
+            final isBusy = _busyRequestIds.contains(req.id);
+            Color statusColor = context.tokens.accent;
+            if (req.status == 'APPROVED') {
+              statusColor = Theme.of(context).colorScheme.primary;
+            } else if (req.status == 'REJECTED') {
+              statusColor = Theme.of(context).colorScheme.error;
+            }
+            return Container(
+              padding: const EdgeInsets.all(16),
+              decoration: BoxDecoration(
+                color: context.tokens.surface,
+                borderRadius: BorderRadius.circular(14),
+                border: Border.all(color: context.tokens.surfaceBorder),
+              ),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Row(
+                    children: [
+                      Expanded(
+                        child: Text(
+                          req.title?.isNotEmpty == true
+                              ? req.title!
+                              : req.youtubeUrl,
+                          maxLines: 2,
+                          overflow: TextOverflow.ellipsis,
+                          style: const TextStyle(
+                            fontWeight: FontWeight.bold,
+                            fontSize: 15,
+                          ),
+                        ),
+                      ),
+                      const SizedBox(width: 8),
+                      Container(
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 8,
+                          vertical: 3,
+                        ),
+                        decoration: BoxDecoration(
+                          color: statusColor.withValues(alpha: 0.15),
+                          borderRadius: BorderRadius.circular(8),
+                        ),
+                        child: Text(
+                          '${req.mediaKind} · ${req.status}',
+                          style: TextStyle(
+                            color: statusColor,
+                            fontWeight: FontWeight.bold,
+                            fontSize: 11,
+                          ),
+                        ),
+                      ),
+                    ],
+                  ),
+                  const SizedBox(height: 6),
+                  Text(
+                    req.youtubeUrl,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: TextStyle(
+                      color: context.tokens.onSurfaceMuted,
+                      fontSize: 12,
+                    ),
+                  ),
+                  if (req.suggestedGroupName != null &&
+                      req.suggestedGroupName!.isNotEmpty) ...[
+                    const SizedBox(height: 4),
+                    Text(
+                      'Suggested Group: ${req.suggestedGroupName}',
+                      style: TextStyle(
+                        color: context.accent,
+                        fontSize: 12,
+                        fontWeight: FontWeight.w600,
+                      ),
+                    ),
+                  ],
+                  if (req.note != null && req.note!.isNotEmpty) ...[
+                    const SizedBox(height: 4),
+                    Text(
+                      'Note: ${req.note}',
+                      style: TextStyle(
+                        color: context.tokens.onSurfaceMuted,
+                        fontSize: 12,
+                      ),
+                    ),
+                  ],
+                  if (req.status == 'PENDING') ...[
+                    const SizedBox(height: 12),
+                    Wrap(
+                      alignment: WrapAlignment.end,
+                      spacing: 8,
+                      runSpacing: 8,
+                      children: [
+                        TextButton.icon(
+                          onPressed: isBusy
+                              ? null
+                              : () async {
+                                  setState(() => _busyRequestIds.add(req.id));
+                                  try {
+                                    await _curatedService.rejectVideoRequest(req.id);
+                                    await _loadVideoRequests();
+                                  } finally {
+                                    if (mounted) {
+                                      setState(() => _busyRequestIds.remove(req.id));
+                                    }
+                                  }
+                                },
+                          icon: Icon(
+                            Icons.close,
+                            color: Theme.of(context).colorScheme.error,
+                            size: 18,
+                          ),
+                          label: Text(
+                            'Reject',
+                            style: TextStyle(
+                              color: Theme.of(context).colorScheme.error,
+                            ),
+                          ),
+                        ),
+                        ElevatedButton.icon(
+                          style: ElevatedButton.styleFrom(
+                            backgroundColor:
+                                Theme.of(context).colorScheme.primary,
+                            foregroundColor:
+                                Theme.of(context).colorScheme.onPrimary,
+                          ),
+                          onPressed: isBusy
+                              ? null
+                              : () async {
+                                  setState(() => _busyRequestIds.add(req.id));
+                                  try {
+                                    await _curatedService.approveVideoRequest(req.id);
+                                    await _loadVideoRequests();
+                                  } finally {
+                                    if (mounted) {
+                                      setState(() => _busyRequestIds.remove(req.id));
+                                    }
+                                  }
+                                },
+                          icon: const Icon(Icons.check, size: 18),
+                          label: const Text('Approve & Add'),
+                        ),
+                      ],
+                    ),
+                  ],
+                ],
+              ),
+            );
+          },
+        ),
+      ),
+    );
+  }
+
+  Widget _buildChannelRequestsList(List<Map<String, dynamic>> requests) {
     if (_channelService.isLoadingRequests && requests.isEmpty) {
       return const Center(child: CircularProgressIndicator());
     }

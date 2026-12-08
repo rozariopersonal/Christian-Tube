@@ -97,7 +97,11 @@ function extractMetadataHints(meta) {
 function buildDocument(video) {
   const title = (video.title || '').trim();
   const channelName = (video.channelName || '').trim();
+  const groupName = (video.groupName || '').trim();
   const category = (video.category || '').trim();
+  const channelId = video.channelId || '';
+  const groupId = video.groupId || '';
+  const mediaKind = String(video.mediaKind || 'VIDEO').toUpperCase();
   const tags = Array.isArray(video.tags)
     ? video.tags
         .map((t) => String(t || '').replace(/^#/, '').trim())
@@ -108,7 +112,7 @@ function buildDocument(video) {
   const hints = extractMetadataHints(video.metadata);
   const desc = scrubDescription(video.description, 220);
 
-  const data = [title, channelName, category, tags, hints, desc]
+  const data = [title, channelName, groupName, category, tags, hints, desc]
     .filter((p) => p.length > 0)
     .join(' | ');
 
@@ -119,7 +123,10 @@ function buildDocument(video) {
 
   const metadata = {
     type,
-    channelId: video.channelId,
+    mediaKind,
+    channelId,
+    groupId,
+    isCurated: channelId ? 0 : 1,
     publishedAt: publishedAtSec,
   };
   if (category) {
@@ -127,7 +134,7 @@ function buildDocument(video) {
   }
 
   const hash = createHash('sha256')
-    .update(`${data}|${type}|${video.channelId}|${category}`)
+    .update(`${data}|${type}|${mediaKind}|${channelId}|${groupId}|${category}`)
     .digest('hex');
 
   return { id: video.id, data, hash, metadata };
@@ -186,13 +193,20 @@ async function main() {
     `;
 
     const rows = await prisma.$queryRawUnsafe(
-      `SELECT v.id, v.type, v.title, v.description, v."channelId", v."channelName",
+      `SELECT v.id, v.type, COALESCE(v."mediaKind"::text, 'VIDEO') AS "mediaKind",
+              v.title, v.description, v."channelId", v."channelName",
+              v."groupId", g.name AS "groupName",
               v.category, v.tags, v.metadata, v."publishedAt",
               s.embedding->>'upstashHash' AS "existingHash"
        FROM "Video" v
-       JOIN "Channel" c ON c.id = v."channelId"
+       LEFT JOIN "Channel" c ON c.id = v."channelId"
+       LEFT JOIN "VideoGroup" g ON g.id = v."groupId"
        LEFT JOIN "VideoPipelineStatus" s ON s."videoId" = v.id
-       WHERE c."isActive" = true
+       WHERE (
+           (v."channelId" IS NOT NULL AND c."isActive" = true)
+           OR (v."channelId" IS NULL AND (v."groupId" IS NULL OR g."isActive" = true))
+         )
+         AND COALESCE(v."mediaKind"::text, 'VIDEO') != 'SONG'
          ${whereClause}
        ORDER BY ${priorityOrder}
        LIMIT $1`,

@@ -18,9 +18,13 @@ export interface PendingAudioVideo {
   channelName: string;
   channelId: string;
   publishedAt: string;
+  curatedAt?: string;
   duration: string;
   thumbnail: string;
   isSongChannel: boolean;
+  mediaKind?: string;
+  groupId?: string | null;
+  groupName?: string | null;
 }
 
 export interface ActivityEvent {
@@ -43,12 +47,15 @@ interface UploadSessionPayload {
   adminEmail: string;
   title: string;
   channelName: string;
-  channelId: string;
+  channelId: string | null;
   thumbnail: string;
   publishedAt: string;
   speaker: string;
   language: string;
   category: string;
+  mediaKind: string;
+  groupId: string | null;
+  groupName: string | null;
 }
 
 function slugify(text: string): string {
@@ -115,19 +122,33 @@ export class AdminAudioProcessorService {
     id: string;
     title: string;
     channelName: string;
-    channelId: string;
+    channelId?: string | null;
     publishedAt: Date | string;
+    curatedAt?: Date | string | null;
     duration?: string;
     thumbnail?: string;
     audioUrl?: string | null;
     type?: string;
+    mediaKind?: string | null;
+    groupId?: string | null;
+    groupName?: string | null;
+    group?: { name?: string | null } | null;
   }): Promise<void> {
-    if (!video?.id || video.audioUrl || video.type === 'SHORT') return;
+    if (!video?.id || video.audioUrl || video.type === 'SHORT' || video.mediaKind === 'SHORT') return;
     const pubDate = video.publishedAt instanceof Date ? video.publishedAt : new Date(video.publishedAt);
     if (Number.isNaN(pubDate.getTime())) return;
 
+    const curatedDate = video.curatedAt
+      ? (video.curatedAt instanceof Date ? video.curatedAt : new Date(video.curatedAt))
+      : null;
+    const effectiveMs =
+      curatedDate && !Number.isNaN(curatedDate.getTime())
+        ? curatedDate.getTime()
+        : pubDate.getTime();
+    const isCurated = Boolean(curatedDate || !video.channelId || video.groupId);
+
     const cutoffMs = Date.now() - this.defaultWindowHours * 3600 * 1000;
-    if (pubDate.getTime() < cutoffMs) return;
+    if (!isCurated && effectiveMs < cutoffMs) return;
 
     const item: PendingAudioVideo = {
       id: video.id,
@@ -135,13 +156,17 @@ export class AdminAudioProcessorService {
       channelName: video.channelName || 'Unknown',
       channelId: video.channelId || '',
       publishedAt: pubDate.toISOString(),
+      curatedAt: curatedDate ? curatedDate.toISOString() : undefined,
       duration: video.duration || '',
       thumbnail: video.thumbnail || `https://img.youtube.com/vi/${video.id}/hqdefault.jpg`,
-      isSongChannel: isSongChannel(video.channelName || ''),
+      isSongChannel: video.mediaKind === 'SONG' || isSongChannel(video.channelName || ''),
+      mediaKind: video.mediaKind || 'VIDEO',
+      groupId: video.groupId ?? null,
+      groupName: video.group?.name ?? video.groupName ?? null,
     };
 
     const ttlSec = this.defaultWindowHours * 3600;
-    await this.cache.zadd(this.pendingSetKey(), pubDate.getTime(), video.id);
+    await this.cache.zadd(this.pendingSetKey(), effectiveMs, video.id);
     await this.cache.setString(this.pendingMetaKey(video.id), JSON.stringify(item), ttlSec);
     await this.cache.setString(this.pendingSeededKey(), '1', ttlSec);
 
@@ -162,12 +187,23 @@ export class AdminAudioProcessorService {
     const rows = await this.prisma.video.findMany({
       where: {
         type: 'VIDEO',
+        mediaKind: { not: 'SHORT' },
         audioUrl: null,
-        publishedAt: { gte: cutoff },
-        channel: { isActive: true },
+        OR: [{ publishedAt: { gte: cutoff } }, { curatedAt: { gte: cutoff } }],
+        AND: [
+          {
+            OR: [
+              { channel: { isActive: true } },
+              {
+                channelId: null,
+                OR: [{ groupId: null }, { group: { isActive: true } }],
+              },
+            ],
+          },
+        ],
       },
-      include: { pipelineStatus: true },
-      orderBy: { publishedAt: 'desc' },
+      include: { pipelineStatus: true, group: { select: { name: true } } },
+      orderBy: [{ curatedAt: 'desc' }, { publishedAt: 'desc' }],
       take: 100,
     });
 
@@ -176,17 +212,22 @@ export class AdminAudioProcessorService {
       const ingest = (v.pipelineStatus?.ingest as Record<string, any>) || {};
       const status = String(ingest.status || 'pending');
       if (status === 'completed' || status === 'ignored' || status === 'dead') continue;
+      const effectiveMs = v.curatedAt ? v.curatedAt.getTime() : v.publishedAt.getTime();
       const item: PendingAudioVideo = {
         id: v.id,
         title: v.title,
         channelName: v.channelName,
-        channelId: v.channelId,
+        channelId: v.channelId || '',
         publishedAt: v.publishedAt.toISOString(),
+        curatedAt: v.curatedAt ? v.curatedAt.toISOString() : undefined,
         duration: v.duration,
         thumbnail: v.thumbnail,
-        isSongChannel: isSongChannel(v.channelName),
+        isSongChannel: v.mediaKind === 'SONG' || isSongChannel(v.channelName),
+        mediaKind: v.mediaKind || 'VIDEO',
+        groupId: v.groupId ?? null,
+        groupName: v.group?.name ?? null,
       };
-      await this.cache.zadd(this.pendingSetKey(), v.publishedAt.getTime(), v.id);
+      await this.cache.zadd(this.pendingSetKey(), effectiveMs, v.id);
       await this.cache.setString(this.pendingMetaKey(v.id), JSON.stringify(item), ttlSec);
     }
     await this.cache.setString(this.pendingSeededKey(), '1', ttlSec);
@@ -214,8 +255,12 @@ export class AdminAudioProcessorService {
         // ignore malformed entry
       }
     }
-    // Newest first for mobile processing
-    result.sort((a, b) => new Date(b.publishedAt).getTime() - new Date(a.publishedAt).getTime());
+    // Newest first for mobile processing (curatedAt takes precedence)
+    result.sort((a, b) => {
+      const aMs = new Date(a.curatedAt || a.publishedAt).getTime();
+      const bMs = new Date(b.curatedAt || b.publishedAt).getTime();
+      return bMs - aMs;
+    });
     return result;
   }
 
@@ -252,12 +297,13 @@ export class AdminAudioProcessorService {
 
     const video = await this.prisma.video.findUnique({
       where: { id: videoId },
-      include: { channel: true },
+      include: { channel: true, group: true },
     });
     if (!video) {
       throw new NotFoundException(`Video ${videoId} not found`);
     }
 
+    const mediaKind = video.mediaKind || 'VIDEO';
     const channelName = video.channelName || video.channel?.name || 'General Sermons';
     const meta = extractVideoMetadata({
       title: video.title,
@@ -266,14 +312,23 @@ export class AdminAudioProcessorService {
       tags: video.tags,
     });
     const speaker = meta.speaker || channelName;
-    const language = meta.language || video.channel?.language || 'English';
-    const category = isSongChannel(channelName) ? 'Songs' : 'YouTube';
+    const language = video.groupId
+      ? (meta.language || '')
+      : (meta.language || video.channel?.language || 'English');
+    const category =
+      mediaKind === 'SONG'
+        ? 'Songs'
+        : !video.channelId
+          ? 'YouTube'
+          : isSongChannel(channelName)
+            ? 'Songs'
+            : 'YouTube';
     const tags = [
       ...(video.tags || []),
       speaker,
       language,
       meta.secondaryLanguage || '',
-      channelName,
+      video.group?.name || channelName,
     ].filter(Boolean);
 
     const created = await this.audioCom.createAudio({
@@ -298,6 +353,9 @@ export class AdminAudioProcessorService {
       speaker,
       language,
       category,
+      mediaKind,
+      groupId: video.groupId ?? null,
+      groupName: video.group?.name ?? null,
     };
 
     // Store opaque session in Redis (TTL 30m) — successHook is never exposed to mobile
@@ -320,23 +378,49 @@ export class AdminAudioProcessorService {
     }
     const session = JSON.parse(raw) as UploadSessionPayload;
 
+    const isGroupOrCurated =
+      session.mediaKind === 'SONG' || !session.channelId || Boolean(session.groupId);
+    const seriesId =
+      session.mediaKind === 'SONG'
+        ? session.groupId
+          ? `grp-song-${session.groupId}`
+          : 'grp-song-curated'
+        : !session.channelId
+          ? session.groupId
+            ? `grp-yt-${session.groupId}`
+            : 'grp-yt-curated'
+          : slugify(session.channelName);
+    const seriesTitle = isGroupOrCurated
+      ? session.groupName || (session.mediaKind === 'SONG' ? 'Curated Songs' : 'Curated Videos')
+      : session.channelName;
+    const seriesSpeaker = session.groupId ? 'Curated Collection' : session.speaker;
+    const collectionName = isGroupOrCurated ? seriesTitle : session.channelName;
+
     // 1. Trigger Audio.com success hook & add to collection (auto-rollover at 1000-item cap)
     await this.audioCom.triggerSuccessHook(session.successHook);
-    await this.audioCom.addToChannelCollection(session.channelName, session.audioId);
+    await this.audioCom.addToChannelCollection(collectionName, session.audioId);
 
     // 2. Quick 3-4s stream URL check (avoids HTTP gateway timeouts)
     const streamUrl = await this.audioCom.resolveStreamUrl(session.audioId, 2, 1800);
     const audioUrl = `https://audio.com/${session.audioId}`;
-    const seriesId = slugify(session.channelName);
     const durationSec = Math.max(0, Math.floor(params.durationSeconds || 0));
     const pubDate = new Date(session.publishedAt);
+
+    const prevTracks = await this.prisma.audioTrack.findMany({
+      where: { id: session.videoId },
+      select: { seriesId: true },
+    });
+    const prevSeriesId =
+      prevTracks[0]?.seriesId && prevTracks[0].seriesId !== seriesId
+        ? prevTracks[0].seriesId
+        : null;
 
     // 3. Upsert AudioSeries, AudioTrack, Video.audioUrl, and VideoPipelineStatus in Neon
     await this.prisma.$executeRawUnsafe(
       `INSERT INTO "AudioSeries"
          ("id","title","description","speaker","category","language",
-          "coverUrl","channelId","trackCount","latestPublishedAt","updatedAt","createdAt")
-       VALUES ($1,$2,$3,$4,$5,$6,$7,$8,0,$9,NOW(),NOW())
+          "coverUrl","channelId","groupId","trackCount","latestPublishedAt","updatedAt","createdAt")
+       VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,0,$10,NOW(),NOW())
        ON CONFLICT ("id") DO UPDATE SET
          "title"=EXCLUDED."title",
          "description"=EXCLUDED."description",
@@ -345,15 +429,17 @@ export class AdminAudioProcessorService {
          "language"=EXCLUDED."language",
          "coverUrl"=COALESCE("AudioSeries"."coverUrl", EXCLUDED."coverUrl"),
          "channelId"=EXCLUDED."channelId",
+         "groupId"=COALESCE(EXCLUDED."groupId", "AudioSeries"."groupId"),
          "updatedAt"=NOW()`,
       seriesId,
-      session.channelName,
-      `Audio sermons and messages from ${session.channelName}`,
-      session.speaker,
+      seriesTitle,
+      `Audio sermons and messages from ${seriesTitle}`,
+      seriesSpeaker,
       session.category,
       session.language,
-      session.thumbnail,
+      session.groupId ? null : session.thumbnail,
       session.channelId || null,
+      session.groupId || null,
       pubDate,
     );
 
@@ -385,14 +471,22 @@ export class AdminAudioProcessorService {
       pubDate,
     );
 
-    await this.prisma.$executeRawUnsafe(
-      `UPDATE "AudioSeries" SET
-         "trackCount"=(SELECT COUNT(*) FROM "AudioTrack" WHERE "seriesId"=$1),
-         "latestPublishedAt"=(SELECT MAX("publishedAt") FROM "AudioTrack" WHERE "seriesId"=$1),
-         "updatedAt"=NOW()
-       WHERE "id"=$1`,
-      seriesId,
-    );
+    for (const sid of [prevSeriesId, seriesId].filter((x): x is string => Boolean(x))) {
+      await this.prisma.$executeRawUnsafe(
+        `UPDATE "AudioSeries" SET
+           "trackCount"=(SELECT COUNT(*) FROM "AudioTrack" WHERE "seriesId"=$1),
+           "latestPublishedAt"=(SELECT MAX("publishedAt") FROM "AudioTrack" WHERE "seriesId"=$1),
+           "updatedAt"=NOW()
+         WHERE "id"=$1`,
+        sid,
+      );
+      if (sid === prevSeriesId && sid.startsWith('grp-')) {
+        await this.prisma.$executeRawUnsafe(
+          `DELETE FROM "AudioSeries" WHERE "id"=$1 AND "trackCount"=0`,
+          sid,
+        );
+      }
+    }
 
     await this.prisma.video.update({
       where: { id: session.videoId },
@@ -460,9 +554,14 @@ export class AdminAudioProcessorService {
   async markShort(videoId: string, adminEmail: string): Promise<{ ok: true }> {
     const video = await this.prisma.video.findUnique({
       where: { id: videoId },
-      select: { id: true, title: true, channelName: true },
+      select: { id: true, title: true, channelName: true, mediaKind: true, curatedAt: true },
     });
     if (video) {
+      if (video.mediaKind === 'SONG' || (video.curatedAt != null && video.mediaKind === 'VIDEO')) {
+        this.logger.log(`Ignoring mobile markShort for curated ${video.mediaKind} ${videoId}`);
+        await this.cache.delKey(this.claimLockKey(videoId));
+        return { ok: true };
+      }
       await this.prisma.video.update({ where: { id: videoId }, data: { type: 'SHORT' } });
       await this.prisma.$executeRawUnsafe(
         `INSERT INTO "VideoPipelineStatus" ("videoId", "ingest", "updatedAt")

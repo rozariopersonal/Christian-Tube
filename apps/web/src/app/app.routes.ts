@@ -1,8 +1,18 @@
 import { inject } from '@angular/core';
-import { Routes } from '@angular/router';
+import { CanActivateFn, Router, Routes } from '@angular/router';
+import { AuthService } from './core/auth/auth.service';
 import { MainShellComponent } from './core/layout/main-shell.component';
 import { ContentPreferencesService } from './core/services/content-preferences.service';
 import { VideoFeedComponent } from './features/videos/pages/video-feed.component';
+
+const adminGuard: CanActivateFn = async () => {
+  const auth = inject(AuthService);
+  const router = inject(Router);
+  if (auth.isAdmin() || (await auth.checkIsAdmin())) {
+    return true;
+  }
+  return router.createUrlTree(['/videos']);
+};
 
 export const routes: Routes = [
   {
@@ -209,6 +219,44 @@ export const routes: Routes = [
         loadComponent: () =>
           import('./features/settings/pages/admin-users.component').then(
             (m) => m.AdminUsersComponent,
+          ),
+      },
+      {
+        path: 'curated-videos',
+        canActivate: [adminGuard],
+        loadComponent: () =>
+          import('./features/curated/pages/curated-videos.component').then(
+            (m) => m.CuratedVideosComponent,
+          ),
+      },
+      {
+        path: 'curated-videos/:id',
+        canActivate: [adminGuard],
+        loadComponent: () =>
+          import('./features/curated/pages/curated-video-detail.component').then(
+            (m) => m.CuratedVideoDetailComponent,
+          ),
+      },
+      {
+        path: 'video-groups/edit',
+        canActivate: [adminGuard],
+        loadComponent: () =>
+          import('./features/curated/pages/group-editor.component').then(
+            (m) => m.GroupEditorComponent,
+          ),
+      },
+      {
+        path: 'submit-video',
+        loadComponent: () =>
+          import('./features/curated/pages/submit-video.component').then(
+            (m) => m.SubmitVideoComponent,
+          ),
+      },
+      {
+        path: 'request-video',
+        loadComponent: () =>
+          import('./features/curated/pages/submit-video.component').then(
+            (m) => m.SubmitVideoComponent,
           ),
       },
       {

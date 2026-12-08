@@ -2,6 +2,7 @@ import {
   Injectable,
   NotFoundException,
   BadRequestException,
+  ConflictException,
   ServiceUnavailableException,
   Logger,
   OnModuleInit,
@@ -11,14 +12,26 @@ import { ConfigService } from "@nestjs/config";
 import { PrismaService } from "../prisma/prisma.service";
 import { EmbeddingService } from "../embedding/embedding.service";
 import { CacheService } from "../cache/cache.service";
-import { YoutubeService } from "../youtube/youtube.service";
+import { parseYoutubeVideoInput, YoutubeService } from "../youtube/youtube.service";
 import { VideoVectorService } from "../video-vector/video-vector.service";
+import { AdminAudioProcessorService } from "../admin-audio-processor/admin-audio-processor.service";
+import { slugifyGroupName } from "../video-groups/video-groups.service";
+import {
+  ApproveVideoRequestDto,
+  CreateCuratedVideoDto,
+  MediaKindValue,
+  SubmitVideoRequestDto,
+  UpdateCuratedVideoDto,
+} from "./dto/curated-video.dto";
 
 interface VideoQuery {
   category?: string;
   type?: "VIDEO" | "SHORT" | "ALL";
   channelId?: string;
   channelIds?: string | string[];
+  groupId?: string;
+  groupIds?: string | string[];
+  includeGroups?: boolean | string;
   search?: string;
   sort?: "latest" | "popular" | "oldest" | "relevance";
   limit?: number;
@@ -47,6 +60,7 @@ const RAW_YOUTUBE_ID_RE = /^[A-Za-z0-9_-]{11}$/;
 export class VideosService implements OnModuleInit {
   private readonly logger = new Logger(VideosService.name);
   private inactiveChannelCache: { ids: string[]; expiresAt: number } | null = null;
+  private inactiveGroupCache: { ids: string[]; expiresAt: number } | null = null;
 
   constructor(
     private readonly prisma: PrismaService,
@@ -55,6 +69,7 @@ export class VideosService implements OnModuleInit {
     @Optional() private readonly cache?: CacheService,
     @Optional() private readonly youtubeService?: YoutubeService,
     @Optional() private readonly videoVector?: VideoVectorService,
+    @Optional() private readonly adminAudioProcessor?: AdminAudioProcessorService,
   ) {}
 
   async onModuleInit() {
@@ -143,19 +158,21 @@ export class VideosService implements OnModuleInit {
   }
 
   private extractDirectYoutubeId(rawSearch: string): string | null {
-    const trimmed = rawSearch.trim();
-    const urlMatch = trimmed.match(YOUTUBE_URL_ID_RE);
-    if (urlMatch) return urlMatch[1];
-    // Only treat bare 11-char tokens as YouTube IDs if they contain a digit, hyphen, or underscore
-    // (avoids mistaking normal 11-letter English words like "forgiveness" for a video ID).
-    if (RAW_YOUTUBE_ID_RE.test(trimmed) && /[0-9_-]/.test(trimmed)) {
-      return trimmed;
+    return parseYoutubeVideoInput(rawSearch).videoId;
+  }
+
+  private isTruthyFlag(raw?: boolean | string): boolean {
+    if (raw === true) return true;
+    if (typeof raw === "string") {
+      return raw === "true" || raw === "1";
     }
-    return null;
+    return false;
   }
 
   private buildFeedCacheKey(query: VideoQuery): string {
     const channelIds = this.parseChannelIds(query.channelIds).join(",");
+    const groupIds = this.parseChannelIds(query.groupIds).join(",");
+    const incGrp = this.isTruthyFlag(query.includeGroups) ? "1" : "0";
     const limit = this.clampLimit(query.limit);
     const offset = this.clampOffset(query.offset);
     const search = (query.search || "").trim().toLowerCase().replace(/\s+/g, " ");
@@ -166,6 +183,9 @@ export class VideosService implements OnModuleInit {
       `cat=${query.category || "All"}`,
       `ch=${query.channelId || ""}`,
       `chs=${channelIds}`,
+      `grp=${query.groupId || ""}`,
+      `grps=${groupIds}`,
+      `incGrp=${incGrp}`,
       `sort=${sort}`,
       `q=${search}`,
       `lim=${limit}`,
@@ -179,6 +199,8 @@ export class VideosService implements OnModuleInit {
 
   private buildSearchCandidateKey(query: VideoQuery): string {
     const channelIds = this.parseChannelIds(query.channelIds).join(",");
+    const groupIds = this.parseChannelIds(query.groupIds).join(",");
+    const incGrp = this.isTruthyFlag(query.includeGroups) ? "1" : "0";
     const search = (query.search || "").trim().toLowerCase().replace(/\s+/g, " ");
     return [
       `cand`,
@@ -186,6 +208,9 @@ export class VideosService implements OnModuleInit {
       `cat=${query.category || "All"}`,
       `ch=${query.channelId || ""}`,
       `chs=${channelIds}`,
+      `grp=${query.groupId || ""}`,
+      `grps=${groupIds}`,
+      `incGrp=${incGrp}`,
       `q=${search}`,
     ].join(":");
   }
@@ -220,16 +245,29 @@ export class VideosService implements OnModuleInit {
     return this.searchSorted(query, normalizedSearch);
   }
 
+  private appendAndClause(where: any, clause: any) {
+    where.AND = [...(where.AND || []), clause];
+  }
+
+  private applyActiveSourceVisibility(where: any) {
+    this.appendAndClause(where, {
+      OR: [
+        { channel: { isActive: true } },
+        {
+          channelId: null,
+          OR: [{ groupId: null }, { group: { isActive: true } }],
+        },
+      ],
+    });
+  }
+
   private async findAllUncached(query: VideoQuery) {
-    const where: any = {
-      channel: {
-        isActive: true,
-      },
-    };
+    const where: any = {};
+    this.applyActiveSourceVisibility(where);
 
     this.applyVideoTypeFilter(where, query.type);
     this.applyCategoryFilter(where, query.category);
-    this.applyChannelFilter(where, query.channelId, query.channelIds);
+    this.applyChannelOrGroupFilter(where, query);
 
     if (query.publishedBefore) {
       const before = new Date(query.publishedBefore);
@@ -304,10 +342,14 @@ export class VideosService implements OnModuleInit {
   ): Promise<CandidateListCacheEntry> {
     const directId = this.extractDirectYoutubeId(search);
     const channelIds = this.parseChannelIds(query.channelIds);
+    const groupIds = this.parseChannelIds(query.groupIds);
+    const includeGroups = this.isTruthyFlag(query.includeGroups);
     const useUpstash = Boolean(this.videoVector?.isEnabled());
 
     const excludeChannelIds =
       useUpstash && !query.channelId ? await this.getInactiveChannelIds() : [];
+    const excludeGroupIds =
+      useUpstash && !query.groupId ? await this.getInactiveGroupIds() : [];
 
     const vectorPromise = useUpstash
       ? this.videoVector!.query(
@@ -317,8 +359,15 @@ export class VideosService implements OnModuleInit {
             category: query.category,
             channelId: query.channelId,
             channelIds: channelIds.length > 0 ? channelIds : undefined,
+            groupId: query.groupId,
+            groupIds: groupIds.length > 0 ? groupIds : undefined,
+            includeCurated: includeGroups,
+            excludeMediaKinds:
+              query.type !== "SHORT" && query.type !== "ALL" ? ["SONG"] : undefined,
             excludeChannelIds:
               excludeChannelIds.length > 0 ? excludeChannelIds : undefined,
+            excludeGroupIds:
+              excludeGroupIds.length > 0 ? excludeGroupIds : undefined,
           },
           channelIds.length > 25 ? 200 : 100,
         )
@@ -353,6 +402,25 @@ export class VideosService implements OnModuleInit {
       return this.fetchEnrichedByIds(ids, query);
     }
     return [];
+  }
+
+  private async getInactiveGroupIds(): Promise<string[]> {
+    if (this.inactiveGroupCache && Date.now() < this.inactiveGroupCache.expiresAt) {
+      return this.inactiveGroupCache.ids;
+    }
+    try {
+      if (typeof (this.prisma as any).videoGroup?.findMany !== "function") return [];
+      const rows = await this.prisma.videoGroup.findMany({
+        where: { isActive: false },
+        select: { id: true },
+        take: 20,
+      });
+      const ids = rows.map((r) => r.id);
+      this.inactiveGroupCache = { ids, expiresAt: Date.now() + 60_000 };
+      return ids;
+    } catch {
+      return [];
+    }
   }
 
   private async getInactiveChannelIds(): Promise<string[]> {
@@ -444,8 +512,12 @@ export class VideosService implements OnModuleInit {
               v."viewCount",
               v."publishedAt"
             FROM "Video" v
-            JOIN "Channel" c ON c.id = v."channelId"
-            WHERE c."isActive" = true
+            LEFT JOIN "Channel" c ON c.id = v."channelId"
+            LEFT JOIN "VideoGroup" g ON g.id = v."groupId"
+            WHERE (
+                (v."channelId" IS NOT NULL AND c."isActive" = true)
+                OR (v."channelId" IS NULL AND (v."groupId" IS NULL OR g."isActive" = true))
+              )
               ${filters.clause}
               AND v."searchVector" IS NOT NULL
               AND (
@@ -462,12 +534,17 @@ export class VideosService implements OnModuleInit {
               v."viewCount",
               v."publishedAt"
             FROM "Video" v
-            JOIN "Channel" c ON c.id = v."channelId"
-            WHERE c."isActive" = true
+            LEFT JOIN "Channel" c ON c.id = v."channelId"
+            LEFT JOIN "VideoGroup" g ON g.id = v."groupId"
+            WHERE (
+                (v."channelId" IS NOT NULL AND c."isActive" = true)
+                OR (v."channelId" IS NULL AND (v."groupId" IS NULL OR g."isActive" = true))
+              )
               ${filters.clause}
               AND (
                 $${qIdx} <% v.title
                 OR $${qIdx} <% v."channelName"
+                OR (g.name IS NOT NULL AND $${qIdx} <% g.name)
               )
             ${innerOrderClause}
             LIMIT $${innerLimIdx}
@@ -501,11 +578,12 @@ export class VideosService implements OnModuleInit {
     }
 
     // Safe Prisma fallback (also used in unit tests without live Postgres)
-    const keywordWhere: any = { channel: { isActive: true } };
+    const keywordWhere: any = {};
+    this.applyActiveSourceVisibility(keywordWhere);
     this.applyVideoTypeFilter(keywordWhere, query.type);
     this.applyCategoryFilter(keywordWhere, query.category);
-    this.applyChannelFilter(keywordWhere, query.channelId, query.channelIds);
-    keywordWhere.OR = this.searchTermClauses(clean);
+    this.applyChannelOrGroupFilter(keywordWhere, query);
+    this.appendAndClause(keywordWhere, { OR: this.searchTermClauses(clean) });
 
     const rows = await this.prisma.video.findMany({
       where: keywordWhere,
@@ -522,17 +600,19 @@ export class VideosService implements OnModuleInit {
       { title: { contains: term, mode: "insensitive" } },
       { description: { contains: term, mode: "insensitive" } },
       { channelName: { contains: term, mode: "insensitive" } },
+      { group: { name: { contains: term, mode: "insensitive" } } },
     ];
   }
 
   private applyVideoTypeFilter(where: any, type?: "VIDEO" | "SHORT" | "ALL") {
     if (type === "ALL") {
-      // Intentionally do not constrain where.type to return all content
+      where.mediaKind = { not: "SONG" };
     } else if (type === "SHORT") {
       where.type = "SHORT";
     } else {
-      // Default to VIDEO so shorts are never mixed into regular feeds or recommendations
+      // Default to VIDEO so shorts and songs are never mixed into regular feeds or recommendations
       where.type = "VIDEO";
+      where.mediaKind = { not: "SONG" };
     }
   }
 
@@ -542,29 +622,37 @@ export class VideosService implements OnModuleInit {
     }
   }
 
-  private applyChannelFilter(
-    where: any,
-    channelId?: string,
-    channelIds?: string | string[],
-  ) {
-    if (channelId) {
-      where.channelId = channelId;
-    } else if (channelIds) {
-      const ids = Array.isArray(channelIds)
-        ? channelIds
-        : channelIds
-            .split(",")
-            .map((id) => id.trim())
-            .filter(Boolean);
-      if (ids.length > 0) {
-        where.channelId = { in: ids };
-      }
+  private applyChannelOrGroupFilter(where: any, query: VideoQuery) {
+    const channelIds = this.parseChannelIds(query.channelIds);
+    const groupIds = this.parseChannelIds(query.groupIds);
+    const includeGroups = this.isTruthyFlag(query.includeGroups);
+    const sourceOr: any[] = [];
+
+    if (query.channelId) {
+      sourceOr.push({ channelId: query.channelId });
+    } else if (channelIds.length > 0) {
+      sourceOr.push({ channelId: { in: channelIds } });
+    }
+
+    if (query.groupId) {
+      sourceOr.push({ groupId: query.groupId });
+    } else if (groupIds.length > 0) {
+      sourceOr.push({ groupId: { in: groupIds } });
+    } else if (includeGroups && (query.channelId || channelIds.length > 0)) {
+      sourceOr.push({ groupId: { not: null } });
+      sourceOr.push({ channelId: null });
+    }
+
+    if (sourceOr.length === 1) {
+      this.appendAndClause(where, sourceOr[0]);
+    } else if (sourceOr.length > 1) {
+      this.appendAndClause(where, { OR: sourceOr });
     }
   }
 
   /**
-   * Builds the shared WHERE fragment (type / category / channel) used by the
-   * vector query, with positional parameter placeholders.
+   * Builds the shared WHERE fragment (type / category / channel / group) used by the
+   * vector and lexical raw SQL queries, with positional parameter placeholders.
    */
   private buildBaseFilterSql(query: VideoQuery): BaseFilterSql {
     const params: any[] = [];
@@ -574,26 +662,42 @@ export class VideosService implements OnModuleInit {
       params.push(query.type === "SHORT" ? "SHORT" : "VIDEO");
       parts.push(`v.type = $${params.length}::"VideoType"`);
     }
+    if (query.type !== "SHORT") {
+      parts.push(`COALESCE(v."mediaKind"::text, 'VIDEO') != 'SONG'`);
+    }
 
     if (query.category && query.category !== "All") {
       params.push(query.category);
       parts.push(`v.category = $${params.length}`);
     }
 
+    const channelIds = this.parseChannelIds(query.channelIds);
+    const groupIds = this.parseChannelIds(query.groupIds);
+    const includeGroups = this.isTruthyFlag(query.includeGroups);
+    const sourceClauses: string[] = [];
+
     if (query.channelId) {
       params.push(query.channelId);
-      parts.push(`v."channelId" = $${params.length}`);
-    } else if (query.channelIds) {
-      const ids = Array.isArray(query.channelIds)
-        ? query.channelIds
-        : query.channelIds
-            .split(",")
-            .map((id) => id.trim())
-            .filter(Boolean);
-      if (ids.length > 0) {
-        params.push(ids);
-        parts.push(`v."channelId" = ANY($${params.length}::text[])`);
-      }
+      sourceClauses.push(`v."channelId" = $${params.length}`);
+    } else if (channelIds.length > 0) {
+      params.push(channelIds);
+      sourceClauses.push(`v."channelId" = ANY($${params.length}::text[])`);
+    }
+
+    if (query.groupId) {
+      params.push(query.groupId);
+      sourceClauses.push(`v."groupId" = $${params.length}`);
+    } else if (groupIds.length > 0) {
+      params.push(groupIds);
+      sourceClauses.push(`v."groupId" = ANY($${params.length}::text[])`);
+    } else if (includeGroups && (query.channelId || channelIds.length > 0)) {
+      sourceClauses.push(`v."groupId" IS NOT NULL OR v."channelId" IS NULL`);
+    }
+
+    if (sourceClauses.length === 1) {
+      parts.push(`(${sourceClauses[0]})`);
+    } else if (sourceClauses.length > 1) {
+      parts.push(`(${sourceClauses.join(" OR ")})`);
     }
 
     return {
@@ -607,12 +711,11 @@ export class VideosService implements OnModuleInit {
    */
   private async fetchEnrichedByIds(ids: string[], query?: VideoQuery) {
     if (!ids.length) return [];
-    const where: any = {
-      id: { in: ids },
-      channel: { isActive: true },
-    };
+    const where: any = { id: { in: ids } };
+    this.applyActiveSourceVisibility(where);
+    this.applyVideoTypeFilter(where, query?.type ?? "ALL");
     if (query) {
-      this.applyChannelFilter(where, query.channelId, query.channelIds);
+      this.applyChannelOrGroupFilter(where, query);
       this.applyCategoryFilter(where, query.category);
     }
     const videos = await this.prisma.video.findMany({
@@ -624,6 +727,14 @@ export class VideosService implements OnModuleInit {
             name: true,
             thumbnail: true,
             subscriberCount: true,
+          },
+        },
+        group: {
+          select: {
+            id: true,
+            name: true,
+            iconName: true,
+            iconColor: true,
           },
         },
       },
@@ -742,8 +853,12 @@ export class VideosService implements OnModuleInit {
       SELECT v.id
       FROM "Video" v
       JOIN "VideoEmbedding" ve ON ve."videoId" = v.id
-      JOIN "Channel" c ON c.id = v."channelId"
-      WHERE c."isActive" = true
+      LEFT JOIN "Channel" c ON c.id = v."channelId"
+      LEFT JOIN "VideoGroup" g ON g.id = v."groupId"
+      WHERE (
+          (v."channelId" IS NOT NULL AND c."isActive" = true)
+          OR (v."channelId" IS NULL AND (v."groupId" IS NULL OR g."isActive" = true))
+        )
         ${filters.clause}
         AND ve."model" = $${modelIdx}
         AND ve."version" = $${versionIdx}
@@ -766,13 +881,12 @@ export class VideosService implements OnModuleInit {
   }
 
   private async keywordSearch(query: VideoQuery): Promise<string[]> {
-    const keywordWhere: any = {
-      channel: { isActive: true },
-    };
+    const keywordWhere: any = {};
+    this.applyActiveSourceVisibility(keywordWhere);
     this.applyVideoTypeFilter(keywordWhere, query.type);
     this.applyCategoryFilter(keywordWhere, query.category);
-    this.applyChannelFilter(keywordWhere, query.channelId, query.channelIds);
-    keywordWhere.OR = this.searchTermClauses(query.search);
+    this.applyChannelOrGroupFilter(keywordWhere, query);
+    this.appendAndClause(keywordWhere, { OR: this.searchTermClauses(query.search) });
 
     const rows = await this.prisma.video.findMany({
       where: keywordWhere,
@@ -821,8 +935,12 @@ export class VideosService implements OnModuleInit {
           ) AS rn
         FROM "VideoChunk" vc
         JOIN "Video" v ON v.id = vc."videoId"
-        JOIN "Channel" c ON c.id = v."channelId"
-        WHERE c."isActive" = true
+        LEFT JOIN "Channel" c ON c.id = v."channelId"
+        LEFT JOIN "VideoGroup" g ON g.id = v."groupId"
+        WHERE (
+            (v."channelId" IS NOT NULL AND c."isActive" = true)
+            OR (v."channelId" IS NULL AND (v."groupId" IS NULL OR g."isActive" = true))
+          )
           ${filters.clause}
           AND vc."model" = $${modelIdx}
           AND vc."version" = $${versionIdx}
@@ -906,6 +1024,14 @@ export class VideosService implements OnModuleInit {
             subscriberCount: true,
           },
         },
+        group: {
+          select: {
+            id: true,
+            name: true,
+            iconName: true,
+            iconColor: true,
+          },
+        },
       },
       orderBy: this.resolveOrderBy(sort),
       take: limit,
@@ -918,19 +1044,29 @@ export class VideosService implements OnModuleInit {
   private enrich(v: any) {
     return {
       ...v,
+      channelId: v.channelId ?? "",
       channelName: v.channelName || v.channel?.name || "Channel",
       channelAvatarUrl: v.channelThumbnail || v.channel?.thumbnail || null,
       channelTitle: v.channelName || v.channel?.name || "Channel",
+      groupId: v.groupId ?? v.group?.id ?? null,
+      groupName: v.group?.name ?? null,
+      groupIconName: v.group?.iconName ?? null,
+      groupIconColor: v.group?.iconColor ?? null,
     };
   }
 
   async getChannelPosition(id: string) {
     const video = await this.prisma.video.findUnique({
       where: { id },
-      select: { id: true, channelId: true, publishedAt: true },
+      select: { id: true, channelId: true, groupId: true, publishedAt: true },
     });
     if (!video) throw new NotFoundException('Video not found');
-    const base = { channelId: video.channelId, type: 'VIDEO' as const, channel: { isActive: true } };
+    if (!video.channelId && !video.groupId) {
+      return { newer: 0, older: 0 };
+    }
+    const base = video.channelId
+      ? { channelId: video.channelId, type: 'VIDEO' as const, channel: { isActive: true } }
+      : { groupId: video.groupId, type: 'VIDEO' as const };
     const [newer, older] = await Promise.all([
       this.prisma.video.count({ where: { ...base, OR: [
         { publishedAt: { gt: video.publishedAt } },
@@ -959,14 +1095,17 @@ export class VideosService implements OnModuleInit {
       select: {
         id: true,
         type: true,
+        mediaKind: true,
         title: true,
         description: true,
         thumbnail: true,
         channelId: true,
+        groupId: true,
         channelName: true,
         channelThumbnail: true,
         channelSubscriberCount: true,
         publishedAt: true,
+        curatedAt: true,
         duration: true,
         viewCount: true,
         tags: true,
@@ -983,6 +1122,15 @@ export class VideosService implements OnModuleInit {
         createdAt: true,
         updatedAt: true,
         channel: true,
+        group: {
+          select: {
+            id: true,
+            name: true,
+            slug: true,
+            iconName: true,
+            iconColor: true,
+          },
+        },
       },
     });
 
@@ -1214,5 +1362,665 @@ export class VideosService implements OnModuleInit {
       `Short imported and published: ${savedVideo.id} - "${savedVideo.title}"`,
     );
     return savedVideo;
+  }
+
+  // --- YouTube Video Search, Public Requests & Admin Curation ---
+
+  private async invalidateCurationCaches() {
+    this.inactiveGroupCache = null;
+    await this.cache?.invalidate("videos", "video-search", "audio", "groups");
+  }
+
+  private async resolveOrCreateGroupTx(
+    tx: any,
+    opts: {
+      groupId?: string | null;
+      newGroupName?: string;
+      newGroupIconName?: string;
+      newGroupIconColor?: string;
+    },
+  ): Promise<{ id: string; name: string; iconName: string; iconColor: string } | null> {
+    if (opts.newGroupName && opts.newGroupName.trim()) {
+      const name = opts.newGroupName.trim();
+      const slug = slugifyGroupName(name);
+      const existing = await tx.videoGroup.findFirst({
+        where: {
+          OR: [{ slug }, { name: { equals: name, mode: "insensitive" } }],
+        },
+      });
+      if (existing) {
+        return existing;
+      }
+      return tx.videoGroup.create({
+        data: {
+          name,
+          slug,
+          iconName: opts.newGroupIconName || "folder",
+          iconColor: opts.newGroupIconColor || "accent",
+          isActive: true,
+        },
+      });
+    }
+
+    if (opts.groupId) {
+      const group = await tx.videoGroup.findUnique({ where: { id: opts.groupId } });
+      if (!group) {
+        throw new NotFoundException(`VideoGroup ${opts.groupId} not found`);
+      }
+      return group;
+    }
+
+    return null;
+  }
+
+  private async syncAudioSeriesForVideoMove(
+    video: any,
+    nextKind: MediaKindValue,
+    nextGroup: { id: string; name: string } | null,
+  ) {
+    const videoId = video.id;
+    const prevSeriesRows = await this.prisma.audioTrack.findMany({
+      where: { youtubeVideoId: videoId },
+      select: { id: true, seriesId: true },
+    });
+    const prevSeriesIds = Array.from(new Set(prevSeriesRows.map((r) => r.seriesId)));
+
+    if (nextKind === "SHORT") {
+      if (prevSeriesRows.length > 0) {
+        await this.prisma.audioTrack.deleteMany({ where: { youtubeVideoId: videoId } });
+        for (const sid of prevSeriesIds) {
+          const count = await this.prisma.audioTrack.count({ where: { seriesId: sid } });
+          if (count === 0 && sid.startsWith("grp-")) {
+            await this.prisma.audioSeries.deleteMany({ where: { id: sid } });
+          } else {
+            const latest = await this.prisma.audioTrack.findFirst({
+              where: { seriesId: sid },
+              orderBy: { publishedAt: "desc" },
+              select: { publishedAt: true },
+            });
+            await this.prisma.audioSeries.updateMany({
+              where: { id: sid },
+              data: { trackCount: count, latestPublishedAt: latest?.publishedAt ?? null },
+            });
+          }
+        }
+      }
+      await this.prisma.$executeRawUnsafe(
+        `INSERT INTO "VideoPipelineStatus" ("videoId", "ingest", "updatedAt")
+         VALUES ($1, '{"status":"ignored","lastError":"Manually marked SHORT"}'::jsonb, CURRENT_TIMESTAMP)
+         ON CONFLICT ("videoId") DO UPDATE SET
+           "ingest" = COALESCE("VideoPipelineStatus"."ingest", '{}'::jsonb) || '{"status":"ignored"}'::jsonb,
+           "updatedAt" = CURRENT_TIMESTAMP`,
+        videoId,
+      );
+      return;
+    }
+
+    // VIDEO or SONG
+    if (!video.audioUrl) {
+      await this.prisma.$executeRawUnsafe(
+        `INSERT INTO "VideoPipelineStatus" ("videoId", "ingest", "updatedAt")
+         VALUES ($1, '{"status":"pending","lastError":null}'::jsonb, CURRENT_TIMESTAMP)
+         ON CONFLICT ("videoId") DO UPDATE SET
+           "ingest" = jsonb_build_object('status', 'pending', 'lastError', NULL),
+           "updatedAt" = CURRENT_TIMESTAMP`,
+        videoId,
+      );
+      if (this.adminAudioProcessor) {
+        this.adminAudioProcessor
+          .enqueuePendingVideo({
+            ...video,
+            mediaKind: nextKind,
+            groupId: nextGroup?.id ?? null,
+            groupName: nextGroup?.name ?? null,
+          })
+          .catch(() => {});
+      }
+      return;
+    }
+
+    if (prevSeriesRows.length > 0) {
+      const targetSeriesId =
+        nextKind === "SONG"
+          ? nextGroup
+            ? `grp-song-${nextGroup.id}`
+            : "grp-song-curated"
+          : nextGroup
+            ? `grp-yt-${nextGroup.id}`
+            : video.channelId
+              ? slugifyGroupName(video.channelName || "curated").replace(/-/g, "_")
+              : "grp-yt-curated";
+      const targetCategory = nextKind === "SONG" ? "Songs" : "YouTube";
+      const targetTitle = nextGroup
+        ? nextGroup.name
+        : nextKind === "SONG"
+          ? "Curated Songs"
+          : video.channelId
+            ? video.channelName
+            : "Curated Videos";
+
+      await this.prisma.audioSeries.upsert({
+        where: { id: targetSeriesId },
+        create: {
+          id: targetSeriesId,
+          title: targetTitle,
+          description: `Audio sermons and messages from ${targetTitle}`,
+          speaker: nextGroup ? "Curated Collection" : video.channelName || "Curated Collection",
+          category: targetCategory,
+          language: nextGroup ? "" : "English",
+          coverUrl: nextGroup ? null : video.thumbnail,
+          channelId: video.channelId || null,
+          groupId: nextGroup?.id ?? null,
+          trackCount: 0,
+        },
+        update: {
+          title: targetTitle,
+          category: targetCategory,
+          groupId: nextGroup?.id ?? null,
+        },
+      });
+
+      await this.prisma.audioTrack.updateMany({
+        where: { youtubeVideoId: videoId },
+        data: { seriesId: targetSeriesId },
+      });
+
+      for (const sid of new Set([...prevSeriesIds, targetSeriesId])) {
+        const count = await this.prisma.audioTrack.count({ where: { seriesId: sid } });
+        if (count === 0 && sid.startsWith("grp-")) {
+          await this.prisma.audioSeries.deleteMany({ where: { id: sid } });
+        } else {
+          const latest = await this.prisma.audioTrack.findFirst({
+            where: { seriesId: sid },
+            orderBy: { publishedAt: "desc" },
+            select: { publishedAt: true },
+          });
+          await this.prisma.audioSeries.updateMany({
+            where: { id: sid },
+            data: { trackCount: count, latestPublishedAt: latest?.publishedAt ?? null },
+          });
+        }
+      }
+    }
+  }
+
+  async searchYoutubeVideos(q: string) {
+    const clean = (q || "").trim();
+    if (!clean) return [];
+    if (!this.youtubeService) {
+      throw new ServiceUnavailableException("YouTube service unavailable");
+    }
+
+    const load = async () => {
+      const results = await this.youtubeService!.searchVideos(clean);
+      if (results.length === 0) return [];
+
+      const ids = results.map((r) => r.id);
+      const ytChannelIds = results.map((r) => r.channelId).filter(Boolean);
+
+      const [existingVideos, pendingReqs, existingChannels] = await Promise.all([
+        this.prisma.video.findMany({
+          where: { id: { in: ids } },
+          select: {
+            id: true,
+            mediaKind: true,
+            groupId: true,
+            channelId: true,
+            group: { select: { name: true } },
+            channel: { select: { name: true } },
+          },
+        }),
+        this.prisma.videoRequest.findMany({
+          where: { youtubeVideoId: { in: ids }, status: "PENDING" },
+          select: { youtubeVideoId: true, requestedKind: true },
+        }),
+        ytChannelIds.length > 0
+          ? this.prisma.channel.findMany({
+              where: { id: { in: ytChannelIds } },
+              select: { id: true },
+            })
+          : Promise.resolve([]),
+      ]);
+
+      const existingMap = new Map(existingVideos.map((v) => [v.id, v]));
+      const pendingMap = new Map(pendingReqs.map((r) => [r.youtubeVideoId, r]));
+      const syncedChannelSet = new Set(existingChannels.map((c) => c.id));
+
+      return results.map((r) => {
+        const existing = existingMap.get(r.id);
+        const pending = pendingMap.get(r.id);
+        return {
+          ...r,
+          isExisting: Boolean(existing),
+          existingMediaKind: existing?.mediaKind ?? null,
+          existingGroupId: existing?.groupId ?? null,
+          existingGroupName: existing?.group?.name ?? null,
+          existingChannelName: existing?.channel?.name ?? null,
+          isPending: Boolean(pending),
+          pendingKind: pending?.requestedKind ?? null,
+          isChannelSynced: Boolean(r.channelId && syncedChannelSet.has(r.channelId)),
+        };
+      });
+    };
+
+    if (this.cache) {
+      return this.cache.getOrSet(
+        "video-search",
+        `yt-search:${clean.toLowerCase()}`,
+        900,
+        load,
+      );
+    }
+    return load();
+  }
+
+  async listCuratedVideos(opts?: {
+    groupId?: string;
+    ungrouped?: boolean;
+    mediaKind?: MediaKindValue;
+  }) {
+    const where: any = {
+      OR: [{ channelId: null }, { curatedAt: { not: null } }, { groupId: { not: null } }],
+    };
+    if (opts?.ungrouped) {
+      where.groupId = null;
+    } else if (opts?.groupId) {
+      where.groupId = opts.groupId;
+    }
+    if (opts?.mediaKind) {
+      where.mediaKind = opts.mediaKind;
+    }
+
+    const rows = await this.prisma.video.findMany({
+      where,
+      include: {
+        channel: { select: { id: true, name: true, thumbnail: true } },
+        group: {
+          select: { id: true, name: true, slug: true, iconName: true, iconColor: true },
+        },
+        pipelineStatus: { select: { ingest: true } },
+      },
+      orderBy: [{ curatedAt: "desc" }, { createdAt: "desc" }],
+      take: 200,
+    });
+
+    return rows.map((v) => ({
+      ...this.enrich(v),
+      audioStatus:
+        v.mediaKind === "SHORT"
+          ? "skipped"
+          : v.audioUrl
+            ? "ready"
+            : ((v.pipelineStatus?.ingest as any)?.status || "pending"),
+    }));
+  }
+
+  async submitVideoRequest(dto: SubmitVideoRequestDto, submittedBy?: string) {
+    if (!this.youtubeService) {
+      throw new ServiceUnavailableException("YouTube service unavailable");
+    }
+
+    const resolved = await this.youtubeService.resolveVideoForCuration(
+      dto.youtubeVideoId || dto.videoUrl,
+    );
+
+    const existingVideo = await this.prisma.video.findUnique({
+      where: { id: resolved.id },
+      select: { id: true, title: true },
+    });
+    if (existingVideo) {
+      throw new ConflictException(`"${existingVideo.title}" is already in ChristianApp`);
+    }
+
+    const existingPending = await this.prisma.videoRequest.findFirst({
+      where: { youtubeVideoId: resolved.id, status: "PENDING" },
+    });
+    if (existingPending) {
+      throw new ConflictException("This video has already been submitted for approval");
+    }
+
+    if (submittedBy && submittedBy !== "Anonymous") {
+      const pendingCount = await this.prisma.videoRequest.count({
+        where: { submittedBy, status: "PENDING" },
+      });
+      if (pendingCount >= 10) {
+        throw new BadRequestException("Pending video submission limit (10) reached");
+      }
+    }
+
+    const created = await this.prisma.videoRequest.create({
+      data: {
+        videoUrl: `https://www.youtube.com/watch?v=${resolved.id}`,
+        youtubeVideoId: resolved.id,
+        title: resolved.title || dto.title || "Untitled Video",
+        thumbnail: resolved.thumbnail || dto.thumbnail || null,
+        channelName: resolved.channelName || dto.channelName || "YouTube",
+        duration: resolved.duration || dto.duration || "0:00",
+        requestedKind: dto.requestedKind || "VIDEO",
+        requestedGroupName: dto.requestedGroupName?.trim() || null,
+        requestedGroupIcon: dto.requestedGroupIcon?.trim() || null,
+        notes: dto.notes?.trim() || null,
+        status: "PENDING",
+        submittedBy: submittedBy || "Anonymous",
+      },
+    });
+
+    await this.cache?.invalidate("video-search");
+    return { status: "submitted", request: created };
+  }
+
+  async listVideoRequests() {
+    return this.prisma.videoRequest.findMany({
+      orderBy: [{ status: "asc" }, { createdAt: "desc" }],
+      take: 200,
+    });
+  }
+
+  async approveVideoRequest(id: string, dto: ApproveVideoRequestDto) {
+    if (!this.youtubeService) {
+      throw new ServiceUnavailableException("YouTube service unavailable");
+    }
+    const existingReq = await this.prisma.videoRequest.findUnique({ where: { id } });
+    if (!existingReq) throw new NotFoundException(`VideoRequest ${id} not found`);
+    if (existingReq.status === "APPROVED") {
+      const vid = await this.prisma.video.findUnique({
+        where: { id: existingReq.youtubeVideoId },
+        include: { group: true, channel: true },
+      });
+      return { status: "approved", video: vid ? this.enrich(vid) : null, request: existingReq };
+    }
+
+    const resolved = await this.youtubeService.resolveVideoForCuration(
+      existingReq.youtubeVideoId,
+    );
+    const mediaKind: MediaKindValue = dto.mediaKind || existingReq.requestedKind || "VIDEO";
+    const videoType = mediaKind === "SHORT" ? "SHORT" : "VIDEO";
+    const category = mediaKind === "SONG" ? "Songs" : "Curated";
+
+    const result = await this.prisma.$transaction(async (tx) => {
+      const freshReq = await tx.videoRequest.findUnique({ where: { id } });
+      if (!freshReq) throw new NotFoundException(`VideoRequest ${id} not found`);
+      if (freshReq.status !== "PENDING") {
+        return { req: freshReq, video: null, alreadyHandled: true };
+      }
+
+      const group = await this.resolveOrCreateGroupTx(tx, {
+        groupId: dto.groupId,
+        newGroupName: dto.newGroupName || existingReq.requestedGroupName || undefined,
+        newGroupIconName:
+          dto.newGroupIconName || existingReq.requestedGroupIcon || undefined,
+        newGroupIconColor: dto.newGroupIconColor,
+      });
+
+      const existingVideo = await tx.video.findUnique({
+        where: { id: resolved.id },
+        select: { channelId: true },
+      });
+
+      const video = await tx.video.upsert({
+        where: { id: resolved.id },
+        update: {
+          type: videoType,
+          mediaKind,
+          groupId: group?.id ?? null,
+          curatedAt: new Date(),
+          category,
+          title: resolved.title,
+          description: resolved.description,
+          thumbnail: resolved.thumbnail,
+          channelName: resolved.channelName,
+          channelThumbnail: resolved.channelThumbnail,
+          duration: resolved.duration,
+          viewCount: resolved.viewCount,
+        },
+        create: {
+          id: resolved.id,
+          type: videoType,
+          mediaKind,
+          channelId: existingVideo?.channelId ?? null,
+          groupId: group?.id ?? null,
+          curatedAt: new Date(),
+          title: resolved.title,
+          description: resolved.description,
+          thumbnail: resolved.thumbnail,
+          channelName: resolved.channelName,
+          channelThumbnail: resolved.channelThumbnail,
+          publishedAt: resolved.publishedAt,
+          duration: resolved.duration,
+          viewCount: resolved.viewCount,
+          tags: resolved.tags,
+          category,
+        },
+        include: { group: true, channel: true },
+      });
+
+      const updatedReq = await tx.videoRequest.update({
+        where: { id },
+        data: { status: "APPROVED" },
+      });
+
+      return { req: updatedReq, video, group, alreadyHandled: false };
+    });
+
+    if (result.alreadyHandled || !result.video) {
+      return { status: result.req.status.toLowerCase(), request: result.req };
+    }
+
+    await this.syncAudioSeriesForVideoMove(
+      result.video,
+      mediaKind,
+      result.group ? { id: result.group.id, name: result.group.name } : null,
+    );
+    if (mediaKind !== "SONG") {
+      this.videoVector?.upsertVideos([result.video]).catch(() => {});
+    }
+    await this.invalidateCurationCaches();
+
+    return {
+      status: "approved",
+      request: result.req,
+      video: this.enrich(result.video),
+      embeddableWarning: !resolved.embeddable,
+    };
+  }
+
+  async rejectVideoRequest(id: string, reason?: string) {
+    const req = await this.prisma.videoRequest.findUnique({ where: { id } });
+    if (!req) throw new NotFoundException(`VideoRequest ${id} not found`);
+    const updated = await this.prisma.videoRequest.update({
+      where: { id },
+      data: {
+        status: "REJECTED",
+        notes: reason?.trim() ? reason.trim() : req.notes,
+      },
+    });
+    await this.cache?.invalidate("video-search");
+    return { status: "rejected", request: updated };
+  }
+
+  async addCuratedVideo(dto: CreateCuratedVideoDto) {
+    if (!this.youtubeService) {
+      throw new ServiceUnavailableException("YouTube service unavailable");
+    }
+
+    const resolved = await this.youtubeService.resolveVideoForCuration(dto.videoUrlOrId);
+    const mediaKind: MediaKindValue = dto.mediaKind || "VIDEO";
+    const videoType = mediaKind === "SHORT" ? "SHORT" : "VIDEO";
+    const category = mediaKind === "SONG" ? "Songs" : "Curated";
+
+    const { video, group } = await this.prisma.$transaction(async (tx) => {
+      const resolvedGroup = await this.resolveOrCreateGroupTx(tx, {
+        groupId: dto.groupId,
+        newGroupName: dto.newGroupName,
+        newGroupIconName: dto.newGroupIconName,
+        newGroupIconColor: dto.newGroupIconColor,
+      });
+
+      const existing = await tx.video.findUnique({
+        where: { id: resolved.id },
+        select: { channelId: true },
+      });
+
+      const saved = await tx.video.upsert({
+        where: { id: resolved.id },
+        update: {
+          type: videoType,
+          mediaKind,
+          groupId: resolvedGroup?.id ?? null,
+          curatedAt: new Date(),
+          category,
+          title: resolved.title,
+          description: resolved.description,
+          thumbnail: resolved.thumbnail,
+          channelName: resolved.channelName,
+          channelThumbnail: resolved.channelThumbnail,
+          duration: resolved.duration,
+          viewCount: resolved.viewCount,
+        },
+        create: {
+          id: resolved.id,
+          type: videoType,
+          mediaKind,
+          channelId: existing?.channelId ?? null,
+          groupId: resolvedGroup?.id ?? null,
+          curatedAt: new Date(),
+          title: resolved.title,
+          description: resolved.description,
+          thumbnail: resolved.thumbnail,
+          channelName: resolved.channelName,
+          channelThumbnail: resolved.channelThumbnail,
+          publishedAt: resolved.publishedAt,
+          duration: resolved.duration,
+          viewCount: resolved.viewCount,
+          tags: resolved.tags,
+          category,
+        },
+        include: { group: true, channel: true },
+      });
+
+      // Auto-approve any pending VideoRequest matching this YouTube ID
+      await tx.videoRequest.updateMany({
+        where: { youtubeVideoId: resolved.id, status: "PENDING" },
+        data: { status: "APPROVED" },
+      });
+
+      return { video: saved, group: resolvedGroup };
+    });
+
+    await this.syncAudioSeriesForVideoMove(
+      video,
+      mediaKind,
+      group ? { id: group.id, name: group.name } : null,
+    );
+
+    if (mediaKind !== "SONG") {
+      this.videoVector?.upsertVideos([video]).catch(() => {});
+    } else {
+      this.videoVector?.deleteIds([video.id]).catch(() => {});
+    }
+    await this.invalidateCurationCaches();
+
+    return {
+      status: "added",
+      video: this.enrich(video),
+      embeddableWarning: !resolved.embeddable,
+    };
+  }
+
+  async updateCuratedVideo(id: string, dto: UpdateCuratedVideoDto) {
+    const existing = await this.prisma.video.findUnique({
+      where: { id },
+      include: { group: true, channel: true },
+    });
+    if (!existing) throw new NotFoundException(`Video ${id} not found`);
+
+    const nextKind: MediaKindValue = dto.mediaKind || existing.mediaKind || "VIDEO";
+    const nextType = nextKind === "SHORT" ? "SHORT" : "VIDEO";
+    const nextCategory = nextKind === "SONG" ? "Songs" : "Curated";
+
+    const { updated, group } = await this.prisma.$transaction(async (tx) => {
+      const resolvedGroup =
+        dto.groupId === null
+          ? null
+          : dto.groupId !== undefined || dto.newGroupName
+            ? await this.resolveOrCreateGroupTx(tx, {
+                groupId: dto.groupId,
+                newGroupName: dto.newGroupName,
+                newGroupIconName: dto.newGroupIconName,
+                newGroupIconColor: dto.newGroupIconColor,
+              })
+            : existing.group;
+
+      const saved = await tx.video.update({
+        where: { id },
+        data: {
+          type: nextType,
+          mediaKind: nextKind,
+          groupId: resolvedGroup?.id ?? null,
+          category: nextCategory,
+          curatedAt: existing.curatedAt ?? new Date(),
+        },
+        include: { group: true, channel: true },
+      });
+      return { updated: saved, group: resolvedGroup };
+    });
+
+    await this.syncAudioSeriesForVideoMove(
+      updated,
+      nextKind,
+      group ? { id: group.id, name: group.name } : null,
+    );
+    if (nextKind !== "SONG") {
+      this.videoVector?.upsertVideos([updated]).catch(() => {});
+    } else {
+      this.videoVector?.deleteIds([updated.id]).catch(() => {});
+    }
+    await this.invalidateCurationCaches();
+    return { status: "updated", video: this.enrich(updated) };
+  }
+
+  async deleteCuratedVideo(id: string) {
+    const existing = await this.prisma.video.findUnique({
+      where: { id },
+      select: { id: true, channelId: true, groupId: true, curatedAt: true },
+    });
+    if (!existing) throw new NotFoundException(`Video ${id} not found`);
+
+    if (existing.channelId) {
+      // Belongs to an active/existing Channel: detach from group/curated without deleting channel's video
+      await this.prisma.video.update({
+        where: { id },
+        data: { groupId: null, curatedAt: null },
+      });
+      await this.invalidateCurationCaches();
+      return { status: "detached", id };
+    }
+
+    const tracks = await this.prisma.audioTrack.findMany({
+      where: { youtubeVideoId: id },
+      select: { seriesId: true },
+    });
+    await this.prisma.audioTrack.deleteMany({ where: { youtubeVideoId: id } });
+    for (const sid of new Set(tracks.map((t) => t.seriesId))) {
+      const count = await this.prisma.audioTrack.count({ where: { seriesId: sid } });
+      if (count === 0 && sid.startsWith("grp-")) {
+        await this.prisma.audioSeries.deleteMany({ where: { id: sid } });
+      } else {
+        const latest = await this.prisma.audioTrack.findFirst({
+          where: { seriesId: sid },
+          orderBy: { publishedAt: "desc" },
+          select: { publishedAt: true },
+        });
+        await this.prisma.audioSeries.updateMany({
+          where: { id: sid },
+          data: { trackCount: count, latestPublishedAt: latest?.publishedAt ?? null },
+        });
+      }
+    }
+
+    await this.prisma.video.delete({ where: { id } });
+    this.videoVector?.deleteIds([id]).catch(() => {});
+    await this.invalidateCurationCaches();
+    return { status: "deleted", id };
   }
 }

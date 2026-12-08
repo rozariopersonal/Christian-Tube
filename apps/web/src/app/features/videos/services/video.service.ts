@@ -27,17 +27,22 @@ export class VideoService {
   private readonly limit = 24;
   private readonly shortsLimit = 30;
   private activeChannelId: string | null = null;
+  private activeGroupIds: string[] = [];
   private activeCategory: string | null = null;
   private subscribedIds: string[] = [];
   private onlySubscribed = false;
 
   setFilter(opts: {
     channelId?: string | null;
+    groupIds?: string[];
     category?: string | null;
     subscribedIds?: string[];
     onlySubscribed?: boolean;
   }): void {
     this.activeChannelId = opts.channelId ?? null;
+    if (opts.groupIds !== undefined) {
+      this.activeGroupIds = opts.groupIds;
+    }
     this.activeCategory =
       opts.category && opts.category !== 'All' ? opts.category : null;
     if (opts.subscribedIds !== undefined) {
@@ -67,8 +72,14 @@ export class VideoService {
       };
       if (this.activeChannelId) {
         params['channelId'] = this.activeChannelId;
-      } else if (this.onlySubscribed && this.subscribedIds.length > 0) {
-        params['channelIds'] = this.subscribedIds.join(',');
+      } else if (this.activeGroupIds.length > 0) {
+        params['groupIds'] = this.activeGroupIds.join(',');
+      } else if (this.onlySubscribed) {
+        params['channelIds'] =
+          this.subscribedIds.length > 0
+            ? this.subscribedIds.join(',')
+            : '__none__';
+        params['includeGroups'] = 'true';
       }
       if (this.activeCategory) {
         params['category'] = this.activeCategory;
@@ -179,9 +190,11 @@ export class VideoService {
   }
 
   async fetchRelatedVideos(video: Video): Promise<Video[]> {
+    if (!video.channelId && !video.groupId) return [];
     const res = await firstValueFrom(
       this.api.get<unknown>('/api/videos', {
         channelId: video.channelId || undefined,
+        groupId: !video.channelId ? video.groupId : undefined,
         limit: 16,
         type: 'VIDEO',
       }),
@@ -191,20 +204,9 @@ export class VideoService {
       .filter((v) => v.id !== video.id);
   }
 
-  async fetchShorts(refresh = false): Promise<void> {
+  async fetchShorts(refresh = false, groupIds: string[] = []): Promise<void> {
     const followedIds = this.channelService.subscribedIds();
-    if (followedIds.length === 0) {
-      this.shortsGen++;
-      this.shorts.set([]);
-      this.shortsOffset = 0;
-      this.shortsHasMore.set(false);
-      this.shortsError.set(null);
-      this.shortsLoading.set(false);
-      this.lastShortsChannelKey = '';
-      return;
-    }
-
-    const channelKey = [...followedIds].sort().join(',');
+    const channelKey = `${[...followedIds].sort().join(',')}::${[...groupIds].sort().join(',')}`;
     if (this.lastShortsChannelKey !== null && this.lastShortsChannelKey !== channelKey) {
       refresh = true;
     }
@@ -221,13 +223,20 @@ export class VideoService {
     this.shortsLoading.set(true);
     this.shortsError.set(null);
     try {
+      const params: Record<string, string | number | undefined> = {
+        type: 'SHORT',
+        limit: this.shortsLimit,
+        offset: this.shortsOffset,
+      };
+      if (groupIds.length > 0) {
+        params['groupIds'] = groupIds.join(',');
+      } else {
+        params['channelIds'] =
+          followedIds.length > 0 ? followedIds.join(',') : '__none__';
+        params['includeGroups'] = 'true';
+      }
       const res = await firstValueFrom(
-        this.api.get<unknown>('/api/videos', {
-          type: 'SHORT',
-          channelIds: followedIds.join(','),
-          limit: this.shortsLimit,
-          offset: this.shortsOffset,
-        }),
+        this.api.get<unknown>('/api/videos', params),
       );
       if (reqGen !== this.shortsGen) return;
       const list = this.extractList(res).map((item) => normalizeVideo(item));

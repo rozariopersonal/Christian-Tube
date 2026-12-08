@@ -11,17 +11,22 @@
 -- WARNING: comment lines must not contain those token names, nor the psycopg2
 -- parameter marker (single percent followed by the letter s) or doubled
 -- percent, because they would be counted as extra query parameters.
-SELECT v.id, v.title, COALESCE(v."channelName", c.name, 'Unknown'), v."publishedAt", v.description, c.language, v."channelId", v."duration", v."thumbnail"
+SELECT v.id, v.title, COALESCE(v."channelName", c.name, 'Unknown'), v."publishedAt", v.description, c.language, v."channelId", v."duration", v."thumbnail", COALESCE(v."mediaKind"::text, 'VIDEO'), v."groupId", g.name
 FROM "Video" v
-JOIN "Channel" c ON c.id = v."channelId"
+LEFT JOIN "Channel" c ON c.id = v."channelId"
+LEFT JOIN "VideoGroup" g ON g.id = v."groupId"
 LEFT JOIN "VideoPipelineStatus" s ON s."videoId" = v.id
 LEFT JOIN (
     SELECT "channelId", COUNT(*) AS video_count
     FROM "Video"
+    WHERE "channelId" IS NOT NULL
     GROUP BY "channelId"
 ) vc ON vc."channelId" = v."channelId"
-WHERE (c."isActive" = true OR c."isActive" IS NULL)
-  AND c.id != 'UC_ChristianTubeOfficial'
+WHERE (
+    (v."channelId" IS NOT NULL AND (c."isActive" = true OR c."isActive" IS NULL) AND c.id != 'UC_ChristianTubeOfficial')
+    OR (v."channelId" IS NULL AND (v."groupId" IS NULL OR g."isActive" = true))
+  )
+  AND COALESCE(v."mediaKind"::text, 'VIDEO') != 'SHORT'
   AND (v."duration" IS NULL OR (v."duration" != '0:00' AND v."duration" NOT LIKE '0:0%%'))
   AND (COALESCE(s.ingest->>'status', 'pending') IS NULL OR COALESCE(s.ingest->>'status', 'pending') IN ({status_ph}))
   {retry_clause}
@@ -32,6 +37,6 @@ ORDER BY CASE WHEN v."publishedAt" >= NOW() - INTERVAL '7 days' THEN 0 ELSE 1 EN
            WHEN 'English' THEN 1
            ELSE 2
          END,
-         vc.video_count DESC,
+         COALESCE(vc.video_count, 0) DESC,
          v."publishedAt" ASC
 LIMIT %s

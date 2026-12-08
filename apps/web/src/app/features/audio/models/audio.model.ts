@@ -21,6 +21,10 @@ export interface AudioSeries {
   channelId?: string;
   channelName?: string;
   channelThumbnail?: string;
+  groupId?: string;
+  groupName?: string;
+  groupIconName?: string;
+  groupIconColor?: string;
   trackCount: number;
   totalTracks?: number;
   hasMore?: boolean;

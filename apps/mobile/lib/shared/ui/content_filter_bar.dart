@@ -3,7 +3,36 @@ import 'package:flutter/material.dart';
 import '../../core/layout/content_width.dart';
 import '../../core/theme/app_tokens.dart';
 import 'channel_avatar.dart';
+import 'group_avatar.dart';
 import 'search_chip_button.dart';
+
+@immutable
+class FilterGroupOption {
+  final String id;
+  final String name;
+  final String? iconName;
+  final String? iconColor;
+
+  const FilterGroupOption({
+    required this.id,
+    required this.name,
+    this.iconName,
+    this.iconColor,
+  });
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is FilterGroupOption &&
+          runtimeType == other.runtimeType &&
+          id == other.id &&
+          name == other.name &&
+          iconName == other.iconName &&
+          iconColor == other.iconColor;
+
+  @override
+  int get hashCode => Object.hash(id, name, iconName, iconColor);
+}
 
 /// Lightweight channel descriptor for shared filter bars and sheets so UI
 /// primitives stay decoupled from feature-specific channel models.
@@ -84,6 +113,9 @@ class ContentFilterBar extends StatefulWidget {
   final List<FilterChannelOption> frequentChannels;
   final Set<String> selectedChannelIds;
   final ValueChanged<String>? onToggleChannel;
+  final List<FilterGroupOption> groups;
+  final Set<String> selectedGroupIds;
+  final ValueChanged<String>? onToggleGroup;
   final double? maxWidth;
   final bool showBottomBorder;
   final EdgeInsetsGeometry padding;
@@ -99,6 +131,9 @@ class ContentFilterBar extends StatefulWidget {
     this.frequentChannels = const [],
     this.selectedChannelIds = const {},
     this.onToggleChannel,
+    this.groups = const [],
+    this.selectedGroupIds = const {},
+    this.onToggleGroup,
     this.maxWidth,
     this.showBottomBorder = true,
     this.padding = const EdgeInsets.symmetric(horizontal: 16, vertical: 6),
@@ -237,6 +272,28 @@ class _ContentFilterBarState extends State<ContentFilterBar> {
                           onTap: widget.quickChips[i].onTap,
                         ),
                         if (i < widget.quickChips.length - 1 ||
+                            widget.groups.isNotEmpty ||
+                            widget.frequentChannels.isNotEmpty)
+                          const SizedBox(width: 8),
+                      ],
+                      for (var i = 0; i < widget.groups.length; i++) ...[
+                        SearchChipButton(
+                          label: widget.groups[i].name,
+                          maxWidth: 140,
+                          leading: GroupAvatar(
+                            iconName: widget.groups[i].iconName,
+                            iconColor: widget.groups[i].iconColor,
+                            label: widget.groups[i].name,
+                            size: 18,
+                          ),
+                          selected: widget.selectedGroupIds
+                              .contains(widget.groups[i].id),
+                          onTap: widget.onToggleGroup == null
+                              ? null
+                              : () =>
+                                  widget.onToggleGroup!(widget.groups[i].id),
+                        ),
+                        if (i < widget.groups.length - 1 ||
                             widget.frequentChannels.isNotEmpty)
                           const SizedBox(width: 8),
                       ],

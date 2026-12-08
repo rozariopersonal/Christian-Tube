@@ -117,11 +117,15 @@ class Database:
         self.cur.execute(
             """SELECT v.id, v.title, v.description, v."audioUrl", v.duration
                FROM "Video" v
-               JOIN "Channel" c ON c.id = v."channelId"
+               LEFT JOIN "Channel" c ON c.id = v."channelId"
+               LEFT JOIN "VideoGroup" g ON g.id = v."groupId"
                LEFT JOIN "VideoPipelineStatus" s ON s."videoId" = v.id
-               WHERE c."isActive" = true
-                 AND c.language = 'English'
+               WHERE (
+                   (v."channelId" IS NOT NULL AND c."isActive" = true AND c.language = 'English')
+                   OR (v."channelId" IS NULL AND (v."groupId" IS NULL OR g."isActive" = true))
+                 )
                  AND v.type = 'VIDEO'
+                 AND COALESCE(v."mediaKind"::text, 'VIDEO') != 'SONG'
                  AND COALESCE(s.ingest->>'status', 'pending') = 'completed'
                  AND v."audioUrl" IS NOT NULL
                  AND (COALESCE(s.transcription->>'status', 'pending') IS NULL

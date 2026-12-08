@@ -114,7 +114,7 @@ describe('Web P0 Video UI Fixes (W-1, W-2, W-3, W-4, W-6)', () => {
     expect(comp.items().map((v) => v.id)).toEqual(['fresh']);
   });
 
-  it('W-3 & W-4: ShortsComponent pauses audio, closes video mini-player, and appends paginated shorts while stage is active', () => {
+  it('W-3 & W-4: ShortsComponent pauses audio, closes video mini-player, and appends paginated shorts while stage is active', async () => {
     TestBed.configureTestingModule({
       imports: [ShortsComponent],
       providers: [provideRouter([]), provideHttpClient(), provideHttpClientTesting()],
@@ -138,8 +138,11 @@ describe('Web P0 Video UI Fixes (W-1, W-2, W-3, W-4, W-6)', () => {
     expect(pauseSpy).toHaveBeenCalledTimes(1);
     expect(closeMiniSpy).toHaveBeenCalledTimes(1);
 
-    // Flush channels request triggered by ngOnInit
+    // Flush channels and curated-shorts requests triggered by ngOnInit
     httpMock.match((r) => r.url.includes('/api/channels')).forEach((r) => r.flush([]));
+    httpMock.match((r) => r.url.includes('/api/videos')).forEach((r) => r.flush({ videos: [] }));
+    await Promise.resolve();
+    fixture.detectChanges();
 
     // Populate loaded shorts and open Short #1 (index 1)
     videoService.shorts.set(initialShorts);
@@ -322,6 +325,9 @@ describe('Web P0 Video UI Fixes (W-1, W-2, W-3, W-4, W-6)', () => {
     const comp = fixture.componentInstance;
     fixture.detectChanges();
     httpMock.match((r) => r.url.includes('/api/channels')).forEach((r) => r.flush([]));
+    httpMock.match((r) => r.url.includes('/api/videos')).forEach((r) => r.flush({ videos: [] }));
+    await Promise.resolve();
+    fixture.detectChanges();
 
     const short = makeVideo('s-fav-1', '2026-01-12T00:00:00Z', { type: 'SHORT' });
 

@@ -67,6 +67,9 @@ import { VideoWatchedOverlaysComponent } from './video-watched-overlays.componen
             } @else {
               <span>{{ video().channelTitle }}</span>
             }
+            @if (video().groupName) {
+              <span> · {{ video().groupName }}</span>
+            }
           </p>
           <p class="sub stats">
             @if (video().viewCount > 0) {

@@ -1,5 +1,29 @@
-import { Controller, Get, Post, Body, Param, Query } from '@nestjs/common';
+import {
+  Controller,
+  Delete,
+  Get,
+  Patch,
+  Post,
+  Body,
+  Param,
+  Query,
+  UseGuards,
+} from '@nestjs/common';
+import { AdminGuard } from '../../guards/admin.guard';
+import { OptionalAuthGuard } from '../../guards/optional-auth.guard';
+import {
+  CurrentUser,
+  CurrentUser as CurrentUserType,
+} from '../../guards/current-user.decorator';
 import { VideosService } from './videos.service';
+import {
+  ApproveVideoRequestDto,
+  CreateCuratedVideoDto,
+  MediaKindValue,
+  RejectVideoRequestDto,
+  SubmitVideoRequestDto,
+  UpdateCuratedVideoDto,
+} from './dto/curated-video.dto';
 
 @Controller(['videos', 'api/videos'])
 export class VideosController {
@@ -11,6 +35,9 @@ export class VideosController {
     @Query('type') type?: 'VIDEO' | 'SHORT' | 'ALL',
     @Query('channelId') channelId?: string,
     @Query('channelIds') channelIds?: string,
+    @Query('groupId') groupId?: string,
+    @Query('groupIds') groupIds?: string,
+    @Query('includeGroups') includeGroups?: string,
     @Query('search') search?: string,
     @Query('sort') sort?: 'latest' | 'popular' | 'oldest' | 'relevance',
     @Query('limit') limit?: number,
@@ -25,6 +52,9 @@ export class VideosController {
       type,
       channelId,
       channelIds,
+      groupId,
+      groupIds,
+      includeGroups,
       search,
       sort,
       limit,
@@ -34,6 +64,81 @@ export class VideosController {
       publishedAfter,
       afterId,
     });
+  }
+
+  @UseGuards(OptionalAuthGuard)
+  @Get('search-youtube')
+  async searchYouTube(@Query('q') q: string) {
+    return this.videosService.searchYoutubeVideos(q);
+  }
+
+  @UseGuards(AdminGuard)
+  @Get('curated')
+  async listCurated(
+    @Query('groupId') groupId?: string,
+    @Query('ungrouped') ungrouped?: string,
+    @Query('mediaKind') mediaKind?: MediaKindValue,
+  ) {
+    return this.videosService.listCuratedVideos({
+      groupId,
+      ungrouped: ungrouped === 'true' || ungrouped === '1',
+      mediaKind,
+    });
+  }
+
+  @UseGuards(AdminGuard)
+  @Post('curated')
+  async addCurated(@Body() dto: CreateCuratedVideoDto) {
+    return this.videosService.addCuratedVideo(dto);
+  }
+
+  @UseGuards(AdminGuard)
+  @Patch('curated/:id')
+  async updateCurated(@Param('id') id: string, @Body() dto: UpdateCuratedVideoDto) {
+    return this.videosService.updateCuratedVideo(id, dto);
+  }
+
+  @UseGuards(AdminGuard)
+  @Delete('curated/:id')
+  async deleteCurated(@Param('id') id: string) {
+    return this.videosService.deleteCuratedVideo(id);
+  }
+
+  @UseGuards(OptionalAuthGuard)
+  @Post('request')
+  async submitRequest(
+    @Body() dto: SubmitVideoRequestDto,
+    @CurrentUser() user?: CurrentUserType,
+  ) {
+    const email =
+      user && typeof user.email === 'string' && user.email.trim()
+        ? user.email.trim().toLowerCase()
+        : 'Anonymous';
+    return this.videosService.submitVideoRequest(dto, email);
+  }
+
+  @UseGuards(AdminGuard)
+  @Get('requests')
+  async listRequests() {
+    return this.videosService.listVideoRequests();
+  }
+
+  @UseGuards(AdminGuard)
+  @Post('requests/:id/approve')
+  async approveRequest(
+    @Param('id') id: string,
+    @Body() dto: ApproveVideoRequestDto,
+  ) {
+    return this.videosService.approveVideoRequest(id, dto);
+  }
+
+  @UseGuards(AdminGuard)
+  @Post('requests/:id/reject')
+  async rejectRequest(
+    @Param('id') id: string,
+    @Body() dto: RejectVideoRequestDto,
+  ) {
+    return this.videosService.rejectVideoRequest(id, dto.reason);
   }
 
   @Post('import')

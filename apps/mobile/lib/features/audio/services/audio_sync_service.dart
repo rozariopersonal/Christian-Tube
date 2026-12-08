@@ -150,7 +150,7 @@ class AudioSyncService {
           title: data['title'] as String? ?? 'Audio Sermon',
           seriesId: data['seriesId'] as String? ?? 'cfc_series',
           seriesTitle: 'CFC Audio Library',
-          speaker: data['speaker'] as String? ?? 'Zac Poonen',
+          speaker: data['speaker'] as String? ?? '',
           durationSeconds: (data['durationSeconds'] as num?)?.toInt() ?? 0,
           audioUrl: fallbackAudioUrl,
           streamUrl: AudioTrack.resolveAudioComStreamUrl(fallbackAudioUrl) ??

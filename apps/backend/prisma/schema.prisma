@@ -14,17 +14,26 @@ enum VideoType {
   SHORT
 }
 
+enum VideoKind {
+  VIDEO
+  SHORT
+  SONG
+}
+
 model Video {
   id                     String              @id // YouTube Video ID
   type                   VideoType           @default(VIDEO)
+  mediaKind              VideoKind           @default(VIDEO)
   title                  String
   description            String              @db.Text
   thumbnail              String
-  channelId              String
+  channelId              String?
+  groupId                String?
   channelName            String
   channelThumbnail       String?
   channelSubscriberCount String?
   publishedAt            DateTime
+  curatedAt              DateTime?
   duration               String
   viewCount              Int                 @default(0)
   tags                   String[]            @default([])
@@ -52,6 +61,7 @@ model Video {
   updatedAt              DateTime            @updatedAt
 
   channel                Channel?            @relation(fields: [channelId], references: [id])
+  group                  VideoGroup?         @relation(fields: [groupId], references: [id], onDelete: SetNull)
   transcription          Transcription?
   pipelineStatus         VideoPipelineStatus?
   videoChunks            VideoChunk[]
@@ -60,6 +70,9 @@ model Video {
   // shortCreations back-relation removed; ShortCreation now tracks by youtubeVideoId only
 
   @@index([channelId])
+  @@index([groupId])
+  @@index([mediaKind])
+  @@index([curatedAt])
   @@index([publishedAt])
   @@index([type])
   @@index([category])
@@ -227,6 +240,46 @@ model ChannelRequest {
   submittedBy     String?
   createdAt       DateTime       @default(now())
   updatedAt       DateTime       @updatedAt
+}
+
+model VideoGroup {
+  id          String        @id @default(uuid())
+  name        String
+  slug        String        @unique
+  description String?       @db.Text
+  coverUrl    String?
+  iconName    String        @default("folder")
+  iconColor   String        @default("accent")
+  isActive    Boolean       @default(true)
+  createdAt   DateTime      @default(now())
+  updatedAt   DateTime      @updatedAt
+
+  videos      Video[]
+  audioSeries AudioSeries[]
+
+  @@index([isActive])
+  @@index([name])
+}
+
+model VideoRequest {
+  id                 String    @id @default(uuid())
+  videoUrl           String
+  youtubeVideoId     String
+  title              String?
+  thumbnail          String?
+  channelName        String?
+  duration           String?
+  requestedKind      VideoKind @default(VIDEO)
+  requestedGroupName String?
+  requestedGroupIcon String?
+  notes              String?   @db.Text
+  status             String    @default("PENDING") // PENDING, APPROVED, REJECTED
+  submittedBy        String?
+  createdAt          DateTime  @default(now())
+  updatedAt          DateTime  @updatedAt
+
+  @@index([status, createdAt])
+  @@index([youtubeVideoId])
 }
 
 model User {
@@ -439,6 +492,7 @@ model AudioSeries {
   language         String?
   coverUrl         String?
   channelId        String?
+  groupId          String?
   trackCount       Int          @default(0)
   latestPublishedAt DateTime?
   updatedAt        DateTime     @updatedAt
@@ -446,10 +500,12 @@ model AudioSeries {
 
   tracks           AudioTrack[]
   channel          Channel?     @relation(fields: [channelId], references: [id], onDelete: SetNull)
+  group            VideoGroup?  @relation(fields: [groupId], references: [id], onDelete: SetNull)
 
   @@index([category])
   @@index([speaker])
   @@index([channelId])
+  @@index([groupId])
   @@index([latestPublishedAt])
   @@index([updatedAt])
 }

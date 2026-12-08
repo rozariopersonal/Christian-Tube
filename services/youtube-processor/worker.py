@@ -374,21 +374,40 @@ class Database:
                   "updatedAt" TIMESTAMPTZ NOT NULL DEFAULT NOW(),
                   "createdAt" TIMESTAMPTZ NOT NULL DEFAULT NOW()
                 );
+                CREATE TABLE IF NOT EXISTS "VideoGroup" (
+                  "id" TEXT PRIMARY KEY,
+                  "name" TEXT NOT NULL,
+                  "slug" TEXT NOT NULL UNIQUE,
+                  "description" TEXT,
+                  "coverUrl" TEXT,
+                  "iconName" TEXT NOT NULL DEFAULT 'folder',
+                  "iconColor" TEXT NOT NULL DEFAULT 'accent',
+                  "isActive" BOOLEAN NOT NULL DEFAULT TRUE,
+                  "createdAt" TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+                  "updatedAt" TIMESTAMPTZ NOT NULL DEFAULT NOW()
+                );
                 CREATE TABLE IF NOT EXISTS "Video" (
                   "id" TEXT PRIMARY KEY,
                   "type" TEXT NOT NULL DEFAULT 'VIDEO',
+                  "mediaKind" TEXT NOT NULL DEFAULT 'VIDEO',
                   "title" TEXT NOT NULL,
                   "description" TEXT NOT NULL DEFAULT '',
                   "thumbnail" TEXT NOT NULL DEFAULT '',
-                  "channelId" TEXT NOT NULL,
+                  "channelId" TEXT,
+                  "groupId" TEXT,
                   "channelName" TEXT NOT NULL DEFAULT '',
                   "publishedAt" TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+                  "curatedAt" TIMESTAMPTZ,
                   "duration" TEXT NOT NULL DEFAULT '',
                   "audioUrl" TEXT,
                   "updatedAt" TIMESTAMPTZ NOT NULL DEFAULT NOW(),
                   "createdAt" TIMESTAMPTZ NOT NULL DEFAULT NOW()
                 );
+                ALTER TABLE "Video" ALTER COLUMN "channelId" DROP NOT NULL;
                 ALTER TABLE "Video" ADD COLUMN IF NOT EXISTS "audioUrl" TEXT;
+                ALTER TABLE "Video" ADD COLUMN IF NOT EXISTS "groupId" TEXT;
+                ALTER TABLE "Video" ADD COLUMN IF NOT EXISTS "mediaKind" TEXT NOT NULL DEFAULT 'VIDEO';
+                ALTER TABLE "Video" ADD COLUMN IF NOT EXISTS "curatedAt" TIMESTAMPTZ;
                 CREATE TABLE IF NOT EXISTS "VideoPipelineStatus" (
                   "videoId" TEXT NOT NULL PRIMARY KEY,
                   "contentVersion" INTEGER NOT NULL DEFAULT 0,
@@ -424,11 +443,13 @@ class Database:
                     "language" TEXT,
                     "coverUrl" TEXT,
                     "channelId" TEXT,
+                    "groupId" TEXT,
                     "trackCount" INTEGER NOT NULL DEFAULT 0,
                     "latestPublishedAt" TIMESTAMPTZ,
                     "updatedAt" TIMESTAMPTZ NOT NULL DEFAULT NOW(),
                     "createdAt" TIMESTAMPTZ NOT NULL DEFAULT NOW()
                 );
+                ALTER TABLE "AudioSeries" ADD COLUMN IF NOT EXISTS "groupId" TEXT;
                 CREATE TABLE IF NOT EXISTS "AudioTrack" (
                     "id" TEXT PRIMARY KEY,
                     "seriesId" TEXT NOT NULL,
@@ -448,6 +469,7 @@ class Database:
                     "updatedAt" TIMESTAMPTZ NOT NULL DEFAULT NOW(),
                     "createdAt" TIMESTAMPTZ NOT NULL DEFAULT NOW()
                 );
+                ALTER TABLE "AudioSeries" ADD COLUMN IF NOT EXISTS "groupId" TEXT;
             """)
         except Exception as e:
             log.warning("Schema check note: %s", e)
@@ -532,9 +554,10 @@ class Database:
 
     def fetch_one(self, video_id: str) -> tuple | None:
         self.cur.execute(
-            """SELECT v.id, v.title, COALESCE(v."channelName", c.name, 'Unknown'), v."publishedAt", v.description, c.language, v."channelId", v."duration", v."thumbnail"
+            """SELECT v.id, v.title, COALESCE(v."channelName", c.name, 'Unknown'), v."publishedAt", v.description, c.language, v."channelId", v."duration", v."thumbnail", COALESCE(v."mediaKind"::text, 'VIDEO'), v."groupId", g.name
                FROM "Video" v
                LEFT JOIN "Channel" c ON c.id = v."channelId"
+               LEFT JOIN "VideoGroup" g ON g.id = v."groupId"
                WHERE v.id=%s""",
             (video_id,),
         )
@@ -692,19 +715,42 @@ class Database:
         )
 
     def find_audio_track(self, series_id: str, youtube_video_id: str) -> dict | None:
-        """Looks up an already-registered audio track for a series/video.
-
-        Replaces the old Git-based dedupe: the audio catalog is now authored
-        directly in PostgreSQL, so "have we uploaded this video already?" is
-        answered here instead of in the releases repository JSON.
-        """
+        """Looks up an already-registered audio track for a series/video."""
         self.cur.execute(
-            """SELECT "audioUrl" FROM "AudioTrack"
+            """SELECT "audioUrl", "streamUrl", "seriesId" FROM "AudioTrack"
                WHERE "seriesId"=%s AND "youtubeVideoId"=%s LIMIT 1""",
             (series_id, youtube_video_id),
         )
         row = self.cur.fetchone()
-        return {"audioUrl": row[0]} if row else None
+        if not row:
+            return None
+        res = {"audioUrl": row[0]}
+        if len(row) > 1:
+            res["streamUrl"] = row[1]
+        if len(row) > 2:
+            res["seriesId"] = row[2]
+        return res
+
+    def find_audio_track_by_video(self, youtube_video_id: str) -> dict | None:
+        """Looks up an existing AudioTrack by YouTube ID across all series."""
+        self.cur.execute(
+            """SELECT "id", "seriesId", "audioUrl", "streamUrl", "durationSeconds", "thumbnailUrl", "publishedAt"
+               FROM "AudioTrack"
+               WHERE "youtubeVideoId"=%s LIMIT 1""",
+            (youtube_video_id,),
+        )
+        row = self.cur.fetchone()
+        if not row:
+            return None
+        return {
+            "id": row[0],
+            "seriesId": row[1],
+            "audioUrl": row[2],
+            "streamUrl": row[3],
+            "durationSeconds": row[4],
+            "thumbnailUrl": row[5],
+            "publishedAt": row[6],
+        }
 
     def audio_id_referenced(self, audio_id: str) -> bool:
         """Returns True when any AudioTrack already references this Audio.com id.
@@ -766,22 +812,24 @@ class Database:
         series_language: str,
         cover_url: str | None,
         channel_id: str | None,
+        group_id: str | None = None,
         published_at: Any,
         track: dict[str, Any],
     ) -> None:
-        """Registers (or refreshes) an uploaded track and its series in Neon.
+        """Registers (or refreshes) an uploaded track and its series in Neon."""
+        self.cur.execute(
+            """SELECT "seriesId" FROM "AudioTrack" WHERE "id"=%s LIMIT 1""",
+            (track["id"],),
+        )
+        prev_row = self.cur.fetchone()
+        previous_series_id = prev_row[0] if prev_row and prev_row[0] != series_id else None
 
-        Series row is upserted first, then the track, then the series counts are
-        recomputed from the AudioTrack rows so trackCount/latestPublishedAt are
-        always derived from the DB, not from a stale JSON snapshot. Idempotent:
-        re-processing a video overwrites its single AudioTrack row.
-        """
         self.cur.execute(
             """INSERT INTO "AudioSeries"
                  ("id","title","description","speaker","category","language",
-                  "coverUrl","channelId","trackCount","latestPublishedAt",
+                  "coverUrl","channelId","groupId","trackCount","latestPublishedAt",
                   "updatedAt","createdAt")
-               VALUES (%s,%s,%s,%s,%s,%s,%s,%s,0,%s, NOW(), NOW())
+               VALUES (%s,%s,%s,%s,%s,%s,%s,%s,%s,0,%s, NOW(), NOW())
                ON CONFLICT ("id") DO UPDATE SET
                  "title"=EXCLUDED."title",
                  "description"=EXCLUDED."description",
@@ -790,6 +838,7 @@ class Database:
                  "language"=EXCLUDED."language",
                  "coverUrl"=COALESCE("AudioSeries"."coverUrl", EXCLUDED."coverUrl"),
                  "channelId"=EXCLUDED."channelId",
+                 "groupId"=COALESCE(EXCLUDED."groupId", "AudioSeries"."groupId"),
                  "updatedAt"=NOW()""",
             (
                 series_id,
@@ -800,6 +849,7 @@ class Database:
                 series_language,
                 cover_url,
                 channel_id,
+                group_id,
                 published_at,
             ),
         )
@@ -833,14 +883,20 @@ class Database:
                 track.get("publishedAt"),
             ),
         )
-        self.cur.execute(
-            """UPDATE "AudioSeries" SET
-                 "trackCount"=(SELECT COUNT(*) FROM "AudioTrack" WHERE "seriesId"=%s),
-                 "latestPublishedAt"=(SELECT MAX("publishedAt") FROM "AudioTrack" WHERE "seriesId"=%s),
-                 "updatedAt"=NOW()
-               WHERE "id"=%s""",
-            (series_id, series_id, series_id),
-        )
+        for recompute_id in [sid for sid in (previous_series_id, series_id) if sid]:
+            self.cur.execute(
+                """UPDATE "AudioSeries" SET
+                     "trackCount"=(SELECT COUNT(*) FROM "AudioTrack" WHERE "seriesId"=%s),
+                     "latestPublishedAt"=(SELECT MAX("publishedAt") FROM "AudioTrack" WHERE "seriesId"=%s),
+                     "updatedAt"=NOW()
+                   WHERE "id"=%s""",
+                (recompute_id, recompute_id, recompute_id),
+            )
+            if recompute_id == previous_series_id and recompute_id.startswith("grp-"):
+                self.cur.execute(
+                    """DELETE FROM "AudioSeries" WHERE "id"=%s AND "trackCount"=0""",
+                    (recompute_id,),
+                )
         log.info("  registered track %s with Neon audio catalog (series: %s)", track["id"], series_id)
 
     def mark_short(self, video_id: str) -> None:
@@ -1864,17 +1920,42 @@ def parse_duration_seconds(dur: str | None) -> int:
 
 
 def process_video(db: Database, audiocom: AudioComClient, cfg: Config, row: tuple) -> None:
-    video_id, title, channel, published_at, db_desc, channel_lang, channel_id, db_duration, db_thumbnail = row
-    log.info(">> Processing video: %s | %s (%s)", video_id, title, channel)
+    if len(row) >= 12:
+        video_id, title, channel, published_at, db_desc, channel_lang, channel_id, db_duration, db_thumbnail, media_kind, group_id, group_name = row[:12]
+    else:
+        video_id, title, channel, published_at, db_desc, channel_lang, channel_id, db_duration, db_thumbnail = row[:9]
+        media_kind, group_id, group_name = "VIDEO", None, None
+
+    media_kind = (media_kind or "VIDEO").upper()
+    is_curated_override = media_kind == "SONG" or (channel_id is None) or (group_id is not None)
+    log.info(">> Processing video: %s | %s (%s, kind=%s)", video_id, title, channel, media_kind)
 
     db.mark_processing(video_id)
     try:
-        series_id = slugify(channel)
+        if media_kind == "SHORT":
+            log.info("  >> Skipping %s: explicitly marked as SHORT", video_id)
+            db.mark_short(video_id)
+            return
 
-        # Skip YouTube Shorts up-front when possible (DB title hint) so we don't
-        # download audio for content that would be discarded anyway.
+        if media_kind == "SONG":
+            series_category = "Songs"
+            series_id = f"grp-song-{group_id}" if group_id else "grp-song-curated"
+            series_title = (group_name or "").strip() if group_id else "Curated Songs"
+            collection_name = series_title
+        elif not channel_id:
+            series_category = "YouTube"
+            series_id = f"grp-yt-{group_id}" if group_id else "grp-yt-curated"
+            series_title = (group_name or "").strip() if group_id else "Curated Videos"
+            collection_name = series_title
+        else:
+            series_category = detect_category(channel)
+            series_id = slugify(channel)
+            series_title = (channel or "").strip() or "General Sermons"
+            collection_name = (channel or "").strip()
+
+        # Skip YouTube Shorts up-front when possible (DB title hint) unless curated
         db_title = (title or "").strip()
-        if db_title and ("#short" in db_title.lower() or "#shorts" in db_title.lower()):
+        if not is_curated_override and db_title and ("#short" in db_title.lower() or "#shorts" in db_title.lower()):
             log.info("  >> Skipping %s: short hashtag in title",
                      video_id)
             db.mark_short(video_id)
@@ -1883,17 +1964,50 @@ def process_video(db: Database, audiocom: AudioComClient, cfg: Config, row: tupl
         with tempfile.TemporaryDirectory(prefix="proc_", dir=str(cfg.work_dir)) as tmp:
             tmp_path = Path(tmp)
 
-            # 0. Check if the track is already in the Neon audio catalog
-            #    BEFORE doing any download or upload.
-            existing_track = db.find_audio_track(series_id, video_id)
+            # 0. Check if the track is already in the Neon audio catalog (same or moved series)
+            existing_by_video = db.find_audio_track_by_video(video_id)
+            if not isinstance(existing_by_video, dict):
+                existing_by_video = None
+            existing_track = db.find_audio_track(series_id, video_id) or existing_by_video
             if existing_track:
                 if audiocom.is_audio_live(existing_track["audioUrl"]):
-                    log.info("  >> Track %s already in the Neon audio catalog (%s). Reusing.",
-                             video_id, existing_track["audioUrl"])
+                    if existing_track.get("seriesId") == series_id:
+                        log.info("  >> Track %s already in the Neon audio catalog (%s). Reusing.",
+                                 video_id, existing_track["audioUrl"])
+                        return (video_id, existing_track["audioUrl"])
+                    log.info("  >> Moving existing AudioTrack %s from %s -> %s",
+                             video_id, existing_track.get("seriesId"), series_id)
+                    speaker = extract_speaker(title, db_desc, channel or "Unknown")
+                    primary_lang, _ = detect_languages(title or "", db_desc, map_language(channel_lang))
+                    thumbnail = db_thumbnail or existing_track.get("thumbnailUrl") or f"https://img.youtube.com/vi/{video_id}/hqdefault.jpg"
+                    pub_date = published_at if isinstance(published_at, str) or hasattr(published_at, "isoformat") else existing_track.get("publishedAt")
+                    db.upsert_audio_series_and_track(
+                        series_id=series_id,
+                        series_title=series_title,
+                        series_description=f"Audio sermons and messages from {series_title}",
+                        series_speaker=speaker if not group_id else "Curated Collection",
+                        series_category=series_category,
+                        series_language="" if group_id else map_language(primary_lang),
+                        cover_url=None if group_id else thumbnail,
+                        channel_id=channel_id,
+                        group_id=group_id,
+                        published_at=pub_date,
+                        track={
+                            "id": existing_track.get("id") or video_id,
+                            "title": title,
+                            "speaker": speaker,
+                            "youtubeVideoId": video_id,
+                            "thumbnailUrl": thumbnail,
+                            "publishedAt": pub_date,
+                            "durationSeconds": existing_track.get("durationSeconds") or parse_duration_seconds(db_duration),
+                            "audioUrl": existing_track["audioUrl"],
+                            "streamUrl": existing_track.get("streamUrl"),
+                        },
+                    )
                     return (video_id, existing_track["audioUrl"])
                 log.warning("  >> Track %s references deleted Audio.com audio (%s). Removing and re-uploading.",
                             video_id, existing_track["audioUrl"])
-                db.delete_audio_track(series_id, video_id)
+                db.delete_audio_track(existing_track.get("seriesId") or series_id, video_id)
 
             # 1. Title-match against Audio.com BEFORE downloading the audio:
             #    if an upload with this title already exists and is not wired to
@@ -1922,13 +2036,14 @@ def process_video(db: Database, audiocom: AudioComClient, cfg: Config, row: tupl
                          title, matched_id)
                 db.upsert_audio_series_and_track(
                     series_id=series_id,
-                    series_title=channel.strip() or "General Sermons",
-                    series_description=f"Audio sermons and messages from {channel.strip() or 'General Sermons'}",
-                    series_speaker=speaker,
-                    series_category=detect_category(channel),
-                    series_language=map_language(primary_lang),
-                    cover_url=thumbnail,
+                    series_title=series_title,
+                    series_description=f"Audio sermons and messages from {series_title}",
+                    series_speaker=speaker if not group_id else "Curated Collection",
+                    series_category=series_category,
+                    series_language="" if group_id else map_language(primary_lang),
+                    cover_url=None if group_id else thumbnail,
                     channel_id=channel_id,
+                    group_id=group_id,
                     published_at=pub_date,
                     track={
                         "id": video_id,
@@ -1942,8 +2057,8 @@ def process_video(db: Database, audiocom: AudioComClient, cfg: Config, row: tupl
                         "streamUrl": stream_url,
                     },
                 )
-                if channel.strip():
-                    audiocom.add_to_channel_collection(channel.strip(), str(matched_id))
+                if collection_name:
+                    audiocom.add_to_channel_collection(collection_name, str(matched_id))
                 log.info(">> Successfully completed (reused existing upload): %s", video_id)
                 return (video_id, audio_url)
 
@@ -1961,9 +2076,9 @@ def process_video(db: Database, audiocom: AudioComClient, cfg: Config, row: tupl
             width = meta.get("width", 0)
             height = meta.get("height", 0)
 
-            # Skip YouTube Shorts
-            is_song = detect_category(channel) == "Songs"
-            if is_short_content(final_title, final_desc, duration, width, height, is_song_channel=is_song):
+            # Skip YouTube Shorts unless curated/Song override is active
+            is_song = media_kind == "SONG" or series_category == "Songs"
+            if not is_curated_override and is_short_content(final_title, final_desc, duration, width, height, is_song_channel=is_song):
                 log.info("  >> Skipping %s: detected as YouTube Short (duration: %ss, %sx%s)", video_id, duration, width, height)
                 db.mark_short(video_id)
                 return
@@ -1974,7 +2089,7 @@ def process_video(db: Database, audiocom: AudioComClient, cfg: Config, row: tupl
                 if meta_tag and meta_tag not in audio_tags:
                     audio_tags.append(meta_tag)
 
-            # 3. Upload to Audio.com (and link to channel collection). The
+            # 3. Upload to Audio.com (and link to channel/group collection). The
             #    upload path re-checks title dedupe as a final safety net and
             #    only reuses an orphan (unreferenced) upload.
             audio_url, stream_url = audiocom.upload_audio(
@@ -1984,22 +2099,22 @@ def process_video(db: Database, audiocom: AudioComClient, cfg: Config, row: tupl
                     "description": video_id,
                     "tags": audio_tags,
                 },
-                collection_name=channel,
+                collection_name=collection_name,
                 referenced_ids=referenced_ids,
             )
 
             # 4. Register the track and its series directly in PostgreSQL (Neon)
             pub_date = published_at if isinstance(published_at, str) or hasattr(published_at, "isoformat") else None
-            series_title = channel.strip() or "General Sermons"
             db.upsert_audio_series_and_track(
                 series_id=series_id,
                 series_title=series_title,
                 series_description=f"Audio sermons and messages from {series_title}",
-                series_speaker=speaker,
-                series_category=detect_category(channel),
-                series_language=map_language(primary_lang),
-                cover_url=thumbnail,
+                series_speaker=speaker if not group_id else "Curated Collection",
+                series_category=series_category,
+                series_language="" if group_id else map_language(primary_lang),
+                cover_url=None if group_id else thumbnail,
                 channel_id=channel_id,
+                group_id=group_id,
                 published_at=pub_date,
                 track={
                     "id": video_id,
@@ -2165,14 +2280,14 @@ def sync_with_neon(
                     )
                 if vtype == "SHORT":
                     neon_db.cur.execute(
-                        """UPDATE "Video" SET "type" = 'SHORT' WHERE "id" = %s AND "audioUrl" IS NULL""",
+                        """UPDATE "Video" SET "type" = 'SHORT' WHERE "id" = %s AND "audioUrl" IS NULL AND COALESCE("mediaKind"::text, 'VIDEO') = 'VIDEO' AND "curatedAt" IS NULL""",
                         (vid,),
                     )
 
             # 1b. Push touched AudioSeries (never overwriting trackCount/latestPublishedAt)
             local_db.cur.execute(
                 """SELECT DISTINCT s."id", s."title", s."description", s."speaker", s."category",
-                                   s."language", s."coverUrl", s."channelId", s."latestPublishedAt"
+                                   s."language", s."coverUrl", s."channelId", s."groupId", s."latestPublishedAt"
                    FROM "AudioSeries" s
                    JOIN "AudioTrack" t ON t."seriesId" = s."id"
                    WHERE t."youtubeVideoId" = ANY(%s::text[])""",
@@ -2185,7 +2300,7 @@ def sync_with_neon(
                     neon_db.cur,
                     """INSERT INTO "AudioSeries"
                          ("id","title","description","speaker","category","language",
-                          "coverUrl","channelId","trackCount","latestPublishedAt","updatedAt","createdAt")
+                          "coverUrl","channelId","groupId","trackCount","latestPublishedAt","updatedAt","createdAt")
                        VALUES %s
                        ON CONFLICT ("id") DO UPDATE SET
                          "title"=EXCLUDED."title",
@@ -2195,12 +2310,13 @@ def sync_with_neon(
                          "language"=EXCLUDED."language",
                          "coverUrl"=COALESCE("AudioSeries"."coverUrl", EXCLUDED."coverUrl"),
                          "channelId"=EXCLUDED."channelId",
+                         "groupId"=COALESCE(EXCLUDED."groupId", "AudioSeries"."groupId"),
                          "updatedAt"=NOW()""",
                     series_rows,
-                    template="(%s,%s,%s,%s,%s,%s,%s,%s,0,%s,NOW(),NOW())",
+                    template="(%s,%s,%s,%s,%s,%s,%s,%s,%s,0,%s,NOW(),NOW())",
                 )
 
-            # 1c. Push AudioTrack rows (preserve any track already in Neon)
+            # 1c. Push AudioTrack rows (preserve any moved seriesId, title, speaker)
             local_db.cur.execute(
                 """SELECT "id","seriesId","title","speaker","durationSeconds",
                           "audioUrl","streamUrl","thumbnailUrl","youtubeVideoId","publishedAt"
@@ -2218,6 +2334,9 @@ def sync_with_neon(
                           "publishedAt","updatedAt","createdAt")
                        VALUES %s
                        ON CONFLICT ("id") DO UPDATE SET
+                         "seriesId"=EXCLUDED."seriesId",
+                         "title"=EXCLUDED."title",
+                         "speaker"=EXCLUDED."speaker",
                          "streamUrl"=COALESCE("AudioTrack"."streamUrl", EXCLUDED."streamUrl"),
                          "updatedAt"=NOW()""",
                     track_rows,
@@ -2289,18 +2408,40 @@ def sync_with_neon(
                     ch_rows,
                 )
 
+            # 2a-groups. Pull VideoGroup rows BEFORE Video rows (FK order)
+            neon_db.cur.execute(
+                """SELECT "id", "name", "slug", "description", "coverUrl", "iconName", "iconColor", "isActive", "updatedAt", "createdAt" FROM "VideoGroup" """
+            )
+            vg_rows = neon_db.cur.fetchall()
+            if vg_rows:
+                execute_values(
+                    local_db.cur,
+                    """INSERT INTO "VideoGroup" ("id","name","slug","description","coverUrl","iconName","iconColor","isActive","updatedAt","createdAt")
+                       VALUES %s
+                       ON CONFLICT ("id") DO UPDATE SET
+                         "name"=EXCLUDED."name",
+                         "slug"=EXCLUDED."slug",
+                         "description"=EXCLUDED."description",
+                         "coverUrl"=EXCLUDED."coverUrl",
+                         "iconName"=EXCLUDED."iconName",
+                         "iconColor"=EXCLUDED."iconColor",
+                         "isActive"=EXCLUDED."isActive",
+                         "updatedAt"=EXCLUDED."updatedAt" """,
+                    vg_rows,
+                )
+
             # 2b. Pull Videos (full seed if cold-start, else updatedAt >= last_pull_at - 5m)
             if last_pull_at is None:
                 log.info("  cold-start seed: pulling all Videos from Neon...")
                 neon_db.cur.execute(
-                    """SELECT "id","type"::text,"title","description","thumbnail","channelId",
-                              "channelName","publishedAt","duration","audioUrl","updatedAt","createdAt"
+                    """SELECT "id","type"::text,COALESCE("mediaKind"::text,'VIDEO'),"title","description","thumbnail","channelId","groupId",
+                              "channelName","publishedAt","curatedAt","duration","audioUrl","updatedAt","createdAt"
                        FROM "Video" """
                 )
             else:
                 neon_db.cur.execute(
-                    """SELECT "id","type"::text,"title","description","thumbnail","channelId",
-                              "channelName","publishedAt","duration","audioUrl","updatedAt","createdAt"
+                    """SELECT "id","type"::text,COALESCE("mediaKind"::text,'VIDEO'),"title","description","thumbnail","channelId","groupId",
+                              "channelName","publishedAt","curatedAt","duration","audioUrl","updatedAt","createdAt"
                        FROM "Video"
                        WHERE "updatedAt" >= %s - INTERVAL '5 minutes'""",
                     (last_pull_at,),
@@ -2311,17 +2452,20 @@ def sync_with_neon(
                 execute_values(
                     local_db.cur,
                     """INSERT INTO "Video"
-                         ("id","type","title","description","thumbnail","channelId",
-                          "channelName","publishedAt","duration","audioUrl","updatedAt","createdAt")
+                         ("id","type","mediaKind","title","description","thumbnail","channelId","groupId",
+                          "channelName","publishedAt","curatedAt","duration","audioUrl","updatedAt","createdAt")
                        VALUES %s
                        ON CONFLICT ("id") DO UPDATE SET
                          "type"=EXCLUDED."type",
+                         "mediaKind"=EXCLUDED."mediaKind",
                          "title"=EXCLUDED."title",
                          "description"=EXCLUDED."description",
                          "thumbnail"=EXCLUDED."thumbnail",
                          "channelId"=EXCLUDED."channelId",
+                         "groupId"=EXCLUDED."groupId",
                          "channelName"=EXCLUDED."channelName",
                          "publishedAt"=EXCLUDED."publishedAt",
+                         "curatedAt"=EXCLUDED."curatedAt",
                          "duration"=EXCLUDED."duration",
                          "audioUrl"=COALESCE(EXCLUDED."audioUrl", "Video"."audioUrl"),
                          "updatedAt"=EXCLUDED."updatedAt" """,
@@ -2333,13 +2477,13 @@ def sync_with_neon(
             if last_pull_at is None:
                 neon_db.cur.execute(
                     """SELECT "id","title","description","speaker","category","language",
-                              "coverUrl","channelId","trackCount","latestPublishedAt","updatedAt","createdAt"
+                              "coverUrl","channelId","groupId","trackCount","latestPublishedAt","updatedAt","createdAt"
                        FROM "AudioSeries" """
                 )
             else:
                 neon_db.cur.execute(
                     """SELECT "id","title","description","speaker","category","language",
-                              "coverUrl","channelId","trackCount","latestPublishedAt","updatedAt","createdAt"
+                              "coverUrl","channelId","groupId","trackCount","latestPublishedAt","updatedAt","createdAt"
                        FROM "AudioSeries"
                        WHERE "updatedAt" >= %s - INTERVAL '5 minutes'""",
                     (last_pull_at,),
@@ -2350,7 +2494,7 @@ def sync_with_neon(
                     local_db.cur,
                     """INSERT INTO "AudioSeries"
                          ("id","title","description","speaker","category","language",
-                          "coverUrl","channelId","trackCount","latestPublishedAt","updatedAt","createdAt")
+                          "coverUrl","channelId","groupId","trackCount","latestPublishedAt","updatedAt","createdAt")
                        VALUES %s
                        ON CONFLICT ("id") DO UPDATE SET
                          "title"=EXCLUDED."title",
@@ -2360,6 +2504,7 @@ def sync_with_neon(
                          "language"=EXCLUDED."language",
                          "coverUrl"=EXCLUDED."coverUrl",
                          "channelId"=EXCLUDED."channelId",
+                         "groupId"=EXCLUDED."groupId",
                          "trackCount"=EXCLUDED."trackCount",
                          "latestPublishedAt"=EXCLUDED."latestPublishedAt",
                          "updatedAt"=EXCLUDED."updatedAt" """,

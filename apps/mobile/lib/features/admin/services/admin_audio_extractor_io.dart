@@ -20,6 +20,9 @@ class AudioExtractionOutcome {
 }
 
 bool _looksLikeShort(PendingAudioVideo video, int durationSec) {
+  final kind = video.mediaKind?.toUpperCase();
+  if (kind == 'SHORT') return true;
+  if (kind == 'SONG' || kind == 'VIDEO') return false;
   final lowerTitle = video.title.toLowerCase();
   if (lowerTitle.contains('#short') || lowerTitle.contains('#shorts')) {
     return true;

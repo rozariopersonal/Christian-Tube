@@ -362,8 +362,8 @@ class TestAudioCatalogDb(unittest.TestCase):
                 "streamUrl": "https://stream/123",
             },
         )
-        # series upsert + track upsert + series recount
-        self.assertEqual(cur.execute.call_count, 3)
+        # series upsert + track lookup/upsert + series recount
+        self.assertGreaterEqual(cur.execute.call_count, 3)
         inserts = [c[0][0] for c in cur.execute.call_args_list]
         self.assertTrue(any('INSERT INTO "AudioSeries"' in s for s in inserts))
         self.assertTrue(any('INSERT INTO "AudioTrack"' in s for s in inserts))
@@ -476,6 +476,7 @@ class TestProcessVideo(unittest.TestCase):
                "desc", "en", "UC_1", "30:00", "https://img/thumb")
 
         db.find_audio_track.return_value = None
+        db.find_audio_track_by_video.return_value = None
         db.referenced_audio_ids.return_value = {"1111"}
         audiocom.find_existing_title_ids.return_value = ["5555"]
         audiocom.is_audio_live.return_value = True
@@ -500,6 +501,7 @@ class TestProcessVideo(unittest.TestCase):
                "", "en", "UC_1", "30:00", None)
 
         db.find_audio_track.return_value = None
+        db.find_audio_track_by_video.return_value = None
         db.referenced_audio_ids.return_value = set()
         audiocom.find_existing_title_ids.return_value = []
 
@@ -541,7 +543,7 @@ class TestFetchEligiblePriority(unittest.TestCase):
         self.assertIn('CASE c.language', sql)
         self.assertIn("WHEN 'Tamil' THEN 0", sql)
         self.assertIn("WHEN 'English' THEN 1", sql)
-        self.assertIn('vc.video_count DESC', sql)
+        self.assertIn('COALESCE(vc.video_count, 0) DESC', sql)
         self.assertIn('LEFT JOIN (', sql)
         # Shorts are eligible: no type restriction and no #short filters.
         self.assertNotIn("v.type = 'VIDEO'", sql)
@@ -809,7 +811,7 @@ class TestDualDbAndSync(unittest.TestCase):
         cur.fetchone.return_value = None
         neon_db, neon_cur = _make_db()
         neon_cur.fetchone.return_value = (datetime.datetime.now(datetime.timezone.utc),)
-        neon_cur.fetchall.side_effect = [[], [], [], [], [("vid2", None)]]
+        neon_cur.fetchall.side_effect = [[], [], [], [], [], [("vid2", None)]]
         cfg = Config(
             database_url="local",
             neon_database_url="neon",

@@ -90,7 +90,15 @@ class ShellBackHandler extends StatelessWidget {
       context.go('/playlists');
       return;
     }
+    if (path.startsWith('/curated-videos/') ||
+        path.startsWith('/video-groups')) {
+      context.go('/curated-videos');
+      return;
+    }
     if (path.startsWith('/channels') ||
+        path.startsWith('/curated-videos') ||
+        path.startsWith('/submit-video') ||
+        path.startsWith('/request-video') ||
         path.startsWith('/search') ||
         path.startsWith('/watch')) {
       context.go('/feed');

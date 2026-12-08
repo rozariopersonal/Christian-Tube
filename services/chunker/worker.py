@@ -124,9 +124,13 @@ class NeonDatabase:
             """
             SELECT v.id, v.title
             FROM "Video" v
-            JOIN "Channel" c ON c.id = v."channelId"
+            LEFT JOIN "Channel" c ON c.id = v."channelId"
+            LEFT JOIN "VideoGroup" g ON g.id = v."groupId"
             LEFT JOIN "VideoPipelineStatus" s ON s."videoId" = v.id
-            WHERE c."isActive" = true
+            WHERE (
+                (v."channelId" IS NOT NULL AND c."isActive" = true)
+                OR (v."channelId" IS NULL AND (v."groupId" IS NULL OR g."isActive" = true))
+              )
               AND COALESCE(s.transcription->>'status', 'pending') = 'completed'
               AND (COALESCE(s.chunk->>'status', 'pending') IS NULL
                    OR COALESCE(s.chunk->>'status', 'pending') IN ('pending', 'failed'))

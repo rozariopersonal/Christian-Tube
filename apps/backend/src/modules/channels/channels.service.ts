@@ -575,12 +575,30 @@ export class ChannelsService {
 
   async removeChannel(id: string) {
     try {
-      // Capture affected video IDs before deleteMany so Upstash vectors can be cleaned up.
+      // Preserve curated / group-organized videos by detaching their channelId
+      await this.prisma.video.updateMany({
+        where: {
+          channelId: id,
+          OR: [{ groupId: { not: null } }, { curatedAt: { not: null } }],
+        },
+        data: { channelId: null },
+      });
+
+      // Capture only non-curated channel video IDs for deletion & vector cleanup.
       const existingVideos = await this.prisma.video.findMany({
         where: { channelId: id },
         select: { id: true },
       });
       const videoIds = existingVideos.map((v) => v.id);
+
+      if (videoIds.length > 0) {
+        await this.prisma.audioTrack.deleteMany({
+          where: { youtubeVideoId: { in: videoIds } },
+        });
+      }
+      await this.prisma.audioSeries.deleteMany({
+        where: { channelId: id, groupId: null },
+      });
 
       await this.prisma.video.deleteMany({
         where: { channelId: id },
@@ -590,7 +608,7 @@ export class ChannelsService {
         where: { id },
       });
 
-      await this.cache?.invalidate('channels', 'videos', 'video-search');
+      await this.cache?.invalidate('channels', 'videos', 'video-search', 'audio', 'groups');
 
       if (videoIds.length > 0) {
         this.videoVector?.deleteIds(videoIds).catch((err: any) => {

@@ -8,6 +8,8 @@ import { InfiniteScrollTriggerDirective } from '../../../shared/ui/infinite-scro
 import { VideoCardComponent } from '../../../shared/ui/video-card.component';
 import { VideoWatchedOverlaysComponent } from '../../../shared/ui/video-watched-overlays.component';
 import { ChannelService } from '../../channels/services/channel.service';
+import { CuratedVideosService } from '../../curated/services/curated-videos.service';
+import { GroupAvatarComponent } from '../../../shared/ui/group-avatar.component';
 import { VideoLibraryService } from '../services/video-library.service';
 import { VideoService } from '../services/video.service';
 import { normalizeVideo } from '../models/video.model';
@@ -16,7 +18,7 @@ import { UserSyncService } from '../../../core/services/user-sync.service';
 @Component({
   selector: 'app-video-feed',
   standalone: true,
-  imports: [RouterLink, VideoCardComponent, InfiniteScrollTriggerDirective, VideoWatchedOverlaysComponent, AccountAvatarMenuComponent],
+  imports: [RouterLink, VideoCardComponent, InfiniteScrollTriggerDirective, VideoWatchedOverlaysComponent, AccountAvatarMenuComponent, GroupAvatarComponent],
   template: `
     <div class="feed-page">
       <header class="feed-header">
@@ -27,6 +29,15 @@ import { UserSyncService } from '../../../core/services/user-sync.service';
               <span class="brand-title font-display">{{ appName }}</span>
             </div>
             <div class="actions">
+              <a
+                class="icon-btn"
+                [routerLink]="auth.isAdmin() ? '/curated-videos' : '/submit-video'"
+                [queryParams]="{ kind: 'VIDEO' }"
+                [attr.aria-label]="auth.isAdmin() ? 'Add' : 'New'"
+                [title]="auth.isAdmin() ? 'Add' : 'New'"
+              >
+                <span class="material-symbols-rounded">add</span>
+              </a>
               <a class="icon-btn" routerLink="/search" aria-label="Search" title="Search">
                 <span class="material-symbols-rounded">search</span>
               </a>
@@ -94,6 +105,20 @@ import { UserSyncService } from '../../../core/services/user-sync.service';
                   </span>
                 }
                 {{ ch.title }}
+              </button>
+            }
+          }
+
+          @for (g of curated.publicGroups(); track g.id) {
+            @if (g.videoCount > 0) {
+              <button
+                type="button"
+                class="pill-chip"
+                [class.active]="selectedGroupId() === g.id"
+                (click)="selectGroup(g.id)"
+              >
+                <app-group-avatar [iconName]="g.iconName" [iconColor]="g.iconColor" [size]="16" />
+                {{ g.name }}
               </button>
             }
           }
@@ -457,9 +482,11 @@ export class VideoFeedComponent implements OnInit {
   readonly channels = inject(ChannelService);
   readonly screen = inject(ScreenClassService);
   readonly auth = inject(AuthService);
+  readonly curated = inject(CuratedVideosService);
   readonly userSync = inject(UserSyncService);
 
   readonly appName = AppConfig.appName;
+  readonly selectedGroupId = signal<string | null>(null);
   readonly filterMode = signal<
     'all' | 'watched' | 'unwatched' | 'in_progress' | 'favourite' | 'channel'
   >('all');
@@ -523,6 +550,7 @@ export class VideoFeedComponent implements OnInit {
   ngOnInit(): void {
     void this.channels.loadSubscriptions();
     void this.channels.fetchChannels();
+    void this.curated.fetchPublicGroups();
     this.applyFilter();
     void this.videos.fetchShorts();
   }
@@ -530,6 +558,15 @@ export class VideoFeedComponent implements OnInit {
   selectAll(): void {
     this.filterMode.set('all');
     this.selectedChannelId.set(null);
+    this.selectedGroupId.set(null);
+    this.applyFilter();
+  }
+
+  selectGroup(groupId: string): void {
+    const next = this.selectedGroupId() === groupId ? null : groupId;
+    this.selectedGroupId.set(next);
+    this.selectedChannelId.set(null);
+    this.filterMode.set('all');
     this.applyFilter();
   }
 
@@ -572,11 +609,13 @@ export class VideoFeedComponent implements OnInit {
   private applyFilter(): void {
     const mode = this.filterMode();
     const subs = this.channels.subscribedIds();
+    const gid = this.selectedGroupId();
     this.videos.setFilter({
       channelId: mode === 'channel' ? this.selectedChannelId() : null,
+      groupIds: gid ? [gid] : [],
       category: 'All',
       subscribedIds: subs,
-      onlySubscribed: mode === 'all' && subs.length > 0,
+      onlySubscribed: mode === 'all' && subs.length > 0 && !gid,
     });
   }
 }

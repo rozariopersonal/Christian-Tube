@@ -31,11 +31,16 @@ describe('ChannelService & VideoService Shorts Following Sync', () => {
     TestBed.resetTestingModule();
   });
 
-  it('returns empty shorts without hitting /api/videos when no channels are followed', async () => {
-    await videoService.fetchShorts();
+  it('fetches only grouped/curated shorts when no channels are followed', async () => {
+    const fetchPromise = videoService.fetchShorts();
+    const req = httpMock.expectOne((r) => r.url.endsWith('/api/videos'));
+    expect(req.request.params.get('type')).toBe('SHORT');
+    expect(req.request.params.get('channelIds')).toBe('__none__');
+    expect(req.request.params.get('includeGroups')).toBe('true');
+    req.flush({ videos: [] });
+    await fetchPromise;
     expect(videoService.shorts()).toEqual([]);
     expect(videoService.shortsHasMore()).toBe(false);
-    httpMock.expectNone((req) => req.url.includes('/api/videos'));
   });
 
   it('fetches shorts filtered by followed channelIds', async () => {

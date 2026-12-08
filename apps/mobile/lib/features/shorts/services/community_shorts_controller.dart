@@ -34,6 +34,7 @@ class CommunityShortsController extends ChangeNotifier {
   Set<String> _subscribedChannelIds = const {};
   Set<String>? _candidateChannelIds;
   Set<String>? _selectedChannelIds;
+  Set<String>? _selectedGroupIds;
 
   CommunityShortsController({
     ApiClient? apiClient,
@@ -62,13 +63,20 @@ class CommunityShortsController extends ChangeNotifier {
   Set<String> get selectedChannelIds =>
       Set<String>.unmodifiable(_selectedChannelIds ?? const {});
 
+  Set<String> get selectedGroupIds =>
+      Set<String>.unmodifiable(_selectedGroupIds ?? const {});
+
   /// Cache key scoped to the active filter so a user with no subscriptions
   /// never sees a stale subscriptions-filtered snapshot, and vice versa.
   /// Exposed for test assertions.
   String get activeCacheKey {
     final ids = _activeChannelIds;
-    if (ids == null) return _cacheKeyAll;
-    return '${_cacheKeyAll}_sub_${_stableHash(_joinedSortedIds(ids))}';
+    final groups = _selectedGroupIds;
+    if (ids == null && (groups == null || groups.isEmpty)) return _cacheKeyAll;
+    final channelPart = ids == null ? '' : _stableHash(_joinedSortedIds(ids));
+    final groupPart =
+        (groups == null || groups.isEmpty) ? '' : '_g_${_stableHash(_joinedSortedIds(groups))}';
+    return '${_cacheKeyAll}_sub_$channelPart$groupPart';
   }
 
   static String _joinedSortedIds(Set<String> ids) {
@@ -191,10 +199,18 @@ class CommunityShortsController extends ChangeNotifier {
     final favouriteIds = UserSyncService.instance
         .favouriteIds(UserSyncService.favouriteShortType);
     final selectedIds = _selectedChannelIds;
+    final selectedGroups = _selectedGroupIds;
     final userService = UserService();
     return displayShorts.where((short) {
       if (_favouriteOnly && !favouriteIds.contains(short.id)) return false;
-      if (selectedIds != null && !selectedIds.contains(short.channelId)) return false;
+      final hasChannels = selectedIds != null && selectedIds.isNotEmpty;
+      final hasGroups = selectedGroups != null && selectedGroups.isNotEmpty;
+      if (hasChannels || hasGroups) {
+        final matchChannel = hasChannels && selectedIds.contains(short.channelId);
+        final matchGroup =
+            hasGroups && short.groupId != null && selectedGroups.contains(short.groupId);
+        if (!matchChannel && !matchGroup) return false;
+      }
       final dur = short.durationSeconds > 0 ? short.durationSeconds : null;
       switch (_watchStatusFilter) {
         case 'watched':
@@ -229,15 +245,17 @@ class CommunityShortsController extends ChangeNotifier {
     _safeNotify();
   }
 
-  /// Clears channel, favourite, and watch-status filters together.
+  /// Clears channel, group, favourite, and watch-status filters together.
   Future<void> resetFilters() async {
     final hadChannels =
         _selectedChannelIds != null && _selectedChannelIds!.isNotEmpty;
+    final hadGroups =
+        _selectedGroupIds != null && _selectedGroupIds!.isNotEmpty;
     final hadLocal = _favouriteOnly || _watchStatusFilter != 'all';
     _favouriteOnly = false;
     _watchStatusFilter = 'all';
-    if (hadChannels) {
-      await setChannelFilter(const {});
+    if (hadChannels || hadGroups) {
+      await setSourceFilters(channelIds: const {}, groupIds: const {});
       return;
     }
     if (hadLocal) {
@@ -252,10 +270,24 @@ class CommunityShortsController extends ChangeNotifier {
   }
 
   /// Applies an OR-based channel filter. An empty selection clears the filter.
-  Future<void> setChannelFilter(Set<String> channelIds) async {
-    final next = channelIds.isEmpty ? null : Set<String>.of(channelIds);
-    if (_filtersEqual(_selectedChannelIds, next)) return;
-    _selectedChannelIds = next;
+  Future<void> setChannelFilter(Set<String> channelIds) =>
+      setSourceFilters(channelIds: channelIds, groupIds: _selectedGroupIds ?? const {});
+
+  Future<void> setGroupFilter(Set<String> groupIds) =>
+      setSourceFilters(channelIds: _selectedChannelIds ?? const {}, groupIds: groupIds);
+
+  Future<void> setSourceFilters({
+    required Set<String> channelIds,
+    required Set<String> groupIds,
+  }) async {
+    final nextChannels = channelIds.isEmpty ? null : Set<String>.of(channelIds);
+    final nextGroups = groupIds.isEmpty ? null : Set<String>.of(groupIds);
+    if (_filtersEqual(_selectedChannelIds, nextChannels) &&
+        _filtersEqual(_selectedGroupIds, nextGroups)) {
+      return;
+    }
+    _selectedChannelIds = nextChannels;
+    _selectedGroupIds = nextGroups;
     _page = 1;
     _hasMore = true;
     _shorts = [];
@@ -267,9 +299,14 @@ class CommunityShortsController extends ChangeNotifier {
 
   Future<void> fetchShorts() async {
     final cacheKeySnapshot = activeCacheKey;
+    final explicitChannels = _selectedChannelIds;
+    final explicitGroups = _selectedGroupIds;
     final filterSnapshot = _activeChannelIds == null
         ? null
         : Set<String>.of(_activeChannelIds!);
+    final groupSnapshot = explicitGroups == null ? null : Set<String>.of(explicitGroups);
+    final includeGroups = (explicitChannels == null || explicitChannels.isEmpty) &&
+        (groupSnapshot == null || groupSnapshot.isEmpty);
     _page = 1;
     _hasMore = true;
     // Only block the whole feed on the network when we have nothing to show yet.
@@ -283,12 +320,19 @@ class CommunityShortsController extends ChangeNotifier {
           'type': 'SHORT',
           'limit': 30,
           'offset': 0,
-          if (filterSnapshot != null) 'channelIds': filterSnapshot.join(','),
+          if (filterSnapshot != null && (groupSnapshot == null || groupSnapshot.isEmpty || (explicitChannels != null && explicitChannels.isNotEmpty)))
+            'channelIds': filterSnapshot.join(','),
+          if (groupSnapshot != null && groupSnapshot.isNotEmpty)
+            'groupIds': groupSnapshot.join(','),
+          if (includeGroups) 'includeGroups': 'true',
         },
       );
       if (response.statusCode == 200 && response.data != null) {
         // Ignore a response that resolved under a now-stale filter mode.
-        if (!_filtersEqual(filterSnapshot, _activeChannelIds)) return;
+        if (!_filtersEqual(filterSnapshot, _activeChannelIds) ||
+            !_filtersEqual(groupSnapshot, _selectedGroupIds)) {
+          return;
+        }
         final dynamic raw = response.data;
         final List<dynamic> list =
             raw is List ? raw : (raw['videos'] ?? raw['data'] ?? []);
@@ -327,9 +371,14 @@ class CommunityShortsController extends ChangeNotifier {
   Future<void> loadMoreShorts() async {
     if (_isLoadingMore || !_hasMore) return;
 
+    final explicitChannels = _selectedChannelIds;
+    final groupSnapshot =
+        _selectedGroupIds == null ? null : Set<String>.of(_selectedGroupIds!);
     final filterSnapshot = _activeChannelIds == null
         ? null
         : Set<String>.of(_activeChannelIds!);
+    final includeGroups = (explicitChannels == null || explicitChannels.isEmpty) &&
+        (groupSnapshot == null || groupSnapshot.isEmpty);
     _isLoadingMore = true;
     _safeNotify();
 
@@ -342,11 +391,18 @@ class CommunityShortsController extends ChangeNotifier {
           'type': 'SHORT',
           'limit': 30,
           'offset': offset,
-          if (filterSnapshot != null) 'channelIds': filterSnapshot.join(','),
+          if (filterSnapshot != null && (groupSnapshot == null || groupSnapshot.isEmpty || (explicitChannels != null && explicitChannels.isNotEmpty)))
+            'channelIds': filterSnapshot.join(','),
+          if (groupSnapshot != null && groupSnapshot.isNotEmpty)
+            'groupIds': groupSnapshot.join(','),
+          if (includeGroups) 'includeGroups': 'true',
         },
       );
       if (response.statusCode == 200 && response.data != null) {
-        if (!_filtersEqual(filterSnapshot, _activeChannelIds)) return;
+        if (!_filtersEqual(filterSnapshot, _activeChannelIds) ||
+            !_filtersEqual(groupSnapshot, _selectedGroupIds)) {
+          return;
+        }
         final dynamic raw = response.data;
         final List<dynamic> list =
             raw is List ? raw : (raw['videos'] ?? raw['data'] ?? []);
