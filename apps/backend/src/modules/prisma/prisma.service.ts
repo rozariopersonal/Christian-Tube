@@ -149,7 +149,7 @@ export class PrismaService extends PrismaClient implements OnModuleInit, OnModul
           "category" TEXT NOT NULL DEFAULT 'General',
           "backgroundPreset" TEXT NOT NULL DEFAULT 'mountain_dawn',
           "tags" TEXT[] DEFAULT ARRAY[]::TEXT[],
-          "favouritesCount" INTEGER NOT NULL DEFAULT 0,
+          "likesCount" INTEGER NOT NULL DEFAULT 0,
           "sharesCount" INTEGER NOT NULL DEFAULT 0,
           "isFeatured" BOOLEAN NOT NULL DEFAULT false,
           "createdAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,

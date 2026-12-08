@@ -288,6 +288,7 @@ model User {
   displayName   String?
   photoUrl      String?
   isBlocked     Boolean               @default(false)
+  isGuest       Boolean               @default(false)
   role          String                @default("USER") // "ADMIN" or "USER"
   lastLoginAt   DateTime              @default(now())
   createdAt     DateTime              @default(now())
@@ -324,10 +325,15 @@ model UserPreference {
   id                     String   @id @default(uuid())
   userId                 String   @unique
   languages              String[] @default(["en"])
+  videoChannelIds        String[] @default([])
+  shortsChannelIds       String[] @default([])
   primaryBibleVersionId  String?  @default("NASB")
+  bibleVersionIds        String[] @default([])
   themeMode              String?  @default("system")
   accentColor            String?  @default("blue")
   defaultPage            String?  @default("feed")
+  dailyReminderEnabled   Boolean  @default(false)
+  dailyReminderTime      String?  @default("07:00")
   lockScreenWordFeedEnabled        Boolean  @default(false)
   lockScreenRefreshIntervalMinutes Int      @default(60)
   hasCompletedOnboarding           Boolean  @default(false)
@@ -355,7 +361,8 @@ model MicroFeedItem {
   category         String   @default("General")
   backgroundPreset String   @default("mountain_dawn")
   tags             String[] @default([])
-  favouritesCount  Int      @default(0)
+  // Keep the deployed column name so existing likes counts remain in place.
+  favouritesCount  Int      @default(0) @map("likesCount")
   sharesCount      Int      @default(0)
   isFeatured       Boolean  @default(false)
   createdAt        DateTime @default(now())
@@ -562,6 +569,7 @@ model UserSession {
   prevTokenGraceUntil DateTime?
   deviceId            String?
   deviceLabel         String?
+  isGuest             Boolean   @default(false)
   expiresAt           DateTime
   revokedAt           DateTime?
   revokeReason        String?
