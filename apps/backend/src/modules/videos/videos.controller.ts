@@ -78,11 +78,13 @@ export class VideosController {
     @Query('groupId') groupId?: string,
     @Query('ungrouped') ungrouped?: string,
     @Query('mediaKind') mediaKind?: MediaKindValue,
+    @Query('q') q?: string,
   ) {
     return this.videosService.listCuratedVideos({
       groupId,
       ungrouped: ungrouped === 'true' || ungrouped === '1',
       mediaKind,
+      q,
     });
   }
 
@@ -119,8 +121,8 @@ export class VideosController {
 
   @UseGuards(AdminGuard)
   @Get('requests')
-  async listRequests() {
-    return this.videosService.listVideoRequests();
+  async listRequests(@Query('status') status?: string) {
+    return this.videosService.listVideoRequests(status);
   }
 
   @UseGuards(AdminGuard)

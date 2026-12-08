@@ -124,6 +124,17 @@ import { UserSyncService } from '../../../core/services/user-sync.service';
           }
 
           <a class="pill-chip" routerLink="/channels">+ Explore Channels</a>
+          @if (!screen.isCompact()) {
+            <a
+              class="icon-btn"
+              [routerLink]="auth.isAdmin() ? '/curated-videos' : '/submit-video'"
+              [queryParams]="{ kind: 'VIDEO' }"
+              [attr.aria-label]="auth.isAdmin() ? 'Add' : 'New'"
+              [title]="auth.isAdmin() ? 'Add' : 'New'"
+            >
+              <span class="material-symbols-rounded">add</span>
+            </a>
+          }
         </div>
       </header>
 

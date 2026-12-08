@@ -297,6 +297,9 @@ class _ChristianAppState extends State<ChristianApp> {
               builder: (context, state) => CuratedVideoDetailPage(
                 videoId: state.pathParameters['id'] ?? '',
                 initialVideo: state.extra is Video ? state.extra as Video : null,
+                args: state.extra is CuratedVideoDetailArgs
+                    ? state.extra as CuratedVideoDetailArgs
+                    : null,
               ),
             ),
             GoRoute(
@@ -313,7 +316,9 @@ class _ChristianAppState extends State<ChristianApp> {
             ),
             GoRoute(
               path: '/video-groups/edit',
-              builder: (context, state) => const GroupEditorPage(),
+              builder: (context, state) => GroupEditorPage(
+                initialGroupId: state.uri.queryParameters['id'],
+              ),
             ),
             GoRoute(
               path: '/library',

@@ -98,12 +98,12 @@ class VideoService extends ChangeNotifier {
     if (changed) {
       if (_onlySubscribed || _selectedChannelIds.isEmpty) {
         if (_subscribedChannelIds.isEmpty) {
-          _requestGeneration++;
-          _videos = [];
-          _hasMore = false;
-          _isLoading = false;
-          _errorMessage = null;
-          notifyListeners();
+          _videos.removeWhere((v) => v.channelId.isNotEmpty);
+          if (triggerRefresh || _videos.isEmpty) {
+            refreshVideos();
+          } else {
+            notifyListeners();
+          }
         } else {
           _videos.removeWhere((v) =>
               v.channelId.isNotEmpty &&
@@ -115,7 +115,7 @@ class VideoService extends ChangeNotifier {
           }
         }
       }
-    } else if (triggerRefresh && _onlySubscribed && _subscribedChannelIds.isNotEmpty) {
+    } else if (triggerRefresh && _onlySubscribed) {
       refreshVideos();
     }
   }

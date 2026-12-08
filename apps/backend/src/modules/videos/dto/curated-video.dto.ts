@@ -44,6 +44,10 @@ export class SubmitVideoRequestDto {
 
   @IsOptional()
   @IsString()
+  groupId?: string;
+
+  @IsOptional()
+  @IsString()
   @MaxLength(80)
   requestedGroupName?: string;
 
@@ -118,6 +122,11 @@ export class CreateCuratedVideoDto {
   @IsString()
   @IsIn(ALLOWED_GROUP_COLORS)
   newGroupIconColor?: string;
+
+  @IsOptional()
+  @IsString()
+  @MaxLength(300)
+  titleOverride?: string;
 }
 
 export class UpdateCuratedVideoDto {
@@ -144,4 +153,9 @@ export class UpdateCuratedVideoDto {
   @IsString()
   @IsIn(ALLOWED_GROUP_COLORS)
   newGroupIconColor?: string;
+
+  @IsOptional()
+  @IsString()
+  @MaxLength(300)
+  titleOverride?: string;
 }
