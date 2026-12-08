@@ -43,6 +43,23 @@ describe('ChannelService & VideoService Shorts Following Sync', () => {
     expect(videoService.shortsHasMore()).toBe(false);
   });
 
+  it('fetches curatedOnly videos and shorts when curatedOnly=true', async () => {
+    const fetchShortsPromise = videoService.fetchShorts(true, ['g1'], true);
+    const shortReq = httpMock.expectOne((r) => r.url.endsWith('/api/videos'));
+    expect(shortReq.request.params.get('type')).toBe('SHORT');
+    expect(shortReq.request.params.get('curatedOnly')).toBe('true');
+    expect(shortReq.request.params.get('groupIds')).toBe('g1');
+    shortReq.flush({ videos: [] });
+    await fetchShortsPromise;
+
+    videoService.setFilter({ curatedOnly: true, groupIds: ['g1'] });
+    const vidReq = httpMock.expectOne((r) => r.url.endsWith('/api/videos'));
+    expect(vidReq.request.params.get('type')).toBe('VIDEO');
+    expect(vidReq.request.params.get('curatedOnly')).toBe('true');
+    expect(vidReq.request.params.get('groupIds')).toBe('g1');
+    vidReq.flush({ videos: [] });
+  });
+
   it('fetches shorts filtered by followed channelIds', async () => {
     localStorage.setItem(
       'subscribed_channel_ids',

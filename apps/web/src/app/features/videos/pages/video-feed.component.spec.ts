@@ -61,6 +61,45 @@ describe('VideoFeedComponent', () => {
         onlySubscribed: false,
       }),
     );
+
+    const curatedBtn = Array.from(chips).find((c) =>
+      c.textContent?.includes('Curated'),
+    ) as HTMLButtonElement;
+    curatedBtn.click();
+    fixture.detectChanges();
+    expect(fixture.componentInstance.filterMode()).toBe('curated');
+    expect(spy).toHaveBeenLastCalledWith(
+      expect.objectContaining({
+        curatedOnly: true,
+        onlySubscribed: false,
+      }),
+    );
+
+    videos.videos.set([
+      {
+        id: 'cur-1',
+        title: 'Curated Sermon',
+        thumbnailUrl: '',
+        channelId: '',
+        channelTitle: 'External',
+        publishedAt: '2026-01-01T00:00:00Z',
+        viewCount: 0,
+        isLive: false,
+        type: 'VIDEO',
+      },
+      {
+        id: 'ch-vid-1',
+        title: 'Channel Sermon',
+        thumbnailUrl: '',
+        channelId: 'ch-1',
+        channelTitle: 'Grace',
+        publishedAt: '2026-01-01T00:00:00Z',
+        viewCount: 0,
+        isLive: false,
+        type: 'VIDEO',
+      },
+    ]);
+    expect(fixture.componentInstance.displayVideos().map((v) => v.id)).toEqual(['cur-1']);
   });
 
   it('omits Followed Channels chip and filters All by followed channels when subscribed', () => {

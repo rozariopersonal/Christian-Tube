@@ -577,5 +577,34 @@ describe('VideosService — curated videos, search, and video requests', () => {
         data: { trackCount: 2, latestPublishedAt: new Date('2026-02-01T00:00:00Z') },
       });
     });
+
+    it('filters findAll and buildBaseFilterSql by channelId IS NULL when curatedOnly=true', async () => {
+      const { service, prisma } = makeHarness();
+      await service.findAll({ curatedOnly: true, type: 'VIDEO' });
+      expect(prisma.video.findMany).toHaveBeenCalledWith(
+        expect.objectContaining({
+          where: expect.objectContaining({
+            AND: expect.arrayContaining([{ channelId: null }]),
+          }),
+        }),
+      );
+
+      await service.findAll({ curatedOnly: 'true', groupId: 'g1', type: 'SHORT' });
+      expect(prisma.video.findMany).toHaveBeenCalledWith(
+        expect.objectContaining({
+          where: expect.objectContaining({
+            AND: expect.arrayContaining([{ channelId: null }, { groupId: 'g1' }]),
+          }),
+        }),
+      );
+
+      const sql1 = (service as any).buildBaseFilterSql({ curatedOnly: true, groupId: 'g1' });
+      expect(sql1.clause).toContain('v."channelId" IS NULL');
+      expect(sql1.clause).toContain('v."groupId" = $');
+
+      const sql2 = (service as any).buildBaseFilterSql({ curatedOnly: true, groupIds: ['g1', 'g2'] });
+      expect(sql2.clause).toContain('v."channelId" IS NULL');
+      expect(sql2.clause).toContain('ANY($');
+    });
   });
 });

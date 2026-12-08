@@ -331,9 +331,15 @@ void main() {
       );
       await tester.pump(const Duration(seconds: 2));
 
+      expect(find.text('Curated'), findsOneWidget);
+      await tester.tap(find.text('Curated'));
+      await tester.pump();
+      await tester.tap(find.text('Curated'));
+      await tester.pump();
       expect(find.text('Most Tracks'), findsOneWidget);
       await tester.tap(find.text('Newest'));
       await tester.pump();
+      await tester.ensureVisible(find.text('A–Z'));
       await tester.tap(find.text('A–Z'));
       await tester.pump();
 
@@ -353,6 +359,11 @@ void main() {
       );
       await tester.pump(const Duration(seconds: 2));
 
+      expect(find.text('Curated'), findsOneWidget);
+      await tester.tap(find.text('Curated'));
+      await tester.pump();
+      await tester.tap(find.text('Curated'));
+      await tester.pump();
       await tester.tap(find.text('Downloaded'));
       await tester.pump();
       expect(find.widgetWithText(OutlinedButton, 'Reset filters'), findsOneWidget);
