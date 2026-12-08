@@ -7,6 +7,9 @@ import 'core/api/release_revision.dart';
 import 'core/config/app_config.dart';
 import 'core/engines/active_engine.g.dart';
 import 'core/link/deep_link_controller.dart';
+import 'core/link/share_intent_controller.dart';
+import 'core/link/share_intent_parser.dart';
+import 'core/link/widgets/share_youtube_dialog.dart';
 import 'core/models/playlist.dart';
 import 'core/models/short.dart';
 import 'core/models/video.dart';
@@ -584,6 +587,17 @@ class _ChristianAppState extends State<ChristianApp> {
     );
     BiblePassageNavigator.instance.init(_router);
     DeepLinkController.instance.attach(_router);
+    ShareIntentController.instance.attach(
+      authService: _authService,
+      onTarget: _openSharedYoutubePopup,
+      onUnsupported: () {
+        _showShareMessage('Share a YouTube video or channel link.');
+      },
+      onRequireSignIn: () {
+        _router.push('/profile');
+        _showShareMessage('Sign in to add or request this YouTube link.');
+      },
+    );
     NotificationService.onNotificationPayload = (payload) {
       _router.push(payload);
     };
@@ -614,6 +628,24 @@ class _ChristianAppState extends State<ChristianApp> {
           _router.push(payload);
         });
       }
+    });
+  }
+
+  void _openSharedYoutubePopup(ParsedShareTarget target) {
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      final ctx = _router.routerDelegate.navigatorKey.currentContext;
+      if (ctx == null || !ctx.mounted) return;
+      showShareYoutubeDialog(ctx, target: target);
+    });
+  }
+
+  void _showShareMessage(String message) {
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      final ctx = _router.routerDelegate.navigatorKey.currentContext;
+      if (ctx == null || !ctx.mounted) return;
+      ScaffoldMessenger.maybeOf(ctx)?.showSnackBar(
+        SnackBar(content: Text(message)),
+      );
     });
   }
 

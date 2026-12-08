@@ -9,8 +9,31 @@ import io.flutter.embedding.engine.FlutterEngine
 import io.flutter.plugin.common.MethodChannel
 
 class MainActivity : AudioServiceActivity() {
+    companion object {
+        private const val SHARE_CHANNEL = "org.rozario.christiantube/share"
+    }
+
+    private var shareChannel: MethodChannel? = null
+
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
         super.configureFlutterEngine(flutterEngine)
+        shareChannel = MethodChannel(
+            flutterEngine.dartExecutor.binaryMessenger,
+            SHARE_CHANNEL
+        ).also { channel ->
+            channel.setMethodCallHandler { call, result ->
+                when (call.method) {
+                    "getInitialSharedText" -> {
+                        val text = extractSharedText(intent)
+                        if (text != null) {
+                            intent?.removeExtra(Intent.EXTRA_TEXT)
+                        }
+                        result.success(text)
+                    }
+                    else -> result.notImplemented()
+                }
+            }
+        }
         MethodChannel(
             flutterEngine.dartExecutor.binaryMessenger,
             ScreensaverActivity.CHANNEL_NAME
@@ -55,5 +78,21 @@ class MainActivity : AudioServiceActivity() {
                 else -> result.notImplemented()
             }
         }
+    }
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        setIntent(intent)
+        val text = extractSharedText(intent)
+        if (text != null) {
+            intent.removeExtra(Intent.EXTRA_TEXT)
+            shareChannel?.invokeMethod("onSharedText", text)
+        }
+    }
+
+    private fun extractSharedText(intent: Intent?): String? {
+        if (intent == null || intent.action != Intent.ACTION_SEND) return null
+        val text = intent.getStringExtra(Intent.EXTRA_TEXT)?.trim()
+        return if (text.isNullOrEmpty()) null else text
     }
 }

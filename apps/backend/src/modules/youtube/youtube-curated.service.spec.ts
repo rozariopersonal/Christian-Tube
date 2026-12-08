@@ -175,77 +175,12 @@ describe('YoutubeService — curation URL parsing, resolving, and search', () =>
       });
     });
 
-    it('parses ytInitialData search HTML into normalized video results', async () => {
+    it('returns empty array for non-URL keyword queries without HTML scraping', async () => {
       const svc = makeService();
-      const fakeInitialData = {
-        contents: {
-          a: {
-            videoRenderer: {
-              videoId: 'abcDEF12345',
-              title: { runs: [{ text: 'Grace Alone' }] },
-              ownerText: {
-                runs: [
-                  {
-                    text: 'Truth Ministry',
-                    navigationEndpoint: { browseEndpoint: { browseId: 'UCtruth' } },
-                  },
-                ],
-              },
-              lengthText: { simpleText: '10:15' },
-              viewCountText: { simpleText: '1,234 views' },
-              publishedTimeText: { simpleText: '2 days ago' },
-              thumbnail: { thumbnails: [{ url: 'https://img/1.jpg' }] },
-            },
-          },
-        },
-      };
-      mockedAxios.get.mockResolvedValueOnce({
-        data: `<html><script>var ytInitialData = ${JSON.stringify(fakeInitialData)};</script></html>`,
-      } as any);
-
-      const results = await svc.searchVideos('grace alone');
-      expect(results).toHaveLength(1);
-      expect(results[0]).toMatchObject({
-        id: 'abcDEF12345',
-        title: 'Grace Alone',
-        channelName: 'Truth Ministry',
-        channelId: 'UCtruth',
-        duration: '10:15',
-        videoType: 'VIDEO',
-      });
-    });
-
-    it('parses lockupViewModel and shortsLockupViewModel and handles search errors gracefully', async () => {
-      const svc = makeService();
-      const ytData = {
-        contents: {
-          lockupNode: {
-            lockupViewModel: {
-              contentId: 'locKUp12345',
-              contentType: 'LOCKUP_CONTENT_TYPE_SHORTS',
-              metadata: {
-                lockupMetadataViewModel: { title: { content: 'Lockup Short' } },
-              },
-            },
-          },
-          reelNode: {
-            reelItemRenderer: {
-              videoId: 'reElId12345',
-              headline: { simpleText: 'Reel Short' },
-              thumbnail: { thumbnails: [{ url: 'https://img/reel.jpg' }] },
-            },
-          },
-        },
-      };
-      mockedAxios.get.mockResolvedValueOnce({
-        data: `<html><script>window["ytInitialData"] = ${JSON.stringify(ytData)};</script></html>`,
-      } as any);
-      const parsed = await svc.searchVideos('lockup');
-      expect(parsed).toHaveLength(2);
-      expect(parsed.map((p) => p.id)).toEqual(['locKUp12345', 'reElId12345']);
-
-      mockedAxios.get.mockRejectedValueOnce(new Error('network error'));
+      mockedAxios.get.mockClear();
+      expect(await svc.searchVideos('grace alone')).toEqual([]);
       expect(await svc.searchVideos('broken query')).toEqual([]);
+      expect(mockedAxios.get).not.toHaveBeenCalled();
     });
   });
 
