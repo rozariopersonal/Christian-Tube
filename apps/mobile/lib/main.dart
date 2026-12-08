@@ -38,6 +38,7 @@ import 'features/profile/admin_users_screen.dart';
 import 'features/admin/screens/audio_processor_report_screen.dart';
 import 'features/admin/services/admin_audio_background_coordinator.dart';
 import 'features/admin/services/admin_fcm_service.dart';
+import 'features/admin/services/admin_pending_requests_service.dart';
 import 'features/profile/profile_screen.dart';
 import 'features/profile/settings_screen.dart';
 import 'features/profile/subscriptions_screen.dart';
@@ -156,6 +157,7 @@ class _ChristianAppState extends State<ChristianApp> {
   final UserService _userService = UserService();
   final ChannelService _channelService = ChannelService();
   final UserPreferenceService _preferenceService = UserPreferenceService();
+  bool _wasAdmin = false;
 
   late final GoRouter _router;
 
@@ -285,7 +287,10 @@ class _ChristianAppState extends State<ChristianApp> {
               ),
             GoRoute(
               path: '/channels',
-              builder: (context, state) => const ChannelsScreen(),
+              builder: (context, state) => ChannelsScreen(
+                initialTab: state.uri.queryParameters['tab'],
+                initialRequestKind: state.uri.queryParameters['kind'],
+              ),
             ),
             GoRoute(
               path: '/curated-videos',
@@ -585,11 +590,16 @@ class _ChristianAppState extends State<ChristianApp> {
     UserPushService.instance.initialize(
       onNavigate: (route) => _router.push(route),
     );
-    // Initialize admin background audio processor & FCM push when signed in as Admin
-    if (AuthService().isAdmin) {
+    // Initialize admin background audio processor, FCM push & pending badge when signed in as Admin
+    _wasAdmin = _authService.isAdmin;
+    if (_wasAdmin) {
       AdminAudioBackgroundCoordinator.instance.initializeForAdmin();
-      AdminFcmService.instance.initializeForAdmin();
+      AdminFcmService.instance.initializeForAdmin(
+        onNavigate: (route) => _router.push(route),
+      );
+      AdminPendingRequestsService.instance.refresh();
     }
+    _authService.addListener(_onAdminAuthChanged);
     NotificationService().plugin.getNotificationAppLaunchDetails().then((details) {
       final response = details?.notificationResponse;
       final payload = response?.payload;
@@ -605,6 +615,25 @@ class _ChristianAppState extends State<ChristianApp> {
         });
       }
     });
+  }
+
+  void _onAdminAuthChanged() {
+    final isAdminNow = _authService.isAdmin;
+    if (isAdminNow && !_wasAdmin) {
+      AdminAudioBackgroundCoordinator.instance.initializeForAdmin();
+      AdminFcmService.instance.initializeForAdmin(
+        onNavigate: (route) => _router.push(route),
+      );
+      AdminPendingRequestsService.instance.refresh();
+    } else if (!isAdminNow && _wasAdmin) {
+      final token = AdminFcmService.instance.registeredToken;
+      AdminAudioBackgroundCoordinator.instance.cleanupOnSignOut(
+        fcmToken: token,
+      );
+      AdminFcmService.instance.resetOnSignOut();
+      AdminPendingRequestsService.instance.clear();
+    }
+    _wasAdmin = isAdminNow;
   }
 
   Widget _buildAudioSection(AudioFormat format, Object? extra) {

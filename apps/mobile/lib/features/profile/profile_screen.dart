@@ -16,6 +16,7 @@ import '../../core/layout/adaptivity.dart';
 import '../../core/layout/content_width.dart';
 import '../../core/models/video.dart';
 import '../../core/config/app_config.dart';
+import '../admin/services/admin_pending_requests_service.dart';
 import '../admin/widgets/promotion_sheet.dart';
 
 class ProfileScreen extends StatelessWidget {
@@ -580,15 +581,57 @@ class ProfileScreen extends StatelessWidget {
                 const Divider(height: 24),
 
                 // Channels Section
-                ListTile(
-                  contentPadding: const EdgeInsets.symmetric(horizontal: 16),
-                  leading: const Icon(Icons.category_outlined),
-                  title: const Text('Channels',
-                      style:
-                          TextStyle(fontWeight: FontWeight.bold, fontSize: 15)),
-                  trailing: const Icon(Icons.chevron_right, size: 20),
-                  onTap: () {
-                    context.push('/channels');
+                ListenableBuilder(
+                  listenable: AdminPendingRequestsService.instance,
+                  builder: (context, _) {
+                    final pendingCount = authService.isAdmin
+                        ? AdminPendingRequestsService.instance.total
+                        : 0;
+                    return ListTile(
+                      contentPadding: const EdgeInsets.symmetric(horizontal: 16),
+                      leading: const Icon(Icons.category_outlined),
+                      title: const Text(
+                        'Channels',
+                        style: TextStyle(
+                          fontWeight: FontWeight.bold,
+                          fontSize: 15,
+                        ),
+                      ),
+                      trailing: Row(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          if (pendingCount > 0) ...[
+                            Container(
+                              padding: const EdgeInsets.symmetric(
+                                horizontal: 8,
+                                vertical: 2,
+                              ),
+                              decoration: BoxDecoration(
+                                color: context.tokens.accent,
+                                borderRadius: BorderRadius.circular(12),
+                              ),
+                              child: Text(
+                                '$pendingCount',
+                                style: TextStyle(
+                                  fontSize: 12,
+                                  fontWeight: FontWeight.bold,
+                                  color: context.tokens.onSurface,
+                                ),
+                              ),
+                            ),
+                            const SizedBox(width: 6),
+                          ],
+                          const Icon(Icons.chevron_right, size: 20),
+                        ],
+                      ),
+                      onTap: () {
+                        context.push(
+                          pendingCount > 0
+                              ? '/channels?tab=requests'
+                              : '/channels',
+                        );
+                      },
+                    );
                   },
                 ),
 

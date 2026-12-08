@@ -750,7 +750,10 @@ export class ChannelsComponent implements OnInit {
     this.busyRequestIds.update((s) => new Set(s).add(req.id));
     try {
       await this.curatedService.approveVideoRequest(req.id);
-      await this.loadVideoRequests();
+      await Promise.all([
+        this.loadVideoRequests(),
+        this.channelService.refreshPendingRequestsSummary(),
+      ]);
     } finally {
       this.busyRequestIds.update((s) => {
         const next = new Set(s);
@@ -764,7 +767,10 @@ export class ChannelsComponent implements OnInit {
     this.busyRequestIds.update((s) => new Set(s).add(req.id));
     try {
       await this.curatedService.rejectVideoRequest(req.id);
-      await this.loadVideoRequests();
+      await Promise.all([
+        this.loadVideoRequests(),
+        this.channelService.refreshPendingRequestsSummary(),
+      ]);
     } finally {
       this.busyRequestIds.update((s) => {
         const next = new Set(s);

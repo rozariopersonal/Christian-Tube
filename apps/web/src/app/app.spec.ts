@@ -161,6 +161,13 @@ describe('App & Phase 1 Core Services', () => {
     const el = fixture.nativeElement as HTMLElement;
     const topbarChannelsLink = el.querySelector('.topbar-right a[routerLink="/channels"]');
     expect(topbarChannelsLink).toBeNull();
+
+    shell.sidebarExpanded.set(true);
+    shell.auth.isAdmin.set(true);
+    shell.channels.pendingRequestsSummary.set({ channelRequests: 2, videoRequests: 1, total: 3 });
+    fixture.detectChanges();
+    const badge = el.querySelector('.nav-badge');
+    expect(badge?.textContent?.trim()).toBe('3');
   });
 
   it('infers book language from bookId prefix and generates multi-mirror page & cover image URLs', () => {

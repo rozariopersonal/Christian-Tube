@@ -19,8 +19,12 @@ function makeService(cache?: { getOrSet: jest.Mock; invalidate: jest.Mock }) {
       findMany: jest.fn().mockResolvedValue([]),
       findFirst: jest.fn().mockResolvedValue(null),
       findUnique: jest.fn(),
+      count: jest.fn().mockResolvedValue(0),
       create: jest.fn(),
       update: jest.fn(),
+    },
+    videoRequest: {
+      count: jest.fn().mockResolvedValue(0),
     },
     channelSubscription: {
       findMany: jest.fn(),
@@ -41,13 +45,18 @@ function makeService(cache?: { getOrSet: jest.Mock; invalidate: jest.Mock }) {
     syncChannel: jest.fn().mockResolvedValue(undefined),
     subscribeChannelToWebSub: jest.fn().mockResolvedValue(undefined),
   };
+  const push = {
+    notifyAdminRequest: jest.fn().mockResolvedValue(undefined),
+  };
   const service = new ChannelsService(
     prisma as any,
     configService as any,
     syncService as any,
     cache as any,
+    undefined,
+    push as any,
   );
-  return { service, prisma, configService, syncService, cache };
+  return { service, prisma, configService, syncService, cache, push };
 }
 
 function subscriptionRow(userId: string, channelId: string) {
@@ -265,12 +274,13 @@ describe('ChannelsService channel requests & search', () => {
     });
 
     it('stores normalized channelUrl, channelName, notes, and submittedBy', async () => {
-      const { service, prisma } = makeService();
+      const { service, prisma, push } = makeService();
       jest.spyOn(service, 'resolveChannelInfo').mockResolvedValue(null);
       prisma.channelRequest.create.mockImplementation(async ({ data }: any) => ({
         id: 'req_1',
         ...data,
       }));
+      push.notifyAdminRequest.mockRejectedValueOnce(new Error('fcm down'));
 
       const created = await service.createRequest({
         channelUrl: 'https://www.youtube.com/@GraceFellowship/featured',
@@ -285,6 +295,26 @@ describe('ChannelsService channel requests & search', () => {
         notes: 'Great Sunday sermons',
         submittedBy: 'user@example.com',
         status: 'PENDING',
+      });
+      expect(push.notifyAdminRequest).toHaveBeenCalledWith(
+        expect.objectContaining({
+          kind: 'channel',
+          requestId: 'req_1',
+          title: 'Grace Fellowship',
+        }),
+      );
+    });
+
+    it('getPendingRequestsSummary returns pending counts for channels and videos', async () => {
+      const { service, prisma } = makeService();
+      prisma.channelRequest.count.mockResolvedValueOnce(2);
+      prisma.videoRequest.count.mockResolvedValueOnce(4);
+
+      const summary = await service.getPendingRequestsSummary();
+      expect(summary).toEqual({
+        channelRequests: 2,
+        videoRequests: 4,
+        total: 6,
       });
     });
   });

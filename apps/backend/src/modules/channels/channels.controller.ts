@@ -37,6 +37,12 @@ export class ChannelsController {
     return this.channelsService.listRequests();
   }
 
+  @UseGuards(AdminGuard)
+  @Get('requests/summary')
+  async getPendingRequestsSummary() {
+    return this.channelsService.getPendingRequestsSummary();
+  }
+
   @UseGuards(AuthGuard)
   @Get('subscriptions')
   async getSubscriptions(@CurrentUser() user: CurrentUserType) {

@@ -15,6 +15,7 @@ import { PrismaService } from '../prisma/prisma.service';
 import { SyncService } from '../sync/sync.service';
 import { CacheService } from '../cache/cache.service';
 import { VideoVectorService } from '../video-vector/video-vector.service';
+import { AdminPushService } from '../admin-audio-processor/admin-push.service';
 
 @Injectable()
 export class ChannelsService {
@@ -26,6 +27,7 @@ export class ChannelsService {
     private readonly syncService: SyncService,
     @Optional() private readonly cache?: CacheService,
     @Optional() private readonly videoVector?: VideoVectorService,
+    @Optional() private readonly push?: AdminPushService,
   ) {}
 
   isAdmin(email?: string): boolean {
@@ -800,6 +802,18 @@ export class ChannelsService {
     });
   }
 
+  async getPendingRequestsSummary() {
+    const [channelRequests, videoRequests] = await Promise.all([
+      this.prisma.channelRequest.count({ where: { status: 'PENDING' } }),
+      this.prisma.videoRequest.count({ where: { status: 'PENDING' } }),
+    ]);
+    return {
+      channelRequests,
+      videoRequests,
+      total: channelRequests + videoRequests,
+    };
+  }
+
   async createRequest(data: {
     channelUrl: string;
     channelName?: string;
@@ -860,7 +874,7 @@ export class ChannelsService {
     const cleanName = (data.channelName || '').trim() || resolvedName || null;
     const cleanNotes = (data.notes || '').trim() || null;
 
-    return this.prisma.channelRequest.create({
+    const created = await this.prisma.channelRequest.create({
       data: {
         channelUrl: resolvedId || normalized,
         channelName: cleanName,
@@ -869,6 +883,21 @@ export class ChannelsService {
         status: 'PENDING',
       },
     });
+
+    if (this.push) {
+      void this.push
+        .notifyAdminRequest({
+          kind: 'channel',
+          requestId: created.id,
+          title: created.channelName || created.channelUrl,
+          submittedBy: created.submittedBy,
+        })
+        .catch((err: any) =>
+          this.logger.warn(`Admin channel request push failed: ${err?.message || err}`),
+        );
+    }
+
+    return created;
   }
 
   async approveRequest(id: string, adminEmail?: string) {

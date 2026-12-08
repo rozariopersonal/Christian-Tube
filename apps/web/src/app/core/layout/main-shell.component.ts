@@ -289,6 +289,11 @@ const COMPACT_SUBPAGE_PREFIXES = [
                     >
                       <span class="material-symbols-rounded">tune</span>
                       <span>Manage Channels</span>
+                      @if (channels.pendingRequestsSummary().total > 0) {
+                        <span class="nav-badge">
+                          {{ channels.pendingRequestsSummary().total }}
+                        </span>
+                      }
                     </a>
                   </div>
                 }
@@ -675,6 +680,21 @@ const COMPACT_SUBPAGE_PREFIXES = [
 
       .side-link.active .material-symbols-rounded {
         font-variation-settings: 'FILL' 1, 'wght' 500, 'GRAD' 0, 'opsz' 24;
+      }
+
+      .nav-badge {
+        margin-left: auto;
+        min-width: 20px;
+        height: 20px;
+        padding: 0 6px;
+        border-radius: 999px;
+        background-color: var(--accent);
+        color: var(--on-accent, #ffffff);
+        font-size: 11px;
+        font-weight: 700;
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
       }
 
       .side-avatar {

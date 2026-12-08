@@ -15,6 +15,7 @@ import { CacheService } from "../cache/cache.service";
 import { parseYoutubeVideoInput, YoutubeService } from "../youtube/youtube.service";
 import { VideoVectorService } from "../video-vector/video-vector.service";
 import { AdminAudioProcessorService } from "../admin-audio-processor/admin-audio-processor.service";
+import { AdminPushService } from "../admin-audio-processor/admin-push.service";
 import { slugifyGroupName } from "../video-groups/video-groups.service";
 import {
   ApproveVideoRequestDto,
@@ -70,6 +71,7 @@ export class VideosService implements OnModuleInit {
     @Optional() private readonly youtubeService?: YoutubeService,
     @Optional() private readonly videoVector?: VideoVectorService,
     @Optional() private readonly adminAudioProcessor?: AdminAudioProcessorService,
+    @Optional() private readonly push?: AdminPushService,
   ) {}
 
   async onModuleInit() {
@@ -1731,6 +1733,19 @@ export class VideosService implements OnModuleInit {
     });
 
     await this.cache?.invalidate("video-search");
+    if (this.push) {
+      void this.push
+        .notifyAdminRequest({
+          kind: "video",
+          requestId: created.id,
+          title: created.title,
+          submittedBy: created.submittedBy,
+          mediaKind: created.requestedKind,
+        })
+        .catch((err: any) =>
+          this.logger.warn(`Admin video request push failed: ${err?.message || err}`),
+        );
+    }
     return { status: "submitted", request: created };
   }
 

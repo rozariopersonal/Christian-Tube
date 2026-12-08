@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
 import '../../core/models/user.dart';
 import '../../core/theme/app_tokens.dart';
+import '../../features/admin/services/admin_pending_requests_service.dart';
 import '../../features/auth/auth_service.dart';
 
 /// Profile avatar trigger that surfaces sync-paused / session-expired state
@@ -99,6 +100,40 @@ class SyncAvatarButton extends StatelessWidget {
                         color: tokens.background,
                       ),
                     ),
+                  )
+                else if (_readIsAdmin(auth))
+                  ListenableBuilder(
+                    listenable: AdminPendingRequestsService.instance,
+                    builder: (context, _) {
+                      final count = AdminPendingRequestsService.instance.total;
+                      if (count <= 0) return const SizedBox.shrink();
+                      return Positioned(
+                        right: -4,
+                        top: -4,
+                        child: Container(
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 5,
+                            vertical: 1,
+                          ),
+                          decoration: BoxDecoration(
+                            color: accent,
+                            borderRadius: BorderRadius.circular(10),
+                            border: Border.all(
+                              color: tokens.surface,
+                              width: 1.5,
+                            ),
+                          ),
+                          child: Text(
+                            '$count',
+                            style: TextStyle(
+                              fontSize: 10,
+                              fontWeight: FontWeight.bold,
+                              color: tokens.background,
+                            ),
+                          ),
+                        ),
+                      );
+                    },
                   ),
               ],
             ),
@@ -106,6 +141,15 @@ class SyncAvatarButton extends StatelessWidget {
         ),
       ),
     );
+  }
+
+  bool _readIsAdmin(AuthService? auth) {
+    if (auth == null) return false;
+    try {
+      return auth.isAdmin == true;
+    } catch (_) {
+      return false;
+    }
   }
 }
 
