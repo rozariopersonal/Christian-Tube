@@ -57,7 +57,7 @@ void main() {
   _MockCuratedVideosController buildCuratedMock(YoutubeSearchResult result) {
     final ctrl = _MockCuratedVideosController();
     when(
-      () => ctrl.loadInitial(includeAdminGroups: any(named: 'includeAdminGroups')),
+      () => ctrl.loadGroupsOnly(includeAdminGroups: any(named: 'includeAdminGroups')),
     ).thenAnswer((_) async {});
     when(() => ctrl.searchYoutube(any())).thenAnswer((_) async {});
     when(() => ctrl.state).thenReturn(
@@ -333,6 +333,47 @@ void main() {
       await tester.pump(const Duration(milliseconds: 100));
 
       verify(() => channelSvc.submitChannelRequest(any())).called(1);
+    });
+
+    testWidgets('formats raw 500 DioException string cleanly in error state', (
+      tester,
+    ) async {
+      final auth = _MockAuthService();
+      when(() => auth.isAdmin).thenReturn(true);
+      final ctrl = _MockCuratedVideosController();
+      when(
+        () => ctrl.loadGroupsOnly(includeAdminGroups: any(named: 'includeAdminGroups')),
+      ).thenAnswer((_) async {});
+      when(() => ctrl.searchYoutube(any())).thenAnswer((_) async {});
+      when(() => ctrl.state).thenReturn(
+        const CuratedVideosState(
+          youtubeResults: [],
+          errorMessage: 'DioException [bad response]: status code of 500',
+        ),
+      );
+
+      await tester.pumpWidget(
+        wrap(
+          ShareYoutubeDialog(
+            target: const ParsedShareTarget(
+              kind: ShareTargetKind.video,
+              normalizedUrl: 'https://www.youtube.com/watch?v=K9xT4mQ2pLw',
+              videoId: 'K9xT4mQ2pLw',
+            ),
+            authService: auth,
+            curatedController: ctrl,
+          ),
+        ),
+      );
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 100));
+
+      expect(
+        find.text(
+          'Server error (HTTP 500) while extracting YouTube details. Please try again.',
+        ),
+        findsOneWidget,
+      );
     });
   });
 }

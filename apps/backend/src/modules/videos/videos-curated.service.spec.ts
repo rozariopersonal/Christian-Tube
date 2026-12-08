@@ -203,6 +203,15 @@ describe('VideosService — curated videos, search, and video requests', () => {
         expect.any(Function),
       );
     });
+
+    it('still returns resolved metadata if Postgres enrichment fails', async () => {
+      const { service, prisma, youtube } = makeHarness({ cache: null });
+      youtube.searchVideos.mockResolvedValue([sampleResolved]);
+      prisma.video.findMany.mockRejectedValueOnce(new Error('db unavailable'));
+      const res = await service.searchYoutubeVideos('https://youtu.be/dQw4w9WgXcQ');
+      expect(res).toHaveLength(1);
+      expect(res[0].id).toBe(sampleResolved.id);
+    });
   });
 
   describe('listCuratedVideos', () => {
