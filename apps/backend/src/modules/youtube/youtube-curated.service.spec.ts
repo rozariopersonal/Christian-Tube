@@ -145,6 +145,34 @@ describe('YoutubeService — curation URL parsing, resolving, and search', () =>
         embeddable: true,
       });
     });
+
+    it('falls back to oEmbed + watch-page duration when API key is missing/throttled', async () => {
+      const svc = makeService();
+      jest.spyOn(svc, 'verifyVideosVisibility').mockResolvedValueOnce(new Map());
+      (axios.get as jest.Mock).mockImplementation((url: string) => {
+        if (url.includes('/oembed')) {
+          return Promise.resolve({
+            data: {
+              title: 'Short Devotional',
+              author_name: 'Spurgeon Clips',
+              thumbnail_url: 'https://i.ytimg.com/vi/dQw4w9WgXcQ/hqdefault.jpg',
+            },
+          });
+        }
+        return Promise.resolve({
+          data: '<script>var x = {"lengthSeconds":"58"};</script>',
+        });
+      });
+
+      const resolved = await svc.resolveVideoForCuration('dQw4w9WgXcQ');
+      expect(resolved).toMatchObject({
+        id: 'dQw4w9WgXcQ',
+        title: 'Short Devotional',
+        channelName: 'Spurgeon Clips',
+        duration: '0:58',
+        durationSeconds: 58,
+      });
+    });
   });
 
   describe('searchVideos', () => {
