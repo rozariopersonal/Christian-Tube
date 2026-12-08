@@ -146,4 +146,18 @@ describe('ChannelService (requests & YouTube search)', () => {
     expect(service.channelRequests()).toHaveLength(1);
     expect(service.channelRequests()[0].channelName).toBe('New Channel');
   });
+
+  it('refreshPendingRequestsSummary updates pendingRequestsSummary for admins', async () => {
+    isAdminSig.set(true);
+    apiMock.get.mockReturnValueOnce(
+      of({ channelRequests: 2, videoRequests: 3, total: 5 }),
+    );
+    await service.refreshPendingRequestsSummary();
+    expect(apiMock.get).toHaveBeenCalledWith('/api/channels/requests/summary');
+    expect(service.pendingRequestsSummary()).toEqual({
+      channelRequests: 2,
+      videoRequests: 3,
+      total: 5,
+    });
+  });
 });

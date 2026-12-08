@@ -8,6 +8,7 @@ import '../../core/models/video_group.dart';
 import '../../core/theme/app_tokens.dart';
 import '../../shared/ui/channel_card.dart';
 import '../../shared/ui/channel_follow_tile.dart';
+import '../admin/services/admin_pending_requests_service.dart';
 import '../auth/auth_service.dart';
 import '../curated/services/curated_videos_service.dart';
 import 'channel_detail_screen.dart';
@@ -23,7 +24,14 @@ import 'widgets/request_channel_sheet.dart';
 const double kChannelCardGridExtent = 300;
 
 class ChannelsScreen extends StatefulWidget {
-  const ChannelsScreen({super.key});
+  final String? initialTab;
+  final String? initialRequestKind;
+
+  const ChannelsScreen({
+    super.key,
+    this.initialTab,
+    this.initialRequestKind,
+  });
 
   @override
   State<ChannelsScreen> createState() => _ChannelsScreenState();
@@ -48,15 +56,38 @@ class _ChannelsScreenState extends State<ChannelsScreen>
     super.initState();
     _tabController = TabController(length: 2, vsync: this);
     _wasAdmin = _authService.isAdmin;
+    _applyInitialRouteSelection();
     _channelService.loadSubscriptions();
     if (_wasAdmin) {
       _channelService.fetchAdminChannels();
       _channelService.fetchRequests();
       _loadVideoRequests();
+      AdminPendingRequestsService.instance.refresh();
     } else {
       _channelService.fetchChannels();
     }
     _authService.addListener(_onAuthChanged);
+  }
+
+  void _applyInitialRouteSelection() {
+    if (!_authService.isAdmin) return;
+    if (widget.initialTab == 'requests') {
+      _tabController.index = 1;
+      if (widget.initialRequestKind == 'video') {
+        _requestsSegment = 1;
+      } else if (widget.initialRequestKind == 'channel') {
+        _requestsSegment = 0;
+      }
+    }
+  }
+
+  @override
+  void didUpdateWidget(covariant ChannelsScreen oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.initialTab != widget.initialTab ||
+        oldWidget.initialRequestKind != widget.initialRequestKind) {
+      _applyInitialRouteSelection();
+    }
   }
 
   Future<void> _loadVideoRequests() async {
@@ -106,6 +137,10 @@ class _ChannelsScreenState extends State<ChannelsScreen>
         final requests = _channelService.channelRequests;
         final pendingRequests =
             requests.where((r) => r['status'] == 'PENDING').toList();
+        final pendingVideoCount =
+            _videoRequests.where((r) => r.status == 'PENDING').length;
+        final totalPendingRequests =
+            pendingRequests.length + pendingVideoCount;
 
         return Scaffold(
           appBar: AppBar(
@@ -181,7 +216,7 @@ class _ChannelsScreenState extends State<ChannelsScreen>
                           mainAxisAlignment: MainAxisAlignment.center,
                           children: [
                             const Text('Requests'),
-                            if (pendingRequests.isNotEmpty) ...[
+                            if (totalPendingRequests > 0) ...[
                               const SizedBox(width: 6),
                               Container(
                                 padding: const EdgeInsets.symmetric(
@@ -193,7 +228,7 @@ class _ChannelsScreenState extends State<ChannelsScreen>
                                   borderRadius: BorderRadius.circular(10),
                                 ),
                                 child: Text(
-                                  '${pendingRequests.length}',
+                                  '$totalPendingRequests',
                                   style: TextStyle(
                                     fontSize: 11,
                                     fontWeight: FontWeight.bold,
@@ -654,6 +689,7 @@ class _ChannelsScreenState extends State<ChannelsScreen>
                                   try {
                                     await _curatedService.rejectVideoRequest(req.id);
                                     await _loadVideoRequests();
+                                    AdminPendingRequestsService.instance.refresh();
                                   } finally {
                                     if (mounted) {
                                       setState(() => _busyRequestIds.remove(req.id));
@@ -686,6 +722,7 @@ class _ChannelsScreenState extends State<ChannelsScreen>
                                   try {
                                     await _curatedService.approveVideoRequest(req.id);
                                     await _loadVideoRequests();
+                                    AdminPendingRequestsService.instance.refresh();
                                   } finally {
                                     if (mounted) {
                                       setState(() => _busyRequestIds.remove(req.id));
@@ -906,6 +943,9 @@ class _ChannelsScreenState extends State<ChannelsScreen>
         id,
         _authService.currentUser?.email,
       );
+      if (success) {
+        AdminPendingRequestsService.instance.refresh();
+      }
       if (context.mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(
@@ -1068,6 +1108,9 @@ class _ChannelsScreenState extends State<ChannelsScreen>
                   requestId,
                   reason,
                 );
+                if (ok) {
+                  AdminPendingRequestsService.instance.refresh();
+                }
                 if (context.mounted) {
                   ScaffoldMessenger.of(context).showSnackBar(
                     SnackBar(

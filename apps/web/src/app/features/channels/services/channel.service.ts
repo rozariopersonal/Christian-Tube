@@ -27,6 +27,11 @@ export class ChannelService {
   readonly channelRequests = signal<ChannelRequest[]>([]);
   readonly isLoading = signal<boolean>(false);
   readonly isLoadingRequests = signal<boolean>(false);
+  readonly pendingRequestsSummary = signal<{
+    channelRequests: number;
+    videoRequests: number;
+    total: number;
+  }>({ channelRequests: 0, videoRequests: 0, total: 0 });
 
   private syncedUserId: string | null | undefined = undefined;
   private inFlightSubscriptionsSync: Promise<void> | null = null;
@@ -51,8 +56,16 @@ export class ChannelService {
               this.setLocalSubscriptions(localIds);
             }
             if (!needsSignIn) void this.loadSubscriptions();
+            if (!needsSignIn && this.auth.isAdmin()) {
+              void this.refreshPendingRequestsSummary();
+            }
           } else {
             this.channelRequests.set([]);
+            this.pendingRequestsSummary.set({
+              channelRequests: 0,
+              videoRequests: 0,
+              total: 0,
+            });
             const ids = this.readLocalSubscriptions();
             const followed = new Set(ids);
             this.subscribedIds.set(ids);
@@ -252,6 +265,36 @@ export class ChannelService {
     }
   }
 
+  async refreshPendingRequestsSummary(): Promise<void> {
+    if (!this.auth.isAdmin()) {
+      this.pendingRequestsSummary.set({
+        channelRequests: 0,
+        videoRequests: 0,
+        total: 0,
+      });
+      return;
+    }
+    try {
+      const res = await firstValueFrom(
+        this.api.get<{
+          channelRequests?: number;
+          videoRequests?: number;
+          total?: number;
+        }>('/api/channels/requests/summary'),
+      );
+      const channelRequests = Number(res?.channelRequests ?? 0);
+      const videoRequests = Number(res?.videoRequests ?? 0);
+      const total = Number(res?.total ?? channelRequests + videoRequests);
+      this.pendingRequestsSummary.set({
+        channelRequests,
+        videoRequests,
+        total,
+      });
+    } catch {
+      // Keep existing summary on transient failure
+    }
+  }
+
   async fetchRequests(): Promise<void> {
     if (!this.auth.isAdmin()) {
       this.channelRequests.set([]);
@@ -290,7 +333,10 @@ export class ChannelService {
         }),
       );
       if (this.auth.isAdmin()) {
-        await this.fetchRequests();
+        await Promise.all([
+        this.fetchRequests(),
+        this.refreshPendingRequestsSummary(),
+      ]);
       }
       return { ok: true };
     } catch (error) {
@@ -333,7 +379,11 @@ export class ChannelService {
       await firstValueFrom(
         this.api.post(`/api/channels/requests/${requestId}/approve`, {}),
       );
-      await Promise.all([this.fetchRequests(), this.fetchAdminChannels()]);
+      await Promise.all([
+        this.fetchRequests(),
+        this.fetchAdminChannels(),
+        this.refreshPendingRequestsSummary(),
+      ]);
       return { ok: true };
     } catch (error) {
       return {
@@ -353,7 +403,10 @@ export class ChannelService {
           reason: reason?.trim() || undefined,
         }),
       );
-      await this.fetchRequests();
+      await Promise.all([
+        this.fetchRequests(),
+        this.refreshPendingRequestsSummary(),
+      ]);
       return { ok: true };
     } catch (error) {
       return {

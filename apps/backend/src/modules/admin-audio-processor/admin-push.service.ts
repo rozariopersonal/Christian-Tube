@@ -1,6 +1,7 @@
-import { Injectable, Logger } from '@nestjs/common';
+import { Injectable, Logger, Optional } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { CacheService } from '../cache/cache.service';
+import { FirebaseAdminService } from '../notifications/firebase-admin.service';
 
 @Injectable()
 export class AdminPushService {
@@ -11,6 +12,7 @@ export class AdminPushService {
   constructor(
     private readonly configService: ConfigService,
     private readonly cache: CacheService,
+    @Optional() private readonly firebaseAdmin?: FirebaseAdminService,
   ) {}
 
   private deviceTokensKey(): string {
@@ -18,6 +20,9 @@ export class AdminPushService {
   }
 
   private ensureFirebase(): any {
+    if (this.firebaseAdmin) {
+      return this.firebaseAdmin.getApp();
+    }
     if (this.firebaseApp) return this.firebaseApp;
     if (this.initAttempted) return null;
     this.initAttempted = true;
@@ -75,7 +80,7 @@ export class AdminPushService {
     return tokens.length;
   }
 
-  async notifyNewVideo(video: { id: string; title: string; channelName: string }): Promise<void> {
+  private async sendMulticastMessage(payload: Record<string, any>): Promise<void> {
     const app = this.ensureFirebase();
     if (!app) return;
 
@@ -86,17 +91,7 @@ export class AdminPushService {
       const messaging = app.messaging();
       const response = await messaging.sendEachForMulticast({
         tokens,
-        data: {
-          type: 'new_video_audio',
-          videoId: video.id,
-          title: (video.title || '').slice(0, 120),
-          channelName: (video.channelName || '').slice(0, 80),
-        },
-        android: {
-          priority: 'high',
-          ttl: 86400 * 1000,
-          collapseKey: 'new_videos',
-        },
+        ...payload,
       });
 
       // Auto-prune dead/unregistered tokens from Redis
@@ -118,5 +113,63 @@ export class AdminPushService {
     } catch (err: any) {
       this.logger.warn(`FCM multicast push failed: ${err?.message || err}`);
     }
+  }
+
+  async notifyNewVideo(video: { id: string; title: string; channelName: string }): Promise<void> {
+    await this.sendMulticastMessage({
+      data: {
+        type: 'new_video_audio',
+        videoId: video.id,
+        title: (video.title || '').slice(0, 120),
+        channelName: (video.channelName || '').slice(0, 80),
+      },
+      android: {
+        priority: 'high',
+        ttl: 86400 * 1000,
+        collapseKey: 'new_videos',
+      },
+    });
+  }
+
+  async notifyAdminRequest(input: {
+    kind: 'channel' | 'video';
+    requestId: string;
+    title: string;
+    submittedBy?: string | null;
+    mediaKind?: string | null;
+  }): Promise<void> {
+    const isChannel = input.kind === 'channel';
+    const mediaLabel =
+      input.mediaKind === 'SHORT'
+        ? 'Short'
+        : input.mediaKind === 'AUDIO'
+          ? 'Audio'
+          : 'Video';
+    const notificationTitle = isChannel
+      ? 'New Channel Request'
+      : `New ${mediaLabel} Request`;
+    const cleanTitle = (input.title || (isChannel ? 'Channel' : 'Video')).trim().slice(0, 100);
+    const submitter = (input.submittedBy || '').trim() || 'Anonymous';
+    const notificationBody = `"${cleanTitle}" requested by ${submitter}`.slice(0, 160);
+    const route = `/channels?tab=requests&kind=${input.kind}`;
+
+    await this.sendMulticastMessage({
+      notification: {
+        title: notificationTitle,
+        body: notificationBody,
+      },
+      data: {
+        type: isChannel ? 'channel_request' : 'video_request',
+        requestId: input.requestId,
+        title: cleanTitle,
+        submittedBy: submitter.slice(0, 80),
+        mediaKind: (input.mediaKind || '').slice(0, 20),
+        route,
+      },
+      android: {
+        priority: 'high',
+        ttl: 86400 * 1000,
+      },
+    });
   }
 }
