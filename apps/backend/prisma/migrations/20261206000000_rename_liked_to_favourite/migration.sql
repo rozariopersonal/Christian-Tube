@@ -1,24 +1,7 @@
--- 1. Rename MicroFeedItem.likesCount -> favouritesCount (idempotent if fresh table already has favouritesCount)
-DO $$
-BEGIN
-  IF EXISTS (
-    SELECT 1
-    FROM information_schema.columns
-    WHERE table_schema = current_schema()
-      AND table_name = 'MicroFeedItem'
-      AND column_name = 'likesCount'
-  ) AND NOT EXISTS (
-    SELECT 1
-    FROM information_schema.columns
-    WHERE table_schema = current_schema()
-      AND table_name = 'MicroFeedItem'
-      AND column_name = 'favouritesCount'
-  ) THEN
-    ALTER TABLE "MicroFeedItem" RENAME COLUMN "likesCount" TO "favouritesCount";
-  END IF;
-END $$;
+-- MicroFeedItem.favouritesCount maps to the existing physical likesCount column
+-- in Prisma. Do not rename/drop that column; it contains the live like totals.
 
--- 2. Deduplicate any conflicting UserWatchItem rows before rename
+-- Deduplicate any conflicting UserWatchItem rows before rename
 DELETE FROM "UserWatchItem" legacy
 USING "UserWatchItem" target
 WHERE legacy."userId" = target."userId"
@@ -39,6 +22,6 @@ WHERE legacy."userId" = target."userId"
   )
   AND legacy."clientUpdatedAt" > target."clientUpdatedAt";
 
--- 3. Rename UserWatchItem.itemType values
+-- Rename UserWatchItem.itemType values
 UPDATE "UserWatchItem" SET "itemType" = 'favourite_video' WHERE "itemType" = 'liked_video';
 UPDATE "UserWatchItem" SET "itemType" = 'favourite_short' WHERE "itemType" = 'liked_short';
