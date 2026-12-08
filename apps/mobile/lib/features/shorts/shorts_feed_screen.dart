@@ -181,17 +181,6 @@ class _ShortsFeedScreenState extends State<ShortsFeedScreen> {
       )
       .toList(growable: false);
 
-  Future<void> _openAddOrSubmit(bool isAdmin) async {
-    final target = isAdmin ? '/curated-videos?kind=SHORT' : '/submit-video?kind=SHORT';
-    await context.push(target);
-    if (mounted) {
-      await Future.wait([
-        _groupsService.fetchPublicGroups(forceRefresh: true),
-        _communityController.fetchShorts(),
-      ]);
-    }
-  }
-
   Future<void> _openShortsFilterSheet() async {
     final result = await ContentFilterSheet.show(
       context,
@@ -463,18 +452,11 @@ class _ShortsFeedScreenState extends State<ShortsFeedScreen> {
           ListenableBuilder(
             listenable: _authService,
             builder: (context, _) {
-              final isAdmin = _authService.isAdmin;
               final collapse =
                   needsCollapsedActions(MediaQuery.sizeOf(context).width);
               return Row(
                 mainAxisSize: MainAxisSize.min,
                 children: [
-                  IconButton(
-                    icon: Icon(Icons.add_rounded,
-                        color: tokens.onSurface, size: 22),
-                    tooltip: isAdmin ? 'Add' : 'New',
-                    onPressed: () => _openAddOrSubmit(isAdmin),
-                  ),
                   IconButton(
                     icon: Icon(Icons.search, color: tokens.onSurface, size: 22),
                     tooltip: 'Search Shorts',
