@@ -14,6 +14,7 @@ class MainActivity : AudioServiceActivity() {
     }
 
     private var shareChannel: MethodChannel? = null
+    private var pendingSharedText: String? = null
 
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
         super.configureFlutterEngine(flutterEngine)
@@ -24,7 +25,8 @@ class MainActivity : AudioServiceActivity() {
             channel.setMethodCallHandler { call, result ->
                 when (call.method) {
                     "getInitialSharedText" -> {
-                        val text = extractSharedText(intent)
+                        val text = pendingSharedText ?: extractSharedText(intent)
+                        pendingSharedText = null
                         if (text != null) {
                             intent?.removeExtra(Intent.EXTRA_TEXT)
                         }
@@ -86,13 +88,25 @@ class MainActivity : AudioServiceActivity() {
         val text = extractSharedText(intent)
         if (text != null) {
             intent.removeExtra(Intent.EXTRA_TEXT)
-            shareChannel?.invokeMethod("onSharedText", text)
+            val channel = shareChannel
+            if (channel != null) {
+                channel.invokeMethod("onSharedText", text)
+            } else {
+                pendingSharedText = text
+            }
         }
     }
 
     private fun extractSharedText(intent: Intent?): String? {
         if (intent == null || intent.action != Intent.ACTION_SEND) return null
-        val text = intent.getStringExtra(Intent.EXTRA_TEXT)?.trim()
-        return if (text.isNullOrEmpty()) null else text
+        val extraText = intent.getCharSequenceExtra(Intent.EXTRA_TEXT)?.toString()?.trim()
+        if (!extraText.isNullOrEmpty()) return extraText
+        val clipText = intent.clipData
+            ?.takeIf { it.itemCount > 0 }
+            ?.getItemAt(0)
+            ?.text
+            ?.toString()
+            ?.trim()
+        return if (clipText.isNullOrEmpty()) null else clipText
     }
 }
