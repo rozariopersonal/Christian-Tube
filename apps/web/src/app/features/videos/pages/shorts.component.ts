@@ -16,6 +16,7 @@ import { InfiniteScrollTriggerDirective } from '../../../shared/ui/infinite-scro
 import { NoteEditorModalComponent } from '../../../shared/ui/note-editor-modal.component';
 import { ToastService } from '../../../shared/ui/toast.service';
 import { VideoWatchedOverlaysComponent } from '../../../shared/ui/video-watched-overlays.component';
+import { AuthService } from '../../../core/auth/auth.service';
 import { AudioPlayerService } from '../../audio/services/audio-player.service';
 import { ChannelService } from '../../channels/services/channel.service';
 import { Video, formatViewCount } from '../models/video.model';
@@ -197,6 +198,15 @@ import { normalizeVideo } from '../models/video.model';
       <div class="shorts-page max-width-box">
         <header class="page-head">
           <h1 class="font-display">Shorts</h1>
+          <a
+            class="icon-btn"
+            [routerLink]="auth.isAdmin() ? '/curated-videos' : '/submit-video'"
+            [queryParams]="{ kind: 'SHORT' }"
+            [attr.aria-label]="auth.isAdmin() ? 'Add' : 'New'"
+            [title]="auth.isAdmin() ? 'Add' : 'New'"
+          >
+            <span class="material-symbols-rounded">add</span>
+          </a>
         </header>
 
         <div class="shorts-filter-strip" aria-label="Filter shorts by channel">
@@ -267,7 +277,7 @@ import { normalizeVideo } from '../models/video.model';
               Retry
             </button>
           </div>
-        } @else if (channelService.subscribedIds().length === 0 && statusFilter() !== 'favourite') {
+        } @else if (channelService.subscribedIds().length === 0 && visibleShorts().length === 0 && statusFilter() !== 'favourite') {
           <div class="empty-state">
             <span class="material-symbols-rounded empty-icon">subscriptions</span>
             <h2>Follow channels to watch Shorts</h2>
@@ -734,6 +744,7 @@ import { normalizeVideo } from '../models/video.model';
 export class ShortsComponent implements OnInit, OnDestroy {
   private readonly sanitizer = inject(DomSanitizer);
   private readonly route = inject(ActivatedRoute);
+  readonly auth = inject(AuthService);
   readonly videos = inject(VideoService);
   readonly library = inject(VideoLibraryService);
   readonly notes = inject(VideoNotesService);

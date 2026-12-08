@@ -7,8 +7,12 @@ export interface VideoVectorInput {
   id: string;
   title: string;
   description?: string | null;
-  channelId: string;
+  channelId: string | null;
   channelName: string;
+  groupId?: string | null;
+  groupName?: string | null;
+  group?: { id?: string | null; name?: string | null } | null;
+  mediaKind?: string | null;
   type?: string | null;
   category?: string | null;
   tags?: string[] | null;
@@ -22,6 +26,11 @@ export interface VideoVectorFilter {
   channelId?: string;
   channelIds?: string[];
   excludeChannelIds?: string[];
+  groupId?: string;
+  groupIds?: string[];
+  excludeGroupIds?: string[];
+  includeCurated?: boolean;
+  excludeMediaKinds?: string[];
 }
 
 export interface VideoVectorQueryResult {
@@ -164,7 +173,11 @@ export class VideoVectorService {
   } {
     const title = (video.title || '').trim();
     const channelName = (video.channelName || '').trim();
+    const groupName = (video.groupName || video.group?.name || '').trim();
     const category = (video.category || '').trim();
+    const channelId = video.channelId || '';
+    const groupId = video.groupId || video.group?.id || '';
+    const mediaKind = String(video.mediaKind || 'VIDEO').toUpperCase();
     const tags = Array.isArray(video.tags)
       ? video.tags
           .map((t) => String(t || '').replace(/^#/, '').trim())
@@ -175,7 +188,7 @@ export class VideoVectorService {
     const hints = this.extractMetadataHints(video.metadata);
     const desc = this.scrubDescription(video.description, 220);
 
-    const data = [title, channelName, category, tags, hints, desc]
+    const data = [title, channelName, groupName, category, tags, hints, desc]
       .filter((p) => p.length > 0)
       .join(' | ');
 
@@ -186,7 +199,10 @@ export class VideoVectorService {
 
     const metadata: Record<string, string | number> = {
       type,
-      channelId: video.channelId,
+      mediaKind,
+      channelId,
+      groupId,
+      isCurated: channelId ? 0 : 1,
       publishedAt: publishedAtSec,
     };
     if (category) {
@@ -194,7 +210,7 @@ export class VideoVectorService {
     }
 
     const hash = createHash('sha256')
-      .update(`${data}|${type}|${video.channelId}|${category}`)
+      .update(`${data}|${type}|${mediaKind}|${channelId}|${groupId}|${category}`)
       .digest('hex');
 
     return { id: video.id, data, hash, metadata };
@@ -211,11 +227,18 @@ export class VideoVectorService {
     if (filter.type && filter.type !== 'ALL') {
       parts.push(`type = '${this.escapeFilterValue(filter.type)}'`);
     }
+    if (filter.excludeMediaKinds && filter.excludeMediaKinds.length > 0) {
+      for (const mk of filter.excludeMediaKinds) {
+        parts.push(`mediaKind != '${this.escapeFilterValue(mk)}'`);
+      }
+    }
     if (filter.category && filter.category !== 'All') {
       parts.push(`category = '${this.escapeFilterValue(filter.category)}'`);
     }
+
+    const sourceOrParts: string[] = [];
     if (filter.channelId) {
-      parts.push(`channelId = '${this.escapeFilterValue(filter.channelId)}'`);
+      sourceOrParts.push(`channelId = '${this.escapeFilterValue(filter.channelId)}'`);
     } else if (
       filter.channelIds &&
       filter.channelIds.length > 0 &&
@@ -224,7 +247,29 @@ export class VideoVectorService {
       const list = filter.channelIds
         .map((id) => `'${this.escapeFilterValue(id)}'`)
         .join(', ');
-      parts.push(`channelId IN (${list})`);
+      sourceOrParts.push(`channelId IN (${list})`);
+      if (filter.includeCurated) {
+        sourceOrParts.push('isCurated = 1');
+      }
+    }
+
+    if (filter.groupId) {
+      sourceOrParts.push(`groupId = '${this.escapeFilterValue(filter.groupId)}'`);
+    } else if (
+      filter.groupIds &&
+      filter.groupIds.length > 0 &&
+      filter.groupIds.length <= 25
+    ) {
+      const list = filter.groupIds
+        .map((id) => `'${this.escapeFilterValue(id)}'`)
+        .join(', ');
+      sourceOrParts.push(`groupId IN (${list})`);
+    }
+
+    if (sourceOrParts.length === 1) {
+      parts.push(sourceOrParts[0]);
+    } else if (sourceOrParts.length > 1) {
+      parts.push(`(${sourceOrParts.join(' OR ')})`);
     }
 
     if (
@@ -237,6 +282,18 @@ export class VideoVectorService {
         .map((id) => `'${this.escapeFilterValue(id)}'`)
         .join(', ');
       parts.push(`channelId NOT IN (${list})`);
+    }
+
+    if (
+      !filter.groupId &&
+      filter.excludeGroupIds &&
+      filter.excludeGroupIds.length > 0 &&
+      filter.excludeGroupIds.length <= 20
+    ) {
+      const list = filter.excludeGroupIds
+        .map((id) => `'${this.escapeFilterValue(id)}'`)
+        .join(', ');
+      parts.push(`groupId NOT IN (${list})`);
     }
 
     return parts.length > 0 ? parts.join(' AND ') : undefined;

@@ -318,8 +318,12 @@ class Database:
             SELECT vc.id, vc."videoId", vc.content
             FROM "VideoChunk" vc
             JOIN "Video" v ON v.id = vc."videoId"
-            JOIN "Channel" c ON c.id = v."channelId"
-            WHERE c."isActive" = true
+            LEFT JOIN "Channel" c ON c.id = v."channelId"
+            LEFT JOIN "VideoGroup" g ON g.id = v."groupId"
+            WHERE (
+                (v."channelId" IS NOT NULL AND c."isActive" = true)
+                OR (v."channelId" IS NULL AND (v."groupId" IS NULL OR g."isActive" = true))
+              )
               AND (vc."embeddingStatus" IS NULL OR vc."embeddingStatus" IN ({ph}))
               {retry_clause}
             ORDER BY vc.id ASC

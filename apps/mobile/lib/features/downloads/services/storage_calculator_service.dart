@@ -5,6 +5,7 @@ import 'package:path_provider/path_provider.dart';
 import 'package:sqflite/sqflite.dart';
 
 import '../../articles/services/articles_download_manager.dart';
+import '../../audio/adapters/sqlite_audio_catalog_adapter.dart';
 import '../../bible/services/study/bible_study_updater.dart';
 import '../../books/services/book_service.dart';
 import '../../dictionary/services/dictionary_download_manager.dart';
@@ -160,6 +161,19 @@ class StorageCalculatorService {
       final audioDir = Directory(p.join(docsDir.path, 'downloads', 'audio'));
       if (!await audioDir.exists()) return items;
 
+      final titleBySeriesId = <String, String>{};
+      try {
+        final adapter = SqliteAudioCatalogAdapter();
+        if (await adapter.isInitialized) {
+          final catalog = await adapter.fetchCatalog();
+          for (final s in catalog) {
+            if (s.title.isNotEmpty) {
+              titleBySeriesId[s.id] = s.title;
+            }
+          }
+        }
+      } catch (_) {}
+
       final entities = audioDir.listSync();
       for (final entity in entities) {
         if (entity is Directory) {
@@ -176,7 +190,7 @@ class StorageCalculatorService {
           if (trackCount > 0) {
             items.add(AudioDownloadedSeriesItem(
               seriesId: seriesId,
-              title: _formatSeriesTitle(seriesId),
+              title: titleBySeriesId[seriesId] ?? _formatSeriesTitle(seriesId),
               trackCount: trackCount,
               totalBytes: totalBytes,
             ));
@@ -191,9 +205,19 @@ class StorageCalculatorService {
 
   String _formatSeriesTitle(String id) {
     if (id.isEmpty) return 'Audio Series';
-    final parts = id.replaceAll('_', ' ').replaceAll('-', ' ').split(' ');
-    return parts
+    var normalized = id;
+    if (normalized.startsWith('grp-yt-')) {
+      normalized = normalized.substring('grp-yt-'.length);
+    } else if (normalized.startsWith('grp-song-')) {
+      normalized = normalized.substring('grp-song-'.length);
+    } else if (normalized.startsWith('grp-')) {
+      normalized = normalized.substring('grp-'.length);
+    }
+    final parts = normalized.replaceAll('_', ' ').replaceAll('-', ' ').split(' ');
+    final formatted = parts
         .map((p) => p.isEmpty ? '' : '${p[0].toUpperCase()}${p.substring(1)}')
+        .where((p) => p.isNotEmpty)
         .join(' ');
+    return formatted.isEmpty ? 'Audio Series' : formatted;
   }
 }

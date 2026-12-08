@@ -54,6 +54,31 @@ export class SyncService implements OnModuleInit {
   private async removeConfirmedPrivateVideo(videoId: string): Promise<boolean> {
     let removed = false;
     try {
+      const deletedTracks = await this.prisma.audioTrack.findMany({
+        where: { youtubeVideoId: videoId },
+        select: { id: true, seriesId: true },
+      });
+      if (deletedTracks.length > 0) {
+        await this.prisma.audioTrack.deleteMany({
+          where: { youtubeVideoId: videoId },
+        });
+        for (const sid of new Set(deletedTracks.map((t) => t.seriesId))) {
+          const count = await this.prisma.audioTrack.count({ where: { seriesId: sid } });
+          if (count === 0 && sid.startsWith('grp-')) {
+            await this.prisma.audioSeries.deleteMany({ where: { id: sid } });
+          } else {
+            const latest = await this.prisma.audioTrack.findFirst({
+              where: { seriesId: sid },
+              orderBy: { publishedAt: 'desc' },
+              select: { publishedAt: true },
+            });
+            await this.prisma.audioSeries.updateMany({
+              where: { id: sid },
+              data: { trackCount: count, latestPublishedAt: latest?.publishedAt ?? null },
+            });
+          }
+        }
+      }
       const deletedVideos = await this.prisma.video.deleteMany({
         where: { id: videoId },
       });
@@ -71,7 +96,7 @@ export class SyncService implements OnModuleInit {
       }
       if (removed) {
         this.logger.log(`Removed confirmed private video record: ${videoId}`);
-        await this.cache?.invalidate('videos', 'channels');
+        await this.cache?.invalidate('videos', 'channels', 'audio', 'groups');
       }
     } catch (err: any) {
       this.logger.warn(`Failed to remove confirmed private video ${videoId}: ${err.message}`);
@@ -286,7 +311,7 @@ export class SyncService implements OnModuleInit {
         ? new Set(
             (
               await this.prisma.video.findMany({
-                where: { id: { in: videoIds } },
+                where: { id: { in: videoIds }, channelId },
                 select: { id: true },
               })
             ).map((v) => v.id),
@@ -363,13 +388,24 @@ export class SyncService implements OnModuleInit {
             tags,
           });
 
+          const existingCurated = await this.prisma.video.findUnique({
+            where: { id: videoId },
+            select: { curatedAt: true, groupId: true, mediaKind: true, type: true, category: true },
+          });
+          const preserveCurated =
+            existingCurated != null &&
+            (existingCurated.curatedAt != null ||
+              existingCurated.groupId != null ||
+              existingCurated.mediaKind !== 'VIDEO');
+
           const saved = await this.prisma.video.upsert({
             where: { id: videoId },
             update: {
-              type: videoType,
+              type: preserveCurated ? undefined : videoType,
               title,
               description,
               thumbnail: thumb,
+              channelId,
               publishedAt,
               channelName: snippet?.channelTitle || channel.name,
               channelThumbnail: channel.thumbnail,
@@ -377,7 +413,7 @@ export class SyncService implements OnModuleInit {
               duration,
               viewCount,
               tags,
-              category: videoCategory,
+              category: preserveCurated ? undefined : videoCategory,
               metadata: videoMetadata as any,
               creatorName: parsedMeta?.creatorName || undefined,
               creatorEmail: parsedMeta?.creatorEmail || undefined,
@@ -506,7 +542,7 @@ export class SyncService implements OnModuleInit {
           ? new Set(
               (
                 await this.prisma.video.findMany({
-                  where: { id: { in: pageIds } },
+                  where: { id: { in: pageIds }, channelId },
                   select: { id: true },
                 })
               ).map((v) => v.id),
@@ -597,18 +633,29 @@ export class SyncService implements OnModuleInit {
       channelTitle: channel.name,
     });
 
+    const existingCurated = await this.prisma.video.findUnique({
+      where: { id: v.videoId },
+      select: { curatedAt: true, groupId: true, mediaKind: true },
+    });
+    const preserveCurated =
+      existingCurated != null &&
+      (existingCurated.curatedAt != null ||
+        existingCurated.groupId != null ||
+        existingCurated.mediaKind !== 'VIDEO');
+
     const saved = await this.prisma.video.upsert({
       where: { id: v.videoId },
       update: {
-        type: finalType,
+        type: preserveCurated ? undefined : finalType,
         title: v.title,
         thumbnail: v.thumbnail,
+        channelId: channel.id,
         duration: v.duration && v.duration !== '0:00' ? v.duration : undefined,
         viewCount: v.viewCount && v.viewCount > 0 ? v.viewCount : undefined,
         channelName: channel.name,
         channelThumbnail: channel.thumbnail,
         channelSubscriberCount: channel.subscriberCount,
-        category: finalCategory,
+        category: preserveCurated ? undefined : finalCategory,
         metadata: videoMetadata as any,
       },
       create: {
@@ -818,7 +865,7 @@ export class SyncService implements OnModuleInit {
           OR: [{ duration: '0:00' }, { duration: '' }],
         },
         take: batchSize,
-        select: { id: true, channelName: true },
+        select: { id: true, channelName: true, mediaKind: true, curatedAt: true },
       });
 
       if (!videos.length) return;
@@ -841,6 +888,8 @@ export class SyncService implements OnModuleInit {
           }
           const item = visibility.item;
           const vObj = videos.find((v) => v.id === id);
+          const preserveCurated =
+            vObj != null && (vObj.curatedAt != null || vObj.mediaKind !== 'VIDEO');
           const isSong = isSongChannel(vObj?.channelName);
           const contentDetails = item.contentDetails;
           const stats = item.statistics;
@@ -855,8 +904,8 @@ export class SyncService implements OnModuleInit {
             data: {
               duration: duration !== '0:00' ? duration : undefined,
               viewCount: stats?.viewCount ? parseInt(stats.viewCount, 10) : undefined,
-              type: isShort ? 'SHORT' : (isSong ? 'VIDEO' : undefined),
-              category: isSong ? 'Songs' : undefined,
+              type: preserveCurated ? undefined : (isShort ? 'SHORT' : (isSong ? 'VIDEO' : undefined)),
+              category: preserveCurated ? undefined : (isSong ? 'Songs' : undefined),
             },
           });
           if (isShort || isSong) {

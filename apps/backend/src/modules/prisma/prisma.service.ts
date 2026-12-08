@@ -41,17 +41,38 @@ export class PrismaService extends PrismaClient implements OnModuleInit, OnModul
         ALTER TABLE "Channel" ADD COLUMN IF NOT EXISTS "syncCursor" TEXT;
         ALTER TABLE "Channel" ADD COLUMN IF NOT EXISTS "syncStatus" TEXT DEFAULT 'IDLE';
 
+        DO $$ BEGIN
+          CREATE TYPE "VideoKind" AS ENUM ('VIDEO', 'SHORT', 'SONG');
+        EXCEPTION WHEN duplicate_object THEN NULL;
+        END $$;
+
+        CREATE TABLE IF NOT EXISTS "VideoGroup" (
+          "id" TEXT NOT NULL PRIMARY KEY,
+          "name" TEXT NOT NULL,
+          "slug" TEXT NOT NULL UNIQUE,
+          "description" TEXT,
+          "coverUrl" TEXT,
+          "iconName" TEXT NOT NULL DEFAULT 'folder',
+          "iconColor" TEXT NOT NULL DEFAULT 'accent',
+          "isActive" BOOLEAN NOT NULL DEFAULT true,
+          "createdAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
+          "updatedAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP
+        );
+
         CREATE TABLE IF NOT EXISTS "Video" (
           "id" TEXT NOT NULL PRIMARY KEY,
           "type" TEXT NOT NULL DEFAULT 'VIDEO',
+          "mediaKind" "VideoKind" NOT NULL DEFAULT 'VIDEO',
           "title" TEXT NOT NULL,
           "description" TEXT NOT NULL,
           "thumbnail" TEXT NOT NULL,
-          "channelId" TEXT NOT NULL,
+          "channelId" TEXT,
+          "groupId" TEXT,
           "channelName" TEXT NOT NULL,
           "channelThumbnail" TEXT,
           "channelSubscriberCount" TEXT,
           "publishedAt" TIMESTAMP(3) NOT NULL,
+          "curatedAt" TIMESTAMP(3),
           "duration" TEXT NOT NULL,
           "viewCount" INTEGER NOT NULL DEFAULT 0,
           "tags" TEXT[] DEFAULT ARRAY[]::TEXT[],
@@ -59,6 +80,36 @@ export class PrismaService extends PrismaClient implements OnModuleInit, OnModul
           "createdAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
           "updatedAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP
         );
+
+        ALTER TABLE "Video" ALTER COLUMN "channelId" DROP NOT NULL;
+        ALTER TABLE "Video" ADD COLUMN IF NOT EXISTS "groupId" TEXT;
+        ALTER TABLE "Video" ADD COLUMN IF NOT EXISTS "mediaKind" "VideoKind" NOT NULL DEFAULT 'VIDEO';
+        ALTER TABLE "Video" ADD COLUMN IF NOT EXISTS "curatedAt" TIMESTAMP(3);
+
+        CREATE TABLE IF NOT EXISTS "VideoRequest" (
+          "id" TEXT NOT NULL PRIMARY KEY,
+          "videoUrl" TEXT NOT NULL,
+          "youtubeVideoId" TEXT NOT NULL,
+          "title" TEXT,
+          "thumbnail" TEXT,
+          "channelName" TEXT,
+          "duration" TEXT,
+          "requestedKind" "VideoKind" NOT NULL DEFAULT 'VIDEO',
+          "requestedGroupName" TEXT,
+          "requestedGroupIcon" TEXT,
+          "notes" TEXT,
+          "status" TEXT NOT NULL DEFAULT 'PENDING',
+          "submittedBy" TEXT,
+          "createdAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
+          "updatedAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP
+        );
+
+        DO $$ BEGIN
+          IF to_regclass('"AudioSeries"') IS NOT NULL THEN
+            ALTER TABLE "AudioSeries" ADD COLUMN IF NOT EXISTS "groupId" TEXT;
+            CREATE INDEX IF NOT EXISTS "AudioSeries_groupId_idx" ON "AudioSeries"("groupId");
+          END IF;
+        END $$;
 
         CREATE TABLE IF NOT EXISTS "ChannelRequest" (
           "id" TEXT NOT NULL PRIMARY KEY,
@@ -106,9 +157,16 @@ export class PrismaService extends PrismaClient implements OnModuleInit, OnModul
         );
 
         CREATE INDEX IF NOT EXISTS "Video_channelId_idx" ON "Video"("channelId");
+        CREATE INDEX IF NOT EXISTS "Video_groupId_idx" ON "Video"("groupId");
+        CREATE INDEX IF NOT EXISTS "Video_mediaKind_idx" ON "Video"("mediaKind");
+        CREATE INDEX IF NOT EXISTS "Video_curatedAt_idx" ON "Video"("curatedAt");
         CREATE INDEX IF NOT EXISTS "Video_publishedAt_idx" ON "Video"("publishedAt");
         CREATE INDEX IF NOT EXISTS "Video_type_idx" ON "Video"("type");
         CREATE INDEX IF NOT EXISTS "Video_category_idx" ON "Video"("category");
+        CREATE INDEX IF NOT EXISTS "VideoGroup_isActive_idx" ON "VideoGroup"("isActive");
+        CREATE INDEX IF NOT EXISTS "VideoGroup_name_idx" ON "VideoGroup"("name");
+        CREATE INDEX IF NOT EXISTS "VideoRequest_status_createdAt_idx" ON "VideoRequest"("status", "createdAt");
+        CREATE INDEX IF NOT EXISTS "VideoRequest_youtubeVideoId_idx" ON "VideoRequest"("youtubeVideoId");
         CREATE INDEX IF NOT EXISTS "Channel_isActive_idx" ON "Channel"("isActive");
         CREATE INDEX IF NOT EXISTS "Channel_category_idx" ON "Channel"("category");
         CREATE INDEX IF NOT EXISTS "User_isBlocked_idx" ON "User"("isBlocked");

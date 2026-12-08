@@ -89,7 +89,14 @@ describe('VideosService', () => {
 
       expect(prisma.video.findMany).toHaveBeenCalledWith(
         expect.objectContaining({
-          where: expect.objectContaining({ channel: { isActive: true }, type: 'VIDEO' }),
+          where: expect.objectContaining({
+            AND: expect.arrayContaining([
+              expect.objectContaining({
+                OR: expect.arrayContaining([{ channel: { isActive: true } }]),
+              }),
+            ]),
+            type: 'VIDEO',
+          }),
           take: 50,
           skip: 0,
         }),
@@ -109,7 +116,7 @@ describe('VideosService', () => {
         if (args.where?.id?.in) {
           return Promise.resolve(args.where.id.in.map((id: string) => row(id)));
         }
-        if (args.where?.OR) {
+        if (args.where?.OR || JSON.stringify(args.where ?? {}).includes('contains')) {
           return Promise.resolve([{ id: 'v1' }]);
         }
         return Promise.resolve([]);
@@ -128,7 +135,7 @@ describe('VideosService', () => {
         if (args.where?.id?.in) {
           return Promise.resolve(args.where.id.in.map((id: string) => row(id)));
         }
-        if (args.where?.OR) {
+        if (args.where?.OR || JSON.stringify(args.where ?? {}).includes('contains')) {
           return Promise.resolve([{ id: 'v1' }, { id: 'v3' }]);
         }
         return Promise.resolve([]);
@@ -151,7 +158,7 @@ describe('VideosService', () => {
         if (args.where?.id?.in) {
           return Promise.resolve(args.where.id.in.map((id: string) => row(id)));
         }
-        if (args.where?.OR) {
+        if (args.where?.OR || JSON.stringify(args.where ?? {}).includes('contains')) {
           return Promise.resolve([{ id: 'v1' }, { id: 'v3' }]);
         }
         return Promise.resolve([]);
@@ -163,7 +170,11 @@ describe('VideosService', () => {
         expect.objectContaining({
           where: expect.objectContaining({
             id: { in: ['v2'] },
-            channel: { isActive: true },
+            AND: expect.arrayContaining([
+              expect.objectContaining({
+                OR: expect.arrayContaining([{ channel: { isActive: true } }]),
+              }),
+            ]),
           }),
         }),
       );
@@ -185,7 +196,7 @@ describe('VideosService', () => {
         if (args.where?.id?.in) {
           return Promise.resolve(args.where.id.in.map((id: string) => row(id)));
         }
-        if (args.where?.OR) {
+        if (args.where?.OR || JSON.stringify(args.where ?? {}).includes('contains')) {
           return Promise.resolve([{ id: 'v1' }, { id: 'v2' }]);
         }
         return Promise.resolve([]);
@@ -273,7 +284,7 @@ describe('VideosService', () => {
         channelId: 'c1',
       });
       expect(sql.clause).toBe(
-        ' AND v.type = $1::"VideoType" AND v.category = $2 AND v."channelId" = $3',
+        ' AND v.type = $1::"VideoType" AND v.category = $2 AND (v."channelId" = $3)',
       );
       expect(sql.params).toEqual(['SHORT', 'Worship', 'c1']);
     });
@@ -284,14 +295,16 @@ describe('VideosService', () => {
         type: 'ALL',
         channelIds: 'c1, c2',
       });
-      expect(sql.clause).toBe(' AND v."channelId" = ANY($1::text[])');
+      expect(sql.clause).toBe(
+        ' AND COALESCE(v."mediaKind"::text, \'VIDEO\') != \'SONG\' AND (v."channelId" = ANY($1::text[]))',
+      );
       expect(sql.params).toEqual([['c1', 'c2']]);
     });
 
-    it('returns an empty clause for unfiltered queries', () => {
+    it('excludes SONG mediaKind for unfiltered type=ALL queries', () => {
       const { service } = makeService();
       expect((service as any).buildBaseFilterSql({ type: 'ALL' })).toEqual({
-        clause: '',
+        clause: ' AND COALESCE(v."mediaKind"::text, \'VIDEO\') != \'SONG\'',
         params: [],
       });
     });

@@ -7,6 +7,7 @@ class PendingAudioVideo {
   final String duration;
   final String thumbnail;
   final bool isSongChannel;
+  final String? mediaKind;
 
   const PendingAudioVideo({
     required this.id,
@@ -17,6 +18,7 @@ class PendingAudioVideo {
     required this.duration,
     required this.thumbnail,
     required this.isSongChannel,
+    this.mediaKind,
   });
 
   factory PendingAudioVideo.fromJson(Map<String, dynamic> json) {
@@ -31,6 +33,7 @@ class PendingAudioVideo {
       duration: (json['duration'] ?? '').toString(),
       thumbnail: (json['thumbnail'] ?? '').toString(),
       isSongChannel: json['isSongChannel'] == true,
+      mediaKind: json['mediaKind']?.toString(),
     );
   }
 }

@@ -15,6 +15,7 @@ import {
 export interface PlaylistVideoDto {
   id: string;
   type: string;
+  mediaKind?: string;
   title: string;
   description?: string;
   thumbnailUrl: string;
@@ -22,6 +23,10 @@ export interface PlaylistVideoDto {
   channelTitle: string;
   channelAvatarUrl?: string;
   subscriberCount?: string;
+  groupId?: string;
+  groupName?: string;
+  groupIconName?: string;
+  groupIconColor?: string;
   viewCount: number;
   publishedAt: string;
   duration: string;
@@ -160,6 +165,7 @@ export class UserPlaylistsService {
     return {
       id: String(video.id ?? ''),
       type: String(video.type ?? 'VIDEO'),
+      mediaKind: video.mediaKind ?? 'VIDEO',
       title: video.title ?? '',
       description: video.description ?? undefined,
       thumbnailUrl: video.thumbnailUrl ?? video.thumbnail ?? '',
@@ -176,6 +182,10 @@ export class UserPlaylistsService {
         undefined,
       subscriberCount:
         video.subscriberCount ?? video.channelSubscriberCount ?? undefined,
+      groupId: video.groupId ?? video.group?.id ?? undefined,
+      groupName: video.groupName ?? video.group?.name ?? undefined,
+      groupIconName: video.groupIconName ?? video.group?.iconName ?? undefined,
+      groupIconColor: video.groupIconColor ?? video.group?.iconColor ?? undefined,
       viewCount: Number(video.viewCount ?? 0),
       publishedAt,
       duration: video.duration ?? '0:00',
@@ -200,7 +210,10 @@ export class UserPlaylistsService {
     if (missingIds.length > 0 && (this.prisma as any).video?.findMany) {
       const rows = await (this.prisma as any).video.findMany({
         where: { id: { in: missingIds } },
-        include: { channel: { select: { id: true, name: true, thumbnail: true } } },
+        include: {
+          channel: { select: { id: true, name: true, thumbnail: true } },
+          group: { select: { id: true, name: true, iconName: true, iconColor: true } },
+        },
       });
       for (const v of rows || []) {
         videoMap.set(v.id, v);

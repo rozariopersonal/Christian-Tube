@@ -152,25 +152,47 @@ function ensureYouTubeIframeApi(): Promise<void> {
               <h1 class="video-title">{{ video()!.title }}</h1>
 
               <div class="channel-bar">
-                <a class="channel-link" [routerLink]="['/channels', video()!.channelId]">
-                  @if (video()!.channelAvatarUrl) {
-                    <img
-                      class="ch-avatar"
-                      [src]="video()!.channelAvatarUrl"
-                      [alt]="video()!.channelTitle"
-                    />
-                  } @else {
-                    <span class="ch-avatar fallback">
-                      {{ video()!.channelTitle.slice(0, 1).toUpperCase() }}
-                    </span>
-                  }
-                  <div class="ch-meta">
-                    <span class="ch-name">{{ video()!.channelTitle }}</span>
-                    @if (video()!.subscriberCount) {
-                      <span class="ch-subs">{{ video()!.subscriberCount }}</span>
+                @if (video()!.channelId) {
+                  <a class="channel-link" [routerLink]="['/channels', video()!.channelId]">
+                    @if (video()!.channelAvatarUrl) {
+                      <img
+                        class="ch-avatar"
+                        [src]="video()!.channelAvatarUrl"
+                        [alt]="video()!.channelTitle"
+                      />
+                    } @else {
+                      <span class="ch-avatar fallback">
+                        {{ video()!.channelTitle.slice(0, 1).toUpperCase() }}
+                      </span>
                     }
+                    <div class="ch-meta">
+                      <span class="ch-name">{{ video()!.channelTitle }}</span>
+                      @if (video()!.subscriberCount) {
+                        <span class="ch-subs">{{ video()!.subscriberCount }}</span>
+                      }
+                    </div>
+                  </a>
+                } @else {
+                  <div class="channel-link">
+                    @if (video()!.channelAvatarUrl) {
+                      <img
+                        class="ch-avatar"
+                        [src]="video()!.channelAvatarUrl"
+                        [alt]="video()!.channelTitle"
+                      />
+                    } @else {
+                      <span class="ch-avatar fallback">
+                        {{ video()!.channelTitle.slice(0, 1).toUpperCase() }}
+                      </span>
+                    }
+                    <div class="ch-meta">
+                      <span class="ch-name">{{ video()!.channelTitle }}</span>
+                      @if (video()!.groupName) {
+                        <span class="ch-subs">{{ video()!.groupName }}</span>
+                      }
+                    </div>
                   </div>
-                </a>
+                }
 
                 @if (video()!.channelId) {
                   <button

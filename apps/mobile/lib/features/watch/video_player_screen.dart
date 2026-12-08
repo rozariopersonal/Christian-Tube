@@ -531,7 +531,11 @@ class _VideoPlayerScreenState extends State<VideoPlayerScreen>
 
   Future<void> _loadRelatedVideos({bool reset = false}) async {
     final current = _video;
-    if (current == null || current.channelId.isEmpty) return;
+    if (current == null ||
+        (current.channelId.isEmpty &&
+            (current.groupId == null || current.groupId!.isEmpty))) {
+      return;
+    }
     if (reset) {
       _relatedGeneration++;
       _isLoadingRelated = false;
@@ -555,7 +559,9 @@ class _VideoPlayerScreenState extends State<VideoPlayerScreen>
       final queryParams = <String, dynamic>{
         'type': 'VIDEO',
         'sort': 'latest',
-        'channelId': current.channelId,
+        if (current.channelId.isNotEmpty) 'channelId': current.channelId,
+        if (current.channelId.isEmpty && current.groupId != null)
+          'groupId': current.groupId,
         'limit': _recommendationsPageSize,
         if (_relatedCursorPublishedBefore != null)
           'publishedBefore': _relatedCursorPublishedBefore!.toIso8601String(),
@@ -1261,7 +1267,19 @@ class _VideoPlayerScreenState extends State<VideoPlayerScreen>
                             style: const TextStyle(
                                 fontWeight: FontWeight.bold, fontSize: 13),
                           ),
-                          if (_video?.subscriberCount != null)
+                          if (_video?.groupName != null &&
+                              _video!.groupName!.isNotEmpty)
+                            Text(
+                              _video!.groupName!,
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: TextStyle(
+                                color: context.accent,
+                                fontSize: 12,
+                                fontWeight: FontWeight.w600,
+                              ),
+                            )
+                          else if (_video?.subscriberCount != null)
                             Text(
                               '${Formatters.formatSubscribers(_video!.subscriberCount)} subscribers',
                               maxLines: 1,
@@ -1278,45 +1296,47 @@ class _VideoPlayerScreenState extends State<VideoPlayerScreen>
                 ),
               ),
             ),
-            const SizedBox(width: 8),
+            if (_video?.channelId.isNotEmpty == true) ...[
+              const SizedBox(width: 8),
 
-            // Follow Button
-            ElevatedButton(
-              style: ElevatedButton.styleFrom(
-                backgroundColor:
-                    isSubscribed ? tokens.surfaceVariant : context.accent,
-                foregroundColor:
-                    isSubscribed ? tokens.onSurface : tokens.onScrim,
-                elevation: 0,
-                shape: RoundedRectangleBorder(
-                  borderRadius: BorderRadius.circular(20),
+              // Follow Button
+              ElevatedButton(
+                style: ElevatedButton.styleFrom(
+                  backgroundColor:
+                      isSubscribed ? tokens.surfaceVariant : context.accent,
+                  foregroundColor:
+                      isSubscribed ? tokens.onSurface : tokens.onScrim,
+                  elevation: 0,
+                  shape: RoundedRectangleBorder(
+                    borderRadius: BorderRadius.circular(20),
+                  ),
+                  padding:
+                      const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
+                  minimumSize: const Size(0, 40),
+                  tapTargetSize: MaterialTapTargetSize.padded,
                 ),
-                padding:
-                    const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
-                minimumSize: const Size(0, 40),
-                tapTargetSize: MaterialTapTargetSize.padded,
+                onPressed: () {
+                  if (_video?.channelId.isNotEmpty == true) {
+                    _channelService.toggleFollow(_video!.channelId);
+                  }
+                },
+                child: Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Icon(
+                      isSubscribed ? Icons.check : Icons.add,
+                      size: 15,
+                    ),
+                    const SizedBox(width: 4),
+                    Text(
+                      isSubscribed ? 'Following' : 'Follow',
+                      style: const TextStyle(
+                          fontSize: 13, fontWeight: FontWeight.bold),
+                    ),
+                  ],
+                ),
               ),
-              onPressed: () {
-                if (_video?.channelId.isNotEmpty == true) {
-                  _channelService.toggleFollow(_video!.channelId);
-                }
-              },
-              child: Row(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  Icon(
-                    isSubscribed ? Icons.check : Icons.add,
-                    size: 15,
-                  ),
-                  const SizedBox(width: 4),
-                  Text(
-                    isSubscribed ? 'Following' : 'Follow',
-                    style: const TextStyle(
-                        fontSize: 13, fontWeight: FontWeight.bold),
-                  ),
-                ],
-              ),
-            ),
+            ],
           ],
         );
       },

@@ -551,7 +551,10 @@ export class UsersService {
     if (activeVideoIds.length > 0 && (this.prisma as any).video?.findMany) {
       const videos = await (this.prisma as any).video.findMany({
         where: { id: { in: activeVideoIds } },
-        include: { channel: { select: { id: true, name: true, thumbnail: true } } },
+        include: {
+          channel: { select: { id: true, name: true, thumbnail: true } },
+          group: { select: { id: true, name: true, iconName: true, iconColor: true } },
+        },
       });
       for (const v of videos || []) {
         videoMap.set(v.id, v);
@@ -566,7 +569,8 @@ export class UsersService {
         watchLaterTombstones[row.itemId] = ts;
         continue;
       }
-      const video = videoMap.get(row.itemId);
+      const rawVideo = videoMap.get(row.itemId);
+      const video = rawVideo ? this.serializeFavouriteVideo(rawVideo) : null;
       if (video) {
         watchLater.push({ video, updatedAt: ts });
       }
@@ -580,7 +584,8 @@ export class UsersService {
         videoHistoryTombstones[row.itemId] = ts;
         continue;
       }
-      const video = videoMap.get(row.itemId);
+      const rawVideo = videoMap.get(row.itemId);
+      const video = rawVideo ? this.serializeFavouriteVideo(rawVideo) : null;
       if (video) {
         videoHistory.push({
           video,
@@ -687,6 +692,7 @@ export class UsersService {
     return {
       id: String(video.id ?? ''),
       type: String(video.type ?? 'VIDEO'),
+      mediaKind: video.mediaKind ?? 'VIDEO',
       title: video.title ?? '',
       description: video.description ?? undefined,
       thumbnailUrl: video.thumbnailUrl ?? video.thumbnail ?? '',
@@ -694,6 +700,10 @@ export class UsersService {
       channelTitle: video.channelTitle ?? video.channelName ?? video.channel?.name ?? 'Channel',
       channelAvatarUrl: video.channelAvatarUrl ?? video.channelThumbnail ?? video.channel?.thumbnail ?? undefined,
       subscriberCount: video.subscriberCount ?? video.channelSubscriberCount ?? undefined,
+      groupId: video.groupId ?? video.group?.id ?? undefined,
+      groupName: video.groupName ?? video.group?.name ?? undefined,
+      groupIconName: video.groupIconName ?? video.group?.iconName ?? undefined,
+      groupIconColor: video.groupIconColor ?? video.group?.iconColor ?? undefined,
       viewCount: Number(video.viewCount ?? 0),
       publishedAt: video.publishedAt ?? new Date(0).toISOString(),
       duration: video.duration ?? '0:00',

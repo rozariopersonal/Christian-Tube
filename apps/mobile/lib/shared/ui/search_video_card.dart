@@ -150,7 +150,9 @@ class SearchVideoCard extends StatelessWidget {
                       ),
                       const SizedBox(height: 4),
                       Text(
-                        video.channelTitle,
+                        video.groupName != null && video.groupName!.isNotEmpty
+                            ? '${video.channelTitle} · ${video.groupName}'
+                            : video.channelTitle,
                         maxLines: 1,
                         overflow: TextOverflow.ellipsis,
                         style: theme.textTheme.bodySmall?.copyWith(

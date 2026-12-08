@@ -15,6 +15,9 @@ import 'package:shared_preferences/shared_preferences.dart';
 class _StubAuth extends Mock implements AuthService {
   @override
   bool get isAuthenticated => false;
+
+  @override
+  bool get isAdmin => false;
 }
 
 ThemeData _testTheme() {

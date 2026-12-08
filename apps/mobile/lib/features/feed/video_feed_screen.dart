@@ -12,6 +12,7 @@ import '../../shared/ui/sync_avatar_button.dart';
 import '../../shared/ui/video_card.dart';
 import '../auth/auth_service.dart';
 import '../channels/channel_service.dart';
+import '../curated/services/video_groups_service.dart';
 import '../profile/user_service.dart';
 import 'video_service.dart';
 
@@ -37,6 +38,8 @@ class _VideoFeedScreenState extends State<VideoFeedScreen> {
   late final VideoService _videoService = widget.videoService ?? VideoService();
   late final ChannelService _channelService =
       widget.channelService ?? ChannelService();
+  late final AuthService _authService = widget.authService ?? AuthService();
+  final VideoGroupsService _groupsService = VideoGroupsService();
 
   late final ScrollController _scrollController = ScrollController(
     initialScrollOffset: _savedScrollOffset,
@@ -58,12 +61,26 @@ class _VideoFeedScreenState extends State<VideoFeedScreen> {
   }
 
   Future<void> _loadInitialFeed() async {
-    await _channelService.loadSubscriptions();
-    await _channelService.fetchChannels();
+    await Future.wait([
+      _channelService.loadSubscriptions(),
+      _channelService.fetchChannels(),
+      _groupsService.fetchPublicGroups(),
+    ]);
     _videoService.updateSubscribedChannelIds(
       _channelService.subscribedChannelIds,
       triggerRefresh: true,
     );
+  }
+
+  Future<void> _openAddOrSubmit(bool isAdmin) async {
+    final target = isAdmin ? '/curated-videos?kind=VIDEO' : '/submit-video?kind=VIDEO';
+    await context.push(target);
+    if (mounted) {
+      await Future.wait([
+        _groupsService.fetchPublicGroups(forceRefresh: true),
+        _videoService.refreshVideos(),
+      ]);
+    }
   }
 
   void _onScroll() {
@@ -91,7 +108,10 @@ class _VideoFeedScreenState extends State<VideoFeedScreen> {
     super.dispose();
   }
 
-  Future<void> _openFilterSheet(List<FilterChannelOption> channels) async {
+  Future<void> _openFilterSheet(
+    List<FilterChannelOption> channels,
+    List<FilterGroupOption> groups,
+  ) async {
     final result = await ContentFilterSheet.show(
       context,
       itemNoun: 'Videos',
@@ -99,6 +119,8 @@ class _VideoFeedScreenState extends State<VideoFeedScreen> {
       initialStatus: _videoService.watchStatus,
       channels: channels,
       initialChannelIds: _videoService.selectedChannelIds,
+      groups: groups,
+      initialGroupIds: _videoService.selectedGroupIds,
       onManageChannels: () => context.push('/channels'),
     );
     if (result == null || !mounted) return;
@@ -106,6 +128,7 @@ class _VideoFeedScreenState extends State<VideoFeedScreen> {
     _videoService.setViewFilters(
       watchStatus: result.status,
       channelIds: result.channelIds,
+      groupIds: result.groupIds,
     );
   }
 
@@ -137,14 +160,18 @@ class _VideoFeedScreenState extends State<VideoFeedScreen> {
       animation: Listenable.merge([
         _videoService,
         _channelService,
+        _groupsService,
+        _authService,
         UserSyncService.instance,
         UserService(),
       ]),
       builder: (context, _) {
+        final isAdmin = _authService.isAdmin;
         final videos = _videoService.videos;
         final favouriteOnly = _videoService.favouriteOnly;
         final watchStatus = _videoService.watchStatus;
         final selectedChannelIds = _videoService.selectedChannelIds;
+        final selectedGroupIds = _videoService.selectedGroupIds;
         final userService = UserService();
         final favouriteIds = userService.favouriteVideoIds;
         final favouriteById = <String, Video>{};
@@ -161,10 +188,15 @@ class _VideoFeedScreenState extends State<VideoFeedScreen> {
           }
         }
         final baseVideos = favouriteOnly
-            ? (selectedChannelIds.isEmpty
+            ? ((selectedChannelIds.isEmpty && selectedGroupIds.isEmpty)
                 ? favouriteById.values.toList(growable: false)
                 : favouriteById.values
-                    .where((v) => selectedChannelIds.contains(v.channelId))
+                    .where((v) =>
+                        (selectedChannelIds.isNotEmpty &&
+                            selectedChannelIds.contains(v.channelId)) ||
+                        (selectedGroupIds.isNotEmpty &&
+                            v.groupId != null &&
+                            selectedGroupIds.contains(v.groupId)))
                     .toList(growable: false))
             : videos;
         final displayVideos = _applyStatusFilter(baseVideos, watchStatus);
@@ -190,8 +222,20 @@ class _VideoFeedScreenState extends State<VideoFeedScreen> {
             )
             .toList(growable: false);
         final topChannels = rankFrequentChannels(channelOptions, channelFreq);
-        final activeFilterCount =
-            selectedChannelIds.length + (watchStatus != 'all' ? 1 : 0);
+        final groupOptions = _groupsService.groups
+            .where((g) => g.videoCount > 0)
+            .map(
+              (g) => FilterGroupOption(
+                id: g.id,
+                name: g.name,
+                iconName: g.iconName,
+                iconColor: g.iconColor,
+              ),
+            )
+            .toList(growable: false);
+        final activeFilterCount = selectedChannelIds.length +
+            selectedGroupIds.length +
+            (watchStatus != 'all' ? 1 : 0);
 
         final collapseActions =
             needsCollapsedActions(MediaQuery.sizeOf(context).width);
@@ -237,6 +281,9 @@ class _VideoFeedScreenState extends State<VideoFeedScreen> {
                       tooltip: 'More',
                       onSelected: (value) {
                         switch (value) {
+                          case 'add_or_submit':
+                            _openAddOrSubmit(isAdmin);
+                            break;
                           case 'search':
                             context.push('/search');
                             break;
@@ -245,8 +292,16 @@ class _VideoFeedScreenState extends State<VideoFeedScreen> {
                             break;
                         }
                       },
-                      itemBuilder: (context) => const [
+                      itemBuilder: (context) => [
                         PopupMenuItem(
+                          value: 'add_or_submit',
+                          child: ListTile(
+                            leading: const Icon(Icons.add_rounded),
+                            title: Text(isAdmin ? 'Add' : 'New'),
+                            contentPadding: EdgeInsets.zero,
+                          ),
+                        ),
+                        const PopupMenuItem(
                           value: 'search',
                           child: ListTile(
                             leading: Icon(Icons.search),
@@ -254,7 +309,7 @@ class _VideoFeedScreenState extends State<VideoFeedScreen> {
                             contentPadding: EdgeInsets.zero,
                           ),
                         ),
-                        PopupMenuItem(
+                        const PopupMenuItem(
                           value: 'profile',
                           child: ListTile(
                             leading: Icon(Icons.account_circle),
@@ -266,6 +321,11 @@ class _VideoFeedScreenState extends State<VideoFeedScreen> {
                     ),
                   ]
                 : [
+                    IconButton(
+                      icon: const Icon(Icons.add_rounded),
+                      tooltip: isAdmin ? 'Add' : 'New',
+                      onPressed: () => _openAddOrSubmit(isAdmin),
+                    ),
                     IconButton(
                       icon: const Icon(Icons.search),
                       tooltip: 'Search',
@@ -283,7 +343,8 @@ class _VideoFeedScreenState extends State<VideoFeedScreen> {
               preferredSize: const Size.fromHeight(48),
               child: ContentFilterBar(
                 activeFilterCount: activeFilterCount,
-                onOpenFilters: () => _openFilterSheet(channelOptions),
+                onOpenFilters: () =>
+                    _openFilterSheet(channelOptions, groupOptions),
                 isAllSelected: !favouriteOnly && activeFilterCount == 0,
                 onSelectAll: () {
                   _resetScrollForUserFilter();
@@ -305,6 +366,16 @@ class _VideoFeedScreenState extends State<VideoFeedScreen> {
                     },
                   ),
                 ],
+                groups: groupOptions,
+                selectedGroupIds: selectedGroupIds,
+                onToggleGroup: (groupId) {
+                  _resetScrollForUserFilter();
+                  final next = Set<String>.from(selectedGroupIds);
+                  if (!next.add(groupId)) {
+                    next.remove(groupId);
+                  }
+                  _videoService.setViewFilters(groupIds: next);
+                },
                 frequentChannels: topChannels,
                 selectedChannelIds: selectedChannelIds,
                 onToggleChannel: (channelId) {
@@ -320,7 +391,11 @@ class _VideoFeedScreenState extends State<VideoFeedScreen> {
           ),
           body: _buildBody(
             displayVideos,
-            subscribedIds.isEmpty && !favouriteOnly,
+            subscribedIds.isEmpty &&
+                !favouriteOnly &&
+                displayVideos.isEmpty &&
+                !_videoService.isLoading &&
+                selectedGroupIds.isEmpty,
           ),
         );
       },
@@ -332,7 +407,8 @@ class _VideoFeedScreenState extends State<VideoFeedScreen> {
     final watchStatus = _videoService.watchStatus;
     final isUnfiltered = !favouriteOnly &&
         watchStatus == 'all' &&
-        _videoService.selectedChannelIds.isEmpty;
+        _videoService.selectedChannelIds.isEmpty &&
+        _videoService.selectedGroupIds.isEmpty;
 
     if (_videoService.isLoading && videos.isEmpty && !favouriteOnly) {
       return Center(child: CircularProgressIndicator(color: context.primary));
@@ -476,7 +552,9 @@ class _VideoFeedScreenState extends State<VideoFeedScreen> {
         separatorBuilder: (_, __) => const SizedBox(height: 12),
         itemBuilder: (context, index) {
           if (index == videos.length) {
-            if (_videoService.hasMore && !favouriteOnly) {
+            if (_videoService.hasMore &&
+                _videoService.isLoading &&
+                !favouriteOnly) {
               return const Padding(
                 padding: EdgeInsets.symmetric(vertical: 24),
                 child: Center(child: CircularProgressIndicator()),
@@ -530,7 +608,9 @@ class _VideoFeedScreenState extends State<VideoFeedScreen> {
         itemCount: videos.length + (!favouriteOnly ? 1 : 0),
         itemBuilder: (context, index) {
           if (index == videos.length) {
-            if (_videoService.hasMore && !favouriteOnly) {
+            if (_videoService.hasMore &&
+                _videoService.isLoading &&
+                !favouriteOnly) {
               return const Center(
                 child: Padding(
                   padding: EdgeInsets.all(24),

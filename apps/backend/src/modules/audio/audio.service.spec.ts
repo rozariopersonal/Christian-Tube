@@ -383,10 +383,13 @@ describe('AudioService', () => {
 
       const catalog = await service.getCatalog();
 
-      expect(prisma.audioSeries.findMany).toHaveBeenCalledWith({
-        orderBy: { title: 'asc' },
-        select: expect.objectContaining({ id: true, trackCount: true }),
-      });
+      expect(prisma.audioSeries.findMany).toHaveBeenCalledWith(
+        expect.objectContaining({
+          orderBy: { title: 'asc' },
+          select: expect.objectContaining({ id: true, trackCount: true }),
+          where: { OR: [{ groupId: null }, { group: { isActive: true } }] },
+        }),
+      );
       expect(catalog).toHaveLength(2);
       expect(catalog[0].id).toBe('s2');
       expect(catalog[0]).not.toHaveProperty('tracks');
@@ -437,10 +440,12 @@ describe('AudioService', () => {
 
       const series = await service.getSeries('s1');
 
-      expect(prisma.audioSeries.findUnique).toHaveBeenCalledWith({
-        where: { id: 's1' },
-        include: { tracks: true, channel: true },
-      });
+      expect(prisma.audioSeries.findUnique).toHaveBeenCalledWith(
+        expect.objectContaining({
+          where: { id: 's1' },
+          include: expect.objectContaining({ channel: true, group: true }),
+        }),
+      );
       expect(series).not.toBeNull();
       expect(series!.id).toBe('s1');
       expect(series!.tracks).toHaveLength(1);

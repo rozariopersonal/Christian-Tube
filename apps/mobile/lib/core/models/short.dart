@@ -23,6 +23,11 @@ class Short {
   final String? creatorName;
   final String? creatorEmail;
   final double cropOffsetX;
+  final String? groupId;
+  final String? groupName;
+  final String? groupIconName;
+  final String? groupIconColor;
+  final String? mediaKind;
 
   const Short({
     required this.id,
@@ -47,6 +52,11 @@ class Short {
     this.creatorName,
     this.creatorEmail,
     this.cropOffsetX = 0.0,
+    this.groupId,
+    this.groupName,
+    this.groupIconName,
+    this.groupIconColor,
+    this.mediaKind,
   });
 
   bool get isClippedSermon =>
@@ -168,6 +178,11 @@ class Short {
       creatorName: json['creatorName'] as String?,
       creatorEmail: json['creatorEmail'] as String?,
       cropOffsetX: (json['cropOffsetX'] as num?)?.toDouble() ?? 0.0,
+      groupId: json['groupId'] as String? ?? json['group_id'] as String?,
+      groupName: json['groupName'] as String? ?? json['group_name'] as String?,
+      groupIconName: json['groupIconName'] as String? ?? json['group_icon_name'] as String?,
+      groupIconColor: json['groupIconColor'] as String? ?? json['group_icon_color'] as String?,
+      mediaKind: json['mediaKind'] as String? ?? json['media_kind'] as String?,
     );
   }
 
@@ -205,6 +220,11 @@ class Short {
       clipStartTime: video.clipStartTime,
       clipEndTime: video.clipEndTime,
       cropOffsetX: video.cropOffsetX ?? 0.0,
+      groupId: video.groupId,
+      groupName: video.groupName,
+      groupIconName: video.groupIconName,
+      groupIconColor: video.groupIconColor,
+      mediaKind: video.mediaKind,
     );
   }
 
@@ -221,6 +241,11 @@ class Short {
       'viewCount': viewCount,
       'publishedAt': publishedAt.toIso8601String(),
       'directStreamUrl': directStreamUrl,
+      if (groupId != null) 'groupId': groupId,
+      if (groupName != null) 'groupName': groupName,
+      if (groupIconName != null) 'groupIconName': groupIconName,
+      if (groupIconColor != null) 'groupIconColor': groupIconColor,
+      if (mediaKind != null) 'mediaKind': mediaKind,
     };
   }
 }

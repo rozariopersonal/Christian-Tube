@@ -5,6 +5,7 @@ import '../../../core/layout/content_width.dart';
 import '../../../core/theme/app_tokens.dart';
 import '../../../shared/ui/content_filter_bar.dart';
 import '../../../shared/ui/content_filter_sheet.dart';
+import '../../auth/auth_service.dart';
 import '../controllers/audio_library_controller.dart';
 import '../controllers/audio_player_controller.dart';
 import '../models/audio_series.dart';
@@ -206,9 +207,13 @@ class _AudioSectionScreenState extends State<AudioSectionScreen> {
     final tokens = context.tokens;
 
     return ListenableBuilder(
-      listenable: _controller,
+      listenable: Listenable.merge([
+        _controller,
+        AuthService(),
+      ]),
       builder: (context, _) {
         final state = _controller.state;
+        final isAdmin = AuthService().isAdmin;
         final filtered = state.seriesForSection(
           widget.format,
           category: _selectedCategory,
@@ -231,6 +236,25 @@ class _AudioSectionScreenState extends State<AudioSectionScreen> {
               ),
             ),
             actions: [
+              if (widget.format == AudioFormat.songs ||
+                  widget.format == AudioFormat.youtube)
+                IconButton(
+                  icon: const Icon(Icons.add_rounded),
+                  color: tokens.onSurfaceMuted,
+                  tooltip: isAdmin ? 'Add' : 'New',
+                  onPressed: () async {
+                    final kind =
+                        widget.format == AudioFormat.songs ? 'SONG' : 'VIDEO';
+                    await context.push(
+                      isAdmin
+                          ? '/curated-videos?kind=$kind'
+                          : '/submit-video?kind=$kind',
+                    );
+                    if (mounted) {
+                      _controller.loadData(forceRefresh: true);
+                    }
+                  },
+                ),
               IconButton(
                 icon: const Icon(Icons.search_rounded),
                 color: tokens.onSurfaceMuted,

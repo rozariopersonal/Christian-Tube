@@ -117,7 +117,7 @@ class AudioTrack {
       title: json['title'] as String? ?? '',
       seriesId: json['seriesId'] as String? ?? '',
       seriesTitle: json['seriesTitle'] as String? ?? '',
-      speaker: json['speaker'] as String? ?? 'Zac Poonen',
+      speaker: json['speaker'] as String? ?? json['channelName'] as String? ?? '',
       channelName: json['channelName'] as String?,
       youtubeVideoId: json['youtubeVideoId'] as String?,
       tags: (json['tags'] as List?)?.cast<String>(),

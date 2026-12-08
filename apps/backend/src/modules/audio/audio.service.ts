@@ -269,7 +269,11 @@ export class AudioService implements OnModuleInit {
    */
   private async backfillSeriesRecency(revision: string = 'latest') {
     const stale = (await this.prisma.audioSeries.findMany({
-      where: { latestPublishedAt: null },
+      where: {
+        latestPublishedAt: null,
+        groupId: null,
+        NOT: { id: { startsWith: 'grp-' } },
+      },
       select: { id: true },
     })) ?? [];
     if (stale.length === 0) return;
@@ -377,31 +381,53 @@ export class AudioService implements OnModuleInit {
       // Include series whose row changed (title/count/metadata) even when no
       // individual track row changed, so mobile never keeps a stale trackCount.
       const changedSeries = await this.prisma.audioSeries.findMany({
-        where: { updatedAt: { gt: date } },
-        include: { channel: { select: { name: true, thumbnail: true } } },
+        where: {
+          updatedAt: { gt: date },
+          OR: [{ groupId: null }, { group: { isActive: true } }],
+        },
+        include: {
+          channel: { select: { name: true, thumbnail: true } },
+          group: { select: { name: true, iconName: true, iconColor: true } },
+        },
         orderBy: { updatedAt: 'desc' },
       });
       const newTracks = await this.prisma.audioTrack.findMany({
-        where: { updatedAt: { gt: date } },
-        include: { series: { include: { channel: { select: { name: true, thumbnail: true } } } } },
+        where: {
+          updatedAt: { gt: date },
+          series: { OR: [{ groupId: null }, { group: { isActive: true } }] },
+        },
+        include: {
+          series: {
+            include: {
+              channel: { select: { name: true, thumbnail: true } },
+              group: { select: { name: true, iconName: true, iconColor: true } },
+            },
+          },
+        },
       });
       // The mobile app expects a list of AudioSeries with tracks populated
       const seriesMap = new Map<string, any>();
-      for (const { channel, ...series } of changedSeries) {
+      for (const { channel, group, ...series } of changedSeries) {
         seriesMap.set(series.id, {
           ...series,
           channelName: channel?.name ?? null,
           channelThumbnail: channel?.thumbnail ?? null,
+          groupName: group?.name ?? null,
+          groupIconName: group?.iconName ?? null,
+          groupIconColor: group?.iconColor ?? null,
           tracks: [],
         });
       }
       for (const track of newTracks) {
         if (!seriesMap.has(track.seriesId)) {
-          const { channel, ...series } = track.series;
+          const { channel, group, ...series } = track.series as any;
           seriesMap.set(track.seriesId, {
             ...series,
             channelName: channel?.name ?? null,
             channelThumbnail: channel?.thumbnail ?? null,
+            groupName: group?.name ?? null,
+            groupIconName: group?.iconName ?? null,
+            groupIconColor: group?.iconColor ?? null,
             tracks: [],
           });
         }
@@ -420,13 +446,21 @@ export class AudioService implements OnModuleInit {
 
   private async getFullSyncDataUncached() {
     const seriesRows = await this.prisma.audioSeries.findMany({
-      include: { tracks: true, channel: { select: { name: true, thumbnail: true } } },
+      where: { OR: [{ groupId: null }, { group: { isActive: true } }] },
+      include: {
+        tracks: true,
+        channel: { select: { name: true, thumbnail: true } },
+        group: { select: { name: true, iconName: true, iconColor: true } },
+      },
       orderBy: { title: 'asc' },
     });
-    return seriesRows.map(({ channel, ...series }) => ({
+    return seriesRows.map(({ channel, group, ...series }) => ({
       ...series,
       channelName: channel?.name ?? null,
       channelThumbnail: channel?.thumbnail ?? null,
+      groupName: group?.name ?? null,
+      groupIconName: group?.iconName ?? null,
+      groupIconColor: group?.iconColor ?? null,
     }));
   }
 
@@ -473,6 +507,7 @@ export class AudioService implements OnModuleInit {
         s.id, s.title, s.description, s.speaker,
         s."coverUrl", s."trackCount", s.category, s.language,
         s."channelId", c.name AS "channelName", c.thumbnail AS "channelThumbnail",
+        s."groupId", g.name AS "groupName", g."iconName" AS "groupIconName", g."iconColor" AS "groupIconColor",
         CASE
           WHEN s.title ILIKE '%' || ${clean} || '%' THEN 2
           WHEN s.speaker ILIKE '%' || ${clean} || '%' OR s.description ILIKE '%' || ${clean} || '%' THEN 1
@@ -485,13 +520,17 @@ export class AudioService implements OnModuleInit {
         ) AS score
       FROM "AudioSeries" s
       LEFT JOIN "Channel" c ON c.id = s."channelId"
+      LEFT JOIN "VideoGroup" g ON g.id = s."groupId"
       WHERE
-        s.title ILIKE '%' || ${clean} || '%'
-        OR s.speaker ILIKE '%' || ${clean} || '%'
-        OR s.description ILIKE '%' || ${clean} || '%'
-        OR word_similarity(lower(${clean}), lower(COALESCE(s.title, ''))) > ${this.fuzzyThreshold}
-        OR word_similarity(lower(${clean}), lower(COALESCE(s.speaker, ''))) > ${this.fuzzyThreshold}
-        OR word_similarity(lower(${clean}), lower(COALESCE(s.description, ''))) > ${this.fuzzyThreshold}
+        (s."groupId" IS NULL OR g."isActive" = true)
+        AND (
+          s.title ILIKE '%' || ${clean} || '%'
+          OR s.speaker ILIKE '%' || ${clean} || '%'
+          OR s.description ILIKE '%' || ${clean} || '%'
+          OR word_similarity(lower(${clean}), lower(COALESCE(s.title, ''))) > ${this.fuzzyThreshold}
+          OR word_similarity(lower(${clean}), lower(COALESCE(s.speaker, ''))) > ${this.fuzzyThreshold}
+          OR word_similarity(lower(${clean}), lower(COALESCE(s.description, ''))) > ${this.fuzzyThreshold}
+        )
       ORDER BY score DESC, s.title ASC
       LIMIT ${limit}
     `);
@@ -501,6 +540,7 @@ export class AudioService implements OnModuleInit {
         s.id AS "seriesId", s.title, s.description, s.speaker,
         s."coverUrl", s."trackCount", s.category, s.language,
         s."channelId", c.name AS "channelName", c.thumbnail AS "channelThumbnail",
+        s."groupId", g.name AS "groupName", g."iconName" AS "groupIconName", g."iconColor" AS "groupIconColor",
         t.id AS "trackId", t.title AS "trackTitle", t.speaker AS "trackSpeaker",
         t."durationSeconds" AS "trackDurationSeconds", t."audioUrl" AS "trackAudioUrl",
         t."streamUrl" AS "trackStreamUrl", t."fallbackUrl" AS "trackFallbackUrl",
@@ -515,11 +555,15 @@ export class AudioService implements OnModuleInit {
       FROM "AudioTrack" t
       JOIN "AudioSeries" s ON s.id = t."seriesId"
       LEFT JOIN "Channel" c ON c.id = s."channelId"
+      LEFT JOIN "VideoGroup" g ON g.id = s."groupId"
       WHERE
-        t.title ILIKE '%' || ${clean} || '%'
-        OR t.speaker ILIKE '%' || ${clean} || '%'
-        OR word_similarity(lower(${clean}), lower(COALESCE(t.title, ''))) > ${this.fuzzyThreshold}
-        OR word_similarity(lower(${clean}), lower(COALESCE(t.speaker, ''))) > ${this.fuzzyThreshold}
+        (s."groupId" IS NULL OR g."isActive" = true)
+        AND (
+          t.title ILIKE '%' || ${clean} || '%'
+          OR t.speaker ILIKE '%' || ${clean} || '%'
+          OR word_similarity(lower(${clean}), lower(COALESCE(t.title, ''))) > ${this.fuzzyThreshold}
+          OR word_similarity(lower(${clean}), lower(COALESCE(t.speaker, ''))) > ${this.fuzzyThreshold}
+        )
       ORDER BY score DESC, s.title ASC
       LIMIT ${Math.min(limit * 3, 60)}
     `);
@@ -540,7 +584,7 @@ export class AudioService implements OnModuleInit {
         seriesId: r.seriesId,
         seriesTitle: r.title,
         title: r.trackTitle,
-        speaker: r.trackSpeaker ?? 'Zac Poonen',
+        speaker: r.trackSpeaker ?? '',
         durationSeconds: r.trackDurationSeconds,
         audioUrl: r.trackAudioUrl,
         streamUrl: r.trackStreamUrl,
@@ -571,6 +615,10 @@ export class AudioService implements OnModuleInit {
       channelId?: string | null;
       channelName?: string | null;
       channelThumbnail?: string | null;
+      groupId?: string | null;
+      groupName?: string | null;
+      groupIconName?: string | null;
+      groupIconColor?: string | null;
     },
   ): SeriesSearchResult {
     return {
@@ -585,32 +633,42 @@ export class AudioService implements OnModuleInit {
       channelId: row.channelId ?? null,
       channelName: row.channelName ?? null,
       channelThumbnail: row.channelThumbnail ?? null,
+      groupId: row.groupId ?? null,
+      groupName: row.groupName ?? null,
+      groupIconName: row.groupIconName ?? null,
+      groupIconColor: row.groupIconColor ?? null,
       tracks: [],
-    };
+    } as SeriesSearchResult;
   }
 
   private async substringSearchCatalog(clean: string, limit: number) {
     const tracks = await this.prisma.audioTrack.findMany({
       where: {
+        series: { OR: [{ groupId: null }, { group: { isActive: true } }] },
         OR: [
           { title: { contains: clean, mode: 'insensitive' } },
           { speaker: { contains: clean, mode: 'insensitive' } },
-        ]
+        ],
       },
       take: limit,
-      include: { series: { include: { channel: true } } },
+      include: { series: { include: { channel: true, group: true } } },
     });
 
     const seriesMatches = await this.prisma.audioSeries.findMany({
       where: {
-        OR: [
-          { title: { contains: clean, mode: 'insensitive' } },
-          { speaker: { contains: clean, mode: 'insensitive' } },
-          { description: { contains: clean, mode: 'insensitive' } },
-        ]
+        AND: [
+          { OR: [{ groupId: null }, { group: { isActive: true } }] },
+          {
+            OR: [
+              { title: { contains: clean, mode: 'insensitive' } },
+              { speaker: { contains: clean, mode: 'insensitive' } },
+              { description: { contains: clean, mode: 'insensitive' } },
+            ],
+          },
+        ],
       },
       take: limit,
-      include: { channel: true },
+      include: { channel: true, group: true },
     });
 
     const seriesMap = new Map<string, SeriesSearchResult>();
@@ -652,8 +710,12 @@ export class AudioService implements OnModuleInit {
       channelId: series.channelId ?? null,
       channelName: series.channel?.name ?? null,
       channelThumbnail: series.channel?.thumbnail ?? null,
+      groupId: series.groupId ?? null,
+      groupName: series.group?.name ?? null,
+      groupIconName: series.group?.iconName ?? null,
+      groupIconColor: series.group?.iconColor ?? null,
       tracks: [],
-    };
+    } as SeriesSearchResult;
   }
 
   /**
@@ -672,6 +734,7 @@ export class AudioService implements OnModuleInit {
 
   private async getCatalogUncached() {
     const rows = await this.prisma.audioSeries.findMany({
+      where: { OR: [{ groupId: null }, { group: { isActive: true } }] },
       orderBy: { title: 'asc' },
       select: {
         id: true,
@@ -684,13 +747,18 @@ export class AudioService implements OnModuleInit {
         category: true,
         language: true,
         channelId: true,
+        groupId: true,
         channel: { select: { name: true, thumbnail: true } },
+        group: { select: { name: true, iconName: true, iconColor: true } },
       },
     });
-    return rows.map(({ channel, ...series }) => ({
+    return rows.map(({ channel, group, ...series }) => ({
       ...series,
       channelName: channel?.name ?? null,
       channelThumbnail: channel?.thumbnail ?? null,
+      groupName: group?.name ?? null,
+      groupIconName: group?.iconName ?? null,
+      groupIconColor: group?.iconColor ?? null,
     }));
   }
 
@@ -763,9 +831,12 @@ export class AudioService implements OnModuleInit {
   ) {
     const series = await this.prisma.audioSeries.findUnique({
       where: { id },
-      include: { channel: { select: { name: true, thumbnail: true } } },
+      include: {
+        channel: { select: { name: true, thumbnail: true } },
+        group: { select: { name: true, iconName: true, iconColor: true, isActive: true } },
+      },
     });
-    if (!series) return null;
+    if (!series || (series.groupId && series.group?.isActive === false)) return null;
 
     const where: Prisma.AudioTrackWhereInput = opts.q
       ? {
@@ -808,6 +879,10 @@ export class AudioService implements OnModuleInit {
       channelId: series.channelId,
       channelName: series.channel?.name ?? null,
       channelThumbnail: series.channel?.thumbnail ?? null,
+      groupId: series.groupId ?? null,
+      groupName: series.group?.name ?? null,
+      groupIconName: series.group?.iconName ?? null,
+      groupIconColor: series.group?.iconColor ?? null,
       totalTracks,
       page: opts.page,
       limit: opts.limit,
@@ -819,9 +894,15 @@ export class AudioService implements OnModuleInit {
   private async getSeriesUncached(id: string) {
     const series = await this.prisma.audioSeries.findUnique({
       where: { id },
-      include: { tracks: true, channel: true },
+      include: {
+        tracks: {
+          orderBy: [{ publishedAt: 'desc' }, { createdAt: 'desc' }, { id: 'asc' }],
+        },
+        channel: true,
+        group: true,
+      },
     });
-    if (!series) return null;
+    if (!series || (series.groupId && series.group?.isActive === false)) return null;
 
     return {
       id: series.id,
@@ -835,6 +916,10 @@ export class AudioService implements OnModuleInit {
       channelId: series.channelId,
       channelName: series.channel?.name ?? null,
       channelThumbnail: series.channel?.thumbnail ?? null,
+      groupId: series.groupId ?? null,
+      groupName: series.group?.name ?? null,
+      groupIconName: series.group?.iconName ?? null,
+      groupIconColor: series.group?.iconColor ?? null,
       tracks: series.tracks.map((track) =>
         this.mapTrackDto(track, series.title),
       ),
@@ -857,11 +942,15 @@ export class AudioService implements OnModuleInit {
 
   private async findTrackByYoutubeIdUncached(videoId: string) {
     const track = await this.prisma.audioTrack.findFirst({
-      where: { youtubeVideoId: videoId },
+      where: {
+        youtubeVideoId: videoId,
+        series: { OR: [{ groupId: null }, { group: { isActive: true } }] },
+      },
       include: {
         series: {
           include: {
             channel: { select: { name: true, thumbnail: true } },
+            group: { select: { name: true, iconName: true, iconColor: true } },
           },
         },
       },
@@ -886,8 +975,12 @@ export class AudioService implements OnModuleInit {
       scriptureChapter: track.scriptureChapter,
       scriptureVerse: track.scriptureVerse,
       channelId: track.series?.channelId ?? null,
-      channelName: track.series?.channel?.name ?? null,
+      channelName: track.series?.channel?.name ?? track.series?.group?.name ?? track.series?.title ?? null,
       channelThumbnail: track.series?.channel?.thumbnail ?? null,
+      groupId: track.series?.groupId ?? null,
+      groupName: track.series?.group?.name ?? null,
+      groupIconName: track.series?.group?.iconName ?? null,
+      groupIconColor: track.series?.group?.iconColor ?? null,
     };
   }
 }

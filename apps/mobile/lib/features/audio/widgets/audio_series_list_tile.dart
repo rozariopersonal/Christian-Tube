@@ -2,6 +2,7 @@ import 'package:cached_network_image/cached_network_image.dart';
 import 'package:flutter/material.dart';
 
 import '../../../core/theme/app_tokens.dart';
+import '../../../shared/ui/group_avatar.dart';
 import '../../../shared/ui/language_meta.dart';
 import '../models/audio_series.dart';
 
@@ -65,6 +66,9 @@ class AudioSeriesListTile extends StatelessWidget {
             children: [
               _SeriesThumbnail(
                 imageUrl: _resolveImageUrl(),
+                groupIconName: series.groupIconName,
+                groupIconColor: series.groupIconColor,
+                label: series.title,
                 tokens: tokens,
               ),
               const SizedBox(width: 14),
@@ -119,15 +123,29 @@ class AudioSeriesListTile extends StatelessWidget {
 
 class _SeriesThumbnail extends StatelessWidget {
   final String? imageUrl;
+  final String? groupIconName;
+  final String? groupIconColor;
+  final String? label;
   final AppTokens tokens;
 
   const _SeriesThumbnail({
     required this.imageUrl,
+    this.groupIconName,
+    this.groupIconColor,
+    this.label,
     required this.tokens,
   });
 
   @override
   Widget build(BuildContext context) {
+    if (imageUrl == null && groupIconName != null) {
+      return GroupAvatar(
+        iconName: groupIconName,
+        iconColor: groupIconColor,
+        label: label,
+        size: 48,
+      );
+    }
     return Container(
       width: 48,
       height: 48,

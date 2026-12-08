@@ -5,6 +5,7 @@ import '../../../core/layout/content_width.dart';
 import '../../../core/theme/app_tokens.dart';
 import '../../../shared/services/library_languages_controller.dart';
 import '../../../shared/ui/hub_dashboard_card.dart';
+import '../../auth/auth_service.dart';
 import '../adapters/seed_audio_catalog.dart';
 import '../controllers/audio_library_controller.dart';
 import '../controllers/audio_player_controller.dart';
@@ -86,10 +87,14 @@ class _AudioLibraryScreenState extends State<AudioLibraryScreen> {
     final tokens = context.tokens;
 
     return ListenableBuilder(
-      listenable: _controller,
+      listenable: Listenable.merge([
+        _controller,
+        AuthService(),
+      ]),
       builder: (context, _) {
         final state = _controller.state;
         final isInitialLoading = state.isLoading && state.seriesList.isEmpty;
+        final isAdmin = AuthService().isAdmin;
 
         return Scaffold(
           backgroundColor: tokens.background,
@@ -106,6 +111,17 @@ class _AudioLibraryScreenState extends State<AudioLibraryScreen> {
               ),
             ),
             actions: [
+              IconButton(
+                icon: const Icon(Icons.add_rounded),
+                color: tokens.onSurfaceMuted,
+                tooltip: isAdmin ? 'Add' : 'New',
+                onPressed: () async {
+                  await context.push(isAdmin ? '/curated-videos' : '/submit-video');
+                  if (mounted) {
+                    _controller.loadData(forceRefresh: true);
+                  }
+                },
+              ),
               IconButton(
                 icon: const Icon(Icons.search_rounded),
                 color: tokens.onSurfaceMuted,
@@ -250,7 +266,7 @@ class _AudioLibraryScreenState extends State<AudioLibraryScreen> {
       ytKpi = '— · Subscribed channels';
       ytHighlight = 'Loading audio channels…';
       ytBadge = null;
-    } else if (!hasSubs) {
+    } else if (!hasSubs && ytSeries.isEmpty) {
       ytKpi = '0 Channels · Tap to explore';
       ytHighlight = 'Follow YouTube channels to listen in audio mode';
       ytBadge = 'Explore';

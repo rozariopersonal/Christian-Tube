@@ -2,6 +2,7 @@ import 'package:cached_network_image/cached_network_image.dart';
 import 'package:flutter/material.dart';
 import '../../../core/layout/content_width.dart';
 import '../../../core/theme/app_tokens.dart';
+import '../../../shared/ui/group_avatar.dart';
 import '../models/audio_series.dart';
 
 /// Search delegate for finding audio series across the catalog.
@@ -113,27 +114,35 @@ class AudioSearchDelegate extends SearchDelegate<AudioSeries?> {
           itemBuilder: (context, index) {
             final s = results[index];
             return ListTile(
-              leading: ClipRRect(
-                borderRadius: BorderRadius.circular(8),
-                child: Container(
-                  width: 48,
-                  height: 48,
-                  color: tokens.surfaceVariant,
-                  child: s.coverUrl != null && s.coverUrl!.isNotEmpty
-                      ? CachedNetworkImage(
-                          imageUrl: s.coverUrl!,
-                          fit: BoxFit.cover,
-                          errorWidget: (_, __, ___) => Icon(
-                            Icons.headphones,
-                            color: theme.colorScheme.primary,
-                          ),
-                        )
-                      : Icon(
-                          Icons.headphones,
-                          color: theme.colorScheme.primary,
-                        ),
-                ),
-              ),
+              leading: (s.coverUrl == null || s.coverUrl!.isEmpty) &&
+                      s.groupIconName != null
+                  ? GroupAvatar(
+                      iconName: s.groupIconName,
+                      iconColor: s.groupIconColor,
+                      label: s.title,
+                      size: 48,
+                    )
+                  : ClipRRect(
+                      borderRadius: BorderRadius.circular(8),
+                      child: Container(
+                        width: 48,
+                        height: 48,
+                        color: tokens.surfaceVariant,
+                        child: s.coverUrl != null && s.coverUrl!.isNotEmpty
+                            ? CachedNetworkImage(
+                                imageUrl: s.coverUrl!,
+                                fit: BoxFit.cover,
+                                errorWidget: (_, __, ___) => Icon(
+                                  Icons.headphones,
+                                  color: theme.colorScheme.primary,
+                                ),
+                              )
+                            : Icon(
+                                Icons.headphones,
+                                color: theme.colorScheme.primary,
+                              ),
+                      ),
+                    ),
               title: Text(
                 s.title,
                 maxLines: 2,
@@ -145,7 +154,11 @@ class AudioSearchDelegate extends SearchDelegate<AudioSeries?> {
                 ),
               ),
               subtitle: Text(
-                '${s.category} • ${s.trackCount} Tracks • ${s.speaker}',
+                [
+                  s.category,
+                  '${s.trackCount} Tracks',
+                  if (s.speaker.isNotEmpty) s.speaker,
+                ].join(' • '),
                 style: theme.textTheme.bodySmall?.copyWith(
                   color: tokens.onSurfaceMuted,
                 ),

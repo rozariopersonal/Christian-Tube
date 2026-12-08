@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
+import '../../core/layout/adaptivity.dart';
 import '../../core/layout/content_width.dart';
 import '../../core/models/channel.dart';
 import '../../core/models/short.dart';
@@ -10,6 +11,7 @@ import '../../shared/ui/content_filter_sheet.dart';
 import '../../shared/ui/search_chip_button.dart';
 import '../auth/auth_service.dart';
 import '../channels/channel_service.dart';
+import '../curated/services/video_groups_service.dart';
 import '../profile/user_service.dart';
 import 'players/shorts_player.dart';
 import '../../core/services/bottom_bar_visibility_service.dart';
@@ -59,6 +61,7 @@ class _ShortsFeedScreenState extends State<ShortsFeedScreen> {
   static double _savedCommunityScrollOffset = 0.0;
 
   late final CommunityShortsController _communityController;
+  final VideoGroupsService _groupsService = VideoGroupsService();
   late final ScrollController _communityScrollController = ScrollController(
     initialScrollOffset: _savedCommunityScrollOffset,
   );
@@ -118,6 +121,7 @@ class _ShortsFeedScreenState extends State<ShortsFeedScreen> {
     await Future.wait([
       _channelService.loadSubscriptions(),
       _channelService.fetchChannels(),
+      _groupsService.fetchPublicGroups(),
     ]);
     if (!mounted) return;
     await _pushSubscriptionContext();
@@ -165,6 +169,29 @@ class _ShortsFeedScreenState extends State<ShortsFeedScreen> {
     }
   }
 
+  List<FilterGroupOption> get _groupOptions => _groupsService.groups
+      .where((g) => g.shortCount > 0)
+      .map(
+        (g) => FilterGroupOption(
+          id: g.id,
+          name: g.name,
+          iconName: g.iconName,
+          iconColor: g.iconColor,
+        ),
+      )
+      .toList(growable: false);
+
+  Future<void> _openAddOrSubmit(bool isAdmin) async {
+    final target = isAdmin ? '/curated-videos?kind=SHORT' : '/submit-video?kind=SHORT';
+    await context.push(target);
+    if (mounted) {
+      await Future.wait([
+        _groupsService.fetchPublicGroups(forceRefresh: true),
+        _communityController.fetchShorts(),
+      ]);
+    }
+  }
+
   Future<void> _openShortsFilterSheet() async {
     final result = await ContentFilterSheet.show(
       context,
@@ -173,12 +200,17 @@ class _ShortsFeedScreenState extends State<ShortsFeedScreen> {
       initialStatus: _communityController.watchStatusFilter,
       channels: _channelOptions,
       initialChannelIds: _communityController.selectedChannelIds,
+      groups: _groupOptions,
+      initialGroupIds: _communityController.selectedGroupIds,
       onManageChannels: () => context.push('/channels'),
     );
     if (result == null || !mounted) return;
     _resetScrollForUserFilter();
     _communityController.setWatchStatus(result.status);
-    await _communityController.setChannelFilter(result.channelIds);
+    await _communityController.setSourceFilters(
+      channelIds: result.channelIds,
+      groupIds: result.groupIds,
+    );
   }
 
   void _onChannelContextChanged() {
@@ -428,26 +460,67 @@ class _ShortsFeedScreenState extends State<ShortsFeedScreen> {
               ],
             ),
           ),
-          Row(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              IconButton(
-                icon: Icon(Icons.search, color: tokens.onSurface, size: 22),
-                tooltip: 'Search Shorts',
-                onPressed: () => context.push('/search?filter=shorts'),
-              ),
-              IconButton(
-                icon: Icon(Icons.refresh, color: tokens.onSurface, size: 22),
-                tooltip: 'Refresh',
-                onPressed: () {
-                  if (_activeTab == ShortsViewTab.myCreations) {
-                    _orchestrator.fetchCloudCreations();
-                  } else {
-                    _communityController.fetchShorts();
-                  }
-                },
-              ),
-            ],
+          ListenableBuilder(
+            listenable: _authService,
+            builder: (context, _) {
+              final isAdmin = _authService.isAdmin;
+              final collapse =
+                  needsCollapsedActions(MediaQuery.sizeOf(context).width);
+              return Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  IconButton(
+                    icon: Icon(Icons.add_rounded,
+                        color: tokens.onSurface, size: 22),
+                    tooltip: isAdmin ? 'Add' : 'New',
+                    onPressed: () => _openAddOrSubmit(isAdmin),
+                  ),
+                  IconButton(
+                    icon: Icon(Icons.search, color: tokens.onSurface, size: 22),
+                    tooltip: 'Search Shorts',
+                    onPressed: () => context.push('/search?filter=shorts'),
+                  ),
+                  if (!collapse)
+                    IconButton(
+                      icon: Icon(Icons.refresh,
+                          color: tokens.onSurface, size: 22),
+                      tooltip: 'Refresh',
+                      onPressed: () {
+                        if (_activeTab == ShortsViewTab.myCreations) {
+                          _orchestrator.fetchCloudCreations();
+                        } else {
+                          _communityController.fetchShorts();
+                        }
+                      },
+                    )
+                  else
+                    PopupMenuButton<String>(
+                      icon: Icon(Icons.more_vert,
+                          color: tokens.onSurface, size: 20),
+                      tooltip: 'More',
+                      onSelected: (value) {
+                        if (value == 'refresh') {
+                          if (_activeTab == ShortsViewTab.myCreations) {
+                            _orchestrator.fetchCloudCreations();
+                          } else {
+                            _communityController.fetchShorts();
+                          }
+                        }
+                      },
+                      itemBuilder: (_) => const [
+                        PopupMenuItem(
+                          value: 'refresh',
+                          child: ListTile(
+                            leading: Icon(Icons.refresh),
+                            title: Text('Refresh'),
+                            contentPadding: EdgeInsets.zero,
+                          ),
+                        ),
+                      ],
+                    ),
+                ],
+              );
+            },
           ),
         ],
       ),
@@ -560,6 +633,7 @@ class _ShortsFeedScreenState extends State<ShortsFeedScreen> {
     return ListenableBuilder(
       listenable: Listenable.merge([
         _communityController,
+        _groupsService,
         _orchestrator,
         UserSyncService.instance,
         UserService(),
@@ -588,10 +662,12 @@ class _ShortsFeedScreenState extends State<ShortsFeedScreen> {
         }
         final topChannels = rankFrequentChannels(_channelOptions, freq);
         final selectedIds = _communityController.selectedChannelIds;
+        final selectedGroups = _communityController.selectedGroupIds;
         final watchStatus = _communityController.watchStatusFilter;
         final favouriteOnly = _communityController.favouriteOnly;
-        final activeFilterCount =
-            selectedIds.length + (watchStatus != 'all' ? 1 : 0);
+        final activeFilterCount = selectedIds.length +
+            selectedGroups.length +
+            (watchStatus != 'all' ? 1 : 0);
 
         return ContentFilterBar(
           activeFilterCount: activeFilterCount,
@@ -615,6 +691,16 @@ class _ShortsFeedScreenState extends State<ShortsFeedScreen> {
               },
             ),
           ],
+          groups: _groupOptions,
+          selectedGroupIds: selectedGroups,
+          onToggleGroup: (groupId) {
+            _resetScrollForUserFilter();
+            final next = Set<String>.from(selectedGroups);
+            if (!next.add(groupId)) {
+              next.remove(groupId);
+            }
+            _communityController.setGroupFilter(next);
+          },
           frequentChannels: topChannels,
           selectedChannelIds: selectedIds,
           onToggleChannel: (channelId) {

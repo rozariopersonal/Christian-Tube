@@ -1,6 +1,7 @@
 import { Component, DestroyRef, OnInit, computed, effect, inject, signal } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { RouterLink } from '@angular/router';
+import { AuthService } from '../../../core/auth/auth.service';
 import { ScreenClassService } from '../../../core/layout/screen-class.service';
 import { ContentPreferencesService } from '../../../core/services/content-preferences.service';
 import { HeaderSearchService } from '../../../core/services/header-search.service';
@@ -21,6 +22,15 @@ import { AudioPlayerService } from '../services/audio-player.service';
       <header class="page-head">
         <div class="head-title-row">
           <h1 class="font-display">Audio Library</h1>
+          <a
+            class="icon-btn"
+            [routerLink]="auth.isAdmin() ? '/curated-videos' : '/submit-video'"
+            [queryParams]="{ kind: format() === 'songs' ? 'SONG' : 'VIDEO' }"
+            [attr.aria-label]="auth.isAdmin() ? 'Add' : 'New'"
+            [title]="auth.isAdmin() ? 'Add' : 'New'"
+          >
+            <span class="material-symbols-rounded">add</span>
+          </a>
           <button
             type="button"
             class="icon-btn"
@@ -337,6 +347,7 @@ import { AudioPlayerService } from '../services/audio-player.service';
   ],
 })
 export class AudioLibraryComponent implements OnInit {
+  readonly auth = inject(AuthService);
   readonly library = inject(AudioLibraryService);
   readonly player = inject(AudioPlayerService);
   readonly screen = inject(ScreenClassService);
@@ -419,7 +430,7 @@ export class AudioLibraryComponent implements OnInit {
       if (fmt === 'youtube' && !isYouTube) return false;
       if (fmt === 'songs' && !isSong) return false;
       if (fmt === 'archive' && (isSong || isYouTube)) return false;
-      if (!allLangs && !langSet.has(canonicalLanguageCode(s.language).toLowerCase())) {
+      if (!allLangs && s.language && !langSet.has(canonicalLanguageCode(s.language).toLowerCase())) {
         return false;
       }
       if (

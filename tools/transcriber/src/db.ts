@@ -86,15 +86,20 @@ export async function fetchEligibleVideos(
   const query = `
     SELECT v.id, v.title, v.description, v."audioUrl", v.duration, v."channelId", c.language AS "channelLanguage"
     FROM "Video" v
-    JOIN "Channel" c ON c.id = v."channelId"
+    LEFT JOIN "Channel" c ON c.id = v."channelId"
+    LEFT JOIN "VideoGroup" g ON g.id = v."groupId"
     LEFT JOIN "VideoPipelineStatus" s ON s."videoId" = v.id
     LEFT JOIN (
         SELECT "channelId", COUNT(*) AS video_count
         FROM "Video"
+        WHERE "channelId" IS NOT NULL
         GROUP BY "channelId"
     ) vc ON vc."channelId" = v."channelId"
-    WHERE (c."isActive" = true OR c."isActive" IS NULL)
-      AND c.id != 'UC_ChristianTubeOfficial'
+    WHERE (
+        (v."channelId" IS NOT NULL AND (c."isActive" = true OR c."isActive" IS NULL) AND c.id != 'UC_ChristianTubeOfficial')
+        OR (v."channelId" IS NULL AND (v."groupId" IS NULL OR g."isActive" = true))
+      )
+      AND COALESCE(v."mediaKind"::text, 'VIDEO') != 'SONG'
       AND (v."duration" IS NULL OR (v."duration" != '0:00' AND v."duration" NOT LIKE '0:0%'))
       AND COALESCE(s.ingest->>'status', 'pending') = 'completed'
       AND v."audioUrl" IS NOT NULL
@@ -108,7 +113,7 @@ export async function fetchEligibleVideos(
         WHEN 'English' THEN 1
         ELSE 2
       END,
-      vc.video_count DESC,
+      COALESCE(vc.video_count, 0) DESC,
       v."publishedAt" DESC
     LIMIT $3;
   `;

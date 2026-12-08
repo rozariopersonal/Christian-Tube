@@ -156,6 +156,7 @@ class AudioLibraryViewState {
 
   bool _matchesLanguage(AudioSeries s) {
     if (isAllLanguagesSelected) return true;
+    if (s.language.trim().isEmpty && s.isCuratedSeries) return true;
     final code = LanguageMeta.canonicalCode(s.language);
     return code.isNotEmpty &&
         selectedLanguages.any((l) => l.toLowerCase() == code);
@@ -277,11 +278,8 @@ class AudioLibraryViewState {
         selectedCategory == 'All' || s.category == selectedCategory;
     if (selectedFormat == AudioFormat.archive && !matchesCategory) return false;
 
-    if (isAllLanguagesSelected) return true;
-
-    final code = LanguageMeta.canonicalCode(s.language);
-    return code.isNotEmpty &&
-        selectedLanguages.any((l) => l.toLowerCase() == code);
+    if (!_matchesLanguage(s)) return false;
+    return true;
   }
 
   /// Series matching the active category and language filters.
@@ -346,7 +344,7 @@ class AudioLibraryViewState {
   Map<String, List<AudioSeries>> get seriesBySpeaker {
     final map = <String, List<AudioSeries>>{};
     for (final s in filteredSeries) {
-      final speaker = s.speaker.isNotEmpty ? s.speaker : 'Zac Poonen';
+      final speaker = s.speaker.isNotEmpty ? s.speaker : 'Unknown Speaker';
       map.putIfAbsent(speaker, () => []).add(s);
     }
     return map;

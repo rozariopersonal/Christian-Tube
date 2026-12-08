@@ -14,6 +14,11 @@ export interface Video {
   isLive: boolean;
   type?: string;
   category?: string;
+  groupId?: string;
+  groupName?: string;
+  groupIconName?: string;
+  groupIconColor?: string;
+  mediaKind?: string;
 }
 
 export function normalizeVideo(raw: Record<string, unknown>): Video {
@@ -64,6 +69,13 @@ export function normalizeVideo(raw: Record<string, unknown>): Video {
     isLive: Boolean(raw['isLive'] ?? raw['is_live'] ?? false),
     type: raw['type'] ? String(raw['type']) : undefined,
     category: raw['category'] ? String(raw['category']) : undefined,
+    groupId: raw['groupId'] ? String(raw['groupId']) : undefined,
+    groupName: raw['groupName'] ? String(raw['groupName']) : undefined,
+    groupIconName: raw['groupIconName'] ? String(raw['groupIconName']) : undefined,
+    groupIconColor: raw['groupIconColor']
+      ? String(raw['groupIconColor'])
+      : undefined,
+    mediaKind: raw['mediaKind'] ? String(raw['mediaKind']) : undefined,
   };
 }
 

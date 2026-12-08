@@ -2,6 +2,7 @@ import 'package:cached_network_image/cached_network_image.dart';
 import 'package:flutter/material.dart';
 
 import '../../../core/theme/app_tokens.dart';
+import '../../../shared/ui/group_avatar.dart';
 import '../models/audio_series.dart';
 import '../models/audio_track.dart';
 import 'audio_download_all_button.dart';
@@ -84,11 +85,18 @@ class _AudioSeriesHeaderState extends State<AudioSeriesHeader> {
                               color: theme.colorScheme.primary,
                             ),
                           )
-                        : Icon(
-                            Icons.album,
-                            size: 44,
-                            color: theme.colorScheme.primary,
-                          ),
+                        : (series?.groupIconName != null
+                            ? GroupAvatar(
+                                iconName: series!.groupIconName,
+                                iconColor: series.groupIconColor,
+                                label: series.title,
+                                size: 104,
+                              )
+                            : Icon(
+                                Icons.album,
+                                size: 44,
+                                color: theme.colorScheme.primary,
+                              )),
                   ),
                 ),
               ),

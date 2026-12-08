@@ -47,11 +47,19 @@ async function bootstrap() {
     }),
   );
   app.use(
-    ['/channels/search-youtube', '/api/channels/search-youtube'],
+    ['/channels/search-youtube', '/api/channels/search-youtube', '/videos/search-youtube', '/api/videos/search-youtube'],
     rateLimit({
       windowMs: 60 * 1000,
       max: 30,
       message: { message: 'Too many YouTube search requests. Please slow down.' },
+    }),
+  );
+  app.use(
+    ['/videos/request', '/api/videos/request'],
+    rateLimit({
+      windowMs: 60 * 1000,
+      max: 15,
+      message: { message: 'Too many video submissions. Please try again in a minute.' },
     }),
   );
 

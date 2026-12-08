@@ -50,7 +50,10 @@ class AudioSyncManager {
       for (final s in seriesList) {
         final seriesId = s['id'] as String? ?? '';
         final seriesTitle = s['title'] as String? ?? '';
-        final seriesSpeaker = s['speaker'] as String? ?? 'Zac Poonen';
+        final seriesSpeaker = s['speaker'] as String? ??
+            s['channelName'] as String? ??
+            s['groupName'] as String? ??
+            '';
 
         // Persist the server's own `updatedAt` as the sync cursor. Stamping
         // client "now" here made MAX(updatedAt) drift ahead of every server
@@ -80,6 +83,10 @@ class AudioSyncManager {
           channelId: s['channelId'] as String?,
           channelName: s['channelName'] as String?,
           channelThumbnail: s['channelThumbnail'] as String?,
+          groupId: s['groupId'] as String?,
+          groupName: s['groupName'] as String?,
+          groupIconName: s['groupIconName'] as String?,
+          groupIconColor: s['groupIconColor'] as String?,
           tracks: (s['tracks'] as List<dynamic>? ?? []).map((trackJson) {
             final map = Map<String, dynamic>.from(trackJson as Map);
             map['seriesId'] ??= seriesId;
@@ -91,6 +98,14 @@ class AudioSyncManager {
         );
         
         await _sqliteAdapter.upsertSeries(series, updatedAtMs: updatedAtMs);
+      }
+
+      if (fullRefresh) {
+        final serverIds = seriesList
+            .map((s) => s['id'] as String? ?? '')
+            .where((id) => id.isNotEmpty)
+            .toSet();
+        await _sqliteAdapter.deleteMissingSeries(serverIds);
       }
       
       final prefs = await SharedPreferences.getInstance();

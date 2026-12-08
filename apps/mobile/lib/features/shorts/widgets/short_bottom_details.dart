@@ -127,7 +127,9 @@ class ShortBottomDetails extends StatelessWidget {
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
                         Text(
-                          '@${short.channelTitle}',
+                          short.groupName != null && short.groupName!.isNotEmpty
+                              ? '@${short.channelTitle} · ${short.groupName}'
+                              : '@${short.channelTitle}',
                           maxLines: 1,
                           overflow: TextOverflow.ellipsis,
                           style: TextStyle(

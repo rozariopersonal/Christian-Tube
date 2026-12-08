@@ -9,6 +9,7 @@ import {
   untracked,
 } from '@angular/core';
 import { FormsModule } from '@angular/forms';
+import { RouterLink } from '@angular/router';
 import { AuthService } from '../../../core/auth/auth.service';
 import { ContentPreferencesService } from '../../../core/services/content-preferences.service';
 import { LanguageDropdownComponent } from '../../../shared/ui/language-dropdown.component';
@@ -20,12 +21,17 @@ import {
 } from '../components/channel-request-modal.component';
 import { Channel, ChannelRequest } from '../models/channel.model';
 import { ChannelService } from '../services/channel.service';
+import {
+  CuratedVideosService,
+  VideoRequestItem,
+} from '../../curated/services/curated-videos.service';
 
 @Component({
   selector: 'app-channels-page',
   standalone: true,
   imports: [
     FormsModule,
+    RouterLink,
     LanguageDropdownComponent,
     ChannelCardComponent,
     ChannelRequestModalComponent,
@@ -41,6 +47,14 @@ import { ChannelService } from '../services/channel.service';
           {{ auth.isAdmin() ? 'Channel Administration' : 'Channels' }}
         </h1>
         <div class="header-actions">
+          <a
+            class="pill-chip"
+            [routerLink]="auth.isAdmin() ? '/curated-videos' : '/submit-video'"
+            [attr.aria-label]="auth.isAdmin() ? 'Add' : 'New'"
+            [title]="auth.isAdmin() ? 'Add' : 'New'"
+          >
+            <span class="material-symbols-rounded btn-icon">add</span>
+          </a>
           @if (auth.isAdmin()) {
             <button
               type="button"
@@ -193,6 +207,67 @@ import { ChannelService } from '../services/channel.service';
         }
       } @else {
         <div class="requests-list">
+          <div class="tab-bar">
+            <button
+              type="button"
+              class="tab-btn"
+              [class.active]="requestsSegment() === 'channels'"
+              (click)="requestsSegment.set('channels')"
+            >
+              Channel Requests
+            </button>
+            <button
+              type="button"
+              class="tab-btn"
+              [class.active]="requestsSegment() === 'videos'"
+              (click)="requestsSegment.set('videos')"
+            >
+              Video Requests
+              <span class="tab-badge">{{ pendingVideoCount() }}</span>
+            </button>
+          </div>
+
+          @if (requestsSegment() === 'videos') {
+            @if (videoRequests().length === 0) {
+              <p class="empty-msg">No video submissions yet.</p>
+            } @else {
+              @for (vreq of videoRequests(); track vreq.id) {
+                <div class="request-row">
+                  <div class="req-details">
+                    <strong>{{ vreq.title || vreq.youtubeUrl }}</strong>
+                    <p class="req-url">{{ vreq.youtubeUrl }}</p>
+                    @if (vreq.suggestedGroupName) {
+                      <p class="req-notes">Suggested Group: {{ vreq.suggestedGroupName }}</p>
+                    }
+                    @if (vreq.note) {
+                      <p class="req-notes">{{ vreq.note }}</p>
+                    }
+                  </div>
+                  <div class="req-actions">
+                    <span class="status-badge">{{ vreq.mediaKind }} · {{ vreq.status }}</span>
+                    @if (vreq.status === 'PENDING') {
+                      <button
+                        type="button"
+                        class="pill-chip active"
+                        [disabled]="isRequestBusy(vreq.id)"
+                        (click)="approveVideoRequest(vreq)"
+                      >
+                        Approve
+                      </button>
+                      <button
+                        type="button"
+                        class="pill-chip"
+                        [disabled]="isRequestBusy(vreq.id)"
+                        (click)="rejectVideoRequest(vreq)"
+                      >
+                        Reject
+                      </button>
+                    }
+                  </div>
+                </div>
+              }
+            }
+          } @else {
           @if (
             channelService.isLoadingRequests() &&
             channelService.channelRequests().length === 0
@@ -240,6 +315,7 @@ import { ChannelService } from '../services/channel.service';
                 </div>
               </div>
             }
+          }
           }
         </div>
       }
@@ -606,10 +682,16 @@ import { ChannelService } from '../services/channel.service';
 })
 export class ChannelsComponent implements OnInit {
   readonly channelService = inject(ChannelService);
+  readonly curatedService = inject(CuratedVideosService);
   readonly auth = inject(AuthService);
   private readonly prefs = inject(ContentPreferencesService);
 
   readonly activeTab = signal<'browse' | 'requests'>('browse');
+  readonly requestsSegment = signal<'channels' | 'videos'>('channels');
+  readonly videoRequests = signal<VideoRequestItem[]>([]);
+  readonly pendingVideoCount = computed(
+    () => this.videoRequests().filter((r) => r.status === 'PENDING').length,
+  );
   readonly search = signal<string>('');
   readonly selectedLanguages = signal<string[]>(this.prefs.preferredLanguages());
   readonly statusFilter = signal<'all' | 'active' | 'suspended'>('all');
@@ -634,6 +716,7 @@ export class ChannelsComponent implements OnInit {
         if (isAdmin) {
           void this.channelService.fetchAdminChannels();
           void this.channelService.fetchRequests();
+          void this.loadVideoRequests();
         } else {
           this.activeTab.set('browse');
           void this.channelService.fetchChannels();
@@ -648,6 +731,38 @@ export class ChannelsComponent implements OnInit {
         .channelRequests()
         .filter((r) => r.status === 'PENDING').length,
   );
+
+  async loadVideoRequests(): Promise<void> {
+    this.videoRequests.set(await this.curatedService.fetchVideoRequests('ALL'));
+  }
+
+  async approveVideoRequest(req: VideoRequestItem): Promise<void> {
+    this.busyRequestIds.update((s) => new Set(s).add(req.id));
+    try {
+      await this.curatedService.approveVideoRequest(req.id);
+      await this.loadVideoRequests();
+    } finally {
+      this.busyRequestIds.update((s) => {
+        const next = new Set(s);
+        next.delete(req.id);
+        return next;
+      });
+    }
+  }
+
+  async rejectVideoRequest(req: VideoRequestItem): Promise<void> {
+    this.busyRequestIds.update((s) => new Set(s).add(req.id));
+    try {
+      await this.curatedService.rejectVideoRequest(req.id);
+      await this.loadVideoRequests();
+    } finally {
+      this.busyRequestIds.update((s) => {
+        const next = new Set(s);
+        next.delete(req.id);
+        return next;
+      });
+    }
+  }
 
   readonly languageCounts = computed(() => {
     const counts: Record<string, number> = {

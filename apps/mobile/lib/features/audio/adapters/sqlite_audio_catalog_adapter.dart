@@ -13,7 +13,7 @@ import 'audio_catalog_adapter.dart';
 class SqliteAudioCatalogAdapter implements AudioCatalogAdapter {
   static const String defaultFileName = 'audio_sync.sqlite';
   static const String syncedPrefKey = 'audio_sqlite_synced';
-  static const int schemaVersion = 5;
+  static const int schemaVersion = 6;
 
   final String? dbPathOverride;
   Database? _db;
@@ -81,6 +81,10 @@ class SqliteAudioCatalogAdapter implements AudioCatalogAdapter {
             channelId TEXT,
             channelName TEXT,
             channelThumbnail TEXT,
+            groupId TEXT,
+            groupName TEXT,
+            groupIconName TEXT,
+            groupIconColor TEXT,
             updatedAt INTEGER
           )
         ''');
@@ -209,6 +213,13 @@ class SqliteAudioCatalogAdapter implements AudioCatalogAdapter {
             ''');
           } catch (_) {}
         }
+        if (oldVersion < 6) {
+          for (final col in ['groupId', 'groupName', 'groupIconName', 'groupIconColor']) {
+            try {
+              await db.execute('ALTER TABLE series ADD COLUMN $col TEXT');
+            } catch (_) {}
+          }
+        }
       },
     );
     _db = db;
@@ -238,6 +249,10 @@ class SqliteAudioCatalogAdapter implements AudioCatalogAdapter {
       'channelId': series.channelId,
       'channelName': series.channelName,
       'channelThumbnail': series.channelThumbnail,
+      'groupId': series.groupId,
+      'groupName': series.groupName,
+      'groupIconName': series.groupIconName,
+      'groupIconColor': series.groupIconColor,
       'updatedAt': updatedAtMs ?? DateTime.now().millisecondsSinceEpoch,
     }, conflictAlgorithm: ConflictAlgorithm.replace);
 
@@ -268,6 +283,15 @@ class SqliteAudioCatalogAdapter implements AudioCatalogAdapter {
         }, conflictAlgorithm: ConflictAlgorithm.replace);
       }
       await batch.commit(noResult: true);
+      final keepIds = series.tracks.map((t) => t.id).toList();
+      final placeholders = List.filled(keepIds.length, '?').join(',');
+      await db.delete(
+        'tracks',
+        where: 'seriesId = ? AND id NOT IN ($placeholders)',
+        whereArgs: [series.id, ...keepIds],
+      );
+    } else {
+      await db.delete('tracks', where: 'seriesId = ?', whereArgs: [series.id]);
     }
   }
 
@@ -294,6 +318,27 @@ class SqliteAudioCatalogAdapter implements AudioCatalogAdapter {
     return results.map(_seriesFromRow).toList();
   }
 
+  Future<void> deleteMissingSeries(Set<String> keepSeriesIds) async {
+    final db = await _getDb();
+    if (keepSeriesIds.isEmpty) {
+      await db.delete('tracks');
+      await db.delete('series');
+      return;
+    }
+    final keepList = keepSeriesIds.toList();
+    final placeholders = List.filled(keepList.length, '?').join(',');
+    await db.delete(
+      'tracks',
+      where: 'seriesId NOT IN ($placeholders)',
+      whereArgs: keepList,
+    );
+    await db.delete(
+      'series',
+      where: 'id NOT IN ($placeholders)',
+      whereArgs: keepList,
+    );
+  }
+
   AudioSeries _seriesFromRow(Map<String, Object?> row) {
     final rawEpoch = row['latestPublishedAt'] as int?;
     return AudioSeries(
@@ -311,6 +356,10 @@ class SqliteAudioCatalogAdapter implements AudioCatalogAdapter {
       channelId: row['channelId'] as String?,
       channelName: row['channelName'] as String?,
       channelThumbnail: row['channelThumbnail'] as String?,
+      groupId: row['groupId'] as String?,
+      groupName: row['groupName'] as String?,
+      groupIconName: row['groupIconName'] as String?,
+      groupIconColor: row['groupIconColor'] as String?,
       tracks: [],
     );
   }
@@ -336,7 +385,7 @@ class SqliteAudioCatalogAdapter implements AudioCatalogAdapter {
         seriesId: t['seriesId'] as String,
         seriesTitle: t['seriesTitle'] as String? ?? row['title'] as String,
         title: t['title'] as String,
-        speaker: t['speaker'] as String? ?? 'Zac Poonen',
+        speaker: t['speaker'] as String? ?? t['channelName'] as String? ?? '',
         durationSeconds: t['durationSeconds'] as int,
         audioUrl: audioUrl,
         streamUrl: resolvedStreamUrl,
@@ -370,6 +419,10 @@ class SqliteAudioCatalogAdapter implements AudioCatalogAdapter {
       channelId: row['channelId'] as String?,
       channelName: row['channelName'] as String?,
       channelThumbnail: row['channelThumbnail'] as String?,
+      groupId: row['groupId'] as String?,
+      groupName: row['groupName'] as String?,
+      groupIconName: row['groupIconName'] as String?,
+      groupIconColor: row['groupIconColor'] as String?,
       tracks: tracks,
     );
   }
@@ -393,7 +446,7 @@ class SqliteAudioCatalogAdapter implements AudioCatalogAdapter {
         seriesId: t['seriesId'] as String,
         seriesTitle: t['seriesTitle'] as String? ?? '',
         title: t['title'] as String,
-        speaker: t['speaker'] as String? ?? 'Zac Poonen',
+        speaker: t['speaker'] as String? ?? t['channelName'] as String? ?? '',
         durationSeconds: t['durationSeconds'] as int,
         audioUrl: audioUrl,
         streamUrl: resolvedStreamUrl,
