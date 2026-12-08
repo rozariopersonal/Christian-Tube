@@ -48,13 +48,20 @@ function makeSyncService(config: Record<string, any> = {}) {
     invalidate: jest.fn().mockResolvedValue(undefined),
   };
 
+  const videoPushService = {
+    notifyNewVideoIfEligible: jest.fn().mockResolvedValue(undefined),
+  };
+
   const service = new SyncService(
     configService as any,
     prisma as any,
     youtubeService as any,
     cache as any,
+    undefined,
+    undefined,
+    videoPushService as any,
   );
-  return { service, prisma, youtubeService, cache, configService };
+  return { service, prisma, youtubeService, cache, configService, videoPushService };
 }
 
 describe('SyncService private video safeguards', () => {
@@ -353,5 +360,54 @@ describe('SyncService fault-tolerant pagination & status', () => {
 
     await service.syncChannel('UC1', 'Sermons', true, { full: true });
     expect(returnedFromOnPage).toBe(true);
+  });
+
+  it('calls videoPushService only for newly inserted videos across sync paths', async () => {
+    const { service, prisma, youtubeService, videoPushService } = makeSyncService();
+    youtubeService.verifyVideosVisibility.mockResolvedValue(
+      new Map([
+        [
+          'ws_new',
+          {
+            status: 'eligible',
+            item: {
+              snippet: {
+                title: 'New WebSub Video',
+                description: '',
+                publishedAt: new Date().toISOString(),
+                channelTitle: 'Grace',
+              },
+              contentDetails: { duration: 'PT5M' },
+              statistics: { viewCount: '1' },
+            },
+          },
+        ],
+      ]),
+    );
+    prisma.channel.findUnique.mockResolvedValue({ id: 'UC1', name: 'Grace', category: 'Sermons' });
+    prisma.video.findUnique.mockResolvedValueOnce(null).mockResolvedValueOnce({ id: 'ws_new' });
+    prisma.video.upsert.mockResolvedValue({
+      id: 'ws_new',
+      title: 'New WebSub Video',
+      channelId: 'UC1',
+      channelName: 'Grace',
+      thumbnail: 't.jpg',
+      publishedAt: new Date(),
+      type: 'VIDEO',
+      mediaKind: 'VIDEO',
+    });
+
+    const xml = '<entry><yt:videoId>ws_new</yt:videoId><yt:channelId>UC1</yt:channelId><title>New</title></entry>';
+    await service.handleWebSubPushNotification(xml);
+    expect(videoPushService.notifyNewVideoIfEligible).toHaveBeenCalledTimes(1);
+
+    // Second call where video already exists should not notify again
+    await service.handleWebSubPushNotification(xml);
+    expect(videoPushService.notifyNewVideoIfEligible).toHaveBeenCalledTimes(1);
+
+    // Single video sync when new
+    prisma.video.findUnique.mockResolvedValueOnce(null);
+    await service.syncSingleVideo('ws_new');
+    expect(videoPushService.notifyNewVideoIfEligible).toHaveBeenCalledTimes(2);
   });
 });

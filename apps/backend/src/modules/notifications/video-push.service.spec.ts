@@ -140,5 +140,34 @@ describe('VideoPushService', () => {
     expect(prisma.userDeviceToken.deleteMany).toHaveBeenCalledWith({
       where: { userId: 'u1', token: 'fcm-abc' },
     });
+
+    expect(await service.registerDeviceToken({ userId: 'u1' }, { token: '  ' })).toEqual({
+      status: 'ignored',
+    });
+    expect(await service.unregisterDeviceToken('u1', '  ')).toEqual({
+      status: 'ignored',
+    });
+  });
+
+  it('skips when sync disabled, channel inactive, or burst limit exceeded', async () => {
+    const disabled = makeVideoPushService({ youtubeSyncEnabled: false });
+    await disabled.service.notifyNewVideoIfEligible(baseVideo);
+    expect(disabled.sendEachForMulticast).not.toHaveBeenCalled();
+
+    const inactive = makeVideoPushService({ channelActive: false });
+    await inactive.service.notifyNewVideoIfEligible(baseVideo);
+    expect(inactive.sendEachForMulticast).not.toHaveBeenCalled();
+
+    const burst = makeVideoPushService();
+    for (let i = 0; i < 6; i++) {
+      await burst.service.notifyNewVideoIfEligible({ ...baseVideo, id: `vid-${i}` });
+    }
+    expect(burst.sendEachForMulticast).toHaveBeenCalledTimes(5);
+  });
+
+  it('logs warning and continues when sendEachForMulticast throws', async () => {
+    const { service, sendEachForMulticast } = makeVideoPushService();
+    sendEachForMulticast.mockRejectedValueOnce(new Error('network timeout'));
+    await expect(service.notifyNewVideoIfEligible(baseVideo)).resolves.toBeUndefined();
   });
 });
