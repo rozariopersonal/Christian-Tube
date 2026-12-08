@@ -231,10 +231,8 @@ describe('VideoFeedComponent', () => {
   });
 
   it('renders public group chips, filters via selectGroup, and shows + New/Add in compact mode', () => {
-    const screen = TestBed.inject(
-      (fixture.componentInstance as any).screen.constructor,
-    ) as any;
-    screen.isCompact.set(true);
+    const screen = (fixture.componentInstance as any).screen;
+    vi.spyOn(screen, 'isCompact').mockReturnValue(true);
     const curated = (fixture.componentInstance as any).curated;
     curated.publicGroups.set([
       {

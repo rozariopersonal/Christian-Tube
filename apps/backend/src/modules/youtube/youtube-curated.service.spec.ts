@@ -214,5 +214,58 @@ describe('YoutubeService — curation URL parsing, resolving, and search', () =>
         videoType: 'VIDEO',
       });
     });
+
+    it('parses lockupViewModel and shortsLockupViewModel and handles search errors gracefully', async () => {
+      const svc = makeService();
+      const ytData = {
+        contents: {
+          lockupNode: {
+            lockupViewModel: {
+              contentId: 'locKUp12345',
+              contentType: 'LOCKUP_CONTENT_TYPE_SHORTS',
+              metadata: {
+                lockupMetadataViewModel: { title: { content: 'Lockup Short' } },
+              },
+            },
+          },
+          reelNode: {
+            reelItemRenderer: {
+              videoId: 'reElId12345',
+              headline: { simpleText: 'Reel Short' },
+              thumbnail: { thumbnails: [{ url: 'https://img/reel.jpg' }] },
+            },
+          },
+        },
+      };
+      mockedAxios.get.mockResolvedValueOnce({
+        data: `<html><script>window["ytInitialData"] = ${JSON.stringify(ytData)};</script></html>`,
+      } as any);
+      const parsed = await svc.searchVideos('lockup');
+      expect(parsed).toHaveLength(2);
+      expect(parsed.map((p) => p.id)).toEqual(['locKUp12345', 'reElId12345']);
+
+      mockedAxios.get.mockRejectedValueOnce(new Error('network error'));
+      expect(await svc.searchVideos('broken query')).toEqual([]);
+    });
+  });
+
+  describe('fetchChannelThumbnails', () => {
+    it('fetches thumbnails in batches and tolerates API errors', async () => {
+      const svc = makeService();
+      mockedAxios.get.mockResolvedValueOnce({
+        data: {
+          items: [
+            { id: 'UC1', snippet: { thumbnails: { medium: { url: 'https://yt/uc1.jpg' } } } },
+          ],
+        },
+      } as any);
+
+      const map = await svc.fetchChannelThumbnails(['UC1', 'UC1', '']);
+      expect(map.get('UC1')).toBe('https://yt/uc1.jpg');
+
+      mockedAxios.get.mockRejectedValueOnce(new Error('rate limited'));
+      const errMap = await svc.fetchChannelThumbnails(['UC2']);
+      expect(errMap.size).toBe(0);
+    });
   });
 });

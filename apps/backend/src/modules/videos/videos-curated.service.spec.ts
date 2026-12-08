@@ -453,6 +453,54 @@ describe('VideosService — curated videos, search, and video requests', () => {
       expect(deleted).toEqual({ status: 'deleted', id: 'standalone-1' });
       expect(prisma.audioSeries.deleteMany).toHaveBeenCalledWith({ where: { id: 'grp-g1' } });
       expect(vector.deleteIds).toHaveBeenCalledWith(['standalone-1']);
+    it('enqueues pending audio extraction when adminAudioProcessor is provided and handles missing youtubeService', async () => {
+      const adminAudioProcessor: any = {
+        enqueuePendingVideo: jest.fn().mockResolvedValue(undefined),
+      };
+      const noYt = makeHarness({ youtube: null });
+      await expect(
+        noYt.service.submitVideoRequest({ videoUrl: sampleResolved.id }),
+      ).rejects.toThrow(ServiceUnavailableException);
+      await expect(noYt.service.approveVideoRequest('r1', {})).rejects.toThrow(
+        ServiceUnavailableException,
+      );
+      await expect(
+        noYt.service.addCuratedVideo({ videoUrlOrId: sampleResolved.id, mediaKind: 'VIDEO' }),
+      ).rejects.toThrow(ServiceUnavailableException);
+
+      const { service, prisma } = makeHarness();
+      (service as any).adminAudioProcessor = adminAudioProcessor;
+      prisma.video.upsert.mockResolvedValueOnce({
+        id: sampleResolved.id,
+        title: sampleResolved.title,
+        mediaKind: 'VIDEO',
+        groupId: null,
+        group: null,
+        channel: null,
+      });
+      await service.addCuratedVideo({
+        videoUrlOrId: sampleResolved.id,
+        mediaKind: 'VIDEO',
+      });
+      expect(adminAudioProcessor.enqueuePendingVideo).toHaveBeenCalled();
+
+      // deleteCuratedVideo updates remaining track count when series still has tracks
+      prisma.video.findUnique.mockResolvedValueOnce({
+        id: 'standalone-2',
+        channelId: null,
+        groupId: null,
+        curatedAt: new Date(),
+      });
+      prisma.audioTrack.findMany.mockResolvedValueOnce([{ seriesId: 'custom-series' }]);
+      prisma.audioTrack.count.mockResolvedValueOnce(2);
+      prisma.audioTrack.findFirst.mockResolvedValueOnce({
+        publishedAt: new Date('2026-02-01T00:00:00Z'),
+      });
+      await service.deleteCuratedVideo('standalone-2');
+      expect(prisma.audioSeries.updateMany).toHaveBeenCalledWith({
+        where: { id: 'custom-series' },
+        data: { trackCount: 2, latestPublishedAt: new Date('2026-02-01T00:00:00Z') },
+      });
     });
   });
 });
