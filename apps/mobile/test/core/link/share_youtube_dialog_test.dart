@@ -128,6 +128,7 @@ void main() {
       expect(find.text('Submit Video / Short Request'), findsOneWidget);
       expect(find.byType(VideoCard), findsOneWidget);
       expect(find.text('Video'), findsOneWidget);
+      expect(find.text('42:18'), findsAtLeastNWidgets(1));
       expect(find.text('Part of Songs'), findsOneWidget);
       expect(find.byIcon(Icons.favorite_border_rounded), findsNothing);
       expect(find.byIcon(Icons.favorite_rounded), findsNothing);
