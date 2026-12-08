@@ -261,7 +261,7 @@ describe('VideoFeedComponent', () => {
     groupChip!.click();
     fixture.detectChanges();
     expect(fixture.componentInstance.selectedGroupId()).toBe('grp-1');
-    expect(spy).toHaveBeenCalledWith(expect.objectContaining({ groupId: 'grp-1' }));
+    expect(spy).toHaveBeenCalledWith(expect.objectContaining({ groupIds: ['grp-1'] }));
 
     groupChip!.click();
     fixture.detectChanges();
