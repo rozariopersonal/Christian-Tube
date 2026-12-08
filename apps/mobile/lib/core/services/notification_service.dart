@@ -82,6 +82,7 @@ class NotificationService {
     required String title,
     required String body,
     String? payload,
+    FlutterLocalNotificationsPlugin? pluginOverride,
   }) async {
     final AndroidNotificationDetails androidDetails = AndroidNotificationDetails(
       '${AppConfig.instanceId}_new_videos_channel',
@@ -93,6 +94,7 @@ class NotificationService {
     );
 
     final NotificationDetails platformDetails = NotificationDetails(android: androidDetails);
-    await _notificationsPlugin.show(id, title, body, platformDetails, payload: payload);
+    await (pluginOverride ?? _notificationsPlugin)
+        .show(id, title, body, platformDetails, payload: payload);
   }
 }

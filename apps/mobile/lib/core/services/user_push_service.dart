@@ -2,7 +2,7 @@ import 'package:dio/dio.dart';
 import 'package:firebase_core/firebase_core.dart';
 import 'package:firebase_messaging/firebase_messaging.dart';
 import 'package:flutter/foundation.dart'
-    show TargetPlatform, debugPrint, defaultTargetPlatform, kIsWeb;
+    show TargetPlatform, debugPrint, defaultTargetPlatform, kIsWeb, visibleForTesting;
 import 'package:flutter/widgets.dart';
 import '../../features/admin/services/admin_audio_background_coordinator.dart';
 import '../../features/auth/auth_service.dart';
@@ -11,12 +11,16 @@ import '../config/app_config.dart';
 import 'notification_service.dart';
 
 @pragma('vm:entry-point')
-Future<void> appFcmBackgroundHandler(RemoteMessage message) async {
+Future<void> appFcmBackgroundHandler(
+  RemoteMessage message, {
+  Future<void> Function()? onAdminAudio,
+}) async {
   try {
     WidgetsFlutterBinding.ensureInitialized();
     await AppConfig.initialize();
     if (message.data['type'] == 'new_video_audio') {
-      await AdminAudioBackgroundCoordinator.instance.enqueueImmediateRun();
+      await (onAdminAudio ??
+          () => AdminAudioBackgroundCoordinator.instance.enqueueImmediateRun())();
     }
   } catch (e) {
     debugPrint('FCM background handler warning: $e');
@@ -38,6 +42,15 @@ class UserPushService {
 
   String? get registeredToken => _registeredToken;
 
+  @visibleForTesting
+  void resetForTest() {
+    _registeredToken = null;
+    _syncedForToken = null;
+    _initialized = false;
+    _authListenerAttached = false;
+    _onNavigate = null;
+  }
+
   static String? extractRouteFromMessage(RemoteMessage message) {
     final data = message.data;
     if (data['type'] != 'new_video') return null;
@@ -50,32 +63,50 @@ class UserPushService {
     return null;
   }
 
-  Future<void> initialize({required void Function(String route) onNavigate}) async {
+  Future<void> initialize({
+    required void Function(String route) onNavigate,
+    FirebaseMessaging? messagingOverride,
+    Stream<RemoteMessage>? onMessageStream,
+    Stream<RemoteMessage>? onMessageOpenedAppStream,
+    bool? isAndroidOverride,
+    bool skipFirebaseInit = false,
+    bool attachAuthListener = true,
+    Dio? dio,
+    bool? isAuthenticatedOverride,
+  }) async {
     _onNavigate = onNavigate;
-    if (!_isAndroid || _initialized) return;
+    if (!(isAndroidOverride ?? _isAndroid) || _initialized) return;
 
     try {
-      if (Firebase.apps.isEmpty) {
-        await Firebase.initializeApp();
+      if (!skipFirebaseInit) {
+        if (Firebase.apps.isEmpty) {
+          await Firebase.initializeApp();
+        }
+        FirebaseMessaging.onBackgroundMessage(appFcmBackgroundHandler);
       }
-      FirebaseMessaging.onBackgroundMessage(appFcmBackgroundHandler);
 
-      final messaging = FirebaseMessaging.instance;
+      final messaging = messagingOverride ?? FirebaseMessaging.instance;
       await messaging.requestPermission();
 
       final token = await messaging.getToken();
       if (token != null && token.isNotEmpty) {
         _registeredToken = token;
-        await syncTokenIfSignedIn();
+        await syncTokenIfSignedIn(
+          dio: dio,
+          isAuthenticatedOverride: isAuthenticatedOverride,
+        );
       }
 
       messaging.onTokenRefresh.listen((newToken) async {
         _registeredToken = newToken;
         _syncedForToken = null;
-        await syncTokenIfSignedIn();
+        await syncTokenIfSignedIn(
+          dio: dio,
+          isAuthenticatedOverride: isAuthenticatedOverride,
+        );
       });
 
-      if (!_authListenerAttached) {
+      if (attachAuthListener && !_authListenerAttached) {
         _authListenerAttached = true;
         AuthService().addListener(() {
           if (AuthService().isAuthenticated) {
@@ -84,11 +115,12 @@ class UserPushService {
         });
       }
 
-      FirebaseMessaging.onMessage.listen((message) {
+      (onMessageStream ?? FirebaseMessaging.onMessage).listen((message) {
         handleForegroundMessage(message);
       });
 
-      FirebaseMessaging.onMessageOpenedApp.listen((message) {
+      (onMessageOpenedAppStream ?? FirebaseMessaging.onMessageOpenedApp)
+          .listen((message) {
         final route = extractRouteFromMessage(message);
         if (route != null && route.isNotEmpty) {
           _onNavigate?.call(route);
@@ -138,10 +170,14 @@ class UserPushService {
     );
   }
 
-  Future<void> syncTokenIfSignedIn({Dio? dio}) async {
-    final token = _registeredToken;
+  Future<void> syncTokenIfSignedIn({
+    Dio? dio,
+    String? tokenOverride,
+    bool? isAuthenticatedOverride,
+  }) async {
+    final token = tokenOverride ?? _registeredToken;
     if (token == null || token.isEmpty) return;
-    if (!AuthService().isAuthenticated) return;
+    if (!(isAuthenticatedOverride ?? AuthService().isAuthenticated)) return;
     if (_syncedForToken == token) return;
 
     try {
@@ -160,8 +196,11 @@ class UserPushService {
     }
   }
 
-  Future<void> unregisterOnSignOut({Dio? dio}) async {
-    final token = _registeredToken;
+  Future<void> unregisterOnSignOut({
+    Dio? dio,
+    String? tokenOverride,
+  }) async {
+    final token = tokenOverride ?? _registeredToken;
     _syncedForToken = null;
     if (token == null || token.isEmpty) return;
 
