@@ -82,8 +82,8 @@ test('buildTranscript outputs standard format', () => {
   const transcript = buildTranscript(sentences);
   const lines = transcript.split('\n');
   assert.equal(lines.length, 2);
-  assert.equal(lines[0], '[00:00 00:05] First sentence.');
-  assert.equal(lines[1], '[00:05 00:12] Second sentence.');
+  assert.equal(lines[0], '[00:00.00 00:05.00] First sentence.');
+  assert.equal(lines[1], '[00:05.50 00:12.30] Second sentence.');
 });
 
 test('parseTranscriptSegments extracts start, end, and text accurately', () => {
@@ -93,9 +93,10 @@ test('parseTranscriptSegments extracts start, end, and text accurately', () => {
 [00:00 00:05] First sentence.
 [00:05 -> 00:12] Second sentence with arrow.
 [01:15 01:20] Third sentence after a minute.
+[1:01:15.25 1:01:20.75] Fourth sentence after an hour.
 `;
   const parsed = parseTranscriptSegments(raw);
-  assert.equal(parsed.length, 3);
+  assert.equal(parsed.length, 4);
   assert.equal(parsed[0].start, 0);
   assert.equal(parsed[0].end, 5);
   assert.equal(parsed[0].text, 'First sentence.');
@@ -105,5 +106,8 @@ test('parseTranscriptSegments extracts start, end, and text accurately', () => {
   assert.equal(parsed[2].start, 75);
   assert.equal(parsed[2].end, 80);
   assert.equal(parsed[2].text, 'Third sentence after a minute.');
+  assert.equal(parsed[3].start, 3675.25);
+  assert.equal(parsed[3].end, 3680.75);
+  assert.equal(parsed[3].text, 'Fourth sentence after an hour.');
 });
 

@@ -37,20 +37,22 @@ export function checkPureEnglish(
     };
   }
 
-  // 2. Check for non-Latin / Indic character sets in the title
-  if (NON_LATIN_REGEX.test(title)) {
+  const metadata = `${title}\n${description || ''}`;
+
+  // Titles and descriptions often carry explicit translation markers or
+  // multilingual text, so reject those before downloading audio for ASR.
+  if (NON_LATIN_REGEX.test(metadata)) {
     return {
       isPureEnglish: false,
-      reason: 'Title contains non-Latin or Indic scripts (e.g. Kannada, Tamil, Hindi)',
+      reason: 'Title or description contains non-Latin or Indic scripts (e.g. Kannada, Tamil, Hindi)',
     };
   }
 
-  // 2. Check for multilingual / translation keywords in the title
-  const titleMatch = title.match(MULTILINGUAL_KEYWORDS_REGEX);
-  if (titleMatch) {
+  const multilingualMatch = metadata.match(MULTILINGUAL_KEYWORDS_REGEX);
+  if (multilingualMatch) {
     return {
       isPureEnglish: false,
-      reason: `Title indicates translation or secondary language: "${titleMatch[0]}"`,
+      reason: `Title or description indicates translation or secondary language: "${multilingualMatch[0]}"`,
     };
   }
 

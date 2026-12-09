@@ -817,7 +817,8 @@ class TestDualDbAndSync(unittest.TestCase):
             [("vid1", "VIDEO", "https://audio.com/1")],
             [],
             [],
-            [("vid1", "{}")],
+            [("vid1", "[00:00 00:05] Sermon text.", "parakeet", 2, 3, 1, 5.0, None, None)],
+            [("vid1", "{}", "{}")],
         ]
         neon_db, _ = _make_db()
         cfg = Config(
@@ -846,6 +847,12 @@ class TestDualDbAndSync(unittest.TestCase):
         status_inserts = [sql for _, sql, _ in captured if 'INSERT INTO "VideoPipelineStatus"' in sql]
         self.assertEqual(len(status_inserts), 1)
         self.assertIn("COALESCE(data.ingest::jsonb, '{}'::jsonb)", status_inserts[0])
+        transcript_inserts = [sql for _, sql, _ in captured if 'INSERT INTO "Transcription"' in sql]
+        self.assertEqual(len(transcript_inserts), 1)
+        self.assertIn('ON CONFLICT ("videoId") DO UPDATE SET', transcript_inserts[0])
+        self.assertTrue(
+            any('"transcription", "updatedAt"' in sql for sql in status_inserts)
+        )
 
     def test_neon_rescue_push_waits_for_hundred_dirty_videos(self):
         import worker

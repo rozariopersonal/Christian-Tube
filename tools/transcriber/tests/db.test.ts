@@ -5,6 +5,7 @@ import {
   batchMarkCompleted,
   batchMarkSkipped,
   hasTranscription,
+  fetchEligibleVideos,
 } from '../src/db.js';
 import type { BatchCompletedItem, BatchSkippedItem } from '../src/db.js';
 
@@ -26,7 +27,6 @@ describe('transcriptionRowFromItem', () => {
       transcript: '[00:01 00:02] Hello world.',
       detail: { source: 'parakeet', wordCount: 2, segmentCount: 1, maxSec: 2.5 },
       contentVersion: 3,
-      segments: [],
     };
     assert.deepEqual(transcriptionRowFromItem(item), {
       videoId: 'vid1',
@@ -78,7 +78,7 @@ describe('batchMarkCompleted', () => {
 
     const n = await batchMarkCompleted(pool, items);
     assert.equal(n, 2);
-    assert.equal(pool.calls.length, 2);
+    assert.equal(pool.calls.length, 3);
 
     // First call: multi-row Transcription upsert (writes content into the new table)
     const insert = pool.calls[0];
@@ -103,6 +103,10 @@ describe('batchMarkCompleted', () => {
       JSON.stringify({ status: 'completed', progress: 100, retryCount: 0, detail: { source: 'parakeet' }, lastError: null }),
       JSON.stringify({ status: 'pending', error: null, retryCount: 0 }),
     ]);
+
+    const dirty = pool.calls[2];
+    assert.match(dirty.sql, /INSERT INTO "local_dirty_videos"/);
+    assert.deepEqual(dirty.params, ['vid1', 'vid2']);
   });
 });
 
@@ -153,5 +157,27 @@ describe('hasTranscription', () => {
   it('returns null when no transcription exists', async () => {
     const pool: any = { async query() { return { rows: [] }; } };
     assert.deepEqual(await hasTranscription(pool, 'vid1', 3), { transcript: null, source: null });
+  });
+});
+
+describe('fetchEligibleVideos transcription scope', () => {
+  it('limits transcription to named channels and videos of at least 30 minutes', async () => {
+    const calls: any[] = [];
+    const pool: any = {
+      async query(sql: string, params?: any[]) {
+        calls.push({ sql, params });
+        return { rows: [] };
+      },
+    };
+    await fetchEligibleVideos(pool, {
+      maxRetries: 3,
+      priorityChannelIds: [],
+      batchLimit: 10,
+    } as any);
+
+    assert.match(calls[0].sql, /%cfc india%/);
+    assert.match(calls[0].sql, /%rlcf%/);
+    assert.match(calls[0].sql, /%nccf%/);
+    assert.match(calls[0].sql, /END >= 1800/);
   });
 });

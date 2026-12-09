@@ -228,7 +228,7 @@ export class EmbeddingService {
    */
   @Cron(CronExpression.EVERY_30_MINUTES)
   async reconcilePendingEmbeddings() {
-    // Disabled: Embeddings are stored in the local vector DB and managed by the embedder worker.
+    // Disabled: the transcript-chunker owns transcript vector indexing in Upstash.
     return;
   }
 }
