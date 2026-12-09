@@ -57,15 +57,26 @@ except Exception:
     pass
 
 PARAKEET_MODEL = os.environ.get("PARAKEET_MODEL", "nvidia/parakeet-tdt-0.6b-v3")
+ASR_DEVICE = os.environ.get("ASR_DEVICE", "cpu")
 
 
 def load_model():
     from nemo.collections.asr.models import ASRModel
+    from asr_device import configure_model_for_device
+
     t0 = time.time()
-    sys.stderr.write(f"[asr_runner] Loading Parakeet model '{PARAKEET_MODEL}'...\n")
+    sys.stderr.write(
+        f"[asr_runner] Loading Parakeet model '{PARAKEET_MODEL}' on {ASR_DEVICE}...\n"
+    )
     sys.stderr.flush()
-    model = ASRModel.from_pretrained(PARAKEET_MODEL)
-    sys.stderr.write(f"[asr_runner] Model loaded in {time.time() - t0:.1f}s\n")
+    if os.path.isfile(PARAKEET_MODEL):
+        model = ASRModel.restore_from(PARAKEET_MODEL, map_location="cpu")
+    else:
+        model = ASRModel.from_pretrained(PARAKEET_MODEL, map_location="cpu")
+    model = configure_model_for_device(model, ASR_DEVICE)
+    sys.stderr.write(
+        f"[asr_runner] Model loaded on {ASR_DEVICE} in {time.time() - t0:.1f}s\n"
+    )
     sys.stderr.flush()
     return model
 
@@ -75,7 +86,16 @@ def transcribe_file(model, wav_path: str, offset: float = 0.0) -> list[dict]:
         raise FileNotFoundError(f"Audio file not found: {wav_path}")
 
     # Transcribe with native word timestamps
+    started = time.perf_counter()
     hypotheses = model.transcribe([wav_path], timestamps=True, verbose=False)
+    if ASR_DEVICE.strip().lower() == "xpu":
+        import torch
+        torch.xpu.synchronize()
+    sys.stderr.write(
+        f"[asr_runner] Transcription finished in {time.perf_counter() - started:.2f}s "
+        f"on {ASR_DEVICE}\n"
+    )
+    sys.stderr.flush()
     if not hypotheses:
         return []
 

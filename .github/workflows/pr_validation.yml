@@ -16,6 +16,7 @@ on:
       - 'releases/**'
       - 'releases'
       - 'tool/**'
+      - 'tools/**'
       - 'package.json'
 
 permissions:
@@ -35,6 +36,7 @@ jobs:
       backend: ${{ steps.filter.outputs.backend }}
       web: ${{ steps.filter.outputs.web }}
       services: ${{ steps.filter.outputs.services }}
+      transcriber: ${{ steps.filter.outputs.transcriber }}
     steps:
       - uses: actions/checkout@v4
         with:
@@ -56,6 +58,8 @@ jobs:
               - 'apps/web/**'
             services:
               - 'services/**'
+            transcriber:
+              - 'tools/transcriber/**'
 
   # ============================================================================
   # GATE 1: CODE & UNIT QUALITY GATE
@@ -222,12 +226,46 @@ jobs:
         run: python -m unittest discover -p 'test_*.py'
         working-directory: services/youtube-processor
 
+  transcriber_quality_check:
+    name: 'Transcriber Quality Gate (Node, Python & TypeScript)'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    needs: paths
+    if: needs.paths.outputs.transcriber == 'true'
+    steps:
+      - name: Checkout Code
+        uses: actions/checkout@v4
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: 'npm'
+          cache-dependency-path: tools/transcriber/package-lock.json
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+
+      - name: Install Dependencies
+        run: npm ci
+        working-directory: tools/transcriber
+
+      - name: Run Transcriber Tests
+        run: npm test
+        working-directory: tools/transcriber
+
+      - name: TypeScript Compile
+        run: npx tsc --noEmit
+        working-directory: tools/transcriber
+
   # ============================================================================
   # AUTOMATED MERGE TO DEVELOP BRANCH
   # ============================================================================
   auto_merge:
     name: 'Auto-Merge to Develop Branch'
-    needs: [paths, pr_quality_check, backend_quality_check, web_quality_check, services_quality_check]
+    needs: [paths, pr_quality_check, backend_quality_check, web_quality_check, services_quality_check, transcriber_quality_check]
     if: |
       always() &&
       github.event.pull_request.base.ref == 'develop' &&
@@ -235,7 +273,8 @@ jobs:
       (needs.backend_quality_check.result == 'success' || needs.backend_quality_check.result == 'skipped') &&
       (needs.web_quality_check.result == 'success' || needs.web_quality_check.result == 'skipped') &&
       (needs.services_quality_check.result == 'success' || needs.services_quality_check.result == 'skipped') &&
-      !(needs.pr_quality_check.result == 'skipped' && needs.backend_quality_check.result == 'skipped' && needs.web_quality_check.result == 'skipped' && needs.services_quality_check.result == 'skipped')
+      (needs.transcriber_quality_check.result == 'success' || needs.transcriber_quality_check.result == 'skipped') &&
+      !(needs.pr_quality_check.result == 'skipped' && needs.backend_quality_check.result == 'skipped' && needs.web_quality_check.result == 'skipped' && needs.services_quality_check.result == 'skipped' && needs.transcriber_quality_check.result == 'skipped')
     runs-on: ubuntu-latest
     steps:
       - name: Checkout Code
