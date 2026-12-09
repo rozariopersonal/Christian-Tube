@@ -88,6 +88,7 @@ apps/mobile/test/scratch_*.dart
 .android-sdk/
 query*.sql
 .contentworker.env
+.transcriber-work/
 envs/*.env
 !envs/example.env
 !envs/*.example
