@@ -81,6 +81,10 @@ services:
       - ${ENV_FILE:-envs/neon.env}
     environment:
       LOCAL_DATABASE_URL: postgresql://postgres:postgres@db:5432/christiantube
+      TRANSCRIPTION_CHANNEL_IDS: UCpZG4Vl2tqg5cIfGMocI2Ag,UCL8wQnv6qB7rZtEYfY3vPtw,UCPPkrC9R5ED2R2JRTaQgETw
+      MIN_TRANSCRIPTION_DURATION_SECONDS: "1800"
+      POLL_INTERVAL: "60"
+      TRANSCRIPT_NEON_SYNC_ENABLED: "false"
     volumes:
       - content-work:/work
       - ./tools/transcriber/src:/app/src
