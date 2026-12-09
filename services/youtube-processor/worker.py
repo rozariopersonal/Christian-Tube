@@ -201,7 +201,6 @@ class Config:
         timezone: str = "Asia/Kolkata",
         neon_database_url: str | None = None,
         video_pace_seconds: int = 90,
-        daily_process_cap: int = 500,
         neon_push_batch_size: int = 100,
         local_idle_poll_seconds: int = 600,
         sync_now: bool = False,
@@ -230,7 +229,6 @@ class Config:
         self.daily_run_minute = daily_run_minute
         self.timezone = timezone
         self.video_pace_seconds = video_pace_seconds
-        self.daily_process_cap = daily_process_cap
         self.neon_push_batch_size = neon_push_batch_size
         self.local_idle_poll_seconds = local_idle_poll_seconds
         self.sync_now = sync_now
@@ -331,7 +329,6 @@ def load_config(args: argparse.Namespace) -> Config:
         daily_run_minute=int(_env("DAILY_RUN_MINUTE", "0")),
         timezone=_env("TIMEZONE", "Asia/Kolkata"),
         video_pace_seconds=int(_env("VIDEO_PACE_SECONDS", "90")),
-        daily_process_cap=int(_env("DAILY_PROCESS_CAP", "500")),
         # Production Neon writes intentionally have a fixed 100-video gate.
         neon_push_batch_size=100,
         local_idle_poll_seconds=int(_env("LOCAL_IDLE_POLL_SECONDS", "600")),
@@ -3078,8 +3075,6 @@ def main():
     # ----------------------------------------------------------------------- #
     # Dual-DB Always-On Mode (Local Postgres + Once-a-Day Neon Sync)
     # ----------------------------------------------------------------------- #
-    daily_count = 0
-    daily_date = datetime.datetime.now(_tz(cfg.timezone)).date()
     stream_stop = threading.Event()
     stream_thread = None
     if not cfg.once:
@@ -3101,11 +3096,6 @@ def main():
         stream_thread.start()
     try:
         while _running:
-            today = datetime.datetime.now(_tz(cfg.timezone)).date()
-            if today != daily_date:
-                daily_date = today
-                daily_count = 0
-
             # 1. Cold-start seed OR once-per-calendar-day Neon sync
             sync_state = db.get_sync_state()
             if sync_state["last_pull_at"] is None or should_run_daily_sync(
@@ -3120,20 +3110,10 @@ def main():
                 except Exception as e:
                     log.error("Daily Neon sync failed (will retry on next tick): %s", e)
 
-            # 2. Enforce daily processing cap (still allows daily sync above)
-            if daily_count >= cfg.daily_process_cap:
-                log.info(
-                    "Daily processing cap (%d/%d) reached. Sleeping %ds...",
-                    daily_count, cfg.daily_process_cap, cfg.local_idle_poll_seconds,
-                )
-                if cfg.once:
-                    break
-                _interruptible_sleep(cfg.local_idle_poll_seconds)
-                continue
-
             # 3. Fetch next eligible video(s) from Local Postgres (7d rescue first, then oldest-first)
             orig_limit = cfg.batch_limit
-            cfg.batch_limit = 1 if not cfg.once else min(cfg.batch_limit, max(1, cfg.daily_process_cap - daily_count))
+            if not cfg.once:
+                cfg.batch_limit = 1
             try:
                 videos = db.fetch_eligible_videos(cfg)
             finally:
@@ -3155,7 +3135,6 @@ def main():
                 if res:
                     db.mark_completed(res[0], res[1])
                     db.mark_dirty(res[0])
-                    daily_count += 1
                 else:
                     # Short or failed — still mark dirty so Neon learns about Shorts/dead videos
                     db.mark_dirty(video_id)

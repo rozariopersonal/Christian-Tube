@@ -758,7 +758,7 @@ class TestDualDbAndSync(unittest.TestCase):
                 "DATABASE_URL": "postgresql://neon_user:pass@neon/db",
                 "AUDIO_COM_TOKEN": "aud",
                 "VIDEO_PACE_SECONDS": "45",
-                "DAILY_PROCESS_CAP": "250",
+                "DAILY_PROCESS_CAP": "1",  # Legacy setting is ignored; processing is uncapped.
                 "NEON_PUSH_BATCH_SIZE": "100",
             },
         ):
@@ -766,7 +766,7 @@ class TestDualDbAndSync(unittest.TestCase):
         self.assertEqual(cfg.database_url, "postgresql://postgres:postgres@db:5432/christiantube")
         self.assertEqual(cfg.neon_database_url, "postgresql://neon_user:pass@neon/db")
         self.assertEqual(cfg.video_pace_seconds, 45)
-        self.assertEqual(cfg.daily_process_cap, 250)
+        self.assertFalse(hasattr(cfg, "daily_process_cap"))
         self.assertEqual(cfg.neon_push_batch_size, 100)
 
     def test_load_config_rejects_single_db_mode(self):
