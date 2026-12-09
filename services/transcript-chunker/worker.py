@@ -68,6 +68,7 @@ def current_usage(conn) -> int:
     with conn.cursor() as cur:
         cur.execute('SELECT "operations" FROM "TranscriptChunkerDailyUsage" WHERE "usageDate" = CURRENT_DATE')
         row = cur.fetchone()
+    conn.commit()
     return int(row[0]) if row else 0
 
 
@@ -105,6 +106,9 @@ def fetch_batch(conn, limit: int) -> list[dict[str, Any]]:
                ORDER BY t."updatedAt" ASC LIMIT %s''', (limit,)
         )
         rows = cur.fetchall()
+    # Release read locks before processing external requests or sleeping. In
+    # particular, the channel join must not block schema checks in other workers.
+    conn.commit()
     return [dict(video_id=r[0], transcript=r[1], content_version=r[2], title=r[3] or '', channel_id=r[4] or '', speaker=r[5] or '') for r in rows]
 
 
@@ -150,6 +154,7 @@ def pending_chunks(conn, video_id: str) -> list[dict[str, Any]]:
                        FROM "TranscriptChunk" c JOIN "Transcription" t ON t."videoId"=c."videoId"
                        WHERE c."videoId"=%s AND c."status" != 'completed' ORDER BY c."seq"''', (video_id,))
         rows = cur.fetchall()
+    conn.commit()
     sentences = parse_transcript(rows[0][3]) if rows else []
     first_metadata = rows[0][2] if rows and isinstance(rows[0][2], dict) else (json.loads(rows[0][2]) if rows else {})
     chunks = build_chunks(
@@ -222,6 +227,7 @@ def process_video(conn, video: dict[str, Any], session: requests.Session) -> Non
     with conn.cursor() as cur:
         cur.execute('''SELECT "chunkId" FROM "TranscriptChunk" WHERE "videoId"=%s AND "seq">=%s''', (video["video_id"], len(chunks)))
         stale = [row[0] for row in cur.fetchall()]
+    conn.commit()
     if stale:
         delete_url = f"{Config.vector_url}/delete/{quote(Config.namespace, safe='')}"
         if current_usage(conn) + len(stale) > Config.daily_budget:
