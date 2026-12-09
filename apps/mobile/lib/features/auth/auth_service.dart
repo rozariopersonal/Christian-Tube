@@ -21,6 +21,7 @@ import '../bible/services/study/bible_study_updater.dart';
 import '../books/services/book_service.dart';
 import '../dictionary/services/dictionary_download_manager.dart';
 import '../engines/scripture/services/bible_download_manager.dart';
+import '../engines/scripture/services/saved_scripture_service.dart';
 import '../songs/services/songs_download_manager.dart';
 import '../user_items/services/user_item_sync_service.dart';
 import 'services/auth_session_client.dart';
@@ -453,6 +454,7 @@ class AuthService extends ChangeNotifier {
     await UserItemSyncService.instance.clearForSignOut();
     await UserPreferenceService.instance.clearForSignOut();
     await UserPushService.instance.unregisterOnSignOut();
+    await SavedScriptureService().clearAll();
     await _wipeAllDownloadsAndLocalDatabases();
 
     try {

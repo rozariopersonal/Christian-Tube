@@ -7,6 +7,8 @@ import 'package:shared_preferences/shared_preferences.dart';
 import 'package:mobile/core/api/api_client.dart';
 import 'package:mobile/core/models/user.dart';
 import 'package:mobile/core/services/user_sync_service.dart';
+import 'package:mobile/features/engines/scripture/models/scripture_card.dart';
+import 'package:mobile/features/engines/scripture/services/saved_scripture_service.dart';
 import 'package:mobile/features/auth/auth_service.dart';
 import 'package:mobile/features/auth/services/auth_session_client.dart';
 import 'package:mobile/features/auth/services/auth_token_store.dart';
@@ -89,6 +91,21 @@ void main() {
       final deviceId = await AuthTokenStore.instance.getOrCreateDeviceId();
       final prefsBefore = await SharedPreferences.getInstance();
       await prefsBefore.setBool('ct_device_onboarding_completed_v1', true);
+      final savedScripture = SavedScriptureService();
+      await savedScripture.clearAll();
+      await savedScripture.toggleSave(
+        ScriptureCard(
+          id: 'john-3-16',
+          bookNumber: 43,
+          bookName: 'John',
+          chapter: 3,
+          startVerse: 16,
+          endVerse: 16,
+          referenceLabel: 'John 3:16',
+        ),
+        'kjv',
+      );
+      expect(savedScripture.getSavedCards(), hasLength(1));
 
       final mockClient = MockAuthSessionClient();
       when(() => mockClient.logout(accessToken: any(named: 'accessToken')))
@@ -112,6 +129,8 @@ void main() {
       expect(prefs.getString(AuthTokenStore.keyAccessToken), isNull);
       expect(prefs.getString(AuthTokenStore.keyDeviceId), deviceId);
       expect(prefs.getBool('ct_device_onboarding_completed_v1'), isTrue);
+      expect(savedScripture.getSavedCards(), isEmpty);
+      expect(savedScripture.savedCountNotifier.value, 0);
     });
 
     test('AuthService clears legacy guest cached user on startup', () async {
