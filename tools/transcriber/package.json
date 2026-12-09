@@ -7,7 +7,7 @@
   "scripts": {
     "start": "tsx src/cli.ts",
     "transcribe": "tsx src/cli.ts",
-    "test": "tsx --test tests/**/*.test.ts",
+    "test": "tsx --test tests/**/*.test.ts && python tests/test_asr_device.py",
     "typecheck": "tsc --noEmit"
   },
   "dependencies": {
