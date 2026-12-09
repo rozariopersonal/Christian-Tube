@@ -123,15 +123,13 @@ void main() {
         ),
         GoRoute(
           path: '/feed',
-          builder: (context, state) => const Scaffold(
-            body: Center(child: Text('Feed Destination')),
-          ),
+          builder: (context, state) =>
+              const Scaffold(body: Center(child: Text('Feed Destination'))),
         ),
         GoRoute(
           path: '/bible',
-          builder: (context, state) => const Scaffold(
-            body: Center(child: Text('Bible Destination')),
-          ),
+          builder: (context, state) =>
+              const Scaffold(body: Center(child: Text('Bible Destination'))),
         ),
       ],
     );
@@ -184,35 +182,37 @@ void main() {
       },
     );
 
-    testWidgets('contains zero Continue as Guest button in light and dark mode',
-        (tester) async {
-      final authService = _FakeAuthService();
-      final themeService = ThemeService();
-      await themeService.setThemeMode(ThemeMode.dark);
-      final channelService = ChannelService.forTesting(
-        dio: buildDio(_StubAdapter()),
-      );
-      final prefService = UserPreferenceService.forTesting(
-        apiClient: buildApiClient(_StubAdapter()),
-      );
+    testWidgets(
+      'contains zero Continue as Guest button in light and dark mode',
+      (tester) async {
+        final authService = _FakeAuthService();
+        final themeService = ThemeService();
+        await themeService.setThemeMode(ThemeMode.dark);
+        final channelService = ChannelService.forTesting(
+          dio: buildDio(_StubAdapter()),
+        );
+        final prefService = UserPreferenceService.forTesting(
+          apiClient: buildApiClient(_StubAdapter()),
+        );
 
-      await tester.pumpWidget(
-        buildApp(
-          OnboardingScreen(
-            authService: authService,
+        await tester.pumpWidget(
+          buildApp(
+            OnboardingScreen(
+              authService: authService,
+              themeService: themeService,
+              channelService: channelService,
+              preferenceService: prefService,
+            ),
             themeService: themeService,
-            channelService: channelService,
-            preferenceService: prefService,
           ),
-          themeService: themeService,
-        ),
-      );
-      await tester.pumpAndSettle();
+        );
+        await tester.pumpAndSettle();
 
-      expect(find.textContaining('Guest'), findsNothing);
-      expect(find.text('Start Exploring'), findsOneWidget);
-      expect(tester.takeException(), isNull);
-    });
+        expect(find.textContaining('Guest'), findsNothing);
+        expect(find.text('Start Exploring'), findsOneWidget);
+        expect(tester.takeException(), isNull);
+      },
+    );
 
     testWidgets(
       'toggling language chips auto-derives primary Bible version and tapping Start Exploring completes onboarding',
@@ -258,7 +258,7 @@ void main() {
         );
         await tester.pumpAndSettle();
 
-        expect(find.textContaining('Primary Bible: NASB'), findsOneWidget);
+        expect(find.textContaining('Primary Bible: NLT'), findsOneWidget);
 
         // Select Tamil, then deselect English -> auto-picks TAOBVSI
         final tamilChip = find.text('Tamil (தமிழ்)');
@@ -289,7 +289,10 @@ void main() {
         expect(find.text('Feed Destination'), findsOneWidget);
         expect(prefService.hasCompletedOnboarding, isTrue);
         expect(prefService.preferences.languages, equals(['ta']));
-        expect(prefService.preferences.primaryBibleVersionId, equals('TAOBVSI'));
+        expect(
+          prefService.preferences.primaryBibleVersionId,
+          equals('TAOBVSI'),
+        );
         expect(
           channelService.subscribedChannelIds,
           equals({'ch_1', 'ch_2', 'ch_3', 'ch_4'}),

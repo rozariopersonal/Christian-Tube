@@ -6,6 +6,15 @@ appId: org.rozario.christiantube.mobile
     text: "Later"
     optional: true
 - tapOn:
+    text: "Tamil (தமிழ்)"
+    optional: true
+- tapOn:
+    text: "English"
+    optional: true
+- assertVisible:
+    text: "Primary Bible: TAOBVSI"
+    optional: true
+- tapOn:
     text: "Start Exploring"
     optional: true
 

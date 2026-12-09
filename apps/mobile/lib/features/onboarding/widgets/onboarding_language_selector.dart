@@ -26,7 +26,9 @@ class OnboardingLanguageSelector extends StatelessWidget {
     final tokens = context.tokens;
     final colorScheme = Theme.of(context).colorScheme;
     final textTheme = Theme.of(context).textTheme;
-    final bibleMeta = BibleDownloadManager.getMeta(primaryBibleVersionId);
+    final bibleMeta = primaryBibleVersionId.isEmpty
+        ? null
+        : BibleDownloadManager.getMeta(primaryBibleVersionId);
 
     return Container(
       width: double.infinity,
@@ -76,7 +78,9 @@ class OnboardingLanguageSelector extends StatelessWidget {
                 const SizedBox(width: AppDimens.sm),
                 Expanded(
                   child: Text(
-                    'Primary Bible: ${bibleMeta.id} — ${bibleMeta.name}',
+                    bibleMeta == null
+                        ? 'No Bible version is available for the selected languages.'
+                        : 'Primary Bible: ${bibleMeta.id} — ${bibleMeta.name}',
                     style: textTheme.bodyMedium?.copyWith(
                       fontSize: 13,
                       fontWeight: FontWeight.w600,
@@ -92,8 +96,9 @@ class OnboardingLanguageSelector extends StatelessWidget {
             spacing: AppDimens.sm,
             runSpacing: AppDimens.sm,
             children: languages.map((lang) {
-              final isSelected =
-                  selectedLanguages.contains(lang.code.toLowerCase());
+              final isSelected = selectedLanguages.contains(
+                lang.code.toLowerCase(),
+              );
               return FilterChip(
                 selected: isSelected,
                 showCheckmark: true,
@@ -101,7 +106,8 @@ class OnboardingLanguageSelector extends StatelessWidget {
                 selectedColor: colorScheme.primary,
                 backgroundColor: tokens.surfaceVariant,
                 side: BorderSide(
-                  color: isSelected ? colorScheme.primary : tokens.surfaceBorder,
+                  color:
+                      isSelected ? colorScheme.primary : tokens.surfaceBorder,
                 ),
                 shape: RoundedRectangleBorder(
                   borderRadius: BorderRadius.circular(AppDimens.radiusPill),
@@ -111,7 +117,8 @@ class OnboardingLanguageSelector extends StatelessWidget {
                   style: textTheme.bodyMedium?.copyWith(
                     fontSize: 13,
                     fontWeight: isSelected ? FontWeight.w600 : FontWeight.w500,
-                    color: isSelected ? colorScheme.onPrimary : tokens.onSurface,
+                    color:
+                        isSelected ? colorScheme.onPrimary : tokens.onSurface,
                   ),
                 ),
                 onSelected: (_) => onToggleLanguage(lang.code),
