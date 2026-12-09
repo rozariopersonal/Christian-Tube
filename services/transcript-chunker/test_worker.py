@@ -16,6 +16,26 @@ class UpstashWorkerTests(unittest.TestCase):
             self.addCleanup(item.stop)
         self.payload = [{"id": "video:000001", "data": "chunk text", "metadata": {"videoId": "video"}}]
 
+    def test_read_only_poll_releases_database_transaction(self):
+        conn = MagicMock()
+        cursor_context = MagicMock()
+        cursor = cursor_context.__enter__.return_value
+        cursor.fetchall.return_value = []
+        conn.cursor.return_value = cursor_context
+
+        self.assertEqual(worker.fetch_batch(conn, 10), [])
+        conn.commit.assert_called_once_with()
+
+    def test_daily_usage_read_releases_database_transaction(self):
+        conn = MagicMock()
+        cursor_context = MagicMock()
+        cursor = cursor_context.__enter__.return_value
+        cursor.fetchone.return_value = (101,)
+        conn.cursor.return_value = cursor_context
+
+        self.assertEqual(worker.current_usage(conn), 101)
+        conn.commit.assert_called_once_with()
+
     def test_upserts_to_namespace_and_marks_ledger_complete(self):
         session = MagicMock()
         session.post.return_value.status_code = 200
