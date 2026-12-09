@@ -38,6 +38,19 @@ class Config:
     poll_seconds = max(1, int(os.getenv("CHUNKER_POLL_SECONDS", "20")))
     batch_size = min(100, max(1, int(os.getenv("CHUNKER_VIDEO_BATCH_SIZE", "10"))))
     schema_version = int(os.getenv("CHUNK_SCHEMA_VERSION", "1"))
+    embedding_dimensions = max(1, int(os.getenv("CHUNKER_EMBEDDING_DIMENSIONS", "1024")))
+    estimated_stored_bytes_per_chunk = max(0, int(os.getenv("CHUNKER_ESTIMATED_STORED_BYTES_PER_CHUNK", "10983")))
+
+
+def size_estimates(transcript: str, chunks: list[dict[str, Any]]) -> dict[str, int]:
+    """Return local input/request sizes and planning estimates, not provider billing bytes."""
+    payload_json_bytes = len(json.dumps(chunks, ensure_ascii=False, separators=(",", ":")).encode("utf-8"))
+    return {
+        "transcript_bytes": len(transcript.encode("utf-8")),
+        "payload_json_bytes": payload_json_bytes,
+        "vector_bytes_estimate": len(chunks) * Config.embedding_dimensions * 4,
+        "stored_bytes_estimate": len(chunks) * Config.estimated_stored_bytes_per_chunk,
+    }
 
 
 def ensure_schema(conn) -> None:
@@ -243,7 +256,13 @@ def process_video(conn, video: dict[str, Any], session: requests.Session) -> Non
             cur.execute('DELETE FROM "TranscriptChunk" WHERE "chunkId"=ANY(%s::text[])', (stale,))
         conn.commit()
     set_video_status(conn, video["video_id"], transcript_hash, "completed", len(chunks))
-    log.info("Indexed %d transcript chunks for %s", len(chunks), video["video_id"])
+    sizes = size_estimates(video["transcript"], pending)
+    log.info(
+        "Indexed transcript video title=%r id=%s chunks=%d transcript_bytes=%d "
+        "request_payload_bytes=%d vector_bytes_estimate=%d stored_bytes_estimate=%d",
+        video["title"], video["video_id"], len(chunks), sizes["transcript_bytes"],
+        sizes["payload_json_bytes"], sizes["vector_bytes_estimate"], sizes["stored_bytes_estimate"],
+    )
 
 
 def main() -> None:

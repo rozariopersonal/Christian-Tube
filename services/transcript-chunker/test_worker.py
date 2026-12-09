@@ -36,6 +36,22 @@ class UpstashWorkerTests(unittest.TestCase):
         self.assertEqual(worker.current_usage(conn), 101)
         conn.commit.assert_called_once_with()
 
+    def test_size_estimates_report_utf8_payload_and_vector_storage_estimates(self):
+        with (
+            patch.object(worker.Config, "embedding_dimensions", 1024),
+            patch.object(worker.Config, "estimated_stored_bytes_per_chunk", 10983),
+        ):
+            estimates = worker.size_estimates(
+                "Sermon: Café",
+                [{"id": "c1", "data": "faith", "metadata": {"videoTitle": "Café"}}],
+            )
+
+        self.assertEqual(estimates["transcript_bytes"], len("Sermon: Café".encode("utf-8")))
+        expected_payload = '[{"id":"c1","data":"faith","metadata":{"videoTitle":"Café"}}]'
+        self.assertEqual(estimates["payload_json_bytes"], len(expected_payload.encode("utf-8")))
+        self.assertEqual(estimates["vector_bytes_estimate"], 4096)
+        self.assertEqual(estimates["stored_bytes_estimate"], 10983)
+
     def test_upserts_to_namespace_and_marks_ledger_complete(self):
         session = MagicMock()
         session.post.return_value.status_code = 200
