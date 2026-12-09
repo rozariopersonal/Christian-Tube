@@ -15,6 +15,7 @@ import '../../core/theme/theme_service.dart';
 import '../../core/layout/adaptivity.dart';
 import '../../core/layout/content_width.dart';
 import '../../core/models/video.dart';
+import '../../core/models/user.dart';
 import '../../core/config/app_config.dart';
 import '../admin/services/admin_pending_requests_service.dart';
 import '../admin/widgets/promotion_sheet.dart';
@@ -33,8 +34,78 @@ class ProfileScreen extends StatelessWidget {
     required this.themeService,
   });
 
-  void _handleGoogleSignIn(BuildContext context) async {
-    final user = await authService.signInWithGoogle();
+  Future<bool> _confirmAccountSwitch(
+    BuildContext context,
+    User current,
+    User next,
+  ) async {
+    final currentLabel =
+        current.email.isNotEmpty ? current.email : current.displayName;
+    final nextLabel = next.email.isNotEmpty ? next.email : next.displayName;
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (dialogContext) => AlertDialog(
+        title: const Text('Switch account?'),
+        content: Text(
+          'Continue as $nextLabel? Local data and offline downloads for $currentLabel will be removed from this device.',
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.of(dialogContext).pop(false),
+            child: const Text('Cancel'),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.of(dialogContext).pop(true),
+            child: const Text('Switch account'),
+          ),
+        ],
+      ),
+    );
+    return confirmed == true;
+  }
+
+  Future<bool> _confirmSignOut(BuildContext context) async {
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (dialogContext) => AlertDialog(
+        title: const Text('Sign out and clear this device?'),
+        content: const Text(
+          'This removes this account’s cached data and offline downloads from this device. Your account and cloud data are not deleted.',
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.of(dialogContext).pop(false),
+            child: const Text('Cancel'),
+          ),
+          FilledButton(
+            style: FilledButton.styleFrom(
+              backgroundColor: Theme.of(dialogContext).colorScheme.error,
+              foregroundColor: Theme.of(dialogContext).colorScheme.onError,
+            ),
+            onPressed: () => Navigator.of(dialogContext).pop(true),
+            child: const Text('Sign out and clear data'),
+          ),
+        ],
+      ),
+    );
+    return confirmed == true;
+  }
+
+  Future<void> _handleSignOut(BuildContext context) async {
+    if (!await _confirmSignOut(context) || !context.mounted) return;
+    await authService.signOut();
+    if (context.mounted) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('Signed out and cleared this device.')),
+      );
+    }
+  }
+
+  Future<void> _handleGoogleSignIn(BuildContext context) async {
+    final user = await authService.signInWithGoogle(
+      onConfirmAccountSwitch: (current, next) =>
+          _confirmAccountSwitch(context, current, next),
+    );
     if (context.mounted) {
       if (user != null) {
         ScaffoldMessenger.of(context).showSnackBar(
@@ -195,27 +266,28 @@ class ProfileScreen extends StatelessWidget {
                                   Wrap(
                                     crossAxisAlignment:
                                         WrapCrossAlignment.center,
+                                    spacing: 8,
+                                    runSpacing: 8,
                                     children: [
-                                      InkWell(
-                                        onTap: () => _handleGoogleSignIn(context),
-                                        child: Text('Switch account',
-                                            style: TextStyle(
-                                                color: context.tokens.accent,
-                                                fontSize: 13,
-                                                fontWeight: FontWeight.w600)),
+                                      OutlinedButton.icon(
+                                        onPressed: authService.isLoading
+                                            ? null
+                                            : () =>
+                                                _handleGoogleSignIn(context),
+                                        icon: const Icon(Icons.switch_account),
+                                        label: const Text('Switch account'),
                                       ),
-                                      Text('  •  ',
-                                          style: TextStyle(
-                                              color: context
-                                                  .tokens.onSurfaceDisabled,
-                                              fontSize: 13)),
-                                      InkWell(
-                                        onTap: () => authService.signOut(),
-                                        child: Text('Sign out',
-                                            style: TextStyle(
-                                                color: context
-                                                    .tokens.onSurfaceMuted,
-                                                fontSize: 13)),
+                                      FilledButton.tonalIcon(
+                                        onPressed: () =>
+                                            _handleSignOut(context),
+                                        style: FilledButton.styleFrom(
+                                          foregroundColor:
+                                              Theme.of(context)
+                                                  .colorScheme
+                                                  .error,
+                                        ),
+                                        icon: const Icon(Icons.logout),
+                                        label: const Text('Sign out'),
                                       ),
                                     ],
                                   ),
