@@ -188,9 +188,9 @@ async function main() {
   `);
   console.log(`Reset ${resetEmpties.rowCount} completed-without-content transcript(s) to pending.`);
 
-  // 4. Full re-embed policy: reset every chunk/sentence to 'pending' so the
-  //    embedder re-embeds the entire corpus on the current contract version.
-  //    embeddingError only exists where the embedder wrote it, so include it
+  // 4. Legacy local-vector re-embed policy: reset every chunk/sentence to
+  //    'pending' for deployments still using the old database embedding path.
+  //    embeddingError only exists where the legacy indexer wrote it, so include it
   //    per-table only if the column is present.
   const resetChildEmbedding = async (table: 'VideoChunk' | 'VideoSentence') => {
     const errCol = await pool.query(

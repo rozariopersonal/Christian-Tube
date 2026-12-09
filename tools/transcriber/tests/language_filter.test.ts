@@ -55,4 +55,10 @@ describe('LanguageFilter: Pure English Detection', () => {
     const res2 = checkPureEnglish('Normal English Title', undefined, 'English');
     assert.equal(res2.isPureEnglish, true);
   });
+
+  it('rejects multilingual descriptions even when the title is English', () => {
+    assert.equal(checkPureEnglish('Sunday Sermon', 'ಕನ್ನಡ ಅನುವಾದ').isPureEnglish, false);
+    assert.equal(checkPureEnglish('Sunday Sermon', 'Tamil translation available').isPureEnglish, false);
+    assert.equal(checkPureEnglish('Sunday Sermon', 'A message from the church.').isPureEnglish, true);
+  });
 });

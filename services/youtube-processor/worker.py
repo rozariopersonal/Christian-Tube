@@ -2717,9 +2717,37 @@ def sync_with_neon(
                     (sid, sid, sid),
                 )
 
-            # 1e. Push VideoPipelineStatus with FK guard (deleted private videos) & conflict guard
+            # 1e. Push locally transcribed text with the same 100-video dirty batch.
+            # Chunk rows and vectors remain local-ledger + Upstash data; only the
+            # canonical transcript is mirrored to Neon for the mobile/API clients.
             local_db.cur.execute(
-                """SELECT "videoId", COALESCE("ingest", '{}'::jsonb)::text
+                '''SELECT "videoId", "content", "source", "contentVersion", "wordCount",
+                          "segmentCount", "maxSec", "createdAt", "updatedAt"
+                   FROM "Transcription" WHERE "videoId" = ANY(%s::text[])''',
+                (dirty_ids,),
+            )
+            transcription_rows = local_db.cur.fetchall()
+            if transcription_rows:
+                execute_values(
+                    neon_db.cur,
+                    '''INSERT INTO "Transcription"
+                         ("videoId","content","source","contentVersion","wordCount","segmentCount","maxSec","createdAt","updatedAt")
+                       SELECT data.video_id, data.content, data.source, data.content_version,
+                              data.word_count, data.segment_count, data.max_sec, data.created_at, data.updated_at
+                       FROM (VALUES %s) AS data(video_id, content, source, content_version, word_count, segment_count, max_sec, created_at, updated_at)
+                       WHERE EXISTS (SELECT 1 FROM "Video" v WHERE v."id" = data.video_id)
+                       ON CONFLICT ("videoId") DO UPDATE SET
+                         "content"=EXCLUDED."content", "source"=EXCLUDED."source",
+                         "contentVersion"=EXCLUDED."contentVersion", "wordCount"=EXCLUDED."wordCount",
+                         "segmentCount"=EXCLUDED."segmentCount", "maxSec"=EXCLUDED."maxSec",
+                         "updatedAt"=EXCLUDED."updatedAt"''',
+                    transcription_rows,
+                )
+
+            # 1f. Push VideoPipelineStatus with FK guard (deleted private videos) & conflict guard
+            local_db.cur.execute(
+                """SELECT "videoId", COALESCE("ingest", '{}'::jsonb)::text,
+                          COALESCE("transcription", '{}'::jsonb)::text
                    FROM "VideoPipelineStatus"
                    WHERE "videoId" = ANY(%s::text[])""",
                 (dirty_ids,),
@@ -2728,9 +2756,10 @@ def sync_with_neon(
             if status_rows:
                 execute_values(
                     neon_db.cur,
-                    """INSERT INTO "VideoPipelineStatus" ("videoId", "ingest", "updatedAt")
-                       SELECT data.video_id, COALESCE(data.ingest::jsonb, '{}'::jsonb), CURRENT_TIMESTAMP
-                       FROM (VALUES %s) AS data(video_id, ingest)
+                    """INSERT INTO "VideoPipelineStatus" ("videoId", "ingest", "transcription", "updatedAt")
+                       SELECT data.video_id, COALESCE(data.ingest::jsonb, '{}'::jsonb),
+                              COALESCE(data.transcription::jsonb, '{}'::jsonb), CURRENT_TIMESTAMP
+                       FROM (VALUES %s) AS data(video_id, ingest, transcription)
                        WHERE EXISTS (SELECT 1 FROM "Video" v WHERE v."id" = data.video_id)
                        ON CONFLICT ("videoId") DO UPDATE SET
                          "ingest" = CASE
@@ -2738,6 +2767,7 @@ def sync_with_neon(
                              THEN "VideoPipelineStatus"."ingest"
                            ELSE COALESCE("VideoPipelineStatus"."ingest", '{}'::jsonb) || EXCLUDED."ingest"
                          END,
+                         "transcription" = COALESCE("VideoPipelineStatus"."transcription", '{}'::jsonb) || EXCLUDED."transcription",
                          "updatedAt" = CURRENT_TIMESTAMP""",
                     status_rows,
                 )

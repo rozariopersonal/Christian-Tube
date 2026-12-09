@@ -14,7 +14,6 @@ import {
   updateProgress,
   markCompleted,
   markFailed,
-  batchSaveSentences,
   batchMarkCompleted,
   batchMarkSkipped,
   hasTranscription,
@@ -24,18 +23,13 @@ import {
 import { AsrClient } from './asr_client.js';
 import { processVideo } from './transcriber.js';
 import { checkPureEnglish } from './language_filter.js';
-import { parseTranscriptSegments } from './sentence_assembler.js';
 
 dotenv.config();
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 
 function loadConfig(): TranscriberConfig {
-  const dbUrl = (
-    process.env.DIRECT_URL ||
-    process.env.DATABASE_URL ||
-    ''
-  ).trim();
+  const dbUrl = (process.env.LOCAL_DATABASE_URL || '').trim();
 
   const priorityChannelIds = (
     process.env.PRIORITY_CHANNEL_IDS || 'UCpZG4Vl2tqg5cIfGMocI2Ag'
@@ -94,7 +88,7 @@ async function main() {
 
   program
     .name('transcriber')
-    .description('Fault-tolerant Parakeet transcription tool with silence slicing and Neon batch persistence')
+    .description('Fault-tolerant Parakeet transcription tool with local database persistence')
     .option('--video <id>', 'Process a specific video ID and exit')
     .option('--once', 'Process one batch from the queue and exit')
     .option('--batch <limit>', 'Maximum videos per batch', (val) => parseInt(val, 10))
@@ -108,7 +102,7 @@ async function main() {
   }
 
   if (!cfg.dbUrl) {
-    console.error('Error: DIRECT_URL or DATABASE_URL is required in environment');
+    console.error('Error: LOCAL_DATABASE_URL is required for local transcript persistence');
     process.exit(1);
   }
 
@@ -132,12 +126,11 @@ async function main() {
       `\n[Transcriber] === FLUSHING BATCH (${completedBuffer.length} completed, ${skippedBuffer.length} skipped) ===`
     );
 
-    // Batch update Neon DB (sentences first, transcription rows, then video status)
+    // Batch update the durable local DB. Neon sync is handled by the processor
+    // after its local dirty-video queue reaches the configured threshold.
     if (completedBuffer.length > 0) {
-      const sentenceCount = await batchSaveSentences(pool, completedBuffer);
-      console.log(`[Transcriber] Database updated: ${sentenceCount} sentences saved.`);
       const count = await batchMarkCompleted(pool, completedBuffer);
-      console.log(`[Transcriber] Database updated: ${count} videos marked completed.`);
+      console.log(`[Transcriber] Local database updated: ${count} videos marked completed.`);
       completedBuffer.length = 0;
     }
 
@@ -248,17 +241,15 @@ async function main() {
       for (const video of rows) {
         if (isStopping) break;
 
-        // Crash recovery check: Has this video already been transcribed to Neon at this content version?
+        // Crash recovery check: Has this video already been transcribed locally at this content version?
         const existing = await hasTranscription(pool, video.id, cfg.contentVersion);
         if (existing.transcript) {
-          const segments = parseTranscriptSegments(existing.transcript);
-          console.log(`[Transcriber] Video ${video.id} already transcribed in Neon (${segments.length} sentences). Queuing for DB status update.`);
+          console.log(`[Transcriber] Video ${video.id} already transcribed locally. Queuing for sync status update.`);
           completedBuffer.push({
             videoId: video.id,
             transcript: existing.transcript,
             detail: { source: existing.source || 'parakeet', contentVersion: cfg.contentVersion, reused: true },
             contentVersion: cfg.contentVersion,
-            segments,
           });
 
           if (completedBuffer.length + skippedBuffer.length >= cfg.batchLimit) {
@@ -313,7 +304,6 @@ async function main() {
             transcript: result.transcript,
             detail,
             contentVersion: cfg.contentVersion,
-            segments: result.segments,
           });
 
           console.log(

@@ -1,5 +1,5 @@
 import pg from 'pg';
-import { VideoRow, TranscriberConfig, SentenceSegment } from './types.js';
+import { VideoRow, TranscriberConfig } from './types.js';
 
 const { Pool } = pg;
 
@@ -51,6 +51,14 @@ export async function ensureSchema(pool: pg.Pool): Promise<void> {
        CREATE INDEX IF NOT EXISTS "Transcription_contentVersion_idx"
          ON "Transcription"("contentVersion");`,
     ],
+    [
+      "Local dirty video queue",
+      `CREATE TABLE IF NOT EXISTS "local_dirty_videos" (
+         "video_id" TEXT PRIMARY KEY,
+         "is_rescue" BOOLEAN NOT NULL DEFAULT FALSE,
+         "updated_at" TIMESTAMPTZ NOT NULL DEFAULT NOW()
+       );`,
+    ],
   ];
   for (const [name, sql] of steps) {
     try {
@@ -100,6 +108,18 @@ export async function fetchEligibleVideos(
         OR (v."channelId" IS NULL AND (v."groupId" IS NULL OR g."isActive" = true))
       )
       AND COALESCE(v."mediaKind"::text, 'VIDEO') != 'SONG'
+      AND LOWER(COALESCE(c.name, v."channelName", '')) LIKE ANY(
+        ARRAY['%cfc india%', '%rlcf%', '%river of life%', '%nccf%', '%new covenant%']
+      )
+      AND CASE
+        WHEN v.duration ~ '^[0-9]{1,3}:[0-9]{2}$'
+          THEN split_part(v.duration, ':', 1)::integer * 60 + split_part(v.duration, ':', 2)::integer
+        WHEN v.duration ~ '^[0-9]+:[0-9]{1,2}:[0-9]{2}$'
+          THEN split_part(v.duration, ':', 1)::integer * 3600
+             + split_part(v.duration, ':', 2)::integer * 60
+             + split_part(v.duration, ':', 3)::integer
+        ELSE 0
+      END >= 1800
       AND (v."duration" IS NULL OR (v."duration" != '0:00' AND v."duration" NOT LIKE '0:0%'))
       AND COALESCE(s.ingest->>'status', 'pending') = 'completed'
       AND v."audioUrl" IS NOT NULL
@@ -274,6 +294,13 @@ export async function markCompleted(
       JSON.stringify({ status: 'pending', error: null, retryCount: 0 }),
     ]
   );
+
+  await pool.query(
+    `INSERT INTO "local_dirty_videos" ("video_id", "is_rescue", "updated_at")
+     VALUES ($1, FALSE, NOW())
+     ON CONFLICT ("video_id") DO UPDATE SET "updated_at" = NOW()`,
+    [videoId]
+  );
 }
 
 export async function markFailed(
@@ -299,7 +326,6 @@ export interface BatchCompletedItem {
   transcript: string;
   detail: Record<string, any>;
   contentVersion: number;
-  segments?: SentenceSegment[];
 }
 
 export interface BatchSkippedItem {
@@ -307,51 +333,6 @@ export interface BatchSkippedItem {
   reason?: string;
   channelLanguage?: string | null;
   contentVersion: number;
-}
-
-export async function batchSaveSentences(
-  pool: pg.Pool,
-  items: { videoId: string; segments?: SentenceSegment[] }[]
-): Promise<number> {
-  const allSentences: { id: string; videoId: string; seq: number; text: string; start: number; end: number }[] = [];
-  for (const item of items) {
-    if (!item.segments || item.segments.length === 0) continue;
-    item.segments.forEach((seg, seq) => {
-      allSentences.push({
-        id: `${item.videoId}_s${seq}`,
-        videoId: item.videoId,
-        seq,
-        text: seg.text,
-        start: seg.start,
-        end: seg.end,
-      });
-    });
-  }
-  if (allSentences.length === 0) return 0;
-
-  const CHUNK_SIZE = 400;
-  for (let i = 0; i < allSentences.length; i += CHUNK_SIZE) {
-    const chunk = allSentences.slice(i, i + CHUNK_SIZE);
-    const valuePlaceholders: string[] = [];
-    const params: any[] = [];
-    chunk.forEach((s, idx) => {
-      const base = idx * 6;
-      valuePlaceholders.push(`($${base + 1}, $${base + 2}, $${base + 3}::integer, $${base + 4}, $${base + 5}::double precision, $${base + 6}::double precision, 'pending')`);
-      params.push(s.id, s.videoId, s.seq, s.text, s.start, s.end);
-    });
-
-    const sql = `
-      INSERT INTO "VideoSentence" ("id", "videoId", "seq", "text", "startSec", "endSec", "embeddingStatus")
-      VALUES ${valuePlaceholders.join(',\n')}
-      ON CONFLICT ("videoId", "seq") DO UPDATE SET
-        "text" = EXCLUDED."text",
-        "startSec" = EXCLUDED."startSec",
-        "endSec" = EXCLUDED."endSec",
-        "embeddingStatus" = 'pending';
-    `;
-    await pool.query(sql, params);
-  }
-  return allSentences.length;
 }
 
 export async function batchMarkCompleted(
@@ -427,6 +408,19 @@ export async function batchMarkCompleted(
        "chunk" = COALESCE("VideoPipelineStatus"."chunk", '{}'::jsonb) || EXCLUDED."chunk",
        "updatedAt" = CURRENT_TIMESTAMP`,
     params
+  );
+
+  const dirtyValues: string[] = [];
+  const dirtyParams: string[] = [];
+  items.forEach((item, idx) => {
+    dirtyValues.push(`($${idx + 1}, FALSE, NOW())`);
+    dirtyParams.push(item.videoId);
+  });
+  await pool.query(
+    `INSERT INTO "local_dirty_videos" ("video_id", "is_rescue", "updated_at")
+     VALUES ${dirtyValues.join(', ')}
+     ON CONFLICT ("video_id") DO UPDATE SET "updated_at" = NOW()`,
+    dirtyParams
   );
 
   return items.length;
