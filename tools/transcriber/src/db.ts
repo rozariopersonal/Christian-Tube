@@ -1,5 +1,5 @@
 import pg from 'pg';
-import { VideoRow, TranscriberConfig } from './types.js';
+import { VideoRow, TranscriberConfig, SentenceSegment } from './types.js';
 
 const { Pool } = pg;
 
@@ -33,6 +33,33 @@ export async function ensureSchema(pool: pg.Pool): Promise<void> {
          WHERE transcription->>'status' IN ('pending', 'failed');`,
     ],
     [
+      "Local dirty video queue",
+      `CREATE TABLE IF NOT EXISTS "local_dirty_videos" (
+         "video_id" TEXT PRIMARY KEY,
+         "is_rescue" BOOLEAN NOT NULL DEFAULT FALSE,
+         "updated_at" TIMESTAMPTZ NOT NULL DEFAULT NOW()
+       );`,
+    ],
+    [
+      "VideoSentence table",
+      `CREATE TABLE IF NOT EXISTS "VideoSentence" (
+         "id" TEXT NOT NULL PRIMARY KEY,
+         "videoId" TEXT NOT NULL REFERENCES "Video"("id") ON DELETE CASCADE ON UPDATE CASCADE,
+         "ideaId" TEXT,
+         "seq" INTEGER NOT NULL,
+         "text" TEXT NOT NULL,
+         "startSec" DOUBLE PRECISION NOT NULL,
+         "endSec" DOUBLE PRECISION NOT NULL,
+         "embeddingStatus" TEXT NOT NULL DEFAULT 'pending',
+         "createdAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
+         CONSTRAINT "VideoSentence_videoId_seq_key" UNIQUE ("videoId", "seq")
+       );
+       CREATE INDEX IF NOT EXISTS "VideoSentence_videoId_startSec_idx"
+         ON "VideoSentence"("videoId", "startSec");
+       CREATE INDEX IF NOT EXISTS "VideoSentence_embeddingStatus_idx"
+         ON "VideoSentence"("embeddingStatus");`,
+    ],
+    [
       "Transcription table",
       `CREATE TABLE IF NOT EXISTS "Transcription" (
          "videoId" TEXT NOT NULL PRIMARY KEY,
@@ -52,20 +79,34 @@ export async function ensureSchema(pool: pg.Pool): Promise<void> {
          ON "Transcription"("contentVersion");`,
     ],
     [
-      "Local dirty video queue",
-      `CREATE TABLE IF NOT EXISTS "local_dirty_videos" (
-         "video_id" TEXT PRIMARY KEY,
-         "is_rescue" BOOLEAN NOT NULL DEFAULT FALSE,
-         "updated_at" TIMESTAMPTZ NOT NULL DEFAULT NOW()
-       );`,
+      "Transcript Neon outbox",
+      `CREATE TABLE IF NOT EXISTS "TranscriptionNeonOutbox" (
+         "videoId" TEXT NOT NULL PRIMARY KEY REFERENCES "Video"("id") ON DELETE CASCADE,
+         "createdAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
+         "syncedAt" TIMESTAMP(3),
+         "attemptCount" INTEGER NOT NULL DEFAULT 0,
+         "lastError" TEXT
+       );
+       CREATE INDEX IF NOT EXISTS "TranscriptionNeonOutbox_pending_idx"
+         ON "TranscriptionNeonOutbox" ("createdAt") WHERE "syncedAt" IS NULL;`,
     ],
   ];
   for (const [name, sql] of steps) {
-    try {
-      await pool.query(sql);
-    } catch (err: any) {
-      console.warn(`[Transcriber DB] ${name} warning: ${err.message}`);
-    }
+    await pool.query(sql).catch((err: Error) => {
+      throw new Error(`Could not ensure local ${name}: ${err.message}`);
+    });
+  }
+}
+
+export async function verifyLocalSchema(pool: pg.Pool): Promise<void> {
+  const result = await pool.query(
+    `SELECT to_regclass('"Video"') AS video_table,
+            to_regclass('"Channel"') AS channel_table,
+            to_regclass('"VideoSentence"') AS sentence_table`
+  );
+  const schema = result.rows[0];
+  if (!schema?.video_table || !schema?.channel_table || !schema?.sentence_table) {
+    throw new Error('Local database must contain Video, Channel, and VideoSentence tables before transcription starts');
   }
 }
 
@@ -92,55 +133,40 @@ export async function fetchEligibleVideos(
   cfg: TranscriberConfig
 ): Promise<VideoRow[]> {
   const query = `
-    SELECT v.id, v.title, v.description, v."audioUrl", v.duration, v."channelId", c.language AS "channelLanguage"
+    SELECT v.id, v.title, v.description, v."audioUrl", v.duration, v."channelId",
+           c.name AS "channelName", c.language AS "channelLanguage"
     FROM "Video" v
-    LEFT JOIN "Channel" c ON c.id = v."channelId"
-    LEFT JOIN "VideoGroup" g ON g.id = v."groupId"
+    JOIN "Channel" c ON c.id = v."channelId"
     LEFT JOIN "VideoPipelineStatus" s ON s."videoId" = v.id
-    LEFT JOIN (
-        SELECT "channelId", COUNT(*) AS video_count
-        FROM "Video"
-        WHERE "channelId" IS NOT NULL
-        GROUP BY "channelId"
-    ) vc ON vc."channelId" = v."channelId"
-    WHERE (
-        (v."channelId" IS NOT NULL AND (c."isActive" = true OR c."isActive" IS NULL) AND c.id != 'UC_ChristianTubeOfficial')
-        OR (v."channelId" IS NULL AND (v."groupId" IS NULL OR g."isActive" = true))
-      )
-      AND COALESCE(v."mediaKind"::text, 'VIDEO') != 'SONG'
-      AND LOWER(COALESCE(c.name, v."channelName", '')) LIKE ANY(
-        ARRAY['%cfc india%', '%rlcf%', '%river of life%', '%nccf%', '%new covenant%']
-      )
+    WHERE v."channelId" = ANY($1::text[])
+      AND COALESCE(c."isActive", true) = true
       AND CASE
-        WHEN v.duration ~ '^[0-9]{1,3}:[0-9]{2}$'
-          THEN split_part(v.duration, ':', 1)::integer * 60 + split_part(v.duration, ':', 2)::integer
-        WHEN v.duration ~ '^[0-9]+:[0-9]{1,2}:[0-9]{2}$'
-          THEN split_part(v.duration, ':', 1)::integer * 3600
-             + split_part(v.duration, ':', 2)::integer * 60
-             + split_part(v.duration, ':', 3)::integer
-        ELSE 0
-      END >= 1800
-      AND (v."duration" IS NULL OR (v."duration" != '0:00' AND v."duration" NOT LIKE '0:0%'))
+            WHEN v.duration ~ '^\\d+:\\d{2}:\\d{2}$'
+              THEN split_part(v.duration, ':', 1)::bigint * 3600
+                 + split_part(v.duration, ':', 2)::bigint * 60
+                 + split_part(v.duration, ':', 3)::bigint
+            WHEN v.duration ~ '^\\d+:\\d{2}$'
+              THEN split_part(v.duration, ':', 1)::bigint * 60
+                 + split_part(v.duration, ':', 2)::bigint
+            ELSE 0
+          END >= $2
+      AND COALESCE(v.type::text, 'VIDEO') = 'VIDEO'
+      AND COALESCE(v."mediaKind"::text, 'VIDEO') != 'SONG'
       AND COALESCE(s.ingest->>'status', 'pending') = 'completed'
       AND v."audioUrl" IS NOT NULL
       AND COALESCE(s.transcription->>'status', 'pending') IN ('pending', 'failed')
       AND (NULLIF(s.transcription->>'retryCount', '')::integer IS NULL
-           OR NULLIF(s.transcription->>'retryCount', '')::integer < $1)
-    ORDER BY
-      CASE WHEN v."channelId" = ANY($2::text[]) THEN 0 ELSE 1 END,
-      CASE c.language
-        WHEN 'Tamil' THEN 0
-        WHEN 'English' THEN 1
-        ELSE 2
-      END,
-      COALESCE(vc.video_count, 0) DESC,
-      v."publishedAt" DESC
-    LIMIT $3;
+           OR NULLIF(s.transcription->>'retryCount', '')::integer < $3)
+      AND NOT EXISTS (SELECT 1 FROM "Transcription" t WHERE t."videoId"=v.id AND length(t.content)>0)
+    ORDER BY array_position($4::text[], v."channelId"), v."publishedAt" ASC
+    LIMIT $5;
   `;
 
   const res = await pool.query(query, [
+    cfg.channelIds,
+    cfg.minimumDurationSeconds,
     cfg.maxRetries,
-    cfg.priorityChannelIds,
+    cfg.channelIds,
     cfg.batchLimit,
   ]);
 
@@ -151,18 +177,39 @@ export async function fetchEligibleVideos(
     audioUrl: r.audioUrl,
     duration: r.duration,
     channelId: r.channelId,
+    channelName: r.channelName,
     channelLanguage: r.channelLanguage,
   }));
 }
 
 export async function fetchOneVideo(
   pool: pg.Pool,
-  videoId: string
+  videoId: string,
+  cfg: TranscriberConfig
 ): Promise<VideoRow | null> {
   const res = await pool.query(
-    `SELECT id, title, description, "audioUrl", duration, "channelId"
-     FROM "Video" WHERE id = $1`,
-    [videoId]
+    `SELECT v.id, v.title, v.description, v."audioUrl", v.duration, v."channelId",
+            c.name AS "channelName", c.language AS "channelLanguage"
+     FROM "Video" v JOIN "Channel" c ON c.id=v."channelId"
+     LEFT JOIN "VideoPipelineStatus" s ON s."videoId"=v.id
+     WHERE v.id=$1 AND v."channelId"=ANY($2::text[])
+       AND COALESCE(c."isActive", true)=true
+       AND CASE
+             WHEN v.duration ~ '^\\d+:\\d{2}:\\d{2}$'
+               THEN split_part(v.duration, ':', 1)::bigint * 3600 + split_part(v.duration, ':', 2)::bigint * 60 + split_part(v.duration, ':', 3)::bigint
+             WHEN v.duration ~ '^\\d+:\\d{2}$'
+               THEN split_part(v.duration, ':', 1)::bigint * 60 + split_part(v.duration, ':', 2)::bigint
+             ELSE 0
+           END >= $3
+       AND COALESCE(v.type::text, 'VIDEO')='VIDEO'
+       AND COALESCE(v."mediaKind"::text, 'VIDEO')!='SONG'
+       AND COALESCE(s.ingest->>'status','pending')='completed'
+       AND v."audioUrl" IS NOT NULL
+       AND COALESCE(s.transcription->>'status','pending') IN ('pending','failed')
+       AND (NULLIF(s.transcription->>'retryCount', '')::integer IS NULL OR NULLIF(s.transcription->>'retryCount', '')::integer < $4)
+       AND NOT EXISTS (SELECT 1 FROM "Transcription" t WHERE t."videoId"=v.id AND length(t.content)>0)
+     LIMIT 1`,
+    [videoId, cfg.channelIds, cfg.minimumDurationSeconds, cfg.maxRetries]
   );
   if (res.rows.length === 0) return null;
   const r = res.rows[0];
@@ -173,6 +220,8 @@ export async function fetchOneVideo(
     audioUrl: r.audioUrl,
     duration: r.duration,
     channelId: r.channelId,
+    channelName: r.channelName,
+    channelLanguage: r.channelLanguage,
   };
 }
 
@@ -195,9 +244,9 @@ export async function updateProgress(
   const safe = Math.min(99, Math.max(1, Math.round(progress)));
   await pool.query(
     `INSERT INTO "VideoPipelineStatus" ("videoId", "transcription", "updatedAt")
-     VALUES ($1, jsonb_build_object('progress', $2), CURRENT_TIMESTAMP)
+     VALUES ($1, jsonb_build_object('progress', $2::integer), CURRENT_TIMESTAMP)
      ON CONFLICT ("videoId") DO UPDATE SET
-       "transcription" = COALESCE("VideoPipelineStatus"."transcription", '{}'::jsonb) || jsonb_build_object('progress', $2),
+       "transcription" = COALESCE("VideoPipelineStatus"."transcription", '{}'::jsonb) || jsonb_build_object('progress', $2::integer),
        "updatedAt" = CURRENT_TIMESTAMP`,
     [videoId, safe]
   );
@@ -294,13 +343,6 @@ export async function markCompleted(
       JSON.stringify({ status: 'pending', error: null, retryCount: 0 }),
     ]
   );
-
-  await pool.query(
-    `INSERT INTO "local_dirty_videos" ("video_id", "is_rescue", "updated_at")
-     VALUES ($1, FALSE, NOW())
-     ON CONFLICT ("video_id") DO UPDATE SET "updated_at" = NOW()`,
-    [videoId]
-  );
 }
 
 export async function markFailed(
@@ -326,17 +368,65 @@ export interface BatchCompletedItem {
   transcript: string;
   detail: Record<string, any>;
   contentVersion: number;
+  segments?: SentenceSegment[];
 }
 
 export interface BatchSkippedItem {
   videoId: string;
   reason?: string;
   channelLanguage?: string | null;
+  status?: 'skipped_non_english' | 'language_review';
+  languageSamples?: unknown[];
   contentVersion: number;
 }
 
+export async function batchSaveSentences(
+  pool: Pick<pg.Pool, 'query'> | pg.PoolClient,
+  items: { videoId: string; segments?: SentenceSegment[] }[]
+): Promise<number> {
+  const allSentences: { id: string; videoId: string; seq: number; text: string; start: number; end: number }[] = [];
+  for (const item of items) {
+    if (!item.segments || item.segments.length === 0) continue;
+    item.segments.forEach((seg, seq) => {
+      allSentences.push({
+        id: `${item.videoId}_s${seq}`,
+        videoId: item.videoId,
+        seq,
+        text: seg.text,
+        start: seg.start,
+        end: seg.end,
+      });
+    });
+  }
+  if (allSentences.length === 0) return 0;
+
+  const CHUNK_SIZE = 400;
+  for (let i = 0; i < allSentences.length; i += CHUNK_SIZE) {
+    const chunk = allSentences.slice(i, i + CHUNK_SIZE);
+    const valuePlaceholders: string[] = [];
+    const params: any[] = [];
+    chunk.forEach((s, idx) => {
+      const base = idx * 6;
+      valuePlaceholders.push(`($${base + 1}, $${base + 2}, $${base + 3}::integer, $${base + 4}, $${base + 5}::double precision, $${base + 6}::double precision, 'pending')`);
+      params.push(s.id, s.videoId, s.seq, s.text, s.start, s.end);
+    });
+
+    const sql = `
+      INSERT INTO "VideoSentence" ("id", "videoId", "seq", "text", "startSec", "endSec", "embeddingStatus")
+      VALUES ${valuePlaceholders.join(',\n')}
+      ON CONFLICT ("videoId", "seq") DO UPDATE SET
+        "text" = EXCLUDED."text",
+        "startSec" = EXCLUDED."startSec",
+        "endSec" = EXCLUDED."endSec",
+        "embeddingStatus" = 'pending';
+    `;
+    await pool.query(sql, params);
+  }
+  return allSentences.length;
+}
+
 export async function batchMarkCompleted(
-  pool: pg.Pool,
+  pool: Pick<pg.Pool, 'query'> | pg.PoolClient,
   items: BatchCompletedItem[]
 ): Promise<number> {
   if (items.length === 0) return 0;
@@ -349,7 +439,7 @@ export async function batchMarkCompleted(
   rows.forEach((row, idx) => {
     const base = idx * 7;
     transValuePlaceholders.push(
-      `($${base + 1}, $${base + 2}, $${base + 3}, $${base + 4}::integer, $${base + 5}::integer, $${base + 6}::integer, $${base + 7}::double precision)`
+      `($${base + 1}, $${base + 2}, $${base + 3}, $${base + 4}::integer, $${base + 5}::integer, $${base + 6}::integer, $${base + 7}::double precision, CURRENT_TIMESTAMP, CURRENT_TIMESTAMP)`
     );
     transParams.push(
       row.videoId,
@@ -383,7 +473,7 @@ export async function batchMarkCompleted(
   items.forEach((item, idx) => {
     const base = idx * 4;
     valuePlaceholders.push(
-      `($${base + 1}, $${base + 2}::integer, $${base + 3}::jsonb, $${base + 4}::jsonb)`
+      `($${base + 1}, $${base + 2}::integer, $${base + 3}::jsonb, $${base + 4}::jsonb, CURRENT_TIMESTAMP)`
     );
     params.push(
       item.videoId,
@@ -410,19 +500,6 @@ export async function batchMarkCompleted(
     params
   );
 
-  const dirtyValues: string[] = [];
-  const dirtyParams: string[] = [];
-  items.forEach((item, idx) => {
-    dirtyValues.push(`($${idx + 1}, FALSE, NOW())`);
-    dirtyParams.push(item.videoId);
-  });
-  await pool.query(
-    `INSERT INTO "local_dirty_videos" ("video_id", "is_rescue", "updated_at")
-     VALUES ${dirtyValues.join(', ')}
-     ON CONFLICT ("video_id") DO UPDATE SET "updated_at" = NOW()`,
-    dirtyParams
-  );
-
   return items.length;
 }
 
@@ -441,15 +518,16 @@ export async function batchMarkSkipped(
       skipped: true,
       reason: item.reason,
       channelLanguage: item.channelLanguage,
+      languageSamples: item.languageSamples,
     };
     valuePlaceholders.push(
-      `($${base + 1}, $${base + 2}::integer, $${base + 3}::jsonb, $${base + 4}::jsonb)`
+      `($${base + 1}, $${base + 2}::integer, $${base + 3}::jsonb, $${base + 4}::jsonb, CURRENT_TIMESTAMP)`
     );
     params.push(
       item.videoId,
       item.contentVersion,
       JSON.stringify({
-        status: 'completed',
+        status: item.status || 'skipped_non_english',
         progress: 100,
         retryCount: 0,
         detail,
@@ -471,5 +549,116 @@ export async function batchMarkSkipped(
   );
 
   return items.length;
+}
+
+/** Save a transcript, its timestamped sentences, status, and Neon outbox atomically. */
+export async function saveCompletedLocally(
+  pool: pg.Pool,
+  item: BatchCompletedItem
+): Promise<void> {
+  const client = await pool.connect();
+  try {
+    await client.query('BEGIN');
+    await batchSaveSentences(client, [item]);
+    await batchMarkCompleted(client, [item]);
+    await client.query(
+      `INSERT INTO "TranscriptionNeonOutbox" ("videoId", "createdAt", "syncedAt", "attemptCount", "lastError")
+       VALUES ($1, CURRENT_TIMESTAMP, NULL, 0, NULL)
+       ON CONFLICT ("videoId") DO UPDATE SET "syncedAt"=NULL, "lastError"=NULL`,
+      [item.videoId]
+    );
+    await client.query(
+      `INSERT INTO "local_dirty_videos" ("video_id", "is_rescue", "updated_at")
+       VALUES ($1, FALSE, NOW())
+       ON CONFLICT ("video_id") DO UPDATE SET "updated_at" = NOW()`,
+      [item.videoId]
+    );
+    await client.query('COMMIT');
+  } catch (err) {
+    await client.query('ROLLBACK');
+    throw err;
+  } finally {
+    client.release();
+  }
+}
+
+export async function countPendingNeonTranscripts(pool: pg.Pool): Promise<number> {
+  const result = await pool.query(
+    `SELECT count(*)::integer AS count FROM "TranscriptionNeonOutbox" WHERE "syncedAt" IS NULL`
+  );
+  return Number(result.rows[0]?.count || 0);
+}
+
+export async function fetchNeonTranscriptBatch(
+  pool: pg.Pool,
+  limit: number
+): Promise<BatchCompletedItem[]> {
+  const result = await pool.query(
+    `SELECT t."videoId", t."content", t."source", t."contentVersion", t."wordCount", t."segmentCount", t."maxSec",
+            COALESCE(s."transcription"->'detail', '{}'::jsonb) AS detail
+     FROM "TranscriptionNeonOutbox" o
+     JOIN "Transcription" t ON t."videoId"=o."videoId"
+     LEFT JOIN "VideoPipelineStatus" s ON s."videoId"=o."videoId"
+     WHERE o."syncedAt" IS NULL
+     ORDER BY o."createdAt" ASC, o."videoId" ASC
+     LIMIT $1`,
+    [Math.min(100, Math.max(1, Math.trunc(limit)))]
+  );
+  if (result.rows.length === 0) return [];
+
+  const videoIds = result.rows.map((row) => row.videoId as string);
+  const sentenceResult = await pool.query(
+    `SELECT "videoId", "seq", "text", "startSec", "endSec"
+     FROM "VideoSentence" WHERE "videoId"=ANY($1::text[]) ORDER BY "videoId", "seq"`,
+    [videoIds]
+  );
+  const byVideo = new Map<string, SentenceSegment[]>();
+  for (const row of sentenceResult.rows) {
+    const segments = byVideo.get(row.videoId) || [];
+    segments.push({ start: Number(row.startSec), end: Number(row.endSec), text: row.text });
+    byVideo.set(row.videoId, segments);
+  }
+
+  return result.rows.map((row) => ({
+    videoId: row.videoId,
+    transcript: row.content,
+    detail: {
+      ...(typeof row.detail === 'string' ? JSON.parse(row.detail) : row.detail),
+      source: row.source,
+      contentVersion: row.contentVersion,
+      wordCount: row.wordCount,
+      segmentCount: row.segmentCount,
+      maxSec: row.maxSec,
+    },
+    contentVersion: Number(row.contentVersion),
+    segments: byVideo.get(row.videoId) || [],
+  }));
+}
+
+export async function markNeonTranscriptBatchSynced(
+  pool: pg.Pool,
+  videoIds: string[]
+): Promise<void> {
+  if (videoIds.length === 0) return;
+  await pool.query(
+    `UPDATE "TranscriptionNeonOutbox"
+     SET "syncedAt"=CURRENT_TIMESTAMP, "lastError"=NULL
+     WHERE "videoId"=ANY($1::text[])`,
+    [videoIds]
+  );
+}
+
+export async function recordNeonTranscriptBatchFailure(
+  pool: pg.Pool,
+  videoIds: string[],
+  error: string
+): Promise<void> {
+  if (videoIds.length === 0) return;
+  await pool.query(
+    `UPDATE "TranscriptionNeonOutbox"
+     SET "attemptCount"="attemptCount"+1, "lastError"=$2
+     WHERE "videoId"=ANY($1::text[]) AND "syncedAt" IS NULL`,
+    [videoIds, error.slice(0, 2000)]
+  );
 }
 

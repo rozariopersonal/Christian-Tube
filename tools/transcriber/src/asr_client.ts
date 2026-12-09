@@ -1,6 +1,6 @@
 import { ChildProcess, spawn } from 'node:child_process';
 import readline from 'node:readline';
-import { WordTimestamp } from './types.js';
+import { LanguageDetectionResult, WordTimestamp } from './types.js';
 
 export class AsrClient {
   private pythonBin: string;
@@ -11,7 +11,7 @@ export class AsrClient {
   private readyResolve: (() => void) | null = null;
   private readyReject: ((err: Error) => void) | null = null;
   private pendingRequest: {
-    resolve: (words: WordTimestamp[]) => void;
+    resolve: (value: any) => void;
     reject: (err: Error) => void;
   } | null = null;
 
@@ -86,7 +86,9 @@ export class AsrClient {
         try {
           const res = JSON.parse(jsonPayload);
           if (res.success) {
-            this.pendingRequest.resolve(res.words || []);
+            this.pendingRequest.resolve(
+              res.languageSamples ? { samples: res.languageSamples } : (res.words || [])
+            );
           } else {
             this.pendingRequest.reject(new Error(res.error || 'ASR decoding failed'));
           }
@@ -133,7 +135,26 @@ export class AsrClient {
 
     return new Promise((resolve, reject) => {
       this.pendingRequest = { resolve, reject };
-      const payload = JSON.stringify({ audio: audioPath, offset: offsetSec }) + '\n';
+      const payload = JSON.stringify({ op: 'transcribe', audio: audioPath, offset: offsetSec }) + '\n';
+      this.proc!.stdin!.write(payload);
+    });
+  }
+
+  public async detectLanguage(
+    audioPath: string,
+    durationSeconds: number
+  ): Promise<LanguageDetectionResult> {
+    await this.init();
+    if (!this.proc || !this.isReady) throw new Error('ASR runner is not initialized');
+    if (this.pendingRequest) throw new Error('Concurrent requests on single ASR pipe not supported');
+
+    return new Promise((resolve, reject) => {
+      this.pendingRequest = { resolve, reject };
+      const payload = JSON.stringify({
+        op: 'detect_language',
+        audio: audioPath,
+        duration: durationSeconds,
+      }) + '\n';
       this.proc!.stdin!.write(payload);
     });
   }

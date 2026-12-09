@@ -6,6 +6,8 @@ import {
   batchMarkSkipped,
   hasTranscription,
   fetchEligibleVideos,
+  fetchNeonTranscriptBatch,
+  saveCompletedLocally,
 } from '../src/db.js';
 import type { BatchCompletedItem, BatchSkippedItem } from '../src/db.js';
 
@@ -27,6 +29,7 @@ describe('transcriptionRowFromItem', () => {
       transcript: '[00:01 00:02] Hello world.',
       detail: { source: 'parakeet', wordCount: 2, segmentCount: 1, maxSec: 2.5 },
       contentVersion: 3,
+      segments: [],
     };
     assert.deepEqual(transcriptionRowFromItem(item), {
       videoId: 'vid1',
@@ -78,7 +81,7 @@ describe('batchMarkCompleted', () => {
 
     const n = await batchMarkCompleted(pool, items);
     assert.equal(n, 2);
-    assert.equal(pool.calls.length, 3);
+    assert.equal(pool.calls.length, 2);
 
     // First call: multi-row Transcription upsert (writes content into the new table)
     const insert = pool.calls[0];
@@ -95,6 +98,7 @@ describe('batchMarkCompleted', () => {
     assert.match(status.sql, /ON CONFLICT \("videoId"\)/);
     assert.match(status.sql, /"contentVersion" = EXCLUDED."contentVersion"/);
     assert.match(status.sql, /"transcription" = COALESCE/);
+    assert.ok(status.sql.includes('$4::jsonb, CURRENT_TIMESTAMP'), 'status INSERT must provide every target column');
     assert.deepEqual(status.params.slice(0), [
       'vid1', 3,
       JSON.stringify({ status: 'completed', progress: 100, retryCount: 0, detail: { source: 'parakeet' }, lastError: null }),
@@ -103,15 +107,11 @@ describe('batchMarkCompleted', () => {
       JSON.stringify({ status: 'completed', progress: 100, retryCount: 0, detail: { source: 'parakeet' }, lastError: null }),
       JSON.stringify({ status: 'pending', error: null, retryCount: 0 }),
     ]);
-
-    const dirty = pool.calls[2];
-    assert.match(dirty.sql, /INSERT INTO "local_dirty_videos"/);
-    assert.deepEqual(dirty.params, ['vid1', 'vid2']);
   });
 });
 
 describe('batchMarkSkipped', () => {
-  it('marks completed without writing an empty content marker', async () => {
+  it('stores a durable non-English skip state without writing empty content', async () => {
     const pool: any = mockPool();
     const items: BatchSkippedItem[] = [
       { videoId: 'vid9', reason: 'non-english', channelLanguage: 'Tamil', contentVersion: 3 },
@@ -122,10 +122,11 @@ describe('batchMarkSkipped', () => {
     assert.equal(pool.calls.length, 1);
     const status = pool.calls[0];
     assert.match(status.sql, /INSERT INTO "VideoPipelineStatus"/);
+    assert.ok(status.sql.includes('$4::jsonb, CURRENT_TIMESTAMP'), 'skipped status INSERT must provide every target column');
     assert.ok(!/"content"\s*=/.test(status.sql), 'skipped update must not write content column');
     assert.equal(status.params[1], 3);
     assert.deepEqual(JSON.parse(status.params[2]), {
-      status: 'completed',
+      status: 'skipped_non_english',
       progress: 100,
       retryCount: 0,
       detail: {
@@ -135,6 +136,55 @@ describe('batchMarkSkipped', () => {
       },
       lastError: null,
     });
+  });
+});
+
+describe('fetchEligibleVideos', () => {
+  it('limits transcription to approved, ingested audio videos at least 30 minutes long', async () => {
+    const pool: any = mockPool();
+    const cfg: any = {
+      channelIds: ['cfc', 'rlcf', 'nccf'],
+      minimumDurationSeconds: 1800,
+      maxRetries: 3,
+      batchLimit: 5,
+    };
+    await fetchEligibleVideos(pool, cfg);
+    const { sql, params } = pool.calls[0];
+    assert.match(sql, /v\."channelId" = ANY\(\$1::text\[\]\)/);
+    assert.match(sql, /END >= \$2/);
+    assert.match(sql, /s\.ingest->>'status', 'pending'\) = 'completed'/);
+    assert.match(sql, /v\."audioUrl" IS NOT NULL/);
+    assert.match(sql, /NOT EXISTS \(SELECT 1 FROM "Transcription"/);
+    assert.deepEqual(params, [['cfc', 'rlcf', 'nccf'], 1800, 3, ['cfc', 'rlcf', 'nccf'], 5]);
+  });
+});
+
+describe('transcript outbox persistence', () => {
+  it('commits local transcript data and its outbox row in one transaction', async () => {
+    const calls: any[] = [];
+    const client: any = {
+      async query(sql: string, params?: any[]) {
+        calls.push({ sql, params });
+        return { rowCount: 1, rows: [] };
+      },
+      release() { calls.push({ sql: 'RELEASE' }); },
+    };
+    const pool: any = { async connect() { return client; } };
+    await saveCompletedLocally(pool, {
+      videoId: 'vid1', transcript: 'hello', detail: { source: 'parakeet' },
+      contentVersion: 3, segments: [{ start: 0, end: 1, text: 'hello' }],
+    });
+    assert.equal(calls[0].sql, 'BEGIN');
+    assert.ok(calls.some((call) => call.sql.includes('INSERT INTO "TranscriptionNeonOutbox"')));
+    assert.ok(calls.some((call) => call.sql.includes('INSERT INTO "local_dirty_videos"')));
+    assert.equal(calls.at(-2).sql, 'COMMIT');
+    assert.equal(calls.at(-1).sql, 'RELEASE');
+  });
+
+  it('clamps a Neon transcript transfer to at most 100 videos', async () => {
+    const pool: any = mockPool();
+    await fetchNeonTranscriptBatch(pool, 500);
+    assert.deepEqual(pool.calls[0].params, [100]);
   });
 });
 
@@ -157,27 +207,5 @@ describe('hasTranscription', () => {
   it('returns null when no transcription exists', async () => {
     const pool: any = { async query() { return { rows: [] }; } };
     assert.deepEqual(await hasTranscription(pool, 'vid1', 3), { transcript: null, source: null });
-  });
-});
-
-describe('fetchEligibleVideos transcription scope', () => {
-  it('limits transcription to named channels and videos of at least 30 minutes', async () => {
-    const calls: any[] = [];
-    const pool: any = {
-      async query(sql: string, params?: any[]) {
-        calls.push({ sql, params });
-        return { rows: [] };
-      },
-    };
-    await fetchEligibleVideos(pool, {
-      maxRetries: 3,
-      priorityChannelIds: [],
-      batchLimit: 10,
-    } as any);
-
-    assert.match(calls[0].sql, /%cfc india%/);
-    assert.match(calls[0].sql, /%rlcf%/);
-    assert.match(calls[0].sql, /%nccf%/);
-    assert.match(calls[0].sql, /END >= 1800/);
   });
 });
