@@ -6,10 +6,14 @@ import dotenv from 'dotenv';
 
 const scriptDir = path.dirname(fileURLToPath(import.meta.url));
 const repoRoot = path.resolve(scriptDir, '../..');
+const envRoot = [repoRoot, path.resolve(repoRoot, '../..')].find((candidate) =>
+  fs.existsSync(path.join(candidate, 'envs', 'common.env'))
+);
+if (!envRoot) throw new Error('Could not find envs/common.env in this checkout or its main repository');
 const envFile = process.env.ENV_FILE || 'envs/neon.env';
 
-dotenv.config({ path: path.join(repoRoot, 'envs/common.env') });
-dotenv.config({ path: path.join(repoRoot, envFile) });
+dotenv.config({ path: path.join(envRoot, 'envs/common.env') });
+dotenv.config({ path: path.join(envRoot, envFile) });
 
 const localUrl = new URL(
   process.env.TRANSCRIBER_LOCAL_DATABASE_URL ||
@@ -20,10 +24,21 @@ if (localUrl.hostname === 'db') localUrl.hostname = '127.0.0.1';
 process.env.TRANSCRIBER_LOCAL_DATABASE_URL = localUrl.toString();
 process.env.TRANSCRIPT_NEON_SYNC_ENABLED = 'false';
 process.env.ASR_DEVICE = 'xpu';
-process.env.PYTHON_BIN ||= path.join(repoRoot, '.cache', 'arc-venv', 'Scripts', 'python.exe');
-process.env.PARAKEET_MODEL ||= path.join(repoRoot, '.cache', 'parakeet-tdt-0.6b-v3.nemo');
-process.env.WHISPER_LANGUAGE_MODEL ||= path.join(repoRoot, '.cache', 'faster-whisper-tiny-flat');
-process.env.WORK_DIR ||= path.join(repoRoot, '.transcriber-work');
+const localPython = path.join(repoRoot, '.cache', 'arc-venv', 'Scripts', 'python.exe');
+const localParakeet = path.join(repoRoot, '.cache', 'parakeet-tdt-0.6b-v3.nemo');
+const localWhisper = path.join(repoRoot, '.cache', 'faster-whisper-tiny-flat');
+if (!fs.existsSync(process.env.PYTHON_BIN || '')) process.env.PYTHON_BIN = localPython;
+if (!fs.existsSync(process.env.PARAKEET_MODEL || '')) process.env.PARAKEET_MODEL = localParakeet;
+if (!fs.existsSync(process.env.WHISPER_LANGUAGE_MODEL || '')) {
+  process.env.WHISPER_LANGUAGE_MODEL = localWhisper;
+}
+if (
+  !process.env.WORK_DIR ||
+  (process.platform === 'win32' &&
+    (process.env.WORK_DIR.startsWith('/') || !path.win32.isAbsolute(process.env.WORK_DIR)))
+) {
+  process.env.WORK_DIR = path.join(repoRoot, '.transcriber-work');
+}
 
 for (const [name, requiredPath] of [
   ['PYTHON_BIN', process.env.PYTHON_BIN],
