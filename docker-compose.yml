@@ -85,7 +85,12 @@ services:
       MIN_TRANSCRIPTION_DURATION_SECONDS: "1800"
       POLL_INTERVAL: "60"
       TRANSCRIPT_NEON_SYNC_ENABLED: "false"
+      ASR_DEVICE: xpu
+      LD_LIBRARY_PATH: /usr/lib/wsl/lib
+    devices:
+      - /dev/dxg:/dev/dxg
     volumes:
+      - /usr/lib/wsl:/usr/lib/wsl:ro
       - content-work:/work
       - ./tools/transcriber/src:/app/src
 

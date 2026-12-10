@@ -81,6 +81,7 @@ data/hymnal/
 apps/mobile/test/scratch_*.dart
 .codex/
 .cache/
+.transcriber-work/
 .opencode/
 .processor.env
 .transcriber.env
