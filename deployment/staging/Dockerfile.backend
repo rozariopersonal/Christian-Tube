@@ -33,4 +33,4 @@ COPY --from=builder /app/apps/backend/dist ./dist
 
 EXPOSE 3000
 
-CMD ["sh", "-c", "set -e; node scripts/clone-staging-db.js; npx prisma db push --skip-generate; node scripts/migrate-legacy-channel-preferences.js; node dist/main.js || node dist/src/main.js"]
+CMD ["sh", "-c", "set -e; node scripts/clone-staging-db.js; npx prisma db push --skip-generate --accept-data-loss; node scripts/migrate-legacy-channel-preferences.js; node dist/main.js || node dist/src/main.js"]
