@@ -69,6 +69,9 @@ export default () => {
         process.env.SERMON_UPSTASH_VECTOR_REST_TOKEN ||
         process.env.UPSTASH_RAG_VECTOR_REST_TOKEN ||
         process.env.UPSTASH_VECTOR_REST_TOKEN,
+      readOnlyToken:
+        process.env.SERMON_UPSTASH_VECTOR_READ_ONLY_TOKEN ||
+        process.env.UPSTASH_RAG_VECTOR_READ_ONLY_TOKEN,
       namespace:
         process.env.SERMON_UPSTASH_VECTOR_NAMESPACE ||
         process.env.UPSTASH_RAG_NAMESPACE ||
@@ -140,3 +143,4 @@ export default () => {
     seedChannels: [],
   };
 };
+
