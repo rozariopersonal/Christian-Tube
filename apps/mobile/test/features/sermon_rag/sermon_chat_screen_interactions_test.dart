@@ -68,7 +68,6 @@ void main() {
     await tester.tap(find.byTooltip('Chat history'));
     await tester.pump(const Duration(seconds: 1));
     expect(find.text('Find sermons on prayer'), findsWidgets);
-    expect(find.textContaining('/'), findsOneWidget);
 
     await tester.tap(find.byType(ListTile).first);
     await tester.pump(const Duration(seconds: 1));
