@@ -52,6 +52,19 @@ describe("SermonRagService", () => {
     );
   });
 
+  it("does not expose the write token when the read-only token is absent", () => {
+    const get = jest.fn((key: string) =>
+      key === "sermonVector.readOnlyToken" ? undefined : settings[key],
+    );
+    const missingReadOnlyTokenService = new SermonRagService({
+      get,
+    } as unknown as ConfigService);
+
+    expect(() => missingReadOnlyTokenService.getClientConfig()).toThrow(
+      ServiceUnavailableException,
+    );
+  });
+
   it("queries only the configured sermon namespace and returns chunk metadata", async () => {
     jest.spyOn(axios, "post").mockResolvedValue({
       data: {
