@@ -115,6 +115,21 @@ void main() {
       final savedPos = await userService.getVideoPosition('vid_123');
       expect(savedPos, 789);
     });
+
+    test('UserService clears playback caches during sign-out', () async {
+      final prefs = await SharedPreferences.getInstance();
+      await prefs.setString('user_watch_history_v1', '[{"id":"old-video"}]');
+      await prefs.setString('video_playheads_map_v1', '{"old-video":{}}');
+
+      final userService = UserService();
+      final staleLoad = userService.loadLocalHistory();
+      final clear = userService.clearPlaybackDataForSignOut();
+      await Future.wait([staleLoad, clear]);
+
+      expect(userService.history, isEmpty);
+      expect(prefs.getString('user_watch_history_v1'), isNull);
+      expect(prefs.getString('video_playheads_map_v1'), isNull);
+    });
   });
 
   group('Cross-Device AudioSyncService Tests', () {
