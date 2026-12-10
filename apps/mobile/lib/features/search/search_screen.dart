@@ -335,6 +335,14 @@ class _SearchScreenState extends State<SearchScreen> {
             onSelectFilter: _selectFilter,
             onSelectSort: _selectSort,
           ),
+          Align(
+            alignment: Alignment.centerLeft,
+            child: TextButton.icon(
+              onPressed: () => context.push('/sermon-moments'),
+              icon: const Icon(Icons.graphic_eq_rounded, size: 18),
+              label: const Text('Search sermon moments'),
+            ),
+          ),
           if (state.isRefreshing)
             LinearProgressIndicator(
               minHeight: 2,
@@ -737,3 +745,4 @@ class _SelectableVideoGridItem extends StatelessWidget {
     );
   }
 }
+

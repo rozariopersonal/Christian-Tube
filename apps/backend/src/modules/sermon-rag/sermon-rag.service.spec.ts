@@ -10,6 +10,7 @@ describe("SermonRagService", () => {
     geminiKeyVersion: "test-version",
     "sermonVector.restUrl": "https://sermon-vector.example",
     "sermonVector.restToken": "upstash-test-token",
+    "sermonVector.readOnlyToken": "upstash-read-only-test-token",
     "sermonVector.namespace": "video-chunks",
     "sermonVector.timeoutMs": 6000,
   };
@@ -26,23 +27,28 @@ describe("SermonRagService", () => {
 
   afterEach(() => jest.restoreAllMocks());
 
-  it("returns the configured client key, model, and key version", () => {
+  it("returns the direct-client config including a read-only vector token", () => {
     expect(service.getClientConfig()).toEqual({
       geminiApiKey: "gemini-test-key",
       model: "gemini-test-model",
       keyVersion: "test-version",
+      upstashVector: {
+        restUrl: "https://sermon-vector.example",
+        readOnlyToken: "upstash-read-only-test-token",
+        namespace: "video-chunks",
+      },
     });
   });
 
-  it("does not expose a missing Gemini key as a usable configuration", () => {
+  it("allows moment search configuration when Gemini is not configured", () => {
     const get = jest.fn((key: string) =>
       key === "geminiApiKey" ? "" : settings[key],
     );
     const missingKeyService = new SermonRagService({
       get,
     } as unknown as ConfigService);
-    expect(() => missingKeyService.getClientConfig()).toThrow(
-      ServiceUnavailableException,
+    expect(missingKeyService.getClientConfig()).toEqual(
+      expect.objectContaining({ geminiApiKey: null }),
     );
   });
 
@@ -102,3 +108,4 @@ describe("SermonRagService", () => {
     );
   });
 });
+
