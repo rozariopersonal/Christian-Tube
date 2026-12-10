@@ -48,22 +48,32 @@ void main() {
     await databaseFactory.setDatabasesPath(databaseDirectory.path);
   });
 
-  Future<void> mount(WidgetTester tester) async {
+  Future<SermonChatController> mount(WidgetTester tester) async {
     final controller = SermonChatController(service: _ScreenRagService());
     await tester.pumpWidget(MaterialApp(
       theme: ThemeData.light().copyWith(extensions: const [AppTokens.light]),
       home: SermonChatScreen(controller: controller),
     ));
     await tester.pumpAndSettle();
+    return controller;
   }
 
   testWidgets('history restores a thread and new chat clears it',
       (tester) async {
-    await mount(tester);
+    final controller = await mount(tester);
 
     await tester.tap(find.text('Find sermons on prayer'));
     await tester.pump(const Duration(seconds: 1));
     expect(find.text('A grounded answer [S1].'), findsOneWidget);
+    await tester.runAsync(() async {
+      final deadline = DateTime.now().add(const Duration(seconds: 5));
+      while (controller.state.history.isEmpty &&
+          DateTime.now().isBefore(deadline)) {
+        await Future<void>.delayed(const Duration(milliseconds: 10));
+      }
+    });
+    expect(controller.state.history, hasLength(1));
+    await tester.pump();
 
     await tester.tap(find.byTooltip('Chat history'));
     await tester.pump(const Duration(seconds: 1));
