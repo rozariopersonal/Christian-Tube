@@ -272,12 +272,23 @@ class _VideoFeedScreenState extends State<VideoFeedScreen> {
                           case 'search':
                             context.push('/search');
                             break;
+                          case 'sermon-chat':
+                            context.push('/sermon-chat');
+                            break;
                           case 'profile':
                             context.push('/profile');
                             break;
                         }
                       },
                       itemBuilder: (context) => [
+                        const PopupMenuItem(
+                          value: 'sermon-chat',
+                          child: ListTile(
+                            leading: Icon(Icons.auto_awesome_rounded),
+                            title: Text('AI Chat'),
+                            contentPadding: EdgeInsets.zero,
+                          ),
+                        ),
                         const PopupMenuItem(
                           value: 'search',
                           child: ListTile(
@@ -298,6 +309,11 @@ class _VideoFeedScreenState extends State<VideoFeedScreen> {
                     ),
                   ]
                 : [
+                    IconButton(
+                      icon: const Icon(Icons.auto_awesome_rounded),
+                      tooltip: 'AI Chat',
+                      onPressed: () => context.push('/sermon-chat'),
+                    ),
                     IconButton(
                       icon: const Icon(Icons.search),
                       tooltip: 'Search',
@@ -673,3 +689,4 @@ class _VideoFeedScreenState extends State<VideoFeedScreen> {
     );
   }
 }
+
