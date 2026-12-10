@@ -62,7 +62,7 @@ void main() {
     await mount(tester);
 
     await tester.tap(find.text('Find sermons on prayer'));
-    await tester.pumpAndSettle();
+    await tester.pump(const Duration(seconds: 1));
     expect(find.text('A grounded answer [S1].'), findsOneWidget);
 
     await tester.tap(find.byTooltip('Chat history'));
