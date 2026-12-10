@@ -6,7 +6,7 @@ import {
 import { ConfigService } from "@nestjs/config";
 import axios from "axios";
 
-interface SermonVectorHit {
+export interface SermonVectorHit {
   id: string;
   score: number;
   data?: string;
