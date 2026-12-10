@@ -51,8 +51,6 @@ import 'core/navigation/navigation_history_service.dart';
 import 'core/services/user_preference_service.dart';
 import 'features/search/models/video_search_models.dart';
 import 'features/search/search_screen.dart';
-import 'features/sermon_rag/controllers/sermon_chat_controller.dart';
-import 'features/sermon_rag/screens/sermon_chat_screen.dart';
 import 'features/shorts/shorts_feed_screen.dart';
 import 'features/user_items/services/user_item_sync_service.dart';
 import 'features/watch/video_player_screen.dart';
@@ -438,16 +436,6 @@ class _ChristianAppState extends State<ChristianApp> {
               },
             ),
             GoRoute(
-              path: '/sermon-chat',
-              builder: (context, state) => const SermonChatScreen(),
-            ),
-            GoRoute(
-              path: '/sermon-moments',
-              builder: (context, state) => const SermonChatScreen(
-                initialMode: SermonRagMode.moments,
-              ),
-            ),
-            GoRoute(
               path: '/articles',
               builder: (context, state) => ArticleBrowserScreen(
                 langController:
@@ -749,4 +737,3 @@ class _NotFoundScreen extends StatelessWidget {
     );
   }
 }
-

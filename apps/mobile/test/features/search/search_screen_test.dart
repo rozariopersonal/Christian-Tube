@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:go_router/go_router.dart';
 import 'package:mobile/core/config/app_config.dart';
 import 'package:mobile/core/layout/shell_back_handler.dart';
 import 'package:mobile/core/models/playlist.dart';
@@ -166,11 +167,11 @@ void main() {
           addTearDown(tester.view.resetDevicePixelRatio);
 
           tester.view.physicalSize = const Size(840, 900);
-        tester.view.devicePixelRatio = 1.0;
-        addTearDown(tester.view.resetPhysicalSize);
-        addTearDown(tester.view.resetDevicePixelRatio);
+          tester.view.devicePixelRatio = 1.0;
+          addTearDown(tester.view.resetPhysicalSize);
+          addTearDown(tester.view.resetDevicePixelRatio);
 
-        final service = _FakeSearchService(
+          final service = _FakeSearchService(
             videos: [_video('v1'), _video('v2'), _video('v3')],
             shorts: [_short('s1'), _short('s2'), _short('s3'), _short('s4')],
           );
@@ -218,6 +219,48 @@ void main() {
   });
 
   group('SearchScreen workflows & actions', () {
+    testWidgets('sermon moments shortcut opens the moments search route',
+        (tester) async {
+      final service = _FakeSearchService();
+      final controller = VideoSearchController(service: service);
+      addTearDown(controller.dispose);
+      late final GoRouter router;
+      router = GoRouter(
+        initialLocation: '/search',
+        routes: [
+          GoRoute(
+            path: '/search',
+            builder: (context, state) => SearchScreen(
+              controller: controller,
+              watchLaterService: _FakeWatchLaterService(),
+              playlistService: _FakePlaylistService(),
+              queueController: VideoQueueController(),
+            ),
+          ),
+          GoRoute(
+            path: '/sermon-moments',
+            builder: (context, state) => const Scaffold(
+              body: Text('Sermon moments destination'),
+            ),
+          ),
+        ],
+      );
+      addTearDown(router.dispose);
+      await tester.pumpWidget(
+        MaterialApp.router(
+          theme: ThemeData.dark().copyWith(extensions: const [AppTokens.dark]),
+          routerConfig: router,
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      await tester.tap(find.text('Search sermon moments'));
+      await tester.pumpAndSettle();
+
+      expect(find.text('Sermon moments destination'), findsOneWidget);
+      expect(tester.takeException(), isNull);
+    });
+
     testWidgets('idle topic chip triggers search and updates text field',
         (tester) async {
       final originalCategories = AppConfig.defaultCategories;
@@ -507,3 +550,4 @@ void main() {
     );
   });
 }
+

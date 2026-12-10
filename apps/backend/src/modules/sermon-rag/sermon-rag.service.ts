@@ -20,24 +20,14 @@ export class SermonRagService {
   constructor(private readonly config: ConfigService) {}
 
   getClientConfig() {
-    const restUrl = this.config.get<string>("sermonVector.restUrl")?.trim();
-    const readOnlyToken = this.config
-      .get<string>("sermonVector.readOnlyToken")
-      ?.trim();
-    if (!restUrl || !readOnlyToken) {
-      throw new ServiceUnavailableException(
-        "Sermon moment search is not configured",
-      );
+    const apiKey = this.config.get<string>("geminiApiKey")?.trim();
+    if (!apiKey) {
+      throw new ServiceUnavailableException("AI chat is not configured");
     }
     return {
-      geminiApiKey: this.config.get<string>("geminiApiKey")?.trim() || null,
+      geminiApiKey: apiKey,
       model: this.config.get<string>("geminiModel") || "gemini-3.8-flash",
       keyVersion: this.config.get<string>("geminiKeyVersion") || "1",
-      upstashVector: {
-        restUrl: restUrl.replace(/\/+$/, ""),
-        readOnlyToken,
-        namespace: this.config.get<string>("sermonVector.namespace") || "video-chunks",
-      },
     };
   }
 
@@ -90,4 +80,3 @@ export class SermonRagService {
     }
   }
 }
-

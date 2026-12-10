@@ -48,6 +48,16 @@ void main() {
       expect(moment.startSeconds, 61);
       expect(moment.timestamp, '1:01');
     });
+
+    test('uses title fallback when video title is absent', () {
+      final moment = SermonMoment.fromJson({
+        'id': 'chunk-2',
+        'score': 0.4,
+        'metadata': {'title': 'Fallback sermon title', 'video_id': 'video-2'},
+      });
+
+      expect(moment.title, 'Fallback sermon title');
+    });
   });
 
   test('chat message round-trips its source citations', () {
@@ -75,6 +85,19 @@ void main() {
     expect(restored.sources.single.videoId, 'video-123');
     expect(restored.sources.single.startSeconds, 125);
     expect(restored.createdAt, original.createdAt);
+  });
+
+  test('chat message defaults an invalid creation time to now', () {
+    final before = DateTime.now();
+    final message = SermonChatMessage.fromJson({
+      'id': 'message-2',
+      'role': 'assistant',
+      'text': 'Answer',
+      'createdAt': 'invalid',
+    });
+
+    expect(message.createdAt.isBefore(before), isFalse);
+    expect(message.createdAt.isAfter(DateTime.now()), isFalse);
   });
 }
 
