@@ -15,9 +15,9 @@ appId: org.rozario.christiantube.mobile
 # If already signed in, verify profile state
 - runFlow:
     when:
-      visible: "Sign In with Google"
+      visible: "Continue with Google"
     commands:
-      - tapOn: "Sign In with Google"
+      - tapOn: "Continue with Google"
       
       # 3. Assert the native Android Account Chooser pops up
       - assertVisible:
@@ -30,4 +30,21 @@ appId: org.rozario.christiantube.mobile
 
       # 5. Verify successful authentication on Profile screen
       - assertVisible:
-          text: "Sign Out"
+          text: "Sign out"
+
+# 6. Verify sign-out returns to a fresh login state.
+- tapOn: "Sign out"
+- assertVisible:
+    text: "Sign out and clear this device?"
+- tapOn: "Sign out and clear data"
+- assertVisible:
+    text: "Continue with Google"
+
+# 7. Verify login still works after local account data is cleared.
+- tapOn: "Continue with Google"
+- assertVisible:
+    text: "Choose an account"
+- tapOn:
+    text: ".*@gmail.com"
+- assertVisible:
+    text: "Sign out"
