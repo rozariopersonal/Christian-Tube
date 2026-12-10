@@ -9,14 +9,21 @@ import '../widgets/sermon_moment_player.dart';
 
 class SermonChatScreen extends StatefulWidget {
   final SermonRagMode initialMode;
-  const SermonChatScreen({super.key, this.initialMode = SermonRagMode.chat});
+  final SermonChatController? controller;
+
+  const SermonChatScreen({
+    super.key,
+    this.initialMode = SermonRagMode.chat,
+    this.controller,
+  });
 
   @override
   State<SermonChatScreen> createState() => _SermonChatScreenState();
 }
 
 class _SermonChatScreenState extends State<SermonChatScreen> {
-  final SermonChatController _controller = SermonChatController();
+  late final SermonChatController _controller =
+      widget.controller ?? SermonChatController();
   final TextEditingController _input = TextEditingController();
   final ScrollController _scroll = ScrollController();
   SermonMoment? _activeMoment;
