@@ -66,18 +66,18 @@ void main() {
     expect(find.text('A grounded answer [S1].'), findsOneWidget);
 
     await tester.tap(find.byTooltip('Chat history'));
-    await tester.pumpAndSettle();
+    await tester.pump(const Duration(seconds: 1));
     expect(find.text('Find sermons on prayer'), findsWidgets);
     expect(find.textContaining('/'), findsOneWidget);
 
     await tester.tap(find.byType(ListTile).first);
-    await tester.pumpAndSettle();
+    await tester.pump(const Duration(seconds: 1));
     expect(find.text('A grounded answer [S1].'), findsOneWidget);
 
     await tester.tap(find.byTooltip('Chat history'));
-    await tester.pumpAndSettle();
+    await tester.pump(const Duration(seconds: 1));
     await tester.tap(find.text('New chat'));
-    await tester.pumpAndSettle();
+    await tester.pump(const Duration(seconds: 1));
     expect(find.text('Ask about the sermons'), findsOneWidget);
     expect(find.byType(TextField), findsOneWidget);
   });
