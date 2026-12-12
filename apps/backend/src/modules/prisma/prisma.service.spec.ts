@@ -21,6 +21,22 @@ describe('PrismaService.ensureOnlineBibleSchema', () => {
 });
 
 describe('PrismaService.onModuleInit', () => {
+  it('skips schema initialization in dashboard read-only mode', async () => {
+    const previous = process.env.PIPELINE_DASHBOARD_READ_ONLY;
+    process.env.PIPELINE_DASHBOARD_READ_ONLY = 'true';
+    const service = new PrismaService();
+    const connectSpy = jest.spyOn(service, '$connect').mockResolvedValue(undefined as never);
+    const executeSpy = jest.spyOn(service, '$executeRawUnsafe');
+    try {
+      await service.onModuleInit();
+      expect(connectSpy).toHaveBeenCalledTimes(1);
+      expect(executeSpy).not.toHaveBeenCalled();
+    } finally {
+      if (previous === undefined) delete process.env.PIPELINE_DASHBOARD_READ_ONLY;
+      else process.env.PIPELINE_DASHBOARD_READ_ONLY = previous;
+    }
+  });
+
   it('sends each schema command separately to Prisma', async () => {
     const service = new PrismaService();
     jest.spyOn(service, '$connect').mockResolvedValue(undefined as never);
