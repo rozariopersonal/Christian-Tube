@@ -672,11 +672,12 @@ class TestFetchEligiblePriority(unittest.TestCase):
 
 
 class TestStreamUrlBackfill(unittest.TestCase):
-    def test_candidate_query_scopes_completed_processor_tracks_and_retry_age(self):
+    def test_candidate_query_scopes_completed_audiocom_tracks_and_retry_age(self):
         db, cur = _make_db()
         db.fetch_missing_stream_url_tracks(limit=25, retry_after_seconds=900)
         sql, params = cur.execute.call_args.args
-        self.assertIn("processedBy' IN ('desktop', 'mobile')", sql)
+        self.assertNotIn("processedBy' IN ('desktop', 'mobile')", sql)
+        self.assertIn("t.\"audioUrl\" LIKE 'https://audio.com/%%'", sql)
         self.assertIn("status' = 'completed'", sql)
         self.assertIn('"streamUrl" IS NULL OR BTRIM(t."streamUrl")', sql)
         self.assertIn("INTERVAL '1 second'", sql)
