@@ -10,6 +10,7 @@ on:
       - 'apps/mobile/**'
       - 'apps/backend/**'
       - 'apps/web/**'
+      - 'deployment/**'
       - 'scripts/**'
       - 'services/**'
       - '.github/workflows/**'
@@ -53,6 +54,7 @@ jobs:
               - 'package.json'
             backend:
               - 'apps/backend/**'
+              - 'deployment/**'
               - '.github/workflows/**'
             web:
               - 'apps/web/**'
