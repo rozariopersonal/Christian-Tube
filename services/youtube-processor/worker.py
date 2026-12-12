@@ -1435,28 +1435,44 @@ class AudioComClient:
             "tags": tags,
             "is_listed": True,
         }
-        resp = self._requests.post(
-            f"{self.api}/audio/create",
-            headers=self.headers,
-            json=payload,
-            timeout=30,
-        )
-        # If 401, check Upstash Redis for a refreshed token (rotated by backend)
-        # and retry once before flagging an auth error.
-        if resp.status_code == 401:
-            fresh_token = get_audiocom_token_from_redis()
-            if fresh_token and fresh_token != self.token:
-                log.info("  loaded refreshed AUDIO_COM_TOKEN from Redis; retrying create...")
-                self.token = fresh_token
-                self.headers["Authorization"] = f"Bearer {fresh_token}"
-                resp = self._requests.post(
-                    f"{self.api}/audio/create",
-                    headers=self.headers,
-                    json=payload,
-                    timeout=30,
+        def create_audio_entity() -> Any:
+            response = self._requests.post(
+                f"{self.api}/audio/create",
+                headers=self.headers,
+                json=payload,
+                timeout=30,
+            )
+            # If 401, check Upstash Redis for a rotated token and retry once.
+            if response.status_code == 401:
+                fresh_token = get_audiocom_token_from_redis()
+                if fresh_token and fresh_token != self.token:
+                    log.info("  loaded refreshed AUDIO_COM_TOKEN from Redis; retrying create...")
+                    self.token = fresh_token
+                    self.headers["Authorization"] = f"Bearer {fresh_token}"
+                    response = self._requests.post(
+                        f"{self.api}/audio/create",
+                        headers=self.headers,
+                        json=payload,
+                        timeout=30,
+                    )
+                if response.status_code == 401:
+                    report_audiocom_auth_error(
+                        f"Audio.com returned 401 Unauthorized: {response.text[:200]}"
+                    )
+            return response
+
+        resp = create_audio_entity()
+        if resp.status_code == 422 and tags:
+            try:
+                validation_errors = resp.json().get("errors") or {}
+            except Exception:
+                validation_errors = {}
+            if isinstance(validation_errors, dict) and validation_errors.get("tags"):
+                log.warning(
+                    "  Audio.com rejected optional metadata tags; retrying track creation without tags."
                 )
-            if resp.status_code == 401:
-                report_audiocom_auth_error(f"Audio.com returned 401 Unauthorized: {resp.text[:200]}")
+                payload["tags"] = []
+                resp = create_audio_entity()
         if resp.status_code not in (200, 201):
             raise RuntimeError(f"Audio.com create failed: {resp.status_code} {resp.text[:300]}")
 
