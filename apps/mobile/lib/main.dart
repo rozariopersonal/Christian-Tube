@@ -51,10 +51,9 @@ import 'core/navigation/navigation_history_service.dart';
 import 'core/services/user_preference_service.dart';
 import 'features/search/models/video_search_models.dart';
 import 'features/search/search_screen.dart';
-import 'features/sermon_rag/controllers/sermon_chat_controller.dart';
-import 'features/sermon_rag/screens/sermon_chat_screen.dart';
 import 'features/shorts/shorts_feed_screen.dart';
 import 'features/user_items/services/user_item_sync_service.dart';
+import 'features/sermon_moments/models/moment_playback_context.dart';
 import 'features/watch/video_player_screen.dart';
 import 'features/watch_plans/watch_plan_detail_screen.dart';
 import 'features/watch_plans/watch_plans_screen.dart';
@@ -412,7 +411,10 @@ class _ChristianAppState extends State<ChristianApp> {
                 final playlistTitle = extraMap?['playlistTitle'] as String?;
                 final initialIndex = extraMap?['initialIndex'] as int? ?? 0;
                 final startSec = double.tryParse(state.uri.queryParameters['start'] ?? '') ??
-                    (extraMap?['start'] as num?)?.toDouble();
+                    (extraMap?['start'] as num?)?.toDouble() ??
+                    (extraMap?['startAt'] as num?)?.toDouble();
+                final rawMomentCtx = extraMap?['momentContext'];
+                final momentCtx = rawMomentCtx is MomentPlaybackContext ? rawMomentCtx : null;
 
                 return VideoPlayerScreen(
                   videoId: videoId,
@@ -422,6 +424,7 @@ class _ChristianAppState extends State<ChristianApp> {
                   initialPlaylistIndex: initialIndex,
                   startSeconds: startSec,
                   playNow: extraMap?['playNow'] == true,
+                  momentContext: momentCtx,
                 );
               },
             ),
@@ -436,16 +439,6 @@ class _ChristianAppState extends State<ChristianApp> {
                 };
                 return SearchScreen(initialFilter: initialFilter);
               },
-            ),
-            GoRoute(
-              path: '/sermon-chat',
-              builder: (context, state) => const SermonChatScreen(),
-            ),
-            GoRoute(
-              path: '/sermon-moments',
-              builder: (context, state) => const SermonChatScreen(
-                initialMode: SermonRagMode.moments,
-              ),
             ),
             GoRoute(
               path: '/articles',

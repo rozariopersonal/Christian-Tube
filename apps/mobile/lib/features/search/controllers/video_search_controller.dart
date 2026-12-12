@@ -192,12 +192,12 @@ class VideoSearchController extends ChangeNotifier {
         ? Future<List<Video>>.value(_state.videos)
         : _service
             .searchVideos(
-              query: query,
-              sort: sort,
-              limit: pageSize,
-              offset: 0,
-              cancelToken: cancelToken,
-            )
+            query: query,
+            sort: sort,
+            limit: pageSize,
+            offset: 0,
+            cancelToken: cancelToken,
+          )
             .catchError((Object err) {
             videoErr = err;
             return const <Video>[];
@@ -205,12 +205,12 @@ class VideoSearchController extends ChangeNotifier {
 
     final shortsFuture = _service
         .searchShorts(
-          query: query,
-          sort: sort,
-          limit: allModeShortsLimit,
-          offset: 0,
-          cancelToken: cancelToken,
-        )
+      query: query,
+      sort: sort,
+      limit: allModeShortsLimit,
+      offset: 0,
+      cancelToken: cancelToken,
+    )
         .catchError((Object err) {
       shortErr = err;
       return const <Short>[];
@@ -219,10 +219,10 @@ class VideoSearchController extends ChangeNotifier {
     final results = await Future.wait<Object>([videosFuture, shortsFuture]);
     if (_disposed || seq != _searchSeq) return;
 
-    final videoCancelled =
-        videoErr is DioException && CancelToken.isCancel(videoErr as DioException);
-    final shortCancelled =
-        shortErr is DioException && CancelToken.isCancel(shortErr as DioException);
+    final videoCancelled = videoErr is DioException &&
+        CancelToken.isCancel(videoErr as DioException);
+    final shortCancelled = shortErr is DioException &&
+        CancelToken.isCancel(shortErr as DioException);
     if (videoCancelled || shortCancelled) return;
 
     final videos = results[0] as List<Video>;
@@ -311,8 +311,7 @@ class VideoSearchController extends ChangeNotifier {
       return;
     }
 
-    final sameQuery =
-        _state.hasSearched && candidate == _state.submittedQuery;
+    final sameQuery = _state.hasSearched && candidate == _state.submittedQuery;
 
     // All -> Videos cache reuse
     if (next == VideoSearchFilter.videos &&

@@ -72,7 +72,9 @@ class VideoSearchService {
       final dynamic raw = response.data;
       final List<dynamic> list = raw is List
           ? raw
-          : (raw is Map ? (raw['videos'] ?? raw['data'] ?? const []) : const []);
+          : (raw is Map
+              ? (raw['videos'] ?? raw['data'] ?? const [])
+              : const []);
       return list.whereType<Map<String, dynamic>>().toList(growable: false);
     }
     return const [];
