@@ -1,0 +1,60 @@
+services:
+  pipeline-dashboard:
+    build:
+      context: .
+      dockerfile: deployment/prod/Dockerfile.backend
+    container_name: christian-tube-pipeline-dashboard
+    restart: unless-stopped
+    env_file:
+      - ${CHRISTIAN_TUBE_ROOT:-.}/envs/common.env
+      - ${CHRISTIAN_TUBE_ROOT:-.}/${ENV_FILE:-envs/neon.env}
+    environment:
+      PORT: 3000
+      PIPELINE_DASHBOARD_READ_ONLY: "true"
+      PIPELINE_DASHBOARD_LOCAL_ONLY: "true"
+      LOCAL_DATABASE_URL: postgresql://postgres:postgres@christianapp-db:5432/christiantube?schema=public
+      TRANSCRIPTION_CHANNEL_IDS: ${TRANSCRIPTION_CHANNEL_IDS:-UCpZG4Vl2tqg5cIfGMocI2Ag,UCL8wQnv6qB7rZtEYfY3vPtw,UCPPkrC9R5ED2R2JRTaQgETw}
+      MIN_TRANSCRIPTION_DURATION_SECONDS: ${MIN_TRANSCRIPTION_DURATION_SECONDS:-1800}
+      MAX_RETRIES: ${MAX_RETRIES:-3}
+      UPSTASH_EMAIL: ${UPSTASH_EMAIL:-}
+      UPSTASH_API_KEY: ${UPSTASH_API_KEY:-}
+      UPSTASH_VECTOR_REST_URL: ${UPSTASH_VECTOR_REST_URL:-}
+      UPSTASH_RAG_VECTOR_REST_URL: ${UPSTASH_RAG_VECTOR_REST_URL:-}
+    command: ["node", "dist/pipeline-dashboard.main.js"]
+    ports:
+      - "127.0.0.1:3001:3000"
+    networks:
+      - christian-tube
+    healthcheck:
+      test:
+        - CMD
+        - node
+        - -e
+        - "fetch('http://127.0.0.1:3000/health').then(r => process.exit(r.ok ? 0 : 1)).catch(() => process.exit(1))"
+      interval: 20s
+      timeout: 5s
+      retries: 5
+  pipeline-dashboard-web:
+    build:
+      context: ./apps/pipeline-dashboard
+      dockerfile: Dockerfile
+    container_name: christian-tube-pipeline-dashboard-web
+    restart: unless-stopped
+    depends_on:
+      pipeline-dashboard:
+        condition: service_healthy
+    ports:
+      - "127.0.0.1:4200:80"
+    networks:
+      - christian-tube
+    healthcheck:
+      test: ["CMD-SHELL", "wget -qO- http://127.0.0.1/ >/dev/null || exit 1"]
+      interval: 20s
+      timeout: 5s
+      retries: 10
+      start_period: 15s
+
+networks:
+  christian-tube:
+    external: true
+    name: christian-tube_default
