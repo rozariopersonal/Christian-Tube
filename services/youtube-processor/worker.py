@@ -609,7 +609,7 @@ class Database:
                 cfg.timezone,
             )
             priority_clause = (
-                'CASE WHEN LOWER(c."name") LIKE ANY(%s::text[]) AND %s THEN 0 ELSE 1 END, '
+                f'CASE WHEN {1 if devotion_window_active else 0} = 1 THEN CASE WHEN LOWER(c."name") LIKE ANY(%s::text[]) THEN 0 ELSE 1 END ELSE 0 END, '
                 'CASE WHEN LOWER(c."name") LIKE ANY(%s::text[]) '
                 'OR v."channelId" = ANY(%s::text[]) THEN 0 ELSE 1 END,'
             )
@@ -618,7 +618,6 @@ class Database:
                 cfg.daily_devotion_channel_patterns,
                 all_priority_patterns,
                 cfg.priority_channel_ids or [],
-                devotion_window_active,
             ])
             if devotion_window_active:
                 log.info(
