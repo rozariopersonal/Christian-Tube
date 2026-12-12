@@ -92,6 +92,23 @@ def _tz(tz_name: str = "Asia/Kolkata"):
         return datetime.timezone(datetime.timedelta(hours=5, minutes=30))
 
 
+def is_daily_devotion_priority_window(
+    start_hour: int = 6,
+    start_minute: int = 0,
+    duration_minutes: int = 30,
+    tz_name: str = "Asia/Kolkata",
+    now: datetime.datetime | None = None,
+) -> bool:
+    """Whether the daily-devotion queue boost is active in the configured timezone."""
+    tz = _tz(tz_name)
+    ref = now or datetime.datetime.now(tz)
+    ref = ref.replace(tzinfo=tz) if ref.tzinfo is None else ref.astimezone(tz)
+    current_seconds = ref.hour * 3600 + ref.minute * 60 + ref.second
+    start_seconds = (start_hour * 3600 + start_minute * 60) % 86400
+    elapsed_seconds = (current_seconds - start_seconds) % 86400
+    return elapsed_seconds < max(1, duration_minutes) * 60
+
+
 def is_recent_video(published_at: Any, days: int = 7, now: datetime.datetime | None = None) -> bool:
     """Returns True when published_at is within the last ``days`` days."""
     if not published_at:
@@ -203,6 +220,11 @@ class Config:
         local_idle_poll_seconds: int = 600,
         sync_now: bool = False,
         auto_update_ytdlp: bool = False,
+        daily_devotion_priority_start_hour: int = 6,
+        daily_devotion_priority_start_minute: int = 0,
+        daily_devotion_priority_duration_minutes: int = 30,
+        daily_devotion_channel_patterns: list[str] | None = None,
+        priority_channel_patterns: list[str] | None = None,
     ):
         self.database_url = database_url
         self.neon_database_url = neon_database_url
@@ -227,6 +249,17 @@ class Config:
         self.local_idle_poll_seconds = local_idle_poll_seconds
         self.sync_now = sync_now
         self.auto_update_ytdlp = auto_update_ytdlp
+        self.daily_devotion_priority_start_hour = daily_devotion_priority_start_hour
+        self.daily_devotion_priority_start_minute = daily_devotion_priority_start_minute
+        self.daily_devotion_priority_duration_minutes = max(1, daily_devotion_priority_duration_minutes)
+        self.daily_devotion_channel_patterns = daily_devotion_channel_patterns or [
+            "%daily devotion%", "%daily devotions%", "%daily devotional%",
+        ]
+        self.priority_channel_patterns = priority_channel_patterns or [
+            "%cfc india%", "%chennai%", "%rlcf%", "%river of life%", "%nccf%",
+            "%thirukattupalli%", "%thanjavur%", "%thanjavaur%",
+            "%mumbai%", "%kottayam%", "%huligi%",
+        ]
 
 
 def load_config(args: argparse.Namespace) -> Config:
@@ -248,6 +281,12 @@ def load_config(args: argparse.Namespace) -> Config:
 
     def _env(name: str, default: str = "") -> str:
         return os.environ.get(name, default).strip()
+
+    def _patterns(name: str, defaults: list[str]) -> list[str]:
+        raw = _env(name)
+        if not raw:
+            return defaults
+        return [f"%{p.strip().lower()}%" for p in raw.split(",") if p.strip()]
 
     local_db_url = _env("LOCAL_DATABASE_URL")
     remote_db_url = _env("NEON_DATABASE_URL") or _env("DATABASE_URL")
@@ -311,6 +350,21 @@ def load_config(args: argparse.Namespace) -> Config:
         local_idle_poll_seconds=int(_env("LOCAL_IDLE_POLL_SECONDS", "600")),
         sync_now=getattr(args, "sync_now", False),
         auto_update_ytdlp=_env("AUTO_UPDATE_YTDLP", "false").lower() in ("1", "true", "yes"),
+        daily_devotion_priority_start_hour=int(_env("DAILY_DEVOTION_PRIORITY_START_HOUR", "6")),
+        daily_devotion_priority_start_minute=int(_env("DAILY_DEVOTION_PRIORITY_START_MINUTE", "0")),
+        daily_devotion_priority_duration_minutes=int(_env("DAILY_DEVOTION_PRIORITY_DURATION_MINUTES", "30")),
+        daily_devotion_channel_patterns=_patterns(
+            "DAILY_DEVOTION_CHANNEL_PATTERNS",
+            ["%daily devotion%", "%daily devotions%", "%daily devotional%"],
+        ),
+        priority_channel_patterns=_patterns(
+            "PRIORITY_CHANNEL_PATTERNS",
+            [
+                "%cfc india%", "%chennai%", "%rlcf%", "%river of life%", "%nccf%",
+                "%thirukattupalli%", "%thanjavur%", "%thanjavaur%",
+                "%mumbai%", "%kottayam%", "%huligi%",
+            ],
+        ),
     )
 
 
@@ -524,13 +578,38 @@ class Database:
             params.extend([f"%{f}%" for f in cfg.channel_filters])
 
         # Channel ordering:
-        #   1. Priority channels first (CFC India by default).
+        #   1. Daily devotion channels first during their configured morning window.
+        #   2. All configured priority channels (including daily devotion) first.
         #   2. Tamil channels, then English channels; each largest video-count first.
         #   3. Within a channel, most recently uploaded first.
         priority_clause = ""
-        if cfg.priority_channel_ids:
-            priority_clause = ' CASE WHEN v."channelId" = ANY(%s::text[]) THEN 0 ELSE 1 END,'
-            params.append(cfg.priority_channel_ids)
+        if "{priority_clause}" in sql_template:
+            devotion_window_active = is_daily_devotion_priority_window(
+                cfg.daily_devotion_priority_start_hour,
+                cfg.daily_devotion_priority_start_minute,
+                cfg.daily_devotion_priority_duration_minutes,
+                cfg.timezone,
+            )
+            priority_clause = (
+                'CASE WHEN %s AND LOWER(c."name") LIKE ANY(%s::text[]) THEN 0 ELSE 1 END, '
+                'CASE WHEN LOWER(c."name") LIKE ANY(%s::text[]) '
+                'OR v."channelId" = ANY(%s::text[]) THEN 0 ELSE 1 END,'
+            )
+            all_priority_patterns = cfg.daily_devotion_channel_patterns + cfg.priority_channel_patterns
+            params.extend([
+                devotion_window_active,
+                cfg.daily_devotion_channel_patterns,
+                all_priority_patterns,
+                cfg.priority_channel_ids or [],
+            ])
+            if devotion_window_active:
+                log.info(
+                    "Daily devotion priority window active (%02d:%02d for %d minutes, %s)",
+                    cfg.daily_devotion_priority_start_hour,
+                    cfg.daily_devotion_priority_start_minute,
+                    cfg.daily_devotion_priority_duration_minutes,
+                    cfg.timezone,
+                )
 
         query = (
             sql_template
