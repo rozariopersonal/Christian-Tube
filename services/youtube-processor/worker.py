@@ -95,6 +95,23 @@ def _tz(tz_name: str = "Asia/Kolkata"):
         return datetime.timezone(datetime.timedelta(hours=5, minutes=30))
 
 
+def is_daily_devotion_priority_window(
+    start_hour: int = 6,
+    start_minute: int = 0,
+    duration_minutes: int = 30,
+    tz_name: str = "Asia/Kolkata",
+    now: datetime.datetime | None = None,
+) -> bool:
+    """Whether the daily-devotion queue boost is active in the configured timezone."""
+    tz = _tz(tz_name)
+    ref = now or datetime.datetime.now(tz)
+    ref = ref.replace(tzinfo=tz) if ref.tzinfo is None else ref.astimezone(tz)
+    current_seconds = ref.hour * 3600 + ref.minute * 60 + ref.second
+    start_seconds = (start_hour * 3600 + start_minute * 60) % 86400
+    elapsed_seconds = (current_seconds - start_seconds) % 86400
+    return elapsed_seconds < max(1, duration_minutes) * 60
+
+
 def is_recent_video(published_at: Any, days: int = 7, now: datetime.datetime | None = None) -> bool:
     """Returns True when published_at is within the last ``days`` days."""
     if not published_at:
@@ -208,6 +225,9 @@ class Config:
         stream_url_batch_size: int = 50,
         stream_url_interval_seconds: int = 300,
         stream_url_retry_after_seconds: int = 900,
+        daily_devotion_priority_start_hour: int = 6,
+        daily_devotion_priority_start_minute: int = 0,
+        daily_devotion_priority_duration_minutes: int = 30,
         daily_devotion_channel_patterns: list[str] | None = None,
         priority_channel_patterns: list[str] | None = None,
     ):
@@ -236,6 +256,9 @@ class Config:
         self.stream_url_batch_size = max(1, stream_url_batch_size)
         self.stream_url_interval_seconds = max(30, stream_url_interval_seconds)
         self.stream_url_retry_after_seconds = max(60, stream_url_retry_after_seconds)
+        self.daily_devotion_priority_start_hour = daily_devotion_priority_start_hour
+        self.daily_devotion_priority_start_minute = daily_devotion_priority_start_minute
+        self.daily_devotion_priority_duration_minutes = max(1, daily_devotion_priority_duration_minutes)
         self.daily_devotion_channel_patterns = daily_devotion_channel_patterns or [
             "%daily devotion%", "%daily devotions%", "%daily devotional%",
         ]
@@ -265,6 +288,12 @@ def load_config(args: argparse.Namespace) -> Config:
 
     def _env(name: str, default: str = "") -> str:
         return os.environ.get(name, default).strip()
+
+    def _patterns(name: str, defaults: list[str]) -> list[str]:
+        raw = _env(name)
+        if not raw:
+            return defaults
+        return [f"%{p.strip().lower()}%" for p in raw.split(",") if p.strip()]
 
     local_db_url = _env("LOCAL_DATABASE_URL")
     remote_db_url = _env("NEON_DATABASE_URL") or _env("DATABASE_URL")
@@ -337,6 +366,9 @@ def load_config(args: argparse.Namespace) -> Config:
         stream_url_batch_size=int(_env("STREAM_URL_BATCH_SIZE", "50")),
         stream_url_interval_seconds=int(_env("STREAM_URL_INTERVAL_SECONDS", "300")),
         stream_url_retry_after_seconds=int(_env("STREAM_URL_RETRY_AFTER_SECONDS", "900")),
+        daily_devotion_priority_start_hour=int(_env("DAILY_DEVOTION_PRIORITY_START_HOUR", "6")),
+        daily_devotion_priority_start_minute=int(_env("DAILY_DEVOTION_PRIORITY_START_MINUTE", "0")),
+        daily_devotion_priority_duration_minutes=int(_env("DAILY_DEVOTION_PRIORITY_DURATION_MINUTES", "30")),
         daily_devotion_channel_patterns=_patterns(
             "DAILY_DEVOTION_CHANNEL_PATTERNS",
             ["%daily devotion%", "%daily devotions%", "%daily devotional%"],
@@ -344,8 +376,7 @@ def load_config(args: argparse.Namespace) -> Config:
         priority_channel_patterns=_patterns(
             "PRIORITY_CHANNEL_PATTERNS",
             [
-                "%cfc india%", "%chennai%", "%rlcf%", "%nccf%",
-                "%river of life%",
+                "%cfc india%", "%chennai%", "%rlcf%", "%river of life%", "%nccf%",
                 "%thirukattupalli%", "%thanjavur%", "%thanjavaur%",
                 "%mumbai%", "%kottayam%", "%huligi%",
             ],
@@ -567,20 +598,35 @@ class Database:
             channel_clause = f" AND ({channel_or})"
             params.extend([f"%{f}%" for f in cfg.channel_filters])
 
-        # Run daily devotion channels first, then the requested channel group,
-        # then the rest. Within each tier, recent uploads remain first.
+        # Daily devotion gets a temporary first-place boost; all configured
+        # priority channels stay ahead of the general backlog all day.
         priority_clause = ""
         if "{priority_clause}" in sql_template:
+            devotion_window_active = is_daily_devotion_priority_window(
+                cfg.daily_devotion_priority_start_hour,
+                cfg.daily_devotion_priority_start_minute,
+                cfg.daily_devotion_priority_duration_minutes,
+                cfg.timezone,
+            )
             priority_clause = (
-                'CASE WHEN LOWER(c."name") LIKE ANY(%s::text[]) THEN 0 ELSE 1 END, '
+                f'CASE WHEN {1 if devotion_window_active else 0} = 1 THEN CASE WHEN LOWER(c."name") LIKE ANY(%s::text[]) THEN 0 ELSE 1 END ELSE 0 END, '
                 'CASE WHEN LOWER(c."name") LIKE ANY(%s::text[]) '
                 'OR v."channelId" = ANY(%s::text[]) THEN 0 ELSE 1 END,'
             )
+            all_priority_patterns = cfg.daily_devotion_channel_patterns + cfg.priority_channel_patterns
             params.extend([
                 cfg.daily_devotion_channel_patterns,
-                cfg.priority_channel_patterns,
+                all_priority_patterns,
                 cfg.priority_channel_ids or [],
             ])
+            if devotion_window_active:
+                log.info(
+                    "Daily devotion priority window active (%02d:%02d for %d minutes, %s)",
+                    cfg.daily_devotion_priority_start_hour,
+                    cfg.daily_devotion_priority_start_minute,
+                    cfg.daily_devotion_priority_duration_minutes,
+                    cfg.timezone,
+                )
 
         query = (
             sql_template
