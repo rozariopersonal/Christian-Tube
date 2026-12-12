@@ -609,16 +609,16 @@ class Database:
                 cfg.timezone,
             )
             priority_clause = (
-                'CASE WHEN %s AND LOWER(c."name") LIKE ANY(%s::text[]) THEN 0 ELSE 1 END, '
+                'CASE WHEN LOWER(c."name") LIKE ANY(%s::text[]) AND %s THEN 0 ELSE 1 END, '
                 'CASE WHEN LOWER(c."name") LIKE ANY(%s::text[]) '
                 'OR v."channelId" = ANY(%s::text[]) THEN 0 ELSE 1 END,'
             )
             all_priority_patterns = cfg.daily_devotion_channel_patterns + cfg.priority_channel_patterns
             params.extend([
-                devotion_window_active,
                 cfg.daily_devotion_channel_patterns,
                 all_priority_patterns,
                 cfg.priority_channel_ids or [],
+                devotion_window_active,
             ])
             if devotion_window_active:
                 log.info(
