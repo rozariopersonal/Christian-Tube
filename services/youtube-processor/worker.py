@@ -945,8 +945,9 @@ class Database:
                JOIN "VideoPipelineStatus" s ON s."videoId" = v.id
                WHERE v.type = 'VIDEO'
                  AND v."audioUrl" IS NOT NULL
-                 AND s.ingest->>'processedBy' IN ('desktop', 'mobile')
                  AND s.ingest->>'status' = 'completed'
+                 -- Older completed Audio.com uploads may not have processedBy.
+                 -- Eligibility is determined by the completed ingest + track state.
                  AND t."audioUrl" LIKE 'https://audio.com/%%'
                  AND (t."streamUrl" IS NULL OR BTRIM(t."streamUrl") = '')
                  AND t."updatedAt" <= NOW() - (%s * INTERVAL '1 second')
