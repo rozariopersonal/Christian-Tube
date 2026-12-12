@@ -1079,10 +1079,13 @@ export class YoutubeService {
 
     // Fallback: oEmbed when API key is missing/throttled
     try {
-      const oembedRes = await axios.get(
-        `https://www.youtube.com/oembed?url=${encodeURIComponent(`https://www.youtube.com/watch?v=${videoId}`)}&format=json`,
-        { timeout: 8000 },
-      );
+      const [oembedRes, watchDurationSeconds] = await Promise.all([
+        axios.get(
+          `https://www.youtube.com/oembed?url=${encodeURIComponent(`https://www.youtube.com/watch?v=${videoId}`)}&format=json`,
+          { timeout: 8000 },
+        ),
+        this.fetchDurationSecondsFromWatchPage(videoId),
+      ]);
       const data = oembedRes.data || {};
       return {
         id: videoId,
@@ -1093,8 +1096,8 @@ export class YoutubeService {
         channelName: data.author_name || 'YouTube',
         channelThumbnail: null,
         publishedAt: new Date(),
-        duration: '0:00',
-        durationSeconds: 0,
+        duration: this.formatDurationSeconds(watchDurationSeconds),
+        durationSeconds: watchDurationSeconds,
         viewCount: 0,
         tags: [],
         embeddable: true,
@@ -1102,6 +1105,49 @@ export class YoutubeService {
     } catch {
       throw new BadRequestException('Could not verify this YouTube video');
     }
+  }
+
+  private formatDurationSeconds(totalSeconds: number): string {
+    if (!Number.isFinite(totalSeconds) || totalSeconds <= 0) {
+      return '0:00';
+    }
+    const sec = Math.floor(totalSeconds);
+    const hours = Math.floor(sec / 3600);
+    const minutes = Math.floor((sec % 3600) / 60);
+    const seconds = sec % 60;
+    const pad2 = (n: number) => n.toString().padStart(2, '0');
+    if (hours > 0) {
+      return `${hours}:${pad2(minutes)}:${pad2(seconds)}`;
+    }
+    return `${minutes}:${pad2(seconds)}`;
+  }
+
+  private async fetchDurationSecondsFromWatchPage(videoId: string): Promise<number> {
+    try {
+      const res = await axios.get<string>(`https://www.youtube.com/watch?v=${videoId}`, {
+        timeout: 4000,
+        responseType: 'text',
+        headers: {
+          'User-Agent':
+            'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36',
+          'Accept-Language': 'en-US,en;q=0.9',
+        },
+      });
+      const html = typeof res.data === 'string' ? res.data : '';
+      const lengthMatch = html.match(/"lengthSeconds"\s*:\s*"(\d+)"/);
+      if (lengthMatch) {
+        const parsed = parseInt(lengthMatch[1], 10);
+        if (Number.isFinite(parsed) && parsed > 0) return parsed;
+      }
+      const metaMatch = html.match(/itemprop=["']duration["'][^>]*content=["'](PT[^"']+)["']/i);
+      if (metaMatch) {
+        const parsed = parseIsoDurationSeconds(metaMatch[1]);
+        if (parsed > 0) return parsed;
+      }
+    } catch {
+      // Best-effort fallback only
+    }
+    return 0;
   }
 
   async searchVideos(query: string): Promise<Array<{
@@ -1148,175 +1194,6 @@ export class YoutubeService {
       ];
     }
 
-    try {
-      const url = `https://www.youtube.com/results?search_query=${encodeURIComponent(clean)}&sp=EgIQAQ%3D%3D`;
-      const res = await this.withRetry(
-        () =>
-          axios.get(url, {
-            headers: {
-              'User-Agent':
-                'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36',
-              'Accept-Language': 'en-US,en;q=0.9',
-            },
-            timeout: 12000,
-          }),
-        `searchVideos(${clean})`,
-        2,
-        400,
-      );
-      const html = res.data;
-      if (typeof html !== 'string') return [];
-
-      const match =
-        html.match(/var ytInitialData\s*=\s*(\{.*?\});<\/script>/s) ||
-        html.match(/window\["ytInitialData"\]\s*=\s*(\{.*?\});/s);
-      if (!match) return [];
-
-      const initialData = JSON.parse(match[1]);
-      const seen = new Set<string>();
-      const out: any[] = [];
-
-      const walk = (node: any) => {
-        if (!node || typeof node !== 'object' || out.length >= 24) return;
-        if (Array.isArray(node)) {
-          for (const item of node) walk(item);
-          return;
-        }
-
-        if (node.videoRenderer?.videoId) {
-          const vr = node.videoRenderer;
-          const id = String(vr.videoId);
-          if (STRICT_YOUTUBE_ID_RE.test(id) && !seen.has(id)) {
-            seen.add(id);
-            const title =
-              vr.title?.runs?.map((r: any) => r.text).join('') ||
-              vr.title?.simpleText ||
-              'Video';
-            const channelName =
-              vr.ownerText?.runs?.[0]?.text ||
-              vr.longBylineText?.runs?.[0]?.text ||
-              'YouTube';
-            const channelId =
-              vr.ownerText?.runs?.[0]?.navigationEndpoint?.browseEndpoint?.browseId || '';
-            const channelThumb =
-              vr.channelThumbnailSupportedRenderers?.channelThumbnailWithLinkRenderer?.thumbnail
-                ?.thumbnails?.[0]?.url || null;
-            const durationText = vr.lengthText?.simpleText || '';
-            const durationSeconds = parseTextDurationToSeconds(durationText);
-            const viewText =
-              vr.viewCountText?.simpleText ||
-              vr.shortViewCountText?.simpleText ||
-              '';
-            const pubLabel = vr.publishedTimeText?.simpleText || '';
-            const pubDate = parseRelativeTimeToDate(pubLabel) || new Date();
-            const thumb =
-              vr.thumbnail?.thumbnails?.[vr.thumbnail.thumbnails.length - 1]?.url ||
-              `https://img.youtube.com/vi/${id}/hqdefault.jpg`;
-            const isShort =
-              (durationSeconds > 0 && durationSeconds <= 90) ||
-              title.toLowerCase().includes('#short');
-
-            out.push({
-              id,
-              title,
-              thumbnail: thumb,
-              channelId,
-              channelName,
-              channelThumbnail: channelThumb,
-              duration: durationText || '0:00',
-              durationSeconds,
-              viewCount: parseViewsTextToNumber(viewText),
-              publishedAtLabel: pubLabel,
-              publishedAt: pubDate.toISOString(),
-              videoType: isShort ? 'SHORT' : 'VIDEO',
-              embeddable: true,
-            });
-          }
-          return;
-        }
-
-        if (node.lockupViewModel) {
-          const vm = node.lockupViewModel;
-          const id = String(
-            vm.contentId ||
-              vm.rendererContext?.commandContext?.onTap?.innertubeCommand?.watchEndpoint?.videoId ||
-              '',
-          );
-          if (STRICT_YOUTUBE_ID_RE.test(id) && !seen.has(id)) {
-            seen.add(id);
-            const title =
-              vm.metadata?.lockupMetadataViewModel?.title?.content ||
-              vm.rendererContext?.accessibilityContext?.label ||
-              'Video';
-            const thumbSources = vm.contentImage?.thumbnailViewModel?.image?.sources || [];
-            const thumb =
-              thumbSources[thumbSources.length - 1]?.url ||
-              `https://img.youtube.com/vi/${id}/hqdefault.jpg`;
-            out.push({
-              id,
-              title,
-              thumbnail: thumb,
-              channelId: '',
-              channelName: 'YouTube',
-              channelThumbnail: null,
-              duration: '0:00',
-              durationSeconds: 0,
-              viewCount: 0,
-              publishedAtLabel: '',
-              publishedAt: new Date().toISOString(),
-              videoType: vm.contentType === 'LOCKUP_CONTENT_TYPE_SHORTS' ? 'SHORT' : 'VIDEO',
-              embeddable: true,
-            });
-          }
-          return;
-        }
-
-        if (node.reelItemRenderer?.videoId || node.shortsLockupViewModel) {
-          const rir = node.reelItemRenderer;
-          const slm = node.shortsLockupViewModel;
-          const id = String(
-            rir?.videoId ||
-              slm?.onTap?.innertubeCommand?.reelWatchEndpoint?.videoId ||
-              '',
-          );
-          if (STRICT_YOUTUBE_ID_RE.test(id) && !seen.has(id)) {
-            seen.add(id);
-            const title =
-              rir?.headline?.simpleText ||
-              slm?.overlayMetadata?.primaryText?.content ||
-              'Short';
-            const thumb =
-              rir?.thumbnail?.thumbnails?.[0]?.url ||
-              `https://img.youtube.com/vi/${id}/hqdefault.jpg`;
-            out.push({
-              id,
-              title,
-              thumbnail: thumb,
-              channelId: '',
-              channelName: 'YouTube Shorts',
-              channelThumbnail: null,
-              duration: '0:59',
-              durationSeconds: 59,
-              viewCount: 0,
-              publishedAtLabel: '',
-              publishedAt: new Date().toISOString(),
-              videoType: 'SHORT',
-              embeddable: true,
-            });
-          }
-          return;
-        }
-
-        for (const key of Object.keys(node)) {
-          walk(node[key]);
-        }
-      };
-
-      walk(initialData);
-      return out;
-    } catch (e: any) {
-      this.logger.warn(`searchVideos failed for "${clean}": ${e.message}`);
-      return [];
-    }
+    return [];
   }
 }

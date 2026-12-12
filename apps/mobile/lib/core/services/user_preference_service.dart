@@ -1,6 +1,8 @@
 import 'dart:convert';
+
 import 'package:flutter/foundation.dart';
 import 'package:shared_preferences/shared_preferences.dart';
+
 import '../api/api_client.dart';
 import '../config/app_config.dart';
 import '../engines/active_engine.g.dart';
@@ -13,8 +15,10 @@ import 'user_sync_service.dart';
 
 class UserPreferenceService extends ChangeNotifier {
   static const String _prefStorageKey = 'ct_user_preferences_v1';
-  static const String _deviceOnboardingCompletedKey = 'ct_device_onboarding_completed_v1';
-  static final UserPreferenceService _instance = UserPreferenceService._internal();
+  static const String _deviceOnboardingCompletedKey =
+      'ct_device_onboarding_completed_v1';
+  static final UserPreferenceService _instance =
+      UserPreferenceService._internal();
   factory UserPreferenceService() => _instance;
   static UserPreferenceService get instance => _instance;
 
@@ -22,6 +26,7 @@ class UserPreferenceService extends ChangeNotifier {
   UserPreference _preferences = const UserPreference();
   bool _isLoading = false;
   bool _isInitialized = false;
+  bool _hasSavedPreferences = false;
   bool _deviceOnboardingCompleted = false;
   int _preferenceRevision = 0;
   String? _cachedUserId;
@@ -31,6 +36,7 @@ class UserPreferenceService extends ChangeNotifier {
       _deviceOnboardingCompleted || _preferences.hasCompletedOnboarding;
   bool get isLoading => _isLoading;
   bool get isInitialized => _isInitialized;
+  bool get hasSavedPreferences => _hasSavedPreferences;
 
   /// Resolves the user's configured [UserPreference.defaultPage] to a valid
   /// GoRouter path for the current app configuration.
@@ -68,6 +74,7 @@ class UserPreferenceService extends ChangeNotifier {
     bool? deviceOnboardingCompleted,
   })  : _apiClient = apiClient ?? ApiClient(),
         _preferences = initial ?? const UserPreference(),
+        _hasSavedPreferences = initial != null,
         _deviceOnboardingCompleted = deviceOnboardingCompleted ??
             (initial?.hasCompletedOnboarding ?? false),
         _isInitialized = true;
@@ -82,6 +89,7 @@ class UserPreferenceService extends ChangeNotifier {
       if (raw != null && raw.isNotEmpty) {
         final savedData = jsonDecode(raw) as Map<String, dynamic>;
         _preferences = UserPreference.fromJson(savedData);
+        _hasSavedPreferences = true;
         _cachedUserId = savedData['userId'] as String?;
         final savedUser = prefs.getString('current_user');
         if (_cachedUserId == null && savedUser != null) {
@@ -130,7 +138,8 @@ class UserPreferenceService extends ChangeNotifier {
               ? sync.pendingOps.values.where((op) => op.kind == 'preference')
               : const <SyncOp>[];
           final sameUser = _cachedUserId == userId;
-          if (sameUser && data['hasCompletedOnboarding'] != true &&
+          if (sameUser &&
+              data['hasCompletedOnboarding'] != true &&
               _preferences.hasCompletedOnboarding) {
             data.addAll(_preferences.toJson());
           }
@@ -142,6 +151,7 @@ class UserPreferenceService extends ChangeNotifier {
           if (preferenceRevision == _preferenceRevision &&
               userId == auth?.currentUser?.id) {
             _preferences = cloudPref;
+            _hasSavedPreferences = true;
             _cachedUserId = userId;
             await applyToRuntimeControllers(cloudPref);
           }
@@ -165,12 +175,14 @@ class UserPreferenceService extends ChangeNotifier {
     bool syncAll = false,
   }) async {
     final previous = _preferences;
+    final previousHasSavedPreferences = _hasSavedPreferences;
     final previousUserId = _cachedUserId;
     final userId = auth?.currentUser?.id ?? previousUserId;
     final prevJson = previous.toJson();
     final nextJson = newPreferences.toJson();
     final revision = ++_preferenceRevision;
     _preferences = newPreferences;
+    _hasSavedPreferences = true;
     _cachedUserId = userId;
     notifyListeners();
 
@@ -179,6 +191,7 @@ class UserPreferenceService extends ChangeNotifier {
     } catch (_) {
       if (revision == _preferenceRevision) {
         _preferences = previous;
+        _hasSavedPreferences = previousHasSavedPreferences;
         _cachedUserId = previousUserId;
         notifyListeners();
       }
@@ -221,7 +234,11 @@ class UserPreferenceService extends ChangeNotifier {
     final safePage = normalized.isEmpty ? 'feed' : normalized;
     if (_preferences.defaultPage == safePage) return;
     final updated = _preferences.copyWith(defaultPage: safePage);
-    await savePreferences(updated, auth: auth, syncWithBackend: syncWithBackend);
+    await savePreferences(
+      updated,
+      auth: auth,
+      syncWithBackend: syncWithBackend,
+    );
   }
 
   Future<void> markOnboardingComplete({
@@ -229,9 +246,12 @@ class UserPreferenceService extends ChangeNotifier {
     bool syncWithBackend = true,
   }) async {
     final updated = _preferences.copyWith(hasCompletedOnboarding: true);
-    await savePreferences(updated, auth: auth, syncWithBackend: syncWithBackend);
+    await savePreferences(
+      updated,
+      auth: auth,
+      syncWithBackend: syncWithBackend,
+    );
   }
-
 
   /// Propagates saved preferences to the app's specialized controllers.
   Future<void> applyToRuntimeControllers(UserPreference pref) async {
@@ -248,9 +268,7 @@ class UserPreferenceService extends ChangeNotifier {
         final bibleService = BibleSettingsService();
         final currentSettings = await bibleService.loadSettings();
         await bibleService.saveSettings(
-          currentSettings.copyWith(
-            lastVersion: pref.primaryBibleVersionId,
-          ),
+          currentSettings.copyWith(lastVersion: pref.primaryBibleVersionId),
         );
         final prefs = await SharedPreferences.getInstance();
         await prefs.setString('pref_bible_version', pref.primaryBibleVersionId);
@@ -266,7 +284,9 @@ class UserPreferenceService extends ChangeNotifier {
           intervalMinutes: pref.lockScreenRefreshIntervalMinutes,
         );
         if (!enabled && _preferences.lockScreenWordFeedEnabled) {
-          _preferences = _preferences.copyWith(lockScreenWordFeedEnabled: false);
+          _preferences = _preferences.copyWith(
+            lockScreenWordFeedEnabled: false,
+          );
           await _saveToLocal(_preferences, _cachedUserId);
           notifyListeners();
         }
@@ -302,6 +322,7 @@ class UserPreferenceService extends ChangeNotifier {
     _preferenceRevision++;
     _cachedUserId = null;
     _preferences = const UserPreference();
+    _hasSavedPreferences = false;
     try {
       final prefs = await SharedPreferences.getInstance();
       await prefs.remove(_prefStorageKey);

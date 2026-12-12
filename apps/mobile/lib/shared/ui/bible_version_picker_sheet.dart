@@ -100,6 +100,7 @@ class _BibleVersionPickerSheetState extends State<BibleVersionPickerSheet> {
     super.initState();
     _searchController.addListener(_onSearchChanged);
     OnlineBibleService.availabilityRevision.addListener(_onAvailabilityChanged);
+    OnlineBibleService.ensureAvailabilityChecked();
     _loadHistory();
   }
 

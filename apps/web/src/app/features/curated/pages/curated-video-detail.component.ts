@@ -177,7 +177,7 @@ type DetailMode = 'curated' | 'search' | 'request' | 'submit';
   `,
   styles: [
     `
-      .detail-shell { max-width: 1280px; margin: 0 auto; padding: 16px; }
+      .detail-shell { width: 100%; max-width: none; margin: 0 auto; padding: 16px; }
       .player-layout { display: grid; grid-template-columns: 1fr; gap: 20px; align-items: start; }
       @media (min-width: 840px) {
         .player-layout { grid-template-columns: minmax(0, 1fr) 360px; }

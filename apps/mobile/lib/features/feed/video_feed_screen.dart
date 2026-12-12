@@ -72,17 +72,6 @@ class _VideoFeedScreenState extends State<VideoFeedScreen> {
     );
   }
 
-  Future<void> _openAddOrSubmit(bool isAdmin) async {
-    final target = isAdmin ? '/curated-videos?kind=VIDEO' : '/submit-video?kind=VIDEO';
-    await context.push(target);
-    if (mounted) {
-      await Future.wait([
-        _groupsService.fetchPublicGroups(forceRefresh: true),
-        _videoService.refreshVideos(),
-      ]);
-    }
-  }
-
   void _onScroll() {
     if (_scrollController.hasClients) {
       _savedScrollOffset = _scrollController.offset;
@@ -166,7 +155,6 @@ class _VideoFeedScreenState extends State<VideoFeedScreen> {
         UserService(),
       ]),
       builder: (context, _) {
-        final isAdmin = _authService.isAdmin;
         final videos = _videoService.videos;
         final favouriteOnly = _videoService.favouriteOnly;
         final watchStatus = _videoService.watchStatus;
@@ -281,11 +269,11 @@ class _VideoFeedScreenState extends State<VideoFeedScreen> {
                       tooltip: 'More',
                       onSelected: (value) {
                         switch (value) {
-                          case 'add_or_submit':
-                            _openAddOrSubmit(isAdmin);
-                            break;
                           case 'search':
                             context.push('/search');
+                            break;
+                          case 'sermon-chat':
+                            context.push('/sermon-chat');
                             break;
                           case 'profile':
                             context.push('/profile');
@@ -293,11 +281,11 @@ class _VideoFeedScreenState extends State<VideoFeedScreen> {
                         }
                       },
                       itemBuilder: (context) => [
-                        PopupMenuItem(
-                          value: 'add_or_submit',
+                        const PopupMenuItem(
+                          value: 'sermon-chat',
                           child: ListTile(
-                            leading: const Icon(Icons.add_rounded),
-                            title: Text(isAdmin ? 'Add' : 'New'),
+                            leading: Icon(Icons.auto_awesome_rounded),
+                            title: Text('AI Chat'),
                             contentPadding: EdgeInsets.zero,
                           ),
                         ),
@@ -322,9 +310,9 @@ class _VideoFeedScreenState extends State<VideoFeedScreen> {
                   ]
                 : [
                     IconButton(
-                      icon: const Icon(Icons.add_rounded),
-                      tooltip: isAdmin ? 'Add' : 'New',
-                      onPressed: () => _openAddOrSubmit(isAdmin),
+                      icon: const Icon(Icons.auto_awesome_rounded),
+                      tooltip: 'AI Chat',
+                      onPressed: () => context.push('/sermon-chat'),
                     ),
                     IconButton(
                       icon: const Icon(Icons.search),
@@ -701,3 +689,4 @@ class _VideoFeedScreenState extends State<VideoFeedScreen> {
     );
   }
 }
+

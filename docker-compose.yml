@@ -4,17 +4,15 @@
 #   - `db`:      PostgreSQL (the same image/port the backend's Prisma client targets).
 #   - `backend`: the NestJS API built from deployment/prod/Dockerfile.backend.
 #
-# The standalone transcription tool (scripts/transcribe.py) connects directly to
-# the `db` PostgreSQL service, so you can run local Whisper transcription against
-# the same database the API uses.
+# The Parakeet transcriber and transcript chunker connect to the same local
+# PostgreSQL service as the YouTube processor. Transcript vectors go to Upstash.
 #
 # Usage:
 #   docker compose up -d db            # start only Postgres (fastest for transcription testing)
 #   docker compose up -d               # start Postgres + the backend API
 #   docker compose down -v             # stop and delete volumes
 #
-# The transcription script then connects via:
-#   DATABASE_URL=postgresql://<user>:<password>@localhost:5432/<db>?schema=public
+# Daemon containers connect to Postgres via `db:5432`; host tools use localhost.
 
 services:
   db:
@@ -69,40 +67,38 @@ services:
       - ./services/youtube-processor/worker.py:/app/worker.py
       - ./services/youtube-processor/eligible_videos.sql:/app/eligible_videos.sql:ro
 
-  embedder:
-    build:
-      context: .
-      dockerfile: services/embedder/Dockerfile
-    container_name: christianapp-embedder
-    restart: always
-    depends_on:
-      db:
-        condition: service_healthy
-    env_file:
-      - envs/common.env
-      - ${ENV_FILE:-envs/neon.env}
-    volumes:
-      - ./services/embedder:/app
-    command: ["python", "-u", "worker.py"]
-
   transcriber:
     build:
       context: .
       dockerfile: tools/transcriber/Dockerfile
     container_name: christianapp-transcriber
     restart: always
+    depends_on:
+      db:
+        condition: service_healthy
     env_file:
       - envs/common.env
       - ${ENV_FILE:-envs/neon.env}
+    environment:
+      LOCAL_DATABASE_URL: postgresql://postgres:postgres@db:5432/christiantube
+      TRANSCRIPTION_CHANNEL_IDS: UCpZG4Vl2tqg5cIfGMocI2Ag,UCL8wQnv6qB7rZtEYfY3vPtw,UCPPkrC9R5ED2R2JRTaQgETw
+      MIN_TRANSCRIPTION_DURATION_SECONDS: "1800"
+      POLL_INTERVAL: "60"
+      TRANSCRIPT_NEON_SYNC_ENABLED: "false"
+      ASR_DEVICE: xpu
+      LD_LIBRARY_PATH: /usr/lib/wsl/lib
+    devices:
+      - /dev/dxg:/dev/dxg
     volumes:
+      - /usr/lib/wsl:/usr/lib/wsl:ro
       - content-work:/work
       - ./tools/transcriber/src:/app/src
 
-  chunker:
+  transcript-chunker:
     build:
       context: .
-      dockerfile: services/chunker/Dockerfile
-    container_name: christianapp-chunker
+      dockerfile: services/transcript-chunker/Dockerfile
+    container_name: christianapp-transcript-chunker
     restart: always
     depends_on:
       db:
@@ -110,8 +106,8 @@ services:
     env_file:
       - envs/common.env
       - ${ENV_FILE:-envs/neon.env}
-    volumes:
-      - ./services/chunker:/app
+    environment:
+      LOCAL_DATABASE_URL: postgresql://postgres:postgres@db:5432/christiantube
     command: ["python", "-u", "worker.py"]
 
 volumes:

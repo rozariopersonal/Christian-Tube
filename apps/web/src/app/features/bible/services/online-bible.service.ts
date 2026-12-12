@@ -19,6 +19,7 @@ const YOUVERSION_APP_KEY = 'uXc7kDxs9Ay9ClVThpIsSIGHiw2clfTWgSOPgAl1B0V6Z6jM';
 const ONLINE_CACHE_REV = 'online-v1';
 const RATE_LIMIT_COOLDOWN_MS = 15 * 60 * 1000;
 const UNAVAILABLE_COOLDOWN_MS = 5 * 60 * 1000;
+const PROBE_COOLDOWN_MS = 2 * 60 * 1000;
 const MAX_RETRY_AFTER_MS = 24 * 60 * 60 * 1000;
 
 export interface OnlineBibleUnavailableState {
@@ -119,6 +120,9 @@ export class OnlineBibleService {
   private readonly inFlight = new Map<string, Promise<BibleVerse[]>>();
   readonly unavailableVersions = signal<Readonly<Record<string, OnlineBibleUnavailableState>>>({});
   private readonly unavailableTimers = new Map<string, ReturnType<typeof setTimeout>>();
+  private readonly providerFailures = new Map<OnlineProvider, OnlineBibleUnavailableState>();
+  private lastProbeAt = 0;
+  private probeInFlight: Promise<void> | null = null;
   nowProvider: () => number = () => Date.now();
 
   isUnavailable(versionId: string): boolean {
@@ -135,7 +139,7 @@ export class OnlineBibleService {
   unavailableLabel(versionId: string): string | null {
     if (!this.isUnavailable(versionId)) return null;
     const reason = this.unavailableVersions()[versionId.toLowerCase()]?.reason;
-    if (reason === 'rateLimited') return 'API limit reached';
+    if (reason === 'rateLimited') return 'Unavailable';
     if (reason === 'accessUnavailable') return 'Access unavailable';
     return 'Temporarily unavailable';
   }
@@ -146,10 +150,139 @@ export class OnlineBibleService {
     const timer = this.unavailableTimers.get(key);
     if (timer) clearTimeout(timer);
     this.unavailableTimers.delete(key);
+    const config = ONLINE_CONFIGS[key];
+    if (config) {
+      this.providerFailures.delete(config.provider);
+      if (config.fallbackProvider) {
+        this.providerFailures.delete(config.fallbackProvider);
+      }
+    }
     if (!(key in this.unavailableVersions())) return;
     const next = { ...this.unavailableVersions() };
     delete next[key];
     this.unavailableVersions.set(next);
+  }
+
+  /**
+   * Proactively checks online Bible providers once per cooldown window so
+   * rate-limited / inaccessible versions are disabled before selection.
+   */
+  async ensureAvailabilityChecked(force = false): Promise<void> {
+    if (this.probeInFlight) return this.probeInFlight;
+    const now = this.nowProvider();
+    if (!force && this.lastProbeAt > 0 && now - this.lastProbeAt < PROBE_COOLDOWN_MS) {
+      return;
+    }
+    this.lastProbeAt = now;
+    const req = this.probeProviders().finally(() => {
+      this.probeInFlight = null;
+    });
+    this.probeInFlight = req;
+    return req;
+  }
+
+  private async probeProviders(): Promise<void> {
+    const tasks: Array<Promise<void>> = [];
+    const now = this.nowProvider();
+
+    const apiState = this.providerFailures.get('apiBible');
+    if (!apiState || apiState.retryAt <= now) {
+      tasks.push(this.probeSingleProvider('apiBible', ONLINE_CONFIGS['msg']));
+    }
+
+    const yvState = this.providerFailures.get('youVersion');
+    if (!yvState || yvState.retryAt <= now) {
+      tasks.push(this.probeSingleProvider('youVersion', ONLINE_CONFIGS['niv']));
+    }
+
+    await Promise.allSettled(tasks);
+  }
+
+  private async probeSingleProvider(
+    provider: OnlineProvider,
+    sampleConfig: OnlineBibleConfig | undefined,
+  ): Promise<void> {
+    if (!sampleConfig) return;
+    try {
+      await this.fetchWithProvider(provider, sampleConfig, 'PSA', 117, 5000);
+      this.clearProviderFailure(provider);
+    } catch (err) {
+      const status = (err as { status?: number } | null)?.status;
+      // Ignore network aborts/offline (status 0) during background probing.
+      if (!status) return;
+      const reason = this.failureReason(err);
+      if (reason === 'rateLimited' || reason === 'accessUnavailable') {
+        this.markProviderUnavailable(provider, reason, this.parseRetryAfterMs(err));
+      }
+    }
+  }
+
+  private markProviderUnavailable(
+    provider: OnlineProvider,
+    reason: OnlineBibleUnavailableState['reason'],
+    cooldownMs?: number | null,
+  ): void {
+    const now = this.nowProvider();
+    const duration =
+      cooldownMs ??
+      (reason === 'rateLimited' ? RATE_LIMIT_COOLDOWN_MS : UNAVAILABLE_COOLDOWN_MS);
+    this.providerFailures.set(provider, { reason, retryAt: now + duration });
+    this.syncProviderFailuresToVersions();
+  }
+
+  private clearProviderFailure(provider: OnlineProvider): void {
+    if (!this.providerFailures.delete(provider)) return;
+    const now = this.nowProvider();
+    for (const config of Object.values(ONLINE_CONFIGS)) {
+      const providers = [
+        config.provider,
+        ...(config.fallbackProvider ? [config.fallbackProvider] : []),
+      ];
+      if (!providers.includes(provider)) continue;
+      const hasHealthyProvider = providers.some((p) => {
+        const state = this.providerFailures.get(p);
+        return !state || state.retryAt <= now;
+      });
+      if (hasHealthyProvider && config.versionId in this.unavailableVersions()) {
+        const timer = this.unavailableTimers.get(config.versionId);
+        if (timer) clearTimeout(timer);
+        this.unavailableTimers.delete(config.versionId);
+        const next = { ...this.unavailableVersions() };
+        delete next[config.versionId];
+        this.unavailableVersions.set(next);
+      }
+    }
+  }
+
+  private syncProviderFailuresToVersions(): void {
+    const now = this.nowProvider();
+    for (const config of Object.values(ONLINE_CONFIGS)) {
+      const providers = [
+        config.provider,
+        ...(config.fallbackProvider ? [config.fallbackProvider] : []),
+      ];
+      const activeStates = providers
+        .map((p) => this.providerFailures.get(p))
+        .filter((s): s is OnlineBibleUnavailableState => !!s && s.retryAt > now);
+      if (activeStates.length !== providers.length) continue;
+
+      let combinedReason: OnlineBibleUnavailableState['reason'] = 'temporarilyUnavailable';
+      let minRetryAt = activeStates[0].retryAt;
+      for (const state of activeStates) {
+        if (state.retryAt < minRetryAt) minRetryAt = state.retryAt;
+        if (
+          state.reason === 'rateLimited' ||
+          (state.reason === 'accessUnavailable' && combinedReason === 'temporarilyUnavailable')
+        ) {
+          combinedReason = state.reason;
+        }
+      }
+      this.markUnavailable(
+        config.versionId,
+        combinedReason,
+        Math.max(1000, minRetryAt - now),
+      );
+    }
   }
 
   private markUnavailable(
@@ -301,6 +434,9 @@ export class OnlineBibleService {
         lastError = err;
         const reason = this.failureReason(err);
         const retryAfter = this.parseRetryAfterMs(err);
+        if (reason === 'rateLimited' || reason === 'accessUnavailable') {
+          this.markProviderUnavailable(provider, reason, retryAfter);
+        }
         if (reason === 'rateLimited' || (reason === 'accessUnavailable' && finalReason === 'temporarilyUnavailable')) {
           finalReason = reason;
           finalCooldownMs = retryAfter;
@@ -319,17 +455,19 @@ export class OnlineBibleService {
     config: OnlineBibleConfig,
     usfm: string,
     chapter: number,
+    timeoutMs = 10000,
   ): Promise<BibleVerse[]> {
     if (provider === 'apiBible') {
-      return this.fetchApiBible(config, usfm, chapter);
+      return this.fetchApiBible(config, usfm, chapter, timeoutMs);
     }
-    return this.fetchYouVersion(config, usfm, chapter);
+    return this.fetchYouVersion(config, usfm, chapter, timeoutMs);
   }
 
   private async fetchApiBible(
     config: OnlineBibleConfig,
     usfm: string,
     chapter: number,
+    timeoutMs = 10000,
   ): Promise<BibleVerse[]> {
     if (!config.apiBibleId) return [];
     const url =
@@ -342,7 +480,7 @@ export class OnlineBibleService {
         .get<{ data?: { content?: unknown[] } }>(url, {
           headers: new HttpHeaders({ 'api-key': API_BIBLE_KEY }),
         })
-        .pipe(timeout(10000)),
+        .pipe(timeout(timeoutMs)),
     );
 
     const content = res?.data?.content;
@@ -393,6 +531,7 @@ export class OnlineBibleService {
     config: OnlineBibleConfig,
     usfm: string,
     chapter: number,
+    timeoutMs = 10000,
   ): Promise<BibleVerse[]> {
     if (!config.youVersionId) return [];
     const url = `https://api.youversion.com/v1/bibles/${config.youVersionId}/passages/${usfm}.${chapter}?format=html`;
@@ -402,7 +541,7 @@ export class OnlineBibleService {
         .get<{ content?: string }>(url, {
           headers: new HttpHeaders({ 'X-YVP-App-Key': YOUVERSION_APP_KEY }),
         })
-        .pipe(timeout(10000)),
+        .pipe(timeout(timeoutMs)),
     );
 
     const html = res?.content;

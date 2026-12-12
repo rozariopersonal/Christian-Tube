@@ -328,7 +328,7 @@ describe('EmbeddingService', () => {
   });
 
   describe('reconcilePendingEmbeddings', () => {
-    it('is disabled as embeddings are managed by the embedder worker', async () => {
+    it('is disabled because transcript vectors are indexed by the chunker service', async () => {
       const { service, prisma } = makeService();
       await service.reconcilePendingEmbeddings();
       expect(prisma.$executeRawUnsafe).not.toHaveBeenCalled();

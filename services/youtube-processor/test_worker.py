@@ -8,7 +8,10 @@ from unittest.mock import MagicMock, patch
 
 sys.path.insert(0, str(Path(__file__).parent))
 
+import worker
 from worker import (
+    audit_dead_audio_tracks,
+    resolve_missing_stream_urls,
     slugify,
     map_language,
     is_short_content,
@@ -241,7 +244,8 @@ class TestWorkerCollections(unittest.TestCase):
             for call in client._requests.put.call_args_list:
                 self.assertNotIn("api.audio.com/v1/audio/", call[0][0])
             self.assertIn("1876", url)
-            self.assertEqual(stream, "https://stream/1")
+            self.assertIsNone(stream)
+            client._resolve_stream_url.assert_not_called()
         finally:
             os.unlink(tmp.name)
 
@@ -261,7 +265,8 @@ class TestWorkerCollections(unittest.TestCase):
                 referenced_ids={"1111"},
             )
             self.assertEqual(url, "https://audio.com/5555")
-            self.assertEqual(stream, "https://stream/5555")
+            self.assertIsNone(stream)
+            client._resolve_stream_url.assert_not_called()
             client._requests.post.assert_not_called()
         finally:
             os.unlink(tmp.name)
@@ -294,7 +299,8 @@ class TestWorkerCollections(unittest.TestCase):
                 referenced_ids={"5555"},
             )
             self.assertEqual(url, "https://audio.com/6666")
-            self.assertEqual(stream, "https://stream/6666")
+            self.assertIsNone(stream)
+            client._resolve_stream_url.assert_not_called()
         finally:
             os.unlink(tmp.name)
 
@@ -362,8 +368,8 @@ class TestAudioCatalogDb(unittest.TestCase):
                 "streamUrl": "https://stream/123",
             },
         )
-        # series upsert + track lookup/upsert + series recount
-        self.assertGreaterEqual(cur.execute.call_count, 3)
+        # series upsert + track lookup/upsert + tombstone clear + series recount
+        self.assertGreaterEqual(cur.execute.call_count, 4)
         inserts = [c[0][0] for c in cur.execute.call_args_list]
         self.assertTrue(any('INSERT INTO "AudioSeries"' in s for s in inserts))
         self.assertTrue(any('INSERT INTO "AudioTrack"' in s for s in inserts))
@@ -525,11 +531,17 @@ class TestFetchEligiblePriority(unittest.TestCase):
         )
         db.fetch_eligible_videos(cfg)
         sql = cur.execute.call_args[0][0]
-        self.assertIn(
-            'CASE WHEN v."channelId" = ANY(%s::text[]) THEN 0 ELSE 1 END',
-            sql,
+        self.assertIn('LOWER(c."name") LIKE ANY(%s::text[]) THEN 0 ELSE 1 END', sql)
+        self.assertIn('v."channelId" = ANY(%s::text[]) THEN 0 ELSE 1 END', sql)
+        params = cur.execute.call_args[0][1]
+        self.assertIn("%daily devotion%", params[3])
+        self.assertIn("%river of life%", params[4])
+        self.assertIn(["UCpZG4Vl2tqg5cIfGMocI2Ag"], params)
+        # The daily devotion tier sorts before the rest of the named channels.
+        self.assertLess(
+            sql.index('CASE WHEN LOWER(c."name") LIKE ANY'),
+            sql.index("INTERVAL '7 days'"),
         )
-        self.assertIn(["UCpZG4Vl2tqg5cIfGMocI2Ag"], cur.execute.call_args[0][1])
 
     def test_language_tier_and_video_count_ordering(self):
         db, cur = _make_db()
@@ -549,7 +561,7 @@ class TestFetchEligiblePriority(unittest.TestCase):
         self.assertNotIn("v.type = 'VIDEO'", sql)
         self.assertNotIn('#short', sql)
 
-    def test_priority_order_clause_omitted_when_unset(self):
+    def test_priority_order_clause_uses_default_channel_groups(self):
         db, cur = _make_db()
         cfg = Config(
             database_url="x",
@@ -558,7 +570,10 @@ class TestFetchEligiblePriority(unittest.TestCase):
         )
         db.fetch_eligible_videos(cfg)
         sql = cur.execute.call_args[0][0]
-        self.assertNotIn("ANY(%s::text[])", sql)
+        self.assertIn("ANY(%s::text[])", sql)
+        self.assertEqual(cur.execute.call_args[0][1][3], [
+            "%daily devotion%", "%daily devotions%", "%daily devotional%",
+        ])
 
     def test_tokens_substituted_from_sql_file(self):
         db, cur = _make_db()
@@ -644,6 +659,7 @@ class TestFetchEligiblePriority(unittest.TestCase):
                 "LOCAL_DATABASE_URL": "postgresql://postgres:postgres@db:5432/christiantube",
                 "DATABASE_URL": "postgresql://user:pass@neon/db",
                 "AUDIO_COM_TOKEN": "aud",
+                "NEON_PUSH_BATCH_SIZE": "5",
                 "PRIORITY_CHANNEL_IDS": "UCpZG4Vl2tqg5cIfGMocI2Ag,UC_OTHER",
             },
         ):
@@ -652,6 +668,29 @@ class TestFetchEligiblePriority(unittest.TestCase):
             cfg.priority_channel_ids,
             ["UCpZG4Vl2tqg5cIfGMocI2Ag", "UC_OTHER"],
         )
+        self.assertEqual(cfg.neon_push_batch_size, 100)
+
+
+class TestStreamUrlBackfill(unittest.TestCase):
+    def test_candidate_query_scopes_completed_processor_tracks_and_retry_age(self):
+        db, cur = _make_db()
+        db.fetch_missing_stream_url_tracks(limit=25, retry_after_seconds=900)
+        sql, params = cur.execute.call_args.args
+        self.assertIn("processedBy' IN ('desktop', 'mobile')", sql)
+        self.assertIn("status' = 'completed'", sql)
+        self.assertIn('"streamUrl" IS NULL OR BTRIM(t."streamUrl")', sql)
+        self.assertIn("INTERVAL '1 second'", sql)
+        self.assertEqual(params, (900, 25))
+
+    def test_recorded_stream_url_is_guarded_and_marks_video_dirty(self):
+        db, cur = _make_db()
+        cur.rowcount = 1
+        with patch.object(db, "mark_dirty") as mark_dirty:
+            self.assertTrue(db.record_stream_url_attempt("track1", "video1", "https://cdn/1.mp3"))
+        sql, params = cur.execute.call_args.args
+        self.assertIn('("streamUrl" IS NULL OR BTRIM("streamUrl")', sql)
+        self.assertEqual(params, ("https://cdn/1.mp3", "track1"))
+        mark_dirty.assert_called_once_with("video1")
 
 
 class TestDualDbAndSync(unittest.TestCase):
@@ -719,7 +758,7 @@ class TestDualDbAndSync(unittest.TestCase):
                 "DATABASE_URL": "postgresql://neon_user:pass@neon/db",
                 "AUDIO_COM_TOKEN": "aud",
                 "VIDEO_PACE_SECONDS": "45",
-                "DAILY_PROCESS_CAP": "250",
+                "DAILY_PROCESS_CAP": "1",  # Legacy setting is ignored; processing is uncapped.
                 "NEON_PUSH_BATCH_SIZE": "100",
             },
         ):
@@ -727,13 +766,15 @@ class TestDualDbAndSync(unittest.TestCase):
         self.assertEqual(cfg.database_url, "postgresql://postgres:postgres@db:5432/christiantube")
         self.assertEqual(cfg.neon_database_url, "postgresql://neon_user:pass@neon/db")
         self.assertEqual(cfg.video_pace_seconds, 45)
-        self.assertEqual(cfg.daily_process_cap, 250)
+        self.assertFalse(hasattr(cfg, "daily_process_cap"))
         self.assertEqual(cfg.neon_push_batch_size, 100)
 
     def test_load_config_rejects_single_db_mode(self):
         with patch(
             "os.environ",
             {
+                "LOCAL_DATABASE_URL": "",
+                "NEON_DATABASE_URL": "",
                 "DATABASE_URL": "postgresql://user:pass@neon/db",
                 "AUDIO_COM_TOKEN": "aud",
             },
@@ -746,6 +787,8 @@ class TestDualDbAndSync(unittest.TestCase):
             "os.environ",
             {
                 "LOCAL_DATABASE_URL": "postgresql://postgres:postgres@db:5432/christiantube",
+                "NEON_DATABASE_URL": "",
+                "DATABASE_URL": "",
                 "AUDIO_COM_TOKEN": "aud",
             },
         ):
@@ -770,10 +813,12 @@ class TestDualDbAndSync(unittest.TestCase):
 
         local_db, cur = _make_db()
         cur.fetchall.side_effect = [
+            [],
             [("vid1", "VIDEO", "https://audio.com/1")],
             [],
             [],
-            [("vid1", "{}")],
+            [("vid1", "[00:00 00:05] Sermon text.", "parakeet", 2, 3, 1, 5.0, None, None)],
+            [("vid1", "{}", "{}")],
         ]
         neon_db, _ = _make_db()
         cfg = Config(
@@ -781,6 +826,7 @@ class TestDualDbAndSync(unittest.TestCase):
             neon_database_url="neon",
             audio_com_token="x",
             work_dir=Path("."),
+            neon_push_batch_size=1,
         )
         captured = []
 
@@ -801,6 +847,31 @@ class TestDualDbAndSync(unittest.TestCase):
         status_inserts = [sql for _, sql, _ in captured if 'INSERT INTO "VideoPipelineStatus"' in sql]
         self.assertEqual(len(status_inserts), 1)
         self.assertIn("COALESCE(data.ingest::jsonb, '{}'::jsonb)", status_inserts[0])
+        transcript_inserts = [sql for _, sql, _ in captured if 'INSERT INTO "Transcription"' in sql]
+        self.assertEqual(len(transcript_inserts), 1)
+        self.assertIn('ON CONFLICT ("videoId") DO UPDATE SET', transcript_inserts[0])
+        self.assertTrue(
+            any('"transcription", "updatedAt"' in sql for sql in status_inserts)
+        )
+
+    def test_neon_rescue_push_waits_for_hundred_dirty_videos(self):
+        import worker
+
+        local_db, cur = _make_db()
+        neon_db, _ = _make_db()
+        cfg = Config(
+            database_url="local",
+            neon_database_url="neon",
+            audio_com_token="x",
+            work_dir=Path("."),
+            neon_push_batch_size=100,
+        )
+        with patch.object(worker, "Database", return_value=neon_db) as make_neon_db:
+            result = sync_with_neon(local_db, "neon://db", cfg, rescue_video_ids=["vid1"])
+
+        self.assertEqual(result["pushed"], 0)
+        self.assertFalse(any('UPDATE "Video"' in call.args[0] for call in cur.execute.call_args_list))
+        make_neon_db.assert_not_called()
 
     def test_neon_pull_coalesces_null_pipeline_ingest(self):
         import datetime
@@ -857,7 +928,8 @@ class TestDualDbAndSync(unittest.TestCase):
                 audio_url, stream_url = client.upload_audio(Path(tmp.name), {"title": "Test"})
 
             self.assertEqual(audio_url, "https://audio.com/777")
-            self.assertEqual(stream_url, "https://cdn/777.mp3")
+            self.assertIsNone(stream_url)
+            client._resolve_stream_url.assert_not_called()
             self.assertEqual(client.token, "fresh_token")
         finally:
             os.unlink(tmp.name)
@@ -874,6 +946,95 @@ class TestDualDbAndSync(unittest.TestCase):
         client.get_or_create_collection.assert_any_call("CFC India")
         client.get_or_create_collection.assert_any_call("CFC India (Part 2)")
         self.assertEqual(client._active_part_cache["cfc india"], 2)
+
+
+class TestDeadTrackPreventionAndAudit(unittest.TestCase):
+    def test_process_video_completes_upload_when_stream_url_is_none(self):
+        db = MagicMock()
+        db.find_audio_track.return_value = None
+        db.referenced_audio_ids.return_value = set()
+
+        audiocom = MagicMock()
+        audiocom.find_existing_title_ids.return_value = []
+        audiocom.upload_audio.return_value = ("https://audio.com/999", None)
+
+        cfg = MagicMock()
+        cfg.work_dir = Path(tempfile.gettempdir())
+
+        row = ("vid_pending", "Sunday Service", "CFC Tambaram", None, "", "Tamil", "ch1", "10:00", None)
+        with patch.object(
+            worker,
+            "extract_audio",
+            return_value=(Path("dummy.mp3"), {"title": "Sunday Service", "duration": 600}),
+        ):
+            res = process_video(db, audiocom, cfg, row)
+
+        self.assertEqual(res, ("vid_pending", "https://audio.com/999"))
+        db.upsert_audio_series_and_track.assert_called_once()
+        track = db.upsert_audio_series_and_track.call_args.kwargs["track"]
+        self.assertIsNone(track["streamUrl"])
+        db.mark_failed.assert_not_called()
+
+    def test_resolver_batch_saves_urls_and_defers_unresolved_rows(self):
+        db = MagicMock()
+        db.fetch_missing_stream_url_tracks.return_value = [
+            ("track1", "series1", "video1", "https://audio.com/111"),
+            ("track2", "series2", "video2", "https://audio.com/222"),
+            ("track3", "series3", "video3", "https://audio.com/333"),
+        ]
+        db.record_stream_url_attempt.return_value = True
+        db.requeue_dead_audio_track.return_value = True
+        db.get_dirty_video_ids.return_value = []
+        audiocom = MagicMock()
+        audiocom._fetch_stream_url_once.side_effect = [
+            ("https://cdn/111.mp3", 200),
+            (None, 200),
+            (None, 404),
+        ]
+
+        cfg = Config(database_url="local", neon_database_url="neon", audio_com_token="x", work_dir=Path("."))
+        with patch.object(worker, "Database", return_value=db):
+            stats = resolve_missing_stream_urls(
+                "local", "neon", audiocom, cfg, limit=3, retry_after_seconds=900
+            )
+
+        self.assertEqual(stats, {"checked": 3, "resolved": 1, "unresolved": 1, "requeued": 1, "pushed": 0})
+        db.record_stream_url_attempt.assert_any_call(
+            "track1", "video1", "https://cdn/111.mp3"
+        )
+        db.record_stream_url_attempt.assert_any_call("track2", "video2", None)
+        db.requeue_dead_audio_track.assert_called_once_with("series3", "video3", 404)
+        self.assertCountEqual(
+            audiocom._fetch_stream_url_once.call_args_list,
+            [unittest.mock.call("111"), unittest.mock.call("222"), unittest.mock.call("333")],
+        )
+        db.close.assert_called_once()
+
+    def test_audit_dead_audio_tracks_only_requeues_404_and_410(self):
+        db = MagicMock()
+        db.fetch_audio_tracks_for_audit.return_value = [
+            ("cfc_tambaram", "vid_dead", "https://audio.com/111"),
+            ("cfc_tambaram", "vid_live", "https://audio.com/222"),
+            ("cfc_tambaram", "vid_neterr", "https://audio.com/333"),
+        ]
+        db.requeue_dead_audio_track.return_value = True
+
+        audiocom = MagicMock()
+        audiocom.check_audio_status.side_effect = [404, 200, None]
+
+        requeued = worker.audit_dead_audio_tracks(db, audiocom, limit=50)
+
+        self.assertEqual(requeued, 1)
+        db.requeue_dead_audio_track.assert_called_once_with("cfc_tambaram", "vid_dead", 404)
+
+    def test_check_audio_status_returns_http_code_and_none_on_error(self):
+        client = AudioComClient("tok")
+        client._requests.get = MagicMock(return_value=MagicMock(status_code=404))
+        self.assertEqual(client.check_audio_status("https://audio.com/1879023028587721"), 404)
+        self.assertFalse(client.is_audio_live("https://audio.com/1879023028587721"))
+
+        client._requests.get = MagicMock(side_effect=RuntimeError("timeout"))
+        self.assertIsNone(client.check_audio_status("https://audio.com/1879023028587721"))
 
 
 if __name__ == "__main__":

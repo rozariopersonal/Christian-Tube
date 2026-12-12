@@ -1,3 +1,4 @@
+import 'dart:async' show unawaited;
 import 'package:flutter/foundation.dart' show debugPrint, kIsWeb;
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
@@ -36,6 +37,7 @@ import 'features/playlists/services/playlist_service.dart';
 import 'features/playlists/services/watch_later_service.dart';
 import 'features/profile/admin_users_screen.dart';
 import 'features/admin/screens/audio_processor_report_screen.dart';
+import 'features/admin/services/admin_audio_route_guard.dart';
 import 'features/admin/services/admin_audio_background_coordinator.dart';
 import 'features/admin/services/admin_fcm_service.dart';
 import 'features/admin/services/admin_pending_requests_service.dart';
@@ -49,6 +51,8 @@ import 'core/navigation/navigation_history_service.dart';
 import 'core/services/user_preference_service.dart';
 import 'features/search/models/video_search_models.dart';
 import 'features/search/search_screen.dart';
+import 'features/sermon_rag/controllers/sermon_chat_controller.dart';
+import 'features/sermon_rag/screens/sermon_chat_screen.dart';
 import 'features/shorts/shorts_feed_screen.dart';
 import 'features/user_items/services/user_item_sync_service.dart';
 import 'features/watch/video_player_screen.dart';
@@ -93,10 +97,10 @@ void main() async {
   configureUrlStrategy();
   await AppConfig.initialize();
 
-  // Resolve the dataset revision (used to cache-bust every release-asset URL)
-  // before the first frame so book covers / fonts render at the current
-  // revision instead of a stale cached copy.
-  await ReleaseRevision.load();
+  // Seed cached dataset revision from prefs immediately, then refresh from
+  // the live manifest in the background so startup never blocks on network IO.
+  await ReleaseRevision.loadCached();
+  unawaited(ReleaseRevision.load());
   await UserPreferenceService().initialize();
 
   // Run secondary initializations in background to eliminate startup blank screen
@@ -113,19 +117,19 @@ void main() async {
     } catch (_) {}
   }
 
-  // Native: initialize background audio playback with a bounded timeout so
-  // AudioService is ready before AudioPlayerController is instantiated.
+  // Native: initialize background audio playback without blocking the first
+  // Flutter frame so slow AudioService binding cannot hold the white splash.
   if (!kIsWeb) {
-    try {
-      await JustAudioBackground.init(
+    unawaited(
+      JustAudioBackground.init(
         androidNotificationChannelId: 'org.rozario.christiantube.mobile.channel.audio',
         androidNotificationChannelName: 'Audio playback',
         androidNotificationOngoing: true,
         androidNotificationIcon: 'mipmap/ic_launcher',
-      ).timeout(const Duration(seconds: 3));
-    } catch (e) {
-      debugPrint('JustAudioBackground init warning: $e');
-    }
+      ).timeout(const Duration(seconds: 3)).catchError((Object e) {
+        debugPrint('JustAudioBackground init warning: $e');
+      }),
+    );
   }
 
   runApp(const ChristianApp());
@@ -139,7 +143,8 @@ Future<void> screensaverMain() async {
   WidgetsFlutterBinding.ensureInitialized();
   initPlatformDatabases();
   await AppConfig.initialize();
-  await ReleaseRevision.load();
+  await ReleaseRevision.loadCached();
+  unawaited(ReleaseRevision.load());
   await UserPreferenceService().initialize();
   runApp(const ScriptureScreensaverApp());
 }
@@ -159,6 +164,7 @@ class _ChristianAppState extends State<ChristianApp> {
   final UserPreferenceService _preferenceService = UserPreferenceService();
   bool _wasAdmin = false;
 
+  final GlobalKey<NavigatorState> _rootNavigatorKey = GlobalKey<NavigatorState>();
   late final GoRouter _router;
 
   @override
@@ -178,6 +184,7 @@ class _ChristianAppState extends State<ChristianApp> {
     }
 
     _router = GoRouter(
+      navigatorKey: _rootNavigatorKey,
       initialLocation: initialLoc,
       redirect: (context, state) {
         if (state.matchedLocation == '/' || state.matchedLocation.isEmpty) {
@@ -431,6 +438,16 @@ class _ChristianAppState extends State<ChristianApp> {
               },
             ),
             GoRoute(
+              path: '/sermon-chat',
+              builder: (context, state) => const SermonChatScreen(),
+            ),
+            GoRoute(
+              path: '/sermon-moments',
+              builder: (context, state) => const SermonChatScreen(
+                initialMode: SermonRagMode.moments,
+              ),
+            ),
+            GoRoute(
               path: '/articles',
               builder: (context, state) => ArticleBrowserScreen(
                 langController:
@@ -575,7 +592,7 @@ class _ChristianAppState extends State<ChristianApp> {
             GoRoute(
               path: '/admin/audio-processor',
               redirect: (context, state) =>
-                  AuthService().isAdmin ? null : '/profile',
+                  adminAudioProcessorRedirect(_authService.isAdmin),
               builder: (context, state) => const AudioProcessorReportScreen(),
             ),
           ],
@@ -732,3 +749,4 @@ class _NotFoundScreen extends StatelessWidget {
     );
   }
 }
+

@@ -2,11 +2,14 @@ import 'dart:async';
 import 'dart:convert';
 import 'package:dio/dio.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:google_sign_in/google_sign_in.dart';
 import 'package:mocktail/mocktail.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:mobile/core/api/api_client.dart';
 import 'package:mobile/core/models/user.dart';
 import 'package:mobile/core/services/user_sync_service.dart';
+import 'package:mobile/features/engines/scripture/models/scripture_card.dart';
+import 'package:mobile/features/engines/scripture/services/saved_scripture_service.dart';
 import 'package:mobile/features/auth/auth_service.dart';
 import 'package:mobile/features/auth/services/auth_session_client.dart';
 import 'package:mobile/features/auth/services/auth_token_store.dart';
@@ -14,6 +17,9 @@ import 'package:mobile/features/auth/services/refresh_coordinator.dart';
 import 'package:mobile/features/auth/services/session_bootstrap.dart';
 
 class MockAuthSessionClient extends Mock implements AuthSessionClient {}
+class MockGoogleSignIn extends Mock implements GoogleSignIn {}
+class MockGoogleSignInAccount extends Mock implements GoogleSignInAccount {}
+class MockGoogleSignInAuthentication extends Mock implements GoogleSignInAuthentication {}
 
 class _FakeDioAdapter implements HttpClientAdapter {
   final Future<ResponseBody> Function(RequestOptions options) handler;
@@ -89,6 +95,23 @@ void main() {
       final deviceId = await AuthTokenStore.instance.getOrCreateDeviceId();
       final prefsBefore = await SharedPreferences.getInstance();
       await prefsBefore.setBool('ct_device_onboarding_completed_v1', true);
+      await prefsBefore.setString('user_watch_history_v1', '[{"id":"old"}]');
+      await prefsBefore.setString('video_playheads_map_v1', '{"old":{}}');
+      final savedScripture = SavedScriptureService();
+      await savedScripture.clearAll();
+      await savedScripture.toggleSave(
+        ScriptureCard(
+          id: 'john-3-16',
+          bookNumber: 43,
+          bookName: 'John',
+          chapter: 3,
+          startVerse: 16,
+          endVerse: 16,
+          referenceLabel: 'John 3:16',
+        ),
+        'kjv',
+      );
+      expect(savedScripture.getSavedCards(), hasLength(1));
 
       final mockClient = MockAuthSessionClient();
       when(() => mockClient.logout(accessToken: any(named: 'accessToken')))
@@ -112,6 +135,78 @@ void main() {
       expect(prefs.getString(AuthTokenStore.keyAccessToken), isNull);
       expect(prefs.getString(AuthTokenStore.keyDeviceId), deviceId);
       expect(prefs.getBool('ct_device_onboarding_completed_v1'), isTrue);
+      expect(prefs.getString('user_watch_history_v1'), isNull);
+      expect(prefs.getString('video_playheads_map_v1'), isNull);
+      expect(savedScripture.getSavedCards(), isEmpty);
+      expect(savedScripture.savedCountNotifier.value, 0);
+    });
+
+    test('account switching preserves selected Google account for exchange', () async {
+      const oldUser = User(id: 'old-user', email: 'old@example.com', displayName: 'Old User');
+      const nextUser = User(id: 'new-user', email: 'new@example.com', displayName: 'New User');
+      await AuthTokenStore.instance.saveSession(
+        user: oldUser,
+        accessToken: 'old-access',
+        refreshToken: 'old-refresh',
+        sessionId: 'old-session',
+      );
+
+      final googleSignIn = MockGoogleSignIn();
+      final account = MockGoogleSignInAccount();
+      final googleAuth = MockGoogleSignInAuthentication();
+      when(() => googleSignIn.signIn()).thenAnswer((_) async => account);
+      when(() => account.authentication).thenAnswer((_) async => googleAuth);
+      when(() => account.id).thenReturn(nextUser.id);
+      when(() => account.email).thenReturn(nextUser.email);
+      when(() => account.displayName).thenReturn(nextUser.displayName);
+      when(() => account.photoUrl).thenReturn(null);
+      when(() => googleAuth.idToken).thenReturn('new-google-id-token');
+
+      final sessionClient = MockAuthSessionClient();
+      when(() => sessionClient.logout(accessToken: any(named: 'accessToken')))
+          .thenAnswer((_) async {});
+      when(() => sessionClient.exchangeGoogle(
+            idToken: any(named: 'idToken'),
+            deviceId: any(named: 'deviceId'),
+            deviceLabel: any(named: 'deviceLabel'),
+          )).thenAnswer((_) async => const AuthSessionResult(
+            accessToken: 'new-access',
+            refreshToken: 'new-refresh',
+            sessionId: 'new-session',
+            expiresIn: 3600,
+            user: nextUser,
+          ));
+      final apiClient = ApiClient();
+      apiClient.dio.httpClientAdapter = _FakeDioAdapter((options) async =>
+          ResponseBody.fromString(
+            options.path == '/channels/check-admin'
+                ? '{"isAdmin":false}'
+                : '{}',
+            200,
+            headers: {Headers.contentTypeHeader: [Headers.jsonContentType]},
+          ));
+      final authService = AuthService(
+        apiClient: apiClient,
+        sessionClient: sessionClient,
+        googleSignInForTesting: googleSignIn,
+        registerAsShared: false,
+        skipInitialLoad: true,
+        initialUserForTesting: oldUser,
+      );
+
+      final user = await authService.signInWithGoogle(
+        onConfirmAccountSwitch: (_, __) async => true,
+      );
+
+      verifyNever(() => googleSignIn.signOut());
+      verify(() => sessionClient.exchangeGoogle(
+            idToken: 'new-google-id-token',
+            deviceId: any(named: 'deviceId'),
+            deviceLabel: any(named: 'deviceLabel'),
+          )).called(1);
+      expect(user?.id, nextUser.id);
+      expect(authService.currentUser?.id, nextUser.id);
+      authService.dispose();
     });
 
     test('AuthService clears legacy guest cached user on startup', () async {

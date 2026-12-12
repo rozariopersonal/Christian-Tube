@@ -14,6 +14,7 @@ describe('BibleVersionPickerComponent online availability', () => {
   let versions: ReturnType<typeof signal<string[]>>;
   let preferredLanguages: ReturnType<typeof signal<string[]>>;
   let toggleVersion: ReturnType<typeof vi.fn>;
+  let ensureAvailabilityChecked: ReturnType<typeof vi.fn>;
   let selected: string[];
 
   beforeEach(async () => {
@@ -22,6 +23,7 @@ describe('BibleVersionPickerComponent online availability', () => {
     versions = signal(['nlt']);
     preferredLanguages = signal(['en']);
     toggleVersion = vi.fn(() => 'comparison-changed');
+    ensureAvailabilityChecked = vi.fn().mockResolvedValue(undefined);
     const selectionStub = {
       selectedVersionsSignal: () => versions,
       getSelectedVersions: () => versions(),
@@ -37,13 +39,14 @@ describe('BibleVersionPickerComponent online availability', () => {
       unavailableLabel: (id: string) => {
         const reason = unavailableState()[id.toLowerCase()]?.reason;
         return reason === 'rateLimited'
-          ? 'API limit reached'
+          ? 'Unavailable'
           : reason === 'accessUnavailable'
             ? 'Access unavailable'
             : reason
               ? 'Temporarily unavailable'
               : null;
       },
+      ensureAvailabilityChecked,
     };
 
     await TestBed.configureTestingModule({
@@ -62,6 +65,7 @@ describe('BibleVersionPickerComponent online availability', () => {
   });
 
   it('disables MSG after its online provider is unavailable and guards selection', () => {
+    expect(ensureAvailabilityChecked).toHaveBeenCalledTimes(1);
     fixture.nativeElement.querySelector('.version-trigger').click();
     fixture.detectChanges();
     unavailableState.set({ msg: { reason: 'temporarilyUnavailable', retryAt: Date.now() + 1000 } });
@@ -117,7 +121,7 @@ describe('BibleVersionPickerComponent online availability', () => {
     expect(msgRow).toBeTruthy();
     expect(msgRow?.querySelector<HTMLButtonElement>('.ver-main')?.disabled).toBe(true);
     expect(msgRow?.querySelector<HTMLButtonElement>('.ver-compare-btn')?.disabled).toBe(true);
-    expect(msgRow?.textContent).toContain('API limit reached');
+    expect(msgRow?.textContent).toContain('Unavailable');
   });
 
   it('disables unavailable unselected versions in BibleParallelSheetComponent while allowing removal', () => {
@@ -141,7 +145,7 @@ describe('BibleVersionPickerComponent online availability', () => {
     const nltBtn = rows.find((r) => r.textContent?.includes('New Living Translation'));
 
     expect(msgBtn?.disabled).toBe(true);
-    expect(msgBtn?.textContent).toContain('API limit reached');
+    expect(msgBtn?.textContent).toContain('Unavailable');
     msgBtn?.click();
     expect(toggled).toEqual([]);
 

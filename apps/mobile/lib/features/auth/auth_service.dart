@@ -21,8 +21,10 @@ import '../bible/services/study/bible_study_updater.dart';
 import '../books/services/book_service.dart';
 import '../dictionary/services/dictionary_download_manager.dart';
 import '../engines/scripture/services/bible_download_manager.dart';
+import '../engines/scripture/services/saved_scripture_service.dart';
 import '../songs/services/songs_download_manager.dart';
 import '../user_items/services/user_item_sync_service.dart';
+import '../profile/user_service.dart';
 import 'services/auth_session_client.dart';
 import 'services/auth_token_store.dart';
 import 'services/refresh_coordinator.dart';
@@ -44,6 +46,7 @@ class AuthService extends ChangeNotifier {
   final RefreshCoordinator _refreshCoordinator;
   final SessionBootstrap _bootstrap;
   late GoogleSignIn _googleSignIn;
+  int _authOperationVersion = 0;
 
   User? _currentUser;
   bool _isAdmin = false;
@@ -66,6 +69,7 @@ class AuthService extends ChangeNotifier {
     AuthSessionClient? sessionClient,
     RefreshCoordinator? refreshCoordinator,
     SessionBootstrap? bootstrap,
+    GoogleSignIn? googleSignInForTesting,
     bool registerAsShared = true,
     bool skipInitialLoad = false,
     User? initialUserForTesting,
@@ -89,7 +93,7 @@ class AuthService extends ChangeNotifier {
     if (registerAsShared) {
       shared = this;
     }
-    _initGoogleSignIn();
+    _googleSignIn = googleSignInForTesting ?? _createGoogleSignIn();
     if (!skipInitialLoad) {
       _refreshCoordinator.addSessionListener(_onCoordinatorSessionChanged);
       _refreshCoordinator.registerSilentGoogleFallback(_trySilentGoogleExchange);
@@ -109,8 +113,8 @@ class AuthService extends ChangeNotifier {
     super.dispose();
   }
 
-  void _initGoogleSignIn() {
-    _googleSignIn = GoogleSignIn(
+  GoogleSignIn _createGoogleSignIn() {
+    return GoogleSignIn(
       clientId: kIsWeb ? AppConfig.googleClientId : null,
       serverClientId: kIsWeb ? null : AppConfig.googleClientId,
       scopes: const ['email', 'profile'],
@@ -149,7 +153,9 @@ class AuthService extends ChangeNotifier {
   }
 
   Future<void> _loadUserFromStorage() async {
+    final operationVersion = _authOperationVersion;
     final user = await _tokenStore.readUser();
+    if (operationVersion != _authOperationVersion) return;
     if (user == null) return;
 
     if (user.id.startsWith('guest_') || user.id.startsWith('user_')) {
@@ -162,6 +168,7 @@ class AuthService extends ChangeNotifier {
 
     _currentUser = user;
     _sessionExpired = await _tokenStore.readSessionExpired();
+    if (operationVersion != _authOperationVersion) return;
     unawaited(UserSyncService.instance.onUserChanged(user.id));
     if (user.email.isNotEmpty) {
       await checkIsAdmin(user.email);
@@ -172,6 +179,7 @@ class AuthService extends ChangeNotifier {
       cachedUser: user,
       fetchSilentGoogleIdToken: _fetchSilentGoogleIdToken,
     );
+    if (operationVersion != _authOperationVersion) return;
     if (result.cleared) {
       _currentUser = null;
       _sessionExpired = false;
@@ -205,6 +213,7 @@ class AuthService extends ChangeNotifier {
   }
 
   Future<String?> _trySilentGoogleExchange() async {
+    final operationVersion = _authOperationVersion;
     try {
       final account = await _googleSignIn.signInSilently();
       if (account == null) return null;
@@ -218,6 +227,7 @@ class AuthService extends ChangeNotifier {
         deviceId: deviceId,
         deviceLabel: _tokenStore.getDeviceLabel(),
       );
+      if (operationVersion != _authOperationVersion) return null;
       final user = res.user ??
           User(
             id: account.id,
@@ -350,7 +360,7 @@ class AuthService extends ChangeNotifier {
             return null;
           }
         }
-        await signOut();
+        await _signOut(signOutGoogleProvider: false);
       }
 
       final deviceId = await _tokenStore.getOrCreateDeviceId();
@@ -429,7 +439,10 @@ class AuthService extends ChangeNotifier {
     });
   }
 
-  Future<void> signOut() async {
+  Future<void> signOut() => _signOut(signOutGoogleProvider: true);
+
+  Future<void> _signOut({required bool signOutGoogleProvider}) async {
+    _authOperationVersion++;
     final accessToken = await _tokenStore.getAccessToken();
     final sessionId = await _tokenStore.getSessionId();
     if (accessToken != null &&
@@ -439,9 +452,11 @@ class AuthService extends ChangeNotifier {
       unawaited(_sessionClient.logout(accessToken: accessToken));
     }
 
-    try {
-      await _googleSignIn.signOut();
-    } catch (_) {}
+    if (signOutGoogleProvider) {
+      try {
+        await _googleSignIn.signOut();
+      } catch (_) {}
+    }
 
     _currentUser = null;
     _isAdmin = false;
@@ -450,9 +465,11 @@ class AuthService extends ChangeNotifier {
     _refreshCoordinator.clearBackoff();
 
     await UserSyncService.instance.clearAllDeviceData();
+    await UserService().clearPlaybackDataForSignOut();
     await UserItemSyncService.instance.clearForSignOut();
     await UserPreferenceService.instance.clearForSignOut();
     await UserPushService.instance.unregisterOnSignOut();
+    await SavedScriptureService().clearAll();
     await _wipeAllDownloadsAndLocalDatabases();
 
     try {

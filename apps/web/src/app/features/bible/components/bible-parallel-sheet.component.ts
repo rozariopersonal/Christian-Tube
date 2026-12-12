@@ -1,6 +1,7 @@
 import {
   ChangeDetectionStrategy,
   Component,
+  OnInit,
   computed,
   inject,
   input,
@@ -147,8 +148,12 @@ import { OnlineBibleService } from '../services/online-bible.service';
     `,
   ],
 })
-export class BibleParallelSheetComponent {
+export class BibleParallelSheetComponent implements OnInit {
   private readonly onlineBible = inject(OnlineBibleService);
+
+  ngOnInit(): void {
+    void this.onlineBible.ensureAvailabilityChecked?.();
+  }
 
   readonly primaryId = input.required<string>();
   readonly compareIds = input.required<string[]>();

@@ -1,4 +1,5 @@
 import 'dart:convert';
+
 import 'package:flutter_test/flutter_test.dart';
 import 'package:mobile/core/theme/theme_service.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -14,7 +15,7 @@ void main() {
     test('defaults are set correctly', () {
       final pref = UserPreference.defaults();
       expect(pref.languages, equals(['en']));
-      expect(pref.primaryBibleVersionId, equals('NASB'));
+      expect(pref.primaryBibleVersionId, equals('NLT'));
       expect(pref.themeMode, equals('system'));
       expect(pref.accentColor, equals('blue'));
       expect(pref.defaultPage, equals('feed'));
@@ -137,22 +138,28 @@ void main() {
       expect(decoded['hasCompletedOnboarding'], isTrue);
     });
 
-    test('applyToRuntimeControllers propagates to library and Bible settings', () async {
-      final service = UserPreferenceService.forTesting();
-      const pref = UserPreference(
-        languages: ['ta'],
-        primaryBibleVersionId: 'TAOBVSI',
-        hasCompletedOnboarding: true,
-      );
+    test(
+      'applyToRuntimeControllers propagates to library and Bible settings',
+      () async {
+        final service = UserPreferenceService.forTesting();
+        const pref = UserPreference(
+          languages: ['ta'],
+          primaryBibleVersionId: 'TAOBVSI',
+          hasCompletedOnboarding: true,
+        );
 
-      await service.applyToRuntimeControllers(pref);
+        await service.applyToRuntimeControllers(pref);
 
-      // Verify LibraryLanguagesController has Tamil selected
-      expect(LibraryLanguagesController.instance.state.selectedLanguages, contains('ta'));
+        // Verify LibraryLanguagesController has Tamil selected
+        expect(
+          LibraryLanguagesController.instance.state.selectedLanguages,
+          contains('ta'),
+        );
 
-      // Verify BibleSettingsService has TAOBVSI recorded
-      final bibleSettings = await BibleSettingsService().loadSettings();
-      expect(bibleSettings.lastVersion, equals('TAOBVSI'));
-    });
+        // Verify BibleSettingsService has TAOBVSI recorded
+        final bibleSettings = await BibleSettingsService().loadSettings();
+        expect(bibleSettings.lastVersion, equals('TAOBVSI'));
+      },
+    );
   });
 }

@@ -12,6 +12,7 @@ so the DB-first mobile app picks them up on its next query.
 from __future__ import annotations
 
 import argparse
+import concurrent.futures
 import datetime
 import json
 import logging
@@ -22,6 +23,7 @@ import signal
 import subprocess
 import sys
 import tempfile
+import threading
 import time
 import urllib.parse
 from pathlib import Path
@@ -36,6 +38,7 @@ logging.basicConfig(
     datefmt="%Y-%m-%d %H:%M:%S",
 )
 log = logging.getLogger("youtube-processor")
+NEON_SYNC_LOCK = threading.RLock()
 
 
 # --------------------------------------------------------------------------- #
@@ -215,11 +218,13 @@ class Config:
         timezone: str = "Asia/Kolkata",
         neon_database_url: str | None = None,
         video_pace_seconds: int = 90,
-        daily_process_cap: int = 500,
         neon_push_batch_size: int = 100,
         local_idle_poll_seconds: int = 600,
         sync_now: bool = False,
         auto_update_ytdlp: bool = False,
+        stream_url_batch_size: int = 50,
+        stream_url_interval_seconds: int = 300,
+        stream_url_retry_after_seconds: int = 900,
         daily_devotion_priority_start_hour: int = 6,
         daily_devotion_priority_start_minute: int = 0,
         daily_devotion_priority_duration_minutes: int = 30,
@@ -244,11 +249,13 @@ class Config:
         self.daily_run_minute = daily_run_minute
         self.timezone = timezone
         self.video_pace_seconds = video_pace_seconds
-        self.daily_process_cap = daily_process_cap
         self.neon_push_batch_size = neon_push_batch_size
         self.local_idle_poll_seconds = local_idle_poll_seconds
         self.sync_now = sync_now
         self.auto_update_ytdlp = auto_update_ytdlp
+        self.stream_url_batch_size = max(1, stream_url_batch_size)
+        self.stream_url_interval_seconds = max(30, stream_url_interval_seconds)
+        self.stream_url_retry_after_seconds = max(60, stream_url_retry_after_seconds)
         self.daily_devotion_priority_start_hour = daily_devotion_priority_start_hour
         self.daily_devotion_priority_start_minute = daily_devotion_priority_start_minute
         self.daily_devotion_priority_duration_minutes = max(1, daily_devotion_priority_duration_minutes)
@@ -326,6 +333,12 @@ def load_config(args: argparse.Namespace) -> Config:
     if raw_priority:
         priority_channel_ids = [c.strip() for c in raw_priority.split(",") if c.strip()]
 
+    def _patterns(name: str, defaults: list[str]) -> list[str]:
+        raw = _env(name)
+        if not raw:
+            return defaults
+        return [f"%{p.strip().lower()}%" for p in raw.split(",") if p.strip()]
+
     return Config(
         database_url=working_db_url,
         neon_database_url=neon_db_url,
@@ -345,11 +358,14 @@ def load_config(args: argparse.Namespace) -> Config:
         daily_run_minute=int(_env("DAILY_RUN_MINUTE", "0")),
         timezone=_env("TIMEZONE", "Asia/Kolkata"),
         video_pace_seconds=int(_env("VIDEO_PACE_SECONDS", "90")),
-        daily_process_cap=int(_env("DAILY_PROCESS_CAP", "500")),
-        neon_push_batch_size=int(_env("NEON_PUSH_BATCH_SIZE", "100")),
+        # Production Neon writes intentionally have a fixed 100-video gate.
+        neon_push_batch_size=100,
         local_idle_poll_seconds=int(_env("LOCAL_IDLE_POLL_SECONDS", "600")),
         sync_now=getattr(args, "sync_now", False),
         auto_update_ytdlp=_env("AUTO_UPDATE_YTDLP", "false").lower() in ("1", "true", "yes"),
+        stream_url_batch_size=int(_env("STREAM_URL_BATCH_SIZE", "50")),
+        stream_url_interval_seconds=int(_env("STREAM_URL_INTERVAL_SECONDS", "300")),
+        stream_url_retry_after_seconds=int(_env("STREAM_URL_RETRY_AFTER_SECONDS", "900")),
         daily_devotion_priority_start_hour=int(_env("DAILY_DEVOTION_PRIORITY_START_HOUR", "6")),
         daily_devotion_priority_start_minute=int(_env("DAILY_DEVOTION_PRIORITY_START_MINUTE", "0")),
         daily_devotion_priority_duration_minutes=int(_env("DAILY_DEVOTION_PRIORITY_DURATION_MINUTES", "30")),
@@ -486,6 +502,11 @@ class Database:
                   "is_rescue" BOOLEAN NOT NULL DEFAULT FALSE,
                   "updated_at" TIMESTAMPTZ NOT NULL DEFAULT NOW()
                 );
+                CREATE TABLE IF NOT EXISTS "local_deleted_audio_tracks" (
+                  "video_id" TEXT PRIMARY KEY,
+                  "series_id" TEXT NOT NULL,
+                  "created_at" TIMESTAMPTZ NOT NULL DEFAULT NOW()
+                );
             """)
             self.cur.execute("""
                 CREATE TABLE IF NOT EXISTS "AudioSeries" (
@@ -577,11 +598,8 @@ class Database:
             channel_clause = f" AND ({channel_or})"
             params.extend([f"%{f}%" for f in cfg.channel_filters])
 
-        # Channel ordering:
-        #   1. Daily devotion channels first during their configured morning window.
-        #   2. All configured priority channels (including daily devotion) first.
-        #   2. Tamil channels, then English channels; each largest video-count first.
-        #   3. Within a channel, most recently uploaded first.
+        # Daily devotion gets a temporary first-place boost; all configured
+        # priority channels stay ahead of the general backlog all day.
         priority_clause = ""
         if "{priority_clause}" in sql_template:
             devotion_window_active = is_daily_devotion_priority_window(
@@ -871,6 +889,14 @@ class Database:
         deleted = self.cur.rowcount > 0
         if deleted:
             self.cur.execute(
+                '''INSERT INTO "local_deleted_audio_tracks" ("video_id", "series_id")
+                   VALUES (%s, %s)
+                   ON CONFLICT ("video_id") DO UPDATE SET
+                     "series_id" = EXCLUDED."series_id",
+                     "created_at" = NOW()''',
+                (youtube_video_id, series_id),
+            )
+            self.cur.execute(
                 """UPDATE "AudioSeries" SET
                      "trackCount"=(SELECT COUNT(*) FROM "AudioTrack" WHERE "seriesId"=%s),
                      "latestPublishedAt"=(SELECT MAX("publishedAt") FROM "AudioTrack" WHERE "seriesId"=%s),
@@ -878,6 +904,97 @@ class Database:
                    WHERE "id"=%s""",
                 (series_id, series_id, series_id),
             )
+        return deleted
+
+    def fetch_audio_tracks_for_audit(self, limit: int = 50) -> list[tuple[str, str, str]]:
+        """Returns (seriesId, youtubeVideoId, audioUrl) rows to verify on Audio.com.
+
+        Prioritises tracks with ``streamUrl IS NULL`` (most likely to have
+        failed or stalled transcoding), then oldest ``updatedAt``.
+        """
+        self.cur.execute(
+            """SELECT "seriesId", "youtubeVideoId", "audioUrl"
+               FROM "AudioTrack"
+               WHERE "audioUrl" LIKE 'https://audio.com/%%'
+                 AND "youtubeVideoId" IS NOT NULL
+               ORDER BY CASE WHEN "streamUrl" IS NULL THEN 0 ELSE 1 END,
+                        "updatedAt" ASC
+               LIMIT %s""",
+            (limit,),
+        )
+        return list(self.cur.fetchall())
+
+    def fetch_missing_stream_url_tracks(
+        self, limit: int, retry_after_seconds: int
+    ) -> list[tuple[str, str, str, str]]:
+        """Returns completed processor tracks whose Audio.com stream is missing."""
+        self.cur.execute(
+            '''SELECT t."id", t."seriesId", t."youtubeVideoId", t."audioUrl"
+               FROM "AudioTrack" t
+               JOIN "Video" v ON v.id = t."youtubeVideoId"
+               JOIN "VideoPipelineStatus" s ON s."videoId" = v.id
+               WHERE v.type = 'VIDEO'
+                 AND v."audioUrl" IS NOT NULL
+                 AND s.ingest->>'processedBy' IN ('desktop', 'mobile')
+                 AND s.ingest->>'status' = 'completed'
+                 AND t."audioUrl" LIKE 'https://audio.com/%%'
+                 AND (t."streamUrl" IS NULL OR BTRIM(t."streamUrl") = '')
+                 AND t."updatedAt" <= NOW() - (%s * INTERVAL '1 second')
+               ORDER BY t."updatedAt" ASC
+               LIMIT %s''',
+            (max(60, int(retry_after_seconds)), max(1, int(limit))),
+        )
+        return list(self.cur.fetchall())
+
+    def record_stream_url_attempt(
+        self, track_id: str, video_id: str, stream_url: str | None
+    ) -> bool:
+        """Backfills a stream if still missing, or advances retry time when absent."""
+        if stream_url:
+            self.cur.execute(
+                '''UPDATE "AudioTrack"
+                   SET "streamUrl" = %s, "updatedAt" = NOW()
+                   WHERE "id" = %s
+                     AND ("streamUrl" IS NULL OR BTRIM("streamUrl") = '')''',
+                (stream_url, track_id),
+            )
+            updated = self.cur.rowcount > 0
+            if updated:
+                self.mark_dirty(video_id)
+        else:
+            self.cur.execute(
+                '''UPDATE "AudioTrack" SET "updatedAt" = NOW()
+                   WHERE "id" = %s
+                     AND ("streamUrl" IS NULL OR BTRIM("streamUrl") = '')''',
+                (track_id,),
+            )
+            updated = self.cur.rowcount > 0
+        return updated
+
+    def requeue_dead_audio_track(
+        self, series_id: str, youtube_video_id: str, status_code: int | None = None
+    ) -> bool:
+        """Removes a 404 AudioTrack and resets the Video to pending for re-upload."""
+        deleted = self.delete_audio_track(series_id, youtube_video_id)
+        last_error = (
+            f"Audio.com returned HTTP {status_code}; queued for re-upload"
+            if status_code in (404, 410)
+            else "Audio.com item unavailable; queued for re-upload"
+        )
+        self.cur.execute(
+            """UPDATE "Video" SET "audioUrl"=NULL, "updatedAt"=NOW() WHERE "id"=%s""",
+            (youtube_video_id,),
+        )
+        self.cur.execute(
+            """INSERT INTO "VideoPipelineStatus" ("videoId", "ingest", "updatedAt")
+               VALUES (%s, jsonb_build_object('status', 'pending', 'lastError', %s), NOW())
+               ON CONFLICT ("videoId") DO UPDATE SET
+                 "ingest" = COALESCE("VideoPipelineStatus"."ingest", '{}'::jsonb)
+                            || jsonb_build_object('status', 'pending', 'lastError', %s),
+                 "updatedAt" = NOW()""",
+            (youtube_video_id, last_error, last_error),
+        )
+        self.mark_dirty(youtube_video_id)
         return deleted
 
     def upsert_audio_series_and_track(
@@ -976,6 +1093,10 @@ class Database:
                     """DELETE FROM "AudioSeries" WHERE "id"=%s AND "trackCount"=0""",
                     (recompute_id,),
                 )
+        self.cur.execute(
+            'DELETE FROM "local_deleted_audio_tracks" WHERE "video_id" = %s',
+            (track.get("youtubeVideoId") or track["id"],),
+        )
         log.info("  registered track %s with Neon audio catalog (series: %s)", track["id"], series_id)
 
     def mark_short(self, video_id: str) -> None:
@@ -1262,10 +1383,9 @@ class AudioComClient:
         referenced_ids: set[str] | None = None,
     ) -> tuple[str, str | None]:
         """
-        Uploads audio to Audio.com and returns (audio_url, stream_url).
+        Uploads audio to Audio.com and returns (audio_url, None).
         - audio_url:  human-readable landing page (https://audio.com/{id})
-        - stream_url: direct CDN audio file URL for streaming (resolved after
-                       transcoding), or None if transcoding hasn't completed.
+        - stream_url: None; a separate batch worker resolves it after upload.
 
         ``referenced_ids`` (optional): Audio.com ids already claimed by another
         Neon track. A title-matched candidate is reused only when it is NOT in
@@ -1284,8 +1404,7 @@ class AudioComClient:
             if not self.is_audio_live(audio_url):
                 continue
             log.info("  track '%s' already exists on Audio.com (id: %s), reusing existing", title, existing_id)
-            stream_url = self._resolve_stream_url(existing_id)
-            return audio_url, stream_url
+            return audio_url, None
 
         file_size = audio_file.stat().st_size
         mime = "audio/mpeg" if audio_file.suffix.lower() == ".mp3" else "audio/wav"
@@ -1368,11 +1487,10 @@ class AudioComClient:
 
         audio_url = f"https://audio.com/{audio_id}"
 
-        # 7. Resolve direct stream URL (poll for transcoding completion)
-        stream_url = self._resolve_stream_url(str(audio_id))
-
-        log.info("  successfully uploaded to Audio.com: %s (stream: %s)", audio_url, stream_url or "pending")
-        return audio_url, stream_url
+        # Stream resolution runs independently in bounded batches so upload
+        # processing never waits on Audio.com transcoding.
+        log.info("  successfully uploaded to Audio.com: %s (stream resolution queued)", audio_url)
+        return audio_url, None
 
     def _resolve_stream_url(self, audio_id: str, max_attempts: int = 10, delay: int = 3) -> str | None:
         """
@@ -1385,35 +1503,70 @@ class AudioComClient:
         URL when no transcode is available yet, and retries up to max_attempts.
         """
         for attempt in range(1, max_attempts + 1):
-            try:
-                resp = self._requests.get(
-                    f"{self.api}/audio/view?id={audio_id}",
-                    headers=self.headers,
-                    timeout=15,
-                )
-                if resp.status_code == 200:
-                    data = resp.json()
-                    transcodings = data.get("transcodings") or data.get("sources") or []
-                    # Prefer an mp3 transcode (>192kbps preferred, any mp3 ok).
-                    stream = None
-                    for t in transcodings:
-                        if (t.get("format") or "").lower() == "mp3":
-                            stream = t.get("url")
-                            break
-                    if not stream:
-                        play = data.get("play") or {}
-                        stream = (play.get("url") or play.get("stream_url") or play.get("streamUrl"))
-                    if stream:
-                        log.info("  resolved stream URL on attempt %d/%d", attempt, max_attempts)
-                        return stream
-            except Exception as e:
-                log.warning("  stream URL resolve attempt %d failed: %s", attempt, e)
+            stream, status = self._fetch_stream_url_once(audio_id)
+            if stream:
+                log.info("  resolved stream URL on attempt %d/%d", attempt, max_attempts)
+                return stream
+            if status in (404, 410):
+                log.warning("  Audio.com item %s is gone (HTTP %d)", audio_id, status)
+                return None
 
             if attempt < max_attempts:
                 time.sleep(delay)
 
         log.warning("  could not resolve stream URL after %d attempts (transcoding may still be in progress)", max_attempts)
         return None
+
+    def _fetch_stream_url_once(self, audio_id: str) -> tuple[str | None, int | None]:
+        """Makes one Audio.com view request and returns its stream/status."""
+        try:
+            resp = self._requests.get(
+                f"{self.api}/audio/view?id={audio_id}",
+                headers=self.headers,
+                timeout=15,
+            )
+        except Exception as exc:
+            log.warning("  stream URL request failed (%s)", type(exc).__name__)
+            return None, None
+        if resp.status_code != 200:
+            return None, resp.status_code
+        try:
+            data = resp.json()
+        except Exception:
+            log.warning("  Audio.com returned invalid JSON for stream lookup")
+            return None, resp.status_code
+        transcodings = data.get("transcodings") or data.get("sources") or []
+        stream = next(
+            (
+                t.get("url")
+                for t in transcodings
+                if (t.get("format") or "").lower() == "mp3" and t.get("url")
+            ),
+            None,
+        )
+        if not stream:
+            play = data.get("play") or {}
+            stream = play.get("url") or play.get("stream_url") or play.get("streamUrl")
+        return stream, resp.status_code
+
+    def check_audio_status(self, audio_url: str) -> int | None:
+        """Returns the HTTP status code from Audio.com ``/audio/view``, or None on error."""
+        if not audio_url or "audio.com/" not in audio_url:
+            return None
+        audio_id = audio_url.split("audio.com/")[-1].split("?")[0]
+        audio_id = "".join(ch for ch in audio_id if ch.isdigit())
+        if not audio_id:
+            return None
+        try:
+            resp = self._requests.get(
+                f"{self.api}/audio/view?id={audio_id}",
+                headers=self.headers,
+                timeout=15,
+            )
+            return resp.status_code
+        except Exception as e:
+            log.warning("  live-check for audio %s failed: %s", audio_id, e)
+            return None
 
     def is_audio_live(self, audio_url: str) -> bool:
         """
@@ -1423,22 +1576,7 @@ class AudioComClient:
         audio id that has since been deleted on Audio.com (404). A deleted
         audio must be re-uploaded, not silently reused.
         """
-        if not audio_url or "audio.com/" not in audio_url:
-            return False
-        audio_id = audio_url.split("audio.com/")[-1].split("?")[0]
-        audio_id = "".join(ch for ch in audio_id if ch.isdigit())
-        if not audio_id:
-            return False
-        try:
-            resp = self._requests.get(
-                f"{self.api}/audio/view?id={audio_id}",
-                headers=self.headers,
-                timeout=15,
-            )
-            return resp.status_code == 200
-        except Exception as e:
-            log.warning("  live-check for audio %s failed: %s", audio_id, e)
-            return False
+        return self.check_audio_status(audio_url) == 200
 
     def purge_all(self) -> int:
         """
@@ -1522,7 +1660,6 @@ class AudioComClient:
         self._collection_cache.clear()
         log.info("Audio.com purge complete: %d audio track(s) deleted", deleted)
         return deleted
-
 
 def slugify(text: str) -> str:
     """Creates a clean URL-safe slug for series IDs."""
@@ -2106,7 +2243,7 @@ def process_video(db: Database, audiocom: AudioComClient, cfg: Config, row: tupl
 
             if matched_id:
                 audio_url = f"https://audio.com/{matched_id}"
-                stream_url = audiocom._resolve_stream_url(matched_id)
+                stream_url = None
                 speaker = extract_speaker(title, db_desc, channel or "Unknown")
                 primary_lang, _ = detect_languages(title or "", db_desc, map_language(channel_lang))
                 thumbnail = db_thumbnail or f"https://img.youtube.com/vi/{video_id}/hqdefault.jpg"
@@ -2181,7 +2318,6 @@ def process_video(db: Database, audiocom: AudioComClient, cfg: Config, row: tupl
                 collection_name=collection_name,
                 referenced_ids=referenced_ids,
             )
-
             # 4. Register the track and its series directly in PostgreSQL (Neon)
             pub_date = published_at if isinstance(published_at, str) or hasattr(published_at, "isoformat") else None
             db.upsert_audio_series_and_track(
@@ -2217,6 +2353,143 @@ def process_video(db: Database, audiocom: AudioComClient, cfg: Config, row: tupl
         log.error(">> Failed processing %s: %s%s", video_id, "PERMANENT " if permanent else "", err)
         db.mark_failed(video_id, err, permanent=permanent)
         return None
+
+
+def audit_dead_audio_tracks(db: Database, audiocom: AudioComClient, limit: int = 50) -> int:
+    """Checks existing AudioTrack rows against Audio.com and re-queues 404/410 tracks.
+
+    Only deletes when Audio.com explicitly responds 404 or 410 so transient
+    network errors or 5xx responses never drop valid tracks.
+    """
+    rows = db.fetch_audio_tracks_for_audit(limit=limit)
+    requeued = 0
+    for series_id, video_id, audio_url in rows:
+        status = audiocom.check_audio_status(audio_url)
+        if status in (404, 410):
+            log.warning(
+                "  [audit] Dead Audio.com track %s (%s -> HTTP %d); removing & re-queuing.",
+                video_id, audio_url, status,
+            )
+            if db.requeue_dead_audio_track(series_id, video_id, status):
+                requeued += 1
+    if requeued:
+        log.info("  [audit] Re-queued %d dead Audio.com track(s) for re-upload.", requeued)
+    return requeued
+
+
+def resolve_missing_stream_urls(
+    local_database_url: str,
+    neon_database_url: str,
+    audiocom: AudioComClient,
+    cfg: Config,
+    limit: int = 50,
+    retry_after_seconds: int = 900,
+) -> dict[str, int]:
+    """Resolve one Audio.com stream per eligible row without delaying uploads.
+
+    Candidates are desktop-completed videos with a saved Audio.com URL and no
+    stream URL. Each item gets one request per batch. Results are staged in the
+    local database; Neon is flushed only when the dirty-video count reaches the
+    configured batch size. A confirmed 404/410 returns the video to the local
+    upload queue and records a tombstone for that later Neon flush.
+    """
+    local_db = None
+    try:
+        local_db = Database(local_database_url)
+        rows = local_db.fetch_missing_stream_url_tracks(limit, retry_after_seconds)
+        if not rows:
+            return {"checked": 0, "resolved": 0, "unresolved": 0, "requeued": 0, "pushed": 0}
+
+        def resolve_one(row: tuple[str, str, str, str]) -> tuple[str, str, str, str | None, int | None]:
+            track_id, series_id, video_id, audio_url = row
+            parsed = urllib.parse.urlsplit((audio_url or "").strip())
+            if parsed.hostname not in {"audio.com", "www.audio.com"}:
+                return track_id, series_id, video_id, None, None
+            audio_id = parsed.path.strip("/")
+            if not audio_id.isdigit():
+                return track_id, series_id, video_id, None, None
+            try:
+                stream_url, status = audiocom._fetch_stream_url_once(audio_id)
+            except Exception as exc:
+                log.warning("  [stream-url] lookup failed (%s)", type(exc).__name__)
+                return track_id, series_id, video_id, None, None
+            if not stream_url:
+                return track_id, series_id, video_id, None, status
+            stream = urllib.parse.urlsplit(stream_url.strip())
+            if stream.scheme not in {"http", "https"} or not stream.netloc:
+                log.warning("  [stream-url] Audio.com returned an invalid stream URL")
+                return track_id, series_id, video_id, None, status
+            return track_id, series_id, video_id, stream_url.strip(), status
+
+        with concurrent.futures.ThreadPoolExecutor(max_workers=min(4, len(rows))) as pool:
+            results = list(pool.map(resolve_one, rows))
+
+        resolved = 0
+        unresolved = 0
+        requeued = 0
+        pushed = 0
+        with NEON_SYNC_LOCK:
+            for track_id, series_id, video_id, stream_url, status in results:
+                if status in (404, 410):
+                    if local_db.requeue_dead_audio_track(series_id, video_id, status):
+                        requeued += 1
+                    continue
+                updated = local_db.record_stream_url_attempt(track_id, video_id, stream_url)
+                if stream_url and updated:
+                    resolved += 1
+                elif not stream_url:
+                    unresolved += 1
+            dirty_ids = local_db.get_dirty_video_ids()
+            if len(dirty_ids) >= max(1, cfg.neon_push_batch_size):
+                sync_result = sync_with_neon(
+                    local_db,
+                    neon_database_url,
+                    cfg,
+                    rescue_video_ids=dirty_ids,
+                )
+                pushed = sync_result.get("pushed", 0)
+        return {
+            "checked": len(rows),
+            "resolved": resolved,
+            "unresolved": unresolved,
+            "requeued": requeued,
+            "pushed": pushed,
+        }
+    finally:
+        if local_db is not None:
+            local_db.close()
+
+
+def stream_url_resolution_loop(
+    local_database_url: str,
+    neon_database_url: str,
+    audiocom: AudioComClient,
+    stop_event: threading.Event,
+    batch_size: int,
+    interval_seconds: int,
+    retry_after_seconds: int,
+    cfg: Config,
+) -> None:
+    """Runs stream lookups independently of the video upload loop."""
+    while not stop_event.is_set():
+        try:
+            stats = resolve_missing_stream_urls(
+                local_database_url,
+                neon_database_url,
+                audiocom,
+                cfg,
+                limit=batch_size,
+                retry_after_seconds=retry_after_seconds,
+            )
+            if stats["checked"]:
+                log.info(
+                    "[stream-url] checked %d track(s), resolved %d, pending %d, requeued dead %d, pushed %d",
+                    stats["checked"], stats["resolved"], stats["unresolved"], stats["requeued"], stats["pushed"],
+                )
+        except Exception as exc:
+            log.error("[stream-url] batch failed (%s); will retry next interval", type(exc).__name__)
+        if stop_event.wait(interval_seconds):
+            break
 
 
 # --------------------------------------------------------------------------- #
@@ -2314,6 +2587,14 @@ def _interruptible_sleep(seconds: int) -> None:
 # --------------------------------------------------------------------------- #
 # Two-Way Neon Sync (Local Postgres <-> Neon Postgres)
 # --------------------------------------------------------------------------- #
+def _serialized_neon_sync(function):
+    def wrapped(*args, **kwargs):
+        with NEON_SYNC_LOCK:
+            return function(*args, **kwargs)
+    return wrapped
+
+
+@_serialized_neon_sync
 def sync_with_neon(
     local_db: Database,
     neon_url: str,
@@ -2332,6 +2613,18 @@ def sync_with_neon(
 
     is_rescue_only = rescue_video_ids is not None
     dirty_ids = list(rescue_video_ids) if is_rescue_only else local_db.get_dirty_video_ids()
+    staged_dirty_ids: list[str] = []
+    push_threshold = max(1, int(cfg.neon_push_batch_size))
+    if dirty_ids and len(dirty_ids) < push_threshold:
+        log.info(
+            "Holding Neon push at %d/%d dirty videos; waiting for the batch threshold",
+            len(dirty_ids), push_threshold,
+        )
+        if is_rescue_only:
+            return {"pushed": 0, "pulled": 0}
+        staged_dirty_ids = dirty_ids
+        dirty_ids = []
+    staged_dirty_set = set(staged_dirty_ids)
     pushed_count = 0
     pulled_count = 0
 
@@ -2345,6 +2638,14 @@ def sync_with_neon(
     try:
         # 1. PUSH (Local -> Neon)
         if dirty_ids:
+            local_db.cur.execute(
+                '''SELECT "video_id", "series_id" FROM "local_deleted_audio_tracks"
+                   WHERE "video_id" = ANY(%s::text[])''',
+                (dirty_ids,),
+            )
+            deleted_track_rows = local_db.cur.fetchall()
+            deleted_video_ids = [row[0] for row in deleted_track_rows]
+
             # 1a. Push Video.audioUrl & Video.type='SHORT'
             local_db.cur.execute(
                 """SELECT "id", "type", "audioUrl" FROM "Video" WHERE "id" = ANY(%s::text[])""",
@@ -2362,6 +2663,11 @@ def sync_with_neon(
                         """UPDATE "Video" SET "type" = 'SHORT' WHERE "id" = %s AND "audioUrl" IS NULL AND COALESCE("mediaKind"::text, 'VIDEO') = 'VIDEO' AND "curatedAt" IS NULL""",
                         (vid,),
                     )
+            if deleted_video_ids:
+                neon_db.cur.execute(
+                    'UPDATE "Video" SET "audioUrl" = NULL WHERE "id" = ANY(%s::text[])',
+                    (deleted_video_ids,),
+                )
 
             # 1b. Push touched AudioSeries (never overwriting trackCount/latestPublishedAt)
             local_db.cur.execute(
@@ -2416,11 +2722,36 @@ def sync_with_neon(
                          "seriesId"=EXCLUDED."seriesId",
                          "title"=EXCLUDED."title",
                          "speaker"=EXCLUDED."speaker",
-                         "streamUrl"=COALESCE("AudioTrack"."streamUrl", EXCLUDED."streamUrl"),
+                         "audioUrl"=EXCLUDED."audioUrl",
+                         "streamUrl"=COALESCE(EXCLUDED."streamUrl", "AudioTrack"."streamUrl"),
                          "updatedAt"=NOW()""",
                     track_rows,
                     template="(%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,NOW(),NOW())",
                 )
+                neon_db.cur.execute(
+                    '''UPDATE "Video" v SET "audioUrl" = t."audioUrl"
+                       FROM "AudioTrack" t
+                       WHERE t."youtubeVideoId" = v.id
+                         AND v.id = ANY(%s::text[])''',
+                    (dirty_ids,),
+                )
+
+            # 1c. Apply local deletion tombstones only after the batch threshold.
+            if deleted_track_rows:
+                series_ids = sorted({row[1] for row in deleted_track_rows})
+                neon_db.cur.execute(
+                    'DELETE FROM "AudioTrack" WHERE "youtubeVideoId" = ANY(%s::text[])',
+                    (deleted_video_ids,),
+                )
+                for sid in series_ids:
+                    neon_db.cur.execute(
+                        '''UPDATE "AudioSeries" SET
+                             "trackCount"=(SELECT COUNT(*) FROM "AudioTrack" WHERE "seriesId"=%s),
+                             "latestPublishedAt"=(SELECT MAX("publishedAt") FROM "AudioTrack" WHERE "seriesId"=%s),
+                             "updatedAt"=NOW()
+                           WHERE "id"=%s''',
+                        (sid, sid, sid),
+                    )
 
             # 1d. Recompute AudioSeries counts ON NEON (never overwrite with local counts)
             for sid in touched_series_ids:
@@ -2433,9 +2764,37 @@ def sync_with_neon(
                     (sid, sid, sid),
                 )
 
-            # 1e. Push VideoPipelineStatus with FK guard (deleted private videos) & conflict guard
+            # 1e. Push locally transcribed text with the same 100-video dirty batch.
+            # Chunk rows and vectors remain local-ledger + Upstash data; only the
+            # canonical transcript is mirrored to Neon for the mobile/API clients.
             local_db.cur.execute(
-                """SELECT "videoId", COALESCE("ingest", '{}'::jsonb)::text
+                '''SELECT "videoId", "content", "source", "contentVersion", "wordCount",
+                          "segmentCount", "maxSec", "createdAt", "updatedAt"
+                   FROM "Transcription" WHERE "videoId" = ANY(%s::text[])''',
+                (dirty_ids,),
+            )
+            transcription_rows = local_db.cur.fetchall()
+            if transcription_rows:
+                execute_values(
+                    neon_db.cur,
+                    '''INSERT INTO "Transcription"
+                         ("videoId","content","source","contentVersion","wordCount","segmentCount","maxSec","createdAt","updatedAt")
+                       SELECT data.video_id, data.content, data.source, data.content_version,
+                              data.word_count, data.segment_count, data.max_sec, data.created_at, data.updated_at
+                       FROM (VALUES %s) AS data(video_id, content, source, content_version, word_count, segment_count, max_sec, created_at, updated_at)
+                       WHERE EXISTS (SELECT 1 FROM "Video" v WHERE v."id" = data.video_id)
+                       ON CONFLICT ("videoId") DO UPDATE SET
+                         "content"=EXCLUDED."content", "source"=EXCLUDED."source",
+                         "contentVersion"=EXCLUDED."contentVersion", "wordCount"=EXCLUDED."wordCount",
+                         "segmentCount"=EXCLUDED."segmentCount", "maxSec"=EXCLUDED."maxSec",
+                         "updatedAt"=EXCLUDED."updatedAt"''',
+                    transcription_rows,
+                )
+
+            # 1f. Push VideoPipelineStatus with FK guard (deleted private videos) & conflict guard
+            local_db.cur.execute(
+                """SELECT "videoId", COALESCE("ingest", '{}'::jsonb)::text,
+                          COALESCE("transcription", '{}'::jsonb)::text
                    FROM "VideoPipelineStatus"
                    WHERE "videoId" = ANY(%s::text[])""",
                 (dirty_ids,),
@@ -2444,9 +2803,10 @@ def sync_with_neon(
             if status_rows:
                 execute_values(
                     neon_db.cur,
-                    """INSERT INTO "VideoPipelineStatus" ("videoId", "ingest", "updatedAt")
-                       SELECT data.video_id, COALESCE(data.ingest::jsonb, '{}'::jsonb), CURRENT_TIMESTAMP
-                       FROM (VALUES %s) AS data(video_id, ingest)
+                    """INSERT INTO "VideoPipelineStatus" ("videoId", "ingest", "transcription", "updatedAt")
+                       SELECT data.video_id, COALESCE(data.ingest::jsonb, '{}'::jsonb),
+                              COALESCE(data.transcription::jsonb, '{}'::jsonb), CURRENT_TIMESTAMP
+                       FROM (VALUES %s) AS data(video_id, ingest, transcription)
                        WHERE EXISTS (SELECT 1 FROM "Video" v WHERE v."id" = data.video_id)
                        ON CONFLICT ("videoId") DO UPDATE SET
                          "ingest" = CASE
@@ -2454,8 +2814,22 @@ def sync_with_neon(
                              THEN "VideoPipelineStatus"."ingest"
                            ELSE COALESCE("VideoPipelineStatus"."ingest", '{}'::jsonb) || EXCLUDED."ingest"
                          END,
+                         "transcription" = COALESCE("VideoPipelineStatus"."transcription", '{}'::jsonb) || EXCLUDED."transcription",
                          "updatedAt" = CURRENT_TIMESTAMP""",
                     status_rows,
+                )
+            if deleted_video_ids:
+                neon_db.cur.execute(
+                    '''UPDATE "VideoPipelineStatus"
+                       SET "ingest" = COALESCE("ingest", '{}'::jsonb)
+                                        || '{"status":"pending","lastError":"Audio.com item unavailable; queued for re-upload"}'::jsonb,
+                           "updatedAt" = CURRENT_TIMESTAMP
+                       WHERE "videoId" = ANY(%s::text[])''',
+                    (deleted_video_ids,),
+                )
+                local_db.cur.execute(
+                    'DELETE FROM "local_deleted_audio_tracks" WHERE "video_id" = ANY(%s::text[])',
+                    (deleted_video_ids,),
                 )
 
             local_db.clear_dirty_video_ids(dirty_ids)
@@ -2526,6 +2900,8 @@ def sync_with_neon(
                     (last_pull_at,),
                 )
             video_rows = neon_db.cur.fetchall()
+            if staged_dirty_set:
+                video_rows = [row for row in video_rows if row[0] not in staged_dirty_set]
             for i in range(0, len(video_rows), 500):
                 chunk = video_rows[i : i + 500]
                 execute_values(
@@ -2605,6 +2981,8 @@ def sync_with_neon(
                     (last_pull_at,),
                 )
             t_rows = neon_db.cur.fetchall()
+            if staged_dirty_set:
+                t_rows = [row for row in t_rows if row[8] not in staged_dirty_set]
             for i in range(0, len(t_rows), 500):
                 chunk = t_rows[i : i + 500]
                 execute_values(
@@ -2639,6 +3017,8 @@ def sync_with_neon(
                     (last_pull_at,),
                 )
             ps_rows = neon_db.cur.fetchall()
+            if staged_dirty_set:
+                ps_rows = [row for row in ps_rows if row[0] not in staged_dirty_set]
             externally_done_ids: list[str] = []
             for i in range(0, len(ps_rows), 500):
                 chunk = ps_rows[i : i + 500]
@@ -2692,6 +3072,8 @@ def main():
     parser.add_argument("--channels", type=str, help="Comma-separated channel name filter (ILIKE match, e.g. 'CFC,NCCF')")
     parser.add_argument("--purge-audiocom", action="store_true", help="Delete ALL existing Audio.com uploads before processing")
     parser.add_argument("--sync-now", action="store_true", help="Run a 2-way Local <-> Neon sync immediately and exit")
+    parser.add_argument("--audit-audio", action="store_true", help="Audit AudioTrack rows for 404 Audio.com links and re-queue them")
+    parser.add_argument("--resolve-stream-urls", action="store_true", help="Run one bounded stream URL resolution batch and exit")
     args = parser.parse_args()
 
     signal.signal(signal.SIGINT, handle_signal)
@@ -2707,8 +3089,36 @@ def main():
     else:
         log.info("Starting YouTube Video Processor service (mode: dual-db always-on)...")
 
-    db = Database(cfg.database_url)
     audiocom = AudioComClient(cfg.audio_com_token)
+
+    if args.resolve_stream_urls:
+        stats = resolve_missing_stream_urls(
+            cfg.database_url,
+            cfg.neon_database_url,
+            audiocom,
+            cfg,
+            limit=cfg.stream_url_batch_size,
+            retry_after_seconds=cfg.stream_url_retry_after_seconds,
+        )
+        log.info(
+            "[stream-url] one-shot batch checked %d track(s), resolved %d, pending %d, requeued dead %d, pushed %d",
+            stats["checked"], stats["resolved"], stats["unresolved"], stats["requeued"], stats["pushed"],
+        )
+        return
+
+    db = Database(cfg.database_url)
+
+    # Manual --audit-audio mode
+    if getattr(args, "audit_audio", False):
+        try:
+            requeued = audit_dead_audio_tracks(db, audiocom, limit=cfg.batch_limit or 200)
+            if requeued:
+                dirty_ids = db.get_dirty_video_ids()
+                if dirty_ids:
+                    sync_with_neon(db, cfg.neon_database_url, cfg, rescue_video_ids=dirty_ids)
+        finally:
+            db.close()
+        return
 
     # Manual --sync-now mode
     if cfg.sync_now:
@@ -2742,15 +3152,27 @@ def main():
     # ----------------------------------------------------------------------- #
     # Dual-DB Always-On Mode (Local Postgres + Once-a-Day Neon Sync)
     # ----------------------------------------------------------------------- #
-    daily_count = 0
-    daily_date = datetime.datetime.now(_tz(cfg.timezone)).date()
+    stream_stop = threading.Event()
+    stream_thread = None
+    if not cfg.once:
+        stream_thread = threading.Thread(
+            target=stream_url_resolution_loop,
+            name="audio-stream-url-resolver",
+            daemon=True,
+            args=(
+                cfg.database_url,
+                cfg.neon_database_url,
+                audiocom,
+                stream_stop,
+                cfg.stream_url_batch_size,
+                cfg.stream_url_interval_seconds,
+                cfg.stream_url_retry_after_seconds,
+                cfg,
+            ),
+        )
+        stream_thread.start()
     try:
         while _running:
-            today = datetime.datetime.now(_tz(cfg.timezone)).date()
-            if today != daily_date:
-                daily_date = today
-                daily_count = 0
-
             # 1. Cold-start seed OR once-per-calendar-day Neon sync
             sync_state = db.get_sync_state()
             if sync_state["last_pull_at"] is None or should_run_daily_sync(
@@ -2761,23 +3183,14 @@ def main():
             ):
                 try:
                     sync_with_neon(db, cfg.neon_database_url, cfg)
+                    audit_dead_audio_tracks(db, audiocom, limit=50)
                 except Exception as e:
                     log.error("Daily Neon sync failed (will retry on next tick): %s", e)
 
-            # 2. Enforce daily processing cap (still allows daily sync above)
-            if daily_count >= cfg.daily_process_cap:
-                log.info(
-                    "Daily processing cap (%d/%d) reached. Sleeping %ds...",
-                    daily_count, cfg.daily_process_cap, cfg.local_idle_poll_seconds,
-                )
-                if cfg.once:
-                    break
-                _interruptible_sleep(cfg.local_idle_poll_seconds)
-                continue
-
             # 3. Fetch next eligible video(s) from Local Postgres (7d rescue first, then oldest-first)
             orig_limit = cfg.batch_limit
-            cfg.batch_limit = 1 if not cfg.once else min(cfg.batch_limit, max(1, cfg.daily_process_cap - daily_count))
+            if not cfg.once:
+                cfg.batch_limit = 1
             try:
                 videos = db.fetch_eligible_videos(cfg)
             finally:
@@ -2799,7 +3212,6 @@ def main():
                 if res:
                     db.mark_completed(res[0], res[1])
                     db.mark_dirty(res[0])
-                    daily_count += 1
                 else:
                     # Short or failed — still mark dirty so Neon learns about Shorts/dead videos
                     db.mark_dirty(video_id)
@@ -2818,6 +3230,9 @@ def main():
             if cfg.once:
                 break
     finally:
+        stream_stop.set()
+        if stream_thread is not None:
+            stream_thread.join(timeout=5)
         db.close()
         log.info("YouTube Video Processor stopped.")
 

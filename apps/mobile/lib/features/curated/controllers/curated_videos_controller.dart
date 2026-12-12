@@ -119,6 +119,18 @@ class CuratedVideosController extends ChangeNotifier {
     }
   }
 
+  /// Loads only group options without altering [state.errorMessage].
+  Future<void> loadGroupsOnly({bool includeAdminGroups = true}) async {
+    try {
+      final groups = includeAdminGroups
+          ? await _groupsService.fetchAdminGroups()
+          : await _groupsService.fetchPublicGroups(forceRefresh: true);
+      _emit(_state.copyWith(groups: groups));
+    } catch (_) {
+      // Optional metadata; keep dialog usable even if group fetch fails.
+    }
+  }
+
   Future<void> refreshVideos() async {
     _emit(_state.copyWith(isLoading: true, clearError: true));
     try {

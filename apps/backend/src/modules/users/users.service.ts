@@ -42,10 +42,15 @@ const VALID_WATCH_ITEM_TYPES = new Set<string>([
 
 const PREF_FIELDS = [
   'languages',
+  'videoChannelIds',
+  'shortsChannelIds',
   'primaryBibleVersionId',
+  'bibleVersionIds',
   'themeMode',
   'accentColor',
   'defaultPage',
+  'dailyReminderEnabled',
+  'dailyReminderTime',
   'lockScreenWordFeedEnabled',
   'lockScreenRefreshIntervalMinutes',
   'hasCompletedOnboarding',
@@ -170,10 +175,15 @@ export class UsersService {
           return {
             userId,
             languages: ['en'],
+            videoChannelIds: [],
+            shortsChannelIds: [],
             primaryBibleVersionId: 'NASB',
+            bibleVersionIds: [],
             themeMode: 'system',
             accentColor: 'blue',
             defaultPage: 'feed',
+            dailyReminderEnabled: false,
+            dailyReminderTime: '07:00',
             lockScreenWordFeedEnabled: false,
             lockScreenRefreshIntervalMinutes: 60,
             hasCompletedOnboarding: false,
@@ -185,7 +195,12 @@ export class UsersService {
         data: {
           userId,
           languages: ['en'],
+          videoChannelIds: [],
+          shortsChannelIds: [],
           primaryBibleVersionId: 'NASB',
+          bibleVersionIds: [],
+          dailyReminderEnabled: false,
+          dailyReminderTime: '07:00',
           defaultPage: 'feed',
           hasCompletedOnboarding: false,
         },
@@ -199,10 +214,15 @@ export class UsersService {
     userId: string,
     data: {
       languages?: string[];
+      videoChannelIds?: string[];
+      shortsChannelIds?: string[];
       primaryBibleVersionId?: string;
+      bibleVersionIds?: string[];
       themeMode?: string;
       accentColor?: string;
       defaultPage?: string;
+      dailyReminderEnabled?: boolean;
+      dailyReminderTime?: string | null;
       lockScreenWordFeedEnabled?: boolean;
       lockScreenRefreshIntervalMinutes?: number;
       hasCompletedOnboarding?: boolean;
@@ -257,10 +277,15 @@ export class UsersService {
         create: {
           userId,
           languages: data.languages || ['en'],
+          videoChannelIds: data.videoChannelIds || [],
+          shortsChannelIds: data.shortsChannelIds || [],
           primaryBibleVersionId: data.primaryBibleVersionId || 'NASB',
+          bibleVersionIds: data.bibleVersionIds || [],
           themeMode: data.themeMode || 'system',
           accentColor: data.accentColor || 'blue',
           defaultPage: data.defaultPage || 'feed',
+          dailyReminderEnabled: data.dailyReminderEnabled ?? false,
+          dailyReminderTime: data.dailyReminderTime || '07:00',
           lockScreenWordFeedEnabled: data.lockScreenWordFeedEnabled ?? false,
           lockScreenRefreshIntervalMinutes: data.lockScreenRefreshIntervalMinutes || 60,
           hasCompletedOnboarding: data.hasCompletedOnboarding ?? true,

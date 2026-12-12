@@ -9,8 +9,33 @@ import io.flutter.embedding.engine.FlutterEngine
 import io.flutter.plugin.common.MethodChannel
 
 class MainActivity : AudioServiceActivity() {
+    companion object {
+        private const val SHARE_CHANNEL = "org.rozario.christiantube/share"
+    }
+
+    private var shareChannel: MethodChannel? = null
+    private var pendingSharedText: String? = null
+
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
         super.configureFlutterEngine(flutterEngine)
+        shareChannel = MethodChannel(
+            flutterEngine.dartExecutor.binaryMessenger,
+            SHARE_CHANNEL
+        ).also { channel ->
+            channel.setMethodCallHandler { call, result ->
+                when (call.method) {
+                    "getInitialSharedText" -> {
+                        val text = pendingSharedText ?: extractSharedText(intent)
+                        pendingSharedText = null
+                        if (text != null) {
+                            intent?.removeExtra(Intent.EXTRA_TEXT)
+                        }
+                        result.success(text)
+                    }
+                    else -> result.notImplemented()
+                }
+            }
+        }
         MethodChannel(
             flutterEngine.dartExecutor.binaryMessenger,
             ScreensaverActivity.CHANNEL_NAME
@@ -55,5 +80,33 @@ class MainActivity : AudioServiceActivity() {
                 else -> result.notImplemented()
             }
         }
+    }
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        setIntent(intent)
+        val text = extractSharedText(intent)
+        if (text != null) {
+            intent.removeExtra(Intent.EXTRA_TEXT)
+            val channel = shareChannel
+            if (channel != null) {
+                channel.invokeMethod("onSharedText", text)
+            } else {
+                pendingSharedText = text
+            }
+        }
+    }
+
+    private fun extractSharedText(intent: Intent?): String? {
+        if (intent == null || intent.action != Intent.ACTION_SEND) return null
+        val extraText = intent.getCharSequenceExtra(Intent.EXTRA_TEXT)?.toString()?.trim()
+        if (!extraText.isNullOrEmpty()) return extraText
+        val clipText = intent.clipData
+            ?.takeIf { it.itemCount > 0 }
+            ?.getItemAt(0)
+            ?.text
+            ?.toString()
+            ?.trim()
+        return if (clipText.isNullOrEmpty()) null else clipText
     }
 }

@@ -29,11 +29,16 @@ async function bootstrap() {
     exposedHeaders: ['Retry-After'],
   });
 
+  // Trust the first reverse-proxy hop (Render/Railway/Cloudflare) so rateLimit
+  // keys by the real client IP instead of lumping all users under one proxy IP.
+  app.getHttpAdapter().getInstance().set('trust proxy', 1);
+
   // Global Rate Limiting
   app.use(
     rateLimit({
       windowMs: 60 * 1000, // 1 minute
-      max: 100, // limit each IP to 100 requests per windowMs
+      max: 300, // limit each IP to 300 requests per windowMs
+      message: { message: 'Too many requests. Please wait a moment and try again.' },
     }),
   );
 

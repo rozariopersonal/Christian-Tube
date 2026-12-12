@@ -26,6 +26,8 @@ class UserService extends ChangeNotifier {
   Map<String, Map<String, dynamic>> _playheads = {};
   List<Map<String, dynamic>> _registeredUsers = [];
   bool _isLoadingUsers = false;
+  int _localDataGeneration = 0;
+  Future<void>? _playbackSyncInFlight;
 
   List<Playlist> get playlists => _playlists;
   List<Video> get history => _history;
@@ -33,8 +35,10 @@ class UserService extends ChangeNotifier {
   bool get isLoadingUsers => _isLoadingUsers;
 
   Future<void> loadLocalHistory() async {
+    final generation = _localDataGeneration;
     try {
       final prefs = await SharedPreferences.getInstance();
+      if (generation != _localDataGeneration) return;
       final raw = prefs.getString(_historyStorageKey);
       if (raw != null && raw.isNotEmpty) {
         final List<dynamic> list = jsonDecode(raw);
@@ -53,10 +57,31 @@ class UserService extends ChangeNotifier {
       debugPrint('Error loading local watch history: $e');
     }
     // Non-blocking background sync from backend
-    _syncHistoryAndPlayheadsFromBackend();
+    final sync = _syncHistoryAndPlayheadsFromBackend(generation);
+    _playbackSyncInFlight = sync;
+    unawaited(sync.whenComplete(() {
+      if (identical(_playbackSyncInFlight, sync)) {
+        _playbackSyncInFlight = null;
+      }
+    }));
   }
 
-  Future<void> _syncHistoryAndPlayheadsFromBackend() async {
+  Future<void> clearPlaybackDataForSignOut() async {
+    _localDataGeneration++;
+    try {
+      await _playbackSyncInFlight;
+    } catch (_) {}
+    _history = [];
+    _playheads = {};
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      await prefs.remove(_historyStorageKey);
+      await prefs.remove(_playheadsStorageKey);
+    } catch (_) {}
+    notifyListeners();
+  }
+
+  Future<void> _syncHistoryAndPlayheadsFromBackend(int generation) async {
     try {
       final prefs = await SharedPreferences.getInstance();
       final token = prefs.getString('auth_token');
@@ -66,6 +91,7 @@ class UserService extends ChangeNotifier {
         '/api/user/playback',
         queryParameters: {'mediaType': 'video_history'},
       );
+      if (generation != _localDataGeneration) return;
       if (histRes.statusCode == 200 && histRes.data is Map) {
         final payloadJson = (histRes.data as Map)['payloadJson'] as String?;
         if (payloadJson != null && payloadJson.isNotEmpty) {
@@ -97,6 +123,7 @@ class UserService extends ChangeNotifier {
         '/api/user/playback',
         queryParameters: {'mediaType': 'video_playheads'},
       );
+      if (generation != _localDataGeneration) return;
       if (phRes.statusCode == 200 && phRes.data is Map) {
         final payloadJson = (phRes.data as Map)['payloadJson'] as String?;
         if (payloadJson != null && payloadJson.isNotEmpty) {
@@ -123,6 +150,7 @@ class UserService extends ChangeNotifier {
 
   Future<void> _onSyncStateChanged() async {
     if (UserSyncService.instance.activeUserId == null) {
+      _localDataGeneration++;
       unawaited(WatchLaterService.instance.clearLocalState());
       unawaited(PlaylistService.instance.clearLocalState());
       final hadState = _history.isNotEmpty ||

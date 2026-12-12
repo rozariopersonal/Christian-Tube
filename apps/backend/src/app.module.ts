@@ -24,6 +24,7 @@ import { BibleModule } from './modules/bible/bible.module';
 import { VideoVectorModule } from './modules/video-vector/video-vector.module';
 import { VideoGroupsModule } from './modules/video-groups/video-groups.module';
 import { NotificationsModule } from './modules/notifications/notifications.module';
+import { SermonRagModule } from './modules/sermon-rag/sermon-rag.module';
 
 @Module({
   imports: [
@@ -54,6 +55,7 @@ import { NotificationsModule } from './modules/notifications/notifications.modul
     BibleModule,
     VideoVectorModule,
     NotificationsModule,
+    SermonRagModule,
   ],
 })
 export class AppModule {}

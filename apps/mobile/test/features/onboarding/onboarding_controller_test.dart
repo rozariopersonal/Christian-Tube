@@ -116,7 +116,7 @@ void main() {
       );
 
   group('OnboardingController unit tests', () {
-    test('defaults to English language and NASB Bible version', () {
+    test('defaults to device language and a matching Bible version', () {
       final auth = _FakeAuthService();
       final channelService = ChannelService.forTesting(
         dio: buildDio(_StubAdapter()),
@@ -129,55 +129,124 @@ void main() {
         authService: auth,
         channelService: channelService,
         preferenceService: prefService,
+        deviceLanguageCode: 'en-US',
       );
 
       expect(controller.state.selectedLanguages, equals({'en'}));
-      expect(controller.state.primaryBibleVersionId, equals('NASB'));
+      expect(controller.state.primaryBibleVersionId, equals('NLT'));
       expect(controller.state.isSaving, isFalse);
       expect(controller.state.pendingNavigationRoute, isNull);
 
       controller.dispose();
     });
 
-    test('toggling languages enforces at least 1 and derives matching Bible',
-        () {
-      final auth = _FakeAuthService();
+    test(
+      'toggling languages enforces at least 1 and derives matching Bible',
+      () {
+        final auth = _FakeAuthService();
+        final channelService = ChannelService.forTesting(
+          dio: buildDio(_StubAdapter()),
+        );
+        final prefService = UserPreferenceService.forTesting(
+          apiClient: buildApiClient(_StubAdapter()),
+        );
+
+        final controller = OnboardingController(
+          authService: auth,
+          channelService: channelService,
+          preferenceService: prefService,
+        );
+
+        // Adding another language keeps the current valid English selection.
+        expect(controller.toggleLanguage('ta'), isTrue);
+        expect(controller.state.selectedLanguages, equals({'en', 'ta'}));
+        expect(controller.state.primaryBibleVersionId, equals('NLT'));
+
+        // Remove English -> derives Tamil Bible (TAOBVSI)
+        expect(controller.toggleLanguage('en'), isTrue);
+        expect(controller.state.selectedLanguages, equals({'ta'}));
+        expect(controller.state.primaryBibleVersionId, equals('TAOBVSI'));
+
+        // Cannot remove the last remaining language
+        expect(controller.toggleLanguage('ta'), isFalse);
+        expect(controller.state.selectedLanguages, equals({'ta'}));
+
+        // A language with no catalog Bible never receives an unrelated version.
+        expect(controller.toggleLanguage('ro'), isTrue);
+        expect(controller.toggleLanguage('ta'), isTrue);
+        expect(controller.state.selectedLanguages, equals({'ro'}));
+        expect(controller.state.primaryBibleVersionId, isEmpty);
+
+        // Adding Spanish derives SSE
+        expect(controller.toggleLanguage('es'), isTrue);
+        expect(controller.state.primaryBibleVersionId, equals('SSE'));
+
+        controller.dispose();
+      },
+    );
+
+    test(
+      'initializes from a supported device language and falls back safely',
+      () async {
+        final channelService = ChannelService.forTesting(
+          dio: buildDio(_StubAdapter()),
+        );
+        final prefService = UserPreferenceService.forTesting(
+          apiClient: buildApiClient(_StubAdapter()),
+        );
+
+        final tamilController = OnboardingController(
+          authService: _FakeAuthService(),
+          channelService: channelService,
+          preferenceService: prefService,
+          deviceLanguageCode: 'ta-IN',
+        );
+        expect(tamilController.state.selectedLanguages, equals({'ta'}));
+        expect(tamilController.state.primaryBibleVersionId, equals('TAOBVSI'));
+        await tamilController.initialize();
+        expect(
+          tamilController.state.selectedLanguages,
+          equals({'ta'}),
+          reason: 'unsaved defaults must not replace the device locale',
+        );
+
+        final unsupportedController = OnboardingController(
+          authService: _FakeAuthService(),
+          channelService: channelService,
+          preferenceService: prefService,
+          deviceLanguageCode: 'zz',
+        );
+        expect(unsupportedController.state.selectedLanguages, equals({'en'}));
+        expect(
+          unsupportedController.state.primaryBibleVersionId,
+          equals('NLT'),
+        );
+
+        tamilController.dispose();
+        unsupportedController.dispose();
+      },
+    );
+
+    test('persists an empty Bible choice for unsupported-only languages', () async {
       final channelService = ChannelService.forTesting(
         dio: buildDio(_StubAdapter()),
       );
       final prefService = UserPreferenceService.forTesting(
         apiClient: buildApiClient(_StubAdapter()),
       );
-
       final controller = OnboardingController(
-        authService: auth,
+        authService: _FakeAuthService(),
         channelService: channelService,
         preferenceService: prefService,
+        deviceLanguageCode: 'en',
       );
 
-      // Add Tamil while keeping English -> keeps NASB
-      expect(controller.toggleLanguage('ta'), isTrue);
-      expect(controller.state.selectedLanguages, equals({'en', 'ta'}));
-      expect(controller.state.primaryBibleVersionId, equals('NASB'));
-
-      // Remove English -> derives Tamil Bible (TAOBVSI)
-      expect(controller.toggleLanguage('en'), isTrue);
-      expect(controller.state.selectedLanguages, equals({'ta'}));
-      expect(controller.state.primaryBibleVersionId, equals('TAOBVSI'));
-
-      // Cannot remove the last remaining language
-      expect(controller.toggleLanguage('ta'), isFalse);
-      expect(controller.state.selectedLanguages, equals({'ta'}));
-
-      // Language with no catalog Bible falls back to NASB
       expect(controller.toggleLanguage('ro'), isTrue);
-      expect(controller.toggleLanguage('ta'), isTrue);
-      expect(controller.state.selectedLanguages, equals({'ro'}));
-      expect(controller.state.primaryBibleVersionId, equals('NASB'));
-
-      // Adding Spanish derives SSE
-      expect(controller.toggleLanguage('es'), isTrue);
-      expect(controller.state.primaryBibleVersionId, equals('SSE'));
+      expect(controller.toggleLanguage('en'), isTrue);
+      expect(controller.state.primaryBibleVersionId, isEmpty);
+      expect(await controller.startExploring(), isTrue);
+      expect(prefService.preferences.languages, equals(['ro']));
+      expect(prefService.preferences.primaryBibleVersionId, isEmpty);
 
       controller.dispose();
     });
@@ -226,32 +295,34 @@ void main() {
       controller.dispose();
     });
 
-    test('startExploring completes cleanly offline when channels fail to load',
-        () async {
-      final auth = _FakeAuthService();
-      final offlineAdapter = _StubAdapter(fail: true);
-      final channelService = ChannelService.forTesting(
-        dio: buildDio(offlineAdapter),
-      );
-      final prefService = UserPreferenceService.forTesting(
-        apiClient: buildApiClient(offlineAdapter),
-      );
+    test(
+      'startExploring completes cleanly offline when channels fail to load',
+      () async {
+        final auth = _FakeAuthService();
+        final offlineAdapter = _StubAdapter(fail: true);
+        final channelService = ChannelService.forTesting(
+          dio: buildDio(offlineAdapter),
+        );
+        final prefService = UserPreferenceService.forTesting(
+          apiClient: buildApiClient(offlineAdapter),
+        );
 
-      final controller = OnboardingController(
-        authService: auth,
-        channelService: channelService,
-        preferenceService: prefService,
-      );
-      await controller.initialize();
+        final controller = OnboardingController(
+          authService: auth,
+          channelService: channelService,
+          preferenceService: prefService,
+        );
+        await controller.initialize();
 
-      final ok = await controller.startExploring();
-      expect(ok, isTrue);
-      expect(channelService.subscribedChannelIds, isEmpty);
-      expect(prefService.hasCompletedOnboarding, isTrue);
-      expect(controller.state.pendingNavigationRoute, equals('/feed'));
+        final ok = await controller.startExploring();
+        expect(ok, isTrue);
+        expect(channelService.subscribedChannelIds, isEmpty);
+        expect(prefService.hasCompletedOnboarding, isTrue);
+        expect(controller.state.pendingNavigationRoute, equals('/feed'));
 
-      controller.dispose();
-    });
+        controller.dispose();
+      },
+    );
 
     test(
         'returning user signInWithGoogle restores preferences and signals immediate navigation',
@@ -333,86 +404,91 @@ void main() {
       controller.dispose();
     });
 
-    test('new Google user stays on Quick Start without auto-navigating',
-        () async {
-      const newUser = User(
-        id: 'user_new',
-        email: 'new@example.com',
-        displayName: 'New Reader',
-      );
-      final auth = _FakeAuthService()..signInResult = newUser;
+    test(
+      'new Google user stays on Quick Start without auto-navigating',
+      () async {
+        const newUser = User(
+          id: 'user_new',
+          email: 'new@example.com',
+          displayName: 'New Reader',
+        );
+        final auth = _FakeAuthService()..signInResult = newUser;
 
-      final adapter = _StubAdapter(
-        onFetch: (options) {
-          if (options.path.contains('/preferences')) {
+        final adapter = _StubAdapter(
+          onFetch: (options) {
+            if (options.path.contains('/preferences')) {
+              return ResponseBody.fromString(
+                jsonEncode(const UserPreference().toJson()),
+                200,
+                headers: {
+                  Headers.contentTypeHeader: [Headers.jsonContentType],
+                },
+              );
+            }
             return ResponseBody.fromString(
-              jsonEncode(const UserPreference().toJson()),
+              '{}',
               200,
               headers: {
                 Headers.contentTypeHeader: [Headers.jsonContentType],
               },
             );
-          }
-          return ResponseBody.fromString(
-            '{}',
-            200,
-            headers: {
-              Headers.contentTypeHeader: [Headers.jsonContentType],
-            },
-          );
-        },
-      );
+          },
+        );
 
-      final channelService = ChannelService.forTesting(
-        dio: buildDio(adapter),
-        authService: auth,
-      );
-      final prefService = UserPreferenceService.forTesting(
-        apiClient: buildApiClient(adapter),
-      );
+        final channelService = ChannelService.forTesting(
+          dio: buildDio(adapter),
+          authService: auth,
+        );
+        final prefService = UserPreferenceService.forTesting(
+          apiClient: buildApiClient(adapter),
+        );
 
-      final controller = OnboardingController(
-        authService: auth,
-        channelService: channelService,
-        preferenceService: prefService,
-      );
-      await controller.initialize();
+        final controller = OnboardingController(
+          authService: auth,
+          channelService: channelService,
+          preferenceService: prefService,
+        );
+        await controller.initialize();
 
-      final signedIn = await controller.signInWithGoogle();
-      expect(signedIn, isTrue);
-      expect(controller.state.isReturningUser, isFalse);
-      expect(controller.state.pendingNavigationRoute, isNull);
-      expect(prefService.hasCompletedOnboarding, isFalse);
+        final signedIn = await controller.signInWithGoogle();
+        expect(signedIn, isTrue);
+        expect(controller.state.isReturningUser, isFalse);
+        expect(controller.state.pendingNavigationRoute, isNull);
+        expect(prefService.hasCompletedOnboarding, isFalse);
 
-      controller.dispose();
-    });
+        controller.dispose();
+      },
+    );
 
-    test('failed Google sign-in surfaces auth error without crashing', () async {
-      final auth = _FakeAuthService()
-        ..setSignInFailure('Google Sign-In failed: network error');
-      final channelService = ChannelService.forTesting(
-        dio: buildDio(_StubAdapter()),
-      );
-      final prefService = UserPreferenceService.forTesting(
-        apiClient: buildApiClient(_StubAdapter()),
-      );
+    test(
+      'failed Google sign-in surfaces auth error without crashing',
+      () async {
+        final auth = _FakeAuthService()
+          ..setSignInFailure('Google Sign-In failed: network error');
+        final channelService = ChannelService.forTesting(
+          dio: buildDio(_StubAdapter()),
+        );
+        final prefService = UserPreferenceService.forTesting(
+          apiClient: buildApiClient(_StubAdapter()),
+        );
 
-      final controller = OnboardingController(
-        authService: auth,
-        channelService: channelService,
-        preferenceService: prefService,
-      );
+        final controller = OnboardingController(
+          authService: auth,
+          channelService: channelService,
+          preferenceService: prefService,
+        );
 
-      final signedIn = await controller.signInWithGoogle();
-      expect(signedIn, isFalse);
-      expect(
-        controller.state.errorMessage,
-        equals('Google Sign-In failed: network error'),
-      );
-      expect(controller.state.pendingNavigationRoute, isNull);
+        final signedIn = await controller.signInWithGoogle();
+        expect(signedIn, isFalse);
+        expect(
+          controller.state.errorMessage,
+          equals('Google Sign-In failed: network error'),
+        );
+        expect(controller.state.pendingNavigationRoute, isNull);
 
-      controller.dispose();
-    });
+        controller.dispose();
+      },
+    );
 
     test(
         'signed-in returning user re-opening onboarding from Settings is not auto-redirected and pre-fills preferences',
@@ -440,9 +516,13 @@ void main() {
               },
             );
           }
-          return ResponseBody.fromString('{"channelIds":[]}', 200, headers: {
-            Headers.contentTypeHeader: [Headers.jsonContentType],
-          });
+          return ResponseBody.fromString(
+            '{"channelIds":[]}',
+            200,
+            headers: {
+              Headers.contentTypeHeader: [Headers.jsonContentType],
+            },
+          );
         },
       );
 
@@ -503,9 +583,7 @@ void main() {
         },
       );
 
-      final channelService = ChannelService.forTesting(
-        dio: buildDio(adapter),
-      );
+      final channelService = ChannelService.forTesting(dio: buildDio(adapter));
       final prefService = UserPreferenceService.forTesting(
         apiClient: buildApiClient(adapter),
       );
