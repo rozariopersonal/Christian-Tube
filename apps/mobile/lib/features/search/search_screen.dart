@@ -13,7 +13,14 @@ import '../../shared/ui/search_video_card.dart';
 import '../../shared/ui/video_card.dart';
 import '../playlists/services/playlist_service.dart';
 import '../playlists/services/watch_later_service.dart';
+import '../sermon_moments/controllers/moment_search_controller.dart';
+import '../sermon_moments/models/moment_playback_context.dart';
+import '../sermon_moments/services/search_history_service.dart';
+import '../sermon_moments/widgets/moment_search_body.dart';
+import '../sermon_moments/widgets/search_history_list.dart';
 import '../watch/controllers/video_queue_controller.dart';
+import 'controllers/search_history_controller.dart';
+import 'services/moment_mode_preference.dart';
 import 'controllers/video_search_controller.dart';
 import 'models/video_search_models.dart';
 import 'widgets/search_chip_button.dart';
@@ -36,6 +43,10 @@ class SearchScreen extends StatefulWidget {
   final PlaylistService? playlistService;
   @visibleForTesting
   final VideoQueueController? queueController;
+  @visibleForTesting
+  final MomentSearchController? momentController;
+  @visibleForTesting
+  final SearchHistoryController? historyController;
 
   const SearchScreen({
     super.key,
@@ -44,6 +55,8 @@ class SearchScreen extends StatefulWidget {
     this.watchLaterService,
     this.playlistService,
     this.queueController,
+    this.momentController,
+    this.historyController,
   });
 
   @override
@@ -60,6 +73,10 @@ class _SearchScreenState extends State<SearchScreen> {
   VoidCallback? _removeBackInterceptor;
   SearchBulkAction? _activeBulkAction;
 
+  late final MomentSearchController _moments;
+  late final SearchHistoryController _history;
+  bool _momentMode = false;
+
   WatchLaterService get _watchLater =>
       widget.watchLaterService ?? WatchLaterService.instance;
   PlaylistService get _playlists =>
@@ -75,7 +92,39 @@ class _SearchScreenState extends State<SearchScreen> {
         VideoSearchController(initialFilter: widget.initialFilter);
     _controller.addListener(_onControllerChanged);
     _scrollController.addListener(_onScroll);
+    _moments = widget.momentController ?? MomentSearchController();
+    _history = widget.historyController ?? SearchHistoryController();
+    _moments.addListener(_rebuild);
+    _history.addListener(_rebuild);
+    _textController.addListener(_rebuild);
+    _history.load();
+    const MomentModePreference().load().then(_applyStoredMode);
     _syncBackInterceptor();
+  }
+
+  void _rebuild() {
+    if (mounted) setState(() {});
+  }
+
+  void _applyStoredMode(bool stored) {
+    if (!mounted || stored == _momentMode) return;
+    setState(() => _momentMode = stored);
+    _history.setScope(_scope);
+  }
+
+  SearchHistoryScope get _scope =>
+      _momentMode ? SearchHistoryScope.moments : SearchHistoryScope.video;
+
+  void _setMomentMode(bool on) {
+    if (_momentMode == on) return;
+    setState(() => _momentMode = on);
+    const MomentModePreference().save(on);
+    _history.setScope(_scope);
+    _scrollToTop();
+    final text = _textController.text.trim();
+    if (on && text.isNotEmpty && _moments.state.query != text) {
+      _moments.search(text);
+    }
   }
 
   @override
@@ -83,6 +132,11 @@ class _SearchScreenState extends State<SearchScreen> {
     _removeBackInterceptor?.call();
     _removeBackInterceptor = null;
     _controller.removeListener(_onControllerChanged);
+    _textController.removeListener(_rebuild);
+    _moments.removeListener(_rebuild);
+    _history.removeListener(_rebuild);
+    if (widget.momentController == null) _moments.dispose();
+    if (widget.historyController == null) _history.dispose();
     if (_ownsController) {
       _controller.dispose();
     }
@@ -133,7 +187,40 @@ class _SearchScreenState extends State<SearchScreen> {
     if (trimmed.isEmpty) return;
     FocusScope.of(context).unfocus();
     _scrollToTop();
-    _controller.search(trimmed);
+    _history.submit(trimmed);
+    if (_momentMode) {
+      _moments.search(trimmed);
+    } else {
+      _controller.search(trimmed);
+    }
+  }
+
+  void _selectHistory(String query) {
+    _fillText(query);
+    _submitSearch(query);
+  }
+
+  void _fillText(String text) {
+    _textController.value = TextEditingValue(
+      text: text,
+      selection: TextSelection.collapsed(offset: text.length),
+    );
+  }
+
+  void _openMoment(int index) {
+    final st = _moments.state;
+    final m = st.moments[index].moment;
+    context.push(
+      '/watch/${m.videoId}',
+      extra: {
+        'startAt': m.startSeconds,
+        'momentContext': MomentPlaybackContext(
+          query: st.query,
+          moments: st.moments,
+          index: index,
+        ),
+      },
+    );
   }
 
   void _selectTopic(String topic) {
@@ -149,11 +236,13 @@ class _SearchScreenState extends State<SearchScreen> {
   void _clearSearch() {
     _textController.clear();
     _controller.clear();
+    _moments.clear();
     _focusNode.requestFocus();
   }
 
   void _selectFilter(VideoSearchFilter next) {
     _scrollToTop();
+    if (_momentMode) _setMomentMode(false);
     _controller.selectFilter(next, currentInputText: _textController.text);
   }
 
@@ -323,25 +412,21 @@ class _SearchScreenState extends State<SearchScreen> {
             focusNode: _focusNode,
             onSubmitted: _submitSearch,
             onClear: _clearSearch,
-            hintText: switch (state.filter) {
-              VideoSearchFilter.shorts => 'Search shorts...',
-              VideoSearchFilter.videos => 'Search videos...',
-              VideoSearchFilter.all => 'Search videos and shorts...',
-            },
+            hintText: _momentMode
+                ? 'Search sermon moments…'
+                : switch (state.filter) {
+                    VideoSearchFilter.shorts => 'Search shorts...',
+                    VideoSearchFilter.videos => 'Search videos...',
+                    VideoSearchFilter.all => 'Search videos and shorts...',
+                  },
           ),
           SearchFilterBar(
             selectedFilter: state.filter,
             selectedSort: state.sort,
             onSelectFilter: _selectFilter,
             onSelectSort: _selectSort,
-          ),
-          Align(
-            alignment: Alignment.centerLeft,
-            child: TextButton.icon(
-              onPressed: () => context.push('/sermon-moments'),
-              icon: const Icon(Icons.graphic_eq_rounded, size: 18),
-              label: const Text('Search sermon moments'),
-            ),
+            momentsSelected: _momentMode,
+            onToggleMoments: () => _setMomentMode(!_momentMode),
           ),
           if (state.isRefreshing)
             LinearProgressIndicator(
@@ -356,7 +441,10 @@ class _SearchScreenState extends State<SearchScreen> {
               onToggleSelectAll: _controller.toggleSelectAllVideos,
               onCancel: _controller.exitSelectionMode,
             ),
-          Expanded(child: _buildBody(context, state)),
+          Expanded(
+            child:
+                _momentMode ? _buildMomentBody() : _buildBody(context, state),
+          ),
         ],
       ),
     );
@@ -379,7 +467,15 @@ class _SearchScreenState extends State<SearchScreen> {
     }
 
     if (!state.hasSearched) {
-      return SearchIdleState(onSelectTopic: _selectTopic);
+      final items = _history.suggestions(_textController.text);
+      if (items.isEmpty) return SearchIdleState(onSelectTopic: _selectTopic);
+      return _historyList(
+        title: 'Recent searches',
+        items: items,
+        tip: _textController.text.trim().isEmpty
+            ? 'Tip: turn on Moments to find the exact minute a topic is preached.'
+            : null,
+      );
     }
 
     if (!state.hasResultsForActiveTab) {
@@ -423,6 +519,52 @@ class _SearchScreenState extends State<SearchScreen> {
           },
         ),
       ),
+    );
+  }
+
+  static const List<String> _momentIdeas = [
+    'Why do Christians suffer?',
+    'Walking in the Spirit',
+    'Fear of death',
+  ];
+
+  Widget _historyList({
+    required String title,
+    required List<String> items,
+    List<String> tryAsking = const [],
+    String? tip,
+  }) {
+    return SearchHistoryList(
+      title: title,
+      items: items,
+      prefix: _textController.text,
+      tryAsking: tryAsking,
+      tip: tip,
+      onSelect: _selectHistory,
+      onFill: _fillText,
+      onRemove: _history.remove,
+      onClearAll: _history.clear,
+    );
+  }
+
+  Widget _buildMomentBody() {
+    final st = _moments.state;
+    if (st.status == MomentSearchStatus.idle) {
+      return _historyList(
+        title: 'Recent moment searches',
+        items: _history.suggestions(_textController.text),
+        tryAsking: _momentIdeas,
+      );
+    }
+    return MomentSearchBody(
+      state: st,
+      onPlay: _openMoment,
+      onRetry: _moments.retry,
+      onSearchVideos: () {
+        final q = _textController.text.trim();
+        _setMomentMode(false);
+        if (q.isNotEmpty) _controller.search(q);
+      },
     );
   }
 
@@ -745,4 +887,3 @@ class _SelectableVideoGridItem extends StatelessWidget {
     );
   }
 }
-

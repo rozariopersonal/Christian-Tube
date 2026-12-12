@@ -54,7 +54,8 @@ class SearchShortCard extends StatelessWidget {
                 CachedNetworkImage(
                   imageUrl: short.thumbnailUrl,
                   fit: BoxFit.cover,
-                  placeholder: (_, __) => Container(color: tokens.surfaceVariant),
+                  placeholder: (_, __) =>
+                      Container(color: tokens.surfaceVariant),
                   errorWidget: (_, __, ___) => Container(
                     color: tokens.surfaceVariant,
                     child: Icon(
