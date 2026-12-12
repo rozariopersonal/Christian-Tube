@@ -5,6 +5,8 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:google_sign_in/google_sign_in.dart';
 import 'package:mocktail/mocktail.dart';
 import 'package:shared_preferences/shared_preferences.dart';
+import 'package:shared_preferences_platform_interface/shared_preferences_platform_interface.dart';
+import 'package:shared_preferences_platform_interface/types.dart';
 import 'package:mobile/core/api/api_client.dart';
 import 'package:mobile/core/models/user.dart';
 import 'package:mobile/core/services/user_sync_service.dart';
@@ -20,6 +22,13 @@ class MockAuthSessionClient extends Mock implements AuthSessionClient {}
 class MockGoogleSignIn extends Mock implements GoogleSignIn {}
 class MockGoogleSignInAccount extends Mock implements GoogleSignInAccount {}
 class MockGoogleSignInAuthentication extends Mock implements GoogleSignInAuthentication {}
+
+class _FailingBulkClearStore extends InMemorySharedPreferencesStore {
+  _FailingBulkClearStore(Map<String, Object> data) : super.withData(data);
+
+  @override
+  Future<bool> clearWithParameters(ClearParameters parameters) async => false;
+}
 
 class _FakeDioAdapter implements HttpClientAdapter {
   final Future<ResponseBody> Function(RequestOptions options) handler;
@@ -46,6 +55,49 @@ void main() {
   });
 
   group('AuthService State and Storage', () {
+    test('clears preferences individually when bulk clear fails', () async {
+      SharedPreferences.setMockInitialValues({});
+      SharedPreferencesStorePlatform.instance = _FailingBulkClearStore({
+        'flutter.${AuthTokenStore.keyUser}': '{"id":"user_1"}',
+        'flutter.${AuthTokenStore.keyAccessToken}': 'access',
+        'flutter.${AuthTokenStore.keyDeviceId}': 'device-1',
+        'flutter.${AuthTokenStore.keyDeviceOnboardingCompleted}': true,
+        'flutter.theme_mode_preference': 'dark',
+      });
+      final prefs = await SharedPreferences.getInstance();
+
+      await AuthTokenStore.instance.clearAllExceptDeviceId();
+
+      expect(prefs.getString(AuthTokenStore.keyUser), isNull);
+      expect(prefs.getString(AuthTokenStore.keyAccessToken), isNull);
+      expect(prefs.getString(AuthTokenStore.keyDeviceId), 'device-1');
+      expect(
+        prefs.getBool(AuthTokenStore.keyDeviceOnboardingCompleted),
+        isTrue,
+      );
+      expect(prefs.getString('theme_mode_preference'), isNull);
+    });
+
+    test('account picker errors leave sign-in idle and report an error', () async {
+      final googleSignIn = MockGoogleSignIn();
+      when(() => googleSignIn.signOut()).thenThrow(Exception('provider error'));
+      final authService = AuthService(
+        googleSignInForTesting: googleSignIn,
+        registerAsShared: false,
+        skipInitialLoad: true,
+      );
+
+      final user = await authService.switchGoogleAccount(
+        onConfirmAccountSwitch: (_, __) async => true,
+      );
+
+      expect(user, isNull);
+      expect(authService.isLoading, isFalse);
+      expect(authService.lastError, contains('Could not open'));
+      verifyNever(() => googleSignIn.signIn());
+      authService.dispose();
+    });
+
     test('initializes with unauthenticated state', () {
       final authService = AuthService(registerAsShared: false);
       expect(authService.isAuthenticated, isFalse);
@@ -97,6 +149,7 @@ void main() {
       await prefsBefore.setBool('ct_device_onboarding_completed_v1', true);
       await prefsBefore.setString('user_watch_history_v1', '[{"id":"old"}]');
       await prefsBefore.setString('video_playheads_map_v1', '{"old":{}}');
+      await prefsBefore.setString('theme_mode_preference', 'dark');
       final savedScripture = SavedScriptureService();
       await savedScripture.clearAll();
       await savedScripture.toggleSave(
@@ -137,6 +190,8 @@ void main() {
       expect(prefs.getBool('ct_device_onboarding_completed_v1'), isTrue);
       expect(prefs.getString('user_watch_history_v1'), isNull);
       expect(prefs.getString('video_playheads_map_v1'), isNull);
+      expect(prefs.getString('theme_mode_preference'), isNull);
+      expect(await AuthTokenStore.instance.getRefreshToken(), isNull);
       expect(savedScripture.getSavedCards(), isEmpty);
       expect(savedScripture.savedCountNotifier.value, 0);
     });
@@ -154,6 +209,7 @@ void main() {
       final googleSignIn = MockGoogleSignIn();
       final account = MockGoogleSignInAccount();
       final googleAuth = MockGoogleSignInAuthentication();
+      when(() => googleSignIn.signOut()).thenAnswer((_) async => null);
       when(() => googleSignIn.signIn()).thenAnswer((_) async => account);
       when(() => account.authentication).thenAnswer((_) async => googleAuth);
       when(() => account.id).thenReturn(nextUser.id);
@@ -194,11 +250,14 @@ void main() {
         initialUserForTesting: oldUser,
       );
 
-      final user = await authService.signInWithGoogle(
+      final user = await authService.switchGoogleAccount(
         onConfirmAccountSwitch: (_, __) async => true,
       );
 
-      verifyNever(() => googleSignIn.signOut());
+      verifyInOrder([
+        () => googleSignIn.signOut(),
+        () => googleSignIn.signIn(),
+      ]);
       verify(() => sessionClient.exchangeGoogle(
             idToken: 'new-google-id-token',
             deviceId: any(named: 'deviceId'),
@@ -206,6 +265,89 @@ void main() {
           )).called(1);
       expect(user?.id, nextUser.id);
       expect(authService.currentUser?.id, nextUser.id);
+      authService.dispose();
+    });
+
+    test(
+      'signOut invalidates an interactive sign-in still waiting on Google',
+      () async {
+        final googleSignIn = MockGoogleSignIn();
+        final pendingAccount = Completer<GoogleSignInAccount?>();
+        when(() => googleSignIn.signIn())
+            .thenAnswer((_) => pendingAccount.future);
+        when(() => googleSignIn.signOut()).thenAnswer((_) async => null);
+        final authService = AuthService(
+          googleSignInForTesting: googleSignIn,
+          registerAsShared: false,
+          skipInitialLoad: true,
+        );
+
+        final signIn = authService.signInWithGoogle();
+        expect(authService.isLoading, isTrue);
+        await authService.signOut();
+        pendingAccount.complete(null);
+
+        expect(await signIn, isNull);
+        expect(authService.isAuthenticated, isFalse);
+        expect(authService.isLoading, isFalse);
+        expect(await AuthTokenStore.instance.readUser(), isNull);
+        authService.dispose();
+      },
+    );
+
+    test('signOut revokes a session returned by a stale exchange', () async {
+      const nextUser = User(
+        id: 'next-user',
+        email: 'next@example.com',
+        displayName: 'Next User',
+      );
+      final googleSignIn = MockGoogleSignIn();
+      final account = MockGoogleSignInAccount();
+      final googleAuth = MockGoogleSignInAuthentication();
+      when(() => googleSignIn.signIn()).thenAnswer((_) async => account);
+      when(() => googleSignIn.signOut()).thenAnswer((_) async => null);
+      when(() => account.authentication).thenAnswer((_) async => googleAuth);
+      when(() => account.id).thenReturn(nextUser.id);
+      when(() => account.email).thenReturn(nextUser.email);
+      when(() => account.displayName).thenReturn(nextUser.displayName);
+      when(() => account.photoUrl).thenReturn(null);
+      when(() => googleAuth.idToken).thenReturn('google-token');
+
+      final exchangeStarted = Completer<void>();
+      final exchangeResult = Completer<AuthSessionResult>();
+      final sessionClient = MockAuthSessionClient();
+      when(() => sessionClient.exchangeGoogle(
+            idToken: any(named: 'idToken'),
+            deviceId: any(named: 'deviceId'),
+            deviceLabel: any(named: 'deviceLabel'),
+          )).thenAnswer((_) {
+        exchangeStarted.complete();
+        return exchangeResult.future;
+      });
+      when(() => sessionClient.logout(accessToken: any(named: 'accessToken')))
+          .thenAnswer((_) async {});
+
+      final authService = AuthService(
+        sessionClient: sessionClient,
+        googleSignInForTesting: googleSignIn,
+        registerAsShared: false,
+        skipInitialLoad: true,
+      );
+
+      final signIn = authService.signInWithGoogle();
+      await exchangeStarted.future;
+      await authService.signOut();
+      exchangeResult.complete(const AuthSessionResult(
+        accessToken: 'stale-access',
+        refreshToken: 'stale-refresh',
+        sessionId: 'stale-session',
+        expiresIn: 900,
+        user: nextUser,
+      ));
+
+      expect(await signIn, isNull);
+      expect(authService.isAuthenticated, isFalse);
+      verify(() => sessionClient.logout(accessToken: 'stale-access')).called(1);
       authService.dispose();
     });
 

@@ -101,11 +101,19 @@ class ProfileScreen extends StatelessWidget {
     }
   }
 
-  Future<void> _handleGoogleSignIn(BuildContext context) async {
-    final user = await authService.signInWithGoogle(
-      onConfirmAccountSwitch: (current, next) =>
-          _confirmAccountSwitch(context, current, next),
-    );
+  Future<void> _handleGoogleSignIn(
+    BuildContext context, {
+    bool switchAccount = false,
+  }) async {
+    Future<bool> confirmSwitch(User current, User next) =>
+        _confirmAccountSwitch(context, current, next);
+    final user = switchAccount
+        ? await authService.switchGoogleAccount(
+            onConfirmAccountSwitch: confirmSwitch,
+          )
+        : await authService.signInWithGoogle(
+            onConfirmAccountSwitch: confirmSwitch,
+          );
     if (context.mounted) {
       if (user != null) {
         ScaffoldMessenger.of(context).showSnackBar(
@@ -272,8 +280,10 @@ class ProfileScreen extends StatelessWidget {
                                       OutlinedButton.icon(
                                         onPressed: authService.isLoading
                                             ? null
-                                            : () =>
-                                                _handleGoogleSignIn(context),
+                                            : () => _handleGoogleSignIn(
+                                                  context,
+                                                  switchAccount: true,
+                                                ),
                                         icon: const Icon(Icons.switch_account),
                                         label: const Text('Switch account'),
                                       ),

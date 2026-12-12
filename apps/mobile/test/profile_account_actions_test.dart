@@ -50,6 +50,12 @@ class _ProfileAuthService extends AuthService {
   }
 
   @override
+  Future<User?> switchGoogleAccount({
+    required AccountSwitchConfirmCallback onConfirmAccountSwitch,
+  }) =>
+      signInWithGoogle(onConfirmAccountSwitch: onConfirmAccountSwitch);
+
+  @override
   Future<void> signOut() async {
     signOutCount++;
     _profileUser = null;
@@ -119,6 +125,10 @@ void main() {
     await tester.pumpAndSettle();
     expect(authService.currentUser, isNull);
     expect(authService.signOutCount, 2);
+
+    await tester.tap(find.text('Continue with Google'));
+    await tester.pumpAndSettle();
+    expect(authService.currentUser, isNull);
 
     await tester.pumpWidget(const SizedBox.shrink());
     authService.dispose();

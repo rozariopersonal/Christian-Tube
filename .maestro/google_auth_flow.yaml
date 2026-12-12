@@ -33,6 +33,18 @@ appId: org.rozario.christiantube.mobile
           text: "Sign out"
 
 # 6. Verify sign-out returns to a fresh login state.
+- runFlow:
+    when:
+      visible: "Sign out"
+    commands:
+      # Switch account must clear Google's remembered selection and show the picker.
+      - tapOn: "Switch account"
+      - assertVisible:
+          text: "Choose an account"
+      - pressKey: Back
+      - assertVisible:
+          text: "Sign out"
+
 - tapOn: "Sign out"
 - assertVisible:
     text: "Sign out and clear this device?"
