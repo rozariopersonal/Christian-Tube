@@ -75,6 +75,14 @@ PERMANENT_ERROR_MARKERS: tuple[str, ...] = (
     "taken down",
 )
 
+# Completion push: drain these channels ahead of the wider priority backlog.
+# IDs are the verified local Channel IDs for CFC India, RLCF, and NCCF.
+COMPLETION_FOCUS_CHANNEL_IDS: tuple[str, ...] = (
+    "UCpZG4Vl2tqg5cIfGMocI2Ag",  # CFC India - Zac Poonen
+    "UCL8wQnv6qB7rZtEYfY3vPtw",  # River of Life Christian Fellowship
+    "UCPPkrC9R5ED2R2JRTaQgETw",  # NCCF Church
+)
+
 
 def is_permanent_failure(error_text: str) -> bool:
     """True when the error indicates the source video can never be re-downloaded."""
@@ -610,6 +618,9 @@ class Database:
             )
             priority_clause = (
                 f'CASE WHEN {1 if devotion_window_active else 0} = 1 THEN CASE WHEN LOWER(c."name") LIKE ANY(%s::text[]) THEN 0 ELSE 1 END ELSE 0 END, '
+                'CASE WHEN v."channelId" = ANY(ARRAY['
+                + ",".join(f"'{channel_id}'" for channel_id in COMPLETION_FOCUS_CHANNEL_IDS)
+                + ']::text[]) THEN 0 ELSE 1 END, '
                 'CASE WHEN LOWER(c."name") LIKE ANY(%s::text[]) '
                 'OR v."channelId" = ANY(%s::text[]) THEN 0 ELSE 1 END,'
             )
