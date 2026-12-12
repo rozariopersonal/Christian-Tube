@@ -190,12 +190,39 @@ class AuthTokenStore {
     final prefs = await SharedPreferences.getInstance();
     final deviceId = prefs.getString(keyDeviceId);
     final onboardingCompleted = prefs.getBool(keyDeviceOnboardingCompleted);
-    await prefs.clear();
+    try {
+      final cleared = await prefs.clear();
+      if (!cleared) throw StateError('Shared preferences refused to clear');
+    } catch (error) {
+      // Remove keys individually when the platform bulk clear fails.
+      for (final key in prefs.getKeys().toList()) {
+        if (key == keyDeviceId || key == keyDeviceOnboardingCompleted) {
+          continue;
+        }
+        try {
+          await prefs.remove(key);
+        } catch (_) {}
+      }
+      debugPrint('Bulk preference clear failed; removed keys individually: $error');
+    }
+    final remainingAppKeys = prefs.getKeys().where(
+      (key) => key != keyDeviceId && key != keyDeviceOnboardingCompleted,
+    );
+    if (remainingAppKeys.isNotEmpty) {
+      throw StateError('Could not clear app preferences during sign-out');
+    }
     if (deviceId != null && deviceId.trim().isNotEmpty) {
-      await prefs.setString(keyDeviceId, deviceId);
+      if (!await prefs.setString(keyDeviceId, deviceId)) {
+        throw StateError('Could not preserve device ID during sign-out');
+      }
     }
     if (onboardingCompleted != null) {
-      await prefs.setBool(keyDeviceOnboardingCompleted, onboardingCompleted);
+      if (!await prefs.setBool(
+        keyDeviceOnboardingCompleted,
+        onboardingCompleted,
+      )) {
+        throw StateError('Could not preserve onboarding state during sign-out');
+      }
     }
     _ephemeralRefreshFallback = null;
     if (!kIsWeb) {
