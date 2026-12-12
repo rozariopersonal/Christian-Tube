@@ -42,6 +42,17 @@ describe('CacheService', () => {
     await expect(svc.invalidate('videos')).resolves.toBeUndefined();
   });
 
+  it('uses a configured cache prefix to isolate staging keys', () => {
+    const svc = new CacheService(
+      makeConfig({
+        instanceId: 'christian_tube',
+        'redis.cachePrefix': 'ct:christian_tube_staging',
+      }),
+    );
+
+    expect(svc.getStatus().prefix).toBe('ct:christian_tube_staging');
+  });
+
   it('uses Upstash REST API for getOrSet (miss then hit) and versioned invalidation', async () => {
     const store = new Map<string, string>();
     const fetchMock = jest.fn(async (_url: string, init: any) => {

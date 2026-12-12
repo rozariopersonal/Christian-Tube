@@ -79,6 +79,7 @@ export default () => {
       timeoutMs: parseInt(process.env.SERMON_UPSTASH_VECTOR_TIMEOUT_MS || "8000", 10),
     },
     redis: {
+      cachePrefix: process.env.CACHE_PREFIX,
       upstashRestUrl: process.env.UPSTASH_REDIS_REST_URL,
       upstashRestToken: process.env.UPSTASH_REDIS_REST_TOKEN,
       url: process.env.REDIS_URL || process.env.UPSTASH_REDIS_URL,

@@ -1,0 +1,30 @@
+name: Keep Render staging awake
+
+on:
+  schedule:
+    - cron: '*/10 * * * *'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  ping-staging:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check staging health endpoint
+        run: |
+          response="$(curl --fail --silent --show-error --max-time 25 https://christianapp-test.onrender.com/health)"
+          echo "$response" | node -e '
+            let data = "";
+            process.stdin.setEncoding("utf8");
+            process.stdin.on("data", chunk => data += chunk);
+            process.stdin.on("end", () => {
+              const health = JSON.parse(data);
+              if (health.status !== "healthy" || health.instanceId !== "christian_tube") {
+                console.error(`Unexpected staging health response: ${data}`);
+                process.exit(1);
+              }
+              console.log(`Staging healthy; cache=${health.cache?.provider ?? "unknown"}`);
+            });
+          '
