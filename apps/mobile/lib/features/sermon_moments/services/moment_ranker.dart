@@ -23,20 +23,34 @@ class MomentSummary {
 
 /// Ranks, de-duplicates and tiers raw semantic-search moments.
 class MomentRanker {
-  /// Default minimum score; moments scoring below are dropped.
-  static const double defaultMinScore = 0.3;
+  /// Default minimum score. Upstash HYBRID (RRF) returns scores around
+  /// `0.01..0.033`, so a hardcoded 0.3 floor would drop every hit. Instead we
+  /// only require a positive score by default and use [relativeCutoff] against
+  /// the top hit to trim weak tail results.
+  static const double defaultMinScore = 0.0;
+  static const double defaultRelativeCutoff = 0.4;
   static const int maxPerVideo = 3;
   static const int mergeGapSeconds = 15;
 
   final double minScore;
-  const MomentRanker({this.minScore = defaultMinScore});
+  final double relativeCutoff;
+  const MomentRanker({
+    this.minScore = defaultMinScore,
+    this.relativeCutoff = defaultRelativeCutoff,
+  });
 
   List<RankedMoment> rank(List<SermonMoment> input) {
-    final sorted = input.where((m) => m.score >= minScore).toList()
+    final sorted = input
+        .where((m) => m.score > 0 && m.score >= minScore)
+        .toList()
       ..sort((a, b) => b.score.compareTo(a.score));
+    if (sorted.isEmpty) return const [];
+    final topRaw = sorted.first.score;
+    final relFloor = topRaw * relativeCutoff;
+    final filtered = sorted.where((m) => m.score >= relFloor);
     final kept = <SermonMoment>[];
     final perVideo = <String, int>{};
-    for (final m in sorted) {
+    for (final m in filtered) {
       final overlaps = kept.any((k) =>
           k.videoId == m.videoId &&
           m.startSeconds <= k.endSeconds + mergeGapSeconds &&
