@@ -149,6 +149,7 @@ class ShellBackHandler extends StatelessWidget {
     // 5. If not on the configured default root, return to it.
     final defaultRoute = UserPreferenceService.instance.defaultRoutePath;
     if (path != defaultRoute) {
+      NavigationHistoryService.instance.returnToDefaultTab(defaultRoute);
       context.go(defaultRoute);
       return;
     }
