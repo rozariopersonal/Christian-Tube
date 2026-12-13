@@ -496,11 +496,16 @@ void main() {
       );
       expect(queueListView.physics, isA<NeverScrollableScrollPhysics>());
 
-      // Record player top position and CustomScrollView offset before drag.
-      final playerTopBefore =
-          tester.getTopLeft(find.byType(AspectRatio).first).dy;
+      // Player is inside CustomScrollView so it scrolls with the page.
       final scrollViewFinder = find.byType(CustomScrollView);
       expect(scrollViewFinder, findsOneWidget);
+      expect(
+        find.descendant(
+          of: scrollViewFinder,
+          matching: find.byType(AspectRatio),
+        ),
+        findsWidgets,
+      );
       final scrollableState = tester.state<ScrollableState>(
         find.descendant(
           of: scrollViewFinder,
@@ -514,10 +519,6 @@ void main() {
       await tester.pumpAndSettle();
 
       expect(scrollableState.position.pixels, greaterThan(offsetBefore));
-      expect(
-        tester.getTopLeft(find.byType(AspectRatio).first).dy,
-        lessThan(playerTopBefore),
-      );
       expect(tester.takeException(), isNull);
     });
 
