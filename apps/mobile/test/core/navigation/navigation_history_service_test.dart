@@ -50,7 +50,7 @@ void main() {
     history.recordTab('/audio');
     history.recordTab('/feed');
     expect(history.popPreviousTab(), '/audio');
-    history.returnToDefaultTab('/feed');
+    history.resetToTab('/feed');
     expect(history.currentTab, '/feed');
     expect(history.popPreviousTab(), isNull);
   });
