@@ -97,4 +97,50 @@ void main() {
     );
     expect(result, 'faith without works');
   });
+
+  test('falls back through models in pricing order when earlier ones fail',
+      () async {
+    final modelsCalled = <String>[];
+    final dio = Dio()
+      ..interceptors.add(InterceptorsWrapper(
+        onRequest: (options, handler) {
+          modelsCalled.add(options.path);
+          if (!options.path.contains('gemini-2.5-flash:generateContent')) {
+            handler.reject(DioException(
+              requestOptions: options,
+              response: Response(requestOptions: options, statusCode: 503),
+              type: DioExceptionType.badResponse,
+            ));
+            return;
+          }
+          handler.resolve(Response(
+            requestOptions: options,
+            data: {
+              'candidates': [
+                {
+                  'content': {
+                    'parts': [
+                      {'text': 'Matthew 5 Beatitudes'}
+                    ],
+                  },
+                }
+              ],
+            },
+          ));
+        },
+      ));
+    final expander = QueryExpander(dio: dio);
+
+    final result = await expander.expand(
+      'sermon on the mount',
+      apiKey: 'test-key',
+      model: 'gemini-2.5-flash-lite',
+    );
+
+    expect(result, 'Matthew 5 Beatitudes');
+    expect(modelsCalled.length, 3);
+    expect(modelsCalled[0], contains('gemini-2.5-flash-lite'));
+    expect(modelsCalled[1], contains('gemini-3.5-flash-lite'));
+    expect(modelsCalled[2], contains('gemini-2.5-flash:generateContent'));
+  });
 }
