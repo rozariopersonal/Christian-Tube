@@ -1,6 +1,8 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:go_router/go_router.dart';
+import 'package:mobile/core/layout/shell_back_handler.dart';
 import 'package:mobile/core/models/video.dart';
 import 'package:mobile/core/theme/app_tokens.dart';
 import 'package:mobile/features/watch/video_player_screen.dart';
@@ -68,6 +70,50 @@ void main() {
   }
 
   group('VideoPlayerScreen fullscreen exit & orientation lifecycle (M-1)', () {
+    testWidgets('back exits a pushed fullscreen player before leaving its route',
+        (tester) async {
+      _setSurfaceSize(tester, 844, 390);
+      final router = GoRouter(
+        initialLocation: '/feed',
+        routes: [
+          ShellRoute(
+            builder: (_, state, child) =>
+                ShellBackHandler(path: state.uri.path, child: child),
+            routes: [
+              GoRoute(path: '/feed', builder: (_, __) => const Text('feed')),
+              GoRoute(
+                path: '/watch/:id',
+                builder: (_, __) => VideoPlayerScreen(
+                  videoId: sampleVideo.id,
+                  initialVideo: sampleVideo,
+                ),
+              ),
+            ],
+          ),
+        ],
+      );
+      addTearDown(router.dispose);
+      await tester.pumpWidget(MaterialApp.router(
+        theme: _testTheme(),
+        routerConfig: router,
+      ));
+      await tester.pump();
+      router.push('/watch/${sampleVideo.id}');
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 300));
+      expect(find.byType(VideoPlayerScreen), findsOneWidget);
+      expect(find.byType(AppBar), findsNothing);
+
+      await tester.binding.handlePopRoute();
+      await tester.pump();
+      expect(find.byType(VideoPlayerScreen), findsOneWidget);
+      expect(find.byType(AppBar), findsOneWidget);
+
+      await tester.binding.handlePopRoute();
+      await tester.pump(const Duration(milliseconds: 300));
+      expect(find.text('feed'), findsOneWidget);
+    });
+
     testWidgets('dispose restores all orientations and edgeToEdge mode',
         (tester) async {
       _setSurfaceSize(tester, 390, 844);

@@ -52,14 +52,17 @@ class NavigationHistoryService {
     return null;
   }
 
-  /// Replaces exhausted history when Back returns to the configured default.
-  void returnToDefaultTab(String path) {
+  /// Replaces exhausted history when Back returns to the home tab.
+  void resetToTab(String path) {
     if (path.isEmpty) return;
     _tabHistory
       ..clear()
       ..add(path);
     _lastBackPressTime = null;
   }
+
+  /// A route or overlay transition invalidates a previous exit prompt.
+  void cancelExitConfirmation() => _lastBackPressTime = null;
 
   /// Checks if the back press constitutes a double-tap within 2 seconds.
   /// If true, the caller should exit the app. If false, records timestamp

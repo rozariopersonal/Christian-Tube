@@ -48,6 +48,7 @@ import 'features/profile/user_service.dart';
 import 'features/onboarding/screens/onboarding_screen.dart';
 import 'core/navigation/app_page_transitions.dart';
 import 'core/navigation/navigation_history_service.dart';
+import 'core/navigation/navigation_history_coordinator.dart';
 import 'core/services/user_preference_service.dart';
 import 'features/search/models/video_search_models.dart';
 import 'features/search/search_screen.dart';
@@ -166,6 +167,7 @@ class _ChristianAppState extends State<ChristianApp> {
 
   final GlobalKey<NavigatorState> _rootNavigatorKey = GlobalKey<NavigatorState>();
   late final GoRouter _router;
+  late final NavigationHistoryCoordinator _historyCoordinator;
 
   @override
   void initState() {
@@ -185,6 +187,7 @@ class _ChristianAppState extends State<ChristianApp> {
 
     _router = GoRouter(
       navigatorKey: _rootNavigatorKey,
+      observers: [ExitConfirmationObserver(NavigationHistoryService.instance)],
       initialLocation: initialLoc,
       redirect: (context, state) {
         if (state.matchedLocation == '/' || state.matchedLocation.isEmpty) {
@@ -204,6 +207,7 @@ class _ChristianAppState extends State<ChristianApp> {
           ),
         ),
         ShellRoute(
+          observers: [ExitConfirmationObserver(NavigationHistoryService.instance)],
           builder: (context, state, child) {
             return MainLayoutScreen(authService: _authService, child: child);
           },
@@ -599,6 +603,9 @@ class _ChristianAppState extends State<ChristianApp> {
         ),
       ],
     );
+    _historyCoordinator = NavigationHistoryCoordinator(
+      _router, NavigationHistoryService.instance,
+    );
     BiblePassageNavigator.instance.init(_router);
     DeepLinkController.instance.attach(_router);
     NotificationService.onNotificationPayload = (payload) {
@@ -651,6 +658,12 @@ class _ChristianAppState extends State<ChristianApp> {
       AdminPendingRequestsService.instance.clear();
     }
     _wasAdmin = isAdminNow;
+  }
+
+  @override
+  void dispose() {
+    _historyCoordinator.dispose();
+    super.dispose();
   }
 
   Widget _buildAudioSection(AudioFormat format, Object? extra) {
