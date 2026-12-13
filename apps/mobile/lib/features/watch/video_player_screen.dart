@@ -698,8 +698,7 @@ class _VideoPlayerScreenState extends State<VideoPlayerScreen>
       resumePlatformMainVideo();
       return;
     }
-    if (m.videoId.isEmpty) return;
-    context.pushReplacement(next.currentWatchRoute, extra: next.routeExtra());
+    if (next.canSwitchWatch) context.pushReplacement(next.currentWatchRoute, extra: next.routeExtra());
   }
 
   void _replayMoment() {

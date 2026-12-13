@@ -22,6 +22,9 @@ class MomentPlaybackContext {
   bool get hasNext => index < moments.length - 1;
   bool get hasPrevious => index > 0;
 
+  /// Whether the active moment has a valid video id for navigation.
+  bool get canSwitchWatch => current.moment.videoId.isNotEmpty;
+
   /// Route path for the currently active moment's video.
   String get currentWatchRoute => '/watch/${current.moment.videoId}';
 

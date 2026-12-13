@@ -39,6 +39,7 @@ void main() {
 
   test('currentWatchRoute includes videoId and routeExtra carries startAt', () {
     final next = ctx.withIndex(2);
+    expect(next.canSwitchWatch, isTrue);
     expect(next.currentWatchRoute, '/watch/v2');
     expect(next.routeExtra(), {
       'startAt': 20,
