@@ -73,7 +73,7 @@ void main() {
         vectorRequest?.headers['Authorization'], 'Bearer read-only-test-token');
     expect(vectorRequest?.data, {
       'data': 'grace in hardship',
-      'topK': 12,
+      'topK': 30,
       'includeMetadata': true,
       'includeData': true,
       'queryMode': 'HYBRID',

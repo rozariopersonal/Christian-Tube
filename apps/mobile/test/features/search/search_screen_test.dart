@@ -150,7 +150,7 @@ Widget _wrap(
 }
 
 void main() {
-  setUpAll(() {
+  setUp(() {
     SharedPreferences.setMockInitialValues({});
   });
 
@@ -263,6 +263,7 @@ void main() {
         expect(find.text('Moments'), findsOneWidget);
         expect(find.byIcon(Icons.sort_rounded), findsOneWidget);
 
+        await tester.ensureVisible(find.text('Moments'));
         await tester.tap(find.text('Moments'));
         await tester.pumpAndSettle();
         expect(find.byIcon(Icons.sort_rounded), findsNothing);
@@ -280,11 +281,27 @@ void main() {
   });
 
   group('SearchScreen workflows & actions', () {
-    testWidgets('sermon moments shortcut opens the moments search route',
+    testWidgets('tapping a moment result pushes watch route with startAt',
         (tester) async {
       final service = _FakeSearchService();
       final controller = VideoSearchController(service: service);
       addTearDown(controller.dispose);
+      final moments = MomentSearchController(
+        searcher: (q) async => [
+          const SermonMoment(
+            chunkId: 'c1',
+            videoId: 'v1',
+            title: 'Forgiveness: Letting Go',
+            channelName: 'Zac Poonen',
+            quote: 'When you refuse to forgive someone...',
+            startSeconds: 834,
+            endSeconds: 870,
+            score: 0.9,
+          ),
+        ],
+      );
+      addTearDown(moments.dispose);
+      Object? capturedExtra;
       late final GoRouter router;
       router = GoRouter(
         initialLocation: '/search',
@@ -293,16 +310,20 @@ void main() {
             path: '/search',
             builder: (context, state) => SearchScreen(
               controller: controller,
+              momentController: moments,
               watchLaterService: _FakeWatchLaterService(),
               playlistService: _FakePlaylistService(),
               queueController: VideoQueueController(),
             ),
           ),
           GoRoute(
-            path: '/sermon-moments',
-            builder: (context, state) => const Scaffold(
-              body: Text('Sermon moments destination'),
-            ),
+            path: '/watch/:id',
+            builder: (context, state) {
+              capturedExtra = state.extra;
+              return Scaffold(
+                body: Text('Watch ${state.pathParameters['id']}'),
+              );
+            },
           ),
         ],
       );
@@ -315,10 +336,21 @@ void main() {
       );
       await tester.pumpAndSettle();
 
-      await tester.tap(find.text('Search sermon moments'));
+      await tester.ensureVisible(find.text('Moments'));
+      await tester.tap(find.text('Moments'));
       await tester.pumpAndSettle();
 
-      expect(find.text('Sermon moments destination'), findsOneWidget);
+      await tester.enterText(find.byType(TextField), 'forgiveness');
+      await tester.testTextInput.receiveAction(TextInputAction.search);
+      await tester.pumpAndSettle();
+
+      await tester.tap(find.textContaining('Play from 13:54'));
+      await tester.pumpAndSettle();
+
+      expect(find.text('Watch v1'), findsOneWidget);
+      final extra = capturedExtra as Map<String, dynamic>?;
+      expect(extra?['startAt'], 834);
+      expect(extra?['momentContext'], isNotNull);
       expect(tester.takeException(), isNull);
     });
 

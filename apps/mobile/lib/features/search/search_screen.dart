@@ -98,7 +98,9 @@ class _SearchScreenState extends State<SearchScreen> {
     _history.addListener(_rebuild);
     _textController.addListener(_rebuild);
     _history.load();
-    const MomentModePreference().load().then(_applyStoredMode);
+    if (widget.initialFilter == VideoSearchFilter.all) {
+      const MomentModePreference().load().then(_applyStoredMode);
+    }
     _syncBackInterceptor();
   }
 
