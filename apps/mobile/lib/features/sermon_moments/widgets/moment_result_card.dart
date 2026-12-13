@@ -4,7 +4,7 @@ import '../../../core/theme/app_tokens.dart';
 import '../services/moment_ranker.dart';
 import 'moment_card_parts.dart';
 
-/// One ranked sermon moment: thumbnail, meta, quote and actions.
+/// One sermon moment: thumbnail, meta, quote and actions.
 class MomentResultCard extends StatelessWidget {
   final RankedMoment ranked;
   final String query;
@@ -23,9 +23,7 @@ class MomentResultCard extends StatelessWidget {
   Widget build(BuildContext context) {
     final tokens = context.tokens;
     final theme = Theme.of(context);
-    final accent = context.accent;
     final m = ranked.moment;
-    final best = ranked.tier == MomentTier.best;
     final width = MediaQuery.sizeOf(context).width < 340 ? 110.0 : 140.0;
 
     return Container(
@@ -33,10 +31,6 @@ class MomentResultCard extends StatelessWidget {
       decoration: BoxDecoration(
         color: tokens.surface,
         borderRadius: BorderRadius.circular(12),
-        border: Border.all(
-          color: best ? accent : tokens.surfaceBorder,
-          width: best ? 2 : 1,
-        ),
       ),
       child: Material(
         type: MaterialType.transparency,
@@ -75,28 +69,13 @@ class MomentResultCard extends StatelessWidget {
                             style: theme.textTheme.bodySmall
                                 ?.copyWith(color: tokens.onSurfaceMuted),
                           ),
-                          const SizedBox(height: 6),
-                          Align(
-                            alignment: Alignment.centerLeft,
-                            child: MomentTierPill(tier: ranked.tier),
-                          ),
-                          const SizedBox(height: 6),
-                          ClipRRect(
-                            borderRadius: BorderRadius.circular(2),
-                            child: LinearProgressIndicator(
-                              value: ranked.relevance.clamp(0.0, 1.0),
-                              minHeight: 3,
-                              color: accent,
-                              backgroundColor: tokens.surfaceVariant,
-                            ),
-                          ),
                         ],
                       ),
                     ),
                   ],
                 ),
                 const SizedBox(height: 10),
-                MomentQuote(quote: m.quote, query: query),
+                MomentQuote(quote: m.quote),
                 const SizedBox(height: 10),
                 Row(
                   children: [
