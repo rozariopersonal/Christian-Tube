@@ -98,13 +98,14 @@ void main() {
     expect(result, 'faith without works');
   });
 
-  test('falls back to gemini-2.5-flash when primary model fails', () async {
+  test('falls back through models in pricing order when earlier ones fail',
+      () async {
     final modelsCalled = <String>[];
     final dio = Dio()
       ..interceptors.add(InterceptorsWrapper(
         onRequest: (options, handler) {
           modelsCalled.add(options.path);
-          if (options.path.contains('gemini-3.8-flash')) {
+          if (!options.path.contains('gemini-2.5-flash:generateContent')) {
             handler.reject(DioException(
               requestOptions: options,
               response: Response(requestOptions: options, statusCode: 503),
@@ -133,12 +134,13 @@ void main() {
     final result = await expander.expand(
       'sermon on the mount',
       apiKey: 'test-key',
-      model: 'gemini-3.8-flash',
+      model: 'gemini-2.5-flash-lite',
     );
 
     expect(result, 'Matthew 5 Beatitudes');
-    expect(modelsCalled.length, 2);
-    expect(modelsCalled.first, contains('gemini-3.8-flash'));
-    expect(modelsCalled.last, contains('gemini-2.5-flash'));
+    expect(modelsCalled.length, 3);
+    expect(modelsCalled[0], contains('gemini-2.5-flash-lite'));
+    expect(modelsCalled[1], contains('gemini-3.5-flash-lite'));
+    expect(modelsCalled[2], contains('gemini-2.5-flash:generateContent'));
   });
 }

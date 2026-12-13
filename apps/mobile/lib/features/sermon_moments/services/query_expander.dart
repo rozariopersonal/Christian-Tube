@@ -29,6 +29,12 @@ class QueryExpander {
       '- If the query is an exact Bible reference ("John 3:16"), a person\'s '
       'name, or gibberish ("asdfghjkl"), return it UNCHANGED.';
 
+  static const List<String> fallbackModels = [
+    'gemini-2.5-flash-lite',
+    'gemini-3.5-flash-lite',
+    'gemini-2.5-flash',
+  ];
+
   final Dio _dio;
   final int _maxCacheEntries;
   final Map<String, String> _cache = <String, String>{};
@@ -51,19 +57,18 @@ class QueryExpander {
     if (cached != null) return cached;
 
     final resolvedModel =
-        model.trim().isEmpty ? 'gemini-2.5-flash' : model.trim();
-    final primary = await _tryExpand(trimmed, key: key, model: resolvedModel);
-    if (primary != null) {
-      _putCache(cacheKey, primary);
-      return primary;
-    }
+        model.trim().isEmpty ? fallbackModels.first : model.trim();
+    final candidates = <String>[
+      resolvedModel,
+      for (final m in fallbackModels)
+        if (m != resolvedModel) m,
+    ];
 
-    if (resolvedModel != 'gemini-2.5-flash') {
-      final fallback =
-          await _tryExpand(trimmed, key: key, model: 'gemini-2.5-flash');
-      if (fallback != null) {
-        _putCache(cacheKey, fallback);
-        return fallback;
+    for (final candidate in candidates) {
+      final expanded = await _tryExpand(trimmed, key: key, model: candidate);
+      if (expanded != null) {
+        _putCache(cacheKey, expanded);
+        return expanded;
       }
     }
     return trimmed;
