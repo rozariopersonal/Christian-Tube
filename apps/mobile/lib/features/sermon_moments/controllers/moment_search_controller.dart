@@ -40,11 +40,15 @@ class MomentSearchController extends ChangeNotifier {
   MomentSearchState _state = const MomentSearchState();
   MomentSearchState get state => _state;
 
-  Future<List<SermonMoment>> _run(String q) {
+  Future<({List<SermonMoment> moments, String? expandedQuery})> _run(
+      String q) async {
     final custom = _searcher;
-    if (custom != null) return custom(q);
+    if (custom != null) {
+      return (moments: await custom(q), expandedQuery: null);
+    }
     _service ??= SermonRagService();
-    return _service!.searchMoments(q, topK: 50);
+    final res = await _service!.searchMomentsWithExpansion(q, topK: 50);
+    return (moments: res.moments, expandedQuery: res.expandedQuery);
   }
 
   void _emit(MomentSearchState next) {
@@ -59,7 +63,12 @@ class MomentSearchController extends ChangeNotifier {
     final id = ++_seq;
     _emit(MomentSearchState(status: MomentSearchStatus.loading, query: q));
     try {
-      final ranked = _ranker.rank(await _run(q), query: q);
+      final res = await _run(q);
+      final ranked = _ranker.rank(
+        res.moments,
+        query: q,
+        expandedQuery: res.expandedQuery,
+      );
       if (id != _seq) return;
       _emit(MomentSearchState(
         status: ranked.isEmpty

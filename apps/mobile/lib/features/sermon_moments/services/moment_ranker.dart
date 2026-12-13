@@ -29,7 +29,7 @@ class MomentRanker {
   /// the top hit to trim weak tail results.
   static const double defaultMinScore = 0.0;
   static const double defaultRelativeCutoff = 0.25;
-  static const double defaultLexicalCheckFloor = 0.012;
+  static const double defaultLexicalCheckFloor = 0.018;
   static const int defaultMaxPerVideo = 2;
   static const int mergeGapSeconds = 15;
 
@@ -42,17 +42,27 @@ class MomentRanker {
     this.maxPerVideo = defaultMaxPerVideo,
   });
 
-  List<RankedMoment> rank(List<SermonMoment> input, {String? query}) {
+  List<RankedMoment> rank(
+    List<SermonMoment> input, {
+    String? query,
+    String? expandedQuery,
+  }) {
     final normalizedQuery = (query ?? '').trim().toLowerCase();
     final tokens = _queryTokens(normalizedQuery);
+    final normalizedExpanded = (expandedQuery ?? '').trim().toLowerCase();
+    final lexicalTokens = (normalizedExpanded.isNotEmpty &&
+            normalizedExpanded != normalizedQuery)
+        ? <String>{...tokens, ..._queryTokens(normalizedExpanded)}
+            .toList(growable: false)
+        : tokens;
 
     final scored = <(SermonMoment, double)>[];
     for (final m in input) {
       if (m.score <= 0 || m.score < minScore) continue;
       final haystack = '${m.title} ${m.quote}'.toLowerCase();
-      if (tokens.isNotEmpty &&
+      if (lexicalTokens.isNotEmpty &&
           m.score < defaultLexicalCheckFloor &&
-          !_hasAnyTokenMatch(haystack, tokens)) {
+          !_hasAnyTokenMatch(haystack, lexicalTokens)) {
         continue;
       }
       final boosted = _boostedScore(m.score, haystack, normalizedQuery, tokens);
