@@ -699,10 +699,7 @@ class _VideoPlayerScreenState extends State<VideoPlayerScreen>
       return;
     }
     if (m.videoId.isEmpty) return;
-    context.pushReplacement('/watch/${m.videoId}', extra: {
-      'startAt': m.startSeconds,
-      'momentContext': next,
-    });
+    context.pushReplacement(next.currentWatchRoute, extra: next.routeExtra());
   }
 
   void _replayMoment() {

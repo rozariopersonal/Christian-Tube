@@ -21,4 +21,13 @@ class MomentPlaybackContext {
   RankedMoment get current => moments[index];
   bool get hasNext => index < moments.length - 1;
   bool get hasPrevious => index > 0;
+
+  /// Route path for the currently active moment's video.
+  String get currentWatchRoute => '/watch/${current.moment.videoId}';
+
+  /// Navigation `extra` payload for switching to the active moment.
+  Map<String, dynamic> routeExtra() => {
+        'startAt': current.moment.startSeconds,
+        'momentContext': this,
+      };
 }

@@ -36,4 +36,13 @@ void main() {
     expect(ctx.withIndex(-3).index, 0);
     expect(ctx.withIndex(1).query, 'grace');
   });
+
+  test('currentWatchRoute includes videoId and routeExtra carries startAt', () {
+    final next = ctx.withIndex(2);
+    expect(next.currentWatchRoute, '/watch/v2');
+    expect(next.routeExtra(), {
+      'startAt': 20,
+      'momentContext': next,
+    });
+  });
 }
