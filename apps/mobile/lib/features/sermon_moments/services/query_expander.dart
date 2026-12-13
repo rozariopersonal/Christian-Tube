@@ -5,7 +5,7 @@ import 'package:dio/dio.dart';
 class QueryExpander {
   QueryExpander({
     Dio? dio,
-    Duration timeout = const Duration(milliseconds: 1800),
+    Duration timeout = const Duration(milliseconds: 3500),
     int maxCacheEntries = 50,
   })  : _dio = dio ??
             Dio(BaseOptions(
@@ -50,20 +50,42 @@ class QueryExpander {
     final cached = _cache[cacheKey];
     if (cached != null) return cached;
 
+    final resolvedModel =
+        model.trim().isEmpty ? 'gemini-2.5-flash' : model.trim();
+    final primary = await _tryExpand(trimmed, key: key, model: resolvedModel);
+    if (primary != null) {
+      _putCache(cacheKey, primary);
+      return primary;
+    }
+
+    if (resolvedModel != 'gemini-2.5-flash') {
+      final fallback =
+          await _tryExpand(trimmed, key: key, model: 'gemini-2.5-flash');
+      if (fallback != null) {
+        _putCache(cacheKey, fallback);
+        return fallback;
+      }
+    }
+    return trimmed;
+  }
+
+  Future<String?> _tryExpand(
+    String trimmed, {
+    required String key,
+    required String model,
+  }) async {
     try {
-      final resolvedModel =
-          model.trim().isEmpty ? 'gemini-2.5-flash' : model.trim();
       final generationConfig = <String, dynamic>{
         'temperature': 0.1,
         'maxOutputTokens': 90,
       };
-      if (resolvedModel.contains('2.5')) {
+      if (model.contains('2.5')) {
         generationConfig['thinkingConfig'] = {'thinkingBudget': 0};
       }
 
       final response = await _dio.post(
         'https://generativelanguage.googleapis.com/v1beta/models/'
-        '${Uri.encodeComponent(resolvedModel)}:generateContent',
+        '${Uri.encodeComponent(model)}:generateContent',
         queryParameters: {'key': key},
         data: {
           'systemInstruction': {
@@ -97,11 +119,9 @@ class QueryExpander {
       final text = parts.isNotEmpty && parts.first is Map
           ? ((parts.first as Map)['text'] ?? '').toString().trim()
           : '';
-      final result = text.isEmpty ? trimmed : text;
-      _putCache(cacheKey, result);
-      return result;
+      return text.isEmpty ? null : text;
     } catch (_) {
-      return trimmed;
+      return null;
     }
   }
 

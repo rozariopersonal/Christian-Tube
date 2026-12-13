@@ -43,6 +43,7 @@ class SermonRagService {
     if (!forceRefresh &&
         _vectorUrl != null &&
         _vectorToken != null &&
+        _geminiApiKey != null &&
         _configFetchedAt != null &&
         now.difference(_configFetchedAt!) < const Duration(hours: 12)) {
       return;

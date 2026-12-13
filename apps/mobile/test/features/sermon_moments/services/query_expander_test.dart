@@ -97,4 +97,48 @@ void main() {
     );
     expect(result, 'faith without works');
   });
+
+  test('falls back to gemini-2.5-flash when primary model fails', () async {
+    final modelsCalled = <String>[];
+    final dio = Dio()
+      ..interceptors.add(InterceptorsWrapper(
+        onRequest: (options, handler) {
+          modelsCalled.add(options.path);
+          if (options.path.contains('gemini-3.8-flash')) {
+            handler.reject(DioException(
+              requestOptions: options,
+              response: Response(requestOptions: options, statusCode: 503),
+              type: DioExceptionType.badResponse,
+            ));
+            return;
+          }
+          handler.resolve(Response(
+            requestOptions: options,
+            data: {
+              'candidates': [
+                {
+                  'content': {
+                    'parts': [
+                      {'text': 'Matthew 5 Beatitudes'}
+                    ],
+                  },
+                }
+              ],
+            },
+          ));
+        },
+      ));
+    final expander = QueryExpander(dio: dio);
+
+    final result = await expander.expand(
+      'sermon on the mount',
+      apiKey: 'test-key',
+      model: 'gemini-3.8-flash',
+    );
+
+    expect(result, 'Matthew 5 Beatitudes');
+    expect(modelsCalled.length, 2);
+    expect(modelsCalled.first, contains('gemini-3.8-flash'));
+    expect(modelsCalled.last, contains('gemini-2.5-flash'));
+  });
 }

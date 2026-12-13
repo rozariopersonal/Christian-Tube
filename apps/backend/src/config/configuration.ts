@@ -58,7 +58,7 @@ export default () => {
       selfDeclaredMadeForKids: instanceConfig.shorts?.selfDeclaredMadeForKids ?? true,
     },
     geminiApiKey: process.env.GEMINI_API_KEY,
-    geminiModel: process.env.GEMINI_MODEL || "gemini-3.8-flash",
+    geminiModel: process.env.GEMINI_MODEL || "gemini-2.5-flash",
     geminiKeyVersion: process.env.GEMINI_KEY_VERSION || "1",
     sermonVector: {
       restUrl:

@@ -31,7 +31,7 @@ export class SermonRagService {
     }
     return {
       geminiApiKey: this.config.get<string>("geminiApiKey")?.trim() || null,
-      model: this.config.get<string>("geminiModel") || "gemini-3.8-flash",
+      model: this.config.get<string>("geminiModel") || "gemini-2.5-flash",
       keyVersion: this.config.get<string>("geminiKeyVersion") || "1",
       upstashVector: {
         restUrl: restUrl.replace(/\/+$/, ""),
