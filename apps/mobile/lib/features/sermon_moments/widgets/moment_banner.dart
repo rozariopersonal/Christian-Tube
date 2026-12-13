@@ -50,14 +50,14 @@ class MomentBanner extends StatelessWidget {
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           Text(
-            'Moment ${c.index + 1} of ${c.moments.length} ∑ ì${c.query}î ∑ '
+            'Moment ${c.index + 1} of ${c.moments.length} ¬∑ ‚Äú${c.query}‚Äù ¬∑ '
             '${momentTierLabel(c.current.tier)}',
             style: theme.textTheme.labelMedium
                 ?.copyWith(color: theme.colorScheme.primary),
           ),
           const SizedBox(height: 6),
           Text(
-            'ì${c.current.moment.quote}î',
+            '‚Äú${c.current.moment.quote}‚Äù',
             maxLines: 4,
             overflow: TextOverflow.ellipsis,
             style: theme.textTheme.bodyMedium

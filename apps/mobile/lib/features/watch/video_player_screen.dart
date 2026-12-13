@@ -1499,6 +1499,9 @@ class _VideoPlayerScreenState extends State<VideoPlayerScreen>
           onNote: _openNoteEditor,
           hasNote: _hasNote,
           onShare: _shareVideo,
+          shareLabel: _momentCtx != null
+              ? 'Share at ${formatMomentTime(_momentCtx!.current.moment.startSeconds)}'
+              : 'Share',
           onSave: () {
             if (_video != null) {
               SaveToPlaylistSheet.show(

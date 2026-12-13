@@ -5,7 +5,7 @@ import '../models/moment_playback_context.dart';
 import '../services/moment_ranker.dart';
 import 'moment_banner.dart';
 
-/// "More moments for ìqueryî" rows; the current one is outlined.
+/// "More moments for ‚Äúquery‚Äù" rows; the current one is outlined.
 class MomentListSection extends StatelessWidget {
   final MomentPlaybackContext momentContext;
   final ValueChanged<int> onSelect;
@@ -25,7 +25,7 @@ class MomentListSection extends StatelessWidget {
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
         Text(
-          'More moments for ì${c.query}î',
+          'More moments for ‚Äú${c.query}‚Äù',
           style: theme.textTheme.titleSmall?.copyWith(color: tokens.onSurface),
         ),
         const SizedBox(height: 8),
@@ -83,9 +83,9 @@ class _Row extends StatelessWidget {
               ),
               const SizedBox(height: 2),
               Text(
-                '${formatMomentTime(m.startSeconds)} ∑ '
+                '${formatMomentTime(m.startSeconds)} ¬∑ '
                 '${momentTierLabel(moment.tier)}'
-                '${current ? ' ∑ Now playing' : ''}',
+                '${current ? ' ¬∑ Now playing' : ''}',
                 style: theme.textTheme.labelSmall
                     ?.copyWith(color: tokens.onSurfaceMuted),
               ),
