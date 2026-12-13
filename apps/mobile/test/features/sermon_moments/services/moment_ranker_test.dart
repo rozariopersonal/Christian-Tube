@@ -44,4 +44,16 @@ void main() {
     expect(s.momentCount, 4);
     expect(s.videoCount, 2);
   });
+  test('default ranker handles Upstash RRF scores and trims weak tail', () {
+    const rrfRanker = MomentRanker();
+    final r = rrfRanker.rank([
+      m('top', 'v1', 0, 10, 0.032),
+      m('mid', 'v2', 0, 10, 0.029),
+      m('ok', 'v3', 0, 10, 0.015),
+      m('weak', 'v4', 0, 10, 0.010),
+      m('zero', 'v5', 0, 10, 0.0),
+    ]);
+    expect(r.map((e) => e.moment.chunkId), ['top', 'mid', 'ok']);
+    expect(r.first.tier, MomentTier.best);
+  });
 }
