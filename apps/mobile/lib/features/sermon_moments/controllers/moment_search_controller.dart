@@ -44,7 +44,7 @@ class MomentSearchController extends ChangeNotifier {
     final custom = _searcher;
     if (custom != null) return custom(q);
     _service ??= SermonRagService();
-    return _service!.searchMoments(q, topK: 30);
+    return _service!.searchMoments(q, topK: 50);
   }
 
   void _emit(MomentSearchState next) {
@@ -59,7 +59,7 @@ class MomentSearchController extends ChangeNotifier {
     final id = ++_seq;
     _emit(MomentSearchState(status: MomentSearchStatus.loading, query: q));
     try {
-      final ranked = _ranker.rank(await _run(q));
+      final ranked = _ranker.rank(await _run(q), query: q);
       if (id != _seq) return;
       _emit(MomentSearchState(
         status: ranked.isEmpty

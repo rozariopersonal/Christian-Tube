@@ -74,7 +74,7 @@ class SermonRagService {
     );
   }
 
-  Future<List<SermonMoment>> searchMoments(String query, {int topK = 30}) async {
+  Future<List<SermonMoment>> searchMoments(String query, {int topK = 50}) async {
     await loadConfiguration();
     final response = await _vector.post(
       '${_vectorUrl!}/query-data/${Uri.encodeComponent(_namespace)}',
