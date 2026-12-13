@@ -34,15 +34,20 @@ void main() {
     ]);
     expect(r.map((e) => e.moment.chunkId), ['b', 'c', 'd']);
   });
-  test('caps 3 per video and summarizes', () {
-    final r = ranker.rank([
-      for (var i = 0; i < 5; i++) m('x$i', 'v', i * 100, i * 100 + 10, 0.9 - i * .01),
+  test('caps 2 per video by default and allows custom cap', () {
+    final input = [
+      for (var i = 0; i < 5; i++)
+        m('x$i', 'v', i * 100, i * 100 + 10, 0.9 - i * .01),
       m('y', 'w', 0, 5, 0.5),
-    ]);
-    expect(r.where((e) => e.moment.videoId == 'v').length, 3);
-    final s = MomentRanker.summarize(r);
-    expect(s.momentCount, 4);
+    ];
+    final r2 = ranker.rank(input);
+    expect(r2.where((e) => e.moment.videoId == 'v').length, 2);
+    final s = MomentRanker.summarize(r2);
+    expect(s.momentCount, 3);
     expect(s.videoCount, 2);
+
+    const r3Ranker = MomentRanker(minScore: 0.3, maxPerVideo: 3);
+    expect(r3Ranker.rank(input).where((e) => e.moment.videoId == 'v').length, 3);
   });
   test('default ranker handles Upstash RRF scores and trims weak tail', () {
     const rrfRanker = MomentRanker();
@@ -50,10 +55,53 @@ void main() {
       m('top', 'v1', 0, 10, 0.032),
       m('mid', 'v2', 0, 10, 0.029),
       m('ok', 'v3', 0, 10, 0.015),
-      m('weak', 'v4', 0, 10, 0.010),
+      m('weak', 'v4', 0, 10, 0.007),
       m('zero', 'v5', 0, 10, 0.0),
     ]);
     expect(r.map((e) => e.moment.chunkId), ['top', 'mid', 'ok']);
     expect(r.first.tier, MomentTier.best);
+  });
+  test('boosts exact phrase matches and drops low-score nonsense hits', () {
+    const rrfRanker = MomentRanker();
+    const exact = SermonMoment(
+      chunkId: 'exact',
+      videoId: 'v1',
+      title: 'Sermon on the Mount',
+      channelName: 'c',
+      quote: 'Jesus taught on the mountain.',
+      startSeconds: 0,
+      endSeconds: 10,
+      score: 0.028,
+    );
+    const generic = SermonMoment(
+      chunkId: 'generic',
+      videoId: 'v2',
+      title: 'General Teaching',
+      channelName: 'c',
+      quote: 'We should pray every day.',
+      startSeconds: 0,
+      endSeconds: 10,
+      score: 0.031,
+    );
+    const nonsense = SermonMoment(
+      chunkId: 'noise',
+      videoId: 'v3',
+      title: 'Unrelated',
+      channelName: 'c',
+      quote: 'Something else entirely.',
+      startSeconds: 0,
+      endSeconds: 10,
+      score: 0.009,
+    );
+
+    final ranked = rrfRanker.rank(
+      [generic, exact, nonsense],
+      query: 'sermon on the mount',
+    );
+    expect(ranked.map((e) => e.moment.chunkId), ['exact', 'generic']);
+    expect(
+      rrfRanker.rank([nonsense], query: 'xyzqwerty'),
+      isEmpty,
+    );
   });
 }
