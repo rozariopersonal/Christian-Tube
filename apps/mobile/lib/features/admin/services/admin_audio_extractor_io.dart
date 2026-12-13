@@ -51,6 +51,53 @@ bool _isPermanentYouTubeError(String errorText, DateTime publishedAt) {
   return markers.any(lower.contains);
 }
 
+/// Tries audio streams in quality order so a stale or throttled YouTube URL
+/// does not fail the whole processing job when another client stream works.
+Future<void> downloadFirstAvailableAudioStream<T>(
+  Iterable<T> candidates,
+  Future<void> Function(T candidate) download,
+) async {
+  Object? lastError;
+  StackTrace? lastStackTrace;
+  for (final candidate in candidates) {
+    try {
+      await download(candidate);
+      return;
+    } catch (error, stackTrace) {
+      lastError = error;
+      lastStackTrace = stackTrace;
+    }
+  }
+  if (lastError != null) {
+    Error.throwWithStackTrace(lastError, lastStackTrace ?? StackTrace.current);
+  }
+  throw StateError('No downloadable YouTube audio streams were found');
+}
+
+Future<void> downloadAudio<T>(
+  Iterable<T> candidates,
+  File destination,
+  Stream<List<int>> Function(T candidate) getStream,
+) async {
+  await downloadFirstAvailableAudioStream(candidates, (candidate) async {
+    final sink = destination.openWrite();
+    try {
+      await getStream(candidate).pipe(sink);
+    } finally {
+      await sink.flush();
+      await sink.close();
+    }
+  });
+}
+
+List<YoutubeApiClient> audioClients() => [
+      YoutubeApiClient.androidSdkless,
+      YoutubeApiClient.ios,
+      YoutubeApiClient.androidVr,
+      YoutubeApiClient.mediaConnect,
+      YoutubeApiClient.tv,
+    ];
+
 Future<void> sweepOrphanedAudioTempFiles() async {
   try {
     final tmpDir = await getTemporaryDirectory();
@@ -126,7 +173,10 @@ Future<AudioExtractionOutcome> extractAndUploadVideo({
     }
 
     // 4. Pick highest-bitrate MP4 (M4A/AAC) audio-only stream (zero FFmpeg!)
-    final manifest = await yt.videos.streamsClient.getManifest(video.id);
+    // YouTube may return unusable or throttled URLs for one client. Request
+    // independent client manifests so the merged result has working fallbacks.
+    final manifest = await yt.videos.streamsClient
+        .getManifest(video.id, ytClients: audioClients());
     final mp4Streams = manifest.audioOnly
         .where((s) => s.container == StreamContainer.mp4)
         .toList();
@@ -147,18 +197,11 @@ Future<AudioExtractionOutcome> extractAndUploadVideo({
     }
 
     mp4Streams.sort((a, b) => b.bitrate.compareTo(a.bitrate));
-    final bestStream = mp4Streams.first;
 
     // 5. Stream audio to temp file on disk
     final tmpDir = await getTemporaryDirectory();
     tempFile = File(p.join(tmpDir.path, 'yt_proc_${video.id}.m4a'));
-    final sink = tempFile.openWrite();
-    try {
-      await yt.videos.streamsClient.get(bestStream).pipe(sink);
-    } finally {
-      await sink.flush();
-      await sink.close();
-    }
+    await downloadAudio(mp4Streams, tempFile, yt.videos.streamsClient.get);
 
     final fileSize = await tempFile.length();
     if (fileSize <= 0) {
