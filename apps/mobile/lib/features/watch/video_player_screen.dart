@@ -698,10 +698,7 @@ class _VideoPlayerScreenState extends State<VideoPlayerScreen>
       resumePlatformMainVideo();
       return;
     }
-    context.pushReplacement('/watch/', extra: {
-      'startAt': m.startSeconds,
-      'momentContext': next,
-    });
+    if (next.canSwitchWatch) context.pushReplacement(next.currentWatchRoute, extra: next.routeExtra());
   }
 
   void _replayMoment() {
