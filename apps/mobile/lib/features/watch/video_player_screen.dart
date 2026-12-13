@@ -698,7 +698,8 @@ class _VideoPlayerScreenState extends State<VideoPlayerScreen>
       resumePlatformMainVideo();
       return;
     }
-    context.pushReplacement('/watch/', extra: {
+    if (m.videoId.isEmpty) return;
+    context.pushReplacement('/watch/${m.videoId}', extra: {
       'startAt': m.startSeconds,
       'momentContext': next,
     });
