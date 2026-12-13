@@ -594,6 +594,8 @@ void main() {
         expect(controller.state.filter, VideoSearchFilter.shorts);
 
         // Switch back to Videos -> compact Create Playlist bottom sheet
+        await tester.ensureVisible(find.text('Videos'));
+        await tester.pumpAndSettle();
         await tester.tap(find.text('Videos'));
         await tester.pumpAndSettle();
         await tester.tap(find.text('Select'));
