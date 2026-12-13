@@ -12,12 +12,18 @@ class SearchFilterBar extends StatelessWidget {
   final ValueChanged<VideoSearchFilter> onSelectFilter;
   final ValueChanged<VideoSearchSort> onSelectSort;
 
+  /// Whether sermon-moment mode is active (hides sort, selects `Moments`).
+  final bool momentsSelected;
+  final VoidCallback? onToggleMoments;
+
   const SearchFilterBar({
     super.key,
     required this.selectedFilter,
     required this.selectedSort,
     required this.onSelectFilter,
     required this.onSelectSort,
+    this.momentsSelected = false,
+    this.onToggleMoments,
   });
 
   @override
@@ -40,38 +46,49 @@ class SearchFilterBar extends StatelessWidget {
               for (final filter in VideoSearchFilter.values) ...[
                 SearchChipButton(
                   label: filter.label,
-                  selected: selectedFilter == filter,
+                  selected: !momentsSelected && selectedFilter == filter,
                   onTap: () => onSelectFilter(filter),
                 ),
                 const SizedBox(width: 8),
               ],
-              PopupMenuButton<VideoSearchSort>(
-                initialValue: selectedSort,
-                tooltip: 'Sort results',
-                onSelected: onSelectSort,
-                itemBuilder: (context) => [
-                  for (final sort in VideoSearchSort.values)
-                    PopupMenuItem<VideoSearchSort>(
-                      value: sort,
-                      child: Row(
-                        children: [
-                          Expanded(child: Text(sort.label)),
-                          if (sort == selectedSort)
-                            Icon(
-                              Icons.check_rounded,
-                              size: 16,
-                              color: context.accent,
-                            ),
-                        ],
-                      ),
-                    ),
-                ],
-                child: SearchChipButton(
-                  label: selectedSort.label,
-                  icon: Icons.sort_rounded,
-                  outlined: true,
+              if (onToggleMoments != null) ...[
+                SearchChipButton(
+                  label: 'Moments',
+                  icon: Icons.graphic_eq_rounded,
+                  selected: momentsSelected,
+                  accentSelected: true,
+                  onTap: onToggleMoments,
                 ),
-              ),
+                const SizedBox(width: 8),
+              ],
+              if (!momentsSelected)
+                PopupMenuButton<VideoSearchSort>(
+                  initialValue: selectedSort,
+                  tooltip: 'Sort results',
+                  onSelected: onSelectSort,
+                  itemBuilder: (context) => [
+                    for (final sort in VideoSearchSort.values)
+                      PopupMenuItem<VideoSearchSort>(
+                        value: sort,
+                        child: Row(
+                          children: [
+                            Expanded(child: Text(sort.label)),
+                            if (sort == selectedSort)
+                              Icon(
+                                Icons.check_rounded,
+                                size: 16,
+                                color: context.accent,
+                              ),
+                          ],
+                        ),
+                      ),
+                  ],
+                  child: SearchChipButton(
+                    label: selectedSort.label,
+                    icon: Icons.sort_rounded,
+                    outlined: true,
+                  ),
+                ),
             ],
           ),
         ),

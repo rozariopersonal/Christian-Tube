@@ -2,7 +2,7 @@ import 'package:dio/dio.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:mocktail/mocktail.dart';
-import 'package:mobile/features/sermon_rag/services/sermon_rag_service.dart';
+import 'package:mobile/features/sermon_moments/services/sermon_rag_service.dart';
 
 class _StorageMock extends Mock implements FlutterSecureStorage {}
 
@@ -73,7 +73,7 @@ void main() {
         vectorRequest?.headers['Authorization'], 'Bearer read-only-test-token');
     expect(vectorRequest?.data, {
       'data': 'grace in hardship',
-      'topK': 12,
+      'topK': 30,
       'includeMetadata': true,
       'includeData': true,
       'queryMode': 'HYBRID',

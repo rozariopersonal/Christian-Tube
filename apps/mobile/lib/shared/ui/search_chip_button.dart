@@ -10,6 +10,9 @@ class SearchChipButton extends StatelessWidget {
   final Widget? leading;
   final Widget? trailing;
   final bool selected;
+
+  /// Paints the selected state in the accent color instead of inverse-surface.
+  final bool accentSelected;
   final bool outlined;
   final bool enabled;
   final bool isLoading;
@@ -25,6 +28,7 @@ class SearchChipButton extends StatelessWidget {
     this.leading,
     this.trailing,
     this.selected = false,
+    this.accentSelected = false,
     this.outlined = false,
     this.enabled = true,
     this.isLoading = false,
@@ -37,9 +41,13 @@ class SearchChipButton extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final tokens = context.tokens;
-    final bgColor = selected ? tokens.onSurface : tokens.surfaceVariant;
-    final fgColor = selected ? tokens.surface : tokens.onSurfaceMuted;
-    final activeFg = selected ? tokens.surface : tokens.onSurface;
+    final selBg = accentSelected ? context.accent : tokens.onSurface;
+    final selFg = accentSelected
+        ? Theme.of(context).colorScheme.onPrimary
+        : tokens.surface;
+    final bgColor = selected ? selBg : tokens.surfaceVariant;
+    final fgColor = selected ? selFg : tokens.onSurfaceMuted;
+    final activeFg = selected ? selFg : tokens.onSurface;
     final labelColor = outlined ? activeFg : fgColor;
 
     final inner = Container(

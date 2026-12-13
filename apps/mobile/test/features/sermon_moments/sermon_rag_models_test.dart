@@ -1,5 +1,5 @@
 import 'package:flutter_test/flutter_test.dart';
-import 'package:mobile/features/sermon_rag/models/sermon_rag_models.dart';
+import 'package:mobile/features/sermon_moments/models/sermon_rag_models.dart';
 
 void main() {
   group('SermonMoment', () {
@@ -59,45 +59,4 @@ void main() {
       expect(moment.title, 'Fallback sermon title');
     });
   });
-
-  test('chat message round-trips its source citations', () {
-    final original = SermonChatMessage(
-      id: 'message-1',
-      role: 'assistant',
-      text: 'The sermon describes faith [S1].',
-      sources: const [
-        SermonMoment(
-          chunkId: 'chunk-1',
-          videoId: 'video-123',
-          title: 'Faith and Prayer',
-          channelName: 'Pastor Example',
-          quote: 'A timestamped transcript quote.',
-          startSeconds: 125,
-          endSeconds: 180,
-          score: 0.83,
-        ),
-      ],
-      createdAt: DateTime.utc(2026, 12, 10),
-    );
-
-    final restored = SermonChatMessage.fromJson(original.toJson());
-    expect(restored.text, original.text);
-    expect(restored.sources.single.videoId, 'video-123');
-    expect(restored.sources.single.startSeconds, 125);
-    expect(restored.createdAt, original.createdAt);
-  });
-
-  test('chat message defaults an invalid creation time to now', () {
-    final before = DateTime.now();
-    final message = SermonChatMessage.fromJson({
-      'id': 'message-2',
-      'role': 'assistant',
-      'text': 'Answer',
-      'createdAt': 'invalid',
-    });
-
-    expect(message.createdAt.isBefore(before), isFalse);
-    expect(message.createdAt.isAfter(DateTime.now()), isFalse);
-  });
 }
-

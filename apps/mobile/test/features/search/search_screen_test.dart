@@ -14,6 +14,8 @@ import 'package:mobile/features/search/models/video_search_models.dart';
 import 'package:mobile/features/search/search_screen.dart';
 import 'package:mobile/features/search/services/video_search_service.dart';
 import 'package:mobile/features/watch/controllers/video_queue_controller.dart';
+import 'package:mobile/features/sermon_moments/controllers/moment_search_controller.dart';
+import 'package:mobile/features/sermon_moments/models/sermon_rag_models.dart';
 import 'package:mobile/features/search/widgets/search_empty_states.dart';
 import 'package:mobile/features/search/widgets/search_shimmer_loading.dart';
 import 'package:mobile/shared/ui/search_video_card.dart';
@@ -148,7 +150,7 @@ Widget _wrap(
 }
 
 void main() {
-  setUpAll(() {
+  setUp(() {
     SharedPreferences.setMockInitialValues({});
   });
 
@@ -218,12 +220,88 @@ void main() {
     }
   });
 
+  group('SearchScreen moments mode', () {
+    for (final width in const [320.0, 600.0, 840.0, 1400.0]) {
+      testWidgets('toggle, search and results at ${width.toInt()}dp',
+          (tester) async {
+        SharedPreferences.setMockInitialValues({});
+        tester.view.physicalSize = Size(width, 900);
+        tester.view.devicePixelRatio = 1.0;
+        addTearDown(tester.view.resetPhysicalSize);
+        addTearDown(tester.view.resetDevicePixelRatio);
+
+        final moments = MomentSearchController(
+          searcher: (q) async => [
+            const SermonMoment(
+              chunkId: 'c1',
+              videoId: 'v1',
+              title: 'Forgiveness: Letting Go',
+              channelName: 'Zac Poonen',
+              quote: 'When you refuse to forgive someone...',
+              startSeconds: 834,
+              endSeconds: 870,
+              score: 0.9,
+            ),
+          ],
+        );
+        addTearDown(moments.dispose);
+
+        await tester.pumpWidget(
+          _wrap(
+            SearchScreen(
+              controller: VideoSearchController(service: _FakeSearchService()),
+              momentController: moments,
+              watchLaterService: _FakeWatchLaterService(),
+              playlistService: _FakePlaylistService(),
+              queueController: VideoQueueController(),
+            ),
+            width: width,
+            textScale: 2.0,
+          ),
+        );
+        await tester.pumpAndSettle();
+        expect(find.text('Moments'), findsOneWidget);
+        expect(find.byIcon(Icons.sort_rounded), findsOneWidget);
+
+        await tester.ensureVisible(find.text('Moments'));
+        await tester.tap(find.text('Moments'));
+        await tester.pumpAndSettle();
+        expect(find.byIcon(Icons.sort_rounded), findsNothing);
+        expect(find.text('Search sermon moments…'), findsOneWidget);
+
+        await tester.enterText(find.byType(TextField), 'forgiveness');
+        await tester.testTextInput.receiveAction(TextInputAction.search);
+        await tester.pumpAndSettle();
+        expect(tester.takeException(), isNull);
+        expect(find.textContaining('Play from 13:54'), findsOneWidget);
+        expect(find.text('1 moment · 1 sermon · ranked by relevance'),
+            findsOneWidget);
+      });
+    }
+  });
+
   group('SearchScreen workflows & actions', () {
-    testWidgets('sermon moments shortcut opens the moments search route',
+    testWidgets('tapping a moment result pushes watch route with startAt',
         (tester) async {
       final service = _FakeSearchService();
       final controller = VideoSearchController(service: service);
       addTearDown(controller.dispose);
+      final moments = MomentSearchController(
+        searcher: (q) async => [
+          const SermonMoment(
+            chunkId: 'c1',
+            videoId: 'v1',
+            title: 'Forgiveness: Letting Go',
+            channelName: 'Zac Poonen',
+            quote: 'When you refuse to forgive someone...',
+            startSeconds: 834,
+            endSeconds: 870,
+            score: 0.9,
+          ),
+        ],
+      );
+      addTearDown(moments.dispose);
+      Object? capturedExtra;
       late final GoRouter router;
       router = GoRouter(
         initialLocation: '/search',
@@ -232,16 +310,20 @@ void main() {
             path: '/search',
             builder: (context, state) => SearchScreen(
               controller: controller,
+              momentController: moments,
               watchLaterService: _FakeWatchLaterService(),
               playlistService: _FakePlaylistService(),
               queueController: VideoQueueController(),
             ),
           ),
           GoRoute(
-            path: '/sermon-moments',
-            builder: (context, state) => const Scaffold(
-              body: Text('Sermon moments destination'),
-            ),
+            path: '/watch/:id',
+            builder: (context, state) {
+              capturedExtra = state.extra;
+              return Scaffold(
+                body: Text('Watch ${state.pathParameters['id']}'),
+              );
+            },
           ),
         ],
       );
@@ -254,10 +336,21 @@ void main() {
       );
       await tester.pumpAndSettle();
 
-      await tester.tap(find.text('Search sermon moments'));
+      await tester.ensureVisible(find.text('Moments'));
+      await tester.tap(find.text('Moments'));
       await tester.pumpAndSettle();
 
-      expect(find.text('Sermon moments destination'), findsOneWidget);
+      await tester.enterText(find.byType(TextField), 'forgiveness');
+      await tester.testTextInput.receiveAction(TextInputAction.search);
+      await tester.pumpAndSettle();
+
+      await tester.tap(find.textContaining('Play from 13:54'));
+      await tester.pumpAndSettle();
+
+      expect(find.text('Watch v1'), findsOneWidget);
+      final extra = capturedExtra as Map<String, dynamic>?;
+      expect(extra?['startAt'], 834);
+      expect(extra?['momentContext'], isNotNull);
       expect(tester.takeException(), isNull);
     });
 
@@ -501,6 +594,8 @@ void main() {
         expect(controller.state.filter, VideoSearchFilter.shorts);
 
         // Switch back to Videos -> compact Create Playlist bottom sheet
+        await tester.ensureVisible(find.text('Videos'));
+        await tester.pumpAndSettle();
         await tester.tap(find.text('Videos'));
         await tester.pumpAndSettle();
         await tester.tap(find.text('Select'));

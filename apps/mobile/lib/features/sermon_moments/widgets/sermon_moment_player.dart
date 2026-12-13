@@ -67,4 +67,3 @@ class _SermonMomentPlayerState extends State<SermonMomentPlayer> {
     );
   }
 }
-
