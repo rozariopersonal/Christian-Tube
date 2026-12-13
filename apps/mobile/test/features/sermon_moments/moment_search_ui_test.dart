@@ -97,6 +97,10 @@ void main() {
         await tester.pump();
         expect(tester.takeException(), isNull);
         expect(find.byType(MomentResultCard), findsWidgets);
+        expect(find.text('Best match'), findsNothing);
+        expect(find.text('Strong match'), findsNothing);
+        expect(find.text('Related'), findsNothing);
+        expect(find.byType(LinearProgressIndicator), findsNothing);
         expect(find.text('5 moments · 5 sermons · ranked by relevance'),
             findsOneWidget);
         expect(find.byIcon(Icons.arrow_back), findsNothing);
