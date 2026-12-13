@@ -456,7 +456,7 @@ void main() {
     });
 
     testWidgets(
-        'mobile compact pins player above CustomScrollView and dragging expanded queue scrolls page',
+        'mobile compact scrolls player inside CustomScrollView and dragging expanded queue scrolls page',
         (tester) async {
       _setSurfaceSize(tester, 390, 844);
       final longQueue = List.generate(
@@ -496,11 +496,16 @@ void main() {
       );
       expect(queueListView.physics, isA<NeverScrollableScrollPhysics>());
 
-      // Record player top position and CustomScrollView offset before drag.
-      final playerTopBefore =
-          tester.getTopLeft(find.byType(AspectRatio).first).dy;
+      // Player is inside CustomScrollView so it scrolls with the page.
       final scrollViewFinder = find.byType(CustomScrollView);
       expect(scrollViewFinder, findsOneWidget);
+      expect(
+        find.descendant(
+          of: scrollViewFinder,
+          matching: find.byType(AspectRatio),
+        ),
+        findsWidgets,
+      );
       final scrollableState = tester.state<ScrollableState>(
         find.descendant(
           of: scrollViewFinder,
@@ -509,15 +514,11 @@ void main() {
       );
       final offsetBefore = scrollableState.position.pixels;
 
-      // Drag upward starting on an expanded queue item: page scrolls, player stays pinned.
+      // Drag upward starting on an expanded queue item: page and player scroll together.
       await tester.drag(find.text('Queue Video 1'), const Offset(0, -250));
       await tester.pumpAndSettle();
 
       expect(scrollableState.position.pixels, greaterThan(offsetBefore));
-      expect(
-        tester.getTopLeft(find.byType(AspectRatio).first).dy,
-        equals(playerTopBefore),
-      );
       expect(tester.takeException(), isNull);
     });
 

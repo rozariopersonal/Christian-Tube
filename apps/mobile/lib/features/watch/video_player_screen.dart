@@ -1048,19 +1048,18 @@ class _VideoPlayerScreenState extends State<VideoPlayerScreen>
   // ── Compact (Phone Portrait) Layout ────────────────────────────────────────
   Widget _buildCompactLayout(BuildContext context, Widget player) {
     final tokens = context.tokens;
-    return Column(
-      children: [
-        AspectRatio(
-          aspectRatio: 16 / 9,
-          child: Container(
-            color: tokens.scrim,
-            child: player,
+    return CustomScrollView(
+      controller: _watchScrollController,
+      slivers: [
+        SliverToBoxAdapter(
+          child: AspectRatio(
+            aspectRatio: 16 / 9,
+            child: Container(
+              color: tokens.scrim,
+              child: player,
+            ),
           ),
         ),
-        Expanded(
-          child: CustomScrollView(
-            controller: _watchScrollController,
-            slivers: [
               SliverToBoxAdapter(
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
@@ -1118,10 +1117,7 @@ class _VideoPlayerScreenState extends State<VideoPlayerScreen>
                 ),
               ),
               ..._relatedSlivers(context),
-              const SliverToBoxAdapter(child: SizedBox(height: 32)),
-            ],
-          ),
-        ),
+        const SliverToBoxAdapter(child: SizedBox(height: 32)),
       ],
     );
   }
