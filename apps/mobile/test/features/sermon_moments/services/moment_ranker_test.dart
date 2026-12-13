@@ -104,4 +104,44 @@ void main() {
       isEmpty,
     );
   });
+
+  test('drops 1/60 dense-only gibberish while keeping expanded-token matches',
+      () {
+    const rrfRanker = MomentRanker();
+    const denseOnlyNoise = SermonMoment(
+      chunkId: 'noise60',
+      videoId: 'v1',
+      title: 'Unrelated Sermon',
+      channelName: 'c',
+      quote: 'Nothing matching here.',
+      startSeconds: 0,
+      endSeconds: 10,
+      score: 0.0167,
+    );
+    const expandedMatch = SermonMoment(
+      chunkId: 'beatitudes',
+      videoId: 'v2',
+      title: 'Kingdom for the Needy',
+      channelName: 'c',
+      quote: 'Blessed are the poor in spirit.',
+      startSeconds: 20,
+      endSeconds: 40,
+      score: 0.0165,
+    );
+
+    expect(
+      rrfRanker.rank([denseOnlyNoise], query: 'asdfghjkl'),
+      isEmpty,
+    );
+    expect(
+      rrfRanker
+          .rank(
+            [expandedMatch],
+            query: 'sermon on the mount',
+            expandedQuery: 'Beatitudes blessed are the poor in spirit',
+          )
+          .map((e) => e.moment.chunkId),
+      ['beatitudes'],
+    );
+  });
 }
