@@ -393,14 +393,15 @@ class ProfileScreen extends StatelessWidget {
                 if (isAdmin) ...[
                   Padding(
                     padding: const EdgeInsets.symmetric(horizontal: 16),
-                    child: Container(
-                      padding: const EdgeInsets.all(14),
-                      decoration: BoxDecoration(
-                        color: context.tokens.surfaceVariant,
+                    child: Material(
+                      color: context.tokens.surfaceVariant,
+                      shape: RoundedRectangleBorder(
                         borderRadius: BorderRadius.circular(16),
-                        border: Border.all(color: context.tokens.surfaceBorder),
+                        side: BorderSide(color: context.tokens.surfaceBorder),
                       ),
-                      child: Column(
+                      child: Padding(
+                        padding: const EdgeInsets.all(14),
+                        child: Column(
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
                           Row(
@@ -427,11 +428,12 @@ class ProfileScreen extends StatelessWidget {
                                 'View registered users, block or unblock accounts',
                                 style: TextStyle(fontSize: 13)),
                             trailing: const Icon(Icons.chevron_right, size: 20),
-                            onTap: () {
-                              context.push('/admin-users');
-                            },
-                          ),
-                        ],
+                              onTap: () {
+                                context.push('/admin-users');
+                              },
+                            ),
+                          ],
+                        ),
                       ),
                     ),
                   ),

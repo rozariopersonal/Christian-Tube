@@ -9,8 +9,9 @@ import 'package:mobile/features/profile/profile_screen.dart';
 import 'package:mobile/features/profile/user_service.dart';
 
 class _ProfileAuthService extends AuthService {
-  _ProfileAuthService(User initialUser)
+  _ProfileAuthService(User initialUser, {bool admin = false})
       : _profileUser = initialUser,
+        _admin = admin,
         super(
           registerAsShared: false,
           skipInitialLoad: true,
@@ -18,13 +19,14 @@ class _ProfileAuthService extends AuthService {
         );
 
   User? _profileUser;
+  final bool _admin;
   int signOutCount = 0;
 
   @override
   User? get currentUser => _profileUser;
 
   @override
-  bool get isAdmin => false;
+  bool get isAdmin => _admin;
 
   @override
   bool get isLoading => false;
@@ -118,6 +120,49 @@ void main() {
     await tester.pumpAndSettle();
     expect(authService.currentUser, isNull);
     expect(authService.signOutCount, 2);
+
+    await tester.pumpWidget(const SizedBox.shrink());
+    authService.dispose();
+    themeService.dispose();
+  });
+
+  testWidgets(
+      'admin profile shows ADMIN badge and User Management without legacy items at 320px',
+      (tester) async {
+    SharedPreferences.setMockInitialValues({});
+    tester.view.physicalSize = const Size(320, 800);
+    tester.view.devicePixelRatio = 1.0;
+    addTearDown(tester.view.reset);
+
+    const adminUser = User(
+      id: 'admin-1',
+      email: 'admin@example.com',
+      displayName: 'Admin User',
+    );
+    final authService = _ProfileAuthService(adminUser, admin: true);
+    final themeService = ThemeService();
+
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: themeService.lightTheme,
+        home: ProfileScreen(
+          authService: authService,
+          userService: UserService(),
+          channelService: ChannelService(),
+          themeService: themeService,
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    expect(find.text('ADMIN'), findsOneWidget);
+    expect(find.text('Admin Console'), findsOneWidget);
+    expect(find.text('User Management'), findsOneWidget);
+    expect(find.text('Audio Processor Report'), findsNothing);
+    expect(find.text('Promote to Production'), findsNothing);
+    expect(find.widgetWithText(TextButton, 'Switch account'), findsOneWidget);
+    expect(find.widgetWithText(TextButton, 'Sign out'), findsOneWidget);
+    expect(tester.takeException(), isNull);
 
     await tester.pumpWidget(const SizedBox.shrink());
     authService.dispose();
