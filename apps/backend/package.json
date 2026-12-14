@@ -1,6 +1,6 @@
 {
   "name": "@christianapp/backend",
-  "version": "1.0.0",
+  "version": "2.0.0",
   "description": "ChristianApp Multi-Instance NestJS Backend Engine",
   "author": "Arul Rozario",
   "private": true,
