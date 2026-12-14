@@ -111,7 +111,6 @@ describe('VideosService — curated videos, search, and video requests', () => {
       cache,
       youtube,
       vector,
-      undefined,
       push,
     );
 
@@ -528,10 +527,7 @@ describe('VideosService — curated videos, search, and video requests', () => {
       expect(vector.deleteIds).toHaveBeenCalledWith(['standalone-1']);
     });
 
-    it('enqueues pending audio extraction when adminAudioProcessor is provided and handles missing youtubeService', async () => {
-      const adminAudioProcessor: any = {
-        enqueuePendingVideo: jest.fn().mockResolvedValue(undefined),
-      };
+    it('throws ServiceUnavailableException when youtubeService is missing', async () => {
       const noYt = makeHarness({ youtube: null });
       await expect(
         noYt.service.submitVideoRequest({ videoUrl: sampleResolved.id }),
@@ -544,20 +540,6 @@ describe('VideosService — curated videos, search, and video requests', () => {
       ).rejects.toThrow(ServiceUnavailableException);
 
       const { service, prisma } = makeHarness();
-      (service as any).adminAudioProcessor = adminAudioProcessor;
-      prisma.video.upsert.mockResolvedValueOnce({
-        id: sampleResolved.id,
-        title: sampleResolved.title,
-        mediaKind: 'VIDEO',
-        groupId: null,
-        group: null,
-        channel: null,
-      });
-      await service.addCuratedVideo({
-        videoUrlOrId: sampleResolved.id,
-        mediaKind: 'VIDEO',
-      });
-      expect(adminAudioProcessor.enqueuePendingVideo).toHaveBeenCalled();
 
       // deleteCuratedVideo updates remaining track count when series still has tracks
       prisma.video.findUnique.mockResolvedValueOnce({

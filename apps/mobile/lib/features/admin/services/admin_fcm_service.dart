@@ -154,7 +154,7 @@ class AdminFcmService {
   Future<void> _registerDeviceToken(String token) async {
     try {
       await ApiClient().dio.post(
-        '/admin/audio-processor/device-token',
+        '/notifications/admin/device-token',
         data: {'token': token, 'platform': 'android'},
       );
     } catch (e) {

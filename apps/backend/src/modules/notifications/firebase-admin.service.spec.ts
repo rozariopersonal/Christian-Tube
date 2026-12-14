@@ -1,4 +1,4 @@
-import { AdminPushService } from '../admin-audio-processor/admin-push.service';
+import { AdminPushService } from './admin-push.service';
 import { FirebaseAdminService } from './firebase-admin.service';
 
 describe('FirebaseAdminService', () => {
@@ -63,7 +63,11 @@ describe('FirebaseAdminService', () => {
     } as any;
     const adminPush = new AdminPushService(cfg, cache, sharedAdmin);
 
-    await adminPush.notifyNewVideo({ id: 'v1', title: 'T', channelName: 'C' });
+    await adminPush.notifyAdminRequest({
+      kind: 'video',
+      requestId: 'req-1',
+      title: 'T',
+    });
     expect(sharedAdmin.getApp).toHaveBeenCalled();
     expect(sendEachForMulticast).toHaveBeenCalledTimes(1);
   });

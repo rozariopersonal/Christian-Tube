@@ -15,7 +15,7 @@ import { PrismaService } from '../prisma/prisma.service';
 import { SyncService } from '../sync/sync.service';
 import { CacheService } from '../cache/cache.service';
 import { VideoVectorService } from '../video-vector/video-vector.service';
-import { AdminPushService } from '../admin-audio-processor/admin-push.service';
+import { AdminPushService } from '../notifications/admin-push.service';
 
 @Injectable()
 export class ChannelsService {

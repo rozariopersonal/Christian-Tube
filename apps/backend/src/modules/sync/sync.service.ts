@@ -6,7 +6,6 @@ import { YoutubeService, ExtractedVideo } from '../youtube/youtube.service';
 import { CacheService } from '../cache/cache.service';
 import { VideoVectorService } from '../video-vector/video-vector.service';
 import { extractVideoMetadata, isSongChannel } from './metadata-extractor';
-import { AdminAudioProcessorService } from '../admin-audio-processor/admin-audio-processor.service';
 import { VideoPushService } from '../notifications/video-push.service';
 
 function isActiveOrUpcomingBroadcast(video: any): boolean {
@@ -25,7 +24,6 @@ export class SyncService implements OnModuleInit {
     private readonly prisma: PrismaService,
     private readonly youtubeService: YoutubeService,
     @Optional() private readonly cache?: CacheService,
-    @Optional() private readonly adminAudioProcessor?: AdminAudioProcessorService,
     @Optional() private readonly videoVector?: VideoVectorService,
     @Optional() private readonly videoPushService?: VideoPushService,
   ) {}
@@ -473,18 +471,6 @@ export class SyncService implements OnModuleInit {
               clippedAt: parsedMeta ? new Date() : null,
             },
           });
-          this.adminAudioProcessor
-            ?.enqueuePendingVideo({
-              id: videoId,
-              title,
-              channelName: snippet?.channelTitle || channel.name,
-              channelId,
-              publishedAt,
-              duration,
-              thumbnail: thumb,
-              type: videoType,
-            })
-            .catch(() => {});
           this.notifyIfNewVideo(isNewVideo, saved, { fullSync: options.full });
           syncedForVector.push(saved);
           totalSyncedInRun++;
@@ -881,19 +867,6 @@ export class SyncService implements OnModuleInit {
       this.notifyIfNewVideo(isNewVideo, saved);
       this.logger.log(`✅ Live synced new video ${videoId} via WebSub push`);
       await this.cache?.invalidate('videos', 'channels', 'video-search');
-      this.adminAudioProcessor
-        ?.enqueuePendingVideo({
-          id: saved.id,
-          title: saved.title,
-          channelName: saved.channelName,
-          channelId: saved.channelId,
-          publishedAt: saved.publishedAt,
-          duration: saved.duration,
-          thumbnail: saved.thumbnail,
-          audioUrl: saved.audioUrl,
-          type: saved.type,
-        })
-        .catch(() => {});
     } catch (err: any) {
       this.logger.error(`Error handling WebSub push notification payload: ${err.message}`);
     }

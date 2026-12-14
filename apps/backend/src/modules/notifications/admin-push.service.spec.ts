@@ -78,22 +78,11 @@ describe('AdminPushService', () => {
       route: '/channels?tab=requests&kind=video',
       mediaKind: 'SHORT',
     });
-    expect(cache.srem).toHaveBeenCalledWith('ct:audio_proc:fcm_tokens', 'tok-2');
+    expect(cache.srem).toHaveBeenCalledWith('ct:admin:fcm_tokens', 'tok-2');
   });
 
-  it('sends data-only push for notifyNewVideo and swallows multicast errors', async () => {
+  it('swallows multicast errors on notifyAdminRequest', async () => {
     const { service, sendEachForMulticast } = makeService();
-
-    await service.notifyNewVideo({
-      id: 'vid-1',
-      title: 'Sunday Sermon',
-      channelName: 'Grace',
-    });
-    expect(sendEachForMulticast).toHaveBeenCalledWith(
-      expect.objectContaining({
-        data: expect.objectContaining({ type: 'new_video_audio', videoId: 'vid-1' }),
-      }),
-    );
 
     sendEachForMulticast.mockRejectedValueOnce(new Error('network error'));
     await expect(
