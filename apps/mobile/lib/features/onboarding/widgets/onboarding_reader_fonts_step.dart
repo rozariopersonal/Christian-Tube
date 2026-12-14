@@ -199,8 +199,11 @@ class _LanguageFontSection extends StatelessWidget {
         LanguageMeta.supportedLanguages[languageCode]?.englishName ??
             languageCode;
     final fonts = ScriptureThemeCatalog.getFontsForLanguage(languageCode);
+    final normalizedSelectedId =
+        ReaderFontsService.instance.catalog?.findByIdOrLegacy(selectedFontId)?.id ??
+            selectedFontId;
     final activeFont = fonts.firstWhere(
-      (f) => f.id == selectedFontId,
+      (f) => f.id == normalizedSelectedId || f.id == selectedFontId,
       orElse: () => fonts.first,
     );
     final resolvedFamily = ScriptureThemeCatalog.resolveFontFamily(

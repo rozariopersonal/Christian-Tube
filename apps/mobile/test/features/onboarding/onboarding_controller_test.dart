@@ -769,5 +769,54 @@ void main() {
 
       controller.dispose();
     });
+
+    test(
+      'multi-language selection seeds Lora for English and NotoSansTamil for Tamil independently',
+      () async {
+        final auth = _FakeAuthService();
+        final adapter = _StubAdapter();
+        final channelService = ChannelService.forTesting(
+          dio: buildDio(adapter),
+          authService: auth,
+        );
+        final prefService = UserPreferenceService.forTesting(
+          apiClient: buildApiClient(adapter),
+        );
+
+        final controller = OnboardingController(
+          authService: auth,
+          channelService: channelService,
+          preferenceService: prefService,
+          deviceLanguageCode: 'en',
+        );
+        await controller.initialize();
+
+        expect(controller.state.readerFontsByLanguage['en'], 'Lora');
+
+        controller.toggleLanguage('ta');
+        expect(controller.state.selectedLanguages, equals({'en', 'ta'}));
+        expect(controller.state.readerFontsByLanguage['en'], 'Lora');
+        expect(controller.state.readerFontsByLanguage['ta'], 'NotoSansTamil');
+
+        controller.selectReaderFont('en', 'Merriweather');
+        expect(controller.state.readerFontsByLanguage['en'], 'Merriweather');
+        expect(controller.state.readerFontsByLanguage['ta'], 'NotoSansTamil');
+
+        final ok = await controller.startExploring();
+        expect(ok, isTrue);
+
+        final prefs = await SharedPreferences.getInstance();
+        expect(
+          prefs.getString(ReaderAppearance.fontPrefKey('en')),
+          'Merriweather',
+        );
+        expect(
+          prefs.getString(ReaderAppearance.fontPrefKey('ta')),
+          'NotoSansTamil',
+        );
+
+        controller.dispose();
+      },
+    );
   });
 }
