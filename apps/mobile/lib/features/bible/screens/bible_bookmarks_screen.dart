@@ -119,7 +119,9 @@ class _BibleBookmarksScreenState extends State<BibleBookmarksScreen> {
                 )
               : MaxWidthBox(
                   child: ListView.separated(
-                    padding: const EdgeInsets.only(bottom: 24),
+                    padding: EdgeInsets.only(
+                      bottom: MediaQuery.paddingOf(context).bottom + 24,
+                    ),
                     itemCount: _bookmarks.length,
                     separatorBuilder: (_, __) => const Divider(height: 1),
                     itemBuilder: (context, index) {

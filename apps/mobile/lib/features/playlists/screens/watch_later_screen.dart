@@ -96,7 +96,12 @@ class WatchLaterScreen extends StatelessWidget {
                       Divider(height: 1, color: tokens.surfaceBorder),
                       Expanded(
                         child: ListView.builder(
-                          padding: const EdgeInsets.symmetric(vertical: 8),
+                          padding: EdgeInsets.fromLTRB(
+                            0,
+                            8,
+                            0,
+                            MediaQuery.paddingOf(context).bottom + 24,
+                          ),
                           itemCount: videos.length,
                           itemBuilder: (context, index) {
                             final video = videos[index];

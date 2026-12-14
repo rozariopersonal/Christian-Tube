@@ -30,7 +30,12 @@ class SettingsAppearanceTab extends StatelessWidget {
         final currentFont = themeService.fontFamily;
 
         return ListView(
-          padding: const EdgeInsets.symmetric(vertical: 12),
+          padding: EdgeInsets.fromLTRB(
+            0,
+            12,
+            0,
+            MediaQuery.paddingOf(context).bottom + 24,
+          ),
           children: [
             _SectionHeader(
               title: 'Color Theme & Accent',

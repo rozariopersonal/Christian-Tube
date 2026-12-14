@@ -251,7 +251,7 @@ class _ContentFilterBarState extends State<ContentFilterBar> {
                 child: SingleChildScrollView(
                   controller: _scrollController,
                   scrollDirection: Axis.horizontal,
-                  clipBehavior: Clip.none,
+                  clipBehavior: Clip.hardEdge,
                   child: Row(
                     children: [
                       if (widget.showAllChip) ...[

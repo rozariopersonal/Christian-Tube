@@ -167,14 +167,10 @@ void main() {
       await _pumpAndWaitForLoad(tester);
 
       expect(tester.takeException(), isNull);
-      // At 320dp the trailing actions (Search, Appearance) intentionally
-      // collapse into the overflow More menu to avoid AppBar overflow.
-      expect(find.byTooltip('More'), findsOneWidget);
-      expect(find.byTooltip('Search Bible'), findsNothing);
-
-      await tester.tap(find.byTooltip('More'));
-      await tester.pumpAndSettle();
-      expect(find.text('Search'), findsOneWidget);
+      // 3-dot menu is removed; Search and Appearance render directly without overflow.
+      expect(find.byIcon(Icons.more_vert), findsNothing);
+      expect(find.byTooltip('Search Bible'), findsOneWidget);
+      expect(find.byTooltip('Appearance Settings'), findsOneWidget);
     });
 
     testWidgets('Prev/Next navigation reachable at 320dp landscape',

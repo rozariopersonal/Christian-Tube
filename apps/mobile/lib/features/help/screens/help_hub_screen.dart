@@ -147,9 +147,11 @@ class _HelpHubScreenState extends State<HelpHubScreen> {
           body: MaxWidthBox(
             maxWidth: 1080,
             child: ListView(
-              padding: const EdgeInsets.symmetric(
-                horizontal: AppDimens.lg,
-                vertical: AppDimens.md,
+              padding: EdgeInsets.fromLTRB(
+                AppDimens.lg,
+                AppDimens.md,
+                AppDimens.lg,
+                AppDimens.md + MediaQuery.paddingOf(context).bottom + 16,
               ),
               children: <Widget>[
                 _LanguagePillBar(

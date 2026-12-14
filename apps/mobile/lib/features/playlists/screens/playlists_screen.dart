@@ -134,7 +134,12 @@ class PlaylistsScreen extends StatelessWidget {
             child: playlists.isEmpty
                 ? _buildEmptyState(context, theme, tokens)
                 : ListView.separated(
-                    padding: const EdgeInsets.symmetric(vertical: 8),
+                    padding: EdgeInsets.fromLTRB(
+                      0,
+                      8,
+                      0,
+                      MediaQuery.paddingOf(context).bottom + 24,
+                    ),
                     itemCount: playlists.length,
                     separatorBuilder: (_, __) =>
                         Divider(height: 1, color: tokens.surfaceBorder),

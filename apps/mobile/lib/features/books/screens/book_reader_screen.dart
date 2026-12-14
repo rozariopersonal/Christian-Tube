@@ -12,7 +12,6 @@ import '../../../core/dimens.dart';
 import '../../../../core/layout/adaptivity.dart';
 import '../../../../core/layout/content_width.dart';
 import '../../../../core/theme/app_tokens.dart';
-import '../../../../core/services/reader_fullscreen_service.dart';
 import '../controllers/book_reader_controller.dart';
 import '../controllers/book_reader_view_coordinator.dart';
 import '../models/book_highlight.dart';
@@ -34,7 +33,6 @@ import '../widgets/reader_appbar.dart';
 import '../widgets/reader_navigation_bar.dart';
 import '../widgets/reader_selection_toolbar.dart';
 import '../widgets/scripture_verse_popup.dart';
-import '../../../../shared/ui/reader_fullscreen_button.dart';
 import '../../help/models/tour_models.dart';
 import '../../help/widgets/contextual_tip_banner.dart';
 
@@ -81,8 +79,6 @@ class BookReaderScreen extends StatefulWidget {
 }
 
 class _BookReaderScreenState extends State<BookReaderScreen> with WidgetsBindingObserver {
-  static const String _readerId = 'book';
-  final ReaderFullscreenService _fullscreen = ReaderFullscreenService.instance;
   late BookReaderController _controller;
   late BookReaderViewCoordinator _coordinator;
   bool _isPopping = false;
@@ -95,7 +91,6 @@ class _BookReaderScreenState extends State<BookReaderScreen> with WidgetsBinding
   @override
   void initState() {
     super.initState();
-    _fullscreen.attach(_readerId);
     WidgetsBinding.instance.addObserver(this);
     // Prewarm localized book names so scripture references inside the book
     // (in any supported language) resolve to tappable verse popups.
@@ -164,10 +159,6 @@ class _BookReaderScreenState extends State<BookReaderScreen> with WidgetsBinding
   /// then always pop so a failing flush can never strand the user on the
   /// reader page.
   Future<void> _handleBack(Object? result) async {
-    if (_fullscreen.isFullscreenFor(_readerId)) {
-      _fullscreen.exit(_readerId);
-      return;
-    }
     if (!_controller.state.showChrome) {
       _controller.toggleChrome();
       return;
@@ -191,7 +182,6 @@ class _BookReaderScreenState extends State<BookReaderScreen> with WidgetsBinding
 
   @override
   void dispose() {
-    _fullscreen.detach(_readerId);
     WidgetsBinding.instance.removeObserver(this);
     if (_controller.hasUnsavedProgress) {
       unawaited(_controller.flushProgressToDb());
@@ -468,20 +458,17 @@ class _BookReaderScreenState extends State<BookReaderScreen> with WidgetsBinding
     final rightPage = validLeftPage + 1 <= totalPages ? validLeftPage + 1 : null;
 
     return ListenableBuilder(
-      listenable: Listenable.merge([appearance, _fullscreen]),
+      listenable: appearance,
       builder: (context, _) {
-        final isFullscreen = _fullscreen.isFullscreenFor(_readerId);
         return PopScope(
         canPop: false,
         onPopInvokedWithResult: (didPop, result) {
           if (didPop) return;
           _handleBack(result);
         },
-        child: Listener(
-          onPointerDown: (_) => _fullscreen.noteActivity(_readerId),
-          child: Scaffold(
+        child: Scaffold(
           backgroundColor: bgColor,
-          appBar: s.showChrome && !isFullscreen
+          appBar: s.showChrome
               ? BookReaderAppBar(
                   controller: _controller,
                   tokens: tokens,
@@ -493,7 +480,6 @@ class _BookReaderScreenState extends State<BookReaderScreen> with WidgetsBinding
                   onOpenToc: () => _openToc(isDualPage),
                   onOpenHighlights: _openHighlights,
                   onShowAppearance: () => _showAppearanceSheet(context),
-                  onToggleFullscreen: () => _fullscreen.toggle(_readerId),
                 )
               : null,
           body: s.isLoading
@@ -528,7 +514,7 @@ class _BookReaderScreenState extends State<BookReaderScreen> with WidgetsBinding
                     )
                   : Column(
                       children: [
-                        if (s.showChrome && !isFullscreen)
+                        if (s.showChrome)
                           const MaxWidthBox(
                             maxWidth: 1080,
                             child: ContextualTipBanner(
@@ -597,18 +583,12 @@ class _BookReaderScreenState extends State<BookReaderScreen> with WidgetsBinding
                                     ),
                                   ),
                                 ),
-                              if (isFullscreen)
-                                ReaderFullscreenButton(
-                                  onExit: () => _fullscreen.exit(_readerId),
-                                ),
                             ],
                           ),
                         ),
                       ],
                     ),
-          bottomNavigationBar: s.showChrome &&
-                  s.book != null &&
-                  !isFullscreen
+          bottomNavigationBar: s.showChrome && s.book != null
               ? ReaderNavigationBar(
                   controller: _controller,
                   tokens: tokens,
@@ -633,7 +613,6 @@ class _BookReaderScreenState extends State<BookReaderScreen> with WidgetsBinding
                   },
                 )
               : null,
-          ),
         ),
       );
       },

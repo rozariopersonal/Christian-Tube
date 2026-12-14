@@ -344,7 +344,9 @@ class _ArticleBrowserScreenState extends State<ArticleBrowserScreen> {
                 ),
               ),
           ],
-          const SliverToBoxAdapter(child: SizedBox(height: 40)),
+          SliverToBoxAdapter(
+            child: SizedBox(height: MediaQuery.paddingOf(context).bottom + 24),
+          ),
         ],
       ),
     );

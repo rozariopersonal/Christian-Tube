@@ -871,13 +871,20 @@ class _BooksCatalogScreenState extends State<BooksCatalogScreen> {
                           child:
                               _buildSubjectShelf(entry.key, entry.value, tokens),
                         ),
-                      const SliverToBoxAdapter(
-                        child: SizedBox(height: 40),
+                      SliverToBoxAdapter(
+                        child: SizedBox(
+                          height: MediaQuery.paddingOf(context).bottom + 24,
+                        ),
                       ),
                     ] else ...[
                       // Filtered or Flat Grid view
                       SliverPadding(
-                        padding: const EdgeInsets.fromLTRB(16, 8, 16, 40),
+                        padding: EdgeInsets.fromLTRB(
+                          16,
+                          8,
+                          16,
+                          MediaQuery.paddingOf(context).bottom + 24,
+                        ),
                         sliver: SliverGrid(
                           gridDelegate:
                               SliverGridDelegateWithMaxCrossAxisExtent(

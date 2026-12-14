@@ -21,6 +21,7 @@ class VerseText extends StatefulWidget {
   final bool hasNote;
   final int? bookNumber;
   final int? chapter;
+  final int? dropCapChapterNumber;
 
   const VerseText({
     super.key,
@@ -35,6 +36,7 @@ class VerseText extends StatefulWidget {
     this.hasNote = false,
     this.bookNumber,
     this.chapter,
+    this.dropCapChapterNumber,
   });
 
   @override
@@ -163,44 +165,55 @@ class _VerseTextState extends State<VerseText> {
       decoration: app.textDecoration,
     );
 
-    return Text.rich(
+    final isDropCap = widget.dropCapChapterNumber != null;
+
+    final richText = Text.rich(
       TextSpan(
         children: [
-          if (hasHighlight)
-            WidgetSpan(
-              alignment: PlaceholderAlignment.middle,
-              child: Container(
-                padding: const EdgeInsets.symmetric(horizontal: 4.5, vertical: 1.0),
-                margin: const EdgeInsets.only(right: 2.5),
-                decoration: BoxDecoration(
-                  color: Color.alphaBlend(
-                    const Color(0xFF000000).withValues(alpha: 0.28),
-                    highlightColor,
+          if (!isDropCap) ...[
+            if (hasHighlight)
+              WidgetSpan(
+                alignment: PlaceholderAlignment.middle,
+                child: Container(
+                  padding: const EdgeInsets.symmetric(horizontal: 4.5, vertical: 1.0),
+                  margin: const EdgeInsets.only(right: 2.5),
+                  decoration: BoxDecoration(
+                    color: Color.alphaBlend(
+                      const Color(0xFF000000).withValues(alpha: 0.28),
+                      highlightColor,
+                    ),
+                    borderRadius: BorderRadius.circular(4),
                   ),
-                  borderRadius: BorderRadius.circular(4),
+                  child: Text(
+                    widget.verse.verseDisplay,
+                    style: theme.textTheme.bodySmall?.copyWith(
+                      color: HighlightPalette.onColorFor(widget.highlightColorIndex!),
+                      fontWeight: FontWeight.bold,
+                      fontSize: app.fontSize * 0.65,
+                      fontFamily: fontFamily,
+                      height: 1.1,
+                    ),
+                  ),
                 ),
-                child: Text(
-                  widget.verse.verseDisplay,
-                  style: theme.textTheme.bodySmall?.copyWith(
-                    color: HighlightPalette.onColorFor(widget.highlightColorIndex!),
-                    fontWeight: FontWeight.bold,
-                    fontSize: app.fontSize * 0.65,
-                    fontFamily: fontFamily,
-                    height: 1.1,
+              )
+            else
+              WidgetSpan(
+                alignment: PlaceholderAlignment.top,
+                child: Padding(
+                  padding: const EdgeInsets.only(top: 1.5, right: 2.5),
+                  child: Text(
+                    widget.verse.verseDisplay,
+                    style: theme.textTheme.bodySmall?.copyWith(
+                      color: mutedTextColor,
+                      fontWeight: FontWeight.w600,
+                      fontSize: app.fontSize * 0.62,
+                      height: 1.0,
+                      fontFamily: fontFamily,
+                    ),
                   ),
                 ),
               ),
-            )
-          else
-            TextSpan(
-              text: widget.verse.verseDisplay,
-              style: theme.textTheme.bodySmall?.copyWith(
-                color: mutedTextColor,
-                fontWeight: FontWeight.bold,
-                fontSize: app.fontSize * 0.7,
-                fontFamily: fontFamily,
-              ),
-            ),
+          ],
           if (widget.refCount > 0)
             WidgetSpan(
               alignment: PlaceholderAlignment.top,
@@ -237,7 +250,11 @@ class _VerseTextState extends State<VerseText> {
                 ),
               ),
             ),
-          const TextSpan(text: ' '),
+          if (!isDropCap ||
+              widget.refCount > 0 ||
+              widget.commentaryCount > 0 ||
+              widget.hasNote)
+            const TextSpan(text: ' '),
           ..._buildWordSpans(widget.verse.text, bodyStyle ?? const TextStyle()),
         ],
       ),
@@ -247,6 +264,30 @@ class _VerseTextState extends State<VerseText> {
         height: app.lineHeight,
         forceStrutHeight: false,
       ),
+    );
+
+    if (!isDropCap) {
+      return richText;
+    }
+
+    return Row(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Padding(
+          padding: const EdgeInsets.only(right: 12.0, top: 2.0),
+          child: Text(
+            '${widget.dropCapChapterNumber}',
+            style: theme.textTheme.displaySmall?.copyWith(
+              fontSize: app.fontSize * 2.5,
+              height: 0.92,
+              fontWeight: FontWeight.w500,
+              fontFamily: fontFamily,
+              color: app.mutedTextColor(tokens).withValues(alpha: 0.65),
+            ),
+          ),
+        ),
+        Expanded(child: richText),
+      ],
     );
   }
 
@@ -290,4 +331,4 @@ class _VerseTextState extends State<VerseText> {
     }
     return spans;
   }
-}
+}

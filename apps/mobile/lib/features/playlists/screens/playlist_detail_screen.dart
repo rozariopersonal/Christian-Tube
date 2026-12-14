@@ -247,7 +247,12 @@ class PlaylistDetailScreen extends StatelessWidget {
                         )
                       : ReorderableListView.builder(
                           buildDefaultDragHandles: false,
-                          padding: const EdgeInsets.symmetric(vertical: 8),
+                          padding: EdgeInsets.fromLTRB(
+                            0,
+                            8,
+                            0,
+                            MediaQuery.paddingOf(context).bottom + 24,
+                          ),
                           itemCount: videos.length,
                           onReorder: (oldIndex, newIndex) {
                             final targetIndex =
