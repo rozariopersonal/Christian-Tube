@@ -109,7 +109,6 @@ abstract class HelpStrings {
   GuideCopy get offlineDownloadsGuide;
   GuideCopy get lockScreenWordsGuide;
   GuideCopy get bookReaderSyncGuide;
-  GuideCopy get watchPlansQueueGuide;
   GuideCopy get audioSermonsGuide;
   GuideCopy get videosShortsSearchGuide;
   GuideCopy get themesAndSyncGuide;

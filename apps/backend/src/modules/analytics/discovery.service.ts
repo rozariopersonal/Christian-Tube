@@ -253,9 +253,6 @@ export class DiscoveryService {
     if (videoPlayerEvents >= 5) {
       addCandidate('audio_sermons', 'contextual_video');
     }
-    if (videoPlayerEvents >= 3) {
-      addCandidate('watch_plans', 'contextual_video');
-    }
     if (bibleReaderEvents >= 3) {
       addCandidate('bible_study', 'contextual_bible');
     }

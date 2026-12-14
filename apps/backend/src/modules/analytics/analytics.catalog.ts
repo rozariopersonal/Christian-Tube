@@ -182,17 +182,6 @@ export const FEATURE_CATALOG: FeatureCatalogEntry[] = [
     defaultCta: 'Search Videos',
   },
   {
-    key: 'watch_plans',
-    label: 'Watch Plans',
-    mobileRoute: '/watch-plans',
-    webRoute: null,
-    platforms: MOBILE_ONLY_PLATFORMS,
-    iconName: 'event_note',
-    defaultTitle: 'Follow a Watch Plan',
-    defaultSubtitle: 'Stay consistent with structured multi-day sermon study plans.',
-    defaultCta: 'View Plans',
-  },
-  {
     key: 'playlists',
     label: 'Playlists',
     mobileRoute: '/playlists',

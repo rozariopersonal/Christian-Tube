@@ -10,12 +10,10 @@ import '../../features/playlists/services/playlist_service.dart';
 import '../../features/playlists/services/watch_later_service.dart';
 import '../../features/playlists/widgets/save_to_playlist_sheet.dart';
 import '../../features/watch/controllers/video_queue_controller.dart';
-import '../../features/watch_plans/widgets/add_to_watch_plan_bottom_sheet.dart';
 
 class VideoOptionsBottomSheet extends StatelessWidget {
   final Video video;
   final VoidCallback? onSaveToPlaylist;
-  final VoidCallback? onAddToWatchPlan;
   final VoidCallback? onPlayNow;
   final WatchLaterService? watchLaterService;
   final PlaylistService? playlistService;
@@ -25,34 +23,16 @@ class VideoOptionsBottomSheet extends StatelessWidget {
     super.key,
     required this.video,
     this.onSaveToPlaylist,
-    this.onAddToWatchPlan,
     this.onPlayNow,
     this.watchLaterService,
     this.playlistService,
     this.queueController,
   });
 
-  static Future<void> _showAddToWatchPlanSheet(
-    BuildContext context,
-    Video video,
-  ) {
-    final tokens = context.tokens;
-    return showAdaptiveBottomSheet(
-      context: context,
-      isScrollControlled: true,
-      backgroundColor: tokens.surface,
-      shape: const RoundedRectangleBorder(
-        borderRadius: BorderRadius.vertical(top: Radius.circular(20)),
-      ),
-      builder: (_) => AddToWatchPlanBottomSheet(video: video),
-    );
-  }
-
   static Future<void> show(
     BuildContext context, {
     required Video video,
     VoidCallback? onSaveToPlaylist,
-    VoidCallback? onAddToWatchPlan,
     VoidCallback? onPlayNow,
     WatchLaterService? watchLaterService,
     PlaylistService? playlistService,
@@ -77,11 +57,6 @@ class VideoOptionsBottomSheet extends StatelessWidget {
                 watchLaterService: watchLaterService,
                 playlistService: playlistService,
               );
-            },
-        onAddToWatchPlan: onAddToWatchPlan ??
-            () {
-              if (!context.mounted) return;
-              _showAddToWatchPlanSheet(context, video);
             },
         onPlayNow: onPlayNow,
         watchLaterService: watchLaterService,
@@ -208,20 +183,6 @@ class VideoOptionsBottomSheet extends StatelessWidget {
                     watchLaterService: watchLaterService,
                     playlistService: playlistService,
                   );
-                }
-              },
-            ),
-            ListTile(
-              dense: true,
-              leading: const Icon(Icons.alarm_add),
-              title: const Text('Add to Daily Watch Plan'),
-              onTap: () {
-                final parentContext = Navigator.of(context).context;
-                Navigator.pop(context);
-                if (onAddToWatchPlan != null) {
-                  onAddToWatchPlan!();
-                } else {
-                  _showAddToWatchPlanSheet(parentContext, video);
                 }
               },
             ),

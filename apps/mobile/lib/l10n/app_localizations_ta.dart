@@ -13,8 +13,6 @@ class AppLocalizationsTa extends AppLocalizations {
   @override
   String get channels => 'சேனல்கள்';
   @override
-  String get watchPlans => 'திட்டங்கள்';
-  @override
   String get profile => 'சுயவிவரம்';
   @override
   String get search => 'வீடியோக்களைத் தேடுங்கள்...';

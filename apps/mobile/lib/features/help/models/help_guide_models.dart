@@ -7,7 +7,6 @@ enum HelpGuideId {
   videosShortsSearch,
   bookReaderSync,
   lockScreenWords,
-  watchPlansQueue,
   offlineDownloads,
   themesAndSync,
 }
@@ -62,11 +61,6 @@ const List<HelpGuideSpec> kHelpGuideSpecs = <HelpGuideSpec>[
   HelpGuideSpec(
     id: HelpGuideId.lockScreenWords,
     deepLinkRoute: '/settings?tab=app',
-    usePush: true,
-  ),
-  HelpGuideSpec(
-    id: HelpGuideId.watchPlansQueue,
-    deepLinkRoute: '/watch-plans',
     usePush: true,
   ),
   HelpGuideSpec(

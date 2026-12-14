@@ -80,7 +80,7 @@ class ShellBackHandler extends StatelessWidget {
       context.go('/bible');
       return;
     }
-    if (path.startsWith('/watch-later') || path.startsWith('/watch-plans')) {
+    if (path.startsWith('/watch-later')) {
       context.go('/profile');
       return;
     }
@@ -128,8 +128,7 @@ class ShellBackHandler extends StatelessWidget {
       context.go('/profile');
       return;
     }
-    if (path.startsWith('/watch-plans') ||
-        path.startsWith('/downloads') ||
+    if (path.startsWith('/downloads') ||
         path.startsWith('/history') ||
         path.startsWith('/settings') ||
         path.startsWith('/preferences') ||

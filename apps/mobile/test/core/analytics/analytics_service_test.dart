@@ -5,6 +5,8 @@ import 'package:mobile/core/analytics/analytics_catalog.dart';
 import 'package:mobile/core/analytics/analytics_event.dart';
 import 'package:mobile/core/analytics/analytics_queue.dart';
 import 'package:mobile/core/analytics/analytics_service.dart';
+import 'package:mobile/core/config/app_config.dart';
+import 'package:package_info_plus/package_info_plus.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 void main() {
@@ -34,8 +36,6 @@ void main() {
       expect(AnalyticsCatalog.featureKeyForRoute('/sermon-chat'), 'sermon_rag');
       expect(AnalyticsCatalog.featureKeyForRoute('/sermon-moments'), 'sermon_rag');
       expect(AnalyticsCatalog.featureKeyForRoute('/search'), 'video_search');
-      expect(AnalyticsCatalog.featureKeyForRoute('/watch-plans'), 'watch_plans');
-      expect(AnalyticsCatalog.featureKeyForRoute('/watch-plans/plan-1'), 'watch_plans');
       expect(AnalyticsCatalog.featureKeyForRoute('/playlists'), 'playlists');
       expect(AnalyticsCatalog.featureKeyForRoute('/watch-later'), 'playlists');
       expect(AnalyticsCatalog.featureKeyForRoute('/channels'), 'channels');
@@ -364,6 +364,7 @@ void main() {
         'nudgeId': 'nudge-1',
         'cohort': 'video_heavy',
         'triggerReason': 'post_watch',
+        'tzOffsetMinutes': DateTime.now().timeZoneOffset.inMinutes,
       });
     });
   });
@@ -480,6 +481,7 @@ void main() {
         'degraded': false,
         'isExpandedQuery': true,
         'isReformulation': true,
+        'tzOffsetMinutes': DateTime.now().timeZoneOffset.inMinutes,
       });
 
       final empty = events.last;
@@ -570,6 +572,7 @@ void main() {
         'outputLength': 64,
         'changedQuery': true,
         'queryChanged': true,
+        'tzOffsetMinutes': DateTime.now().timeZoneOffset.inMinutes,
       });
 
       final cache = events[1]['metadata'] as Map<String, dynamic>;
@@ -582,6 +585,210 @@ void main() {
       expect(err['error'], isTrue);
       expect(err.containsKey('fallback'), isFalse);
       expect(err['errorCode'], 'http_429');
+    });
+  });
+
+  group('AnalyticsService tzOffsetMinutes & appVersion enrichment', () {
+    test('automatically enriches outgoing events with DateTime.now().timeZoneOffset.inMinutes',
+        () async {
+      final now = DateTime.utc(2026, 12, 14, 8, 0, 0);
+      final events = <Map<String, dynamic>>[];
+
+      final service = AnalyticsService.forTesting(
+        clock: () => now,
+        deviceIdProvider: () async => 'device-tz-default',
+        platformOverride: 'android',
+        sender: (payload) async {
+          events.addAll(
+            (payload['events'] as List).cast<Map<String, dynamic>>(),
+          );
+        },
+      );
+      await service.initialize();
+
+      service.onRouteChanged('/feed');
+      service.onRouteChanged('/bible');
+      service.trackFeatureAction('bible_reader', 'chapter_open');
+      service.trackSettingChange('themeMode', 'system', 'dark');
+      await service.flush();
+
+      final expectedOffset = DateTime.now().timeZoneOffset.inMinutes;
+      expect(events, hasLength(3));
+      expect(events[0]['eventType'], 'screen_view');
+      expect(events[0]['metadata'], {'tzOffsetMinutes': expectedOffset});
+      expect(events[1]['eventType'], 'feature_action');
+      expect(events[1]['metadata'], {'tzOffsetMinutes': expectedOffset});
+      expect(events[2]['eventType'], 'setting_change');
+      expect(events[2]['metadata'], {'tzOffsetMinutes': expectedOffset});
+    });
+
+    test('preserves caller-supplied tzOffsetMinutes and never mutates caller maps',
+        () async {
+      final sentEvents = <Map<String, dynamic>>[];
+
+      final service = AnalyticsService.forTesting(
+        tzOffsetProvider: () => 330,
+        deviceIdProvider: () async => 'device-tz-custom',
+        platformOverride: 'ios',
+        sender: (payload) async {
+          sentEvents.addAll(
+            (payload['events'] as List).cast<Map<String, dynamic>>(),
+          );
+        },
+      );
+      await service.initialize();
+
+      final mutableCallerMap = <String, dynamic>{'videoId': 'vid-1'};
+      const unmodifiableCallerMap = <String, dynamic>{'videoId': 'vid-2'};
+      final explicitOffsetMap = <String, dynamic>{
+        'videoId': 'vid-3',
+        'tzOffsetMinutes': -300,
+      };
+      final explicitZeroMap = <String, dynamic>{
+        'videoId': 'vid-4',
+        'tzOffsetMinutes': 0,
+      };
+      final nullOffsetMap = <String, dynamic>{
+        'videoId': 'vid-5',
+        'tzOffsetMinutes': null,
+      };
+
+      service.trackFeatureAction(
+        'video_player',
+        'play',
+        metadata: mutableCallerMap,
+      );
+      service.trackFeatureAction(
+        'video_player',
+        'play',
+        metadata: unmodifiableCallerMap,
+      );
+      service.trackFeatureAction(
+        'video_player',
+        'play',
+        metadata: explicitOffsetMap,
+      );
+      service.trackFeatureAction(
+        'video_player',
+        'play',
+        metadata: explicitZeroMap,
+      );
+      service.trackFeatureAction(
+        'video_player',
+        'play',
+        metadata: nullOffsetMap,
+      );
+
+      // Mutating caller map after tracking must not affect queued event.
+      mutableCallerMap['videoId'] = 'mutated';
+
+      await service.flush();
+
+      // Caller maps must remain completely untouched.
+      expect(mutableCallerMap, {'videoId': 'mutated'});
+      expect(mutableCallerMap.containsKey('tzOffsetMinutes'), isFalse);
+      expect(explicitOffsetMap, {'videoId': 'vid-3', 'tzOffsetMinutes': -300});
+      expect(explicitZeroMap, {'videoId': 'vid-4', 'tzOffsetMinutes': 0});
+      expect(nullOffsetMap, {'videoId': 'vid-5', 'tzOffsetMinutes': null});
+
+      expect(sentEvents, hasLength(5));
+      expect(sentEvents[0]['metadata'], {'videoId': 'vid-1', 'tzOffsetMinutes': 330});
+      expect(sentEvents[1]['metadata'], {'videoId': 'vid-2', 'tzOffsetMinutes': 330});
+      expect(sentEvents[2]['metadata'], {'videoId': 'vid-3', 'tzOffsetMinutes': -300});
+      expect(sentEvents[3]['metadata'], {'videoId': 'vid-4', 'tzOffsetMinutes': 0});
+      expect(sentEvents[4]['metadata'], {'videoId': 'vid-5', 'tzOffsetMinutes': 330});
+    });
+
+    test('backfills tzOffsetMinutes on legacy pre-queued events during flush',
+        () async {
+      final legacyEvent = <String, dynamic>{
+        'eventType': 'feature_action',
+        'featureKey': 'books',
+        'actionName': 'book_open',
+        'metadata': {'bookId': 'book-1'},
+        'clientTimestamp': DateTime.utc(2026, 12, 13, 12, 0).toIso8601String(),
+      };
+      SharedPreferences.setMockInitialValues(<String, Object>{
+        AnalyticsQueue.storageKey: jsonEncode([legacyEvent]),
+      });
+
+      final sentEvents = <Map<String, dynamic>>[];
+      final service = AnalyticsService.forTesting(
+        tzOffsetProvider: () => -240,
+        deviceIdProvider: () async => 'device-legacy',
+        platformOverride: 'android',
+        sender: (payload) async {
+          sentEvents.addAll(
+            (payload['events'] as List).cast<Map<String, dynamic>>(),
+          );
+        },
+      );
+      await service.initialize();
+      await service.flush();
+
+      expect(sentEvents, hasLength(1));
+      expect(sentEvents.single['metadata'], {
+        'bookId': 'book-1',
+        'tzOffsetMinutes': -240,
+      });
+    });
+
+    test('populates appVersion from PackageInfo with AppConfig fallback in flush payload',
+        () async {
+      addTearDown(() {
+        PackageInfo.setMockInitialValues(
+          appName: 'ChristianApp',
+          packageName: 'org.rozario.christiantube.mobile',
+          version: '',
+          buildNumber: '',
+          buildSignature: '',
+        );
+      });
+
+      // Fallback when PackageInfo version is empty -> AppConfig.version ('2.0.0')
+      PackageInfo.setMockInitialValues(
+        appName: 'ChristianApp',
+        packageName: 'org.rozario.christiantube.mobile',
+        version: '',
+        buildNumber: '',
+        buildSignature: '',
+      );
+      final fallbackBatches = <Map<String, dynamic>>[];
+      final fallbackService = AnalyticsService.forTesting(
+        deviceIdProvider: () async => 'device-ver-fallback',
+        platformOverride: 'android',
+        sender: (payload) async => fallbackBatches.add(payload),
+      );
+      await fallbackService.initialize();
+      fallbackService.trackFeatureAction('video_feed', 'refresh');
+      await fallbackService.flush();
+
+      expect(fallbackBatches, hasLength(1));
+      expect(
+        fallbackBatches.single['appVersion'],
+        AppConfig.version.isNotEmpty ? AppConfig.version : '2.0.0',
+      );
+
+      // Uses PackageInfo version when available
+      PackageInfo.setMockInitialValues(
+        appName: 'ChristianApp',
+        packageName: 'org.rozario.christiantube.mobile',
+        version: '2.5.1',
+        buildNumber: '60',
+        buildSignature: '',
+      );
+      final pkgBatches = <Map<String, dynamic>>[];
+      final pkgService = AnalyticsService.forTesting(
+        deviceIdProvider: () async => 'device-ver-pkg',
+        platformOverride: 'android',
+        sender: (payload) async => pkgBatches.add(payload),
+      );
+      await pkgService.initialize();
+      pkgService.trackFeatureAction('video_feed', 'refresh');
+      await pkgService.flush();
+
+      expect(pkgBatches, hasLength(1));
+      expect(pkgBatches.single['appVersion'], '2.5.1');
     });
   });
 }

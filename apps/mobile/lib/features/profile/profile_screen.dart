@@ -383,7 +383,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
                           child: Column(
                             children: [
                               const Text(
-                                'Sign in to sync your followed channels, watch plans, and access admin tools.',
+                                'Sign in to sync your followed channels, playlists, and access admin tools.',
                                 textAlign: TextAlign.center,
                                 style: TextStyle(fontSize: 13),
                               ),
@@ -715,19 +715,6 @@ class _ProfileScreenState extends State<ProfileScreen> {
                       },
                     ),
                   ),
-
-                // Daily Watch Plans (kept separate from personal playlists)
-                ListTile(
-                  contentPadding: const EdgeInsets.symmetric(horizontal: 16),
-                  leading: const Icon(Icons.alarm_rounded),
-                  title: const Text('Daily Watch Plans',
-                      style:
-                          TextStyle(fontWeight: FontWeight.bold, fontSize: 15)),
-                  trailing: const Icon(Icons.chevron_right, size: 20),
-                  onTap: () {
-                    context.push('/watch-plans');
-                  },
-                ),
 
                 const Divider(height: 24),
 

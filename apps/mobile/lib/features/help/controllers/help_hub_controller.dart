@@ -105,8 +105,6 @@ class HelpHubController extends ChangeNotifier {
         return strings.bookReaderSyncGuide;
       case HelpGuideId.lockScreenWords:
         return strings.lockScreenWordsGuide;
-      case HelpGuideId.watchPlansQueue:
-        return strings.watchPlansQueueGuide;
       case HelpGuideId.offlineDownloads:
         return strings.offlineDownloadsGuide;
       case HelpGuideId.themesAndSync:
