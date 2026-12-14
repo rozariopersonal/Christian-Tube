@@ -1,8 +1,9 @@
 import 'reflect-metadata';
-import { BadRequestException, ValidationPipe } from '@nestjs/common';
+import { BadRequestException, Logger, ValidationPipe } from '@nestjs/common';
 import { CurrentUser } from '../../guards/current-user.decorator';
 import { PrismaService } from '../prisma/prisma.service';
 import {
+  classifyQueryType,
   FEATURE_CATALOG,
   normalizeFeatureKey,
   SETTING_DEFAULTS,
@@ -13,6 +14,7 @@ import { IngestAnalyticsBatchDto } from './dto/ingest-analytics.dto';
 
 interface MockPrisma {
   analyticsEvent: {
+    create: jest.Mock;
     createMany: jest.Mock;
     findMany: jest.Mock;
     deleteMany: jest.Mock;
@@ -33,6 +35,7 @@ interface MockPrisma {
 function createMockPrisma(): MockPrisma {
   return {
     analyticsEvent: {
+      create: jest.fn().mockResolvedValue({}),
       createMany: jest.fn().mockResolvedValue({ count: 1 }),
       findMany: jest.fn().mockResolvedValue([]),
       deleteMany: jest.fn().mockResolvedValue({ count: 0 }),
@@ -74,6 +77,120 @@ describe('AnalyticsService & AnalyticsRollupService', () => {
       expect(Object.keys(SETTING_DEFAULTS)).toHaveLength(16);
       expect(normalizeFeatureKey('bible_reader')).toBe('bible_reader');
       expect(normalizeFeatureKey('unknown_widget')).toBe('other');
+    });
+
+    it('classifies queries privacy-safely into verse_ref, question, short_keyword, and phrase', () => {
+      expect(classifyQueryType('John 3:16')).toBe('verse_ref');
+      expect(classifyQueryType('1 Cor 13')).toBe('verse_ref');
+      expect(classifyQueryType('Psalm 23:1-6')).toBe('verse_ref');
+      expect(classifyQueryType('Song of Solomon 2:1')).toBe('verse_ref');
+      expect(classifyQueryType('gen 1:1')).toBe('verse_ref');
+
+      expect(classifyQueryType('What is grace?')).toBe('question');
+      expect(classifyQueryType('How to forgive others')).toBe('question');
+      expect(classifyQueryType('who is Melchizedek')).toBe('question');
+      expect(classifyQueryType('where did Paul preach')).toBe('question');
+      expect(classifyQueryType('when did Pentecost happen')).toBe('question');
+      expect(classifyQueryType('why do we suffer')).toBe('question');
+      expect(classifyQueryType('faith?')).toBe('question');
+
+      expect(classifyQueryType('grace')).toBe('short_keyword');
+      expect(classifyQueryType('holy spirit')).toBe('short_keyword');
+      expect(classifyQueryType('part 2')).toBe('short_keyword');
+      expect(classifyQueryType('   ')).toBe('short_keyword');
+
+      expect(classifyQueryType('walking in the spirit')).toBe('phrase');
+      expect(classifyQueryType('howard sermon on grace')).toBe('phrase');
+    });
+  });
+
+  describe('recordServerEvent', () => {
+    it('records a non-blocking server event with default backend fields', () => {
+      jest.useFakeTimers().setSystemTime(new Date('2026-12-14T10:00:00.000Z'));
+
+      const returnVal = service.recordServerEvent({
+        eventType: 'vector_search',
+        featureKey: 'sermon_vector_backend',
+        actionName: 'hybrid_query',
+        durationMs: 142.4,
+        metadata: { source: 'sermon_vector_backend', resultCount: 5 },
+      });
+
+      expect(returnVal).toBeUndefined();
+      expect(mockPrisma.analyticsEvent.create).toHaveBeenCalledTimes(1);
+      expect(mockPrisma.analyticsEvent.create).toHaveBeenCalledWith({
+        data: {
+          actorId: 'system:backend',
+          userId: null,
+          deviceId: 'backend',
+          platform: 'backend',
+          eventType: 'vector_search',
+          featureKey: 'sermon_vector_backend',
+          actionName: 'hybrid_query',
+          durationMs: 142,
+          metadata: { source: 'sermon_vector_backend', resultCount: 5 },
+          clientTimestamp: new Date('2026-12-14T10:00:00.000Z'),
+        },
+      });
+    });
+
+    it('preserves explicit actorId, userId extraction, deviceId, and platform', () => {
+      service.recordServerEvent({
+        eventType: 'llm_call',
+        featureKey: 'sermon_rag',
+        actionName: 'ok',
+        durationMs: 380,
+        actorId: 'u:user-99',
+        deviceId: 'srv-node-1',
+        platform: 'backend',
+        metadata: { model: 'gemini-2.5-flash-lite', totalTokens: 120 },
+      });
+
+      expect(mockPrisma.analyticsEvent.create).toHaveBeenCalledWith({
+        data: expect.objectContaining({
+          actorId: 'u:user-99',
+          userId: 'user-99',
+          deviceId: 'srv-node-1',
+          platform: 'backend',
+          eventType: 'llm_call',
+          featureKey: 'sermon_rag',
+          actionName: 'ok',
+          durationMs: 380,
+        }),
+      });
+    });
+
+    it('swallows async rejections and sync errors while logging a warning', async () => {
+      const warnSpy = jest.spyOn(Logger.prototype, 'warn').mockImplementation(() => {});
+
+      mockPrisma.analyticsEvent.create.mockRejectedValueOnce(new Error('DB unreachable'));
+      expect(() =>
+        service.recordServerEvent({
+          eventType: 'vector_search',
+          featureKey: 'video_vector',
+        }),
+      ).not.toThrow();
+
+      await Promise.resolve();
+      await Promise.resolve();
+
+      expect(warnSpy).toHaveBeenCalledWith(
+        expect.stringContaining('DB unreachable'),
+      );
+
+      mockPrisma.analyticsEvent.create.mockImplementationOnce(() => {
+        throw new Error('sync prisma failure');
+      });
+      expect(() =>
+        service.recordServerEvent({
+          eventType: 'llm_call',
+          featureKey: 'sermon_rag',
+        }),
+      ).not.toThrow();
+
+      expect(warnSpy).toHaveBeenCalledWith(
+        expect.stringContaining('sync prisma failure'),
+      );
     });
   });
 
@@ -345,6 +462,57 @@ describe('AnalyticsService & AnalyticsRollupService', () => {
         },
       });
     });
+
+    it('ingests vector_search and llm_call events via ingestBatch without updating UserFeatureSummary', async () => {
+      const dto: IngestAnalyticsBatchDto = {
+        deviceId: 'device-ai-1',
+        platform: 'android',
+        events: [
+          {
+            eventType: 'vector_search',
+            featureKey: 'sermon_rag',
+            durationMs: 210,
+            metadata: {
+              source: 'sermon_moments',
+              namespace: 'video-chunks',
+              resultCount: 8,
+              topScore: 0.89,
+            },
+          },
+          {
+            eventType: 'llm_call',
+            featureKey: 'sermon_rag',
+            actionName: 'ok',
+            durationMs: 410,
+            metadata: {
+              model: 'gemini-2.5-flash-lite',
+              status: 'ok',
+              promptTokens: 80,
+              completionTokens: 30,
+              queryChanged: true,
+            },
+          },
+        ],
+      };
+
+      const res = await service.ingestBatch(dto);
+      expect(res).toEqual({ accepted: 2, actorId: 'd:device-ai-1' });
+      expect(mockPrisma.analyticsEvent.createMany).toHaveBeenCalledTimes(1);
+      const rows = mockPrisma.analyticsEvent.createMany.mock.calls[0][0].data;
+      expect(rows[0]).toMatchObject({
+        eventType: 'vector_search',
+        featureKey: 'sermon_rag',
+        durationMs: 210,
+      });
+      expect(rows[1]).toMatchObject({
+        eventType: 'llm_call',
+        featureKey: 'sermon_rag',
+        actionName: 'ok',
+        durationMs: 410,
+      });
+      expect(mockPrisma.userFeatureSummary.findUnique).not.toHaveBeenCalled();
+      expect(mockPrisma.userFeatureSummary.create).not.toHaveBeenCalled();
+    });
   });
 
   describe('DTO validation', () => {
@@ -416,6 +584,34 @@ describe('AnalyticsService & AnalyticsRollupService', () => {
           { type: 'body', metatype: IngestAnalyticsBatchDto },
         ),
       ).rejects.toThrow(BadRequestException);
+    });
+
+    it('accepts vector_search, llm_call, and backend platform in DTO validation', async () => {
+      const transformed = await pipe.transform(
+        {
+          deviceId: 'backend-worker-1',
+          platform: 'backend',
+          events: [
+            {
+              eventType: 'vector_search',
+              featureKey: 'video_search',
+              durationMs: 95,
+              metadata: { source: 'video_vector', resultCount: 3 },
+            },
+            {
+              eventType: 'llm_call',
+              featureKey: 'sermon_rag',
+              actionName: 'cache_hit',
+              durationMs: 2,
+              metadata: { model: 'gemini-2.5-flash-lite', status: 'cache_hit' },
+            },
+          ],
+        },
+        { type: 'body', metatype: IngestAnalyticsBatchDto },
+      );
+
+      expect(transformed.platform).toBe('backend');
+      expect(transformed.events).toHaveLength(2);
     });
 
     it('rejects invalid eventType', async () => {

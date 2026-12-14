@@ -489,6 +489,268 @@ const HOURS = Array.from({ length: 24 }, (_, i) => i);
             </div>
           </div>
         </section>
+
+        <!-- 6. AI & Search Quality -->
+        @if (analytics.aiSearchQuality(); as ai) {
+          <section class="panel ai-quality-panel" aria-label="AI and Search Quality">
+            <div class="panel-head">
+              <div>
+                <div class="ai-title-row">
+                  <h2>AI &amp; Search Quality</h2>
+                  <span class="ai-window-pill tabular-nums">
+                    {{ ai.days }}d · {{ platformLabel(ai.platform) }}
+                  </span>
+                </div>
+                <p class="panel-sub">
+                  @if (ai.vectorSearch.totalSearches === 0 && ai.llmCalls.totalCalls === 0) {
+                    Vector search retrieval health, click-through rank &amp; LLM expansion performance
+                  } @else {
+                    Retrieval precision, search friction (zero-results &amp; reformulations), and Gemini LLM latency &amp; token cost
+                  }
+                </p>
+              </div>
+              @if (ai.vectorSearch.totalSearches > 0 || ai.llmCalls.totalCalls > 0) {
+                <div class="ai-head-stats tabular-nums">
+                  <span>
+                    Vector p50/p95:
+                    <strong>{{ ai.vectorSearch.p50LatencyMs }}ms / {{ ai.vectorSearch.p95LatencyMs }}ms</strong>
+                  </span>
+                  <span aria-hidden="true">·</span>
+                  <span>
+                    Cache Hit: <strong>{{ ai.vectorSearch.cacheHitRatePct }}%</strong>
+                  </span>
+                </div>
+              }
+            </div>
+
+            @if (ai.vectorSearch.totalSearches === 0 && ai.llmCalls.totalCalls === 0) {
+              <div class="ai-empty">
+                <div class="ai-empty-icon" aria-hidden="true">
+                  <span class="material-symbols-rounded">search</span>
+                </div>
+                <div>
+                  <strong class="ai-empty-title">No AI or vector search events in this window</strong>
+                  <p class="panel-sub">
+                    Vector queries (Video, Bible, Sermon Moments) and Gemini query expansions will appear here automatically.
+                  </p>
+                </div>
+              </div>
+            } @else {
+              <div class="ai-kpi-grid">
+                <article class="ai-kpi-card">
+                  <span class="kpi-label">Zero-Result Rate</span>
+                  <span
+                    [class]="
+                      'ai-kpi-val tabular-nums tone-' +
+                      toneClass(ai.vectorSearch.zeroResultRatePct, 8, 15)
+                    "
+                  >
+                    {{ ai.vectorSearch.zeroResultRatePct }}%
+                  </span>
+                  <span class="kpi-meta tabular-nums">
+                    {{ formatInt(ai.vectorSearch.zeroResultCount) }} /
+                    {{ formatInt(ai.vectorSearch.totalSearches) }}
+                  </span>
+                </article>
+
+                <article class="ai-kpi-card">
+                  <span class="kpi-label">Vector CTR</span>
+                  <span class="ai-kpi-val tabular-nums">{{ ai.vectorSearch.ctrPct }}%</span>
+                  <span class="kpi-meta tabular-nums">
+                    Avg click rank
+                    {{
+                      ai.vectorSearch.avgClickedRank !== null
+                        ? '#' + ai.vectorSearch.avgClickedRank
+                        : '—'
+                    }}
+                  </span>
+                </article>
+
+                <article class="ai-kpi-card">
+                  <span class="kpi-label">Reformulation Rate</span>
+                  <span
+                    [class]="
+                      'ai-kpi-val tabular-nums tone-' +
+                      toneClass(ai.vectorSearch.reformulationRatePct, 12, 20)
+                    "
+                  >
+                    {{ ai.vectorSearch.reformulationRatePct }}%
+                  </span>
+                  <span class="kpi-meta tabular-nums">
+                    {{ formatInt(ai.vectorSearch.reformulationCount) }} retries &lt;30s
+                  </span>
+                </article>
+
+                <article class="ai-kpi-card">
+                  <span class="kpi-label">LLM p95 Latency</span>
+                  <span class="ai-kpi-val tabular-nums">{{ ai.llmCalls.p95LatencyMs }}ms</span>
+                  <span class="kpi-meta tabular-nums">
+                    p50 {{ ai.llmCalls.p50LatencyMs }}ms · avg {{ ai.llmCalls.avgLatencyMs }}ms
+                  </span>
+                </article>
+
+                <article class="ai-kpi-card">
+                  <span class="kpi-label">LLM Error Rate</span>
+                  <span
+                    [class]="
+                      'ai-kpi-val tabular-nums tone-' +
+                      toneClass(ai.llmCalls.errorRatePct, 4, 10)
+                    "
+                  >
+                    {{ ai.llmCalls.errorRatePct }}%
+                  </span>
+                  <span class="kpi-meta tabular-nums">
+                    Fallback {{ ai.llmCalls.fallbackRatePct }}%
+                  </span>
+                </article>
+
+                <article class="ai-kpi-card">
+                  <span class="kpi-label">LLM Tokens</span>
+                  <span class="ai-kpi-val tabular-nums">
+                    {{ formatTokens(ai.llmCalls.totalTokens) }}
+                  </span>
+                  <span class="kpi-meta tabular-nums">
+                    Cache {{ ai.llmCalls.cacheHitRatePct }}% · Enriched
+                    {{ ai.llmCalls.queryChangedRatePct }}%
+                  </span>
+                </article>
+              </div>
+
+              <div class="ai-tables-grid">
+                <div class="ai-table-card">
+                  <div class="ai-table-head">
+                    <h3>Vector Search by Source</h3>
+                    <span class="ai-table-meta tabular-nums">
+                      Avg score {{ formatScore(ai.vectorSearch.avgTopScore) }}
+                    </span>
+                  </div>
+                  @if (ai.vectorSearch.bySource.length === 0) {
+                    <p class="ai-table-empty">No vector search sources recorded.</p>
+                  } @else {
+                    <div class="table-scroll">
+                      <table class="ai-table">
+                        <thead>
+                          <tr>
+                            <th>Source</th>
+                            <th class="num">Searches</th>
+                            <th class="num">Zero-Res</th>
+                            <th class="num">Degraded</th>
+                            <th class="num">Avg Lat</th>
+                            <th class="num">Top Score</th>
+                          </tr>
+                        </thead>
+                        <tbody>
+                          @for (s of ai.vectorSearch.bySource; track s.source) {
+                            <tr class="vector-source-row">
+                              <td>
+                                <div class="ai-source-name">{{ s.label }}</div>
+                                <div class="ai-source-ns">{{ s.namespace }}</div>
+                              </td>
+                              <td class="num tabular-nums ai-strong">
+                                {{ formatInt(s.searches) }}
+                              </td>
+                              <td class="num">
+                                <span
+                                  [class]="
+                                    'tone-badge tabular-nums tone-' +
+                                    toneClass(s.zeroResultRatePct, 8, 15)
+                                  "
+                                >
+                                  {{ s.zeroResultRatePct.toFixed(1) }}%
+                                </span>
+                              </td>
+                              <td class="num">
+                                <span
+                                  [class]="
+                                    'tone-badge tabular-nums tone-' +
+                                    toneClass(s.degradedRatePct, 2, 5)
+                                  "
+                                >
+                                  {{ s.degradedRatePct.toFixed(1) }}%
+                                </span>
+                              </td>
+                              <td class="num tabular-nums">{{ s.avgLatencyMs }}ms</td>
+                              <td class="num">
+                                @if (s.avgTopScore !== null) {
+                                  <div class="score-wrap">
+                                    <div class="score-track">
+                                      <div
+                                        [class]="'score-fill tone-' + scoreTone(s.avgTopScore)"
+                                        [style.width.%]="clampPct(s.avgTopScore * 100)"
+                                      ></div>
+                                    </div>
+                                    <span class="tabular-nums ai-strong">
+                                      {{ formatScore(s.avgTopScore) }}
+                                    </span>
+                                  </div>
+                                } @else {
+                                  <span class="muted-inline">—</span>
+                                }
+                              </td>
+                            </tr>
+                          }
+                        </tbody>
+                      </table>
+                    </div>
+                  }
+                </div>
+
+                <div class="ai-table-card">
+                  <div class="ai-table-head">
+                    <h3>LLM Calls by Model</h3>
+                    <span class="ai-table-meta tabular-nums">
+                      {{ formatInt(ai.llmCalls.totalCalls) }} calls ·
+                      {{ ai.llmCalls.successRatePct }}% ok
+                    </span>
+                  </div>
+                  @if (ai.llmCalls.byModel.length === 0) {
+                    <p class="ai-table-empty">No LLM model calls recorded.</p>
+                  } @else {
+                    <div class="table-scroll">
+                      <table class="ai-table">
+                        <thead>
+                          <tr>
+                            <th>Model</th>
+                            <th class="num">Calls</th>
+                            <th class="num">Success</th>
+                            <th class="num">Avg / p95</th>
+                            <th class="num">Tokens</th>
+                          </tr>
+                        </thead>
+                        <tbody>
+                          @for (m of ai.llmCalls.byModel; track m.model) {
+                            <tr class="llm-model-row">
+                              <td>
+                                <span class="ai-model-name">{{ m.model }}</span>
+                              </td>
+                              <td class="num tabular-nums ai-strong">{{ formatInt(m.calls) }}</td>
+                              <td class="num">
+                                <span
+                                  [class]="
+                                    'tone-badge tabular-nums tone-' +
+                                    successTone(m.successRatePct)
+                                  "
+                                >
+                                  {{ m.successRatePct }}%
+                                </span>
+                              </td>
+                              <td class="num tabular-nums">
+                                {{ m.avgLatencyMs }} / {{ m.p95LatencyMs }}ms
+                              </td>
+                              <td class="num tabular-nums ai-strong">
+                                {{ formatTokens(m.totalTokens) }}
+                              </td>
+                            </tr>
+                          }
+                        </tbody>
+                      </table>
+                    </div>
+                  }
+                </div>
+              </div>
+            }
+          </section>
+        }
       }
     </div>
   `,
@@ -1081,6 +1343,247 @@ const HOURS = Array.from({ length: 24 }, (_, i) => i);
       .activity-cell:focus-visible {
         border-color: var(--accent);
       }
+
+      .ai-title-row,
+      .ai-head-stats {
+        display: flex;
+        align-items: center;
+        gap: var(--space-2);
+        flex-wrap: wrap;
+      }
+
+      .ai-head-stats {
+        font-size: var(--text-label-md);
+        color: var(--on-surface-muted);
+      }
+
+      .ai-head-stats strong {
+        color: var(--on-surface);
+      }
+
+      .ai-window-pill,
+      .tone-badge {
+        display: inline-flex;
+        align-items: center;
+        padding: var(--space-0-5) var(--space-2);
+        border-radius: var(--radius-pill);
+        font-size: var(--text-label-md);
+        font-weight: 600;
+        white-space: nowrap;
+      }
+
+      .ai-window-pill {
+        background-color: var(--accent-soft);
+        color: var(--accent);
+      }
+
+      .ai-empty {
+        display: flex;
+        align-items: center;
+        gap: var(--space-3);
+        flex-wrap: wrap;
+        padding: var(--space-2) 0;
+      }
+
+      .ai-empty-icon {
+        width: 40px;
+        height: 40px;
+        border-radius: var(--radius-md);
+        background-color: var(--accent-soft);
+        color: var(--accent);
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        flex-shrink: 0;
+      }
+
+      .ai-empty-title {
+        font-size: var(--text-body-md);
+        font-weight: 700;
+      }
+
+      .ai-kpi-grid {
+        display: grid;
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+        gap: var(--space-2);
+      }
+
+      @media (min-width: 600px) {
+        .ai-kpi-grid {
+          grid-template-columns: repeat(3, minmax(0, 1fr));
+        }
+      }
+
+      @media (min-width: 1040px) {
+        .ai-kpi-grid {
+          grid-template-columns: repeat(6, minmax(0, 1fr));
+        }
+      }
+
+      .ai-kpi-card,
+      .ai-table-card {
+        background-color: var(--surface-variant);
+        border: var(--border-hairline) solid var(--surface-border);
+        border-radius: var(--radius-md);
+      }
+
+      .ai-kpi-card {
+        padding: var(--space-3) var(--space-4);
+        display: flex;
+        flex-direction: column;
+        gap: var(--space-1);
+      }
+
+      .ai-kpi-val {
+        font-size: var(--text-headline-md);
+        font-weight: 700;
+        color: var(--on-surface);
+      }
+
+      .ai-tables-grid {
+        display: grid;
+        grid-template-columns: minmax(0, 1fr);
+        gap: var(--space-3);
+        align-items: start;
+      }
+
+      @media (min-width: 1040px) {
+        .ai-tables-grid {
+          grid-template-columns: repeat(2, minmax(0, 1fr));
+        }
+      }
+
+      .ai-table-card {
+        overflow: hidden;
+      }
+
+      .ai-table-head {
+        padding: var(--space-3) var(--space-4);
+        border-bottom: var(--border-hairline) solid var(--surface-border);
+        display: flex;
+        justify-content: space-between;
+        align-items: center;
+        gap: var(--space-2);
+        flex-wrap: wrap;
+      }
+
+      .ai-table-head h3 {
+        margin: 0;
+        font-size: var(--text-body-sm);
+        font-weight: 700;
+      }
+
+      .ai-table-meta,
+      .ai-source-ns {
+        font-size: var(--text-label-md);
+        color: var(--on-surface-muted);
+      }
+
+      .ai-table-empty {
+        margin: 0;
+        padding: var(--space-4);
+        font-size: var(--text-body-sm);
+        color: var(--on-surface-muted);
+      }
+
+      .ai-table {
+        width: 100%;
+        border-collapse: collapse;
+        font-size: var(--text-body-sm);
+        min-width: 440px;
+      }
+
+      .ai-table th {
+        text-align: left;
+        font-size: var(--text-label-md);
+        font-weight: 600;
+        color: var(--on-surface-muted);
+        padding: var(--space-2) var(--space-3);
+        border-bottom: var(--border-hairline) solid var(--surface-border);
+        white-space: nowrap;
+      }
+
+      .ai-table td {
+        padding: var(--space-3);
+        border-bottom: var(--border-hairline) solid var(--surface-border);
+        vertical-align: middle;
+      }
+
+      .ai-table th.num,
+      .ai-table td.num {
+        text-align: right;
+      }
+
+      .ai-table tbody tr:last-child td {
+        border-bottom: none;
+      }
+
+      .ai-source-name,
+      .ai-strong {
+        font-weight: 600;
+      }
+
+      .ai-model-name {
+        font-family: var(--font-mono);
+        font-size: var(--text-label-md);
+        font-weight: 600;
+      }
+
+      .tone-ok {
+        color: var(--success);
+      }
+
+      .tone-warn {
+        color: var(--warning);
+      }
+
+      .tone-err {
+        color: var(--error);
+      }
+
+      .tone-badge.tone-ok {
+        background-color: var(--success-soft);
+      }
+
+      .tone-badge.tone-warn {
+        background-color: var(--warning-soft);
+      }
+
+      .tone-badge.tone-err {
+        background-color: var(--error-soft);
+      }
+
+      .score-wrap {
+        display: inline-flex;
+        align-items: center;
+        gap: var(--space-2);
+        justify-content: flex-end;
+      }
+
+      .score-track {
+        width: 52px;
+        height: 6px;
+        border-radius: var(--radius-pill);
+        background-color: var(--surface-border);
+        overflow: hidden;
+      }
+
+      .score-fill {
+        height: 100%;
+        border-radius: var(--radius-pill);
+      }
+
+      .score-fill.tone-ok {
+        background-color: var(--success);
+      }
+
+      .score-fill.tone-warn {
+        background-color: var(--warning);
+      }
+
+      .score-fill.tone-err {
+        background-color: var(--error);
+      }
     `,
   ],
 })
@@ -1114,7 +1617,10 @@ export class AdminAnalyticsComponent implements OnInit {
   readonly isEmpty = computed(() => {
     const hm = this.analytics.heatmap();
     if (!hm) return true;
-    return hm.totalEvents === 0 && hm.features.length === 0;
+    const ai = this.analytics.aiSearchQuality();
+    const hasAi =
+      ai !== null && (ai.vectorSearch.totalSearches > 0 || ai.llmCalls.totalCalls > 0);
+    return hm.totalEvents === 0 && hm.features.length === 0 && !hasAi;
   });
 
   readonly spotlightGems = computed(() =>
@@ -1200,7 +1706,43 @@ export class AdminAnalyticsComponent implements OnInit {
   }
 
   clampPct(val: number): number {
+    if (!Number.isFinite(val)) return 0;
     return Math.min(100, Math.max(0, val));
+  }
+
+  formatInt(value: number): string {
+    if (!Number.isFinite(value)) return '0';
+    return Math.round(value).toLocaleString('en-US');
+  }
+
+  formatTokens(tokens: number): string {
+    if (!Number.isFinite(tokens) || tokens <= 0) return '0';
+    if (tokens >= 1_000_000) return `${(tokens / 1_000_000).toFixed(2)}M`;
+    if (tokens >= 1_000) return `${(tokens / 1_000).toFixed(1)}K`;
+    return String(Math.round(tokens));
+  }
+
+  formatScore(score: number | null): string {
+    if (score === null || !Number.isFinite(score)) return '—';
+    return score.toFixed(2);
+  }
+
+  toneClass(value: number, warnAt: number, errAt: number): 'ok' | 'warn' | 'err' {
+    if (value >= errAt) return 'err';
+    if (value >= warnAt) return 'warn';
+    return 'ok';
+  }
+
+  scoreTone(score: number): 'ok' | 'warn' | 'err' {
+    if (score >= 0.8) return 'ok';
+    if (score >= 0.7) return 'warn';
+    return 'err';
+  }
+
+  successTone(ratePct: number): 'ok' | 'warn' | 'err' {
+    if (ratePct < 90) return 'err';
+    if (ratePct < 96) return 'warn';
+    return 'ok';
   }
 
   formatDwell(seconds: number): string {
@@ -1218,7 +1760,10 @@ export class AdminAnalyticsComponent implements OnInit {
 
   platformLabel(platform: string): string {
     const match = this.platformOptions.find((p) => p.value === platform);
-    return match ? match.label : platform;
+    if (match) return match.label;
+    if (platform === 'backend') return 'Backend';
+    if (platform === 'desktop') return 'Desktop';
+    return platform;
   }
 
   dayLabel(dow: number): string {

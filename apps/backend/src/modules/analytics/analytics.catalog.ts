@@ -3,6 +3,7 @@ export const ANALYTICS_PLATFORMS = [
   'ios',
   'web',
   'desktop',
+  'backend',
   'unknown',
 ] as const;
 
@@ -15,6 +16,8 @@ export const ANALYTICS_EVENT_TYPES = [
   'nudge_shown',
   'nudge_clicked',
   'nudge_dismissed',
+  'vector_search',
+  'llm_call',
 ] as const;
 
 export type AnalyticsEventType = (typeof ANALYTICS_EVENT_TYPES)[number];
@@ -328,4 +331,86 @@ export const SETTING_NUDGE_CATALOG: readonly SettingNudgeEntry[] = [
 export function normalizeFeatureKey(raw: string): string {
   const trimmed = typeof raw === 'string' ? raw.trim() : '';
   return FEATURE_KEYS.has(trimmed) ? trimmed : 'other';
+}
+
+export type QueryType = 'verse_ref' | 'short_keyword' | 'question' | 'phrase';
+
+const BIBLE_BOOKS_PATTERN = [
+  'genesis', 'gen',
+  'exodus', 'exod', 'exo', 'ex',
+  'leviticus', 'lev',
+  'numbers', 'num',
+  'deuteronomy', 'deut', 'deu', 'dt',
+  'joshua', 'josh', 'jos',
+  'judges', 'judg', 'jdg',
+  'ruth', 'rut',
+  'samuel', 'sam', 'sa',
+  'kings', 'kgs', 'ki',
+  'chronicles', 'chron', 'chr', 'ch',
+  'ezra', 'ezr',
+  'nehemiah', 'neh',
+  'esther', 'esth', 'est',
+  'job',
+  'psalms', 'psalm', 'pss', 'psa', 'ps',
+  'proverbs', 'prov', 'pro', 'prv',
+  'ecclesiastes', 'eccles', 'eccl', 'ecc',
+  'song\\s+of\\s+solomon', 'song\\s+of\\s+songs', 'song', 'canticles', 'sos', 'sng',
+  'isaiah', 'isa',
+  'jeremiah', 'jer',
+  'lamentations', 'lam',
+  'ezekiel', 'ezek', 'ezk',
+  'daniel', 'dan', 'dn',
+  'hosea', 'hos',
+  'joel', 'jol',
+  'amos',
+  'obadiah', 'obad', 'oba',
+  'jonah', 'jon',
+  'micah', 'mic',
+  'nahum', 'nah', 'nam',
+  'habakkuk', 'hab',
+  'zephaniah', 'zeph', 'zep',
+  'haggai', 'hag',
+  'zechariah', 'zech', 'zec',
+  'malachi', 'mal',
+  'matthew', 'matt', 'mat', 'mt',
+  'mark', 'mrk', 'mk',
+  'luke', 'luk', 'lk',
+  'john', 'jhn', 'jn',
+  'acts', 'act',
+  'romans', 'roman', 'rom',
+  'corinthians', 'cor', 'co',
+  'galatians', 'gal',
+  'ephesians', 'eph',
+  'philippians', 'phil', 'php',
+  'colossians', 'col',
+  'thessalonians', 'thess', 'thes', 'th',
+  'timothy', 'tim', 'ti',
+  'titus', 'tit',
+  'philemon', 'phlm', 'phm',
+  'hebrews', 'heb',
+  'james', 'jas',
+  'peter', 'pet', 'pe',
+  'jude',
+  'revelations', 'revelation', 'rev',
+].join('|');
+
+const VERSE_REF_REGEX = new RegExp(
+  `^(?:[1-3]\\s*)?(?:${BIBLE_BOOKS_PATTERN})\\.?\\s+\\d+(?::\\d+(?:\\s*[-–,]\\s*\\d+)*)?$`,
+  'i',
+);
+
+const QUESTION_START_REGEX = /^(?:who|what|where|when|why|how)\b/i;
+
+/**
+ * Classifies a search query into a coarse structural type without retaining any query text.
+ */
+export function classifyQueryType(query: string): QueryType {
+  const trimmed = typeof query === 'string' ? query.trim() : '';
+  if (!trimmed) return 'short_keyword';
+  if (VERSE_REF_REGEX.test(trimmed)) return 'verse_ref';
+  if (trimmed.endsWith('?') || QUESTION_START_REGEX.test(trimmed)) {
+    return 'question';
+  }
+  const wordCount = trimmed.split(/\s+/).filter(Boolean).length;
+  return wordCount <= 2 ? 'short_keyword' : 'phrase';
 }

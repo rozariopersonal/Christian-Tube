@@ -1,5 +1,20 @@
 import 'package:flutter/foundation.dart';
 
+/// Canonical telemetry event types matching backend `ANALYTICS_EVENT_TYPES`.
+enum AnalyticsEventType {
+  screenView('screen_view'),
+  featureAction('feature_action'),
+  settingChange('setting_change'),
+  nudgeShown('nudge_shown'),
+  nudgeClicked('nudge_clicked'),
+  nudgeDismissed('nudge_dismissed'),
+  vectorSearch('vector_search'),
+  llmCall('llm_call');
+
+  final String value;
+  const AnalyticsEventType(this.value);
+}
+
 /// Immutable client telemetry event matching backend `IngestEventItemDto`.
 @immutable
 class AnalyticsEvent {

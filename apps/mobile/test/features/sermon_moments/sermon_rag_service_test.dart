@@ -1,8 +1,13 @@
+import 'dart:async';
+
 import 'package:dio/dio.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:mocktail/mocktail.dart';
+import 'package:mobile/core/analytics/analytics_service.dart';
+import 'package:mobile/features/sermon_moments/services/query_expander.dart';
 import 'package:mobile/features/sermon_moments/services/sermon_rag_service.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 
 class _StorageMock extends Mock implements FlutterSecureStorage {}
 
@@ -107,5 +112,252 @@ void main() {
     );
 
     await expectLater(service.searchMoments('hope'), throwsStateError);
+  });
+
+  group('vector search telemetry', () {
+    setUp(() {
+      SharedPreferences.setMockInitialValues(<String, Object>{});
+    });
+
+    Future<({AnalyticsService service, List<Map<String, dynamic>> events})>
+        createAnalytics() async {
+      final events = <Map<String, dynamic>>[];
+      final analytics = AnalyticsService.forTesting(
+        deviceIdProvider: () async => 'device-rag-test',
+        platformOverride: 'android',
+        sender: (payload) async {
+          events.addAll(
+            (payload['events'] as List).cast<Map<String, dynamic>>(),
+          );
+        },
+      );
+      await analytics.initialize();
+      return (service: analytics, events: events);
+    }
+
+    test('emits ok, empty, expanded, and reformulation vector_search events without raw query',
+        () async {
+      final storage = _StorageMock();
+      _stubStorageWrites(storage);
+      final telemetry = await createAnalytics();
+
+      final api = Dio()
+        ..interceptors.add(InterceptorsWrapper(
+          onRequest: (options, handler) => handler.resolve(Response(
+            requestOptions: options,
+            data: {
+              'geminiApiKey': 'g-key',
+              'model': 'gemini-2.5-flash',
+              'upstashVector': {
+                'restUrl': 'https://vector.example',
+                'readOnlyToken': 'ro-token',
+                'namespace': 'video-chunks',
+              },
+            },
+          )),
+        ));
+
+      final gemini = Dio()
+        ..interceptors.add(InterceptorsWrapper(
+          onRequest: (options, handler) {
+            final text = ((options.data as Map)['contents'] as List).first['parts']
+                .first['text'] as String;
+            handler.resolve(Response(
+              requestOptions: options,
+              data: {
+                'candidates': [
+                  {
+                    'content': {
+                      'parts': [
+                        {
+                          'text': text == 'empty'
+                              ? 'empty'
+                              : 'John 3:16 eternal life',
+                        }
+                      ],
+                    },
+                  }
+                ],
+              },
+            ));
+          },
+        ));
+
+      var failExpanded = false;
+      final vector = Dio()
+        ..interceptors.add(InterceptorsWrapper(
+          onRequest: (options, handler) {
+            final q = (options.data as Map)['data'] as String;
+            if (q == 'empty') {
+              handler.resolve(Response(
+                requestOptions: options,
+                data: {'result': []},
+              ));
+              return;
+            }
+            if (failExpanded && q == 'John 3:16 eternal life') {
+              handler.reject(DioException(
+                requestOptions: options,
+                response: Response(requestOptions: options, statusCode: 500),
+                type: DioExceptionType.badResponse,
+              ));
+              return;
+            }
+            handler.resolve(Response(
+              requestOptions: options,
+              data: {
+                'result': [
+                  {
+                    'id': 'c1',
+                    'score': 0.80,
+                    'metadata': {'videoId': 'v1', 'startSeconds': 10},
+                  },
+                  {
+                    'id': 'c2',
+                    'score': 0.90,
+                    'metadata': {'videoId': 'v2', 'startSeconds': 20},
+                  },
+                ],
+              },
+            ));
+          },
+        ));
+
+      final rag = SermonRagService(
+        apiDio: api,
+        vectorDio: vector,
+        storage: storage,
+        queryExpander: QueryExpander(dio: gemini, onLlmTelemetry: (_) {}),
+        analyticsService: telemetry.service,
+      );
+
+      await rag.searchMomentsWithExpansion(
+        'How to forgive?',
+        isReformulation: true,
+      );
+      await rag.searchMoments('empty');
+      failExpanded = true;
+      final degradedRes = await rag.searchMomentsWithExpansion('salvation');
+      expect(degradedRes.moments, hasLength(2));
+      expect(degradedRes.expandedQuery, 'salvation');
+      await telemetry.service.flush();
+
+      // Call 1: raw + expanded (2). Call 2: raw only (1). Call 3: raw ok + expanded error (2).
+      expect(telemetry.events, hasLength(5));
+
+      final rawEv = telemetry.events[0];
+      expect(rawEv['eventType'], 'vector_search');
+      expect(rawEv['featureKey'], 'sermon_rag');
+      expect(rawEv['actionName'], 'ok');
+      expect(rawEv['metadata'], {
+        'source': 'sermon_moments',
+        'namespace': 'video-chunks',
+        'queryMode': 'HYBRID',
+        'status': 'ok',
+        'resultCount': 2,
+        'topScore': 0.9,
+        'avgScore': closeTo(0.85, 0.0001),
+        'latencyMs': isA<int>(),
+        'queryLength': 15,
+        'wordCount': 3,
+        'queryType': 'question',
+        'cacheHit': false,
+        'degraded': false,
+        'isExpandedQuery': false,
+        'isReformulation': true,
+      });
+
+      final expEv = telemetry.events[1];
+      final expMeta = expEv['metadata'] as Map<String, dynamic>;
+      expect(expMeta['isExpandedQuery'], isTrue);
+      expect(expMeta['isReformulation'], isTrue);
+      expect(expMeta['queryType'], 'phrase');
+
+      final emptyEv = telemetry.events[2];
+      expect(emptyEv['actionName'], 'empty');
+      final emptyMeta = emptyEv['metadata'] as Map<String, dynamic>;
+      expect(emptyMeta['resultCount'], 0);
+      expect(emptyMeta['queryType'], 'short_keyword');
+      expect(emptyMeta.containsKey('topScore'), isFalse);
+
+      expect(telemetry.events[3]['metadata']['status'], 'ok');
+      expect(telemetry.events[4]['metadata']['status'], 'error');
+      expect(telemetry.events[4]['metadata']['isExpandedQuery'], isTrue);
+
+      expect(telemetry.events.toString(), isNot(contains('How to forgive?')));
+      expect(telemetry.events.toString(), isNot(contains('eternal life')));
+    });
+
+    test('emits timeout, rate_limited, and error statuses on vector failures',
+        () async {
+      final storage = _StorageMock();
+      _stubStorageWrites(storage);
+      final telemetry = await createAnalytics();
+
+      final api = Dio()
+        ..interceptors.add(InterceptorsWrapper(
+          onRequest: (options, handler) => handler.resolve(Response(
+            requestOptions: options,
+            data: {
+              'geminiApiKey': null,
+              'upstashVector': {
+                'restUrl': 'https://vector.example',
+                'readOnlyToken': 'ro-token',
+                'namespace': 'video-chunks',
+              },
+            },
+          )),
+        ));
+
+      var mode = 0;
+      final vector = Dio()
+        ..interceptors.add(InterceptorsWrapper(
+          onRequest: (options, handler) {
+            if (mode == 0) {
+              handler.reject(DioException(
+                requestOptions: options,
+                type: DioExceptionType.receiveTimeout,
+              ));
+            } else if (mode == 1) {
+              handler.reject(DioException(
+                requestOptions: options,
+                response: Response(requestOptions: options, statusCode: 429),
+                type: DioExceptionType.badResponse,
+              ));
+            } else if (mode == 2) {
+              handler.reject(DioException(
+                requestOptions: options,
+                response: Response(requestOptions: options, statusCode: 500),
+                type: DioExceptionType.badResponse,
+              ));
+            } else {
+              throw TimeoutException('vector timed out');
+            }
+          },
+        ));
+
+      final rag = SermonRagService(
+        apiDio: api,
+        vectorDio: vector,
+        storage: storage,
+        analyticsService: telemetry.service,
+      );
+
+      await expectLater(rag.searchMoments('John 3:16'), throwsA(isA<DioException>()));
+      mode = 1;
+      await expectLater(rag.searchMoments('grace'), throwsA(isA<DioException>()));
+      mode = 2;
+      await expectLater(rag.searchMoments('hope'), throwsA(isA<DioException>()));
+      mode = 3;
+      await expectLater(rag.searchMoments('joy'), throwsA(isA<DioException>()));
+
+      await telemetry.service.flush();
+      expect(telemetry.events, hasLength(4));
+      expect(telemetry.events[0]['metadata']['status'], 'timeout');
+      expect(telemetry.events[0]['metadata']['queryType'], 'verse_ref');
+      expect(telemetry.events[1]['metadata']['status'], 'rate_limited');
+      expect(telemetry.events[2]['metadata']['status'], 'error');
+      expect(telemetry.events[3]['metadata']['status'], 'timeout');
+    });
   });
 }

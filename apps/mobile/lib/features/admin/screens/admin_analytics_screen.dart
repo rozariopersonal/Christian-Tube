@@ -3,6 +3,7 @@ import 'package:google_fonts/google_fonts.dart';
 import '../../../core/layout/content_width.dart';
 import '../../../core/theme/app_tokens.dart';
 import '../controllers/admin_analytics_controller.dart';
+import '../widgets/ai_search_quality_section.dart';
 import '../widgets/analytics_heatmap_sections.dart';
 
 /// Admin-only analytics heatmap screen (`/admin/analytics`).
@@ -170,25 +171,35 @@ class _AdminAnalyticsScreenState extends State<AdminAnalyticsScreen> {
                       padding: EdgeInsets.symmetric(vertical: 64),
                       child: Center(child: CircularProgressIndicator()),
                     )
-                  else if (state.heatmap != null) ...[
-                    AnalyticsKpiGrid(heatmap: state.heatmap!),
-                    const SizedBox(height: 14),
+                  else if (state.heatmap != null || state.aiSearchQuality != null) ...[
+                    if (state.heatmap != null) ...[
+                      AnalyticsKpiGrid(heatmap: state.heatmap!),
+                      const SizedBox(height: 14),
+                    ],
                     if (state.hiddenGems != null) ...[
                       HiddenGemsSection(report: state.hiddenGems!),
                       const SizedBox(height: 14),
                     ],
-                    FeatureHeatmapSection(report: state.heatmap!),
-                    const SizedBox(height: 14),
+                    if (state.heatmap != null) ...[
+                      FeatureHeatmapSection(report: state.heatmap!),
+                      const SizedBox(height: 14),
+                    ],
                     if (state.settings != null) ...[
                       SettingsHeatmapSection(report: state.settings!),
                       const SizedBox(height: 14),
                     ],
-                    NudgeFunnelSection(summary: state.heatmap!.nudgeSummary),
-                    const SizedBox(height: 14),
+                    if (state.heatmap != null) ...[
+                      NudgeFunnelSection(summary: state.heatmap!.nudgeSummary),
+                      const SizedBox(height: 14),
+                    ],
                     if (state.activityGrid != null) ...[
                       ActivityGridSection(report: state.activityGrid!),
-                      const SizedBox(height: 24),
+                      const SizedBox(height: 14),
                     ],
+                    if (state.aiSearchQuality != null) ...[
+                      AiSearchQualitySection(report: state.aiSearchQuality!),
+                    ],
+                    const SizedBox(height: 24),
                   ] else if (state.errorMessage == null)
                     Padding(
                       padding: const EdgeInsets.symmetric(vertical: 48),

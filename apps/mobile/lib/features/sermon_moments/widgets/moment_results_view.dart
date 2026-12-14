@@ -14,6 +14,7 @@ class MomentResultsView extends StatelessWidget {
   final List<RankedMoment> moments;
   final MomentSummary summary;
   final ValueChanged<int> onPlay;
+  final ValueChanged<RankedMoment>? onResultClick;
 
   const MomentResultsView({
     super.key,
@@ -21,6 +22,7 @@ class MomentResultsView extends StatelessWidget {
     required this.moments,
     required this.summary,
     required this.onPlay,
+    this.onResultClick,
   });
 
   static const double minTileWidth = 340;
@@ -95,7 +97,10 @@ class MomentResultsView extends StatelessWidget {
   Widget _card(int i) => MomentResultCard(
         ranked: moments[i],
         query: query,
-        onPlay: () => onPlay(i),
+        onPlay: () {
+          onResultClick?.call(moments[i]);
+          onPlay(i);
+        },
         onShare: () => share(moments[i]),
       );
 }

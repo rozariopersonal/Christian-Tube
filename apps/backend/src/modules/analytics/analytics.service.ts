@@ -1,11 +1,26 @@
-import { Injectable } from '@nestjs/common';
+import { Injectable, Logger } from '@nestjs/common';
 import { Prisma } from '@prisma/client';
 import { CurrentUser } from '../../guards/current-user.decorator';
 import { PrismaService } from '../prisma/prisma.service';
-import { normalizeFeatureKey, SETTING_DEFAULTS } from './analytics.catalog';
+import {
+  AnalyticsPlatform,
+  normalizeFeatureKey,
+  SETTING_DEFAULTS,
+} from './analytics.catalog';
 import { IngestAnalyticsBatchDto, IngestEventItemDto } from './dto/ingest-analytics.dto';
 
 const REAL_USAGE_EVENT_TYPES = new Set(['screen_view', 'feature_action']);
+
+export interface ServerAnalyticsEventInput {
+  eventType: 'vector_search' | 'llm_call' | 'feature_action';
+  featureKey: string;
+  actionName?: string;
+  durationMs?: number;
+  metadata?: Record<string, unknown>;
+  actorId?: string;
+  deviceId?: string;
+  platform?: AnalyticsPlatform;
+}
 
 /** Formats a Date as YYYY-MM-DD in UTC. */
 export function formatUtcDate(date: Date): string {
@@ -14,11 +29,62 @@ export function formatUtcDate(date: Date): string {
 
 @Injectable()
 export class AnalyticsService {
+  private readonly logger = new Logger(AnalyticsService.name);
+
   constructor(private readonly prisma: PrismaService) {}
 
   /** Resolves the canonical actor identifier (`u:<userId>` or `d:<deviceId>`). */
   resolveActorId(deviceId: string, user?: CurrentUser): string {
     return user?.userId ? `u:${user.userId}` : `d:${deviceId}`;
+  }
+
+  /** Records a server-side analytics event without blocking callers or throwing on failure. */
+  recordServerEvent(input: ServerAnalyticsEventInput): void {
+    try {
+      const now = new Date();
+      const deviceId = input.deviceId?.trim() || 'backend';
+      const actorId =
+        input.actorId?.trim() ||
+        (input.deviceId?.trim() ? `d:${input.deviceId.trim()}` : 'system:backend');
+      const userId = actorId.startsWith('u:') ? actorId.slice(2) : null;
+      const platform = input.platform ?? 'backend';
+      const featureKey = input.featureKey?.trim() || 'other';
+      const durationMs =
+        typeof input.durationMs === 'number' && Number.isFinite(input.durationMs)
+          ? Math.max(0, Math.round(input.durationMs))
+          : 0;
+
+      const writePromise = this.prisma.analyticsEvent.create({
+        data: {
+          actorId,
+          userId,
+          deviceId,
+          platform,
+          eventType: input.eventType,
+          featureKey,
+          actionName: input.actionName ?? null,
+          durationMs,
+          ...(input.metadata !== undefined
+            ? { metadata: input.metadata as Prisma.InputJsonValue }
+            : {}),
+          clientTimestamp: now,
+        },
+      });
+
+      Promise.resolve(writePromise).catch((err: unknown) => {
+        this.logger.warn(
+          `Failed to record server analytics event (${input.eventType}/${featureKey}): ${
+            (err as Error)?.message ?? String(err)
+          }`,
+        );
+      });
+    } catch (err: unknown) {
+      this.logger.warn(
+        `Failed to enqueue server analytics event (${input.eventType}/${input.featureKey}): ${
+          (err as Error)?.message ?? String(err)
+        }`,
+      );
+    }
   }
 
   /** Ingests a validated telemetry batch, updates feature summaries, and converts open nudges. */

@@ -14,6 +14,7 @@ class AdminAnalyticsState {
   final SettingsHeatmapReport? settings;
   final ActivityGridReport? activityGrid;
   final HiddenGemsReport? hiddenGems;
+  final AiSearchQualityReport? aiSearchQuality;
 
   const AdminAnalyticsState({
     this.isLoading = false,
@@ -25,6 +26,7 @@ class AdminAnalyticsState {
     this.settings,
     this.activityGrid,
     this.hiddenGems,
+    this.aiSearchQuality,
   });
 
   AdminAnalyticsState copyWith({
@@ -38,6 +40,8 @@ class AdminAnalyticsState {
     SettingsHeatmapReport? settings,
     ActivityGridReport? activityGrid,
     HiddenGemsReport? hiddenGems,
+    AiSearchQualityReport? aiSearchQuality,
+    bool clearAiSearchQuality = false,
   }) {
     return AdminAnalyticsState(
       isLoading: isLoading ?? this.isLoading,
@@ -49,6 +53,9 @@ class AdminAnalyticsState {
       settings: settings ?? this.settings,
       activityGrid: activityGrid ?? this.activityGrid,
       hiddenGems: hiddenGems ?? this.hiddenGems,
+      aiSearchQuality: clearAiSearchQuality
+          ? null
+          : (aiSearchQuality ?? this.aiSearchQuality),
     );
   }
 }
@@ -73,7 +80,21 @@ class AdminAnalyticsController extends ChangeNotifier {
     notifyListeners();
   }
 
-  /// Fetches heatmap, settings, activity grid, and hidden gems for the active filters.
+  Future<AiSearchQualityReport?> _tryFetchAiSearchQuality(
+    int days,
+    String platform,
+  ) async {
+    try {
+      return await _service.fetchAiSearchQuality(
+        days: days,
+        platform: platform,
+      );
+    } catch (_) {
+      return null;
+    }
+  }
+
+  /// Fetches heatmap, settings, activity grid, hidden gems, and AI quality for active filters.
   Future<void> load() async {
     final targetDays = _state.days;
     final targetPlatform = _state.platform;
@@ -85,6 +106,7 @@ class AdminAnalyticsController extends ChangeNotifier {
         _service.getSettings(days: targetDays, platform: targetPlatform),
         _service.getActivityGrid(days: targetDays, platform: targetPlatform),
         _service.getHiddenGems(days: targetDays, platform: targetPlatform),
+        _tryFetchAiSearchQuality(targetDays, targetPlatform),
       ]);
 
       // Ignore stale responses if filters changed mid-flight.
@@ -94,6 +116,7 @@ class AdminAnalyticsController extends ChangeNotifier {
         return;
       }
 
+      final aiQuality = results[4] as AiSearchQualityReport?;
       _emit(
         _state.copyWith(
           isLoading: false,
@@ -102,6 +125,8 @@ class AdminAnalyticsController extends ChangeNotifier {
           settings: results[1] as SettingsHeatmapReport,
           activityGrid: results[2] as ActivityGridReport,
           hiddenGems: results[3] as HiddenGemsReport,
+          aiSearchQuality: aiQuality,
+          clearAiSearchQuality: aiQuality == null,
         ),
       );
     } catch (e) {

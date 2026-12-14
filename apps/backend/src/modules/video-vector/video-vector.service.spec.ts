@@ -1,4 +1,6 @@
+import { VideoVectorModule } from './video-vector.module';
 import { VideoVectorService } from './video-vector.service';
+import { AnalyticsModule } from '../analytics/analytics.module';
 
 function makeConfig(values: Record<string, unknown> = {}) {
   return {
@@ -218,5 +220,303 @@ describe('VideoVectorService', () => {
     expect(upserted).toEqual({ upserted: 0, skipped: 1 });
     expect(deleted).toBe(0);
     expect(fetchMock).not.toHaveBeenCalled();
+  });
+
+  describe('analytics instrumentation', () => {
+    it('imports AnalyticsModule in VideoVectorModule', () => {
+      const imports = Reflect.getMetadata('imports', VideoVectorModule) || [];
+      expect(imports).toContain(AnalyticsModule);
+    });
+
+    it('records ok, empty, and privacy-safe metadata without storing raw query text', async () => {
+      const analytics = { recordServerEvent: jest.fn() };
+      const fetchMock = jest
+        .fn()
+        .mockResolvedValueOnce({
+          ok: true,
+          status: 200,
+          json: async () => ({
+            result: [
+              { id: 'v1', score: 0.88 },
+              { id: 'v2', score: 0.78 },
+              { id: 'v3', score: 0.42 },
+            ],
+          }),
+        })
+        .mockResolvedValueOnce({
+          ok: true,
+          status: 200,
+          json: async () => ({ result: [] }),
+        })
+        .mockResolvedValueOnce({
+          ok: true,
+          status: 200,
+          json: async () => ({
+            result: [{ id: 'v4', score: 0.35 }],
+          }),
+        });
+      global.fetch = fetchMock as any;
+
+      const svc = new VideoVectorService(
+        makeConfig({
+          'upstashVideoVector.restUrl': 'https://vec.upstash.io',
+          'upstashVideoVector.restToken': 'tok',
+          'upstashVideoVector.namespace': 'videos',
+          'upstashVideoVector.minScore': 0.6,
+        }),
+        undefined,
+        analytics as any,
+      );
+
+      // Guarded <2 char query should not record analytics
+      await svc.query('a');
+      expect(analytics.recordServerEvent).not.toHaveBeenCalled();
+
+      // Success path with filter
+      await svc.query('How to find peace in storm?', { type: 'VIDEO' }, 50);
+      expect(analytics.recordServerEvent).toHaveBeenCalledTimes(1);
+      const okCall = analytics.recordServerEvent.mock.calls[0][0];
+      expect(okCall).toEqual({
+        eventType: 'vector_search',
+        featureKey: 'search',
+        actionName: 'video_vector',
+        durationMs: expect.any(Number),
+        metadata: {
+          source: 'video_vector',
+          namespace: 'videos',
+          queryMode: 'DENSE',
+          status: 'ok',
+          resultCount: 2,
+          topScore: 0.88,
+          avgScore: 0.83,
+          latencyMs: expect.any(Number),
+          queryLength: 27,
+          wordCount: 6,
+          queryType: 'question',
+          cacheHit: false,
+          degraded: false,
+          hasFilter: true,
+        },
+      });
+      expect(JSON.stringify(okCall)).not.toContain('peace');
+      expect(JSON.stringify(okCall)).not.toContain('storm');
+
+      // Empty result array from Upstash
+      await svc.query('grace');
+      expect(analytics.recordServerEvent).toHaveBeenLastCalledWith(
+        expect.objectContaining({
+          metadata: expect.objectContaining({
+            status: 'empty',
+            resultCount: 0,
+            topScore: null,
+            avgScore: null,
+            degraded: false,
+            hasFilter: false,
+            queryType: 'short_keyword',
+          }),
+        }),
+      );
+
+      // All hits below minScore cutoff -> empty
+      await svc.query('walking in the spirit');
+      expect(analytics.recordServerEvent).toHaveBeenLastCalledWith(
+        expect.objectContaining({
+          metadata: expect.objectContaining({
+            status: 'empty',
+            resultCount: 0,
+            topScore: null,
+            avgScore: null,
+            degraded: false,
+            queryType: 'phrase',
+          }),
+        }),
+      );
+    });
+
+    it('records rate_limited, degraded (circuit-open), and error statuses on failure paths', async () => {
+      const analytics = { recordServerEvent: jest.fn() };
+      const fetchMock = jest
+        .fn()
+        .mockResolvedValueOnce({
+          ok: false,
+          status: 429,
+          text: async () => 'Daily limit reached',
+        });
+      global.fetch = fetchMock as any;
+
+      const svc = new VideoVectorService(
+        makeConfig({
+          'upstashVideoVector.restUrl': 'https://vec.upstash.io',
+          'upstashVideoVector.restToken': 'tok',
+        }),
+        undefined,
+        analytics as any,
+      );
+
+      // 429 -> rate_limited
+      await svc.query('grace');
+      expect(analytics.recordServerEvent).toHaveBeenNthCalledWith(
+        1,
+        expect.objectContaining({
+          eventType: 'vector_search',
+          featureKey: 'search',
+          actionName: 'video_vector',
+          metadata: expect.objectContaining({
+            source: 'video_vector',
+            namespace: 'videos',
+            status: 'rate_limited',
+            resultCount: 0,
+            topScore: null,
+            avgScore: null,
+            degraded: true,
+          }),
+        }),
+      );
+
+      // Subsequent query while circuit is open -> degraded
+      await svc.query('John 3:16', { category: 'Sermons' });
+      expect(analytics.recordServerEvent).toHaveBeenNthCalledWith(
+        2,
+        expect.objectContaining({
+          metadata: expect.objectContaining({
+            status: 'degraded',
+            resultCount: 0,
+            topScore: null,
+            avgScore: null,
+            degraded: true,
+            hasFilter: true,
+            queryType: 'verse_ref',
+          }),
+        }),
+      );
+
+      // Fresh service for HTTP error, payload error, and network exception
+      const svcErrors = new VideoVectorService(
+        makeConfig({
+          'upstashVideoVector.restUrl': 'https://vec.upstash.io',
+          'upstashVideoVector.restToken': 'tok',
+        }),
+        undefined,
+        analytics as any,
+      );
+      global.fetch = jest.fn().mockResolvedValueOnce({
+        ok: false,
+        status: 500,
+        text: async () => 'internal error',
+      }) as any;
+      await svcErrors.query('mercy');
+      expect(analytics.recordServerEvent).toHaveBeenLastCalledWith(
+        expect.objectContaining({
+          metadata: expect.objectContaining({
+            status: 'error',
+            resultCount: 0,
+            degraded: true,
+          }),
+        }),
+      );
+
+      const svcPayloadErr = new VideoVectorService(
+        makeConfig({
+          'upstashVideoVector.restUrl': 'https://vec.upstash.io',
+          'upstashVideoVector.restToken': 'tok',
+        }),
+        undefined,
+        analytics as any,
+      );
+      global.fetch = jest.fn().mockResolvedValueOnce({
+        ok: true,
+        status: 200,
+        json: async () => ({ error: 'index error' }),
+      }) as any;
+      await svcPayloadErr.query('hope');
+      expect(analytics.recordServerEvent).toHaveBeenLastCalledWith(
+        expect.objectContaining({
+          metadata: expect.objectContaining({
+            status: 'error',
+            degraded: true,
+          }),
+        }),
+      );
+
+      const svcNetworkErr = new VideoVectorService(
+        makeConfig({
+          'upstashVideoVector.restUrl': 'https://vec.upstash.io',
+          'upstashVideoVector.restToken': 'tok',
+        }),
+        undefined,
+        analytics as any,
+      );
+      global.fetch = jest.fn().mockRejectedValueOnce(new Error('network timeout')) as any;
+      await svcNetworkErr.query('love');
+      expect(analytics.recordServerEvent).toHaveBeenLastCalledWith(
+        expect.objectContaining({
+          metadata: expect.objectContaining({
+            status: 'error',
+            degraded: true,
+          }),
+        }),
+      );
+
+      // HTTP 400 non-queryMode -> error
+      const svc400Err = new VideoVectorService(
+        makeConfig({
+          'upstashVideoVector.restUrl': 'https://vec.upstash.io',
+          'upstashVideoVector.restToken': 'tok',
+        }),
+        undefined,
+        analytics as any,
+      );
+      global.fetch = jest.fn().mockResolvedValueOnce({
+        ok: false,
+        status: 400,
+        text: async () => 'invalid filter syntax',
+      }) as any;
+      await svc400Err.query('grace');
+      expect(analytics.recordServerEvent).toHaveBeenLastCalledWith(
+        expect.objectContaining({
+          metadata: expect.objectContaining({
+            status: 'error',
+            degraded: true,
+          }),
+        }),
+      );
+
+      // HTTP 400 queryMode fallback -> retries and records single ok event
+      const svc400Fallback = new VideoVectorService(
+        makeConfig({
+          'upstashVideoVector.restUrl': 'https://vec.upstash.io',
+          'upstashVideoVector.restToken': 'tok',
+        }),
+        undefined,
+        analytics as any,
+      );
+      global.fetch = jest
+        .fn()
+        .mockResolvedValueOnce({
+          ok: false,
+          status: 400,
+          text: async () => 'queryMode is only supported on hybrid indexes',
+        })
+        .mockResolvedValueOnce({
+          ok: true,
+          status: 200,
+          json: async () => ({ result: [{ id: 'v1', score: 0.85 }] }),
+        }) as any;
+      const callsBefore = analytics.recordServerEvent.mock.calls.length;
+      await svc400Fallback.query('grace');
+      expect(analytics.recordServerEvent).toHaveBeenCalledTimes(callsBefore + 1);
+      expect(analytics.recordServerEvent).toHaveBeenLastCalledWith(
+        expect.objectContaining({
+          metadata: expect.objectContaining({
+            status: 'ok',
+            queryMode: 'DENSE',
+            resultCount: 1,
+            topScore: 0.85,
+            avgScore: 0.85,
+            degraded: false,
+          }),
+        }),
+      );
+    });
   });
 });

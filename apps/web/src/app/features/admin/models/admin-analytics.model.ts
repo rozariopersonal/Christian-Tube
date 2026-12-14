@@ -1,4 +1,10 @@
-export type AdminAnalyticsPlatform = 'all' | 'android' | 'ios' | 'web' | 'desktop';
+export type AdminAnalyticsPlatform =
+  | 'all'
+  | 'android'
+  | 'ios'
+  | 'web'
+  | 'desktop'
+  | 'backend';
 
 export interface FeatureHeatmapRow {
   featureKey: string;
@@ -85,4 +91,66 @@ export interface HiddenGemsResponse {
 export interface RollupResponse {
   daysProcessed: number;
   rowsUpserted: number;
+}
+
+export interface VectorSourceRow {
+  source: string;
+  label: string;
+  namespace: string;
+  searches: number;
+  zeroResultCount: number;
+  zeroResultRatePct: number;
+  degradedCount: number;
+  degradedRatePct: number;
+  avgLatencyMs: number;
+  avgTopScore: number | null;
+}
+
+export interface LlmModelRow {
+  model: string;
+  calls: number;
+  successCount: number;
+  successRatePct: number;
+  avgLatencyMs: number;
+  p95LatencyMs: number;
+  totalTokens: number;
+}
+
+export interface AiSearchQualityResponse {
+  days: number;
+  platform: AdminAnalyticsPlatform | string;
+  generatedAt: string;
+  vectorSearch: {
+    totalSearches: number;
+    zeroResultCount: number;
+    zeroResultRatePct: number;
+    degradedCount: number;
+    degradedRatePct: number;
+    cacheHitRatePct: number;
+    avgLatencyMs: number;
+    p50LatencyMs: number;
+    p95LatencyMs: number;
+    avgTopScore: number | null;
+    totalResultClicks: number;
+    ctrPct: number;
+    avgClickedRank: number | null;
+    reformulationCount: number;
+    reformulationRatePct: number;
+    bySource: VectorSourceRow[];
+  };
+  llmCalls: {
+    totalCalls: number;
+    successRatePct: number;
+    cacheHitRatePct: number;
+    fallbackRatePct: number;
+    errorRatePct: number;
+    avgLatencyMs: number;
+    p50LatencyMs: number;
+    p95LatencyMs: number;
+    totalPromptTokens: number;
+    totalCompletionTokens: number;
+    totalTokens: number;
+    queryChangedRatePct: number;
+    byModel: LlmModelRow[];
+  };
 }

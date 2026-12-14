@@ -580,6 +580,11 @@ class _SearchScreenState extends State<SearchScreen> {
     return MomentSearchBody(
       state: st,
       onPlay: _openMoment,
+      onResultClick: (ranked) => _moments.trackResultClick(
+        rank: ranked.rank,
+        score: ranked.moment.score,
+        videoId: ranked.moment.videoId,
+      ),
       onRetry: _moments.retry,
       onSearchVideos: () {
         final q = _textController.text.trim();

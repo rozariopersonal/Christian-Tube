@@ -367,4 +367,221 @@ void main() {
       });
     });
   });
+
+  group('AnalyticsEventType & classifyQueryType', () {
+    test('defines vectorSearch and llmCall wire event types', () {
+      expect(AnalyticsEventType.screenView.value, 'screen_view');
+      expect(AnalyticsEventType.featureAction.value, 'feature_action');
+      expect(AnalyticsEventType.settingChange.value, 'setting_change');
+      expect(AnalyticsEventType.nudgeShown.value, 'nudge_shown');
+      expect(AnalyticsEventType.nudgeClicked.value, 'nudge_clicked');
+      expect(AnalyticsEventType.nudgeDismissed.value, 'nudge_dismissed');
+      expect(AnalyticsEventType.vectorSearch.value, 'vector_search');
+      expect(AnalyticsEventType.llmCall.value, 'llm_call');
+    });
+
+    test('classifies queries privacy-safely without storing query text', () {
+      expect(classifyQueryType('John 3:16'), 'verse_ref');
+      expect(classifyQueryType('1 Cor 13'), 'verse_ref');
+      expect(classifyQueryType('Psalm 23:1-6'), 'verse_ref');
+      expect(classifyQueryType('Song of Solomon 2:1'), 'verse_ref');
+      expect(AnalyticsService.classifyQueryType('gen 1:1'), 'verse_ref');
+
+      expect(classifyQueryType('What is grace?'), 'question');
+      expect(classifyQueryType('How to forgive others'), 'question');
+      expect(classifyQueryType('who is Melchizedek'), 'question');
+      expect(classifyQueryType('where did Paul preach'), 'question');
+      expect(classifyQueryType('when did Pentecost happen'), 'question');
+      expect(classifyQueryType('why do we suffer'), 'question');
+      expect(classifyQueryType('faith?'), 'question');
+
+      expect(classifyQueryType('grace'), 'short_keyword');
+      expect(classifyQueryType('holy spirit'), 'short_keyword');
+      expect(classifyQueryType('part 2'), 'short_keyword');
+      expect(classifyQueryType('   '), 'short_keyword');
+
+      expect(classifyQueryType('walking in the spirit'), 'phrase');
+      expect(classifyQueryType('howard sermon on grace'), 'phrase');
+    });
+  });
+
+  group('AnalyticsService AI & vector search tracking', () {
+    test('trackVectorSearch records vector_search event with all metrics',
+        () async {
+      final now = DateTime.utc(2026, 12, 14, 10, 0, 0);
+      final events = <Map<String, dynamic>>[];
+
+      final service = AnalyticsService.forTesting(
+        clock: () => now,
+        deviceIdProvider: () async => 'device-vector',
+        platformOverride: 'android',
+        sender: (payload) async {
+          events.addAll(
+            (payload['events'] as List).cast<Map<String, dynamic>>(),
+          );
+        },
+      );
+      await service.initialize();
+      service.onRouteChanged('/sermon-moments');
+
+      service.trackVectorSearch(
+        featureKey: 'sermon_rag',
+        source: 'sermon_moments',
+        namespace: 'video-chunks',
+        queryMode: 'HYBRID',
+        status: 'ok',
+        resultCount: 5,
+        topScore: 0.91,
+        avgScore: 0.78,
+        latencyMs: 185,
+        queryLength: 21,
+        wordCount: 4,
+        queryType: 'phrase',
+        cacheHit: false,
+        degraded: false,
+        isExpandedQuery: true,
+        isReformulation: true,
+      );
+      service.trackVectorSearch(
+        featureKey: 'sermon_rag',
+        source: 'sermon_moments',
+        namespace: 'video-chunks',
+        queryMode: 'HYBRID',
+        status: 'empty',
+        resultCount: 0,
+        latencyMs: 90,
+        queryLength: 5,
+        wordCount: 1,
+        queryType: 'short_keyword',
+      );
+      await service.flush();
+
+      expect(events, hasLength(2));
+      final ok = events.first;
+      expect(ok['eventType'], 'vector_search');
+      expect(ok['featureKey'], 'sermon_rag');
+      expect(ok['actionName'], 'ok');
+      expect(ok['screenName'], 'sermon_rag');
+      expect(ok['route'], '/sermon-moments');
+      expect(ok['durationMs'], 185);
+      expect(ok['metadata'], {
+        'source': 'sermon_moments',
+        'namespace': 'video-chunks',
+        'queryMode': 'HYBRID',
+        'status': 'ok',
+        'resultCount': 5,
+        'topScore': 0.91,
+        'avgScore': 0.78,
+        'latencyMs': 185,
+        'queryLength': 21,
+        'wordCount': 4,
+        'queryType': 'phrase',
+        'cacheHit': false,
+        'degraded': false,
+        'isExpandedQuery': true,
+        'isReformulation': true,
+      });
+
+      final empty = events.last;
+      expect(empty['actionName'], 'empty');
+      final emptyMeta = empty['metadata'] as Map<String, dynamic>;
+      expect(emptyMeta.containsKey('topScore'), isFalse);
+      expect(emptyMeta.containsKey('avgScore'), isFalse);
+      expect(emptyMeta['resultCount'], 0);
+    });
+
+    test('trackLlmCall records llm_call event for ok, fallback, cache_hit, and errors',
+        () async {
+      final now = DateTime.utc(2026, 12, 14, 10, 5, 0);
+      final events = <Map<String, dynamic>>[];
+
+      final service = AnalyticsService.forTesting(
+        clock: () => now,
+        deviceIdProvider: () async => 'device-llm',
+        platformOverride: 'ios',
+        sender: (payload) async {
+          events.addAll(
+            (payload['events'] as List).cast<Map<String, dynamic>>(),
+          );
+        },
+      );
+      await service.initialize();
+      service.onRouteChanged('/search');
+
+      service.trackLlmCall(
+        featureKey: 'sermon_rag',
+        provider: 'gemini',
+        model: 'gemini-2.5-flash',
+        operation: 'query_expansion',
+        status: 'ok',
+        latencyMs: 320,
+        fallbackAttempts: 1,
+        promptTokens: 80,
+        completionTokens: 25,
+        totalTokens: 105,
+        inputLength: 19,
+        outputLength: 64,
+        changedQuery: true,
+      );
+      service.trackLlmCall(
+        featureKey: 'sermon_rag',
+        provider: 'gemini',
+        model: 'gemini-2.5-flash-lite',
+        operation: 'query_expansion',
+        status: 'cache_hit',
+        latencyMs: 1,
+        inputLength: 19,
+        outputLength: 64,
+        changedQuery: true,
+      );
+      service.trackLlmCall(
+        featureKey: 'sermon_rag',
+        provider: 'gemini',
+        model: 'gemini-2.5-flash-lite',
+        operation: 'query_expansion',
+        status: 'rate_limited',
+        latencyMs: 140,
+        fallbackAttempts: 2,
+        inputLength: 19,
+        outputLength: 0,
+        changedQuery: false,
+        errorCode: 'http_429',
+      );
+      await service.flush();
+
+      expect(events, hasLength(3));
+      final ok = events[0];
+      expect(ok['eventType'], 'llm_call');
+      expect(ok['featureKey'], 'sermon_rag');
+      expect(ok['actionName'], 'ok');
+      expect(ok['durationMs'], 320);
+      expect(ok['metadata'], {
+        'provider': 'gemini',
+        'model': 'gemini-2.5-flash',
+        'operation': 'query_expansion',
+        'status': 'ok',
+        'latencyMs': 320,
+        'fallbackAttempts': 1,
+        'fallback': true,
+        'promptTokens': 80,
+        'completionTokens': 25,
+        'totalTokens': 105,
+        'inputLength': 19,
+        'outputLength': 64,
+        'changedQuery': true,
+        'queryChanged': true,
+      });
+
+      final cache = events[1]['metadata'] as Map<String, dynamic>;
+      expect(cache['cacheHit'], isTrue);
+      expect(cache.containsKey('promptTokens'), isFalse);
+      expect(cache.containsKey('errorCode'), isFalse);
+
+      final err = events[2]['metadata'] as Map<String, dynamic>;
+      expect(err['status'], 'rate_limited');
+      expect(err['error'], isTrue);
+      expect(err.containsKey('fallback'), isFalse);
+      expect(err['errorCode'], 'http_429');
+    });
+  });
 }
