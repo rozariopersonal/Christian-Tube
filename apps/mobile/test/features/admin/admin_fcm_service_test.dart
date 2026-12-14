@@ -137,17 +137,6 @@ void main() {
       expect(refreshed, isTrue);
     });
 
-    test('handleForegroundMessage enqueues audio run for new_video_audio', () async {
-      bool enqueued = false;
-      await AdminFcmService.instance.handleForegroundMessage(
-        const RemoteMessage(data: {'type': 'new_video_audio', 'videoId': 'v1'}),
-        enqueueAudio: () async {
-          enqueued = true;
-        },
-      );
-      expect(enqueued, isTrue);
-    });
-
     test('handleNotificationTap navigates to parsed route and resetOnSignOut clears token', () {
       String? navigatedRoute;
       AdminFcmService.instance.setOnNavigateForTest((r) => navigatedRoute = r);

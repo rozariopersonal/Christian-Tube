@@ -253,20 +253,10 @@ void main() {
       await foregroundController.close();
     });
 
-    test('appFcmBackgroundHandler dispatches new_video_audio and catches errors', () async {
+    test('appFcmBackgroundHandler handles messages safely', () async {
       TestWidgetsFlutterBinding.ensureInitialized();
-      var called = false;
       await appFcmBackgroundHandler(
-        const RemoteMessage(data: {'type': 'new_video_audio'}),
-        onAdminAudio: () async {
-          called = true;
-        },
-      );
-      expect(called, isTrue);
-
-      await appFcmBackgroundHandler(
-        const RemoteMessage(data: {'type': 'new_video_audio'}),
-        onAdminAudio: () async => throw Exception('boom'),
+        const RemoteMessage(data: {'type': 'new_video'}),
       );
     });
 

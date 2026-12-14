@@ -8,10 +8,9 @@ import 'package:flutter/foundation.dart'
         kIsWeb,
         visibleForTesting;
 import 'package:flutter/widgets.dart';
+import '../../../../core/api/api_client.dart';
 import '../../../../core/config/app_config.dart';
 import '../../../../core/services/notification_service.dart';
-import 'admin_audio_background_coordinator.dart';
-import 'admin_audio_processor_api.dart';
 import 'admin_pending_requests_service.dart';
 
 @pragma('vm:entry-point')
@@ -19,9 +18,6 @@ Future<void> adminFcmBackgroundHandler(RemoteMessage message) async {
   try {
     WidgetsFlutterBinding.ensureInitialized();
     await AppConfig.initialize();
-    if (message.data['type'] == 'new_video_audio') {
-      await AdminAudioBackgroundCoordinator.instance.enqueueImmediateRun();
-    }
   } catch (e) {
     debugPrint('Admin FCM background handler warning: $e');
   }
@@ -123,7 +119,7 @@ class AdminFcmService {
       final token = await messaging.getToken();
       if (token != null && token.isNotEmpty) {
         _registeredToken = token;
-        await AdminAudioProcessorApi().registerDeviceToken(token);
+        await _registerDeviceToken(token);
       }
 
       if (!_listenersAttached) {
@@ -132,7 +128,7 @@ class AdminFcmService {
         messaging.onTokenRefresh.listen((newToken) async {
           _registeredToken = newToken;
           try {
-            await AdminAudioProcessorApi().registerDeviceToken(newToken);
+            await _registerDeviceToken(newToken);
           } catch (_) {}
         });
 
@@ -155,6 +151,17 @@ class AdminFcmService {
     }
   }
 
+  Future<void> _registerDeviceToken(String token) async {
+    try {
+      await ApiClient().dio.post(
+        '/admin/audio-processor/device-token',
+        data: {'token': token, 'platform': 'android'},
+      );
+    } catch (e) {
+      debugPrint('AdminFcmService.registerDeviceToken failed: $e');
+    }
+  }
+
   @visibleForTesting
   Future<void> handleForegroundMessage(
     RemoteMessage message, {
@@ -164,15 +171,8 @@ class AdminFcmService {
       required String body,
       String? payload,
     })? showLocalNotification,
-    Future<void> Function()? enqueueAudio,
     Future<void> Function()? refreshPending,
   }) async {
-    final type = message.data['type'];
-    if (type == 'new_video_audio') {
-      await (enqueueAudio ??
-          AdminAudioBackgroundCoordinator.instance.enqueueImmediateRun)();
-      return;
-    }
     final parsed = parseRequestNotification(
       data: message.data,
       notificationTitle: message.notification?.title,

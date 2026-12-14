@@ -50,12 +50,6 @@ class _ProfileAuthService extends AuthService {
   }
 
   @override
-  Future<User?> switchGoogleAccount({
-    required AccountSwitchConfirmCallback onConfirmAccountSwitch,
-  }) =>
-      signInWithGoogle(onConfirmAccountSwitch: onConfirmAccountSwitch);
-
-  @override
   Future<void> signOut() async {
     signOutCount++;
     _profileUser = null;
@@ -89,11 +83,10 @@ void main() {
     );
     await tester.pumpAndSettle();
 
-    expect(
-        find.widgetWithText(OutlinedButton, 'Switch account'), findsOneWidget);
-    expect(find.widgetWithText(FilledButton, 'Sign out'), findsOneWidget);
+    expect(find.widgetWithText(TextButton, 'Switch account'), findsOneWidget);
+    expect(find.widgetWithText(TextButton, 'Sign out'), findsOneWidget);
 
-    await tester.tap(find.widgetWithText(OutlinedButton, 'Switch account'));
+    await tester.tap(find.widgetWithText(TextButton, 'Switch account'));
     await tester.pumpAndSettle();
     expect(find.text('Switch account?'), findsOneWidget);
     expect(
@@ -105,30 +98,26 @@ void main() {
     expect(authService.currentUser, user);
     expect(authService.signOutCount, 0);
 
-    await tester.tap(find.widgetWithText(OutlinedButton, 'Switch account'));
+    await tester.tap(find.widgetWithText(TextButton, 'Switch account'));
     await tester.pumpAndSettle();
     await tester.tap(find.text('Switch account').last);
     await tester.pumpAndSettle();
     expect(authService.currentUser?.id, 'next-user');
     expect(authService.signOutCount, 1);
 
-    await tester.tap(find.widgetWithText(FilledButton, 'Sign out'));
+    await tester.tap(find.widgetWithText(TextButton, 'Sign out'));
     await tester.pumpAndSettle();
     expect(find.text('Sign out and clear this device?'), findsOneWidget);
     await tester.tap(find.text('Cancel'));
     await tester.pumpAndSettle();
     expect(authService.currentUser?.id, 'next-user');
 
-    await tester.tap(find.widgetWithText(FilledButton, 'Sign out'));
+    await tester.tap(find.widgetWithText(TextButton, 'Sign out'));
     await tester.pumpAndSettle();
     await tester.tap(find.text('Sign out and clear data'));
     await tester.pumpAndSettle();
     expect(authService.currentUser, isNull);
     expect(authService.signOutCount, 2);
-
-    await tester.tap(find.text('Continue with Google'));
-    await tester.pumpAndSettle();
-    expect(authService.currentUser, isNull);
 
     await tester.pumpWidget(const SizedBox.shrink());
     authService.dispose();
