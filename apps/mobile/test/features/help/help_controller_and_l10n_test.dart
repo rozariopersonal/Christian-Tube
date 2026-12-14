@@ -243,9 +243,9 @@ void main() {
       expect(hubController.state.expandedGuideId, isNull);
     });
 
-    test('kHelpGuideSpecs contains all 8 guides and copyForGuide maps every HelpGuideId', () {
-      expect(kHelpGuideSpecs.length, equals(8));
-      expect(HelpGuideId.values.length, equals(8));
+    test('kHelpGuideSpecs contains all 7 guides and copyForGuide maps every HelpGuideId', () {
+      expect(kHelpGuideSpecs.length, equals(7));
+      expect(HelpGuideId.values.length, equals(7));
       expect(
         kHelpGuideSpecs.map((spec) => spec.id).toSet(),
         equals(HelpGuideId.values.toSet()),
@@ -264,8 +264,8 @@ void main() {
     test(
         'filteredGuides matches case-insensitively by category, title, summary, and step text',
         () {
-      // Empty query returns all 8 guides.
-      expect(hubController.filteredGuides(strings).length, equals(8));
+      // Empty query returns all 7 guides.
+      expect(hubController.filteredGuides(strings).length, equals(7));
 
       // Category match (case-insensitive).
       hubController.setSearchQuery('DAILY HABIT');
@@ -276,11 +276,11 @@ void main() {
       );
 
       // Title match (case-insensitive).
-      hubController.setSearchQuery('watch plans & history');
+      hubController.setSearchQuery('themes, default start page & sync');
       final byTitle = hubController.filteredGuides(strings);
       expect(
         byTitle.map((g) => g.id).toList(),
-        equals(<HelpGuideId>[HelpGuideId.watchPlansQueue]),
+        equals(<HelpGuideId>[HelpGuideId.themesAndSync]),
       );
 
       // Summary match (case-insensitive).
@@ -531,18 +531,17 @@ void main() {
           reason: '[$code] downloadsTip.ctaLabel must be null',
         );
 
-        // Feature guides (all 8)
+        // Feature guides (all 7)
         final guides = <String, GuideCopy>{
           'bibleStudyGuide': strings.bibleStudyGuide,
           'audioSermonsGuide': strings.audioSermonsGuide,
           'videosShortsSearchGuide': strings.videosShortsSearchGuide,
           'bookReaderSyncGuide': strings.bookReaderSyncGuide,
           'lockScreenWordsGuide': strings.lockScreenWordsGuide,
-          'watchPlansQueueGuide': strings.watchPlansQueueGuide,
           'offlineDownloadsGuide': strings.offlineDownloadsGuide,
           'themesAndSyncGuide': strings.themesAndSyncGuide,
         };
-        expect(guides.length, equals(8));
+        expect(guides.length, equals(7));
 
         for (final entry in guides.entries) {
           final guide = entry.value;

@@ -97,9 +97,9 @@ describe('DiscoveryService', () => {
     expect(res.recommendations[0].nudgeId).toBeTruthy();
   });
 
-  it('web platform NEVER returns mobile-only features (sermon_rag, watch_plans, downloads, saved_scriptures)', async () => {
+  it('web platform NEVER returns mobile-only features (sermon_rag, downloads, saved_scriptures)', async () => {
     // Even with heavy search & video playback AND hidden gems returning mobile-only features,
-    // web must filter all 4 mobile-only features out.
+    // web must filter all mobile-only features out.
     mockPrisma.userFeatureSummary.findMany.mockResolvedValueOnce([
       {
         featureKey: 'video_search',
@@ -122,7 +122,6 @@ describe('DiscoveryService', () => {
       totalActiveActors: 50,
       gems: [
         { featureKey: 'sermon_rag', hiddenGemScore: 95 },
-        { featureKey: 'watch_plans', hiddenGemScore: 90 },
         { featureKey: 'downloads', hiddenGemScore: 85 },
         { featureKey: 'saved_scriptures', hiddenGemScore: 80 },
         { featureKey: 'books', hiddenGemScore: 70 },
@@ -139,7 +138,6 @@ describe('DiscoveryService', () => {
     expect(res.recommendations).toHaveLength(1);
     const mobileOnlyKeys = new Set([
       'sermon_rag',
-      'watch_plans',
       'downloads',
       'saved_scriptures',
     ]);

@@ -59,16 +59,6 @@ void main() {
         isFalse,
       );
 
-      // Watch plans screen (subpage hides bottom bar)
-      expect(
-        service.shouldShow(
-          context: capturedContext,
-          currentPath: '/watch-plans',
-          selectedIndex: 4,
-        ),
-        isFalse,
-      );
-
       // Channels screen (subpage hides bottom bar)
       expect(
         service.shouldShow(

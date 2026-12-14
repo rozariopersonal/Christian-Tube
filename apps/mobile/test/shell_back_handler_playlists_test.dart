@@ -16,7 +16,6 @@ Future<String> _triggerBackFrom(WidgetTester tester, String initialPath) async {
         '/feed',
         '/profile',
         '/watch-later',
-        '/watch-plans',
         '/watch/:id',
         '/playlists',
         '/playlists/:id',
@@ -84,11 +83,6 @@ void main() {
   testWidgets('/watch-later falls back to /profile (not /feed)',
       (tester) async {
     expect(await _triggerBackFrom(tester, '/watch-later'), '/profile');
-  });
-
-  testWidgets('/watch-plans falls back to /profile (not /feed)',
-      (tester) async {
-    expect(await _triggerBackFrom(tester, '/watch-plans'), '/profile');
   });
 
   testWidgets('/watch/abc falls back to /feed', (tester) async {

@@ -2,7 +2,6 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:mobile/core/models/video.dart';
 import 'package:mobile/core/theme/app_tokens.dart';
-import 'package:mobile/features/watch_plans/widgets/add_to_watch_plan_bottom_sheet.dart';
 import 'package:mobile/shared/ui/video_options_bottom_sheet.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
@@ -26,7 +25,7 @@ void main() {
   });
 
   testWidgets(
-    'tapping Add to Daily Watch Plan opens AddToWatchPlanBottomSheet by default',
+    'VideoOptionsBottomSheet renders core options without Daily Watch Plan',
     (tester) async {
       final video = _sampleVideo();
 
@@ -49,16 +48,8 @@ void main() {
       await tester.tap(find.text('Open Options'));
       await tester.pumpAndSettle();
 
-      expect(find.text('Add to Daily Watch Plan'), findsOneWidget);
-
-      await tester.tap(find.text('Add to Daily Watch Plan'));
-      await tester.pumpAndSettle();
-
-      expect(find.byType(AddToWatchPlanBottomSheet), findsOneWidget);
-      expect(
-        find.text('Add to Daily Devotion / Watch Plan'),
-        findsOneWidget,
-      );
+      expect(find.text('Add to Daily Watch Plan'), findsNothing);
+      expect(find.text('Share Video'), findsOneWidget);
       expect(tester.takeException(), isNull);
     },
   );

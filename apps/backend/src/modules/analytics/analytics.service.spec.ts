@@ -72,8 +72,8 @@ describe('AnalyticsService & AnalyticsRollupService', () => {
   });
 
   describe('catalog & normalization', () => {
-    it('defines all 20 canonical features and 16 default settings', () => {
-      expect(FEATURE_CATALOG).toHaveLength(20);
+    it('defines all 19 canonical features and 16 default settings', () => {
+      expect(FEATURE_CATALOG).toHaveLength(19);
       expect(Object.keys(SETTING_DEFAULTS)).toHaveLength(16);
       expect(normalizeFeatureKey('bible_reader')).toBe('bible_reader');
       expect(normalizeFeatureKey('unknown_widget')).toBe('other');

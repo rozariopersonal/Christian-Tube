@@ -45,7 +45,6 @@ abstract class AppLocalizations {
   String get feed;
   String get shorts;
   String get channels;
-  String get watchPlans;
   String get profile;
   String get search;
   String get subscriptions;

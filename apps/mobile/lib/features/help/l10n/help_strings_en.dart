@@ -106,7 +106,7 @@ class HelpStringsEn extends HelpStrings {
         TourStepCopy(
           title: 'Profile, Offline & Sync',
           description:
-              'Tap your avatar for offline downloads, Watch Plans, AMOLED themes, and Google account sync across devices.',
+              'Tap your avatar for offline downloads, playlists, AMOLED themes, and Google account sync across devices.',
         ),
         TourStepCopy(
           title: 'Help Anytime in 6 Languages',
@@ -217,21 +217,6 @@ class HelpStringsEn extends HelpStrings {
       );
 
   @override
-  GuideCopy get watchPlansQueueGuide => const GuideCopy(
-        category: 'Watch',
-        title: 'Playlists, Watch Later, Watch Plans & History',
-        summary:
-            'Queue sermons, build playlists, follow watch plans, and pick up from History.',
-        steps: [
-          'Tap the menu on any video to add it to your playback Queue, Watch Later, or a custom Playlist.',
-          'Open Watch Plans from Profile to organize sermon series and track completed messages.',
-          'Mark videos as watched to follow your study progress steadily over time.',
-          'Open History anytime to resume partially watched sermons right where you left off.',
-        ],
-        ctaLabel: 'Open Watch Plans',
-      );
-
-  @override
   GuideCopy get audioSermonsGuide => const GuideCopy(
         category: 'Audio',
         title: 'Audio Sermons, Archive & Mini-Player',
@@ -270,7 +255,7 @@ class HelpStringsEn extends HelpStrings {
         steps: [
           'Switch between Light, Dark, and true-black AMOLED themes paired with 7 selectable accent colors.',
           'Pick a custom Default Start Page in Settings so the app opens directly to your favorite tab.',
-          'Sign in with Google to sync bookmarks, highlights, reading positions, watch plans, and history across devices.',
+          'Sign in with Google to sync bookmarks, highlights, reading positions, playlists, and history across devices.',
           'Use the Share App QR code in Profile to quickly share the app with friends and church members.',
         ],
         ctaLabel: 'Open Settings',

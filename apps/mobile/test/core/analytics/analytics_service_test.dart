@@ -34,8 +34,6 @@ void main() {
       expect(AnalyticsCatalog.featureKeyForRoute('/sermon-chat'), 'sermon_rag');
       expect(AnalyticsCatalog.featureKeyForRoute('/sermon-moments'), 'sermon_rag');
       expect(AnalyticsCatalog.featureKeyForRoute('/search'), 'video_search');
-      expect(AnalyticsCatalog.featureKeyForRoute('/watch-plans'), 'watch_plans');
-      expect(AnalyticsCatalog.featureKeyForRoute('/watch-plans/plan-1'), 'watch_plans');
       expect(AnalyticsCatalog.featureKeyForRoute('/playlists'), 'playlists');
       expect(AnalyticsCatalog.featureKeyForRoute('/watch-later'), 'playlists');
       expect(AnalyticsCatalog.featureKeyForRoute('/channels'), 'channels');

@@ -13,7 +13,6 @@ import 'core/link/deep_link_controller.dart';
 import 'core/models/playlist.dart';
 import 'core/models/short.dart';
 import 'core/models/video.dart';
-import 'core/models/watch_plan.dart';
 import 'core/services/notification_service.dart';
 import 'core/services/user_push_service.dart';
 import 'core/theme/app_tokens.dart';
@@ -59,8 +58,6 @@ import 'features/shorts/shorts_feed_screen.dart';
 import 'features/user_items/services/user_item_sync_service.dart';
 import 'features/sermon_moments/models/moment_playback_context.dart';
 import 'features/watch/video_player_screen.dart';
-import 'features/watch_plans/watch_plan_detail_screen.dart';
-import 'features/watch_plans/watch_plans_screen.dart';
 import 'features/bible/screens/bible_screen.dart';
 import 'features/bible/screens/bible_search_screen.dart';
 import 'features/bible/services/bible_passage_navigator.dart';
@@ -466,10 +463,6 @@ class _ChristianAppState extends State<ChristianApp> {
               ),
             ),
             GoRoute(
-              path: '/watch-plans',
-              builder: (context, state) => const WatchPlansScreen(),
-            ),
-            GoRoute(
               path: '/downloads',
               builder: (context, state) {
                 final tabStr = state.uri.queryParameters['tab'];
@@ -589,18 +582,6 @@ class _ChristianAppState extends State<ChristianApp> {
                   playlistId: playlistId,
                   initialPlaylist: playlist,
                 );
-              },
-            ),
-            GoRoute(
-              path: '/watch-plans/:id',
-              builder: (context, state) {
-                final plan = state.extra is WatchPlan ? state.extra as WatchPlan : null;
-                if (plan == null) {
-                  return const Scaffold(
-                    body: Center(child: Text('Watch plan not found')),
-                  );
-                }
-                return WatchPlanDetailScreen(plan: plan);
               },
             ),
           ],
