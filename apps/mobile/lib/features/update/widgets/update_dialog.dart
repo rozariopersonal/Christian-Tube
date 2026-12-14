@@ -1,8 +1,9 @@
+import 'dart:ui';
+
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 
 import '../../../core/theme/app_tokens.dart';
-
 import '../controllers/update_download_controller.dart';
 import '../services/release_highlights.dart';
 import '../services/update_preferences.dart';
@@ -14,6 +15,7 @@ class UpdateDialog extends StatefulWidget {
     required this.updateData,
     @visibleForTesting this.controller,
   });
+
   final Map<String, dynamic> updateData;
   final UpdateDownloadController? controller;
 
@@ -49,63 +51,67 @@ class _UpdateDialogState extends State<UpdateDialog> {
     final tokens = context.tokens;
     final colorScheme = theme.colorScheme;
     final version = widget.updateData['latestVersion'] as String? ?? '';
-    final current = widget.updateData['currentVersion'] as String? ?? '';
     final notes = releaseHighlights(
       widget.updateData['releaseNotes'] as String? ?? '',
     );
     final size = widget.updateData['sizeBytes'] as int? ?? 0;
     final url = widget.updateData['downloadUrl'] as String? ?? '';
-    final releaseUrl = widget.updateData['releaseUrl'] as String? ?? '';
 
     return Dialog(
-      backgroundColor: tokens.surface,
+      backgroundColor: Colors.transparent,
+      elevation: 0,
       insetPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 24),
-      shape: RoundedRectangleBorder(
-        borderRadius: BorderRadius.circular(24),
-        side: BorderSide(color: tokens.surfaceBorder),
-      ),
-      clipBehavior: Clip.antiAlias,
       child: ConstrainedBox(
-        constraints: const BoxConstraints(maxWidth: 420),
-        child: SingleChildScrollView(
-          child: ListenableBuilder(
-            listenable: _download,
-            builder: (context, _) {
-              final state = _download.state;
-              return Column(
-                mainAxisSize: MainAxisSize.min,
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: [
-                  _buildHeader(theme, tokens, colorScheme, size),
-                  Padding(
-                    padding: const EdgeInsets.fromLTRB(20, 18, 20, 20),
-                    child: Column(
+        constraints: const BoxConstraints(maxWidth: 380),
+        child: ClipRRect(
+          borderRadius: BorderRadius.circular(24),
+          child: BackdropFilter(
+            filter: ImageFilter.blur(sigmaX: 20, sigmaY: 20),
+            child: Container(
+              decoration: BoxDecoration(
+                color: tokens.surface.withValues(
+                  alpha: tokens.isDark ? 0.80 : 0.86,
+                ),
+                borderRadius: BorderRadius.circular(24),
+                border: Border.all(color: tokens.surfaceBorder),
+              ),
+              child: SingleChildScrollView(
+                child: ListenableBuilder(
+                  listenable: _download,
+                  builder: (context, _) {
+                    final state = _download.state;
+                    return Column(
+                      mainAxisSize: MainAxisSize.min,
                       crossAxisAlignment: CrossAxisAlignment.stretch,
                       children: [
-                        if (state.downloading)
-                          _buildDownloadingBody(theme, tokens, colorScheme, state)
-                        else if (state.path != null)
-                          _buildCompleteBody(theme, tokens, colorScheme, state, url)
-                        else
-                          _buildAvailableBody(
+                        _buildHeader(
+                          theme,
+                          tokens,
+                          colorScheme,
+                          state,
+                          version,
+                          size,
+                        ),
+                        Padding(
+                          padding: const EdgeInsets.fromLTRB(20, 0, 20, 20),
+                          child: _buildBody(
                             context,
                             theme,
                             tokens,
                             colorScheme,
                             state,
                             version,
-                            current,
                             size,
                             notes,
                             url,
-                            releaseUrl,
                           ),
+                        ),
                       ],
-                    ),
-                  ),
-                ],
-              );
-            },
+                    );
+                  },
+                ),
+              ),
+            ),
           ),
         ),
       ),
@@ -116,37 +122,52 @@ class _UpdateDialogState extends State<UpdateDialog> {
     ThemeData theme,
     AppTokens tokens,
     ColorScheme colorScheme,
+    UpdateDownloadState state,
+    String version,
     int size,
   ) {
-    return Container(
+    final String title;
+    final String subtitle;
+    final IconData icon;
+
+    if (state.downloading) {
+      title = state.retrying ? 'Reconnecting…' : 'Downloading Update';
+      subtitle = state.total > 0
+          ? 'v$version · ${_formatMb(state.received)} / ${_formatMb(state.total)} MB'
+          : 'v$version';
+      icon = Icons.downloading_rounded;
+    } else if (state.path != null) {
+      title = 'Ready to Install';
+      subtitle = 'v$version · Download complete';
+      icon = Icons.check_circle_outline_rounded;
+    } else if (state.error != null) {
+      title = 'Update Failed';
+      subtitle = 'v$version · Connection interrupted';
+      icon = Icons.error_outline_rounded;
+    } else {
+      title = 'Update Available';
+      subtitle = size > 0 ? 'v$version · ${_formatMb(size)} MB' : 'v$version';
+      icon = Icons.cloud_download_rounded;
+    }
+
+    final isError = state.error != null && !state.downloading && state.path == null;
+    final badgeBg = isError
+        ? colorScheme.error.withValues(alpha: 0.14)
+        : colorScheme.primary.withValues(alpha: 0.14);
+    final badgeFg = isError ? colorScheme.error : colorScheme.primary;
+
+    return Padding(
       padding: const EdgeInsets.fromLTRB(20, 20, 20, 16),
-      decoration: BoxDecoration(
-        gradient: LinearGradient(
-          begin: Alignment.topLeft,
-          end: Alignment.bottomRight,
-          colors: [
-            colorScheme.primary.withValues(alpha: 0.16),
-            colorScheme.primary.withValues(alpha: 0.04),
-            tokens.surface,
-          ],
-        ),
-        border: Border(bottom: BorderSide(color: tokens.surfaceBorder)),
-      ),
       child: Row(
-        crossAxisAlignment: CrossAxisAlignment.center,
         children: [
           Container(
             width: 44,
             height: 44,
             decoration: BoxDecoration(
-              color: colorScheme.primary,
+              color: badgeBg,
               borderRadius: BorderRadius.circular(14),
             ),
-            child: Icon(
-              Icons.cloud_download_rounded,
-              color: colorScheme.onPrimary,
-              size: 24,
-            ),
+            child: Icon(icon, color: badgeFg, size: 24),
           ),
           const SizedBox(width: 14),
           Expanded(
@@ -154,18 +175,18 @@ class _UpdateDialogState extends State<UpdateDialog> {
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 Text(
-                  'Update Available!',
-                  style: theme.textTheme.titleLarge?.copyWith(
+                  title,
+                  style: theme.textTheme.titleMedium?.copyWith(
                     color: tokens.onSurface,
                     fontWeight: FontWeight.w700,
                   ),
                 ),
                 const SizedBox(height: 2),
                 Text(
-                  size > 0
-                      ? 'New release · ${_formatMb(size)} MB'
-                      : 'A new version is ready when you are.',
-                  style: theme.textTheme.bodyMedium?.copyWith(
+                  subtitle,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: theme.textTheme.bodySmall?.copyWith(
                     color: tokens.onSurfaceMuted,
                   ),
                 ),
@@ -174,6 +195,36 @@ class _UpdateDialogState extends State<UpdateDialog> {
           ),
         ],
       ),
+    );
+  }
+
+  Widget _buildBody(
+    BuildContext context,
+    ThemeData theme,
+    AppTokens tokens,
+    ColorScheme colorScheme,
+    UpdateDownloadState state,
+    String version,
+    int size,
+    List<String> notes,
+    String url,
+  ) {
+    if (state.downloading) {
+      return _buildDownloadingBody(theme, tokens, colorScheme, state);
+    }
+    if (state.path != null) {
+      return _buildCompleteBody(context, theme, tokens, colorScheme, state, url);
+    }
+    return _buildAvailableBody(
+      context,
+      theme,
+      tokens,
+      colorScheme,
+      state,
+      version,
+      size,
+      notes,
+      url,
     );
   }
 
@@ -191,9 +242,9 @@ class _UpdateDialogState extends State<UpdateDialog> {
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         Container(
-          padding: const EdgeInsets.all(16),
+          padding: const EdgeInsets.all(14),
           decoration: BoxDecoration(
-            color: tokens.surfaceElevated,
+            color: tokens.surfaceVariant.withValues(alpha: 0.65),
             borderRadius: BorderRadius.circular(16),
             border: Border.all(color: tokens.surfaceBorder),
           ),
@@ -204,8 +255,8 @@ class _UpdateDialogState extends State<UpdateDialog> {
                 children: [
                   Expanded(
                     child: Text(
-                      state.retrying ? 'Reconnecting…' : 'Downloading update…',
-                      style: theme.textTheme.titleMedium?.copyWith(
+                      state.retrying ? 'Reconnecting…' : 'Downloading…',
+                      style: theme.textTheme.bodyMedium?.copyWith(
                         color: tokens.onSurface,
                         fontWeight: FontWeight.w600,
                       ),
@@ -214,50 +265,39 @@ class _UpdateDialogState extends State<UpdateDialog> {
                   if (pct != null)
                     Text(
                       pct,
-                      style: theme.textTheme.titleMedium?.copyWith(
+                      style: theme.textTheme.bodyMedium?.copyWith(
                         color: colorScheme.primary,
                         fontWeight: FontWeight.w700,
                       ),
                     ),
                 ],
               ),
-              const SizedBox(height: 12),
+              const SizedBox(height: 10),
               ClipRRect(
-                borderRadius: BorderRadius.circular(8),
+                borderRadius: BorderRadius.circular(999),
                 child: LinearProgressIndicator(
                   value: progress,
                   minHeight: 8,
                   backgroundColor: tokens.surfaceBorder,
                 ),
               ),
-              if (state.total > 0) ...[
-                const SizedBox(height: 10),
-                Text(
-                  '${_formatMb(state.received)} / ${_formatMb(state.total)} MB',
-                  style: theme.textTheme.bodySmall?.copyWith(
-                    color: tokens.onSurfaceMuted,
-                  ),
-                ),
-              ],
             ],
           ),
         ),
         const SizedBox(height: 16),
-        OutlinedButton(
-          onPressed: _download.cancel,
-          style: OutlinedButton.styleFrom(
-            padding: const EdgeInsets.symmetric(vertical: 12),
-            shape: RoundedRectangleBorder(
-              borderRadius: BorderRadius.circular(14),
-            ),
+        Align(
+          alignment: Alignment.centerRight,
+          child: OutlinedButton(
+            onPressed: _download.cancel,
+            child: const Text('Cancel'),
           ),
-          child: const Text('Cancel Download'),
         ),
       ],
     );
   }
 
   Widget _buildCompleteBody(
+    BuildContext context,
     ThemeData theme,
     AppTokens tokens,
     ColorScheme colorScheme,
@@ -268,69 +308,35 @@ class _UpdateDialogState extends State<UpdateDialog> {
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         Container(
-          padding: const EdgeInsets.all(16),
+          padding: const EdgeInsets.all(14),
           decoration: BoxDecoration(
-            color: colorScheme.primaryContainer.withValues(alpha: 0.35),
+            color: colorScheme.primary.withValues(alpha: 0.12),
             borderRadius: BorderRadius.circular(16),
             border: Border.all(
-              color: colorScheme.primary.withValues(alpha: 0.3),
+              color: colorScheme.primary.withValues(alpha: 0.25),
             ),
           ),
-          child: Row(
-            children: [
-              Container(
-                width: 40,
-                height: 40,
-                decoration: BoxDecoration(
-                  color: colorScheme.primary.withValues(alpha: 0.16),
-                  borderRadius: BorderRadius.circular(12),
-                ),
-                child: Icon(
-                  Icons.check_rounded,
-                  color: colorScheme.primary,
-                ),
-              ),
-              const SizedBox(width: 12),
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(
-                      'Download complete',
-                      style: theme.textTheme.titleMedium?.copyWith(
-                        color: tokens.onSurface,
-                        fontWeight: FontWeight.w700,
-                      ),
-                    ),
-                    const SizedBox(height: 2),
-                    Text(
-                      'Continue in the Android installer.',
-                      style: theme.textTheme.bodyMedium?.copyWith(
-                        color: tokens.onSurfaceMuted,
-                      ),
-                    ),
-                  ],
-                ),
-              ),
-            ],
+          child: Text(
+            'The update package has been verified and is ready to install.',
+            style: theme.textTheme.bodyMedium?.copyWith(
+              color: tokens.onSurface,
+            ),
           ),
         ),
         const SizedBox(height: 18),
-        FilledButton.icon(
-          onPressed: () => UpdateService.launchApkInstaller(state.path!, url),
-          icon: const Icon(Icons.install_mobile_rounded),
-          label: const Text('Open installer'),
-          style: FilledButton.styleFrom(
-            padding: const EdgeInsets.symmetric(vertical: 14),
-            shape: RoundedRectangleBorder(
-              borderRadius: BorderRadius.circular(14),
+        Row(
+          mainAxisAlignment: MainAxisAlignment.end,
+          children: [
+            TextButton(
+              onPressed: () => Navigator.pop(context),
+              child: const Text('Later'),
             ),
-          ),
-        ),
-        const SizedBox(height: 6),
-        TextButton(
-          onPressed: () => Navigator.pop(context),
-          child: const Text('Close'),
+            const SizedBox(width: 8),
+            FilledButton(
+              onPressed: () => UpdateService.launchApkInstaller(state.path!, url),
+              child: const Text('Install Now'),
+            ),
+          ],
         ),
       ],
     );
@@ -343,155 +349,77 @@ class _UpdateDialogState extends State<UpdateDialog> {
     ColorScheme colorScheme,
     UpdateDownloadState state,
     String version,
-    String current,
     int size,
     List<String> notes,
     String url,
-    String releaseUrl,
   ) {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        Container(
-          padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
-          decoration: BoxDecoration(
-            color: tokens.surfaceElevated,
-            borderRadius: BorderRadius.circular(16),
-            border: Border.all(color: tokens.surfaceBorder),
-          ),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Text(
-                'AVAILABLE VERSION',
-                style: theme.textTheme.labelSmall?.copyWith(
-                  color: tokens.onSurfaceMuted,
-                  fontWeight: FontWeight.w700,
-                  letterSpacing: 0.6,
+        if (notes.isNotEmpty) ...[
+          Container(
+            padding: const EdgeInsets.only(top: 14),
+            decoration: BoxDecoration(
+              border: Border(top: BorderSide(color: tokens.surfaceBorder)),
+            ),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  "WHAT'S NEW",
+                  style: theme.textTheme.labelSmall?.copyWith(
+                    color: tokens.onSurfaceMuted,
+                    fontWeight: FontWeight.w600,
+                    letterSpacing: 0.8,
+                  ),
                 ),
-              ),
-              const SizedBox(height: 6),
-              Wrap(
-                crossAxisAlignment: WrapCrossAlignment.center,
-                spacing: 8,
-                runSpacing: 6,
-                children: [
-                  Container(
-                    padding: const EdgeInsets.symmetric(
-                      horizontal: 10,
-                      vertical: 4,
-                    ),
-                    decoration: BoxDecoration(
-                      color: colorScheme.primary.withValues(alpha: 0.14),
-                      borderRadius: BorderRadius.circular(20),
-                    ),
-                    child: Text(
-                      version,
-                      style: theme.textTheme.titleSmall?.copyWith(
-                        color: colorScheme.primary,
-                        fontWeight: FontWeight.w700,
-                      ),
+                const SizedBox(height: 10),
+                ...notes.take(3).map(
+                  (note) => Padding(
+                    padding: const EdgeInsets.only(bottom: 10),
+                    child: Row(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Container(
+                          width: 20,
+                          height: 20,
+                          margin: const EdgeInsets.only(top: 1),
+                          decoration: BoxDecoration(
+                            color: colorScheme.primary.withValues(alpha: 0.14),
+                            shape: BoxShape.circle,
+                          ),
+                          child: Icon(
+                            Icons.check_rounded,
+                            size: 13,
+                            color: colorScheme.primary,
+                          ),
+                        ),
+                        const SizedBox(width: 10),
+                        Expanded(
+                          child: Text(
+                            note,
+                            style: theme.textTheme.bodyMedium?.copyWith(
+                              color: tokens.onSurface,
+                            ),
+                          ),
+                        ),
+                      ],
                     ),
                   ),
-                  if (current.isNotEmpty)
-                    Text(
-                      'from $current',
-                      style: theme.textTheme.bodyMedium?.copyWith(
-                        color: tokens.onSurfaceMuted,
-                      ),
-                    ),
-                  if (size > 0)
-                    Text(
-                      '· ${_formatMb(size)} MB',
-                      style: theme.textTheme.bodyMedium?.copyWith(
-                        color: tokens.onSurfaceMuted,
-                      ),
-                    ),
-                ],
-              ),
-            ],
-          ),
-        ),
-        const SizedBox(height: 18),
-        Wrap(
-          alignment: WrapAlignment.spaceBetween,
-          crossAxisAlignment: WrapCrossAlignment.center,
-          spacing: 8,
-          runSpacing: 4,
-          children: [
-            Text(
-              "What's New",
-              style: theme.textTheme.titleMedium?.copyWith(
-                color: tokens.onSurface,
-                fontWeight: FontWeight.w700,
-              ),
-            ),
-            if (releaseUrl.isNotEmpty)
-              TextButton(
-                style: TextButton.styleFrom(
-                  padding: const EdgeInsets.symmetric(horizontal: 4),
                 ),
-                onPressed: () => UpdateService.openInBrowser(releaseUrl),
-                child: const Text('View full release notes'),
-              ),
-          ],
-        ),
-        const SizedBox(height: 10),
-        if (notes.isEmpty)
-          Text(
-            'No release notes available.',
-            style: theme.textTheme.bodyMedium?.copyWith(
-              color: tokens.onSurfaceMuted,
-            ),
-          )
-        else
-          ...notes.map(
-            (note) => Container(
-              margin: const EdgeInsets.only(bottom: 8),
-              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
-              decoration: BoxDecoration(
-                color: tokens.surfaceElevated,
-                borderRadius: BorderRadius.circular(14),
-                border: Border.all(color: tokens.surfaceBorder),
-              ),
-              child: Row(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Container(
-                    width: 24,
-                    height: 24,
-                    margin: const EdgeInsets.only(right: 10),
-                    decoration: BoxDecoration(
-                      color: colorScheme.primary.withValues(alpha: 0.14),
-                      borderRadius: BorderRadius.circular(8),
-                    ),
-                    child: Icon(
-                      Icons.bolt_rounded,
-                      size: 15,
-                      color: colorScheme.primary,
-                    ),
-                  ),
-                  Expanded(
-                    child: Text(
-                      note,
-                      style: theme.textTheme.bodyMedium?.copyWith(
-                        color: tokens.onSurface,
-                      ),
-                    ),
-                  ),
-                ],
-              ),
+              ],
             ),
           ),
+          const SizedBox(height: 8),
+        ],
         if (state.error != null) ...[
-          const SizedBox(height: 6),
           Container(
             padding: const EdgeInsets.all(12),
             decoration: BoxDecoration(
-              color: colorScheme.errorContainer.withValues(alpha: 0.35),
+              color: colorScheme.error.withValues(alpha: 0.12),
               borderRadius: BorderRadius.circular(14),
               border: Border.all(
-                color: colorScheme.error.withValues(alpha: 0.4),
+                color: colorScheme.error.withValues(alpha: 0.3),
               ),
             ),
             child: Column(
@@ -516,28 +444,14 @@ class _UpdateDialogState extends State<UpdateDialog> {
               ],
             ),
           ),
+          const SizedBox(height: 14),
         ],
-        const SizedBox(height: 12),
-        FilledButton.icon(
-          onPressed: url.isEmpty ? null : () => _download.start(url, size),
-          icon: const Icon(Icons.download_rounded),
-          label: Text(state.error == null ? 'Update Now' : 'Retry'),
-          style: FilledButton.styleFrom(
-            padding: const EdgeInsets.symmetric(vertical: 14),
-            shape: RoundedRectangleBorder(
-              borderRadius: BorderRadius.circular(14),
-            ),
-          ),
-        ),
-        const SizedBox(height: 6),
-        OverflowBar(
-          alignment: MainAxisAlignment.spaceBetween,
-          overflowAlignment: OverflowBarAlignment.center,
+        Wrap(
+          alignment: WrapAlignment.spaceBetween,
+          crossAxisAlignment: WrapCrossAlignment.center,
+          spacing: 8,
+          runSpacing: 6,
           children: [
-            TextButton(
-              onPressed: () => Navigator.pop(context),
-              child: const Text('Later'),
-            ),
             TextButton(
               onPressed: version.isEmpty
                   ? null
@@ -547,7 +461,26 @@ class _UpdateDialogState extends State<UpdateDialog> {
                         Navigator.pop(context);
                       }
                     },
-              child: const Text('Skip this version'),
+              style: TextButton.styleFrom(
+                foregroundColor: tokens.onSurfaceMuted,
+                padding: const EdgeInsets.symmetric(horizontal: 8),
+              ),
+              child: const Text('Skip version'),
+            ),
+            Wrap(
+              spacing: 6,
+              runSpacing: 6,
+              alignment: WrapAlignment.end,
+              children: [
+                TextButton(
+                  onPressed: () => Navigator.pop(context),
+                  child: const Text('Later'),
+                ),
+                FilledButton(
+                  onPressed: url.isEmpty ? null : () => _download.start(url, size),
+                  child: Text(state.error == null ? 'Update Now' : 'Retry'),
+                ),
+              ],
             ),
           ],
         ),

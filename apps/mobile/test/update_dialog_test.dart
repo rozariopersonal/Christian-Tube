@@ -33,9 +33,9 @@ void main() {
         home: const Scaffold(body: UpdateDialog(updateData: sampleUpdateData)),
       ));
       await tester.pumpAndSettle();
-      expect(find.text('AVAILABLE VERSION'), findsOneWidget);
+      expect(find.text('Update Available'), findsOneWidget);
       expect(find.text('Performance improvements'), findsOneWidget);
-      expect(find.text('Skip this version'), findsOneWidget);
+      expect(find.text('Skip version'), findsOneWidget);
       expect(tester.takeException(), isNull);
     });
     testWidgets('remains usable with large text on a narrow screen', (tester) async {
@@ -50,7 +50,7 @@ void main() {
         child: UpdateDialog(updateData: sampleUpdateData),
       )));
       await tester.pumpAndSettle();
-      await tester.ensureVisible(find.text('Skip this version'));
+      await tester.ensureVisible(find.text('Skip version'));
       expect(tester.takeException(), isNull);
       expect(find.text('Update Now'), findsOneWidget);
     });
@@ -62,10 +62,10 @@ void main() {
       ))));
       await tester.tap(find.text('Open'));
       await tester.pumpAndSettle();
-      await tester.ensureVisible(find.text('Skip this version'));
-      await tester.tap(find.text('Skip this version'));
+      await tester.ensureVisible(find.text('Skip version'));
+      await tester.tap(find.text('Skip version'));
       await tester.pumpAndSettle();
-      expect(find.text('Update Available!'), findsNothing);
+      expect(find.text('Update Available'), findsNothing);
       expect(await UpdatePreferences.isSkipped('v1.251.0'), isTrue);
     });
     const testViewports = [320.0, 600.0, 840.0, 1400.0];
@@ -87,10 +87,9 @@ void main() {
         await tester.pumpAndSettle();
 
         expect(tester.takeException(), isNull);
-        expect(find.text('Update Available!'), findsOneWidget);
-        expect(find.textContaining('v1.242.0'), findsOneWidget);
+        expect(find.text('Update Available'), findsOneWidget);
         expect(find.textContaining('v1.251.0'), findsOneWidget);
-        expect(find.text("What's New"), findsOneWidget);
+        expect(find.text("WHAT'S NEW"), findsOneWidget);
         expect(find.text('Update Now'), findsOneWidget);
         expect(find.text('Later'), findsOneWidget);
 
@@ -138,7 +137,7 @@ void main() {
       await tester.pump();
 
       // State is downloading or retrying; verify Cancel button is visible
-      expect(find.text('Cancel Download'), findsOneWidget);
+      expect(find.text('Cancel'), findsOneWidget);
     });
 
     testWidgets('renders complete state with installer and close actions', (tester) async {
@@ -153,10 +152,9 @@ void main() {
       );
       await tester.pumpAndSettle();
 
-      expect(find.text('Download complete'), findsOneWidget);
-      expect(find.text('Continue in the Android installer.'), findsOneWidget);
-      expect(find.text('Open installer'), findsOneWidget);
-      expect(find.text('Close'), findsOneWidget);
+      expect(find.text('Ready to Install'), findsOneWidget);
+      expect(find.text('Install Now'), findsOneWidget);
+      expect(find.text('Later'), findsOneWidget);
       expect(tester.takeException(), isNull);
     });
 
@@ -178,7 +176,7 @@ void main() {
       expect(tester.takeException(), isNull);
     });
 
-    testWidgets('renders empty notes fallback and release notes link', (tester) async {
+    testWidgets('omits whats new section when release notes are empty', (tester) async {
       await tester.pumpWidget(
         wrapWithApp(
           const UpdateDialog(
@@ -195,8 +193,8 @@ void main() {
       );
       await tester.pumpAndSettle();
 
-      expect(find.text('No release notes available.'), findsOneWidget);
-      expect(find.text('View full release notes'), findsOneWidget);
+      expect(find.text("WHAT'S NEW"), findsNothing);
+      expect(find.text('Update Now'), findsOneWidget);
       expect(tester.takeException(), isNull);
     });
   });
