@@ -331,4 +331,4 @@ class _VerseTextState extends State<VerseText> {
     }
     return spans;
   }
-}
+}
