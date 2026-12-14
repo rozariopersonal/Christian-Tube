@@ -25,7 +25,7 @@ class ReaderAppearance extends ChangeNotifier {
   static const double _maxFontSize = 26.0;
 
   double _fontSize = 17.0;
-  String _fontFamily = 'Playfair';
+  String _fontFamily = 'Lora';
   double _lineHeight = 1.65;
   String _languageCode = 'en';
   bool _isBold = false;
@@ -51,7 +51,11 @@ class ReaderAppearance extends ChangeNotifier {
   String? get resolvedFontFamily =>
       ScriptureThemeCatalog.resolveFontFamily(_fontFamily, _languageCode);
 
-  bool get useSerifFont => _fontFamily == 'Playfair' || _fontFamily == 'serif';
+  bool get useSerifFont =>
+      _fontFamily == 'Lora' ||
+      _fontFamily == 'lora' ||
+      _fontFamily == 'Playfair' ||
+      _fontFamily == 'serif';
 
   set useSerifFont(bool value) {
     final prevSerif = useSerifFont;

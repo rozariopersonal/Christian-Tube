@@ -49,7 +49,7 @@ class OnboardingState {
     this.selectedLanguages = const {'en'},
     this.selectedChannelIds = const {},
     this.primaryBibleVersionId = 'NLT',
-    this.readerFontsByLanguage = const {'en': 'Playfair'},
+    this.readerFontsByLanguage = const {'en': 'Lora'},
     this.readerFontSize = 17.0,
     this.themeMode = 'light',
     this.accentColor = AppColorTheme.blue,

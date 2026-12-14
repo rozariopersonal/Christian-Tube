@@ -241,9 +241,9 @@ void main() {
       SharedPreferences.setMockInitialValues({});
     });
 
-test('defaults are Playfair, 17pt, 1.65 line height', () {
+test('defaults are Lora, 17pt, 1.65 line height', () {
       final a = ReaderAppearance();
-      expect(a.fontFamily, 'Playfair');
+      expect(a.fontFamily, 'Lora');
       expect(a.fontSize, 17.0);
       expect(a.lineHeight, 1.65);
     });
@@ -420,7 +420,12 @@ expect(a.isDark(amoledTokens), isTrue);
 
     test('getFontsForLanguage resolves Tamil fonts for 2-letter ta code', () {
       final fonts = ScriptureThemeCatalog.getFontsForLanguage('ta');
-      expect(fonts.first.id, 'MuktaMalar');
+      expect(fonts.first.id, 'NotoSansTamil');
+      expect(ScriptureThemeCatalog.getDefaultFontForLanguage('en'), 'Lora');
+      expect(
+        ScriptureThemeCatalog.getDefaultFontForLanguage('ta'),
+        'NotoSansTamil',
+      );
     });
   });
 }

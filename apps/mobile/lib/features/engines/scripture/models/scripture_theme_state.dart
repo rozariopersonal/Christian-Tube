@@ -166,6 +166,13 @@ class ScriptureThemeCatalog {
       case 'tam':
         return const [
           ScriptureFontOption(
+            id: 'NotoSansTamil',
+            name: 'நோட்டோ சான்ஸ் (Noto Sans)',
+            subtitle: 'Clean Modern Tamil',
+            sampleGlyph: 'அன்பு',
+            languageCode: 'tam',
+          ),
+          ScriptureFontOption(
             id: 'MuktaMalar',
             name: 'முக்தா மலர் (Mukta Malar)',
             subtitle: 'Contemporary Tamil',
@@ -379,8 +386,23 @@ class ScriptureThemeCatalog {
 
   static String getDefaultFontForLanguage(String? languageCode) {
     final fonts = getFontsForLanguage(languageCode);
+    final norm = normalizeLanguageCode(languageCode);
+    if (norm == 'en') {
+      for (final f in fonts) {
+        if (f.id == 'lora' || f.id == 'Lora') return f.id;
+      }
+      return 'Lora';
+    }
+    if (norm == 'tam') {
+      for (final f in fonts) {
+        if (f.id == 'noto-sans-tamil' || f.id == 'NotoSansTamil') {
+          return f.id;
+        }
+      }
+      return 'NotoSansTamil';
+    }
     if (fonts.isNotEmpty) return fonts.first.id;
-    return 'Playfair';
+    return 'Lora';
   }
 
   /// Normalizes a locale/ISO language code so 2-letter (books catalog) and
@@ -436,6 +458,8 @@ class ScriptureThemeCatalog {
             return 'Arima';
           case 'Coiny':
             return 'Coiny';
+          case 'NotoSansTamil':
+            return 'Noto Sans Tamil';
           case 'NotoSerifTamil':
           default:
             return 'Noto Serif Tamil';
@@ -765,6 +789,14 @@ class ScriptureThemeCatalog {
         case 'Coiny':
           return GoogleFonts.coiny(
             fontSize: baseSize - 2,
+            fontWeight: fontWeight,
+            fontStyle: fontStyle,
+            color: color,
+            height: 1.45,
+          );
+        case 'NotoSansTamil':
+          return GoogleFonts.notoSansTamil(
+            fontSize: baseSize,
             fontWeight: fontWeight,
             fontStyle: fontStyle,
             color: color,
