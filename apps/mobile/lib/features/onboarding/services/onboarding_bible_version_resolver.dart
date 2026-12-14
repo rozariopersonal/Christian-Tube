@@ -84,6 +84,44 @@ class OnboardingBibleVersionResolver {
     return '';
   }
 
+  /// Returns all catalog Bible versions matching [languages] (in language
+  /// selection order, deduplicated). Falls back to English catalog entries when
+  /// none of the selected languages have a catalog version.
+  static List<BibleVersionMeta> availableForLanguages(
+    Iterable<String> languages,
+  ) {
+    final orderedLanguages = <String>[];
+    final seenLanguages = <String>{};
+    for (final raw in languages) {
+      final language = _normalizeLanguage(raw);
+      if (language.isNotEmpty &&
+          language != 'all' &&
+          seenLanguages.add(language)) {
+        orderedLanguages.add(language);
+      }
+    }
+
+    const catalog = BibleDownloadManager.catalog;
+    final result = <BibleVersionMeta>[];
+    final seenIds = <String>{};
+    for (final language in orderedLanguages) {
+      for (final version in catalog) {
+        if (_matches(version, language) && seenIds.add(version.id)) {
+          result.add(version);
+        }
+      }
+    }
+
+    if (result.isEmpty) {
+      for (final version in catalog) {
+        if (_matches(version, 'en') && seenIds.add(version.id)) {
+          result.add(version);
+        }
+      }
+    }
+    return List<BibleVersionMeta>.unmodifiable(result);
+  }
+
   static String _normalizeLanguage(String raw) {
     final normalized = raw.trim().toLowerCase().replaceAll('_', '-');
     if (normalized.isEmpty) return '';

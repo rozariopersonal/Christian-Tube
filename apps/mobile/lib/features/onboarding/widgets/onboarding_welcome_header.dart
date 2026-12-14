@@ -1,10 +1,9 @@
 import 'package:flutter/material.dart';
 
-import '../../../core/config/app_config.dart';
 import '../../../core/dimens.dart';
 import '../../../core/theme/app_tokens.dart';
 
-/// Welcome hero header for the Quick Start onboarding screen.
+/// Welcome hero header for Step 1 of onboarding.
 class OnboardingWelcomeHeader extends StatelessWidget {
   const OnboardingWelcomeHeader({super.key});
 
@@ -16,36 +15,34 @@ class OnboardingWelcomeHeader extends StatelessWidget {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        Row(
-          children: [
-            Container(
-              width: 48,
-              height: 48,
-              decoration: BoxDecoration(
-                color: context.primary.withValues(alpha: 0.12),
-                borderRadius: BorderRadius.circular(AppDimens.radiusMd),
-              ),
-              child: Icon(
-                Icons.church_rounded,
-                size: 28,
-                color: context.primary,
-              ),
+        Container(
+          padding: const EdgeInsets.symmetric(
+            horizontal: AppDimens.md,
+            vertical: AppDimens.xs + 2,
+          ),
+          decoration: BoxDecoration(
+            color: context.primary.withValues(alpha: 0.12),
+            borderRadius: BorderRadius.circular(AppDimens.radiusPill),
+          ),
+          child: Text(
+            'Ad-free Christian Sanctuary',
+            style: textTheme.labelMedium?.copyWith(
+              fontWeight: FontWeight.w700,
+              color: context.primary,
             ),
-            const SizedBox(width: AppDimens.md),
-            Expanded(
-              child: Text(
-                'Welcome to ${AppConfig.appName}',
-                style: textTheme.headlineSmall?.copyWith(
-                  fontWeight: FontWeight.bold,
-                  color: tokens.onSurface,
-                ),
-              ),
-            ),
-          ],
+          ),
         ),
         const SizedBox(height: AppDimens.md),
         Text(
-          'Your ad-free sanctuary for scripture study, sermons, books, and sacred music.',
+          'Scripture, sermons, books & sacred hymns in one calm place.',
+          style: textTheme.headlineSmall?.copyWith(
+            fontWeight: FontWeight.bold,
+            color: tokens.onSurface,
+          ),
+        ),
+        const SizedBox(height: AppDimens.sm),
+        Text(
+          'Personalize your languages, ministries, Bible, reader fonts, and theme in a few quick steps.',
           style: textTheme.bodyMedium?.copyWith(
             color: tokens.onSurfaceMuted,
           ),

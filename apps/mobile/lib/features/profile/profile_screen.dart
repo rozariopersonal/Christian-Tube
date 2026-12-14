@@ -18,6 +18,7 @@ import '../../core/theme/app_tokens.dart';
 import '../../core/theme/theme_service.dart';
 import '../../core/layout/adaptivity.dart';
 import '../../core/layout/content_width.dart';
+import '../../core/navigation/navigation_history_service.dart';
 import '../../core/models/video.dart';
 import '../../core/models/user.dart';
 import '../admin/services/admin_pending_requests_service.dart';
@@ -121,12 +122,10 @@ class _ProfileScreenState extends State<ProfileScreen> {
 
   Future<void> _handleSignOut(BuildContext context) async {
     if (!await _confirmSignOut(context) || !context.mounted) return;
+    final router = GoRouter.maybeOf(context);
     await widget.authService.signOut();
-    if (context.mounted) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('Signed out and cleared this device.')),
-      );
-    }
+    NavigationHistoryService.instance.resetToTab('/feed');
+    router?.go('/onboarding');
   }
 
   Future<void> _handleGoogleSignIn(BuildContext context) async {

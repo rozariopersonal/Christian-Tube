@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:go_router/go_router.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:mobile/core/models/user.dart';
 import 'package:mobile/core/theme/theme_service.dart';
@@ -165,6 +166,58 @@ void main() {
     expect(tester.takeException(), isNull);
 
     await tester.pumpWidget(const SizedBox.shrink());
+    authService.dispose();
+    themeService.dispose();
+  });
+
+  testWidgets('confirming sign out navigates to /onboarding', (tester) async {
+    SharedPreferences.setMockInitialValues({});
+    const user = User(
+      id: 'user-1',
+      email: 'user@example.com',
+      displayName: 'User One',
+    );
+    final authService = _ProfileAuthService(user);
+    final themeService = ThemeService();
+    final router = GoRouter(
+      initialLocation: '/profile',
+      routes: [
+        GoRoute(
+          path: '/profile',
+          builder: (_, __) => ProfileScreen(
+            authService: authService,
+            userService: UserService(),
+            channelService: ChannelService(),
+            themeService: themeService,
+          ),
+        ),
+        GoRoute(
+          path: '/onboarding',
+          builder: (_, __) => const Scaffold(
+            body: Center(child: Text('Onboarding Destination')),
+          ),
+        ),
+      ],
+    );
+
+    await tester.pumpWidget(
+      MaterialApp.router(
+        theme: themeService.lightTheme,
+        routerConfig: router,
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    await tester.tap(find.widgetWithText(TextButton, 'Sign out'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Sign out and clear data'));
+    await tester.pumpAndSettle();
+
+    expect(authService.signOutCount, 1);
+    expect(find.text('Onboarding Destination'), findsOneWidget);
+
+    await tester.pumpWidget(const SizedBox.shrink());
+    router.dispose();
     authService.dispose();
     themeService.dispose();
   });

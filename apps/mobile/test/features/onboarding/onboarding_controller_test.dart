@@ -12,9 +12,11 @@ import 'package:mobile/core/models/user.dart';
 import 'package:mobile/core/models/user_preference.dart';
 import 'package:mobile/core/services/user_preference_service.dart';
 import 'package:mobile/core/services/user_sync_service.dart';
+import 'package:mobile/core/theme/theme_service.dart';
 import 'package:mobile/features/auth/auth_service.dart';
 import 'package:mobile/features/channels/channel_service.dart';
 import 'package:mobile/features/onboarding/controllers/onboarding_controller.dart';
+import 'package:mobile/shared/services/reader_appearance.dart';
 
 class _StubAdapter implements HttpClientAdapter {
   _StubAdapter({this.onFetch, this.fail = false});
@@ -111,6 +113,7 @@ void main() {
           id: 'ch_${i + 1}',
           title: 'Channel ${i + 1}',
           avatarUrl: '',
+          language: i < 4 ? 'ta' : 'en',
           hasShorts: i.isEven,
         ),
       );
@@ -296,6 +299,74 @@ void main() {
     });
 
     test(
+        '6-step navigation, language-filtered channels, reader fonts, and theme preferences persist on startExploring',
+        () async {
+      final auth = _FakeAuthService();
+      final themeService = ThemeService();
+      final channelService = ChannelService.forTesting(
+        dio: buildDio(_StubAdapter()),
+      );
+      channelService.setChannelsForTesting(sampleChannels());
+      final prefService = UserPreferenceService.forTesting(
+        apiClient: buildApiClient(_StubAdapter()),
+      );
+
+      final controller = OnboardingController(
+        authService: auth,
+        channelService: channelService,
+        preferenceService: prefService,
+        themeService: themeService,
+      );
+      await controller.initialize();
+
+      expect(controller.state.currentStep, 1);
+      controller.nextStep();
+      expect(controller.state.currentStep, 2);
+
+      // Default 'en' only shows 'en' channels (ch_5, ch_6)
+      expect(controller.filteredChannels.map((c) => c.id), equals(['ch_5', 'ch_6']));
+
+      // Add Tamil -> shows both en and ta channels
+      controller.toggleLanguage('ta');
+      expect(controller.filteredChannels.length, 6);
+
+      controller.jumpToStep(3);
+      controller.toggleAllFilteredChannels();
+      expect(controller.state.selectedChannelIds.length, 6);
+
+      controller.nextStep();
+      expect(controller.state.currentStep, 4);
+      controller.selectPrimaryBible('KJV');
+      expect(controller.state.primaryBibleVersionId, 'KJV');
+
+      controller.nextStep();
+      expect(controller.state.currentStep, 5);
+      controller.selectReaderFont('ta', 'NotoSerifTamil');
+      controller.setReaderFontSize(20.0);
+
+      controller.nextStep();
+      expect(controller.state.currentStep, 6);
+      await controller.setThemeMode('amoled');
+      await controller.setAccentColor(AppColorTheme.green);
+      controller.setDefaultPage('bible');
+
+      final ok = await controller.startExploring();
+      expect(ok, isTrue);
+      expect(prefService.preferences.defaultPage, 'bible');
+      expect(controller.state.pendingNavigationRoute, '/bible');
+
+      final prefs = await SharedPreferences.getInstance();
+      expect(prefs.getDouble(ReaderAppearance.prefFontSize), 20.0);
+      expect(
+        prefs.getString(ReaderAppearance.fontPrefKey('ta')),
+        'NotoSerifTamil',
+      );
+
+      controller.dispose();
+      themeService.dispose();
+    });
+
+    test(
       'startExploring completes cleanly offline when channels fail to load',
       () async {
         final auth = _FakeAuthService();
@@ -402,6 +473,74 @@ void main() {
       expect(prefs.getBool('ct_device_onboarding_completed_v1'), isTrue);
 
       controller.dispose();
+    });
+
+    test(
+        '6-step navigation, language-filtered channels, reader fonts, and theme preferences persist on startExploring',
+        () async {
+      final auth = _FakeAuthService();
+      final themeService = ThemeService();
+      final channelService = ChannelService.forTesting(
+        dio: buildDio(_StubAdapter()),
+      );
+      channelService.setChannelsForTesting(sampleChannels());
+      final prefService = UserPreferenceService.forTesting(
+        apiClient: buildApiClient(_StubAdapter()),
+      );
+
+      final controller = OnboardingController(
+        authService: auth,
+        channelService: channelService,
+        preferenceService: prefService,
+        themeService: themeService,
+      );
+      await controller.initialize();
+
+      expect(controller.state.currentStep, 1);
+      controller.nextStep();
+      expect(controller.state.currentStep, 2);
+
+      // Default 'en' only shows 'en' channels (ch_5, ch_6)
+      expect(controller.filteredChannels.map((c) => c.id), equals(['ch_5', 'ch_6']));
+
+      // Add Tamil -> shows both en and ta channels
+      controller.toggleLanguage('ta');
+      expect(controller.filteredChannels.length, 6);
+
+      controller.jumpToStep(3);
+      controller.toggleAllFilteredChannels();
+      expect(controller.state.selectedChannelIds.length, 6);
+
+      controller.nextStep();
+      expect(controller.state.currentStep, 4);
+      controller.selectPrimaryBible('KJV');
+      expect(controller.state.primaryBibleVersionId, 'KJV');
+
+      controller.nextStep();
+      expect(controller.state.currentStep, 5);
+      controller.selectReaderFont('ta', 'NotoSerifTamil');
+      controller.setReaderFontSize(20.0);
+
+      controller.nextStep();
+      expect(controller.state.currentStep, 6);
+      await controller.setThemeMode('amoled');
+      await controller.setAccentColor(AppColorTheme.green);
+      controller.setDefaultPage('bible');
+
+      final ok = await controller.startExploring();
+      expect(ok, isTrue);
+      expect(prefService.preferences.defaultPage, 'bible');
+      expect(controller.state.pendingNavigationRoute, '/bible');
+
+      final prefs = await SharedPreferences.getInstance();
+      expect(prefs.getDouble(ReaderAppearance.prefFontSize), 20.0);
+      expect(
+        prefs.getString(ReaderAppearance.fontPrefKey('ta')),
+        'NotoSerifTamil',
+      );
+
+      controller.dispose();
+      themeService.dispose();
     });
 
     test(

@@ -363,9 +363,11 @@ class UserPreferenceService extends ChangeNotifier {
     _cachedUserId = null;
     _preferences = const UserPreference();
     _hasSavedPreferences = false;
+    _deviceOnboardingCompleted = false;
     try {
       final prefs = await SharedPreferences.getInstance();
       await prefs.remove(_prefStorageKey);
+      await prefs.remove(_deviceOnboardingCompletedKey);
     } catch (_) {}
     notifyListeners();
   }
