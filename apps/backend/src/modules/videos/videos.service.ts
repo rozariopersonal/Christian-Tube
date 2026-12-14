@@ -14,8 +14,7 @@ import { EmbeddingService } from "../embedding/embedding.service";
 import { CacheService } from "../cache/cache.service";
 import { parseYoutubeVideoInput, YoutubeService } from "../youtube/youtube.service";
 import { VideoVectorService } from "../video-vector/video-vector.service";
-import { AdminAudioProcessorService } from "../admin-audio-processor/admin-audio-processor.service";
-import { AdminPushService } from "../admin-audio-processor/admin-push.service";
+import { AdminPushService } from "../notifications/admin-push.service";
 import { slugifyGroupName } from "../video-groups/video-groups.service";
 import {
   ApproveVideoRequestDto,
@@ -70,7 +69,6 @@ export class VideosService implements OnModuleInit {
     @Optional() private readonly cache?: CacheService,
     @Optional() private readonly youtubeService?: YoutubeService,
     @Optional() private readonly videoVector?: VideoVectorService,
-    @Optional() private readonly adminAudioProcessor?: AdminAudioProcessorService,
     @Optional() private readonly push?: AdminPushService,
   ) {}
 
@@ -1468,16 +1466,6 @@ export class VideosService implements OnModuleInit {
            "updatedAt" = CURRENT_TIMESTAMP`,
         videoId,
       );
-      if (this.adminAudioProcessor) {
-        this.adminAudioProcessor
-          .enqueuePendingVideo({
-            ...video,
-            mediaKind: nextKind,
-            groupId: nextGroup?.id ?? null,
-            groupName: nextGroup?.name ?? null,
-          })
-          .catch(() => {});
-      }
       return;
     }
 

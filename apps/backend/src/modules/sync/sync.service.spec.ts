@@ -58,7 +58,6 @@ function makeSyncService(config: Record<string, any> = {}) {
     youtubeService as any,
     cache as any,
     undefined,
-    undefined,
     videoPushService as any,
   );
   return { service, prisma, youtubeService, cache, configService, videoPushService };

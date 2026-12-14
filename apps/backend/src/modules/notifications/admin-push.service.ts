@@ -1,7 +1,7 @@
 import { Injectable, Logger, Optional } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { CacheService } from '../cache/cache.service';
-import { FirebaseAdminService } from '../notifications/firebase-admin.service';
+import { FirebaseAdminService } from './firebase-admin.service';
 
 @Injectable()
 export class AdminPushService {
@@ -16,7 +16,7 @@ export class AdminPushService {
   ) {}
 
   private deviceTokensKey(): string {
-    return `${this.cache.getPrefix()}:audio_proc:fcm_tokens`;
+    return `${this.cache.getPrefix()}:admin:fcm_tokens`;
   }
 
   private ensureFirebase(): any {
@@ -113,22 +113,6 @@ export class AdminPushService {
     } catch (err: any) {
       this.logger.warn(`FCM multicast push failed: ${err?.message || err}`);
     }
-  }
-
-  async notifyNewVideo(video: { id: string; title: string; channelName: string }): Promise<void> {
-    await this.sendMulticastMessage({
-      data: {
-        type: 'new_video_audio',
-        videoId: video.id,
-        title: (video.title || '').slice(0, 120),
-        channelName: (video.channelName || '').slice(0, 80),
-      },
-      android: {
-        priority: 'high',
-        ttl: 86400 * 1000,
-        collapseKey: 'new_videos',
-      },
-    });
   }
 
   async notifyAdminRequest(input: {
