@@ -7,6 +7,8 @@ import '../channels/channel_service.dart';
 import '../discovery/controllers/feature_discovery_controller.dart';
 import '../discovery/widgets/discover_feature_card.dart';
 import '../engines/scripture/services/saved_scripture_service.dart';
+import '../help/controllers/help_tour_controller.dart';
+import '../help/l10n/help_strings_resolver.dart';
 import '../playlists/services/playlist_service.dart';
 import '../playlists/services/watch_later_service.dart';
 import 'user_service.dart';
@@ -152,6 +154,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
         widget.authService,
         widget.userService,
         _discoveryController,
+        HelpTourController.instance,
         WatchLaterService.instance,
         PlaylistService.instance,
       ]),
@@ -161,6 +164,10 @@ class _ProfileScreenState extends State<ProfileScreen> {
         final history = widget.userService.history;
         final playlists = PlaylistService.instance.playlists;
         final watchLaterCount = WatchLaterService.instance.count;
+        final helpStrings = HelpStringsResolver.of(
+          context,
+          overrideLangCode: HelpTourController.instance.state.langOverride,
+        );
 
         return Scaffold(
           appBar: AppBar(
@@ -793,6 +800,30 @@ class _ProfileScreenState extends State<ProfileScreen> {
                   trailing: const Icon(Icons.chevron_right, size: 20),
                   onTap: () {
                     context.push('/settings');
+                  },
+                ),
+
+                // Help & Quick Guides Section
+                ListTile(
+                  contentPadding: const EdgeInsets.symmetric(horizontal: 16),
+                  leading: const Icon(Icons.help_outline_rounded),
+                  title: Text(
+                    helpStrings.helpTitle,
+                    style: const TextStyle(
+                      fontWeight: FontWeight.bold,
+                      fontSize: 15,
+                    ),
+                  ),
+                  subtitle: Text(
+                    helpStrings.helpSubtitle,
+                    style: TextStyle(
+                      fontSize: 13,
+                      color: context.tokens.onSurfaceMuted,
+                    ),
+                  ),
+                  trailing: const Icon(Icons.chevron_right, size: 20),
+                  onTap: () {
+                    context.push('/help');
                   },
                 ),
 

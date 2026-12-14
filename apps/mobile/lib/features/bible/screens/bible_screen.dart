@@ -25,9 +25,14 @@ import '../widgets/bible_app_bar.dart';
 import '../widgets/bible_content.dart';
 import '../widgets/verse_action_bar.dart';
 import '../widgets/bible_bottom_nav.dart';
+import '../../../core/dimens.dart';
 import '../../../core/services/bottom_bar_visibility_service.dart';
 import '../../../core/services/reader_fullscreen_service.dart';
 import '../../../shared/ui/reader_fullscreen_button.dart';
+import '../../help/controllers/help_tour_controller.dart';
+import '../../help/models/tour_models.dart';
+import '../../help/services/tour_target_registry.dart';
+import '../../help/widgets/contextual_tip_banner.dart';
 
 class BibleScreen extends StatefulWidget {
   const BibleScreen({
@@ -745,11 +750,29 @@ class _BibleScreenState extends State<BibleScreen> {
           children: [
             Column(
               children: [
-            Expanded(
-              child: Stack(
-                key: _readerStackKey,
-                clipBehavior: Clip.none,
-                children: [
+                if (!isFullscreen)
+                  MaxWidthBox(
+                    maxWidth: 1080,
+                    child: ContextualTipBanner(
+                      tipId: ContextualTipId.bibleReader,
+                      margin: const EdgeInsets.fromLTRB(
+                        AppDimens.lg,
+                        AppDimens.sm,
+                        AppDimens.lg,
+                        AppDimens.xs,
+                      ),
+                      onPrimaryCta: () => HelpTourController.instance
+                          .startTour(TourId.bibleStudy),
+                    ),
+                  ),
+                Expanded(
+                  child: KeyedSubtree(
+                    key: TourTargetRegistry.instance
+                        .keyFor(TourKeySlot.bibleVerseArea),
+                    child: Stack(
+                      key: _readerStackKey,
+                      clipBehavior: Clip.none,
+                      children: [
                   
 BibleContent(
                 controller: _controller,
@@ -798,7 +821,8 @@ BibleContent(
                     ),
                 ],
               ),
-            ),
+                  ),
+                ),
               if (!isFullscreen) BibleBottomNav(
                 controller: _controller,
                 onShowBookChapterSelector: _showBookChapterSelector,

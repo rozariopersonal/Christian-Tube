@@ -21,6 +21,8 @@ import '../widgets/common/floating_download_dock.dart';
 import '../widgets/common/full_language_bundle_card.dart';
 import '../widgets/common/smart_storage_cleanup_sheet.dart';
 import '../widgets/common/storage_donut_card.dart';
+import '../../help/models/tour_models.dart';
+import '../../help/widgets/contextual_tip_banner.dart';
 
 /// Unified, adaptive Offline Library & Downloads screen.
 class DownloadsManagerScreen extends StatefulWidget {
@@ -454,6 +456,18 @@ class _DownloadsManagerScreenState extends State<DownloadsManagerScreen> {
                     padding: const EdgeInsets.fromLTRB(AppDimens.lg, AppDimens.xs, AppDimens.lg, AppDimens.xs),
                     child: _buildSearchField(context, compact: true),
                   ),
+                const MaxWidthBox(
+                  maxWidth: 1080,
+                  child: ContextualTipBanner(
+                    tipId: ContextualTipId.downloads,
+                    margin: EdgeInsets.fromLTRB(
+                      AppDimens.lg,
+                      AppDimens.sm,
+                      AppDimens.lg,
+                      AppDimens.xs,
+                    ),
+                  ),
+                ),
                 Expanded(child: _buildBody(context, controller, screenClass, isSearching)),
               ],
             ),

@@ -8,6 +8,10 @@ import '../../../core/services/lockscreen_screensaver_service.dart';
 import '../../../core/services/lockscreen_word_feed_service.dart';
 import '../../../core/services/user_preference_service.dart';
 import '../../../core/theme/app_tokens.dart';
+import '../../help/controllers/help_tour_controller.dart';
+import '../../help/l10n/help_strings.dart';
+import '../../help/l10n/help_strings_resolver.dart';
+import '../../help/models/tour_models.dart';
 import '../../update/update_service.dart';
 
 /// App & system settings tab: default start page, lock screen feed, onboarding, updates.
@@ -57,6 +61,38 @@ class _SettingsAppTabState extends State<SettingsAppTab>
     if (await service.canDrawOverlays()) {
       await service.setEnabled(true);
     }
+  }
+
+  Future<void> _confirmResetTours(
+    BuildContext context,
+    HelpStrings strings,
+  ) async {
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (dialogContext) => AlertDialog(
+        title: Text(strings.resetDialogTitle),
+        content: SingleChildScrollView(
+          child: Text(strings.resetDialogBody),
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.of(dialogContext).pop(false),
+            child: Text(strings.cancelLabel),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.of(dialogContext).pop(true),
+            child: Text(strings.resetDialogConfirmLabel),
+          ),
+        ],
+      ),
+    );
+    if (confirmed != true || !context.mounted) return;
+    await HelpTourController.instance.resetAll();
+    if (!context.mounted) return;
+    context.go('/feed');
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      HelpTourController.instance.startTour(TourId.appOverview);
+    });
   }
 
   @override
@@ -331,61 +367,94 @@ class _SettingsAppTabState extends State<SettingsAppTab>
           title: 'Setup & Updates',
           color: theme.colorScheme.primary,
         ),
-        Card(
-          margin: const EdgeInsets.symmetric(horizontal: 16, vertical: 6),
-          child: Column(
-            children: [
-              ListTile(
-                leading: Icon(
-                  Icons.auto_awesome_rounded,
-                  color: theme.colorScheme.primary,
-                ),
-                title: const Text('Re-run Onboarding Setup'),
-                subtitle: const Text('Launch guided initial configuration wizard'),
-                trailing: const Icon(Icons.chevron_right),
-                onTap: () => context.push('/onboarding'),
-              ),
-              const Divider(height: 1),
-              ListTile(
-                leading: const Icon(Icons.system_update_rounded),
-                title: const Text('Check for Updates'),
-                subtitle: Text('Current version: v${widget.version}'),
-                trailing: const Icon(Icons.chevron_right),
-                onTap: () async {
-                  ScaffoldMessenger.of(context).showSnackBar(
-                    const SnackBar(
-                      content: Text('Checking for new releases...'),
+        ListenableBuilder(
+          listenable: HelpTourController.instance,
+          builder: (context, _) {
+            final helpStrings = HelpStringsResolver.of(
+              context,
+              overrideLangCode: HelpTourController.instance.state.langOverride,
+            );
+            return Card(
+              margin: const EdgeInsets.symmetric(horizontal: 16, vertical: 6),
+              child: Column(
+                children: [
+                  ListTile(
+                    leading: Icon(
+                      Icons.help_outline_rounded,
+                      color: theme.colorScheme.primary,
                     ),
-                  );
-                  Map<String, dynamic>? update;
-                  try {
-                    update = await UpdateService.checkForUpdate();
-                  } catch (_) {
-                    if (!context.mounted) return;
-                    ScaffoldMessenger.of(context).showSnackBar(
-                      const SnackBar(
-                        content: Text(
-                          'Could not check for updates. Please try again.',
+                    title: Text(helpStrings.helpTitle),
+                    subtitle: Text(helpStrings.helpSubtitle),
+                    trailing: const Icon(Icons.chevron_right),
+                    onTap: () => context.push('/help'),
+                  ),
+                  const Divider(height: 1),
+                  ListTile(
+                    leading: Icon(
+                      Icons.replay_rounded,
+                      color: theme.colorScheme.primary,
+                    ),
+                    title: Text(helpStrings.replayTourTitle),
+                    subtitle: Text(helpStrings.replayTourSubtitle),
+                    trailing: const Icon(Icons.chevron_right),
+                    onTap: () => _confirmResetTours(context, helpStrings),
+                  ),
+                  const Divider(height: 1),
+                  ListTile(
+                    leading: Icon(
+                      Icons.auto_awesome_rounded,
+                      color: theme.colorScheme.primary,
+                    ),
+                    title: const Text('Re-run Onboarding Setup'),
+                    subtitle:
+                        const Text('Launch guided initial configuration wizard'),
+                    trailing: const Icon(Icons.chevron_right),
+                    onTap: () => context.push('/onboarding'),
+                  ),
+                  const Divider(height: 1),
+                  ListTile(
+                    leading: const Icon(Icons.system_update_rounded),
+                    title: const Text('Check for Updates'),
+                    subtitle: Text('Current version: v${widget.version}'),
+                    trailing: const Icon(Icons.chevron_right),
+                    onTap: () async {
+                      ScaffoldMessenger.of(context).showSnackBar(
+                        const SnackBar(
+                          content: Text('Checking for new releases...'),
                         ),
-                      ),
-                    );
-                    return;
-                  }
-                  if (!context.mounted) return;
-                  if (update != null) {
-                    UpdateService.showUpdatePopup(context, update);
-                  } else {
-                    ScaffoldMessenger.of(context).showSnackBar(
-                      SnackBar(
-                        content: const Text('You are on the latest version!'),
-                        backgroundColor: theme.colorScheme.tertiary,
-                      ),
-                    );
-                  }
-                },
+                      );
+                      Map<String, dynamic>? update;
+                      try {
+                        update = await UpdateService.checkForUpdate();
+                      } catch (_) {
+                        if (!context.mounted) return;
+                        ScaffoldMessenger.of(context).showSnackBar(
+                          const SnackBar(
+                            content: Text(
+                              'Could not check for updates. Please try again.',
+                            ),
+                          ),
+                        );
+                        return;
+                      }
+                      if (!context.mounted) return;
+                      if (update != null) {
+                        UpdateService.showUpdatePopup(context, update);
+                      } else {
+                        ScaffoldMessenger.of(context).showSnackBar(
+                          SnackBar(
+                            content:
+                                const Text('You are on the latest version!'),
+                            backgroundColor: theme.colorScheme.tertiary,
+                          ),
+                        );
+                      }
+                    },
+                  ),
+                ],
               ),
-            ],
-          ),
+            );
+          },
         ),
       ],
     );

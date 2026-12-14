@@ -19,6 +19,9 @@ import '../features/update/services/update_preferences.dart';
 import '../features/audio/controllers/audio_player_controller.dart';
 import '../features/audio/widgets/mini_audio_player.dart';
 import '../features/feedback/widgets/floating_feedback_button.dart';
+import '../features/help/controllers/help_tour_controller.dart';
+import '../features/help/services/tour_target_registry.dart';
+import '../features/help/widgets/tour_spotlight_overlay.dart';
 import '../features/watch/controllers/video_queue_controller.dart';
 import '../features/watch/widgets/video_queue_mini_bar.dart';
 import '../shared/ui/sync_avatar_button.dart';
@@ -50,6 +53,22 @@ class _MainLayoutScreenState extends State<MainLayoutScreen>
     super.initState();
     WidgetsBinding.instance.addObserver(this);
     _checkAutoUpdate();
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      unawaited(_maybeStartFirstRunTour());
+    });
+  }
+
+  Future<void> _maybeStartFirstRunTour() async {
+    try {
+      await HelpTourController.instance.initialize();
+      if (!mounted) return;
+      final currentPath = GoRouterState.of(context).uri.path;
+      if (currentPath == '/feed') {
+        await HelpTourController.instance.maybeStartPendingFirstRunTour();
+      }
+    } catch (_) {
+      // Safe no-op in isolated widget tests or when GoRouter is unavailable.
+    }
   }
 
   @override
@@ -227,9 +246,10 @@ class _MainLayoutScreenState extends State<MainLayoutScreen>
 
     return ShellBackHandler(
       path: currentPath,
-      child: ListenableBuilder(
-        listenable: Listenable.merge(
-            [BottomBarVisibilityService.instance, widget.authService]),
+      child: TourSpotlightOverlay(
+        child: ListenableBuilder(
+          listenable: Listenable.merge(
+              [BottomBarVisibilityService.instance, widget.authService]),
         builder: (context, _) {
           final service = BottomBarVisibilityService.instance;
           final size = MediaQuery.sizeOf(context);
@@ -345,6 +365,7 @@ class _MainLayoutScreenState extends State<MainLayoutScreen>
           }
         },
       ),
+      ),
     );
   }
 
@@ -397,6 +418,8 @@ class _MainLayoutScreenState extends State<MainLayoutScreen>
                 }),
               ),
               child: NavigationBar(
+                key: TourTargetRegistry.instance
+                    .keyFor(TourKeySlot.navBottomBar),
                 selectedIndex: selectedIndex,
                 backgroundColor: tokens.background,
                 elevation: 0,
@@ -456,6 +479,7 @@ class _MainLayoutScreenState extends State<MainLayoutScreen>
     final indicator = context.primary.withValues(alpha: 0.12);
 
     return NavigationRail(
+      key: TourTargetRegistry.instance.keyFor(TourKeySlot.navRail),
       backgroundColor: tokens.background,
       selectedIndex: selectedIndex,
       onDestinationSelected: _onTabSelected,
@@ -493,7 +517,11 @@ class _MainLayoutScreenState extends State<MainLayoutScreen>
           alignment: Alignment.bottomCenter,
           child: Padding(
             padding: const EdgeInsets.only(bottom: 16),
-            child: SyncAvatarButton(authService: widget.authService),
+            child: SyncAvatarButton(
+              key: TourTargetRegistry.instance
+                  .keyFor(TourKeySlot.railSyncAvatar),
+              authService: widget.authService,
+            ),
           ),
         ),
       ),

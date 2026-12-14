@@ -8,6 +8,10 @@ import '../controllers/bible_controller.dart';
 import '../../../core/theme/app_tokens.dart';
 import '../../../shared/services/reader_appearance.dart';
 import '../../../shared/ui/widgets/reader_appearance_action_button.dart';
+import '../../help/controllers/help_tour_controller.dart';
+import '../../help/l10n/help_strings_resolver.dart';
+import '../../help/models/tour_models.dart';
+import '../../help/services/tour_target_registry.dart';
 
 class BibleAppBar extends StatelessWidget implements PreferredSizeWidget {
   const BibleAppBar({
@@ -43,12 +47,17 @@ class BibleAppBar extends StatelessWidget implements PreferredSizeWidget {
       elevation: 0,
       iconTheme: IconThemeData(color: appearance.textColor(tokens)),
       title: s.selectedVersion != null
-          ? _VersionPicker(
-              selectedVersion: s.selectedVersion!,
-              versions: s.versions,
-              tokens: tokens,
-              onSelect: controller.selectVersion,
-              onManage: onPushManager,
+          ? KeyedSubtree(
+              key: TourTargetRegistry.instance.keyFor(
+                TourKeySlot.bibleVersionPill,
+              ),
+              child: _VersionPicker(
+                selectedVersion: s.selectedVersion!,
+                versions: s.versions,
+                tokens: tokens,
+                onSelect: controller.selectVersion,
+                onManage: onPushManager,
+              ),
             )
           : Text(
               'Bible',
@@ -78,10 +87,15 @@ class BibleAppBar extends StatelessWidget implements PreferredSizeWidget {
                 icon: Icon(Icons.search, color: appearance.textColor(tokens)),
                 onPressed: onShowSearch,
               ),
-              ReaderAppearanceActionButton(
-                appearance: appearance,
-                color: appearance.textColor(tokens),
-                fontSize: 18,
+              KeyedSubtree(
+                key: TourTargetRegistry.instance.keyFor(
+                  TourKeySlot.bibleAppearanceBtn,
+                ),
+                child: ReaderAppearanceActionButton(
+                  appearance: appearance,
+                  color: appearance.textColor(tokens),
+                  fontSize: 18,
+                ),
               ),
               _MoreMenu(
                 appearance: appearance,
@@ -164,83 +178,108 @@ class _MoreMenu extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return PopupMenuButton<String>(
-      tooltip: 'More',
-      icon: Icon(Icons.more_vert, color: appearance.textColor(tokens)),
-      color: appearance.surface(tokens),
-      onSelected: (value) {
-        switch (value) {
-          case 'search':
-            onSearch?.call();
-            break;
-          case 'appearance':
-            onAppearance?.call();
-            break;
-          case 'fullscreen':
-            onFullscreen?.call();
-            break;
-          case 'books':
-            onBooks();
-            break;
-          case 'downloads':
-            onDownloads();
-            break;
-          case 'bookmarks':
-            onBookmarks();
-            break;
-        }
-      },
-      itemBuilder: (ctx) => [
-        if (onSearch != null)
-          PopupMenuItem(
-            value: 'search',
-            child: Row(
-              children: [
-                Icon(Icons.search,
-                    size: 18, color: appearance.textColor(tokens)),
-                const SizedBox(width: 10),
-                Expanded(
-                  child: Text('Search',
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: TextStyle(color: appearance.textColor(tokens))),
-                ),
-              ],
-            ),
-          ),
-        if (onAppearance != null)
-          PopupMenuItem(
-            value: 'appearance',
-            child: Row(
-              children: [
-                Text(
-                  'Aa',
-                  style: TextStyle(
-                    fontWeight: FontWeight.bold,
-                    fontSize: 15,
-                    color: appearance.textColor(tokens),
+    final strings = HelpStringsResolver.of(
+      context,
+      overrideLangCode: HelpTourController.instance.state.langOverride,
+    );
+    return KeyedSubtree(
+      key: TourTargetRegistry.instance.keyFor(TourKeySlot.bibleMoreMenu),
+      child: PopupMenuButton<String>(
+        tooltip: 'More',
+        icon: Icon(Icons.more_vert, color: appearance.textColor(tokens)),
+        color: appearance.surface(tokens),
+        onSelected: (value) {
+          switch (value) {
+            case 'search':
+              onSearch?.call();
+              break;
+            case 'appearance':
+              onAppearance?.call();
+              break;
+            case 'fullscreen':
+              onFullscreen?.call();
+              break;
+            case 'books':
+              onBooks();
+              break;
+            case 'downloads':
+              onDownloads();
+              break;
+            case 'bookmarks':
+              onBookmarks();
+              break;
+            case 'bible_tour':
+              HelpTourController.instance.startTour(TourId.bibleStudy);
+              break;
+          }
+        },
+        itemBuilder: (ctx) => [
+          if (onSearch != null)
+            PopupMenuItem(
+              value: 'search',
+              child: Row(
+                children: [
+                  Icon(Icons.search,
+                      size: 18, color: appearance.textColor(tokens)),
+                  const SizedBox(width: 10),
+                  Expanded(
+                    child: Text('Search',
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: TextStyle(color: appearance.textColor(tokens))),
                   ),
-                ),
-                const SizedBox(width: 10),
-                Expanded(
-                  child: Text('Appearance',
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: TextStyle(color: appearance.textColor(tokens))),
-                ),
-              ],
+                ],
+              ),
             ),
-          ),
-        if (onFullscreen != null)
+          if (onAppearance != null)
+            PopupMenuItem(
+              value: 'appearance',
+              child: Row(
+                children: [
+                  Text(
+                    'Aa',
+                    style: TextStyle(
+                      fontWeight: FontWeight.bold,
+                      fontSize: 15,
+                      color: appearance.textColor(tokens),
+                    ),
+                  ),
+                  const SizedBox(width: 10),
+                  Expanded(
+                    child: Text('Appearance',
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: TextStyle(color: appearance.textColor(tokens))),
+                  ),
+                ],
+              ),
+            ),
+          if (onFullscreen != null)
+            PopupMenuItem(
+              value: 'fullscreen',
+              child: Row(
+                children: [
+                  Icon(Icons.fullscreen_rounded,
+                      size: 18, color: appearance.textColor(tokens)),
+                  const SizedBox(width: 10),
+                  Expanded(
+                    child: Text('Fullscreen reading',
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: TextStyle(color: appearance.textColor(tokens))),
+                  ),
+                ],
+              ),
+            ),
           PopupMenuItem(
-            value: 'fullscreen',
+            value: 'downloads',
             child: Row(
               children: [
-                Icon(Icons.fullscreen_rounded,
+                Icon(Icons.download_for_offline_rounded,
                     size: 18, color: appearance.textColor(tokens)),
                 const SizedBox(width: 10),
                 Expanded(
-                  child: Text('Fullscreen reading',
+                  child: Text('Offline Library & Downloads',
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
                       style: TextStyle(color: appearance.textColor(tokens))),
@@ -248,46 +287,47 @@ class _MoreMenu extends StatelessWidget {
               ],
             ),
           ),
-        PopupMenuItem(
-          value: 'downloads',
-          child: Row(
-            children: [
-              Icon(Icons.download_for_offline_rounded,
-                  size: 18, color: appearance.textColor(tokens)),
-              const SizedBox(width: 10),
-              Expanded(
-                child: Text('Offline Library & Downloads',
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: TextStyle(color: appearance.textColor(tokens))),
-              ),
-            ],
+          PopupMenuItem(
+            value: 'books',
+            child: Row(
+              children: [
+                Icon(Icons.library_books_rounded,
+                    size: 18, color: appearance.textColor(tokens)),
+                const SizedBox(width: 10),
+                Expanded(
+                  child: Text('Books Library',
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: TextStyle(color: appearance.textColor(tokens))),
+                ),
+              ],
+            ),
           ),
-        ),
-        PopupMenuItem(
-          value: 'books',
-          child: Row(
-            children: [
-              Icon(Icons.library_books_rounded,
-                  size: 18, color: appearance.textColor(tokens)),
-              const SizedBox(width: 10),
-              Expanded(
-                child: Text('Books Library',
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: TextStyle(color: appearance.textColor(tokens))),
-              ),
-            ],
+          PopupMenuItem(
+            value: 'bookmarks',
+            child: Text('Bookmarks',
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: TextStyle(color: appearance.textColor(tokens))),
           ),
-        ),
-        PopupMenuItem(
-          value: 'bookmarks',
-          child: Text('Bookmarks',
-              maxLines: 1,
-              overflow: TextOverflow.ellipsis,
-              style: TextStyle(color: appearance.textColor(tokens))),
-        ),
-      ],
+          PopupMenuItem(
+            value: 'bible_tour',
+            child: Row(
+              children: [
+                Icon(Icons.play_circle_outline_rounded,
+                    size: 18, color: appearance.textColor(tokens)),
+                const SizedBox(width: 10),
+                Expanded(
+                  child: Text(strings.bibleMoreMenuTourLabel,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: TextStyle(color: appearance.textColor(tokens))),
+                ),
+              ],
+            ),
+          ),
+        ],
+      ),
     );
   }
 }
