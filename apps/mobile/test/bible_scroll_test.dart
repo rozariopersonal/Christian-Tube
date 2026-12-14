@@ -8,6 +8,7 @@ import 'package:sqflite_common_ffi/sqflite_ffi.dart';
 import 'package:mobile/core/theme/app_tokens.dart';
 import 'package:mobile/features/bible/controllers/bible_controller.dart';
 import 'package:mobile/features/bible/screens/bible_screen.dart';
+import 'package:mobile/features/bible/widgets/book_chapter_selector.dart';
 import 'package:mobile/features/engines/scripture/services/book_name_service.dart';
 import 'package:mobile/features/engines/scripture/services/local_bible_service.dart';
 
@@ -186,7 +187,12 @@ void main() {
     await tester.pumpAndSettle();
 
     // CHAPTERS tab → pick chapter 3 → loads verses, advances to VERSES.
-    await tester.tap(find.text('3'));
+    await tester.tap(
+      find.descendant(
+        of: find.byType(BookChapterSelector),
+        matching: find.text('3'),
+      ),
+    );
     await tester.pump(const Duration(milliseconds: 350));
 
     // Let the on-demand verse preview load from sqlite.
@@ -260,8 +266,9 @@ void main() {
     }
     await tester.pumpAndSettle();
 
-    // Verify Chapter 3 header is rendered above verse 1.
-    expect(find.text('Chapter 3'), findsOneWidget);
+    // Verify YouVersion drop-cap chapter 3 and bottom nav label are rendered.
+    expect(find.text('3'), findsOneWidget);
+    expect(find.text('John 3'), findsOneWidget);
 
     // Tap Next chapter button.
     final nextBtn = find.bySemanticsLabel('Next chapter');
@@ -279,7 +286,8 @@ void main() {
 
     // Verify reader moved to Chapter 4.
     expect(controller.state.currentChapter, 4);
-    expect(find.text('Chapter 4'), findsOneWidget);
+    expect(find.text('4'), findsOneWidget);
+    expect(find.text('John 4'), findsOneWidget);
   });
 
   testWidgets('Switching version changes chapter title to version language and loads verses', (tester) async {
@@ -307,8 +315,9 @@ void main() {
     }
     await tester.pumpAndSettle();
 
-    // In English (WEB), header displays 'Chapter 3'
-    expect(find.text('Chapter 3'), findsOneWidget);
+    // In English (WEB), bottom nav displays 'John 3' and drop-cap '3'
+    expect(find.text('John 3'), findsOneWidget);
+    expect(find.text('3'), findsWidgets);
 
     // Switch version to Tamil (TAOBVSI)
     final tamilVersion = controller.versions.firstWhere((v) => v.shortname == 'TAOBVSI');
@@ -324,9 +333,9 @@ void main() {
     }
     await tester.pumpAndSettle();
 
-    // Verify chapter title updated to Tamil ('அதிகாரம் 3')
+    // Verify chapter title and book name updated to Tamil
     expect(controller.displayChapterTitle(3), 'அதிகாரம் 3');
-    expect(find.text('அதிகாரம் 3'), findsOneWidget);
+    expect(find.text('${controller.displayBookName('John')} 3'), findsOneWidget);
 
     // Verify Tamil verses rendered and not stuck on loader
     expect(find.textContaining('தமிழ் வசனம்'), findsWidgets);
