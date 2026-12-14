@@ -4,24 +4,16 @@ import 'package:firebase_messaging/firebase_messaging.dart';
 import 'package:flutter/foundation.dart'
     show TargetPlatform, debugPrint, defaultTargetPlatform, kIsWeb, visibleForTesting;
 import 'package:flutter/widgets.dart';
-import '../../features/admin/services/admin_audio_background_coordinator.dart';
 import '../../features/auth/auth_service.dart';
 import '../api/api_client.dart';
 import '../config/app_config.dart';
 import 'notification_service.dart';
 
 @pragma('vm:entry-point')
-Future<void> appFcmBackgroundHandler(
-  RemoteMessage message, {
-  Future<void> Function()? onAdminAudio,
-}) async {
+Future<void> appFcmBackgroundHandler(RemoteMessage message) async {
   try {
     WidgetsFlutterBinding.ensureInitialized();
     await AppConfig.initialize();
-    if (message.data['type'] == 'new_video_audio') {
-      await (onAdminAudio ??
-          () => AdminAudioBackgroundCoordinator.instance.enqueueImmediateRun())();
-    }
   } catch (e) {
     debugPrint('FCM background handler warning: $e');
   }

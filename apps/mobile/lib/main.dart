@@ -36,9 +36,6 @@ import 'features/playlists/screens/watch_later_screen.dart';
 import 'features/playlists/services/playlist_service.dart';
 import 'features/playlists/services/watch_later_service.dart';
 import 'features/profile/admin_users_screen.dart';
-import 'features/admin/screens/audio_processor_report_screen.dart';
-import 'features/admin/services/admin_audio_route_guard.dart';
-import 'features/admin/services/admin_audio_background_coordinator.dart';
 import 'features/admin/services/admin_fcm_service.dart';
 import 'features/admin/services/admin_pending_requests_service.dart';
 import 'features/profile/profile_screen.dart';
@@ -586,12 +583,6 @@ class _ChristianAppState extends State<ChristianApp> {
                 return WatchPlanDetailScreen(plan: plan);
               },
             ),
-            GoRoute(
-              path: '/admin/audio-processor',
-              redirect: (context, state) =>
-                  adminAudioProcessorRedirect(_authService.isAdmin),
-              builder: (context, state) => const AudioProcessorReportScreen(),
-            ),
           ],
         ),
       ],
@@ -607,10 +598,9 @@ class _ChristianAppState extends State<ChristianApp> {
     UserPushService.instance.initialize(
       onNavigate: (route) => _router.push(route),
     );
-    // Initialize admin background audio processor, FCM push & pending badge when signed in as Admin
+    // Initialize admin FCM push & pending badge when signed in as Admin
     _wasAdmin = _authService.isAdmin;
     if (_wasAdmin) {
-      AdminAudioBackgroundCoordinator.instance.initializeForAdmin();
       AdminFcmService.instance.initializeForAdmin(
         onNavigate: (route) => _router.push(route),
       );
@@ -637,16 +627,11 @@ class _ChristianAppState extends State<ChristianApp> {
   void _onAdminAuthChanged() {
     final isAdminNow = _authService.isAdmin;
     if (isAdminNow && !_wasAdmin) {
-      AdminAudioBackgroundCoordinator.instance.initializeForAdmin();
       AdminFcmService.instance.initializeForAdmin(
         onNavigate: (route) => _router.push(route),
       );
       AdminPendingRequestsService.instance.refresh();
     } else if (!isAdminNow && _wasAdmin) {
-      final token = AdminFcmService.instance.registeredToken;
-      AdminAudioBackgroundCoordinator.instance.cleanupOnSignOut(
-        fcmToken: token,
-      );
       AdminFcmService.instance.resetOnSignOut();
       AdminPendingRequestsService.instance.clear();
     }

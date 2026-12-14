@@ -16,9 +16,7 @@ import '../../core/layout/adaptivity.dart';
 import '../../core/layout/content_width.dart';
 import '../../core/models/video.dart';
 import '../../core/models/user.dart';
-import '../../core/config/app_config.dart';
 import '../admin/services/admin_pending_requests_service.dart';
-import '../admin/widgets/promotion_sheet.dart';
 
 class ProfileScreen extends StatelessWidget {
   final AuthService authService;
@@ -101,19 +99,11 @@ class ProfileScreen extends StatelessWidget {
     }
   }
 
-  Future<void> _handleGoogleSignIn(
-    BuildContext context, {
-    bool switchAccount = false,
-  }) async {
-    Future<bool> confirmSwitch(User current, User next) =>
-        _confirmAccountSwitch(context, current, next);
-    final user = switchAccount
-        ? await authService.switchGoogleAccount(
-            onConfirmAccountSwitch: confirmSwitch,
-          )
-        : await authService.signInWithGoogle(
-            onConfirmAccountSwitch: confirmSwitch,
-          );
+  Future<void> _handleGoogleSignIn(BuildContext context) async {
+    final user = await authService.signInWithGoogle(
+      onConfirmAccountSwitch: (current, next) =>
+          _confirmAccountSwitch(context, current, next),
+    );
     if (context.mounted) {
       if (user != null) {
         ScaffoldMessenger.of(context).showSnackBar(
@@ -205,104 +195,147 @@ class ProfileScreen extends StatelessWidget {
                 Padding(
                   padding: const EdgeInsets.symmetric(horizontal: 16),
                   child: user != null
-                      ? Row(
+                      ? Column(
+                          crossAxisAlignment: CrossAxisAlignment.stretch,
                           children: [
-                            CircleAvatar(
-                              radius: 34,
-                              backgroundColor:
-                                  Theme.of(context).colorScheme.primary,
-                              backgroundImage: user.photoUrl != null
-                                  ? NetworkImage(user.photoUrl!)
-                                  : null,
-                              child: user.photoUrl == null
-                                  ? Text(
-                                      user.displayName.isNotEmpty
-                                          ? user.displayName[0].toUpperCase()
-                                          : 'U',
-                                      style: TextStyle(
-                                          color: Theme.of(context)
-                                              .colorScheme
-                                              .onPrimary,
-                                          fontSize: 24,
-                                          fontWeight: FontWeight.bold),
-                                    )
-                                  : null,
-                            ),
-                            const SizedBox(width: 16),
-                            Expanded(
-                              child: Column(
-                                crossAxisAlignment: CrossAxisAlignment.start,
-                                children: [
-                                  Row(
-                                    children: [
-                                      Flexible(
-                                        child: Text(
-                                          user.displayName,
-                                          style: const TextStyle(
-                                              fontWeight: FontWeight.bold,
-                                              fontSize: 18),
-                                        ),
-                                      ),
-                                      if (isAdmin) ...[
-                                        const SizedBox(width: 8),
-                                        Container(
-                                          padding: const EdgeInsets.symmetric(
-                                              horizontal: 6, vertical: 2),
-                                          decoration: BoxDecoration(
-                                            color: Theme.of(context)
-                                                .colorScheme
-                                                .primary,
-                                            borderRadius:
-                                                BorderRadius.circular(6),
-                                          ),
-                                          child: Text('ADMIN',
-                                              style: TextStyle(
-                                                  color: ColorScheme.of(context)
-                                                      .onPrimary,
-                                                  fontSize: 11,
-                                                  fontWeight: FontWeight.bold)),
-                                        ),
-                                      ],
-                                    ],
-                                  ),
-                                  const SizedBox(height: 2),
-                                  Text(user.email,
-                                      style: TextStyle(
-                                          color: context.tokens.onSurfaceMuted,
-                                          fontSize: 13)),
-                                  const SizedBox(height: 4),
-                                  Wrap(
-                                    crossAxisAlignment:
-                                        WrapCrossAlignment.center,
-                                    spacing: 8,
-                                    runSpacing: 8,
-                                    children: [
-                                      OutlinedButton.icon(
-                                        onPressed: authService.isLoading
-                                            ? null
-                                            : () => _handleGoogleSignIn(
-                                                  context,
-                                                  switchAccount: true,
-                                                ),
-                                        icon: const Icon(Icons.switch_account),
-                                        label: const Text('Switch account'),
-                                      ),
-                                      FilledButton.tonalIcon(
-                                        onPressed: () =>
-                                            _handleSignOut(context),
-                                        style: FilledButton.styleFrom(
-                                          foregroundColor:
-                                              Theme.of(context)
+                            Row(
+                              children: [
+                                CircleAvatar(
+                                  radius: 28,
+                                  backgroundColor:
+                                      Theme.of(context).colorScheme.primary,
+                                  backgroundImage: user.photoUrl != null
+                                      ? NetworkImage(user.photoUrl!)
+                                      : null,
+                                  child: user.photoUrl == null
+                                      ? Text(
+                                          user.displayName.isNotEmpty
+                                              ? user.displayName[0]
+                                                  .toUpperCase()
+                                              : 'U',
+                                          style: TextStyle(
+                                              color: Theme.of(context)
                                                   .colorScheme
-                                                  .error,
-                                        ),
-                                        icon: const Icon(Icons.logout),
-                                        label: const Text('Sign out'),
+                                                  .onPrimary,
+                                              fontSize: 22,
+                                              fontWeight: FontWeight.bold),
+                                        )
+                                      : null,
+                                ),
+                                const SizedBox(width: 14),
+                                Expanded(
+                                  child: Column(
+                                    crossAxisAlignment:
+                                        CrossAxisAlignment.start,
+                                    children: [
+                                      Row(
+                                        children: [
+                                          Flexible(
+                                            child: Text(
+                                              user.displayName,
+                                              overflow: TextOverflow.ellipsis,
+                                              style: const TextStyle(
+                                                  fontWeight: FontWeight.bold,
+                                                  fontSize: 18),
+                                            ),
+                                          ),
+                                          if (isAdmin) ...[
+                                            const SizedBox(width: 8),
+                                            Container(
+                                              padding:
+                                                  const EdgeInsets.symmetric(
+                                                      horizontal: 6,
+                                                      vertical: 2),
+                                              decoration: BoxDecoration(
+                                                color: Theme.of(context)
+                                                    .colorScheme
+                                                    .primary,
+                                                borderRadius:
+                                                    BorderRadius.circular(6),
+                                              ),
+                                              child: Text('ADMIN',
+                                                  style: TextStyle(
+                                                      color: ColorScheme.of(
+                                                              context)
+                                                          .onPrimary,
+                                                      fontSize: 11,
+                                                      fontWeight:
+                                                          FontWeight.bold)),
+                                            ),
+                                          ],
+                                        ],
+                                      ),
+                                      const SizedBox(height: 2),
+                                      Text(
+                                        user.email,
+                                        overflow: TextOverflow.ellipsis,
+                                        style: TextStyle(
+                                            color:
+                                                context.tokens.onSurfaceMuted,
+                                            fontSize: 13),
                                       ),
                                     ],
                                   ),
-                                ],
-                              ),
+                                ),
+                              ],
+                            ),
+                            const SizedBox(height: 14),
+                            Row(
+                              children: [
+                                Expanded(
+                                  child: TextButton.icon(
+                                    onPressed: authService.isLoading
+                                        ? null
+                                        : () => _handleGoogleSignIn(context),
+                                    style: TextButton.styleFrom(
+                                      backgroundColor:
+                                          context.tokens.surfaceVariant,
+                                      foregroundColor:
+                                          context.tokens.onSurface,
+                                      shape: const StadiumBorder(),
+                                      minimumSize: const Size(0, 38),
+                                      padding: const EdgeInsets.symmetric(
+                                          horizontal: 12),
+                                    ),
+                                    icon: Icon(
+                                      Icons.switch_account_outlined,
+                                      size: 18,
+                                      color:
+                                          Theme.of(context).colorScheme.primary,
+                                    ),
+                                    label: const Text(
+                                      'Switch account',
+                                      overflow: TextOverflow.ellipsis,
+                                      style: TextStyle(
+                                          fontSize: 13,
+                                          fontWeight: FontWeight.w500),
+                                    ),
+                                  ),
+                                ),
+                                const SizedBox(width: 8),
+                                TextButton.icon(
+                                  onPressed: () => _handleSignOut(context),
+                                  style: TextButton.styleFrom(
+                                    backgroundColor: Theme.of(context)
+                                        .colorScheme
+                                        .error
+                                        .withValues(alpha: 0.10),
+                                    foregroundColor:
+                                        Theme.of(context).colorScheme.error,
+                                    shape: const StadiumBorder(),
+                                    minimumSize: const Size(0, 38),
+                                    padding: const EdgeInsets.symmetric(
+                                        horizontal: 14),
+                                  ),
+                                  icon: const Icon(Icons.logout, size: 18),
+                                  label: const Text(
+                                    'Sign out',
+                                    style: TextStyle(
+                                        fontSize: 13,
+                                        fontWeight: FontWeight.w500),
+                                  ),
+                                ),
+                              ],
                             ),
                           ],
                         )
@@ -360,14 +393,15 @@ class ProfileScreen extends StatelessWidget {
                 if (isAdmin) ...[
                   Padding(
                     padding: const EdgeInsets.symmetric(horizontal: 16),
-                    child: Container(
-                      padding: const EdgeInsets.all(14),
-                      decoration: BoxDecoration(
-                        color: context.tokens.surfaceVariant,
+                    child: Material(
+                      color: context.tokens.surfaceVariant,
+                      shape: RoundedRectangleBorder(
                         borderRadius: BorderRadius.circular(16),
-                        border: Border.all(color: context.tokens.surfaceBorder),
+                        side: BorderSide(color: context.tokens.surfaceBorder),
                       ),
-                      child: Column(
+                      child: Padding(
+                        padding: const EdgeInsets.all(14),
+                        child: Column(
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
                           Row(
@@ -394,45 +428,12 @@ class ProfileScreen extends StatelessWidget {
                                 'View registered users, block or unblock accounts',
                                 style: TextStyle(fontSize: 13)),
                             trailing: const Icon(Icons.chevron_right, size: 20),
-                            onTap: () {
-                              context.push('/admin-users');
-                            },
-                          ),
-                          const Divider(height: 16),
-                          ListTile(
-                            contentPadding: EdgeInsets.zero,
-                            leading: Icon(Icons.graphic_eq_rounded,
-                                color: context.tokens.accent),
-                            title: const Text('Audio Processor Report',
-                                style: TextStyle(
-                                    fontWeight: FontWeight.bold, fontSize: 13)),
-                            subtitle: const Text(
-                                'Background YouTube audio sync, auto-process & logs',
-                                style: TextStyle(fontSize: 13)),
-                            trailing: const Icon(Icons.chevron_right, size: 20),
-                            onTap: () {
-                              context.push('/admin/audio-processor');
-                            },
-                          ),
-                          if (AppConfig.isBeta) ...[
-                            const Divider(height: 16),
-                            ListTile(
-                              contentPadding: EdgeInsets.zero,
-                              leading: Icon(Icons.rocket_launch_outlined,
-                                  color: context.tokens.accent),
-                              title: const Text('Promote to Production',
-                                  style: TextStyle(
-                                      fontWeight: FontWeight.bold, fontSize: 13)),
-                              subtitle: const Text(
-                                  'Release tested beta changes to production users',
-                                  style: TextStyle(fontSize: 13)),
-                              trailing: const Icon(Icons.chevron_right, size: 20),
                               onTap: () {
-                                PromotionSheet.show(context);
+                                context.push('/admin-users');
                               },
                             ),
                           ],
-                        ],
+                        ),
                       ),
                     ),
                   ),
