@@ -8,6 +8,7 @@ import '../../../core/services/user_preference_service.dart';
 import '../../../shared/ui/language_meta.dart';
 import '../../auth/auth_service.dart';
 import '../../channels/channel_service.dart';
+import '../../help/controllers/help_tour_controller.dart';
 import '../services/onboarding_bible_version_resolver.dart';
 
 /// Immutable UI and behavioral state for single-screen Quick Start onboarding.
@@ -432,6 +433,8 @@ class OnboardingController extends ChangeNotifier {
         auth: _authService,
         syncAll: _authService.isAuthenticated,
       );
+
+      await HelpTourController.instance.markFirstRunTourPending();
 
       _updateState(
         _state.copyWith(

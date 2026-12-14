@@ -755,6 +755,36 @@ All user-owned state (channel follows, preferences, watch later, video history, 
 
 ---
 
+## Guided Tour & Help Maintenance Standard
+
+The mobile app includes a 3-layer multilingual guidance system under `apps/mobile/lib/features/help/`:
+1. **Layer 1 — Spotlight Guided Tours** (`TourSpotlightOverlay`, `TourTargetRegistry`, `HelpTourController`)
+2. **Layer 2 — Contextual First-Visit Tips** (`ContextualTipBanner`)
+3. **Layer 3 — Help & Quick Guides Hub** (`HelpHubScreen` at `/help`)
+
+### 1. When Updates Are Mandatory
+
+Whenever an agent or developer implements or modifies a mobile feature that meets **any** of the following conditions, they **must** update `apps/mobile/lib/features/help/` in the same PR:
+
+- **Navigation shell changes**: Adding, removing, reordering, or renaming a root tab in `MainLayoutScreen` (`NavigationBar` / `NavigationRail`) → update App Overview tour copy and `TourTargetRegistry` keys.
+- **Targeted widget refactors**: Moving or replacing any widget carrying a `TourTargetRegistry.instance.keyFor(...)` key (Feed Search/Help/Avatar/Overflow, Bible Version Pill/Verse Area/Appearance/More Menu, NavBar/NavRail) → preserve the key attachment and verify the spotlight cutout still resolves (including `320dp` narrow overflow fallbacks).
+- **New major user-facing features or non-obvious gestures**: Adding a new screen, reader gesture (e.g., double-tap, long-press, swipe), offline capability, or power setting → add or update the relevant Quick Guide in `HelpGuideSpec` / `HelpStrings` (and add a `ContextualTipBanner` if it introduces a discoverability-critical gesture).
+- **Route or setting renames**: Changing any deep-link route referenced by `kHelpGuideSpecs` or `TourId.targetRoute` (e.g., `/bible`, `/downloads`, `/settings?tab=app`, `/library`, `/feed`) → update the route reference so "Try it now →" links never break.
+
+### 2. Multilingual Parity (All 6 Languages Required)
+
+- Every new or edited tour step, contextual tip, or Help Hub guide **must** be translated naturally across all **6 supported languages** in `apps/mobile/lib/features/help/l10n/`:
+  - English (`help_strings_en.dart`)
+  - Hindi (`help_strings_hi.dart`)
+  - Tamil (`help_strings_ta.dart`)
+  - Telugu (`help_strings_te.dart`)
+  - Kannada (`help_strings_kn.dart`)
+  - Malayalam (`help_strings_ml.dart`)
+- **Must not** leave English fallback strings or empty strings in non-English files.
+- Keep `test/features/help/help_controller_and_l10n_test.dart` and `test/features/help/help_widgets_responsive_test.dart` updated and passing (`>= 80%` diff coverage).
+
+---
+
 ## General repository rules
 
 - Run `flutter analyze` and `flutter test` in `apps/mobile` after any UI change;

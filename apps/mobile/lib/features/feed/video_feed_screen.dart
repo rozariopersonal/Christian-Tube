@@ -16,6 +16,9 @@ import '../channels/channel_service.dart';
 import '../curated/services/video_groups_service.dart';
 import '../discovery/controllers/feature_discovery_controller.dart';
 import '../discovery/widgets/discover_feature_card.dart';
+import '../help/controllers/help_tour_controller.dart';
+import '../help/l10n/help_strings_resolver.dart';
+import '../help/services/tour_target_registry.dart';
 import '../profile/user_service.dart';
 import 'video_service.dart';
 
@@ -165,6 +168,7 @@ class _VideoFeedScreenState extends State<VideoFeedScreen> {
         _groupsService,
         _authService,
         _discoveryController,
+        HelpTourController.instance,
         UserSyncService.instance,
         UserService(),
       ]),
@@ -241,6 +245,10 @@ class _VideoFeedScreenState extends State<VideoFeedScreen> {
 
         final collapseActions =
             needsCollapsedActions(MediaQuery.sizeOf(context).width);
+        final helpStrings = HelpStringsResolver.of(
+          context,
+          overrideLangCode: HelpTourController.instance.state.langOverride,
+        );
 
         return Scaffold(
           appBar: AppBar(
@@ -274,17 +282,26 @@ class _VideoFeedScreenState extends State<VideoFeedScreen> {
             actions: collapseActions
                 ? [
                     if (ScreenClass.of(context).isCompact)
-                      SyncAvatarButton(
-                        authService: widget.authService,
-                        radius: 13,
+                      KeyedSubtree(
+                        key: TourTargetRegistry.instance
+                            .keyFor(TourKeySlot.feedSyncAvatar),
+                        child: SyncAvatarButton(
+                          authService: widget.authService,
+                          radius: 13,
+                        ),
                       ),
                     PopupMenuButton<String>(
+                      key: TourTargetRegistry.instance
+                          .keyFor(TourKeySlot.feedOverflowMenu),
                       icon: const Icon(Icons.more_vert),
                       tooltip: 'More',
                       onSelected: (value) {
                         switch (value) {
                           case 'search':
                             context.push('/search');
+                            break;
+                          case 'help':
+                            context.push('/help');
                             break;
                           case 'profile':
                             context.push('/profile');
@@ -297,6 +314,14 @@ class _VideoFeedScreenState extends State<VideoFeedScreen> {
                           child: ListTile(
                             leading: AiSearchIcon(),
                             title: Text('Search'),
+                            contentPadding: EdgeInsets.zero,
+                          ),
+                        ),
+                        PopupMenuItem(
+                          value: 'help',
+                          child: ListTile(
+                            leading: const Icon(Icons.help_outline_rounded),
+                            title: Text(helpStrings.helpTitle),
                             contentPadding: EdgeInsets.zero,
                           ),
                         ),
@@ -313,15 +338,28 @@ class _VideoFeedScreenState extends State<VideoFeedScreen> {
                   ]
                 : [
                     IconButton(
+                      key: TourTargetRegistry.instance
+                          .keyFor(TourKeySlot.feedSearchBtn),
                       icon: const AiSearchIcon(),
                       tooltip: 'Search videos & moments',
                       onPressed: () => context.push('/search'),
                     ),
+                    IconButton(
+                      key: TourTargetRegistry.instance
+                          .keyFor(TourKeySlot.feedHelpBtn),
+                      icon: const Icon(Icons.help_outline_rounded),
+                      tooltip: helpStrings.helpTitle,
+                      onPressed: () => context.push('/help'),
+                    ),
                     if (ScreenClass.of(context).isCompact)
                       Padding(
                         padding: const EdgeInsets.only(right: 8, left: 2),
-                        child: SyncAvatarButton(
-                          authService: widget.authService,
+                        child: KeyedSubtree(
+                          key: TourTargetRegistry.instance
+                              .keyFor(TourKeySlot.feedSyncAvatar),
+                          child: SyncAvatarButton(
+                            authService: widget.authService,
+                          ),
                         ),
                       ),
                   ],

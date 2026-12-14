@@ -1,7 +1,7 @@
 import 'dart:convert';
 import 'package:flutter/material.dart';
 
-/// Canonical set of 20 product feature keys tracked by analytics.
+/// Canonical set of 21 product feature keys tracked by analytics.
 const Set<String> kCanonicalFeatureKeys = {
   'video_feed',
   'video_player',
@@ -23,6 +23,7 @@ const Set<String> kCanonicalFeatureKeys = {
   'saved_scriptures',
   'history',
   'settings',
+  'help',
 };
 
 /// Canonical default values (stringified) for the 16 tracked user settings.
@@ -75,6 +76,7 @@ class AnalyticsCatalog {
     MapEntry('/history', 'history'),
     MapEntry('/settings', 'settings'),
     MapEntry('/preferences', 'settings'),
+    MapEntry('/help', 'help'),
   ];
 
   /// Extracts a normalized route path (without query string or fragment).
