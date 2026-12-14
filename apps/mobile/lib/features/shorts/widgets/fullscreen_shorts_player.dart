@@ -17,7 +17,6 @@ import '../../profile/user_service.dart';
 import '../services/shorts_orchestrator_service.dart';
 import '../services/shorts_dialog_service.dart';
 import '../players/shorts_player.dart';
-import '../players/local_short_player.dart';
 import '../native_shorts_player.dart';
 import 'short_player_overlay.dart';
 import 'my_creations_grid.dart'; // For NonPlayableShortCard
@@ -351,21 +350,7 @@ class _FullscreenShortsPlayerState extends State<FullscreenShortsPlayer> {
     final localItem =
         _activeLocalItems != null ? _activeLocalItems![index] : null;
 
-    final hasLocalVideo = localItem != null &&
-        localItem.localVideoPath != null &&
-        localItem.localVideoPath!.isNotEmpty;
-
-    final isNonPlayableLocalShort = localItem != null &&
-        !hasLocalVideo &&
-        localItem.status != ShortCreationStatus.published;
-
-    Widget? topStatusChip;
-    if (isNonPlayableLocalShort && widget.orchestrator != null) {
-      topStatusChip = CreationStatusChip(
-        item: localItem,
-        onRetry: () => widget.orchestrator!.retryUpload(localItem.id),
-      );
-    }
+    final isNonPlayableLocalShort = localItem != null && !localItem.isPlayable;
 
     // Determine height factor for the right rail
     final heightFactor = _itemCount > 0 ? (index / _itemCount) : 0.0;
@@ -376,34 +361,7 @@ class _FullscreenShortsPlayerState extends State<FullscreenShortsPlayer> {
         if (isNonPlayableLocalShort)
           NonPlayableShortCard(
             item: localItem,
-            onRetry: () => widget.orchestrator!.retryUpload(localItem.id),
             onClose: widget.onClose,
-          )
-        else if (hasLocalVideo && isWithinSlidingWindow)
-          LocalShortPlayer(
-            key: ValueKey('local_slot_${localItem.id}'),
-            item: localItem,
-            isPlaying: isCurrentActive && _isPlaying && widget.isVisible,
-            onProgress: (cur, dur) {
-              if (isCurrentActive && !_isScrubbing && mounted) {
-                setState(() {
-                  _currentPosition = cur;
-                  if (dur > 0) _totalDuration = dur;
-                });
-                final resolvedDur = dur > 0 ? dur.round() : short.durationSeconds;
-                if (cur >= 1 && (cur.floor() != (_lastSavedSecondByShort[short.id] ?? -1))) {
-                  _lastSavedSecondByShort[short.id] = cur.floor();
-                  if (cur.floor() % 2 == 0 ||
-                      (resolvedDur > 0 && cur >= resolvedDur - 10)) {
-                    UserService().saveVideoPosition(
-                      short.id,
-                      cur,
-                      durationSeconds: resolvedDur > 0 ? resolvedDur : null,
-                    );
-                  }
-                }
-              }
-            },
           )
         else if (isWithinSlidingWindow)
           NativeShortsPlayer(
@@ -444,7 +402,6 @@ class _FullscreenShortsPlayerState extends State<FullscreenShortsPlayer> {
           showPlayPauseOverlay: _showPlayPauseOverlay,
           playPauseOverlayPlaying: _playPauseOverlayPlaying,
           onScreenTap: _onScreenTap,
-          topStatusChip: topStatusChip,
           areControlsVisible: _areControlsVisible,
           short: short,
           localItem: localItem,

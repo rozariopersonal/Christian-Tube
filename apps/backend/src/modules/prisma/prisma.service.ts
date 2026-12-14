@@ -28,6 +28,7 @@ export class PrismaService extends PrismaClient implements OnModuleInit, OnModul
       await this.ensureCoreSchema();
       await this.ensureEmbeddingSchema();
       await this.ensureAnalyticsSchema();
+      await this.ensureShortsSchema();
       this.logger.log('✅ PostgreSQL database tables verified and created.');
     } catch (e: any) {
       this.logger.error(`⚠️ Prisma connection or table init error: ${e.message}`);
@@ -623,6 +624,79 @@ export class PrismaService extends PrismaClient implements OnModuleInit, OnModul
         await this.$executeRawUnsafe(sql);
       } catch (e: any) {
         this.logger.warn(`Analytics schema step '${name}' failed: ${e.message}`);
+      }
+    }
+  }
+
+  private async ensureShortsSchema() {
+    const statements: [string, string][] = [
+      [
+        'ShortRequestStatus enum',
+        `DO $$ BEGIN
+          CREATE TYPE "ShortRequestStatus" AS ENUM ('PENDING', 'PROCESSING', 'UPLOADING', 'QUOTA_DEFERRED', 'PUBLISHED', 'FAILED');
+        EXCEPTION WHEN duplicate_object THEN NULL;
+        END $$`,
+      ],
+      [
+        'ShortRequest table',
+        `CREATE TABLE IF NOT EXISTS "ShortRequest" (
+          "id" TEXT NOT NULL PRIMARY KEY,
+          "status" "ShortRequestStatus" NOT NULL DEFAULT 'PENDING',
+          "userId" TEXT,
+          "userEmail" TEXT,
+          "creatorName" TEXT,
+          "sourceVideoId" TEXT NOT NULL,
+          "sourceVideoTitle" TEXT NOT NULL,
+          "sourceVideoThumbnail" TEXT,
+          "sourceChannelId" TEXT,
+          "sourceChannelName" TEXT,
+          "sourceChannelThumbnail" TEXT,
+          "language" TEXT,
+          "category" TEXT,
+          "title" TEXT NOT NULL,
+          "description" TEXT,
+          "clipStartTime" DOUBLE PRECISION NOT NULL,
+          "clipEndTime" DOUBLE PRECISION NOT NULL,
+          "durationSeconds" INTEGER NOT NULL,
+          "cropOffsetX" DOUBLE PRECISION NOT NULL DEFAULT 0.0,
+          "framingMode" TEXT NOT NULL DEFAULT 'portrait9x16',
+          "publishedYoutubeId" TEXT,
+          "errorMessage" TEXT,
+          "attempts" INTEGER NOT NULL DEFAULT 0,
+          "claimedAt" TIMESTAMP(3),
+          "nextRetryAt" TIMESTAMP(3),
+          "processedAt" TIMESTAMP(3),
+          "createdAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
+          "updatedAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP
+        )`,
+      ],
+      [
+        'ShortRequest publishedYoutubeId unique index',
+        `CREATE UNIQUE INDEX IF NOT EXISTS "ShortRequest_publishedYoutubeId_key" ON "ShortRequest"("publishedYoutubeId")`,
+      ],
+      [
+        'ShortRequest queue index',
+        `CREATE INDEX IF NOT EXISTS "ShortRequest_status_nextRetryAt_createdAt_idx" ON "ShortRequest"("status", "nextRetryAt", "createdAt")`,
+      ],
+      [
+        'ShortRequest userId createdAt index',
+        `CREATE INDEX IF NOT EXISTS "ShortRequest_userId_createdAt_idx" ON "ShortRequest"("userId", "createdAt" DESC)`,
+      ],
+      [
+        'ShortRequest sourceVideoId index',
+        `CREATE INDEX IF NOT EXISTS "ShortRequest_sourceVideoId_idx" ON "ShortRequest"("sourceVideoId")`,
+      ],
+      [
+        'ShortRequest sourceChannelId index',
+        `CREATE INDEX IF NOT EXISTS "ShortRequest_sourceChannelId_idx" ON "ShortRequest"("sourceChannelId")`,
+      ],
+    ];
+
+    for (const [name, sql] of statements) {
+      try {
+        await this.$executeRawUnsafe(sql);
+      } catch (e: any) {
+        this.logger.warn(`Shorts schema step '${name}' failed: ${e.message}`);
       }
     }
   }

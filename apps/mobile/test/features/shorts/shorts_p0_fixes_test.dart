@@ -25,7 +25,7 @@ Widget _wrapWithTheme(Widget child, {AppTokens tokens = AppTokens.light}) {
 LocalShortItem _makeLocalItem({
   required String id,
   required String title,
-  ShortCreationStatus status = ShortCreationStatus.readyLocal,
+  ShortCreationStatus status = ShortCreationStatus.submitted,
 }) {
   return LocalShortItem(
     id: id,

@@ -53,6 +53,139 @@ export class SyncService implements OnModuleInit {
       });
   }
 
+  private parseCtMeta(description?: string | null): any {
+    if (!description) return null;
+    const jsonMatch = description.match(/<!--\s*CT_META:\s*(\{.*?\})\s*-->/s);
+    if (!jsonMatch) return null;
+    try {
+      return JSON.parse(jsonMatch[1]);
+    } catch (_) {
+      return null;
+    }
+  }
+
+  private async resolveCustomShortSource(
+    parsedMeta: any,
+    defaults: {
+      channelId: string;
+      channelName: string;
+      channelThumbnail: string | null;
+      channelSubscriberCount?: string | null;
+      category: string;
+    },
+    existing?: {
+      channelId?: string | null;
+      channelName?: string | null;
+      channelThumbnail?: string | null;
+      category?: string | null;
+      metadata?: any;
+    } | null,
+    hostedChannelId?: string | null,
+  ): Promise<{
+    channelId: string;
+    channelName: string;
+    channelThumbnail: string | null;
+    channelSubscriberCount: string | null;
+    category: string;
+    language?: string;
+  }> {
+    let channelId = defaults.channelId;
+    let channelName = defaults.channelName;
+    let channelThumbnail = defaults.channelThumbnail ?? null;
+    let channelSubscriberCount = defaults.channelSubscriberCount ?? null;
+    let category = defaults.category;
+    let language: string | undefined =
+      typeof parsedMeta?.language === 'string' && parsedMeta.language.trim()
+        ? parsedMeta.language.trim()
+        : undefined;
+    let resolved = false;
+
+    if (parsedMeta?.sourceChannelId) {
+      const sourceChannel = await this.prisma.channel
+        .findUnique({ where: { id: parsedMeta.sourceChannelId } })
+        .catch(() => null);
+      if (sourceChannel) {
+        channelId = sourceChannel.id;
+        channelName = sourceChannel.name || parsedMeta.sourceChannelName || channelName;
+        channelThumbnail =
+          sourceChannel.thumbnail ?? parsedMeta.sourceChannelThumbnail ?? channelThumbnail;
+        channelSubscriberCount = sourceChannel.subscriberCount ?? channelSubscriberCount;
+        category = sourceChannel.category || parsedMeta.category || category;
+        if (sourceChannel.language) {
+          language = sourceChannel.language;
+        }
+        resolved = true;
+      }
+    }
+
+    if (
+      parsedMeta?.sourceVideoId &&
+      (!resolved || !language || !category || category === 'General' || category === 'Shorts')
+    ) {
+      const sourceVideo = await this.prisma.video
+        .findUnique({
+          where: { id: parsedMeta.sourceVideoId },
+          include: { channel: true },
+        })
+        .catch(() => null);
+      if (sourceVideo) {
+        if (!resolved) {
+          if (sourceVideo.channelId) {
+            channelId = sourceVideo.channelId;
+            resolved = true;
+          } else if (sourceVideo.channel?.id) {
+            channelId = sourceVideo.channel.id;
+            resolved = true;
+          }
+          channelName =
+            sourceVideo.channelName ||
+            sourceVideo.channel?.name ||
+            parsedMeta.sourceChannelName ||
+            channelName;
+          channelThumbnail =
+            sourceVideo.channelThumbnail ??
+            sourceVideo.channel?.thumbnail ??
+            parsedMeta.sourceChannelThumbnail ??
+            channelThumbnail;
+          channelSubscriberCount =
+            sourceVideo.channelSubscriberCount ??
+            sourceVideo.channel?.subscriberCount ??
+            channelSubscriberCount;
+        }
+        if (!category || category === 'General' || category === 'Shorts') {
+          category =
+            sourceVideo.category ||
+            sourceVideo.channel?.category ||
+            parsedMeta.category ||
+            category;
+        }
+        if (!language) {
+          language =
+            sourceVideo.channel?.language ||
+            (sourceVideo.metadata as any)?.language ||
+            undefined;
+        }
+      }
+    }
+
+    if (!resolved && existing?.channelId && existing.channelId !== hostedChannelId) {
+      channelId = existing.channelId;
+      channelName = existing.channelName || parsedMeta?.sourceChannelName || channelName;
+      channelThumbnail =
+        existing.channelThumbnail ?? parsedMeta?.sourceChannelThumbnail ?? channelThumbnail;
+      category = existing.category || parsedMeta?.category || category;
+    }
+
+    return {
+      channelId,
+      channelName,
+      channelThumbnail,
+      channelSubscriberCount,
+      category,
+      language,
+    };
+  }
+
   private queueVectorUpsert(videos: any[]) {
     if (!this.videoVector || !videos.length) return;
     this.videoVector.upsertVideos(videos).catch((e: any) => {
@@ -396,32 +529,79 @@ export class SyncService implements OnModuleInit {
           const tags = snippet?.tags || [];
           const publishedAt = snippet?.publishedAt ? new Date(snippet.publishedAt) : new Date();
 
-          let parsedMeta: any = null;
-          if (isShort && description) {
-            const jsonMatch = description.match(/<!--\s*CT_META:\s*(\{.*?\})\s*-->/s);
-            if (jsonMatch) {
-              try {
-                parsedMeta = JSON.parse(jsonMatch[1]);
-              } catch (_) {}
-            }
-          }
-
-          const videoMetadata = extractVideoMetadata({
-            title,
-            description,
-            channelTitle: snippet?.channelTitle || channel.name,
-            tags,
-          });
+          const parsedMeta = isShort ? this.parseCtMeta(description) : null;
+          const customChannelId = this.configService.get<string>('shorts.customChannelId');
+          const isCustomChannelSweep = !customChannelId || channelId === customChannelId;
+          const isCustomShort =
+            isShort &&
+            isCustomChannelSweep &&
+            Boolean(parsedMeta?.sourceChannelId || parsedMeta?.sourceVideoId);
 
           const existingCurated = await this.prisma.video.findUnique({
             where: { id: videoId },
-            select: { curatedAt: true, groupId: true, mediaKind: true, type: true, category: true },
+            select: {
+              curatedAt: true,
+              groupId: true,
+              mediaKind: true,
+              type: true,
+              category: true,
+              channelId: true,
+              channelName: true,
+              channelThumbnail: true,
+              sourceVideoId: true,
+              metadata: true,
+            },
           });
           const preserveCurated =
             existingCurated != null &&
             (existingCurated.curatedAt != null ||
               existingCurated.groupId != null ||
               existingCurated.mediaKind !== 'VIDEO');
+
+          let resolvedChannelId = channelId;
+          let resolvedChannelName = snippet?.channelTitle || channel.name;
+          let resolvedChannelThumbnail: string | null = channel.thumbnail ?? null;
+          let resolvedChannelSubscriberCount: string | null = channel.subscriberCount ?? null;
+          let resolvedCategory = videoCategory;
+          let resolvedLanguage: string | undefined;
+
+          if (isCustomShort) {
+            const sourceInfo = await this.resolveCustomShortSource(
+              parsedMeta,
+              {
+                channelId,
+                channelName: resolvedChannelName,
+                channelThumbnail: channel.thumbnail ?? null,
+                channelSubscriberCount: channel.subscriberCount ?? null,
+                category: videoCategory,
+              },
+              existingCurated,
+              customChannelId || channelId,
+            );
+            resolvedChannelId = sourceInfo.channelId;
+            resolvedChannelName = sourceInfo.channelName;
+            resolvedChannelThumbnail = sourceInfo.channelThumbnail;
+            resolvedChannelSubscriberCount = sourceInfo.channelSubscriberCount;
+            resolvedCategory = sourceInfo.category;
+            resolvedLanguage = sourceInfo.language;
+          }
+
+          const extractedMetadata = extractVideoMetadata({
+            title,
+            description,
+            channelTitle: resolvedChannelName,
+            tags,
+          });
+          const videoMetadata: Record<string, any> = isCustomShort
+            ? {
+                ...(extractedMetadata as Record<string, any>),
+                isCustomShort: true,
+                hostedChannelId: customChannelId || channelId,
+                ...(resolvedLanguage || (existingCurated?.metadata as any)?.language
+                  ? { language: resolvedLanguage || (existingCurated?.metadata as any)?.language }
+                  : {}),
+              }
+            : (extractedMetadata as Record<string, any>);
 
           const isNewVideo = existingCurated == null;
           const saved = await this.prisma.video.upsert({
@@ -431,21 +611,23 @@ export class SyncService implements OnModuleInit {
               title,
               description,
               thumbnail: thumb,
-              channelId,
+              channelId: resolvedChannelId,
               publishedAt,
-              channelName: snippet?.channelTitle || channel.name,
-              channelThumbnail: channel.thumbnail,
-              channelSubscriberCount: channel.subscriberCount,
+              channelName: resolvedChannelName,
+              channelThumbnail: resolvedChannelThumbnail,
+              channelSubscriberCount: resolvedChannelSubscriberCount,
               duration,
               viewCount,
               tags,
-              category: preserveCurated ? undefined : videoCategory,
+              category: preserveCurated ? undefined : resolvedCategory,
               metadata: videoMetadata as any,
+              creatorUserId: parsedMeta?.creatorUserId || undefined,
               creatorName: parsedMeta?.creatorName || undefined,
               creatorEmail: parsedMeta?.creatorEmail || undefined,
               sourceVideoId: parsedMeta?.sourceVideoId || undefined,
               clipStartTime: parsedMeta?.startTime != null ? Number(parsedMeta.startTime) : undefined,
               clipEndTime: parsedMeta?.endTime != null ? Number(parsedMeta.endTime) : undefined,
+              cropOffsetX: parsedMeta?.cropOffsetX != null ? Number(parsedMeta.cropOffsetX) : undefined,
             },
             create: {
               id: videoId,
@@ -453,21 +635,23 @@ export class SyncService implements OnModuleInit {
               title,
               description,
               thumbnail: thumb,
-              channelId,
-              channelName: snippet?.channelTitle || channel.name,
-              channelThumbnail: channel.thumbnail,
-              channelSubscriberCount: channel.subscriberCount,
+              channelId: resolvedChannelId,
+              channelName: resolvedChannelName,
+              channelThumbnail: resolvedChannelThumbnail,
+              channelSubscriberCount: resolvedChannelSubscriberCount,
               publishedAt,
               duration,
               viewCount,
               tags,
-              category: videoCategory,
+              category: resolvedCategory,
               metadata: videoMetadata as any,
+              creatorUserId: parsedMeta?.creatorUserId || null,
               creatorName: parsedMeta?.creatorName || null,
               creatorEmail: parsedMeta?.creatorEmail || null,
               sourceVideoId: parsedMeta?.sourceVideoId || null,
               clipStartTime: parsedMeta?.startTime != null ? Number(parsedMeta.startTime) : null,
               clipEndTime: parsedMeta?.endTime != null ? Number(parsedMeta.endTime) : null,
+              cropOffsetX: parsedMeta?.cropOffsetX != null ? Number(parsedMeta.cropOffsetX) : 0.0,
               clippedAt: parsedMeta ? new Date() : null,
             },
           });
@@ -949,12 +1133,27 @@ export class SyncService implements OnModuleInit {
     this.logger.log(`Directly syncing video from YouTube: ${videoId}`);
     const existing = await this.prisma.video.findUnique({
       where: { id: videoId },
-      select: { channelId: true },
+      select: {
+        id: true,
+        channelId: true,
+        channelName: true,
+        channelThumbnail: true,
+        category: true,
+        sourceVideoId: true,
+        metadata: true,
+      },
     });
     const customChannelId = this.configService.get<string>('shorts.customChannelId');
+    const isHostedOnCustomChannel =
+      Boolean(customChannelId) &&
+      (Boolean(existing?.sourceVideoId) ||
+        (existing?.metadata as any)?.hostedChannelId === customChannelId);
+    const expectedChannelId = isHostedOnCustomChannel
+      ? customChannelId || undefined
+      : existing?.channelId || customChannelId || undefined;
     const visibilityMap = await this.youtubeService.verifyVideosVisibility([videoId], {
       allowShortsOAuth: true,
-      expectedChannelId: existing?.channelId || customChannelId || undefined,
+      expectedChannelId,
     });
     const visibility = visibilityMap.get(videoId);
 
@@ -993,27 +1192,62 @@ export class SyncService implements OnModuleInit {
     const finalCategory = isSong ? 'Songs' : 'General';
     const thumb = snippet?.thumbnails?.maxres?.url || snippet?.thumbnails?.high?.url || `https://img.youtube.com/vi/${videoId}/hqdefault.jpg`;
 
-    let parsedMeta: any = null;
-    if (description) {
-      const jsonMatch = description.match(/<!--\s*CT_META:\s*(\{.*?\})\s*-->/s);
-      if (jsonMatch) {
-        try {
-          parsedMeta = JSON.parse(jsonMatch[1]);
-        } catch (_) {}
-      }
+    const parsedMeta = this.parseCtMeta(description);
+    const hasSourceMeta = Boolean(parsedMeta?.sourceChannelId || parsedMeta?.sourceVideoId);
+    const existingHostedChannelId =
+      (existing?.metadata as any)?.hostedChannelId ||
+      (snippet?.channelId && snippet.channelId === customChannelId ? customChannelId : undefined) ||
+      customChannelId ||
+      undefined;
+
+    let resolvedChannelId = channelId;
+    let resolvedChannelName = channelName;
+    let resolvedChannelThumbnail: string | null = existing?.channelThumbnail ?? null;
+    let resolvedCategory = finalCategory;
+    let resolvedCreateCategory = isSong ? 'Songs' : 'Shorts';
+    let resolvedLanguage: string | undefined;
+
+    if (hasSourceMeta) {
+      const sourceInfo = await this.resolveCustomShortSource(
+        parsedMeta,
+        {
+          channelId,
+          channelName,
+          channelThumbnail: resolvedChannelThumbnail,
+          category: finalCategory,
+        },
+        existing,
+        existingHostedChannelId,
+      );
+      resolvedChannelId = sourceInfo.channelId;
+      resolvedChannelName = sourceInfo.channelName;
+      resolvedChannelThumbnail = sourceInfo.channelThumbnail;
+      resolvedCategory = sourceInfo.category;
+      resolvedCreateCategory = sourceInfo.category || resolvedCreateCategory;
+      resolvedLanguage = sourceInfo.language;
     }
 
-    const videoMetadata = extractVideoMetadata({
+    const extractedMetadata = extractVideoMetadata({
       title,
       description,
-      channelTitle: channelName,
+      channelTitle: resolvedChannelName,
     });
+    const isCustomShort =
+      hasSourceMeta ||
+      Boolean((existing?.metadata as any)?.isCustomShort) ||
+      isHostedOnCustomChannel;
+    const videoMetadata: Record<string, any> = isCustomShort
+      ? {
+          ...(extractedMetadata as Record<string, any>),
+          isCustomShort: true,
+          ...(existingHostedChannelId ? { hostedChannelId: existingHostedChannelId } : {}),
+          ...(resolvedLanguage || (existing?.metadata as any)?.language
+            ? { language: resolvedLanguage || (existing?.metadata as any)?.language }
+            : {}),
+        }
+      : (extractedMetadata as Record<string, any>);
 
-    const existingVideo = await this.prisma.video.findUnique({
-      where: { id: videoId },
-      select: { id: true },
-    });
-    const isNewVideo = existingVideo == null;
+    const isNewVideo = existing == null;
 
     const saved = await this.prisma.video.upsert({
       where: { id: videoId },
@@ -1022,9 +1256,10 @@ export class SyncService implements OnModuleInit {
         title,
         description,
         thumbnail: thumb,
-        channelId,
-        channelName,
-        category: finalCategory,
+        channelId: resolvedChannelId,
+        channelName: resolvedChannelName,
+        ...(resolvedChannelThumbnail !== null ? { channelThumbnail: resolvedChannelThumbnail } : {}),
+        category: resolvedCategory,
         publishedAt,
         duration,
         viewCount: stats?.viewCount ? parseInt(stats.viewCount, 10) : 0,
@@ -1043,13 +1278,14 @@ export class SyncService implements OnModuleInit {
         title,
         description,
         thumbnail: thumb,
-        channelId,
-        channelName,
+        channelId: resolvedChannelId,
+        channelName: resolvedChannelName,
+        channelThumbnail: resolvedChannelThumbnail,
         publishedAt,
         duration,
         viewCount: stats?.viewCount ? parseInt(stats.viewCount, 10) : 0,
         tags: ['#Shorts'],
-        category: 'Shorts',
+        category: resolvedCreateCategory,
         metadata: videoMetadata as any,
         creatorUserId: parsedMeta?.creatorUserId || null,
         creatorName: parsedMeta?.creatorName || null,
@@ -1068,7 +1304,7 @@ export class SyncService implements OnModuleInit {
     if (isShort && (parsedMeta?.creatorUserId || parsedMeta?.creatorEmail)) {
       try {
         await (this.prisma as any).shortCreation.upsert({
-          where: { id: `sc_${videoId}` },
+          where: { youtubeVideoId: videoId },
           update: {
             userId: parsedMeta.creatorUserId || undefined,
             userEmail: parsedMeta.creatorEmail || undefined,
@@ -1084,7 +1320,6 @@ export class SyncService implements OnModuleInit {
             cropOffsetX: parsedMeta.cropOffsetX != null ? Number(parsedMeta.cropOffsetX) : undefined,
           },
           create: {
-            id: `sc_${videoId}`,
             userId: parsedMeta.creatorUserId || null,
             userEmail: parsedMeta.creatorEmail || null,
             creatorName: parsedMeta.creatorName || null,

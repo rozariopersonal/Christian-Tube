@@ -3,6 +3,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:mobile/core/models/local_short_item.dart';
 import 'package:mobile/core/models/short.dart';
 import 'package:mobile/core/theme/app_tokens.dart';
+import 'package:mobile/features/shorts/services/shorts_dialog_service.dart';
 import 'package:mobile/features/shorts/widgets/fullscreen_shorts_player.dart';
 import 'package:mobile/features/shorts/widgets/short_bottom_details.dart';
 
@@ -40,7 +41,7 @@ void main() {
     clipStartTime: 0,
     clipEndTime: 30,
     duration: 30,
-    status: ShortCreationStatus.downloading,
+    status: ShortCreationStatus.submitted,
     createdAt: DateTime(2026, 1, 1),
   );
 
@@ -113,5 +114,66 @@ void main() {
 
     expect(tester.getTopLeft(find.byType(PageView)).dy, 28.0);
     await tester.pump(const Duration(seconds: 4));
+  });
+
+  testWidgets(
+      'ShortBottomDetails and details sheet do not display Clipped by creator metadata',
+      (tester) async {
+    final contributedShort = Short(
+      id: 'short-contrib-1',
+      title: 'Walk in Love',
+      videoUrl: 'https://www.youtube.com/shorts/short-contrib-1',
+      channelId: 'ch-1',
+      channelTitle: 'CFC Messages',
+      channelAvatarUrl: '',
+      thumbnailUrl: '',
+      publishedAt: DateTime(2026, 1, 1),
+      durationSeconds: 45,
+      creatorName: 'Brother John',
+    );
+
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: _testTheme(),
+        home: Scaffold(
+          body: Builder(
+            builder: (context) => Column(
+              children: [
+                Expanded(
+                  child: ShortBottomDetails(
+                    short: contributedShort,
+                    areControlsVisible: true,
+                    isScrubbing: false,
+                    currentPosition: 5,
+                    totalDuration: 45,
+                    onStopAllPlatformShorts: () {},
+                    onPushRoute: (_) {},
+                    onShowDetailsSheet: () =>
+                        ShortsDialogService.showShortDetailsSheet(
+                      context,
+                      contributedShort,
+                      () {},
+                    ),
+                    onPanStart: (_) {},
+                    onPanUpdate: (_) {},
+                    onPanEnd: (_) {},
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+    await tester.pump();
+
+    expect(find.textContaining('Clipped by'), findsNothing);
+    expect(find.textContaining('Brother John'), findsNothing);
+
+    await tester.tap(find.text('More'));
+    await tester.pumpAndSettle();
+
+    expect(find.textContaining('Clipped by'), findsNothing);
+    expect(find.textContaining('Brother John'), findsNothing);
   });
 }

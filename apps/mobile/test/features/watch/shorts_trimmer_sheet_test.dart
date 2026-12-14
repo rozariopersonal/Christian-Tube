@@ -130,7 +130,7 @@ void main() {
               .toList();
           expect(overflowErrors, isEmpty);
           expect(tester.takeException(), isNull);
-          expect(find.text('Publish Short (720p)'), findsOneWidget);
+          expect(find.text('Submit Short Request'), findsOneWidget);
         },
       );
     }
