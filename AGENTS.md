@@ -615,6 +615,26 @@ Every user-facing feature release must ship structured release highlights in `re
    - **`WhatsNewScreen` (After Update)**: Shows **all** items in a single-expand accordion (3-line cards, no icons, Markdown `detail`), once per version bump; fresh installs call `WhatsNewPreferences.markSeen(currentVersion)` during onboarding.
    - **Revisit anytime**: Expose a **What's New** entry in `Profile → Help & Tour`.
 4. **Release Checklist**: CI aggregates `releases/unreleased/*.json` into `releases/whats_new.json`, bumps `revision` in `releases/manifest.json`, and generates GitHub Release notes from `whats_new.json`.
+
+### Content & Writing Guidelines (Simple, Descriptive, Zero Jargon)
+
+Every `releases/unreleased/<slug>.json` entry is written for everyday readers, not developers.
+
+1. **Plain Language First**:
+   - **Never** use technical jargon (`bug`, `crash`, `exception`, `null`, `API`, `endpoint`, `cache`, `sync`, `refactor`, `widget`, `PR`, `migration`, `state`, `overflow`).
+   - Lead with the **user benefit** or **visible outcome**, not the code change.
+2. **Field-by-Field Rules**:
+   - **`title`** (3–6 words, single line, no trailing period): Clear, outcome-focused headline (e.g., `"Faster Bible Search"`).
+   - **`summary`** (1–2 short sentences, ~90–120 chars): States *what changed* and *why it helps* so it fits cleanly in 2 lines on the collapsed card.
+   - **`detail`** (2–4 short sentences or bullets in Markdown): Explains *how to use it* or *what works smoothly now*. Use **bold** for UI paths/labels (e.g., **Profile → Downloads**). Keep sentences under 20 words.
+   - **`action`** (optional, 2–3 word `label`): Include only when the user can jump straight to the feature (e.g., `"Open Downloads"`).
+3. **Tone by Badge**:
+   - `new` (**New**): Welcoming and clear; tell the user where to find it in `detail`.
+   - `critical_fix` / `fix` (**Resolved**): Reassuring, never alarmist; describe what works smoothly now.
+   - `improved` (**Improved**): Highlight the noticeable difference (faster, clearer, easier to tap).
+4. **Examples**:
+   - **Avoid**: `"title": "Fix BottomBarVisibilityService race"`, `"summary": "Fixed a bug where the bottom nav bar stayed hidden after exiting fullscreen."`
+   - **Use**: `"title": "Navigation Bar Always Returns"`, `"summary": "Exiting a fullscreen video now reliably brings back the bottom navigation bar."`
   - `applicationId`: `org.rozario.christiantube.mobile`
   - `appName`: `ChristianApp`
   - `apkFileName`: `christian-app.apk`
