@@ -14,18 +14,30 @@ class ShortsTrimmerSheet extends StatefulWidget {
   final String sourceVideoId;
   final String sourceVideoTitle;
   final String? sourceVideoThumbnail;
+  final String? sourceChannelId;
+  final String? sourceChannelName;
+  final String? sourceChannelThumbnail;
+  final String? language;
   final double currentPlayheadSeconds;
   final double totalDurationSeconds;
   final Function(double timestamp)? onLiveSeek;
+  final AuthService? authService;
+  final ShortsOrchestratorService? orchestrator;
 
   const ShortsTrimmerSheet({
     super.key,
     required this.sourceVideoId,
     required this.sourceVideoTitle,
     this.sourceVideoThumbnail,
+    this.sourceChannelId,
+    this.sourceChannelName,
+    this.sourceChannelThumbnail,
+    this.language,
     required this.currentPlayheadSeconds,
     required this.totalDurationSeconds,
     this.onLiveSeek,
+    this.authService,
+    this.orchestrator,
   });
 
   @override
@@ -33,9 +45,13 @@ class ShortsTrimmerSheet extends StatefulWidget {
 }
 
 class _ShortsTrimmerSheetState extends State<ShortsTrimmerSheet> {
-  final AuthService _authService = AuthService();
+  late final AuthService _authService =
+      widget.authService ?? AuthService.shared ?? AuthService();
+  late final ShortsOrchestratorService _orchestrator =
+      widget.orchestrator ?? ShortsOrchestratorService();
   final GlobalKey<ClipPreviewPlayerState> _previewPlayerKey = GlobalKey();
   final ValueNotifier<double> _livePlayheadNotifier = ValueNotifier(0.0);
+  bool _isSubmitting = false;
 
   late TextEditingController _titleController;
   late TextEditingController _creatorNameController;
@@ -179,7 +195,25 @@ class _ShortsTrimmerSheetState extends State<ShortsTrimmerSheet> {
     return '${m.toString().padLeft(2, '0')}:${s.toString().padLeft(2, '0')}';
   }
 
-  void _onPublish() async {
+  Future<void> _onPublish() async {
+    if (_isSubmitting) return;
+
+    final user = _authService.currentUser;
+    if (user == null) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          backgroundColor: context.tokens.surface,
+          behavior: SnackBarBehavior.floating,
+          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+          content: Text(
+            'Please sign in to submit a Short request',
+            style: TextStyle(color: context.tokens.onSurface, fontSize: 13),
+          ),
+        ),
+      );
+      return;
+    }
+
     final title = _titleController.text.trim();
     final creatorName = _creatorNameController.text.trim();
     final creatorEmail = _creatorEmailController.text.trim();
@@ -191,42 +225,69 @@ class _ShortsTrimmerSheetState extends State<ShortsTrimmerSheet> {
       return;
     }
 
-    // Launch background job with framing & crop offsets
-    ShortsOrchestratorService().createShort(
-      sourceVideoId: widget.sourceVideoId,
-      sourceVideoTitle: widget.sourceVideoTitle,
-      sourceVideoThumbnail: widget.sourceVideoThumbnail,
-      title: title,
-      creatorName: creatorName.isNotEmpty ? creatorName : 'Anonymous',
-      creatorEmail: creatorEmail,
-      clipStartTime: _clipStartTime,
-      clipEndTime: _clipEndTime,
-      cropOffsetX: _cropOffsetX,
-      framingMode: _framingMode,
-    );
+    setState(() => _isSubmitting = true);
+    final messenger = ScaffoldMessenger.of(context);
+    final navigator = Navigator.of(context);
+    final tokens = context.tokens;
 
-    // Dismiss bottom sheet immediately so user can resume watching
-    Navigator.of(context).pop();
+    try {
+      await _orchestrator.createShort(
+        sourceVideoId: widget.sourceVideoId,
+        sourceVideoTitle: widget.sourceVideoTitle,
+        sourceVideoThumbnail: widget.sourceVideoThumbnail,
+        sourceChannelId: widget.sourceChannelId,
+        sourceChannelName: widget.sourceChannelName,
+        sourceChannelThumbnail: widget.sourceChannelThumbnail,
+        language: widget.language,
+        title: title,
+        creatorName: creatorName.isNotEmpty
+            ? creatorName
+            : (user.displayName.isNotEmpty ? user.displayName : 'Anonymous'),
+        creatorEmail: creatorEmail.isNotEmpty ? creatorEmail : user.email,
+        clipStartTime: _clipStartTime,
+        clipEndTime: _clipEndTime,
+        cropOffsetX: _cropOffsetX,
+        framingMode: _framingMode,
+      );
 
-    ScaffoldMessenger.of(context).showSnackBar(
-      SnackBar(
-        backgroundColor: context.tokens.surface,
-        behavior: SnackBarBehavior.floating,
-        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
-        content: Row(
-          children: [
-            Icon(Icons.auto_awesome, color: context.tokens.accent, size: 20),
-            const SizedBox(width: 10),
-            Expanded(
-              child: Text(
-                '✂️ Clipping Short (${_formatSeconds(_clipDuration)})... You can check progress under "My Creations"!',
-                style: TextStyle(color: context.tokens.onSurface, fontSize: 13),
+      if (!mounted) return;
+      navigator.pop();
+
+      messenger.showSnackBar(
+        SnackBar(
+          backgroundColor: tokens.surface,
+          behavior: SnackBarBehavior.floating,
+          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+          content: Row(
+            children: [
+              Icon(Icons.auto_awesome, color: tokens.accent, size: 20),
+              const SizedBox(width: 10),
+              Expanded(
+                child: Text(
+                  'Short request submitted! Track status under Contributions.',
+                  style: TextStyle(color: tokens.onSurface, fontSize: 13),
+                ),
               ),
-            ),
-          ],
+            ],
+          ),
         ),
-      ),
-    );
+      );
+    } catch (e) {
+      if (!mounted) return;
+      setState(() => _isSubmitting = false);
+      final colorScheme = Theme.of(context).colorScheme;
+      messenger.showSnackBar(
+        SnackBar(
+          backgroundColor: colorScheme.errorContainer,
+          behavior: SnackBarBehavior.floating,
+          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+          content: Text(
+            'Could not submit Short request. Please try again.',
+            style: TextStyle(color: colorScheme.onErrorContainer, fontSize: 13),
+          ),
+        ),
+      );
+    }
   }
 
   @override
@@ -950,7 +1011,7 @@ class _ShortsTrimmerSheetState extends State<ShortsTrimmerSheet> {
                     controller: _creatorNameController,
                     style: TextStyle(color: tokens.onSurface, fontSize: 14),
                     decoration: InputDecoration(
-                      labelText: 'Clipped by (Your Name)',
+                      labelText: 'Submitted by (Your Name)',
                       labelStyle: TextStyle(color: tokens.onSurfaceMuted),
                       filled: true,
                       fillColor: tokens.surface,
@@ -967,14 +1028,14 @@ class _ShortsTrimmerSheetState extends State<ShortsTrimmerSheet> {
 
                   const SizedBox(height: 24),
 
-                  // 6. PUBLISH BUTTON
+                  // 6. SUBMIT REQUEST BUTTON
                   ConstrainedBox(
                     constraints: const BoxConstraints(
                       minWidth: double.infinity,
                       minHeight: 48,
                     ),
                     child: ElevatedButton(
-                      onPressed: _onPublish,
+                      onPressed: _isSubmitting ? null : _onPublish,
                       style: ElevatedButton.styleFrom(
                         backgroundColor: tokens.accent,
                         foregroundColor: tokens.accent.computeLuminance() > 0.45
@@ -989,18 +1050,32 @@ class _ShortsTrimmerSheetState extends State<ShortsTrimmerSheet> {
                         ),
                         elevation: 4,
                       ),
-                      child: const Row(
+                      child: Row(
                         mainAxisAlignment: MainAxisAlignment.center,
                         mainAxisSize: MainAxisSize.min,
                         children: [
-                          Icon(Icons.rocket_launch, size: 20),
-                          SizedBox(width: 10),
+                          if (_isSubmitting)
+                            SizedBox(
+                              width: 18,
+                              height: 18,
+                              child: CircularProgressIndicator(
+                                strokeWidth: 2,
+                                color: tokens.accent.computeLuminance() > 0.45
+                                    ? tokens.scrim
+                                    : tokens.onScrim,
+                              ),
+                            )
+                          else
+                            const Icon(Icons.rocket_launch, size: 20),
+                          const SizedBox(width: 10),
                           Flexible(
                             child: Text(
-                              'Publish Short (720p)',
+                              _isSubmitting
+                                  ? 'Submitting...'
+                                  : 'Submit Short Request',
                               textAlign: TextAlign.center,
                               softWrap: true,
-                              style: TextStyle(
+                              style: const TextStyle(
                                 fontSize: 16,
                                 fontWeight: FontWeight.bold,
                               ),

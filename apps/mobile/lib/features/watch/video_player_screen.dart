@@ -756,6 +756,19 @@ class _VideoPlayerScreenState extends State<VideoPlayerScreen>
     final initialPlayhead =
         _currentPositionSeconds > 0 ? _currentPositionSeconds : 60.0;
 
+    String? channelLanguage;
+    final channelId = _video?.channelId ?? '';
+    if (channelId.isNotEmpty) {
+      for (final ch in _channelService.channels) {
+        if (ch.id == channelId &&
+            ch.language != null &&
+            ch.language!.isNotEmpty) {
+          channelLanguage = ch.language;
+          break;
+        }
+      }
+    }
+
     showAdaptiveBottomSheet(
       context: context,
       isScrollControlled: true,
@@ -764,6 +777,10 @@ class _VideoPlayerScreenState extends State<VideoPlayerScreen>
         sourceVideoId: _activeVideoId,
         sourceVideoTitle: _video?.title ?? 'Sermon Clip',
         sourceVideoThumbnail: _video?.thumbnailUrl,
+        sourceChannelId: _video?.channelId,
+        sourceChannelName: _video?.channelTitle,
+        sourceChannelThumbnail: _video?.channelAvatarUrl,
+        language: channelLanguage,
         currentPlayheadSeconds: initialPlayhead,
         totalDurationSeconds: durationSec > 0 ? durationSec : 1800.0,
       ),

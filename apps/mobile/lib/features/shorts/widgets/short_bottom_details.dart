@@ -123,40 +123,20 @@ class ShortBottomDetails extends StatelessWidget {
                   ),
                   const SizedBox(width: 8),
                   Expanded(
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Text(
-                          short.groupName != null && short.groupName!.isNotEmpty
-                              ? '@${short.channelTitle} · ${short.groupName}'
-                              : '@${short.channelTitle}',
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                          style: TextStyle(
-                            color: context.tokens.onScrim,
-                            fontWeight: FontWeight.bold,
-                            fontSize: 14,
-                            shadows: [
-                              Shadow(
-                                  color: context.tokens.scrim, blurRadius: 4),
-                            ],
-                          ),
-                        ),
-                        if (short.creatorName != null && short.creatorName!.isNotEmpty)
-                          Text(
-                            '✂️ Clipped by ${short.creatorName}',
-                            style: TextStyle(
-                              color: context.tokens.onScrimMuted,
-                              fontSize: 11,
-                              fontWeight: FontWeight.w500,
-                              shadows: [
-                                Shadow(
-                                    color: context.tokens.scrim,
-                                    blurRadius: 4),
-                              ],
-                            ),
-                          ),
-                      ],
+                    child: Text(
+                      short.groupName != null && short.groupName!.isNotEmpty
+                          ? '@${short.channelTitle} · ${short.groupName}'
+                          : '@${short.channelTitle}',
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: TextStyle(
+                        color: context.tokens.onScrim,
+                        fontWeight: FontWeight.bold,
+                        fontSize: 14,
+                        shadows: [
+                          Shadow(color: context.tokens.scrim, blurRadius: 4),
+                        ],
+                      ),
                     ),
                   ),
                 ],

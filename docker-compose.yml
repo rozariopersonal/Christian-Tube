@@ -110,9 +110,27 @@ services:
       LOCAL_DATABASE_URL: postgresql://postgres:postgres@db:5432/christiantube
     command: ["python", "-u", "worker.py"]
 
+  shorts-processor:
+    build:
+      context: ./services/shorts-processor
+    container_name: christianapp-shorts-processor
+    restart: always
+    depends_on:
+      db:
+        condition: service_healthy
+    env_file:
+      - envs/common.env
+      - ${ENV_FILE:-envs/neon.env}
+    environment:
+      SHORTS_WORK_DIR: /work
+    volumes:
+      - shorts-work:/work
+      - ./services/shorts-processor/worker.py:/app/worker.py
+
 volumes:
   pgdata:
   processor-work:
   content-work:
+  shorts-work:
 
 

@@ -295,12 +295,6 @@ static List<String> wftwManifestUrls() =>
         'articles/${lang.toLowerCase()}/$articleId.json');
   }
 
-  // ── Binaries ──────────────────────────────────────────────────────────────
-
-  /// Precompiled binary packages (e.g. ffmpeg arm64).
-  static List<String> ffmpegBinaryUrls(String assetPath) =>
-      ReleaseAssets.urlsFor(assetPath);
-
   // ── Audio Sermons & Series ───────────────────────────────────────────────
 
   /// Audio catalog manifest listing all available audio series and topics.
