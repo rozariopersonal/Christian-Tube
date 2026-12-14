@@ -356,4 +356,8 @@ static List<String> wftwManifestUrls() =>
   /// the CDN is only a fallback.
   static List<String> manifestUrls() =>
       ReleaseAssets.sourceFirstUrlsFor('manifest.json');
+
+  /// Post-update What's New release highlights.
+  static List<String> whatsNewUrls() =>
+      ReleaseAssets.urlsFor('whats_new.json');
 }

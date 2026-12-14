@@ -30,7 +30,7 @@ List<String> releaseHighlights(String notes) {
     }
     text = text.replaceFirst(RegExp(r'^\w[\w -]{0,24}:\s*'), '');
     if (text.isNotEmpty) highlights.add(text);
-    if (highlights.length == 4) break;
+    if (highlights.length == 3) break;
   }
   return highlights;
 }

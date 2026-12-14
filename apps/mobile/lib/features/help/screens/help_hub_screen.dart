@@ -7,6 +7,9 @@ import '../../../core/layout/content_width.dart';
 import '../../../core/services/user_preference_service.dart';
 import '../../../core/theme/app_tokens.dart';
 import '../../feedback/widgets/voice_feedback_sheet.dart';
+import 'package:shared_preferences/shared_preferences.dart';
+import '../../whats_new/screens/whats_new_screen.dart';
+import '../../whats_new/services/whats_new_service.dart';
 import '../controllers/help_hub_controller.dart';
 import '../controllers/help_tour_controller.dart';
 import '../l10n/help_strings.dart';
@@ -202,6 +205,28 @@ class _HelpHubScreenState extends State<HelpHubScreen> {
                       ),
                     );
                   }),
+                SizedBox(
+                  height: screenClass.isCompact ? AppDimens.sm : AppDimens.md,
+                ),
+                _WhatsNewEntryCard(
+                  onTap: () async {
+                    final prefs = await SharedPreferences.getInstance();
+                    final release = await WhatsNewService(prefs).fetchRelease();
+                    if (!context.mounted || release == null) return;
+                    await Navigator.of(context).push(
+                      MaterialPageRoute<void>(
+                        builder: (_) => WhatsNewScreen(
+                          release: release,
+                          onContinue: () => Navigator.of(context).pop(),
+                          onAction: (action) {
+                            Navigator.of(context).pop();
+                            _navigate(context, action.route, usePush: false);
+                          },
+                        ),
+                      ),
+                    );
+                  },
+                ),
                 SizedBox(
                   height: screenClass.isCompact ? AppDimens.sm : AppDimens.md,
                 ),
@@ -654,6 +679,43 @@ class _EmptySearchCard extends StatelessWidget {
         message,
         textAlign: TextAlign.center,
         style: theme.textTheme.bodyMedium?.copyWith(
+          color: tokens.onSurfaceMuted,
+        ),
+      ),
+    );
+  }
+}
+
+class _WhatsNewEntryCard extends StatelessWidget {
+  final VoidCallback onTap;
+
+  const _WhatsNewEntryCard({required this.onTap});
+
+  @override
+  Widget build(BuildContext context) {
+    final tokens = context.tokens;
+    return Material(
+      color: tokens.surface,
+      shape: RoundedRectangleBorder(
+        borderRadius: BorderRadius.circular(16),
+        side: BorderSide(color: tokens.surfaceBorder),
+      ),
+      child: ListTile(
+        onTap: onTap,
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
+        title: Text(
+          'What’s New',
+          style: TextStyle(
+            color: tokens.onSurface,
+            fontWeight: FontWeight.w600,
+          ),
+        ),
+        subtitle: Text(
+          'See what changed in the latest update',
+          style: TextStyle(color: tokens.onSurfaceMuted),
+        ),
+        trailing: Icon(
+          Icons.chevron_right_rounded,
           color: tokens.onSurfaceMuted,
         ),
       ),

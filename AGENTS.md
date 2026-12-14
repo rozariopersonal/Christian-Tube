@@ -598,6 +598,23 @@ The repository operates on a two-channel release strategy: **Beta** (integration
 ### 2. Side-by-Side App Installations (Beta vs. Production)
 Beta and Production builds are completely isolated applications on Android:
 - **Production**:
+
+---
+
+## Post-Update "What's New" Standard
+
+Every user-facing feature release must ship structured release highlights in `releases/whats_new.json` (served via `GitHubDataService` with `ReleaseRevision` cache-busting):
+
+1. **Per-PR Unreleased Entries (`releases/unreleased/<slug>.json`)**:
+   - Every user-facing `feat:` / `fix:` PR adds a JSON file in `releases/unreleased/<slug>.json` (internal/chore PRs use the `skip-whats-new` label).
+   - Item schema: `id`, `badge` (`"new"` | `"critical_fix"` | `"fix"` | `"improved"`), `important` (`bool`), `title`, `summary` (2-line teaser), `detail` (Markdown rich text), and optional `action` (`{ "label", "route" }`).
+2. **Priority Ordering & Badge Colors**:
+   - Ordered strictly: `new` (**New**, accent) → `critical_fix` (**Resolved**, red) → `fix` (**Resolved**, green) → `improved` (**Improved**, purple).
+3. **Display Rules (`UpdateDialog` vs. `WhatsNewScreen`)**:
+   - **`UpdateDialog` (Before Update)**: Shows only the top 2–3 `important` / `new` items.
+   - **`WhatsNewScreen` (After Update)**: Shows **all** items in a single-expand accordion (3-line cards, no icons, Markdown `detail`), once per version bump; fresh installs call `WhatsNewPreferences.markSeen(currentVersion)` during onboarding.
+   - **Revisit anytime**: Expose a **What's New** entry in `Profile → Help & Tour`.
+4. **Release Checklist**: CI aggregates `releases/unreleased/*.json` into `releases/whats_new.json`, bumps `revision` in `releases/manifest.json`, and generates GitHub Release notes from `whats_new.json`.
   - `applicationId`: `org.rozario.christiantube.mobile`
   - `appName`: `ChristianApp`
   - `apkFileName`: `christian-app.apk`

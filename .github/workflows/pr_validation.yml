@@ -62,6 +62,8 @@ jobs:
               - 'services/**'
             transcriber:
               - 'tools/transcriber/**'
+      - name: Validate What's New JSON
+        run: node scripts/validate-whats-new.mjs
 
   # ============================================================================
   # GATE 1: CODE & UNIT QUALITY GATE

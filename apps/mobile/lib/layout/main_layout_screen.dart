@@ -14,7 +14,12 @@ import '../core/theme/app_tokens.dart';
 import '../core/config/app_config.dart';
 import '../features/auth/auth_service.dart';
 import '../features/shorts/players/shorts_player.dart';
+import 'package:package_info_plus/package_info_plus.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 import '../features/update/update_service.dart';
+import '../features/whats_new/screens/whats_new_screen.dart';
+import '../features/whats_new/services/whats_new_preferences.dart';
+import '../features/whats_new/services/whats_new_service.dart';
 import '../features/update/services/update_preferences.dart';
 import '../features/audio/controllers/audio_player_controller.dart';
 import '../features/audio/widgets/mini_audio_player.dart';
@@ -100,17 +105,62 @@ class _MainLayoutScreenState extends State<MainLayoutScreen>
   }
 
   Future<void> _checkAutoUpdate() async {
-    if (kIsWeb || kDebugMode) return;
+    if (kDebugMode) return;
     // Wait for the root navigator and initial frame to settle
     await Future.delayed(const Duration(milliseconds: 1500));
     if (!mounted) return;
+    var showedUpdateDialog = false;
+    if (!kIsWeb) {
+      try {
+        final updateData = await UpdateService.checkForUpdate();
+        if (updateData != null) {
+          final skipped = await UpdatePreferences.isSkipped(updateData['latestVersion'] as String);
+          if (!skipped && mounted) {
+            showedUpdateDialog = true;
+            UpdateService.showUpdatePopup(context, updateData);
+          }
+        }
+      } catch (_) {
+        // Automatic checks must never interrupt the app.
+      }
+    }
+    if (!showedUpdateDialog) {
+      await _checkWhatsNew();
+    }
+  }
+
+  Future<void> _checkWhatsNew() async {
+    if (!mounted) return;
     try {
-      final updateData = await UpdateService.checkForUpdate();
-      if (updateData == null) return;
-      final skipped = await UpdatePreferences.isSkipped(updateData['latestVersion'] as String);
-      if (!skipped && mounted) UpdateService.showUpdatePopup(context, updateData);
+      final info = await PackageInfo.fromPlatform();
+      final prefs = await SharedPreferences.getInstance();
+      final wnPrefs = WhatsNewPreferences(prefs);
+      final release = await WhatsNewService(prefs).fetchRelease(
+        version: info.version,
+      );
+      if (release == null ||
+          !wnPrefs.shouldShowForUpdate(
+            currentVersion: info.version,
+            showOnUpdate: release.showOnUpdate,
+          )) {
+        return;
+      }
+      await wnPrefs.markSeen(info.version);
+      if (!mounted) return;
+      await Navigator.of(context).push(
+        MaterialPageRoute<void>(
+          builder: (_) => WhatsNewScreen(
+            release: release,
+            onContinue: () => Navigator.of(context).pop(),
+            onAction: (action) {
+              Navigator.of(context).pop();
+              context.go(action.route);
+            },
+          ),
+        ),
+      );
     } catch (_) {
-      // Automatic checks must never interrupt the app.
+      // Non-fatal: What's New must never block app startup.
     }
   }
 
