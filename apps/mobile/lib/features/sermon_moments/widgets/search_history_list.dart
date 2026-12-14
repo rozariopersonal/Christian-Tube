@@ -1,0 +1,174 @@
+import 'package:flutter/material.dart';
+
+import '../../../core/layout/content_width.dart';
+import '../../../core/theme/app_tokens.dart';
+import '../../search/widgets/search_chip_button.dart';
+
+/// Recent searches (or prefix suggestions while typing) plus optional
+/// "Try asking" chips and a footer tip.
+class SearchHistoryList extends StatelessWidget {
+  final String title;
+  final List<String> items;
+  final String prefix;
+  final ValueChanged<String> onSelect;
+  final ValueChanged<String> onFill;
+  final ValueChanged<String> onRemove;
+  final VoidCallback onClearAll;
+  final List<String> tryAsking;
+  final String? tip;
+
+  const SearchHistoryList({
+    super.key,
+    required this.title,
+    required this.items,
+    required this.prefix,
+    required this.onSelect,
+    required this.onFill,
+    required this.onRemove,
+    required this.onClearAll,
+    this.tryAsking = const [],
+    this.tip,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    final tokens = context.tokens;
+    final theme = Theme.of(context);
+    final typing = prefix.trim().isNotEmpty;
+    final muted = theme.textTheme.bodySmall?.copyWith(
+      color: tokens.onSurfaceMuted,
+      fontWeight: FontWeight.w600,
+    );
+
+    return MaxWidthBox(
+      padding: const EdgeInsets.symmetric(horizontal: 12),
+      child: SingleChildScrollView(
+        keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            if (items.isNotEmpty)
+              Padding(
+                padding: const EdgeInsets.fromLTRB(4, 14, 0, 2),
+                child: Row(
+                  children: [
+                    Expanded(
+                      child: Text(title, style: muted),
+                    ),
+                    if (!typing)
+                      TextButton(
+                        onPressed: onClearAll,
+                        child: const Text('Clear all'),
+                      ),
+                  ],
+                ),
+              ),
+            for (final item in items)
+              _HistoryRow(
+                text: item,
+                prefix: typing ? prefix.trim() : '',
+                showDelete: !typing,
+                onTap: () => onSelect(item),
+                onFill: () => onFill(item),
+                onRemove: () => onRemove(item),
+              ),
+            if (!typing && tryAsking.isNotEmpty) ...[
+              Padding(
+                padding: const EdgeInsets.fromLTRB(4, 18, 4, 8),
+                child: Text('Try asking', style: muted),
+              ),
+              Wrap(
+                spacing: 8,
+                runSpacing: 8,
+                children: [
+                  for (final s in tryAsking)
+                    SearchChipButton(label: s, onTap: () => onSelect(s)),
+                ],
+              ),
+            ],
+            if (!typing && tip != null)
+              Padding(
+                padding: const EdgeInsets.fromLTRB(4, 18, 4, 8),
+                child: Text(
+                  tip!,
+                  style: theme.textTheme.bodySmall
+                      ?.copyWith(color: tokens.onSurfaceMuted),
+                ),
+              ),
+            const SizedBox(height: 24),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+class _HistoryRow extends StatelessWidget {
+  final String text;
+  final String prefix;
+  final bool showDelete;
+  final VoidCallback onTap;
+  final VoidCallback onFill;
+  final VoidCallback onRemove;
+
+  const _HistoryRow({
+    required this.text,
+    required this.prefix,
+    required this.showDelete,
+    required this.onTap,
+    required this.onFill,
+    required this.onRemove,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    final tokens = context.tokens;
+    final style = Theme.of(context)
+        .textTheme
+        .bodyMedium
+        ?.copyWith(color: tokens.onSurface);
+    final n = prefix.length.clamp(0, text.length);
+    return InkWell(
+      onTap: onTap,
+      child: ConstrainedBox(
+        constraints: const BoxConstraints(minHeight: 48),
+        child: Row(
+          children: [
+            const SizedBox(width: 4),
+            Icon(Icons.history_rounded, size: 20, color: tokens.onSurfaceMuted),
+            const SizedBox(width: 14),
+            Expanded(
+              child: Text.rich(
+                TextSpan(
+                  style: style,
+                  children: [
+                    TextSpan(
+                      text: text.substring(0, n),
+                      style: const TextStyle(fontWeight: FontWeight.w700),
+                    ),
+                    TextSpan(text: text.substring(n)),
+                  ],
+                ),
+                maxLines: 2,
+                overflow: TextOverflow.ellipsis,
+              ),
+            ),
+            IconButton(
+              tooltip: 'Fill search',
+              onPressed: onFill,
+              icon: Icon(Icons.north_west_rounded,
+                  size: 18, color: tokens.onSurfaceMuted),
+            ),
+            if (showDelete)
+              IconButton(
+                tooltip: 'Remove from history',
+                onPressed: onRemove,
+                icon: Icon(Icons.close_rounded,
+                    size: 18, color: tokens.onSurfaceMuted),
+              ),
+          ],
+        ),
+      ),
+    );
+  }
+}

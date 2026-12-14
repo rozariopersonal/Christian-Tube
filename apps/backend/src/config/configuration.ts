@@ -58,7 +58,28 @@ export default () => {
       selfDeclaredMadeForKids: instanceConfig.shorts?.selfDeclaredMadeForKids ?? true,
     },
     geminiApiKey: process.env.GEMINI_API_KEY,
+    geminiModel: process.env.GEMINI_MODEL || "gemini-2.5-flash-lite",
+    geminiKeyVersion: process.env.GEMINI_KEY_VERSION || "1",
+    sermonVector: {
+      restUrl:
+        process.env.SERMON_UPSTASH_VECTOR_REST_URL ||
+        process.env.UPSTASH_RAG_VECTOR_REST_URL ||
+        process.env.UPSTASH_VECTOR_REST_URL,
+      restToken:
+        process.env.SERMON_UPSTASH_VECTOR_REST_TOKEN ||
+        process.env.UPSTASH_RAG_VECTOR_REST_TOKEN ||
+        process.env.UPSTASH_VECTOR_REST_TOKEN,
+      readOnlyToken:
+        process.env.SERMON_UPSTASH_VECTOR_READ_ONLY_TOKEN ||
+        process.env.UPSTASH_RAG_VECTOR_READ_ONLY_TOKEN,
+      namespace:
+        process.env.SERMON_UPSTASH_VECTOR_NAMESPACE ||
+        process.env.UPSTASH_RAG_NAMESPACE ||
+        "video-chunks",
+      timeoutMs: parseInt(process.env.SERMON_UPSTASH_VECTOR_TIMEOUT_MS || "8000", 10),
+    },
     redis: {
+      cachePrefix: process.env.CACHE_PREFIX,
       upstashRestUrl: process.env.UPSTASH_REDIS_REST_URL,
       upstashRestToken: process.env.UPSTASH_REDIS_REST_TOKEN,
       url: process.env.REDIS_URL || process.env.UPSTASH_REDIS_URL,
@@ -123,3 +144,4 @@ export default () => {
     seedChannels: [],
   };
 };
+

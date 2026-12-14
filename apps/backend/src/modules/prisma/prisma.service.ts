@@ -1,14 +1,28 @@
 import { Injectable, OnModuleInit, OnModuleDestroy, Logger } from '@nestjs/common';
 import { PrismaClient } from '@prisma/client';
+import { asReadOnlyPostgresUrl } from './read-only-postgres-url';
 
 @Injectable()
 export class PrismaService extends PrismaClient implements OnModuleInit, OnModuleDestroy {
   private readonly logger = new Logger(PrismaService.name);
 
+  constructor() {
+    const databaseUrl = process.env.DATABASE_URL;
+    const options = process.env.PIPELINE_DASHBOARD_READ_ONLY === 'true' && databaseUrl
+      ? { datasources: { db: { url: asReadOnlyPostgresUrl(databaseUrl) } } }
+      : {};
+    super(options);
+  }
+
   async onModuleInit() {
     try {
       await this.$connect();
       this.logger.log('✅ Prisma connected successfully to PostgreSQL database.');
+
+      if (process.env.PIPELINE_DASHBOARD_READ_ONLY === 'true') {
+        this.logger.log('Dashboard read-only mode: schema initialization skipped.');
+        return;
+      }
 
       await this.ensureOnlineBibleSchema();
       await this.ensureCoreSchema();

@@ -672,11 +672,12 @@ class TestFetchEligiblePriority(unittest.TestCase):
 
 
 class TestStreamUrlBackfill(unittest.TestCase):
-    def test_candidate_query_scopes_completed_processor_tracks_and_retry_age(self):
+    def test_candidate_query_scopes_completed_audiocom_tracks_and_retry_age(self):
         db, cur = _make_db()
         db.fetch_missing_stream_url_tracks(limit=25, retry_after_seconds=900)
         sql, params = cur.execute.call_args.args
-        self.assertIn("processedBy' IN ('desktop', 'mobile')", sql)
+        self.assertNotIn("processedBy' IN ('desktop', 'mobile')", sql)
+        self.assertIn("t.\"audioUrl\" LIKE 'https://audio.com/%%'", sql)
         self.assertIn("status' = 'completed'", sql)
         self.assertIn('"streamUrl" IS NULL OR BTRIM(t."streamUrl")', sql)
         self.assertIn("INTERVAL '1 second'", sql)
@@ -758,7 +759,7 @@ class TestDualDbAndSync(unittest.TestCase):
                 "DATABASE_URL": "postgresql://neon_user:pass@neon/db",
                 "AUDIO_COM_TOKEN": "aud",
                 "VIDEO_PACE_SECONDS": "45",
-                "DAILY_PROCESS_CAP": "250",
+                "DAILY_PROCESS_CAP": "1",  # Legacy setting is ignored; processing is uncapped.
                 "NEON_PUSH_BATCH_SIZE": "100",
             },
         ):
@@ -766,7 +767,7 @@ class TestDualDbAndSync(unittest.TestCase):
         self.assertEqual(cfg.database_url, "postgresql://postgres:postgres@db:5432/christiantube")
         self.assertEqual(cfg.neon_database_url, "postgresql://neon_user:pass@neon/db")
         self.assertEqual(cfg.video_pace_seconds, 45)
-        self.assertEqual(cfg.daily_process_cap, 250)
+        self.assertFalse(hasattr(cfg, "daily_process_cap"))
         self.assertEqual(cfg.neon_push_batch_size, 100)
 
     def test_load_config_rejects_single_db_mode(self):
@@ -817,7 +818,8 @@ class TestDualDbAndSync(unittest.TestCase):
             [("vid1", "VIDEO", "https://audio.com/1")],
             [],
             [],
-            [("vid1", "{}")],
+            [("vid1", "[00:00 00:05] Sermon text.", "parakeet", 2, 3, 1, 5.0, None, None)],
+            [("vid1", "{}", "{}")],
         ]
         neon_db, _ = _make_db()
         cfg = Config(
@@ -846,6 +848,12 @@ class TestDualDbAndSync(unittest.TestCase):
         status_inserts = [sql for _, sql, _ in captured if 'INSERT INTO "VideoPipelineStatus"' in sql]
         self.assertEqual(len(status_inserts), 1)
         self.assertIn("COALESCE(data.ingest::jsonb, '{}'::jsonb)", status_inserts[0])
+        transcript_inserts = [sql for _, sql, _ in captured if 'INSERT INTO "Transcription"' in sql]
+        self.assertEqual(len(transcript_inserts), 1)
+        self.assertIn('ON CONFLICT ("videoId") DO UPDATE SET', transcript_inserts[0])
+        self.assertTrue(
+            any('"transcription", "updatedAt"' in sql for sql in status_inserts)
+        )
 
     def test_neon_rescue_push_waits_for_hundred_dirty_videos(self):
         import worker

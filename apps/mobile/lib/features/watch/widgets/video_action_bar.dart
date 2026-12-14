@@ -14,6 +14,7 @@ class VideoActionBar extends StatelessWidget {
   final VoidCallback? onNote;
   final bool hasNote;
   final VoidCallback onShare;
+  final String shareLabel;
   final VoidCallback onSave;
   final bool isSaved;
   final VoidCallback? onOpenYouTube;
@@ -28,6 +29,7 @@ class VideoActionBar extends StatelessWidget {
     this.onNote,
     this.hasNote = false,
     required this.onShare,
+    this.shareLabel = 'Share',
     required this.onSave,
     this.isSaved = false,
     this.onOpenYouTube,
@@ -66,7 +68,7 @@ class VideoActionBar extends StatelessWidget {
           ),
         _ActionPill(
           icon: Icons.share_outlined,
-          label: 'Share',
+          label: shareLabel,
           onTap: onShare,
         ),
         _ActionPill(

@@ -183,8 +183,17 @@ void main() {
       });
 
     final service = VideoService.forTesting(dio: dio);
+    final initialFetchSettled = Completer<void>();
+    void onFetchSettled() {
+      if (!service.isLoading && !initialFetchSettled.isCompleted) {
+        initialFetchSettled.complete();
+      }
+    }
+
+    service.addListener(onFetchSettled);
     service.setFilter(onlySubscribed: false);
-    await Future<void>.delayed(const Duration(milliseconds: 20));
+    await initialFetchSettled.future;
+    service.removeListener(onFetchSettled);
 
     expect(service.errorMessage, isNotNull);
     expect(service.isLoading, isFalse);

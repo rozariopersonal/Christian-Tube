@@ -38,6 +38,20 @@ appId: org.rozario.christiantube.mobile
     timeout: 10000
     optional: true
 
+# Revisiting a root tab must not trap Back in a tab loop.
+- tapOn:
+    id: "tab_Audio"
+- assertVisible:
+    text: "YouTube Audio"
+- tapOn:
+    id: "tab_Videos"
+- pressKey: Back
+- assertVisible:
+    text: "YouTube Audio"
+- pressKey: Back
+- assertVisible:
+    text: "ChristianApp"
+
 # 3. Test Navigation Shell: Words (Micro-feed / Scripture) Tab
 - tapOn:
     id: "tab_Words"

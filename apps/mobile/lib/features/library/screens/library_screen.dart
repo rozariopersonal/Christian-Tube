@@ -23,6 +23,7 @@ import '../services/library_data_loader.dart';
 class LibraryScreen extends StatefulWidget {
   final LibraryDataLoader? loader;
   final ArticlesCatalogLoader? articlesLoader;
+  final WftwIndexService? articlesService;
   final ArticlesLanguagesLoader? languagesLoader;
   final SongsCatalogLoader? songsLoader;
   final LibraryLanguagesController? langController;
@@ -31,6 +32,7 @@ class LibraryScreen extends StatefulWidget {
     super.key,
     this.loader,
     this.articlesLoader,
+    this.articlesService,
     this.languagesLoader,
     this.songsLoader,
     this.langController,
@@ -62,7 +64,8 @@ class _LibraryScreenState extends State<LibraryScreen> {
     super.initState();
     _loader = widget.loader ?? BookServiceLibraryLoader();
     _articlesLoader =
-        widget.articlesLoader ?? () => WftwIndexService().getRecentArticles();
+        widget.articlesLoader ??
+            () => (widget.articlesService ?? WftwIndexService()).getArticlesIndex();
     _languagesLoader = widget.languagesLoader;
     _songsLoader = widget.songsLoader ?? () => SongsCatalogService().getSongs();
     _ownsLangController = widget.langController != null &&

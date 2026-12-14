@@ -27,7 +27,10 @@ export class CacheService implements OnModuleDestroy {
 
   constructor(private readonly configService: ConfigService) {
     const instanceId = this.configService.get<string>('instanceId') || 'christian_tube';
-    this.prefix = `ct:${instanceId}`;
+    this.prefix =
+      this.configService.get<string>('redis.cachePrefix') ||
+      process.env.CACHE_PREFIX?.trim() ||
+      `ct:${instanceId}`;
 
     const upstashRestUrl = (
       this.configService.get<string>('redis.upstashRestUrl') ||

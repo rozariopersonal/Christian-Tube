@@ -7,7 +7,6 @@ import '../core/analytics/analytics_service.dart';
 import '../core/engines/active_engine.g.dart';
 import '../core/layout/adaptivity.dart';
 import '../core/layout/shell_back_handler.dart';
-import '../core/navigation/navigation_history_service.dart';
 import '../core/services/bottom_bar_visibility_service.dart';
 import '../core/services/user_sync_service.dart';
 import '../features/user_items/services/user_item_sync_service.dart';
@@ -168,7 +167,6 @@ class _MainLayoutScreenState extends State<MainLayoutScreen>
         }
       }
     }
-    NavigationHistoryService.instance.recordTab(targetPath);
     context.go(targetPath);
   }
 
@@ -223,13 +221,6 @@ class _MainLayoutScreenState extends State<MainLayoutScreen>
     final isDark = theme.brightness == Brightness.dark;
     final tokens = theme.extension<AppTokens>();
     final currentPath = GoRouterState.of(context).uri.path;
-    final router = GoRouter.of(context);
-    final hasPushedRoute = router.canPop() ||
-        router.routerDelegate.currentConfiguration.matches
-            .any((m) => m is ShellRouteMatch && m.matches.length > 1);
-    if (kRootTabs.contains(currentPath) && !hasPushedRoute) {
-      NavigationHistoryService.instance.recordTab(currentPath);
-    }
     final selectedIndex = _getSelectedIndex(currentPath);
     final isAudioPage = currentPath.startsWith('/audio');
     final isWatchRoute = currentPath.startsWith('/watch');

@@ -1,6 +1,6 @@
 param(
     [Parameter(Mandatory = $true, Position = 0)]
-    [ValidateSet("processor", "embedder", "stack", "run", "status", "stop-retired-transcriber")]
+    [ValidateSet("processor", "chunker", "stack", "run", "status", "stop-retired-transcriber")]
     [string]$Command,
     [Parameter(Position = 1)]
     [ValidateSet("start", "stop", "status", "up", "down", "logs", "restart", "build", "sync")]
@@ -19,7 +19,7 @@ param(
 
     Commands:
       ctrl.ps1 processor up|down|logs|restart|build
-      ctrl.ps1 embedder up|down|logs|restart|build
+      ctrl.ps1 chunker up|down|logs|restart|build
       ctrl.ps1 run -VideoId <YouTubeID> [-Redo]
       ctrl.ps1 status
       ctrl.ps1 stop-retired-transcriber
@@ -53,16 +53,16 @@ function Invoke-Processor {
     if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
 }
 
-function Invoke-Embedder {
+function Invoke-Chunker {
     $docker = Resolve-Docker
     if (-not $docker) { Write-Error "docker.exe not found." }
     switch ($Action) {
-        "up"      { & $docker compose -f $Compose up -d --remove-orphans embedder; break }
-        "down"    { & $docker compose -f $Compose stop embedder; break }
-        "restart" { & $docker compose -f $Compose restart embedder; break }
-        "build"   { & $docker compose -f $Compose build embedder; break }
-        "logs"    { & $docker compose -f $Compose logs -f --tail=200 embedder; break }
-        default   { Write-Error "embedder action must be up|down|restart|build|logs" }
+        "up"      { & $docker compose -f $Compose up -d --remove-orphans transcript-chunker; break }
+        "down"    { & $docker compose -f $Compose stop transcript-chunker; break }
+        "restart" { & $docker compose -f $Compose restart transcript-chunker; break }
+        "build"   { & $docker compose -f $Compose build transcript-chunker; break }
+        "logs"    { & $docker compose -f $Compose logs -f --tail=200 transcript-chunker; break }
+        default   { Write-Error "chunker action must be up|down|restart|build|logs" }
     }
     if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
 }
@@ -101,8 +101,8 @@ function Show-Status {
         & $docker compose -f $Compose ps db
         Write-Host "`n== ChristianApp YouTube Video Processor ==" -ForegroundColor Cyan
         & $docker compose -f $Compose ps youtube-processor
-        Write-Host "`n== ChristianApp Embedding Worker ==" -ForegroundColor Cyan
-        & $docker compose -f $Compose ps embedder
+        Write-Host "`n== ChristianApp Transcript Chunker ==" -ForegroundColor Cyan
+        & $docker compose -f $Compose ps transcript-chunker
     } else {
         Write-Host "  docker not found"
     }
@@ -110,7 +110,7 @@ function Show-Status {
 
 switch ($Command) {
     "processor"                { Invoke-Processor }
-    "embedder"                 { Invoke-Embedder }
+    "chunker"                  { Invoke-Chunker }
     "stack"                    { Invoke-Processor }
     "run"                      { Invoke-Run }
     "status"                   { Show-Status }

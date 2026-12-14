@@ -75,6 +75,14 @@ PERMANENT_ERROR_MARKERS: tuple[str, ...] = (
     "taken down",
 )
 
+# Completion push: drain these channels ahead of the wider priority backlog.
+# IDs are the verified local Channel IDs for CFC India, RLCF, and NCCF.
+COMPLETION_FOCUS_CHANNEL_IDS: tuple[str, ...] = (
+    "UCpZG4Vl2tqg5cIfGMocI2Ag",  # CFC India - Zac Poonen
+    "UCL8wQnv6qB7rZtEYfY3vPtw",  # River of Life Christian Fellowship
+    "UCPPkrC9R5ED2R2JRTaQgETw",  # NCCF Church
+)
+
 
 def is_permanent_failure(error_text: str) -> bool:
     """True when the error indicates the source video can never be re-downloaded."""
@@ -93,6 +101,23 @@ def _tz(tz_name: str = "Asia/Kolkata"):
         return ZoneInfo(tz_name)
     except Exception:
         return datetime.timezone(datetime.timedelta(hours=5, minutes=30))
+
+
+def is_daily_devotion_priority_window(
+    start_hour: int = 6,
+    start_minute: int = 0,
+    duration_minutes: int = 30,
+    tz_name: str = "Asia/Kolkata",
+    now: datetime.datetime | None = None,
+) -> bool:
+    """Whether the daily-devotion queue boost is active in the configured timezone."""
+    tz = _tz(tz_name)
+    ref = now or datetime.datetime.now(tz)
+    ref = ref.replace(tzinfo=tz) if ref.tzinfo is None else ref.astimezone(tz)
+    current_seconds = ref.hour * 3600 + ref.minute * 60 + ref.second
+    start_seconds = (start_hour * 3600 + start_minute * 60) % 86400
+    elapsed_seconds = (current_seconds - start_seconds) % 86400
+    return elapsed_seconds < max(1, duration_minutes) * 60
 
 
 def is_recent_video(published_at: Any, days: int = 7, now: datetime.datetime | None = None) -> bool:
@@ -201,7 +226,6 @@ class Config:
         timezone: str = "Asia/Kolkata",
         neon_database_url: str | None = None,
         video_pace_seconds: int = 90,
-        daily_process_cap: int = 500,
         neon_push_batch_size: int = 100,
         local_idle_poll_seconds: int = 600,
         sync_now: bool = False,
@@ -209,6 +233,9 @@ class Config:
         stream_url_batch_size: int = 50,
         stream_url_interval_seconds: int = 300,
         stream_url_retry_after_seconds: int = 900,
+        daily_devotion_priority_start_hour: int = 6,
+        daily_devotion_priority_start_minute: int = 0,
+        daily_devotion_priority_duration_minutes: int = 30,
         daily_devotion_channel_patterns: list[str] | None = None,
         priority_channel_patterns: list[str] | None = None,
     ):
@@ -230,7 +257,6 @@ class Config:
         self.daily_run_minute = daily_run_minute
         self.timezone = timezone
         self.video_pace_seconds = video_pace_seconds
-        self.daily_process_cap = daily_process_cap
         self.neon_push_batch_size = neon_push_batch_size
         self.local_idle_poll_seconds = local_idle_poll_seconds
         self.sync_now = sync_now
@@ -238,6 +264,9 @@ class Config:
         self.stream_url_batch_size = max(1, stream_url_batch_size)
         self.stream_url_interval_seconds = max(30, stream_url_interval_seconds)
         self.stream_url_retry_after_seconds = max(60, stream_url_retry_after_seconds)
+        self.daily_devotion_priority_start_hour = daily_devotion_priority_start_hour
+        self.daily_devotion_priority_start_minute = daily_devotion_priority_start_minute
+        self.daily_devotion_priority_duration_minutes = max(1, daily_devotion_priority_duration_minutes)
         self.daily_devotion_channel_patterns = daily_devotion_channel_patterns or [
             "%daily devotion%", "%daily devotions%", "%daily devotional%",
         ]
@@ -267,6 +296,12 @@ def load_config(args: argparse.Namespace) -> Config:
 
     def _env(name: str, default: str = "") -> str:
         return os.environ.get(name, default).strip()
+
+    def _patterns(name: str, defaults: list[str]) -> list[str]:
+        raw = _env(name)
+        if not raw:
+            return defaults
+        return [f"%{p.strip().lower()}%" for p in raw.split(",") if p.strip()]
 
     local_db_url = _env("LOCAL_DATABASE_URL")
     remote_db_url = _env("NEON_DATABASE_URL") or _env("DATABASE_URL")
@@ -331,7 +366,6 @@ def load_config(args: argparse.Namespace) -> Config:
         daily_run_minute=int(_env("DAILY_RUN_MINUTE", "0")),
         timezone=_env("TIMEZONE", "Asia/Kolkata"),
         video_pace_seconds=int(_env("VIDEO_PACE_SECONDS", "90")),
-        daily_process_cap=int(_env("DAILY_PROCESS_CAP", "500")),
         # Production Neon writes intentionally have a fixed 100-video gate.
         neon_push_batch_size=100,
         local_idle_poll_seconds=int(_env("LOCAL_IDLE_POLL_SECONDS", "600")),
@@ -340,6 +374,9 @@ def load_config(args: argparse.Namespace) -> Config:
         stream_url_batch_size=int(_env("STREAM_URL_BATCH_SIZE", "50")),
         stream_url_interval_seconds=int(_env("STREAM_URL_INTERVAL_SECONDS", "300")),
         stream_url_retry_after_seconds=int(_env("STREAM_URL_RETRY_AFTER_SECONDS", "900")),
+        daily_devotion_priority_start_hour=int(_env("DAILY_DEVOTION_PRIORITY_START_HOUR", "6")),
+        daily_devotion_priority_start_minute=int(_env("DAILY_DEVOTION_PRIORITY_START_MINUTE", "0")),
+        daily_devotion_priority_duration_minutes=int(_env("DAILY_DEVOTION_PRIORITY_DURATION_MINUTES", "30")),
         daily_devotion_channel_patterns=_patterns(
             "DAILY_DEVOTION_CHANNEL_PATTERNS",
             ["%daily devotion%", "%daily devotions%", "%daily devotional%"],
@@ -347,8 +384,7 @@ def load_config(args: argparse.Namespace) -> Config:
         priority_channel_patterns=_patterns(
             "PRIORITY_CHANNEL_PATTERNS",
             [
-                "%cfc india%", "%chennai%", "%rlcf%", "%nccf%",
-                "%river of life%",
+                "%cfc india%", "%chennai%", "%rlcf%", "%river of life%", "%nccf%",
                 "%thirukattupalli%", "%thanjavur%", "%thanjavaur%",
                 "%mumbai%", "%kottayam%", "%huligi%",
             ],
@@ -570,20 +606,38 @@ class Database:
             channel_clause = f" AND ({channel_or})"
             params.extend([f"%{f}%" for f in cfg.channel_filters])
 
-        # Run daily devotion channels first, then the requested channel group,
-        # then the rest. Within each tier, recent uploads remain first.
+        # Daily devotion gets a temporary first-place boost; all configured
+        # priority channels stay ahead of the general backlog all day.
         priority_clause = ""
         if "{priority_clause}" in sql_template:
+            devotion_window_active = is_daily_devotion_priority_window(
+                cfg.daily_devotion_priority_start_hour,
+                cfg.daily_devotion_priority_start_minute,
+                cfg.daily_devotion_priority_duration_minutes,
+                cfg.timezone,
+            )
             priority_clause = (
-                'CASE WHEN LOWER(c."name") LIKE ANY(%s::text[]) THEN 0 ELSE 1 END, '
+                f'CASE WHEN {1 if devotion_window_active else 0} = 1 THEN CASE WHEN LOWER(c."name") LIKE ANY(%s::text[]) THEN 0 ELSE 1 END ELSE 0 END, '
+                'CASE WHEN v."channelId" = ANY(ARRAY['
+                + ",".join(f"'{channel_id}'" for channel_id in COMPLETION_FOCUS_CHANNEL_IDS)
+                + ']::text[]) THEN 0 ELSE 1 END, '
                 'CASE WHEN LOWER(c."name") LIKE ANY(%s::text[]) '
                 'OR v."channelId" = ANY(%s::text[]) THEN 0 ELSE 1 END,'
             )
+            all_priority_patterns = cfg.daily_devotion_channel_patterns + cfg.priority_channel_patterns
             params.extend([
                 cfg.daily_devotion_channel_patterns,
-                cfg.priority_channel_patterns,
+                all_priority_patterns,
                 cfg.priority_channel_ids or [],
             ])
+            if devotion_window_active:
+                log.info(
+                    "Daily devotion priority window active (%02d:%02d for %d minutes, %s)",
+                    cfg.daily_devotion_priority_start_hour,
+                    cfg.daily_devotion_priority_start_minute,
+                    cfg.daily_devotion_priority_duration_minutes,
+                    cfg.timezone,
+                )
 
         query = (
             sql_template
@@ -891,8 +945,9 @@ class Database:
                JOIN "VideoPipelineStatus" s ON s."videoId" = v.id
                WHERE v.type = 'VIDEO'
                  AND v."audioUrl" IS NOT NULL
-                 AND s.ingest->>'processedBy' IN ('desktop', 'mobile')
                  AND s.ingest->>'status' = 'completed'
+                 -- Older completed Audio.com uploads may not have processedBy.
+                 -- Eligibility is determined by the completed ingest + track state.
                  AND t."audioUrl" LIKE 'https://audio.com/%%'
                  AND (t."streamUrl" IS NULL OR BTRIM(t."streamUrl") = '')
                  AND t."updatedAt" <= NOW() - (%s * INTERVAL '1 second')
@@ -1381,28 +1436,44 @@ class AudioComClient:
             "tags": tags,
             "is_listed": True,
         }
-        resp = self._requests.post(
-            f"{self.api}/audio/create",
-            headers=self.headers,
-            json=payload,
-            timeout=30,
-        )
-        # If 401, check Upstash Redis for a refreshed token (rotated by backend)
-        # and retry once before flagging an auth error.
-        if resp.status_code == 401:
-            fresh_token = get_audiocom_token_from_redis()
-            if fresh_token and fresh_token != self.token:
-                log.info("  loaded refreshed AUDIO_COM_TOKEN from Redis; retrying create...")
-                self.token = fresh_token
-                self.headers["Authorization"] = f"Bearer {fresh_token}"
-                resp = self._requests.post(
-                    f"{self.api}/audio/create",
-                    headers=self.headers,
-                    json=payload,
-                    timeout=30,
+        def create_audio_entity() -> Any:
+            response = self._requests.post(
+                f"{self.api}/audio/create",
+                headers=self.headers,
+                json=payload,
+                timeout=30,
+            )
+            # If 401, check Upstash Redis for a rotated token and retry once.
+            if response.status_code == 401:
+                fresh_token = get_audiocom_token_from_redis()
+                if fresh_token and fresh_token != self.token:
+                    log.info("  loaded refreshed AUDIO_COM_TOKEN from Redis; retrying create...")
+                    self.token = fresh_token
+                    self.headers["Authorization"] = f"Bearer {fresh_token}"
+                    response = self._requests.post(
+                        f"{self.api}/audio/create",
+                        headers=self.headers,
+                        json=payload,
+                        timeout=30,
+                    )
+                if response.status_code == 401:
+                    report_audiocom_auth_error(
+                        f"Audio.com returned 401 Unauthorized: {response.text[:200]}"
+                    )
+            return response
+
+        resp = create_audio_entity()
+        if resp.status_code == 422 and tags:
+            try:
+                validation_errors = resp.json().get("errors") or {}
+            except Exception:
+                validation_errors = {}
+            if isinstance(validation_errors, dict) and validation_errors.get("tags"):
+                log.warning(
+                    "  Audio.com rejected optional metadata tags; retrying track creation without tags."
                 )
-            if resp.status_code == 401:
-                report_audiocom_auth_error(f"Audio.com returned 401 Unauthorized: {resp.text[:200]}")
+                payload["tags"] = []
+                resp = create_audio_entity()
         if resp.status_code not in (200, 201):
             raise RuntimeError(f"Audio.com create failed: {resp.status_code} {resp.text[:300]}")
 
@@ -2720,9 +2791,37 @@ def sync_with_neon(
                     (sid, sid, sid),
                 )
 
-            # 1e. Push VideoPipelineStatus with FK guard (deleted private videos) & conflict guard
+            # 1e. Push locally transcribed text with the same 100-video dirty batch.
+            # Chunk rows and vectors remain local-ledger + Upstash data; only the
+            # canonical transcript is mirrored to Neon for the mobile/API clients.
             local_db.cur.execute(
-                """SELECT "videoId", COALESCE("ingest", '{}'::jsonb)::text
+                '''SELECT "videoId", "content", "source", "contentVersion", "wordCount",
+                          "segmentCount", "maxSec", "createdAt", "updatedAt"
+                   FROM "Transcription" WHERE "videoId" = ANY(%s::text[])''',
+                (dirty_ids,),
+            )
+            transcription_rows = local_db.cur.fetchall()
+            if transcription_rows:
+                execute_values(
+                    neon_db.cur,
+                    '''INSERT INTO "Transcription"
+                         ("videoId","content","source","contentVersion","wordCount","segmentCount","maxSec","createdAt","updatedAt")
+                       SELECT data.video_id, data.content, data.source, data.content_version,
+                              data.word_count, data.segment_count, data.max_sec, data.created_at, data.updated_at
+                       FROM (VALUES %s) AS data(video_id, content, source, content_version, word_count, segment_count, max_sec, created_at, updated_at)
+                       WHERE EXISTS (SELECT 1 FROM "Video" v WHERE v."id" = data.video_id)
+                       ON CONFLICT ("videoId") DO UPDATE SET
+                         "content"=EXCLUDED."content", "source"=EXCLUDED."source",
+                         "contentVersion"=EXCLUDED."contentVersion", "wordCount"=EXCLUDED."wordCount",
+                         "segmentCount"=EXCLUDED."segmentCount", "maxSec"=EXCLUDED."maxSec",
+                         "updatedAt"=EXCLUDED."updatedAt"''',
+                    transcription_rows,
+                )
+
+            # 1f. Push VideoPipelineStatus with FK guard (deleted private videos) & conflict guard
+            local_db.cur.execute(
+                """SELECT "videoId", COALESCE("ingest", '{}'::jsonb)::text,
+                          COALESCE("transcription", '{}'::jsonb)::text
                    FROM "VideoPipelineStatus"
                    WHERE "videoId" = ANY(%s::text[])""",
                 (dirty_ids,),
@@ -2731,9 +2830,10 @@ def sync_with_neon(
             if status_rows:
                 execute_values(
                     neon_db.cur,
-                    """INSERT INTO "VideoPipelineStatus" ("videoId", "ingest", "updatedAt")
-                       SELECT data.video_id, COALESCE(data.ingest::jsonb, '{}'::jsonb), CURRENT_TIMESTAMP
-                       FROM (VALUES %s) AS data(video_id, ingest)
+                    """INSERT INTO "VideoPipelineStatus" ("videoId", "ingest", "transcription", "updatedAt")
+                       SELECT data.video_id, COALESCE(data.ingest::jsonb, '{}'::jsonb),
+                              COALESCE(data.transcription::jsonb, '{}'::jsonb), CURRENT_TIMESTAMP
+                       FROM (VALUES %s) AS data(video_id, ingest, transcription)
                        WHERE EXISTS (SELECT 1 FROM "Video" v WHERE v."id" = data.video_id)
                        ON CONFLICT ("videoId") DO UPDATE SET
                          "ingest" = CASE
@@ -2741,6 +2841,7 @@ def sync_with_neon(
                              THEN "VideoPipelineStatus"."ingest"
                            ELSE COALESCE("VideoPipelineStatus"."ingest", '{}'::jsonb) || EXCLUDED."ingest"
                          END,
+                         "transcription" = COALESCE("VideoPipelineStatus"."transcription", '{}'::jsonb) || EXCLUDED."transcription",
                          "updatedAt" = CURRENT_TIMESTAMP""",
                     status_rows,
                 )
@@ -3078,8 +3179,6 @@ def main():
     # ----------------------------------------------------------------------- #
     # Dual-DB Always-On Mode (Local Postgres + Once-a-Day Neon Sync)
     # ----------------------------------------------------------------------- #
-    daily_count = 0
-    daily_date = datetime.datetime.now(_tz(cfg.timezone)).date()
     stream_stop = threading.Event()
     stream_thread = None
     if not cfg.once:
@@ -3101,11 +3200,6 @@ def main():
         stream_thread.start()
     try:
         while _running:
-            today = datetime.datetime.now(_tz(cfg.timezone)).date()
-            if today != daily_date:
-                daily_date = today
-                daily_count = 0
-
             # 1. Cold-start seed OR once-per-calendar-day Neon sync
             sync_state = db.get_sync_state()
             if sync_state["last_pull_at"] is None or should_run_daily_sync(
@@ -3120,20 +3214,10 @@ def main():
                 except Exception as e:
                     log.error("Daily Neon sync failed (will retry on next tick): %s", e)
 
-            # 2. Enforce daily processing cap (still allows daily sync above)
-            if daily_count >= cfg.daily_process_cap:
-                log.info(
-                    "Daily processing cap (%d/%d) reached. Sleeping %ds...",
-                    daily_count, cfg.daily_process_cap, cfg.local_idle_poll_seconds,
-                )
-                if cfg.once:
-                    break
-                _interruptible_sleep(cfg.local_idle_poll_seconds)
-                continue
-
             # 3. Fetch next eligible video(s) from Local Postgres (7d rescue first, then oldest-first)
             orig_limit = cfg.batch_limit
-            cfg.batch_limit = 1 if not cfg.once else min(cfg.batch_limit, max(1, cfg.daily_process_cap - daily_count))
+            if not cfg.once:
+                cfg.batch_limit = 1
             try:
                 videos = db.fetch_eligible_videos(cfg)
             finally:
@@ -3155,7 +3239,6 @@ def main():
                 if res:
                     db.mark_completed(res[0], res[1])
                     db.mark_dirty(res[0])
-                    daily_count += 1
                 else:
                     # Short or failed — still mark dirty so Neon learns about Shorts/dead videos
                     db.mark_dirty(video_id)

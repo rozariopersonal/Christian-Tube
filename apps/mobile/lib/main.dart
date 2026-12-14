@@ -49,6 +49,7 @@ import 'features/profile/user_service.dart';
 import 'features/onboarding/screens/onboarding_screen.dart';
 import 'core/navigation/app_page_transitions.dart';
 import 'core/navigation/navigation_history_service.dart';
+import 'core/navigation/navigation_history_coordinator.dart';
 import 'core/services/user_preference_service.dart';
 import 'features/search/models/video_search_models.dart';
 import 'features/search/search_screen.dart';
@@ -56,6 +57,7 @@ import 'features/sermon_rag/controllers/sermon_chat_controller.dart';
 import 'features/sermon_rag/screens/sermon_chat_screen.dart';
 import 'features/shorts/shorts_feed_screen.dart';
 import 'features/user_items/services/user_item_sync_service.dart';
+import 'features/sermon_moments/models/moment_playback_context.dart';
 import 'features/watch/video_player_screen.dart';
 import 'features/watch_plans/watch_plan_detail_screen.dart';
 import 'features/watch_plans/watch_plans_screen.dart';
@@ -170,6 +172,7 @@ class _ChristianAppState extends State<ChristianApp> {
   final GlobalKey<NavigatorState> _rootNavigatorKey = GlobalKey<NavigatorState>();
   late final GoRouter _router;
   AnalyticsRouteObserver? _analyticsRouteObserver;
+  late final NavigationHistoryCoordinator _historyCoordinator;
 
   @override
   void initState() {
@@ -189,6 +192,7 @@ class _ChristianAppState extends State<ChristianApp> {
 
     _router = GoRouter(
       navigatorKey: _rootNavigatorKey,
+      observers: [ExitConfirmationObserver(NavigationHistoryService.instance)],
       initialLocation: initialLoc,
       redirect: (context, state) {
         if (state.matchedLocation == '/' || state.matchedLocation.isEmpty) {
@@ -208,6 +212,7 @@ class _ChristianAppState extends State<ChristianApp> {
           ),
         ),
         ShellRoute(
+          observers: [ExitConfirmationObserver(NavigationHistoryService.instance)],
           builder: (context, state, child) {
             return MainLayoutScreen(authService: _authService, child: child);
           },
@@ -416,7 +421,10 @@ class _ChristianAppState extends State<ChristianApp> {
                 final playlistTitle = extraMap?['playlistTitle'] as String?;
                 final initialIndex = extraMap?['initialIndex'] as int? ?? 0;
                 final startSec = double.tryParse(state.uri.queryParameters['start'] ?? '') ??
-                    (extraMap?['start'] as num?)?.toDouble();
+                    (extraMap?['start'] as num?)?.toDouble() ??
+                    (extraMap?['startAt'] as num?)?.toDouble();
+                final rawMomentCtx = extraMap?['momentContext'];
+                final momentCtx = rawMomentCtx is MomentPlaybackContext ? rawMomentCtx : null;
 
                 return VideoPlayerScreen(
                   videoId: videoId,
@@ -426,6 +434,7 @@ class _ChristianAppState extends State<ChristianApp> {
                   initialPlaylistIndex: initialIndex,
                   startSeconds: startSec,
                   playNow: extraMap?['playNow'] == true,
+                  momentContext: momentCtx,
                 );
               },
             ),
@@ -603,6 +612,9 @@ class _ChristianAppState extends State<ChristianApp> {
         ),
       ],
     );
+    _historyCoordinator = NavigationHistoryCoordinator(
+      _router, NavigationHistoryService.instance,
+    );
     BiblePassageNavigator.instance.init(_router);
     DeepLinkController.instance.attach(_router);
     _analyticsRouteObserver = AnalyticsRouteObserver(_router)..attach();
@@ -641,6 +653,7 @@ class _ChristianAppState extends State<ChristianApp> {
   @override
   void dispose() {
     _analyticsRouteObserver?.dispose();
+    _historyCoordinator.dispose();
     _authService.removeListener(_onAdminAuthChanged);
     super.dispose();
   }
@@ -658,6 +671,7 @@ class _ChristianAppState extends State<ChristianApp> {
     }
     _wasAdmin = isAdminNow;
   }
+
 
   Widget _buildAudioSection(AudioFormat format, Object? extra) {
     if (AppConfig.instanceId == 'centum_academy') {
@@ -755,3 +769,4 @@ class _NotFoundScreen extends StatelessWidget {
     );
   }
 }
+

@@ -39,6 +39,17 @@ class _FakeLoader implements LibraryDataLoader {
       progress;
 }
 
+class _FakeArticleService implements WftwIndexService {
+  final List<WftwIndexEntry> entries;
+  _FakeArticleService(this.entries);
+
+  @override
+  Future<List<WftwIndexEntry>> getArticlesIndex({bool forceRefresh = false}) async => entries;
+
+  @override
+  dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
+}
+
 Book book(String id, String title) => Book(
       id: id,
       title: title,
@@ -78,6 +89,7 @@ const List<double> kBreakpoints = [320, 600, 840, 1400];
 Widget buildLibrary({
   LibraryDataLoader? loader,
   Future<List<WftwIndexEntry>> Function()? articlesLoader,
+  WftwIndexService? articlesService,
   Future<List<ArticleLanguage>> Function()? languagesLoader,
   Future<List<Song>> Function()? songsLoader,
   LibraryLanguagesController? langController,
@@ -87,6 +99,7 @@ Widget buildLibrary({
     home: LibraryScreen(
       loader: loader,
       articlesLoader: articlesLoader,
+      articlesService: articlesService,
       languagesLoader: languagesLoader,
       songsLoader: songsLoader ?? () async => const [],
       langController: langController ?? LibraryLanguagesController({'All'}),
@@ -147,6 +160,48 @@ void main() {
 
       expect(find.text('Continue Reading'), findsNothing);
       expect(find.text('Books'), findsOneWidget);
+    });
+
+    testWidgets('counts all catalog entries for each selected language',
+        (tester) async {
+      setSurfaceSize(tester, 840, 1000);
+      final languages = LibraryLanguagesController({'All'});
+      final articles = List.generate(
+        40,
+        (i) => WftwIndexEntry(
+          id: '$i', title: 'Article $i', date: '2026-01-01', year: 2026,
+          lang: i < 35 ? 'en' : 'ta',
+        ),
+      );
+      await tester.pumpWidget(buildLibrary(
+        loader: _FakeLoader(books: [
+          book('en', 'English book'),
+          Book.fromMap({'id': 'ta', 'title': 'Tamil book', 'language': 'Tamil'}),
+        ], progress: const []),
+        articlesService: _FakeArticleService(articles),
+        songsLoader: () async => const [
+          Song(id: '1', title: 'English song', language: 'English', verses: ['x']),
+          Song(id: '2', title: 'Tamil song', language: 'ta', verses: ['x']),
+          Song(id: '3', title: 'Tamil song 2', language: 'ta', verses: ['x']),
+        ],
+        langController: languages,
+      ));
+      await tester.pumpAndSettle();
+      expect(find.text('2 Books'), findsOneWidget);
+      expect(find.text('40 Articles'), findsOneWidget);
+      expect(find.text('3 Songs'), findsOneWidget);
+
+      languages.selectLanguages({'ta'});
+      await tester.pumpAndSettle();
+      expect(find.text('1 Book'), findsOneWidget);
+      expect(find.text('5 Articles'), findsOneWidget);
+      expect(find.text('2 Songs'), findsOneWidget);
+
+      languages.selectLanguages({'en', 'ta'});
+      await tester.pumpAndSettle();
+      expect(find.text('2 Books'), findsOneWidget);
+      expect(find.text('40 Articles'), findsOneWidget);
+      expect(find.text('3 Songs'), findsOneWidget);
     });
 
     testWidgets('keeps Articles card visible with 0 Articles when index fails to load',

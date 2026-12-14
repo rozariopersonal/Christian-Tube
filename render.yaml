@@ -121,7 +121,7 @@ services:
       - key: FIREBASE_SERVICE_ACCOUNT_JSON
         sync: false
 
-  # ─── christianapp-test Staging API (develop branch, free tier auto-sleep) ─
+  # ─── christianapp-test Staging API (develop branch, scheduled keep-alive) ─
   - type: web
     name: christianapp-test
     branch: develop
@@ -137,6 +137,8 @@ services:
         value: 3000
       - key: INSTANCE_ID
         value: christian_tube
+      - key: CACHE_PREFIX
+        value: ct:christian_tube_staging
       - key: YOUTUBE_SYNC_ENABLED
         value: "true"
       - key: SYNC_ON_BOOT
@@ -194,6 +196,10 @@ services:
       - key: UPSTASH_VECTOR_REST_URL
         sync: false
       - key: UPSTASH_VECTOR_REST_TOKEN
+        sync: false
+      - key: UPSTASH_REDIS_REST_URL
+        sync: false
+      - key: UPSTASH_REDIS_REST_TOKEN
         sync: false
       - key: UPSTASH_VIDEO_VECTOR_READ_ONLY
         value: "true"

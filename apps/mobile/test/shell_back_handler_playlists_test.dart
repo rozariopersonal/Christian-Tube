@@ -41,11 +41,53 @@ Future<String> _triggerBackFrom(WidgetTester tester, String initialPath) async {
 }
 
 void main() {
-  testWidgets('/watch-later falls back to /profile (not /feed)', (tester) async {
+  testWidgets(
+      'revisited tabs unwind once and return to the default without a loop',
+      (tester) async {
+    final history = NavigationHistoryService.instance;
+    history.reset();
+    ShellBackHandler.resetInterceptors();
+    final router = GoRouter(
+      initialLocation: '/feed',
+      routes: [
+        for (final path in ['/feed', '/audio'])
+          GoRoute(
+            path: path,
+            builder: (context, state) {
+              history.recordTab(state.uri.path);
+              return ShellBackHandler(
+                path: state.uri.path,
+                child: Scaffold(body: Text(state.uri.path)),
+              );
+            },
+          ),
+      ],
+    );
+    await tester.pumpWidget(MaterialApp.router(routerConfig: router));
+    await tester.pumpAndSettle();
+    router.go('/audio');
+    await tester.pumpAndSettle();
+    router.go('/feed');
+    await tester.pumpAndSettle();
+    await tester.binding.handlePopRoute();
+    await tester.pumpAndSettle();
+    expect(find.text('/audio'), findsOneWidget);
+    await tester.binding.handlePopRoute();
+    await tester.pumpAndSettle();
+    expect(find.text('/feed'), findsOneWidget);
+    await tester.binding.handlePopRoute();
+    await tester.pump();
+    expect(find.text('/feed'), findsOneWidget);
+    expect(find.text('Press back again to exit'), findsOneWidget);
+  });
+
+  testWidgets('/watch-later falls back to /profile (not /feed)',
+      (tester) async {
     expect(await _triggerBackFrom(tester, '/watch-later'), '/profile');
   });
 
-  testWidgets('/watch-plans falls back to /profile (not /feed)', (tester) async {
+  testWidgets('/watch-plans falls back to /profile (not /feed)',
+      (tester) async {
     expect(await _triggerBackFrom(tester, '/watch-plans'), '/profile');
   });
 

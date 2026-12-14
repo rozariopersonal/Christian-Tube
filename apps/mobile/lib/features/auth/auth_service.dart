@@ -24,6 +24,7 @@ import '../engines/scripture/services/bible_download_manager.dart';
 import '../engines/scripture/services/saved_scripture_service.dart';
 import '../songs/services/songs_download_manager.dart';
 import '../user_items/services/user_item_sync_service.dart';
+import '../profile/user_service.dart';
 import 'services/auth_session_client.dart';
 import 'services/auth_token_store.dart';
 import 'services/refresh_coordinator.dart';
@@ -45,6 +46,7 @@ class AuthService extends ChangeNotifier {
   final RefreshCoordinator _refreshCoordinator;
   final SessionBootstrap _bootstrap;
   late GoogleSignIn _googleSignIn;
+  int _authOperationVersion = 0;
 
   User? _currentUser;
   bool _isAdmin = false;
@@ -52,6 +54,8 @@ class AuthService extends ChangeNotifier {
   bool _sessionExpired = false;
   String? _lastError;
   void Function()? _unsubExternal;
+  Future<void>? _signOutInFlight;
+  Future<void> _authStorageTail = Future<void>.value();
 
   User? get currentUser => _currentUser;
   bool get isAuthenticated => _currentUser != null;
@@ -67,6 +71,7 @@ class AuthService extends ChangeNotifier {
     AuthSessionClient? sessionClient,
     RefreshCoordinator? refreshCoordinator,
     SessionBootstrap? bootstrap,
+    GoogleSignIn? googleSignInForTesting,
     bool registerAsShared = true,
     bool skipInitialLoad = false,
     User? initialUserForTesting,
@@ -90,7 +95,7 @@ class AuthService extends ChangeNotifier {
     if (registerAsShared) {
       shared = this;
     }
-    _initGoogleSignIn();
+    _googleSignIn = googleSignInForTesting ?? _createGoogleSignIn();
     if (!skipInitialLoad) {
       _refreshCoordinator.addSessionListener(_onCoordinatorSessionChanged);
       _refreshCoordinator.registerSilentGoogleFallback(_trySilentGoogleExchange);
@@ -110,8 +115,8 @@ class AuthService extends ChangeNotifier {
     super.dispose();
   }
 
-  void _initGoogleSignIn() {
-    _googleSignIn = GoogleSignIn(
+  GoogleSignIn _createGoogleSignIn() {
+    return GoogleSignIn(
       clientId: kIsWeb ? AppConfig.googleClientId : null,
       serverClientId: kIsWeb ? null : AppConfig.googleClientId,
       scopes: const ['email', 'profile'],
@@ -150,7 +155,9 @@ class AuthService extends ChangeNotifier {
   }
 
   Future<void> _loadUserFromStorage() async {
+    final operationVersion = _authOperationVersion;
     final user = await _tokenStore.readUser();
+    if (operationVersion != _authOperationVersion) return;
     if (user == null) return;
 
     if (user.id.startsWith('guest_') || user.id.startsWith('user_')) {
@@ -163,6 +170,7 @@ class AuthService extends ChangeNotifier {
 
     _currentUser = user;
     _sessionExpired = await _tokenStore.readSessionExpired();
+    if (operationVersion != _authOperationVersion) return;
     unawaited(UserSyncService.instance.onUserChanged(user.id));
     if (user.email.isNotEmpty) {
       await checkIsAdmin(user.email);
@@ -173,6 +181,7 @@ class AuthService extends ChangeNotifier {
       cachedUser: user,
       fetchSilentGoogleIdToken: _fetchSilentGoogleIdToken,
     );
+    if (operationVersion != _authOperationVersion) return;
     if (result.cleared) {
       _currentUser = null;
       _sessionExpired = false;
@@ -206,6 +215,7 @@ class AuthService extends ChangeNotifier {
   }
 
   Future<String?> _trySilentGoogleExchange() async {
+    final operationVersion = _authOperationVersion;
     try {
       final account = await _googleSignIn.signInSilently();
       if (account == null) return null;
@@ -219,6 +229,7 @@ class AuthService extends ChangeNotifier {
         deviceId: deviceId,
         deviceLabel: _tokenStore.getDeviceLabel(),
       );
+      if (operationVersion != _authOperationVersion) return null;
       final user = res.user ??
           User(
             id: account.id,
@@ -270,6 +281,7 @@ class AuthService extends ChangeNotifier {
   }
 
   Future<bool> checkIsAdmin([String? email]) async {
+    final operationVersion = _authOperationVersion;
     final targetEmail = email ?? _currentUser?.email;
     if (targetEmail == null || targetEmail.isEmpty) {
       _isAdmin = false;
@@ -283,6 +295,10 @@ class AuthService extends ChangeNotifier {
         queryParameters: {'email': targetEmail},
       );
       if (response.statusCode == 200 && response.data != null) {
+        if (operationVersion != _authOperationVersion ||
+            _currentUser?.email != targetEmail) {
+          return false;
+        }
         _isAdmin = response.data['isAdmin'] == true;
         notifyListeners();
         return _isAdmin;
@@ -299,15 +315,48 @@ class AuthService extends ChangeNotifier {
     return signInWithGoogle(onConfirmAccountSwitch: onConfirmAccountSwitch);
   }
 
+  /// Clears Google's cached account before opening the account picker. Calling
+  /// signIn alone can silently return the previously selected Google account.
+  Future<User?> switchGoogleAccount({
+    required AccountSwitchConfirmCallback onConfirmAccountSwitch,
+  }) async {
+    final pendingSignOut = _signOutInFlight;
+    if (pendingSignOut != null) await pendingSignOut;
+    if (_isLoading) return null;
+
+    final operationVersion = ++_authOperationVersion;
+    _isLoading = true;
+    _lastError = null;
+    notifyListeners();
+    try {
+      await _googleSignIn.signOut();
+    } catch (error) {
+      if (operationVersion != _authOperationVersion) return null;
+      _isLoading = false;
+      _lastError = 'Could not open the Google account picker: $error';
+      notifyListeners();
+      return null;
+    }
+    if (operationVersion != _authOperationVersion) return null;
+    _isLoading = false;
+    return signInWithGoogle(onConfirmAccountSwitch: onConfirmAccountSwitch);
+  }
+
   Future<User?> signInWithGoogle({
     AccountSwitchConfirmCallback? onConfirmAccountSwitch,
   }) async {
+    final pendingSignOut = _signOutInFlight;
+    if (pendingSignOut != null) await pendingSignOut;
+    if (_isLoading) return null;
+
+    final operationVersion = ++_authOperationVersion;
     _isLoading = true;
     _lastError = null;
     notifyListeners();
 
     try {
       final account = await _googleSignIn.signIn();
+      if (operationVersion != _authOperationVersion) return null;
       if (account == null) {
         _lastError = null;
         return null;
@@ -323,6 +372,7 @@ class AuthService extends ChangeNotifier {
       } catch (authErr) {
         debugPrint('Google authentication token fetch warning: $authErr');
       }
+      if (operationVersion != _authOperationVersion) return null;
 
       if (idToken == null || idToken.isEmpty) {
         _lastError =
@@ -344,6 +394,7 @@ class AuthService extends ChangeNotifier {
       if (existing != null && existing.id != account.id) {
         if (onConfirmAccountSwitch != null) {
           final confirmed = await onConfirmAccountSwitch(existing, previewUser);
+          if (operationVersion != _authOperationVersion) return null;
           if (!confirmed) {
             try {
               await _googleSignIn.signOut();
@@ -351,28 +402,46 @@ class AuthService extends ChangeNotifier {
             return null;
           }
         }
-        await signOut();
+        await _signOut(
+          signOutGoogleProvider: false,
+          invalidatePendingSignIn: false,
+          preserveLoading: true,
+        );
+        if (operationVersion != _authOperationVersion) return null;
       }
 
       final deviceId = await _tokenStore.getOrCreateDeviceId();
+      if (operationVersion != _authOperationVersion) return null;
       final res = await _sessionClient.exchangeGoogle(
         idToken: idToken,
         deviceId: deviceId,
         deviceLabel: _tokenStore.getDeviceLabel(),
       );
+      if (operationVersion != _authOperationVersion) {
+        unawaited(_sessionClient.logout(accessToken: res.accessToken));
+        return null;
+      }
 
       final user = res.user ?? previewUser;
       final wasExpired = _sessionExpired;
+      final saved = await _withAuthStorageLock(() async {
+        if (operationVersion != _authOperationVersion) return false;
+        await _tokenStore.saveSession(
+          user: user,
+          accessToken: res.accessToken,
+          refreshToken: res.refreshToken,
+          sessionId: res.sessionId,
+        );
+        return true;
+      });
+      if (!saved || operationVersion != _authOperationVersion) {
+        unawaited(_sessionClient.logout(accessToken: res.accessToken));
+        return null;
+      }
       _currentUser = user;
       _sessionExpired = false;
+      _isAdmin = false;
       _refreshCoordinator.clearBackoff();
-
-      await _tokenStore.saveSession(
-        user: user,
-        accessToken: res.accessToken,
-        refreshToken: res.refreshToken,
-        sessionId: res.sessionId,
-      );
       broadcastAuthEvent('session_updated');
 
       _syncUserWithBackend(user);
@@ -382,6 +451,7 @@ class AuthService extends ChangeNotifier {
         unawaited(UserItemSyncService.instance.pullAndPush());
       }
       await checkIsAdmin(user.email);
+      if (operationVersion != _authOperationVersion) return null;
 
       return user;
     } on SessionUnrecoverableException catch (e) {
@@ -430,39 +500,97 @@ class AuthService extends ChangeNotifier {
     });
   }
 
-  Future<void> signOut() async {
-    final accessToken = await _tokenStore.getAccessToken();
-    final sessionId = await _tokenStore.getSessionId();
-    if (accessToken != null &&
-        accessToken.isNotEmpty &&
-        sessionId != null &&
-        sessionId.isNotEmpty) {
-      unawaited(_sessionClient.logout(accessToken: accessToken));
-    }
+  Future<void> signOut() {
+    final pending = _signOutInFlight;
+    if (pending != null) return pending;
+    final operation = _signOut(signOutGoogleProvider: true);
+    _signOutInFlight = operation;
+    return operation.whenComplete(() {
+      if (identical(_signOutInFlight, operation)) _signOutInFlight = null;
+    });
+  }
 
-    try {
-      await _googleSignIn.signOut();
-    } catch (_) {}
-
+  Future<void> _signOut({
+    required bool signOutGoogleProvider,
+    bool invalidatePendingSignIn = true,
+    bool preserveLoading = false,
+  }) async {
+    if (invalidatePendingSignIn) _authOperationVersion++;
     _currentUser = null;
     _isAdmin = false;
     _sessionExpired = false;
+    if (!preserveLoading) _isLoading = false;
     _lastError = null;
     _refreshCoordinator.clearBackoff();
+    notifyListeners();
 
-    await UserSyncService.instance.clearAllDeviceData();
-    await UserItemSyncService.instance.clearForSignOut();
-    await UserPreferenceService.instance.clearForSignOut();
-    await UserPushService.instance.unregisterOnSignOut();
-    await SavedScriptureService().clearAll();
-    await _wipeAllDownloadsAndLocalDatabases();
+    await _withAuthStorageLock(() async {
+      String? accessToken;
+      String? sessionId;
+      try {
+        accessToken = await _tokenStore.getAccessToken();
+        sessionId = await _tokenStore.getSessionId();
+      } catch (error) {
+        debugPrint('Could not read auth credentials for remote logout: $error');
+      }
+      if (accessToken != null &&
+          accessToken.isNotEmpty &&
+          sessionId != null &&
+          sessionId.isNotEmpty) {
+        unawaited(_sessionClient
+            .logout(accessToken: accessToken)
+            .timeout(const Duration(seconds: 3), onTimeout: () {}));
+      }
 
-    try {
-      await _tokenStore.clearAllExceptDeviceId();
-    } catch (_) {}
+      if (signOutGoogleProvider) {
+        try {
+          await _googleSignIn.signOut();
+        } catch (_) {}
+      }
+
+      // Revoke push while credentials are available, then clear the persisted
+      // session and app preferences as one serialized auth-storage operation.
+      await _attemptCleanup(UserPushService.instance.unregisterOnSignOut);
+      try {
+        await _tokenStore.clearAllExceptDeviceId();
+      } catch (error) {
+        debugPrint('Auth storage cleanup warning: $error');
+        try {
+          await _tokenStore.clearSessionTokensOnly();
+        } catch (fallbackError) {
+          debugPrint('Auth token fallback cleanup warning: $fallbackError');
+        }
+      }
+    });
+    await _attemptCleanup(UserSyncService.instance.clearAllDeviceData);
+    await _attemptCleanup(UserService().clearPlaybackDataForSignOut);
+    await _attemptCleanup(UserItemSyncService.instance.clearForSignOut);
+    await _attemptCleanup(UserPreferenceService.instance.clearForSignOut);
+    await _attemptCleanup(SavedScriptureService().clearAll);
+    await _attemptCleanup(_wipeAllDownloadsAndLocalDatabases);
     broadcastAuthEvent('signed_out');
 
     notifyListeners();
+  }
+
+  Future<void> _attemptCleanup(Future<void> Function() cleanup) async {
+    try {
+      await cleanup();
+    } catch (error) {
+      debugPrint('Sign-out data cleanup warning: $error');
+    }
+  }
+
+  Future<T> _withAuthStorageLock<T>(Future<T> Function() action) async {
+    final previous = _authStorageTail;
+    final release = Completer<void>();
+    _authStorageTail = release.future;
+    await previous;
+    try {
+      return await action();
+    } finally {
+      release.complete();
+    }
   }
 
   Future<void> _wipeAllDownloadsAndLocalDatabases() async {

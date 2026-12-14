@@ -32,6 +32,10 @@ import '../../core/config/app_config.dart';
 import 'controllers/video_queue_controller.dart';
 import 'widgets/youtube_playlist_widget.dart';
 import 'players/universal_video_player.dart';
+import 'package:go_router/go_router.dart';
+import '../sermon_moments/models/moment_playback_context.dart';
+import '../sermon_moments/widgets/moment_banner.dart';
+import '../sermon_moments/widgets/moment_list_section.dart';
 import 'widgets/shorts_trimmer_sheet.dart';
 import 'widgets/video_action_bar.dart';
 import '../../core/models/short.dart';
@@ -49,6 +53,7 @@ class VideoPlayerScreen extends StatefulWidget {
   final double? startSeconds;
   final VideoQueueController? queueController;
   final bool playNow;
+  final MomentPlaybackContext? momentContext;
   final PlaylistService? playlistService;
   @visibleForTesting
   final List<Video>? initialRelatedVideos;
@@ -63,6 +68,7 @@ class VideoPlayerScreen extends StatefulWidget {
     this.startSeconds,
     this.queueController,
     this.playNow = false,
+    this.momentContext,
     this.playlistService,
     this.initialRelatedVideos,
   });
@@ -132,6 +138,7 @@ class _VideoPlayerScreenState extends State<VideoPlayerScreen>
   bool _isAutoplay = true;
   bool _routeIsCurrent = false;
   bool _handledPlayNow = false;
+  MomentPlaybackContext? _momentCtx;
 
   @override
   void initState() {
@@ -141,6 +148,7 @@ class _VideoPlayerScreenState extends State<VideoPlayerScreen>
     _activeVideoId = widget.videoId;
     _video = widget.initialVideo;
     _activeStartSeconds = widget.startSeconds;
+    _momentCtx = widget.momentContext;
     if (widget.playlist != null) {
       _playlist = List.from(widget.playlist!);
       _playlistIndex = widget.initialPlaylistIndex;
@@ -687,9 +695,46 @@ class _VideoPlayerScreenState extends State<VideoPlayerScreen>
     _currentPositionSeconds = 0;
   }
 
+  void _goToMoment(int i) {
+    final ctx = _momentCtx;
+    if (ctx == null || i < 0 || i >= ctx.moments.length) return;
+    final next = ctx.withIndex(i);
+    final m = next.current.moment;
+    if (m.videoId == _activeVideoId) {
+      setState(() => _momentCtx = next);
+      seekPlatformMainVideoTo(m.startSeconds.toDouble());
+      resumePlatformMainVideo();
+      return;
+    }
+    if (next.canSwitchWatch) context.pushReplacement(next.currentWatchRoute, extra: next.routeExtra());
+  }
+
+  void _replayMoment() {
+    final ctx = _momentCtx;
+    if (ctx == null) return;
+    seekPlatformMainVideoTo(ctx.current.moment.startSeconds.toDouble());
+    resumePlatformMainVideo();
+  }
+
+  Widget _buildMomentBanner() {
+    final ctx = _momentCtx!;
+    return MomentBanner(
+      momentContext: ctx,
+      onPrevious: ctx.hasPrevious ? () => _goToMoment(ctx.index - 1) : null,
+      onReplay: _replayMoment,
+      onNext: ctx.hasNext ? () => _goToMoment(ctx.index + 1) : null,
+    );
+  }
+
+  Widget _buildMomentList() =>
+      MomentListSection(momentContext: _momentCtx!, onSelect: _goToMoment);
+
   void _shareVideo() {
+    final ctx = _momentCtx;
     final title = _video?.title;
-    final url = DeepLinkService.video(_activeVideoId);
+    final url = ctx != null
+        ? 'https://youtu.be/$_activeVideoId?t=${ctx.current.moment.startSeconds}'
+        : DeepLinkService.video(_activeVideoId);
     final text = (title != null && title.trim().isNotEmpty)
         ? 'Watch "$title" on ${AppConfig.appName}:\n$url'
         : 'Watch on ${AppConfig.appName}:\n$url';
@@ -1011,19 +1056,18 @@ class _VideoPlayerScreenState extends State<VideoPlayerScreen>
   // ── Compact (Phone Portrait) Layout ────────────────────────────────────────
   Widget _buildCompactLayout(BuildContext context, Widget player) {
     final tokens = context.tokens;
-    return Column(
-      children: [
-        AspectRatio(
-          aspectRatio: 16 / 9,
-          child: Container(
-            color: tokens.scrim,
-            child: player,
+    return CustomScrollView(
+      controller: _watchScrollController,
+      slivers: [
+        SliverToBoxAdapter(
+          child: AspectRatio(
+            aspectRatio: 16 / 9,
+            child: Container(
+              color: tokens.scrim,
+              child: player,
+            ),
           ),
         ),
-        Expanded(
-          child: CustomScrollView(
-            controller: _watchScrollController,
-            slivers: [
               SliverToBoxAdapter(
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
@@ -1055,6 +1099,16 @@ class _VideoPlayerScreenState extends State<VideoPlayerScreen>
                       child: _buildDescriptionCard(context),
                     ),
                     const SizedBox(height: 14),
+                    if (_momentCtx != null)
+                      Padding(
+                        padding: const EdgeInsets.symmetric(horizontal: 14),
+                        child: Column(children: [
+                          _buildMomentBanner(),
+                          const SizedBox(height: 12),
+                          _buildMomentList(),
+                          const SizedBox(height: 14),
+                        ]),
+                      ),
                     if (_playlist.isNotEmpty)
                       Padding(
                         padding: const EdgeInsets.symmetric(
@@ -1071,10 +1125,7 @@ class _VideoPlayerScreenState extends State<VideoPlayerScreen>
                 ),
               ),
               ..._relatedSlivers(context),
-              const SliverToBoxAdapter(child: SizedBox(height: 32)),
-            ],
-          ),
-        ),
+        const SliverToBoxAdapter(child: SizedBox(height: 32)),
       ],
     );
   }
@@ -1131,6 +1182,12 @@ class _VideoPlayerScreenState extends State<VideoPlayerScreen>
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
+                  if (_momentCtx != null) ...[
+                    _buildMomentBanner(),
+                    const SizedBox(height: 12),
+                    _buildMomentList(),
+                    const SizedBox(height: 16),
+                  ],
                   if (_playlist.isNotEmpty) ...[
                     _buildPlaylistWidget(context),
                     const SizedBox(height: 16),
@@ -1443,6 +1500,9 @@ class _VideoPlayerScreenState extends State<VideoPlayerScreen>
           onNote: _openNoteEditor,
           hasNote: _hasNote,
           onShare: _shareVideo,
+          shareLabel: _momentCtx != null
+              ? 'Share at ${formatMomentTime(_momentCtx!.current.moment.startSeconds)}'
+              : 'Share',
           onSave: () {
             if (_video != null) {
               SaveToPlaylistSheet.show(
