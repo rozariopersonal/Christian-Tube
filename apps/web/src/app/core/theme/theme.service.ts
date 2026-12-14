@@ -1,6 +1,7 @@
 import { DOCUMENT } from '@angular/common';
 import { Injectable, computed, effect, inject, signal } from '@angular/core';
 import { AuthService } from '../auth/auth.service';
+import { WebAnalyticsService } from '../analytics/web-analytics.service';
 import { UserSyncService } from '../services/user-sync.service';
 
 export type ThemeMode = 'system' | 'light' | 'dark';
@@ -63,6 +64,7 @@ export class ThemeService {
   private readonly doc = inject(DOCUMENT);
   private readonly auth = inject(AuthService);
   private readonly userSync = inject(UserSyncService);
+  private readonly analytics = inject(WebAnalyticsService);
   private readonly systemDark = signal(
     typeof window !== 'undefined' &&
       window.matchMedia?.('(prefers-color-scheme: dark)').matches,
@@ -113,30 +115,46 @@ export class ThemeService {
   }
 
   setThemeMode(mode: ThemeMode, sync = true): void {
+    const prev = this.themeMode();
     this.themeMode.set(mode);
     this.writeStorage(KEY_THEME_MODE, mode);
-    if (sync && this.auth.isAuthenticated()) {
-      this.userSync.enqueuePreference('themeMode', mode);
+    if (sync) {
+      this.analytics.trackSettingChange('themeMode', prev, mode);
+      if (this.auth.isAuthenticated()) {
+        this.userSync.enqueuePreference('themeMode', mode);
+      }
     }
   }
 
   setColorTheme(id: AppColorTheme['id'], sync = true): void {
+    const prev = this.colorTheme().id;
     const found = APP_COLOR_THEMES.find((c) => c.id === id) ?? APP_COLOR_THEMES[0];
     this.colorTheme.set(found);
     this.writeStorage(KEY_COLOR_THEME, found.id);
-    if (sync && this.auth.isAuthenticated()) {
-      this.userSync.enqueuePreference('accentColor', found.id);
+    if (sync) {
+      this.analytics.trackSettingChange('accentColor', prev, found.id);
+      if (this.auth.isAuthenticated()) {
+        this.userSync.enqueuePreference('accentColor', found.id);
+      }
     }
   }
 
-  setAmoled(enabled: boolean): void {
+  setAmoled(enabled: boolean, sync = true): void {
+    const prev = this.isAmoled();
     this.isAmoled.set(enabled);
     this.writeStorage(KEY_AMOLED, String(enabled));
+    if (sync) {
+      this.analytics.trackSettingChange('isAmoled', prev, enabled);
+    }
   }
 
-  setAppFont(font: AppFontFamily): void {
+  setAppFont(font: AppFontFamily, sync = true): void {
+    const prev = this.appFont();
     this.appFont.set(font);
     this.writeStorage(KEY_APP_FONT, font);
+    if (sync) {
+      this.analytics.trackSettingChange('appFont', prev, font);
+    }
   }
 
   private ensureFontLoaded(font: AppFontFamily): void {

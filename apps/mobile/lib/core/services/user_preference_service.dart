@@ -3,6 +3,7 @@ import 'dart:convert';
 import 'package:flutter/foundation.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
+import '../analytics/analytics_service.dart';
 import '../api/api_client.dart';
 import '../config/app_config.dart';
 import '../engines/active_engine.g.dart';
@@ -198,6 +199,8 @@ class UserPreferenceService extends ChangeNotifier {
       rethrow;
     }
 
+    _trackPreferenceChanges(previous, newPreferences);
+
     final sync = UserSyncService.instance;
     if (syncWithBackend &&
         (auth == null || auth.currentUser?.id == sync.activeUserId) &&
@@ -316,6 +319,43 @@ class UserPreferenceService extends ChangeNotifier {
     if (!await prefs.setString(_prefStorageKey, jsonEncode(data))) {
       throw StateError('Could not save preferences on this device');
     }
+  }
+
+  void _trackPreferenceChanges(
+    UserPreference previous,
+    UserPreference next,
+  ) {
+    final analytics = AnalyticsService.instance;
+    analytics.trackSettingChange(
+      'defaultPage',
+      previous.defaultPage,
+      next.defaultPage,
+    );
+    analytics.trackSettingChange(
+      'languages',
+      previous.languages,
+      next.languages,
+    );
+    analytics.trackSettingChange(
+      'primaryBibleVersionId',
+      previous.primaryBibleVersionId,
+      next.primaryBibleVersionId,
+    );
+    analytics.trackSettingChange(
+      'lockScreenWordFeedEnabled',
+      previous.lockScreenWordFeedEnabled,
+      next.lockScreenWordFeedEnabled,
+    );
+    analytics.trackSettingChange(
+      'lockScreenRefreshIntervalMinutes',
+      previous.lockScreenRefreshIntervalMinutes,
+      next.lockScreenRefreshIntervalMinutes,
+    );
+    analytics.trackSettingChange(
+      'videoBackgroundAudioHandoff',
+      previous.videoBackgroundAudioHandoff,
+      next.videoBackgroundAudioHandoff,
+    );
   }
 
   Future<void> clearForSignOut() async {

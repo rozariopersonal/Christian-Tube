@@ -1,0 +1,364 @@
+import 'package:flutter/material.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:mobile/core/theme/app_tokens.dart';
+import 'package:mobile/features/admin/controllers/admin_analytics_controller.dart';
+import 'package:mobile/features/admin/models/admin_analytics_models.dart';
+import 'package:mobile/features/admin/screens/admin_analytics_screen.dart';
+import 'package:mobile/features/admin/services/admin_analytics_route_guard.dart';
+import 'package:mobile/features/admin/services/admin_analytics_service.dart';
+
+void _setSurfaceSize(WidgetTester tester, double width, double height) {
+  tester.view.physicalSize = Size(width, height);
+  tester.view.devicePixelRatio = 1.0;
+  addTearDown(tester.view.reset);
+}
+
+ThemeData _lightTheme() => ThemeData(
+      brightness: Brightness.light,
+      colorScheme: ColorScheme.fromSeed(
+        seedColor: AppTokens.light.accent,
+        brightness: Brightness.light,
+      ),
+      extensions: const [AppTokens.light],
+    );
+
+ThemeData _amoledTheme() => ThemeData(
+      brightness: Brightness.dark,
+      colorScheme: ColorScheme.fromSeed(
+        seedColor: AppTokens.dark.accent,
+        brightness: Brightness.dark,
+      ),
+      extensions: [
+        AppTokens.dark.copyWith(background: const Color(0xFF000000)),
+      ],
+    );
+
+class _FakeAdminAnalyticsService extends AdminAnalyticsService {
+  int heatmapCalls = 0;
+  int? lastDays;
+  String? lastPlatform;
+  int rollupCalls = 0;
+
+  @override
+  Future<HeatmapReport> getHeatmap({
+    int days = 30,
+    String platform = 'all',
+  }) async {
+    heatmapCalls += 1;
+    lastDays = days;
+    lastPlatform = platform;
+    return _sampleHeatmap(days: days, platform: platform);
+  }
+
+  @override
+  Future<SettingsHeatmapReport> getSettings({
+    int days = 30,
+    String platform = 'all',
+  }) async {
+    return _sampleSettings(days: days, platform: platform);
+  }
+
+  @override
+  Future<ActivityGridReport> getActivityGrid({
+    int days = 30,
+    String platform = 'all',
+  }) async {
+    return _sampleActivityGrid(days: days, platform: platform);
+  }
+
+  @override
+  Future<HiddenGemsReport> getHiddenGems({
+    int days = 30,
+    String platform = 'all',
+  }) async {
+    return _sampleHiddenGems(days: days, platform: platform);
+  }
+
+  @override
+  Future<RollupResult> runRollup({int days = 30}) async {
+    rollupCalls += 1;
+    return RollupResult(daysProcessed: days, rowsUpserted: 42);
+  }
+}
+
+class _FakeAdminAnalyticsController extends AdminAnalyticsController {
+  final List<int> setDaysCalls = [];
+  final List<String> setPlatformCalls = [];
+  int loadCalls = 0;
+
+  _FakeAdminAnalyticsController({required AdminAnalyticsState initialState})
+      : super(service: _FakeAdminAnalyticsService(), initialState: initialState);
+
+  @override
+  Future<void> load() async {
+    loadCalls += 1;
+  }
+
+  @override
+  Future<void> setDays(int days) async {
+    setDaysCalls.add(days);
+    await super.setDays(days);
+  }
+
+  @override
+  Future<void> setPlatform(String platform) async {
+    setPlatformCalls.add(platform);
+    await super.setPlatform(platform);
+  }
+}
+
+HeatmapReport _sampleHeatmap({int days = 30, String platform = 'all'}) {
+  return HeatmapReport(
+    days: days,
+    platform: platform,
+    generatedAt: '2026-12-14T04:00:00.000Z',
+    totalActiveActors: 124,
+    totalEvents: 980,
+    avgSessionDwellSec: 42.5,
+    features: const [
+      FeatureHeatmapRow(
+        featureKey: 'bible_reader',
+        label: 'Bible Reader',
+        activeActors: 92,
+        adoptionPct: 74.2,
+        totalEvents: 520,
+        eventsPerUser: 5.7,
+        avgDwellSec: 88.0,
+        repeat7dPct: 61.5,
+        hiddenGemScore: 9.8,
+        trendDeltaPct: 12.4,
+      ),
+      FeatureHeatmapRow(
+        featureKey: 'video_feed',
+        label: 'Video Feed',
+        activeActors: 80,
+        adoptionPct: 64.5,
+        totalEvents: 460,
+        eventsPerUser: 5.8,
+        avgDwellSec: 36.2,
+        repeat7dPct: 48.0,
+        hiddenGemScore: 6.4,
+        trendDeltaPct: -4.2,
+      ),
+    ],
+    nudgeSummary: const NudgeFunnelSummary(
+      totalShown: 200,
+      totalClicked: 48,
+      totalDismissed: 60,
+      totalConverted: 28,
+      ctrPct: 24.0,
+      treatmentConversionPct: 14.0,
+      holdoutConversionPct: 5.6,
+      liftPct: 8.4,
+    ),
+  );
+}
+
+HiddenGemsReport _sampleHiddenGems({int days = 30, String platform = 'all'}) {
+  return HiddenGemsReport(
+    days: days,
+    platform: platform,
+    generatedAt: '2026-12-14T04:00:00.000Z',
+    totalActiveActors: 124,
+    gems: const [
+      FeatureHeatmapRow(
+        featureKey: 'verse_study',
+        label: 'Verse Study',
+        activeActors: 18,
+        adoptionPct: 14.5,
+        totalEvents: 112,
+        eventsPerUser: 6.2,
+        avgDwellSec: 95.0,
+        repeat7dPct: 55.0,
+        hiddenGemScore: 24.5,
+        trendDeltaPct: 18.0,
+      ),
+    ],
+  );
+}
+
+SettingsHeatmapReport _sampleSettings({int days = 30, String platform = 'all'}) {
+  return SettingsHeatmapReport(
+    days: days,
+    platform: platform,
+    generatedAt: '2026-12-14T04:00:00.000Z',
+    settings: const [
+      SettingHeatmapRow(
+        settingKey: 'bible_font_size',
+        defaultValue: '16',
+        uniqueChangers: 40,
+        totalChanges: 58,
+        nonDefaultPct: 72.5,
+        toggleChurnPct: 15.0,
+        distribution: [
+          SettingDistributionItem(
+            value: '18',
+            count: 22,
+            pct: 55.0,
+            isDefault: false,
+          ),
+          SettingDistributionItem(
+            value: '16',
+            count: 11,
+            pct: 27.5,
+            isDefault: true,
+          ),
+        ],
+      ),
+    ],
+  );
+}
+
+ActivityGridReport _sampleActivityGrid({int days = 30, String platform = 'all'}) {
+  final cells = <ActivityGridCell>[
+    for (int dow = 0; dow < 7; dow++)
+      for (int hour = 0; hour < 24; hour++)
+        ActivityGridCell(
+          dow: dow,
+          hour: hour,
+          events: (dow == 0 && hour == 10) ? 35 : (hour % 4 == 0 ? 8 : 0),
+          uniqueActors: (dow == 0 && hour == 10) ? 14 : 3,
+        ),
+  ];
+  return ActivityGridReport(
+    days: days,
+    platform: platform,
+    generatedAt: '2026-12-14T04:00:00.000Z',
+    maxEvents: 35,
+    cells: cells,
+  );
+}
+
+AdminAnalyticsState _populatedState() {
+  return AdminAnalyticsState(
+    days: 30,
+    platform: 'all',
+    heatmap: _sampleHeatmap(),
+    hiddenGems: _sampleHiddenGems(),
+    settings: _sampleSettings(),
+    activityGrid: _sampleActivityGrid(),
+  );
+}
+
+void main() {
+  group('adminAnalyticsRedirect', () {
+    test('redirects non-admin users to /profile and allows admins', () {
+      expect(adminAnalyticsRedirect(false), '/profile');
+      expect(adminAnalyticsRedirect(true), isNull);
+    });
+  });
+
+  group('AdminAnalyticsController', () {
+    test('loads all reports and updates filters + rollup', () async {
+      final service = _FakeAdminAnalyticsService();
+      final controller = AdminAnalyticsController(service: service);
+      addTearDown(controller.dispose);
+
+      await controller.load();
+      expect(service.heatmapCalls, 1);
+      expect(controller.state.heatmap?.totalActiveActors, 124);
+      expect(controller.state.settings?.settings.length, 1);
+      expect(controller.state.hiddenGems?.gems.length, 1);
+      expect(controller.state.activityGrid?.cells.length, 168);
+
+      await controller.setDays(7);
+      expect(controller.state.days, 7);
+      expect(service.lastDays, 7);
+      expect(service.heatmapCalls, 2);
+
+      await controller.setPlatform('android');
+      expect(controller.state.platform, 'android');
+      expect(service.lastPlatform, 'android');
+      expect(service.heatmapCalls, 3);
+
+      final rollup = await controller.runRollup();
+      expect(rollup?.rowsUpserted, 42);
+      expect(service.rollupCalls, 1);
+      expect(service.heatmapCalls, 4);
+    });
+  });
+
+  group('AdminAnalyticsScreen responsive & theme checks', () {
+    final themes = <(String, ThemeData)>[
+      ('light', _lightTheme()),
+      ('dark/AMOLED', _amoledTheme()),
+    ];
+
+    for (final (themeLabel, themeData) in themes) {
+      for (final width in [320.0, 600.0, 840.0, 1400.0]) {
+        testWidgets(
+            'renders KPI, Hidden Gems, Feature Heatmap, and Settings without overflow at ${width}px ($themeLabel)',
+            (tester) async {
+          _setSurfaceSize(tester, width, 900);
+          final controller =
+              _FakeAdminAnalyticsController(initialState: _populatedState());
+          addTearDown(controller.dispose);
+
+          await tester.pumpWidget(
+            MaterialApp(
+              theme: themeData,
+              home: AdminAnalyticsScreen(controller: controller),
+            ),
+          );
+          await tester.pumpAndSettle();
+
+          expect(tester.takeException(), isNull,
+              reason: 'Unexpected exception/overflow at $width ($themeLabel)');
+          expect(find.byIcon(Icons.arrow_back), findsNothing);
+          expect(find.text('Analytics Heatmap'), findsOneWidget);
+
+          // KPI values
+          expect(find.text('124'), findsOneWidget);
+          expect(find.text('980'), findsOneWidget);
+          expect(find.text('42.5s'), findsOneWidget);
+          expect(find.text('+8.4%'), findsOneWidget);
+
+          // Hidden Gems
+          expect(find.text('Hidden Gems'), findsOneWidget);
+          expect(find.text('Verse Study'), findsOneWidget);
+          expect(find.text('Score 24.5'), findsOneWidget);
+
+          // Feature Heatmap rows
+          expect(find.text('Feature Usage Heatmap'), findsOneWidget);
+          expect(find.text('Bible Reader'), findsOneWidget);
+          expect(find.text('Video Feed'), findsOneWidget);
+
+          // Scroll down to verify Settings section & Activity Grid render cleanly
+          await tester.scrollUntilVisible(
+            find.text('bible_font_size'),
+            250,
+            scrollable: find.byType(Scrollable).first,
+          );
+          await tester.pumpAndSettle();
+
+          expect(tester.takeException(), isNull);
+          expect(find.text('Settings Usage & Toggle Churn'), findsOneWidget);
+          expect(find.text('bible_font_size'), findsOneWidget);
+          expect(find.text('Churn 15.0%'), findsOneWidget);
+        });
+      }
+    }
+
+    testWidgets('tapping 7d filter chip calls controller.setDays(7)',
+        (tester) async {
+      _setSurfaceSize(tester, 600, 900);
+      final controller =
+          _FakeAdminAnalyticsController(initialState: _populatedState());
+      addTearDown(controller.dispose);
+
+      await tester.pumpWidget(
+        MaterialApp(
+          theme: _lightTheme(),
+          home: AdminAnalyticsScreen(controller: controller),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      await tester.tap(find.text('7d'));
+      await tester.pumpAndSettle();
+
+      expect(controller.setDaysCalls, [7]);
+      expect(controller.state.days, 7);
+    });
+  });
+}

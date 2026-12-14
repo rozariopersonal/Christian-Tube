@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'package:flutter/foundation.dart';
 import 'package:just_audio/just_audio.dart';
+import '../../../core/analytics/analytics_service.dart';
 import '../../auth/auth_service.dart';
 import '../models/audio_track.dart';
 import '../models/playback_state.dart';
@@ -254,6 +255,11 @@ class AudioPlayerController extends ChangeNotifier {
     int? resumePositionSec,
     bool isVideoHandoff = false,
   }) async {
+    AnalyticsService.instance.trackFeatureAction(
+      'audio_sermons',
+      'audio_play',
+      metadata: {'trackId': track.id, 'seriesId': track.seriesId},
+    );
     if (!isVideoHandoff) {
       _activeVideoHandoff = null;
     }

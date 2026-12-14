@@ -222,6 +222,14 @@ export const routes: Routes = [
           ),
       },
       {
+        path: 'admin/analytics',
+        canActivate: [adminGuard],
+        loadComponent: () =>
+          import('./features/admin/pages/admin-analytics.component').then(
+            (m) => m.AdminAnalyticsComponent,
+          ),
+      },
+      {
         path: 'curated-videos',
         canActivate: [adminGuard],
         loadComponent: () =>

@@ -21,6 +21,7 @@ import { ChannelService } from '../../features/channels/services/channel.service
 import { VideoMiniPlayerComponent } from '../../features/videos/components/video-mini-player.component';
 import { VideoLibraryService } from '../../features/videos/services/video-library.service';
 import { ScreenClassService } from './screen-class.service';
+import { WebAnalyticsService } from '../analytics/web-analytics.service';
 import { ReaderFullscreenService } from '../services/reader-fullscreen.service';
 import { SaveToPlaylistModalComponent } from '../../shared/ui/save-to-playlist-modal.component';
 import { ToastHostComponent } from '../../shared/ui/toast-host.component';
@@ -271,6 +272,15 @@ const COMPACT_SUBPAGE_PREFIXES = [
                   <div class="nav-divider"></div>
                   <div class="nav-group">
                     <span class="nav-heading">Admin</span>
+                    <a
+                      class="side-link"
+                      routerLink="/admin/analytics"
+                      routerLinkActive="active"
+                      (click)="closeDrawerIfNeeded()"
+                    >
+                      <span class="material-symbols-rounded">analytics</span>
+                      <span>Analytics Heatmap</span>
+                    </a>
                     <a
                       class="side-link"
                       routerLink="/admin/users"
@@ -911,6 +921,7 @@ export class MainShellComponent implements OnInit {
   readonly theme = inject(ThemeService);
   readonly readerFullscreen = inject(ReaderFullscreenService);
   private readonly router = inject(Router);
+  private readonly analytics = inject(WebAnalyticsService);
 
   readonly appName = AppConfig.appName;
   readonly primaryNav = PRIMARY_NAV;
@@ -982,6 +993,7 @@ export class MainShellComponent implements OnInit {
   });
 
   ngOnInit(): void {
+    this.analytics.init();
     void this.channels.loadSubscriptions();
     void this.channels.fetchChannels();
     this.router.events

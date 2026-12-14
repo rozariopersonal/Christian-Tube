@@ -10,6 +10,7 @@ import {
 } from '@angular/core';
 import { RouterLink } from '@angular/router';
 import { ScreenClassService } from '../../../core/layout/screen-class.service';
+import { WebAnalyticsService } from '../../../core/analytics/web-analytics.service';
 import { ContentPreferencesService } from '../../../core/services/content-preferences.service';
 import { HeaderSearchService } from '../../../core/services/header-search.service';
 import { LanguageDropdownComponent } from '../../../shared/ui/language-dropdown.component';
@@ -118,6 +119,7 @@ import { SongsService } from '../services/songs.service';
               class="song-card ca-stagger-item ca-interactive-card"
               [style.--stagger-i]="$index < 8 ? $index : 7"
               [routerLink]="['/song', song.id]"
+              (click)="analytics.trackFeatureAction('songs', 'song_play', { songId: song.id })"
             >
               <div class="song-icon-box">
                 <span class="material-symbols-rounded">lyrics</span>
@@ -365,6 +367,7 @@ export class SongsLibraryComponent implements OnInit {
   private readonly prefs = inject(ContentPreferencesService);
   private readonly headerSearch = inject(HeaderSearchService);
   private readonly destroyRef = inject(DestroyRef);
+  readonly analytics = inject(WebAnalyticsService);
 
   readonly query = signal('');
   readonly selectedLanguages = signal<string[]>(this.prefs.preferredLanguages());

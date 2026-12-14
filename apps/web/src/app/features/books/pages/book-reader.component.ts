@@ -18,6 +18,7 @@ import { FormsModule } from '@angular/forms';
 import { ActivatedRoute, Router } from '@angular/router';
 import { combineLatest } from 'rxjs';
 import { ScreenClassService } from '../../../core/layout/screen-class.service';
+import { WebAnalyticsService } from '../../../core/analytics/web-analytics.service';
 import { HeaderSlotService } from '../../../core/services/header-slot.service';
 import { ReaderAppearanceService } from '../../../core/services/reader-appearance.service';
 import { ReaderFullscreenService } from '../../../core/services/reader-fullscreen.service';
@@ -2146,6 +2147,7 @@ interface ImageSpread {
 export class BookReaderComponent implements OnInit, AfterViewInit {
   private readonly headerSlot = inject(HeaderSlotService);
   private readonly destroyRef = inject(DestroyRef);
+  private readonly analytics = inject(WebAnalyticsService);
 
   @ViewChild('topbarCenter') topbarCenterRef?: TemplateRef<unknown>;
   @ViewChild('topbarRight') topbarRightRef?: TemplateRef<unknown>;
@@ -3268,6 +3270,10 @@ export class BookReaderComponent implements OnInit, AfterViewInit {
         this.toc()?.chapters.length,
       );
       this.lines.set(lines);
+      this.analytics.trackFeatureAction('books', 'book_read', {
+        bookId,
+        chapter: ch,
+      });
       const toc = this.toc();
       if (toc) {
         const catalogItem = this.booksService

@@ -3,6 +3,7 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
 
+import '../core/analytics/analytics_service.dart';
 import '../core/engines/active_engine.g.dart';
 import '../core/layout/adaptivity.dart';
 import '../core/layout/shell_back_handler.dart';
@@ -72,6 +73,11 @@ class _MainLayoutScreenState extends State<MainLayoutScreen>
           unawaited(UserItemSyncService.instance.pullAndPush());
         }),
       );
+    }
+    if (state == AppLifecycleState.paused) {
+      AnalyticsService.instance.onAppPaused();
+    } else if (state == AppLifecycleState.resumed) {
+      AnalyticsService.instance.onAppResumed();
     }
   }
 

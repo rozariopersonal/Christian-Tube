@@ -3,6 +3,7 @@ import 'dart:math' as math;
 import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
 
+import '../../core/analytics/analytics_service.dart';
 import '../../core/layout/adaptivity.dart';
 import '../../core/layout/content_width.dart';
 import '../../core/layout/shell_back_handler.dart';
@@ -131,12 +132,22 @@ class _SearchScreenState extends State<SearchScreen> {
   void _submitSearch(String raw) {
     final trimmed = raw.trim();
     if (trimmed.isEmpty) return;
+    AnalyticsService.instance.trackFeatureAction(
+      'video_search',
+      'search_query',
+      metadata: {'filter': _controller.state.filter.name},
+    );
     FocusScope.of(context).unfocus();
     _scrollToTop();
     _controller.search(trimmed);
   }
 
   void _selectTopic(String topic) {
+    AnalyticsService.instance.trackFeatureAction(
+      'video_search',
+      'search_query',
+      metadata: {'filter': _controller.state.filter.name, 'topic': topic},
+    );
     _textController.value = TextEditingValue(
       text: topic,
       selection: TextSelection.collapsed(offset: topic.length),
@@ -334,6 +345,14 @@ class _SearchScreenState extends State<SearchScreen> {
             selectedSort: state.sort,
             onSelectFilter: _selectFilter,
             onSelectSort: _selectSort,
+          ),
+          Align(
+            alignment: Alignment.centerLeft,
+            child: TextButton.icon(
+              onPressed: () => context.push('/sermon-moments'),
+              icon: const Icon(Icons.graphic_eq_rounded, size: 18),
+              label: const Text('Search sermon moments'),
+            ),
           ),
           if (state.isRefreshing)
             LinearProgressIndicator(

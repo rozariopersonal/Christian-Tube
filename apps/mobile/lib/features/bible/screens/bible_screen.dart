@@ -8,6 +8,7 @@ import '../widgets/book_chapter_selector.dart';
 import '../../../shared/ui/reader_appearance_sheet.dart';
 import '../../../shared/ui/highlight_color_picker.dart';
 import '../../../shared/ui/note_editor_sheet.dart';
+import '../../../core/analytics/analytics_service.dart';
 import '../../../core/theme/app_tokens.dart';
 import '../../../core/link/deep_link_service.dart';
 import '../models/bible_verse.dart';
@@ -68,6 +69,7 @@ class _BibleScreenState extends State<BibleScreen> {
   final GlobalKey _readerStackKey = GlobalKey();
   bool _placeActionBarBelow = false;
   bool _anchorOffscreen = false;
+  String? _lastTrackedChapterKey;
 
   @override
   void initState() {
@@ -218,6 +220,20 @@ class _BibleScreenState extends State<BibleScreen> {
       WidgetsBinding.instance.addPostFrameCallback((_) => _updateAnchorPlacement());
     }
     if (s.isLoading) return;
+    if (!s.chapterEmpty) {
+      final chapterKey = '${_controller.currentBook}:${_controller.currentChapter}';
+      if (_lastTrackedChapterKey != chapterKey) {
+        _lastTrackedChapterKey = chapterKey;
+        AnalyticsService.instance.trackFeatureAction(
+          'bible_reader',
+          'bible_read',
+          metadata: {
+            'book': _controller.currentBook,
+            'chapter': _controller.currentChapter,
+          },
+        );
+      }
+    }
 
     final target = _controller.consumeScrollTargetIfReady();
     if (target != null) {
@@ -459,6 +475,11 @@ class _BibleScreenState extends State<BibleScreen> {
     }
     final bookCommentariesFuture = BookService.instance.getCommentariesForVerse(
       bookNum, targetChapter, verseNumber,
+    );
+    AnalyticsService.instance.trackFeatureAction(
+      'bible_study',
+      'bible_study_open',
+      metadata: {'book': targetBook, 'chapter': targetChapter, 'verse': verseNumber},
     );
     Navigator.of(context).push(
       MaterialPageRoute<void>(

@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:google_fonts/google_fonts.dart';
 import 'package:shared_preferences/shared_preferences.dart';
+import '../analytics/analytics_service.dart';
 import 'app_tokens.dart';
 
 enum AppColorTheme {
@@ -71,7 +72,9 @@ class ThemeService extends ChangeNotifier {
   }
 
   Future<void> setThemeMode(ThemeMode mode) async {
+    final prev = _themeMode.name;
     _themeMode = mode;
+    AnalyticsService.instance.trackSettingChange('themeMode', prev, mode.name);
     notifyListeners();
     final prefs = await SharedPreferences.getInstance();
     if (mode == ThemeMode.dark) {
@@ -84,21 +87,27 @@ class ThemeService extends ChangeNotifier {
   }
 
   Future<void> setColorTheme(AppColorTheme theme) async {
+    final prev = _colorTheme.id;
     _colorTheme = theme;
+    AnalyticsService.instance.trackSettingChange('accentColor', prev, theme.id);
     notifyListeners();
     final prefs = await SharedPreferences.getInstance();
     await prefs.setString(_colorThemeKey, theme.id);
   }
 
   Future<void> setFontFamily(String font) async {
+    final prev = _fontFamily;
     _fontFamily = font;
+    AnalyticsService.instance.trackSettingChange('appFont', prev, font);
     notifyListeners();
     final prefs = await SharedPreferences.getInstance();
     await prefs.setString(_fontFamilyKey, font);
   }
 
   Future<void> setAmoled(bool enabled) async {
+    final prev = _isAmoled;
     _isAmoled = enabled;
+    AnalyticsService.instance.trackSettingChange('isAmoled', prev, enabled);
     notifyListeners();
     final prefs = await SharedPreferences.getInstance();
     await prefs.setBool(_amoledKey, enabled);

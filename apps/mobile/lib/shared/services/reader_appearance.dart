@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/painting.dart';
+import 'package:mobile/core/analytics/analytics_service.dart';
 import 'package:mobile/core/theme/app_tokens.dart';
 import 'package:mobile/core/theme/highlight_palette.dart';
 import 'package:mobile/features/engines/scripture/models/scripture_theme_state.dart';
@@ -53,20 +54,31 @@ class ReaderAppearance extends ChangeNotifier {
   bool get useSerifFont => _fontFamily == 'Playfair' || _fontFamily == 'serif';
 
   set useSerifFont(bool value) {
+    final prevSerif = useSerifFont;
+    final prevFamily = _fontFamily;
     _fontFamily = value ? 'Playfair' : 'Outfit';
+    AnalyticsService.instance
+        .trackSettingChange('readerUseSerif', prevSerif, value);
+    AnalyticsService.instance
+        .trackSettingChange('readerFontFamily', prevFamily, _fontFamily);
     notifyListeners();
     unawaited(_saveFontFamily(_fontFamily));
   }
 
   set fontSize(double value) {
     if (value < _minFontSize || value > _maxFontSize) return;
+    final prev = _fontSize;
     _fontSize = value;
+    AnalyticsService.instance.trackSettingChange('readerFontSize', prev, value);
     notifyListeners();
     unawaited(_saveDouble(prefFontSize, value));
   }
 
   set fontFamily(String value) {
+    final prev = _fontFamily;
     _fontFamily = value;
+    AnalyticsService.instance
+        .trackSettingChange('readerFontFamily', prev, value);
     notifyListeners();
     unawaited(_saveFontFamily(value));
   }
@@ -80,7 +92,10 @@ class ReaderAppearance extends ChangeNotifier {
 
   set lineHeight(double value) {
     if (value < 1.0 || value > 2.5) return;
+    final prev = _lineHeight;
     _lineHeight = value;
+    AnalyticsService.instance
+        .trackSettingChange('readerLineHeight', prev, value);
     notifyListeners();
     unawaited(_saveDouble(prefLineHeight, value));
   }

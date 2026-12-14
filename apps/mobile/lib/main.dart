@@ -4,6 +4,8 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:go_router/go_router.dart';
 import 'package:just_audio_background/just_audio_background.dart';
+import 'core/analytics/analytics_route_observer.dart';
+import 'core/analytics/analytics_service.dart';
 import 'core/api/release_revision.dart';
 import 'core/config/app_config.dart';
 import 'core/engines/active_engine.g.dart';
@@ -36,9 +38,8 @@ import 'features/playlists/screens/watch_later_screen.dart';
 import 'features/playlists/services/playlist_service.dart';
 import 'features/playlists/services/watch_later_service.dart';
 import 'features/profile/admin_users_screen.dart';
-import 'features/admin/screens/audio_processor_report_screen.dart';
-import 'features/admin/services/admin_audio_route_guard.dart';
-import 'features/admin/services/admin_audio_background_coordinator.dart';
+import 'features/admin/screens/admin_analytics_screen.dart';
+import 'features/admin/services/admin_analytics_route_guard.dart';
 import 'features/admin/services/admin_fcm_service.dart';
 import 'features/admin/services/admin_pending_requests_service.dart';
 import 'features/profile/profile_screen.dart';
@@ -51,6 +52,8 @@ import 'core/navigation/navigation_history_service.dart';
 import 'core/services/user_preference_service.dart';
 import 'features/search/models/video_search_models.dart';
 import 'features/search/search_screen.dart';
+import 'features/sermon_rag/controllers/sermon_chat_controller.dart';
+import 'features/sermon_rag/screens/sermon_chat_screen.dart';
 import 'features/shorts/shorts_feed_screen.dart';
 import 'features/user_items/services/user_item_sync_service.dart';
 import 'features/watch/video_player_screen.dart';
@@ -100,6 +103,7 @@ void main() async {
   await ReleaseRevision.loadCached();
   unawaited(ReleaseRevision.load());
   await UserPreferenceService().initialize();
+  unawaited(AnalyticsService.instance.initialize());
 
   // Run secondary initializations in background to eliminate startup blank screen
   NotificationService().initialize().catchError((e) => debugPrint('Notification init error: $e'));
@@ -144,6 +148,7 @@ Future<void> screensaverMain() async {
   await ReleaseRevision.loadCached();
   unawaited(ReleaseRevision.load());
   await UserPreferenceService().initialize();
+  unawaited(AnalyticsService.instance.initialize());
   runApp(const ScriptureScreensaverApp());
 }
 
@@ -164,6 +169,7 @@ class _ChristianAppState extends State<ChristianApp> {
 
   final GlobalKey<NavigatorState> _rootNavigatorKey = GlobalKey<NavigatorState>();
   late final GoRouter _router;
+  AnalyticsRouteObserver? _analyticsRouteObserver;
 
   @override
   void initState() {
@@ -436,6 +442,16 @@ class _ChristianAppState extends State<ChristianApp> {
               },
             ),
             GoRoute(
+              path: '/sermon-chat',
+              builder: (context, state) => const SermonChatScreen(),
+            ),
+            GoRoute(
+              path: '/sermon-moments',
+              builder: (context, state) => const SermonChatScreen(
+                initialMode: SermonRagMode.moments,
+              ),
+            ),
+            GoRoute(
               path: '/articles',
               builder: (context, state) => ArticleBrowserScreen(
                 langController:
@@ -538,6 +554,12 @@ class _ChristianAppState extends State<ChristianApp> {
                   AdminUsersScreen(userService: _userService),
             ),
             GoRoute(
+              path: '/admin/analytics',
+              redirect: (context, state) =>
+                  adminAnalyticsRedirect(_authService.isAdmin),
+              builder: (context, state) => const AdminAnalyticsScreen(),
+            ),
+            GoRoute(
               path: '/subscriptions',
               builder: (context, state) =>
                   SubscriptionsScreen(channelService: _channelService),
@@ -577,28 +599,22 @@ class _ChristianAppState extends State<ChristianApp> {
                 return WatchPlanDetailScreen(plan: plan);
               },
             ),
-            GoRoute(
-              path: '/admin/audio-processor',
-              redirect: (context, state) =>
-                  adminAudioProcessorRedirect(_authService.isAdmin),
-              builder: (context, state) => const AudioProcessorReportScreen(),
-            ),
           ],
         ),
       ],
     );
     BiblePassageNavigator.instance.init(_router);
     DeepLinkController.instance.attach(_router);
+    _analyticsRouteObserver = AnalyticsRouteObserver(_router)..attach();
     NotificationService.onNotificationPayload = (payload) {
       _router.push(payload);
     };
     UserPushService.instance.initialize(
       onNavigate: (route) => _router.push(route),
     );
-    // Initialize admin background audio processor, FCM push & pending badge when signed in as Admin
+    // Initialize admin FCM push & pending badge when signed in as Admin
     _wasAdmin = _authService.isAdmin;
     if (_wasAdmin) {
-      AdminAudioBackgroundCoordinator.instance.initializeForAdmin();
       AdminFcmService.instance.initializeForAdmin(
         onNavigate: (route) => _router.push(route),
       );
@@ -622,19 +638,21 @@ class _ChristianAppState extends State<ChristianApp> {
     });
   }
 
+  @override
+  void dispose() {
+    _analyticsRouteObserver?.dispose();
+    _authService.removeListener(_onAdminAuthChanged);
+    super.dispose();
+  }
+
   void _onAdminAuthChanged() {
     final isAdminNow = _authService.isAdmin;
     if (isAdminNow && !_wasAdmin) {
-      AdminAudioBackgroundCoordinator.instance.initializeForAdmin();
       AdminFcmService.instance.initializeForAdmin(
         onNavigate: (route) => _router.push(route),
       );
       AdminPendingRequestsService.instance.refresh();
     } else if (!isAdminNow && _wasAdmin) {
-      final token = AdminFcmService.instance.registeredToken;
-      AdminAudioBackgroundCoordinator.instance.cleanupOnSignOut(
-        fcmToken: token,
-      );
       AdminFcmService.instance.resetOnSignOut();
       AdminPendingRequestsService.instance.clear();
     }

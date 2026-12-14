@@ -1,5 +1,6 @@
 import { Injectable, effect, inject, signal, untracked } from '@angular/core';
 import { AuthService } from '../auth/auth.service';
+import { WebAnalyticsService } from '../analytics/web-analytics.service';
 import { APP_COLOR_THEMES, AppColorTheme, ThemeMode, ThemeService } from '../theme/theme.service';
 import { ReaderAppearanceService } from './reader-appearance.service';
 import { UserSyncService } from './user-sync.service';
@@ -51,6 +52,7 @@ export class ContentPreferencesService {
   private readonly theme = inject(ThemeService);
   private readonly appearance = inject(ReaderAppearanceService);
   private readonly userSync = inject(UserSyncService);
+  private readonly analytics = inject(WebAnalyticsService);
 
   readonly preferredLanguages = signal<string[]>(this.readLocalLanguages());
   readonly defaultPage = signal<string>(this.readLocalDefaultPage());
@@ -118,7 +120,8 @@ export class ContentPreferencesService {
     this.setLanguages(next.length > 0 ? next : ['en']);
   }
 
-  setLanguages(codes: string[]): void {
+  setLanguages(codes: string[], sync = true): void {
+    const prev = this.preferredLanguages();
     const clean = codes.length > 0 ? codes : ['en'];
     this.preferredLanguages.set(clean);
     try {
@@ -126,8 +129,11 @@ export class ContentPreferencesService {
     } catch {
       // ignore
     }
-    if (this.auth.isAuthenticated()) {
-      this.userSync.enqueuePreference('languages', clean);
+    if (sync) {
+      this.analytics.trackSettingChange('languages', prev, clean);
+      if (this.auth.isAuthenticated()) {
+        this.userSync.enqueuePreference('languages', clean);
+      }
     }
   }
 
@@ -150,6 +156,7 @@ export class ContentPreferencesService {
   }
 
   setDefaultPage(page: string, sync = true): void {
+    const prev = this.defaultPage();
     const clean = normalizeDefaultPage(page);
     this.defaultPage.set(clean);
     try {
@@ -157,8 +164,11 @@ export class ContentPreferencesService {
     } catch {
       // ignore
     }
-    if (sync && this.auth.isAuthenticated()) {
-      this.userSync.enqueuePreference('defaultPage', clean);
+    if (sync) {
+      this.analytics.trackSettingChange('defaultPage', prev, clean);
+      if (this.auth.isAuthenticated()) {
+        this.userSync.enqueuePreference('defaultPage', clean);
+      }
     }
   }
 
