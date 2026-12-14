@@ -773,22 +773,6 @@ class _ProfileScreenState extends State<ProfileScreen> {
                   },
                 ),
 
-                // Unified Settings & Preferences Section
-                ListTile(
-                  contentPadding: const EdgeInsets.symmetric(horizontal: 16),
-                  leading: const Icon(Icons.settings_outlined),
-                  title: const Text('Settings & Preferences',
-                      style:
-                          TextStyle(fontWeight: FontWeight.bold, fontSize: 15)),
-                  subtitle: const Text(
-                      'Theme, languages, channels, Bible, lock screen',
-                      style: TextStyle(fontSize: 13)),
-                  trailing: const Icon(Icons.chevron_right, size: 20),
-                  onTap: () {
-                    context.push('/settings');
-                  },
-                ),
-
                 // Help & Quick Guides Section
                 ListTile(
                   contentPadding: const EdgeInsets.symmetric(horizontal: 16),

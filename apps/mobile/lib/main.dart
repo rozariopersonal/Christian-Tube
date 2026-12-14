@@ -542,10 +542,6 @@ class _ChristianAppState extends State<ChristianApp> {
               builder: (context, state) => const HelpHubScreen(),
             ),
             GoRoute(
-              path: '/preferences',
-              redirect: (context, state) => '/settings?tab=content',
-            ),
-            GoRoute(
               path: '/admin-users',
               builder: (context, state) =>
                   AdminUsersScreen(userService: _userService),

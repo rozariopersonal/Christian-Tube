@@ -385,17 +385,6 @@ class _SettingsAppTabState extends State<SettingsAppTab>
                 children: [
                   ListTile(
                     leading: Icon(
-                      Icons.help_outline_rounded,
-                      color: theme.colorScheme.primary,
-                    ),
-                    title: Text(helpStrings.helpTitle),
-                    subtitle: Text(helpStrings.helpSubtitle),
-                    trailing: const Icon(Icons.chevron_right),
-                    onTap: () => context.push('/help'),
-                  ),
-                  const Divider(height: 1),
-                  ListTile(
-                    leading: Icon(
                       Icons.replay_rounded,
                       color: theme.colorScheme.primary,
                     ),
