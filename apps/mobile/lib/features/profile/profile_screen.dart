@@ -4,6 +4,8 @@ import 'package:cached_network_image/cached_network_image.dart';
 import 'package:go_router/go_router.dart';
 import '../auth/auth_service.dart';
 import '../channels/channel_service.dart';
+import '../discovery/controllers/feature_discovery_controller.dart';
+import '../discovery/widgets/discover_feature_card.dart';
 import '../engines/scripture/services/saved_scripture_service.dart';
 import '../playlists/services/playlist_service.dart';
 import '../playlists/services/watch_later_service.dart';
@@ -18,11 +20,12 @@ import '../../core/models/video.dart';
 import '../../core/models/user.dart';
 import '../admin/services/admin_pending_requests_service.dart';
 
-class ProfileScreen extends StatelessWidget {
+class ProfileScreen extends StatefulWidget {
   final AuthService authService;
   final UserService userService;
   final ChannelService channelService;
   final ThemeService themeService;
+  final FeatureDiscoveryController? discoveryController;
 
   const ProfileScreen({
     super.key,
@@ -30,7 +33,32 @@ class ProfileScreen extends StatelessWidget {
     required this.userService,
     required this.channelService,
     required this.themeService,
+    this.discoveryController,
   });
+
+  @override
+  State<ProfileScreen> createState() => _ProfileScreenState();
+}
+
+class _ProfileScreenState extends State<ProfileScreen> {
+  late final FeatureDiscoveryController _discoveryController =
+      widget.discoveryController ?? FeatureDiscoveryController();
+  late final bool _ownsDiscoveryController =
+      widget.discoveryController == null;
+
+  @override
+  void initState() {
+    super.initState();
+    _discoveryController.load('profile');
+  }
+
+  @override
+  void dispose() {
+    if (_ownsDiscoveryController) {
+      _discoveryController.dispose();
+    }
+    super.dispose();
+  }
 
   Future<bool> _confirmAccountSwitch(
     BuildContext context,
@@ -91,7 +119,7 @@ class ProfileScreen extends StatelessWidget {
 
   Future<void> _handleSignOut(BuildContext context) async {
     if (!await _confirmSignOut(context) || !context.mounted) return;
-    await authService.signOut();
+    await widget.authService.signOut();
     if (context.mounted) {
       ScaffoldMessenger.of(context).showSnackBar(
         const SnackBar(content: Text('Signed out and cleared this device.')),
@@ -100,7 +128,7 @@ class ProfileScreen extends StatelessWidget {
   }
 
   Future<void> _handleGoogleSignIn(BuildContext context) async {
-    final user = await authService.signInWithGoogle(
+    final user = await widget.authService.signInWithGoogle(
       onConfirmAccountSwitch: (current, next) =>
           _confirmAccountSwitch(context, current, next),
     );
@@ -109,9 +137,9 @@ class ProfileScreen extends StatelessWidget {
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(content: Text('Welcome, ${user.displayName}!')),
         );
-      } else if (authService.lastError != null) {
+      } else if (widget.authService.lastError != null) {
         ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text(authService.lastError!)),
+          SnackBar(content: Text(widget.authService.lastError!)),
         );
       }
     }
@@ -121,15 +149,16 @@ class ProfileScreen extends StatelessWidget {
   Widget build(BuildContext context) {
     return AnimatedBuilder(
       animation: Listenable.merge([
-        authService,
-        userService,
+        widget.authService,
+        widget.userService,
+        _discoveryController,
         WatchLaterService.instance,
         PlaylistService.instance,
       ]),
       builder: (context, _) {
-        final user = authService.currentUser;
-        final isAdmin = authService.isAdmin;
-        final history = userService.history;
+        final user = widget.authService.currentUser;
+        final isAdmin = widget.authService.isAdmin;
+        final history = widget.userService.history;
         final playlists = PlaylistService.instance.playlists;
         final watchLaterCount = WatchLaterService.instance.count;
 
@@ -284,7 +313,7 @@ class ProfileScreen extends StatelessWidget {
                               children: [
                                 Expanded(
                                   child: TextButton.icon(
-                                    onPressed: authService.isLoading
+                                    onPressed: widget.authService.isLoading
                                         ? null
                                         : () => _handleGoogleSignIn(context),
                                     style: TextButton.styleFrom(
@@ -353,7 +382,7 @@ class ProfileScreen extends StatelessWidget {
                                 style: TextStyle(fontSize: 13),
                               ),
                               const SizedBox(height: 14),
-                              if (authService.isLoading)
+                              if (widget.authService.isLoading)
                                 const Center(
                                     child: Padding(
                                         padding: EdgeInsets.all(8),
@@ -428,13 +457,46 @@ class ProfileScreen extends StatelessWidget {
                                 'View registered users, block or unblock accounts',
                                 style: TextStyle(fontSize: 13)),
                             trailing: const Icon(Icons.chevron_right, size: 20),
-                              onTap: () {
-                                context.push('/admin-users');
-                              },
-                            ),
-                          ],
-                        ),
+                            onTap: () {
+                              context.push('/admin-users');
+                            },
+                          ),
+                          ListTile(
+                            contentPadding: EdgeInsets.zero,
+                            leading: Icon(Icons.analytics_outlined,
+                                color: context.tokens.accent),
+                            title: const Text('Analytics Heatmap',
+                                style: TextStyle(
+                                    fontWeight: FontWeight.bold, fontSize: 13)),
+                            subtitle: const Text(
+                                'Feature adoption, settings usage & discovery lift',
+                                style: TextStyle(fontSize: 13)),
+                            trailing: const Icon(Icons.chevron_right, size: 20),
+                            onTap: () {
+                              context.push('/admin/analytics');
+                            },
+                          ),
+                        ],
                       ),
+                    ),
+                    ),
+                  ),
+                  const SizedBox(height: 16),
+                ],
+
+                if (_discoveryController.state.recommendation != null &&
+                    !_discoveryController.state.dismissed) ...[
+                  Padding(
+                    padding: const EdgeInsets.symmetric(horizontal: 16),
+                    child: DiscoverFeatureCard(
+                      recommendation: _discoveryController.state.recommendation,
+                      dismissed: _discoveryController.state.dismissed,
+                      onAccept: () => _discoveryController.accept(
+                        (route) {
+                          if (context.mounted) context.push(route);
+                        },
+                      ),
+                      onDismiss: () => _discoveryController.dismiss(),
                     ),
                   ),
                   const SizedBox(height: 16),
@@ -667,7 +729,7 @@ class ProfileScreen extends StatelessWidget {
                 ListenableBuilder(
                   listenable: AdminPendingRequestsService.instance,
                   builder: (context, _) {
-                    final pendingCount = authService.isAdmin
+                    final pendingCount = widget.authService.isAdmin
                         ? AdminPendingRequestsService.instance.total
                         : 0;
                     return ListTile(

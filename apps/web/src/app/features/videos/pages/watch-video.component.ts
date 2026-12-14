@@ -17,6 +17,7 @@ import { ActivatedRoute, Router, RouterLink } from '@angular/router';
 import { combineLatest } from 'rxjs';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { ScreenClassService } from '../../../core/layout/screen-class.service';
+import { WebAnalyticsService } from '../../../core/analytics/web-analytics.service';
 import { NoteEditorModalComponent } from '../../../shared/ui/note-editor-modal.component';
 import { SaveToPlaylistModalService } from '../../../shared/ui/save-to-playlist-modal.service';
 import { ToastService } from '../../../shared/ui/toast.service';
@@ -1030,6 +1031,7 @@ export class WatchVideoComponent implements OnInit, OnDestroy {
   private readonly audioPlayer = inject(AudioPlayerService);
   private readonly zone = inject(NgZone);
   private readonly destroyRef = inject(DestroyRef);
+  private readonly analytics = inject(WebAnalyticsService);
 
   private recommendationsObserver?: IntersectionObserver;
   private previousObserver?: IntersectionObserver;
@@ -1378,6 +1380,11 @@ export class WatchVideoComponent implements OnInit, OnDestroy {
       this.teardownPlayers();
       return;
     }
+
+    this.analytics.trackFeatureAction('video_player', 'video_play', {
+      videoId: v.id,
+      channelId: v.channelId,
+    });
 
     this.initialStartSeconds =
       queryStartSeconds > 0 ? queryStartSeconds : this.library.resumeSeconds(v.id);

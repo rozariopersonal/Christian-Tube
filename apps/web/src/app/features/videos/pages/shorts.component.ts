@@ -17,6 +17,7 @@ import { NoteEditorModalComponent } from '../../../shared/ui/note-editor-modal.c
 import { ToastService } from '../../../shared/ui/toast.service';
 import { VideoWatchedOverlaysComponent } from '../../../shared/ui/video-watched-overlays.component';
 import { AuthService } from '../../../core/auth/auth.service';
+import { WebAnalyticsService } from '../../../core/analytics/web-analytics.service';
 import { AudioPlayerService } from '../../audio/services/audio-player.service';
 import { ChannelService } from '../../channels/services/channel.service';
 import { Video, formatViewCount } from '../models/video.model';
@@ -751,6 +752,7 @@ export class ShortsComponent implements OnInit, OnDestroy {
   private readonly audioPlayer = inject(AudioPlayerService);
   private readonly playerService = inject(VideoPlayerService);
   private readonly toast = inject(ToastService);
+  private readonly analytics = inject(WebAnalyticsService);
   private lastShortSavedSec = -1;
 
   onShortVideoTimeUpdate(event: Event, short: Video): void {
@@ -1143,6 +1145,10 @@ export class ShortsComponent implements OnInit, OnDestroy {
 
     this.transitionDirection.set(direction);
     this.transitionPhase.set('exit');
+    this.analytics.trackFeatureAction('shorts', 'short_swipe', {
+      direction,
+      shortId: list[targetIndex]?.id,
+    });
 
     if (direction === 'next') {
       if (index + 3 >= list.length && this.videos.shortsHasMore()) {

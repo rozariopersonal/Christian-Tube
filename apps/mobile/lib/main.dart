@@ -4,6 +4,8 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:go_router/go_router.dart';
 import 'package:just_audio_background/just_audio_background.dart';
+import 'core/analytics/analytics_route_observer.dart';
+import 'core/analytics/analytics_service.dart';
 import 'core/api/release_revision.dart';
 import 'core/config/app_config.dart';
 import 'core/engines/active_engine.g.dart';
@@ -36,6 +38,8 @@ import 'features/playlists/screens/watch_later_screen.dart';
 import 'features/playlists/services/playlist_service.dart';
 import 'features/playlists/services/watch_later_service.dart';
 import 'features/profile/admin_users_screen.dart';
+import 'features/admin/screens/admin_analytics_screen.dart';
+import 'features/admin/services/admin_analytics_route_guard.dart';
 import 'features/admin/services/admin_fcm_service.dart';
 import 'features/admin/services/admin_pending_requests_service.dart';
 import 'features/profile/profile_screen.dart';
@@ -99,6 +103,7 @@ void main() async {
   await ReleaseRevision.loadCached();
   unawaited(ReleaseRevision.load());
   await UserPreferenceService().initialize();
+  unawaited(AnalyticsService.instance.initialize());
 
   // Run secondary initializations in background to eliminate startup blank screen
   NotificationService().initialize().catchError((e) => debugPrint('Notification init error: $e'));
@@ -143,6 +148,7 @@ Future<void> screensaverMain() async {
   await ReleaseRevision.loadCached();
   unawaited(ReleaseRevision.load());
   await UserPreferenceService().initialize();
+  unawaited(AnalyticsService.instance.initialize());
   runApp(const ScriptureScreensaverApp());
 }
 
@@ -163,6 +169,7 @@ class _ChristianAppState extends State<ChristianApp> {
 
   final GlobalKey<NavigatorState> _rootNavigatorKey = GlobalKey<NavigatorState>();
   late final GoRouter _router;
+  AnalyticsRouteObserver? _analyticsRouteObserver;
   late final NavigationHistoryCoordinator _historyCoordinator;
 
   @override
@@ -544,6 +551,12 @@ class _ChristianAppState extends State<ChristianApp> {
                   AdminUsersScreen(userService: _userService),
             ),
             GoRoute(
+              path: '/admin/analytics',
+              redirect: (context, state) =>
+                  adminAnalyticsRedirect(_authService.isAdmin),
+              builder: (context, state) => const AdminAnalyticsScreen(),
+            ),
+            GoRoute(
               path: '/subscriptions',
               builder: (context, state) =>
                   SubscriptionsScreen(channelService: _channelService),
@@ -592,6 +605,7 @@ class _ChristianAppState extends State<ChristianApp> {
     );
     BiblePassageNavigator.instance.init(_router);
     DeepLinkController.instance.attach(_router);
+    _analyticsRouteObserver = AnalyticsRouteObserver(_router)..attach();
     NotificationService.onNotificationPayload = (payload) {
       _router.push(payload);
     };
@@ -624,6 +638,14 @@ class _ChristianAppState extends State<ChristianApp> {
     });
   }
 
+  @override
+  void dispose() {
+    _analyticsRouteObserver?.dispose();
+    _historyCoordinator.dispose();
+    _authService.removeListener(_onAdminAuthChanged);
+    super.dispose();
+  }
+
   void _onAdminAuthChanged() {
     final isAdminNow = _authService.isAdmin;
     if (isAdminNow && !_wasAdmin) {
@@ -638,11 +660,6 @@ class _ChristianAppState extends State<ChristianApp> {
     _wasAdmin = isAdminNow;
   }
 
-  @override
-  void dispose() {
-    _historyCoordinator.dispose();
-    super.dispose();
-  }
 
   Widget _buildAudioSection(AudioFormat format, Object? extra) {
     if (AppConfig.instanceId == 'centum_academy') {

@@ -2,6 +2,7 @@ import { Component, OnInit, computed, inject, signal } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { ActivatedRoute, Router, RouterLink } from '@angular/router';
 import { ScreenClassService } from '../../../core/layout/screen-class.service';
+import { WebAnalyticsService } from '../../../core/analytics/web-analytics.service';
 import { InfiniteScrollTriggerDirective } from '../../../shared/ui/infinite-scroll-trigger.directive';
 import { BibleVersionPickerComponent } from '../../../shared/ui/bible-version-picker.component';
 import { BibleSemanticHit } from '../../bible/models/bible.model';
@@ -514,6 +515,7 @@ export class SearchComponent implements OnInit {
   readonly bibleService = inject(BibleService);
   readonly channels = inject(ChannelService);
   readonly screen = inject(ScreenClassService);
+  private readonly analytics = inject(WebAnalyticsService);
 
   readonly typeFilters: readonly { id: SearchTypeFilter; label: string }[] = [
     { id: 'ALL', label: 'All' },
@@ -669,6 +671,11 @@ export class SearchComponent implements OnInit {
       this.offset = 0;
       this.hasMore.set(true);
       this.errorMessage.set(null);
+      this.analytics.trackFeatureAction('video_search', 'search_query', {
+        query: q,
+        type: this.typeFilter(),
+        sort: this.sort(),
+      });
     }
 
     this.loading.set(true);

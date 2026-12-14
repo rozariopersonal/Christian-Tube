@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
+import '../../core/analytics/analytics_service.dart';
 import '../../core/layout/adaptivity.dart';
 import '../../core/layout/content_width.dart';
 import '../../core/models/channel.dart';
@@ -230,6 +231,11 @@ class _ShortsFeedScreenState extends State<ShortsFeedScreen> {
     if (_communityScrollController.hasClients) {
       _savedCommunityScrollOffset = _communityScrollController.offset;
     }
+    AnalyticsService.instance.trackFeatureAction(
+      'shorts',
+      'short_swipe',
+      metadata: {'shortId': shorts[index].id},
+    );
     AudioPlayerController.instance.pause();
     setState(() {
       _selectedCommunityShorts = null;

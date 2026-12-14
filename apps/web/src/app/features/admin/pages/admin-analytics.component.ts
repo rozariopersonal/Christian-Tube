@@ -1,0 +1,1235 @@
+import {
+  ChangeDetectionStrategy,
+  Component,
+  OnInit,
+  computed,
+  inject,
+  signal,
+} from '@angular/core';
+import {
+  ActivityGridCell,
+  AdminAnalyticsPlatform,
+  FeatureHeatmapRow,
+} from '../models/admin-analytics.model';
+import { AdminAnalyticsService } from '../services/admin-analytics.service';
+
+type SortColumn =
+  | 'label'
+  | 'adoptionPct'
+  | 'activeActors'
+  | 'eventsPerUser'
+  | 'avgDwellSec'
+  | 'repeat7dPct'
+  | 'hiddenGemScore'
+  | 'trendDeltaPct';
+
+const DAY_LABELS = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'] as const;
+const HOURS = Array.from({ length: 24 }, (_, i) => i);
+
+@Component({
+  selector: 'app-admin-analytics',
+  standalone: true,
+  changeDetection: ChangeDetectionStrategy.OnPush,
+  template: `
+    <div class="analytics-page max-width-box">
+      <header class="page-header">
+        <div class="title-block">
+          <div class="eyebrow">
+            <span class="material-symbols-rounded">analytics</span>
+            <span>Admin Insights</span>
+          </div>
+          <h1 class="font-display">Analytics Heatmap</h1>
+          <p class="subtitle">
+            Feature adoption, hidden gems, settings churn &amp; 7×24 UTC activity
+          </p>
+        </div>
+
+        <div class="actions-bar">
+          <button
+            type="button"
+            class="pill-chip"
+            [disabled]="analytics.isLoading() || analytics.isRollingUp()"
+            (click)="analytics.loadAll()"
+          >
+            <span class="material-symbols-rounded btn-icon">refresh</span>
+            <span>Refresh</span>
+          </button>
+          <button
+            type="button"
+            class="pill-chip primary-btn"
+            [disabled]="analytics.isLoading() || analytics.isRollingUp()"
+            (click)="analytics.runRollup()"
+          >
+            <span class="material-symbols-rounded btn-icon">bolt</span>
+            <span>{{ analytics.isRollingUp() ? 'Rolling Up...' : 'Run Rollup' }}</span>
+          </button>
+        </div>
+      </header>
+
+      <section class="filter-bar" aria-label="Analytics filters">
+        <div class="filter-group" role="group" aria-label="Time window">
+          <span class="filter-label">Window</span>
+          @for (d of dayOptions; track d) {
+            <button
+              type="button"
+              class="pill-chip"
+              [class.active]="analytics.days() === d"
+              [attr.data-days]="d"
+              (click)="selectDays(d)"
+            >
+              {{ d }}d
+            </button>
+          }
+        </div>
+
+        <div class="filter-group" role="group" aria-label="Platform">
+          <span class="filter-label">Platform</span>
+          @for (p of platformOptions; track p.value) {
+            <button
+              type="button"
+              class="pill-chip"
+              [class.active]="analytics.platform() === p.value"
+              [attr.data-platform]="p.value"
+              (click)="selectPlatform(p.value)"
+            >
+              {{ p.label }}
+            </button>
+          }
+        </div>
+      </section>
+
+      @if (analytics.error(); as errMsg) {
+        <div class="state-card error-card" role="alert">
+          <span class="material-symbols-rounded state-icon">error</span>
+          <div class="state-copy">
+            <strong>Failed to load analytics</strong>
+            <p>{{ errMsg }}</p>
+          </div>
+          <button type="button" class="pill-chip active" (click)="analytics.loadAll()">
+            Retry
+          </button>
+        </div>
+      } @else if (analytics.isLoading() && !analytics.heatmap()) {
+        <div class="state-card" aria-busy="true">
+          <span class="material-symbols-rounded state-icon">hourglass_top</span>
+          <div class="state-copy">
+            <strong>Loading analytics heatmap...</strong>
+            <p>Aggregating feature adoption, settings churn, and UTC grid.</p>
+          </div>
+        </div>
+      } @else if (isEmpty()) {
+        <div class="state-card">
+          <span class="material-symbols-rounded state-icon">query_stats</span>
+          <div class="state-copy">
+            <strong>No analytics recorded yet</strong>
+            <p>
+              Try widening the window, switching platform to All, or running a rollup.
+            </p>
+          </div>
+          <button type="button" class="pill-chip active" (click)="analytics.runRollup()">
+            Run Rollup
+          </button>
+        </div>
+      } @else if (analytics.heatmap(); as hm) {
+        <!-- 1. KPI Summary Strip -->
+        <section class="kpi-strip" aria-label="Key metrics">
+          <article class="kpi-card">
+            <span class="kpi-label">Active Users / Devices</span>
+            <span class="kpi-value tabular-nums">{{ hm.totalActiveActors }}</span>
+            <span class="kpi-meta">{{ hm.days }}d · {{ platformLabel(hm.platform) }}</span>
+          </article>
+
+          <article class="kpi-card">
+            <span class="kpi-label">Total Events</span>
+            <span class="kpi-value tabular-nums">{{ hm.totalEvents }}</span>
+            <span class="kpi-meta">{{ hm.features.length }} tracked features</span>
+          </article>
+
+          <article class="kpi-card">
+            <span class="kpi-label">Avg Session Dwell</span>
+            <span class="kpi-value tabular-nums">{{ formatDwell(hm.avgSessionDwellSec) }}</span>
+            <span class="kpi-meta">Across screen views</span>
+          </article>
+
+          <article class="kpi-card">
+            <span class="kpi-label">Top Hidden Gem</span>
+            @if (topGem(); as gem) {
+              <span class="kpi-value kpi-title">{{ gem.label }}</span>
+              <span class="kpi-meta">
+                Score {{ gem.hiddenGemScore }} · {{ gem.adoptionPct }}% adoption
+              </span>
+            } @else {
+              <span class="kpi-value kpi-title">None yet</span>
+              <span class="kpi-meta">Requires &lt; 30% adoption</span>
+            }
+          </article>
+
+          <article class="kpi-card">
+            <span class="kpi-label">Discovery Lift</span>
+            <span
+              class="kpi-value tabular-nums"
+              [class.pos]="hm.nudgeSummary.liftPct > 0"
+              [class.neg]="hm.nudgeSummary.liftPct < 0"
+            >
+              {{ formatSignedPct(hm.nudgeSummary.liftPct) }}
+            </span>
+            <span class="kpi-meta">
+              {{ hm.nudgeSummary.treatmentConversionPct }}% vs
+              {{ hm.nudgeSummary.holdoutConversionPct }}% holdout
+            </span>
+          </article>
+        </section>
+
+        <!-- 2. Hidden Gems Spotlight -->
+        <section class="panel" aria-label="Hidden Gems Spotlight">
+          <div class="panel-head">
+            <div>
+              <h2>Hidden Gems Spotlight</h2>
+              <p class="panel-sub">
+                Under-adopted features (&lt; 30%) with strong repeat usage and dwell
+              </p>
+            </div>
+          </div>
+
+          @if (spotlightGems().length === 0) {
+            <p class="muted-note">No qualifying hidden gems in this window.</p>
+          } @else {
+            <div class="gems-grid">
+              @for (gem of spotlightGems(); track gem.featureKey) {
+                <article class="gem-card">
+                  <div class="gem-top">
+                    <div>
+                      <h3 class="gem-name">{{ gem.label }}</h3>
+                      <span class="gem-key">{{ gem.featureKey }}</span>
+                    </div>
+                    <span class="gem-badge tabular-nums">Gem {{ gem.hiddenGemScore }}</span>
+                  </div>
+                  <div class="gem-metrics">
+                    <div class="gem-stat">
+                      <span class="gem-stat-lbl">Adoption</span>
+                      <span class="gem-stat-val tabular-nums">{{ gem.adoptionPct }}%</span>
+                    </div>
+                    <div class="gem-stat">
+                      <span class="gem-stat-lbl">7d Repeat</span>
+                      <span class="gem-stat-val tabular-nums">{{ gem.repeat7dPct }}%</span>
+                    </div>
+                    <div class="gem-stat">
+                      <span class="gem-stat-lbl">Avg Dwell</span>
+                      <span class="gem-stat-val tabular-nums">
+                        {{ formatDwell(gem.avgDwellSec) }}
+                      </span>
+                    </div>
+                  </div>
+                </article>
+              }
+            </div>
+          }
+        </section>
+
+        <!-- 3. Feature Usage Heatmap Table -->
+        <section class="panel" aria-label="Feature Usage Heatmap">
+          <div class="panel-head">
+            <div>
+              <h2>Feature Usage Heatmap</h2>
+              <p class="panel-sub">Click any column header to sort; darker cells indicate higher intensity</p>
+            </div>
+          </div>
+
+          <div class="table-scroll">
+            <table class="heatmap-table">
+              <thead>
+                <tr>
+                  @for (col of columns; track col.key) {
+                    <th [class.num]="col.numeric">
+                      <button
+                        type="button"
+                        class="sort-btn"
+                        [class.active]="sortCol() === col.key"
+                        (click)="toggleSort(col.key)"
+                      >
+                        <span>{{ col.label }}</span>
+                        <span class="sort-ind" aria-hidden="true">
+                          @if (sortCol() === col.key) {
+                            {{ sortDir() === 'desc' ? '↓' : '↑' }}
+                          }
+                        </span>
+                      </button>
+                    </th>
+                  }
+                </tr>
+              </thead>
+              <tbody>
+                @for (row of sortedFeatures(); track row.featureKey) {
+                  <tr class="feature-row">
+                    <td class="feature-cell">
+                      <span class="feature-name">{{ row.label }}</span>
+                      <span class="feature-key">{{ row.featureKey }}</span>
+                    </td>
+                    <td class="num heat-cell tabular-nums" [style.background]="heatColor(row.adoptionPct, 100)">
+                      {{ row.adoptionPct }}%
+                    </td>
+                    <td class="num tabular-nums">{{ row.activeActors }}</td>
+                    <td class="num heat-cell tabular-nums" [style.background]="heatColor(row.eventsPerUser, maxEventsPerUser())">
+                      {{ row.eventsPerUser }}
+                    </td>
+                    <td class="num heat-cell tabular-nums" [style.background]="heatColor(row.avgDwellSec, maxAvgDwell())">
+                      {{ formatDwell(row.avgDwellSec) }}
+                    </td>
+                    <td class="num heat-cell tabular-nums" [style.background]="heatColor(row.repeat7dPct, 100)">
+                      {{ row.repeat7dPct }}%
+                    </td>
+                    <td class="num heat-cell tabular-nums" [style.background]="heatColor(row.hiddenGemScore, maxGemScore())">
+                      {{ row.hiddenGemScore }}
+                    </td>
+                    <td class="num tabular-nums">
+                      <span
+                        class="trend-pill"
+                        [class.pos]="row.trendDeltaPct > 0"
+                        [class.neg]="row.trendDeltaPct < 0"
+                      >
+                        {{ formatSignedPct(row.trendDeltaPct) }}
+                      </span>
+                    </td>
+                  </tr>
+                }
+              </tbody>
+            </table>
+          </div>
+        </section>
+
+        <!-- 4. Settings Usage & Toggle-Churn + Discovery Nudge Funnel -->
+        <div class="split-grid">
+          <section class="panel" aria-label="Settings Usage and Toggle-Churn Heatmap">
+            <div class="panel-head">
+              <div>
+                <h2>Settings Usage &amp; Toggle-Churn</h2>
+                <p class="panel-sub">Non-default adoption and multi-toggle churn (&ge; 25% warning)</p>
+              </div>
+            </div>
+
+            @if (settingsRows().length === 0) {
+              <p class="muted-note">No setting changes recorded in this window.</p>
+            } @else {
+              <div class="settings-list">
+                @for (s of settingsRows(); track s.settingKey) {
+                  <article class="setting-row">
+                    <div class="setting-top">
+                      <div class="setting-id">
+                        <span class="setting-key">{{ s.settingKey }}</span>
+                        @if (s.defaultValue !== null) {
+                          <span class="default-tag">default: {{ s.defaultValue }}</span>
+                        }
+                      </div>
+                      <div class="setting-badges">
+                        <span class="meta-count tabular-nums">
+                          {{ s.uniqueChangers }} users · {{ s.totalChanges }} changes
+                        </span>
+                        <span
+                          class="churn-badge tabular-nums"
+                          [class.churn-warn]="s.toggleChurnPct >= 25"
+                        >
+                          {{ s.toggleChurnPct }}% churn
+                        </span>
+                      </div>
+                    </div>
+
+                    <div class="progress-wrap">
+                      <div class="progress-label">
+                        <span>Non-default adoption</span>
+                        <span class="tabular-nums">{{ s.nonDefaultPct }}%</span>
+                      </div>
+                      <div class="progress-track">
+                        <div
+                          class="progress-fill"
+                          [style.width.%]="clampPct(s.nonDefaultPct)"
+                        ></div>
+                      </div>
+                    </div>
+
+                    @if (s.distribution.length > 0) {
+                      <div class="dist-chips">
+                        @for (d of s.distribution; track d.value) {
+                          <span class="dist-chip" [class.is-default]="d.isDefault">
+                            <span>{{ d.value }}</span>
+                            <span class="tabular-nums">{{ d.pct }}%</span>
+                          </span>
+                        }
+                      </div>
+                    }
+                  </article>
+                }
+              </div>
+            }
+          </section>
+
+          <section class="panel" aria-label="Discovery Nudge Funnel and Holdout Lift">
+            <div class="panel-head">
+              <div>
+                <h2>Discovery Nudge Funnel &amp; Holdout Lift</h2>
+                <p class="panel-sub">Treatment conversion vs holdout baseline</p>
+              </div>
+            </div>
+
+            <div class="funnel-steps">
+              <div class="funnel-step">
+                <span class="funnel-lbl">Shown</span>
+                <strong class="funnel-val tabular-nums">{{ hm.nudgeSummary.totalShown }}</strong>
+                <span class="funnel-sub">Treatment impressions</span>
+              </div>
+              <span class="material-symbols-rounded funnel-arrow" aria-hidden="true">
+                arrow_forward
+              </span>
+              <div class="funnel-step">
+                <span class="funnel-lbl">Clicked</span>
+                <strong class="funnel-val tabular-nums">{{ hm.nudgeSummary.totalClicked }}</strong>
+                <span class="funnel-sub tabular-nums">{{ hm.nudgeSummary.ctrPct }}% CTR</span>
+              </div>
+              <span class="material-symbols-rounded funnel-arrow" aria-hidden="true">
+                arrow_forward
+              </span>
+              <div class="funnel-step">
+                <span class="funnel-lbl">Converted</span>
+                <strong class="funnel-val tabular-nums">{{ hm.nudgeSummary.totalConverted }}</strong>
+                <span class="funnel-sub tabular-nums">
+                  {{ hm.nudgeSummary.treatmentConversionPct }}% conv
+                </span>
+              </div>
+            </div>
+
+            <div class="lift-box">
+              <div class="lift-row">
+                <span>Treatment Conversion</span>
+                <strong class="tabular-nums">{{ hm.nudgeSummary.treatmentConversionPct }}%</strong>
+              </div>
+              <div class="progress-track">
+                <div
+                  class="progress-fill success-fill"
+                  [style.width.%]="clampPct(hm.nudgeSummary.treatmentConversionPct)"
+                ></div>
+              </div>
+
+              <div class="lift-row">
+                <span>Holdout Baseline</span>
+                <strong class="tabular-nums">{{ hm.nudgeSummary.holdoutConversionPct }}%</strong>
+              </div>
+              <div class="progress-track">
+                <div
+                  class="progress-fill muted-fill"
+                  [style.width.%]="clampPct(hm.nudgeSummary.holdoutConversionPct)"
+                ></div>
+              </div>
+
+              <div class="lift-footer">
+                <span class="muted-inline">
+                  Dismissed: <strong class="tabular-nums">{{ hm.nudgeSummary.totalDismissed }}</strong>
+                </span>
+                <span
+                  class="lift-badge tabular-nums"
+                  [class.pos]="hm.nudgeSummary.liftPct > 0"
+                  [class.neg]="hm.nudgeSummary.liftPct < 0"
+                >
+                  Lift {{ formatSignedPct(hm.nudgeSummary.liftPct) }}
+                </span>
+              </div>
+            </div>
+          </section>
+        </div>
+
+        <!-- 5. 7x24 Weekly Activity Heatmap -->
+        <section class="panel" aria-label="Weekly Activity Heatmap">
+          <div class="panel-head">
+            <div>
+              <h2>7×24 Weekly Activity Heatmap (UTC)</h2>
+              <p class="panel-sub">Hourly event density across day of week</p>
+            </div>
+            <div class="hover-readout" aria-live="polite">
+              @if (hoveredCell(); as cell) {
+                <span class="tabular-nums">
+                  <strong>{{ dayLabel(cell.dow) }}</strong> · {{ formatHour(cell.hour) }} UTC ·
+                  <strong>{{ cell.events }}</strong> events ·
+                  <strong>{{ cell.uniqueActors }}</strong> actors
+                </span>
+              } @else {
+                <span>Hover a cell to inspect Day, Hour UTC, Events &amp; Unique Actors</span>
+              }
+            </div>
+          </div>
+
+          <div class="activity-scroll">
+            <div class="activity-grid">
+              <div class="grid-corner">UTC</div>
+              @for (h of hours; track h) {
+                <div class="hour-head tabular-nums">{{ formatHourShort(h) }}</div>
+              }
+
+              @for (row of activityRows(); track row.dow) {
+                <div class="day-label">{{ row.label }}</div>
+                @for (cell of row.cells; track cell.hour) {
+                  <button
+                    type="button"
+                    class="activity-cell"
+                    [style.background]="activityColor(cell.events)"
+                    [attr.aria-label]="
+                      row.label +
+                      ' ' +
+                      formatHour(cell.hour) +
+                      ' UTC: ' +
+                      cell.events +
+                      ' events, ' +
+                      cell.uniqueActors +
+                      ' unique actors'
+                    "
+                    (mouseenter)="hoveredCell.set(cell)"
+                    (focus)="hoveredCell.set(cell)"
+                    (mouseleave)="hoveredCell.set(null)"
+                    (blur)="hoveredCell.set(null)"
+                  ></button>
+                }
+              }
+            </div>
+          </div>
+        </section>
+      }
+    </div>
+  `,
+  styles: [
+    `
+      .analytics-page {
+        padding-top: var(--space-5);
+        padding-bottom: var(--space-10);
+        display: flex;
+        flex-direction: column;
+        gap: var(--space-4);
+      }
+
+      .page-header {
+        display: flex;
+        align-items: flex-start;
+        justify-content: space-between;
+        gap: var(--space-4);
+        flex-wrap: wrap;
+      }
+
+      .eyebrow {
+        display: inline-flex;
+        align-items: center;
+        gap: var(--space-1);
+        font-size: var(--text-label-md);
+        font-weight: 600;
+        color: var(--accent);
+        margin-bottom: var(--space-1);
+      }
+
+      .eyebrow .material-symbols-rounded {
+        font-size: var(--icon-sm);
+      }
+
+      .title-block h1 {
+        margin: 0;
+        font-size: var(--text-headline-lg);
+        font-weight: 700;
+        letter-spacing: -0.02em;
+      }
+
+      .subtitle {
+        margin: var(--space-1) 0 0;
+        font-size: var(--text-body-sm);
+        color: var(--on-surface-muted);
+      }
+
+      .actions-bar {
+        display: flex;
+        align-items: center;
+        gap: var(--space-2);
+        flex-wrap: wrap;
+      }
+
+      .btn-icon {
+        font-size: var(--icon-sm);
+      }
+
+      .primary-btn {
+        background-color: var(--accent);
+        border-color: var(--accent);
+        color: var(--on-accent);
+      }
+
+      .primary-btn:disabled,
+      .pill-chip:disabled {
+        opacity: var(--opacity-disabled-fg);
+        cursor: not-allowed;
+      }
+
+      .filter-bar {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: var(--space-3);
+        flex-wrap: wrap;
+        padding: var(--space-3) var(--space-4);
+        background-color: var(--surface);
+        border: var(--border-hairline) solid var(--surface-border);
+        border-radius: var(--radius-md);
+      }
+
+      .filter-group {
+        display: flex;
+        align-items: center;
+        gap: var(--space-2);
+        flex-wrap: wrap;
+      }
+
+      .filter-label {
+        font-size: var(--text-label-md);
+        font-weight: 600;
+        color: var(--on-surface-muted);
+        margin-right: var(--space-1);
+      }
+
+      .state-card {
+        display: flex;
+        align-items: center;
+        gap: var(--space-3);
+        flex-wrap: wrap;
+        padding: var(--space-5);
+        background-color: var(--surface);
+        border: var(--border-hairline) solid var(--surface-border);
+        border-radius: var(--radius-lg);
+      }
+
+      .error-card {
+        background-color: var(--error-soft);
+        border-color: var(--error);
+      }
+
+      .state-icon {
+        font-size: var(--icon-xl);
+        color: var(--on-surface-muted);
+      }
+
+      .error-card .state-icon {
+        color: var(--error);
+      }
+
+      .state-copy {
+        flex: 1;
+        min-width: 180px;
+      }
+
+      .state-copy p {
+        margin: var(--space-1) 0 0;
+        font-size: var(--text-body-sm);
+        color: var(--on-surface-muted);
+      }
+
+      .kpi-strip {
+        display: grid;
+        grid-template-columns: repeat(auto-fit, minmax(180px, 1fr));
+        gap: var(--space-3);
+      }
+
+      .kpi-card {
+        background-color: var(--surface);
+        border: var(--border-hairline) solid var(--surface-border);
+        border-radius: var(--radius-md);
+        padding: var(--space-4);
+        display: flex;
+        flex-direction: column;
+        gap: var(--space-1);
+      }
+
+      .kpi-label {
+        font-size: var(--text-label-md);
+        color: var(--on-surface-muted);
+        font-weight: 500;
+      }
+
+      .kpi-value {
+        font-size: var(--text-headline-md);
+        font-weight: 700;
+        color: var(--on-surface);
+      }
+
+      .kpi-title {
+        font-size: var(--text-title-md);
+        line-height: 1.3;
+      }
+
+      .kpi-meta {
+        font-size: var(--text-label-sm);
+        color: var(--on-surface-muted);
+      }
+
+      .panel {
+        background-color: var(--surface);
+        border: var(--border-hairline) solid var(--surface-border);
+        border-radius: var(--radius-lg);
+        padding: var(--space-4);
+        display: flex;
+        flex-direction: column;
+        gap: var(--space-3);
+      }
+
+      .panel-head {
+        display: flex;
+        align-items: flex-start;
+        justify-content: space-between;
+        gap: var(--space-3);
+        flex-wrap: wrap;
+      }
+
+      .panel-head h2 {
+        margin: 0;
+        font-size: var(--text-title-md);
+        font-weight: 700;
+      }
+
+      .panel-sub,
+      .muted-note {
+        margin: var(--space-0-5) 0 0;
+        font-size: var(--text-body-sm);
+        color: var(--on-surface-muted);
+      }
+
+      .gems-grid {
+        display: grid;
+        grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+        gap: var(--space-3);
+      }
+
+      .gem-card {
+        background-color: var(--surface-variant);
+        border: var(--border-hairline) solid var(--surface-border);
+        border-radius: var(--radius-md);
+        padding: var(--space-3);
+        display: flex;
+        flex-direction: column;
+        gap: var(--space-3);
+      }
+
+      .gem-top {
+        display: flex;
+        align-items: flex-start;
+        justify-content: space-between;
+        gap: var(--space-2);
+      }
+
+      .gem-name {
+        margin: 0;
+        font-size: var(--text-title-sm);
+        font-weight: 700;
+      }
+
+      .gem-key {
+        font-family: var(--font-mono);
+        font-size: var(--text-label-sm);
+        color: var(--on-surface-muted);
+      }
+
+      .gem-badge {
+        padding: var(--space-0-5) var(--space-2);
+        border-radius: var(--radius-pill);
+        background-color: var(--accent-soft);
+        color: var(--accent);
+        font-size: var(--text-label-sm);
+        font-weight: 700;
+        white-space: nowrap;
+      }
+
+      .gem-metrics {
+        display: grid;
+        grid-template-columns: repeat(3, minmax(0, 1fr));
+        gap: var(--space-2);
+      }
+
+      .gem-stat {
+        display: flex;
+        flex-direction: column;
+      }
+
+      .gem-stat-lbl {
+        font-size: var(--text-label-sm);
+        color: var(--on-surface-muted);
+      }
+
+      .gem-stat-val {
+        font-size: var(--text-title-sm);
+        font-weight: 600;
+      }
+
+      .table-scroll,
+      .activity-scroll {
+        overflow-x: auto;
+      }
+
+      .heatmap-table {
+        width: 100%;
+        border-collapse: collapse;
+        font-size: var(--text-body-sm);
+        min-width: 680px;
+      }
+
+      .heatmap-table th,
+      .heatmap-table td {
+        padding: var(--space-2) var(--space-3);
+        border-bottom: var(--border-hairline) solid var(--surface-border);
+        text-align: left;
+      }
+
+      .heatmap-table th.num,
+      .heatmap-table td.num {
+        text-align: right;
+      }
+
+      .sort-btn {
+        display: inline-flex;
+        align-items: center;
+        gap: var(--space-1);
+        font-size: var(--text-label-md);
+        font-weight: 600;
+        color: var(--on-surface-muted);
+      }
+
+      .sort-btn.active {
+        color: var(--accent);
+      }
+
+      .feature-cell {
+        display: flex;
+        flex-direction: column;
+      }
+
+      .feature-name {
+        font-weight: 600;
+      }
+
+      .feature-key {
+        font-family: var(--font-mono);
+        font-size: var(--text-label-sm);
+        color: var(--on-surface-muted);
+      }
+
+      .heat-cell {
+        font-weight: 600;
+        border-radius: var(--radius-xs);
+      }
+
+      .trend-pill {
+        display: inline-block;
+        padding: var(--space-0-5) var(--space-2);
+        border-radius: var(--radius-pill);
+        background-color: var(--surface-variant);
+        color: var(--on-surface-muted);
+        font-size: var(--text-label-sm);
+        font-weight: 600;
+      }
+
+      .pos,
+      .trend-pill.pos {
+        color: var(--success);
+      }
+
+      .trend-pill.pos {
+        background-color: var(--success-soft);
+      }
+
+      .neg,
+      .trend-pill.neg {
+        color: var(--error);
+      }
+
+      .trend-pill.neg {
+        background-color: var(--error-soft);
+      }
+
+      .split-grid {
+        display: grid;
+        grid-template-columns: repeat(auto-fit, minmax(300px, 1fr));
+        gap: var(--space-4);
+        align-items: start;
+      }
+
+      .settings-list {
+        display: flex;
+        flex-direction: column;
+        gap: var(--space-3);
+      }
+
+      .setting-row {
+        background-color: var(--surface-variant);
+        border: var(--border-hairline) solid var(--surface-border);
+        border-radius: var(--radius-md);
+        padding: var(--space-3);
+        display: flex;
+        flex-direction: column;
+        gap: var(--space-2);
+      }
+
+      .setting-top {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: var(--space-2);
+        flex-wrap: wrap;
+      }
+
+      .setting-id,
+      .setting-badges {
+        display: flex;
+        align-items: center;
+        gap: var(--space-2);
+        flex-wrap: wrap;
+      }
+
+      .setting-key {
+        font-family: var(--font-mono);
+        font-size: var(--text-body-sm);
+        font-weight: 600;
+      }
+
+      .default-tag,
+      .meta-count,
+      .muted-inline {
+        font-size: var(--text-label-sm);
+        color: var(--on-surface-muted);
+      }
+
+      .churn-badge {
+        padding: var(--space-0-5) var(--space-2);
+        border-radius: var(--radius-pill);
+        background-color: var(--surface);
+        border: var(--border-hairline) solid var(--surface-border);
+        font-size: var(--text-label-sm);
+        font-weight: 700;
+      }
+
+      .churn-badge.churn-warn {
+        background-color: var(--warning-soft);
+        border-color: var(--warning);
+        color: var(--warning);
+      }
+
+      .progress-wrap {
+        display: flex;
+        flex-direction: column;
+        gap: var(--space-1);
+      }
+
+      .progress-label,
+      .lift-row {
+        display: flex;
+        justify-content: space-between;
+        font-size: var(--text-label-md);
+        color: var(--on-surface-muted);
+      }
+
+      .progress-track {
+        height: 8px;
+        border-radius: var(--radius-pill);
+        background-color: var(--surface);
+        overflow: hidden;
+      }
+
+      .progress-fill {
+        height: 100%;
+        border-radius: var(--radius-pill);
+        background-color: var(--accent);
+      }
+
+      .success-fill {
+        background-color: var(--success);
+      }
+
+      .muted-fill {
+        background-color: var(--on-surface-muted);
+      }
+
+      .dist-chips {
+        display: flex;
+        flex-wrap: wrap;
+        gap: var(--space-1);
+      }
+
+      .dist-chip {
+        display: inline-flex;
+        align-items: center;
+        gap: var(--space-1);
+        padding: var(--space-0-5) var(--space-2);
+        border-radius: var(--radius-pill);
+        background-color: var(--surface);
+        border: var(--border-hairline) solid var(--surface-border);
+        font-size: var(--text-label-sm);
+      }
+
+      .dist-chip.is-default {
+        background-color: var(--accent-soft);
+        border-color: var(--accent);
+        color: var(--accent);
+      }
+
+      .funnel-steps {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: var(--space-2);
+        flex-wrap: wrap;
+      }
+
+      .funnel-step {
+        flex: 1;
+        min-width: 90px;
+        background-color: var(--surface-variant);
+        border: var(--border-hairline) solid var(--surface-border);
+        border-radius: var(--radius-md);
+        padding: var(--space-3);
+        display: flex;
+        flex-direction: column;
+        gap: var(--space-0-5);
+      }
+
+      .funnel-lbl,
+      .funnel-sub {
+        font-size: var(--text-label-sm);
+        color: var(--on-surface-muted);
+      }
+
+      .funnel-val {
+        font-size: var(--text-headline-md);
+      }
+
+      .funnel-arrow {
+        font-size: var(--icon-md);
+        color: var(--on-surface-muted);
+      }
+
+      .lift-box {
+        background-color: var(--surface-variant);
+        border: var(--border-hairline) solid var(--surface-border);
+        border-radius: var(--radius-md);
+        padding: var(--space-3);
+        display: flex;
+        flex-direction: column;
+        gap: var(--space-2);
+      }
+
+      .lift-footer {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        padding-top: var(--space-1);
+      }
+
+      .lift-badge {
+        padding: var(--space-0-5) var(--space-2);
+        border-radius: var(--radius-pill);
+        background-color: var(--surface);
+        font-size: var(--text-label-md);
+        font-weight: 700;
+      }
+
+      .lift-badge.pos {
+        background-color: var(--success-soft);
+        color: var(--success);
+      }
+
+      .lift-badge.neg {
+        background-color: var(--error-soft);
+        color: var(--error);
+      }
+
+      .hover-readout {
+        font-size: var(--text-body-sm);
+        color: var(--on-surface-muted);
+        background-color: var(--surface-variant);
+        border: var(--border-hairline) solid var(--surface-border);
+        border-radius: var(--radius-pill);
+        padding: var(--space-1) var(--space-3);
+      }
+
+      .activity-grid {
+        display: grid;
+        grid-template-columns: 42px repeat(24, minmax(12px, 1fr));
+        gap: 3px;
+        min-width: 480px;
+        align-items: center;
+      }
+
+      .grid-corner,
+      .hour-head,
+      .day-label {
+        font-size: var(--text-label-sm);
+        color: var(--on-surface-muted);
+      }
+
+      .hour-head {
+        text-align: center;
+      }
+
+      .day-label {
+        font-weight: 600;
+      }
+
+      .activity-cell {
+        height: 22px;
+        border-radius: var(--radius-xs);
+        border: var(--border-hairline) solid var(--surface-border);
+        background-color: var(--surface-variant);
+        transition: border-color var(--dur-instant) var(--ease-standard);
+      }
+
+      .activity-cell:hover,
+      .activity-cell:focus-visible {
+        border-color: var(--accent);
+      }
+    `,
+  ],
+})
+export class AdminAnalyticsComponent implements OnInit {
+  readonly analytics = inject(AdminAnalyticsService);
+
+  readonly dayOptions = [7, 30, 90] as const;
+  readonly platformOptions: readonly { value: AdminAnalyticsPlatform; label: string }[] = [
+    { value: 'all', label: 'All' },
+    { value: 'android', label: 'Android' },
+    { value: 'ios', label: 'iOS' },
+    { value: 'web', label: 'Web' },
+  ];
+
+  readonly columns: readonly { key: SortColumn; label: string; numeric: boolean }[] = [
+    { key: 'label', label: 'Feature', numeric: false },
+    { key: 'adoptionPct', label: 'Adoption %', numeric: true },
+    { key: 'activeActors', label: 'Active Users', numeric: true },
+    { key: 'eventsPerUser', label: 'Events/User', numeric: true },
+    { key: 'avgDwellSec', label: 'Avg Dwell', numeric: true },
+    { key: 'repeat7dPct', label: '7d Repeat %', numeric: true },
+    { key: 'hiddenGemScore', label: 'Gem Score', numeric: true },
+    { key: 'trendDeltaPct', label: 'Trend', numeric: true },
+  ];
+
+  readonly hours = HOURS;
+  readonly sortCol = signal<SortColumn>('adoptionPct');
+  readonly sortDir = signal<'asc' | 'desc'>('desc');
+  readonly hoveredCell = signal<ActivityGridCell | null>(null);
+
+  readonly isEmpty = computed(() => {
+    const hm = this.analytics.heatmap();
+    if (!hm) return true;
+    return hm.totalEvents === 0 && hm.features.length === 0;
+  });
+
+  readonly spotlightGems = computed(() =>
+    (this.analytics.hiddenGems()?.gems ?? []).slice(0, 3),
+  );
+
+  readonly topGem = computed(() => this.spotlightGems()[0] ?? null);
+
+  readonly settingsRows = computed(() => this.analytics.settings()?.settings ?? []);
+
+  readonly maxEventsPerUser = computed(() =>
+    Math.max(1, ...(this.analytics.heatmap()?.features.map((f) => f.eventsPerUser) ?? [1])),
+  );
+
+  readonly maxAvgDwell = computed(() =>
+    Math.max(1, ...(this.analytics.heatmap()?.features.map((f) => f.avgDwellSec) ?? [1])),
+  );
+
+  readonly maxGemScore = computed(() =>
+    Math.max(1, ...(this.analytics.heatmap()?.features.map((f) => f.hiddenGemScore) ?? [1])),
+  );
+
+  readonly sortedFeatures = computed<FeatureHeatmapRow[]>(() => {
+    const rows = [...(this.analytics.heatmap()?.features ?? [])];
+    const col = this.sortCol();
+    const dir = this.sortDir() === 'asc' ? 1 : -1;
+    rows.sort((a, b) => {
+      if (col === 'label') {
+        return a.label.localeCompare(b.label) * dir;
+      }
+      return (a[col] - b[col]) * dir;
+    });
+    return rows;
+  });
+
+  readonly activityRows = computed(() => {
+    const grid = this.analytics.activityGrid();
+    const map = new Map<string, ActivityGridCell>();
+    for (const c of grid?.cells ?? []) {
+      map.set(`${c.dow}-${c.hour}`, c);
+    }
+    return DAY_LABELS.map((label, dow) => ({
+      dow,
+      label,
+      cells: HOURS.map(
+        (hour) => map.get(`${dow}-${hour}`) ?? { dow, hour, events: 0, uniqueActors: 0 },
+      ),
+    }));
+  });
+
+  ngOnInit(): void {
+    this.analytics.loadAll();
+  }
+
+  selectDays(days: number): void {
+    this.analytics.loadAll(days, undefined);
+  }
+
+  selectPlatform(platform: AdminAnalyticsPlatform): void {
+    this.analytics.loadAll(undefined, platform);
+  }
+
+  toggleSort(col: SortColumn): void {
+    if (this.sortCol() === col) {
+      this.sortDir.update((d) => (d === 'desc' ? 'asc' : 'desc'));
+    } else {
+      this.sortCol.set(col);
+      this.sortDir.set(col === 'label' ? 'asc' : 'desc');
+    }
+  }
+
+  heatColor(value: number, max: number): string {
+    if (value <= 0 || max <= 0) return 'transparent';
+    const pct = Math.min(52, Math.max(6, Math.round((value / max) * 52)));
+    return `color-mix(in srgb, var(--accent) ${pct}%, transparent)`;
+  }
+
+  activityColor(events: number): string {
+    const max = this.analytics.activityGrid()?.maxEvents ?? 0;
+    if (events <= 0 || max <= 0) return 'var(--surface-variant)';
+    const pct = Math.min(88, Math.max(14, Math.round((events / max) * 88)));
+    return `color-mix(in srgb, var(--accent) ${pct}%, transparent)`;
+  }
+
+  clampPct(val: number): number {
+    return Math.min(100, Math.max(0, val));
+  }
+
+  formatDwell(seconds: number): string {
+    if (!Number.isFinite(seconds) || seconds <= 0) return '0s';
+    if (seconds < 60) return `${Math.round(seconds)}s`;
+    const mins = Math.floor(seconds / 60);
+    const rem = Math.round(seconds % 60);
+    return rem > 0 ? `${mins}m ${rem}s` : `${mins}m`;
+  }
+
+  formatSignedPct(val: number): string {
+    if (val > 0) return `+${val}%`;
+    return `${val}%`;
+  }
+
+  platformLabel(platform: string): string {
+    const match = this.platformOptions.find((p) => p.value === platform);
+    return match ? match.label : platform;
+  }
+
+  dayLabel(dow: number): string {
+    return DAY_LABELS[dow] ?? '';
+  }
+
+  formatHour(hour: number): string {
+    return `${String(hour).padStart(2, '0')}:00`;
+  }
+
+  formatHourShort(hour: number): string {
+    return String(hour).padStart(2, '0');
+  }
+}

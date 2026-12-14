@@ -2,6 +2,7 @@ import { Component, DestroyRef, OnInit, computed, effect, inject, signal } from 
 import { FormsModule } from '@angular/forms';
 import { RouterLink } from '@angular/router';
 import { AuthService } from '../../../core/auth/auth.service';
+import { WebAnalyticsService } from '../../../core/analytics/web-analytics.service';
 import { ScreenClassService } from '../../../core/layout/screen-class.service';
 import { ContentPreferencesService } from '../../../core/services/content-preferences.service';
 import { HeaderSearchService } from '../../../core/services/header-search.service';
@@ -98,7 +99,7 @@ import { AudioPlayerService } from '../services/audio-player.service';
       </div>
 
       @if (player.currentTrack(); as last) {
-        <div class="continue-card" (click)="player.togglePlay()">
+        <div class="continue-card" (click)="toggleContinuePlay(last)">
           <span class="material-symbols-rounded filled continue-icon">
             {{ player.isPlaying() ? 'pause_circle' : 'play_circle' }}
           </span>
@@ -354,6 +355,7 @@ export class AudioLibraryComponent implements OnInit {
   private readonly prefs = inject(ContentPreferencesService);
   private readonly headerSearch = inject(HeaderSearchService);
   private readonly destroyRef = inject(DestroyRef);
+  readonly analytics = inject(WebAnalyticsService);
 
   readonly search = signal<string>('');
   readonly selectedLanguages = signal<string[]>(this.prefs.preferredLanguages());
@@ -452,6 +454,16 @@ export class AudioLibraryComponent implements OnInit {
       onChange: (q) => this.search.set(q),
     });
     this.destroyRef.onDestroy(unregister);
+  }
+
+  toggleContinuePlay(track: { id: string; seriesId: string }): void {
+    if (!this.player.isPlaying()) {
+      this.analytics.trackFeatureAction('audio_sermons', 'audio_play', {
+        trackId: track.id,
+        seriesId: track.seriesId,
+      });
+    }
+    this.player.togglePlay();
   }
 
   cardCover(s: { category: string; channelThumbnail?: string; coverUrl?: string }): string | undefined {

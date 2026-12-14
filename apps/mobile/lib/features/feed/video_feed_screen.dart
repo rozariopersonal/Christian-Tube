@@ -13,6 +13,8 @@ import '../../shared/ui/video_card.dart';
 import '../auth/auth_service.dart';
 import '../channels/channel_service.dart';
 import '../curated/services/video_groups_service.dart';
+import '../discovery/controllers/feature_discovery_controller.dart';
+import '../discovery/widgets/discover_feature_card.dart';
 import '../profile/user_service.dart';
 import 'video_service.dart';
 
@@ -20,12 +22,14 @@ class VideoFeedScreen extends StatefulWidget {
   final AuthService? authService;
   final VideoService? videoService;
   final ChannelService? channelService;
+  final FeatureDiscoveryController? discoveryController;
 
   const VideoFeedScreen({
     super.key,
     this.authService,
     this.videoService,
     this.channelService,
+    this.discoveryController,
   });
 
   @override
@@ -40,6 +44,10 @@ class _VideoFeedScreenState extends State<VideoFeedScreen> {
       widget.channelService ?? ChannelService();
   late final AuthService _authService = widget.authService ?? AuthService();
   final VideoGroupsService _groupsService = VideoGroupsService();
+  late final FeatureDiscoveryController _discoveryController =
+      widget.discoveryController ?? FeatureDiscoveryController();
+  late final bool _ownsDiscoveryController =
+      widget.discoveryController == null;
 
   late final ScrollController _scrollController = ScrollController(
     initialScrollOffset: _savedScrollOffset,
@@ -50,6 +58,7 @@ class _VideoFeedScreenState extends State<VideoFeedScreen> {
     super.initState();
     _channelService.addListener(_onChannelsChanged);
     _loadInitialFeed();
+    _discoveryController.load('feed');
     _scrollController.addListener(_onScroll);
   }
 
@@ -93,6 +102,9 @@ class _VideoFeedScreenState extends State<VideoFeedScreen> {
   @override
   void dispose() {
     _channelService.removeListener(_onChannelsChanged);
+    if (_ownsDiscoveryController) {
+      _discoveryController.dispose();
+    }
     _scrollController.dispose();
     super.dispose();
   }
@@ -151,6 +163,7 @@ class _VideoFeedScreenState extends State<VideoFeedScreen> {
         _channelService,
         _groupsService,
         _authService,
+        _discoveryController,
         UserSyncService.instance,
         UserService(),
       ]),
@@ -272,12 +285,23 @@ class _VideoFeedScreenState extends State<VideoFeedScreen> {
                           case 'search':
                             context.push('/search');
                             break;
+                          case 'sermon-chat':
+                            context.push('/sermon-chat');
+                            break;
                           case 'profile':
                             context.push('/profile');
                             break;
                         }
                       },
                       itemBuilder: (context) => [
+                        const PopupMenuItem(
+                          value: 'sermon-chat',
+                          child: ListTile(
+                            leading: Icon(Icons.auto_awesome_rounded),
+                            title: Text('AI Chat'),
+                            contentPadding: EdgeInsets.zero,
+                          ),
+                        ),
                         const PopupMenuItem(
                           value: 'search',
                           child: ListTile(
@@ -298,6 +322,11 @@ class _VideoFeedScreenState extends State<VideoFeedScreen> {
                     ),
                   ]
                 : [
+                    IconButton(
+                      icon: const Icon(Icons.auto_awesome_rounded),
+                      tooltip: 'AI Chat',
+                      onPressed: () => context.push('/sermon-chat'),
+                    ),
                     IconButton(
                       icon: const Icon(Icons.search),
                       tooltip: 'Search',
@@ -514,16 +543,45 @@ class _VideoFeedScreenState extends State<VideoFeedScreen> {
     );
   }
 
+  bool get _hasDiscoveryCard =>
+      _discoveryController.state.recommendation != null &&
+      !_discoveryController.state.dismissed;
+
+  Widget _buildDiscoveryCard() {
+    final state = _discoveryController.state;
+    return DiscoverFeatureCard(
+      recommendation: state.recommendation,
+      dismissed: state.dismissed,
+      onAccept: () => _discoveryController.accept(
+        (route) {
+          if (mounted) context.push(route);
+        },
+      ),
+      onDismiss: () => _discoveryController.dismiss(),
+    );
+  }
+
   Widget _buildFeedList(List<Video> videos, {required bool isUnfiltered}) {
     final favouriteOnly = _videoService.favouriteOnly;
+    final hasCard = _hasDiscoveryCard;
+    final headerCount = hasCard ? 1 : 0;
+    final footerCount = !favouriteOnly ? 1 : 0;
     return MaxWidthBox(
       child: ListView.separated(
         controller: _scrollController,
         padding: const EdgeInsets.symmetric(vertical: 8),
-        itemCount: videos.length + (!favouriteOnly ? 1 : 0),
+        itemCount: headerCount + videos.length + footerCount,
         separatorBuilder: (_, __) => const SizedBox(height: 12),
         itemBuilder: (context, index) {
-          if (index == videos.length) {
+          if (hasCard && index == 0) {
+            return Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 16),
+              child: _buildDiscoveryCard(),
+            );
+          }
+
+          final videoIndex = index - headerCount;
+          if (videoIndex == videos.length) {
             if (_videoService.hasMore &&
                 _videoService.isLoading &&
                 !favouriteOnly) {
@@ -549,7 +607,7 @@ class _VideoFeedScreenState extends State<VideoFeedScreen> {
             );
           }
 
-          final video = videos[index];
+          final video = videos[videoIndex];
           return VideoCard(
             video: video,
             onTap: () {
@@ -565,44 +623,55 @@ class _VideoFeedScreenState extends State<VideoFeedScreen> {
 
   Widget _buildFeedGrid(List<Video> videos) {
     final favouriteOnly = _videoService.favouriteOnly;
+    final hasCard = _hasDiscoveryCard;
+    final showLoadingFooter =
+        !favouriteOnly && _videoService.hasMore && _videoService.isLoading;
     return MaxWidthBox(
-      child: GridView.builder(
+      child: CustomScrollView(
         controller: _scrollController,
-        padding: const EdgeInsets.all(12),
-        gridDelegate: const SliverGridDelegateWithMaxCrossAxisExtent(
-          // Scales the column count with the available width so the feed
-          // fills wide web windows instead of leaving large side gutters.
-          maxCrossAxisExtent: GridExtents.feed * 1.15,
-          crossAxisSpacing: 12,
-          mainAxisSpacing: 16,
-          childAspectRatio: 1.1,
-        ),
-        itemCount: videos.length + (!favouriteOnly ? 1 : 0),
-        itemBuilder: (context, index) {
-          if (index == videos.length) {
-            if (_videoService.hasMore &&
-                _videoService.isLoading &&
-                !favouriteOnly) {
-              return const Center(
-                child: Padding(
-                  padding: EdgeInsets.all(24),
-                  child: CircularProgressIndicator(),
-                ),
-              );
-            }
-            return const SizedBox.shrink();
-          }
-
-          final video = videos[index];
-          return VideoGridCard(
-            video: video,
-            onTap: () {
-              context.push('/watch/${video.id}', extra: {
-                'video': video,
-              });
-            },
-          );
-        },
+        slivers: [
+          if (hasCard)
+            SliverPadding(
+              padding: const EdgeInsets.fromLTRB(12, 12, 12, 0),
+              sliver: SliverToBoxAdapter(
+                child: _buildDiscoveryCard(),
+              ),
+            ),
+          SliverPadding(
+            padding: const EdgeInsets.all(12),
+            sliver: SliverGrid(
+              gridDelegate: const SliverGridDelegateWithMaxCrossAxisExtent(
+                // Scales the column count with the available width so the feed
+                // fills wide web windows instead of leaving large side gutters.
+                maxCrossAxisExtent: GridExtents.feed * 1.15,
+                crossAxisSpacing: 12,
+                mainAxisSpacing: 16,
+                childAspectRatio: 1.1,
+              ),
+              delegate: SliverChildBuilderDelegate(
+                (context, index) {
+                  final video = videos[index];
+                  return VideoGridCard(
+                    video: video,
+                    onTap: () {
+                      context.push('/watch/${video.id}', extra: {
+                        'video': video,
+                      });
+                    },
+                  );
+                },
+                childCount: videos.length,
+              ),
+            ),
+          ),
+          if (showLoadingFooter)
+            const SliverToBoxAdapter(
+              child: Padding(
+                padding: EdgeInsets.all(24),
+                child: Center(child: CircularProgressIndicator()),
+              ),
+            ),
+        ],
       ),
     );
   }

@@ -7,6 +7,7 @@ import 'package:flutter/services.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:share_plus/share_plus.dart';
 import 'package:url_launcher/url_launcher.dart';
+import '../../core/analytics/analytics_service.dart';
 import '../../core/layout/adaptivity.dart';
 import '../../core/layout/content_width.dart';
 import '../../core/link/deep_link_service.dart';
@@ -274,7 +275,9 @@ class _VideoPlayerScreenState extends State<VideoPlayerScreen>
   }
 
   Future<void> _setAutoplay(bool enabled) async {
+    final prev = _isAutoplay;
     setState(() => _isAutoplay = enabled);
+    AnalyticsService.instance.trackSettingChange('autoplayEnabled', prev, enabled);
     if (!enabled) _cancelAutoplayCountdown();
     try {
       final prefs = await SharedPreferences.getInstance();
@@ -505,6 +508,11 @@ class _VideoPlayerScreenState extends State<VideoPlayerScreen>
   Future<void> _loadVideoDetails() async {
     final generation = ++_videoDetailsGeneration;
     final requestedVideoId = _activeVideoId;
+    AnalyticsService.instance.trackFeatureAction(
+      'video_player',
+      'video_play',
+      metadata: {'videoId': requestedVideoId},
+    );
     final shouldLoadRecommendations = _video == null;
     try {
       dynamic response;

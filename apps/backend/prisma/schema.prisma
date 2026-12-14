@@ -602,3 +602,93 @@ model OnlineBibleChapter {
   @@unique([versionId, bookNumber, chapter])
   @@index([versionId])
 }
+
+model AnalyticsEvent {
+  id              String   @id @default(uuid())
+  actorId         String
+  userId          String?
+  deviceId        String
+  platform        String
+  appVersion      String?
+  eventType       String
+  featureKey      String
+  actionName      String?
+  screenName      String?
+  route           String?
+  settingKey      String?
+  settingValue    String?
+  previousValue   String?
+  isDefaultValue  Boolean?
+  durationMs      Int      @default(0)
+  sessionId       String?
+  metadata        Json?    @db.JsonB
+  clientTimestamp DateTime
+  createdAt       DateTime @default(now())
+
+  @@index([createdAt])
+  @@index([featureKey, createdAt])
+  @@index([actorId, createdAt])
+  @@index([eventType, createdAt])
+  @@index([platform, createdAt])
+  @@index([settingKey, createdAt])
+}
+
+model UserFeatureSummary {
+  id                 String    @id @default(uuid())
+  actorId            String
+  userId             String?
+  deviceId           String
+  featureKey         String
+  platform           String    @default("unknown")
+  totalEvents        Int       @default(0)
+  totalDurationMs    BigInt    @default(0)
+  activeDaysCount    Int       @default(1)
+  lastActiveDay      String
+  firstUsedAt        DateTime  @default(now())
+  lastUsedAt         DateTime  @default(now())
+  dismissedUntil     DateTime?
+  lastNudgeShownAt   DateTime?
+  lastNudgeClickedAt DateTime?
+
+  @@unique([actorId, featureKey])
+  @@index([featureKey, lastUsedAt])
+  @@index([userId])
+  @@index([deviceId])
+}
+
+model FeatureUsageDaily {
+  id              String @id @default(uuid())
+  date            String
+  platform        String
+  featureKey      String
+  uniqueActors    Int    @default(0)
+  totalEvents     Int    @default(0)
+  totalDurationMs BigInt @default(0)
+  avgDurationMs   Int    @default(0)
+  repeat7dActors  Int    @default(0)
+
+  @@unique([date, platform, featureKey])
+  @@index([date, platform])
+  @@index([featureKey, date])
+}
+
+model DiscoveryNudgeEvent {
+  id            String    @id @default(uuid())
+  nudgeId       String
+  actorId       String
+  userId        String?
+  deviceId      String
+  platform      String
+  featureKey    String
+  triggerReason String
+  cohort        String
+  status        String
+  shownAt       DateTime  @default(now())
+  clickedAt     DateTime?
+  dismissedAt   DateTime?
+  convertedAt   DateTime?
+
+  @@index([actorId, featureKey, shownAt])
+  @@index([cohort, status, shownAt])
+  @@index([featureKey, status])
+}

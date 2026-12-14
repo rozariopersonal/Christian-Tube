@@ -1,6 +1,7 @@
 import { Injectable, computed, inject, signal } from '@angular/core';
 import { ReleaseDataService } from '../api/release-data.service';
 import { AuthService } from '../auth/auth.service';
+import { WebAnalyticsService } from '../analytics/web-analytics.service';
 import { UserSyncService } from './user-sync.service';
 import { AppConfig } from '../config/app-config';
 import { ScreenClass } from '../layout/screen-class.service';
@@ -706,6 +707,7 @@ export class ReaderAppearanceService {
   private readonly auth = inject(AuthService);
   private readonly userSync = inject(UserSyncService);
   private readonly theme = inject(ThemeService);
+  private readonly analytics = inject(WebAnalyticsService);
 
   readonly systemFonts = signal<readonly ReaderFontOption[]>(
     this.loadInitialSystemFonts(),
@@ -881,9 +883,16 @@ export class ReaderAppearanceService {
   }
 
   setFont(id: string): void {
+    const prevOpt = this.activeFont();
     const opt = this.findFontOption(id) ?? READER_FONTS[0];
     this.fontId.set(opt.id);
     this.writeStr(KEY_FONT_ID, opt.id);
+    this.analytics.trackSettingChange('readerFontFamily', prevOpt.id, opt.id);
+    this.analytics.trackSettingChange(
+      'readerUseSerif',
+      this.fontCategory(prevOpt) === 'serif',
+      this.fontCategory(opt) === 'serif',
+    );
     if (opt.releaseFiles || opt.releaseFile) {
       void this.downloadFont(opt.id);
     }
@@ -1015,9 +1024,11 @@ export class ReaderAppearanceService {
   }
 
   setFontSize(size: number): void {
+    const prev = this.fontSize();
     const clamped = Math.min(28, Math.max(13, Math.round(size)));
     this.fontSize.set(clamped);
     this.writeStr(KEY_FONT_SIZE, String(clamped));
+    this.analytics.trackSettingChange('readerFontSize', prev, clamped);
   }
 
   stepFontSize(delta: number): void {
@@ -1027,9 +1038,11 @@ export class ReaderAppearanceService {
   setLineHeight(lh: number): void {
     const raw = Number(lh);
     if (Number.isNaN(raw)) return;
+    const prev = this.lineHeight();
     const clamped = Math.min(2.2, Math.max(1.3, Number(raw.toFixed(2))));
     this.lineHeight.set(clamped);
     this.writeStr(KEY_LINE_HEIGHT, String(clamped));
+    this.analytics.trackSettingChange('readerLineHeight', prev, clamped);
   }
 
   stepLineHeight(delta: number): void {
@@ -1055,10 +1068,21 @@ export class ReaderAppearanceService {
   }
 
   setPrimaryBibleVersion(version: string, sync = true): void {
+    const prev = this.primaryBibleVersion().toUpperCase();
     this.primaryBibleVersion.set(version);
     this.writeStr(KEY_PRIMARY_BIBLE, version);
-    if (sync && this.auth.isAuthenticated()) {
-      this.userSync.enqueuePreference('primaryBibleVersionId', version.toUpperCase());
+    if (sync) {
+      this.analytics.trackSettingChange(
+        'primaryBibleVersionId',
+        prev,
+        version.toUpperCase(),
+      );
+      if (this.auth.isAuthenticated()) {
+        this.userSync.enqueuePreference(
+          'primaryBibleVersionId',
+          version.toUpperCase(),
+        );
+      }
     }
   }
 

@@ -7,6 +7,7 @@ import 'package:mobile/features/books/services/book_highlight_ranges.dart';
 import 'package:flutter/services.dart';
 import 'package:go_router/go_router.dart';
 import 'package:share_plus/share_plus.dart';
+import '../../../core/analytics/analytics_service.dart';
 import '../../../../core/layout/adaptivity.dart';
 import '../../../../core/layout/content_width.dart';
 import '../../../../core/theme/app_tokens.dart';
@@ -140,6 +141,11 @@ class _BookReaderScreenState extends State<BookReaderScreen> with WidgetsBinding
     _controller.pageLoader.onPageFetched = _coordinator.onPageFetched;
     _controller.addListener(_onControllerChanged);
     _controller.load();
+    AnalyticsService.instance.trackFeatureAction(
+      'books',
+      'book_read',
+      metadata: {'bookId': widget.bookId},
+    );
   }
 
   void _onControllerChanged() {

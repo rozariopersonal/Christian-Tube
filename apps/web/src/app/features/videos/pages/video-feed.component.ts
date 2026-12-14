@@ -3,6 +3,7 @@ import { RouterLink } from '@angular/router';
 import { AppConfig } from '../../../core/config/app-config';
 import { AccountAvatarMenuComponent } from '../../../core/auth/account-avatar-menu.component';
 import { AuthService } from '../../../core/auth/auth.service';
+import { WebAnalyticsService } from '../../../core/analytics/web-analytics.service';
 import { ScreenClassService } from '../../../core/layout/screen-class.service';
 import { InfiniteScrollTriggerDirective } from '../../../shared/ui/infinite-scroll-trigger.directive';
 import { VideoCardComponent } from '../../../shared/ui/video-card.component';
@@ -14,11 +15,12 @@ import { VideoLibraryService } from '../services/video-library.service';
 import { VideoService } from '../services/video.service';
 import { normalizeVideo } from '../models/video.model';
 import { UserSyncService } from '../../../core/services/user-sync.service';
+import { DiscoverFeatureCardComponent } from '../../discovery/components/discover-feature-card.component';
 
 @Component({
   selector: 'app-video-feed',
   standalone: true,
-  imports: [RouterLink, VideoCardComponent, InfiniteScrollTriggerDirective, VideoWatchedOverlaysComponent, AccountAvatarMenuComponent, GroupAvatarComponent],
+  imports: [RouterLink, VideoCardComponent, InfiniteScrollTriggerDirective, VideoWatchedOverlaysComponent, AccountAvatarMenuComponent, GroupAvatarComponent, DiscoverFeatureCardComponent],
   template: `
     <div class="feed-page">
       <header class="feed-header">
@@ -139,6 +141,7 @@ import { UserSyncService } from '../../../core/services/user-sync.service';
       </header>
 
       <div class="feed-body max-width-box">
+        <ca-discover-feature-card surface="feed" />
         @if (videos.error()) {
           <div class="state-card">
             <span class="material-symbols-rounded state-icon">cloud_off</span>
@@ -495,6 +498,7 @@ export class VideoFeedComponent implements OnInit {
   readonly auth = inject(AuthService);
   readonly curated = inject(CuratedVideosService);
   readonly userSync = inject(UserSyncService);
+  private readonly analytics = inject(WebAnalyticsService);
 
   readonly appName = AppConfig.appName;
   readonly selectedGroupId = signal<string | null>(null);
@@ -579,6 +583,7 @@ export class VideoFeedComponent implements OnInit {
     this.selectedChannelId.set(null);
     this.filterMode.set('all');
     this.applyFilter();
+    this.analytics.trackFeatureAction('video_feed', 'filter_group', { groupId: next });
   }
 
   selectStatus(mode: 'watched' | 'unwatched' | 'in_progress' | 'favourite'): void {
@@ -591,6 +596,7 @@ export class VideoFeedComponent implements OnInit {
     if (mode !== 'favourite') {
       this.applyFilter();
     }
+    this.analytics.trackFeatureAction('video_feed', 'filter_status', { status: mode });
   }
 
   selectFavourite(): void {
@@ -601,6 +607,7 @@ export class VideoFeedComponent implements OnInit {
     this.filterMode.set('channel');
     this.selectedChannelId.set(channelId);
     this.applyFilter();
+    this.analytics.trackFeatureAction('video_feed', 'filter_channel', { channelId });
   }
 
   reload(): void {

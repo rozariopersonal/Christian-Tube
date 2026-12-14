@@ -23,6 +23,7 @@ import { VideoVectorModule } from './modules/video-vector/video-vector.module';
 import { VideoGroupsModule } from './modules/video-groups/video-groups.module';
 import { NotificationsModule } from './modules/notifications/notifications.module';
 import { SermonRagModule } from './modules/sermon-rag/sermon-rag.module';
+import { AnalyticsModule } from './modules/analytics/analytics.module';
 
 @Module({
   imports: [
@@ -52,6 +53,7 @@ import { SermonRagModule } from './modules/sermon-rag/sermon-rag.module';
     VideoVectorModule,
     NotificationsModule,
     SermonRagModule,
+    AnalyticsModule,
   ],
 })
 export class AppModule {}

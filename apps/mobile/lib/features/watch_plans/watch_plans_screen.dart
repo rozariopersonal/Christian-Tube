@@ -2,6 +2,7 @@ import 'dart:convert';
 import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
 import 'package:shared_preferences/shared_preferences.dart';
+import '../../core/analytics/analytics_service.dart';
 import '../../core/models/watch_plan.dart';
 import '../../core/config/app_config.dart';
 import '../../core/layout/content_width.dart';
@@ -181,6 +182,11 @@ class _WatchPlansScreenState extends State<WatchPlansScreen> {
                       child: InkWell(
                         borderRadius: BorderRadius.circular(16),
                         onTap: () {
+                          AnalyticsService.instance.trackFeatureAction(
+                            'watch_plans',
+                            'watch_plan_start',
+                            metadata: {'planId': plan.id},
+                          );
                           context.push('/watch-plans/${plan.id}', extra: plan);
                         },
                         child: Padding(

@@ -4,6 +4,7 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
 
+import '../../../core/analytics/analytics_service.dart';
 import '../../../core/layout/adaptivity.dart';
 import '../../../core/layout/content_width.dart';
 import '../../../core/theme/app_tokens.dart';
@@ -60,6 +61,11 @@ class _SongsLibraryScreenState extends State<SongsLibraryScreen> {
   }
 
   void _openSong(Song song) {
+    AnalyticsService.instance.trackFeatureAction(
+      'songs',
+      'song_play',
+      metadata: {'songId': song.id},
+    );
     context.push('/song/${song.id}', extra: song);
   }
 

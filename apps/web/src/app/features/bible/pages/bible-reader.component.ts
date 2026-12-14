@@ -18,6 +18,7 @@ import { ActivatedRoute, Router } from '@angular/router';
 import { FormsModule } from '@angular/forms';
 import { combineLatest } from 'rxjs';
 import { ScreenClassService } from '../../../core/layout/screen-class.service';
+import { WebAnalyticsService } from '../../../core/analytics/web-analytics.service';
 import { HeaderSearchService } from '../../../core/services/header-search.service';
 import { HeaderSlotService } from '../../../core/services/header-slot.service';
 import { ReaderAppearanceService } from '../../../core/services/reader-appearance.service';
@@ -1610,6 +1611,7 @@ export class BibleReaderComponent implements OnInit, AfterViewInit {
   private readonly headerSlot = inject(HeaderSlotService);
   private readonly headerSearch = inject(HeaderSearchService);
   private readonly destroyRef = inject(DestroyRef);
+  private readonly analytics = inject(WebAnalyticsService);
 
   @ViewChild('topbarCenter') topbarCenterRef?: TemplateRef<unknown>;
   @ViewChild('topbarRight') topbarRightRef?: TemplateRef<unknown>;
@@ -2048,6 +2050,11 @@ export class BibleReaderComponent implements OnInit, AfterViewInit {
       this.versionSelection.getComparisonVersions('bible'),
     );
     await this.bible.init({ version: targetVersion, book, chapter });
+    this.analytics.trackFeatureAction('bible_reader', 'bible_read', {
+      version: this.bible.version(),
+      book: this.bible.bookNumber(),
+      chapter: this.bible.chapter(),
+    });
     await this.loadPrimaryParallel();
     if (verse && verse > 0) {
       this.focusVerse(verse);
@@ -2238,6 +2245,11 @@ export class BibleReaderComponent implements OnInit, AfterViewInit {
     } else {
       this.bible.prevChapter();
     }
+    this.analytics.trackFeatureAction('bible_reader', 'bible_read', {
+      version: this.bible.version(),
+      book: target?.bookNumber ?? this.bible.bookNumber(),
+      chapter: target?.chapter ?? this.bible.chapter(),
+    });
     void this.loadPrimaryParallel();
     window.scrollTo({ top: 0, behavior: 'smooth' });
   }
@@ -2256,6 +2268,11 @@ export class BibleReaderComponent implements OnInit, AfterViewInit {
     } else {
       this.bible.nextChapter();
     }
+    this.analytics.trackFeatureAction('bible_reader', 'bible_read', {
+      version: this.bible.version(),
+      book: target?.bookNumber ?? this.bible.bookNumber(),
+      chapter: target?.chapter ?? this.bible.chapter(),
+    });
     void this.loadPrimaryParallel();
     window.scrollTo({ top: 0, behavior: 'smooth' });
   }
