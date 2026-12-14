@@ -117,22 +117,30 @@ class BibleContent extends StatelessWidget {
                   anchorLink: anchorLink,
                   anchorKey: anchorKey,
                 );
-                if (index == 0 || verse.number == 1) {
-                  return Column(
-                    crossAxisAlignment: CrossAxisAlignment.stretch,
-                    children: [
+                final isChapterStart = index == 0 || verse.number == 1;
+                final isChapterEnd = index == s.verses.length - 1;
+                final versionId = controller.selectedVersion?.shortname;
+                if (!isChapterStart && !isChapterEnd) {
+                  return verseWidget;
+                }
+                return Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    if (isChapterStart)
                       _ChapterHeader(
                         chapter: controller.currentChapter,
                         appearance: controller.appearance,
                         bookName: controller.displayBookName(controller.currentBook),
-                        chapterTitle: controller.displayChapterTitle(controller.currentChapter),
                         isBookStart: controller.currentChapter == 1,
                       ),
-                      verseWidget,
-                    ],
-                  );
-                }
-                return verseWidget;
+                    verseWidget,
+                    if (isChapterEnd && versionId != null)
+                      _ChapterCopyrightFooter(
+                        versionId: versionId,
+                        appearance: controller.appearance,
+                      ),
+                  ],
+                );
               }
               final ref = verseIndex.rowToReference(index);
               final rows =
@@ -214,22 +222,31 @@ class BibleContent extends StatelessWidget {
                 anchorLink: anchorLink,
                 anchorKey: anchorKey,
               );
-              if (ref.verse == 1) {
-                return Column(
-                  crossAxisAlignment: CrossAxisAlignment.stretch,
-                  children: [
+              final isChapterStart = ref.verse == 1;
+              final isChapterEnd =
+                  rows.isNotEmpty && matchedVerse.number == rows.last.number;
+              final versionId = controller.selectedVersion?.shortname;
+              if (!isChapterStart && !isChapterEnd) {
+                return verseWidget;
+              }
+              return Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  if (isChapterStart)
                     _ChapterHeader(
                       chapter: ref.chapter,
                       appearance: controller.appearance,
                       bookName: controller.displayBookName(bookName),
-                      chapterTitle: controller.displayChapterTitle(ref.chapter),
                       isBookStart: ref.chapter == 1,
                     ),
-                    verseWidget,
-                  ],
-                );
-              }
-              return verseWidget;
+                  verseWidget,
+                  if (isChapterEnd && versionId != null)
+                    _ChapterCopyrightFooter(
+                      versionId: versionId,
+                      appearance: controller.appearance,
+                    ),
+                ],
+              );
             },
           ),
         ),
@@ -317,6 +334,7 @@ class _VerseRow extends StatelessWidget {
           onOpenStudyPage(verse.number, initialTab: initialTab, book: book, chapter: chapter),
       bookNumber: bn,
       chapter: chapter,
+      dropCapChapterNumber: verse.number == 1 ? chapter : null,
     );
 
     if (isActionAnchor && anchorLink != null) {
@@ -565,48 +583,58 @@ class _ChapterHeader extends StatelessWidget {
     final tokens = context.tokens;
     final hasBookName = bookName != null && bookName!.isNotEmpty;
 
+    if (!isBookStart || !hasBookName) {
+      return const SizedBox(height: 20);
+    }
+
     return Padding(
-      padding: EdgeInsets.only(
-        top: isBookStart ? 20.0 : 32.0,
-        bottom: 16.0,
+      padding: const EdgeInsets.only(
+        top: 20.0,
+        bottom: 14.0,
         left: 16.0,
         right: 16.0,
       ),
-      child: Column(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          if (isBookStart && hasBookName) ...[
-            Text(
-              bookName!,
-              style: theme.textTheme.headlineSmall?.copyWith(
-                fontWeight: FontWeight.bold,
-                color: theme.colorScheme.primary,
-                letterSpacing: 0.5,
-              ),
-              textAlign: TextAlign.center,
+      child: Text(
+        bookName!,
+        style: theme.textTheme.headlineSmall?.copyWith(
+          fontWeight: FontWeight.bold,
+          color: appearance.textColor(tokens),
+          letterSpacing: 0.3,
+        ),
+        textAlign: TextAlign.center,
+      ),
+    );
+  }
+}
+
+class _ChapterCopyrightFooter extends StatelessWidget {
+  const _ChapterCopyrightFooter({
+    required this.versionId,
+    required this.appearance,
+  });
+
+  final String versionId;
+  final ReaderAppearance appearance;
+
+  @override
+  Widget build(BuildContext context) {
+    final meta = BibleDownloadManager.getMeta(versionId);
+    final notice = (meta.attributionText != null &&
+            meta.attributionText!.trim().isNotEmpty)
+        ? meta.attributionText!.trim()
+        : '${meta.name} (${meta.license})';
+    final tokens = context.tokens;
+
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(16, 20, 16, 12),
+      child: Text(
+        notice,
+        style: Theme.of(context).textTheme.bodySmall?.copyWith(
+              color: appearance.mutedTextColor(tokens).withValues(alpha: 0.72),
+              fontSize: 13,
+              height: 1.4,
             ),
-            const SizedBox(height: 6),
-          ],
-          Text(
-            chapterTitle ?? 'Chapter $chapter',
-            style: theme.textTheme.titleMedium?.copyWith(
-              fontWeight: FontWeight.bold,
-              color: isBookStart
-                  ? appearance.mutedTextColor(tokens)
-                  : theme.colorScheme.primary,
-              letterSpacing: 0.3,
-            ),
-            textAlign: TextAlign.center,
-          ),
-          const SizedBox(height: 12),
-          Divider(
-            height: 1,
-            thickness: 0.5,
-            indent: 48,
-            endIndent: 48,
-            color: appearance.surfaceBorder(tokens).withValues(alpha: 0.6),
-          ),
-        ],
+        textAlign: TextAlign.center,
       ),
     );
   }

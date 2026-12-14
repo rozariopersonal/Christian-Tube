@@ -152,7 +152,12 @@ class _HistoryScreenState extends State<HistoryScreen> {
                     )
                   : MaxWidthBox(
                       child: ListView.separated(
-                      padding: const EdgeInsets.symmetric(vertical: 8),
+                      padding: EdgeInsets.fromLTRB(
+                        0,
+                        8,
+                        0,
+                        MediaQuery.paddingOf(context).bottom + 24,
+                      ),
                       itemCount: filteredList.length,
                       separatorBuilder: (_, __) => const Divider(height: 1, indent: 16, endIndent: 16),
                       itemBuilder: (context, index) {

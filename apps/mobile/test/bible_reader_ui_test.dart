@@ -1,7 +1,6 @@
 import 'dart:io';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:go_router/go_router.dart';
 import 'package:path/path.dart' as p;
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:sqflite_common_ffi/sqflite_ffi.dart';
@@ -131,10 +130,15 @@ void main() {
 
     expect(find.byType(VerseActionBar), findsNothing);
 
-    // Tap verse 1
-    final verseWidgets = find.byType(VerseText);
-    expect(verseWidgets, findsWidgets);
-    await tester.tap(verseWidgets.at(0), warnIfMissed: false);
+    // Tap verse 2 (sits below top >= 68, so the action bar floats above it).
+    final v2Finder = find.byWidgetPredicate(
+      (w) => w is VerseText && w.verse.number == 2,
+    );
+    final v3Finder = find.byWidgetPredicate(
+      (w) => w is VerseText && w.verse.number == 3,
+    );
+    expect(v2Finder, findsOneWidget);
+    await tester.tap(v2Finder, warnIfMissed: false);
     await tester.pumpAndSettle();
 
     expect(find.byType(VerseActionBar), findsOneWidget);
@@ -142,27 +146,26 @@ void main() {
     expect(find.byTooltip('Previous chapter'), findsOneWidget);
     expect(find.byTooltip('Next chapter'), findsOneWidget);
     expect(find.text('1 selected'), findsNothing);
-    expect(controller.state.selectedVerses, {1});
+    expect(controller.state.selectedVerses, {2});
 
-    // Verse 1 sits below the chapter header (top >= 68), so the bar floats above it.
-    final v1Rect = tester.getRect(verseWidgets.at(0));
+    final v2Rect = tester.getRect(v2Finder);
     final barRectAbove = tester.getRect(find.byType(VerseActionBar));
-    expect(barRectAbove.bottom, lessThanOrEqualTo(v1Rect.top));
+    expect(barRectAbove.bottom, lessThanOrEqualTo(v2Rect.top));
 
-    // Tap verse 2 to multi-select (verse 2 is uncovered below verse 1).
-    await tester.tap(verseWidgets.at(1), warnIfMissed: false);
+    // Tap verse 3 to multi-select (verse 3 is uncovered below verse 2).
+    await tester.tap(v3Finder, warnIfMissed: false);
     await tester.pump(const Duration(milliseconds: 500));
-    expect(controller.state.selectedVerses, {1, 2});
+    expect(controller.state.selectedVerses, {2, 3});
 
     // Scrolling the selected anchor near the top flips the bar below it.
-    await tester.drag(verseWidgets.at(1), const Offset(0, -190));
+    await tester.drag(v3Finder, const Offset(0, -260));
     await tester.pumpAndSettle();
-    final v2Rect = tester.getRect(verseWidgets.at(1));
+    final v3Rect = tester.getRect(v3Finder);
     final barRectAfterScroll = tester.getRect(find.byType(VerseActionBar));
-    expect(barRectAfterScroll.top, greaterThanOrEqualTo(v2Rect.bottom));
+    expect(barRectAfterScroll.top, greaterThanOrEqualTo(v3Rect.bottom));
 
-    // Scroll back down so verse 1 is visible again before deselecting.
-    await tester.drag(verseWidgets.at(1), const Offset(0, 190));
+    // Scroll back down so verse 2 is visible again before deselecting.
+    await tester.drag(v3Finder, const Offset(0, 260));
     await tester.pumpAndSettle();
 
     expect(find.byType(VerseActionBar), findsOneWidget);
@@ -170,10 +173,10 @@ void main() {
     expect(find.byTooltip('Deselect all'), findsNothing);
 
     // Deselect verses by tapping them
-    await tester.tap(verseWidgets.at(1), warnIfMissed: false);
+    await tester.tap(v3Finder, warnIfMissed: false);
     await tester.pump(const Duration(milliseconds: 500));
-    expect(controller.state.selectedVerses, {1});
-    await tester.tap(verseWidgets.at(0), warnIfMissed: false);
+    expect(controller.state.selectedVerses, {2});
+    await tester.tap(v2Finder, warnIfMissed: false);
     await tester.pump(const Duration(milliseconds: 500));
 
     expect(find.byType(VerseActionBar), findsNothing);
@@ -369,23 +372,25 @@ void main() {
   String? firstVerseFontFamily(WidgetTester tester) {
     final verses = find.byType(VerseText);
     if (verses.evaluate().isEmpty) return null;
-    InlineSpan? span;
     for (final e in verses.evaluate()) {
-      final t = find.descendant(
+      final texts = find.descendant(
         of: find.byWidget(e.widget),
         matching: find.byType(Text),
       );
-      if (t.evaluate().isNotEmpty) {
-        span = tester.widget<Text>(t.first).textSpan;
-        break;
+      for (final te in texts.evaluate()) {
+        final w = te.widget as Text;
+        final span = w.textSpan;
+        if (span is TextSpan) {
+          for (final child in span.children ?? const <InlineSpan>[]) {
+            if (child is TextSpan && child.style?.fontFamily != null) {
+              return child.style!.fontFamily;
+            }
+          }
+          if (span.style?.fontFamily != null) return span.style!.fontFamily;
+        }
       }
     }
-    if (span is! TextSpan) return null;
-    for (final child in span.children ?? const <InlineSpan>[]) {
-      final style = (child as TextSpan).style;
-      if (style?.fontFamily != null) return style!.fontFamily;
-    }
-    return span.style?.fontFamily;
+    return null;
   }
 
   testWidgets('changing appearance.fontFamily live-updates rendered verses',
@@ -555,7 +560,7 @@ void main() {
     expect(find.text('Re-download Tamil Bible'), findsNothing);
   });
 
-  testWidgets('BibleScreen Offline Library & Downloads menu pushes /downloads?tab=bibles',
+  testWidgets('BibleAppBar omits 3-dot menu, bookmarks, and fullscreen',
       (tester) async {
     final controller = BibleController(
       initialVersionId: 'WEB',
@@ -569,36 +574,12 @@ void main() {
       await controller.init();
     });
 
-    String? pushedUri;
-    final router = GoRouter(
-      routes: [
-        GoRoute(
-          path: '/',
-          builder: (_, __) => BibleScreen(controller: controller),
-        ),
-        GoRoute(
-          path: '/downloads',
-          builder: (_, state) {
-            pushedUri = state.uri.toString();
-            return const Scaffold(body: Text('Downloads Route'));
-          },
-        ),
-      ],
-    );
-
-    await tester.pumpWidget(MaterialApp.router(
-      theme: ThemeData.dark().copyWith(extensions: const [AppTokens.dark]),
-      routerConfig: router,
-    ));
+    await tester.pumpWidget(wrapWithApp(BibleScreen(controller: controller)));
     await tester.pumpAndSettle();
 
-    await tester.tap(find.byIcon(Icons.more_vert));
-    await tester.pumpAndSettle();
-
-    await tester.tap(find.text('Offline Library & Downloads'));
-    await tester.pumpAndSettle();
-
-    expect(pushedUri, '/downloads?tab=bibles');
-    expect(find.text('Downloads Route'), findsOneWidget);
+    expect(find.byIcon(Icons.more_vert), findsNothing);
+    expect(find.byIcon(Icons.fullscreen_rounded), findsNothing);
+    expect(find.byTooltip('Search Bible'), findsOneWidget);
+    expect(find.byTooltip('Appearance Settings'), findsOneWidget);
   });
 }

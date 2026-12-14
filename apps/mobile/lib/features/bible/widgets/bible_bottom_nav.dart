@@ -1,6 +1,5 @@
 import 'package:flutter/material.dart';
 import '../../../core/theme/app_tokens.dart';
-import '../../../core/layout/content_width.dart';
 import '../../../shared/services/reader_appearance.dart';
 import '../controllers/bible_controller.dart';
 
@@ -68,116 +67,86 @@ class _ChapterNav extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final tokens = context.tokens;
-    final accent = context.accent;
-    final onAccent = Theme.of(context).colorScheme.onPrimary;
-    final mutedCol = onAccent.withValues(alpha: 0.78);
-    final disabledCol = onAccent.withValues(alpha: 0.38);
+    final textCol = appearance.textColor(tokens);
+    final mutedCol = appearance.mutedTextColor(tokens);
+    final disabledCol = mutedCol.withValues(alpha: 0.35);
 
     return Container(
-      color: appearance.background(tokens),
+      width: double.infinity,
+      decoration: BoxDecoration(
+        color: appearance.surface(tokens),
+        border: Border(
+          top: BorderSide(
+            color: appearance.surfaceBorder(tokens).withValues(alpha: 0.7),
+            width: 0.75,
+          ),
+        ),
+      ),
       child: SafeArea(
         top: false,
-        child: Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
-          child: Center(
-            child: MaxWidthBox(
-              maxWidth: 460,
-              child: Container(
-                height: 48,
-                decoration: BoxDecoration(
-                  color: accent,
-                  borderRadius: BorderRadius.circular(24),
-                  boxShadow: [
-                    BoxShadow(
-                      color: tokens.scrim.withValues(alpha: 0.22),
-                      blurRadius: 8,
-                      offset: const Offset(0, 3),
-                    ),
-                  ],
+        child: SizedBox(
+          height: 48,
+          child: Material(
+            color: Colors.transparent,
+            child: Row(
+              children: [
+                Semantics(
+                  label: 'Previous chapter',
+                  button: true,
+                  child: IconButton(
+                    onPressed: canFetchPrev ? onPrev : null,
+                    tooltip: 'Previous chapter',
+                    icon: const Icon(Icons.chevron_left_rounded, size: 26),
+                    color: canFetchPrev ? mutedCol : disabledCol,
+                    padding: EdgeInsets.zero,
+                    constraints:
+                        const BoxConstraints.tightFor(width: 52, height: 48),
+                  ),
                 ),
-                child: Material(
-                  color: Colors.transparent,
-                  child: Row(
-                    children: [
-                      Semantics(
-                        label: 'Previous chapter',
-                        button: true,
-                        child: IconButton(
-                          onPressed: canFetchPrev ? onPrev : null,
-                          tooltip: 'Previous chapter',
-                          icon: const Icon(Icons.chevron_left_rounded, size: 28),
-                          color: canFetchPrev ? onAccent : disabledCol,
-                          padding: EdgeInsets.zero,
-                          constraints: const BoxConstraints.tightFor(width: 36, height: 48),
-                          splashRadius: 18,
-                        ),
-                      ),
-                      Expanded(
+                Expanded(
+                  child: Semantics(
+                    label: 'Book and chapter selector: $currentBookLabel',
+                    button: true,
+                    child: InkWell(
+                      onTap: onShowBookChapterSelector,
+                      child: SizedBox(
+                        height: 48,
                         child: Center(
-                          child: Semantics(
-                            label: 'Book and chapter selector: $currentBookLabel',
-                            button: true,
-                            child: InkWell(
-                              onTap: onShowBookChapterSelector,
-                              borderRadius: BorderRadius.circular(20),
-                              splashColor: onAccent.withValues(alpha: 0.16),
-                              highlightColor: onAccent.withValues(alpha: 0.12),
-                              child: Padding(
-                                padding: const EdgeInsets.symmetric(
-                                  horizontal: 6,
-                                  vertical: 6,
+                          child: Padding(
+                            padding: const EdgeInsets.symmetric(horizontal: 8),
+                            child: FittedBox(
+                              fit: BoxFit.scaleDown,
+                              child: Text(
+                                currentBookLabel,
+                                style: TextStyle(
+                                  color: textCol,
+                                  fontWeight: FontWeight.w600,
+                                  fontSize: 15,
+                                  letterSpacing: -0.2,
                                 ),
-                                child: Row(
-                                  mainAxisSize: MainAxisSize.min,
-                                  mainAxisAlignment: MainAxisAlignment.center,
-                                  children: [
-                                    Flexible(
-                                      child: FittedBox(
-                                        fit: BoxFit.scaleDown,
-                                        child: Text(
-                                          currentBookLabel,
-                                          style: TextStyle(
-                                            color: onAccent,
-                                            fontWeight: FontWeight.bold,
-                                            fontSize: 15,
-                                            letterSpacing: -0.2,
-                                          ),
-                                          maxLines: 1,
-                                        ),
-                                      ),
-                                    ),
-                                    Padding(
-                                      padding: const EdgeInsets.only(left: 2),
-                                      child: Icon(
-                                        Icons.arrow_drop_down,
-                                        size: 18,
-                                        color: mutedCol,
-                                      ),
-                                    ),
-                                  ],
-                                ),
+                                maxLines: 1,
                               ),
                             ),
                           ),
                         ),
                       ),
-                      Semantics(
-                        label: 'Next chapter',
-                        button: true,
-                        child: IconButton(
-                          onPressed: canFetchNext ? onNext : null,
-                          tooltip: 'Next chapter',
-                          icon: const Icon(Icons.chevron_right_rounded, size: 28),
-                          color: canFetchNext ? onAccent : disabledCol,
-                          padding: EdgeInsets.zero,
-                          constraints: const BoxConstraints.tightFor(width: 36, height: 48),
-                          splashRadius: 18,
-                        ),
-                      ),
-                    ],
+                    ),
                   ),
                 ),
-              ),
+                Semantics(
+                  label: 'Next chapter',
+                  button: true,
+                  child: IconButton(
+                    onPressed: canFetchNext ? onNext : null,
+                    tooltip: 'Next chapter',
+                    icon: const Icon(Icons.chevron_right_rounded, size: 26),
+                    color: canFetchNext ? mutedCol : disabledCol,
+                    padding: EdgeInsets.zero,
+                    constraints:
+                        const BoxConstraints.tightFor(width: 52, height: 48),
+                  ),
+                ),
+              ],
             ),
           ),
         ),

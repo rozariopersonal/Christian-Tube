@@ -181,7 +181,7 @@ void main() {
       expect(canPop({1, 2}, service.isBibleNavHidden), isFalse);
     });
 
-    testWidgets('BibleBottomNav renders as floating rounded bar with accent color and onPrimary foreground', (tester) async {
+    testWidgets('BibleBottomNav renders as full-width docked bar with surface color and top border', (tester) async {
       final controller = BibleController(
         initialVersionId: 'WEB',
         initialBook: 'John',
@@ -218,15 +218,19 @@ void main() {
       );
       await tester.pump(const Duration(milliseconds: 100));
 
-      // Find the floating rounded pill container
-      final containerFinder = find.byWidgetPredicate((widget) {
+      // Verify full-width docked bar without floating pill borderRadius
+      final barSize = tester.getSize(find.byType(BibleBottomNav));
+      final screenWidth = tester.view.physicalSize.width / tester.view.devicePixelRatio;
+      expect(barSize.width, closeTo(screenWidth, 0.5));
+
+      final pillFinder = find.byWidgetPredicate((widget) {
         if (widget is Container && widget.decoration is BoxDecoration) {
           final dec = widget.decoration as BoxDecoration;
-          return dec.color == testAccent && dec.borderRadius == BorderRadius.circular(24);
+          return dec.borderRadius == BorderRadius.circular(24);
         }
         return false;
       });
-      expect(containerFinder, findsOneWidget);
+      expect(pillFinder, findsNothing);
 
       // Verify book and chapter label is present
       expect(find.text('John 3'), findsOneWidget);

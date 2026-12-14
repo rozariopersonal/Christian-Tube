@@ -158,7 +158,12 @@ class CrossReferencesScreen extends StatelessWidget {
     // it all in one scroll view guarantees no vertical overflow at max font
     // scale on narrow phones.
     return ListView(
-      padding: const EdgeInsets.fromLTRB(16, 8, 16, 24),
+      padding: EdgeInsets.fromLTRB(
+        16,
+        8,
+        16,
+        MediaQuery.paddingOf(context).bottom + 24,
+      ),
       children: [
         _buildVerseCard(context),
         const SizedBox(height: 8),

@@ -257,7 +257,9 @@ class _BibleSearchScreenState extends State<BibleSearchScreen> {
           ),
         Expanded(
           child: ListView.separated(
-            padding: const EdgeInsets.only(bottom: 24),
+            padding: EdgeInsets.only(
+              bottom: MediaQuery.paddingOf(context).bottom + 24,
+            ),
             itemCount: hits.length,
             separatorBuilder: (_, __) => const SizedBox(height: 8),
             itemBuilder: (context, index) => _SearchResultTile(

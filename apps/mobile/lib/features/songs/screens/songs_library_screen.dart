@@ -274,29 +274,6 @@ class _SongsLibraryScreenState extends State<SongsLibraryScreen> {
                     ),
                     if (!kIsWeb) _buildOfflineAction(),
                   ],
-            bottom: availableLangs.length > 1
-                ? PreferredSize(
-                    preferredSize: const Size.fromHeight(48),
-                    child: ContentFilterBar(
-                      activeFilterCount: activeFilterCount,
-                      onOpenFilters: _openLanguageSheet,
-                      isAllSelected: langState.isAllLanguages,
-                      onSelectAll: () =>
-                          _controller.languageController.selectLanguages({'All'}),
-                      quickChips: [
-                        for (final code in availableLangs)
-                          FilterQuickChip(
-                            id: code,
-                            label: LanguageMeta.fromCode(code).englishName,
-                            selected: !langState.isAllLanguages &&
-                                langState.includes(code),
-                            onTap: () =>
-                                _controller.languageController.selectLanguages({code}),
-                          ),
-                      ],
-                    ),
-                  )
-                : null,
           ),
           body: AppContentSwitcher(
             child: state.isLoading && state.songs.isEmpty
@@ -319,6 +296,27 @@ class _SongsLibraryScreenState extends State<SongsLibraryScreen> {
                               child: _buildSearchField(tokens),
                             ),
                           ),
+                          if (availableLangs.length > 1)
+                            SliverToBoxAdapter(
+                              child: ContentFilterBar(
+                                activeFilterCount: activeFilterCount,
+                                onOpenFilters: _openLanguageSheet,
+                                isAllSelected: langState.isAllLanguages,
+                                onSelectAll: () =>
+                                    _controller.languageController.selectLanguages({'All'}),
+                                quickChips: [
+                                  for (final code in availableLangs)
+                                    FilterQuickChip(
+                                      id: code,
+                                      label: LanguageMeta.fromCode(code).englishName,
+                                      selected: !langState.isAllLanguages &&
+                                          langState.includes(code),
+                                      onTap: () =>
+                                          _controller.languageController.selectLanguages({code}),
+                                    ),
+                                ],
+                              ),
+                            ),
                           if (songs.isEmpty)
                             SliverFillRemaining(
                               hasScrollBody: false,

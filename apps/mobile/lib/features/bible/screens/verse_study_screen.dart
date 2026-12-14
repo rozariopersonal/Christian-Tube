@@ -432,7 +432,12 @@ class _VerseStudyScreenState extends State<VerseStudyScreen> {
     final tokens = context.tokens;
 
     return ListView(
-      padding: const EdgeInsets.all(16),
+      padding: EdgeInsets.fromLTRB(
+        16,
+        16,
+        16,
+        MediaQuery.paddingOf(context).bottom + 24,
+      ),
       children: [
         _buildVerseCard(context),
         const SizedBox(height: 16),
@@ -533,7 +538,12 @@ class _VerseStudyScreenState extends State<VerseStudyScreen> {
         }
 
         return ListView(
-          padding: const EdgeInsets.all(16),
+          padding: EdgeInsets.fromLTRB(
+            16,
+            16,
+            16,
+            MediaQuery.paddingOf(context).bottom + 24,
+          ),
           children: [
             _buildVerseCard(context),
             const SizedBox(height: 16),
@@ -1108,7 +1118,12 @@ class _VerseStudyScreenState extends State<VerseStudyScreen> {
     final tokens = context.tokens;
 
     return ListView(
-      padding: const EdgeInsets.all(16),
+      padding: EdgeInsets.fromLTRB(
+        16,
+        16,
+        16,
+        MediaQuery.paddingOf(context).bottom + 24,
+      ),
       children: [
         if (!_isStudyDbDownloaded)
           InkWell(

@@ -4,7 +4,6 @@ import 'package:flutter/rendering.dart';
 import 'package:mobile/core/layout/adaptivity.dart';
 import 'package:mobile/core/layout/content_width.dart';
 import 'package:mobile/core/link/deep_link_service.dart';
-import 'package:mobile/core/services/reader_fullscreen_service.dart';
 import 'package:mobile/core/theme/app_tokens.dart';
 import 'package:mobile/features/books/models/book_highlight.dart';
 import 'package:mobile/features/books/services/book_service.dart';
@@ -19,7 +18,6 @@ import 'package:mobile/shared/services/reader_fonts_service.dart';
 import 'package:mobile/shared/ui/app_staggered_entrance.dart';
 import 'package:mobile/shared/ui/double_tap_dictionary_area.dart';
 import 'package:mobile/shared/ui/reader_appearance_sheet.dart';
-import 'package:mobile/shared/ui/reader_fullscreen_button.dart';
 import 'package:mobile/shared/ui/reader_selection_line.dart';
 import 'package:mobile/shared/ui/widgets/reader_appearance_action_button.dart';
 import 'package:share_plus/share_plus.dart';
@@ -48,8 +46,6 @@ class ArticleReaderScreen extends StatefulWidget {
 }
 
 class _ArticleReaderScreenState extends State<ArticleReaderScreen> {
-  static const String _readerId = 'article';
-  final ReaderFullscreenService _fullscreen = ReaderFullscreenService.instance;
   late ArticleReaderController _controller;
   final ScrollController _scrollController = ScrollController();
   final ValueNotifier<double> _readProgress = ValueNotifier<double>(0.0);
@@ -65,7 +61,6 @@ class _ArticleReaderScreenState extends State<ArticleReaderScreen> {
   @override
   void initState() {
     super.initState();
-    _fullscreen.attach(_readerId);
     _scrollController.addListener(_updateReadProgress);
     _controller = _createController();
     _loadArticleHighlights();
@@ -108,7 +103,6 @@ class _ArticleReaderScreenState extends State<ArticleReaderScreen> {
 
   @override
   void dispose() {
-    _fullscreen.detach(_readerId);
     _scrollController.removeListener(_updateReadProgress);
     _controller.appearance.removeListener(_onAppearanceChanged);
     ReaderFontsService.instance.removeListener(_onFontsChanged);
@@ -263,8 +257,7 @@ class _ArticleReaderScreenState extends State<ArticleReaderScreen> {
     final tokens = context.tokens;
 
     return ListenableBuilder(
-      listenable:
-          Listenable.merge([_controller, _controller.appearance, _fullscreen]),
+      listenable: Listenable.merge([_controller, _controller.appearance]),
       builder: (context, _) {
         final l10n = AppLocalizations.maybeOf(context);
         final state = _controller.state;
@@ -276,126 +269,91 @@ class _ArticleReaderScreenState extends State<ArticleReaderScreen> {
 
         final title =
             state.article?.title ?? widget.initialTitle ?? l10n?.appTitle ?? 'Article';
-        final isFullscreen = _fullscreen.isFullscreenFor(_readerId);
 
-        return PopScope(
-          canPop: !isFullscreen,
-          onPopInvokedWithResult: (didPop, _) {
-            if (!didPop && _fullscreen.isFullscreenFor(_readerId)) {
-              _fullscreen.exit(_readerId);
-            }
-          },
-          child: Listener(
-            onPointerDown: (_) => _fullscreen.noteActivity(_readerId),
-            child: Scaffold(
-              backgroundColor: appearance.background(tokens),
-              appBar: isFullscreen
-                  ? null
-                  : AppBar(
-                      backgroundColor: appearance.surface(tokens),
-                      elevation: 0,
-                      title: Text(
-                        title,
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        style: TextStyle(
-                          color: appearance.textColor(tokens),
-                          fontSize: 16,
-                          fontWeight: FontWeight.w600,
-                        ),
-                      ),
-                      automaticallyImplyLeading: false,
-                      actions: needsCollapsedActions(
-                              MediaQuery.sizeOf(context).width)
-                          ? [
-                              PopupMenuButton<String>(
-                                tooltip: 'Reader options',
-                                color: appearance.surface(tokens),
-                                onSelected: (value) {
-                                  if (value == 'appearance') {
-                                    showReaderAppearanceSheet(
-                                        context, appearance);
-                                  } else if (value == 'fullscreen') {
-                                    _fullscreen.toggle(_readerId);
-                                  } else if (value == 'share') {
-                                    _shareArticle();
-                                  }
-                                },
-                                itemBuilder: (context) => [
-                                  const PopupMenuItem(
-                                    value: 'appearance',
-                                    child: Text('Reading appearance'),
-                                  ),
-                                  const PopupMenuItem(
-                                    value: 'fullscreen',
-                                    child: Text('Fullscreen reading'),
-                                  ),
-                                  if (state.article != null)
-                                    const PopupMenuItem(
-                                      value: 'share',
-                                      child: Text('Share article'),
-                                    ),
-                                ],
-                              ),
-                            ]
-                          : [
-                              ReaderAppearanceActionButton(
-                                  appearance: appearance),
-                              IconButton(
-                                tooltip: 'Enter fullscreen reading',
-                                icon: Icon(
-                                  Icons.fullscreen_rounded,
-                                  color: appearance.textColor(tokens),
-                                ),
-                                onPressed: () => _fullscreen.toggle(_readerId),
-                              ),
-                              if (state.article != null)
-                                IconButton(
-                                  icon: Icon(
-                                    Icons.share_rounded,
-                                    color: appearance.textColor(tokens),
-                                  ),
-                                  tooltip: l10n?.share ?? 'Share',
-                                  onPressed: _shareArticle,
-                                ),
-                            ],
-                    ),
-              body: Stack(
-                fit: StackFit.expand,
-                children: [
-                  AppContentSwitcher(
-                    child: _buildBody(
-                      state,
-                      tokens,
-                      fontFamily,
-                      appearance,
-                      l10n,
-                    ),
-                  ),
-                  if (!state.isLoading && state.article != null)
-                    Positioned(
-                      top: 0,
-                      left: 0,
-                      right: 0,
-                      child: ValueListenableBuilder<double>(
-                        valueListenable: _readProgress,
-                        builder: (context, progress, _) {
-                          return LinearProgressIndicator(
-                            value: progress,
-                            minHeight: 2.5,
-                            backgroundColor: Colors.transparent,
-                            color: tokens.accent,
-                          );
-                        },
-                      ),
-                    ),
-                  if (isFullscreen)
-                    ReaderFullscreenButton(
-                      onExit: () => _fullscreen.exit(_readerId),
-                    ),
-                ],
+        return Scaffold(
+          backgroundColor: appearance.background(tokens),
+          appBar: AppBar(
+            backgroundColor: appearance.surface(tokens),
+            elevation: 0,
+            title: Text(
+              title,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: TextStyle(
+                color: appearance.textColor(tokens),
+                fontSize: 16,
+                fontWeight: FontWeight.w600,
               ),
             ),
+            automaticallyImplyLeading: false,
+            actions: needsCollapsedActions(MediaQuery.sizeOf(context).width)
+                ? [
+                    PopupMenuButton<String>(
+                      tooltip: 'Reader options',
+                      color: appearance.surface(tokens),
+                      onSelected: (value) {
+                        if (value == 'appearance') {
+                          showReaderAppearanceSheet(context, appearance);
+                        } else if (value == 'share') {
+                          _shareArticle();
+                        }
+                      },
+                      itemBuilder: (context) => [
+                        const PopupMenuItem(
+                          value: 'appearance',
+                          child: Text('Reading appearance'),
+                        ),
+                        if (state.article != null)
+                          const PopupMenuItem(
+                            value: 'share',
+                            child: Text('Share article'),
+                          ),
+                      ],
+                    ),
+                  ]
+                : [
+                    ReaderAppearanceActionButton(appearance: appearance),
+                    if (state.article != null)
+                      IconButton(
+                        icon: Icon(
+                          Icons.share_rounded,
+                          color: appearance.textColor(tokens),
+                        ),
+                        tooltip: l10n?.share ?? 'Share',
+                        onPressed: _shareArticle,
+                      ),
+                  ],
+          ),
+          body: Stack(
+            fit: StackFit.expand,
+            children: [
+              AppContentSwitcher(
+                child: _buildBody(
+                  state,
+                  tokens,
+                  fontFamily,
+                  appearance,
+                  l10n,
+                ),
+              ),
+              if (!state.isLoading && state.article != null)
+                Positioned(
+                  top: 0,
+                  left: 0,
+                  right: 0,
+                  child: ValueListenableBuilder<double>(
+                    valueListenable: _readProgress,
+                    builder: (context, progress, _) {
+                      return LinearProgressIndicator(
+                        value: progress,
+                        minHeight: 2.5,
+                        backgroundColor: Colors.transparent,
+                        color: tokens.accent,
+                      );
+                    },
+                  ),
+                ),
+            ],
           ),
         );
       },

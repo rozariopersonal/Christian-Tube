@@ -5,14 +5,12 @@ import 'package:scrollable_positioned_list/scrollable_positioned_list.dart';
 import 'package:share_plus/share_plus.dart';
 import 'package:flutter/services.dart';
 import '../widgets/book_chapter_selector.dart';
-import '../../../shared/ui/reader_appearance_sheet.dart';
 import '../../../shared/ui/highlight_color_picker.dart';
 import '../../../shared/ui/note_editor_sheet.dart';
 import '../../../core/analytics/analytics_service.dart';
 import '../../../core/theme/app_tokens.dart';
 import '../../../core/link/deep_link_service.dart';
 import '../models/bible_verse.dart';
-import '../screens/bible_bookmarks_screen.dart';
 import '../../../core/layout/content_width.dart';
 import '../models/bible_book.dart';
 import '../models/bible_reference.dart';
@@ -27,8 +25,6 @@ import '../widgets/verse_action_bar.dart';
 import '../widgets/bible_bottom_nav.dart';
 import '../../../core/dimens.dart';
 import '../../../core/services/bottom_bar_visibility_service.dart';
-import '../../../core/services/reader_fullscreen_service.dart';
-import '../../../shared/ui/reader_fullscreen_button.dart';
 import '../../help/controllers/help_tour_controller.dart';
 import '../../help/models/tour_models.dart';
 import '../../help/services/tour_target_registry.dart';
@@ -59,8 +55,6 @@ class BibleScreen extends StatefulWidget {
 }
 
 class _BibleScreenState extends State<BibleScreen> {
-  static const String _readerId = 'bible';
-  final ReaderFullscreenService _fullscreen = ReaderFullscreenService.instance;
   late final BibleController _controller;
   final ItemScrollController _itemScrollController = ItemScrollController();
   final ItemPositionsListener _itemPositionsListener =
@@ -79,7 +73,6 @@ class _BibleScreenState extends State<BibleScreen> {
   @override
   void initState() {
     super.initState();
-    _fullscreen.attach(_readerId);
     if (widget.controller != null) {
       _controller = widget.controller!;
     } else {
@@ -128,7 +121,6 @@ class _BibleScreenState extends State<BibleScreen> {
 
   @override
   void dispose() {
-    _fullscreen.detach(_readerId);
     BottomBarVisibilityService.instance.resetBibleNav();
     _highlightTimer?.cancel();
     _programmaticScrollTimer?.cancel();
@@ -380,10 +372,6 @@ class _BibleScreenState extends State<BibleScreen> {
     );
   }
 
-  void _showReadingSettings() {
-    showReaderAppearanceSheet(context, _controller.appearance);
-  }
-
   Future<void> _showSearch() async {
     final versionId = _controller.selectedVersion?.shortname;
     final ref = await context.push<BibleReference>(
@@ -396,19 +384,6 @@ class _BibleScreenState extends State<BibleScreen> {
     );
     if (!mounted || ref == null) return;
     _moveToReference(ref);
-  }
-
-  void _openBookmarks() {
-    Navigator.push(
-      context,
-      MaterialPageRoute(
-        builder: (_) => BibleBookmarksScreen(
-          onJumpTo: (book, chapter, [verse]) {
-            _controller.goToBookAndChapter(book, chapter, verse: verse);
-          },
-        ),
-      ),
-    );
   }
 
   void _navigateToPassage({
@@ -705,23 +680,17 @@ class _BibleScreenState extends State<BibleScreen> {
       listenable: Listenable.merge([
         appearance,
         BottomBarVisibilityService.instance,
-        _fullscreen,
       ]),
       builder: (context, _) {
         final isNavHidden = BottomBarVisibilityService.instance.isBibleNavHidden;
-        final isFullscreen = _fullscreen.isFullscreenFor(_readerId);
         final hasInScreenInterception =
-            s.selectedVerses.isNotEmpty || isNavHidden || isFullscreen;
+            s.selectedVerses.isNotEmpty || isNavHidden;
         return PopScope(
           canPop: !hasInScreenInterception,
           onPopInvokedWithResult: (didPop, _) {
             if (didPop) return;
             if (s.selectedVerses.isNotEmpty) {
               _controller.clearSelection();
-              return;
-            }
-            if (_fullscreen.isFullscreenFor(_readerId)) {
-              _fullscreen.exit(_readerId);
               return;
             }
             if (BottomBarVisibilityService.instance.isBibleNavHidden) {
@@ -733,24 +702,18 @@ class _BibleScreenState extends State<BibleScreen> {
               return;
             }
           },
-          child: Listener(
-            onPointerDown: (_) => _fullscreen.noteActivity(_readerId),
-            child: Scaffold(
+          child: Scaffold(
           backgroundColor: appearance.background(tokens),
-        appBar: isFullscreen ? null : BibleAppBar(
+        appBar: BibleAppBar(
           controller: _controller,
           onShowSearch: _showSearch,
-          onShowReadingSettings: _showReadingSettings,
-          onOpenBookmarks: _openBookmarks,
           onPushManager: _pushManager,
-          onToggleFullscreen: () => _fullscreen.toggle(_readerId),
         ),
         body: Stack(
           fit: StackFit.expand,
           children: [
             Column(
               children: [
-                if (!isFullscreen)
                   MaxWidthBox(
                     maxWidth: 1080,
                     child: ContextualTipBanner(
@@ -823,7 +786,7 @@ BibleContent(
               ),
                   ),
                 ),
-              if (!isFullscreen) BibleBottomNav(
+              BibleBottomNav(
                 controller: _controller,
                 onShowBookChapterSelector: _showBookChapterSelector,
                 onCopy: _copySelectedVerses,
@@ -836,14 +799,9 @@ BibleContent(
               ),
               ],
             ),
-            if (isFullscreen)
-              ReaderFullscreenButton(
-                onExit: () => _fullscreen.exit(_readerId),
-              ),
           ],
         ),
       ),
-          ),
     );
   },
 );
