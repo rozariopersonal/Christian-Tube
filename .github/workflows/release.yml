@@ -360,6 +360,9 @@ jobs:
           qrencode -o download-qrcode.png -s 10 -m 2 -l M "$DOWNLOAD_URL"
           ls -la ${{ env.TARGET_APK_NAME }} download-qrcode.png
 
+      - name: Aggregate What's New JSON
+        run: node scripts/aggregate-whats-new.mjs "${{ env.TAG }}"
+
       - name: Prepare Dynamic Release Notes
         run: |
           node scripts/generate-release-notes.js \

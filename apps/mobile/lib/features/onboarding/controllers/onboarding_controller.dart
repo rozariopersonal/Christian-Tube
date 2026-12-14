@@ -3,7 +3,9 @@ import 'dart:math' as math;
 
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
+import 'package:package_info_plus/package_info_plus.dart';
 import 'package:shared_preferences/shared_preferences.dart';
+import '../../whats_new/services/whats_new_preferences.dart';
 
 import '../../../core/models/channel.dart';
 import '../../../core/models/user_preference.dart';
@@ -721,6 +723,13 @@ class OnboardingController extends ChangeNotifier {
       );
 
       await HelpTourController.instance.markFirstRunTourPending();
+      try {
+        final prefs = await SharedPreferences.getInstance();
+        final info = await PackageInfo.fromPlatform();
+        await WhatsNewPreferences(prefs).markSeen(info.version);
+      } catch (_) {
+        // Non-fatal in unit tests where PackageInfo platform channel is absent.
+      }
 
       _updateState(
         _state.copyWith(
