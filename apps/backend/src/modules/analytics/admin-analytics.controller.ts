@@ -3,6 +3,7 @@ import { AdminGuard } from '../../guards/admin.guard';
 import {
   ActivityGridResponse,
   AdminAnalyticsService,
+  AiSearchQualityResponse,
   HeatmapResponse,
   HiddenGemsResponse,
   SettingsHeatmapResponse,
@@ -51,6 +52,16 @@ export class AdminAnalyticsController {
     @Query() query: AdminAnalyticsQueryDto,
   ): Promise<HiddenGemsResponse> {
     return this.adminAnalyticsService.getHiddenGems(
+      query.days ?? 30,
+      query.platform ?? 'all',
+    );
+  }
+
+  @Get('ai-search-quality')
+  async getAiSearchQuality(
+    @Query() query: AdminAnalyticsQueryDto,
+  ): Promise<AiSearchQualityResponse> {
+    return this.adminAnalyticsService.getAiSearchQuality(
       query.days ?? 30,
       query.platform ?? 'all',
     );

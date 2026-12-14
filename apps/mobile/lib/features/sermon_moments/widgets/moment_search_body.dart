@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import '../controllers/moment_search_controller.dart';
+import '../services/moment_ranker.dart';
 import 'moment_results_view.dart';
 import 'moment_states.dart';
 
@@ -8,6 +9,7 @@ import 'moment_states.dart';
 class MomentSearchBody extends StatelessWidget {
   final MomentSearchState state;
   final ValueChanged<int> onPlay;
+  final ValueChanged<RankedMoment>? onResultClick;
   final VoidCallback onRetry;
   final VoidCallback onSearchVideos;
 
@@ -15,6 +17,7 @@ class MomentSearchBody extends StatelessWidget {
     super.key,
     required this.state,
     required this.onPlay,
+    this.onResultClick,
     required this.onRetry,
     required this.onSearchVideos,
   });
@@ -30,6 +33,7 @@ class MomentSearchBody extends StatelessWidget {
             moments: state.moments,
             summary: state.summary,
             onPlay: onPlay,
+            onResultClick: onResultClick,
           ),
         MomentSearchStatus.idle => const SizedBox.shrink(),
       };

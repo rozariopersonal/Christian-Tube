@@ -307,6 +307,483 @@ describe('AdminAnalyticsService & AdminAnalyticsController', () => {
     });
   });
 
+  describe('getAiSearchQuality', () => {
+    it('handles empty datasets gracefully and passes platform filter when non-all', async () => {
+      jest.useFakeTimers().setSystemTime(new Date('2026-12-14T12:00:00.000Z'));
+
+      mockPrisma.analyticsEvent.findMany.mockResolvedValueOnce([]);
+
+      const emptyRes = await service.getAiSearchQuality(14, 'backend');
+
+      expect(mockPrisma.analyticsEvent.findMany).toHaveBeenCalledWith(
+        expect.objectContaining({
+          where: {
+            eventType: { in: ['vector_search', 'llm_call', 'feature_action'] },
+            createdAt: { gte: expect.any(Date) },
+            platform: 'backend',
+          },
+        }),
+      );
+      expect(emptyRes).toEqual({
+        days: 14,
+        platform: 'backend',
+        generatedAt: '2026-12-14T12:00:00.000Z',
+        vectorSearch: {
+          totalSearches: 0,
+          zeroResultCount: 0,
+          zeroResultRatePct: 0,
+          degradedCount: 0,
+          degradedRatePct: 0,
+          cacheHitRatePct: 0,
+          avgLatencyMs: 0,
+          p50LatencyMs: 0,
+          p95LatencyMs: 0,
+          avgTopScore: null,
+          totalResultClicks: 0,
+          ctrPct: 0,
+          avgClickedRank: null,
+          reformulationCount: 0,
+          reformulationRatePct: 0,
+          bySource: [],
+        },
+        llmCalls: {
+          totalCalls: 0,
+          successRatePct: 0,
+          cacheHitRatePct: 0,
+          fallbackRatePct: 0,
+          errorRatePct: 0,
+          avgLatencyMs: 0,
+          p50LatencyMs: 0,
+          p95LatencyMs: 0,
+          totalPromptTokens: 0,
+          totalCompletionTokens: 0,
+          totalTokens: 0,
+          queryChangedRatePct: 0,
+          byModel: [],
+        },
+      });
+    });
+
+    it('computes multi-source vector metrics, clicks, reformulations, and multi-model LLM metrics', async () => {
+      jest.useFakeTimers().setSystemTime(new Date('2026-12-14T12:00:00.000Z'));
+
+      mockPrisma.analyticsEvent.findMany.mockResolvedValueOnce([
+        // Vector search events (6 total across 5 sources)
+        // video_vector (3 searches -> top source)
+        {
+          eventType: 'vector_search',
+          featureKey: 'video_search',
+          actionName: 'query',
+          durationMs: 120,
+          metadata: {
+            source: 'video_vector',
+            namespace: 'videos',
+            resultCount: 10,
+            topScore: 0.914,
+            degraded: false,
+            cacheHit: false,
+          },
+          createdAt: new Date('2026-12-14T08:00:00.000Z'),
+        },
+        {
+          eventType: 'vector_search',
+          featureKey: 'video_search',
+          actionName: 'query',
+          durationMs: 200,
+          metadata: {
+            source: 'video_vector',
+            namespace: 'videos',
+            resultCount: 0,
+            topScore: null,
+            degraded: true,
+            cacheHit: false,
+          },
+          createdAt: new Date('2026-12-14T08:05:00.000Z'),
+        },
+        {
+          eventType: 'vector_search',
+          featureKey: 'video_search',
+          actionName: 'query',
+          durationMs: 100,
+          metadata: {
+            source: 'video_vector',
+            namespace: 'videos',
+            resultCount: 4,
+            topScore: 0.85,
+            degraded: false,
+            cacheHit: false,
+          },
+          createdAt: new Date('2026-12-14T08:10:00.000Z'),
+        },
+        // bible_search (1 search, cache hit)
+        {
+          eventType: 'vector_search',
+          featureKey: 'bible_search',
+          actionName: 'query',
+          durationMs: 40,
+          metadata: {
+            source: 'bible_search',
+            namespace: 'default',
+            resultCount: 5,
+            topScore: 0.84,
+            cacheHit: true,
+          },
+          createdAt: new Date('2026-12-14T08:15:00.000Z'),
+        },
+        // sermon_moments (1 search)
+        {
+          eventType: 'vector_search',
+          featureKey: 'sermon_rag',
+          actionName: 'query',
+          durationMs: 300,
+          metadata: {
+            source: 'sermon_moments',
+            namespace: 'video-chunks',
+            resultCount: 7,
+            topScore: 0.78,
+          },
+          createdAt: new Date('2026-12-14T08:20:00.000Z'),
+        },
+        // sermon_vector_backend (1 search, 0 results)
+        {
+          eventType: 'vector_search',
+          featureKey: 'sermon_rag',
+          actionName: 'query',
+          durationMs: 140,
+          metadata: {
+            source: 'sermon_vector_backend',
+            namespace: 'sermons',
+            resultCount: 0,
+          },
+          createdAt: new Date('2026-12-14T08:25:00.000Z'),
+        },
+
+        // Clicks, reformulations, and unrelated feature_actions
+        {
+          eventType: 'feature_action',
+          featureKey: 'video_search',
+          actionName: 'search_result_click',
+          durationMs: 0,
+          metadata: { rank: 1 },
+          createdAt: new Date('2026-12-14T08:26:00.000Z'),
+        },
+        {
+          eventType: 'feature_action',
+          featureKey: 'sermon_rag',
+          actionName: 'result_click',
+          durationMs: 0,
+          metadata: { rank: 4 },
+          createdAt: new Date('2026-12-14T08:27:00.000Z'),
+        },
+        {
+          eventType: 'feature_action',
+          featureKey: 'video_search',
+          actionName: 'search_reformulation',
+          durationMs: 0,
+          metadata: {},
+          createdAt: new Date('2026-12-14T08:28:00.000Z'),
+        },
+        // Unrelated feature_action MUST NOT affect clicks or reformulations
+        {
+          eventType: 'feature_action',
+          featureKey: 'bible_reader',
+          actionName: 'bible_read',
+          durationMs: 0,
+          metadata: { rank: 99 },
+          createdAt: new Date('2026-12-14T08:29:00.000Z'),
+        },
+
+        // LLM calls (5 total across 2 models)
+        // gemini-2.5-flash-lite: 3 calls (ok, cache_hit, error)
+        {
+          eventType: 'llm_call',
+          featureKey: 'sermon_rag',
+          actionName: 'ok',
+          durationMs: 420,
+          metadata: {
+            model: 'gemini-2.5-flash-lite',
+            status: 'ok',
+            promptTokens: 100,
+            completionTokens: 40,
+            totalTokens: 140,
+            queryChanged: true,
+          },
+          createdAt: new Date('2026-12-14T09:00:00.000Z'),
+        },
+        {
+          eventType: 'llm_call',
+          featureKey: 'sermon_rag',
+          actionName: 'cache_hit',
+          durationMs: 2,
+          metadata: {
+            model: 'gemini-2.5-flash-lite',
+            status: 'cache_hit',
+            promptTokens: 0,
+            completionTokens: 0,
+            totalTokens: 0,
+            queryChanged: true,
+          },
+          createdAt: new Date('2026-12-14T09:01:00.000Z'),
+        },
+        {
+          eventType: 'llm_call',
+          featureKey: 'sermon_rag',
+          actionName: 'error',
+          durationMs: 1200,
+          metadata: {
+            model: 'gemini-2.5-flash-lite',
+            status: 'error',
+            promptTokens: 100,
+            completionTokens: 0,
+            totalTokens: 100,
+            queryChanged: false,
+          },
+          createdAt: new Date('2026-12-14T09:02:00.000Z'),
+        },
+        // gemini-2.5-flash: 2 calls (fallback, ok)
+        {
+          eventType: 'llm_call',
+          featureKey: 'sermon_rag',
+          actionName: 'fallback',
+          durationMs: 680,
+          metadata: {
+            model: 'gemini-2.5-flash',
+            status: 'fallback',
+            promptTokens: 120,
+            completionTokens: 50,
+            totalTokens: 170,
+            queryChanged: true,
+          },
+          createdAt: new Date('2026-12-14T09:03:00.000Z'),
+        },
+        {
+          eventType: 'llm_call',
+          featureKey: 'sermon_rag',
+          actionName: 'ok',
+          durationMs: 500,
+          metadata: {
+            model: 'gemini-2.5-flash',
+            status: 'ok',
+            promptTokens: 110,
+            completionTokens: 35,
+            queryChanged: false,
+          },
+          createdAt: new Date('2026-12-14T09:04:00.000Z'),
+        },
+      ]);
+
+      const res = await service.getAiSearchQuality(30, 'all');
+
+      expect(res.days).toBe(30);
+      expect(res.platform).toBe('all');
+      expect(res.generatedAt).toBe('2026-12-14T12:00:00.000Z');
+
+      // Vector latencies sorted: [40, 100, 120, 140, 200, 300]
+      // sum = 900 -> avg = 150; p50 = idx ceil(3)-1=2 -> 120; p95 = idx ceil(5.7)-1=5 -> 300
+      // Top scores: (0.914 + 0.85 + 0.84 + 0.78) / 4 = 3.384 / 4 = 0.846 -> 0.85
+      expect(res.vectorSearch).toEqual({
+        totalSearches: 6,
+        zeroResultCount: 2,
+        zeroResultRatePct: 33.3,
+        degradedCount: 1,
+        degradedRatePct: 16.7,
+        cacheHitRatePct: 16.7,
+        avgLatencyMs: 150,
+        p50LatencyMs: 120,
+        p95LatencyMs: 300,
+        avgTopScore: 0.85,
+        totalResultClicks: 2,
+        ctrPct: 33.3,
+        avgClickedRank: 2.5,
+        reformulationCount: 1,
+        reformulationRatePct: 16.7,
+        bySource: [
+          {
+            source: 'video_vector',
+            label: 'Video Search',
+            namespace: 'videos',
+            searches: 3,
+            zeroResultCount: 1,
+            zeroResultRatePct: 33.3,
+            degradedCount: 1,
+            degradedRatePct: 33.3,
+            avgLatencyMs: 140,
+            avgTopScore: 0.88,
+          },
+          {
+            source: 'bible_search',
+            label: 'Bible Search',
+            namespace: 'default',
+            searches: 1,
+            zeroResultCount: 0,
+            zeroResultRatePct: 0,
+            degradedCount: 0,
+            degradedRatePct: 0,
+            avgLatencyMs: 40,
+            avgTopScore: 0.84,
+          },
+          {
+            source: 'sermon_moments',
+            label: 'Sermon Moments (Mobile)',
+            namespace: 'video-chunks',
+            searches: 1,
+            zeroResultCount: 0,
+            zeroResultRatePct: 0,
+            degradedCount: 0,
+            degradedRatePct: 0,
+            avgLatencyMs: 300,
+            avgTopScore: 0.78,
+          },
+          {
+            source: 'sermon_vector_backend',
+            label: 'Sermon Search (Backend)',
+            namespace: 'sermons',
+            searches: 1,
+            zeroResultCount: 1,
+            zeroResultRatePct: 100,
+            degradedCount: 0,
+            degradedRatePct: 0,
+            avgLatencyMs: 140,
+            avgTopScore: null,
+          },
+        ],
+      });
+
+      // LLM latencies sorted: [2, 420, 500, 680, 1200]
+      // avg = 2802 / 5 = 560.4 -> 560; p50 = 500; p95 = 1200
+      expect(res.llmCalls).toEqual({
+        totalCalls: 5,
+        successRatePct: 80,
+        cacheHitRatePct: 20,
+        fallbackRatePct: 20,
+        errorRatePct: 20,
+        avgLatencyMs: 560,
+        p50LatencyMs: 500,
+        p95LatencyMs: 1200,
+        totalPromptTokens: 430,
+        totalCompletionTokens: 125,
+        totalTokens: 555,
+        queryChangedRatePct: 60,
+        byModel: [
+          {
+            model: 'gemini-2.5-flash-lite',
+            calls: 3,
+            successCount: 2,
+            successRatePct: 66.7,
+            avgLatencyMs: 541,
+            p95LatencyMs: 1200,
+            totalTokens: 240,
+          },
+          {
+            model: 'gemini-2.5-flash',
+            calls: 2,
+            successCount: 2,
+            successRatePct: 100,
+            avgLatencyMs: 590,
+            p95LatencyMs: 680,
+            totalTokens: 315,
+          },
+        ],
+      });
+    });
+
+    it('falls back to raw source name when unmapped and reads metadata latencyMs and isReformulation', async () => {
+      jest.useFakeTimers().setSystemTime(new Date('2026-12-14T12:00:00.000Z'));
+
+      mockPrisma.analyticsEvent.findMany.mockResolvedValueOnce([
+        {
+          eventType: 'vector_search',
+          featureKey: 'custom_catalog_index',
+          actionName: 'query',
+          durationMs: 0,
+          metadata: {
+            source: 'custom_catalog_index',
+            latencyMs: 75,
+            resultCount: 2,
+            isReformulation: true,
+          },
+          createdAt: new Date('2026-12-14T10:00:00.000Z'),
+        },
+        {
+          eventType: 'vector_search',
+          featureKey: 'custom_catalog_index',
+          actionName: 'query',
+          durationMs: 125,
+          metadata: {
+            source: 'custom_catalog_index',
+            namespace: 'custom-ns',
+            resultCount: 1,
+          },
+          createdAt: new Date('2026-12-14T10:01:00.000Z'),
+        },
+      ]);
+
+      const res = await service.getAiSearchQuality(7, 'all');
+      expect(res.vectorSearch.reformulationCount).toBe(1);
+      expect(res.vectorSearch.reformulationRatePct).toBe(50);
+      expect(res.vectorSearch.avgLatencyMs).toBe(100);
+      expect(res.vectorSearch.bySource).toEqual([
+        {
+          source: 'custom_catalog_index',
+          label: 'custom_catalog_index',
+          namespace: 'custom-ns',
+          searches: 2,
+          zeroResultCount: 0,
+          zeroResultRatePct: 0,
+          degradedCount: 0,
+          degradedRatePct: 0,
+          avgLatencyMs: 100,
+          avgTopScore: null,
+        },
+      ]);
+    });
+
+    it('counts vector_result_clicked, timeout/rate_limited errors, fallbackAttempts, and changedQuery', async () => {
+      mockPrisma.analyticsEvent.findMany.mockResolvedValueOnce([
+        {
+          eventType: 'vector_search',
+          featureKey: 'sermon_rag',
+          actionName: 'sermon_moments',
+          durationMs: 120,
+          metadata: { source: 'sermon_moments', namespace: 'video-chunks', resultCount: 4, topScore: 0.85 },
+          createdAt: new Date('2026-12-14T10:00:00.000Z'),
+        },
+        {
+          eventType: 'feature_action',
+          featureKey: 'sermon_rag',
+          actionName: 'vector_result_clicked',
+          durationMs: 0,
+          metadata: { source: 'sermon_moments', rank: 2, score: 0.85 },
+          createdAt: new Date('2026-12-14T10:00:02.000Z'),
+        },
+        {
+          eventType: 'llm_call',
+          featureKey: 'sermon_rag',
+          actionName: 'query_expansion',
+          durationMs: 600,
+          metadata: { model: 'gemini-2.5-flash-lite', status: 'ok', fallbackAttempts: 1, changedQuery: true, totalTokens: 120 },
+          createdAt: new Date('2026-12-14T10:00:01.000Z'),
+        },
+        {
+          eventType: 'llm_call',
+          featureKey: 'sermon_rag',
+          actionName: 'query_expansion',
+          durationMs: 3500,
+          metadata: { model: 'gemini-2.5-flash-lite', status: 'timeout' },
+          createdAt: new Date('2026-12-14T10:00:03.000Z'),
+        },
+      ]);
+
+      const res = await service.getAiSearchQuality(30, 'all');
+      expect(res.vectorSearch.totalResultClicks).toBe(1);
+      expect(res.vectorSearch.ctrPct).toBe(100);
+      expect(res.vectorSearch.avgClickedRank).toBe(2);
+      expect(res.llmCalls.errorRatePct).toBe(50);
+      expect(res.llmCalls.fallbackRatePct).toBe(50);
+      expect(res.llmCalls.queryChangedRatePct).toBe(50);
+    });
+  });
+
   describe('AdminAnalyticsController & DTO validation', () => {
     it('enforces AdminGuard at class level and delegates all endpoints', async () => {
       const guards = Reflect.getMetadata('__guards__', AdminAnalyticsController);
@@ -316,6 +793,7 @@ describe('AdminAnalyticsService & AdminAnalyticsController', () => {
       const getSettingsSpy = jest.spyOn(service, 'getSettingsHeatmap');
       const getGridSpy = jest.spyOn(service, 'getActivityGrid');
       const getGemsSpy = jest.spyOn(service, 'getHiddenGems');
+      const getAiQualitySpy = jest.spyOn(service, 'getAiSearchQuality');
 
       await controller.getHeatmap({ days: 14, platform: 'android' });
       expect(getHeatmapSpy).toHaveBeenCalledWith(14, 'android');
@@ -328,6 +806,12 @@ describe('AdminAnalyticsService & AdminAnalyticsController', () => {
 
       await controller.getHiddenGems({ days: 30, platform: 'ios' });
       expect(getGemsSpy).toHaveBeenCalledWith(30, 'ios');
+
+      await controller.getAiSearchQuality({ days: 7, platform: 'backend' });
+      expect(getAiQualitySpy).toHaveBeenCalledWith(7, 'backend');
+
+      await controller.getAiSearchQuality({});
+      expect(getAiQualitySpy).toHaveBeenCalledWith(30, 'all');
 
       const rollupRes = await controller.triggerRollup({ days: 5 });
       expect(rollupService.runRollup).toHaveBeenCalledWith(5);
@@ -345,6 +829,12 @@ describe('AdminAnalyticsService & AdminAnalyticsController', () => {
         { type: 'query', metatype: AdminAnalyticsQueryDto },
       );
       expect(query).toEqual({ days: 14, platform: 'android' });
+
+      const backendQuery = await pipe.transform(
+        { days: '30', platform: 'backend' },
+        { type: 'query', metatype: AdminAnalyticsQueryDto },
+      );
+      expect(backendQuery).toEqual({ days: 30, platform: 'backend' });
 
       await expect(
         pipe.transform(

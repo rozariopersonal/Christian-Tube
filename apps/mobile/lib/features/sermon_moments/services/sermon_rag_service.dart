@@ -1,6 +1,9 @@
+import 'dart:async';
+
 import 'package:dio/dio.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 
+import '../../../core/analytics/analytics_service.dart';
 import '../../../core/api/api_client.dart';
 import '../models/sermon_rag_models.dart';
 import 'query_expander.dart';
@@ -12,6 +15,7 @@ class SermonRagService {
     Dio? vectorDio,
     FlutterSecureStorage? storage,
     QueryExpander? queryExpander,
+    AnalyticsService? analyticsService,
   })  : _api = apiDio ?? ApiClient().dio,
         _vector = vectorDio ??
             Dio(BaseOptions(
@@ -19,10 +23,12 @@ class SermonRagService {
               receiveTimeout: const Duration(seconds: 20),
             )),
         _storage = storage ?? const FlutterSecureStorage(),
-        _queryExpander = queryExpander ?? QueryExpander();
+        _queryExpander = queryExpander ?? QueryExpander(),
+        _analytics = analyticsService ?? AnalyticsService.instance;
 
   final FlutterSecureStorage _storage;
   final QueryExpander _queryExpander;
+  final AnalyticsService _analytics;
   static const _vectorUrlStorageKey = 'sermon_rag_upstash_url';
   static const _vectorTokenStorageKey = 'sermon_rag_upstash_read_token';
   static const _namespaceStorageKey = 'sermon_rag_upstash_namespace';
@@ -103,22 +109,36 @@ class SermonRagService {
   Future<List<SermonMoment>> searchMoments(
     String query, {
     int topK = 50,
+    bool isReformulation = false,
   }) async {
-    final result = await searchMomentsWithExpansion(query, topK: topK);
+    final result = await searchMomentsWithExpansion(
+      query,
+      topK: topK,
+      isReformulation: isReformulation,
+    );
     return result.moments;
   }
 
   /// Searches using both the raw query and (when available) an LLM-expanded
   /// semantic query in parallel, merging and deduplicating hits by chunk.
   Future<({List<SermonMoment> moments, String expandedQuery})>
-      searchMomentsWithExpansion(String query, {int topK = 50}) async {
+      searchMomentsWithExpansion(
+    String query, {
+    int topK = 50,
+    bool isReformulation = false,
+  }) async {
     await loadConfiguration();
     final trimmed = query.trim();
     if (trimmed.isEmpty) {
       return (moments: const <SermonMoment>[], expandedQuery: '');
     }
 
-    final rawFuture = _queryVector(trimmed, topK: topK);
+    final rawFuture = _queryVector(
+      trimmed,
+      topK: topK,
+      isExpandedQuery: false,
+      isReformulation: isReformulation,
+    );
     final expandFuture = _queryExpander.expand(
       trimmed,
       apiKey: _geminiApiKey,
@@ -135,7 +155,12 @@ class SermonRagService {
 
     List<SermonMoment> expandedHits = const [];
     try {
-      expandedHits = await _queryVector(expanded, topK: topK);
+      expandedHits = await _queryVector(
+        expanded,
+        topK: topK,
+        isExpandedQuery: true,
+        isReformulation: isReformulation,
+      );
     } catch (_) {
       // Keep raw hits if the secondary expanded query fails.
       return (moments: rawHits, expandedQuery: trimmed);
@@ -150,26 +175,130 @@ class SermonRagService {
   Future<List<SermonMoment>> _queryVector(
     String queryText, {
     required int topK,
+    bool isExpandedQuery = false,
+    bool isReformulation = false,
   }) async {
-    final response = await _vector.post(
-      '${_vectorUrl!}/query-data/${Uri.encodeComponent(_namespace)}',
-      data: {
-        'data': queryText,
-        'topK': topK,
-        'includeMetadata': true,
-        'includeData': true,
-        'queryMode': 'HYBRID',
-      },
-      options: Options(
-        headers: {'Authorization': 'Bearer $_vectorToken'},
-      ),
-    );
-    final data = Map<String, dynamic>.from(response.data as Map);
-    return (data['result'] as List? ?? const [])
-        .map((item) =>
-            SermonMoment.fromJson(Map<String, dynamic>.from(item as Map)))
-        .where((item) => item.videoId.isNotEmpty)
-        .toList(growable: false);
+    final sw = Stopwatch()..start();
+    final trimmed = queryText.trim();
+    final queryLength = trimmed.length;
+    final wordCount = trimmed.isEmpty
+        ? 0
+        : trimmed.split(RegExp(r'\s+')).where((w) => w.isNotEmpty).length;
+    final queryType = classifyQueryType(trimmed);
+
+    try {
+      final response = await _vector.post(
+        '${_vectorUrl!}/query-data/${Uri.encodeComponent(_namespace)}',
+        data: {
+          'data': queryText,
+          'topK': topK,
+          'includeMetadata': true,
+          'includeData': true,
+          'queryMode': 'HYBRID',
+        },
+        options: Options(
+          headers: {'Authorization': 'Bearer $_vectorToken'},
+        ),
+      );
+      sw.stop();
+      final data = Map<String, dynamic>.from(response.data as Map);
+      final hits = (data['result'] as List? ?? const [])
+          .map((item) =>
+              SermonMoment.fromJson(Map<String, dynamic>.from(item as Map)))
+          .where((item) => item.videoId.isNotEmpty)
+          .toList(growable: false);
+
+      double? topScore;
+      double? avgScore;
+      if (hits.isNotEmpty) {
+        var maxScore = hits.first.score;
+        var sumScore = 0.0;
+        for (final hit in hits) {
+          if (hit.score > maxScore) maxScore = hit.score;
+          sumScore += hit.score;
+        }
+        topScore = maxScore;
+        avgScore = sumScore / hits.length;
+      }
+
+      _trackVectorSearchSafely(
+        status: hits.isEmpty ? 'empty' : 'ok',
+        resultCount: hits.length,
+        topScore: topScore,
+        avgScore: avgScore,
+        latencyMs: sw.elapsedMilliseconds,
+        queryLength: queryLength,
+        wordCount: wordCount,
+        queryType: queryType,
+        isExpandedQuery: isExpandedQuery,
+        isReformulation: isReformulation,
+      );
+      return hits;
+    } catch (e) {
+      sw.stop();
+      _trackVectorSearchSafely(
+        status: _classifyVectorError(e),
+        resultCount: 0,
+        latencyMs: sw.elapsedMilliseconds,
+        queryLength: queryLength,
+        wordCount: wordCount,
+        queryType: queryType,
+        isExpandedQuery: isExpandedQuery,
+        isReformulation: isReformulation,
+      );
+      rethrow;
+    }
+  }
+
+  static String _classifyVectorError(Object e) {
+    if (e is DioException) {
+      if (e.type == DioExceptionType.connectionTimeout ||
+          e.type == DioExceptionType.sendTimeout ||
+          e.type == DioExceptionType.receiveTimeout ||
+          e.error is TimeoutException) {
+        return 'timeout';
+      }
+      if (e.response?.statusCode == 429) {
+        return 'rate_limited';
+      }
+    } else if (e is TimeoutException) {
+      return 'timeout';
+    }
+    return 'error';
+  }
+
+  void _trackVectorSearchSafely({
+    required String status,
+    required int resultCount,
+    double? topScore,
+    double? avgScore,
+    required int latencyMs,
+    required int queryLength,
+    required int wordCount,
+    required String queryType,
+    required bool isExpandedQuery,
+    required bool isReformulation,
+  }) {
+    try {
+      _analytics.trackVectorSearch(
+        featureKey: 'sermon_rag',
+        source: 'sermon_moments',
+        namespace: _namespace,
+        queryMode: 'HYBRID',
+        status: status,
+        resultCount: resultCount,
+        topScore: topScore,
+        avgScore: avgScore,
+        latencyMs: latencyMs,
+        queryLength: queryLength,
+        wordCount: wordCount,
+        queryType: queryType,
+        isExpandedQuery: isExpandedQuery,
+        isReformulation: isReformulation,
+      );
+    } catch (_) {
+      // Telemetry failures must never break vector search.
+    }
   }
 
   static List<SermonMoment> _mergeHits(

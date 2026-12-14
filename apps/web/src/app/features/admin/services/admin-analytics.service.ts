@@ -1,10 +1,11 @@
 import { HttpErrorResponse } from '@angular/common/http';
 import { Injectable, inject, signal } from '@angular/core';
-import { Subscription, forkJoin } from 'rxjs';
+import { Subscription, catchError, forkJoin, of } from 'rxjs';
 import { ApiService } from '../../../core/api/api.service';
 import {
   ActivityGridResponse,
   AdminAnalyticsPlatform,
+  AiSearchQualityResponse,
   HeatmapResponse,
   HiddenGemsResponse,
   RollupResponse,
@@ -21,6 +22,7 @@ export class AdminAnalyticsService {
   readonly settings = signal<SettingsHeatmapResponse | null>(null);
   readonly activityGrid = signal<ActivityGridResponse | null>(null);
   readonly hiddenGems = signal<HiddenGemsResponse | null>(null);
+  readonly aiSearchQuality = signal<AiSearchQualityResponse | null>(null);
 
   readonly isLoading = signal<boolean>(false);
   readonly isRollingUp = signal<boolean>(false);
@@ -53,12 +55,16 @@ export class AdminAnalyticsService {
         params,
       ),
       hiddenGems: this.api.get<HiddenGemsResponse>('/api/admin/analytics/hidden-gems', params),
+      aiSearchQuality: this.api
+        .get<AiSearchQualityResponse>('/api/admin/analytics/ai-search-quality', params)
+        .pipe(catchError(() => of(null))),
     }).subscribe({
       next: (res) => {
         this.heatmap.set(res.heatmap);
         this.settings.set(res.settings);
         this.activityGrid.set(res.activityGrid);
         this.hiddenGems.set(res.hiddenGems);
+        this.aiSearchQuality.set(res.aiSearchQuality);
         this.isLoading.set(false);
       },
       error: (err: unknown) => {

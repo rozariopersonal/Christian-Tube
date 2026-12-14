@@ -1,6 +1,8 @@
 import axios from "axios";
 import { ConfigService } from "@nestjs/config";
 import { ServiceUnavailableException } from "@nestjs/common";
+import { AnalyticsModule } from "../analytics/analytics.module";
+import { SermonRagModule } from "./sermon-rag.module";
 import { SermonRagService } from "./sermon-rag.service";
 
 describe("SermonRagService", () => {
@@ -119,6 +121,93 @@ describe("SermonRagService", () => {
     await expect(service.search("query", 3)).rejects.toThrow(
       ServiceUnavailableException,
     );
+  });
+
+  describe("analytics instrumentation", () => {
+    it("imports AnalyticsModule in SermonRagModule", () => {
+      const imports = Reflect.getMetadata("imports", SermonRagModule) || [];
+      expect(imports).toContain(AnalyticsModule);
+    });
+
+    it("records vector_search on success, empty, and error paths without storing raw query text", async () => {
+      const analytics = { recordServerEvent: jest.fn() };
+      const instrumented = new SermonRagService(config, analytics as any);
+
+      // Success path
+      jest.spyOn(axios, "post").mockResolvedValueOnce({
+        data: {
+          result: [
+            { id: "c1", score: 0.92, data: "txt1" },
+            { id: "c2", score: 0.84, data: "txt2" },
+          ],
+        },
+      });
+      await instrumented.search("What is true humility?", 10);
+      expect(analytics.recordServerEvent).toHaveBeenNthCalledWith(1, {
+        eventType: "vector_search",
+        featureKey: "sermon_rag",
+        actionName: "sermon_vector_backend",
+        durationMs: expect.any(Number),
+        metadata: {
+          source: "sermon_vector_backend",
+          namespace: "video-chunks",
+          queryMode: "HYBRID",
+          status: "ok",
+          resultCount: 2,
+          topScore: 0.92,
+          avgScore: 0.88,
+          latencyMs: expect.any(Number),
+          queryLength: 22,
+          wordCount: 4,
+          queryType: "question",
+          cacheHit: false,
+          degraded: false,
+        },
+      });
+      expect(
+        JSON.stringify(analytics.recordServerEvent.mock.calls[0][0]),
+      ).not.toContain("humility");
+
+      // Empty path ([] and missing array)
+      jest.spyOn(axios, "post").mockResolvedValueOnce({
+        data: { result: [] },
+      });
+      await instrumented.search("faith", 5);
+      expect(analytics.recordServerEvent).toHaveBeenNthCalledWith(
+        2,
+        expect.objectContaining({
+          metadata: expect.objectContaining({
+            status: "empty",
+            resultCount: 0,
+            topScore: null,
+            avgScore: null,
+            degraded: false,
+            queryType: "short_keyword",
+          }),
+        }),
+      );
+
+      // Error path
+      jest
+        .spyOn(axios, "post")
+        .mockRejectedValueOnce(new Error("upstream timeout"));
+      await expect(
+        instrumented.search("grace in the storm", 5),
+      ).rejects.toThrow(ServiceUnavailableException);
+      expect(analytics.recordServerEvent).toHaveBeenNthCalledWith(
+        3,
+        expect.objectContaining({
+          metadata: expect.objectContaining({
+            status: "error",
+            resultCount: 0,
+            topScore: null,
+            avgScore: null,
+            degraded: true,
+            queryType: "phrase",
+          }),
+        }),
+      );
+    });
   });
 });
 

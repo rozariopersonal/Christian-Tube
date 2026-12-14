@@ -97,6 +97,68 @@ export interface HiddenGemsResponse {
   gems: FeatureHeatmapRow[];
 }
 
+export interface VectorSourceRow {
+  source: string;
+  label: string;
+  namespace: string;
+  searches: number;
+  zeroResultCount: number;
+  zeroResultRatePct: number;
+  degradedCount: number;
+  degradedRatePct: number;
+  avgLatencyMs: number;
+  avgTopScore: number | null;
+}
+
+export interface LlmModelRow {
+  model: string;
+  calls: number;
+  successCount: number;
+  successRatePct: number;
+  avgLatencyMs: number;
+  p95LatencyMs: number;
+  totalTokens: number;
+}
+
+export interface AiSearchQualityResponse {
+  days: number;
+  platform: string;
+  generatedAt: string;
+  vectorSearch: {
+    totalSearches: number;
+    zeroResultCount: number;
+    zeroResultRatePct: number;
+    degradedCount: number;
+    degradedRatePct: number;
+    cacheHitRatePct: number;
+    avgLatencyMs: number;
+    p50LatencyMs: number;
+    p95LatencyMs: number;
+    avgTopScore: number | null;
+    totalResultClicks: number;
+    ctrPct: number;
+    avgClickedRank: number | null;
+    reformulationCount: number;
+    reformulationRatePct: number;
+    bySource: VectorSourceRow[];
+  };
+  llmCalls: {
+    totalCalls: number;
+    successRatePct: number;
+    cacheHitRatePct: number;
+    fallbackRatePct: number;
+    errorRatePct: number;
+    avgLatencyMs: number;
+    p50LatencyMs: number;
+    p95LatencyMs: number;
+    totalPromptTokens: number;
+    totalCompletionTokens: number;
+    totalTokens: number;
+    queryChangedRatePct: number;
+    byModel: LlmModelRow[];
+  };
+}
+
 interface FeatureCurrentBucket {
   actors: Set<string>;
   totalEvents: number;
@@ -116,6 +178,102 @@ function round1(value: number): number {
   if (!Number.isFinite(value)) return 0;
   const rounded = Math.round(value * 10) / 10;
   return Object.is(rounded, -0) ? 0 : rounded;
+}
+
+function round2(value: number): number {
+  if (!Number.isFinite(value)) return 0;
+  const rounded = Math.round(value * 100) / 100;
+  return Object.is(rounded, -0) ? 0 : rounded;
+}
+
+const VECTOR_SOURCE_LABELS: Record<string, string> = {
+  video_vector: 'Video Search',
+  bible_search: 'Bible Search',
+  sermon_moments: 'Sermon Moments (Mobile)',
+  sermon_vector_backend: 'Sermon Search (Backend)',
+};
+
+const RESULT_CLICK_ACTION_NAMES = new Set<string>([
+  'result_click',
+  'result_clicked',
+  'search_result_click',
+  'search_result_clicked',
+  'search_result_tap',
+  'result_tap',
+  'vector_result_click',
+  'vector_result_clicked',
+  'moment_result_click',
+  'moment_result_clicked',
+  'moment_click',
+  'video_result_click',
+  'video_result_clicked',
+  'bible_result_click',
+  'bible_result_clicked',
+  'sermon_result_click',
+  'sermon_result_clicked',
+]);
+
+const REFORMULATION_ACTION_NAMES = new Set<string>([
+  'search_reformulation',
+  'query_reformulation',
+  'reformulation',
+  'reformulate',
+  'search_reformulated',
+  'query_reformulated',
+]);
+
+function asRecord(value: unknown): Record<string, unknown> {
+  if (value && typeof value === 'object' && !Array.isArray(value)) {
+    return value as Record<string, unknown>;
+  }
+  return {};
+}
+
+function readFiniteNumber(value: unknown): number | null {
+  return typeof value === 'number' && Number.isFinite(value) ? value : null;
+}
+
+function readLatencyMs(
+  durationMs: number | null | undefined,
+  meta: Record<string, unknown>,
+): number {
+  const fromDuration =
+    typeof durationMs === 'number' && Number.isFinite(durationMs) && durationMs >= 0
+      ? durationMs
+      : null;
+  const fromMeta = readFiniteNumber(meta.latencyMs);
+  if (fromDuration !== null && fromDuration > 0) {
+    return Math.round(fromDuration);
+  }
+  if (fromMeta !== null && fromMeta >= 0) {
+    return Math.round(fromMeta);
+  }
+  return fromDuration !== null ? Math.round(fromDuration) : 0;
+}
+
+function computeLatencyPercentiles(latencies: number[]): {
+  avgLatencyMs: number;
+  p50LatencyMs: number;
+  p95LatencyMs: number;
+} {
+  if (latencies.length === 0) {
+    return { avgLatencyMs: 0, p50LatencyMs: 0, p95LatencyMs: 0 };
+  }
+  const sorted = [...latencies].sort((a, b) => a - b);
+  const sum = sorted.reduce((acc, v) => acc + v, 0);
+  const p50Idx = Math.min(
+    sorted.length - 1,
+    Math.max(0, Math.ceil(0.5 * sorted.length) - 1),
+  );
+  const p95Idx = Math.min(
+    sorted.length - 1,
+    Math.max(0, Math.ceil(0.95 * sorted.length) - 1),
+  );
+  return {
+    avgLatencyMs: Math.round(sum / sorted.length),
+    p50LatencyMs: Math.round(sorted[p50Idx]),
+    p95LatencyMs: Math.round(sorted[p95Idx]),
+  };
 }
 
 function clamp(value: number, min: number, max: number): number {
@@ -612,6 +770,371 @@ export class AdminAnalyticsService {
       generatedAt: now.toISOString(),
       maxEvents,
       cells,
+    };
+  }
+
+  /** Aggregates vector search quality, CTR, reformulation, and LLM call telemetry. */
+  async getAiSearchQuality(
+    days = 30,
+    platform: AdminAnalyticsPlatform | string = 'all',
+  ): Promise<AiSearchQualityResponse> {
+    const now = new Date();
+    const since = new Date(now.getTime() - days * MS_PER_DAY);
+    const platformFilter = platform !== 'all' ? { platform } : {};
+
+    const events = await this.prisma.analyticsEvent.findMany({
+      where: {
+        eventType: { in: ['vector_search', 'llm_call', 'feature_action'] },
+        createdAt: { gte: since },
+        ...platformFilter,
+      },
+      select: {
+        eventType: true,
+        featureKey: true,
+        actionName: true,
+        durationMs: true,
+        metadata: true,
+        createdAt: true,
+      },
+    });
+
+    interface VectorSourceAccumulator {
+      source: string;
+      namespace: string;
+      searches: number;
+      zeroResultCount: number;
+      degradedCount: number;
+      latencySumMs: number;
+      topScores: number[];
+    }
+
+    interface LlmModelAccumulator {
+      model: string;
+      calls: number;
+      successCount: number;
+      latencies: number[];
+      totalTokens: number;
+    }
+
+    let totalSearches = 0;
+    let zeroResultCount = 0;
+    let degradedCount = 0;
+    let vectorCacheHitCount = 0;
+    const vectorLatencies: number[] = [];
+    const vectorTopScores: number[] = [];
+    let totalResultClicks = 0;
+    const clickedRanks: number[] = [];
+    let reformulationCount = 0;
+    const sourceMap = new Map<string, VectorSourceAccumulator>();
+
+    let totalCalls = 0;
+    let llmSuccessCount = 0;
+    let llmCacheHitCount = 0;
+    let llmFallbackCount = 0;
+    let llmErrorCount = 0;
+    const llmLatencies: number[] = [];
+    let totalPromptTokens = 0;
+    let totalCompletionTokens = 0;
+    let totalTokens = 0;
+    let queryChangedCount = 0;
+    const modelMap = new Map<string, LlmModelAccumulator>();
+
+    for (const ev of events) {
+      const meta = asRecord(ev.metadata);
+
+      if (ev.eventType === 'vector_search') {
+        totalSearches += 1;
+
+        const rawSource =
+          typeof meta.source === 'string' && meta.source.trim().length > 0
+            ? meta.source.trim()
+            : typeof ev.featureKey === 'string' &&
+                ev.featureKey.trim().length > 0 &&
+                ev.featureKey.trim() !== 'other'
+              ? ev.featureKey.trim()
+              : 'unknown';
+        const rawNamespace =
+          typeof meta.namespace === 'string' && meta.namespace.trim().length > 0
+            ? meta.namespace.trim()
+            : '';
+
+        const resultCount = readFiniteNumber(
+          meta.resultCount ?? meta.hitCount ?? meta.count,
+        );
+        const isZeroResult =
+          meta.zeroResult === true || (resultCount !== null && resultCount <= 0);
+        const isDegraded = meta.degraded === true || meta.status === 'degraded';
+        const isCacheHit =
+          meta.cacheHit === true || meta.cached === true || meta.status === 'cache_hit';
+        const latencyMs = readLatencyMs(ev.durationMs, meta);
+        const topScore = readFiniteNumber(
+          meta.topScore ?? meta.maxScore ?? meta.bestScore,
+        );
+
+        if (isZeroResult) zeroResultCount += 1;
+        if (isDegraded) degradedCount += 1;
+        if (isCacheHit) vectorCacheHitCount += 1;
+        vectorLatencies.push(latencyMs);
+        if (topScore !== null) vectorTopScores.push(topScore);
+
+        if (
+          meta.isReformulation === true ||
+          meta.reformulated === true ||
+          meta.reformulation === true
+        ) {
+          reformulationCount += 1;
+        }
+
+        let bucket = sourceMap.get(rawSource);
+        if (!bucket) {
+          bucket = {
+            source: rawSource,
+            namespace: rawNamespace,
+            searches: 0,
+            zeroResultCount: 0,
+            degradedCount: 0,
+            latencySumMs: 0,
+            topScores: [],
+          };
+          sourceMap.set(rawSource, bucket);
+        }
+        if (!bucket.namespace && rawNamespace) {
+          bucket.namespace = rawNamespace;
+        }
+        bucket.searches += 1;
+        if (isZeroResult) bucket.zeroResultCount += 1;
+        if (isDegraded) bucket.degradedCount += 1;
+        bucket.latencySumMs += latencyMs;
+        if (topScore !== null) bucket.topScores.push(topScore);
+        continue;
+      }
+
+      if (ev.eventType === 'feature_action') {
+        const action = typeof ev.actionName === 'string'
+          ? ev.actionName.trim().toLowerCase()
+          : '';
+        if (RESULT_CLICK_ACTION_NAMES.has(action)) {
+          totalResultClicks += 1;
+          const rank = readFiniteNumber(
+            meta.rank ?? meta.clickedRank ?? meta.resultRank ?? meta.position,
+          );
+          if (rank !== null && rank >= 0) {
+            clickedRanks.push(rank);
+          }
+        } else if (REFORMULATION_ACTION_NAMES.has(action)) {
+          reformulationCount += 1;
+        }
+        continue;
+      }
+
+      if (ev.eventType === 'llm_call') {
+        totalCalls += 1;
+        const model =
+          typeof meta.model === 'string' && meta.model.trim().length > 0
+            ? meta.model.trim()
+            : 'unknown';
+
+        const actionStatus =
+          typeof ev.actionName === 'string'
+            ? ev.actionName.trim().toLowerCase()
+            : '';
+        const rawStatus =
+          typeof meta.status === 'string' && meta.status.trim().length > 0
+            ? meta.status.trim().toLowerCase()
+            : ['ok', 'success', 'cache_hit', 'fallback', 'error', 'failed'].includes(
+                  actionStatus,
+                )
+              ? actionStatus
+              : '';
+
+        const isError =
+          rawStatus === 'error' ||
+          rawStatus === 'failed' ||
+          rawStatus === 'timeout' ||
+          rawStatus === 'rate_limited' ||
+          meta.error === true ||
+          meta.success === false;
+        const isCacheHit =
+          !isError &&
+          (rawStatus === 'cache_hit' || meta.cacheHit === true || meta.cached === true);
+        const isFallback =
+          !isError &&
+          !isCacheHit &&
+          (rawStatus === 'fallback' ||
+            meta.fallback === true ||
+            meta.usedFallback === true ||
+            (readFiniteNumber(meta.fallbackAttempts) ?? 0) > 0);
+        const isSuccess = !isError;
+
+        if (isError) {
+          llmErrorCount += 1;
+        } else {
+          llmSuccessCount += 1;
+        }
+        if (isCacheHit) llmCacheHitCount += 1;
+        if (isFallback) llmFallbackCount += 1;
+
+        const latencyMs = readLatencyMs(ev.durationMs, meta);
+        llmLatencies.push(latencyMs);
+
+        const promptTokens = Math.max(
+          0,
+          readFiniteNumber(
+            meta.promptTokens ?? meta.inputTokens ?? meta.promptTokenCount,
+          ) ?? 0,
+        );
+        const completionTokens = Math.max(
+          0,
+          readFiniteNumber(
+            meta.completionTokens ?? meta.outputTokens ?? meta.candidatesTokenCount,
+          ) ?? 0,
+        );
+        const explicitTotalTokens = readFiniteNumber(
+          meta.totalTokens ?? meta.totalTokenCount,
+        );
+        const eventTotalTokens =
+          explicitTotalTokens !== null
+            ? Math.max(0, explicitTotalTokens)
+            : promptTokens + completionTokens;
+
+        totalPromptTokens += promptTokens;
+        totalCompletionTokens += completionTokens;
+        totalTokens += eventTotalTokens;
+
+        if (
+          meta.queryChanged === true ||
+          meta.changedQuery === true ||
+          meta.changed === true
+        ) {
+          queryChangedCount += 1;
+        }
+
+        let modelBucket = modelMap.get(model);
+        if (!modelBucket) {
+          modelBucket = {
+            model,
+            calls: 0,
+            successCount: 0,
+            latencies: [],
+            totalTokens: 0,
+          };
+          modelMap.set(model, modelBucket);
+        }
+        modelBucket.calls += 1;
+        if (isSuccess) modelBucket.successCount += 1;
+        modelBucket.latencies.push(latencyMs);
+        modelBucket.totalTokens += eventTotalTokens;
+      }
+    }
+
+    const vectorLatencyStats = computeLatencyPercentiles(vectorLatencies);
+    const avgTopScore =
+      vectorTopScores.length > 0
+        ? round2(
+            vectorTopScores.reduce((acc, s) => acc + s, 0) / vectorTopScores.length,
+          )
+        : null;
+    const avgClickedRank =
+      clickedRanks.length > 0
+        ? round1(clickedRanks.reduce((acc, r) => acc + r, 0) / clickedRanks.length)
+        : null;
+
+    const bySource: VectorSourceRow[] = Array.from(sourceMap.values())
+      .map((bucket) => ({
+        source: bucket.source,
+        label: VECTOR_SOURCE_LABELS[bucket.source] ?? bucket.source,
+        namespace: bucket.namespace || 'default',
+        searches: bucket.searches,
+        zeroResultCount: bucket.zeroResultCount,
+        zeroResultRatePct:
+          bucket.searches > 0
+            ? round1((bucket.zeroResultCount / bucket.searches) * 100)
+            : 0,
+        degradedCount: bucket.degradedCount,
+        degradedRatePct:
+          bucket.searches > 0
+            ? round1((bucket.degradedCount / bucket.searches) * 100)
+            : 0,
+        avgLatencyMs:
+          bucket.searches > 0 ? Math.round(bucket.latencySumMs / bucket.searches) : 0,
+        avgTopScore:
+          bucket.topScores.length > 0
+            ? round2(
+                bucket.topScores.reduce((acc, s) => acc + s, 0) /
+                  bucket.topScores.length,
+              )
+            : null,
+      }))
+      .sort(
+        (a, b) => b.searches - a.searches || a.source.localeCompare(b.source),
+      );
+
+    const llmLatencyStats = computeLatencyPercentiles(llmLatencies);
+    const byModel: LlmModelRow[] = Array.from(modelMap.values())
+      .map((bucket) => {
+        const stats = computeLatencyPercentiles(bucket.latencies);
+        return {
+          model: bucket.model,
+          calls: bucket.calls,
+          successCount: bucket.successCount,
+          successRatePct:
+            bucket.calls > 0
+              ? round1((bucket.successCount / bucket.calls) * 100)
+              : 0,
+          avgLatencyMs: stats.avgLatencyMs,
+          p95LatencyMs: stats.p95LatencyMs,
+          totalTokens: Math.round(bucket.totalTokens),
+        };
+      })
+      .sort((a, b) => b.calls - a.calls || a.model.localeCompare(b.model));
+
+    return {
+      days,
+      platform,
+      generatedAt: now.toISOString(),
+      vectorSearch: {
+        totalSearches,
+        zeroResultCount,
+        zeroResultRatePct:
+          totalSearches > 0 ? round1((zeroResultCount / totalSearches) * 100) : 0,
+        degradedCount,
+        degradedRatePct:
+          totalSearches > 0 ? round1((degradedCount / totalSearches) * 100) : 0,
+        cacheHitRatePct:
+          totalSearches > 0 ? round1((vectorCacheHitCount / totalSearches) * 100) : 0,
+        avgLatencyMs: vectorLatencyStats.avgLatencyMs,
+        p50LatencyMs: vectorLatencyStats.p50LatencyMs,
+        p95LatencyMs: vectorLatencyStats.p95LatencyMs,
+        avgTopScore,
+        totalResultClicks,
+        ctrPct:
+          totalSearches > 0 ? round1((totalResultClicks / totalSearches) * 100) : 0,
+        avgClickedRank,
+        reformulationCount,
+        reformulationRatePct:
+          totalSearches > 0 ? round1((reformulationCount / totalSearches) * 100) : 0,
+        bySource,
+      },
+      llmCalls: {
+        totalCalls,
+        successRatePct:
+          totalCalls > 0 ? round1((llmSuccessCount / totalCalls) * 100) : 0,
+        cacheHitRatePct:
+          totalCalls > 0 ? round1((llmCacheHitCount / totalCalls) * 100) : 0,
+        fallbackRatePct:
+          totalCalls > 0 ? round1((llmFallbackCount / totalCalls) * 100) : 0,
+        errorRatePct:
+          totalCalls > 0 ? round1((llmErrorCount / totalCalls) * 100) : 0,
+        avgLatencyMs: llmLatencyStats.avgLatencyMs,
+        p50LatencyMs: llmLatencyStats.p50LatencyMs,
+        p95LatencyMs: llmLatencyStats.p95LatencyMs,
+        totalPromptTokens: Math.round(totalPromptTokens),
+        totalCompletionTokens: Math.round(totalCompletionTokens),
+        totalTokens: Math.round(totalTokens),
+        queryChangedRatePct:
+          totalCalls > 0 ? round1((queryChangedCount / totalCalls) * 100) : 0,
+        byModel,
+      },
     };
   }
 }

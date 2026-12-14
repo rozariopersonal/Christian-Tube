@@ -1,5 +1,9 @@
+import 'dart:convert';
+import 'dart:typed_data';
+import 'package:dio/dio.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:mobile/core/api/api_client.dart';
 import 'package:mobile/core/theme/app_tokens.dart';
 import 'package:mobile/features/admin/controllers/admin_analytics_controller.dart';
 import 'package:mobile/features/admin/models/admin_analytics_models.dart';
@@ -33,11 +37,49 @@ ThemeData _amoledTheme() => ThemeData(
       ],
     );
 
+class _FakeAdapter implements HttpClientAdapter {
+  final Map<String, dynamic> body;
+  String? lastUri;
+
+  _FakeAdapter(this.body);
+
+  @override
+  Future<ResponseBody> fetch(
+    RequestOptions options,
+    Stream<Uint8List>? requestStream,
+    Future<void>? cancelFuture,
+  ) async {
+    lastUri = options.uri.toString();
+    return ResponseBody.fromString(
+      jsonEncode(body),
+      200,
+      headers: {
+        Headers.contentTypeHeader: [Headers.jsonContentType],
+      },
+    );
+  }
+
+  @override
+  void close({bool force = false}) {}
+}
+
+class _FakeApiClient implements ApiClient {
+  @override
+  late final Dio dio;
+
+  _FakeApiClient(HttpClientAdapter adapter) {
+    dio = Dio(BaseOptions(baseUrl: 'https://example.test'));
+    dio.httpClientAdapter = adapter;
+  }
+}
+
 class _FakeAdminAnalyticsService extends AdminAnalyticsService {
   int heatmapCalls = 0;
+  int aiSearchQualityCalls = 0;
   int? lastDays;
   String? lastPlatform;
   int rollupCalls = 0;
+  bool throwOnAiSearchQuality = false;
 
   @override
   Future<HeatmapReport> getHeatmap({
@@ -72,6 +114,18 @@ class _FakeAdminAnalyticsService extends AdminAnalyticsService {
     String platform = 'all',
   }) async {
     return _sampleHiddenGems(days: days, platform: platform);
+  }
+
+  @override
+  Future<AiSearchQualityReport> fetchAiSearchQuality({
+    required int days,
+    required String platform,
+  }) async {
+    aiSearchQualityCalls += 1;
+    if (throwOnAiSearchQuality) {
+      throw Exception('AI search quality endpoint unavailable');
+    }
+    return _sampleAiSearchQuality(days: days, platform: platform);
   }
 
   @override
@@ -229,6 +283,73 @@ ActivityGridReport _sampleActivityGrid({int days = 30, String platform = 'all'})
   );
 }
 
+AiSearchQualityReport _sampleAiSearchQuality({
+  int days = 30,
+  String platform = 'all',
+}) {
+  return AiSearchQualityReport(
+    days: days,
+    platform: platform,
+    generatedAt: '2026-12-14T04:00:00.000Z',
+    vectorSearch: const VectorSearchSummary(
+      totalSearches: 14820,
+      zeroResultCount: 771,
+      zeroResultRatePct: 5.2,
+      degradedCount: 59,
+      degradedRatePct: 0.4,
+      cacheHitRatePct: 34.6,
+      avgLatencyMs: 148,
+      p50LatencyMs: 112,
+      p95LatencyMs: 340,
+      avgTopScore: 0.84,
+      totalResultClicks: 9188,
+      ctrPct: 62.0,
+      avgClickedRank: 1.7,
+      reformulationCount: 1689,
+      reformulationRatePct: 11.4,
+      bySource: [
+        VectorSourceMetric(
+          source: 'video_vector',
+          label: 'Video Search',
+          namespace: 'videos',
+          searches: 6940,
+          zeroResultCount: 285,
+          zeroResultRatePct: 4.1,
+          degradedCount: 14,
+          degradedRatePct: 0.2,
+          avgLatencyMs: 132,
+          avgTopScore: 0.86,
+        ),
+      ],
+    ),
+    llmCalls: const LlmCallsSummary(
+      totalCalls: 3270,
+      successRatePct: 97.4,
+      cacheHitRatePct: 28.5,
+      fallbackRatePct: 3.1,
+      errorRatePct: 2.6,
+      avgLatencyMs: 540,
+      p50LatencyMs: 460,
+      p95LatencyMs: 1180,
+      totalPromptTokens: 412800,
+      totalCompletionTokens: 138400,
+      totalTokens: 551200,
+      queryChangedRatePct: 78.4,
+      byModel: [
+        LlmModelMetric(
+          model: 'gemini-2.5-flash-lite',
+          calls: 3085,
+          successCount: 3026,
+          successRatePct: 98.1,
+          avgLatencyMs: 510,
+          p95LatencyMs: 1090,
+          totalTokens: 514200,
+        ),
+      ],
+    ),
+  );
+}
+
 AdminAnalyticsState _populatedState() {
   return AdminAnalyticsState(
     days: 30,
@@ -237,6 +358,7 @@ AdminAnalyticsState _populatedState() {
     hiddenGems: _sampleHiddenGems(),
     settings: _sampleSettings(),
     activityGrid: _sampleActivityGrid(),
+    aiSearchQuality: _sampleAiSearchQuality(),
   );
 }
 
@@ -248,6 +370,42 @@ void main() {
     });
   });
 
+  group('AdminAnalyticsService', () {
+    test('fetchAiSearchQuality calls ai-search-quality endpoint and parses response', () async {
+      final adapter = _FakeAdapter({
+        'days': 14,
+        'platform': 'android',
+        'generatedAt': '2026-12-14T00:00:00Z',
+        'vectorSearch': {
+          'totalSearches': 42,
+          'zeroResultCount': 2,
+          'zeroResultRatePct': 4.8,
+          'bySource': [],
+        },
+        'llmCalls': {
+          'totalCalls': 10,
+          'totalTokens': 2400,
+          'byModel': [],
+        },
+      });
+      final service = AdminAnalyticsService(apiClient: _FakeApiClient(adapter));
+
+      final report = await service.fetchAiSearchQuality(
+        days: 14,
+        platform: 'android',
+      );
+
+      expect(
+        adapter.lastUri,
+        'https://example.test/api/admin/analytics/ai-search-quality?days=14&platform=android',
+      );
+      expect(report.days, 14);
+      expect(report.platform, 'android');
+      expect(report.vectorSearch.totalSearches, 42);
+      expect(report.llmCalls.totalTokens, 2400);
+    });
+  });
+
   group('AdminAnalyticsController', () {
     test('loads all reports and updates filters + rollup', () async {
       final service = _FakeAdminAnalyticsService();
@@ -256,25 +414,45 @@ void main() {
 
       await controller.load();
       expect(service.heatmapCalls, 1);
+      expect(service.aiSearchQualityCalls, 1);
       expect(controller.state.heatmap?.totalActiveActors, 124);
       expect(controller.state.settings?.settings.length, 1);
       expect(controller.state.hiddenGems?.gems.length, 1);
       expect(controller.state.activityGrid?.cells.length, 168);
+      expect(controller.state.aiSearchQuality?.vectorSearch.totalSearches, 14820);
 
       await controller.setDays(7);
       expect(controller.state.days, 7);
       expect(service.lastDays, 7);
       expect(service.heatmapCalls, 2);
+      expect(controller.state.aiSearchQuality?.days, 7);
 
       await controller.setPlatform('android');
       expect(controller.state.platform, 'android');
       expect(service.lastPlatform, 'android');
       expect(service.heatmapCalls, 3);
+      expect(controller.state.aiSearchQuality?.platform, 'android');
 
       final rollup = await controller.runRollup();
       expect(rollup?.rowsUpserted, 42);
       expect(service.rollupCalls, 1);
       expect(service.heatmapCalls, 4);
+    });
+
+    test('falls back aiSearchQuality to null when fetchAiSearchQuality fails without failing load', () async {
+      final service = _FakeAdminAnalyticsService();
+      final controller = AdminAnalyticsController(service: service);
+      addTearDown(controller.dispose);
+
+      await controller.load();
+      expect(controller.state.aiSearchQuality, isNotNull);
+
+      service.throwOnAiSearchQuality = true;
+      await controller.setDays(7);
+
+      expect(controller.state.errorMessage, isNull);
+      expect(controller.state.heatmap, isNotNull);
+      expect(controller.state.aiSearchQuality, isNull);
     });
   });
 
@@ -335,6 +513,19 @@ void main() {
           expect(find.text('Settings Usage & Toggle Churn'), findsOneWidget);
           expect(find.text('bible_font_size'), findsOneWidget);
           expect(find.text('Churn 15.0%'), findsOneWidget);
+
+          // Scroll further down to verify AI & Search Quality section renders cleanly
+          await tester.scrollUntilVisible(
+            find.text('AI & Search Quality'),
+            250,
+            scrollable: find.byType(Scrollable).first,
+          );
+          await tester.pumpAndSettle();
+
+          expect(tester.takeException(), isNull,
+              reason: 'Unexpected exception/overflow in AI section at $width ($themeLabel)');
+          expect(find.text('AI & Search Quality'), findsOneWidget);
+          expect(find.text('30d · all'), findsOneWidget);
         });
       }
     }

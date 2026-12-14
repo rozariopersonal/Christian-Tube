@@ -106,6 +106,40 @@ void main() {
         expect(find.byIcon(Icons.arrow_back), findsNothing);
       });
 
+      testWidgets('tapping moment card fires onResultClick and onPlay',
+          (tester) async {
+        tester.view.physicalSize = Size(width, 900);
+        tester.view.devicePixelRatio = 1.0;
+        addTearDown(tester.view.resetPhysicalSize);
+        addTearDown(tester.view.resetDevicePixelRatio);
+        final ranked = const MomentRanker()
+            .rank([_m('v1', 60, 0.95), _m('v2', 120, 0.82)]);
+        RankedMoment? clicked;
+        int? playedIdx;
+        await tester.pumpWidget(_wrap(
+          MomentSearchBody(
+            state: MomentSearchState(
+              status: MomentSearchStatus.results,
+              query: 'forgiveness',
+              moments: ranked,
+              summary: MomentRanker.summarize(ranked),
+            ),
+            onPlay: (i) => playedIdx = i,
+            onResultClick: (r) => clicked = r,
+            onRetry: () {},
+            onSearchVideos: () {},
+          ),
+          width,
+        ));
+        await tester.pump();
+        await tester.tap(find.text('Play from 1:00'));
+        await tester.pump();
+        expect(clicked?.rank, 1);
+        expect(clicked?.moment.videoId, 'v1');
+        expect(clicked?.moment.score, 0.95);
+        expect(playedIdx, 0);
+      });
+
       for (final status in [
         MomentSearchStatus.loading,
         MomentSearchStatus.empty,

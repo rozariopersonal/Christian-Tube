@@ -12,6 +12,53 @@ typedef AnalyticsPayloadSender = Future<void> Function(
   Map<String, dynamic> payload,
 );
 
+const String _bibleBooksPattern =
+    r'(?:genesis|gen|exodus|exod|exo|ex|leviticus|lev|numbers|num|'
+    r'deuteronomy|deut|deu|dt|joshua|josh|jos|judges|judg|jdg|ruth|rut|'
+    r'samuel|sam|sa|kings|kgs|ki|chronicles|chron|chr|ch|ezra|ezr|'
+    r'nehemiah|neh|esther|esth|est|job|psalms|psalm|pss|psa|ps|'
+    r'proverbs|prov|pro|prv|ecclesiastes|eccles|eccl|ecc|'
+    r'song\s+of\s+solomon|song\s+of\s+songs|song|canticles|sos|sng|'
+    r'isaiah|isa|jeremiah|jer|lamentations|lam|ezekiel|ezek|ezk|'
+    r'daniel|dan|dn|hosea|hos|joel|jol|amos|obadiah|obad|oba|jonah|jon|'
+    r'micah|mic|nahum|nah|nam|habakkuk|hab|zephaniah|zeph|zep|haggai|hag|'
+    r'zechariah|zech|zec|malachi|mal|matthew|matt|mat|mt|mark|mrk|mk|'
+    r'luke|luk|lk|john|jhn|jn|acts|act|romans|roman|rom|'
+    r'corinthians|cor|co|galatians|gal|ephesians|eph|'
+    r'philippians|phil|php|colossians|col|thessalonians|thess|thes|th|'
+    r'timothy|tim|ti|titus|tit|philemon|phlm|phm|hebrews|heb|james|jas|'
+    r'peter|pet|pe|jude|revelations|revelation|rev)';
+
+final RegExp _verseRefRegex = RegExp(
+  '^'
+  r'(?:[1-3]\s*)?'
+  '$_bibleBooksPattern'
+  r'\.?\s+\d+(?::\d+(?:\s*[-–,]\s*\d+)*)?'
+  r'$',
+  caseSensitive: false,
+);
+
+final RegExp _questionStartRegex = RegExp(
+  r'^(?:who|what|where|when|why|how)\b',
+  caseSensitive: false,
+);
+
+/// Classifies a search query into `'verse_ref' | 'short_keyword' | 'question' | 'phrase'`
+/// without retaining any raw query text.
+String classifyQueryType(String query) => _classifyQueryType(query);
+
+String _classifyQueryType(String query) {
+  final trimmed = query.trim();
+  if (trimmed.isEmpty) return 'short_keyword';
+  if (_verseRefRegex.hasMatch(trimmed)) return 'verse_ref';
+  if (trimmed.endsWith('?') || _questionStartRegex.hasMatch(trimmed)) {
+    return 'question';
+  }
+  final wordCount =
+      trimmed.split(RegExp(r'\s+')).where((w) => w.isNotEmpty).length;
+  return wordCount <= 2 ? 'short_keyword' : 'phrase';
+}
+
 /// Offline-first, batched telemetry service that buffers events locally and
 /// flushes them periodically and on lifecycle pauses.
 class AnalyticsService {
@@ -71,6 +118,10 @@ class AnalyticsService {
         _flushInterval = flushInterval;
 
   static DateTime _defaultClock() => DateTime.now();
+
+  /// Classifies a search query into `'verse_ref' | 'short_keyword' | 'question' | 'phrase'`
+  /// without retaining any raw query text.
+  static String classifyQueryType(String query) => _classifyQueryType(query);
 
   String get sessionId => _ensureSessionId();
   int get queuedCount => _queue.length;
@@ -159,7 +210,7 @@ class AnalyticsService {
     final now = _clock();
     _enqueueSafely(
       AnalyticsEvent(
-        eventType: 'feature_action',
+        eventType: AnalyticsEventType.featureAction.value,
         featureKey: featureKey,
         actionName: actionName,
         screenName: _activeRoute != null
@@ -168,6 +219,117 @@ class AnalyticsService {
         route: _activeRoute,
         sessionId: _ensureSessionId(),
         metadata: metadata,
+        clientTimestamp: now.toUtc().toIso8601String(),
+      ),
+    );
+  }
+
+  /// Tracks a privacy-safe vector search execution event (never logs raw query text).
+  void trackVectorSearch({
+    required String featureKey,
+    required String source,
+    required String namespace,
+    required String queryMode,
+    required String status,
+    required int resultCount,
+    double? topScore,
+    double? avgScore,
+    required int latencyMs,
+    required int queryLength,
+    required int wordCount,
+    required String queryType,
+    bool cacheHit = false,
+    bool degraded = false,
+    bool isExpandedQuery = false,
+    bool isReformulation = false,
+  }) {
+    final now = _clock();
+    final safeLatencyMs = latencyMs.clamp(0, _maxDwellMs);
+    _enqueueSafely(
+      AnalyticsEvent(
+        eventType: AnalyticsEventType.vectorSearch.value,
+        featureKey: featureKey,
+        actionName: status,
+        screenName: _activeRoute != null
+            ? AnalyticsCatalog.screenNameForRoute(_activeRoute!)
+            : null,
+        route: _activeRoute,
+        durationMs: safeLatencyMs,
+        sessionId: _ensureSessionId(),
+        metadata: <String, dynamic>{
+          'source': source,
+          'namespace': namespace,
+          'queryMode': queryMode,
+          'status': status,
+          'resultCount': resultCount,
+          if (topScore != null) 'topScore': topScore,
+          if (avgScore != null) 'avgScore': avgScore,
+          'latencyMs': safeLatencyMs,
+          'queryLength': queryLength,
+          'wordCount': wordCount,
+          'queryType': queryType,
+          'cacheHit': cacheHit,
+          'degraded': degraded,
+          'isExpandedQuery': isExpandedQuery,
+          'isReformulation': isReformulation,
+        },
+        clientTimestamp: now.toUtc().toIso8601String(),
+      ),
+    );
+  }
+
+  /// Tracks a privacy-safe LLM call telemetry event (never logs raw query or response text).
+  void trackLlmCall({
+    required String featureKey,
+    required String provider,
+    required String model,
+    required String operation,
+    required String status,
+    required int latencyMs,
+    int fallbackAttempts = 0,
+    int? promptTokens,
+    int? completionTokens,
+    int? totalTokens,
+    required int inputLength,
+    required int outputLength,
+    required bool changedQuery,
+    String? errorCode,
+  }) {
+    final now = _clock();
+    final safeLatencyMs = latencyMs.clamp(0, _maxDwellMs);
+    final isErrorStatus =
+        status == 'error' || status == 'timeout' || status == 'rate_limited';
+    _enqueueSafely(
+      AnalyticsEvent(
+        eventType: AnalyticsEventType.llmCall.value,
+        featureKey: featureKey,
+        actionName: status,
+        screenName: _activeRoute != null
+            ? AnalyticsCatalog.screenNameForRoute(_activeRoute!)
+            : null,
+        route: _activeRoute,
+        durationMs: safeLatencyMs,
+        sessionId: _ensureSessionId(),
+        metadata: <String, dynamic>{
+          'provider': provider,
+          'model': model,
+          'operation': operation,
+          'status': status,
+          'latencyMs': safeLatencyMs,
+          'fallbackAttempts': fallbackAttempts,
+          if (fallbackAttempts > 0 && !isErrorStatus && status != 'cache_hit')
+            'fallback': true,
+          if (status == 'cache_hit') 'cacheHit': true,
+          if (isErrorStatus) 'error': true,
+          if (promptTokens != null) 'promptTokens': promptTokens,
+          if (completionTokens != null) 'completionTokens': completionTokens,
+          if (totalTokens != null) 'totalTokens': totalTokens,
+          'inputLength': inputLength,
+          'outputLength': outputLength,
+          'changedQuery': changedQuery,
+          'queryChanged': changedQuery,
+          if (errorCode != null && errorCode.isNotEmpty) 'errorCode': errorCode,
+        },
         clientTimestamp: now.toUtc().toIso8601String(),
       ),
     );
@@ -188,7 +350,7 @@ class AnalyticsService {
     final isDefault = kSettingDefaults[settingKey] == newStr;
     _enqueueSafely(
       AnalyticsEvent(
-        eventType: 'setting_change',
+        eventType: AnalyticsEventType.settingChange.value,
         featureKey: 'settings',
         settingKey: settingKey,
         settingValue: newStr,
@@ -233,7 +395,7 @@ class AnalyticsService {
         .clamp(0, _maxDwellMs);
     _enqueueSafely(
       AnalyticsEvent(
-        eventType: 'screen_view',
+        eventType: AnalyticsEventType.screenView.value,
         featureKey: AnalyticsCatalog.featureKeyForRoute(route) ?? 'other',
         screenName: AnalyticsCatalog.screenNameForRoute(route),
         route: route,

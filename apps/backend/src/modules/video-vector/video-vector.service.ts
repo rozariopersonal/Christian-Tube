@@ -1,6 +1,8 @@
 import { Injectable, Logger, Optional } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { createHash } from 'crypto';
+import { classifyQueryType } from '../analytics/analytics.catalog';
+import { AnalyticsService } from '../analytics/analytics.service';
 import { PrismaService } from '../prisma/prisma.service';
 
 export interface VideoVectorInput {
@@ -62,6 +64,7 @@ export class VideoVectorService {
   constructor(
     private readonly configService: ConfigService,
     @Optional() private readonly prisma?: PrismaService,
+    @Optional() private readonly analytics?: AnalyticsService,
   ) {
     this.restUrl = (
       this.configService.get<string>('upstashVideoVector.restUrl') ||
@@ -312,7 +315,21 @@ export class VideoVectorService {
     if (!this.isEnabled() || clean.length < 2) {
       return { ids: [], degraded: false };
     }
+
+    const startedAt = Date.now();
+    const filterExpr = this.buildFilterExpression(filter);
+    const hasFilter = Boolean(filterExpr);
+
     if (this.isCircuitOpen()) {
+      this.recordQueryAnalytics(clean, startedAt, {
+        queryMode: 'DENSE',
+        status: 'degraded',
+        resultCount: 0,
+        topScore: null,
+        avgScore: null,
+        degraded: true,
+        hasFilter,
+      });
       return { ids: [], degraded: true };
     }
 
@@ -320,7 +337,6 @@ export class VideoVectorService {
       ? `${this.restUrl}/query-data/${encodeURIComponent(this.namespace)}`
       : `${this.restUrl}/query-data`;
 
-    const filterExpr = this.buildFilterExpression(filter);
     const body: Record<string, unknown> = {
       data: clean,
       topK: Math.max(1, Math.min(200, topK)),
@@ -351,6 +367,8 @@ export class VideoVectorService {
       }
     };
 
+    const getQueryMode = () => String(body.queryMode || 'DENSE');
+
     try {
       let res = await runFetch(body);
 
@@ -363,17 +381,44 @@ export class VideoVectorService {
           res = await runFetch(body);
         } else {
           this.recordFailure(`HTTP 400 ${errText.slice(0, 180)}`, 30_000);
+          this.recordQueryAnalytics(clean, startedAt, {
+            queryMode: getQueryMode(),
+            status: 'error',
+            resultCount: 0,
+            topScore: null,
+            avgScore: null,
+            degraded: true,
+            hasFilter,
+          });
           return { ids: [], degraded: true };
         }
       }
 
       if (res.status === 429) {
         this.recordFailure('Upstash Vector daily quota reached (429)', 5 * 60_000);
+        this.recordQueryAnalytics(clean, startedAt, {
+          queryMode: getQueryMode(),
+          status: 'rate_limited',
+          resultCount: 0,
+          topScore: null,
+          avgScore: null,
+          degraded: true,
+          hasFilter,
+        });
         return { ids: [], degraded: true };
       }
       if (!res.ok) {
         const errText = await res.text().catch(() => '');
         this.recordFailure(`HTTP ${res.status} ${errText.slice(0, 180)}`, 30_000);
+        this.recordQueryAnalytics(clean, startedAt, {
+          queryMode: getQueryMode(),
+          status: 'error',
+          resultCount: 0,
+          topScore: null,
+          avgScore: null,
+          degraded: true,
+          hasFilter,
+        });
         return { ids: [], degraded: true };
       }
 
@@ -383,6 +428,15 @@ export class VideoVectorService {
       };
       if (payload.error) {
         this.recordFailure(payload.error, 30_000);
+        this.recordQueryAnalytics(clean, startedAt, {
+          queryMode: getQueryMode(),
+          status: 'error',
+          resultCount: 0,
+          topScore: null,
+          avgScore: null,
+          degraded: true,
+          hasFilter,
+        });
         return { ids: [], degraded: true };
       }
 
@@ -391,6 +445,15 @@ export class VideoVectorService {
 
       const rawHits = Array.isArray(payload.result) ? payload.result : [];
       if (rawHits.length === 0) {
+        this.recordQueryAnalytics(clean, startedAt, {
+          queryMode: getQueryMode(),
+          status: 'empty',
+          resultCount: 0,
+          topScore: null,
+          avgScore: null,
+          degraded: false,
+          hasFilter,
+        });
         return { ids: [], degraded: false };
       }
 
@@ -398,15 +461,90 @@ export class VideoVectorService {
       const adaptiveGap = maxScore >= 0.85 ? 0.14 : maxScore >= 0.72 ? 0.12 : 0.10;
       const cutoff = Math.max(this.minScore, maxScore - adaptiveGap);
 
-      const ids = rawHits
-        .filter((h) => h?.id && Number(h.score || 0) >= cutoff)
-        .map((h) => String(h.id));
+      const keptHits = rawHits.filter((h) => h?.id && Number(h.score || 0) >= cutoff);
+      const ids = keptHits.map((h) => String(h.id));
+
+      if (keptHits.length === 0) {
+        this.recordQueryAnalytics(clean, startedAt, {
+          queryMode: getQueryMode(),
+          status: 'empty',
+          resultCount: 0,
+          topScore: null,
+          avgScore: null,
+          degraded: false,
+          hasFilter,
+        });
+        return { ids: [], degraded: false };
+      }
+
+      const scores = keptHits.map((h) => Number(h.score || 0));
+      const topScore = Math.round(Math.max(...scores) * 10000) / 10000;
+      const avgScore =
+        Math.round((scores.reduce((sum, s) => sum + s, 0) / scores.length) * 10000) /
+        10000;
+
+      this.recordQueryAnalytics(clean, startedAt, {
+        queryMode: getQueryMode(),
+        status: 'ok',
+        resultCount: ids.length,
+        topScore,
+        avgScore,
+        degraded: false,
+        hasFilter,
+      });
 
       return { ids, degraded: false };
     } catch (err: any) {
       this.recordFailure(err?.message || 'timeout', 30_000);
+      this.recordQueryAnalytics(clean, startedAt, {
+        queryMode: getQueryMode(),
+        status: 'error',
+        resultCount: 0,
+        topScore: null,
+        avgScore: null,
+        degraded: true,
+        hasFilter,
+      });
       return { ids: [], degraded: true };
     }
+  }
+
+  private recordQueryAnalytics(
+    clean: string,
+    startedAt: number,
+    details: {
+      queryMode: string;
+      status: 'ok' | 'empty' | 'degraded' | 'rate_limited' | 'error';
+      resultCount: number;
+      topScore: number | null;
+      avgScore: number | null;
+      degraded: boolean;
+      hasFilter: boolean;
+    },
+  ): void {
+    const latencyMs = Math.max(0, Date.now() - startedAt);
+    this.analytics?.recordServerEvent({
+      eventType: 'vector_search',
+      featureKey: 'search',
+      actionName: 'video_vector',
+      durationMs: latencyMs,
+      metadata: {
+        source: 'video_vector',
+        namespace: this.namespace || 'default',
+        queryMode: details.queryMode,
+        status: details.status,
+        resultCount: details.resultCount,
+        topScore: details.topScore,
+        avgScore: details.avgScore,
+        latencyMs,
+        queryLength: clean.length,
+        wordCount: clean.split(/\s+/).filter(Boolean).length,
+        queryType: classifyQueryType(clean),
+        cacheHit: false,
+        degraded: details.degraded,
+        hasFilter: details.hasFilter,
+      },
+    });
   }
 
   /**

@@ -7,6 +7,7 @@ export const ADMIN_ANALYTICS_PLATFORMS = [
   'ios',
   'web',
   'desktop',
+  'backend',
 ] as const;
 
 export type AdminAnalyticsPlatform = (typeof ADMIN_ANALYTICS_PLATFORMS)[number];

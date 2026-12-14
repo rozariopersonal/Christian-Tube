@@ -52,6 +52,17 @@ class AdminAnalyticsService {
     return HiddenGemsReport.fromJson(_asJsonMap(response.data));
   }
 
+  Future<AiSearchQualityReport> fetchAiSearchQuality({
+    required int days,
+    required String platform,
+  }) async {
+    final encodedPlatform = Uri.encodeQueryComponent(platform);
+    final response = await _apiClient.dio.get(
+      '/api/admin/analytics/ai-search-quality?days=$days&platform=$encodedPlatform',
+    );
+    return AiSearchQualityReport.fromJson(_asJsonMap(response.data));
+  }
+
   Future<RollupResult> runRollup({int days = 30}) async {
     final response = await _apiClient.dio.post(
       '/api/admin/analytics/rollup',

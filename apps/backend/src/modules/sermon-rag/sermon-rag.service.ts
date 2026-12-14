@@ -1,10 +1,13 @@
 import {
   Injectable,
   Logger,
+  Optional,
   ServiceUnavailableException,
 } from "@nestjs/common";
 import { ConfigService } from "@nestjs/config";
 import axios from "axios";
+import { classifyQueryType } from "../analytics/analytics.catalog";
+import { AnalyticsService } from "../analytics/analytics.service";
 
 export interface SermonVectorHit {
   id: string;
@@ -17,7 +20,10 @@ export interface SermonVectorHit {
 export class SermonRagService {
   private readonly logger = new Logger(SermonRagService.name);
 
-  constructor(private readonly config: ConfigService) {}
+  constructor(
+    private readonly config: ConfigService,
+    @Optional() private readonly analytics?: AnalyticsService,
+  ) {}
 
   getClientConfig() {
     const restUrl = this.config.get<string>("sermonVector.restUrl")?.trim();
@@ -51,9 +57,10 @@ export class SermonRagService {
       throw new ServiceUnavailableException("Sermon search is not configured");
     }
 
-    const namespace = encodeURIComponent(
-      this.config.get<string>("sermonVector.namespace") || "sermons",
-    );
+    const rawNamespace =
+      this.config.get<string>("sermonVector.namespace") || "sermons";
+    const namespace = encodeURIComponent(rawNamespace);
+    const startedAt = Date.now();
     try {
       const response = await axios.post(
         `${restUrl}/query-data/${namespace}`,
@@ -70,8 +77,16 @@ export class SermonRagService {
         },
       );
       const results = response.data?.result;
-      if (!Array.isArray(results)) return [];
-      return results.map((hit: Record<string, unknown>) => ({
+      if (!Array.isArray(results) || results.length === 0) {
+        this.recordSearchAnalytics(query, rawNamespace, startedAt, {
+          status: "empty",
+          resultCount: 0,
+          topScore: null,
+          avgScore: null,
+        });
+        return [];
+      }
+      const mapped = results.map((hit: Record<string, unknown>) => ({
         id: String(hit.id || ""),
         score: Number(hit.score || 0),
         data: typeof hit.data === "string" ? hit.data : undefined,
@@ -80,7 +95,33 @@ export class SermonRagService {
             ? (hit.metadata as Record<string, unknown>)
             : undefined,
       }));
+      const scores = mapped
+        .map((h) => h.score)
+        .filter((s) => Number.isFinite(s));
+      const topScore =
+        scores.length > 0
+          ? Math.round(Math.max(...scores) * 10000) / 10000
+          : null;
+      const avgScore =
+        scores.length > 0
+          ? Math.round(
+              (scores.reduce((sum, s) => sum + s, 0) / scores.length) * 10000,
+            ) / 10000
+          : null;
+      this.recordSearchAnalytics(query, rawNamespace, startedAt, {
+        status: "ok",
+        resultCount: mapped.length,
+        topScore,
+        avgScore,
+      });
+      return mapped;
     } catch (error) {
+      this.recordSearchAnalytics(query, rawNamespace, startedAt, {
+        status: "error",
+        resultCount: 0,
+        topScore: null,
+        avgScore: null,
+      });
       this.logger.warn(
         `Sermon vector query failed: ${axios.isAxiosError(error) ? error.message : "unknown error"}`,
       );
@@ -88,6 +129,42 @@ export class SermonRagService {
         "Sermon search is temporarily unavailable",
       );
     }
+  }
+
+  private recordSearchAnalytics(
+    query: string,
+    namespace: string,
+    startedAt: number,
+    details: {
+      status: "ok" | "empty" | "error";
+      resultCount: number;
+      topScore: number | null;
+      avgScore: number | null;
+    },
+  ): void {
+    const latencyMs = Math.max(0, Date.now() - startedAt);
+    const trimmed = (query || "").trim();
+    this.analytics?.recordServerEvent({
+      eventType: "vector_search",
+      featureKey: "sermon_rag",
+      actionName: "sermon_vector_backend",
+      durationMs: latencyMs,
+      metadata: {
+        source: "sermon_vector_backend",
+        namespace,
+        queryMode: "HYBRID",
+        status: details.status,
+        resultCount: details.resultCount,
+        topScore: details.topScore,
+        avgScore: details.avgScore,
+        latencyMs,
+        queryLength: trimmed.length,
+        wordCount: trimmed.split(/\s+/).filter(Boolean).length,
+        queryType: classifyQueryType(trimmed),
+        cacheHit: false,
+        degraded: details.status === "error",
+      },
+    });
   }
 }
 
