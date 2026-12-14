@@ -2,22 +2,38 @@ import 'dart:async';
 import 'dart:math' as math;
 
 import 'package:flutter/foundation.dart';
+import 'package:flutter/material.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 
+import '../../../core/models/channel.dart';
 import '../../../core/models/user_preference.dart';
 import '../../../core/services/user_preference_service.dart';
+import '../../../core/theme/theme_service.dart';
+import '../../../shared/services/reader_appearance.dart';
+import '../../../shared/services/reader_fonts_service.dart';
 import '../../../shared/ui/language_meta.dart';
 import '../../auth/auth_service.dart';
 import '../../channels/channel_service.dart';
+import '../../engines/scripture/models/bible_version_meta.dart';
+import '../../engines/scripture/models/scripture_theme_state.dart';
 import '../../help/controllers/help_tour_controller.dart';
 import '../services/onboarding_bible_version_resolver.dart';
 
-/// Immutable UI and behavioral state for single-screen Quick Start onboarding.
+/// Immutable UI and behavioral state for the 6-step onboarding flow.
 @immutable
 class OnboardingState {
   static const Object _unset = Object();
+  static const int totalSteps = 6;
 
+  final int currentStep;
   final Set<String> selectedLanguages;
+  final Set<String> selectedChannelIds;
   final String primaryBibleVersionId;
+  final Map<String, String> readerFontsByLanguage;
+  final double readerFontSize;
+  final String themeMode;
+  final AppColorTheme accentColor;
+  final String defaultPage;
   final bool isLoadingChannels;
   final bool channelsLoaded;
   final int popularChannelsCount;
@@ -29,8 +45,15 @@ class OnboardingState {
   final String? pendingNavigationRoute;
 
   const OnboardingState({
+    this.currentStep = 1,
     this.selectedLanguages = const {'en'},
+    this.selectedChannelIds = const {},
     this.primaryBibleVersionId = 'NLT',
+    this.readerFontsByLanguage = const {'en': 'Playfair'},
+    this.readerFontSize = 17.0,
+    this.themeMode = 'light',
+    this.accentColor = AppColorTheme.blue,
+    this.defaultPage = 'feed',
     this.isLoadingChannels = false,
     this.channelsLoaded = false,
     this.popularChannelsCount = 0,
@@ -45,8 +68,15 @@ class OnboardingState {
   bool get isBusy => isSigningIn || isCheckingReturningUser || isSaving;
 
   OnboardingState copyWith({
+    int? currentStep,
     Set<String>? selectedLanguages,
+    Set<String>? selectedChannelIds,
     String? primaryBibleVersionId,
+    Map<String, String>? readerFontsByLanguage,
+    double? readerFontSize,
+    String? themeMode,
+    AppColorTheme? accentColor,
+    String? defaultPage,
     bool? isLoadingChannels,
     bool? channelsLoaded,
     int? popularChannelsCount,
@@ -58,11 +88,22 @@ class OnboardingState {
     Object? pendingNavigationRoute = _unset,
   }) {
     return OnboardingState(
+      currentStep: currentStep ?? this.currentStep,
       selectedLanguages: selectedLanguages != null
           ? Set<String>.unmodifiable(selectedLanguages)
           : this.selectedLanguages,
+      selectedChannelIds: selectedChannelIds != null
+          ? Set<String>.unmodifiable(selectedChannelIds)
+          : this.selectedChannelIds,
       primaryBibleVersionId:
           primaryBibleVersionId ?? this.primaryBibleVersionId,
+      readerFontsByLanguage: readerFontsByLanguage != null
+          ? Map<String, String>.unmodifiable(readerFontsByLanguage)
+          : this.readerFontsByLanguage,
+      readerFontSize: readerFontSize ?? this.readerFontSize,
+      themeMode: themeMode ?? this.themeMode,
+      accentColor: accentColor ?? this.accentColor,
+      defaultPage: defaultPage ?? this.defaultPage,
       isLoadingChannels: isLoadingChannels ?? this.isLoadingChannels,
       channelsLoaded: channelsLoaded ?? this.channelsLoaded,
       popularChannelsCount: popularChannelsCount ?? this.popularChannelsCount,
@@ -85,8 +126,15 @@ class OnboardingState {
     return identical(this, other) ||
         other is OnboardingState &&
             runtimeType == other.runtimeType &&
+            currentStep == other.currentStep &&
             setEquals(selectedLanguages, other.selectedLanguages) &&
+            setEquals(selectedChannelIds, other.selectedChannelIds) &&
             primaryBibleVersionId == other.primaryBibleVersionId &&
+            mapEquals(readerFontsByLanguage, other.readerFontsByLanguage) &&
+            readerFontSize == other.readerFontSize &&
+            themeMode == other.themeMode &&
+            accentColor == other.accentColor &&
+            defaultPage == other.defaultPage &&
             isLoadingChannels == other.isLoadingChannels &&
             channelsLoaded == other.channelsLoaded &&
             popularChannelsCount == other.popularChannelsCount &&
@@ -100,8 +148,15 @@ class OnboardingState {
 
   @override
   int get hashCode => Object.hash(
+        currentStep,
         Object.hashAll(selectedLanguages),
+        Object.hashAll(selectedChannelIds),
         primaryBibleVersionId,
+        Object.hashAll(readerFontsByLanguage.entries.map((e) => '${e.key}:${e.value}')),
+        readerFontSize,
+        themeMode,
+        accentColor,
+        defaultPage,
         isLoadingChannels,
         channelsLoaded,
         popularChannelsCount,
@@ -114,20 +169,24 @@ class OnboardingState {
       );
 }
 
-/// Coordinates Quick Start onboarding state, language -> Bible derivation,
-/// optional Google Sign-In returning-user restore, channel auto-follow seeding,
-/// and preference persistence.
+/// Coordinates 6-step onboarding state:
+/// 1. Login -> 2. Languages -> 3. Channels -> 4. Bible Version ->
+/// 5. Reader Fonts (per language) -> 6. Theme & Home.
 class OnboardingController extends ChangeNotifier {
-  static const int _maxAutoFollowChannels = 4;
+  static const int _maxAutoFollowPerLanguage = 2;
+  static const int _maxAutoFollowTotal = 4;
 
   final AuthService _authService;
   final ChannelService _channelService;
   final UserPreferenceService _preferenceService;
+  final ThemeService? _themeService;
+  final ReaderFontsService _fontsService;
   final bool _wasSignedOutOnEntry;
 
   late OnboardingState _state;
   bool _disposed = false;
   bool _userEditedLanguages = false;
+  bool _userEditedChannels = false;
   bool _isHandlingSignIn = false;
   String? _checkedUserId;
   Future<void>? _inFlightReturningCheck;
@@ -137,10 +196,14 @@ class OnboardingController extends ChangeNotifier {
     required AuthService authService,
     ChannelService? channelService,
     UserPreferenceService? preferenceService,
+    ThemeService? themeService,
+    ReaderFontsService? fontsService,
     String? deviceLanguageCode,
   })  : _authService = authService,
         _channelService = channelService ?? ChannelService(),
         _preferenceService = preferenceService ?? UserPreferenceService(),
+        _themeService = themeService,
+        _fontsService = fontsService ?? ReaderFontsService.instance,
         _wasSignedOutOnEntry = !authService.isAuthenticated {
     final localeLanguage =
         (deviceLanguageCode ?? PlatformDispatcher.instance.locale.languageCode)
@@ -153,13 +216,26 @@ class OnboardingController extends ChangeNotifier {
             ? localeLanguage
             : 'en';
     final initialLanguages = <String>{initialLanguage};
+    final defaultFont = ScriptureThemeCatalog.getDefaultFontForLanguage(
+      initialLanguage,
+    );
     _state = OnboardingState(
       selectedLanguages: initialLanguages,
       primaryBibleVersionId: OnboardingBibleVersionResolver.resolve(
         initialLanguages,
       ),
+      readerFontsByLanguage: {initialLanguage: defaultFont},
+      themeMode: _resolveThemeModeString(themeService),
+      accentColor: themeService?.colorTheme ?? AppColorTheme.blue,
     );
     _authService.addListener(_onAuthChanged);
+  }
+
+  static String _resolveThemeModeString(ThemeService? service) {
+    if (service == null) return 'light';
+    if (service.isAmoled) return 'amoled';
+    if (service.themeMode == ThemeMode.dark) return 'dark';
+    return 'light';
   }
 
   OnboardingState get state => _state;
@@ -170,18 +246,76 @@ class OnboardingController extends ChangeNotifier {
           .where((l) => l.code.toLowerCase() != 'all')
           .toList(growable: false);
 
-  /// Initializes channel preloading (non-blocking), pre-fills any existing
-  /// local preferences, and checks returning-user cloud state only when the
-  /// user entered signed out.
+  /// Channels matching the currently selected languages.
+  List<Channel> get filteredChannels {
+    final selected = _state.selectedLanguages
+        .map((c) => LanguageMeta.canonicalCode(c))
+        .toSet();
+    return _channelService.channels.where((channel) {
+      final rawLang = channel.language?.trim().toLowerCase() ?? '';
+      if (rawLang.isEmpty) {
+        return selected.contains('en');
+      }
+      final canonical = LanguageMeta.canonicalCode(rawLang);
+      return selected.contains(canonical);
+    }).toList(growable: false);
+  }
+
+  /// All Bible translations matching the currently selected languages.
+  List<BibleVersionMeta> get availableBibles =>
+      OnboardingBibleVersionResolver.availableForLanguages(
+        _state.selectedLanguages,
+      );
+
+  /// Initializes channel & font catalog preloading, pre-fills existing local
+  /// preferences, and checks returning-user cloud state when signed out on entry.
   Future<void> initialize() async {
     await _preferenceService.initialize();
+    await _prefillFromLocalStorage();
     _prefillFromPreferences(_preferenceService.preferences);
+
     final channelsFuture = _loadChannels();
     _inFlightChannelsLoad = channelsFuture;
     unawaited(channelsFuture);
+    unawaited(_loadFontCatalog());
+
     if (_authService.isAuthenticated && _wasSignedOutOnEntry) {
       await checkReturningUser();
     }
+  }
+
+  Future<void> _loadFontCatalog() async {
+    try {
+      await _fontsService.loadCatalog();
+    } catch (e) {
+      debugPrint('Onboarding font catalog preload failed (using fallback): $e');
+    }
+  }
+
+  Future<void> _prefillFromLocalStorage() async {
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      final savedSize = prefs.getDouble(ReaderAppearance.prefFontSize);
+      final nextSize = (savedSize != null &&
+              savedSize >= 14.0 &&
+              savedSize <= 26.0)
+          ? savedSize
+          : _state.readerFontSize;
+
+      final updatedFonts = Map<String, String>.from(_state.readerFontsByLanguage);
+      for (final lang in _state.selectedLanguages) {
+        final saved = prefs.getString(ReaderAppearance.fontPrefKey(lang));
+        if (saved != null && saved.isNotEmpty) {
+          updatedFonts[lang] = saved;
+        }
+      }
+      _updateState(
+        _state.copyWith(
+          readerFontSize: nextSize,
+          readerFontsByLanguage: updatedFonts,
+        ),
+      );
+    } catch (_) {}
   }
 
   void _prefillFromPreferences(UserPreference pref) {
@@ -196,12 +330,30 @@ class OnboardingController extends ChangeNotifier {
       restoredLanguages,
       current: pref.primaryBibleVersionId,
     );
+    final updatedFonts = _seedFontsForLanguages(
+      restoredLanguages,
+      _state.readerFontsByLanguage,
+    );
     _updateState(
       _state.copyWith(
         selectedLanguages: restoredLanguages,
         primaryBibleVersionId: derivedBible,
+        readerFontsByLanguage: updatedFonts,
+        defaultPage: pref.defaultPage.isNotEmpty ? pref.defaultPage : 'feed',
       ),
     );
+  }
+
+  Map<String, String> _seedFontsForLanguages(
+    Set<String> languages,
+    Map<String, String> existing,
+  ) {
+    final next = <String, String>{};
+    for (final lang in languages) {
+      next[lang] = existing[lang] ??
+          ScriptureThemeCatalog.getDefaultFontForLanguage(lang);
+    }
+    return next;
   }
 
   void _onAuthChanged() {
@@ -216,53 +368,65 @@ class OnboardingController extends ChangeNotifier {
   }
 
   Future<void> _loadChannels() async {
-    if (_channelService.channels.isNotEmpty) {
-      _updateState(
-        _state.copyWith(
-          isLoadingChannels: false,
-          channelsLoaded: true,
-          popularChannelsCount: math.min(
-            _maxAutoFollowChannels,
-            _channelService.channels.length,
-          ),
-        ),
-      );
-      return;
+    if (_channelService.channels.isEmpty) {
+      _updateState(_state.copyWith(isLoadingChannels: true));
+      try {
+        await _channelService.fetchChannels();
+      } catch (e) {
+        debugPrint('Onboarding channel preload failed (continuing offline): $e');
+      }
     }
 
-    _updateState(_state.copyWith(isLoadingChannels: true));
-    try {
-      await _channelService.fetchChannels();
-    } catch (e) {
-      debugPrint('Onboarding channel preload failed (continuing offline): $e');
-    }
-
+    final seededIds = _seedChannelsIfNeeded(_state.selectedChannelIds);
     _updateState(
       _state.copyWith(
         isLoadingChannels: false,
         channelsLoaded: _channelService.channels.isNotEmpty,
         popularChannelsCount: math.min(
-          _maxAutoFollowChannels,
-          _channelService.channels.length,
+          _maxAutoFollowTotal,
+          filteredChannels.length,
         ),
+        selectedChannelIds: seededIds,
       ),
     );
   }
 
+  Set<String> _seedChannelsIfNeeded(Set<String> currentSelected) {
+    if (_userEditedChannels) return currentSelected;
+    if (_channelService.subscribedChannelIds.isNotEmpty) {
+      return Set<String>.from(_channelService.subscribedChannelIds);
+    }
+    final matching = filteredChannels;
+    if (matching.isEmpty) return currentSelected;
+    return matching.take(_maxAutoFollowTotal).map((c) => c.id).toSet();
+  }
+
+  /// Step navigation helpers.
+  void nextStep() {
+    if (_state.currentStep >= OnboardingState.totalSteps) return;
+    _updateState(_state.copyWith(currentStep: _state.currentStep + 1));
+  }
+
+  void previousStep() {
+    if (_state.currentStep <= 1) return;
+    _updateState(_state.copyWith(currentStep: _state.currentStep - 1));
+  }
+
+  void jumpToStep(int step) {
+    if (step < 1 || step > OnboardingState.totalSteps) return;
+    _updateState(_state.copyWith(currentStep: step));
+  }
+
   /// Toggles a content language chip, always preserving at least one selection,
-  /// and automatically derives the matching primary Bible translation.
-  ///
-  /// Returns `false` if the tap was ignored because it was the last selected
-  /// language.
+  /// and synchronizes filtered channels, Bible translation, and reader fonts.
   bool toggleLanguage(String languageCode) {
     final normalized = languageCode.trim().toLowerCase();
     if (normalized.isEmpty || normalized == 'all') return false;
 
     final current = Set<String>.from(_state.selectedLanguages);
-    if (current.contains(normalized)) {
-      if (current.length <= 1) {
-        return false;
-      }
+    final isAdding = !current.contains(normalized);
+    if (!isAdding) {
+      if (current.length <= 1) return false;
       current.remove(normalized);
     } else {
       current.add(normalized);
@@ -273,19 +437,131 @@ class OnboardingController extends ChangeNotifier {
       current,
       current: _state.primaryBibleVersionId,
     );
+    final updatedFonts = _seedFontsForLanguages(
+      current,
+      _state.readerFontsByLanguage,
+    );
+
+    // Sync channel selections to match the new language set.
+    final canonicalSet =
+        current.map((c) => LanguageMeta.canonicalCode(c)).toSet();
+    final validChannels = _channelService.channels.where((channel) {
+      final rawLang = channel.language?.trim().toLowerCase() ?? '';
+      final canonical =
+          rawLang.isEmpty ? 'en' : LanguageMeta.canonicalCode(rawLang);
+      return canonicalSet.contains(canonical);
+    }).toList(growable: false);
+    final validIds = validChannels.map((c) => c.id).toSet();
+    final nextChannels = _state.selectedChannelIds
+        .where((id) => validIds.contains(id))
+        .toSet();
+    if (isAdding && !_userEditedChannels) {
+      final addedCanonical = LanguageMeta.canonicalCode(normalized);
+      final langMatches = validChannels
+          .where((c) {
+            final raw = c.language?.trim().toLowerCase() ?? 'en';
+            return LanguageMeta.canonicalCode(raw) == addedCanonical;
+          })
+          .take(_maxAutoFollowPerLanguage)
+          .map((c) => c.id);
+      nextChannels.addAll(langMatches);
+    }
+
     _updateState(
       _state.copyWith(
         selectedLanguages: current,
+        selectedChannelIds: nextChannels,
         primaryBibleVersionId: derivedBible,
+        readerFontsByLanguage: updatedFonts,
+        popularChannelsCount: math.min(_maxAutoFollowTotal, validChannels.length),
         errorMessage: null,
       ),
     );
     return true;
   }
 
+  /// Toggles follow state for a single channel in Step 3.
+  void toggleChannel(String channelId) {
+    _userEditedChannels = true;
+    final next = Set<String>.from(_state.selectedChannelIds);
+    if (!next.add(channelId)) {
+      next.remove(channelId);
+    }
+    _updateState(_state.copyWith(selectedChannelIds: next));
+  }
+
+  /// Toggles all currently filtered channels (follow all / clear all).
+  void toggleAllFilteredChannels() {
+    _userEditedChannels = true;
+    final matchingIds = filteredChannels.map((c) => c.id).toSet();
+    if (matchingIds.isEmpty) return;
+    final allSelected =
+        matchingIds.every((id) => _state.selectedChannelIds.contains(id));
+    final next = Set<String>.from(_state.selectedChannelIds);
+    if (allSelected) {
+      next.removeAll(matchingIds);
+    } else {
+      next.addAll(matchingIds);
+    }
+    _updateState(_state.copyWith(selectedChannelIds: next));
+  }
+
+  /// Selects a primary Bible version in Step 4.
+  void selectPrimaryBible(String versionId) {
+    if (versionId.trim().isEmpty) return;
+    _updateState(_state.copyWith(primaryBibleVersionId: versionId));
+  }
+
+  /// Selects a reader font for [languageCode] in Step 5 and pre-resolves it.
+  void selectReaderFont(String languageCode, String fontId) {
+    final canonical = LanguageMeta.canonicalCode(languageCode);
+    final next = Map<String, String>.from(_state.readerFontsByLanguage);
+    next[canonical] = fontId;
+    _updateState(_state.copyWith(readerFontsByLanguage: next));
+    unawaited(
+      _fontsService.ensureResolved(fontId, canonical).catchError((_) => false),
+    );
+  }
+
+  /// Updates the global reader text size (clamped 14..26sp).
+  void setReaderFontSize(double size) {
+    final clamped = size.clamp(14.0, 26.0);
+    _updateState(_state.copyWith(readerFontSize: clamped));
+  }
+
+  /// Updates theme mode (`'light' | 'dark' | 'amoled'`) and applies live to [ThemeService].
+  Future<void> setThemeMode(String mode) async {
+    _updateState(_state.copyWith(themeMode: mode));
+    final service = _themeService;
+    if (service == null) return;
+    switch (mode) {
+      case 'dark':
+        await service.setAmoled(false);
+        await service.setThemeMode(ThemeMode.dark);
+        break;
+      case 'amoled':
+        await service.setThemeMode(ThemeMode.dark);
+        await service.setAmoled(true);
+        break;
+      default:
+        await service.setAmoled(false);
+        await service.setThemeMode(ThemeMode.light);
+    }
+  }
+
+  /// Updates accent color and applies live to [ThemeService].
+  Future<void> setAccentColor(AppColorTheme accent) async {
+    _updateState(_state.copyWith(accentColor: accent));
+    await _themeService?.setColorTheme(accent);
+  }
+
+  /// Updates the default start page (`'feed' | 'bible' | 'audio'`).
+  void setDefaultPage(String page) {
+    _updateState(_state.copyWith(defaultPage: page));
+  }
+
   /// Derives the primary Bible version from [languages], retaining a current
-  /// version only while its language remains selected. No unrelated fallback
-  /// is used when the selected languages have no catalog version.
+  /// version only while its language remains selected.
   static String derivePrimaryBibleVersion(
     Set<String> languages, {
     String? current,
@@ -331,6 +607,12 @@ class OnboardingController extends ChangeNotifier {
     } finally {
       _isHandlingSignIn = false;
     }
+  }
+
+  /// Signs out from Step 1 when already signed in.
+  Future<void> signOut() async {
+    if (_state.isBusy) return;
+    await _authService.signOut();
   }
 
   /// Checks cloud preferences and subscriptions for an authenticated user and
@@ -381,9 +663,9 @@ class OnboardingController extends ChangeNotifier {
     _updateState(_state.copyWith(isCheckingReturningUser: false));
   }
 
-  /// Completes Quick Start: ensures >= 1 language, derives primary Bible
-  /// version, auto-follows popular channels (non-blocking if offline), persists
-  /// [UserPreference], and signals navigation to [UserPreferenceService.defaultRoutePath].
+  /// Completes onboarding: persists channels, per-language reader fonts, theme,
+  /// and [UserPreference], then emits [pendingNavigationRoute] directly to the
+  /// configured start page (`/feed` Videos by default).
   Future<bool> startExploring() async {
     if (_state.isSaving) return false;
     _updateState(_state.copyWith(isSaving: true, errorMessage: null));
@@ -408,23 +690,27 @@ class OnboardingController extends ChangeNotifier {
         }
       }
 
-      if (_channelService.subscribedChannelIds.isEmpty &&
-          _channelService.channels.isNotEmpty) {
-        final popularIds = _channelService.channels
-            .take(_maxAutoFollowChannels)
-            .map((c) => c.id)
-            .toSet();
-        if (popularIds.isNotEmpty) {
-          await _channelService.saveChannelSelections(
-            {..._channelService.subscribedChannelIds},
-            {..._channelService.subscribedChannelIds, ...popularIds},
-          );
-        }
+      final targetChannels = _userEditedChannels
+          ? _state.selectedChannelIds
+          : _seedChannelsIfNeeded(_state.selectedChannelIds);
+      if (targetChannels.isNotEmpty || _userEditedChannels) {
+        await _channelService.saveChannelSelections(
+          {..._channelService.subscribedChannelIds},
+          targetChannels,
+        );
       }
 
+      // Persist per-language reader fonts & global reader font size.
+      await _persistReaderFontPreferences(languages);
+
+      final prefThemeMode =
+          _state.themeMode == 'amoled' ? 'dark' : _state.themeMode;
       final UserPreference finalPref = _preferenceService.preferences.copyWith(
         languages: languages.toList(growable: false),
         primaryBibleVersionId: primaryBible,
+        themeMode: prefThemeMode,
+        accentColor: _state.accentColor.id,
+        defaultPage: _state.defaultPage,
         hasCompletedOnboarding: true,
       );
 
@@ -445,7 +731,7 @@ class OnboardingController extends ChangeNotifier {
       );
       return true;
     } catch (e) {
-      debugPrint('Error completing quick start onboarding: $e');
+      debugPrint('Error completing onboarding: $e');
       _updateState(
         _state.copyWith(
           isSaving: false,
@@ -453,6 +739,32 @@ class OnboardingController extends ChangeNotifier {
         ),
       );
       return false;
+    }
+  }
+
+  Future<void> _persistReaderFontPreferences(Set<String> languages) async {
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      await prefs.setDouble(
+        ReaderAppearance.prefFontSize,
+        _state.readerFontSize,
+      );
+      final primaryLang = languages.first;
+      for (final lang in languages) {
+        final canonical = LanguageMeta.canonicalCode(lang);
+        final fontId = _state.readerFontsByLanguage[canonical] ??
+            _state.readerFontsByLanguage[lang] ??
+            ScriptureThemeCatalog.getDefaultFontForLanguage(canonical);
+        await prefs.setString(ReaderAppearance.fontPrefKey(canonical), fontId);
+        if (lang == primaryLang) {
+          await prefs.setString(ReaderAppearance.prefFontFamily, fontId);
+        }
+        unawaited(
+          _fontsService.ensureResolved(fontId, canonical).catchError((_) => false),
+        );
+      }
+    } catch (e) {
+      debugPrint('Failed to persist reader font preferences: $e');
     }
   }
 

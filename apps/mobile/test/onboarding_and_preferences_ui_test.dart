@@ -268,14 +268,14 @@ void main() {
   });
 
   group('UserPreferenceService Onboarding Flag Tests', () {
-    test('device onboarding completion flag persists across sign out', () async {
+    test('device onboarding completion flag clears on sign out', () async {
       final prefService = UserPreferenceService.forTesting(
         initial: const UserPreference(hasCompletedOnboarding: true),
       );
       expect(prefService.hasCompletedOnboarding, isTrue);
 
       await prefService.clearForSignOut();
-      expect(prefService.hasCompletedOnboarding, isTrue);
+      expect(prefService.hasCompletedOnboarding, isFalse);
     });
   });
 }

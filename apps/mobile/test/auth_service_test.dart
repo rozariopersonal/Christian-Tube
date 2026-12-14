@@ -73,7 +73,7 @@ void main() {
       expect(prefs.getString(AuthTokenStore.keyDeviceId), 'device-1');
       expect(
         prefs.getBool(AuthTokenStore.keyDeviceOnboardingCompleted),
-        isTrue,
+        isNull,
       );
       expect(prefs.getString('theme_mode_preference'), isNull);
     });
@@ -131,7 +131,7 @@ void main() {
     });
 
     test(
-      'signOut clears user and tokens while preserving auth_device_id and ct_device_onboarding_completed_v1',
+      'signOut clears user, tokens, and onboarding state while preserving auth_device_id',
       () async {
       const mockUser = User(
         id: '12345',
@@ -187,7 +187,7 @@ void main() {
       expect(prefs.getString(AuthTokenStore.keyUser), isNull);
       expect(prefs.getString(AuthTokenStore.keyAccessToken), isNull);
       expect(prefs.getString(AuthTokenStore.keyDeviceId), deviceId);
-      expect(prefs.getBool('ct_device_onboarding_completed_v1'), isTrue);
+      expect(prefs.getBool('ct_device_onboarding_completed_v1'), isNull);
       expect(prefs.getString('user_watch_history_v1'), isNull);
       expect(prefs.getString('video_playheads_map_v1'), isNull);
       expect(prefs.getString('theme_mode_preference'), isNull);

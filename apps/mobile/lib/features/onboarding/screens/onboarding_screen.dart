@@ -10,15 +10,24 @@ import '../../../core/layout/content_width.dart';
 import '../../../core/services/user_preference_service.dart';
 import '../../../core/theme/app_tokens.dart';
 import '../../../core/theme/theme_service.dart';
+import '../../../shared/ui/language_meta.dart';
 import '../../auth/auth_service.dart';
 import '../../channels/channel_service.dart';
 import '../controllers/onboarding_controller.dart';
+import '../widgets/onboarding_bible_version_step.dart';
+import '../widgets/onboarding_channels_card.dart';
+import '../widgets/onboarding_expanded_rail.dart';
 import '../widgets/onboarding_google_signin_card.dart';
 import '../widgets/onboarding_language_selector.dart';
 import '../widgets/onboarding_primary_cta.dart';
+import '../widgets/onboarding_reader_fonts_step.dart';
+import '../widgets/onboarding_stepper_header.dart';
+import '../widgets/onboarding_theme_step.dart';
 import '../widgets/onboarding_welcome_header.dart';
 
-/// Single-screen Quick Start onboarding for first-time and returning users.
+/// 6-step responsive onboarding flow:
+/// 1. Login -> 2. Languages -> 3. Channels -> 4. Bible Version ->
+/// 5. Reader Fonts -> 6. Theme & Home.
 class OnboardingScreen extends StatefulWidget {
   final AuthService authService;
   final ThemeService themeService;
@@ -47,6 +56,7 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
       authService: widget.authService,
       channelService: widget.channelService,
       preferenceService: widget.preferenceService,
+      themeService: widget.themeService,
     );
     _controller.addListener(_onControllerChanged);
     unawaited(_controller.initialize());
@@ -82,116 +92,288 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
     }
   }
 
+  String _selectedLanguageNames(Set<String> codes) {
+    final names = <String>[];
+    for (final lang in _controller.availableLanguages) {
+      if (codes.contains(lang.code.toLowerCase())) {
+        names.add(lang.englishName);
+      }
+    }
+    return names.isEmpty ? 'English' : names.join(', ');
+  }
+
   @override
   Widget build(BuildContext context) {
     final tokens = context.tokens;
     final screenClass = ScreenClass.of(context);
+    final isExpanded = screenClass == ScreenClass.expanded;
 
-    return Scaffold(
-      backgroundColor: tokens.background,
-      appBar: AppBar(
-        automaticallyImplyLeading: false,
-        elevation: 0,
-        backgroundColor: tokens.background,
-        titleSpacing: AppDimens.lg,
-        title: Row(
-          children: [
-            Image.asset(
-              'assets/logo.png',
-              height: 26,
-              fit: BoxFit.contain,
-              errorBuilder: (_, __, ___) =>
-                  Icon(Icons.menu_book_rounded, color: context.primary),
-            ),
-            const SizedBox(width: AppDimens.sm),
-            Flexible(
-              child: Text(
-                AppConfig.appName,
-                overflow: TextOverflow.ellipsis,
-                style: Theme.of(context).textTheme.titleMedium?.copyWith(
-                      fontWeight: FontWeight.bold,
-                      color: tokens.onSurface,
+    return AnimatedBuilder(
+      animation: Listenable.merge([
+        _controller,
+        widget.authService,
+        widget.themeService,
+      ]),
+      builder: (context, _) {
+        final state = _controller.state;
+
+        return PopScope(
+          canPop: state.currentStep <= 1,
+          onPopInvokedWithResult: (didPop, _) {
+            if (!didPop && state.currentStep > 1) {
+              _controller.previousStep();
+            }
+          },
+          child: Scaffold(
+            backgroundColor: tokens.background,
+            appBar: isExpanded
+                ? null
+                : AppBar(
+                    automaticallyImplyLeading: false,
+                    elevation: 0,
+                    backgroundColor: tokens.background,
+                    titleSpacing: AppDimens.lg,
+                    title: Row(
+                      children: [
+                        Image.asset(
+                          'assets/logo.png',
+                          height: 26,
+                          fit: BoxFit.contain,
+                          errorBuilder: (_, __, ___) => Icon(
+                            Icons.menu_book_rounded,
+                            color: context.primary,
+                          ),
+                        ),
+                        const SizedBox(width: AppDimens.sm),
+                        Flexible(
+                          child: Text(
+                            AppConfig.appName,
+                            overflow: TextOverflow.ellipsis,
+                            style: Theme.of(context)
+                                .textTheme
+                                .titleMedium
+                                ?.copyWith(
+                                  fontWeight: FontWeight.bold,
+                                  color: tokens.onSurface,
+                                ),
+                          ),
+                        ),
+                      ],
                     ),
-              ),
-            ),
-          ],
-        ),
-      ),
-      body: AnimatedBuilder(
-        animation: Listenable.merge([_controller, widget.authService]),
-        builder: (context, _) {
-          final state = _controller.state;
-          if (screenClass == ScreenClass.expanded) {
-            return _buildExpandedBody(context, state);
-          }
-          return _buildCompactOrMediumBody(context, state);
-        },
-      ),
+                    actions: [
+                      Center(
+                        child: Text(
+                          MediaQuery.sizeOf(context).width < 360
+                              ? '${state.currentStep}/${OnboardingState.totalSteps}'
+                              : 'Step ${state.currentStep} of ${OnboardingState.totalSteps}',
+                          style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                                color: tokens.onSurfaceMuted,
+                              ),
+                        ),
+                      ),
+                      const SizedBox(width: AppDimens.xs),
+                      Padding(
+                        padding: const EdgeInsets.only(right: AppDimens.sm),
+                        child: TextButton(
+                          style: TextButton.styleFrom(
+                            minimumSize: Size.zero,
+                            tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                            backgroundColor:
+                                context.primary.withValues(alpha: 0.10),
+                            foregroundColor: context.primary,
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: AppDimens.md,
+                              vertical: AppDimens.xs + 2,
+                            ),
+                            shape: RoundedRectangleBorder(
+                              borderRadius: BorderRadius.circular(
+                                AppDimens.radiusPill,
+                              ),
+                            ),
+                          ),
+                          onPressed:
+                              (state.isSaving || state.isCheckingReturningUser)
+                                  ? null
+                                  : _controller.startExploring,
+                          child: const Text('Skip'),
+                        ),
+                      ),
+                    ],
+                  ),
+            body: isExpanded
+                ? _buildExpandedBody(context, state)
+                : _buildCompactOrMediumBody(context, state, screenClass),
+          ),
+        );
+      },
     );
   }
 
   Widget _buildCompactOrMediumBody(
     BuildContext context,
     OnboardingState state,
+    ScreenClass screenClass,
   ) {
     final tokens = context.tokens;
 
-    return MaxWidthBox(
-      maxWidth: 640,
-      child: Column(
-        children: [
-          Expanded(
+    return Column(
+      children: [
+        OnboardingStepperHeader(
+          currentStep: state.currentStep,
+          onJumpToStep: _controller.jumpToStep,
+        ),
+        Expanded(
+          child: MaxWidthBox(
+            maxWidth: 640,
             child: SingleChildScrollView(
-              padding: const EdgeInsets.symmetric(
-                horizontal: AppDimens.lg,
-                vertical: AppDimens.md,
-              ),
+              padding: const EdgeInsets.all(AppDimens.lg),
               child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
+                crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
-                  const OnboardingWelcomeHeader(),
-                  const SizedBox(height: AppDimens.lg),
-                  OnboardingGoogleSignInCard(
-                    user: widget.authService.currentUser,
-                    isLoading: widget.authService.isLoading || state.isSigningIn,
-                    isCheckingReturningUser: state.isCheckingReturningUser,
-                    onSignInPressed: _controller.signInWithGoogle,
-                  ),
                   if (state.errorMessage != null) ...[
-                    const SizedBox(height: AppDimens.md),
                     _ErrorBanner(
                       message: state.errorMessage!,
                       onDismiss: _controller.clearError,
                     ),
+                    const SizedBox(height: AppDimens.md),
                   ],
-                  const SizedBox(height: AppDimens.lg),
-                  OnboardingLanguageSelector(
-                    languages: _controller.availableLanguages,
-                    selectedLanguages: state.selectedLanguages,
-                    primaryBibleVersionId: state.primaryBibleVersionId,
-                    onToggleLanguage: _handleLanguageTap,
-                  ),
+                  _buildStepContent(context, state),
                 ],
               ),
             ),
           ),
-          Container(
-            width: double.infinity,
-            padding: const EdgeInsets.symmetric(
-              horizontal: AppDimens.lg,
-              vertical: AppDimens.md,
-            ),
-            decoration: BoxDecoration(
-              color: tokens.surface,
-              border: Border(top: BorderSide(color: tokens.surfaceBorder)),
-            ),
-            child: SafeArea(
-              top: false,
+        ),
+        Container(
+          width: double.infinity,
+          padding: const EdgeInsets.symmetric(
+            horizontal: AppDimens.lg,
+            vertical: AppDimens.md,
+          ),
+          decoration: BoxDecoration(
+            color: tokens.surface,
+            border: Border(top: BorderSide(color: tokens.surfaceBorder)),
+          ),
+          child: SafeArea(
+            top: false,
+            child: MaxWidthBox(
+              maxWidth: screenClass == ScreenClass.medium ? 600 : 640,
               child: OnboardingPrimaryCta(
+                currentStep: state.currentStep,
+                totalSteps: OnboardingState.totalSteps,
                 isSaving: state.isSaving,
                 isDisabled: state.isCheckingReturningUser,
-                onPressed: _controller.startExploring,
+                onBack: state.currentStep > 1 ? _controller.previousStep : null,
+                onNextOrFinish: state.currentStep >= OnboardingState.totalSteps
+                    ? _controller.startExploring
+                    : _controller.nextStep,
               ),
+            ),
+          ),
+        ),
+      ],
+    );
+  }
+
+  Widget _buildExpandedBody(BuildContext context, OnboardingState state) {
+    final tokens = context.tokens;
+    final primaryLang = state.selectedLanguages.isNotEmpty
+        ? LanguageMeta.canonicalCode(state.selectedLanguages.first)
+        : 'en';
+    final primaryFont = state.readerFontsByLanguage[primaryLang] ?? 'Default';
+
+    return SafeArea(
+      child: Row(
+        children: [
+          OnboardingExpandedRail(
+            currentStep: state.currentStep,
+            languageNames: _selectedLanguageNames(state.selectedLanguages),
+            followedChannelsCount: state.selectedChannelIds.length,
+            primaryBibleId: state.primaryBibleVersionId,
+            activeFontLabel:
+                '$primaryFont · ${state.readerFontSize.round()}sp',
+            themeModeLabel: state.themeMode.toUpperCase(),
+            onJumpToStep: _controller.jumpToStep,
+          ),
+          Expanded(
+            child: Column(
+              children: [
+                Expanded(
+                  child: Center(
+                    child: SingleChildScrollView(
+                      padding: const EdgeInsets.all(AppDimens.xl),
+                      child: MaxWidthBox(
+                        maxWidth: 620,
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.stretch,
+                          children: [
+                            if (state.errorMessage != null) ...[
+                              _ErrorBanner(
+                                message: state.errorMessage!,
+                                onDismiss: _controller.clearError,
+                              ),
+                              const SizedBox(height: AppDimens.md),
+                            ],
+                            _buildStepContent(context, state),
+                          ],
+                        ),
+                      ),
+                    ),
+                  ),
+                ),
+                Container(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: AppDimens.xl,
+                    vertical: AppDimens.md,
+                  ),
+                  decoration: BoxDecoration(
+                    color: tokens.surface,
+                    border: Border(
+                      top: BorderSide(color: tokens.surfaceBorder),
+                    ),
+                  ),
+                  child: MaxWidthBox(
+                    maxWidth: 620,
+                    child: Row(
+                      children: [
+                        Flexible(
+                          child: TextButton(
+                            onPressed: (state.isSaving ||
+                                    state.isCheckingReturningUser)
+                                ? null
+                                : _controller.startExploring,
+                            child: const Text(
+                              'Skip with defaults',
+                              overflow: TextOverflow.ellipsis,
+                            ),
+                          ),
+                        ),
+                        const SizedBox(width: AppDimens.md),
+                        Expanded(
+                          child: Align(
+                            alignment: Alignment.centerRight,
+                            child: ConstrainedBox(
+                              constraints: const BoxConstraints(maxWidth: 280),
+                              child: OnboardingPrimaryCta(
+                                currentStep: state.currentStep,
+                                totalSteps: OnboardingState.totalSteps,
+                                isSaving: state.isSaving,
+                                isDisabled: state.isCheckingReturningUser,
+                                onBack: state.currentStep > 1
+                                    ? _controller.previousStep
+                                    : null,
+                                onNextOrFinish: state.currentStep >=
+                                        OnboardingState.totalSteps
+                                    ? _controller.startExploring
+                                    : _controller.nextStep,
+                              ),
+                            ),
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                ),
+              ],
             ),
           ),
         ],
@@ -199,67 +381,66 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
     );
   }
 
-  Widget _buildExpandedBody(BuildContext context, OnboardingState state) {
-    return MaxWidthBox(
-      maxWidth: 960,
-      padding: const EdgeInsets.symmetric(
-        horizontal: AppDimens.xl,
-        vertical: AppDimens.lg,
-      ),
-      child: Row(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Expanded(
-            flex: 5,
-            child: SingleChildScrollView(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  const OnboardingWelcomeHeader(),
-                  const SizedBox(height: AppDimens.lg),
-                  OnboardingGoogleSignInCard(
-                    user: widget.authService.currentUser,
-                    isLoading: widget.authService.isLoading || state.isSigningIn,
-                    isCheckingReturningUser: state.isCheckingReturningUser,
-                    onSignInPressed: _controller.signInWithGoogle,
-                  ),
-                  if (state.errorMessage != null) ...[
-                    const SizedBox(height: AppDimens.md),
-                    _ErrorBanner(
-                      message: state.errorMessage!,
-                      onDismiss: _controller.clearError,
-                    ),
-                  ],
-                ],
-              ),
+  Widget _buildStepContent(BuildContext context, OnboardingState state) {
+    final languageNames = _selectedLanguageNames(state.selectedLanguages);
+    switch (state.currentStep) {
+      case 1:
+        return Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            const OnboardingWelcomeHeader(),
+            const SizedBox(height: AppDimens.lg),
+            OnboardingGoogleSignInCard(
+              user: widget.authService.currentUser,
+              isLoading: widget.authService.isLoading || state.isSigningIn,
+              isCheckingReturningUser: state.isCheckingReturningUser,
+              onSignInPressed: _controller.signInWithGoogle,
+              onSignOutPressed: _controller.signOut,
             ),
-          ),
-          const SizedBox(width: AppDimens.xl),
-          Expanded(
-            flex: 6,
-            child: SingleChildScrollView(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: [
-                  OnboardingLanguageSelector(
-                    languages: _controller.availableLanguages,
-                    selectedLanguages: state.selectedLanguages,
-                    primaryBibleVersionId: state.primaryBibleVersionId,
-                    onToggleLanguage: _handleLanguageTap,
-                  ),
-                  const SizedBox(height: AppDimens.lg),
-                  OnboardingPrimaryCta(
-                    isSaving: state.isSaving,
-                    isDisabled: state.isCheckingReturningUser,
-                    onPressed: _controller.startExploring,
-                  ),
-                ],
-              ),
-            ),
-          ),
-        ],
-      ),
-    );
+          ],
+        );
+      case 2:
+        return OnboardingLanguageSelector(
+          languages: _controller.availableLanguages,
+          selectedLanguages: state.selectedLanguages,
+          onToggleLanguage: _handleLanguageTap,
+        );
+      case 3:
+        return OnboardingChannelsCard(
+          channels: _controller.filteredChannels,
+          selectedChannelIds: state.selectedChannelIds,
+          languageNames: languageNames,
+          isLoading: state.isLoadingChannels,
+          onToggleChannel: _controller.toggleChannel,
+          onToggleAll: _controller.toggleAllFilteredChannels,
+        );
+      case 4:
+        return OnboardingBibleVersionStep(
+          bibles: _controller.availableBibles,
+          selectedBibleId: state.primaryBibleVersionId,
+          languageNames: languageNames,
+          onSelectBible: _controller.selectPrimaryBible,
+        );
+      case 5:
+        return OnboardingReaderFontsStep(
+          selectedLanguages: state.selectedLanguages,
+          selectedFontsByLanguage: state.readerFontsByLanguage,
+          fontSize: state.readerFontSize,
+          languageNames: languageNames,
+          onSelectFont: _controller.selectReaderFont,
+          onFontSizeChanged: _controller.setReaderFontSize,
+        );
+      case 6:
+      default:
+        return OnboardingThemeStep(
+          themeMode: state.themeMode,
+          accentColor: state.accentColor,
+          defaultPage: state.defaultPage,
+          onThemeModeChanged: _controller.setThemeMode,
+          onAccentChanged: _controller.setAccentColor,
+          onDefaultPageChanged: _controller.setDefaultPage,
+        );
+    }
   }
 }
 
@@ -305,13 +486,13 @@ class _ErrorBanner extends StatelessWidget {
             ),
           ),
           IconButton(
-            onPressed: onDismiss,
+            visualDensity: VisualDensity.compact,
             icon: Icon(
               Icons.close_rounded,
               size: 18,
               color: colorScheme.onErrorContainer,
             ),
-            tooltip: 'Dismiss',
+            onPressed: onDismiss,
           ),
         ],
       ),

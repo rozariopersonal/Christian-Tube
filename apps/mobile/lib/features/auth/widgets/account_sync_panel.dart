@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
 import '../../../core/layout/adaptivity.dart';
 import '../../../core/models/user.dart';
+import '../../../core/navigation/navigation_history_service.dart';
 import '../../../core/theme/app_tokens.dart';
 import '../auth_service.dart';
 
@@ -128,8 +129,11 @@ class _AccountSyncPanelState extends State<AccountSyncPanel> {
       },
     );
     if (confirmed == true) {
+      final router = mounted ? GoRouter.maybeOf(context) : null;
       await widget.authService.signOut();
       if (mounted) Navigator.of(context).pop();
+      NavigationHistoryService.instance.resetToTab('/feed');
+      router?.go('/onboarding');
     }
   }
 

@@ -160,6 +160,7 @@ void main() {
           await tester.pumpWidget(
             buildApp(
               OnboardingScreen(
+                key: ValueKey(width),
                 authService: authService,
                 themeService: themeService,
                 channelService: channelService,
@@ -170,14 +171,29 @@ void main() {
           );
           await tester.pumpAndSettle();
 
-          expect(find.textContaining('Welcome to'), findsOneWidget);
+          expect(find.text('Ad-free Christian Sanctuary'), findsOneWidget);
           expect(find.text('Sign in with Google'), findsOneWidget);
-          expect(find.text('Choose Your Languages'), findsOneWidget);
-          expect(find.text('Start Exploring'), findsOneWidget);
+          expect(find.text('Continue'), findsOneWidget);
           expect(find.textContaining('Guest'), findsNothing);
           expect(find.byIcon(Icons.arrow_back), findsNothing);
           expect(find.byIcon(Icons.arrow_back_ios), findsNothing);
-          expect(tester.takeException(), isNull);
+          expect(
+            tester.takeException(),
+            isNull,
+            reason: 'Overflow at width=$width step=1',
+          );
+
+          // Step through all 6 steps at this viewport width
+          for (var step = 2; step <= 6; step++) {
+            await tester.tap(find.text('Continue'));
+            await tester.pumpAndSettle();
+            expect(
+              tester.takeException(),
+              isNull,
+              reason: 'Overflow at width=$width step=$step',
+            );
+          }
+          expect(find.text('Start Exploring'), findsOneWidget);
         }
       },
     );
@@ -209,7 +225,7 @@ void main() {
         await tester.pumpAndSettle();
 
         expect(find.textContaining('Guest'), findsNothing);
-        expect(find.text('Start Exploring'), findsOneWidget);
+        expect(find.text('Continue'), findsOneWidget);
         expect(tester.takeException(), isNull);
       },
     );
@@ -236,6 +252,7 @@ void main() {
               id: 'ch_${i + 1}',
               title: 'Channel ${i + 1}',
               avatarUrl: '',
+              language: i < 4 ? 'ta' : 'en',
             ),
           ),
         );
@@ -258,9 +275,12 @@ void main() {
         );
         await tester.pumpAndSettle();
 
-        expect(find.textContaining('Primary Bible: NLT'), findsOneWidget);
+        // Step 1 -> Step 2 (Languages)
+        await tester.tap(find.text('Continue'));
+        await tester.pumpAndSettle();
+        expect(find.text('Choose Your Languages'), findsOneWidget);
 
-        // Select Tamil, then deselect English -> auto-picks TAOBVSI
+        // Select Tamil, then deselect English -> auto-picks TAOBVSI and Tamil channels
         final tamilChip = find.text('Tamil (தமிழ்)');
         await tester.ensureVisible(tamilChip);
         await tester.tap(tamilChip);
@@ -271,9 +291,29 @@ void main() {
         await tester.tap(englishChip);
         await tester.pumpAndSettle();
 
-        expect(find.textContaining('Primary Bible: TAOBVSI'), findsOneWidget);
+        // Step 2 -> Step 3 (Channels)
+        await tester.tap(find.text('Continue'));
+        await tester.pumpAndSettle();
+        expect(find.textContaining('Channels in Tamil'), findsOneWidget);
 
-        // Tap Start Exploring -> saves prefs, follows top 4 channels, navigates to /feed
+        // Step 3 -> Step 4 (Bible Version)
+        await tester.tap(find.text('Continue'));
+        await tester.pumpAndSettle();
+        expect(find.text('Choose Primary Bible'), findsOneWidget);
+        expect(find.textContaining('TAOBVSI'), findsWidgets);
+
+        // Step 4 -> Step 5 (Reader Fonts)
+        await tester.tap(find.text('Continue'));
+        await tester.pumpAndSettle();
+        expect(find.text('Reader Fonts'), findsOneWidget);
+        expect(find.textContaining('Tamil Fonts'), findsOneWidget);
+
+        // Step 5 -> Step 6 (Theme & Home)
+        await tester.tap(find.text('Continue'));
+        await tester.pumpAndSettle();
+        expect(find.text('Theme & Start Page'), findsOneWidget);
+
+        // Tap Start Exploring -> saves prefs, follows Tamil channels, navigates to /feed
         final startButton = find.text('Start Exploring');
         await tester.ensureVisible(startButton);
         await tester.tap(startButton);
