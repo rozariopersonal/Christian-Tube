@@ -6,6 +6,7 @@ import '../../core/layout/adaptivity.dart';
 import '../../core/layout/content_width.dart';
 import '../../core/models/video.dart';
 import '../../core/services/user_sync_service.dart';
+import '../../shared/ui/ai_search_icon.dart';
 import '../../shared/ui/content_filter_bar.dart';
 import '../../shared/ui/content_filter_sheet.dart';
 import '../../shared/ui/sync_avatar_button.dart';
@@ -285,9 +286,6 @@ class _VideoFeedScreenState extends State<VideoFeedScreen> {
                           case 'search':
                             context.push('/search');
                             break;
-                          case 'sermon-chat':
-                            context.push('/sermon-chat');
-                            break;
                           case 'profile':
                             context.push('/profile');
                             break;
@@ -295,17 +293,9 @@ class _VideoFeedScreenState extends State<VideoFeedScreen> {
                       },
                       itemBuilder: (context) => [
                         const PopupMenuItem(
-                          value: 'sermon-chat',
-                          child: ListTile(
-                            leading: Icon(Icons.auto_awesome_rounded),
-                            title: Text('AI Chat'),
-                            contentPadding: EdgeInsets.zero,
-                          ),
-                        ),
-                        const PopupMenuItem(
                           value: 'search',
                           child: ListTile(
-                            leading: Icon(Icons.search),
+                            leading: AiSearchIcon(),
                             title: Text('Search'),
                             contentPadding: EdgeInsets.zero,
                           ),
@@ -323,13 +313,8 @@ class _VideoFeedScreenState extends State<VideoFeedScreen> {
                   ]
                 : [
                     IconButton(
-                      icon: const Icon(Icons.auto_awesome_rounded),
-                      tooltip: 'AI Chat',
-                      onPressed: () => context.push('/sermon-chat'),
-                    ),
-                    IconButton(
-                      icon: const Icon(Icons.search),
-                      tooltip: 'Search',
+                      icon: const AiSearchIcon(),
+                      tooltip: 'Search videos & moments',
                       onPressed: () => context.push('/search'),
                     ),
                     if (ScreenClass.of(context).isCompact)
