@@ -35,7 +35,7 @@ export class AiSearchLauncherService {
       );
     };
 
-    final promptWithTitle = buildPrompt(cleanTitle);
+    const promptWithTitle = buildPrompt(cleanTitle);
     const fullUri = this.buildGoogleAiUrl(promptWithTitle);
     const parsedQuery = new URL(fullUri).searchParams.get('q') ?? '';
     if (parsedQuery === promptWithTitle) {
