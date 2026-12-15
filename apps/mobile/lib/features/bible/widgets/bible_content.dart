@@ -80,13 +80,20 @@ class BibleContent extends StatelessWidget {
               SystemChannels.textInput.invokeMethod('TextInput.hide');
               // Selection persists across scrolls and is never auto-cleared.
             }
-            if ((notification is UserScrollNotification &&
-                    notification.direction != ScrollDirection.idle) ||
-                (notification is ScrollUpdateNotification &&
-                    notification.dragDetails != null &&
-                    notification.scrollDelta != null &&
-                    notification.scrollDelta!.abs() > 2)) {
-              BottomBarVisibilityService.instance.hideBibleNav();
+            if (notification is ScrollUpdateNotification &&
+                notification.dragDetails != null &&
+                notification.scrollDelta != null) {
+              if (notification.scrollDelta! > 2) {
+                BottomBarVisibilityService.instance.hideBibleNav();
+              } else if (notification.scrollDelta! < -2) {
+                BottomBarVisibilityService.instance.showBibleNav();
+              }
+            } else if (notification is UserScrollNotification) {
+              if (notification.direction == ScrollDirection.reverse) {
+                BottomBarVisibilityService.instance.hideBibleNav();
+              } else if (notification.direction == ScrollDirection.forward) {
+                BottomBarVisibilityService.instance.showBibleNav();
+              }
             }
             return false;
           },
