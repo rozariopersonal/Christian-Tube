@@ -1,28 +1,40 @@
 import { TestBed } from '@angular/core/testing';
 import { of, throwError } from 'rxjs';
+import { vi } from 'vitest';
 import { ApiService } from '../../../core/api/api.service';
 import { SermonRagService } from './sermon-rag.service';
 
 describe('SermonRagService', () => {
   let service: SermonRagService;
-  let apiSpy: jasmine.SpyObj<ApiService>;
+  let apiMock: {
+    get: ReturnType<typeof vi.fn>;
+    post: ReturnType<typeof vi.fn>;
+  };
 
   beforeEach(() => {
-    apiSpy = jasmine.createSpyObj<ApiService>('ApiService', ['get', 'post']);
+    apiMock = {
+      get: vi.fn(),
+      post: vi.fn(),
+    };
     TestBed.configureTestingModule({
-      providers: [{ provide: ApiService, useValue: apiSpy }],
+      providers: [{ provide: ApiService, useValue: apiMock }],
     });
     service = TestBed.inject(SermonRagService);
+  });
+
+  afterEach(() => {
+    vi.restoreAllMocks();
+    TestBed.resetTestingModule();
   });
 
   it('returns empty array for blank query', async () => {
     const results = await service.searchMoments('   ');
     expect(results).toEqual([]);
-    expect(apiSpy.post).not.toHaveBeenCalled();
+    expect(apiMock.post).not.toHaveBeenCalled();
   });
 
   it('searches via /api/sermon-rag/search and maps metadata fields and tiers', async () => {
-    apiSpy.post.and.returnValue(
+    apiMock.post.mockReturnValue(
       of({
         results: [
           {
@@ -55,7 +67,7 @@ describe('SermonRagService', () => {
     );
 
     const results = await service.searchMoments('overcoming fear', 30);
-    expect(apiSpy.post).toHaveBeenCalledWith('/api/sermon-rag/search', {
+    expect(apiMock.post).toHaveBeenCalledWith('/api/sermon-rag/search', {
       query: 'overcoming fear',
       topK: 20,
     });
@@ -75,8 +87,8 @@ describe('SermonRagService', () => {
   });
 
   it('falls back to /api/sermon-rag/config + direct Upstash query when proxy fails', async () => {
-    apiSpy.post.and.returnValue(throwError(() => new Error('503')));
-    apiSpy.get.and.returnValue(
+    apiMock.post.mockReturnValue(throwError(() => new Error('503')));
+    apiMock.get.mockReturnValue(
       of({
         upstashVector: {
           restUrl: 'https://vec.example.com/',
@@ -86,7 +98,7 @@ describe('SermonRagService', () => {
       }),
     );
 
-    const fetchSpy = spyOn(window, 'fetch').and.resolveTo(
+    const fetchSpy = vi.spyOn(globalThis, 'fetch').mockResolvedValue(
       new Response(
         JSON.stringify({
           result: [
@@ -103,7 +115,7 @@ describe('SermonRagService', () => {
     );
 
     const results = await service.searchMoments('grace', 10);
-    expect(apiSpy.get).toHaveBeenCalledWith('/api/sermon-rag/config');
+    expect(apiMock.get).toHaveBeenCalledWith('/api/sermon-rag/config');
     expect(fetchSpy).toHaveBeenCalled();
     expect(results.length).toBe(1);
     expect(results[0].videoId).toBe('vid3');
