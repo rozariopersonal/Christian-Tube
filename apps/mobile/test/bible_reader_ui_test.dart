@@ -142,35 +142,16 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(find.byType(VerseActionBar), findsOneWidget);
-    // Chapter navigator remains visible while verses are selected.
-    expect(find.byTooltip('Previous chapter'), findsOneWidget);
-    expect(find.byTooltip('Next chapter'), findsOneWidget);
-    expect(find.text('1 selected'), findsNothing);
+    // Docked bottom sheet replaces the chapter navigator while verses are selected.
+    expect(find.byTooltip('Previous chapter'), findsNothing);
+    expect(find.byTooltip('Next chapter'), findsNothing);
     expect(controller.state.selectedVerses, {2});
-
-    final v2Rect = tester.getRect(v2Finder);
-    final barRectAbove = tester.getRect(find.byType(VerseActionBar));
-    expect(barRectAbove.bottom, lessThanOrEqualTo(v2Rect.top));
 
     // Tap verse 3 to multi-select (verse 3 is uncovered below verse 2).
     await tester.tap(v3Finder, warnIfMissed: false);
     await tester.pump(const Duration(milliseconds: 500));
     expect(controller.state.selectedVerses, {2, 3});
-
-    // Scrolling the selected anchor near the top flips the bar below it.
-    await tester.drag(v3Finder, const Offset(0, -260));
-    await tester.pumpAndSettle();
-    final v3Rect = tester.getRect(v3Finder);
-    final barRectAfterScroll = tester.getRect(find.byType(VerseActionBar));
-    expect(barRectAfterScroll.top, greaterThanOrEqualTo(v3Rect.bottom));
-
-    // Scroll back down so verse 2 is visible again before deselecting.
-    await tester.drag(v3Finder, const Offset(0, 260));
-    await tester.pumpAndSettle();
-
     expect(find.byType(VerseActionBar), findsOneWidget);
-    expect(find.text('2 selected'), findsNothing);
-    expect(find.byTooltip('Deselect all'), findsNothing);
 
     // Deselect verses by tapping them
     await tester.tap(v3Finder, warnIfMissed: false);

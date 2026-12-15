@@ -755,48 +755,24 @@ BibleContent(
                     anchorLink: _verseActionLink,
                     anchorKey: _verseAnchorKey,
                   ),
-                  if (s.selectedVerses.isNotEmpty && !_anchorOffscreen)
-                    Positioned(
-                      top: 0,
-                      left: 0,
-                      child: CompositedTransformFollower(
-                        link: _verseActionLink,
-                        showWhenUnlinked: false,
-                        targetAnchor: _placeActionBarBelow
-                            ? Alignment.bottomCenter
-                            : Alignment.topCenter,
-                        followerAnchor: _placeActionBarBelow
-                            ? Alignment.topCenter
-                            : Alignment.bottomCenter,
-                        offset: Offset(0, _placeActionBarBelow ? 6 : -6),
-                        child: _buildSelectionBar(
-                          s,
-                          expandBelow: _placeActionBarBelow,
-                        ),
-                      ),
-                    )
-                  else if (s.selectedVerses.isNotEmpty)
-                    Positioned(
-                      left: 0,
-                      right: 0,
-                      bottom: 12,
-                      child: Center(child: _buildSelectionBar(s)),
-                    ),
                 ],
               ),
                   ),
                 ),
-              BibleBottomNav(
-                controller: _controller,
-                onShowBookChapterSelector: _showBookChapterSelector,
-                onCopy: _copySelectedVerses,
-                onShare: _shareSelectedVerses,
-                onBookmark: _bookmarkSelectedVerses,
-                onHighlight: _highlightSelectedVerses,
-                onNote: _openNoteEditor,
-                onClear: _controller.clearSelection,
-                onStudy: null,
-              ),
+              if (s.selectedVerses.isNotEmpty)
+                _buildSelectionBar(s)
+              else
+                BibleBottomNav(
+                  controller: _controller,
+                  onShowBookChapterSelector: _showBookChapterSelector,
+                  onCopy: _copySelectedVerses,
+                  onShare: _shareSelectedVerses,
+                  onBookmark: _bookmarkSelectedVerses,
+                  onHighlight: _highlightSelectedVerses,
+                  onNote: _openNoteEditor,
+                  onClear: _controller.clearSelection,
+                  onStudy: null,
+                ),
               ],
             ),
           ],
@@ -807,14 +783,32 @@ BibleContent(
 );
 }
 
-  Widget _buildSelectionBar(BibleControllerState s, {bool expandBelow = false}) {
+  Widget _buildSelectionBar(BibleControllerState s) {
+    final sorted = s.selectedVerses.toList()..sort();
+    final book = s.selectedBook ?? _controller.currentBook;
+    final chapter = s.selectedChapter ?? _controller.currentChapter;
+    final versePart = sorted.length == 1
+        ? '${sorted.first}'
+        : (sorted.last - sorted.first == sorted.length - 1
+            ? '${sorted.first}–${sorted.last}'
+            : sorted.join(', '));
+    final refLabel = '${_controller.displayBookName(book)} $chapter:$versePart';
+
     return VerseActionBar(
       selectedCount: s.selectedVerses.length,
-      expandBelow: expandBelow,
+      verseReferenceLabel: refLabel,
       onCopy: _copySelectedVerses,
       onShare: _shareSelectedVerses,
       onBookmark: _bookmarkSelectedVerses,
       onNote: _openNoteEditor,
+      onSaveNote: (text) {
+        _controller.saveNoteForVerse(
+          sorted.first,
+          text,
+          book: book,
+          chapter: chapter,
+        );
+      },
       onHighlightColor: (color) => _controller.applyHighlight(color),
       onRemoveHighlight: () => _controller.removeHighlight(),
       currentColorIndex: s.highlightColorForSelection,
@@ -822,9 +816,9 @@ BibleContent(
       isBookmarked: s.selectionIsBookmarked,
       onClear: _controller.clearSelection,
       onStudy: () => _openVerseStudyScreen(
-        s.selectedVerses.first,
-        book: s.selectedBook,
-        chapter: s.selectedChapter,
+        sorted.first,
+        book: book,
+        chapter: chapter,
       ),
     );
   }}
