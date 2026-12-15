@@ -6,31 +6,26 @@ import '../../../shared/services/highlight_usage_service.dart';
 
 /// Docked bottom-sheet verse action bar for the Bible reader.
 ///
-/// Compact state:
+/// Default state:
 /// - Drag handle + verse reference header
-/// - Row 1: Full-width color pill (most-used colors first + 3 stacked mini-dots
-///   to expand into a horizontally scrollable 28-color palette with a sticky
-///   close button on the right)
-/// - Row 2: Action cards (Save, Note, Copy, Share, Study)
+/// - Color swatch row (most-used colors first + 3 stacked mini-dots to expand
+///   into a horizontally scrollable 28-color palette)
+/// - Action tiles (Save, Note, Copy, Share, Study)
 ///
-/// Expanded state (drag/tap handle or tap Note):
-/// - Hides colors and action cards
-/// - Shows editable Notes field (auto-focused when opened via Note) and
-///   Verse Study Links.
+/// Note state (when tapping Note):
+/// - Replaces the sheet content with an inline note editor (auto-focused).
 class VerseActionBar extends StatefulWidget {
   const VerseActionBar({
     super.key,
     this.selectedCount = 1,
     this.verseReferenceLabel,
     this.initialNoteText,
-    this.crossRefCount = 0,
     required this.onCopy,
     required this.onShare,
     required this.onBookmark,
     required this.onNote,
     required this.onHighlightColor,
     this.onSaveNote,
-    this.onOpenCrossRefs,
     this.onRemoveHighlight,
     this.onClear,
     this.onStudy,
@@ -43,14 +38,12 @@ class VerseActionBar extends StatefulWidget {
   final int selectedCount;
   final String? verseReferenceLabel;
   final String? initialNoteText;
-  final int crossRefCount;
   final VoidCallback onCopy;
   final VoidCallback onShare;
   final VoidCallback onBookmark;
   final VoidCallback onNote;
   final ValueChanged<int> onHighlightColor;
   final ValueChanged<String>? onSaveNote;
-  final VoidCallback? onOpenCrossRefs;
   final VoidCallback? onRemoveHighlight;
   final VoidCallback? onClear;
   final VoidCallback? onStudy;
@@ -66,9 +59,8 @@ class VerseActionBar extends StatefulWidget {
   static const copyKey = Key('verse_bar_copy');
   static const expandPaletteKey = Key('verse_bar_expand_palette');
   static const closePaletteKey = Key('verse_bar_close_palette');
-  static const relatedTabKey = Key('verse_bar_related_tab');
-  static const savedTabKey = Key('verse_bar_saved_tab');
-  static const swipeUpHintKey = Key('verse_bar_swipe_up_hint');
+  static const cancelNoteKey = Key('verse_bar_cancel_note');
+  static const saveNoteKey = Key('verse_bar_save_note');
 
   @override
   State<VerseActionBar> createState() => _VerseActionBarState();
@@ -76,8 +68,7 @@ class VerseActionBar extends StatefulWidget {
 
 class _VerseActionBarState extends State<VerseActionBar> {
   bool _paletteExpanded = false;
-  bool _sheetExpanded = false;
-  int _expandedTabIndex = 0; // 0 = Related, 1 = Saved
+  bool _editingNote = false;
   late List<int> _orderedColors;
   late TextEditingController _noteController;
   final FocusNode _noteFocusNode = FocusNode();
@@ -110,25 +101,25 @@ class _VerseActionBarState extends State<VerseActionBar> {
     super.dispose();
   }
 
-  void _toggleSheet([bool? forceOpen]) {
-    setState(() {
-      _sheetExpanded = forceOpen ?? !_sheetExpanded;
-    });
-  }
-
-  void _openNoteExpanded() {
+  void _openNoteEditor() {
     if (widget.onSaveNote == null) {
       widget.onNote();
       return;
     }
     setState(() {
-      _sheetExpanded = true;
-      _expandedTabIndex = 1; // Saved tab
+      _editingNote = true;
     });
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (mounted) {
         _noteFocusNode.requestFocus();
       }
+    });
+  }
+
+  void _closeNoteEditor() {
+    _noteFocusNode.unfocus();
+    setState(() {
+      _editingNote = false;
     });
   }
 
@@ -161,14 +152,11 @@ class _VerseActionBarState extends State<VerseActionBar> {
                   children: [
                     GestureDetector(
                       behavior: HitTestBehavior.opaque,
-                      onTap: () => _toggleSheet(),
                       onVerticalDragEnd: (details) {
                         final v = details.primaryVelocity ?? 0;
-                        if (v < -150) {
-                          _toggleSheet(true);
-                        } else if (v > 150) {
-                          if (_sheetExpanded) {
-                            _toggleSheet(false);
+                        if (v > 150) {
+                          if (_editingNote) {
+                            _closeNoteEditor();
                           } else {
                             widget.onClear?.call();
                           }
@@ -201,61 +189,22 @@ class _VerseActionBarState extends State<VerseActionBar> {
                             ),
                       ),
                     ),
-                    _buildColorRow(tokens),
-                    const SizedBox(height: 14),
-                    _buildActionsRow(context, tokens),
-                    const SizedBox(height: 10),
-                    InkWell(
-                      key: VerseActionBar.swipeUpHintKey,
-                      borderRadius: BorderRadius.circular(12),
-                      onTap: () => _toggleSheet(),
-                      child: Padding(
-                        padding: const EdgeInsets.symmetric(
-                            horizontal: 12, vertical: 4),
-                        child: Row(
-                          mainAxisSize: MainAxisSize.min,
-                          children: [
-                            Icon(
-                              _sheetExpanded
-                                  ? Icons.keyboard_arrow_down_rounded
-                                  : Icons.keyboard_arrow_up_rounded,
-                              size: 16,
-                              color: tokens.onSurfaceMuted,
+                    AnimatedSwitcher(
+                      duration: const Duration(milliseconds: 200),
+                      switchInCurve: Curves.easeOutCubic,
+                      switchOutCurve: Curves.easeInCubic,
+                      child: _editingNote
+                          ? _buildNoteEditor(context, tokens)
+                          : Column(
+                              key: const ValueKey('verse_bar_actions_view'),
+                              mainAxisSize: MainAxisSize.min,
+                              children: [
+                                _buildColorRow(tokens),
+                                const SizedBox(height: 14),
+                                _buildActionsRow(context, tokens),
+                              ],
                             ),
-                            const SizedBox(width: 2),
-                            Flexible(
-                              child: Text(
-                                _sheetExpanded
-                                    ? 'Swipe down'
-                                    : 'Swipe up for more',
-                                maxLines: 1,
-                                overflow: TextOverflow.ellipsis,
-                                style: Theme.of(context)
-                                    .textTheme
-                                    .bodySmall
-                                    ?.copyWith(
-                                      color: tokens.onSurfaceMuted,
-                                      fontSize: 12,
-                                      fontWeight: FontWeight.w500,
-                                    ),
-                              ),
-                            ),
-                          ],
-                        ),
-                      ),
                     ),
-                    if (_sheetExpanded) ...[
-                      const SizedBox(height: 12),
-                      ConstrainedBox(
-                        constraints: BoxConstraints(
-                          maxHeight:
-                              MediaQuery.sizeOf(context).height * 0.42,
-                        ),
-                        child: SingleChildScrollView(
-                          child: _buildExpandedDetails(context, tokens),
-                        ),
-                      ),
-                    ],
                   ],
                 ),
               ),
@@ -423,7 +372,7 @@ class _VerseActionBarState extends State<VerseActionBar> {
               key: VerseActionBar.noteKey,
               icon: Icons.edit_note_rounded,
               label: 'Note',
-              onTap: _openNoteExpanded,
+              onTap: _openNoteEditor,
               tokens: tokens,
             ),
             const SizedBox(width: 8),
@@ -458,136 +407,68 @@ class _VerseActionBarState extends State<VerseActionBar> {
     );
   }
 
-  Widget _buildExpandedDetails(BuildContext context, AppTokens tokens) {
+  Widget _buildNoteEditor(BuildContext context, AppTokens tokens) {
     final textTheme = Theme.of(context).textTheme;
     return Column(
-      key: const ValueKey('expanded_details'),
-      mainAxisSize: MainAxisSize.min,
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        Center(
-          child: Container(
-            padding: const EdgeInsets.all(3),
-            decoration: BoxDecoration(
-              color: tokens.surfaceVariant,
-              borderRadius: BorderRadius.circular(999),
-            ),
-            child: Row(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                _SheetSegmentTab(
-                  key: VerseActionBar.relatedTabKey,
-                  label: 'Related',
-                  isActive: _expandedTabIndex == 0,
-                  onTap: () => setState(() => _expandedTabIndex = 0),
-                  tokens: tokens,
-                ),
-                _SheetSegmentTab(
-                  key: VerseActionBar.savedTabKey,
-                  label: 'Saved',
-                  isActive: _expandedTabIndex == 1,
-                  onTap: () => setState(() => _expandedTabIndex = 1),
-                  tokens: tokens,
-                ),
-              ],
-            ),
-          ),
-        ),
-        const SizedBox(height: 14),
-        AnimatedSwitcher(
-          duration: const Duration(milliseconds: 180),
-          child: _expandedTabIndex == 0
-              ? _buildRelatedTab(textTheme, tokens)
-              : _buildSavedTab(textTheme, tokens),
-        ),
-      ],
-    );
-  }
-
-  Widget _buildRelatedTab(TextTheme textTheme, AppTokens tokens) {
-    return Column(
-      key: const ValueKey('related_tab_panel'),
-      mainAxisSize: MainAxisSize.min,
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        Text(
-          'VERSE STUDY LINKS',
-          style: textTheme.labelSmall?.copyWith(
-            color: tokens.onSurfaceMuted,
-            fontWeight: FontWeight.w600,
-            letterSpacing: 0.5,
-          ),
-        ),
-        const SizedBox(height: 8),
-        if (widget.onOpenCrossRefs != null)
-          _StudyLinkTile(
-            label: widget.crossRefCount > 0
-                ? 'Cross References (${widget.crossRefCount})'
-                : 'Cross References',
-            onTap: widget.onOpenCrossRefs!,
-            tokens: tokens,
-          ),
-        if (widget.onOpenCrossRefs != null && widget.onStudy != null)
-          const SizedBox(height: 8),
-        if (widget.onStudy != null)
-          _StudyLinkTile(
-            label: 'Open Verse Study & Commentary',
-            onTap: widget.onStudy!,
-            tokens: tokens,
-          ),
-        if (widget.onOpenCrossRefs == null && widget.onStudy == null)
-          Text(
-            'Tap Study to explore cross references and commentary.',
-            style: textTheme.bodySmall?.copyWith(color: tokens.onSurfaceMuted),
-          ),
-      ],
-    );
-  }
-
-  Widget _buildSavedTab(TextTheme textTheme, AppTokens tokens) {
-    return Column(
-      key: const ValueKey('saved_tab_panel'),
+      key: const ValueKey('verse_bar_note_editor'),
       mainAxisSize: MainAxisSize.min,
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
         Row(
-          mainAxisAlignment: MainAxisAlignment.spaceBetween,
           children: [
-            Text(
-              'YOUR NOTE',
-              style: textTheme.labelSmall?.copyWith(
-                color: tokens.onSurfaceMuted,
-                fontWeight: FontWeight.w600,
-                letterSpacing: 0.5,
+            Expanded(
+              child: Text(
+                'YOUR NOTE',
+                style: textTheme.labelSmall?.copyWith(
+                  color: tokens.onSurfaceMuted,
+                  fontWeight: FontWeight.w600,
+                  letterSpacing: 0.5,
+                ),
               ),
             ),
-            if (widget.onSaveNote != null)
-              TextButton(
-                onPressed: () {
-                  widget.onSaveNote!(_noteController.text);
-                  _noteFocusNode.unfocus();
-                },
-                style: TextButton.styleFrom(
-                  padding: const EdgeInsets.symmetric(horizontal: 10),
-                  minimumSize: const Size(0, 32),
-                ),
-                child: Text(
-                  'Save Note',
-                  style: TextStyle(
-                    color: tokens.accent,
-                    fontWeight: FontWeight.w600,
-                    fontSize: 13,
-                  ),
+            TextButton(
+              key: VerseActionBar.cancelNoteKey,
+              onPressed: _closeNoteEditor,
+              style: TextButton.styleFrom(
+                padding: const EdgeInsets.symmetric(horizontal: 10),
+                minimumSize: const Size(0, 32),
+              ),
+              child: Text(
+                'Cancel',
+                style: TextStyle(
+                  color: tokens.onSurfaceMuted,
+                  fontWeight: FontWeight.w500,
+                  fontSize: 13,
                 ),
               ),
+            ),
+            TextButton(
+              key: VerseActionBar.saveNoteKey,
+              onPressed: () {
+                widget.onSaveNote?.call(_noteController.text);
+                _closeNoteEditor();
+              },
+              style: TextButton.styleFrom(
+                padding: const EdgeInsets.symmetric(horizontal: 10),
+                minimumSize: const Size(0, 32),
+              ),
+              child: Text(
+                'Save Note',
+                style: TextStyle(
+                  color: tokens.accent,
+                  fontWeight: FontWeight.w600,
+                  fontSize: 13,
+                ),
+              ),
+            ),
           ],
         ),
-        const SizedBox(height: 4),
+        const SizedBox(height: 6),
         TextField(
           controller: _noteController,
           focusNode: _noteFocusNode,
-          minLines: 2,
-          maxLines: 4,
+          minLines: 3,
+          maxLines: 5,
           style: textTheme.bodyMedium?.copyWith(
             color: tokens.onSurface,
             height: 1.45,
@@ -609,49 +490,6 @@ class _VerseActionBarState extends State<VerseActionBar> {
             focusedBorder: OutlineInputBorder(
               borderRadius: BorderRadius.circular(12),
               borderSide: BorderSide(color: tokens.accent, width: 1.5),
-            ),
-          ),
-        ),
-        const SizedBox(height: 10),
-        InkWell(
-          borderRadius: BorderRadius.circular(12),
-          onTap: widget.onBookmark,
-          child: Container(
-            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
-            decoration: BoxDecoration(
-              color: tokens.surfaceVariant,
-              borderRadius: BorderRadius.circular(12),
-              border: Border.all(color: tokens.surfaceBorder),
-            ),
-            child: Row(
-              children: [
-                Icon(
-                  widget.isBookmarked
-                      ? Icons.bookmark_rounded
-                      : Icons.bookmark_add_outlined,
-                  size: 18,
-                  color: widget.isBookmarked
-                      ? tokens.accent
-                      : tokens.onSurfaceMuted,
-                ),
-                const SizedBox(width: 8),
-                Expanded(
-                  child: Text(
-                    'Bookmark',
-                    style: textTheme.bodySmall?.copyWith(
-                      color: tokens.onSurface,
-                      fontWeight: FontWeight.w600,
-                    ),
-                  ),
-                ),
-                Text(
-                  widget.isBookmarked ? 'Saved' : 'Save Verse',
-                  style: textTheme.bodySmall?.copyWith(
-                    color: tokens.accent,
-                    fontWeight: FontWeight.w600,
-                  ),
-                ),
-              ],
             ),
           ),
         ),
@@ -776,98 +614,4 @@ class _ActionCard extends StatelessWidget {
   }
 }
 
-class _StudyLinkTile extends StatelessWidget {
-  const _StudyLinkTile({
-    required this.label,
-    required this.onTap,
-    required this.tokens,
-  });
 
-  final String label;
-  final VoidCallback onTap;
-  final AppTokens tokens;
-
-  @override
-  Widget build(BuildContext context) {
-    return Material(
-      color: tokens.surfaceVariant,
-      borderRadius: BorderRadius.circular(12),
-      child: InkWell(
-        borderRadius: BorderRadius.circular(12),
-        onTap: onTap,
-        child: Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
-          child: Row(
-            mainAxisAlignment: MainAxisAlignment.spaceBetween,
-            children: [
-              Flexible(
-                child: Text(
-                  label,
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: Theme.of(context).textTheme.bodyMedium?.copyWith(
-                        color: tokens.onSurface,
-                        fontWeight: FontWeight.w500,
-                        fontSize: 13,
-                      ),
-                ),
-              ),
-              Icon(
-                Icons.chevron_right_rounded,
-                size: 18,
-                color: tokens.onSurfaceMuted,
-              ),
-            ],
-          ),
-        ),
-      ),
-    );
-  }
-}
-
-class _SheetSegmentTab extends StatelessWidget {
-  const _SheetSegmentTab({
-    super.key,
-    required this.label,
-    required this.isActive,
-    required this.onTap,
-    required this.tokens,
-  });
-
-  final String label;
-  final bool isActive;
-  final VoidCallback onTap;
-  final AppTokens tokens;
-
-  @override
-  Widget build(BuildContext context) {
-    return GestureDetector(
-      onTap: onTap,
-      child: AnimatedContainer(
-        duration: const Duration(milliseconds: 180),
-        padding: const EdgeInsets.symmetric(horizontal: 22, vertical: 6),
-        decoration: BoxDecoration(
-          color: isActive ? tokens.surface : Colors.transparent,
-          borderRadius: BorderRadius.circular(999),
-          boxShadow: isActive
-              ? [
-                  BoxShadow(
-                    color: tokens.scrim.withValues(alpha: 0.08),
-                    blurRadius: 4,
-                    offset: const Offset(0, 1),
-                  ),
-                ]
-              : null,
-        ),
-        child: Text(
-          label,
-          style: Theme.of(context).textTheme.bodySmall?.copyWith(
-                color: isActive ? tokens.onSurface : tokens.onSurfaceMuted,
-                fontWeight: FontWeight.w600,
-                fontSize: 12.5,
-              ),
-        ),
-      ),
-    );
-  }
-}
