@@ -4,6 +4,7 @@ import 'package:go_router/go_router.dart';
 import '../../core/models/video.dart';
 import '../../core/theme/app_tokens.dart';
 import '../../core/utils/formatters.dart';
+import 'video_options_bottom_sheet.dart';
 import 'video_thumbnail_overlays.dart';
 
 class RecommendationVideoCard extends StatelessWidget {
@@ -50,12 +51,9 @@ class RecommendationVideoCard extends StatelessWidget {
                       Positioned(
                         right: 4,
                         bottom: 4,
-                        child: Container(
+                        child: ThumbnailGlassBadge(
                           padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 2),
-                          decoration: BoxDecoration(
-                            color: tokens.scrim,
-                            borderRadius: BorderRadius.circular(4),
-                          ),
+                          borderRadius: 4,
                           child: Text(
                             video.duration!,
                             style: TextStyle(color: tokens.onScrim, fontSize: 10, fontWeight: FontWeight.bold),
@@ -88,13 +86,25 @@ class RecommendationVideoCard extends StatelessWidget {
                   ),
                   const SizedBox(height: 4),
                   Text(
-                    '${video.channelTitle} • ${Formatters.formatViews(video.viewCount)} views • ${Formatters.formatTimeAgo(video.publishedAt)}',
+                    Formatters.formatPublishedAndViews(
+                      video.publishedAt,
+                      video.viewCount,
+                      channelTitle: video.channelTitle,
+                    ),
                     maxLines: 2,
                     overflow: TextOverflow.ellipsis,
                     style: TextStyle(color: tokens.onSurfaceMuted, fontSize: 13),
                   ),
                 ],
               ),
+            ),
+            IconButton(
+              icon: Icon(Icons.more_vert, size: 18, color: tokens.onSurfaceMuted),
+              tooltip: 'More options',
+              padding: EdgeInsets.zero,
+              constraints: const BoxConstraints(minWidth: 32, minHeight: 32),
+              visualDensity: VisualDensity.compact,
+              onPressed: () => VideoOptionsBottomSheet.show(context, video: video),
             ),
           ],
         ),

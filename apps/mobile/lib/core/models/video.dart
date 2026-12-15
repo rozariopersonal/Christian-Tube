@@ -18,6 +18,11 @@ class Video {
   final double? clipStartTime;
   final double? clipEndTime;
   final double? cropOffsetX;
+  final String? groupId;
+  final String? groupName;
+  final String? groupIconName;
+  final String? groupIconColor;
+  final String? mediaKind;
 
   const Video({
     required this.id,
@@ -39,7 +44,14 @@ class Video {
     this.clipStartTime,
     this.clipEndTime,
     this.cropOffsetX,
+    this.groupId,
+    this.groupName,
+    this.groupIconName,
+    this.groupIconColor,
+    this.mediaKind,
   });
+
+  bool get isStandaloneCurated => channelId.isEmpty;
 
   String get thumbnail => thumbnailUrl;
 
@@ -71,6 +83,11 @@ class Video {
       clipStartTime: (json['clipStartTime'] as num?)?.toDouble(),
       clipEndTime: (json['clipEndTime'] as num?)?.toDouble(),
       cropOffsetX: (json['cropOffsetX'] as num?)?.toDouble(),
+      groupId: json['groupId'] as String? ?? json['group_id'] as String?,
+      groupName: json['groupName'] as String? ?? json['group_name'] as String?,
+      groupIconName: json['groupIconName'] as String? ?? json['group_icon_name'] as String?,
+      groupIconColor: json['groupIconColor'] as String? ?? json['group_icon_color'] as String?,
+      mediaKind: json['mediaKind'] as String? ?? json['media_kind'] as String?,
     );
   }
 
@@ -95,6 +112,11 @@ class Video {
       'clipStartTime': clipStartTime,
       'clipEndTime': clipEndTime,
       'cropOffsetX': cropOffsetX,
+      if (groupId != null) 'groupId': groupId,
+      if (groupName != null) 'groupName': groupName,
+      if (groupIconName != null) 'groupIconName': groupIconName,
+      if (groupIconColor != null) 'groupIconColor': groupIconColor,
+      if (mediaKind != null) 'mediaKind': mediaKind,
     };
   }
 }

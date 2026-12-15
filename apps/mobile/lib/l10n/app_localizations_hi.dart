@@ -13,8 +13,6 @@ class AppLocalizationsHi extends AppLocalizations {
   @override
   String get channels => 'चैनल्स';
   @override
-  String get watchPlans => 'योजनाएं';
-  @override
   String get profile => 'आप';
   @override
   String get search => 'वीडियो खोजें...';

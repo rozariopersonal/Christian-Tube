@@ -1,8 +1,10 @@
 import 'dart:convert';
+
 import 'package:flutter/foundation.dart';
 import 'package:shared_preferences/shared_preferences.dart';
+
+import '../analytics/analytics_service.dart';
 import '../api/api_client.dart';
-import '../config/app_config.dart';
 import '../engines/active_engine.g.dart';
 import '../models/user_preference.dart';
 import '../../shared/services/library_languages_controller.dart';
@@ -13,8 +15,10 @@ import 'user_sync_service.dart';
 
 class UserPreferenceService extends ChangeNotifier {
   static const String _prefStorageKey = 'ct_user_preferences_v1';
-  static const String _deviceOnboardingCompletedKey = 'ct_device_onboarding_completed_v1';
-  static final UserPreferenceService _instance = UserPreferenceService._internal();
+  static const String _deviceOnboardingCompletedKey =
+      'ct_device_onboarding_completed_v1';
+  static final UserPreferenceService _instance =
+      UserPreferenceService._internal();
   factory UserPreferenceService() => _instance;
   static UserPreferenceService get instance => _instance;
 
@@ -22,6 +26,7 @@ class UserPreferenceService extends ChangeNotifier {
   UserPreference _preferences = const UserPreference();
   bool _isLoading = false;
   bool _isInitialized = false;
+  bool _hasSavedPreferences = false;
   bool _deviceOnboardingCompleted = false;
   int _preferenceRevision = 0;
   String? _cachedUserId;
@@ -31,6 +36,7 @@ class UserPreferenceService extends ChangeNotifier {
       _deviceOnboardingCompleted || _preferences.hasCompletedOnboarding;
   bool get isLoading => _isLoading;
   bool get isInitialized => _isInitialized;
+  bool get hasSavedPreferences => _hasSavedPreferences;
 
   /// Resolves the user's configured [UserPreference.defaultPage] to a valid
   /// GoRouter path for the current app configuration.
@@ -42,14 +48,14 @@ class UserPreferenceService extends ChangeNotifier {
       case 'shorts':
         return '/shorts';
       case 'bible':
-        return AppConfig.instanceId != 'centum_academy' ? '/bible' : '/feed';
+        return '/bible';
       case 'library':
       case 'books':
-        return AppConfig.instanceId != 'centum_academy' ? '/library' : '/feed';
+        return '/library';
       case 'words':
         return kMicroFeedEnabled ? '/words' : '/feed';
       case 'audio':
-        return AppConfig.instanceId != 'centum_academy' ? '/audio' : '/feed';
+        return '/audio';
       case 'feed':
       default:
         return '/feed';
@@ -68,6 +74,7 @@ class UserPreferenceService extends ChangeNotifier {
     bool? deviceOnboardingCompleted,
   })  : _apiClient = apiClient ?? ApiClient(),
         _preferences = initial ?? const UserPreference(),
+        _hasSavedPreferences = initial != null,
         _deviceOnboardingCompleted = deviceOnboardingCompleted ??
             (initial?.hasCompletedOnboarding ?? false),
         _isInitialized = true;
@@ -82,11 +89,7 @@ class UserPreferenceService extends ChangeNotifier {
       if (raw != null && raw.isNotEmpty) {
         final savedData = jsonDecode(raw) as Map<String, dynamic>;
         _preferences = UserPreference.fromJson(savedData);
-        if (_preferences.hasCompletedOnboarding &&
-            (_preferences.videoChannelIds.isNotEmpty ||
-                _preferences.shortsChannelIds.isNotEmpty)) {
-          _preferences = _preferences.copyWith(channelSelectionsConfigured: true);
-        }
+        _hasSavedPreferences = true;
         _cachedUserId = savedData['userId'] as String?;
         final savedUser = prefs.getString('current_user');
         if (_cachedUserId == null && savedUser != null) {
@@ -135,16 +138,10 @@ class UserPreferenceService extends ChangeNotifier {
               ? sync.pendingOps.values.where((op) => op.kind == 'preference')
               : const <SyncOp>[];
           final sameUser = _cachedUserId == userId;
-          if (sameUser && data['hasCompletedOnboarding'] != true &&
+          if (sameUser &&
+              data['hasCompletedOnboarding'] != true &&
               _preferences.hasCompletedOnboarding) {
             data.addAll(_preferences.toJson());
-          } else if (sameUser && _preferences.channelSelectionsConfigured &&
-              !UserPreference.fromJson(data).channelSelectionsConfigured) {
-            data.addAll({
-              'channelSelectionsConfigured': true,
-              'videoChannelIds': _preferences.videoChannelIds,
-              'shortsChannelIds': _preferences.shortsChannelIds,
-            });
           }
           for (final op in pending) {
             data[op.itemId] = op.prefValue;
@@ -154,6 +151,7 @@ class UserPreferenceService extends ChangeNotifier {
           if (preferenceRevision == _preferenceRevision &&
               userId == auth?.currentUser?.id) {
             _preferences = cloudPref;
+            _hasSavedPreferences = true;
             _cachedUserId = userId;
             await applyToRuntimeControllers(cloudPref);
           }
@@ -177,13 +175,14 @@ class UserPreferenceService extends ChangeNotifier {
     bool syncAll = false,
   }) async {
     final previous = _preferences;
+    final previousHasSavedPreferences = _hasSavedPreferences;
     final previousUserId = _cachedUserId;
     final userId = auth?.currentUser?.id ?? previousUserId;
     final prevJson = previous.toJson();
-    final nextJson = newPreferences.toJson()
-      ..remove('channelSelectionsConfigured');
+    final nextJson = newPreferences.toJson();
     final revision = ++_preferenceRevision;
     _preferences = newPreferences;
+    _hasSavedPreferences = true;
     _cachedUserId = userId;
     notifyListeners();
 
@@ -192,27 +191,22 @@ class UserPreferenceService extends ChangeNotifier {
     } catch (_) {
       if (revision == _preferenceRevision) {
         _preferences = previous;
+        _hasSavedPreferences = previousHasSavedPreferences;
         _cachedUserId = previousUserId;
         notifyListeners();
       }
       rethrow;
     }
 
+    _trackPreferenceChanges(previous, newPreferences);
+
     final sync = UserSyncService.instance;
     if (syncWithBackend &&
         (auth == null || auth.currentUser?.id == sync.activeUserId) &&
         sync.activeUserId != null) {
-      final sendChannelSelections = newPreferences.channelSelectionsConfigured;
-      final channelListsChanged = sendChannelSelections &&
-          (!previous.channelSelectionsConfigured ||
-              !listEquals(previous.videoChannelIds, newPreferences.videoChannelIds) ||
-              !listEquals(previous.shortsChannelIds, newPreferences.shortsChannelIds));
       final changes = <String, dynamic>{};
       for (final entry in nextJson.entries) {
-        final isChannelList = entry.key == 'videoChannelIds' ||
-            entry.key == 'shortsChannelIds';
-        if (isChannelList && !sendChannelSelections) continue;
-        if (syncAll || (isChannelList && channelListsChanged) ||
+        if (syncAll ||
             jsonEncode(prevJson[entry.key]) != jsonEncode(entry.value)) {
           changes[entry.key] = entry.value;
         }
@@ -242,7 +236,11 @@ class UserPreferenceService extends ChangeNotifier {
     final safePage = normalized.isEmpty ? 'feed' : normalized;
     if (_preferences.defaultPage == safePage) return;
     final updated = _preferences.copyWith(defaultPage: safePage);
-    await savePreferences(updated, auth: auth, syncWithBackend: syncWithBackend);
+    await savePreferences(
+      updated,
+      auth: auth,
+      syncWithBackend: syncWithBackend,
+    );
   }
 
   Future<void> markOnboardingComplete({
@@ -250,40 +248,11 @@ class UserPreferenceService extends ChangeNotifier {
     bool syncWithBackend = true,
   }) async {
     final updated = _preferences.copyWith(hasCompletedOnboarding: true);
-    await savePreferences(updated, auth: auth, syncWithBackend: syncWithBackend);
-  }
-
-  /// Synchronizes a follow/unfollow action into the local UserPreference.
-  Future<void> syncChannelFollowState(
-    String channelId,
-    bool isFollowed, {
-    AuthService? auth,
-    bool hasShorts = true,
-    bool? targetVideo,
-    bool? targetShorts,
-  }) async {
-    final videoList = List<String>.from(_preferences.videoChannelIds);
-    final shortsList = List<String>.from(_preferences.shortsChannelIds);
-
-    final affectVideo = targetVideo ?? true;
-    final affectShorts = targetShorts ?? hasShorts;
-
-    if (isFollowed) {
-      if (affectVideo && !videoList.contains(channelId)) videoList.add(channelId);
-      if (affectShorts && !shortsList.contains(channelId)) shortsList.add(channelId);
-    } else {
-      if (affectVideo) videoList.remove(channelId);
-      if (affectShorts) shortsList.remove(channelId);
-    }
-
-    if (!listEquals(videoList, _preferences.videoChannelIds) ||
-        !listEquals(shortsList, _preferences.shortsChannelIds)) {
-      final updated = _preferences.copyWith(
-        videoChannelIds: videoList,
-        shortsChannelIds: shortsList,
-      );
-      await savePreferences(updated, auth: auth, applyRuntime: false);
-    }
+    await savePreferences(
+      updated,
+      auth: auth,
+      syncWithBackend: syncWithBackend,
+    );
   }
 
   /// Propagates saved preferences to the app's specialized controllers.
@@ -301,9 +270,7 @@ class UserPreferenceService extends ChangeNotifier {
         final bibleService = BibleSettingsService();
         final currentSettings = await bibleService.loadSettings();
         await bibleService.saveSettings(
-          currentSettings.copyWith(
-            lastVersion: pref.primaryBibleVersionId,
-          ),
+          currentSettings.copyWith(lastVersion: pref.primaryBibleVersionId),
         );
         final prefs = await SharedPreferences.getInstance();
         await prefs.setString('pref_bible_version', pref.primaryBibleVersionId);
@@ -319,7 +286,9 @@ class UserPreferenceService extends ChangeNotifier {
           intervalMinutes: pref.lockScreenRefreshIntervalMinutes,
         );
         if (!enabled && _preferences.lockScreenWordFeedEnabled) {
-          _preferences = _preferences.copyWith(lockScreenWordFeedEnabled: false);
+          _preferences = _preferences.copyWith(
+            lockScreenWordFeedEnabled: false,
+          );
           await _saveToLocal(_preferences, _cachedUserId);
           notifyListeners();
         }
@@ -351,13 +320,53 @@ class UserPreferenceService extends ChangeNotifier {
     }
   }
 
+  void _trackPreferenceChanges(
+    UserPreference previous,
+    UserPreference next,
+  ) {
+    final analytics = AnalyticsService.instance;
+    analytics.trackSettingChange(
+      'defaultPage',
+      previous.defaultPage,
+      next.defaultPage,
+    );
+    analytics.trackSettingChange(
+      'languages',
+      previous.languages,
+      next.languages,
+    );
+    analytics.trackSettingChange(
+      'primaryBibleVersionId',
+      previous.primaryBibleVersionId,
+      next.primaryBibleVersionId,
+    );
+    analytics.trackSettingChange(
+      'lockScreenWordFeedEnabled',
+      previous.lockScreenWordFeedEnabled,
+      next.lockScreenWordFeedEnabled,
+    );
+    analytics.trackSettingChange(
+      'lockScreenRefreshIntervalMinutes',
+      previous.lockScreenRefreshIntervalMinutes,
+      next.lockScreenRefreshIntervalMinutes,
+    );
+    analytics.trackSettingChange(
+      'videoBackgroundAudioHandoff',
+      previous.videoBackgroundAudioHandoff,
+      next.videoBackgroundAudioHandoff,
+    );
+  }
+
   Future<void> clearForSignOut() async {
     _preferenceRevision++;
     _cachedUserId = null;
     _preferences = const UserPreference();
+    _hasSavedPreferences = false;
+    _deviceOnboardingCompleted = false;
     try {
       final prefs = await SharedPreferences.getInstance();
       await prefs.remove(_prefStorageKey);
+      await prefs.remove(_deviceOnboardingCompletedKey);
     } catch (_) {}
     notifyListeners();
   }

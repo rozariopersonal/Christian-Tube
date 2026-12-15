@@ -4,13 +4,12 @@ import 'package:go_router/go_router.dart';
 
 import '../navigation/navigation_history_service.dart';
 import '../services/bottom_bar_visibility_service.dart';
-import '../services/user_preference_service.dart';
 
 /// Owns system-back behavior for the navigation shell.
 ///
 /// Implements the Universal Back Standard:
-/// 1. Pops pushed subpage / modal route if present on the navigator stack.
-/// 2. Handles active player states (e.g. collapses Shorts player to grid).
+/// 1. Dismisses overlays and handles active player states.
+/// 2. Pops pushed subpage routes.
 /// 3. Routes orphaned in-shell subpages to their logical parent screen.
 /// 4. Unwinds root-tab history (e.g. Audio -> Bible -> Feed).
 /// 5. Displays a double-tap exit confirmation before terminating from the Home feed.
@@ -43,6 +42,15 @@ class ShellBackHandler extends StatelessWidget {
       }
     }
 
+    // A playing Short must collapse before its pushed route is popped.
+    if (path.startsWith('/shorts')) {
+      final service = BottomBarVisibilityService.instance;
+      if (service.isShortPlaying) {
+        service.requestShortsReset();
+        return;
+      }
+    }
+
     // 1. If an inner route can pop on the active navigator, pop it first.
     if (Navigator.of(context).canPop()) {
       Navigator.of(context).pop();
@@ -58,16 +66,6 @@ class ShellBackHandler extends StatelessWidget {
       // In case GoRouter is not available in isolated widget tests.
     }
 
-    // 2. Media state overrides (Shorts player open -> collapse to grid).
-    if (path.startsWith('/shorts')) {
-      final service = BottomBarVisibilityService.instance;
-      if (service.isShortPlaying) {
-        service.requestShortsReset();
-        return;
-      }
-    }
-
-
     // Bible reader bottom bar override (if main tab nav was hidden on scroll, restore it first).
     if (path.startsWith('/bible')) {
       final service = BottomBarVisibilityService.instance;
@@ -82,7 +80,23 @@ class ShellBackHandler extends StatelessWidget {
       context.go('/bible');
       return;
     }
+    if (path.startsWith('/watch-later')) {
+      context.go('/profile');
+      return;
+    }
+    if (path.startsWith('/playlists/')) {
+      context.go('/playlists');
+      return;
+    }
+    if (path.startsWith('/curated-videos/') ||
+        path.startsWith('/video-groups')) {
+      context.go('/curated-videos');
+      return;
+    }
     if (path.startsWith('/channels') ||
+        path.startsWith('/curated-videos') ||
+        path.startsWith('/submit-video') ||
+        path.startsWith('/request-video') ||
         path.startsWith('/search') ||
         path.startsWith('/watch')) {
       context.go('/feed');
@@ -106,15 +120,18 @@ class ShellBackHandler extends StatelessWidget {
       context.go('/library');
       return;
     }
-    if (path.startsWith('/audio/series')) {
+    if (path.startsWith('/audio/')) {
       context.go('/audio');
       return;
     }
-    if (path.startsWith('/watch-plans') ||
-        path.startsWith('/downloads') ||
-        path.startsWith('/bible-manager') ||
+    if (path == '/help' || path.startsWith('/help/')) {
+      context.go('/profile');
+      return;
+    }
+    if (path.startsWith('/downloads') ||
         path.startsWith('/history') ||
         path.startsWith('/settings') ||
+        path.startsWith('/preferences') ||
         path.startsWith('/admin-users') ||
         path.startsWith('/subscriptions') ||
         path.startsWith('/saved-scriptures') ||
@@ -130,10 +147,10 @@ class ShellBackHandler extends StatelessWidget {
       return;
     }
 
-    // 5. If not on the configured default root, return to it.
-    final defaultRoute = UserPreferenceService.instance.defaultRoutePath;
-    if (path != defaultRoute) {
-      context.go(defaultRoute);
+    // 5. Only the home feed may exit after history has been exhausted.
+    if (path != '/feed') {
+      NavigationHistoryService.instance.resetToTab('/feed');
+      context.go('/feed');
       return;
     }
 
@@ -142,18 +159,13 @@ class ShellBackHandler extends StatelessWidget {
     if (shouldExit) {
       SystemNavigator.pop();
     } else {
-      try {
-        ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(
-            content: Text('Press back again to exit'),
-            duration: Duration(seconds: 2),
-            behavior: SnackBarBehavior.floating,
-          ),
-        );
-      } catch (_) {
-        // Fallback for tests without ScaffoldMessenger
-        SystemNavigator.pop();
-      }
+      ScaffoldMessenger.maybeOf(context)?.showSnackBar(
+        const SnackBar(
+          content: Text('Press back again to exit'),
+          duration: Duration(seconds: 2),
+          behavior: SnackBarBehavior.floating,
+        ),
+      );
     }
   }
 

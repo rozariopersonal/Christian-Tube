@@ -2,6 +2,7 @@ import 'dart:async';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
+import '../../core/analytics/analytics_service.dart';
 import '../../core/engines/base_feed_engine.dart';
 import '../../core/services/bottom_bar_visibility_service.dart';
 import '../../core/theme/app_tokens.dart';
@@ -218,7 +219,7 @@ class _MicroFeedScreenState<T, F extends BaseFeedFilterState>
   }
 
   void _openManager() {
-    context.push('/bible-manager');
+    context.push('/downloads?tab=bibles');
   }
 
   void _preloadUpcomingCards(int currentIndex) {
@@ -469,6 +470,11 @@ class _MicroFeedScreenState<T, F extends BaseFeedFilterState>
             itemCount: _items.length,
             onPageChanged: (index) {
               setState(() => _currentPage = index);
+              AnalyticsService.instance.trackFeatureAction(
+                'words_feed',
+                'word_card_swipe',
+                metadata: {'index': index},
+              );
               _preloadUpcomingCards(index);
               if (index >= _items.length - 3) {
                 _loadMoreItems();

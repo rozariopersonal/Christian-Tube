@@ -9,7 +9,8 @@ import '../../features/auth/auth_service.dart';
 class SyncOp {
   final String opId;
   final String userId;
-  final String kind; // 'watch_item' | 'subscription' | 'preference'
+  final String
+      kind; // 'watch_item' | 'subscription' | 'preference' | 'playlist_op'
   final String? itemType;
   final String itemId;
   final int? positionSeconds;
@@ -71,8 +72,9 @@ class SyncOp {
 }
 
 class UserSyncService extends ChangeNotifier {
-  static const String likedVideoType = 'liked_video';
-  static const String likedShortType = 'liked_short';
+  static const String favouriteVideoType = 'favourite_video';
+  static const String favouriteShortType = 'favourite_short';
+  static const String watchLaterType = 'watch_later';
   static final UserSyncService instance = UserSyncService._internal();
   factory UserSyncService() => instance;
 
@@ -101,9 +103,14 @@ class UserSyncService extends ChangeNotifier {
     _authPaused = false;
   }
 
+  @visibleForTesting
+  void setRemoteStateForTesting(Map<String, dynamic>? state) {
+    _remoteState = state;
+    notifyListeners();
+  }
+
   static const String _keyClockOffset = 'mobile_clock_offset_v1';
   static const String _keyPendingPrefix = 'mobile_sync_pending_v2_';
-  static const String _keyLastGuestId = 'mobile_last_guest_id_v1';
 
   int _clockOffsetMs = 0;
   String? _activeUserId;
@@ -124,17 +131,19 @@ class UserSyncService extends ChangeNotifier {
   String? get activeUserId => _activeUserId;
   int get acknowledgementVersion => _acknowledgementVersion;
 
-  Set<String> likedIds(String itemType) {
+  Set<String> favouriteIds(String itemType) {
     final ids = <String>{
-      for (final item in likedItems(itemType))
+      for (final item in favouriteItems(itemType))
         if (item['id'] is String) item['id'] as String,
     };
-    final tombstoneKey = itemType == likedVideoType
-        ? 'likedVideoTombstones'
-        : 'likedShortTombstones';
+    final tombstoneKey = itemType == favouriteVideoType
+        ? 'favouriteVideoTombstones'
+        : 'favouriteShortTombstones';
     final tombstones = _remoteState?[tombstoneKey];
     if (tombstones is Map) {
-      for (final id in tombstones.keys) { ids.remove(id.toString()); }
+      for (final id in tombstones.keys) {
+        ids.remove(id.toString());
+      }
     }
     for (final op in _pendingOps.values) {
       if (op.kind != 'watch_item' || op.itemType != itemType) continue;
@@ -147,12 +156,13 @@ class UserSyncService extends ChangeNotifier {
     return ids;
   }
 
-  List<Map<String, dynamic>> likedItems(String itemType) {
+  List<Map<String, dynamic>> favouriteItems(String itemType) {
     final itemsById = <String, Map<String, dynamic>>{};
-    final itemsKey = itemType == likedVideoType ? 'likedVideos' : 'likedShorts';
-    final tombstoneKey = itemType == likedVideoType
-        ? 'likedVideoTombstones'
-        : 'likedShortTombstones';
+    final itemsKey =
+        itemType == favouriteVideoType ? 'favouriteVideos' : 'favouriteShorts';
+    final tombstoneKey = itemType == favouriteVideoType
+        ? 'favouriteVideoTombstones'
+        : 'favouriteShortTombstones';
     final rows = _remoteState?[itemsKey];
     if (rows is List) {
       for (final row in rows.whereType<Map>()) {
@@ -180,20 +190,20 @@ class UserSyncService extends ChangeNotifier {
     return itemsById.values.toList(growable: false);
   }
 
-  bool isLiked(String itemType, String itemId) =>
-      itemId.isNotEmpty && likedIds(itemType).contains(itemId);
+  bool isFavourite(String itemType, String itemId) =>
+      itemId.isNotEmpty && favouriteIds(itemType).contains(itemId);
 
-  Future<void> setLiked({
+  Future<void> setFavourite({
     required String itemType,
     required String itemId,
-    required bool liked,
+    required bool favourite,
   }) async {
     final state = _remoteState;
     if (state != null) {
-      final isVideo = itemType == likedVideoType;
-      final itemsKey = isVideo ? 'likedVideos' : 'likedShorts';
+      final isVideo = itemType == favouriteVideoType;
+      final itemsKey = isVideo ? 'favouriteVideos' : 'favouriteShorts';
       final tombstonesKey =
-          isVideo ? 'likedVideoTombstones' : 'likedShortTombstones';
+          isVideo ? 'favouriteVideoTombstones' : 'favouriteShortTombstones';
       final rows = ((state[itemsKey] as List?) ?? const [])
           .whereType<Map>()
           .where((row) => (row['video'] as Map?)?['id']?.toString() != itemId)
@@ -203,9 +213,12 @@ class UserSyncService extends ChangeNotifier {
         (state[tombstonesKey] as Map?) ?? const {},
       );
       final timestamp = nowServerAligned();
-      if (liked) {
+      if (favourite) {
         tombstones.remove(itemId);
-        rows.insert(0, {'video': {'id': itemId}, 'likedAt': timestamp});
+        rows.insert(0, {
+          'video': {'id': itemId},
+          'favouriteAt': timestamp
+        });
       } else {
         tombstones[itemId] = timestamp;
       }
@@ -215,12 +228,13 @@ class UserSyncService extends ChangeNotifier {
     await enqueueWatchItem(
       itemType: itemType,
       itemId: itemId,
-      isDeleted: !liked,
+      isDeleted: !favourite,
     );
     unawaited(pullAndFlush(force: true));
   }
 
-  int nowServerAligned() => DateTime.now().millisecondsSinceEpoch + _clockOffsetMs;
+  int nowServerAligned() =>
+      DateTime.now().millisecondsSinceEpoch + _clockOffsetMs;
 
   Future<void> _loadClockOffset() async {
     try {
@@ -235,17 +249,21 @@ class UserSyncService extends ChangeNotifier {
       final prefs = await SharedPreferences.getInstance();
       const exactKeys = [
         _keyClockOffset,
-        _keyLastGuestId,
         'subscribed_channel_ids',
         'user_watch_history_v1',
         'video_playheads_map_v1',
+        'favourite_video_ids_v1',
+        'favourite_video_snapshots_v1',
       ];
       for (final k in exactKeys) {
         await prefs.remove(k);
       }
       final allKeys = prefs.getKeys().toList();
       for (final k in allKeys) {
-        if (k.startsWith(_keyPendingPrefix) || k.startsWith('video_playhead_')) {
+        if (k.startsWith(_keyPendingPrefix) ||
+            k.startsWith('video_playhead_') ||
+            k.startsWith('watch_later_v1_') ||
+            k.startsWith('playlists_v1_')) {
           await prefs.remove(k);
         }
       }
@@ -268,14 +286,8 @@ class UserSyncService extends ChangeNotifier {
     _activeUserId = userId;
     _authPaused = false;
 
-    final prefs = await SharedPreferences.getInstance();
-    if (userId.startsWith('user_') || userId.startsWith('guest_')) {
-      await prefs.setString(_keyLastGuestId, userId);
-    } else {
-      await _handoffGuestPendingOps(prefs, userId);
-    }
-
     if (changed) {
+      final prefs = await SharedPreferences.getInstance();
       _pendingOps = _readPendingMap(prefs, userId);
       _remoteState = null;
       notifyListeners();
@@ -296,7 +308,8 @@ class UserSyncService extends ChangeNotifier {
       if (entry.key.isEmpty) continue;
       final key = 'sub:${entry.key}';
       pending[key] = SyncOp(
-        opId: '$key:${DateTime.now().microsecondsSinceEpoch}:${_operationSequence++}',
+        opId:
+            '$key:${DateTime.now().microsecondsSinceEpoch}:${_operationSequence++}',
         userId: userId,
         kind: 'subscription',
         itemId: entry.key,
@@ -323,7 +336,8 @@ class UserSyncService extends ChangeNotifier {
       if (field.isEmpty) continue;
       final key = 'pref:$field';
       pending[key] = SyncOp(
-        opId: '$key:${DateTime.now().microsecondsSinceEpoch}:${_operationSequence++}',
+        opId:
+            '$key:${DateTime.now().microsecondsSinceEpoch}:${_operationSequence++}',
         userId: userId,
         kind: 'preference',
         itemId: field,
@@ -363,6 +377,38 @@ class UserSyncService extends ChangeNotifier {
     unawaited(flushOutbox());
   }
 
+  /// Returns true if there is at least one pending `playlist_op` targeting [playlistId].
+  bool hasPendingPlaylistOps(String playlistId) {
+    if (playlistId.isEmpty) return false;
+    return _pendingOps.values.any(
+      (op) => op.kind == 'playlist_op' && op.itemId == playlistId,
+    );
+  }
+
+  /// Enqueues an ordered playlist mutation (`create`, `update`, `delete`,
+  /// `add_item`, `remove_item`, `reorder`) to be flushed strictly FIFO.
+  Future<void> enqueuePlaylistOp({
+    required String opType,
+    required String playlistId,
+    Map<String, dynamic>? payload,
+  }) async {
+    final userId = _activeUserId;
+    if (userId == null || userId.isEmpty || playlistId.isEmpty) return;
+    final seq = (_operationSequence++).toString().padLeft(6, '0');
+    final key = 'playlist_op:${DateTime.now().microsecondsSinceEpoch}:$seq';
+    final op = SyncOp(
+      opId: key,
+      userId: userId,
+      kind: 'playlist_op',
+      itemType: opType,
+      itemId: playlistId,
+      payloadJson: payload != null ? jsonEncode(payload) : null,
+      clientUpdatedAt: nowServerAligned(),
+    );
+    await _saveOp(userId, key, op);
+    unawaited(flushOutbox());
+  }
+
   Future<void> pullAndFlush({bool force = false}) async {
     final userId = _activeUserId;
     if (userId == null || userId.isEmpty || !_canSync) return;
@@ -376,6 +422,9 @@ class UserSyncService extends ChangeNotifier {
     if (_inFlightSync != null) return _inFlightSync!;
 
     _lastPullAt = now;
+    if (force && _canSync) {
+      _authPaused = false;
+    }
     final future = () async {
       try {
         await flushOutbox();
@@ -386,8 +435,7 @@ class UserSyncService extends ChangeNotifier {
           final data = Map<String, dynamic>.from(res.data as Map);
           final serverTime = (data['serverTime'] as num?)?.toInt();
           if (serverTime != null && serverTime > 0) {
-            _clockOffsetMs =
-                serverTime - DateTime.now().millisecondsSinceEpoch;
+            _clockOffsetMs = serverTime - DateTime.now().millisecondsSinceEpoch;
             final prefs = await SharedPreferences.getInstance();
             await prefs.setInt(_keyClockOffset, _clockOffsetMs);
           }
@@ -429,7 +477,6 @@ class UserSyncService extends ChangeNotifier {
   }
 
   Future<void> _flushOutbox(String userId) async {
-
     final prefs = await SharedPreferences.getInstance();
     final currentMap = _readPendingMap(prefs, userId);
     if (currentMap.isEmpty) return;
@@ -437,18 +484,25 @@ class UserSyncService extends ChangeNotifier {
     final watchOps = <MapEntry<String, SyncOp>>[];
     final prefOps = <MapEntry<String, SyncOp>>[];
     final subOps = <MapEntry<String, SyncOp>>[];
+    final playlistOps = <MapEntry<String, SyncOp>>[];
 
     for (final entry in currentMap.entries) {
       if (entry.value.userId != userId) continue;
       if (entry.value.kind == 'watch_item') watchOps.add(entry);
       if (entry.value.kind == 'preference') prefOps.add(entry);
       if (entry.value.kind == 'subscription') subOps.add(entry);
+      if (entry.value.kind == 'playlist_op') playlistOps.add(entry);
     }
 
     final keysToRemove = <String>{};
     final acknowledgedSubscriptions = <SyncOp>[];
+    final acknowledgedWatchOps = <SyncOp>[];
+    final acknowledgedPlaylistOps = <SyncOp>[];
     Map<String, dynamic>? acknowledgedPreferences;
+    var acknowledgedPreferenceWrite = false;
+    var preferencesAreCurrent = true;
     var shouldRetry = false;
+    var needsRemoteRefresh = false;
 
     if (watchOps.isNotEmpty) {
       try {
@@ -477,7 +531,13 @@ class UserSyncService extends ChangeNotifier {
         }
         for (final entry in watchOps) {
           final st = statusByOpId[entry.value.opId];
-          if (st == 'ok' || st == 'rejected') {
+          if (st == 'ok') {
+            acknowledgedWatchOps.add(entry.value);
+            keysToRemove.add(entry.key);
+          } else if (st == 'rejected') {
+            // The server won the LWW race. Evict the op but refresh from the
+            // server so the stale snapshot cannot resurrect the local edit.
+            needsRemoteRefresh = true;
             keysToRemove.add(entry.key);
           } else {
             shouldRetry = true;
@@ -489,6 +549,7 @@ class UserSyncService extends ChangeNotifier {
           return;
         }
         if (_isPermanentClientError(e.response?.statusCode)) {
+          needsRemoteRefresh = true;
           for (final entry in watchOps) {
             keysToRemove.add(entry.key);
           }
@@ -513,8 +574,12 @@ class UserSyncService extends ChangeNotifier {
 
       try {
         final response = await _dio.patch('/api/user/preferences', data: body);
+        acknowledgedPreferenceWrite = true;
         if (response.data is Map) {
-          acknowledgedPreferences = Map<String, dynamic>.from(response.data as Map);
+          acknowledgedPreferences =
+              Map<String, dynamic>.from(response.data as Map);
+        } else {
+          needsRemoteRefresh = true;
         }
         for (final entry in prefOps) {
           keysToRemove.add(entry.key);
@@ -525,6 +590,7 @@ class UserSyncService extends ChangeNotifier {
           return;
         }
         if (_isPermanentClientError(e.response?.statusCode)) {
+          needsRemoteRefresh = true;
           for (final entry in prefOps) {
             keysToRemove.add(entry.key);
           }
@@ -556,6 +622,7 @@ class UserSyncService extends ChangeNotifier {
           return;
         }
         if (_isPermanentClientError(e.response?.statusCode)) {
+          needsRemoteRefresh = true;
           keysToRemove.add(entry.key);
         } else {
           shouldRetry = true;
@@ -563,30 +630,114 @@ class UserSyncService extends ChangeNotifier {
       }
     }
 
+    // Flush playlist mutations strictly sequentially (FIFO).
+    for (final entry in playlistOps) {
+      if (_activeUserId != userId) return;
+      try {
+        final op = entry.value;
+        final payload = op.payloadJson != null && op.payloadJson!.isNotEmpty
+            ? Map<String, dynamic>.from(jsonDecode(op.payloadJson!) as Map)
+            : <String, dynamic>{};
+        switch (op.itemType) {
+          case 'create':
+            await _dio.post('/api/user/playlists', data: {
+              'id': op.itemId,
+              'title': payload['title'],
+              if (payload['description'] != null)
+                'description': payload['description'],
+              'clientUpdatedAt': op.clientUpdatedAt,
+            });
+            break;
+          case 'update':
+            await _dio.patch('/api/user/playlists/${op.itemId}', data: {
+              if (payload['title'] != null) 'title': payload['title'],
+              if (payload.containsKey('description'))
+                'description': payload['description'],
+              'clientUpdatedAt': op.clientUpdatedAt,
+            });
+            break;
+          case 'delete':
+            await _dio.delete(
+              '/api/user/playlists/${op.itemId}',
+              queryParameters: {'clientUpdatedAt': op.clientUpdatedAt},
+            );
+            break;
+          case 'add_item':
+            await _dio.post('/api/user/playlists/${op.itemId}/items', data: {
+              'videoId': payload['videoId'],
+              'clientUpdatedAt': op.clientUpdatedAt,
+            });
+            break;
+          case 'remove_item':
+            await _dio.delete(
+              '/api/user/playlists/${op.itemId}/items/${payload['videoId']}',
+              queryParameters: {'clientUpdatedAt': op.clientUpdatedAt},
+            );
+            break;
+          case 'reorder':
+            await _dio.put(
+              '/api/user/playlists/${op.itemId}/items/reorder',
+              data: {
+                'videoIds': payload['videoIds'],
+                'clientUpdatedAt': op.clientUpdatedAt,
+              },
+            );
+            break;
+          default:
+            break;
+        }
+        acknowledgedPlaylistOps.add(op);
+        keysToRemove.add(entry.key);
+      } on DioException catch (e) {
+        final status = e.response?.statusCode;
+        if (status == 401) {
+          _authPaused = true;
+          break;
+        }
+        if (_isPermanentClientError(status)) {
+          // Server rejected the mutation (e.g. stale LWW). Drop the op and
+          // refresh rather than leaving the optimistic local value in place.
+          needsRemoteRefresh = true;
+          keysToRemove.add(entry.key);
+        } else {
+          // Transient error (5xx, 429, timeout/network): stop FIFO loop so
+          // subsequent dependent ops wait behind this one.
+          shouldRetry = true;
+          break;
+        }
+      }
+    }
+
     if (_activeUserId == userId && keysToRemove.isNotEmpty) {
       final latestMap = _readPendingMap(prefs, userId);
-      if (_activeUserId == userId &&
-          (acknowledgedSubscriptions.isNotEmpty || acknowledgedPreferences != null)) {
-        _acknowledgementVersion++;
+      if (acknowledgedPreferences != null) {
+        preferencesAreCurrent = prefOps.every((entry) {
+          final latest = latestMap[entry.key];
+          return latest != null && latest.opId == entry.value.opId;
+        });
+      }
+      if (acknowledgedPlaylistOps.any(_needsPlaylistSnapshotRefresh)) {
+        needsRemoteRefresh = true;
+      }
+      final hasAcknowledgedWrites = acknowledgedSubscriptions.isNotEmpty ||
+          acknowledgedWatchOps.isNotEmpty ||
+          acknowledgedPlaylistOps.isNotEmpty ||
+          acknowledgedPreferenceWrite;
+      if (hasAcknowledgedWrites) {
         final remote = _remoteState;
         if (remote != null) {
-          final ids = (remote['subscriptions'] as List?)?.whereType<String>().toSet();
-          if (ids != null) {
-            for (final op in acknowledgedSubscriptions) {
-              if (op.isActive == true) {
-                ids.add(op.itemId);
-              } else {
-                ids.remove(op.itemId);
-              }
-            }
-          }
-          _remoteState = {
-            ...remote,
-            if (ids != null) 'subscriptions': ids.toList(),
-            if (acknowledgedPreferences != null)
-              'preferences': acknowledgedPreferences,
-          };
+          _remoteState = _patchRemoteStateForAcknowledgedOps(
+            remote: remote,
+            watchOps: acknowledgedWatchOps,
+            playlistOps: acknowledgedPlaylistOps,
+            subscriptions: acknowledgedSubscriptions,
+            preferences: preferencesAreCurrent ? acknowledgedPreferences : null,
+          );
         }
+        // Bump the version for every acknowledged write so an in-flight GET
+        // started before the ack cannot install a pre-write snapshot.
+        _acknowledgementVersion++;
+        notifyListeners();
       }
       for (final key in keysToRemove) {
         final sent = currentMap[key];
@@ -601,42 +752,32 @@ class UserSyncService extends ChangeNotifier {
     if (shouldRetry) {
       _scheduleRetry();
     }
+    if (needsRemoteRefresh && _activeUserId == userId && !_authPaused) {
+      _scheduleRemoteRefresh(userId);
+    }
   }
 
-  Future<void> _handoffGuestPendingOps(
-    SharedPreferences prefs,
-    String newUserId,
-  ) async {
-    final guestId = prefs.getString(_keyLastGuestId);
-    if (guestId == null || guestId.isEmpty || guestId == newUserId) return;
-
-    final guestOps = _readPendingMap(prefs, guestId);
-    if (guestOps.isNotEmpty) {
-      final targetOps = _readPendingMap(prefs, newUserId);
-      for (final entry in guestOps.entries) {
-        targetOps.putIfAbsent(
-          entry.key,
-          () => SyncOp(
-            opId: entry.value.opId,
-            userId: newUserId,
-            kind: entry.value.kind,
-            itemType: entry.value.itemType,
-            itemId: entry.value.itemId,
-            positionSeconds: entry.value.positionSeconds,
-            durationSeconds: entry.value.durationSeconds,
-            payloadJson: entry.value.payloadJson,
-            isDeleted: entry.value.isDeleted,
-            isActive: entry.value.isActive,
-            prefField: entry.value.prefField,
-            prefValue: entry.value.prefValue,
-            clientUpdatedAt: entry.value.clientUpdatedAt,
-          ),
-        );
-      }
-      await _writePendingMap(prefs, newUserId, targetOps);
+  bool _needsPlaylistSnapshotRefresh(SyncOp op) {
+    if (op.itemType == 'delete') return false;
+    if (op.payloadJson == null || op.payloadJson!.isEmpty) return true;
+    try {
+      final payload = jsonDecode(op.payloadJson!);
+      return payload is! Map || payload['playlist'] is! Map;
+    } catch (_) {
+      return true;
     }
-    await prefs.remove('$_keyPendingPrefix$guestId');
-    await prefs.remove(_keyLastGuestId);
+  }
+
+  void _scheduleRemoteRefresh(String userId) {
+    // Invalidate a state request that may have started before a rejected op.
+    _acknowledgementVersion++;
+    unawaited(() async {
+      final inFlight = _inFlightSync;
+      if (inFlight != null) await inFlight;
+      if (_activeUserId == userId && !_authPaused) {
+        await pullAndFlush(force: true);
+      }
+    }());
   }
 
   Future<void> _saveOp(String userId, String key, SyncOp op) async {
@@ -669,7 +810,8 @@ class UserSyncService extends ChangeNotifier {
       if (raw == null || raw.isEmpty) return {};
       final decoded = jsonDecode(raw) as Map<String, dynamic>;
       return decoded.map(
-        (k, v) => MapEntry(k, SyncOp.fromJson(Map<String, dynamic>.from(v as Map))),
+        (k, v) =>
+            MapEntry(k, SyncOp.fromJson(Map<String, dynamic>.from(v as Map))),
       );
     } catch (_) {
       return {};
@@ -687,10 +829,159 @@ class UserSyncService extends ChangeNotifier {
     );
     if (_activeUserId == userId) {
       _pendingOps = Map<String, SyncOp>.from(map);
-      notifyListeners();
+      // Deliberately no notifyListeners() here. A pending-map change alone
+      // must not make feature services re-merge from a stale remote snapshot:
+      // the op is either still pending (already projected) or just acked
+      // (the ack handler patches the snapshot before notifying instead).
     }
     if (!await write) {
       throw StateError('Could not save pending user changes');
     }
+  }
+
+  Map<String, dynamic>? _patchRemoteStateForAcknowledgedOps({
+    required Map<String, dynamic> remote,
+    required List<SyncOp> watchOps,
+    required List<SyncOp> playlistOps,
+    required List<SyncOp> subscriptions,
+    Map<String, dynamic>? preferences,
+  }) {
+    final next = Map<String, dynamic>.from(remote);
+
+    if (subscriptions.isNotEmpty) {
+      final ids =
+          (next['subscriptions'] as List?)?.whereType<String>().toSet() ??
+              <String>{};
+      for (final op in subscriptions) {
+        if (op.isActive == true) {
+          ids.add(op.itemId);
+        } else {
+          ids.remove(op.itemId);
+        }
+      }
+      next['subscriptions'] = ids.toList();
+    }
+    if (preferences != null) {
+      next['preferences'] = preferences;
+    }
+
+    for (final op in watchOps) {
+      // Favourites are patched eagerly by setFavourite(); re-patching here would
+      // replace the rich video payload with an id-only placeholder.
+      if (op.itemType == favouriteVideoType ||
+          op.itemType == favouriteShortType) {
+        continue;
+      }
+      switch (op.itemType) {
+        case watchLaterType:
+        case 'video_history':
+          final isWatchLater = op.itemType == watchLaterType;
+          final itemsKey = isWatchLater ? 'watchLater' : 'videoHistory';
+          final tombstonesKey =
+              isWatchLater ? 'watchLaterTombstones' : 'videoHistoryTombstones';
+          final rows = (next[itemsKey] as List?)
+                  ?.whereType<Map>()
+                  .map((row) => Map<String, dynamic>.from(row))
+                  .toList() ??
+              <Map<String, dynamic>>[];
+          rows.removeWhere((row) {
+            final video = row['video'];
+            final id = video is Map ? video['id']?.toString() : null;
+            return id == op.itemId;
+          });
+          final tombstones = Map<String, dynamic>.from(
+            (next[tombstonesKey] as Map?) ?? const {},
+          );
+          if (op.isDeleted) {
+            tombstones[op.itemId] = op.clientUpdatedAt;
+          } else {
+            tombstones.remove(op.itemId);
+            if (isWatchLater) {
+              rows.insert(0, {
+                'video': _snapshotVideoForOp(op),
+                'updatedAt': op.clientUpdatedAt,
+              });
+            } else {
+              rows.insert(0, {
+                'video': _snapshotVideoForOp(op),
+                'progressSeconds': op.positionSeconds ?? 0,
+                'durationSeconds': op.durationSeconds ?? 0,
+                'watchedAt': op.clientUpdatedAt,
+              });
+            }
+          }
+          next[itemsKey] = rows;
+          next[tombstonesKey] = tombstones;
+          break;
+        case 'video_playhead':
+          final playheads = Map<String, dynamic>.from(
+            (next['videoPlayheads'] as Map?) ?? const {},
+          );
+          playheads[op.itemId] = <String, dynamic>{
+            'positionSeconds': op.positionSeconds ?? 0,
+            if ((op.durationSeconds ?? 0) > 0)
+              'durationSeconds': op.durationSeconds,
+            'updatedAt': op.clientUpdatedAt,
+          };
+          next['videoPlayheads'] = playheads;
+          break;
+        case 'audio_playback':
+          next['audioPlayback'] = <String, dynamic>{
+            'trackId': op.itemId == 'audio' ? null : op.itemId,
+            'positionSeconds': op.positionSeconds ?? 0,
+            if ((op.durationSeconds ?? 0) > 0)
+              'durationSeconds': op.durationSeconds,
+            if (op.payloadJson != null) 'payloadJson': op.payloadJson,
+            'updatedAt': op.clientUpdatedAt,
+          };
+          break;
+      }
+    }
+
+    if (playlistOps.isNotEmpty) {
+      final rows = (next['playlists'] as List?)
+              ?.whereType<Map>()
+              .map((row) => Map<String, dynamic>.from(row))
+              .toList() ??
+          <Map<String, dynamic>>[];
+      final tombstones = Map<String, dynamic>.from(
+        (next['playlistTombstones'] as Map?) ?? const {},
+      );
+      for (final op in playlistOps) {
+        final payload = op.payloadJson != null && op.payloadJson!.isNotEmpty
+            ? Map<String, dynamic>.from(jsonDecode(op.payloadJson!) as Map)
+            : <String, dynamic>{};
+        if (op.itemType == 'delete') {
+          rows.removeWhere((row) => row['id']?.toString() == op.itemId);
+          tombstones[op.itemId] = op.clientUpdatedAt;
+          continue;
+        }
+        final snapshot = payload['playlist'];
+        if (snapshot is! Map) continue;
+        final playlist = Map<String, dynamic>.from(snapshot);
+        playlist.putIfAbsent('id', () => op.itemId);
+        rows.removeWhere((row) => row['id']?.toString() == op.itemId);
+        rows.insert(0, playlist);
+        tombstones.remove(op.itemId);
+      }
+      next['playlists'] = rows;
+      next['playlistTombstones'] = tombstones;
+    }
+
+    return next;
+  }
+
+  Map<String, dynamic> _snapshotVideoForOp(SyncOp op) {
+    if (op.payloadJson != null && op.payloadJson!.isNotEmpty) {
+      try {
+        final parsed = jsonDecode(op.payloadJson!);
+        if (parsed is Map) {
+          final video = Map<String, dynamic>.from(parsed);
+          video.putIfAbsent('id', () => op.itemId);
+          return video;
+        }
+      } catch (_) {}
+    }
+    return {'id': op.itemId};
   }
 }

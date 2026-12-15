@@ -2,7 +2,9 @@ import 'package:flutter/foundation.dart';
 import '../../books/models/book.dart';
 import '../../dictionary/services/dictionary_download_manager.dart';
 import '../../engines/scripture/models/bible_version_meta.dart';
+import '../../engines/scripture/models/scripture_theme_state.dart';
 import '../../engines/scripture/services/bible_download_manager.dart';
+import 'download_category.dart';
 import 'storage_breakdown.dart';
 
 /// Summary of an audio series currently present on disk.
@@ -21,6 +23,42 @@ class AudioDownloadedSeriesItem {
   });
 
   String get sizeFormatted => StorageBreakdown.formatBytes(totalBytes);
+}
+
+/// Metadata for an offline topical articles language pack.
+@immutable
+class ArticleLanguagePack {
+  final String code;
+  final String languageName;
+  final String nativeName;
+  final int articleCount;
+  final String sizeDisplay;
+
+  const ArticleLanguagePack({
+    required this.code,
+    required this.languageName,
+    required this.nativeName,
+    required this.articleCount,
+    required this.sizeDisplay,
+  });
+}
+
+/// Normalized descriptor for a downloadable reader font.
+@immutable
+class DownloadFontItem {
+  final ScriptureFontOption option;
+  final String languageCode;
+  final String canonicalLang;
+  final String fontFamily;
+  final bool isReadingStyle;
+
+  const DownloadFontItem({
+    required this.option,
+    required this.languageCode,
+    required this.canonicalLang,
+    required this.fontFamily,
+    required this.isReadingStyle,
+  });
 }
 
 /// Immutable snapshot representing the entire state of the downloads feature.
@@ -55,13 +93,17 @@ class DownloadsState {
   final bool isCoreBundleDownloading;
   final double coreBundleProgress;
 
-  // Search & Filter state
+  // Unified search & scoped category filter state
+  final String globalSearch;
+  final Map<DownloadCategory, String> categoryLanguageFilters;
+  final Map<DownloadCategory, bool> categorySavedOnly;
+  final Set<String> downloadingFontFamilies;
+  final Set<String> downloadingBookIds;
+
+  // Legacy search & toggle fields kept for backward compatibility
   final String bibleSearch;
-  final String bibleLanguageFilter;
   final String dictSearch;
-  final String dictFilter;
   final String bookSearch;
-  final String bookLanguageFilter;
   final bool onlyInstalled;
   final String? errorMessage;
 
@@ -86,15 +128,26 @@ class DownloadsState {
     this.studyDbProgress = 0.0,
     this.isCoreBundleDownloading = false,
     this.coreBundleProgress = 0.0,
+    this.globalSearch = '',
+    this.categoryLanguageFilters = const {},
+    this.categorySavedOnly = const {},
+    this.downloadingFontFamilies = const {},
+    this.downloadingBookIds = const {},
     this.bibleSearch = '',
-    this.bibleLanguageFilter = 'All',
     this.dictSearch = '',
-    this.dictFilter = 'All',
     this.bookSearch = '',
-    this.bookLanguageFilter = 'All',
     this.onlyInstalled = false,
     this.errorMessage,
   });
+
+  String get bibleLanguageFilter =>
+      categoryLanguageFilters[DownloadCategory.bibles] ?? 'All';
+
+  String get dictFilter =>
+      categoryLanguageFilters[DownloadCategory.dictionaries] ?? 'All';
+
+  String get bookLanguageFilter =>
+      categoryLanguageFilters[DownloadCategory.books] ?? 'All';
 
   DownloadsState copyWith({
     StorageBreakdown? storage,
@@ -117,6 +170,11 @@ class DownloadsState {
     double? studyDbProgress,
     bool? isCoreBundleDownloading,
     double? coreBundleProgress,
+    String? globalSearch,
+    Map<DownloadCategory, String>? categoryLanguageFilters,
+    Map<DownloadCategory, bool>? categorySavedOnly,
+    Set<String>? downloadingFontFamilies,
+    Set<String>? downloadingBookIds,
     String? bibleSearch,
     String? bibleLanguageFilter,
     String? dictSearch,
@@ -127,6 +185,22 @@ class DownloadsState {
     String? errorMessage,
     bool clearError = false,
   }) {
+    var nextLangFilters = categoryLanguageFilters ?? this.categoryLanguageFilters;
+    if (bibleLanguageFilter != null ||
+        dictFilter != null ||
+        bookLanguageFilter != null) {
+      nextLangFilters = Map<DownloadCategory, String>.from(nextLangFilters);
+      if (bibleLanguageFilter != null) {
+        nextLangFilters[DownloadCategory.bibles] = bibleLanguageFilter;
+      }
+      if (dictFilter != null) {
+        nextLangFilters[DownloadCategory.dictionaries] = dictFilter;
+      }
+      if (bookLanguageFilter != null) {
+        nextLangFilters[DownloadCategory.books] = bookLanguageFilter;
+      }
+    }
+
     return DownloadsState(
       storage: storage ?? this.storage,
       isLoading: isLoading ?? this.isLoading,
@@ -152,12 +226,15 @@ class DownloadsState {
       isCoreBundleDownloading:
           isCoreBundleDownloading ?? this.isCoreBundleDownloading,
       coreBundleProgress: coreBundleProgress ?? this.coreBundleProgress,
+      globalSearch: globalSearch ?? this.globalSearch,
+      categoryLanguageFilters: nextLangFilters,
+      categorySavedOnly: categorySavedOnly ?? this.categorySavedOnly,
+      downloadingFontFamilies:
+          downloadingFontFamilies ?? this.downloadingFontFamilies,
+      downloadingBookIds: downloadingBookIds ?? this.downloadingBookIds,
       bibleSearch: bibleSearch ?? this.bibleSearch,
-      bibleLanguageFilter: bibleLanguageFilter ?? this.bibleLanguageFilter,
       dictSearch: dictSearch ?? this.dictSearch,
-      dictFilter: dictFilter ?? this.dictFilter,
       bookSearch: bookSearch ?? this.bookSearch,
-      bookLanguageFilter: bookLanguageFilter ?? this.bookLanguageFilter,
       onlyInstalled: onlyInstalled ?? this.onlyInstalled,
       errorMessage: clearError ? null : (errorMessage ?? this.errorMessage),
     );

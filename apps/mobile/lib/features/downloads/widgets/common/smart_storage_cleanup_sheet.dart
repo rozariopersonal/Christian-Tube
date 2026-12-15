@@ -1,7 +1,10 @@
 import 'package:flutter/material.dart';
-import '../../../../core/layout/adaptivity.dart';
+
+import '../../../../core/dimens.dart';
+import '../../../../core/layout/content_width.dart';
 import '../../../../core/theme/app_tokens.dart';
 import '../../controllers/downloads_controller.dart';
+import '../../models/storage_breakdown.dart';
 
 /// Modal bottom sheet providing granular, 1-tap offline storage cleanup.
 class SmartStorageCleanupSheet extends StatefulWidget {
@@ -12,77 +15,84 @@ class SmartStorageCleanupSheet extends StatefulWidget {
     required this.controller,
   });
 
-  static Future<void> show(BuildContext context, DownloadsController controller) {
-    if (ScreenClass.of(context).isCompact) {
-      return showModalBottomSheet<void>(
-        context: context,
-        isScrollControlled: true,
-        backgroundColor: Colors.transparent,
-        builder: (ctx) => SmartStorageCleanupSheet(controller: controller),
-      );
-    }
-    return showDialog<void>(
+  static Future<void> show(
+    BuildContext context,
+    DownloadsController controller,
+  ) {
+    final tokens = context.tokens;
+    return showAdaptiveBottomSheet<void>(
       context: context,
-      builder: (ctx) => Dialog(
-        backgroundColor: Colors.transparent,
-        insetPadding: const EdgeInsets.all(24),
-        child: ConstrainedBox(
-          constraints: const BoxConstraints(maxWidth: 540),
-          child: SmartStorageCleanupSheet(controller: controller),
+      isScrollControlled: true,
+      useSafeArea: true,
+      backgroundColor: tokens.surface,
+      shape: const RoundedRectangleBorder(
+        borderRadius: BorderRadius.vertical(
+          top: Radius.circular(AppDimens.radiusPill),
         ),
       ),
+      builder: (ctx) => SmartStorageCleanupSheet(controller: controller),
     );
   }
 
   @override
-  State<SmartStorageCleanupSheet> createState() => _SmartStorageCleanupSheetState();
+  State<SmartStorageCleanupSheet> createState() =>
+      _SmartStorageCleanupSheetState();
 }
 
 class _SmartStorageCleanupSheetState extends State<SmartStorageCleanupSheet> {
   bool _cleanAudio = false;
   bool _cleanFonts = false;
   bool _cleanArticles = false;
+  bool _cleanSongs = false;
   bool _isCleaning = false;
 
   @override
   Widget build(BuildContext context) {
     final tokens = context.tokens;
     final colorScheme = Theme.of(context).colorScheme;
-    final storage = widget.controller.state.storage;
+    final textTheme = Theme.of(context).textTheme;
 
-    var reclaimBytes = 0;
-    if (_cleanAudio) reclaimBytes += storage.audioBytes;
-    if (_cleanFonts) reclaimBytes += storage.fontsBytes;
-    if (_cleanArticles) reclaimBytes += storage.articlesBytes;
+    return ListenableBuilder(
+      listenable: widget.controller,
+      builder: (context, _) {
+        final storage = widget.controller.state.storage;
 
-    final reclaimFormatted = reclaimBytes > 0
-        ? '${(reclaimBytes / (1024 * 1024)).toStringAsFixed(1)} MB'
-        : '0 MB';
+        final canCleanAudio = storage.audioBytes > 0;
+        final canCleanFonts = storage.fontsBytes > 0;
+        final canCleanArticles = storage.articlesBytes > 0;
+        final canCleanSongs = storage.songsBytes > 0;
 
-    return Center(
-      heightFactor: 1.0,
-      child: ConstrainedBox(
-        constraints: BoxConstraints(
-          maxWidth: 640,
-          maxHeight: MediaQuery.sizeOf(context).height * 0.88,
+        var reclaimBytes = 0;
+        if (_cleanAudio && canCleanAudio) reclaimBytes += storage.audioBytes;
+        if (_cleanFonts && canCleanFonts) reclaimBytes += storage.fontsBytes;
+        if (_cleanArticles && canCleanArticles) {
+          reclaimBytes += storage.articlesBytes;
+        }
+        if (_cleanSongs && canCleanSongs) reclaimBytes += storage.songsBytes;
+
+        final reclaimFormatted = reclaimBytes > 0
+            ? StorageBreakdown.formatBytes(reclaimBytes)
+            : '0 MB';
+
+        final hasCleanable = canCleanAudio ||
+            canCleanFonts ||
+            canCleanArticles ||
+            canCleanSongs;
+
+        return SafeArea(
+      top: false,
+      child: Padding(
+        padding: const EdgeInsets.fromLTRB(
+          AppDimens.lg,
+          AppDimens.md,
+          AppDimens.lg,
+          AppDimens.lg,
         ),
-        child: Container(
-          decoration: BoxDecoration(
-            color: tokens.surface,
-            borderRadius: const BorderRadius.vertical(top: Radius.circular(20)),
-          ),
-          padding: EdgeInsets.only(
-            left: 20,
-            right: 20,
-            top: 12,
-            bottom: MediaQuery.paddingOf(context).bottom + 20,
-          ),
-          child: SingleChildScrollView(
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-              // Drag handle
+        child: SingleChildScrollView(
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
               Center(
                 child: Container(
                   width: 36,
@@ -93,55 +103,56 @@ class _SmartStorageCleanupSheetState extends State<SmartStorageCleanupSheet> {
                   ),
                 ),
               ),
-              const SizedBox(height: 16),
-
+              const SizedBox(height: AppDimens.lg),
               Row(
                 children: [
                   Container(
-                    padding: const EdgeInsets.all(8),
+                    padding: const EdgeInsets.all(AppDimens.sm),
                     decoration: BoxDecoration(
                       color: colorScheme.error.withValues(alpha: 0.12),
                       shape: BoxShape.circle,
                     ),
-                    child: Icon(Icons.cleaning_services_rounded, color: colorScheme.error, size: 22),
+                    child: Icon(
+                      Icons.cleaning_services_rounded,
+                      color: colorScheme.error,
+                      size: 22,
+                    ),
                   ),
-                  const SizedBox(width: 12),
+                  const SizedBox(width: AppDimens.md),
                   Expanded(
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
                         Text(
                           'Smart Storage Cleaner',
-                          style: TextStyle(
+                          style: textTheme.titleMedium?.copyWith(
                             color: tokens.onSurface,
-                            fontSize: 17,
                             fontWeight: FontWeight.bold,
                           ),
                         ),
                         const SizedBox(height: 2),
                         Text(
                           'Select cache categories to safely reclaim space on your device.',
-                          style: TextStyle(color: tokens.onSurfaceMuted, fontSize: 12),
+                          style: textTheme.bodyMedium?.copyWith(
+                            color: tokens.onSurfaceMuted,
+                          ),
                         ),
                       ],
                     ),
                   ),
                 ],
               ),
-              const SizedBox(height: 20),
-
-              // Cleanup categories
+              const SizedBox(height: AppDimens.lg),
               if (storage.audioBytes > 0)
                 _buildCleanupOption(
                   title: 'Downloaded Audio Sermons',
-                  subtitle: '${storage.audioTracksCount} tracks in ${storage.audioSeriesCount} series',
+                  subtitle:
+                      '${storage.audioTracksCount} tracks in ${storage.audioSeriesCount} series',
                   size: storage.audioFormatted,
                   icon: Icons.headphones_rounded,
                   value: _cleanAudio,
                   onChanged: (v) => setState(() => _cleanAudio = v ?? false),
-                  tokens: tokens,
                 ),
-
               if (storage.fontsBytes > 0)
                 _buildCleanupOption(
                   title: 'Reader Typography Fonts',
@@ -150,9 +161,7 @@ class _SmartStorageCleanupSheetState extends State<SmartStorageCleanupSheet> {
                   icon: Icons.font_download_rounded,
                   value: _cleanFonts,
                   onChanged: (v) => setState(() => _cleanFonts = v ?? false),
-                  tokens: tokens,
                 ),
-
               if (storage.articlesBytes > 0)
                 _buildCleanupOption(
                   title: 'Offline Topical Articles',
@@ -161,65 +170,78 @@ class _SmartStorageCleanupSheetState extends State<SmartStorageCleanupSheet> {
                   icon: Icons.article_rounded,
                   value: _cleanArticles,
                   onChanged: (v) => setState(() => _cleanArticles = v ?? false),
-                  tokens: tokens,
                 ),
-
-              if (storage.audioBytes == 0 && storage.fontsBytes == 0 && storage.articlesBytes == 0)
+              if (storage.songsBytes > 0)
+                _buildCleanupOption(
+                  title: 'Offline Songbook',
+                  subtitle: 'Cached hymns and lyrics database',
+                  size: storage.songsFormatted,
+                  icon: Icons.music_note_rounded,
+                  value: _cleanSongs,
+                  onChanged: (v) => setState(() => _cleanSongs = v ?? false),
+                ),
+              if (!hasCleanable)
                 Padding(
-                  padding: const EdgeInsets.symmetric(vertical: 24),
+                  padding: const EdgeInsets.symmetric(vertical: AppDimens.xl),
                   child: Center(
                     child: Text(
                       'No non-essential caches present. Only core Bible and Dictionary databases are installed.',
                       textAlign: TextAlign.center,
-                      style: TextStyle(color: tokens.onSurfaceMuted, fontSize: 13),
+                      style: textTheme.bodyMedium?.copyWith(
+                        color: tokens.onSurfaceMuted,
+                      ),
                     ),
                   ),
                 ),
-
-              const SizedBox(height: 20),
-
-              // Action button
+              const SizedBox(height: AppDimens.lg),
               SizedBox(
                 width: double.infinity,
                 child: FilledButton.icon(
                   onPressed: reclaimBytes > 0 && !_isCleaning
                       ? () async {
                           setState(() => _isCleaning = true);
-                          await widget.controller.smartClean(
-                            clearAudio: _cleanAudio,
-                            clearFonts: _cleanFonts,
-                            clearArticles: _cleanArticles,
-                          );
+                          try {
+                            await widget.controller.smartClean(
+                              clearAudio: _cleanAudio && canCleanAudio,
+                              clearFonts: _cleanFonts && canCleanFonts,
+                              clearArticles: _cleanArticles && canCleanArticles,
+                              clearSongs: _cleanSongs && canCleanSongs,
+                            );
+                          } finally {
+                            if (mounted) {
+                              setState(() => _isCleaning = false);
+                            }
+                          }
                           if (context.mounted) {
                             Navigator.pop(context);
                           }
                         }
                       : null,
-                  icon: _isCleaning
-                      ? SizedBox(
-                          width: 16,
-                          height: 16,
-                          child: CircularProgressIndicator(
-                            strokeWidth: 2,
-                            color: colorScheme.onError,
-                          ),
-                        )
-                      : const Icon(Icons.delete_sweep_rounded, size: 18),
+                  icon: const Icon(Icons.delete_sweep_rounded, size: 18),
                   label: Text(
-                    reclaimBytes > 0 ? 'Clean Up $reclaimFormatted' : 'Select items to clean',
+                    _isCleaning
+                        ? 'Cleaning…'
+                        : reclaimBytes > 0
+                            ? 'Clean Up $reclaimFormatted'
+                            : 'Select items to clean',
                   ),
                   style: FilledButton.styleFrom(
                     backgroundColor: colorScheme.error,
                     foregroundColor: colorScheme.onError,
-                    padding: const EdgeInsets.symmetric(vertical: 14),
+                    minimumSize: const Size(0, AppDimens.minTouchTarget),
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: AppDimens.lg,
+                      vertical: AppDimens.md,
+                    ),
                   ),
                 ),
               ),
             ],
-            ),
           ),
         ),
       ),
+    );
+      },
     );
   }
 
@@ -230,42 +252,50 @@ class _SmartStorageCleanupSheetState extends State<SmartStorageCleanupSheet> {
     required IconData icon,
     required bool value,
     required ValueChanged<bool?> onChanged,
-    required AppTokens tokens,
   }) {
-    return Container(
-      margin: const EdgeInsets.only(bottom: 10),
-      decoration: BoxDecoration(
+    final tokens = context.tokens;
+    final textTheme = Theme.of(context).textTheme;
+
+    return Padding(
+      padding: const EdgeInsets.only(bottom: AppDimens.md),
+      child: Material(
         color: tokens.surfaceVariant,
-        borderRadius: BorderRadius.circular(12),
-        border: Border.all(
-          color: value ? tokens.accent.withValues(alpha: 0.5) : tokens.surfaceBorder,
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(AppDimens.radiusMd),
+          side: BorderSide(
+            color: value
+                ? tokens.accent.withValues(alpha: 0.5)
+                : tokens.surfaceBorder,
+          ),
         ),
-      ),
-      child: CheckboxListTile(
+        clipBehavior: Clip.antiAlias,
+        child: CheckboxListTile(
         value: value,
-        onChanged: onChanged,
+        onChanged: _isCleaning ? null : onChanged,
         activeColor: tokens.accent,
         checkColor: tokens.background,
         secondary: Container(
-          padding: const EdgeInsets.all(8),
+          padding: const EdgeInsets.all(AppDimens.sm),
           decoration: BoxDecoration(
             color: tokens.surface,
-            borderRadius: BorderRadius.circular(8),
+            borderRadius: BorderRadius.circular(AppDimens.radiusSm),
           ),
           child: Icon(icon, size: 20, color: tokens.onSurface),
         ),
         title: Text(
           title,
-          style: TextStyle(
+          style: textTheme.bodyMedium?.copyWith(
             color: tokens.onSurface,
-            fontSize: 13.5,
             fontWeight: FontWeight.bold,
           ),
         ),
         subtitle: Text(
           '$subtitle • $size',
-          style: TextStyle(color: tokens.onSurfaceMuted, fontSize: 11.5),
+          style: textTheme.bodyMedium?.copyWith(
+            color: tokens.onSurfaceMuted,
+          ),
         ),
+      ),
       ),
     );
   }

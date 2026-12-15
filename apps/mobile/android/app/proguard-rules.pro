@@ -57,3 +57,8 @@
 # Core Desugaring & Kotlin
 -dontwarn java.lang.invoke.**
 -dontwarn kotlin.**
+
+# Firebase Messaging
+-keep class androidx.work.** { *; }
+-keep class com.google.firebase.** { *; }
+-dontwarn com.google.firebase.**

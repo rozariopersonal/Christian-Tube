@@ -58,7 +58,7 @@ void main() {
             reason: 'overflow/exception at $width');
 
         // Top navigation bar adheres to No On-Screen Back Arrow standard
-        expect(find.byType(AppBar), findsOneWidget);
+        expect(find.byType(AppBar), findsNothing);
         expect(find.byIcon(Icons.arrow_back_rounded), findsNothing);
 
         // Video title is rendered
@@ -70,30 +70,30 @@ void main() {
         // Channel title is rendered
         expect(find.text('Grace Community'), findsOneWidget);
 
-        // Action buttons are rendered with heart-only Like (no hand/dislike)
-        expect(find.text('Like'), findsOneWidget);
+        // Action buttons are rendered with heart-only Favourite (no hand/dislike)
+        expect(find.text('Favourite'), findsOneWidget);
         expect(find.byIcon(Icons.favorite_border_rounded), findsOneWidget);
         expect(find.byIcon(Icons.thumb_up), findsNothing);
         expect(find.byIcon(Icons.thumb_up_outlined), findsNothing);
         expect(find.byIcon(Icons.thumb_down), findsNothing);
         expect(find.byIcon(Icons.thumb_down_outlined), findsNothing);
-        expect(find.text('Clip'), findsOneWidget);
         expect(find.text('Share'), findsOneWidget);
+        expect(find.text('Ask AI'), findsOneWidget);
         expect(find.text('Save'), findsOneWidget);
       });
     }
 
-    testWidgets('VideoActionBar toggles heart Like <-> Liked without counts or dislike',
+    testWidgets('VideoActionBar toggles heart Favourite without counts or dislike',
         (tester) async {
-      var isLiked = false;
+      var isFavourite = false;
       await tester.pumpWidget(
         MaterialApp(
           theme: testTheme(),
           home: Scaffold(
             body: StatefulBuilder(
               builder: (context, setState) => VideoActionBar(
-                isLiked: isLiked,
-                onToggleLike: () => setState(() => isLiked = !isLiked),
+                isFavourite: isFavourite,
+                onToggleFavourite: () => setState(() => isFavourite = !isFavourite),
                 onClip: () {},
                 onShare: () {},
                 onSave: () {},
@@ -104,22 +104,22 @@ void main() {
         ),
       );
 
-      expect(find.text('Like'), findsOneWidget);
+      expect(find.text('Favourite'), findsOneWidget);
       expect(find.byIcon(Icons.favorite_border_rounded), findsOneWidget);
       expect(find.byIcon(Icons.thumb_up), findsNothing);
       expect(find.byIcon(Icons.thumb_down), findsNothing);
 
-      await tester.tap(find.text('Like'));
+      await tester.tap(find.text('Favourite'));
       await tester.pumpAndSettle();
 
-      expect(find.text('Liked'), findsOneWidget);
+      expect(find.text('Favourite'), findsOneWidget);
       expect(find.byIcon(Icons.favorite_rounded), findsOneWidget);
       expect(find.text('1'), findsNothing);
 
-      await tester.tap(find.text('Liked'));
+      await tester.tap(find.text('Favourite'));
       await tester.pumpAndSettle();
 
-      expect(find.text('Like'), findsOneWidget);
+      expect(find.text('Favourite'), findsOneWidget);
       expect(find.byIcon(Icons.favorite_border_rounded), findsOneWidget);
     });
 
@@ -130,7 +130,7 @@ void main() {
       await tester.pump(const Duration(milliseconds: 300));
 
       expect(tester.takeException(), isNull);
-      expect(find.byType(AppBar), findsOneWidget);
+      expect(find.byType(AppBar), findsNothing);
       expect(find.byIcon(Icons.arrow_back_rounded), findsNothing);
       expect(find.text('Grace Community'), findsOneWidget);
     });
@@ -182,7 +182,7 @@ void main() {
       setSurfaceSize(tester, 390, 844); // Portrait phone
       await tester.pumpWidget(createSubject());
       await tester.pump(const Duration(milliseconds: 300));
-      expect(find.byType(AppBar), findsOneWidget);
+      expect(find.byType(AppBar), findsNothing);
 
       // Rotate to phone landscape (enters fullscreen)
       setSurfaceSize(tester, 844, 390);
@@ -198,7 +198,7 @@ void main() {
       setSurfaceSize(tester, 390, 844);
       await tester.pumpWidget(createSubject());
       await tester.pump(const Duration(milliseconds: 300));
-      expect(find.byType(AppBar), findsOneWidget);
+      expect(find.byType(AppBar), findsNothing);
 
       // Advance timers for portrait transition resume retries
       await tester.pump(const Duration(milliseconds: 1000));

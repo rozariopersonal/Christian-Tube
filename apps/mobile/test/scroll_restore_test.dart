@@ -1,0 +1,267 @@
+import 'dart:convert';
+import 'dart:typed_data';
+
+import 'package:dio/dio.dart';
+import 'package:flutter/material.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:go_router/go_router.dart';
+import 'package:mobile/core/api/api_client.dart';
+import 'package:mobile/core/theme/app_tokens.dart';
+import 'package:mobile/features/auth/auth_service.dart';
+import 'package:mobile/features/channels/channel_service.dart';
+import 'package:mobile/features/feed/video_feed_screen.dart';
+import 'package:mobile/features/feed/video_service.dart';
+import 'package:mobile/features/shorts/services/community_shorts_controller.dart';
+import 'package:mobile/features/shorts/services/shorts_orchestrator_service.dart';
+import 'package:mobile/features/shorts/shorts_feed_screen.dart';
+import 'package:mobile/features/shorts/widgets/fullscreen_shorts_player.dart';
+import 'package:shared_preferences/shared_preferences.dart';
+
+class _ScrollTestAdapter implements HttpClientAdapter {
+  @override
+  Future<ResponseBody> fetch(
+    RequestOptions options,
+    Stream<Uint8List>? requestStream,
+    Future<void>? cancelFuture,
+  ) async {
+    if (options.path.contains('/videos')) {
+      final isShort = options.queryParameters['type'] == 'SHORT';
+      final items = List.generate(
+        14,
+        (i) => {
+          'id': isShort ? 'short-$i' : 'video-$i',
+          'title': isShort ? 'Short $i' : 'Video $i',
+          'type': isShort ? 'SHORT' : 'VIDEO',
+          'videoUrl': 'https://example.com/$i.mp4',
+          'channelId': 'ch1',
+          'channelTitle': 'Channel 1',
+          'channelAvatarUrl': '',
+          'thumbnailUrl': '',
+          'publishedAt': '2026-01-01T00:00:00Z',
+          'duration': isShort ? '0:30' : '5:00',
+          'durationSeconds': isShort ? 30 : 300,
+          'viewCount': 100,
+        },
+      );
+      return ResponseBody.fromString(
+        jsonEncode(items),
+        200,
+        headers: {
+          Headers.contentTypeHeader: [Headers.jsonContentType],
+        },
+      );
+    }
+    return ResponseBody.fromString(
+      jsonEncode([]),
+      200,
+      headers: {
+        Headers.contentTypeHeader: [Headers.jsonContentType],
+      },
+    );
+  }
+
+  @override
+  void close({bool force = false}) {}
+}
+
+class _StubAuth extends AuthService {
+  @override
+  bool get isAuthenticated => false;
+}
+
+ThemeData _testTheme() => ThemeData(
+      colorScheme: ColorScheme.fromSeed(seedColor: Colors.blue),
+      extensions: const [AppTokens.light],
+    );
+
+void main() {
+  TestWidgetsFlutterBinding.ensureInitialized();
+
+  final cachedVideos = List.generate(
+    14,
+    (i) => {
+      'id': 'video-$i',
+      'title': 'Video $i',
+      'type': 'VIDEO',
+      'channelId': 'ch1',
+      'channelTitle': 'Channel 1',
+      'channelAvatarUrl': '',
+      'thumbnailUrl': '',
+      'publishedAt': '2026-01-01T00:00:00Z',
+      'duration': '5:00',
+      'viewCount': 100,
+    },
+  );
+
+  setUp(() {
+    SharedPreferences.setMockInitialValues({
+      'subscribed_channel_ids': ['ch1'],
+      'ct_cached_home_feed': jsonEncode(cachedVideos),
+    });
+    ShortsOrchestratorService().cancelRetryLoopForTest();
+  });
+
+  tearDown(() {
+    ShortsOrchestratorService().cancelRetryLoopForTest();
+  });
+
+  testWidgets(
+      'ShortsFeedScreen restores grid scroll offset after closing player',
+      (tester) async {
+    final adapter = _ScrollTestAdapter();
+    final apiClient = ApiClient();
+    apiClient.dio.httpClientAdapter = adapter;
+    final channelDio = Dio()..httpClientAdapter = adapter;
+    final channelService = ChannelService.forTesting(dio: channelDio);
+    channelService.toggleSubscribe('ch1');
+
+    final controller = CommunityShortsController(
+      apiClient: apiClient,
+      subscribedChannelIds: channelService.subscribedChannelIds,
+    );
+
+    await tester.binding.setSurfaceSize(const Size(390, 800));
+    addTearDown(() => tester.binding.setSurfaceSize(null));
+
+    final router = GoRouter(
+      initialLocation: '/shorts',
+      routes: [
+        GoRoute(
+          path: '/shorts',
+          builder: (context, state) => Scaffold(
+            body: ShortsFeedScreen(
+              authService: _StubAuth(),
+              channelService: channelService,
+              communityController: controller,
+            ),
+          ),
+        ),
+      ],
+    );
+
+    await tester.pumpWidget(
+      MaterialApp.router(
+        theme: _testTheme(),
+        routerConfig: router,
+      ),
+    );
+    for (var i = 0; i < 6; i++) {
+      await tester.pump(const Duration(milliseconds: 50));
+    }
+
+    final scrollable = find.descendant(
+      of: find.byType(CustomScrollView),
+      matching: find.byType(Scrollable),
+    );
+    await tester.drag(scrollable, const Offset(0, -400));
+    await tester.pump(const Duration(milliseconds: 100));
+
+    final scrolledBefore =
+        tester.state<ScrollableState>(scrollable).position.pixels;
+    expect(scrolledBefore, greaterThan(0));
+
+    // Open a short in FullscreenShortsPlayer (pick one below the top filter bar)
+    await tester.tap(find.text('Short 6').first);
+    await tester.pump();
+    // Consume InAppWebViewPlatform.instance != null in headless test VM.
+    while (tester.takeException() != null) {}
+    await tester.pump(const Duration(milliseconds: 350));
+    while (tester.takeException() != null) {}
+    expect(find.byType(FullscreenShortsPlayer), findsOneWidget);
+
+    // Close FullscreenShortsPlayer via onClose
+    final player = tester.widget<FullscreenShortsPlayer>(
+      find.byType(FullscreenShortsPlayer),
+    );
+    player.onClose();
+    await tester.pump();
+    while (tester.takeException() != null) {}
+    await tester.pump(const Duration(milliseconds: 350));
+    while (tester.takeException() != null) {}
+
+    final restoredScrollable = find.descendant(
+      of: find.byType(CustomScrollView),
+      matching: find.byType(Scrollable),
+    );
+    final scrolledAfter =
+        tester.state<ScrollableState>(restoredScrollable).position.pixels;
+    expect(scrolledAfter, closeTo(scrolledBefore, 1.0));
+  });
+
+  testWidgets(
+      'VideoFeedScreen preserves scroll offset across unmount and remount',
+      (tester) async {
+    final adapter = _ScrollTestAdapter();
+    final videoDio = Dio()..httpClientAdapter = adapter;
+    final channelDio = Dio()..httpClientAdapter = adapter;
+    final videoService = VideoService.forTesting(dio: videoDio);
+    final channelService = ChannelService.forTesting(dio: channelDio);
+    channelService.toggleSubscribe('ch1');
+    await tester.runAsync(() async {
+      videoService.updateSubscribedChannelIds({'ch1'});
+      await videoService.refreshVideos();
+    });
+
+    await tester.binding.setSurfaceSize(const Size(390, 800));
+    addTearDown(() => tester.binding.setSurfaceSize(null));
+
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: _testTheme(),
+        home: Scaffold(
+          body: VideoFeedScreen(
+            authService: _StubAuth(),
+            videoService: videoService,
+            channelService: channelService,
+          ),
+        ),
+      ),
+    );
+    for (var i = 0; i < 6; i++) {
+      await tester.pump(const Duration(milliseconds: 50));
+    }
+
+    expect(videoService.videos.length, 14);
+    expect(find.text('Video 0'), findsOneWidget);
+
+    final listScrollable = find.byWidgetPredicate(
+      (w) => w is Scrollable && w.axisDirection == AxisDirection.down,
+    );
+    await tester.drag(listScrollable, const Offset(0, -350));
+    await tester.pump(const Duration(milliseconds: 100));
+
+    final scrolledBefore =
+        tester.state<ScrollableState>(listScrollable).position.pixels;
+    expect(scrolledBefore, greaterThan(0));
+
+    // Unmount VideoFeedScreen (simulating ShellRoute swap to /watch/:id)
+    await tester.pumpWidget(
+      MaterialApp(theme: _testTheme(), home: const Scaffold(body: SizedBox())),
+    );
+    await tester.pump();
+
+    // Remount VideoFeedScreen (simulating pop back to /feed)
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: _testTheme(),
+        home: Scaffold(
+          body: VideoFeedScreen(
+            authService: _StubAuth(),
+            videoService: videoService,
+            channelService: channelService,
+          ),
+        ),
+      ),
+    );
+    for (var i = 0; i < 6; i++) {
+      await tester.pump(const Duration(milliseconds: 50));
+    }
+
+    final restoredScrollable = find.byWidgetPredicate(
+      (w) => w is Scrollable && w.axisDirection == AxisDirection.down,
+    );
+    final scrolledAfter =
+        tester.state<ScrollableState>(restoredScrollable).position.pixels;
+    expect(scrolledAfter, closeTo(scrolledBefore, 1.0));
+  });
+}

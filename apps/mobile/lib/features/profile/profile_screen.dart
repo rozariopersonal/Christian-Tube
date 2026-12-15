@@ -4,7 +4,13 @@ import 'package:cached_network_image/cached_network_image.dart';
 import 'package:go_router/go_router.dart';
 import '../auth/auth_service.dart';
 import '../channels/channel_service.dart';
+import '../discovery/controllers/feature_discovery_controller.dart';
+import '../discovery/widgets/discover_feature_card.dart';
 import '../engines/scripture/services/saved_scripture_service.dart';
+import '../help/controllers/help_tour_controller.dart';
+import '../help/l10n/help_strings_resolver.dart';
+import '../playlists/services/playlist_service.dart';
+import '../playlists/services/watch_later_service.dart';
 import 'user_service.dart';
 import 'widgets/app_share_dialog.dart';
 import '../feedback/widgets/voice_feedback_sheet.dart';
@@ -12,15 +18,17 @@ import '../../core/theme/app_tokens.dart';
 import '../../core/theme/theme_service.dart';
 import '../../core/layout/adaptivity.dart';
 import '../../core/layout/content_width.dart';
+import '../../core/navigation/navigation_history_service.dart';
 import '../../core/models/video.dart';
-import '../../core/config/app_config.dart';
-import '../admin/widgets/promotion_sheet.dart';
+import '../../core/models/user.dart';
+import '../admin/services/admin_pending_requests_service.dart';
 
-class ProfileScreen extends StatelessWidget {
+class ProfileScreen extends StatefulWidget {
   final AuthService authService;
   final UserService userService;
   final ChannelService channelService;
   final ThemeService themeService;
+  final FeatureDiscoveryController? discoveryController;
 
   const ProfileScreen({
     super.key,
@@ -28,79 +36,111 @@ class ProfileScreen extends StatelessWidget {
     required this.userService,
     required this.channelService,
     required this.themeService,
+    this.discoveryController,
   });
 
-  void _showQuickSignInDialog(BuildContext context) {
-    final nameCtrl = TextEditingController();
-    final emailCtrl = TextEditingController();
-    showDialog(
+  @override
+  State<ProfileScreen> createState() => _ProfileScreenState();
+}
+
+class _ProfileScreenState extends State<ProfileScreen> {
+  late final FeatureDiscoveryController _discoveryController =
+      widget.discoveryController ?? FeatureDiscoveryController();
+  late final bool _ownsDiscoveryController =
+      widget.discoveryController == null;
+
+  @override
+  void initState() {
+    super.initState();
+    _discoveryController.load('profile');
+  }
+
+  @override
+  void dispose() {
+    if (_ownsDiscoveryController) {
+      _discoveryController.dispose();
+    }
+    super.dispose();
+  }
+
+  Future<bool> _confirmAccountSwitch(
+    BuildContext context,
+    User current,
+    User next,
+  ) async {
+    final currentLabel =
+        current.email.isNotEmpty ? current.email : current.displayName;
+    final nextLabel = next.email.isNotEmpty ? next.email : next.displayName;
+    final confirmed = await showDialog<bool>(
       context: context,
-      builder: (ctx) => AlertDialog(
-        title: Text('Sign In to ${AppConfig.appName}'),
-        content: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            const Text(
-              'Enter your email to sign in or test Admin access if configured.',
-              style: TextStyle(fontSize: 13),
-            ),
-            const SizedBox(height: 16),
-            TextField(
-              controller: nameCtrl,
-              decoration: const InputDecoration(
-                labelText: 'Display Name',
-                border: OutlineInputBorder(),
-              ),
-            ),
-            const SizedBox(height: 12),
-            TextField(
-              controller: emailCtrl,
-              decoration: const InputDecoration(
-                labelText: 'Email Address',
-                border: OutlineInputBorder(),
-              ),
-            ),
-          ],
+      builder: (dialogContext) => AlertDialog(
+        title: const Text('Switch account?'),
+        content: Text(
+          'Continue as $nextLabel? Local data and offline downloads for $currentLabel will be removed from this device.',
         ),
         actions: [
           TextButton(
-            onPressed: () => Navigator.pop(ctx),
+            onPressed: () => Navigator.of(dialogContext).pop(false),
             child: const Text('Cancel'),
           ),
-          ElevatedButton(
-            onPressed: () async {
-              Navigator.pop(ctx);
-              final user = await authService.signInAsGuest(
-                  nameCtrl.text, emailCtrl.text);
-              if (context.mounted) {
-                ScaffoldMessenger.of(context).showSnackBar(
-                  SnackBar(content: Text('Signed in as ${user.displayName}')),
-                );
-              }
-            },
-            child: const Text('Sign In'),
+          FilledButton(
+            onPressed: () => Navigator.of(dialogContext).pop(true),
+            child: const Text('Switch account'),
           ),
         ],
       ),
     );
+    return confirmed == true;
   }
 
-  void _handleGoogleSignIn(BuildContext context) async {
-    final user = await authService.signInWithGoogle();
+  Future<bool> _confirmSignOut(BuildContext context) async {
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (dialogContext) => AlertDialog(
+        title: const Text('Sign out and clear this device?'),
+        content: const Text(
+          'This removes this account’s cached data and offline downloads from this device. Your account and cloud data are not deleted.',
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.of(dialogContext).pop(false),
+            child: const Text('Cancel'),
+          ),
+          FilledButton(
+            style: FilledButton.styleFrom(
+              backgroundColor: Theme.of(dialogContext).colorScheme.error,
+              foregroundColor: Theme.of(dialogContext).colorScheme.onError,
+            ),
+            onPressed: () => Navigator.of(dialogContext).pop(true),
+            child: const Text('Sign out and clear data'),
+          ),
+        ],
+      ),
+    );
+    return confirmed == true;
+  }
+
+  Future<void> _handleSignOut(BuildContext context) async {
+    if (!await _confirmSignOut(context) || !context.mounted) return;
+    final router = GoRouter.maybeOf(context);
+    await widget.authService.signOut();
+    NavigationHistoryService.instance.resetToTab('/feed');
+    router?.go('/onboarding');
+  }
+
+  Future<void> _handleGoogleSignIn(BuildContext context) async {
+    final user = await widget.authService.signInWithGoogle(
+      onConfirmAccountSwitch: (current, next) =>
+          _confirmAccountSwitch(context, current, next),
+    );
     if (context.mounted) {
       if (user != null) {
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(content: Text('Welcome, ${user.displayName}!')),
         );
-      } else if (authService.lastError != null) {
+      } else if (widget.authService.lastError != null) {
         ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(
-            content: Text(authService.lastError!),
-            action: SnackBarAction(
-              label: 'Quick Sign-In',
-              onPressed: () => _showQuickSignInDialog(context),
-            ),
-          ),
+          SnackBar(content: Text(widget.authService.lastError!)),
         );
       }
     }
@@ -109,15 +149,28 @@ class ProfileScreen extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return AnimatedBuilder(
-      animation: Listenable.merge([authService, userService]),
+      animation: Listenable.merge([
+        widget.authService,
+        widget.userService,
+        _discoveryController,
+        HelpTourController.instance,
+        WatchLaterService.instance,
+        PlaylistService.instance,
+      ]),
       builder: (context, _) {
-        final user = authService.currentUser;
-        final isAdmin = authService.isAdmin;
-        final history = userService.history;
-        final playlists = userService.playlists;
+        final user = widget.authService.currentUser;
+        final isAdmin = widget.authService.isAdmin;
+        final history = widget.userService.history;
+        final playlists = PlaylistService.instance.playlists;
+        final watchLaterCount = WatchLaterService.instance.count;
+        final helpStrings = HelpStringsResolver.of(
+          context,
+          overrideLangCode: HelpTourController.instance.state.langOverride,
+        );
 
         return Scaffold(
           appBar: AppBar(
+            automaticallyImplyLeading: false,
             title: Row(
               mainAxisSize: MainAxisSize.min,
               children: [
@@ -161,16 +214,6 @@ class ProfileScreen extends StatelessWidget {
                   ]
                 : [
                     IconButton(
-                      icon: const Icon(Icons.cast_outlined),
-                      tooltip: 'Cast',
-                      onPressed: () {},
-                    ),
-                    IconButton(
-                      icon: const Icon(Icons.notifications_none_outlined),
-                      tooltip: 'Notifications',
-                      onPressed: () {},
-                    ),
-                    IconButton(
                       icon: const Icon(Icons.settings_outlined),
                       tooltip: 'Settings',
                       onPressed: () {
@@ -187,101 +230,147 @@ class ProfileScreen extends StatelessWidget {
                 Padding(
                   padding: const EdgeInsets.symmetric(horizontal: 16),
                   child: user != null
-                      ? Row(
+                      ? Column(
+                          crossAxisAlignment: CrossAxisAlignment.stretch,
                           children: [
-                            CircleAvatar(
-                              radius: 34,
-                              backgroundColor:
-                                  Theme.of(context).colorScheme.primary,
-                              backgroundImage: user.photoUrl != null
-                                  ? NetworkImage(user.photoUrl!)
-                                  : null,
-                              child: user.photoUrl == null
-                                  ? Text(
-                                      user.displayName.isNotEmpty
-                                          ? user.displayName[0].toUpperCase()
-                                          : 'U',
-                                      style: TextStyle(
-                                          color: Theme.of(context)
-                                              .colorScheme
-                                              .onPrimary,
-                                          fontSize: 24,
-                                          fontWeight: FontWeight.bold),
-                                    )
-                                  : null,
-                            ),
-                            const SizedBox(width: 16),
-                            Expanded(
-                              child: Column(
-                                crossAxisAlignment: CrossAxisAlignment.start,
-                                children: [
-                                  Row(
-                                    children: [
-                                      Flexible(
-                                        child: Text(
-                                          user.displayName,
-                                          style: const TextStyle(
-                                              fontWeight: FontWeight.bold,
-                                              fontSize: 18),
-                                        ),
-                                      ),
-                                      if (isAdmin) ...[
-                                        const SizedBox(width: 8),
-                                        Container(
-                                          padding: const EdgeInsets.symmetric(
-                                              horizontal: 6, vertical: 2),
-                                          decoration: BoxDecoration(
-                                            color: Theme.of(context)
-                                                .colorScheme
-                                                .primary,
-                                            borderRadius:
-                                                BorderRadius.circular(6),
-                                          ),
-                                          child: Text('ADMIN',
-                                              style: TextStyle(
-                                                  color: ColorScheme.of(context)
-                                                      .onPrimary,
-                                                  fontSize: 11,
-                                                  fontWeight: FontWeight.bold)),
-                                        ),
-                                      ],
-                                    ],
-                                  ),
-                                  const SizedBox(height: 2),
-                                  Text(user.email,
-                                      style: TextStyle(
-                                          color: context.tokens.onSurfaceMuted,
-                                          fontSize: 13)),
-                                  const SizedBox(height: 4),
-                                  Wrap(
-                                    crossAxisAlignment:
-                                        WrapCrossAlignment.center,
-                                    children: [
-                                      InkWell(
-                                        onTap: () => _handleGoogleSignIn(context),
-                                        child: Text('Switch account',
-                                            style: TextStyle(
-                                                color: context.tokens.accent,
-                                                fontSize: 13,
-                                                fontWeight: FontWeight.w600)),
-                                      ),
-                                      Text('  •  ',
+                            Row(
+                              children: [
+                                CircleAvatar(
+                                  radius: 28,
+                                  backgroundColor:
+                                      Theme.of(context).colorScheme.primary,
+                                  backgroundImage: user.photoUrl != null
+                                      ? NetworkImage(user.photoUrl!)
+                                      : null,
+                                  child: user.photoUrl == null
+                                      ? Text(
+                                          user.displayName.isNotEmpty
+                                              ? user.displayName[0]
+                                                  .toUpperCase()
+                                              : 'U',
                                           style: TextStyle(
-                                              color: context
-                                                  .tokens.onSurfaceDisabled,
-                                              fontSize: 13)),
-                                      InkWell(
-                                        onTap: () => authService.signOut(),
-                                        child: Text('Sign out',
-                                            style: TextStyle(
-                                                color: context
-                                                    .tokens.onSurfaceMuted,
-                                                fontSize: 13)),
+                                              color: Theme.of(context)
+                                                  .colorScheme
+                                                  .onPrimary,
+                                              fontSize: 22,
+                                              fontWeight: FontWeight.bold),
+                                        )
+                                      : null,
+                                ),
+                                const SizedBox(width: 14),
+                                Expanded(
+                                  child: Column(
+                                    crossAxisAlignment:
+                                        CrossAxisAlignment.start,
+                                    children: [
+                                      Row(
+                                        children: [
+                                          Flexible(
+                                            child: Text(
+                                              user.displayName,
+                                              overflow: TextOverflow.ellipsis,
+                                              style: const TextStyle(
+                                                  fontWeight: FontWeight.bold,
+                                                  fontSize: 18),
+                                            ),
+                                          ),
+                                          if (isAdmin) ...[
+                                            const SizedBox(width: 8),
+                                            Container(
+                                              padding:
+                                                  const EdgeInsets.symmetric(
+                                                      horizontal: 6,
+                                                      vertical: 2),
+                                              decoration: BoxDecoration(
+                                                color: Theme.of(context)
+                                                    .colorScheme
+                                                    .primary,
+                                                borderRadius:
+                                                    BorderRadius.circular(6),
+                                              ),
+                                              child: Text('ADMIN',
+                                                  style: TextStyle(
+                                                      color: ColorScheme.of(
+                                                              context)
+                                                          .onPrimary,
+                                                      fontSize: 11,
+                                                      fontWeight:
+                                                          FontWeight.bold)),
+                                            ),
+                                          ],
+                                        ],
+                                      ),
+                                      const SizedBox(height: 2),
+                                      Text(
+                                        user.email,
+                                        overflow: TextOverflow.ellipsis,
+                                        style: TextStyle(
+                                            color:
+                                                context.tokens.onSurfaceMuted,
+                                            fontSize: 13),
                                       ),
                                     ],
                                   ),
-                                ],
-                              ),
+                                ),
+                              ],
+                            ),
+                            const SizedBox(height: 14),
+                            Row(
+                              children: [
+                                Expanded(
+                                  child: TextButton.icon(
+                                    onPressed: widget.authService.isLoading
+                                        ? null
+                                        : () => _handleGoogleSignIn(context),
+                                    style: TextButton.styleFrom(
+                                      backgroundColor:
+                                          context.tokens.surfaceVariant,
+                                      foregroundColor:
+                                          context.tokens.onSurface,
+                                      shape: const StadiumBorder(),
+                                      minimumSize: const Size(0, 38),
+                                      padding: const EdgeInsets.symmetric(
+                                          horizontal: 12),
+                                    ),
+                                    icon: Icon(
+                                      Icons.switch_account_outlined,
+                                      size: 18,
+                                      color:
+                                          Theme.of(context).colorScheme.primary,
+                                    ),
+                                    label: const Text(
+                                      'Switch account',
+                                      overflow: TextOverflow.ellipsis,
+                                      style: TextStyle(
+                                          fontSize: 13,
+                                          fontWeight: FontWeight.w500),
+                                    ),
+                                  ),
+                                ),
+                                const SizedBox(width: 8),
+                                TextButton.icon(
+                                  onPressed: () => _handleSignOut(context),
+                                  style: TextButton.styleFrom(
+                                    backgroundColor: Theme.of(context)
+                                        .colorScheme
+                                        .error
+                                        .withValues(alpha: 0.10),
+                                    foregroundColor:
+                                        Theme.of(context).colorScheme.error,
+                                    shape: const StadiumBorder(),
+                                    minimumSize: const Size(0, 38),
+                                    padding: const EdgeInsets.symmetric(
+                                        horizontal: 14),
+                                  ),
+                                  icon: const Icon(Icons.logout, size: 18),
+                                  label: const Text(
+                                    'Sign out',
+                                    style: TextStyle(
+                                        fontSize: 13,
+                                        fontWeight: FontWeight.w500),
+                                  ),
+                                ),
+                              ],
                             ),
                           ],
                         )
@@ -294,17 +383,17 @@ class ProfileScreen extends StatelessWidget {
                           child: Column(
                             children: [
                               const Text(
-                                'Sign in to sync your followed channels, watch plans, and access admin tools.',
+                                'Sign in to sync your followed channels, playlists, and access admin tools.',
                                 textAlign: TextAlign.center,
                                 style: TextStyle(fontSize: 13),
                               ),
                               const SizedBox(height: 14),
-                              if (authService.isLoading)
+                              if (widget.authService.isLoading)
                                 const Center(
                                     child: Padding(
                                         padding: EdgeInsets.all(8),
                                         child: CircularProgressIndicator()))
-                              else ...[
+                              else
                                 ElevatedButton.icon(
                                   style: ElevatedButton.styleFrom(
                                     backgroundColor: context.tokens.onSurface,
@@ -329,16 +418,6 @@ class ProfileScreen extends StatelessWidget {
                                       style: TextStyle(
                                           fontWeight: FontWeight.bold)),
                                 ),
-                                const SizedBox(height: 8),
-                                TextButton.icon(
-                                  onPressed: () =>
-                                      _showQuickSignInDialog(context),
-                                  icon: const Icon(Icons.email_outlined,
-                                      size: 16),
-                                  label: const Text('Sign In with Email / Name',
-                                      style: TextStyle(fontSize: 13)),
-                                ),
-                              ],
                             ],
                           ),
                         ),
@@ -349,14 +428,15 @@ class ProfileScreen extends StatelessWidget {
                 if (isAdmin) ...[
                   Padding(
                     padding: const EdgeInsets.symmetric(horizontal: 16),
-                    child: Container(
-                      padding: const EdgeInsets.all(14),
-                      decoration: BoxDecoration(
-                        color: context.tokens.surfaceVariant,
+                    child: Material(
+                      color: context.tokens.surfaceVariant,
+                      shape: RoundedRectangleBorder(
                         borderRadius: BorderRadius.circular(16),
-                        border: Border.all(color: context.tokens.surfaceBorder),
+                        side: BorderSide(color: context.tokens.surfaceBorder),
                       ),
-                      child: Column(
+                      child: Padding(
+                        padding: const EdgeInsets.all(14),
+                        child: Column(
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
                           Row(
@@ -387,26 +467,42 @@ class ProfileScreen extends StatelessWidget {
                               context.push('/admin-users');
                             },
                           ),
-                          if (AppConfig.isBeta) ...[
-                            const Divider(height: 16),
-                            ListTile(
-                              contentPadding: EdgeInsets.zero,
-                              leading: Icon(Icons.rocket_launch_outlined,
-                                  color: context.tokens.accent),
-                              title: const Text('Promote to Production',
-                                  style: TextStyle(
-                                      fontWeight: FontWeight.bold, fontSize: 13)),
-                              subtitle: const Text(
-                                  'Release tested beta changes to production users',
-                                  style: TextStyle(fontSize: 13)),
-                              trailing: const Icon(Icons.chevron_right, size: 20),
-                              onTap: () {
-                                PromotionSheet.show(context);
-                              },
-                            ),
-                          ],
+                          ListTile(
+                            contentPadding: EdgeInsets.zero,
+                            leading: Icon(Icons.analytics_outlined,
+                                color: context.tokens.accent),
+                            title: const Text('Analytics Heatmap',
+                                style: TextStyle(
+                                    fontWeight: FontWeight.bold, fontSize: 13)),
+                            subtitle: const Text(
+                                'Feature adoption, settings usage & discovery lift',
+                                style: TextStyle(fontSize: 13)),
+                            trailing: const Icon(Icons.chevron_right, size: 20),
+                            onTap: () {
+                              context.push('/admin/analytics');
+                            },
+                          ),
                         ],
                       ),
+                    ),
+                    ),
+                  ),
+                  const SizedBox(height: 16),
+                ],
+
+                if (_discoveryController.state.recommendation != null &&
+                    !_discoveryController.state.dismissed) ...[
+                  Padding(
+                    padding: const EdgeInsets.symmetric(horizontal: 16),
+                    child: DiscoverFeatureCard(
+                      recommendation: _discoveryController.state.recommendation,
+                      dismissed: _discoveryController.state.dismissed,
+                      onAccept: () => _discoveryController.accept(
+                        (route) {
+                          if (context.mounted) context.push(route);
+                        },
+                      ),
+                      onDismiss: () => _discoveryController.dismiss(),
                     ),
                   ),
                   const SizedBox(height: 16),
@@ -458,6 +554,35 @@ class ProfileScreen extends StatelessWidget {
 
                 const Divider(height: 24),
 
+                // Watch Later Section
+                ListTile(
+                  contentPadding: const EdgeInsets.symmetric(horizontal: 16),
+                  leading: Container(
+                    width: 40,
+                    height: 40,
+                    decoration: BoxDecoration(
+                      color: context.tokens.accent.withValues(alpha: 0.15),
+                      borderRadius: BorderRadius.circular(10),
+                    ),
+                    child: Icon(Icons.watch_later_rounded,
+                        color: context.tokens.accent),
+                  ),
+                  title: const Text('Watch Later',
+                      style:
+                          TextStyle(fontWeight: FontWeight.bold, fontSize: 15)),
+                  subtitle: Text(
+                    watchLaterCount == 1
+                        ? '1 video saved'
+                        : '$watchLaterCount videos saved',
+                    style: TextStyle(
+                        color: context.tokens.onSurfaceMuted, fontSize: 13),
+                  ),
+                  trailing: const Icon(Icons.chevron_right, size: 20),
+                  onTap: () {
+                    context.push('/watch-later');
+                  },
+                ),
+
                 // Saved Scriptures & Verses Section
                 ListTile(
                   contentPadding: const EdgeInsets.symmetric(horizontal: 16),
@@ -478,8 +603,8 @@ class ProfileScreen extends StatelessWidget {
                     valueListenable: SavedScriptureService().savedCountNotifier,
                     builder: (context, count, _) => Text(
                       count == 1
-                          ? '1 favorite verse saved'
-                          : '$count favorite verses saved',
+                          ? '1 favourite verse saved'
+                          : '$count favourite verses saved',
                       style: TextStyle(
                           color: context.tokens.onSurfaceMuted, fontSize: 13),
                     ),
@@ -519,14 +644,14 @@ class ProfileScreen extends StatelessWidget {
 
                 const Divider(height: 24),
 
-                // Playlists & Watch Plans Section Header
+                // Playlists Section Header
                 Padding(
                   padding: const EdgeInsets.symmetric(horizontal: 16),
                   child: Row(
                     children: [
                       const Expanded(
                         child: Text(
-                          'Playlists & Watch Plans',
+                          'Playlists',
                           maxLines: 1,
                           overflow: TextOverflow.ellipsis,
                           style: TextStyle(
@@ -540,9 +665,9 @@ class ProfileScreen extends StatelessWidget {
                       ),
                       TextButton(
                         onPressed: () {
-                          context.push('/watch-plans');
+                          context.push('/playlists');
                         },
-                        child: const Text('Watch Plans',
+                        child: const Text('View all',
                             style: TextStyle(fontWeight: FontWeight.w600)),
                       ),
                     ],
@@ -560,7 +685,7 @@ class ProfileScreen extends StatelessWidget {
                     ),
                   )
                 else
-                  ...playlists.map(
+                  ...playlists.take(5).map(
                     (p) => ListTile(
                       contentPadding:
                           const EdgeInsets.symmetric(horizontal: 16),
@@ -572,12 +697,15 @@ class ProfileScreen extends StatelessWidget {
                           borderRadius: BorderRadius.circular(8),
                         ),
                         child: Icon(Icons.playlist_play,
-                            color: Theme.of(context).colorScheme.error),
+                            color: context.tokens.accent),
                       ),
                       title: Text(p.title,
                           style: const TextStyle(
                               fontWeight: FontWeight.w600, fontSize: 14)),
-                      subtitle: Text('${p.videoCount} videos',
+                      subtitle: Text(
+                          p.videoCount == 1
+                              ? '1 video'
+                              : '${p.videoCount} videos',
                           style: TextStyle(
                               color: context.tokens.onSurfaceMuted,
                               fontSize: 13)),
@@ -591,47 +719,81 @@ class ProfileScreen extends StatelessWidget {
                 const Divider(height: 24),
 
                 // Channels Section
-                ListTile(
-                  contentPadding: const EdgeInsets.symmetric(horizontal: 16),
-                  leading: const Icon(Icons.category_outlined),
-                  title: const Text('Channels',
-                      style:
-                          TextStyle(fontWeight: FontWeight.bold, fontSize: 15)),
-                  trailing: const Icon(Icons.chevron_right, size: 20),
-                  onTap: () {
-                    context.push('/channels');
+                ListenableBuilder(
+                  listenable: AdminPendingRequestsService.instance,
+                  builder: (context, _) {
+                    final pendingCount = widget.authService.isAdmin
+                        ? AdminPendingRequestsService.instance.total
+                        : 0;
+                    return ListTile(
+                      contentPadding: const EdgeInsets.symmetric(horizontal: 16),
+                      leading: const Icon(Icons.category_outlined),
+                      title: const Text(
+                        'Channels',
+                        style: TextStyle(
+                          fontWeight: FontWeight.bold,
+                          fontSize: 15,
+                        ),
+                      ),
+                      trailing: Row(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          if (pendingCount > 0) ...[
+                            Container(
+                              padding: const EdgeInsets.symmetric(
+                                horizontal: 8,
+                                vertical: 2,
+                              ),
+                              decoration: BoxDecoration(
+                                color: context.tokens.accent,
+                                borderRadius: BorderRadius.circular(12),
+                              ),
+                              child: Text(
+                                '$pendingCount',
+                                style: TextStyle(
+                                  fontSize: 12,
+                                  fontWeight: FontWeight.bold,
+                                  color: context.tokens.onSurface,
+                                ),
+                              ),
+                            ),
+                            const SizedBox(width: 6),
+                          ],
+                          const Icon(Icons.chevron_right, size: 20),
+                        ],
+                      ),
+                      onTap: () {
+                        context.push(
+                          pendingCount > 0
+                              ? '/channels?tab=requests'
+                              : '/channels',
+                        );
+                      },
+                    );
                   },
                 ),
 
-                // Content & Feed Preferences Section
+                // Help & Quick Guides Section
                 ListTile(
                   contentPadding: const EdgeInsets.symmetric(horizontal: 16),
-                  leading: const Icon(Icons.tune_rounded),
-                  title: const Text('Content & Feed Preferences',
-                      style:
-                          TextStyle(fontWeight: FontWeight.bold, fontSize: 15)),
-                  subtitle: const Text(
-                      'Languages, video & shorts channels, Bible translations',
-                      style: TextStyle(fontSize: 13)),
+                  leading: const Icon(Icons.help_outline_rounded),
+                  title: Text(
+                    helpStrings.helpTitle,
+                    style: const TextStyle(
+                      fontWeight: FontWeight.bold,
+                      fontSize: 15,
+                    ),
+                  ),
+                  subtitle: Text(
+                    helpStrings.helpSubtitle,
+                    style: TextStyle(
+                      fontSize: 13,
+                      color: context.tokens.onSurfaceMuted,
+                    ),
+                  ),
                   trailing: const Icon(Icons.chevron_right, size: 20),
                   onTap: () {
-                    context.push('/preferences');
-                  },
-                ),
-
-                // Settings Section
-                ListTile(
-                  contentPadding: const EdgeInsets.symmetric(horizontal: 16),
-                  leading: const Icon(Icons.palette_outlined),
-                  title: const Text('Appearance, Fonts & Language',
-                      style:
-                          TextStyle(fontWeight: FontWeight.bold, fontSize: 15)),
-                  subtitle: const Text(
-                      'Dark Mode, AMOLED Black, Colors, Typography',
-                      style: TextStyle(fontSize: 13)),
-                  trailing: const Icon(Icons.chevron_right, size: 20),
-                  onTap: () {
-                    context.push('/settings');
+                    context.push('/help');
                   },
                 ),
 
@@ -707,7 +869,7 @@ class ProfileScreen extends StatelessWidget {
                       child: Text(
                         video.duration!,
                         style: TextStyle(
-                            color: context.tokens.onSurface,
+                            color: context.tokens.onScrim,
                             fontSize: 11,
                             fontWeight: FontWeight.bold),
                       ),
@@ -752,10 +914,11 @@ class ProfileScreen extends StatelessWidget {
           TextButton(
               onPressed: () => Navigator.pop(ctx), child: const Text('Cancel')),
           ElevatedButton(
-            onPressed: () {
-              if (titleController.text.trim().isNotEmpty) {
-                userService.createPlaylist(titleController.text.trim(), null);
-                Navigator.pop(ctx);
+            onPressed: () async {
+              final title = titleController.text.trim();
+              if (title.isNotEmpty) {
+                await PlaylistService.instance.createPlaylist(title);
+                if (ctx.mounted) Navigator.pop(ctx);
               }
             },
             child: const Text('Create'),

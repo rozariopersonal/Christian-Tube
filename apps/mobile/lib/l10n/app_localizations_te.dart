@@ -13,8 +13,6 @@ class AppLocalizationsTe extends AppLocalizations {
   @override
   String get channels => 'ఛానెల్స్';
   @override
-  String get watchPlans => 'ప్రణాళికలు';
-  @override
   String get profile => 'మీరు';
   @override
   String get search => 'వీడియోలను శోధించండి...';

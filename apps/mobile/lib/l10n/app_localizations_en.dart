@@ -13,8 +13,6 @@ class AppLocalizationsEn extends AppLocalizations {
   @override
   String get channels => 'Channels';
   @override
-  String get watchPlans => 'Watch Plans';
-  @override
   String get profile => 'You';
   @override
   String get search => 'Search ${AppConfig.appName} videos...';

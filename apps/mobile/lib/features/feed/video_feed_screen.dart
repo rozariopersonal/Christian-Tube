@@ -5,102 +5,154 @@ import '../../core/theme/app_tokens.dart';
 import '../../core/layout/adaptivity.dart';
 import '../../core/layout/content_width.dart';
 import '../../core/models/video.dart';
-import '../../core/services/user_preference_service.dart';
 import '../../core/services/user_sync_service.dart';
+import '../../shared/ui/ai_search_icon.dart';
+import '../../shared/ui/content_filter_bar.dart';
+import '../../shared/ui/content_filter_sheet.dart';
 import '../../shared/ui/sync_avatar_button.dart';
 import '../../shared/ui/video_card.dart';
 import '../auth/auth_service.dart';
 import '../channels/channel_service.dart';
+import '../curated/services/video_groups_service.dart';
+import '../discovery/controllers/feature_discovery_controller.dart';
+import '../discovery/widgets/discover_feature_card.dart';
+import '../help/controllers/help_tour_controller.dart';
+import '../help/services/tour_target_registry.dart';
 import '../profile/user_service.dart';
 import 'video_service.dart';
-import 'package:cached_network_image/cached_network_image.dart';
 
 class VideoFeedScreen extends StatefulWidget {
   final AuthService? authService;
+  final VideoService? videoService;
+  final ChannelService? channelService;
+  final FeatureDiscoveryController? discoveryController;
 
-  const VideoFeedScreen({super.key, this.authService});
+  const VideoFeedScreen({
+    super.key,
+    this.authService,
+    this.videoService,
+    this.channelService,
+    this.discoveryController,
+  });
 
   @override
   State<VideoFeedScreen> createState() => _VideoFeedScreenState();
 }
 
 class _VideoFeedScreenState extends State<VideoFeedScreen> {
-  final VideoService _videoService = VideoService();
-  final ChannelService _channelService = ChannelService();
-  final UserPreferenceService _preferenceService = UserPreferenceService.instance;
+  static double _savedScrollOffset = 0.0;
 
-  Set<String> get _videoChannelIds => _preferenceService.preferences
-      .videoFeedChannels(_channelService.subscribedChannelIds);
-  final ScrollController _scrollController = ScrollController();
+  late final VideoService _videoService = widget.videoService ?? VideoService();
+  late final ChannelService _channelService =
+      widget.channelService ?? ChannelService();
+  late final AuthService _authService = widget.authService ?? AuthService();
+  final VideoGroupsService _groupsService = VideoGroupsService();
+  late final FeatureDiscoveryController _discoveryController =
+      widget.discoveryController ?? FeatureDiscoveryController();
+  late final bool _ownsDiscoveryController =
+      widget.discoveryController == null;
 
-  String _selectedCategory = 'All';
-  bool _showLikedOnly = false;
+  late final ScrollController _scrollController = ScrollController(
+    initialScrollOffset: _savedScrollOffset,
+  );
 
   @override
   void initState() {
     super.initState();
     _channelService.addListener(_onChannelsChanged);
-    _preferenceService.addListener(_onChannelsChanged);
     _loadInitialFeed();
+    _discoveryController.load('feed');
     _scrollController.addListener(_onScroll);
   }
 
   void _onChannelsChanged() {
     _videoService.updateSubscribedChannelIds(
-      _videoChannelIds,
+      _channelService.subscribedChannelIds,
       triggerRefresh: true,
     );
   }
 
   Future<void> _loadInitialFeed() async {
-    await _channelService.loadSubscriptions();
-    await _channelService.fetchChannels();
+    await Future.wait([
+      _channelService.loadSubscriptions(),
+      _channelService.fetchChannels(),
+      _groupsService.fetchPublicGroups(),
+    ]);
     _videoService.updateSubscribedChannelIds(
-      _videoChannelIds,
+      _channelService.subscribedChannelIds,
       triggerRefresh: true,
     );
   }
 
   void _onScroll() {
-    if (_showLikedOnly) return;
+    if (_scrollController.hasClients) {
+      _savedScrollOffset = _scrollController.offset;
+    }
+    if (_videoService.favouriteOnly) return;
     if (_scrollController.position.pixels >=
         _scrollController.position.maxScrollExtent - 400) {
       _videoService.fetchVideos();
     }
   }
 
+  void _resetScrollForUserFilter() {
+    _savedScrollOffset = 0.0;
+    if (_scrollController.hasClients) {
+      _scrollController.jumpTo(0.0);
+    }
+  }
+
   @override
   void dispose() {
     _channelService.removeListener(_onChannelsChanged);
-    _preferenceService.removeListener(_onChannelsChanged);
+    if (_ownsDiscoveryController) {
+      _discoveryController.dispose();
+    }
     _scrollController.dispose();
     super.dispose();
   }
 
-  static const String _filterWatched = '__watched__';
-  static const String _filterUnwatched = '__unwatched__';
-  static const String _filterInProgress = '__in_progress__';
-  static const String _filterLiked = '__liked__';
+  Future<void> _openFilterSheet(
+    List<FilterChannelOption> channels,
+    List<FilterGroupOption> groups,
+  ) async {
+    final result = await ContentFilterSheet.show(
+      context,
+      itemNoun: 'Videos',
+      statusOptions: FilterStatusOption.videoAndShortDefaults,
+      initialStatus: _videoService.watchStatus,
+      channels: channels,
+      initialChannelIds: _videoService.selectedChannelIds,
+      groups: groups,
+      initialGroupIds: _videoService.selectedGroupIds,
+      onManageChannels: () => context.push('/channels'),
+    );
+    if (result == null || !mounted) return;
+    _resetScrollForUserFilter();
+    _videoService.setViewFilters(
+      watchStatus: result.status,
+      channelIds: result.channelIds,
+      groupIds: result.groupIds,
+    );
+  }
 
-  List<Video> _applyStatusFilter(List<Video> raw) {
+  List<Video> _applyStatusFilter(List<Video> raw, String watchStatus) {
     final userService = UserService();
-    switch (_selectedCategory) {
-      case _filterWatched:
+    switch (watchStatus) {
+      case 'watched':
         return raw
             .where((v) => userService.isWatched(v.id, duration: v.duration))
             .toList();
-      case _filterUnwatched:
+      case 'unwatched':
         return raw
             .where((v) => !userService.isWatched(v.id, duration: v.duration))
             .toList();
-      case _filterInProgress:
+      case 'in_progress':
         return raw
             .where((v) =>
                 userService.progressFraction(v.id, duration: v.duration) > 0 &&
                 !userService.isWatched(v.id, duration: v.duration))
             .toList();
-      case _filterLiked:
-        return raw.where((v) => userService.isVideoLiked(v.id)).toList();
       default:
         return raw;
     }
@@ -112,32 +164,90 @@ class _VideoFeedScreenState extends State<VideoFeedScreen> {
       animation: Listenable.merge([
         _videoService,
         _channelService,
-        _preferenceService,
+        _groupsService,
+        _authService,
+        _discoveryController,
+        HelpTourController.instance,
         UserSyncService.instance,
         UserService(),
       ]),
       builder: (context, _) {
-        final tokens = context.tokens;
         final videos = _videoService.videos;
-        final likedIds = UserSyncService.instance.likedIds(UserSyncService.likedVideoType);
-        final likedById = <String, Video>{};
-        for (final item in UserSyncService.instance.likedItems(UserSyncService.likedVideoType)) {
-          final video = Video.fromJson(item);
-          if (video.id.isNotEmpty && video.type != 'SHORT' && video.title.isNotEmpty) likedById[video.id] = video;
+        final favouriteOnly = _videoService.favouriteOnly;
+        final watchStatus = _videoService.watchStatus;
+        final selectedChannelIds = _videoService.selectedChannelIds;
+        final selectedGroupIds = _videoService.selectedGroupIds;
+        final userService = UserService();
+        final favouriteIds = userService.favouriteVideoIds;
+        final favouriteById = <String, Video>{};
+        for (final video in userService.getFavouriteVideoSnapshots()) {
+          if (video.id.isNotEmpty &&
+              video.type != 'SHORT' &&
+              video.title.isNotEmpty) {
+            favouriteById[video.id] = video;
+          }
         }
-        for (final video in videos) { if (likedIds.contains(video.id)) likedById[video.id] = video; }
-        final baseVideos = _showLikedOnly ? likedById.values.toList(growable: false) : videos;
-        final displayVideos = _applyStatusFilter(baseVideos);
+        for (final video in videos) {
+          if (favouriteIds.contains(video.id) && video.type != 'SHORT') {
+            favouriteById[video.id] = video;
+          }
+        }
+        final baseVideos = favouriteOnly
+            ? ((selectedChannelIds.isEmpty && selectedGroupIds.isEmpty)
+                ? favouriteById.values.toList(growable: false)
+                : favouriteById.values
+                    .where((v) =>
+                        (selectedChannelIds.isNotEmpty &&
+                            selectedChannelIds.contains(v.channelId)) ||
+                        (selectedGroupIds.isNotEmpty &&
+                            v.groupId != null &&
+                            selectedGroupIds.contains(v.groupId)))
+                    .toList(growable: false))
+            : videos;
+        final displayVideos = _applyStatusFilter(baseVideos, watchStatus);
         final channels = _channelService.channels;
-        final subscribedIds = _videoChannelIds;
+        final subscribedIds = _channelService.subscribedChannelIds;
         final subscribedChannels =
             channels.where((c) => subscribedIds.contains(c.id)).toList();
+
+        final channelFreq = <String, int>{};
+        for (final hist in userService.history) {
+          if (hist.type?.toUpperCase() == 'SHORT') continue;
+          if (hist.channelId.isNotEmpty) {
+            channelFreq[hist.channelId] = (channelFreq[hist.channelId] ?? 0) + 1;
+          }
+        }
+        final channelOptions = subscribedChannels
+            .map(
+              (c) => FilterChannelOption(
+                id: c.id,
+                name: c.name,
+                avatarUrl: c.avatarUrl,
+              ),
+            )
+            .toList(growable: false);
+        final topChannels = rankFrequentChannels(channelOptions, channelFreq);
+        final groupOptions = _groupsService.groups
+            .where((g) => g.videoCount > 0)
+            .map(
+              (g) => FilterGroupOption(
+                id: g.id,
+                name: g.name,
+                iconName: g.iconName,
+                iconColor: g.iconColor,
+              ),
+            )
+            .toList(growable: false);
+        final activeFilterCount = selectedChannelIds.length +
+            selectedGroupIds.length +
+            (watchStatus != 'all' ? 1 : 0);
 
         final collapseActions =
             needsCollapsedActions(MediaQuery.sizeOf(context).width);
 
         return Scaffold(
           appBar: AppBar(
+            automaticallyImplyLeading: false,
             elevation: 0,
             titleSpacing: 16,
             title: Row(
@@ -167,11 +277,17 @@ class _VideoFeedScreenState extends State<VideoFeedScreen> {
             actions: collapseActions
                 ? [
                     if (ScreenClass.of(context).isCompact)
-                      SyncAvatarButton(
-                        authService: widget.authService,
-                        radius: 13,
+                      KeyedSubtree(
+                        key: TourTargetRegistry.instance
+                            .keyFor(TourKeySlot.feedSyncAvatar),
+                        child: SyncAvatarButton(
+                          authService: widget.authService,
+                          radius: 13,
+                        ),
                       ),
                     PopupMenuButton<String>(
+                      key: TourTargetRegistry.instance
+                          .keyFor(TourKeySlot.feedOverflowMenu),
                       icon: const Icon(Icons.more_vert),
                       tooltip: 'More',
                       onSelected: (value) {
@@ -184,16 +300,16 @@ class _VideoFeedScreenState extends State<VideoFeedScreen> {
                             break;
                         }
                       },
-                      itemBuilder: (context) => const [
-                        PopupMenuItem(
+                      itemBuilder: (context) => [
+                        const PopupMenuItem(
                           value: 'search',
                           child: ListTile(
-                            leading: Icon(Icons.search),
+                            leading: AiSearchIcon(),
                             title: Text('Search'),
                             contentPadding: EdgeInsets.zero,
                           ),
                         ),
-                        PopupMenuItem(
+                        const PopupMenuItem(
                           value: 'profile',
                           child: ListTile(
                             leading: Icon(Icons.account_circle),
@@ -206,264 +322,96 @@ class _VideoFeedScreenState extends State<VideoFeedScreen> {
                   ]
                 : [
                     IconButton(
-                      icon: const Icon(Icons.cast_outlined),
-                      tooltip: 'Cast',
-                      onPressed: () {},
-                    ),
-                    IconButton(
-                      icon: const Icon(Icons.notifications_none_outlined),
-                      tooltip: 'Notifications',
-                      onPressed: () {},
-                    ),
-                    IconButton(
-                      icon: const Icon(Icons.search),
-                      tooltip: 'Search',
+                      key: TourTargetRegistry.instance
+                          .keyFor(TourKeySlot.feedSearchBtn),
+                      icon: const AiSearchIcon(),
+                      tooltip: 'Search videos & moments',
                       onPressed: () => context.push('/search'),
                     ),
                     if (ScreenClass.of(context).isCompact)
                       Padding(
                         padding: const EdgeInsets.only(right: 8, left: 2),
-                        child: SyncAvatarButton(
-                          authService: widget.authService,
+                        child: KeyedSubtree(
+                          key: TourTargetRegistry.instance
+                              .keyFor(TourKeySlot.feedSyncAvatar),
+                          child: SyncAvatarButton(
+                            authService: widget.authService,
+                          ),
                         ),
                       ),
                   ],
             bottom: PreferredSize(
-              preferredSize: const Size.fromHeight(46),
-              child: SizedBox(
-                height: 46,
-                child: ListView(
-                  scrollDirection: Axis.horizontal,
-                  padding:
-                      const EdgeInsets.symmetric(horizontal: 14, vertical: 6),
-                  children: [
-                    InkWell(
-                      onTap: () {
-                        final showingLiked = !_showLikedOnly;
-                        setState(() {
-                          _showLikedOnly = showingLiked;
-                          _selectedCategory = showingLiked ? 'Liked' : 'All';
-                        });
-                        if (!showingLiked) {
-                          _videoService.setFilter(
-                            channelId: null,
-                            onlySubscribed: subscribedIds.isNotEmpty,
-                          );
-                        }
-                      },
-                      borderRadius: BorderRadius.circular(8),
-                      child: Container(
-                        margin: const EdgeInsets.only(right: 8),
-                        padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 6),
-                        decoration: BoxDecoration(color: _selectedCategory == 'Liked' ? tokens.onSurface : tokens.surfaceVariant, borderRadius: BorderRadius.circular(8)),
-                        child: Row(
-                          mainAxisSize: MainAxisSize.min,
-                          children: [
-                            Icon(
-                              _selectedCategory == 'Liked'
-                                  ? Icons.favorite_rounded
-                                  : Icons.favorite_border_rounded,
-                              size: 16,
-                              color: _selectedCategory == 'Liked' ? tokens.surface : tokens.onSurfaceMuted,
-                            ),
-                            const SizedBox(width: 6),
-                            Text('Liked', style: TextStyle(fontSize: 13, fontWeight: FontWeight.w600, color: _selectedCategory == 'Liked' ? tokens.surface : tokens.onSurfaceMuted)),
-                          ],
-                        ),
-                      ),
-                    ),
-                    // "All" / "All Subscriptions" Pill
-                    InkWell(
-                      onTap: () {
-                        setState(() { _selectedCategory = 'All'; _showLikedOnly = false; });
-                        _videoService.setFilter(
-                          channelId: null,
-                          onlySubscribed: subscribedIds.isNotEmpty,
-                        );
-                      },
-                      borderRadius: BorderRadius.circular(8),
-                      child: Container(
-                        padding: const EdgeInsets.symmetric(
-                            horizontal: 14, vertical: 6),
-                        decoration: BoxDecoration(
-                          color: _selectedCategory == 'All'
-                              ? tokens.onSurface
-                              : tokens.surfaceVariant,
-                          borderRadius: BorderRadius.circular(8),
-                        ),
-                        child: Center(
-                          child: Text(
-                            'All',
-                            style: TextStyle(
-                              fontSize: 13,
-                              fontWeight: _selectedCategory == 'All'
-                                  ? FontWeight.bold
-                                  : FontWeight.w500,
-                              color: _selectedCategory == 'All'
-                                  ? tokens.surface
-                                  : tokens.onSurfaceMuted,
-                            ),
-                          ),
-                        ),
-                      ),
-                    ),
-
-                    // Status Filter Pills (Watched, Unwatched, In Progress, Liked)
-                    for (final entry in const [
-                      (_filterWatched, 'Watched'),
-                      (_filterUnwatched, 'Unwatched'),
-                      (_filterInProgress, 'In Progress'),
-                      (_filterLiked, 'Liked'),
-                    ])
-                      Padding(
-                        padding: const EdgeInsets.only(left: 8),
-                        child: InkWell(
-                          onTap: () {
-                            final isSelected = _selectedCategory == entry.$1;
-                            setState(() => _selectedCategory =
-                                isSelected ? 'All' : entry.$1);
-                            _videoService.setFilter(
-                              channelId: null,
-                              onlySubscribed: subscribedIds.isNotEmpty,
-                            );
-                          },
-                          borderRadius: BorderRadius.circular(8),
-                          child: Container(
-                            padding: const EdgeInsets.symmetric(
-                                horizontal: 12, vertical: 6),
-                            decoration: BoxDecoration(
-                              color: _selectedCategory == entry.$1
-                                  ? tokens.onSurface
-                                  : tokens.surfaceVariant,
-                              borderRadius: BorderRadius.circular(8),
-                            ),
-                            child: Center(
-                              child: Text(
-                                entry.$2,
-                                style: TextStyle(
-                                  fontSize: 13,
-                                  fontWeight: _selectedCategory == entry.$1
-                                      ? FontWeight.bold
-                                      : FontWeight.w500,
-                                  color: _selectedCategory == entry.$1
-                                      ? tokens.surface
-                                      : tokens.onSurfaceMuted,
-                                ),
-                              ),
-                            ),
-                          ),
-                        ),
-                      ),
-
-                    // Subscribed Channel Filter Pills (Avatar + Channel Name)
-                    ...subscribedChannels.map((ch) {
-                      final isSelected = _selectedCategory == ch.id;
-                      return Padding(
-                        padding: const EdgeInsets.only(left: 8),
-                        child: InkWell(
-                          onTap: () {
-                            setState(() {
-                              _showLikedOnly = false;
-                              _selectedCategory = isSelected ? 'All' : ch.id;
-                            });
-                            _videoService.setFilter(
-                              channelId: isSelected ? null : ch.id,
-                              onlySubscribed:
-                                  isSelected ? subscribedIds.isNotEmpty : false,
-                            );
-                          },
-                          borderRadius: BorderRadius.circular(8),
-                          child: Container(
-                            padding: const EdgeInsets.symmetric(
-                                horizontal: 10, vertical: 4),
-                            decoration: BoxDecoration(
-                              color: isSelected
-                                  ? tokens.onSurface
-                                  : tokens.surfaceVariant,
-                              borderRadius: BorderRadius.circular(8),
-                            ),
-                            child: Row(
-                              mainAxisSize: MainAxisSize.min,
-                              children: [
-                                if (ch.avatarUrl.isNotEmpty)
-                                  ClipOval(
-                                    child: CachedNetworkImage(
-                                      imageUrl: ch.avatarUrl,
-                                      width: 18,
-                                      height: 18,
-                                      fit: BoxFit.cover,
-                                      errorWidget: (_, __, ___) => const Icon(
-                                          Icons.account_circle,
-                                          size: 18),
-                                    ),
-                                  )
-                                else
-                                  const Icon(Icons.account_circle, size: 18),
-                                const SizedBox(width: 6),
-                                Text(
-                                  ch.name,
-                                  style: TextStyle(
-                                    fontSize: 13,
-                                    fontWeight: isSelected
-                                        ? FontWeight.bold
-                                        : FontWeight.w500,
-                                    color: isSelected
-                                        ? tokens.surface
-                                        : tokens.onSurfaceMuted,
-                                  ),
-                                ),
-                              ],
-                            ),
-                          ),
-                        ),
+              preferredSize: const Size.fromHeight(48),
+              child: ContentFilterBar(
+                activeFilterCount: activeFilterCount,
+                onOpenFilters: () =>
+                    _openFilterSheet(channelOptions, groupOptions),
+                isAllSelected: !favouriteOnly && activeFilterCount == 0,
+                onSelectAll: () {
+                  _resetScrollForUserFilter();
+                  _videoService.resetAllFilters();
+                },
+                quickChips: [
+                  FilterQuickChip(
+                    id: 'favourite',
+                    label: 'Favourite',
+                    icon: favouriteOnly
+                        ? Icons.favorite_rounded
+                        : Icons.favorite_border_rounded,
+                    selected: favouriteOnly,
+                    onTap: () {
+                      _resetScrollForUserFilter();
+                      _videoService.setViewFilters(
+                        favouriteOnly: !favouriteOnly,
                       );
-                    }),
-
-                    // "+ Explore Channels" Pill if no subscriptions or to manage
-                    Padding(
-                      padding: const EdgeInsets.only(left: 8),
-                      child: InkWell(
-                        onTap: () => context.push('/channels'),
-                        borderRadius: BorderRadius.circular(8),
-                        child: Container(
-                          padding: const EdgeInsets.symmetric(
-                              horizontal: 10, vertical: 6),
-                          decoration: BoxDecoration(
-                            color: tokens.surfaceVariant,
-                            borderRadius: BorderRadius.circular(8),
-                          ),
-                          child: Row(
-                            mainAxisSize: MainAxisSize.min,
-                            children: [
-                              Icon(Icons.add,
-                                  size: 16, color: tokens.onSurfaceMuted),
-                              const SizedBox(width: 4),
-                              Text(
-                                'Explore Channels',
-                                style: TextStyle(
-                                  fontSize: 12,
-                                  fontWeight: FontWeight.w600,
-                                  color: tokens.onSurfaceMuted,
-                                ),
-                              ),
-                            ],
-                          ),
-                        ),
-                      ),
-                    ),
-                  ],
-                ),
+                    },
+                  ),
+                ],
+                groups: groupOptions,
+                selectedGroupIds: selectedGroupIds,
+                onToggleGroup: (groupId) {
+                  _resetScrollForUserFilter();
+                  final next = Set<String>.from(selectedGroupIds);
+                  if (!next.add(groupId)) {
+                    next.remove(groupId);
+                  }
+                  _videoService.setViewFilters(groupIds: next);
+                },
+                frequentChannels: topChannels,
+                selectedChannelIds: selectedChannelIds,
+                onToggleChannel: (channelId) {
+                  _resetScrollForUserFilter();
+                  final next = Set<String>.from(selectedChannelIds);
+                  if (!next.add(channelId)) {
+                    next.remove(channelId);
+                  }
+                  _videoService.setViewFilters(channelIds: next);
+                },
               ),
             ),
           ),
-          body: _buildBody(displayVideos, subscribedIds.isEmpty && !_showLikedOnly),
+          body: _buildBody(
+            displayVideos,
+            subscribedIds.isEmpty &&
+                !favouriteOnly &&
+                displayVideos.isEmpty &&
+                !_videoService.isLoading &&
+                selectedGroupIds.isEmpty,
+          ),
         );
       },
     );
   }
 
   Widget _buildBody(List<Video> videos, bool hasNoSubscriptions) {
-    if (_videoService.isLoading && videos.isEmpty && !_showLikedOnly) {
+    final favouriteOnly = _videoService.favouriteOnly;
+    final watchStatus = _videoService.watchStatus;
+    final isUnfiltered = !favouriteOnly &&
+        watchStatus == 'all' &&
+        _videoService.selectedChannelIds.isEmpty &&
+        _videoService.selectedGroupIds.isEmpty;
+
+    if (_videoService.isLoading && videos.isEmpty && !favouriteOnly) {
       return Center(child: CircularProgressIndicator(color: context.primary));
     }
 
@@ -527,6 +475,8 @@ class _VideoFeedScreenState extends State<VideoFeedScreen> {
     }
 
     if (videos.isEmpty) {
+      final canLoadMoreFiltered =
+          !favouriteOnly && watchStatus != 'all' && _videoService.hasMore;
       return Center(
         child: Padding(
           padding: const EdgeInsets.all(32),
@@ -534,7 +484,7 @@ class _VideoFeedScreenState extends State<VideoFeedScreen> {
             mainAxisAlignment: MainAxisAlignment.center,
             children: [
               Icon(
-                _showLikedOnly
+                favouriteOnly
                     ? Icons.favorite_border_rounded
                     : Icons.video_library_outlined,
                 size: 56,
@@ -542,17 +492,36 @@ class _VideoFeedScreenState extends State<VideoFeedScreen> {
               ),
               const SizedBox(height: 16),
               Text(
-                _showLikedOnly ? 'No liked videos yet.' : 'No videos found for selected filter',
-                style: TextStyle(fontWeight: FontWeight.bold, fontSize: 16),
+                favouriteOnly
+                    ? 'No favourite videos yet.'
+                    : (canLoadMoreFiltered
+                        ? 'No matching videos in loaded batch'
+                        : 'No videos found for selected filter'),
+                textAlign: TextAlign.center,
+                style:
+                    const TextStyle(fontWeight: FontWeight.bold, fontSize: 16),
               ),
               const SizedBox(height: 16),
-              ElevatedButton(
-                onPressed: () {
-                  setState(() { _selectedCategory = 'All'; _showLikedOnly = false; });
-                  _videoService.setFilter(
-                      channelId: null, onlySubscribed: true);
-                },
-                child: const Text('Show Followed Channels'),
+              Wrap(
+                spacing: 8,
+                runSpacing: 8,
+                alignment: WrapAlignment.center,
+                children: [
+                  if (canLoadMoreFiltered)
+                    FilledButton(
+                      onPressed: _videoService.fetchVideos,
+                      child: const Text('Load more videos'),
+                    ),
+                  OutlinedButton(
+                    onPressed: () {
+                      _resetScrollForUserFilter();
+                      _videoService.resetAllFilters();
+                    },
+                    child: Text(
+                      isUnfiltered ? 'Show Followed Channels' : 'Reset filters',
+                    ),
+                  ),
+                ],
               ),
             ],
           ),
@@ -565,34 +534,80 @@ class _VideoFeedScreenState extends State<VideoFeedScreen> {
       onRefresh: () async {
         await _channelService.loadSubscriptions();
         _videoService
-            .updateSubscribedChannelIds(_videoChannelIds);
+            .updateSubscribedChannelIds(_channelService.subscribedChannelIds);
         await _videoService.refreshVideos();
       },
       child: ScreenClass.of(context).isCompact
-          ? _buildFeedList(videos)
+          ? _buildFeedList(videos, isUnfiltered: isUnfiltered)
           : _buildFeedGrid(videos),
     );
   }
 
-  Widget _buildFeedList(List<Video> videos) {
+  bool get _hasDiscoveryCard =>
+      _discoveryController.state.recommendation != null &&
+      !_discoveryController.state.dismissed;
+
+  Widget _buildDiscoveryCard() {
+    final state = _discoveryController.state;
+    return DiscoverFeatureCard(
+      recommendation: state.recommendation,
+      dismissed: state.dismissed,
+      onAccept: () => _discoveryController.accept(
+        (route) {
+          if (mounted) context.push(route);
+        },
+      ),
+      onDismiss: () => _discoveryController.dismiss(),
+    );
+  }
+
+  Widget _buildFeedList(List<Video> videos, {required bool isUnfiltered}) {
+    final favouriteOnly = _videoService.favouriteOnly;
+    final hasCard = _hasDiscoveryCard;
+    final headerCount = hasCard ? 1 : 0;
+    final footerCount = !favouriteOnly ? 1 : 0;
     return MaxWidthBox(
       child: ListView.separated(
         controller: _scrollController,
         padding: const EdgeInsets.symmetric(vertical: 8),
-        itemCount: videos.length + (!_showLikedOnly ? 1 : 0),
+        itemCount: headerCount + videos.length + footerCount,
         separatorBuilder: (_, __) => const SizedBox(height: 12),
         itemBuilder: (context, index) {
-          if (index == videos.length) {
-            if (_videoService.hasMore && !_showLikedOnly) {
+          if (hasCard && index == 0) {
+            return Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 16),
+              child: _buildDiscoveryCard(),
+            );
+          }
+
+          final videoIndex = index - headerCount;
+          if (videoIndex == videos.length) {
+            if (_videoService.hasMore &&
+                _videoService.isLoading &&
+                !favouriteOnly) {
               return const Padding(
                 padding: EdgeInsets.symmetric(vertical: 24),
                 child: Center(child: CircularProgressIndicator()),
               );
             }
-            return _buildAllCaughtUpFooter();
+            if (isUnfiltered) {
+              return _buildAllCaughtUpFooter();
+            }
+            return Padding(
+              padding: const EdgeInsets.symmetric(vertical: 24),
+              child: Center(
+                child: OutlinedButton(
+                  onPressed: () {
+                    _resetScrollForUserFilter();
+                    _videoService.resetAllFilters();
+                  },
+                  child: const Text('Reset filters'),
+                ),
+              ),
+            );
           }
 
-          final video = videos[index];
+          final video = videos[videoIndex];
           return VideoCard(
             video: video,
             onTap: () {
@@ -607,42 +622,56 @@ class _VideoFeedScreenState extends State<VideoFeedScreen> {
   }
 
   Widget _buildFeedGrid(List<Video> videos) {
+    final favouriteOnly = _videoService.favouriteOnly;
+    final hasCard = _hasDiscoveryCard;
+    final showLoadingFooter =
+        !favouriteOnly && _videoService.hasMore && _videoService.isLoading;
     return MaxWidthBox(
-      child: GridView.builder(
+      child: CustomScrollView(
         controller: _scrollController,
-        padding: const EdgeInsets.all(12),
-        gridDelegate: const SliverGridDelegateWithMaxCrossAxisExtent(
-          // Scales the column count with the available width so the feed
-          // fills wide web windows instead of leaving large side gutters.
-          maxCrossAxisExtent: GridExtents.feed * 1.15,
-          crossAxisSpacing: 12,
-          mainAxisSpacing: 16,
-          childAspectRatio: 1.1,
-        ),
-        itemCount: videos.length + (!_showLikedOnly ? 1 : 0),
-        itemBuilder: (context, index) {
-          if (index == videos.length) {
-            if (_videoService.hasMore && !_showLikedOnly) {
-              return const Center(
-                child: Padding(
-                  padding: EdgeInsets.all(24),
-                  child: CircularProgressIndicator(),
-                ),
-              );
-            }
-            return const SizedBox.shrink();
-          }
-
-          final video = videos[index];
-          return VideoGridCard(
-            video: video,
-            onTap: () {
-              context.push('/watch/${video.id}', extra: {
-                'video': video,
-              });
-            },
-          );
-        },
+        slivers: [
+          if (hasCard)
+            SliverPadding(
+              padding: const EdgeInsets.fromLTRB(12, 12, 12, 0),
+              sliver: SliverToBoxAdapter(
+                child: _buildDiscoveryCard(),
+              ),
+            ),
+          SliverPadding(
+            padding: const EdgeInsets.all(12),
+            sliver: SliverGrid(
+              gridDelegate: const SliverGridDelegateWithMaxCrossAxisExtent(
+                // Scales the column count with the available width so the feed
+                // fills wide web windows instead of leaving large side gutters.
+                maxCrossAxisExtent: GridExtents.feed * 1.15,
+                crossAxisSpacing: 12,
+                mainAxisSpacing: 16,
+                childAspectRatio: 1.1,
+              ),
+              delegate: SliverChildBuilderDelegate(
+                (context, index) {
+                  final video = videos[index];
+                  return VideoGridCard(
+                    video: video,
+                    onTap: () {
+                      context.push('/watch/${video.id}', extra: {
+                        'video': video,
+                      });
+                    },
+                  );
+                },
+                childCount: videos.length,
+              ),
+            ),
+          ),
+          if (showLoadingFooter)
+            const SliverToBoxAdapter(
+              child: Padding(
+                padding: EdgeInsets.all(24),
+                child: Center(child: CircularProgressIndicator()),
+              ),
+            ),
+        ],
       ),
     );
   }
@@ -713,3 +742,4 @@ class _VideoFeedScreenState extends State<VideoFeedScreen> {
     );
   }
 }
+

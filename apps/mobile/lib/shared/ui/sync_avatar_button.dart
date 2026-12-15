@@ -1,9 +1,10 @@
 import 'package:cached_network_image/cached_network_image.dart';
 import 'package:flutter/material.dart';
+import 'package:go_router/go_router.dart';
 import '../../core/models/user.dart';
 import '../../core/theme/app_tokens.dart';
+import '../../features/admin/services/admin_pending_requests_service.dart';
 import '../../features/auth/auth_service.dart';
-import '../../features/auth/widgets/account_sync_panel.dart';
 
 /// Profile avatar trigger that surfaces sync-paused / session-expired state
 /// via an accent ring and `sync_problem` badge without layout shift.
@@ -61,12 +62,7 @@ class SyncAvatarButton extends StatelessWidget {
         child: InkWell(
           key: const ValueKey('btn_profile'),
           borderRadius: BorderRadius.circular(radius + 8),
-          onTap: onTapOverride ??
-              () {
-                if (auth != null) {
-                  AccountSyncPanel.show(context, authService: auth);
-                }
-              },
+          onTap: onTapOverride ?? () => context.push('/profile'),
           child: Padding(
             padding: const EdgeInsets.all(6),
             child: Stack(
@@ -104,6 +100,40 @@ class SyncAvatarButton extends StatelessWidget {
                         color: tokens.background,
                       ),
                     ),
+                  )
+                else if (_readIsAdmin(auth))
+                  ListenableBuilder(
+                    listenable: AdminPendingRequestsService.instance,
+                    builder: (context, _) {
+                      final count = AdminPendingRequestsService.instance.total;
+                      if (count <= 0) return const SizedBox.shrink();
+                      return Positioned(
+                        right: -4,
+                        top: -4,
+                        child: Container(
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 5,
+                            vertical: 1,
+                          ),
+                          decoration: BoxDecoration(
+                            color: accent,
+                            borderRadius: BorderRadius.circular(10),
+                            border: Border.all(
+                              color: tokens.surface,
+                              width: 1.5,
+                            ),
+                          ),
+                          child: Text(
+                            '$count',
+                            style: TextStyle(
+                              fontSize: 10,
+                              fontWeight: FontWeight.bold,
+                              color: tokens.background,
+                            ),
+                          ),
+                        ),
+                      );
+                    },
                   ),
               ],
             ),
@@ -111,6 +141,15 @@ class SyncAvatarButton extends StatelessWidget {
         ),
       ),
     );
+  }
+
+  bool _readIsAdmin(AuthService? auth) {
+    if (auth == null) return false;
+    try {
+      return auth.isAdmin == true;
+    } catch (_) {
+      return false;
+    }
   }
 }
 
