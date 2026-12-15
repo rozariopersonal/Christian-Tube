@@ -212,7 +212,29 @@ jobs:
               RAW_TAG="${{ github.event.inputs.tag }}"
               SHOULD_PUSH_TAG="true"
             elif [ -n "${{ steps.dry_tag.outputs.new_tag }}" ]; then
-              RAW_TAG="${{ steps.dry_tag.outputs.new_tag }}"
+              RAW_TAG=$(DRY_TAG="${{ steps.dry_tag.outputs.new_tag }}" node -e '
+                const { execSync } = require("child_process");
+                const pkgBase = require("./package.json").version.replace(/^v/, "").split("-")[0];
+                const dryTag = process.env.DRY_TAG.replace(/^refs\/tags\//, "");
+                const parse = (v) => v.replace(/^v/, "").split("-")[0].split(".").map((n) => parseInt(n, 10) || 0);
+                const cmp = (a, b) => {
+                  for (let i = 0; i < 3; i++) {
+                    if ((a[i] || 0) !== (b[i] || 0)) return (a[i] || 0) - (b[i] || 0);
+                  }
+                  return 0;
+                };
+                if (cmp(parse(pkgBase), parse(dryTag)) > 0) {
+                  const existing = execSync(`git tag -l "v${pkgBase}-beta.*"`, { encoding: "utf8" })
+                    .split(/\r?\n/)
+                    .map((t) => t.match(/-beta\.(\d+)$/))
+                    .filter(Boolean)
+                    .map((m) => parseInt(m[1], 10));
+                  const nextBeta = existing.length ? Math.max(...existing) + 1 : 0;
+                  console.log(`v${pkgBase}-beta.${nextBeta}`);
+                } else {
+                  console.log(dryTag);
+                }
+              ')
               SHOULD_PUSH_TAG="true"
             elif [[ "${{ github.ref }}" == refs/tags/v* ]]; then
               RAW_TAG="${GITHUB_REF#refs/tags/}"
