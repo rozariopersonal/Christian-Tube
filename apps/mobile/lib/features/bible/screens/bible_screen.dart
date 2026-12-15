@@ -755,7 +755,6 @@ BibleContent(
                     anchorLink: _verseActionLink,
                     anchorKey: _verseAnchorKey,
                   ),
-
                 ],
               ),
                   ),
