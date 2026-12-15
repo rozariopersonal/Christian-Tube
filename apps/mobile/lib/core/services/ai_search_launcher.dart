@@ -154,6 +154,55 @@ class AiSearchLauncher {
         ),
       );
 
+  /// Builds a Google AI Mode URL for a Bible study guide on [reference].
+  static Uri buildBibleStudyUrl({
+    required String reference,
+    String? verseText,
+    String? responseLanguage,
+  }) {
+    final cleanRef = reference.trim();
+    final cleanText = verseText?.trim();
+    final quote =
+        (cleanText != null && cleanText.isNotEmpty) ? ' ("$cleanText")' : '';
+    final langLine = (responseLanguage != null && responseLanguage.isNotEmpty)
+        ? '\nRespond in $responseLanguage.'
+        : '';
+
+    String buildPrompt(String q) =>
+        'Explain $cleanRef$q as a Bible study guide:\n'
+        '1. Zac Poonen\'s commentaries and teachings on this passage\n'
+        '2. Lexical insights (key Greek/Hebrew words and meanings)\n'
+        '3. Historical, literary context, and related Scripture cross-references\n'
+        '4. How The Living Bible (TLB), The Message (MSG), and other major '
+        'translations render and clarify it\n'
+        '5. Practical application$langLine';
+
+    final fullUri = _buildGoogleAiUri(buildPrompt(quote));
+    if (fullUri.queryParameters['q']?.contains('5. Practical application') ??
+        false) {
+      return fullUri;
+    }
+    // If the quoted verse text was too long and got truncated, drop the quote
+    // so the reference and full study instructions always stay intact.
+    return _buildGoogleAiUri(buildPrompt(''));
+  }
+
+  /// Launches Google AI Mode as a Bible study guide for [reference].
+  static Future<void> launchBibleStudy(
+    BuildContext context, {
+    required String reference,
+    String? verseText,
+  }) =>
+      _launchUri(
+        context,
+        buildBibleStudyUrl(
+          reference: reference,
+          verseText: verseText,
+          responseLanguage:
+              resolveResponseLanguage(LibraryLanguagesController.instance.state),
+        ),
+      );
+
   static Future<void> _launchUri(BuildContext context, Uri uri) async {
     final colorScheme = Theme.of(context).colorScheme;
 

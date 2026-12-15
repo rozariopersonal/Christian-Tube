@@ -29,6 +29,7 @@ class VerseActionBar extends StatefulWidget {
     this.onRemoveHighlight,
     this.onClear,
     this.onStudy,
+    this.onAskAi,
     this.currentColorIndex,
     this.hasHighlight = false,
     this.isBookmarked = false,
@@ -47,6 +48,7 @@ class VerseActionBar extends StatefulWidget {
   final VoidCallback? onRemoveHighlight;
   final VoidCallback? onClear;
   final VoidCallback? onStudy;
+  final VoidCallback? onAskAi;
   final int? currentColorIndex;
   final bool hasHighlight;
   final bool isBookmarked;
@@ -55,6 +57,7 @@ class VerseActionBar extends StatefulWidget {
   static const bookmarkKey = Key('verse_bar_bookmark');
   static const shareKey = Key('verse_bar_share');
   static const studyKey = Key('verse_bar_study');
+  static const askAiKey = Key('verse_bar_ask_ai');
   static const noteKey = Key('verse_bar_note');
   static const copyKey = Key('verse_bar_copy');
   static const colorScrollKey = Key('verse_bar_color_scroll');
@@ -296,6 +299,16 @@ class _VerseActionBarState extends State<VerseActionBar> {
         scrollDirection: Axis.horizontal,
         child: Row(
           children: [
+            if (widget.onAskAi != null) ...[
+              _ActionCard(
+                key: VerseActionBar.askAiKey,
+                icon: Icons.auto_awesome_rounded,
+                label: 'Ask AI',
+                onTap: widget.onAskAi!,
+                tokens: tokens,
+              ),
+              const SizedBox(width: 8),
+            ],
             _ActionCard(
               key: VerseActionBar.bookmarkKey,
               icon: widget.isBookmarked

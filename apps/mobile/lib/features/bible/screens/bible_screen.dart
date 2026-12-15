@@ -8,6 +8,7 @@ import '../widgets/book_chapter_selector.dart';
 import '../../../shared/ui/highlight_color_picker.dart';
 import '../../../shared/ui/note_editor_sheet.dart';
 import '../../../core/analytics/analytics_service.dart';
+import '../../../core/services/ai_search_launcher.dart';
 import '../../../core/theme/app_tokens.dart';
 import '../../../core/link/deep_link_service.dart';
 import '../models/bible_verse.dart';
@@ -873,5 +874,16 @@ BibleContent(
         book: book,
         chapter: chapter,
       ),
+      onAskAi: () {
+        final selectedText = _controller.state.verses
+            .where((v) => s.selectedVerses.contains(v.number))
+            .map((v) => v.text)
+            .join(' ');
+        AiSearchLauncher.launchBibleStudy(
+          context,
+          reference: refLabel,
+          verseText: selectedText,
+        );
+      },
     );
   }}
