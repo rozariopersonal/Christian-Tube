@@ -14,7 +14,7 @@ export default () => {
     console.warn(`Could not load instance config for ${instanceId}:`, e);
   }
 
-  const rawAdminEmails = process.env.ADMIN_EMAILS || 'admin@privatetube.org,admin@centumacademy.org,arul.rozario4@gmail.com,arul@example.com';
+  const rawAdminEmails = process.env.ADMIN_EMAILS || 'admin@privatetube.org,arul.rozario4@gmail.com,arul@example.com';
   const instanceAdminEmails: string[] = Array.isArray(instanceConfig.adminEmails) ? instanceConfig.adminEmails : [];
   const adminEmails = Array.from(new Set([
     ...rawAdminEmails.split(',').map((e) => e.trim().toLowerCase()),

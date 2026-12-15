@@ -42,10 +42,6 @@ on:
         description: 'Mark as Pre-release (Beta / Alpha)'
         type: boolean
         default: false
-      release_centum_academy:
-        description: 'Build & Release CentumAcademy (optional, manual only)'
-        type: boolean
-        default: false
       deploy_mobile:
         description: 'Build & Release Mobile APK'
         type: boolean
@@ -281,40 +277,18 @@ jobs:
       - name: Determine Release Matrix
         id: set_matrix
         run: |
-          INCLUDE_CENTUM="false"
-          if [ "${{ github.event_name }}" = "workflow_dispatch" ] && [ "${{ inputs.release_centum_academy }}" = "true" ]; then
-            INCLUDE_CENTUM="true"
-          fi
-
-          MATRIX=$(jq -cn --arg include_centum "$INCLUDE_CENTUM" '
+          MATRIX=$(jq -cn '
             {
-              include: (
-                [
-                  {
-                    instance: "christian_tube",
-                    appName: "ChristianApp",
-                    apkName: "christian-app.apk",
-                    betaApkName: "christian-app-beta.apk",
-                    alphaApkName: "christian-app-alpha.apk",
-                    releaseRepo: "rozariopersonal/Christian-Tube-Releases"
-                  }
-                ] + (
-                  if $include_centum == "true" then
-                    [
-                      {
-                        instance: "centum_academy",
-                        appName: "CentumAcademy",
-                        apkName: "centum-academy.apk",
-                        betaApkName: "centum-academy-beta.apk",
-                        alphaApkName: "centum-academy-alpha.apk",
-                        releaseRepo: "rozariopersonal/Centum-Academy-Releases"
-                      }
-                    ]
-                  else
-                    []
-                  end
-                )
-              )
+              include: [
+                {
+                  instance: "christian_tube",
+                  appName: "ChristianApp",
+                  apkName: "christian-app.apk",
+                  betaApkName: "christian-app-beta.apk",
+                  alphaApkName: "christian-app-alpha.apk",
+                  releaseRepo: "rozariopersonal/Christian-Tube-Releases"
+                }
+              ]
             }
           ')
           echo "matrix=$MATRIX" >> $GITHUB_OUTPUT

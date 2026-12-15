@@ -11,7 +11,6 @@ import '../core/services/bottom_bar_visibility_service.dart';
 import '../core/services/user_sync_service.dart';
 import '../features/user_items/services/user_item_sync_service.dart';
 import '../core/theme/app_tokens.dart';
-import '../core/config/app_config.dart';
 import '../features/auth/auth_service.dart';
 import '../features/shorts/players/shorts_player.dart';
 import 'package:package_info_plus/package_info_plus.dart';
@@ -164,17 +163,11 @@ class _MainLayoutScreenState extends State<MainLayoutScreen>
     }
   }
 
-  bool get _isBibleTabEnabled {
-    return AppConfig.instanceId != 'centum_academy';
-  }
+  bool get _isBibleTabEnabled => true;
 
-  bool get _isBooksTabEnabled {
-    return AppConfig.instanceId != 'centum_academy';
-  }
+  bool get _isBooksTabEnabled => true;
 
-  bool get _isAudioTabEnabled {
-    return AppConfig.instanceId != 'centum_academy';
-  }
+  bool get _isAudioTabEnabled => true;
 
   int _getSelectedIndex(String currentPath) {
     // Build the destination paths in the same order they appear in the bar.

@@ -5,7 +5,6 @@ import 'package:shared_preferences/shared_preferences.dart';
 
 import '../analytics/analytics_service.dart';
 import '../api/api_client.dart';
-import '../config/app_config.dart';
 import '../engines/active_engine.g.dart';
 import '../models/user_preference.dart';
 import '../../shared/services/library_languages_controller.dart';
@@ -49,14 +48,14 @@ class UserPreferenceService extends ChangeNotifier {
       case 'shorts':
         return '/shorts';
       case 'bible':
-        return AppConfig.instanceId != 'centum_academy' ? '/bible' : '/feed';
+        return '/bible';
       case 'library':
       case 'books':
-        return AppConfig.instanceId != 'centum_academy' ? '/library' : '/feed';
+        return '/library';
       case 'words':
         return kMicroFeedEnabled ? '/words' : '/feed';
       case 'audio':
-        return AppConfig.instanceId != 'centum_academy' ? '/audio' : '/feed';
+        return '/audio';
       case 'feed':
       default:
         return '/feed';

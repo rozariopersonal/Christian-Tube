@@ -247,14 +247,6 @@ class _ChristianAppState extends State<ChristianApp> {
             GoRoute(
               path: '/bible',
               builder: (context, state) {
-                // Bible is only available for christian_tube, not centum_academy
-                if (AppConfig.instanceId == 'centum_academy') {
-                  return const Scaffold(
-                    body: Center(
-                      child: Text('Bible not available for this instance'),
-                    ),
-                  );
-                }
                 final qp = state.uri.queryParameters;
                 final extra = state.extra as Map<String, dynamic>?;
                 return BibleScreen(
@@ -272,13 +264,6 @@ class _ChristianAppState extends State<ChristianApp> {
             GoRoute(
               path: '/bible/search',
               builder: (context, state) {
-                if (AppConfig.instanceId == 'centum_academy') {
-                  return const Scaffold(
-                    body: Center(
-                      child: Text('Bible not available for this instance'),
-                    ),
-                  );
-                }
                 final qp = state.uri.queryParameters;
                 final extra = state.extra as Map<String, dynamic>?;
                 return BibleSearchScreen(
@@ -354,13 +339,6 @@ class _ChristianAppState extends State<ChristianApp> {
             GoRoute(
               path: '/audio',
               builder: (context, state) {
-                if (AppConfig.instanceId == 'centum_academy') {
-                  return const Scaffold(
-                    body: Center(
-                      child: Text('Audio not available for this instance'),
-                    ),
-                  );
-                }
                 return AudioLibraryScreen(
                   langController:
                       LibraryLanguagesController.fromRouteExtra(state.extra),
@@ -646,13 +624,6 @@ class _ChristianAppState extends State<ChristianApp> {
 
 
   Widget _buildAudioSection(AudioFormat format, Object? extra) {
-    if (AppConfig.instanceId == 'centum_academy') {
-      return const Scaffold(
-        body: Center(
-          child: Text('Audio not available for this instance'),
-        ),
-      );
-    }
     return AudioSectionScreen(
       format: format,
       controller: extra is AudioLibraryController ? extra : null,

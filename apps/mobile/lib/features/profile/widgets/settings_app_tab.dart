@@ -2,7 +2,6 @@ import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
 import 'package:permission_handler/permission_handler.dart';
 
-import '../../../core/config/app_config.dart';
 import '../../../core/engines/active_engine.g.dart';
 import '../../../core/services/lockscreen_screensaver_service.dart';
 import '../../../core/services/lockscreen_word_feed_service.dart';
@@ -116,22 +115,18 @@ class _SettingsAppTabState extends State<SettingsAppTab>
           listenable: _prefService,
           builder: (context, _) {
             final currentDefault = _prefService.preferences.defaultPage;
-            final isChristianTube = AppConfig.instanceId != 'centum_academy';
             final options = <({String id, String label, IconData icon})>[
               (id: 'feed', label: 'Videos', icon: Icons.home_rounded),
               (id: 'shorts', label: 'Shorts', icon: Icons.smart_display_rounded),
-              if (isChristianTube)
-                (id: 'bible', label: 'Bible', icon: Icons.menu_book_rounded),
-              if (isChristianTube)
-                (
-                  id: 'library',
-                  label: 'Library',
-                  icon: Icons.auto_stories_rounded,
-                ),
+              (id: 'bible', label: 'Bible', icon: Icons.menu_book_rounded),
+              (
+                id: 'library',
+                label: 'Library',
+                icon: Icons.auto_stories_rounded,
+              ),
               if (kMicroFeedEnabled)
                 (id: 'words', label: 'Words', icon: Icons.auto_awesome_rounded),
-              if (isChristianTube)
-                (id: 'audio', label: 'Audio', icon: Icons.headphones_rounded),
+              (id: 'audio', label: 'Audio', icon: Icons.headphones_rounded),
             ];
             return Card(
               margin: const EdgeInsets.symmetric(horizontal: 16, vertical: 6),
