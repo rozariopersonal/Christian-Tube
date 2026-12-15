@@ -170,7 +170,7 @@ services:
       - key: CACHE_PREFIX
         value: ct:christian_tube_alpha
       - key: YOUTUBE_SYNC_ENABLED
-        value: "false"
+        value: "true"
       - key: SYNC_ON_BOOT
         value: "false"
       - key: CLONE_DB_ON_DEPLOY
