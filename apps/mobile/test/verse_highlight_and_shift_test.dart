@@ -226,7 +226,7 @@ void main() {
       expect(find.byKey(VerseActionBar.copyKey), findsOneWidget);
       expect(find.byKey(VerseActionBar.shareKey), findsOneWidget);
       expect(find.byKey(VerseActionBar.studyKey), findsOneWidget);
-      expect(find.byKey(VerseActionBar.expandPaletteKey), findsOneWidget);
+      expect(find.byKey(VerseActionBar.colorScrollKey), findsOneWidget);
       expect(find.byType(BackdropFilter), findsNothing);
     });
   });
