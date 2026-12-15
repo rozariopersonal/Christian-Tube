@@ -1,10 +1,10 @@
-name: Build and Release Multi-Instance APKs
+name: CI/CD Release Pipeline (Alpha / Beta / Production)
 
 on:
   push:
     branches:
-      - main
       - develop
+      - main
     tags:
       - 'v*'
     paths:
@@ -26,10 +26,6 @@ on:
       - 'render.yaml'
   workflow_dispatch:
     inputs:
-      tag:
-        description: 'Release Tag (e.g., v2.0.0 for prod, v2.0.0-beta.0 for beta)'
-        required: false
-        default: ''
       channel:
         description: 'Release Channel (prod, beta, or alpha)'
         type: choice
@@ -38,10 +34,10 @@ on:
           - beta
           - alpha
         default: 'prod'
-      is_prerelease:
-        description: 'Mark as Pre-release (Beta / Alpha)'
-        type: boolean
-        default: false
+      tag:
+        description: 'Release Tag (e.g., v2.0.0 for prod, v2.0.0-beta.0 for beta)'
+        required: false
+        default: ''
       deploy_mobile:
         description: 'Build & Release Mobile APK'
         type: boolean
@@ -51,7 +47,7 @@ on:
         type: boolean
         default: true
       deploy_backend:
-        description: 'Deploy Backend (Render)'
+        description: 'Build & Deploy Backend (Render)'
         type: boolean
         default: true
 
@@ -64,26 +60,32 @@ concurrency:
 
 jobs:
   # ============================================================================
-  # GATE 0: DETECT CHANGED SURFACES (SELECTIVE BUILD & DEPLOY)
+  # STAGE 1: DETECT CHANNEL, CHANGED SURFACES & NEXT VERSION (NO TAG PUSH YET)
   # ============================================================================
-  detect_changes:
-    name: 'Detect Changed Surfaces'
+  detect:
+    name: '1. Detect Channel & Changes'
     runs-on: ubuntu-latest
     timeout-minutes: 5
     outputs:
-      skip_all: ${{ steps.detect.outputs.skip_all }}
-      channel: ${{ steps.detect.outputs.channel }}
-      mobile: ${{ steps.detect.outputs.mobile }}
-      web: ${{ steps.detect.outputs.web }}
-      backend: ${{ steps.detect.outputs.backend }}
+      skip_all: ${{ steps.info.outputs.skip_all }}
+      channel: ${{ steps.info.outputs.channel }}
+      is_prerelease: ${{ steps.info.outputs.is_prerelease }}
+      mobile: ${{ steps.info.outputs.mobile }}
+      web: ${{ steps.info.outputs.web }}
+      backend: ${{ steps.info.outputs.backend }}
+      tag: ${{ steps.version.outputs.tag }}
+      version_name: ${{ steps.version.outputs.version_name }}
+      build_number: ${{ steps.version.outputs.build_number }}
+      apk_name: ${{ steps.version.outputs.apk_name }}
+      should_push_tag: ${{ steps.version.outputs.should_push_tag }}
     steps:
       - name: Checkout Code
         uses: actions/checkout@v4
         with:
-          fetch-depth: 2
+          fetch-depth: 0
 
-      - name: Detect Channel & Changed Paths
-        id: detect
+      - name: Detect Channel & Changed Surfaces
+        id: info
         run: |
           SKIP_ALL="false"
           CHANNEL="prod"
@@ -99,11 +101,13 @@ jobs:
             CHANNEL="beta"
           elif [ "${{ github.event_name }}" = "workflow_dispatch" ]; then
             CHANNEL="${{ github.event.inputs.channel || 'prod' }}"
-            if [ "${{ github.event.inputs.is_prerelease }}" = "true" ] && [ "$CHANNEL" = "prod" ]; then
-              CHANNEL="beta"
-            fi
           elif [[ "${{ github.ref }}" == *"beta"* ]]; then
             CHANNEL="beta"
+          fi
+
+          IS_PRERELEASE="false"
+          if [ "$CHANNEL" = "alpha" ] || [ "$CHANNEL" = "beta" ]; then
+            IS_PRERELEASE="true"
           fi
 
           MOBILE="false"
@@ -117,9 +121,7 @@ jobs:
             WEB="${{ github.event.inputs.deploy_web }}"
             BACKEND="${{ github.event.inputs.deploy_backend }}"
           elif [[ "${{ github.ref }}" == refs/tags/v* ]]; then
-            MOBILE="true"
-            WEB="true"
-            BACKEND="true"
+            MOBILE="true"; WEB="true"; BACKEND="true"
           else
             CHANGED=$(git diff --name-only HEAD~1 HEAD 2>/dev/null || echo "")
             if [ -z "$CHANGED" ]; then
@@ -141,29 +143,81 @@ jobs:
 
           echo "skip_all=$SKIP_ALL" >> $GITHUB_OUTPUT
           echo "channel=$CHANNEL" >> $GITHUB_OUTPUT
+          echo "is_prerelease=$IS_PRERELEASE" >> $GITHUB_OUTPUT
           echo "mobile=$MOBILE" >> $GITHUB_OUTPUT
           echo "web=$WEB" >> $GITHUB_OUTPUT
           echo "backend=$BACKEND" >> $GITHUB_OUTPUT
-          echo "Resolved -> skip_all=$SKIP_ALL channel=$CHANNEL mobile=$MOBILE web=$WEB backend=$BACKEND"
+          echo "Resolved -> channel=$CHANNEL mobile=$MOBILE web=$WEB backend=$BACKEND skip_all=$SKIP_ALL"
+
+      - name: Dry-Run Next Beta Tag (main push with mobile changes)
+        id: dry_tag
+        if: steps.info.outputs.skip_all != 'true' && steps.info.outputs.channel == 'beta' && steps.info.outputs.mobile == 'true' && github.event_name == 'push'
+        uses: mathieudutour/github-tag-action@v6.2
+        with:
+          github_token: ${{ secrets.GITHUB_TOKEN }}
+          default_bump: patch
+          pre_release_branches: main
+          append_to_pre_release_tag: beta
+          dry_run: true
+
+      - name: Resolve Version & APK Name
+        id: version
+        if: steps.info.outputs.skip_all != 'true'
+        run: |
+          CHANNEL="${{ steps.info.outputs.channel }}"
+          TAG=""
+          VERSION_NAME=""
+          BUILD_NUMBER=""
+          APK_NAME="christian-app.apk"
+          SHOULD_PUSH_TAG="false"
+
+          if [ "$CHANNEL" = "alpha" ]; then
+            TAG="alpha-${{ github.run_number }}"
+            VERSION_NAME="0.0.0-alpha.${{ github.run_number }}"
+            BUILD_NUMBER="${{ github.run_number }}"
+            APK_NAME="christian-app-alpha.apk"
+          else
+            if [ "${{ github.event_name }}" = "workflow_dispatch" ] && [ -n "${{ github.event.inputs.tag }}" ]; then
+              RAW_TAG="${{ github.event.inputs.tag }}"
+              SHOULD_PUSH_TAG="true"
+            elif [ -n "${{ steps.dry_tag.outputs.new_tag }}" ]; then
+              RAW_TAG="${{ steps.dry_tag.outputs.new_tag }}"
+              SHOULD_PUSH_TAG="true"
+            elif [[ "${{ github.ref }}" == refs/tags/v* ]]; then
+              RAW_TAG="${GITHUB_REF#refs/tags/}"
+            else
+              RAW_TAG=$(node -p "require('./package.json').version")
+            fi
+
+            RAW_TAG="${RAW_TAG#refs/tags/}"
+            VERSION_NAME="${RAW_TAG#v}"
+            TAG="v${VERSION_NAME}"
+            if [ "$CHANNEL" = "beta" ]; then
+              APK_NAME="christian-app-beta.apk"
+            fi
+          fi
+
+          echo "tag=$TAG" >> $GITHUB_OUTPUT
+          echo "version_name=$VERSION_NAME" >> $GITHUB_OUTPUT
+          echo "build_number=$BUILD_NUMBER" >> $GITHUB_OUTPUT
+          echo "apk_name=$APK_NAME" >> $GITHUB_OUTPUT
+          echo "should_push_tag=$SHOULD_PUSH_TAG" >> $GITHUB_OUTPUT
+          echo "Version -> tag=$TAG version_name=$VERSION_NAME apk=$APK_NAME push_tag=$SHOULD_PUSH_TAG"
 
   # ============================================================================
-  # PHASE 1A: BACKEND BUILD & TEST (ONLY WHEN BACKEND CHANGED OR MANUAL)
+  # STAGE 2A: BUILD & TEST BACKEND
   # ============================================================================
-  backend_build:
-    name: 'Build & Test Backend'
-    needs: detect_changes
-    if: needs.detect_changes.outputs.skip_all != 'true' && needs.detect_changes.outputs.backend == 'true'
+  build_backend:
+    name: '2A. Build & Test Backend'
+    needs: detect
+    if: needs.detect.outputs.skip_all != 'true' && needs.detect.outputs.backend == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
-      - name: Checkout Code
-        uses: actions/checkout@v4
-
-      - name: Set up Node.js 24
-        uses: actions/setup-node@v4
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
         with:
           node-version: 24
-
       - name: Install, Build & Test Backend
         run: |
           cd apps/backend
@@ -172,35 +226,28 @@ jobs:
           npm test
 
   # ============================================================================
-  # PHASE 1B: WEB BUILD (ONLY WHEN WEB CHANGED OR MANUAL)
+  # STAGE 2B: BUILD WEB (VERCEL PREBUILT)
   # ============================================================================
-  web_build:
-    name: 'Build Web (Vercel Prebuilt)'
-    needs: detect_changes
-    if: needs.detect_changes.outputs.skip_all != 'true' && needs.detect_changes.outputs.web == 'true'
+  build_web:
+    name: '2B. Build Web (Vercel)'
+    needs: detect
+    if: needs.detect.outputs.skip_all != 'true' && needs.detect.outputs.web == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 15
     steps:
-      - name: Checkout Code
-        uses: actions/checkout@v4
-
-      - name: Set up Node.js 24
-        uses: actions/setup-node@v4
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
         with:
           node-version: 24
-
-      - name: Set up Python 3.11 & Pillow
-        uses: actions/setup-python@v5
+      - uses: actions/setup-python@v5
         with:
           python-version: '3.11'
-
-      - name: Install Pillow for Icon Processing
+      - name: Install Pillow for Web Icons
         run: python -m pip install --upgrade pip pillow
-
       - name: Pull & Build Web for Vercel
         env:
-          CHANNEL: ${{ needs.detect_changes.outputs.channel }}
-          DEPLOY_ENV: ${{ needs.detect_changes.outputs.channel }}
+          CHANNEL: ${{ needs.detect.outputs.channel }}
+          DEPLOY_ENV: ${{ needs.detect.outputs.channel }}
           VERCEL_TOKEN: ${{ secrets.VERCEL_TOKEN }}
           VERCEL_ORG_ID: ${{ secrets.VERCEL_ORG_ID }}
           VERCEL_ALPHA_PROJECT_ID: ${{ secrets.VERCEL_ALPHA_PROJECT_ID }}
@@ -224,7 +271,6 @@ jobs:
             echo "::warning::VERCEL secrets not set for $CHANNEL; building Angular web locally to verify."
             DEPLOY_ENV="$CHANNEL" bash scripts/build-web.sh
           fi
-
       - name: Upload Prebuilt Web Artifact
         uses: actions/upload-artifact@v4
         with:
@@ -236,224 +282,59 @@ jobs:
           retention-days: 1
 
   # ============================================================================
-  # GATE 1: CODE & UNIT QUALITY GATE (MOBILE ONLY)
+  # STAGE 2C: TEST, BUILD & E2E MOBILE APK
   # ============================================================================
-  code_quality_gate:
-    name: 'Gate 1: Code & Unit Quality Gate'
-    needs: detect_changes
-    if: needs.detect_changes.outputs.skip_all != 'true' && needs.detect_changes.outputs.mobile == 'true'
-    runs-on: ubuntu-latest
-    timeout-minutes: 15
-    outputs:
-      matrix: ${{ steps.set_matrix.outputs.matrix }}
-    steps:
-      - name: Checkout Code
-        uses: actions/checkout@v4
-        with:
-          fetch-depth: 1
-
-      - name: Set up Flutter SDK
-        uses: subosito/flutter-action@v2
-        with:
-          flutter-version: '3.47.5'
-          channel: 'stable'
-          cache: true
-
-      - name: Install Dependencies
-        run: |
-          cd apps/mobile
-          flutter pub get
-
-      - name: Flutter Static Analysis
-        run: |
-          cd apps/mobile
-          flutter analyze --no-pub --no-fatal-infos --no-fatal-warnings
-
-      - name: Flutter Unit & Widget Tests
-        run: |
-          cd apps/mobile
-          flutter test --no-pub -j $(nproc)
-
-      - name: Determine Release Matrix
-        id: set_matrix
-        run: |
-          MATRIX=$(jq -cn '
-            {
-              include: [
-                {
-                  instance: "christian_tube",
-                  appName: "ChristianApp",
-                  apkName: "christian-app.apk",
-                  betaApkName: "christian-app-beta.apk",
-                  alphaApkName: "christian-app-alpha.apk",
-                  releaseRepo: "rozariopersonal/Christian-Tube-Releases"
-                }
-              ]
-            }
-          ')
-          echo "matrix=$MATRIX" >> $GITHUB_OUTPUT
-          echo "Release matrix: $MATRIX"
-
-  # ============================================================================
-  # AUTO-TAG (MAIN = BETA PRERELEASE; DEVELOP = NO SEMVER, BUILD NUMBER ONLY)
-  # ============================================================================
-  auto_tag:
-    name: Auto Tag Beta Release
-    needs: code_quality_gate
-    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
-    runs-on: ubuntu-latest
-    outputs:
-      new_tag: ${{ steps.tagger.outputs.new_tag }}
-    steps:
-      - name: Checkout Code
-        uses: actions/checkout@v4
-        with:
-          fetch-depth: 0
-
-      - name: Bump beta version and push tag
-        id: tagger
-        uses: mathieudutour/github-tag-action@v6.2
-        with:
-          github_token: ${{ secrets.GITHUB_TOKEN }}
-          default_bump: patch
-          pre_release_branches: main
-          append_to_pre_release_tag: beta
-
-  # ============================================================================
-  # GATE 2 & 3: BUILD APK & E2E QUALITY GATE
-  # ============================================================================
-  release_matrix:
-    name: Build & Release (${{ matrix.appName }})
-    needs: [detect_changes, code_quality_gate, auto_tag]
-    if: |
-      always() && 
-      (needs.detect_changes.outputs.skip_all != 'true') &&
-      (needs.detect_changes.outputs.mobile == 'true') &&
-      (needs.code_quality_gate.result == 'success') &&
-      (needs.auto_tag.result == 'success' || needs.auto_tag.result == 'skipped') &&
-      (github.event_name != 'push' || github.ref != 'refs/heads/main' || needs.auto_tag.outputs.new_tag != '')
+  build_mobile:
+    name: '2C. Test, Build & E2E Mobile'
+    needs: detect
+    if: needs.detect.outputs.skip_all != 'true' && needs.detect.outputs.mobile == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 45
-    strategy:
-      fail-fast: false
-      matrix: ${{ fromJSON(needs.code_quality_gate.outputs.matrix) }}
-
     steps:
-      - name: Checkout Code
-        uses: actions/checkout@v4
+      - uses: actions/checkout@v4
         with:
           fetch-depth: 0
-
-      - name: Determine Release Tag and Channel
-        id: tag_info
-        run: |
-          # Determine Channel (alpha, beta, prod)
-          RELEASE_CHANNEL="${{ needs.detect_changes.outputs.channel }}"
-          IS_PRERELEASE="false"
-          BUILD_NUMBER=""
-
-          if [ "$RELEASE_CHANNEL" = "alpha" ] || [ "$RELEASE_CHANNEL" = "beta" ]; then
-            IS_PRERELEASE="true"
-          fi
-
-          TARGET_APP_NAME="${{ matrix.appName }}"
-
-          if [ "$RELEASE_CHANNEL" = "alpha" ]; then
-            FINAL_TAG="alpha-${{ github.run_number }}"
-            CLEAN_VERSION="0.0.0-alpha.${{ github.run_number }}"
-            BUILD_NUMBER="${{ github.run_number }}"
-            TARGET_APK_NAME="${{ matrix.alphaApkName }}"
-          else
-            if [ "${{ github.event_name }}" = "workflow_dispatch" ] && [ -n "${{ github.event.inputs.tag }}" ]; then
-              RAW_TAG="${{ github.event.inputs.tag }}"
-            elif [ "${{ github.event_name }}" = "push" ] && [ -n "${{ needs.auto_tag.outputs.new_tag }}" ]; then
-              RAW_TAG="${{ needs.auto_tag.outputs.new_tag }}"
-            else
-              RAW_TAG="${GITHUB_REF#refs/tags/}"
-            fi
-
-            RAW_TAG="${RAW_TAG#refs/tags/}"
-            CLEAN_VERSION="${RAW_TAG#v}"
-            FINAL_TAG="v${CLEAN_VERSION}"
-
-            if [[ "$FINAL_TAG" == *"beta"* ]] || [[ "$FINAL_TAG" == *"staging"* ]]; then
-              RELEASE_CHANNEL="beta"
-              IS_PRERELEASE="true"
-            fi
-
-            if [ "$RELEASE_CHANNEL" = "beta" ]; then
-              TARGET_APK_NAME="${{ matrix.betaApkName }}"
-            else
-              TARGET_APK_NAME="${{ matrix.apkName }}"
-            fi
-          fi
-
-          echo "SKIP_BUILD=false" >> $GITHUB_ENV
-          echo "TAG=$FINAL_TAG" >> $GITHUB_ENV
-          echo "VERSION_NAME=$CLEAN_VERSION" >> $GITHUB_ENV
-          echo "BUILD_NUMBER=$BUILD_NUMBER" >> $GITHUB_ENV
-          echo "RELEASE_CHANNEL=$RELEASE_CHANNEL" >> $GITHUB_ENV
-          echo "IS_PRERELEASE=$IS_PRERELEASE" >> $GITHUB_ENV
-          echo "TARGET_APK_NAME=$TARGET_APK_NAME" >> $GITHUB_ENV
-          echo "TARGET_APP_NAME=$TARGET_APP_NAME" >> $GITHUB_ENV
-          echo "Resolved Tag: $FINAL_TAG | Channel: $RELEASE_CHANNEL | Prerelease: $IS_PRERELEASE | Target APK: $TARGET_APK_NAME"
-
-      - name: Set up Java JDK 17
-        uses: actions/setup-java@v4
+      - uses: actions/setup-java@v4
         with:
           distribution: 'zulu'
           java-version: '17'
           cache: 'gradle'
-
-      - name: Set up Python 3.11 & Pillow
-        uses: actions/setup-python@v5
+      - uses: actions/setup-python@v5
         with:
           python-version: '3.11'
-
       - name: Install Pillow for Icon Processing
-        run: |
-          python -m pip install --upgrade pip pillow
-
-      - name: Set up Node.js 24
-        uses: actions/setup-node@v4
+        run: python -m pip install --upgrade pip pillow
+      - uses: actions/setup-node@v4
         with:
           node-version: 24
-
-      - name: Set up Flutter SDK
-        uses: subosito/flutter-action@v2
+      - uses: subosito/flutter-action@v2
         with:
           flutter-version: '3.47.5'
           channel: 'stable'
           cache: true
 
+      - name: Flutter Analyze & Unit/Widget Tests
+        run: |
+          cd apps/mobile
+          flutter pub get
+          flutter analyze --no-pub --no-fatal-infos --no-fatal-warnings
+          flutter test --no-pub -j $(nproc)
+
       - name: Prepare Instance Configuration & Assets
-        run: |
-          node scripts/prepare-instance.js ${{ matrix.instance }} ${{ env.RELEASE_CHANNEL }}
+        run: node scripts/prepare-instance.js christian_tube "${{ needs.detect.outputs.channel }}"
 
-      - name: Ensure Gradle Permissions
-        run: |
-          if [ -f apps/mobile/android/gradlew ]; then
-            chmod +x apps/mobile/android/gradlew
-          fi
-
-      - name: Decode Keystore
+      - name: Ensure Gradle Permissions & Decode Keystore
         env:
           KEYSTORE_BASE64: ${{ secrets.KEYSTORE_BASE64 }}
         run: |
+          [ -f apps/mobile/android/gradlew ] && chmod +x apps/mobile/android/gradlew
           if [ -n "$KEYSTORE_BASE64" ]; then
             echo "$KEYSTORE_BASE64" | base64 --decode > apps/mobile/android/app/release.keystore
           else
             echo "::warning::KEYSTORE_BASE64 secret is not set, skipping secure signing."
           fi
 
-      - name: Install Dependencies
-        run: |
-          cd apps/mobile
-          flutter --version
-          flutter pub get
-
-      - name: Build Android Release APK
-        if: env.SKIP_BUILD != 'true'
+      - name: Build Android Release APK (arm64)
         env:
           KEYSTORE_BASE64: ${{ secrets.KEYSTORE_BASE64 }}
           KEYSTORE_PASSWORD: ${{ secrets.KEYSTORE_PASSWORD }}
@@ -461,54 +342,32 @@ jobs:
           KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
         run: |
           cd apps/mobile
-          echo "Building Release APK for ${{ env.TARGET_APP_NAME }} version ${{ env.VERSION_NAME }}..."
           mkdir -p build/app/outputs/symbols
-          BUILD_ARGS=(--release --target-platform=android-arm64 --obfuscate --split-debug-info=./build/app/outputs/symbols --build-name="${{ env.VERSION_NAME }}" --android-skip-build-dependency-validation)
-          if [ -n "${{ env.BUILD_NUMBER }}" ]; then
-            BUILD_ARGS+=(--build-number="${{ env.BUILD_NUMBER }}")
+          BUILD_ARGS=(--release --target-platform=android-arm64 --obfuscate --split-debug-info=./build/app/outputs/symbols --build-name="${{ needs.detect.outputs.version_name }}" --android-skip-build-dependency-validation)
+          if [ -n "${{ needs.detect.outputs.build_number }}" ]; then
+            BUILD_ARGS+=(--build-number="${{ needs.detect.outputs.build_number }}")
           fi
           flutter build apk "${BUILD_ARGS[@]}"
 
       - name: Locate & Stage APK
-        if: env.SKIP_BUILD != 'true'
         run: |
-          APK_PATH=""
-          if [ -f "apps/mobile/build/app/outputs/flutter-apk/app-release.apk" ]; then
-            APK_PATH="apps/mobile/build/app/outputs/flutter-apk/app-release.apk"
-          elif [ -f "apps/mobile/build/app/outputs/flutter-apk/app-arm64-v8a-release.apk" ]; then
-            APK_PATH="apps/mobile/build/app/outputs/flutter-apk/app-arm64-v8a-release.apk"
-          elif [ -f "apps/mobile/build/app/outputs/apk/release/app-release.apk" ]; then
-            APK_PATH="apps/mobile/build/app/outputs/apk/release/app-release.apk"
-          else
-            APK_PATH=$(find apps/mobile/build -name "*.apk" | head -n 1)
-          fi
-
+          APK_PATH=$(find apps/mobile/build -name "*.apk" | head -n 1)
           if [ -z "$APK_PATH" ] || [ ! -f "$APK_PATH" ]; then
             echo "::error::Release APK was not generated!"
             exit 1
           fi
+          cp "$APK_PATH" "./${{ needs.detect.outputs.apk_name }}"
+          ls -lh "./${{ needs.detect.outputs.apk_name }}"
 
-          cp "$APK_PATH" ./${{ env.TARGET_APK_NAME }}
-          APK_SIZE=$(ls -lh ./${{ env.TARGET_APK_NAME }} | awk '{print $5}')
-          echo "✅ ${{ env.TARGET_APK_NAME }} successfully built and staged (Size: $APK_SIZE)"
-
-      # ========================================================================
-      # GATE 3: E2E QUALITY GATE (MAESTRO EMULATOR SMOKE TEST)
-      # ========================================================================
-      - name: Install Maestro CLI
+      - name: Install Maestro & Enable KVM
         run: |
           curl -fsSL "https://get.maestro.mobile.dev" | bash
           echo "$HOME/.maestro/bin" >> $GITHUB_PATH
-
-      - name: Enable KVM (hardware acceleration for emulator)
-        run: |
           echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
           sudo udevadm control --reload-rules
           sudo udevadm trigger --name-match=kvm
-          ls -l /dev/kvm || echo "::warning::KVM not available on this runner; emulator will use software emulation"
 
       - name: Build x86_64 APK for E2E Emulator
-        if: env.SKIP_BUILD != 'true'
         env:
           KEYSTORE_BASE64: ${{ secrets.KEYSTORE_BASE64 }}
           KEYSTORE_PASSWORD: ${{ secrets.KEYSTORE_PASSWORD }}
@@ -516,12 +375,11 @@ jobs:
           KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
         run: |
           cd apps/mobile
-          flutter build apk --release --target-platform=android-x64 --build-name="${{ env.VERSION_NAME }}" --android-skip-build-dependency-validation
+          flutter build apk --release --target-platform=android-x64 --build-name="${{ needs.detect.outputs.version_name }}" --android-skip-build-dependency-validation
           cp build/app/outputs/flutter-apk/app-release.apk ../../e2e-x64.apk
 
-      - name: 'Gate 3: E2E Quality Gate (Android Emulator Smoke Test)'
-        if: env.SKIP_BUILD != 'true'
-        continue-on-error: ${{ github.ref != 'refs/heads/main' }}
+      - name: E2E Quality Gate (Android Emulator Smoke Test)
+        continue-on-error: ${{ needs.detect.outputs.channel == 'alpha' }}
         uses: reactivecircus/android-emulator-runner@v2
         with:
           api-level: 33
@@ -534,172 +392,152 @@ jobs:
           disable-animations: true
           script: |
             export PATH="$PATH:$HOME/.maestro/bin"
-            echo "Installing e2e-x64.apk on x86_64 emulator..."
             adb install ./e2e-x64.apk
-            echo "Running Maestro smoke flow..."
             maestro test .maestro/smoke_flow.yaml
 
-      - name: Upload E2E Test Failure Artifacts
+      - name: Upload E2E Failure Artifacts
         if: failure()
         uses: actions/upload-artifact@v4
         with:
-          name: e2e-failure-${{ matrix.instance }}
+          name: e2e-failure
           path: ~/.maestro/tests/
 
-      - name: Generate Companion QR Code
+      - name: Generate QR, What's New & Release Notes
         run: |
           sudo apt-get update && sudo apt-get install -y qrencode
-          DOWNLOAD_URL="https://github.com/${{ matrix.releaseRepo }}/releases/download/${{ env.TAG }}/${{ env.TARGET_APK_NAME }}"
-          echo "Generating QR code for: $DOWNLOAD_URL"
+          DOWNLOAD_URL="https://github.com/rozariopersonal/Christian-Tube-Releases/releases/download/${{ needs.detect.outputs.tag }}/${{ needs.detect.outputs.apk_name }}"
           qrencode -o download-qrcode.png -s 10 -m 2 -l M "$DOWNLOAD_URL"
-          ls -la ${{ env.TARGET_APK_NAME }} download-qrcode.png
-
-      - name: Aggregate What's New JSON
-        run: node scripts/aggregate-whats-new.mjs "${{ env.TAG }}"
-
-      - name: Prepare Dynamic Release Notes
-        run: |
+          node scripts/aggregate-whats-new.mjs "${{ needs.detect.outputs.tag }}"
           node scripts/generate-release-notes.js \
-            "${{ env.TARGET_APP_NAME }}" \
-            "${{ env.TAG }}" \
-            "${{ env.RELEASE_CHANNEL }}" \
-            "${{ matrix.releaseRepo }}" \
-            "${{ env.TARGET_APK_NAME }}" \
+            "ChristianApp" \
+            "${{ needs.detect.outputs.tag }}" \
+            "${{ needs.detect.outputs.channel }}" \
+            "rozariopersonal/Christian-Tube-Releases" \
+            "${{ needs.detect.outputs.apk_name }}" \
             "release_body.md"
 
-      # ========================================================================
-      # STAGE MOBILE RELEASE ARTIFACT (PUBLISHED ONLY AFTER ALL BUILDS PASS)
-      # ========================================================================
-      - name: Stage Mobile Release Metadata
-        if: env.SKIP_BUILD != 'true'
-        run: |
-          mkdir -p mobile-release-stage
-          cp "./${{ env.TARGET_APK_NAME }}" ./download-qrcode.png release_body.md mobile-release-stage/
-          jq -cn \
-            --arg tag "${{ env.TAG }}" \
-            --arg appName "${{ env.TARGET_APP_NAME }}" \
-            --arg apkName "${{ env.TARGET_APK_NAME }}" \
-            --arg channel "${{ env.RELEASE_CHANNEL }}" \
-            --arg isPrerelease "${{ env.IS_PRERELEASE }}" \
-            --arg releaseRepo "${{ matrix.releaseRepo }}" \
-            '{tag: $tag, appName: $appName, apkName: $apkName, channel: $channel, isPrerelease: $isPrerelease, releaseRepo: $releaseRepo}' \
-            > mobile-release-stage/release_meta.json
-
-      - name: Upload Staged Mobile Release Artifact
-        if: env.SKIP_BUILD != 'true'
+      - name: Stage & Upload Mobile Release Artifact
         uses: actions/upload-artifact@v4
         with:
-          name: mobile-release-${{ matrix.instance }}
-          path: mobile-release-stage/
+          name: mobile-build
+          path: |
+            ${{ needs.detect.outputs.apk_name }}
+            download-qrcode.png
+            release_body.md
           retention-days: 1
 
   # ============================================================================
-  # PHASE 2: ATOMIC DEPLOY ALL (ONLY IF ALL CHANGED BUILDS PASSED)
+  # STAGE 3: ATOMIC TAG, PUBLISH & DEPLOY (ONLY IF ALL STAGE 2 BUILDS PASS)
   # ============================================================================
-  deploy_all:
-    name: 'Deploy All Changed Surfaces'
-    needs: [detect_changes, backend_build, web_build, code_quality_gate, auto_tag, release_matrix]
+  deploy:
+    name: '3. Tag, Publish & Deploy'
+    needs: [detect, build_backend, build_web, build_mobile]
     if: |
       always() &&
-      needs.detect_changes.outputs.skip_all != 'true' &&
-      (needs.backend_build.result == 'success' || needs.backend_build.result == 'skipped') &&
-      (needs.web_build.result == 'success' || needs.web_build.result == 'skipped') &&
-      (needs.code_quality_gate.result == 'success' || needs.code_quality_gate.result == 'skipped') &&
-      (needs.auto_tag.result == 'success' || needs.auto_tag.result == 'skipped') &&
-      (needs.release_matrix.result == 'success' || needs.release_matrix.result == 'skipped') &&
-      (needs.detect_changes.outputs.mobile == 'true' || needs.detect_changes.outputs.web == 'true' || needs.detect_changes.outputs.backend == 'true')
+      needs.detect.outputs.skip_all != 'true' &&
+      (needs.build_backend.result == 'success' || needs.build_backend.result == 'skipped') &&
+      (needs.build_web.result == 'success' || needs.build_web.result == 'skipped') &&
+      (needs.build_mobile.result == 'success' || needs.build_mobile.result == 'skipped') &&
+      (needs.detect.outputs.mobile == 'true' || needs.detect.outputs.web == 'true' || needs.detect.outputs.backend == 'true')
     runs-on: ubuntu-latest
     timeout-minutes: 15
     steps:
-      - name: Download All Build Artifacts
+      - uses: actions/checkout@v4
+        if: needs.detect.outputs.should_push_tag == 'true'
+
+      - name: Push Git Release Tag (Post-Build)
+        if: needs.detect.outputs.should_push_tag == 'true'
+        run: |
+          TAG="${{ needs.detect.outputs.tag }}"
+          git config user.name "github-actions[bot]"
+          git config user.email "github-actions[bot]@users.noreply.github.com"
+          git tag -f "$TAG"
+          git push origin "refs/tags/$TAG" --force
+          echo "✅ Tagged $TAG"
+
+      - name: Download Build Artifacts
         uses: actions/download-artifact@v4
         with:
           path: staged-artifacts
 
-      - name: Publish Mobile APK Releases
-        if: needs.detect_changes.outputs.mobile == 'true'
+      - name: Publish Mobile APK Release
+        if: needs.detect.outputs.mobile == 'true'
         env:
           GH_TOKEN: ${{ secrets.RELEASE_PAT }}
         run: |
           set -euo pipefail
           if [ -z "${{ secrets.RELEASE_PAT }}" ]; then
-            echo "::error::RELEASE_PAT secret is not configured. Publish aborted."
+            echo "::error::RELEASE_PAT secret is not configured."
             exit 1
           fi
 
-          for dir in staged-artifacts/mobile-release-*; do
-            [ -d "$dir" ] || continue
-            TAG=$(jq -r '.tag' "$dir/release_meta.json")
-            APP_NAME=$(jq -r '.appName' "$dir/release_meta.json")
-            APK_NAME=$(jq -r '.apkName' "$dir/release_meta.json")
-            CHANNEL=$(jq -r '.channel' "$dir/release_meta.json")
-            IS_PRERELEASE=$(jq -r '.isPrerelease' "$dir/release_meta.json")
-            RELEASE_REPO=$(jq -r '.releaseRepo' "$dir/release_meta.json")
+          TAG="${{ needs.detect.outputs.tag }}"
+          APK_NAME="${{ needs.detect.outputs.apk_name }}"
+          CHANNEL="${{ needs.detect.outputs.channel }}"
+          IS_PRERELEASE="${{ needs.detect.outputs.is_prerelease }}"
+          RELEASE_REPO="rozariopersonal/Christian-Tube-Releases"
+          DIR="staged-artifacts/mobile-build"
 
-            PRERELEASE_FLAG=""
-            if [ "$IS_PRERELEASE" = "true" ]; then
-              PRERELEASE_FLAG="--prerelease"
+          PRERELEASE_FLAG=""
+          if [ "$IS_PRERELEASE" = "true" ]; then
+            PRERELEASE_FLAG="--prerelease"
+          fi
+
+          RELEASE_EXISTS="false"
+          if gh release view "$TAG" --repo "$RELEASE_REPO" > /dev/null 2>&1; then
+            RELEASE_EXISTS="true"
+          fi
+
+          publish_once() {
+            if [ "$RELEASE_EXISTS" = "true" ]; then
+              gh release upload "$TAG" --repo "$RELEASE_REPO" --clobber "$DIR/$APK_NAME" "$DIR/download-qrcode.png"
+              gh release edit "$TAG" --repo "$RELEASE_REPO" --title "ChristianApp $TAG" --notes-file "$DIR/release_body.md" --draft=false $PRERELEASE_FLAG
+            else
+              gh release create "$TAG" "$DIR/$APK_NAME" "$DIR/download-qrcode.png" --repo "$RELEASE_REPO" --title "ChristianApp $TAG" --notes-file "$DIR/release_body.md" $PRERELEASE_FLAG
             fi
+          }
 
-            RELEASE_EXISTS="false"
-            if gh release view "$TAG" --repo "$RELEASE_REPO" > /dev/null 2>&1; then
-              RELEASE_EXISTS="true"
+          verify_release() {
+            local names
+            names=$(gh release view "$TAG" --repo "$RELEASE_REPO" --json assets --jq '[.assets[].name]')
+            echo "$names" | grep -q "$APK_NAME" && echo "$names" | grep -q "download-qrcode.png"
+          }
+
+          SUCCESS=0
+          for attempt in 1 2 3 4 5; do
+            set +e
+            publish_once && verify_release
+            rc=$?
+            set -e
+            if [ $rc -eq 0 ]; then
+              SUCCESS=1
+              echo "✅ Published ChristianApp $TAG to $RELEASE_REPO"
+              break
             fi
-
-            publish_once() {
-              if [ "$RELEASE_EXISTS" = "true" ]; then
-                gh release upload "$TAG" --repo "$RELEASE_REPO" --clobber "$dir/$APK_NAME" "$dir/download-qrcode.png"
-                gh release edit "$TAG" --repo "$RELEASE_REPO" --title "$APP_NAME $TAG" --notes-file "$dir/release_body.md" --draft=false $PRERELEASE_FLAG
-              else
-                gh release create "$TAG" "$dir/$APK_NAME" "$dir/download-qrcode.png" --repo "$RELEASE_REPO" --title "$APP_NAME $TAG" --notes-file "$dir/release_body.md" $PRERELEASE_FLAG
-              fi
-            }
-
-            verify_release() {
-              local names
-              names=$(gh release view "$TAG" --repo "$RELEASE_REPO" --json assets --jq '[.assets[].name]')
-              echo "$names" | grep -q "$APK_NAME" && echo "$names" | grep -q "download-qrcode.png"
-            }
-
-            SUCCESS=0
-            for attempt in 1 2 3 4 5; do
-              set +e
-              publish_once && verify_release
-              rc=$?
-              set -e
-              if [ $rc -eq 0 ]; then
-                SUCCESS=1
-                echo "✅ Published $APP_NAME $TAG to $RELEASE_REPO"
-                break
-              fi
-              sleep $((attempt * 15))
-            done
-            if [ $SUCCESS -ne 1 ]; then
-              echo "::error::Failed to publish $TAG to $RELEASE_REPO"
-              exit 1
-            fi
-
-            ROLLING_TAG=""
-            if [ "$CHANNEL" = "beta" ] || [ "$CHANNEL" = "staging" ]; then
-              ROLLING_TAG="beta-latest"
-            elif [ "$CHANNEL" = "alpha" ]; then
-              ROLLING_TAG="alpha-latest"
-            fi
-
-            if [ -n "$ROLLING_TAG" ]; then
-              if gh release view "$ROLLING_TAG" --repo "$RELEASE_REPO" > /dev/null 2>&1; then
-                gh release upload "$ROLLING_TAG" --repo "$RELEASE_REPO" --clobber "$dir/$APK_NAME" "$dir/download-qrcode.png"
-                gh release edit "$ROLLING_TAG" --repo "$RELEASE_REPO" --title "$APP_NAME Latest ($TAG)" --notes-file "$dir/release_body.md" --prerelease
-              else
-                gh release create "$ROLLING_TAG" "$dir/$APK_NAME" "$dir/download-qrcode.png" --repo "$RELEASE_REPO" --title "$APP_NAME Latest ($TAG)" --notes-file "$dir/release_body.md" --prerelease
-              fi
-            fi
+            sleep $((attempt * 15))
           done
+          [ $SUCCESS -eq 1 ] || { echo "::error::Failed to publish $TAG"; exit 1; }
+
+          ROLLING_TAG=""
+          if [ "$CHANNEL" = "beta" ]; then
+            ROLLING_TAG="beta-latest"
+          elif [ "$CHANNEL" = "alpha" ]; then
+            ROLLING_TAG="alpha-latest"
+          fi
+
+          if [ -n "$ROLLING_TAG" ]; then
+            if gh release view "$ROLLING_TAG" --repo "$RELEASE_REPO" > /dev/null 2>&1; then
+              gh release upload "$ROLLING_TAG" --repo "$RELEASE_REPO" --clobber "$DIR/$APK_NAME" "$DIR/download-qrcode.png"
+              gh release edit "$ROLLING_TAG" --repo "$RELEASE_REPO" --title "ChristianApp Latest ($TAG)" --notes-file "$DIR/release_body.md" --prerelease
+            else
+              gh release create "$ROLLING_TAG" "$DIR/$APK_NAME" "$DIR/download-qrcode.png" --repo "$RELEASE_REPO" --title "ChristianApp Latest ($TAG)" --notes-file "$DIR/release_body.md" --prerelease
+            fi
+          fi
 
       - name: Deploy Prebuilt Web to Vercel
-        if: needs.detect_changes.outputs.web == 'true'
+        if: needs.detect.outputs.web == 'true'
         env:
-          CHANNEL: ${{ needs.detect_changes.outputs.channel }}
+          CHANNEL: ${{ needs.detect.outputs.channel }}
           VERCEL_TOKEN: ${{ secrets.VERCEL_TOKEN }}
           VERCEL_ORG_ID: ${{ secrets.VERCEL_ORG_ID }}
           VERCEL_ALPHA_PROJECT_ID: ${{ secrets.VERCEL_ALPHA_PROJECT_ID }}
@@ -726,9 +564,9 @@ jobs:
           fi
 
       - name: Deploy Backend to Render
-        if: needs.detect_changes.outputs.backend == 'true'
+        if: needs.detect.outputs.backend == 'true'
         env:
-          CHANNEL: ${{ needs.detect_changes.outputs.channel }}
+          CHANNEL: ${{ needs.detect.outputs.channel }}
           RENDER_API_KEY: ${{ secrets.RENDER_API_KEY }}
           RENDER_ALPHA_SERVICE_ID: ${{ secrets.RENDER_ALPHA_SERVICE_ID }}
           RENDER_BETA_SERVICE_ID: ${{ secrets.RENDER_BETA_SERVICE_ID }}
