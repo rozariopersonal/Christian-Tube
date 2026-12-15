@@ -1,5 +1,6 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:mobile/core/services/ai_search_launcher.dart';
+import 'package:mobile/shared/services/library_languages_controller.dart';
 
 void main() {
   group('AiSearchLauncher.buildVideoSummaryUrl', () {
@@ -37,6 +38,44 @@ void main() {
     });
   });
 
+  group('AiSearchLauncher.resolveResponseLanguage', () {
+    test('returns null when All or only English is selected', () {
+      expect(
+        AiSearchLauncher.resolveResponseLanguage(
+          const LibraryLanguagesState(selectedLanguages: {'All'}),
+        ),
+        isNull,
+      );
+      expect(
+        AiSearchLauncher.resolveResponseLanguage(
+          const LibraryLanguagesState(selectedLanguages: {'en'}),
+        ),
+        isNull,
+      );
+    });
+
+    test('returns language name for single non-English selection', () {
+      expect(
+        AiSearchLauncher.resolveResponseLanguage(
+          const LibraryLanguagesState(selectedLanguages: {'ta'}),
+        ),
+        'Tamil',
+      );
+    });
+
+    test('picks most frequently used non-English language when multiple set', () {
+      expect(
+        AiSearchLauncher.resolveResponseLanguage(
+          const LibraryLanguagesState(
+            selectedLanguages: {'en', 'ta', 'hi'},
+            usageCounts: {'hi': 5, 'ta': 2},
+          ),
+        ),
+        'Hindi',
+      );
+    });
+  });
+
   group('AiSearchLauncher.buildMomentsSummaryUrl', () {
     test('includes userQuery, 15-minute instruction, and timestamped links',
         () {
@@ -57,6 +96,44 @@ void main() {
       expect(
         uri.toString().length,
         lessThanOrEqualTo(AiSearchLauncher.maxEncodedUrlLength),
+      );
+    });
+  });
+
+  group('AiSearchLauncher.resolveResponseLanguage', () {
+    test('returns null when All or only English is selected', () {
+      expect(
+        AiSearchLauncher.resolveResponseLanguage(
+          const LibraryLanguagesState(selectedLanguages: {'All'}),
+        ),
+        isNull,
+      );
+      expect(
+        AiSearchLauncher.resolveResponseLanguage(
+          const LibraryLanguagesState(selectedLanguages: {'en'}),
+        ),
+        isNull,
+      );
+    });
+
+    test('returns language name for single non-English selection', () {
+      expect(
+        AiSearchLauncher.resolveResponseLanguage(
+          const LibraryLanguagesState(selectedLanguages: {'ta'}),
+        ),
+        'Tamil',
+      );
+    });
+
+    test('picks most frequently used non-English language when multiple set', () {
+      expect(
+        AiSearchLauncher.resolveResponseLanguage(
+          const LibraryLanguagesState(
+            selectedLanguages: {'en', 'ta', 'hi'},
+            usageCounts: {'hi': 5, 'ta': 2},
+          ),
+        ),
+        'Hindi',
       );
     });
   });

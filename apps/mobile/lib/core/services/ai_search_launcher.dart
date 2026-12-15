@@ -2,6 +2,9 @@ import 'package:flutter/material.dart';
 import 'package:flutter_custom_tabs/flutter_custom_tabs.dart' as custom_tabs;
 import 'package:url_launcher/url_launcher.dart' as url_launcher;
 
+import '../../shared/services/library_languages_controller.dart';
+import '../../shared/ui/language_meta.dart';
+
 /// Builds Google AI Mode URLs and opens them in an in-app Custom Tab / Safari
 /// sheet, falling back to the external browser if Custom Tabs are unavailable.
 class AiSearchLauncher {
@@ -9,17 +12,52 @@ class AiSearchLauncher {
 
   static const int maxEncodedUrlLength = 1900;
 
+  /// Resolves the primary response language name from [state].
+  /// Returns `null` when "All" or only English is selected.
+  static String? resolveResponseLanguage(LibraryLanguagesState state) {
+    if (state.isAllLanguages) return null;
+
+    final selected = state.selectedLanguages
+        .map(LanguageMeta.canonicalCode)
+        .where((c) => c.isNotEmpty && c != 'all')
+        .toSet();
+
+    final nonEnglish = selected.where((c) => c != 'en').toSet();
+    if (nonEnglish.isEmpty) return null;
+
+    String? chosen;
+    for (final code in state.frequentlyUsedLanguages) {
+      final canonical = LanguageMeta.canonicalCode(code);
+      if (nonEnglish.contains(canonical)) {
+        chosen = canonical;
+        break;
+      }
+    }
+    chosen ??= state.recentLanguages
+        .map(LanguageMeta.canonicalCode)
+        .firstWhere(nonEnglish.contains, orElse: () => '');
+    if (chosen.isEmpty) {
+      chosen = nonEnglish.first;
+    }
+
+    return LanguageMeta.fromCode(chosen).englishName;
+  }
+
   /// Builds a Google AI Mode (`udm=50`) URL preloaded with a summarize prompt
   /// for the given YouTube [videoId] and optional [title].
   static Uri buildVideoSummaryUrl({
     required String videoId,
     String? title,
+    String? responseLanguage,
   }) {
     final videoUrl = 'https://youtu.be/$videoId';
     final cleanTitle = title?.trim();
+    final langSuffix = (responseLanguage != null && responseLanguage.isNotEmpty)
+        ? ' Respond in $responseLanguage.'
+        : '';
     final prompt = (cleanTitle != null && cleanTitle.isNotEmpty)
-        ? 'Summarize this sermon video "$cleanTitle": $videoUrl'
-        : 'Summarize this sermon video: $videoUrl';
+        ? 'Summarize this sermon video "$cleanTitle": $videoUrl$langSuffix'
+        : 'Summarize this sermon video: $videoUrl$langSuffix';
 
     return _buildGoogleAiUri(prompt);
   }
@@ -30,10 +68,15 @@ class AiSearchLauncher {
   static Uri buildMomentsSummaryUrl({
     required String userQuery,
     required List<({String videoId, int startSeconds})> moments,
+    String? responseLanguage,
   }) {
+    final langLine = (responseLanguage != null && responseLanguage.isNotEmpty)
+        ? 'Respond in $responseLanguage.\n'
+        : '';
     final header = 'Answer: "${userQuery.trim()}"\n'
         'Analyze up to 15 minutes from each sermon moment and provide a '
-        'summarized answer:\n';
+        'summarized answer:\n'
+        '$langLine';
 
     final buffer = StringBuffer(header);
     var count = 0;
@@ -87,7 +130,12 @@ class AiSearchLauncher {
   }) =>
       _launchUri(
         context,
-        buildVideoSummaryUrl(videoId: videoId, title: title),
+        buildVideoSummaryUrl(
+          videoId: videoId,
+          title: title,
+          responseLanguage:
+              resolveResponseLanguage(LibraryLanguagesController.instance.state),
+        ),
       );
 
   /// Launches Google AI Mode for the given best/strong sermon [moments].
@@ -98,7 +146,12 @@ class AiSearchLauncher {
   }) =>
       _launchUri(
         context,
-        buildMomentsSummaryUrl(userQuery: userQuery, moments: moments),
+        buildMomentsSummaryUrl(
+          userQuery: userQuery,
+          moments: moments,
+          responseLanguage:
+              resolveResponseLanguage(LibraryLanguagesController.instance.state),
+        ),
       );
 
   static Future<void> _launchUri(BuildContext context, Uri uri) async {
