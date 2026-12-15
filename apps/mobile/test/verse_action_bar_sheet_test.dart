@@ -13,7 +13,6 @@ Widget bar({
   VoidCallback? onBookmark,
   VoidCallback? onNote,
   ValueChanged<String>? onSaveNote,
-  VoidCallback? onOpenCrossRefs,
   ValueChanged<int>? onColor,
   VoidCallback? onRemove,
   int selectedCount = 1,
@@ -32,7 +31,6 @@ Widget bar({
     onBookmark: onBookmark ?? () {},
     onNote: onNote ?? () {},
     onSaveNote: onSaveNote,
-    onOpenCrossRefs: onOpenCrossRefs,
     onClear: onClear ?? () {},
     onStudy: onStudy ?? () {},
     onHighlightColor: onColor ?? (_) {},
@@ -114,7 +112,7 @@ void main() {
     expect(find.byKey(VerseActionBar.expandPaletteKey), findsOneWidget);
   });
 
-  testWidgets('tapping Note expands sheet to Saved tab, focuses note, and Related tab shows study links',
+  testWidgets('tapping Note replaces sheet content with note editor and saves back to actions',
       (tester) async {
     String? savedNote;
     await mount(
@@ -123,30 +121,25 @@ void main() {
         verseReferenceLabel: 'Isaiah 49:10',
         initialNoteText: 'Existing note',
         onSaveNote: (text) => savedNote = text,
-        onOpenCrossRefs: () {},
       ),
     );
 
-    expect(find.byKey(VerseActionBar.swipeUpHintKey), findsOneWidget);
+    expect(find.text('Swipe up for more'), findsNothing);
     await tester.tap(find.byKey(VerseActionBar.noteKey));
     await tester.pumpAndSettle();
 
-    expect(find.byKey(VerseActionBar.expandPaletteKey), findsOneWidget);
-    expect(find.byKey(VerseActionBar.bookmarkKey), findsOneWidget);
-    expect(find.text('Swipe down'), findsOneWidget);
-    expect(find.byKey(VerseActionBar.relatedTabKey), findsOneWidget);
-    expect(find.byKey(VerseActionBar.savedTabKey), findsOneWidget);
+    expect(find.byKey(VerseActionBar.expandPaletteKey), findsNothing);
+    expect(find.byKey(VerseActionBar.bookmarkKey), findsNothing);
     expect(find.text('YOUR NOTE'), findsOneWidget);
     expect(find.byType(TextField), findsOneWidget);
+    expect(find.byKey(VerseActionBar.cancelNoteKey), findsOneWidget);
 
     await tester.enterText(find.byType(TextField), 'Updated note');
-    await tester.tap(find.text('Save Note'));
+    await tester.tap(find.byKey(VerseActionBar.saveNoteKey));
     await tester.pumpAndSettle();
     expect(savedNote, 'Updated note');
-
-    await tester.tap(find.byKey(VerseActionBar.relatedTabKey));
-    await tester.pumpAndSettle();
-    expect(find.text('VERSE STUDY LINKS'), findsOneWidget);
+    expect(find.byKey(VerseActionBar.expandPaletteKey), findsOneWidget);
+    expect(find.byKey(VerseActionBar.bookmarkKey), findsOneWidget);
   });
 
   for (final width in [320.0, 600.0, 840.0, 1400.0]) {
