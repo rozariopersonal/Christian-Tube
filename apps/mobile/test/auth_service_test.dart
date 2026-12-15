@@ -592,4 +592,75 @@ void main() {
       expect(networkCalls, greaterThan(0));
     });
   });
+
+  group('AuthSessionClient & AuthService transient errors', () {
+    test('maps receiveTimeout DioException to a user-friendly SessionTransientException', () async {
+      final dio = Dio(BaseOptions(baseUrl: 'https://example.com'));
+      dio.httpClientAdapter = _FakeDioAdapter((options) async {
+        throw DioException(
+          requestOptions: options,
+          type: DioExceptionType.receiveTimeout,
+          message:
+              'The request took longer than 0:00:20.000000 to receive data. It was aborted.',
+        );
+      });
+
+      final client = AuthSessionClient(dio: dio);
+      await expectLater(
+        client.exchangeGoogle(idToken: 'tok', deviceId: 'dev_1'),
+        throwsA(
+          isA<SessionTransientException>()
+              .having(
+                (e) => e.message,
+                'message',
+                contains('taking too long to respond'),
+              )
+              .having(
+                (e) => e.message,
+                'message',
+                isNot(contains('RequestOptions.receiveTimeout')),
+              ),
+        ),
+      );
+    });
+
+    test('signInWithGoogle surfaces SessionTransientException message without raw prefix', () async {
+      final mockGoogle = MockGoogleSignIn();
+      final mockAccount = MockGoogleSignInAccount();
+      final mockAuth = MockGoogleSignInAuthentication();
+      final mockSessionClient = MockAuthSessionClient();
+
+      when(() => mockAccount.id).thenReturn('g_timeout');
+      when(() => mockAccount.email).thenReturn('timeout@example.com');
+      when(() => mockAccount.displayName).thenReturn('Timeout User');
+      when(() => mockAccount.photoUrl).thenReturn(null);
+      when(() => mockAuth.idToken).thenReturn('id_tok');
+      when(() => mockAccount.authentication).thenAnswer((_) async => mockAuth);
+      when(() => mockGoogle.signIn()).thenAnswer((_) async => mockAccount);
+      when(() => mockSessionClient.exchangeGoogle(
+            idToken: any(named: 'idToken'),
+            deviceId: any(named: 'deviceId'),
+            deviceLabel: any(named: 'deviceLabel'),
+          )).thenThrow(
+        SessionTransientException(
+          'The server is taking too long to respond (it may be waking up). Please try again.',
+        ),
+      );
+
+      final service = AuthService(
+        sessionClient: mockSessionClient,
+        googleSignInForTesting: mockGoogle,
+        registerAsShared: false,
+        skipInitialLoad: true,
+      );
+
+      final user = await service.signInWithGoogle();
+      expect(user, isNull);
+      expect(
+        service.lastError,
+        'The server is taking too long to respond (it may be waking up). Please try again.',
+      );
+      expect(service.lastError, isNot(contains('SessionTransient')));
+    });
+  });
 }

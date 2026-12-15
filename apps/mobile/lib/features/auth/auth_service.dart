@@ -457,6 +457,10 @@ class AuthService extends ChangeNotifier {
     } on SessionUnrecoverableException catch (e) {
       _lastError = e.message;
       return null;
+    } on SessionTransientException catch (e) {
+      debugPrint('Google Sign-In transient error: $e');
+      _lastError = e.message;
+      return null;
     } catch (e) {
       debugPrint('Google Sign-In General Error: $e');
       _lastError =

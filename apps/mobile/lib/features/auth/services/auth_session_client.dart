@@ -43,8 +43,9 @@ class AuthSessionClient {
             Dio(
               BaseOptions(
                 baseUrl: AppConfig.apiBaseUrl,
-                connectTimeout: const Duration(seconds: 15),
-                receiveTimeout: const Duration(seconds: 20),
+                connectTimeout: const Duration(seconds: 20),
+                // Render cold starts on the initial /api/auth/google exchange can exceed 20s.
+                receiveTimeout: const Duration(seconds: 60),
                 headers: const {
                   'Content-Type': 'application/json',
                   'Accept': 'application/json',
@@ -105,7 +106,25 @@ class AuthSessionClient {
           e.response?.data?.toString() ?? 'Unauthorized',
         );
       }
-      throw SessionTransientException(e.message ?? 'Network or server error');
+      throw SessionTransientException(_describeTransientError(e));
+    }
+  }
+
+  static String _describeTransientError(DioException e) {
+    switch (e.type) {
+      case DioExceptionType.connectionTimeout:
+      case DioExceptionType.sendTimeout:
+      case DioExceptionType.receiveTimeout:
+        return 'The server is taking too long to respond (it may be waking up). Please try again.';
+      case DioExceptionType.connectionError:
+        return 'Unable to reach the server. Please check your internet connection and try again.';
+      case DioExceptionType.cancel:
+        return 'Sign-in request was cancelled. Please try again.';
+      case DioExceptionType.badResponse:
+        final status = e.response?.statusCode;
+        return 'Server error (${status ?? 'unknown'}). Please try again.';
+      default:
+        return 'Network or server error. Please try again.';
     }
   }
 
