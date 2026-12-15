@@ -49,6 +49,8 @@ class _ArticleReaderScreenState extends State<ArticleReaderScreen> {
   late ArticleReaderController _controller;
   final ScrollController _scrollController = ScrollController();
   final ValueNotifier<double> _readProgress = ValueNotifier<double>(0.0);
+  bool _isChromeHidden = false;
+  double _lastScrollOffset = 0;
   final Map<int, SelectedContentRange> _selectedRanges = {};
   List<BookHighlight> _articleHighlights = const [];
 
@@ -62,6 +64,7 @@ class _ArticleReaderScreenState extends State<ArticleReaderScreen> {
   void initState() {
     super.initState();
     _scrollController.addListener(_updateReadProgress);
+    _scrollController.addListener(_handleScrollChrome);
     _controller = _createController();
     _loadArticleHighlights();
     ReaderFontsService.instance.addListener(_onFontsChanged);
@@ -110,6 +113,26 @@ class _ArticleReaderScreenState extends State<ArticleReaderScreen> {
     _readProgress.dispose();
     _controller.dispose();
     super.dispose();
+  }
+
+  void _handleScrollChrome() {
+    if (!_scrollController.hasClients) return;
+    final offset = _scrollController.position.pixels;
+    final delta = offset - _lastScrollOffset;
+    _lastScrollOffset = offset;
+
+    if (offset <= 16) {
+      if (_isChromeHidden) {
+        setState(() => _isChromeHidden = false);
+      }
+      return;
+    }
+
+    if (delta > 12 && !_isChromeHidden) {
+      setState(() => _isChromeHidden = true);
+    } else if (delta < -12 && _isChromeHidden) {
+      setState(() => _isChromeHidden = false);
+    }
   }
 
   void _updateReadProgress() {
@@ -272,7 +295,9 @@ class _ArticleReaderScreenState extends State<ArticleReaderScreen> {
 
         return Scaffold(
           backgroundColor: appearance.background(tokens),
-          appBar: AppBar(
+          appBar: _isChromeHidden
+              ? null
+              : AppBar(
             backgroundColor: appearance.surface(tokens),
             elevation: 0,
             title: Text(
@@ -324,7 +349,10 @@ class _ArticleReaderScreenState extends State<ArticleReaderScreen> {
                       ),
                   ],
           ),
-          body: Stack(
+          body: SafeArea(
+            top: _isChromeHidden,
+            bottom: false,
+            child: Stack(
             fit: StackFit.expand,
             children: [
               AppContentSwitcher(
@@ -354,6 +382,7 @@ class _ArticleReaderScreenState extends State<ArticleReaderScreen> {
                   ),
                 ),
             ],
+          ),
           ),
         );
       },
