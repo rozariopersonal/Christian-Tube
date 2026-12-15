@@ -55,10 +55,6 @@ permissions:
   contents: write
   actions: read
 
-concurrency:
-  group: release-${{ github.ref }}
-  cancel-in-progress: ${{ github.ref == 'refs/heads/develop' }}
-
 jobs:
   # ============================================================================
   # STAGE 1: DETECT CHANNEL, CHANGED SURFACES & PROMOTABLE BETA ARTIFACTS
@@ -503,6 +499,9 @@ jobs:
       (needs.build_mobile.result == 'success' || needs.build_mobile.result == 'skipped') &&
       (needs.detect.outputs.mobile == 'true' || needs.detect.outputs.web == 'true' || needs.detect.outputs.backend == 'true')
     runs-on: ubuntu-latest
+    concurrency:
+      group: release-deploy-${{ github.ref }}
+      cancel-in-progress: ${{ github.ref == 'refs/heads/develop' }}
     timeout-minutes: 15
     steps:
       - uses: actions/checkout@v4
@@ -675,6 +674,9 @@ jobs:
     needs: [detect, deploy]
     if: needs.detect.outputs.skip_all != 'true' && needs.detect.outputs.channel == 'beta' && needs.deploy.result == 'success'
     environment: Production
+    concurrency:
+      group: release-prod
+      cancel-in-progress: true
     runs-on: ubuntu-latest
     timeout-minutes: 15
     steps:
