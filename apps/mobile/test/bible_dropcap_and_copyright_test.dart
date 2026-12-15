@@ -1,7 +1,7 @@
-import 'package:christian_tube/core/theme/app_tokens.dart';
-import 'package:christian_tube/features/bible/models/bible_verse.dart';
-import 'package:christian_tube/features/bible/models/reader_appearance.dart';
-import 'package:christian_tube/features/bible/widgets/verse_text.dart';
+import 'package:mobile/core/theme/app_tokens.dart';
+import 'package:mobile/features/bible/models/bible_verse.dart';
+import 'package:mobile/shared/services/reader_appearance.dart';
+import 'package:mobile/features/bible/widgets/verse_text.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 
@@ -62,7 +62,7 @@ void main() {
                   verse: longVerse,
                   bookNumber: 1,
                   chapter: 3,
-                  appearance: const ReaderAppearance(),
+                  appearance: ReaderAppearance(),
                   isSelected: false,
                   highlightColorIndex: null,
                   refCount: 0,
