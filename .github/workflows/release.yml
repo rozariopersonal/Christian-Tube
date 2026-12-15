@@ -244,6 +244,11 @@ jobs:
           python-version: '3.11'
       - name: Install Pillow for Web Icons
         run: python -m pip install --upgrade pip pillow
+      - name: Install & Test Web
+        run: |
+          cd apps/web
+          npm ci
+          npm test -- --watch=false
       - name: Pull & Build Web for Vercel
         env:
           CHANNEL: ${{ needs.detect.outputs.channel }}
