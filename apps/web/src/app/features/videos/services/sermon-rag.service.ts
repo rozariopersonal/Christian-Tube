@@ -1,5 +1,6 @@
 import { Injectable, inject } from '@angular/core';
-import { ApiClientService } from '../../../core/api/api-client.service';
+import { firstValueFrom } from 'rxjs';
+import { ApiService } from '../../../core/api/api.service';
 
 export type MomentMatchTier = 'best' | 'strong' | 'related';
 
@@ -25,7 +26,7 @@ interface SermonRagConfigResponse {
 
 @Injectable({ providedIn: 'root' })
 export class SermonRagService {
-  private readonly api = inject(ApiClientService);
+  private readonly api = inject(ApiService);
 
   private vectorUrl: string | null = null;
   private vectorToken: string | null = null;
@@ -83,7 +84,9 @@ export class SermonRagService {
       return;
     }
 
-    const data = await this.api.get<SermonRagConfigResponse>('/api/sermon-rag/config');
+    const data = await firstValueFrom(
+      this.api.get<SermonRagConfigResponse>('/api/sermon-rag/config'),
+    );
     const vector = data.upstashVector;
     const restUrl = (vector?.restUrl ?? '').trim().replace(/\/+$/, '');
     const token = (vector?.readOnlyToken ?? '').trim();
