@@ -39,20 +39,21 @@ on:
         required: false
         default: ''
       deploy_mobile:
-        description: 'Build & Release Mobile APK'
+        description: 'Deploy Mobile APK'
         type: boolean
         default: true
       deploy_web:
-        description: 'Build & Deploy Web (Vercel)'
+        description: 'Deploy Web (Vercel)'
         type: boolean
         default: true
       deploy_backend:
-        description: 'Build & Deploy Backend (Render)'
+        description: 'Deploy Backend (Render)'
         type: boolean
         default: true
 
 permissions:
   contents: write
+  actions: read
 
 concurrency:
   group: release-${{ github.ref }}
@@ -60,14 +61,16 @@ concurrency:
 
 jobs:
   # ============================================================================
-  # STAGE 1: DETECT CHANNEL, CHANGED SURFACES & NEXT VERSION (NO TAG PUSH YET)
+  # STAGE 1: DETECT CHANNEL, CHANGED SURFACES & PROMOTABLE BETA ARTIFACTS
   # ============================================================================
   detect:
-    name: '1. Detect Channel & Changes'
+    name: '1. Detect Channel, Changes & Artifacts'
     runs-on: ubuntu-latest
     timeout-minutes: 5
     outputs:
       skip_all: ${{ steps.info.outputs.skip_all }}
+      skip_builds: ${{ steps.promote.outputs.skip_builds }}
+      promote_run_id: ${{ steps.promote.outputs.promote_run_id }}
       channel: ${{ steps.info.outputs.channel }}
       is_prerelease: ${{ steps.info.outputs.is_prerelease }}
       mobile: ${{ steps.info.outputs.mobile }}
@@ -127,8 +130,6 @@ jobs:
             if [ -z "$CHANGED" ]; then
               MOBILE="true"; WEB="true"; BACKEND="true"
             else
-              echo "Changed files:"
-              echo "$CHANGED"
               if echo "$CHANGED" | grep -qE '^(apps/mobile/|instances/|releases|\.maestro/|scripts/prepare-instance\.js|scripts/generate-icons\.py|scripts/aggregate-whats-new\.mjs|scripts/generate-release-notes\.js|package\.json|\.github/workflows/release\.yml)'; then
                 MOBILE="true"
               fi
@@ -147,11 +148,41 @@ jobs:
           echo "mobile=$MOBILE" >> $GITHUB_OUTPUT
           echo "web=$WEB" >> $GITHUB_OUTPUT
           echo "backend=$BACKEND" >> $GITHUB_OUTPUT
-          echo "Resolved -> channel=$CHANNEL mobile=$MOBILE web=$WEB backend=$BACKEND skip_all=$SKIP_ALL"
+
+      - name: Check Existing Passing Beta Run for Same Commit (Build Once, Deploy Twice)
+        id: promote
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          SKIP_BUILDS="false"
+          PROMOTE_RUN_ID=""
+
+          if [ "${{ steps.info.outputs.skip_all }}" != "true" ] && [ "${{ steps.info.outputs.channel }}" = "prod" ]; then
+            CANDIDATE_ID=$(gh api "repos/${{ github.repository }}/actions/workflows/release.yml/runs?head_sha=${{ github.sha }}&status=success&per_page=10" \
+              --jq '.workflow_runs[] | select(.head_branch == "main" and .event == "push") | .id' | head -n 1 || true)
+            if [ -n "$CANDIDATE_ID" ]; then
+              ARTIFACTS=$(gh api "repos/${{ github.repository }}/actions/runs/${CANDIDATE_ID}/artifacts" --jq '[.artifacts[].name] | join(",")' || true)
+              NEED_OK="true"
+              if [ "${{ steps.info.outputs.mobile }}" = "true" ] && [[ "$ARTIFACTS" != *"mobile-prod-staged"* ]]; then
+                NEED_OK="false"
+              fi
+              if [ "${{ steps.info.outputs.web }}" = "true" ] && [[ "$ARTIFACTS" != *"web-dist"* ]]; then
+                NEED_OK="false"
+              fi
+              if [ "$NEED_OK" = "true" ]; then
+                PROMOTE_RUN_ID="$CANDIDATE_ID"
+                SKIP_BUILDS="true"
+                echo "✅ Reusing verified Beta build artifacts from run $PROMOTE_RUN_ID (sha=${{ github.sha }})"
+              fi
+            fi
+          fi
+
+          echo "skip_builds=$SKIP_BUILDS" >> $GITHUB_OUTPUT
+          echo "promote_run_id=$PROMOTE_RUN_ID" >> $GITHUB_OUTPUT
 
       - name: Dry-Run Next Beta Tag (main push with mobile changes)
         id: dry_tag
-        if: steps.info.outputs.skip_all != 'true' && steps.info.outputs.channel == 'beta' && steps.info.outputs.mobile == 'true' && github.event_name == 'push'
+        if: steps.info.outputs.skip_all != 'true' && steps.promote.outputs.skip_builds != 'true' && steps.info.outputs.channel == 'beta' && steps.info.outputs.mobile == 'true' && github.event_name == 'push'
         uses: mathieudutour/github-tag-action@v6.2
         with:
           github_token: ${{ secrets.GITHUB_TOKEN }}
@@ -202,7 +233,6 @@ jobs:
           echo "build_number=$BUILD_NUMBER" >> $GITHUB_OUTPUT
           echo "apk_name=$APK_NAME" >> $GITHUB_OUTPUT
           echo "should_push_tag=$SHOULD_PUSH_TAG" >> $GITHUB_OUTPUT
-          echo "Version -> tag=$TAG version_name=$VERSION_NAME apk=$APK_NAME push_tag=$SHOULD_PUSH_TAG"
 
   # ============================================================================
   # STAGE 2A: BUILD & TEST BACKEND
@@ -210,7 +240,7 @@ jobs:
   build_backend:
     name: '2A. Build & Test Backend'
     needs: detect
-    if: needs.detect.outputs.skip_all != 'true' && needs.detect.outputs.backend == 'true'
+    if: needs.detect.outputs.skip_all != 'true' && needs.detect.outputs.skip_builds != 'true' && needs.detect.outputs.backend == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
@@ -226,12 +256,12 @@ jobs:
           npm test
 
   # ============================================================================
-  # STAGE 2B: BUILD WEB (VERCEL PREBUILT)
+  # STAGE 2B: TEST & BUILD WEB ONCE (COMPILED ANGULAR DIST ARTIFACT)
   # ============================================================================
   build_web:
-    name: '2B. Build Web (Vercel)'
+    name: '2B. Test & Build Web'
     needs: detect
-    if: needs.detect.outputs.skip_all != 'true' && needs.detect.outputs.web == 'true'
+    if: needs.detect.outputs.skip_all != 'true' && needs.detect.outputs.skip_builds != 'true' && needs.detect.outputs.web == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 15
     steps:
@@ -239,60 +269,26 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: 24
-      - uses: actions/setup-python@v5
-        with:
-          python-version: '3.11'
-      - name: Install Pillow for Web Icons
-        run: python -m pip install --upgrade pip pillow
-      - name: Install & Test Web
+      - name: Install, Test & Build Angular Web
         run: |
           cd apps/web
           npm ci
           npm test -- --watch=false
-      - name: Pull & Build Web for Vercel
-        env:
-          CHANNEL: ${{ needs.detect.outputs.channel }}
-          DEPLOY_ENV: ${{ needs.detect.outputs.channel }}
-          VERCEL_TOKEN: ${{ secrets.VERCEL_TOKEN }}
-          VERCEL_ORG_ID: ${{ secrets.VERCEL_ORG_ID }}
-          VERCEL_ALPHA_PROJECT_ID: ${{ secrets.VERCEL_ALPHA_PROJECT_ID }}
-          VERCEL_BETA_PROJECT_ID: ${{ secrets.VERCEL_BETA_PROJECT_ID }}
-          VERCEL_PROD_PROJECT_ID: ${{ secrets.VERCEL_PROD_PROJECT_ID }}
-        run: |
-          VERCEL_PROJECT_ID=""
-          if [ "$CHANNEL" = "alpha" ]; then
-            VERCEL_PROJECT_ID="$VERCEL_ALPHA_PROJECT_ID"
-          elif [ "$CHANNEL" = "beta" ]; then
-            VERCEL_PROJECT_ID="$VERCEL_BETA_PROJECT_ID"
-          elif [ "$CHANNEL" = "prod" ]; then
-            VERCEL_PROJECT_ID="$VERCEL_PROD_PROJECT_ID"
-          fi
-
-          if [ -n "$VERCEL_TOKEN" ] && [ -n "$VERCEL_ORG_ID" ] && [ -n "$VERCEL_PROJECT_ID" ]; then
-            export VERCEL_ORG_ID VERCEL_PROJECT_ID DEPLOY_ENV
-            npx --yes vercel@latest pull --yes --environment=production --token="$VERCEL_TOKEN"
-            npx --yes vercel@latest build --prod --token="$VERCEL_TOKEN"
-          else
-            echo "::warning::VERCEL secrets not set for $CHANNEL; building Angular web locally to verify."
-            DEPLOY_ENV="$CHANNEL" bash scripts/build-web.sh
-          fi
-      - name: Upload Prebuilt Web Artifact
+          npm run build
+      - name: Upload Compiled Web Dist Artifact
         uses: actions/upload-artifact@v4
         with:
-          name: vercel-build
-          path: |
-            .vercel/output
-            .vercel/project.json
-          if-no-files-found: ignore
-          retention-days: 1
+          name: web-dist
+          path: apps/web/dist/web/browser
+          retention-days: 30
 
   # ============================================================================
-  # STAGE 2C: TEST, BUILD & E2E MOBILE APK
+  # STAGE 2C: TEST, BUILD & E2E MOBILE APK (BUILDS BETA + STAGED PROD ON MAIN)
   # ============================================================================
   build_mobile:
     name: '2C. Test, Build & E2E Mobile'
     needs: detect
-    if: needs.detect.outputs.skip_all != 'true' && needs.detect.outputs.mobile == 'true'
+    if: needs.detect.outputs.skip_all != 'true' && needs.detect.outputs.skip_builds != 'true' && needs.detect.outputs.mobile == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 45
     steps:
@@ -339,7 +335,7 @@ jobs:
             echo "::warning::KEYSTORE_BASE64 secret is not set, skipping secure signing."
           fi
 
-      - name: Build Android Release APK (arm64)
+      - name: Build Channel Release APK (arm64)
         env:
           KEYSTORE_BASE64: ${{ secrets.KEYSTORE_BASE64 }}
           KEYSTORE_PASSWORD: ${{ secrets.KEYSTORE_PASSWORD }}
@@ -353,16 +349,10 @@ jobs:
             BUILD_ARGS+=(--build-number="${{ needs.detect.outputs.build_number }}")
           fi
           flutter build apk "${BUILD_ARGS[@]}"
-
-      - name: Locate & Stage APK
-        run: |
+          cd ../..
           APK_PATH=$(find apps/mobile/build -name "*.apk" | head -n 1)
-          if [ -z "$APK_PATH" ] || [ ! -f "$APK_PATH" ]; then
-            echo "::error::Release APK was not generated!"
-            exit 1
-          fi
+          [ -n "$APK_PATH" ] && [ -f "$APK_PATH" ] || { echo "::error::APK missing"; exit 1; }
           cp "$APK_PATH" "./${{ needs.detect.outputs.apk_name }}"
-          ls -lh "./${{ needs.detect.outputs.apk_name }}"
 
       - name: Install Maestro & Enable KVM
         run: |
@@ -407,32 +397,39 @@ jobs:
           name: e2e-failure
           path: ~/.maestro/tests/
 
-      - name: Generate QR, What's New & Release Notes
-        run: |
-          sudo apt-get update && sudo apt-get install -y qrencode
-          DOWNLOAD_URL="https://github.com/rozariopersonal/Christian-Tube-Releases/releases/download/${{ needs.detect.outputs.tag }}/${{ needs.detect.outputs.apk_name }}"
-          qrencode -o download-qrcode.png -s 10 -m 2 -l M "$DOWNLOAD_URL"
-          node scripts/aggregate-whats-new.mjs "${{ needs.detect.outputs.tag }}"
-          node scripts/generate-release-notes.js \
-            "ChristianApp" \
-            "${{ needs.detect.outputs.tag }}" \
-            "${{ needs.detect.outputs.channel }}" \
-            "rozariopersonal/Christian-Tube-Releases" \
-            "${{ needs.detect.outputs.apk_name }}" \
-            "release_body.md"
-
-      - name: Stage & Upload Mobile Release Artifact
+      - name: Upload Channel Mobile Artifact
         uses: actions/upload-artifact@v4
         with:
           name: mobile-build
-          path: |
-            ${{ needs.detect.outputs.apk_name }}
-            download-qrcode.png
-            release_body.md
-          retention-days: 1
+          path: ${{ needs.detect.outputs.apk_name }}
+          retention-days: 30
+
+      - name: Build & Stage Production APK Alongside Beta (main push)
+        if: needs.detect.outputs.channel == 'beta'
+        env:
+          KEYSTORE_BASE64: ${{ secrets.KEYSTORE_BASE64 }}
+          KEYSTORE_PASSWORD: ${{ secrets.KEYSTORE_PASSWORD }}
+          KEY_ALIAS: ${{ secrets.KEY_ALIAS }}
+          KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
+        run: |
+          PROD_VER=$(node -p "require('./package.json').version")
+          node scripts/prepare-instance.js christian_tube prod
+          cd apps/mobile
+          flutter build apk --release --target-platform=android-arm64 --obfuscate --split-debug-info=./build/app/outputs/symbols --build-name="$PROD_VER" --android-skip-build-dependency-validation
+          cd ../..
+          APK_PATH=$(find apps/mobile/build -name "*.apk" | head -n 1)
+          cp "$APK_PATH" ./christian-app.apk
+
+      - name: Upload Staged Production APK Artifact
+        if: needs.detect.outputs.channel == 'beta'
+        uses: actions/upload-artifact@v4
+        with:
+          name: mobile-prod-staged
+          path: christian-app.apk
+          retention-days: 30
 
   # ============================================================================
-  # STAGE 3: ATOMIC TAG, PUBLISH & DEPLOY (ONLY IF ALL STAGE 2 BUILDS PASS)
+  # STAGE 3: ATOMIC TAG, PUBLISH & DEPLOY (PROMOTES VERIFIED ARTIFACTS ON PROD)
   # ============================================================================
   deploy:
     name: '3. Tag, Publish & Deploy'
@@ -448,7 +445,43 @@ jobs:
     timeout-minutes: 15
     steps:
       - uses: actions/checkout@v4
-        if: needs.detect.outputs.should_push_tag == 'true'
+        with:
+          fetch-depth: 0
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+
+      - name: Install Pillow for Web Channel Icons
+        if: needs.detect.outputs.web == 'true'
+        run: python -m pip install --upgrade pip pillow
+
+      - name: Download Artifacts (Current Run or Promoted Beta Run)
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          PROMOTE_RUN_ID: ${{ needs.detect.outputs.promote_run_id }}
+        run: |
+          mkdir -p staged-artifacts
+          if [ -n "$PROMOTE_RUN_ID" ]; then
+            echo "Promoting artifacts from verified Beta run $PROMOTE_RUN_ID..."
+            if [ "${{ needs.detect.outputs.web }}" = "true" ]; then
+              gh run download "$PROMOTE_RUN_ID" -n web-dist -D staged-artifacts/web-dist
+            fi
+            if [ "${{ needs.detect.outputs.mobile }}" = "true" ]; then
+              gh run download "$PROMOTE_RUN_ID" -n mobile-prod-staged -D staged-artifacts/mobile-build
+            fi
+          else
+            if [ "${{ needs.detect.outputs.web }}" = "true" ]; then
+              gh run download "${{ github.run_id }}" -n web-dist -D staged-artifacts/web-dist
+            fi
+            if [ "${{ needs.detect.outputs.mobile }}" = "true" ]; then
+              gh run download "${{ github.run_id }}" -n mobile-build -D staged-artifacts/mobile-build
+            fi
+          fi
 
       - name: Push Git Release Tag (Post-Build)
         if: needs.detect.outputs.should_push_tag == 'true'
@@ -460,21 +493,13 @@ jobs:
           git push origin "refs/tags/$TAG" --force
           echo "✅ Tagged $TAG"
 
-      - name: Download Build Artifacts
-        uses: actions/download-artifact@v4
-        with:
-          path: staged-artifacts
-
       - name: Publish Mobile APK Release
         if: needs.detect.outputs.mobile == 'true'
         env:
           GH_TOKEN: ${{ secrets.RELEASE_PAT }}
         run: |
           set -euo pipefail
-          if [ -z "${{ secrets.RELEASE_PAT }}" ]; then
-            echo "::error::RELEASE_PAT secret is not configured."
-            exit 1
-          fi
+          [ -n "${{ secrets.RELEASE_PAT }}" ] || { echo "::error::RELEASE_PAT missing"; exit 1; }
 
           TAG="${{ needs.detect.outputs.tag }}"
           APK_NAME="${{ needs.detect.outputs.apk_name }}"
@@ -483,15 +508,17 @@ jobs:
           RELEASE_REPO="rozariopersonal/Christian-Tube-Releases"
           DIR="staged-artifacts/mobile-build"
 
+          sudo apt-get update && sudo apt-get install -y qrencode
+          DOWNLOAD_URL="https://github.com/$RELEASE_REPO/releases/download/$TAG/$APK_NAME"
+          qrencode -o "$DIR/download-qrcode.png" -s 10 -m 2 -l M "$DOWNLOAD_URL"
+          node scripts/aggregate-whats-new.mjs "$TAG"
+          node scripts/generate-release-notes.js "ChristianApp" "$TAG" "$CHANNEL" "$RELEASE_REPO" "$APK_NAME" "$DIR/release_body.md"
+
           PRERELEASE_FLAG=""
-          if [ "$IS_PRERELEASE" = "true" ]; then
-            PRERELEASE_FLAG="--prerelease"
-          fi
+          [ "$IS_PRERELEASE" = "true" ] && PRERELEASE_FLAG="--prerelease"
 
           RELEASE_EXISTS="false"
-          if gh release view "$TAG" --repo "$RELEASE_REPO" > /dev/null 2>&1; then
-            RELEASE_EXISTS="true"
-          fi
+          gh release view "$TAG" --repo "$RELEASE_REPO" > /dev/null 2>&1 && RELEASE_EXISTS="true"
 
           publish_once() {
             if [ "$RELEASE_EXISTS" = "true" ]; then
@@ -510,26 +537,15 @@ jobs:
 
           SUCCESS=0
           for attempt in 1 2 3 4 5; do
-            set +e
-            publish_once && verify_release
-            rc=$?
-            set -e
-            if [ $rc -eq 0 ]; then
-              SUCCESS=1
-              echo "✅ Published ChristianApp $TAG to $RELEASE_REPO"
-              break
-            fi
+            set +e; publish_once && verify_release; rc=$?; set -e
+            if [ $rc -eq 0 ]; then SUCCESS=1; break; fi
             sleep $((attempt * 15))
           done
           [ $SUCCESS -eq 1 ] || { echo "::error::Failed to publish $TAG"; exit 1; }
 
           ROLLING_TAG=""
-          if [ "$CHANNEL" = "beta" ]; then
-            ROLLING_TAG="beta-latest"
-          elif [ "$CHANNEL" = "alpha" ]; then
-            ROLLING_TAG="alpha-latest"
-          fi
-
+          [ "$CHANNEL" = "beta" ] && ROLLING_TAG="beta-latest"
+          [ "$CHANNEL" = "alpha" ] && ROLLING_TAG="alpha-latest"
           if [ -n "$ROLLING_TAG" ]; then
             if gh release view "$ROLLING_TAG" --repo "$RELEASE_REPO" > /dev/null 2>&1; then
               gh release upload "$ROLLING_TAG" --repo "$RELEASE_REPO" --clobber "$DIR/$APK_NAME" "$DIR/download-qrcode.png"
@@ -539,7 +555,7 @@ jobs:
             fi
           fi
 
-      - name: Deploy Prebuilt Web to Vercel
+      - name: Package & Deploy Prebuilt Web to Vercel
         if: needs.detect.outputs.web == 'true'
         env:
           CHANNEL: ${{ needs.detect.outputs.channel }}
@@ -550,22 +566,19 @@ jobs:
           VERCEL_PROD_PROJECT_ID: ${{ secrets.VERCEL_PROD_PROJECT_ID }}
         run: |
           VERCEL_PROJECT_ID=""
-          if [ "$CHANNEL" = "alpha" ]; then
-            VERCEL_PROJECT_ID="$VERCEL_ALPHA_PROJECT_ID"
-          elif [ "$CHANNEL" = "beta" ]; then
-            VERCEL_PROJECT_ID="$VERCEL_BETA_PROJECT_ID"
-          elif [ "$CHANNEL" = "prod" ]; then
-            VERCEL_PROJECT_ID="$VERCEL_PROD_PROJECT_ID"
-          fi
+          [ "$CHANNEL" = "alpha" ] && VERCEL_PROJECT_ID="$VERCEL_ALPHA_PROJECT_ID"
+          [ "$CHANNEL" = "beta" ] && VERCEL_PROJECT_ID="$VERCEL_BETA_PROJECT_ID"
+          [ "$CHANNEL" = "prod" ] && VERCEL_PROJECT_ID="$VERCEL_PROD_PROJECT_ID"
 
-          if [ -n "$VERCEL_TOKEN" ] && [ -n "$VERCEL_ORG_ID" ] && [ -n "$VERCEL_PROJECT_ID" ] && [ -d "staged-artifacts/vercel-build/.vercel/output" ]; then
-            mkdir -p .vercel
-            cp -R staged-artifacts/vercel-build/.vercel/. .vercel/
+          if [ -n "$VERCEL_TOKEN" ] && [ -n "$VERCEL_ORG_ID" ] && [ -n "$VERCEL_PROJECT_ID" ] && [ -d "staged-artifacts/web-dist" ]; then
+            mkdir -p apps/web/dist/web/browser
+            cp -R staged-artifacts/web-dist/. apps/web/dist/web/browser/
             export VERCEL_ORG_ID VERCEL_PROJECT_ID
-            echo "Deploying prebuilt Vercel frontend for $CHANNEL ($VERCEL_PROJECT_ID)..."
+            npx --yes vercel@latest pull --yes --environment=production --token="$VERCEL_TOKEN"
+            SKIP_ANGULAR_BUILD=true DEPLOY_ENV="$CHANNEL" bash scripts/build-web.sh
             npx --yes vercel@latest deploy --prebuilt --prod --yes --token="$VERCEL_TOKEN"
           else
-            echo "::warning::Skipping Vercel deploy (missing secrets or prebuilt artifact)."
+            echo "::warning::Skipping Vercel deploy (missing secrets or web-dist artifact)."
           fi
 
       - name: Deploy Backend to Render
@@ -578,13 +591,9 @@ jobs:
           RENDER_PROD_SERVICE_ID: ${{ secrets.RENDER_PROD_SERVICE_ID }}
         run: |
           RENDER_SERVICE_ID=""
-          if [ "$CHANNEL" = "alpha" ]; then
-            RENDER_SERVICE_ID="$RENDER_ALPHA_SERVICE_ID"
-          elif [ "$CHANNEL" = "beta" ]; then
-            RENDER_SERVICE_ID="$RENDER_BETA_SERVICE_ID"
-          elif [ "$CHANNEL" = "prod" ]; then
-            RENDER_SERVICE_ID="$RENDER_PROD_SERVICE_ID"
-          fi
+          [ "$CHANNEL" = "alpha" ] && RENDER_SERVICE_ID="$RENDER_ALPHA_SERVICE_ID"
+          [ "$CHANNEL" = "beta" ] && RENDER_SERVICE_ID="$RENDER_BETA_SERVICE_ID"
+          [ "$CHANNEL" = "prod" ] && RENDER_SERVICE_ID="$RENDER_PROD_SERVICE_ID"
 
           if [ -n "$RENDER_API_KEY" ] && [ -n "$RENDER_SERVICE_ID" ]; then
             echo "Triggering Render deploy for $CHANNEL ($RENDER_SERVICE_ID)..."
@@ -593,5 +602,5 @@ jobs:
               -H "Content-Type: application/json" \
               -d '{"clearCache":"do_not_clear"}'
           else
-            echo "::warning::Skipping Render deploy (RENDER_API_KEY or service ID secret not set for $CHANNEL)."
+            echo "::warning::Skipping Render deploy (missing RENDER_API_KEY or service ID)."
           fi

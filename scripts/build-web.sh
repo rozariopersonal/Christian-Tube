@@ -24,8 +24,12 @@ if [ -z "$EFFECTIVE_API_URL" ]; then
 fi
 
 cd "$WEB_DIR"
-npm ci
-npm run build
+if [ "${SKIP_ANGULAR_BUILD:-false}" != "true" ] || [ ! -d "$WEB_BUILD" ]; then
+  npm ci
+  npm run build
+else
+  echo "==> Reusing prebuilt Angular dist at $WEB_BUILD (SKIP_ANGULAR_BUILD=true)"
+fi
 
 # Copy well-known deep-link verification files if present (App Links / Universal Links)
 if [ -d "$WELL_KNOWN_SRC" ]; then
