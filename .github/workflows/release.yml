@@ -151,47 +151,35 @@ jobs:
           echo "Resolved -> skip_all=$SKIP_ALL channel=$CHANNEL mobile=$MOBILE web=$WEB backend=$BACKEND"
 
   # ============================================================================
-  # BACKEND DEPLOY (RENDER API - ONLY WHEN BACKEND CHANGED OR MANUAL)
+  # PHASE 1A: BACKEND BUILD & TEST (ONLY WHEN BACKEND CHANGED OR MANUAL)
   # ============================================================================
-  backend_deploy:
-    name: 'Deploy Backend (Render)'
+  backend_build:
+    name: 'Build & Test Backend'
     needs: detect_changes
     if: needs.detect_changes.outputs.skip_all != 'true' && needs.detect_changes.outputs.backend == 'true'
     runs-on: ubuntu-latest
-    timeout-minutes: 5
+    timeout-minutes: 10
     steps:
-      - name: Trigger Render Deploy
-        env:
-          CHANNEL: ${{ needs.detect_changes.outputs.channel }}
-          RENDER_API_KEY: ${{ secrets.RENDER_API_KEY }}
-          RENDER_ALPHA_SERVICE_ID: ${{ secrets.RENDER_ALPHA_SERVICE_ID }}
-          RENDER_BETA_SERVICE_ID: ${{ secrets.RENDER_BETA_SERVICE_ID }}
-          RENDER_PROD_SERVICE_ID: ${{ secrets.RENDER_PROD_SERVICE_ID }}
+      - name: Checkout Code
+        uses: actions/checkout@v4
+
+      - name: Set up Node.js 24
+        uses: actions/setup-node@v4
+        with:
+          node-version: 24
+
+      - name: Install, Build & Test Backend
         run: |
-          RENDER_SERVICE_ID=""
-          if [ "$CHANNEL" = "alpha" ]; then
-            RENDER_SERVICE_ID="$RENDER_ALPHA_SERVICE_ID"
-          elif [ "$CHANNEL" = "beta" ]; then
-            RENDER_SERVICE_ID="$RENDER_BETA_SERVICE_ID"
-          elif [ "$CHANNEL" = "prod" ]; then
-            RENDER_SERVICE_ID="$RENDER_PROD_SERVICE_ID"
-          fi
-
-          if [ -n "$RENDER_API_KEY" ] && [ -n "$RENDER_SERVICE_ID" ]; then
-            echo "Triggering Render deploy for $CHANNEL ($RENDER_SERVICE_ID)..."
-            curl -fsS -X POST "https://api.render.com/v1/services/${RENDER_SERVICE_ID}/deploys" \
-              -H "Authorization: Bearer ${RENDER_API_KEY}" \
-              -H "Content-Type: application/json" \
-              -d '{"clearCache":"do_not_clear"}'
-          else
-            echo "::warning::Skipping Render deploy (RENDER_API_KEY or service ID secret not set for $CHANNEL)."
-          fi
+          cd apps/backend
+          npm install
+          npm run build
+          npm test
 
   # ============================================================================
-  # WEB DEPLOY (VERCEL CLI - ONLY WHEN WEB CHANGED OR MANUAL)
+  # PHASE 1B: WEB BUILD (ONLY WHEN WEB CHANGED OR MANUAL)
   # ============================================================================
-  web_deploy:
-    name: 'Deploy Web (Vercel)'
+  web_build:
+    name: 'Build Web (Vercel Prebuilt)'
     needs: detect_changes
     if: needs.detect_changes.outputs.skip_all != 'true' && needs.detect_changes.outputs.web == 'true'
     runs-on: ubuntu-latest
@@ -213,7 +201,7 @@ jobs:
       - name: Install Pillow for Icon Processing
         run: python -m pip install --upgrade pip pillow
 
-      - name: Build & Deploy to Vercel
+      - name: Pull & Build Web for Vercel
         env:
           CHANNEL: ${{ needs.detect_changes.outputs.channel }}
           DEPLOY_ENV: ${{ needs.detect_changes.outputs.channel }}
@@ -233,14 +221,23 @@ jobs:
           fi
 
           if [ -n "$VERCEL_TOKEN" ] && [ -n "$VERCEL_ORG_ID" ] && [ -n "$VERCEL_PROJECT_ID" ]; then
-            echo "Deploying Vercel frontend for $CHANNEL ($VERCEL_PROJECT_ID)..."
             export VERCEL_ORG_ID VERCEL_PROJECT_ID DEPLOY_ENV
             npx --yes vercel@latest pull --yes --environment=production --token="$VERCEL_TOKEN"
             npx --yes vercel@latest build --prod --token="$VERCEL_TOKEN"
-            npx --yes vercel@latest deploy --prebuilt --prod --yes --token="$VERCEL_TOKEN"
           else
-            echo "::warning::Skipping Vercel deploy (VERCEL_TOKEN, VERCEL_ORG_ID, or project ID secret not set for $CHANNEL)."
+            echo "::warning::VERCEL secrets not set for $CHANNEL; building Angular web locally to verify."
+            DEPLOY_ENV="$CHANNEL" bash scripts/build-web.sh
           fi
+
+      - name: Upload Prebuilt Web Artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: vercel-build
+          path: |
+            .vercel/output
+            .vercel/project.json
+          if-no-files-found: ignore
+          retention-days: 1
 
   # ============================================================================
   # GATE 1: CODE & UNIT QUALITY GATE (MOBILE ONLY)
@@ -597,116 +594,187 @@ jobs:
             "release_body.md"
 
       # ========================================================================
-      # GATE 4: PUBLISH RELEASE TO DEDICATED REPOSITORY
+      # STAGE MOBILE RELEASE ARTIFACT (PUBLISHED ONLY AFTER ALL BUILDS PASS)
       # ========================================================================
-      - name: Publish Release to Dedicated Repository
+      - name: Stage Mobile Release Metadata
         if: env.SKIP_BUILD != 'true'
+        run: |
+          mkdir -p mobile-release-stage
+          cp "./${{ env.TARGET_APK_NAME }}" ./download-qrcode.png release_body.md mobile-release-stage/
+          jq -cn \
+            --arg tag "${{ env.TAG }}" \
+            --arg appName "${{ env.TARGET_APP_NAME }}" \
+            --arg apkName "${{ env.TARGET_APK_NAME }}" \
+            --arg channel "${{ env.RELEASE_CHANNEL }}" \
+            --arg isPrerelease "${{ env.IS_PRERELEASE }}" \
+            --arg releaseRepo "${{ matrix.releaseRepo }}" \
+            '{tag: $tag, appName: $appName, apkName: $apkName, channel: $channel, isPrerelease: $isPrerelease, releaseRepo: $releaseRepo}' \
+            > mobile-release-stage/release_meta.json
+
+      - name: Upload Staged Mobile Release Artifact
+        if: env.SKIP_BUILD != 'true'
+        uses: actions/upload-artifact@v4
+        with:
+          name: mobile-release-${{ matrix.instance }}
+          path: mobile-release-stage/
+          retention-days: 1
+
+  # ============================================================================
+  # PHASE 2: ATOMIC DEPLOY ALL (ONLY IF ALL CHANGED BUILDS PASSED)
+  # ============================================================================
+  deploy_all:
+    name: 'Deploy All Changed Surfaces'
+    needs: [detect_changes, backend_build, web_build, code_quality_gate, auto_tag, release_matrix]
+    if: |
+      always() &&
+      needs.detect_changes.outputs.skip_all != 'true' &&
+      (needs.backend_build.result == 'success' || needs.backend_build.result == 'skipped') &&
+      (needs.web_build.result == 'success' || needs.web_build.result == 'skipped') &&
+      (needs.code_quality_gate.result == 'success' || needs.code_quality_gate.result == 'skipped') &&
+      (needs.auto_tag.result == 'success' || needs.auto_tag.result == 'skipped') &&
+      (needs.release_matrix.result == 'success' || needs.release_matrix.result == 'skipped') &&
+      (needs.detect_changes.outputs.mobile == 'true' || needs.detect_changes.outputs.web == 'true' || needs.detect_changes.outputs.backend == 'true')
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - name: Download All Build Artifacts
+        uses: actions/download-artifact@v4
+        with:
+          path: staged-artifacts
+
+      - name: Publish Mobile APK Releases
+        if: needs.detect_changes.outputs.mobile == 'true'
         env:
           GH_TOKEN: ${{ secrets.RELEASE_PAT }}
         run: |
           set -euo pipefail
-
-          echo "Publishing ${{ env.TARGET_APP_NAME }} release ${{ env.TAG }} to ${{ matrix.releaseRepo }}..."
-
           if [ -z "${{ secrets.RELEASE_PAT }}" ]; then
-            echo "::error::RELEASE_PAT secret is not configured. GITHUB_TOKEN cannot write to ${{ matrix.releaseRepo }}. Publish aborted."
+            echo "::error::RELEASE_PAT secret is not configured. Publish aborted."
             exit 1
           fi
 
-          PRERELEASE_FLAG=""
-          if [ "${{ env.IS_PRERELEASE }}" = "true" ]; then
-            echo "Marking release as PRE-RELEASE (Beta)"
-            PRERELEASE_FLAG="--prerelease"
-          fi
+          for dir in staged-artifacts/mobile-release-*; do
+            [ -d "$dir" ] || continue
+            TAG=$(jq -r '.tag' "$dir/release_meta.json")
+            APP_NAME=$(jq -r '.appName' "$dir/release_meta.json")
+            APK_NAME=$(jq -r '.apkName' "$dir/release_meta.json")
+            CHANNEL=$(jq -r '.channel' "$dir/release_meta.json")
+            IS_PRERELEASE=$(jq -r '.isPrerelease' "$dir/release_meta.json")
+            RELEASE_REPO=$(jq -r '.releaseRepo' "$dir/release_meta.json")
 
-          # Detect existing release (including leaked drafts left by a failed create)
-          RELEASE_EXISTS="false"
-          if gh release view "${{ env.TAG }}" --repo "${{ matrix.releaseRepo }}" > /dev/null 2>&1; then
-            echo "Release ${{ env.TAG }} already exists. Uploading assets and finalizing..."
-            RELEASE_EXISTS="true"
-          else
-            echo "Creating new release ${{ env.TAG }}..."
-          fi
-
-          publish_once() {
-            if [ "$RELEASE_EXISTS" = "true" ]; then
-              gh release upload "${{ env.TAG }}" \
-                --repo "${{ matrix.releaseRepo }}" \
-                --clobber \
-                ./${{ env.TARGET_APK_NAME }} \
-                ./download-qrcode.png
-              gh release edit "${{ env.TAG }}" \
-                --repo "${{ matrix.releaseRepo }}" \
-                --title "${{ env.TARGET_APP_NAME }} ${{ env.TAG }}" \
-                --notes-file release_body.md \
-                --draft=false \
-                $PRERELEASE_FLAG
-            else
-              gh release create "${{ env.TAG }}" \
-                ./${{ env.TARGET_APK_NAME }} \
-                ./download-qrcode.png \
-                --repo "${{ matrix.releaseRepo }}" \
-                --title "${{ env.TARGET_APP_NAME }} ${{ env.TAG }}" \
-                --notes-file release_body.md \
-                $PRERELEASE_FLAG
+            PRERELEASE_FLAG=""
+            if [ "$IS_PRERELEASE" = "true" ]; then
+              PRERELEASE_FLAG="--prerelease"
             fi
-          }
 
-          verify_release() {
-            local names
-            names=$(gh release view "${{ env.TAG }}" --repo "${{ matrix.releaseRepo }}" --json assets --jq '[.assets[].name]')
-            echo "$names" | grep -q "${{ env.TARGET_APK_NAME }}" && echo "$names" | grep -q "download-qrcode.png"
-          }
-
-          SUCCESS=0
-          for attempt in 1 2 3 4 5; do
-            echo "Publish attempt $attempt (retry on transient GitHub 5xx)..."
-            set +e
-            publish_once && verify_release
-            rc=$?
-            set -e
-            if [ $rc -eq 0 ]; then
-              SUCCESS=1
-              echo "✅ Successfully published ${{ env.TARGET_APP_NAME }} ${{ env.TAG }} to ${{ matrix.releaseRepo }}!"
-              break
+            RELEASE_EXISTS="false"
+            if gh release view "$TAG" --repo "$RELEASE_REPO" > /dev/null 2>&1; then
+              RELEASE_EXISTS="true"
             fi
-            echo "Attempt $attempt failed (exit $rc). Retrying in $((attempt * 15))s..."
-            sleep $((attempt * 15))
+
+            publish_once() {
+              if [ "$RELEASE_EXISTS" = "true" ]; then
+                gh release upload "$TAG" --repo "$RELEASE_REPO" --clobber "$dir/$APK_NAME" "$dir/download-qrcode.png"
+                gh release edit "$TAG" --repo "$RELEASE_REPO" --title "$APP_NAME $TAG" --notes-file "$dir/release_body.md" --draft=false $PRERELEASE_FLAG
+              else
+                gh release create "$TAG" "$dir/$APK_NAME" "$dir/download-qrcode.png" --repo "$RELEASE_REPO" --title "$APP_NAME $TAG" --notes-file "$dir/release_body.md" $PRERELEASE_FLAG
+              fi
+            }
+
+            verify_release() {
+              local names
+              names=$(gh release view "$TAG" --repo "$RELEASE_REPO" --json assets --jq '[.assets[].name]')
+              echo "$names" | grep -q "$APK_NAME" && echo "$names" | grep -q "download-qrcode.png"
+            }
+
+            SUCCESS=0
+            for attempt in 1 2 3 4 5; do
+              set +e
+              publish_once && verify_release
+              rc=$?
+              set -e
+              if [ $rc -eq 0 ]; then
+                SUCCESS=1
+                echo "✅ Published $APP_NAME $TAG to $RELEASE_REPO"
+                break
+              fi
+              sleep $((attempt * 15))
+            done
+            if [ $SUCCESS -ne 1 ]; then
+              echo "::error::Failed to publish $TAG to $RELEASE_REPO"
+              exit 1
+            fi
+
+            ROLLING_TAG=""
+            if [ "$CHANNEL" = "beta" ] || [ "$CHANNEL" = "staging" ]; then
+              ROLLING_TAG="beta-latest"
+            elif [ "$CHANNEL" = "alpha" ]; then
+              ROLLING_TAG="alpha-latest"
+            fi
+
+            if [ -n "$ROLLING_TAG" ]; then
+              if gh release view "$ROLLING_TAG" --repo "$RELEASE_REPO" > /dev/null 2>&1; then
+                gh release upload "$ROLLING_TAG" --repo "$RELEASE_REPO" --clobber "$dir/$APK_NAME" "$dir/download-qrcode.png"
+                gh release edit "$ROLLING_TAG" --repo "$RELEASE_REPO" --title "$APP_NAME Latest ($TAG)" --notes-file "$dir/release_body.md" --prerelease
+              else
+                gh release create "$ROLLING_TAG" "$dir/$APK_NAME" "$dir/download-qrcode.png" --repo "$RELEASE_REPO" --title "$APP_NAME Latest ($TAG)" --notes-file "$dir/release_body.md" --prerelease
+              fi
+            fi
           done
 
-          if [ $SUCCESS -ne 1 ]; then
-            echo "::error::Failed to publish ${{ env.TAG }} to ${{ matrix.releaseRepo }} after 5 attempts."
-            exit 1
+      - name: Deploy Prebuilt Web to Vercel
+        if: needs.detect_changes.outputs.web == 'true'
+        env:
+          CHANNEL: ${{ needs.detect_changes.outputs.channel }}
+          VERCEL_TOKEN: ${{ secrets.VERCEL_TOKEN }}
+          VERCEL_ORG_ID: ${{ secrets.VERCEL_ORG_ID }}
+          VERCEL_ALPHA_PROJECT_ID: ${{ secrets.VERCEL_ALPHA_PROJECT_ID }}
+          VERCEL_BETA_PROJECT_ID: ${{ secrets.VERCEL_BETA_PROJECT_ID }}
+          VERCEL_PROD_PROJECT_ID: ${{ secrets.VERCEL_PROD_PROJECT_ID }}
+        run: |
+          VERCEL_PROJECT_ID=""
+          if [ "$CHANNEL" = "alpha" ]; then
+            VERCEL_PROJECT_ID="$VERCEL_ALPHA_PROJECT_ID"
+          elif [ "$CHANNEL" = "beta" ]; then
+            VERCEL_PROJECT_ID="$VERCEL_BETA_PROJECT_ID"
+          elif [ "$CHANNEL" = "prod" ]; then
+            VERCEL_PROJECT_ID="$VERCEL_PROD_PROJECT_ID"
           fi
 
-          # Maintain rolling tags so direct-download URLs never 404 on pre-releases
-          ROLLING_TAG=""
-          if [ "${{ env.RELEASE_CHANNEL }}" = "beta" ] || [ "${{ env.RELEASE_CHANNEL }}" = "staging" ]; then
-            ROLLING_TAG="beta-latest"
-          elif [ "${{ env.RELEASE_CHANNEL }}" = "alpha" ]; then
-            ROLLING_TAG="alpha-latest"
+          if [ -n "$VERCEL_TOKEN" ] && [ -n "$VERCEL_ORG_ID" ] && [ -n "$VERCEL_PROJECT_ID" ] && [ -d "staged-artifacts/vercel-build/.vercel/output" ]; then
+            mkdir -p .vercel
+            cp -R staged-artifacts/vercel-build/.vercel/. .vercel/
+            export VERCEL_ORG_ID VERCEL_PROJECT_ID
+            echo "Deploying prebuilt Vercel frontend for $CHANNEL ($VERCEL_PROJECT_ID)..."
+            npx --yes vercel@latest deploy --prebuilt --prod --yes --token="$VERCEL_TOKEN"
+          else
+            echo "::warning::Skipping Vercel deploy (missing secrets or prebuilt artifact)."
           fi
 
-          if [ -n "$ROLLING_TAG" ]; then
-            echo "Updating rolling $ROLLING_TAG release in ${{ matrix.releaseRepo }}..."
-            if gh release view "$ROLLING_TAG" --repo "${{ matrix.releaseRepo }}" > /dev/null 2>&1; then
-              gh release upload "$ROLLING_TAG" \
-                --repo "${{ matrix.releaseRepo }}" \
-                --clobber \
-                ./${{ env.TARGET_APK_NAME }} \
-                ./download-qrcode.png
-              gh release edit "$ROLLING_TAG" \
-                --repo "${{ matrix.releaseRepo }}" \
-                --title "${{ env.TARGET_APP_NAME }} Latest (${{ env.TAG }})" \
-                --notes-file release_body.md \
-                --prerelease
-            else
-              gh release create "$ROLLING_TAG" \
-                ./${{ env.TARGET_APK_NAME }} \
-                ./download-qrcode.png \
-                --repo "${{ matrix.releaseRepo }}" \
-                --title "${{ env.TARGET_APP_NAME }} Latest (${{ env.TAG }})" \
-                --notes-file release_body.md \
-                --prerelease
-            fi
+      - name: Deploy Backend to Render
+        if: needs.detect_changes.outputs.backend == 'true'
+        env:
+          CHANNEL: ${{ needs.detect_changes.outputs.channel }}
+          RENDER_API_KEY: ${{ secrets.RENDER_API_KEY }}
+          RENDER_ALPHA_SERVICE_ID: ${{ secrets.RENDER_ALPHA_SERVICE_ID }}
+          RENDER_BETA_SERVICE_ID: ${{ secrets.RENDER_BETA_SERVICE_ID }}
+          RENDER_PROD_SERVICE_ID: ${{ secrets.RENDER_PROD_SERVICE_ID }}
+        run: |
+          RENDER_SERVICE_ID=""
+          if [ "$CHANNEL" = "alpha" ]; then
+            RENDER_SERVICE_ID="$RENDER_ALPHA_SERVICE_ID"
+          elif [ "$CHANNEL" = "beta" ]; then
+            RENDER_SERVICE_ID="$RENDER_BETA_SERVICE_ID"
+          elif [ "$CHANNEL" = "prod" ]; then
+            RENDER_SERVICE_ID="$RENDER_PROD_SERVICE_ID"
+          fi
+
+          if [ -n "$RENDER_API_KEY" ] && [ -n "$RENDER_SERVICE_ID" ]; then
+            echo "Triggering Render deploy for $CHANNEL ($RENDER_SERVICE_ID)..."
+            curl -fsS -X POST "https://api.render.com/v1/services/${RENDER_SERVICE_ID}/deploys" \
+              -H "Authorization: Bearer ${RENDER_API_KEY}" \
+              -H "Content-Type: application/json" \
+              -d '{"clearCache":"do_not_clear"}'
+          else
+            echo "::warning::Skipping Render deploy (RENDER_API_KEY or service ID secret not set for $CHANNEL)."
           fi
