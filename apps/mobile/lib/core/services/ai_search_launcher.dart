@@ -171,14 +171,19 @@ class AiSearchLauncher {
     String buildPrompt(String q) =>
         'Explain $cleanRef$q as a Bible study guide:\n'
         '1. Zac Poonen\'s commentaries and teachings on this passage\n'
-        '2. Lexical insights (key Greek/Hebrew words and meanings)\n'
-        '3. Historical, literary context, and related Scripture cross-references\n'
-        '4. How The Living Bible (TLB), The Message (MSG), and other major '
+        '2. Chapter & surrounding-verses context, historical setting, and '
+        'speaker/audience\n'
+        '3. Key words glossary (important words & Greek/Hebrew lexical '
+        'meanings) and OT/NT connections\n'
+        '4. Related Scripture cross-references and common misunderstandings\n'
+        '5. How The Living Bible (TLB), The Message (MSG), and other major '
         'translations render and clarify it\n'
-        '5. Practical application$langLine';
+        '6. Practical New Covenant application and a one-line '
+        'meditation/prayer takeaway$langLine';
 
     final fullUri = _buildGoogleAiUri(buildPrompt(quote));
-    if (fullUri.queryParameters['q']?.contains('5. Practical application') ??
+    if (fullUri.queryParameters['q']
+            ?.contains('6. Practical New Covenant application') ??
         false) {
       return fullUri;
     }
