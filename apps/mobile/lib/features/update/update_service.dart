@@ -15,7 +15,7 @@ import 'widgets/update_dialog.dart';
 
 class UpdateService {
   static String get releasesApiUrl => AppConfig.isBeta
-      ? 'https://api.github.com/repos/${AppConfig.releasesRepo}/releases?per_page=10'
+      ? 'https://api.github.com/repos/${AppConfig.releasesRepo}/releases?per_page=25'
       : 'https://api.github.com/repos/${AppConfig.releasesRepo}/releases/latest';
 
   static final FlutterLocalNotificationsPlugin _notifications =
@@ -202,71 +202,114 @@ class UpdateService {
             ? rawData
             : (rawData is Map ? [rawData] : []);
 
-        for (final item in releaseCandidates) {
-          if (item is! Map) continue;
-          if (item['draft'] == true) continue;
+        return selectUpdateRelease(
+          releaseCandidates,
+          currentVersion,
+          channel: AppConfig.channel,
+          isBeta: AppConfig.isBeta,
+          apkFileName: AppConfig.apkFileName,
+          appName: AppConfig.appName,
+        );
+      }
+    } catch (e) {
+      debugPrint('Update check failed: $e');
+      rethrow;
+    }
+    return null;
+  }
 
-          // If in production mode, skip pre-releases
-          if (!AppConfig.isBeta && item['prerelease'] == true) {
-            continue;
+  /// Selects the newest compatible release for [channel] (`alpha`, `beta`, `prod`).
+  @visibleForTesting
+  static Map<String, dynamic>? selectUpdateRelease(
+    List<dynamic> releaseCandidates,
+    String currentVersion, {
+    required String channel,
+    required bool isBeta,
+    required String apkFileName,
+    String appName = 'ChristianApp',
+  }) {
+    final normalizedChannel = channel.toLowerCase();
+    final isAlphaChannel = normalizedChannel == 'alpha' || normalizedChannel == 'dev';
+    final isBetaChannel =
+        normalizedChannel == 'beta' || normalizedChannel == 'staging' || (!isAlphaChannel && isBeta);
+
+    for (final item in releaseCandidates) {
+      if (item is! Map) continue;
+      if (item['draft'] == true) continue;
+
+      // In production mode, skip pre-releases
+      if (!isAlphaChannel && !isBetaChannel && item['prerelease'] == true) {
+        continue;
+      }
+
+      final latestTag = item['tag_name'] as String?;
+      if (latestTag == null) continue;
+
+      if (isAlphaChannel) {
+        final alphaMatch = RegExp(r'^(?:alpha|dev)-(\d+)$', caseSensitive: false).firstMatch(latestTag.trim());
+        if (alphaMatch == null) continue;
+        final latestBuild = int.tryParse(alphaMatch.group(1) ?? '') ?? 0;
+        final currentBuildStr = currentVersion.contains('+') ? currentVersion.split('+').last : '';
+        final currentBuild = int.tryParse(currentBuildStr) ?? 0;
+        if (latestBuild <= currentBuild) continue;
+      } else {
+        final lowerTag = latestTag.toLowerCase();
+        if (lowerTag.startsWith('alpha-') || lowerTag.startsWith('dev-')) continue;
+        if (!isNewerVersion(latestTag, currentVersion)) continue;
+      }
+
+      final assets = item['assets'] as List<dynamic>? ?? [];
+      dynamic apkAsset;
+
+      // 1. Look for instance-configured APK name (e.g. christian-app-alpha.apk, christian-app-beta.apk, christian-app.apk)
+      for (final a in assets) {
+        if (a is Map) {
+          final name = a['name']?.toString().toLowerCase() ?? '';
+          if (name == apkFileName.toLowerCase()) {
+            apkAsset = a;
+            break;
           }
+        }
+      }
 
-          final latestTag = item['tag_name'] as String?;
-          if (latestTag == null || !isNewerVersion(latestTag, currentVersion)) {
-            continue;
-          }
-
-          final assets = item['assets'] as List<dynamic>? ?? [];
-          dynamic apkAsset;
-
-          // 1. Look for instance-configured APK name (e.g. christian-app-beta.apk or christian-app.apk)
-          for (final a in assets) {
-            if (a is Map) {
-              final name = a['name']?.toString().toLowerCase() ?? '';
-              if (name == AppConfig.apkFileName.toLowerCase()) {
+      // 2. Fallback matching channel
+      if (apkAsset == null) {
+        for (final a in assets) {
+          if (a is Map) {
+            final name = a['name']?.toString().toLowerCase() ?? '';
+            if (name.endsWith('.apk')) {
+              if (isAlphaChannel && (name.contains('alpha') || name.contains('dev'))) {
+                apkAsset = a;
+                break;
+              } else if (isBetaChannel && (name.contains('beta') || name.contains('staging'))) {
+                apkAsset = a;
+                break;
+              } else if (!isAlphaChannel &&
+                  !isBetaChannel &&
+                  !name.contains('alpha') &&
+                  !name.contains('dev') &&
+                  !name.contains('beta') &&
+                  !name.contains('staging')) {
                 apkAsset = a;
                 break;
               }
             }
           }
-
-          // 2. Fallback matching channel:
-          // If beta, look for asset containing 'beta' and ending with '.apk'
-          // If prod, look for asset ending with '.apk' that does NOT contain 'beta'
-          if (apkAsset == null) {
-            for (final a in assets) {
-              if (a is Map) {
-                final name = a['name']?.toString().toLowerCase() ?? '';
-                if (name.endsWith('.apk')) {
-                  if (AppConfig.isBeta && name.contains('beta')) {
-                    apkAsset = a;
-                    break;
-                  } else if (!AppConfig.isBeta && !name.contains('beta')) {
-                    apkAsset = a;
-                    break;
-                  }
-                }
-              }
-            }
-          }
-
-          if (apkAsset != null && apkAsset is Map) {
-            return {
-              'hasUpdate': true,
-              'currentVersion': currentVersion.startsWith('v') ? currentVersion : 'v$currentVersion',
-              'latestVersion': latestTag.startsWith('v') ? latestTag : 'v$latestTag',
-              'title': item['name'] ?? '${AppConfig.appName} $latestTag',
-              'downloadUrl': apkAsset['browser_download_url'] ?? '',
-              'sizeBytes': apkAsset['size'] ?? 0,
-              'releaseNotes': item['body'] ?? '',
-              'releaseUrl': item['html_url'] ?? '',
-            };
-          }
         }
       }
-    } catch (e) {
-      debugPrint('Update check failed: $e');
-      rethrow;
+
+      if (apkAsset != null && apkAsset is Map) {
+        return {
+          'hasUpdate': true,
+          'currentVersion': currentVersion.startsWith('v') ? currentVersion : 'v$currentVersion',
+          'latestVersion': isAlphaChannel || latestTag.startsWith('v') ? latestTag : 'v$latestTag',
+          'title': item['name'] ?? '$appName $latestTag',
+          'downloadUrl': apkAsset['browser_download_url'] ?? '',
+          'sizeBytes': apkAsset['size'] ?? 0,
+          'releaseNotes': item['body'] ?? '',
+          'releaseUrl': item['html_url'] ?? '',
+        };
+      }
     }
     return null;
   }

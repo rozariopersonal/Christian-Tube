@@ -13,7 +13,8 @@
     "build:backend": "pnpm --filter @christianapp/backend build",
     "books": "node tool/manage_books.js",
     "study": "tsx tools/bible_study/src/cli.ts",
-    "transcribe": "tsx tools/transcriber/src/cli.ts"
+    "transcribe": "tsx tools/transcriber/src/cli.ts",
+    "release:main": "node scripts/release-to-main.mjs"
   },
   "devDependencies": {
     "nx": "^19.5.0",

@@ -1,4 +1,10 @@
 {
+  "git": {
+    "deploymentEnabled": {
+      "main": false,
+      "develop": false
+    }
+  },
   "buildCommand": "bash scripts/build-web.sh",
   "installCommand": "npm install",
   "framework": null,

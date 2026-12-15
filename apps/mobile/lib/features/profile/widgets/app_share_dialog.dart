@@ -76,10 +76,17 @@ class _AppShareDialogState extends State<AppShareDialog> {
 
   String get _webAppUrl => AppConfig.shareBaseUrl;
 
+  String get _rollingTag {
+    if (AppConfig.channel == 'alpha' || AppConfig.channel == 'dev') return 'alpha-latest';
+    if (AppConfig.channel == 'beta' || AppConfig.channel == 'staging' || AppConfig.isBeta) return 'beta-latest';
+    return '';
+  }
+
   String get _downloadUrl {
     if (AppConfig.releasesRepo.isNotEmpty && AppConfig.apkFileName.isNotEmpty) {
-      if (AppConfig.isBeta) {
-        return 'https://github.com/${AppConfig.releasesRepo}/releases/download/beta-latest/${AppConfig.apkFileName}';
+      final tag = _rollingTag;
+      if (tag.isNotEmpty) {
+        return 'https://github.com/${AppConfig.releasesRepo}/releases/download/$tag/${AppConfig.apkFileName}';
       }
       return 'https://github.com/${AppConfig.releasesRepo}/releases/latest/download/${AppConfig.apkFileName}';
     }
@@ -91,8 +98,9 @@ class _AppShareDialogState extends State<AppShareDialog> {
 
   String get _releasePageUrl {
     if (AppConfig.releasesRepo.isNotEmpty) {
-      if (AppConfig.isBeta) {
-        return 'https://github.com/${AppConfig.releasesRepo}/releases/tag/beta-latest';
+      final tag = _rollingTag;
+      if (tag.isNotEmpty) {
+        return 'https://github.com/${AppConfig.releasesRepo}/releases/tag/$tag';
       }
       return 'https://github.com/${AppConfig.releasesRepo}/releases/latest';
     }

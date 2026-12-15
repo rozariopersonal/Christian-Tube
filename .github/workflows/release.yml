@@ -19,18 +19,19 @@ on:
   workflow_dispatch:
     inputs:
       tag:
-        description: 'Release Tag (e.g., v1.28.0 or v1.28.0-beta.1)'
+        description: 'Release Tag (e.g., v2.0.0 for prod, v2.0.0-beta.0 for beta)'
         required: false
         default: ''
       channel:
-        description: 'Release Channel (prod or beta)'
+        description: 'Release Channel (prod, beta, or alpha)'
         type: choice
         options:
           - prod
           - beta
+          - alpha
         default: 'prod'
       is_prerelease:
-        description: 'Mark as Pre-release / Beta'
+        description: 'Mark as Pre-release (Beta / Alpha)'
         type: boolean
         default: false
       release_centum_academy:
@@ -100,6 +101,7 @@ jobs:
                     appName: "ChristianApp",
                     apkName: "christian-app.apk",
                     betaApkName: "christian-app-beta.apk",
+                    alphaApkName: "christian-app-alpha.apk",
                     releaseRepo: "rozariopersonal/Christian-Tube-Releases"
                   }
                 ] + (
@@ -110,6 +112,7 @@ jobs:
                         appName: "CentumAcademy",
                         apkName: "centum-academy.apk",
                         betaApkName: "centum-academy-beta.apk",
+                        alphaApkName: "centum-academy-alpha.apk",
                         releaseRepo: "rozariopersonal/Centum-Academy-Releases"
                       }
                     ]
@@ -124,12 +127,12 @@ jobs:
           echo "Release matrix: $MATRIX"
 
   # ============================================================================
-  # AUTO-TAG (MAIN OR DEVELOP BRANCH)
+  # AUTO-TAG (MAIN = BETA PRERELEASE; DEVELOP = NO SEMVER, BUILD NUMBER ONLY)
   # ============================================================================
   auto_tag:
-    name: Auto Tag Release
+    name: Auto Tag Beta Release
     needs: code_quality_gate
-    if: github.event_name == 'push' && (github.ref == 'refs/heads/main' || github.ref == 'refs/heads/develop')
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
     outputs:
       new_tag: ${{ steps.tagger.outputs.new_tag }}
@@ -139,14 +142,13 @@ jobs:
         with:
           fetch-depth: 0
 
-      - name: Bump version and push tag
+      - name: Bump beta version and push tag
         id: tagger
         uses: mathieudutour/github-tag-action@v6.2
         with:
           github_token: ${{ secrets.GITHUB_TOKEN }}
           default_bump: patch
-          release_branches: main
-          pre_release_branches: develop
+          pre_release_branches: main
           append_to_pre_release_tag: beta
 
   # ============================================================================
@@ -159,7 +161,7 @@ jobs:
       always() && 
       (needs.code_quality_gate.result == 'success') &&
       (needs.auto_tag.result == 'success' || needs.auto_tag.result == 'skipped') &&
-      (github.event_name != 'push' || (github.ref != 'refs/heads/main' && github.ref != 'refs/heads/develop') || needs.auto_tag.outputs.new_tag != '')
+      (github.event_name != 'push' || github.ref != 'refs/heads/main' || needs.auto_tag.outputs.new_tag != '')
     runs-on: ubuntu-latest
     timeout-minutes: 45
     strategy:
@@ -175,37 +177,68 @@ jobs:
       - name: Determine Release Tag and Channel
         id: tag_info
         run: |
-          if [ "${{ github.event_name }}" = "workflow_dispatch" ] && [ -n "${{ github.event.inputs.tag }}" ]; then
-            RAW_TAG="${{ github.event.inputs.tag }}"
-          elif [ "${{ github.event_name }}" = "push" ] && [ -n "${{ needs.auto_tag.outputs.new_tag }}" ]; then
-            RAW_TAG="${{ needs.auto_tag.outputs.new_tag }}"
-          else
-            RAW_TAG="${GITHUB_REF#refs/tags/}"
-          fi
-
-          # Standardize tag formatting
-          RAW_TAG="${RAW_TAG#refs/tags/}"
-          CLEAN_VERSION="${RAW_TAG#v}"
-          FINAL_TAG="v${CLEAN_VERSION}"
-
-          # Determine Channel (beta vs prod)
+          # Determine Channel (alpha, beta, prod)
           RELEASE_CHANNEL="prod"
           IS_PRERELEASE="false"
-          if [ "${{ github.ref }}" = "refs/heads/develop" ] || [[ "$FINAL_TAG" == *"beta"* ]] || [ "${{ github.event.inputs.channel }}" = "beta" ] || [ "${{ github.event.inputs.is_prerelease }}" = "true" ]; then
+          BUILD_NUMBER=""
+
+          if [ "${{ github.event_name }}" = "push" ] && [ "${{ github.ref }}" = "refs/heads/develop" ]; then
+            # Skip redundant alpha build right after develop is reset to main
+            git fetch origin main --depth=1
+            if [ "$(git rev-parse HEAD)" = "$(git rev-parse origin/main)" ]; then
+              echo "develop matches origin/main; skipping redundant alpha build."
+              echo "SKIP_BUILD=true" >> $GITHUB_ENV
+              exit 0
+            fi
+            RELEASE_CHANNEL="alpha"
+            IS_PRERELEASE="true"
+          elif [ "${{ github.event_name }}" = "workflow_dispatch" ] && [ "${{ github.event.inputs.channel }}" = "alpha" ]; then
+            RELEASE_CHANNEL="alpha"
+            IS_PRERELEASE="true"
+          elif [ "${{ github.event_name }}" = "push" ] && [ "${{ github.ref }}" = "refs/heads/main" ]; then
+            RELEASE_CHANNEL="beta"
+            IS_PRERELEASE="true"
+          elif [ "${{ github.event.inputs.channel }}" = "beta" ] || [ "${{ github.event.inputs.is_prerelease }}" = "true" ]; then
             RELEASE_CHANNEL="beta"
             IS_PRERELEASE="true"
           fi
 
-          if [ "$RELEASE_CHANNEL" = "beta" ]; then
-            TARGET_APK_NAME="${{ matrix.betaApkName }}"
-            TARGET_APP_NAME="${{ matrix.appName }} Beta"
+          TARGET_APP_NAME="${{ matrix.appName }}"
+
+          if [ "$RELEASE_CHANNEL" = "alpha" ]; then
+            FINAL_TAG="alpha-${{ github.run_number }}"
+            CLEAN_VERSION="0.0.0-alpha.${{ github.run_number }}"
+            BUILD_NUMBER="${{ github.run_number }}"
+            TARGET_APK_NAME="${{ matrix.alphaApkName }}"
           else
-            TARGET_APK_NAME="${{ matrix.apkName }}"
-            TARGET_APP_NAME="${{ matrix.appName }}"
+            if [ "${{ github.event_name }}" = "workflow_dispatch" ] && [ -n "${{ github.event.inputs.tag }}" ]; then
+              RAW_TAG="${{ github.event.inputs.tag }}"
+            elif [ "${{ github.event_name }}" = "push" ] && [ -n "${{ needs.auto_tag.outputs.new_tag }}" ]; then
+              RAW_TAG="${{ needs.auto_tag.outputs.new_tag }}"
+            else
+              RAW_TAG="${GITHUB_REF#refs/tags/}"
+            fi
+
+            RAW_TAG="${RAW_TAG#refs/tags/}"
+            CLEAN_VERSION="${RAW_TAG#v}"
+            FINAL_TAG="v${CLEAN_VERSION}"
+
+            if [[ "$FINAL_TAG" == *"beta"* ]] || [[ "$FINAL_TAG" == *"staging"* ]]; then
+              RELEASE_CHANNEL="beta"
+              IS_PRERELEASE="true"
+            fi
+
+            if [ "$RELEASE_CHANNEL" = "beta" ]; then
+              TARGET_APK_NAME="${{ matrix.betaApkName }}"
+            else
+              TARGET_APK_NAME="${{ matrix.apkName }}"
+            fi
           fi
 
+          echo "SKIP_BUILD=false" >> $GITHUB_ENV
           echo "TAG=$FINAL_TAG" >> $GITHUB_ENV
           echo "VERSION_NAME=$CLEAN_VERSION" >> $GITHUB_ENV
+          echo "BUILD_NUMBER=$BUILD_NUMBER" >> $GITHUB_ENV
           echo "RELEASE_CHANNEL=$RELEASE_CHANNEL" >> $GITHUB_ENV
           echo "IS_PRERELEASE=$IS_PRERELEASE" >> $GITHUB_ENV
           echo "TARGET_APK_NAME=$TARGET_APK_NAME" >> $GITHUB_ENV
@@ -267,6 +300,7 @@ jobs:
           flutter pub get
 
       - name: Build Android Release APK
+        if: env.SKIP_BUILD != 'true'
         env:
           KEYSTORE_BASE64: ${{ secrets.KEYSTORE_BASE64 }}
           KEYSTORE_PASSWORD: ${{ secrets.KEYSTORE_PASSWORD }}
@@ -276,9 +310,14 @@ jobs:
           cd apps/mobile
           echo "Building Release APK for ${{ env.TARGET_APP_NAME }} version ${{ env.VERSION_NAME }}..."
           mkdir -p build/app/outputs/symbols
-          flutter build apk --release --target-platform=android-arm64 --obfuscate --split-debug-info=./build/app/outputs/symbols --build-name="${{ env.VERSION_NAME }}" --android-skip-build-dependency-validation
+          BUILD_ARGS=(--release --target-platform=android-arm64 --obfuscate --split-debug-info=./build/app/outputs/symbols --build-name="${{ env.VERSION_NAME }}" --android-skip-build-dependency-validation)
+          if [ -n "${{ env.BUILD_NUMBER }}" ]; then
+            BUILD_ARGS+=(--build-number="${{ env.BUILD_NUMBER }}")
+          fi
+          flutter build apk "${BUILD_ARGS[@]}"
 
       - name: Locate & Stage APK
+        if: env.SKIP_BUILD != 'true'
         run: |
           APK_PATH=""
           if [ -f "apps/mobile/build/app/outputs/flutter-apk/app-release.apk" ]; then
@@ -316,6 +355,7 @@ jobs:
           ls -l /dev/kvm || echo "::warning::KVM not available on this runner; emulator will use software emulation"
 
       - name: Build x86_64 APK for E2E Emulator
+        if: env.SKIP_BUILD != 'true'
         env:
           KEYSTORE_BASE64: ${{ secrets.KEYSTORE_BASE64 }}
           KEYSTORE_PASSWORD: ${{ secrets.KEYSTORE_PASSWORD }}
@@ -327,6 +367,7 @@ jobs:
           cp build/app/outputs/flutter-apk/app-release.apk ../../e2e-x64.apk
 
       - name: 'Gate 3: E2E Quality Gate (Android Emulator Smoke Test)'
+        if: env.SKIP_BUILD != 'true'
         continue-on-error: ${{ github.ref != 'refs/heads/main' }}
         uses: reactivecircus/android-emulator-runner@v2
         with:
@@ -377,6 +418,7 @@ jobs:
       # GATE 4: PUBLISH RELEASE TO DEDICATED REPOSITORY
       # ========================================================================
       - name: Publish Release to Dedicated Repository
+        if: env.SKIP_BUILD != 'true'
         env:
           GH_TOKEN: ${{ secrets.RELEASE_PAT }}
         run: |
@@ -455,22 +497,29 @@ jobs:
             exit 1
           fi
 
-          # Maintain a rolling beta-latest tag so browser direct-download URLs never 404 on pre-releases
-          if [ "${{ env.RELEASE_CHANNEL }}" = "beta" ]; then
-            echo "Updating rolling beta-latest release in ${{ matrix.releaseRepo }}..."
-            if gh release view "beta-latest" --repo "${{ matrix.releaseRepo }}" > /dev/null 2>&1; then
-              gh release upload "beta-latest" \
+          # Maintain rolling tags so direct-download URLs never 404 on pre-releases
+          ROLLING_TAG=""
+          if [ "${{ env.RELEASE_CHANNEL }}" = "beta" ] || [ "${{ env.RELEASE_CHANNEL }}" = "staging" ]; then
+            ROLLING_TAG="beta-latest"
+          elif [ "${{ env.RELEASE_CHANNEL }}" = "alpha" ]; then
+            ROLLING_TAG="alpha-latest"
+          fi
+
+          if [ -n "$ROLLING_TAG" ]; then
+            echo "Updating rolling $ROLLING_TAG release in ${{ matrix.releaseRepo }}..."
+            if gh release view "$ROLLING_TAG" --repo "${{ matrix.releaseRepo }}" > /dev/null 2>&1; then
+              gh release upload "$ROLLING_TAG" \
                 --repo "${{ matrix.releaseRepo }}" \
                 --clobber \
                 ./${{ env.TARGET_APK_NAME }} \
                 ./download-qrcode.png
-              gh release edit "beta-latest" \
+              gh release edit "$ROLLING_TAG" \
                 --repo "${{ matrix.releaseRepo }}" \
                 --title "${{ env.TARGET_APP_NAME }} Latest (${{ env.TAG }})" \
                 --notes-file release_body.md \
                 --prerelease
             else
-              gh release create "beta-latest" \
+              gh release create "$ROLLING_TAG" \
                 ./${{ env.TARGET_APK_NAME }} \
                 ./download-qrcode.png \
                 --repo "${{ matrix.releaseRepo }}" \
@@ -478,4 +527,58 @@ jobs:
                 --notes-file release_body.md \
                 --prerelease
             fi
+          fi
+
+      - name: Deploy Backend (Render API) & Web (Vercel CLI)
+        if: env.SKIP_BUILD != 'true' && matrix.instance == 'christian_tube'
+        env:
+          RENDER_API_KEY: ${{ secrets.RENDER_API_KEY }}
+          RENDER_ALPHA_SERVICE_ID: ${{ secrets.RENDER_ALPHA_SERVICE_ID }}
+          RENDER_BETA_SERVICE_ID: ${{ secrets.RENDER_BETA_SERVICE_ID }}
+          RENDER_PROD_SERVICE_ID: ${{ secrets.RENDER_PROD_SERVICE_ID }}
+          VERCEL_TOKEN: ${{ secrets.VERCEL_TOKEN }}
+          VERCEL_ORG_ID: ${{ secrets.VERCEL_ORG_ID }}
+          VERCEL_ALPHA_PROJECT_ID: ${{ secrets.VERCEL_ALPHA_PROJECT_ID }}
+          VERCEL_BETA_PROJECT_ID: ${{ secrets.VERCEL_BETA_PROJECT_ID }}
+          VERCEL_PROD_PROJECT_ID: ${{ secrets.VERCEL_PROD_PROJECT_ID }}
+          DEPLOY_ENV: ${{ env.RELEASE_CHANNEL }}
+        run: |
+          # 1. Trigger Render backend deploy via Render REST API (works on Free tier)
+          RENDER_SERVICE_ID=""
+          if [ "${{ env.RELEASE_CHANNEL }}" = "alpha" ]; then
+            RENDER_SERVICE_ID="$RENDER_ALPHA_SERVICE_ID"
+          elif [ "${{ env.RELEASE_CHANNEL }}" = "beta" ]; then
+            RENDER_SERVICE_ID="$RENDER_BETA_SERVICE_ID"
+          elif [ "${{ env.RELEASE_CHANNEL }}" = "prod" ]; then
+            RENDER_SERVICE_ID="$RENDER_PROD_SERVICE_ID"
+          fi
+
+          if [ -n "$RENDER_API_KEY" ] && [ -n "$RENDER_SERVICE_ID" ]; then
+            echo "Triggering Render deploy for ${{ env.RELEASE_CHANNEL }} ($RENDER_SERVICE_ID)..."
+            curl -fsS -X POST "https://api.render.com/v1/services/${RENDER_SERVICE_ID}/deploys" \
+              -H "Authorization: Bearer ${RENDER_API_KEY}" \
+              -H "Content-Type: application/json" \
+              -d '{"clearCache":"do_not_clear"}'
+          else
+            echo "::warning::Skipping Render deploy (RENDER_API_KEY or service ID secret not set for ${{ env.RELEASE_CHANNEL }})."
+          fi
+
+          # 2. Deploy Vercel frontend via Vercel CLI (works on Hobby/Free tier)
+          VERCEL_PROJECT_ID=""
+          if [ "${{ env.RELEASE_CHANNEL }}" = "alpha" ]; then
+            VERCEL_PROJECT_ID="$VERCEL_ALPHA_PROJECT_ID"
+          elif [ "${{ env.RELEASE_CHANNEL }}" = "beta" ]; then
+            VERCEL_PROJECT_ID="$VERCEL_BETA_PROJECT_ID"
+          elif [ "${{ env.RELEASE_CHANNEL }}" = "prod" ]; then
+            VERCEL_PROJECT_ID="$VERCEL_PROD_PROJECT_ID"
+          fi
+
+          if [ -n "$VERCEL_TOKEN" ] && [ -n "$VERCEL_ORG_ID" ] && [ -n "$VERCEL_PROJECT_ID" ]; then
+            echo "Deploying Vercel frontend for ${{ env.RELEASE_CHANNEL }} ($VERCEL_PROJECT_ID)..."
+            export VERCEL_ORG_ID VERCEL_PROJECT_ID DEPLOY_ENV
+            npx --yes vercel@latest pull --yes --environment=production --token="$VERCEL_TOKEN"
+            npx --yes vercel@latest build --prod --token="$VERCEL_TOKEN"
+            npx --yes vercel@latest deploy --prebuilt --prod --yes --token="$VERCEL_TOKEN"
+          else
+            echo "::warning::Skipping Vercel deploy (VERCEL_TOKEN, VERCEL_ORG_ID, or project ID secret not set for ${{ env.RELEASE_CHANNEL }})."
           fi

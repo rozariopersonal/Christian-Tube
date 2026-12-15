@@ -3,13 +3,13 @@ import sys
 from PIL import Image, ImageChops, ImageDraw, ImageFont
 
 
-def _recolor_bluish(img):
-    """Shift warm/red hues to a rich royal-blue palette while preserving white & alpha."""
+def _recolor_hue(img, hue_shift, val_mult=1.18):
+    """Shift warm/red hues while preserving white & alpha."""
     alpha = img.split()[3]
     hsv = img.convert('RGB').convert('HSV')
     h, s, v = hsv.split()
-    h = h.point(lambda p: (p + 155) % 256)
-    v = v.point(lambda p: min(255, int(p * 1.18)))
+    h = h.point(lambda p: (p + hue_shift) % 256)
+    v = v.point(lambda p: min(255, int(p * val_mult)))
     recolored = Image.merge('HSV', (h, s, v)).convert('RGBA')
     recolored.putalpha(alpha)
     return recolored
@@ -24,9 +24,19 @@ def _load_bold_font(font_size):
     return ImageFont.load_default()
 
 
-def _apply_beta_badge(img):
-    """Recolor icon bluish and add a tilted BETA ribbon at the top-left corner."""
-    img = _recolor_bluish(img)
+def _apply_channel_badge(img, channel):
+    """Recolor icon and add a tilted ALPHA or BETA ribbon at the top-left corner."""
+    if channel == 'alpha':
+        img = _recolor_hue(img, hue_shift=195, val_mult=1.15)
+        ribbon_fill = (124, 58, 237, 250)  # Vibrant purple
+        shadow_fill = (35, 10, 70, 140)
+        label = 'ALPHA'
+    else:
+        img = _recolor_hue(img, hue_shift=155, val_mult=1.18)
+        ribbon_fill = (37, 99, 235, 250)   # Royal blue
+        shadow_fill = (0, 12, 40, 140)
+        label = 'BETA'
+
     w, h = img.size
     icon_alpha = img.split()[3]
 
@@ -43,23 +53,22 @@ def _apply_beta_badge(img):
     # Drop shadow
     sdraw.rectangle(
         [0, bar_y0 + shadow_pad // 2, ribbon_w, bar_y1 + shadow_pad // 2],
-        fill=(0, 12, 40, 140),
+        fill=shadow_fill,
     )
 
-    # Bright electric/sky-blue ribbon with crisp white edge borders
-    sdraw.rectangle([0, bar_y0, ribbon_w, bar_y1], fill=(37, 99, 235, 250))
+    # Ribbon with crisp white edge borders
+    sdraw.rectangle([0, bar_y0, ribbon_w, bar_y1], fill=ribbon_fill)
     border_w = max(2, int(w * 0.006))
     sdraw.line([(0, bar_y0), (ribbon_w, bar_y0)], fill=(255, 255, 255, 235), width=border_w)
     sdraw.line([(0, bar_y1), (ribbon_w, bar_y1)], fill=(255, 255, 255, 235), width=border_w)
 
     font = _load_bold_font(max(10, int(ribbon_h * 0.62)))
-    text = 'BETA'
-    bbox = sdraw.textbbox((0, 0), text, font=font)
+    bbox = sdraw.textbbox((0, 0), label, font=font)
     tw = bbox[2] - bbox[0]
     th = bbox[3] - bbox[1]
     tx = (ribbon_w - tw) // 2 - bbox[0]
     ty = bar_y0 + (ribbon_h - th) // 2 - bbox[1]
-    sdraw.text((tx, ty), text, font=font, fill=(255, 255, 255, 255))
+    sdraw.text((tx, ty), label, font=font, fill=(255, 255, 255, 255))
 
     rotated = strip.rotate(45, resample=Image.Resampling.BICUBIC, expand=True)
 
@@ -77,18 +86,24 @@ def _apply_beta_badge(img):
 
 def main():
     if len(sys.argv) < 5:
-        print("Usage: python generate-icons.py <src_icon> <res_dir> <logo_dst> <is_beta>")
+        print("Usage: python generate-icons.py <src_icon> <res_dir> <logo_dst> <channel_or_is_beta>")
         sys.exit(1)
 
     src = sys.argv[1]
     res_dir = sys.argv[2]
     logo_dst = sys.argv[3]
-    is_beta = sys.argv[4].lower() == 'true'
+    raw_channel = sys.argv[4].strip().lower()
+    if raw_channel == 'true':
+        channel = 'beta'
+    elif raw_channel in ('false', 'prod', 'production', ''):
+        channel = 'prod'
+    else:
+        channel = raw_channel
 
     img = Image.open(src).convert('RGBA')
 
-    if is_beta:
-        img = _apply_beta_badge(img)
+    if channel in ('alpha', 'beta'):
+        img = _apply_channel_badge(img, channel)
 
     # Save to mobile assets logo.png
     os.makedirs(os.path.dirname(logo_dst), exist_ok=True)

@@ -12,14 +12,14 @@ echo "==> Building Angular web for instance: $INSTANCE_ID"
 
 # Determine target API base URL:
 # - Explicit API_BASE_URL env var wins
-# - Otherwise, if Vercel preview / develop branch and STAGING_API_BASE_URL is set, use it
-# - Fallback to staging URL on develop branch if not production
+# - DEPLOY_ENV=alpha (or develop branch preview) -> ALPHA_API_BASE_URL / christianapp-alpha.onrender.com
+# - DEPLOY_ENV=beta|staging -> BETA_API_BASE_URL / STAGING_API_BASE_URL / christianapp-beta.onrender.com
 EFFECTIVE_API_URL="${API_BASE_URL:-}"
-if [ -z "$EFFECTIVE_API_URL" ] && [ "${VERCEL_ENV:-}" != "production" ]; then
-  if [ -n "${STAGING_API_BASE_URL:-}" ]; then
-    EFFECTIVE_API_URL="$STAGING_API_BASE_URL"
-  elif [ "${VERCEL_GIT_COMMIT_REF:-}" = "develop" ]; then
-    EFFECTIVE_API_URL="https://christianapp-test.onrender.com"
+if [ -z "$EFFECTIVE_API_URL" ]; then
+  if [ "${DEPLOY_ENV:-}" = "alpha" ] || [ "${VERCEL_GIT_COMMIT_REF:-}" = "develop" ]; then
+    EFFECTIVE_API_URL="${ALPHA_API_BASE_URL:-https://christianapp-alpha.onrender.com}"
+  elif [ "${DEPLOY_ENV:-}" = "beta" ] || [ "${DEPLOY_ENV:-}" = "staging" ] || [ "${VERCEL_ENV:-}" != "production" ]; then
+    EFFECTIVE_API_URL="${BETA_API_BASE_URL:-${STAGING_API_BASE_URL:-https://christianapp-beta.onrender.com}}"
   fi
 fi
 
