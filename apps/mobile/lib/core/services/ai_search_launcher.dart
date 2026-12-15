@@ -87,8 +87,9 @@ class AiSearchLauncher {
           'retain the key points)$langLine';
     }
 
-    final fullUri = _buildGoogleAiUri(buildPrompt(cleanTitle));
-    if (fullUri.queryParameters['q']?.contains('8. Recall Q&A') ?? false) {
+    final promptWithTitle = buildPrompt(cleanTitle);
+    final fullUri = _buildGoogleAiUri(promptWithTitle);
+    if (fullUri.queryParameters['q'] == promptWithTitle) {
       return fullUri;
     }
     // If the title was too long and got truncated, omit it so the video URL
@@ -226,14 +227,13 @@ class AiSearchLauncher {
         '6. Practical New Covenant application and a one-line '
         'meditation/prayer takeaway$langLine';
 
-    final fullUri = _buildGoogleAiUri(buildPrompt(quote));
-    if (fullUri.queryParameters['q']
-            ?.contains('6. Practical New Covenant application') ??
-        false) {
+    final promptWithQuote = buildPrompt(quote);
+    final fullUri = _buildGoogleAiUri(promptWithQuote);
+    if (fullUri.queryParameters['q'] == promptWithQuote) {
       return fullUri;
     }
     // If the quoted verse text was too long and got truncated, drop the quote
-    // so the reference and full study instructions always stay intact.
+    // so the reference, full study instructions, and response language stay intact.
     return _buildGoogleAiUri(buildPrompt(''));
   }
 
