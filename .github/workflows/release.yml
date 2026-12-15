@@ -604,3 +604,132 @@ jobs:
           else
             echo "::warning::Skipping Render deploy (missing RENDER_API_KEY or service ID)."
           fi
+
+  # ============================================================================
+  # STAGE 4: PROMOTE VERIFIED BETA ARTIFACTS TO PRODUCTION (MANUAL APPROVAL)
+  # ============================================================================
+  deploy_prod:
+    name: '4. Promote to Production (Approval Gate)'
+    needs: [detect, deploy]
+    if: needs.detect.outputs.skip_all != 'true' && needs.detect.outputs.channel == 'beta' && needs.deploy.result == 'success'
+    environment: Production
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+
+      - name: Install Pillow for Web Icons
+        if: needs.detect.outputs.web == 'true'
+        run: python -m pip install --upgrade pip pillow
+
+      - name: Download Verified Artifacts from Current Run
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          mkdir -p staged-artifacts
+          if [ "${{ needs.detect.outputs.web }}" = "true" ]; then
+            gh run download "${{ github.run_id }}" -n web-dist -D staged-artifacts/web-dist
+          fi
+          if [ "${{ needs.detect.outputs.mobile }}" = "true" ]; then
+            gh run download "${{ github.run_id }}" -n mobile-prod-staged -D staged-artifacts/mobile-build
+          fi
+
+      - name: Push Production Git Tag
+        if: needs.detect.outputs.mobile == 'true'
+        run: |
+          PROD_VER=$(node -p "require('./package.json').version")
+          PROD_TAG="v${PROD_VER#v}"
+          git config user.name "github-actions[bot]"
+          git config user.email "github-actions[bot]@users.noreply.github.com"
+          git tag -f "$PROD_TAG"
+          git push origin "refs/tags/$PROD_TAG" --force
+          echo "PROD_TAG=$PROD_TAG" >> $GITHUB_ENV
+
+      - name: Publish Production Mobile APK
+        if: needs.detect.outputs.mobile == 'true'
+        env:
+          GH_TOKEN: ${{ secrets.RELEASE_PAT }}
+        run: |
+          set -euo pipefail
+          [ -n "${{ secrets.RELEASE_PAT }}" ] || { echo "::error::RELEASE_PAT missing"; exit 1; }
+
+          TAG="${{ env.PROD_TAG }}"
+          APK_NAME="christian-app.apk"
+          RELEASE_REPO="rozariopersonal/Christian-Tube-Releases"
+          DIR="staged-artifacts/mobile-build"
+
+          sudo apt-get update && sudo apt-get install -y qrencode
+          DOWNLOAD_URL="https://github.com/$RELEASE_REPO/releases/download/$TAG/$APK_NAME"
+          qrencode -o "$DIR/download-qrcode.png" -s 10 -m 2 -l M "$DOWNLOAD_URL"
+          node scripts/aggregate-whats-new.mjs "$TAG"
+          node scripts/generate-release-notes.js "ChristianApp" "$TAG" "prod" "$RELEASE_REPO" "$APK_NAME" "$DIR/release_body.md"
+
+          RELEASE_EXISTS="false"
+          gh release view "$TAG" --repo "$RELEASE_REPO" > /dev/null 2>&1 && RELEASE_EXISTS="true"
+
+          publish_once() {
+            if [ "$RELEASE_EXISTS" = "true" ]; then
+              gh release upload "$TAG" --repo "$RELEASE_REPO" --clobber "$DIR/$APK_NAME" "$DIR/download-qrcode.png"
+              gh release edit "$TAG" --repo "$RELEASE_REPO" --title "ChristianApp $TAG" --notes-file "$DIR/release_body.md" --draft=false
+            else
+              gh release create "$TAG" "$DIR/$APK_NAME" "$DIR/download-qrcode.png" --repo "$RELEASE_REPO" --title "ChristianApp $TAG" --notes-file "$DIR/release_body.md"
+            fi
+          }
+
+          verify_release() {
+            local names
+            names=$(gh release view "$TAG" --repo "$RELEASE_REPO" --json assets --jq '[.assets[].name]')
+            echo "$names" | grep -q "$APK_NAME" && echo "$names" | grep -q "download-qrcode.png"
+          }
+
+          SUCCESS=0
+          for attempt in 1 2 3 4 5; do
+            set +e; publish_once && verify_release; rc=$?; set -e
+            if [ $rc -eq 0 ]; then SUCCESS=1; break; fi
+            sleep $((attempt * 15))
+          done
+          [ $SUCCESS -eq 1 ] || { echo "::error::Failed to publish $TAG"; exit 1; }
+
+      - name: Deploy Production Web to Vercel
+        if: needs.detect.outputs.web == 'true'
+        env:
+          VERCEL_TOKEN: ${{ secrets.VERCEL_TOKEN }}
+          VERCEL_ORG_ID: ${{ secrets.VERCEL_ORG_ID }}
+          VERCEL_PROD_PROJECT_ID: ${{ secrets.VERCEL_PROD_PROJECT_ID }}
+        run: |
+          if [ -n "$VERCEL_TOKEN" ] && [ -n "$VERCEL_ORG_ID" ] && [ -n "$VERCEL_PROD_PROJECT_ID" ] && [ -d "staged-artifacts/web-dist" ]; then
+            mkdir -p apps/web/dist/web/browser
+            cp -R staged-artifacts/web-dist/. apps/web/dist/web/browser/
+            export VERCEL_ORG_ID VERCEL_PROJECT_ID="$VERCEL_PROD_PROJECT_ID"
+            npx --yes vercel@latest pull --yes --environment=production --token="$VERCEL_TOKEN"
+            SKIP_ANGULAR_BUILD=true DEPLOY_ENV=prod bash scripts/build-web.sh
+            npx --yes vercel@latest deploy --prebuilt --prod --yes --token="$VERCEL_TOKEN"
+          else
+            echo "::warning::Skipping Vercel Production deploy (missing secrets or web-dist artifact)."
+          fi
+
+      - name: Deploy Production Backend to Render
+        if: needs.detect.outputs.backend == 'true'
+        env:
+          RENDER_API_KEY: ${{ secrets.RENDER_API_KEY }}
+          RENDER_PROD_SERVICE_ID: ${{ secrets.RENDER_PROD_SERVICE_ID }}
+        run: |
+          if [ -n "$RENDER_API_KEY" ] && [ -n "$RENDER_PROD_SERVICE_ID" ]; then
+            echo "Triggering Render Production deploy ($RENDER_PROD_SERVICE_ID)..."
+            curl -fsS -X POST "https://api.render.com/v1/services/${RENDER_PROD_SERVICE_ID}/deploys" \
+              -H "Authorization: Bearer ${RENDER_API_KEY}" \
+              -H "Content-Type: application/json" \
+              -d '{"clearCache":"do_not_clear"}'
+          else
+            echo "::warning::Skipping Render Production deploy (missing secrets)."
+          fi
