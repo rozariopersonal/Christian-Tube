@@ -63,28 +63,24 @@ class MomentResultsView extends StatelessWidget {
               SliverToBoxAdapter(
                 child: Padding(
                   padding: const EdgeInsets.fromLTRB(4, 14, 4, 6),
-                  child: Wrap(
-                    alignment: WrapAlignment.spaceBetween,
-                    crossAxisAlignment: WrapCrossAlignment.center,
-                    spacing: 8,
-                    runSpacing: 6,
+                  child: Row(
                     children: [
-                      Text(
-                        summaryText(summary),
-                        style: Theme.of(context).textTheme.bodySmall?.copyWith(
-                              color: tokens.onSurfaceMuted,
-                              fontWeight: FontWeight.w600,
-                            ),
+                      Expanded(
+                        child: Text(
+                          summaryText(summary),
+                          maxLines: 2,
+                          overflow: TextOverflow.ellipsis,
+                          style:
+                              Theme.of(context).textTheme.bodySmall?.copyWith(
+                                    color: tokens.onSurfaceMuted,
+                                    fontWeight: FontWeight.w600,
+                                  ),
+                        ),
                       ),
-                      if (strongMatches.isNotEmpty)
-                        ActionChip(
-                          avatar: Icon(
-                            Icons.auto_awesome,
-                            size: 16,
-                            color: Theme.of(context).colorScheme.primary,
-                          ),
-                          label: const Text('Ask AI'),
-                          onPressed: () => AiSearchLauncher.launchMomentsSummary(
+                      if (strongMatches.isNotEmpty) ...[
+                        const SizedBox(width: 8),
+                        _MomentsAskAiPill(
+                          onTap: () => AiSearchLauncher.launchMomentsSummary(
                             context,
                             userQuery: query,
                             moments: strongMatches
@@ -97,6 +93,7 @@ class MomentResultsView extends StatelessWidget {
                                 .toList(),
                           ),
                         ),
+                      ],
                     ],
                   ),
                 ),
@@ -138,4 +135,41 @@ class MomentResultsView extends StatelessWidget {
         },
         onShare: () => share(moments[i]),
       );
+}
+
+class _MomentsAskAiPill extends StatelessWidget {
+  final VoidCallback onTap;
+
+  const _MomentsAskAiPill({required this.onTap});
+
+  @override
+  Widget build(BuildContext context) {
+    final cs = Theme.of(context).colorScheme;
+    return Material(
+      color: cs.primaryContainer.withValues(alpha: 0.45),
+      borderRadius: BorderRadius.circular(20),
+      child: InkWell(
+        borderRadius: BorderRadius.circular(20),
+        onTap: onTap,
+        child: Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 7),
+          child: Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Icon(Icons.auto_awesome, size: 16, color: cs.primary),
+              const SizedBox(width: 5),
+              Text(
+                'Ask AI',
+                style: TextStyle(
+                  fontSize: 12,
+                  fontWeight: FontWeight.w600,
+                  color: cs.primary,
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
 }
