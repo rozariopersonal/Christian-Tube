@@ -94,6 +94,7 @@ void main() {
     await tester.tap(find.byKey(VerseActionBar.bookmarkKey));
     await tester.tap(find.byKey(VerseActionBar.copyKey));
     await tester.tap(find.byKey(VerseActionBar.shareKey));
+    await tester.ensureVisible(find.byKey(VerseActionBar.studyKey));
     await tester.tap(find.byKey(VerseActionBar.studyKey));
     expect(calls, ['bookmark', 'copy', 'share', 'study']);
   });
