@@ -977,9 +977,9 @@ class _VideoPlayerScreenState extends State<VideoPlayerScreen>
         }
 
         return Scaffold(
-          appBar: _buildAppBar(context),
+          // Top bar removed
           body: SafeArea(
-            top: false,
+            top: true,
             bottom: true,
             child: screenClass.isCompact
                 ? _buildCompactLayout(context, playerSurface)
