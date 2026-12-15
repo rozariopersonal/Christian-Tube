@@ -18,6 +18,7 @@ import { combineLatest } from 'rxjs';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { ScreenClassService } from '../../../core/layout/screen-class.service';
 import { WebAnalyticsService } from '../../../core/analytics/web-analytics.service';
+import { AiSearchLauncherService } from '../../../core/services/ai-search-launcher.service';
 import { NoteEditorModalComponent } from '../../../shared/ui/note-editor-modal.component';
 import { SaveToPlaylistModalService } from '../../../shared/ui/save-to-playlist-modal.service';
 import { ToastService } from '../../../shared/ui/toast.service';
@@ -262,6 +263,15 @@ function ensureYouTubeIframeApi(): Promise<void> {
                   >
                     <span class="material-symbols-rounded">share</span>
                     Share
+                  </button>
+
+                  <button
+                    type="button"
+                    class="pill-chip active"
+                    (click)="askAi()"
+                  >
+                    <span class="material-symbols-rounded">auto_awesome</span>
+                    Ask AI
                   </button>
 
                   <button
@@ -1032,6 +1042,7 @@ export class WatchVideoComponent implements OnInit, OnDestroy {
   private readonly zone = inject(NgZone);
   private readonly destroyRef = inject(DestroyRef);
   private readonly analytics = inject(WebAnalyticsService);
+  private readonly aiSearch = inject(AiSearchLauncherService);
 
   private recommendationsObserver?: IntersectionObserver;
   private previousObserver?: IntersectionObserver;
@@ -1813,6 +1824,15 @@ export class WatchVideoComponent implements OnInit, OnDestroy {
     this.currentSecondsSnapshot.set(this.getCurrentSeconds());
     this.copied.set(false);
     this.shareOpen.set(true);
+  }
+
+  askAi(): void {
+    const v = this.video();
+    if (!v) return;
+    this.aiSearch.launchVideoSummary({
+      videoId: v.id,
+      title: v.title,
+    });
   }
 
   copyShareUrl(): void {

@@ -19,6 +19,7 @@ import { FormsModule } from '@angular/forms';
 import { combineLatest } from 'rxjs';
 import { ScreenClassService } from '../../../core/layout/screen-class.service';
 import { WebAnalyticsService } from '../../../core/analytics/web-analytics.service';
+import { AiSearchLauncherService } from '../../../core/services/ai-search-launcher.service';
 import { HeaderSearchService } from '../../../core/services/header-search.service';
 import { HeaderSlotService } from '../../../core/services/header-slot.service';
 import { ReaderAppearanceService } from '../../../core/services/reader-appearance.service';
@@ -670,6 +671,7 @@ interface AppendedBibleChapter {
         <app-text-selection-popover
           [anchor]="verseToolbarAnchor() ?? defaultToolbarAnchor"
           [activeColor]="bible.highlights()[bible.verseKey(selected.verse)] ?? null"
+          [showAskAi]="true"
           [showBookmark]="true"
           [isBookmarked]="bible.isBookmarked(selected.verse)"
           [showNote]="true"
@@ -682,6 +684,7 @@ interface AppendedBibleChapter {
           [studyTermCount]="state.selectedStudyTerms().length"
           (highlight)="bible.setHighlight(selected.verse, $event)"
           (clear)="bible.setHighlight(selected.verse, null)"
+          (askAi)="askAiForVerse(selected)"
           (toggleBookmark)="bible.toggleBookmark(selected)"
           (openNote)="showNoteModal.set(true)"
           (compare)="showCompare.set(true)"
@@ -1612,6 +1615,7 @@ export class BibleReaderComponent implements OnInit, AfterViewInit {
   private readonly headerSearch = inject(HeaderSearchService);
   private readonly destroyRef = inject(DestroyRef);
   private readonly analytics = inject(WebAnalyticsService);
+  private readonly aiSearch = inject(AiSearchLauncherService);
 
   @ViewChild('topbarCenter') topbarCenterRef?: TemplateRef<unknown>;
   @ViewChild('topbarRight') topbarRightRef?: TemplateRef<unknown>;
@@ -2408,6 +2412,14 @@ export class BibleReaderComponent implements OnInit, AfterViewInit {
     if (firstWord) {
       this.lookupWord.set(firstWord);
     }
+  }
+
+  askAiForVerse(selected: { verse: number; text: string }): void {
+    const reference = `${this.bible.currentBook().name} ${this.bible.chapter()}:${selected.verse}`;
+    this.aiSearch.launchBibleStudy({
+      reference,
+      verseText: selected.text,
+    });
   }
 
   sharePassage(verseNum?: number): void {
