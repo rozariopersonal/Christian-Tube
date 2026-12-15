@@ -4,6 +4,8 @@ import android.content.Intent
 import android.net.Uri
 import android.os.Build
 import android.provider.Settings
+import androidx.browser.customtabs.CustomTabColorSchemeParams
+import androidx.browser.customtabs.CustomTabsIntent
 import com.ryanheise.audioservice.AudioServiceActivity
 import io.flutter.embedding.engine.FlutterEngine
 import io.flutter.plugin.common.MethodChannel
@@ -11,6 +13,7 @@ import io.flutter.plugin.common.MethodChannel
 class MainActivity : AudioServiceActivity() {
     companion object {
         private const val SHARE_CHANNEL = "org.rozario.christiantube/share"
+        private const val CUSTOM_TABS_CHANNEL = "org.rozario.christiantube/custom_tabs"
     }
 
     private var shareChannel: MethodChannel? = null
@@ -34,6 +37,43 @@ class MainActivity : AudioServiceActivity() {
                     }
                     else -> result.notImplemented()
                 }
+            }
+        }
+        MethodChannel(
+            flutterEngine.dartExecutor.binaryMessenger,
+            CUSTOM_TABS_CHANNEL
+        ).setMethodCallHandler { call, result ->
+            when (call.method) {
+                "launchFreshCustomTab" -> {
+                    val url = call.argument<String>("url")
+                    val toolbarColor = call.argument<Number>("toolbarColor")?.toInt()
+                    if (url.isNullOrBlank()) {
+                        result.error("INVALID_ARGS", "Missing url", null)
+                        return@setMethodCallHandler
+                    }
+                    try {
+                        val builder = CustomTabsIntent.Builder()
+                            .setUrlBarHidingEnabled(true)
+                            .setShowTitle(true)
+                            .setShareState(CustomTabsIntent.SHARE_STATE_ON)
+                        if (toolbarColor != null) {
+                            builder.setDefaultColorSchemeParams(
+                                CustomTabColorSchemeParams.Builder()
+                                    .setToolbarColor(toolbarColor)
+                                    .build()
+                            )
+                        }
+                        val customTabsIntent = builder.build()
+                        customTabsIntent.intent.addFlags(
+                            Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_MULTIPLE_TASK
+                        )
+                        customTabsIntent.launchUrl(this, Uri.parse(url))
+                        result.success(true)
+                    } catch (e: Exception) {
+                        result.error("LAUNCH_ERROR", e.message, null)
+                    }
+                }
+                else -> result.notImplemented()
             }
         }
         MethodChannel(

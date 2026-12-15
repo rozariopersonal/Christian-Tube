@@ -1,4 +1,6 @@
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_custom_tabs/flutter_custom_tabs.dart' as custom_tabs;
 import 'package:url_launcher/url_launcher.dart' as url_launcher;
 
@@ -11,6 +13,8 @@ class AiSearchLauncher {
   AiSearchLauncher._();
 
   static const int maxEncodedUrlLength = 1900;
+  static const MethodChannel _customTabsChannel =
+      MethodChannel('org.rozario.christiantube/custom_tabs');
 
   /// Resolves the primary response language name from [state].
   /// Returns `null` when "All" or only English is selected.
@@ -212,6 +216,17 @@ class AiSearchLauncher {
     final colorScheme = Theme.of(context).colorScheme;
 
     try {
+      if (defaultTargetPlatform == TargetPlatform.android) {
+        final launched = await _customTabsChannel.invokeMethod<bool>(
+          'launchFreshCustomTab',
+          {
+            'url': uri.toString(),
+            'toolbarColor': colorScheme.surface.toARGB32(),
+          },
+        );
+        if (launched == true) return;
+      }
+
       await custom_tabs.closeCustomTabs();
       await custom_tabs.launchUrl(
         uri,
