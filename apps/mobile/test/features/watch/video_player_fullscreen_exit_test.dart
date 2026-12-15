@@ -102,12 +102,12 @@ void main() {
       await tester.pump();
       await tester.pump(const Duration(milliseconds: 300));
       expect(find.byType(VideoPlayerScreen), findsOneWidget);
-      expect(find.byType(AppBar), findsNothing);
+      expect(find.text('Ask AI'), findsNothing);
 
       await tester.binding.handlePopRoute();
       await tester.pump();
       expect(find.byType(VideoPlayerScreen), findsOneWidget);
-      expect(find.byType(AppBar), findsOneWidget);
+      expect(find.text('Ask AI'), findsOneWidget);
 
       await tester.binding.handlePopRoute();
       await tester.pump(const Duration(milliseconds: 300));
@@ -153,7 +153,7 @@ void main() {
       _setSurfaceSize(tester, 844, 390);
       await tester.pumpWidget(createSubject());
       await tester.pump(const Duration(milliseconds: 100));
-      expect(find.byType(AppBar), findsNothing);
+      expect(find.text('Ask AI'), findsNothing);
 
       orientationCalls.clear();
 
@@ -163,7 +163,7 @@ void main() {
       await tester.pump();
 
       // Exited fullscreen and locked portrait during cooldown
-      expect(find.byType(AppBar), findsOneWidget);
+      expect(find.text('Ask AI'), findsOneWidget);
       expect(
         orientationCalls.last,
         unorderedEquals([
@@ -193,7 +193,7 @@ void main() {
       _setSurfaceSize(tester, 844, 390);
       await tester.pumpWidget(createSubject());
       await tester.pump(const Duration(milliseconds: 100));
-      expect(find.byType(AppBar), findsOneWidget);
+      expect(find.text('Ask AI'), findsOneWidget);
     });
   });
 }
