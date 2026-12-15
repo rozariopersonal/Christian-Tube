@@ -73,4 +73,20 @@ describe('AiSearchLauncherService', () => {
       AiSearchLauncherService.MAX_ENCODED_URL_LENGTH,
     );
   });
+
+  it('preserves responseLanguage when overly long verseText is dropped in buildBibleStudyUrl', () => {
+    const url = service.buildBibleStudyUrl({
+      reference: '1 Corinthians 13:4-7',
+      verseText: 'Word '.repeat(300),
+      responseLanguage: 'Tamil',
+    });
+
+    const q = new URL(url).searchParams.get('q') ?? '';
+    expect(q).toContain('1 Corinthians 13:4-7');
+    expect(q).toContain('6. Practical New Covenant application');
+    expect(q).toContain('Respond in Tamil.');
+    expect(url.length).toBeLessThanOrEqual(
+      AiSearchLauncherService.MAX_ENCODED_URL_LENGTH,
+    );
+  });
 });

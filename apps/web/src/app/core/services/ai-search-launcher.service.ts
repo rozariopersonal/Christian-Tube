@@ -35,9 +35,10 @@ export class AiSearchLauncherService {
       );
     };
 
-    const fullUri = this.buildGoogleAiUrl(buildPrompt(cleanTitle));
+    final promptWithTitle = buildPrompt(cleanTitle);
+    const fullUri = this.buildGoogleAiUrl(promptWithTitle);
     const parsedQuery = new URL(fullUri).searchParams.get('q') ?? '';
-    if (parsedQuery.includes('8. Recall Q&A')) {
+    if (parsedQuery === promptWithTitle) {
       return fullUri;
     }
 
@@ -66,8 +67,10 @@ export class AiSearchLauncherService {
       `5. How The Living Bible (TLB), The Message (MSG), and other major translations render and clarify it\n` +
       `6. Practical New Covenant application and a one-line meditation/prayer takeaway${langLine}`;
 
-    const fullUri = this.buildGoogleAiUrl(buildPrompt(quote));
-    if (fullUri.length <= AiSearchLauncherService.MAX_ENCODED_URL_LENGTH) {
+    const promptWithQuote = buildPrompt(quote);
+    const fullUri = this.buildGoogleAiUrl(promptWithQuote);
+    const parsedQuery = new URL(fullUri).searchParams.get('q') ?? '';
+    if (parsedQuery === promptWithQuote) {
       return fullUri;
     }
     return this.buildGoogleAiUrl(buildPrompt(''));
