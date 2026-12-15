@@ -158,6 +158,7 @@ class AiSearchLauncher {
     final colorScheme = Theme.of(context).colorScheme;
 
     try {
+      await custom_tabs.closeCustomTabs();
       await custom_tabs.launchUrl(
         uri,
         customTabsOptions: custom_tabs.CustomTabsOptions(
