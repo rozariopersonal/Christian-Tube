@@ -47,8 +47,8 @@ class AiSearchLauncher {
     return LanguageMeta.fromCode(chosen).englishName;
   }
 
-  /// Builds a Google AI Mode (`udm=50`) URL preloaded with a summarize prompt
-  /// for the given YouTube [videoId] and optional [title].
+  /// Builds a Google AI Mode (`udm=50`) URL preloaded with a comprehensive
+  /// study-guide prompt for the given YouTube [videoId] and optional [title].
   static Uri buildVideoSummaryUrl({
     required String videoId,
     String? title,
@@ -56,14 +56,44 @@ class AiSearchLauncher {
   }) {
     final videoUrl = 'https://youtu.be/$videoId';
     final cleanTitle = title?.trim();
-    final langSuffix = (responseLanguage != null && responseLanguage.isNotEmpty)
-        ? ' Respond in $responseLanguage.'
+    final langLine = (responseLanguage != null && responseLanguage.isNotEmpty)
+        ? '\nRespond in $responseLanguage.'
         : '';
-    final prompt = (cleanTitle != null && cleanTitle.isNotEmpty)
-        ? 'Summarize this sermon video "$cleanTitle": $videoUrl$langSuffix'
-        : 'Summarize this sermon video: $videoUrl$langSuffix';
 
-    return _buildGoogleAiUri(prompt);
+    String buildPrompt(String? maybeTitle) {
+      final header = (maybeTitle != null && maybeTitle.isNotEmpty)
+          ? 'Analyze this Christian video "$maybeTitle": $videoUrl'
+          : 'Analyze this Christian video: $videoUrl';
+      return '$header\n'
+          'If it\'s a full meeting/service recording, skip singing, '
+          'announcements, and filler—focus only on the core teaching/message '
+          '(sermon, Q&A, family session, or skit lesson) meant for spiritual '
+          'learning. Provide a complete study guide so a reader gets the full '
+          'substance without watching:\n'
+          '1. Short Summary (2-3 sentences capturing the core message)\n'
+          '2. Detailed Breakdown (main points in order, key illustrations, and '
+          'Q&A/lessons)\n'
+          '3. Scripture References (Bible verses cited or alluded to, with '
+          'brief context)\n'
+          '4. Spiritual Revelations (deeper spiritual meanings or fresh '
+          'insights on verses shared by the preacher)\n'
+          '5. Deep Analysis (New Covenant truths, theological insights, and '
+          'warnings/misconceptions)\n'
+          '6. Memorable Quotes & Counsel (impactful spiritual quotes and '
+          'practical advice actually spoken in the message)\n'
+          '7. Key Takeaways & Reflection (actionable daily application and a '
+          'one-line prayer/meditation)\n'
+          '8. Recall Q&A (3-5 quick questions with brief answers to help '
+          'retain the key points)$langLine';
+    }
+
+    final fullUri = _buildGoogleAiUri(buildPrompt(cleanTitle));
+    if (fullUri.queryParameters['q']?.contains('8. Recall Q&A') ?? false) {
+      return fullUri;
+    }
+    // If the title was too long and got truncated, omit it so the video URL
+    // and full breakdown instructions always stay intact.
+    return _buildGoogleAiUri(buildPrompt(null));
   }
 
   /// Builds a Google AI Mode (`udm=50`) URL for sermon moment search results,

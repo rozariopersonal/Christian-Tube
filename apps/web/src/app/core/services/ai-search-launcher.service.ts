@@ -11,22 +11,37 @@ export class AiSearchLauncherService {
   }): string {
     const url = `https://youtu.be/${options.videoId}`;
     const cleanTitle = options.title?.trim() ?? '';
-    const langSuffix =
+    const langLine =
       options.responseLanguage && options.responseLanguage.trim().length > 0
-        ? ` Respond in ${options.responseLanguage.trim()}.`
+        ? `\nRespond in ${options.responseLanguage.trim()}.`
         : '';
 
-    const fullPrompt =
-      cleanTitle.length > 0
-        ? `Summarize this sermon video "${cleanTitle}": ${url}${langSuffix}`
-        : `Summarize this sermon video: ${url}${langSuffix}`;
+    const buildPrompt = (maybeTitle: string) => {
+      const header =
+        maybeTitle.length > 0
+          ? `Analyze this Christian video "${maybeTitle}": ${url}`
+          : `Analyze this Christian video: ${url}`;
+      return (
+        `${header}\n` +
+        `If it's a full meeting/service recording, skip singing, announcements, and filler—focus only on the core teaching/message (sermon, Q&A, family session, or skit lesson) meant for spiritual learning. Provide a complete study guide so a reader gets the full substance without watching:\n` +
+        `1. Short Summary (2-3 sentences capturing the core message)\n` +
+        `2. Detailed Breakdown (main points in order, key illustrations, and Q&A/lessons)\n` +
+        `3. Scripture References (Bible verses cited or alluded to, with brief context)\n` +
+        `4. Spiritual Revelations (deeper spiritual meanings or fresh insights on verses shared by the preacher)\n` +
+        `5. Deep Analysis (New Covenant truths, theological insights, and warnings/misconceptions)\n` +
+        `6. Memorable Quotes & Counsel (impactful spiritual quotes and practical advice actually spoken in the message)\n` +
+        `7. Key Takeaways & Reflection (actionable daily application and a one-line prayer/meditation)\n` +
+        `8. Recall Q&A (3-5 quick questions with brief answers to help retain the key points)${langLine}`
+      );
+    };
 
-    const fullUri = this.buildGoogleAiUrl(fullPrompt);
-    if (fullUri.length <= AiSearchLauncherService.MAX_ENCODED_URL_LENGTH) {
+    const fullUri = this.buildGoogleAiUrl(buildPrompt(cleanTitle));
+    const parsedQuery = new URL(fullUri).searchParams.get('q') ?? '';
+    if (parsedQuery.includes('8. Recall Q&A')) {
       return fullUri;
     }
 
-    return this.buildGoogleAiUrl(`Summarize this sermon video: ${url}${langSuffix}`);
+    return this.buildGoogleAiUrl(buildPrompt(''));
   }
 
   buildBibleStudyUrl(options: {
