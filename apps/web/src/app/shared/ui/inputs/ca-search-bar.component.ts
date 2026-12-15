@@ -1,0 +1,280 @@
+import { ChangeDetectionStrategy, Component, input, output, signal } from '@angular/core';
+
+export interface CaSearchSuggestion {
+  id: string;
+  label: string;
+  subtitle?: string;
+  icon?: string;
+}
+
+@Component({
+  selector: 'ca-search-bar',
+  standalone: true,
+  changeDetection: ChangeDetectionStrategy.OnPush,
+  template: `
+    <div class="ca-search-wrap" [class.variant-topbar]="variant() === 'topbar'">
+      <div class="search-box">
+        <span class="material-symbols-rounded search-icon" aria-hidden="true">search</span>
+        <input
+          type="search"
+          class="search-input"
+          role="combobox"
+          [attr.aria-expanded]="open() && suggestions().length > 0"
+          [placeholder]="placeholder()"
+          [value]="value()"
+          (focus)="open.set(true)"
+          (blur)="onBlur()"
+          (input)="onInput($event)"
+          (keydown.enter)="onEnter()"
+          (keydown.escape)="onEscape()"
+          (keydown.arrowdown)="moveActive(1, $event)"
+          (keydown.arrowup)="moveActive(-1, $event)"
+        />
+        @if (loading()) {
+          <span class="search-spinner" aria-hidden="true"></span>
+        } @else if (value()) {
+          <button type="button" class="clear-btn" aria-label="Clear search" (click)="clear()">
+            <span class="material-symbols-rounded" aria-hidden="true">close</span>
+          </button>
+        }
+      </div>
+
+      @if (open() && suggestions().length > 0) {
+        <div class="suggestions-dropdown" role="listbox">
+          @for (item of suggestions(); track item.id; let i = $index) {
+            <button
+              type="button"
+              role="option"
+              class="suggestion-item"
+              [class.is-active]="activeIndex() === i"
+              [attr.aria-selected]="activeIndex() === i"
+              (mousedown)="selectSuggestion(item, $event)"
+            >
+              <span class="material-symbols-rounded item-icon" aria-hidden="true">
+                {{ item.icon || 'search' }}
+              </span>
+              <span class="item-text">
+                <span class="item-label">{{ item.label }}</span>
+                @if (item.subtitle) {
+                  <span class="item-sub">{{ item.subtitle }}</span>
+                }
+              </span>
+            </button>
+          }
+        </div>
+      }
+    </div>
+  `,
+  styles: [
+    `
+      :host {
+        display: block;
+        width: 100%;
+      }
+
+      .ca-search-wrap {
+        position: relative;
+        width: 100%;
+      }
+
+      .variant-topbar {
+        max-width: 580px;
+      }
+
+      .search-box {
+        display: flex;
+        align-items: center;
+        gap: var(--space-2);
+        height: 44px;
+        padding-inline: 14px var(--space-2);
+        border-radius: var(--radius-pill);
+        background-color: var(--surface-variant);
+        border: var(--border-hairline) solid var(--surface-border);
+        transition:
+          border-color var(--dur-fast) var(--ease-standard),
+          background-color var(--dur-fast) var(--ease-standard);
+      }
+
+      .variant-topbar .search-box {
+        height: 40px;
+      }
+
+      .search-box:focus-within {
+        background-color: var(--surface);
+        border-color: var(--accent);
+      }
+
+      .search-icon {
+        font-size: 20px;
+        color: var(--on-surface-muted);
+      }
+
+      .search-input {
+        flex: 1;
+        min-width: 0;
+        border: none;
+        background: transparent;
+        outline: none;
+        font-size: var(--text-body-md);
+      }
+
+      .search-input::-webkit-search-cancel-button {
+        display: none;
+      }
+
+      .clear-btn {
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        width: 28px;
+        height: 28px;
+        border-radius: 50%;
+        color: var(--on-surface-muted);
+      }
+      .clear-btn:hover {
+        background-color: var(--surface-hover);
+        color: var(--on-surface);
+      }
+      .clear-btn .material-symbols-rounded {
+        font-size: 18px;
+      }
+
+      .search-spinner {
+        width: 16px;
+        height: 16px;
+        border-radius: 50%;
+        border: 2px solid var(--surface-border);
+        border-top-color: var(--accent);
+        animation: caSpinSearch 650ms linear infinite;
+      }
+
+      @keyframes caSpinSearch {
+        to {
+          transform: rotate(360deg);
+        }
+      }
+
+      .suggestions-dropdown {
+        position: absolute;
+        inset-block-start: calc(100% + 8px);
+        inset-inline: 0;
+        z-index: var(--z-popover);
+        background-color: var(--surface-elevated);
+        border: var(--border-hairline) solid var(--surface-border);
+        border-radius: var(--radius-md);
+        box-shadow: var(--shadow-2);
+        max-height: 360px;
+        overflow-y: auto;
+        overscroll-behavior: contain;
+        padding: 6px;
+      }
+
+      .suggestion-item {
+        width: 100%;
+        display: flex;
+        align-items: center;
+        gap: 10px;
+        padding: 8px 10px;
+        border-radius: var(--radius-sm);
+        text-align: start;
+        transition: background-color var(--dur-fast) var(--ease-standard);
+      }
+
+      .suggestion-item:hover,
+      .suggestion-item.is-active {
+        background-color: var(--surface-hover);
+      }
+
+      .item-icon {
+        font-size: 18px;
+        color: var(--on-surface-muted);
+      }
+
+      .item-text {
+        display: flex;
+        flex-direction: column;
+        min-width: 0;
+      }
+
+      .item-label {
+        font-size: var(--text-body-md);
+        font-weight: 500;
+        overflow: hidden;
+        text-overflow: ellipsis;
+        white-space: nowrap;
+      }
+
+      .item-sub {
+        font-size: var(--text-label-md);
+        color: var(--on-surface-muted);
+      }
+    `,
+  ],
+})
+export class CaSearchBarComponent {
+  readonly variant = input<'topbar' | 'inline'>('inline');
+  readonly placeholder = input('Search...');
+  readonly value = input('');
+  readonly suggestions = input<readonly CaSearchSuggestion[]>([]);
+  readonly loading = input(false);
+
+  readonly valueChange = output<string>();
+  readonly submitted = output<string>();
+  readonly suggestionSelected = output<CaSearchSuggestion>();
+  readonly cleared = output<void>();
+
+  protected readonly open = signal(false);
+  protected readonly activeIndex = signal(-1);
+
+  protected onInput(event: Event): void {
+    const val = (event.target as HTMLInputElement).value;
+    this.open.set(true);
+    this.activeIndex.set(-1);
+    this.valueChange.emit(val);
+  }
+
+  protected moveActive(delta: number, event: Event): void {
+    const list = this.suggestions();
+    if (!list.length) return;
+    event.preventDefault();
+    this.open.set(true);
+    const next = (this.activeIndex() + delta + list.length) % list.length;
+    this.activeIndex.set(next);
+  }
+
+  protected onEnter(): void {
+    const list = this.suggestions();
+    const idx = this.activeIndex();
+    if (this.open() && idx >= 0 && idx < list.length) {
+      this.suggestionSelected.emit(list[idx]);
+      this.open.set(false);
+      return;
+    }
+    this.open.set(false);
+    this.submitted.emit(this.value());
+  }
+
+  protected onEscape(): void {
+    if (this.open()) {
+      this.open.set(false);
+    } else if (this.value()) {
+      this.clear();
+    }
+  }
+
+  protected selectSuggestion(item: CaSearchSuggestion, event: MouseEvent): void {
+    event.preventDefault();
+    this.suggestionSelected.emit(item);
+    this.open.set(false);
+  }
+
+  protected clear(): void {
+    this.valueChange.emit('');
+    this.cleared.emit();
+    this.activeIndex.set(-1);
+  }
+
+  protected onBlur(): void {
+    setTimeout(() => this.open.set(false), 120);
+  }
+}

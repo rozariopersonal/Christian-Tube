@@ -31,7 +31,7 @@ class AudioSearchBar extends StatelessWidget {
       height: 46,
       decoration: BoxDecoration(
         color: tokens.surfaceVariant,
-        borderRadius: BorderRadius.circular(12),
+        borderRadius: BorderRadius.circular(24),
         border: Border.all(
           color: tokens.surfaceBorder.withValues(alpha: 0.5),
           width: 1,

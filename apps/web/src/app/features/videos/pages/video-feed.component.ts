@@ -1,17 +1,26 @@
 import { Component, OnInit, computed, effect, inject, signal, untracked } from '@angular/core';
 import { RouterLink } from '@angular/router';
 import { AppConfig } from '../../../core/config/app-config';
+import { AccountAvatarMenuComponent } from '../../../core/auth/account-avatar-menu.component';
 import { AuthService } from '../../../core/auth/auth.service';
+import { WebAnalyticsService } from '../../../core/analytics/web-analytics.service';
 import { ScreenClassService } from '../../../core/layout/screen-class.service';
 import { InfiniteScrollTriggerDirective } from '../../../shared/ui/infinite-scroll-trigger.directive';
 import { VideoCardComponent } from '../../../shared/ui/video-card.component';
+import { VideoWatchedOverlaysComponent } from '../../../shared/ui/video-watched-overlays.component';
 import { ChannelService } from '../../channels/services/channel.service';
+import { CuratedVideosService } from '../../curated/services/curated-videos.service';
+import { GroupAvatarComponent } from '../../../shared/ui/group-avatar.component';
+import { VideoLibraryService } from '../services/video-library.service';
 import { VideoService } from '../services/video.service';
+import { normalizeVideo } from '../models/video.model';
+import { UserSyncService } from '../../../core/services/user-sync.service';
+import { DiscoverFeatureCardComponent } from '../../discovery/components/discover-feature-card.component';
 
 @Component({
   selector: 'app-video-feed',
   standalone: true,
-  imports: [RouterLink, VideoCardComponent, InfiniteScrollTriggerDirective],
+  imports: [RouterLink, VideoCardComponent, InfiniteScrollTriggerDirective, VideoWatchedOverlaysComponent, AccountAvatarMenuComponent, GroupAvatarComponent, DiscoverFeatureCardComponent],
   template: `
     <div class="feed-page">
       <header class="feed-header">
@@ -22,28 +31,30 @@ import { VideoService } from '../services/video.service';
               <span class="brand-title font-display">{{ appName }}</span>
             </div>
             <div class="actions">
+              <a
+                class="icon-btn"
+                [routerLink]="auth.isAdmin() ? '/curated-videos' : '/submit-video'"
+                [queryParams]="{ kind: 'VIDEO' }"
+                [attr.aria-label]="auth.isAdmin() ? 'Add' : 'New'"
+                [title]="auth.isAdmin() ? 'Add' : 'New'"
+              >
+                <span class="material-symbols-rounded">add</span>
+              </a>
               <a class="icon-btn" routerLink="/search" aria-label="Search" title="Search">
                 <span class="material-symbols-rounded">search</span>
               </a>
               <a class="icon-btn" routerLink="/channels" aria-label="Channels" title="Channels">
                 <span class="material-symbols-rounded">subscriptions</span>
               </a>
-              <a class="icon-btn" routerLink="/settings" aria-label="Account" title="Account & Settings">
-                @if (auth.currentUser()?.photoUrl) {
-                  <img
-                    class="user-avatar"
-                    [src]="auth.currentUser()!.photoUrl"
-                    [alt]="auth.currentUser()!.displayName"
-                  />
-                } @else {
-                  <span class="material-symbols-rounded">account_circle</span>
-                }
-              </a>
+              <app-account-avatar-menu />
             </div>
           </div>
         }
 
         <div class="filter-strip max-width-box">
+          <button type="button" class="pill-chip" [class.active]="filterMode() === 'favourite'" (click)="selectFavourite()">
+            <span class="material-symbols-rounded" [class.filled]="filterMode() === 'favourite'">favorite</span> Favourite
+          </button>
           <button
             type="button"
             class="pill-chip"
@@ -51,6 +62,33 @@ import { VideoService } from '../services/video.service';
             (click)="selectAll()"
           >
             All
+          </button>
+
+          <button
+            type="button"
+            class="pill-chip"
+            [class.active]="filterMode() === 'watched'"
+            (click)="selectStatus('watched')"
+          >
+            Watched
+          </button>
+
+          <button
+            type="button"
+            class="pill-chip"
+            [class.active]="filterMode() === 'unwatched'"
+            (click)="selectStatus('unwatched')"
+          >
+            Unwatched
+          </button>
+
+          <button
+            type="button"
+            class="pill-chip"
+            [class.active]="filterMode() === 'in_progress'"
+            (click)="selectStatus('in_progress')"
+          >
+            In Progress
           </button>
 
           @if (channels.subscribedChannels().length > 0) {
@@ -72,10 +110,38 @@ import { VideoService } from '../services/video.service';
               </button>
             }
           }
+
+          @for (g of curated.publicGroups(); track g.id) {
+            @if (g.videoCount > 0) {
+              <button
+                type="button"
+                class="pill-chip"
+                [class.active]="selectedGroupId() === g.id"
+                (click)="selectGroup(g.id)"
+              >
+                <app-group-avatar [iconName]="g.iconName" [iconColor]="g.iconColor" [size]="16" />
+                {{ g.name }}
+              </button>
+            }
+          }
+
+          <a class="pill-chip" routerLink="/channels">+ Explore Channels</a>
+          @if (!screen.isCompact()) {
+            <a
+              class="icon-btn"
+              [routerLink]="auth.isAdmin() ? '/curated-videos' : '/submit-video'"
+              [queryParams]="{ kind: 'VIDEO' }"
+              [attr.aria-label]="auth.isAdmin() ? 'Add' : 'New'"
+              [title]="auth.isAdmin() ? 'Add' : 'New'"
+            >
+              <span class="material-symbols-rounded">add</span>
+            </a>
+          }
         </div>
       </header>
 
       <div class="feed-body max-width-box">
+        <ca-discover-feature-card surface="feed" />
         @if (videos.error()) {
           <div class="state-card">
             <span class="material-symbols-rounded state-icon">cloud_off</span>
@@ -84,7 +150,7 @@ import { VideoService } from '../services/video.service';
               Retry
             </button>
           </div>
-        } @else if (videos.videos().length === 0 && videos.isLoading()) {
+        } @else if (displayVideos().length === 0 && videos.isLoading() && filterMode() !== 'favourite') {
           <div class="video-grid">
             @for (i of [1, 2, 3, 4, 5, 6, 7, 8]; track i) {
               <div class="skeleton-card">
@@ -94,10 +160,10 @@ import { VideoService } from '../services/video.service';
               </div>
             }
           </div>
-        } @else if (videos.videos().length === 0) {
+        } @else if (displayVideos().length === 0) {
           <div class="state-card">
-            <span class="material-symbols-rounded state-icon">video_library</span>
-            <p>No videos found for this category.</p>
+              <span class="material-symbols-rounded state-icon">{{ filterMode() === 'favourite' ? 'favorite' : 'video_library' }}</span>
+              <p>{{ filterMode() === 'favourite' ? 'No favourite videos yet.' : 'No videos found for this category.' }}</p>
             <button type="button" class="pill-chip active" (click)="selectAll()">
               Show All Videos
             </button>
@@ -118,9 +184,13 @@ import { VideoService } from '../services/video.service';
                 </div>
                 <a class="shelf-more" routerLink="/shorts">View all</a>
               </div>
-              <div class="shelf-strip">
+              <div class="shelf-strip" (scroll)="onShortsScroll($event)">
                 @for (short of shelfShorts(); track short.id) {
-                  <a class="shelf-card" routerLink="/shorts">
+                  <a
+                    class="shelf-card"
+                    routerLink="/shorts"
+                    [queryParams]="{ shortId: short.id }"
+                  >
                     <div class="shelf-thumb-wrap">
                       <img
                         class="shelf-thumb"
@@ -128,10 +198,14 @@ import { VideoService } from '../services/video.service';
                         [alt]="short.title"
                         loading="lazy"
                       />
+                      <app-video-watched-overlays [videoId]="short.id" />
                     </div>
                     <h3 class="shelf-card-title">{{ short.title }}</h3>
                     <span class="shelf-card-sub">{{ short.channelTitle }}</span>
                   </a>
+                }
+                @if (videos.shortsLoading()) {
+                  <span class="shelf-loading">Loading more shorts...</span>
                 }
               </div>
             </section>
@@ -145,7 +219,7 @@ import { VideoService } from '../services/video.service';
             </div>
           }
 
-          @if (videos.hasMore()) {
+          @if (videos.hasMore() && filterMode() !== 'favourite') {
             <div
               class="load-more-wrap"
               appInfiniteScrollTrigger
@@ -303,8 +377,23 @@ import { VideoService } from '../services/video.service';
         grid-auto-columns: minmax(150px, 180px);
         gap: 12px;
         overflow-x: auto;
-        scrollbar-width: thin;
+        overflow-y: hidden;
+        scrollbar-width: none;
+        -ms-overflow-style: none;
         padding-bottom: 4px;
+      }
+
+      .shelf-strip::-webkit-scrollbar {
+        display: none;
+      }
+
+      .shelf-loading {
+        align-self: center;
+        min-width: 160px;
+        padding: 10px 0;
+        text-align: center;
+        font-size: 13px;
+        color: var(--on-surface-muted);
       }
 
       .shelf-card {
@@ -314,6 +403,7 @@ import { VideoService } from '../services/video.service';
       }
 
       .shelf-thumb-wrap {
+        position: relative;
         aspect-ratio: 9 / 16;
         border-radius: var(--radius-md);
         overflow: hidden;
@@ -402,17 +492,50 @@ import { VideoService } from '../services/video.service';
 })
 export class VideoFeedComponent implements OnInit {
   readonly videos = inject(VideoService);
+  readonly library = inject(VideoLibraryService);
   readonly channels = inject(ChannelService);
   readonly screen = inject(ScreenClassService);
   readonly auth = inject(AuthService);
+  readonly curated = inject(CuratedVideosService);
+  readonly userSync = inject(UserSyncService);
+  private readonly analytics = inject(WebAnalyticsService);
 
   readonly appName = AppConfig.appName;
-  readonly filterMode = signal<'all' | 'channel'>('all');
+  readonly selectedGroupId = signal<string | null>(null);
+  readonly filterMode = signal<
+    'all' | 'watched' | 'unwatched' | 'in_progress' | 'favourite' | 'channel'
+  >('all');
   readonly selectedChannelId = signal<string | null>(null);
 
-  readonly topBatch = computed(() => this.videos.videos().slice(0, 6));
-  readonly restBatch = computed(() => this.videos.videos().slice(6));
-  readonly shelfShorts = computed(() => this.videos.shorts().slice(0, 8));
+  readonly displayVideos = computed(() => {
+    this.userSync.remoteState();
+    this.userSync.pendingOps();
+    const list = this.videos.videos();
+    switch (this.filterMode()) {
+      case 'watched':
+        return list.filter((v) => this.library.isWatched(v.id));
+      case 'unwatched':
+        return list.filter((v) => !this.library.isWatched(v.id));
+      case 'in_progress':
+        return list.filter((v) => this.library.isInProgress(v.id));
+      case 'favourite': {
+        const byId = new Map<string, ReturnType<typeof normalizeVideo>>();
+        for (const item of this.userSync.favouriteItems('favourite_video')) {
+          const video = normalizeVideo(item);
+          if (video.id && video.title) byId.set(video.id, video);
+        }
+        const ids = this.userSync.favouriteIds('favourite_video');
+        for (const video of list) if (ids.has(video.id)) byId.set(video.id, video);
+        return [...byId.values()];
+      }
+      default:
+        return list;
+    }
+  });
+
+  readonly topBatch = computed(() => this.displayVideos().slice(0, 6));
+  readonly restBatch = computed(() => this.displayVideos().slice(6));
+  readonly shelfShorts = computed(() => this.videos.shorts());
 
   private lastSyncedSubKey = [...this.channels.subscribedIds()].sort().join(',');
 
@@ -442,6 +565,7 @@ export class VideoFeedComponent implements OnInit {
   ngOnInit(): void {
     void this.channels.loadSubscriptions();
     void this.channels.fetchChannels();
+    void this.curated.fetchPublicGroups();
     this.applyFilter();
     void this.videos.fetchShorts();
   }
@@ -449,27 +573,67 @@ export class VideoFeedComponent implements OnInit {
   selectAll(): void {
     this.filterMode.set('all');
     this.selectedChannelId.set(null);
+    this.selectedGroupId.set(null);
     this.applyFilter();
+  }
+
+  selectGroup(groupId: string): void {
+    const next = this.selectedGroupId() === groupId ? null : groupId;
+    this.selectedGroupId.set(next);
+    this.selectedChannelId.set(null);
+    this.filterMode.set('all');
+    this.applyFilter();
+    this.analytics.trackFeatureAction('video_feed', 'filter_group', { groupId: next });
+  }
+
+  selectStatus(mode: 'watched' | 'unwatched' | 'in_progress' | 'favourite'): void {
+    if (this.filterMode() === mode) {
+      this.selectAll();
+      return;
+    }
+    this.filterMode.set(mode);
+    this.selectedChannelId.set(null);
+    if (mode !== 'favourite') {
+      this.applyFilter();
+    }
+    this.analytics.trackFeatureAction('video_feed', 'filter_status', { status: mode });
+  }
+
+  selectFavourite(): void {
+    this.selectStatus('favourite');
   }
 
   selectChannel(channelId: string): void {
     this.filterMode.set('channel');
     this.selectedChannelId.set(channelId);
     this.applyFilter();
+    this.analytics.trackFeatureAction('video_feed', 'filter_channel', { channelId });
   }
 
   reload(): void {
     this.applyFilter();
   }
 
+  onShortsScroll(event: Event): void {
+    const element = event.currentTarget as HTMLElement;
+    const nearEnd =
+      element.scrollLeft + element.clientWidth >= element.scrollWidth - 120;
+
+    if (nearEnd && this.videos.shortsHasMore() && !this.videos.shortsLoading()) {
+      void this.videos.fetchShorts();
+    }
+  }
+
   private applyFilter(): void {
     const mode = this.filterMode();
     const subs = this.channels.subscribedIds();
+    const gid = this.selectedGroupId();
     this.videos.setFilter({
       channelId: mode === 'channel' ? this.selectedChannelId() : null,
+      groupIds: gid ? [gid] : [],
       category: 'All',
       subscribedIds: subs,
-      onlySubscribed: mode === 'all' && subs.length > 0,
+      onlySubscribed: mode === 'all' && subs.length > 0 && !gid,
     });
   }
 }

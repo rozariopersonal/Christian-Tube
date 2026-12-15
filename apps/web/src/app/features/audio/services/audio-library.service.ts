@@ -47,7 +47,45 @@ export class AudioLibraryService {
     }
   }
 
-  resolveStreamUrl(trackId: string, directUrl?: string): string {
+  async fetchSeriesPage(
+    id: string,
+    page = 1,
+    limit = 50,
+    sort: 'newest' | 'oldest' | 'az' = 'newest',
+    q = '',
+  ): Promise<AudioSeries | null> {
+    try {
+      const params = new URLSearchParams({
+        page: String(page),
+        limit: String(limit),
+        sort,
+      });
+      if (q.trim()) params.set('q', q.trim());
+      const res = await firstValueFrom(
+        this.api.get<{ data?: AudioSeries } | AudioSeries>(
+          `/api/audio/series/${id}?${params.toString()}`,
+        ),
+      );
+      return (res as { data?: AudioSeries })?.data ?? (res as AudioSeries);
+    } catch {
+      return this.fetchSeries(id);
+    }
+  }
+
+  resolveStreamUrl(trackId: string, directUrl?: string, audioUrl?: string): string {
+    // Override any static/expiring S3 streamUrl with our backend resolver for Audio.com tracks.
+    const pageOrAudioUrl = audioUrl || directUrl || '';
+    if (pageOrAudioUrl.includes('audio.com/')) {
+      const audioId = pageOrAudioUrl
+        .split('audio.com/')
+        .pop()!
+        .split('?')[0]
+        .replace(/[^0-9]/g, '');
+      if (audioId) {
+        return this.api.streamUrl(`/api/audio/stream/${audioId}`);
+      }
+    }
+
     if (directUrl && directUrl.startsWith('http')) {
       if (
         typeof window !== 'undefined' &&

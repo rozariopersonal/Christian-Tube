@@ -1,61 +1,10 @@
 services:
-  # ─── CentumTube Backend API ───────────────────────────────────────────────
-  - type: web
-    name: centum-academy-api
-    runtime: docker
-    dockerfilePath: deployment/prod/Dockerfile.backend
-    plan: free
-    region: oregon
-    healthCheckPath: /health
-    envVars:
-      - key: NODE_ENV
-        value: production
-      - key: PORT
-        value: 3000
-      - key: INSTANCE_ID
-        value: centum_academy
-      - key: DATABASE_URL
-        value: postgresql://neondb_owner:npg_EclQuYqZ4iF2@ep-withered-moon-ay8lcbkp-pooler.c-5.us-east-2.aws.neon.tech/neondb?sslmode=require&channel_binding=require
-      - key: DIRECT_URL
-        value: postgresql://neondb_owner:npg_EclQuYqZ4iF2@ep-withered-moon-ay8lcbkp-pooler.c-5.us-east-2.aws.neon.tech/neondb?sslmode=require&channel_binding=require
-      - key: GEMINI_API_KEY
-        sync: false
-      - key: CLOUDFLARE_R2_ACCOUNT_ID
-        sync: false
-      - key: CLOUDFLARE_R2_ACCESS_KEY_ID
-        sync: false
-      - key: CLOUDFLARE_R2_SECRET_ACCESS_KEY
-        sync: false
-      - key: CLOUDFLARE_R2_BUCKET_NAME
-        sync: false
-      - key: EMBEDDING_SERVICE_URL
-        value: https://router.huggingface.co/hf-inference
-      - key: EMBEDDING_AUTH_TOKEN
-        sync: false
-      - key: EMBEDDING_MODEL
-        value: intfloat/multilingual-e5-small
-      - key: EMBEDDING_DIM
-        value: "384"
-      - key: EMBEDDING_VERSION
-        value: "1"
-      - key: EMBEDDING_PROVIDER
-        value: huggingface
-      - key: EMBEDDING_TIMEOUT_MS
-        value: "8000"
-      - key: UPSTASH_REDIS_REST_URL
-        sync: false
-      - key: UPSTASH_REDIS_REST_TOKEN
-        sync: false
-      - key: UPSTASH_VECTOR_REST_URL
-        sync: false
-      - key: UPSTASH_VECTOR_REST_TOKEN
-        sync: false
-
   # ─── achristianapp Backend API ────────────────────────────────────────────
   - type: web
     name: achristianapp
     runtime: docker
     dockerfilePath: deployment/prod/Dockerfile.backend
+    autoDeploy: false
     plan: free
     region: oregon
     healthCheckPath: /health
@@ -106,3 +55,173 @@ services:
         sync: false
       - key: UPSTASH_VECTOR_REST_TOKEN
         sync: false
+      - key: AUTH_JWT_KEYS
+        sync: false
+      - key: AUTH_REJECT_LEGACY_GUEST_IMPERSONATION
+        value: "false"
+      - key: AUDIO_COM_CLIENT_ID
+        sync: false
+      - key: AUDIO_COM_REFRESH_TOKEN
+        sync: false
+      - key: FIREBASE_SERVICE_ACCOUNT_JSON
+        sync: false
+
+  # ─── christianapp-beta Beta API (CI-deployed on main push) ────────────────
+  - type: web
+    name: christianapp-beta
+    branch: main
+    autoDeploy: false
+    runtime: docker
+    dockerfilePath: deployment/staging/Dockerfile.backend
+    plan: free
+    region: oregon
+    healthCheckPath: /health
+    envVars:
+      - key: NODE_ENV
+        value: production
+      - key: PORT
+        value: 3000
+      - key: INSTANCE_ID
+        value: christian_tube
+      - key: CACHE_PREFIX
+        value: ct:christian_tube_beta
+      - key: YOUTUBE_SYNC_ENABLED
+        value: "true"
+      - key: SYNC_ON_BOOT
+        value: "false"
+      - key: CLONE_DB_ON_DEPLOY
+        value: "true"
+      - key: NEON_API_KEY
+        sync: false
+      - key: NEON_PROJECT_ID
+        sync: false
+      - key: NEON_STAGING_BRANCH_ID
+        sync: false
+      - key: NEON_PROD_BRANCH_ID
+        sync: false
+      - key: DATABASE_URL
+        sync: false
+      - key: DIRECT_URL
+        sync: false
+      - key: ADMIN_EMAILS
+        value: arul.rozario4@gmail.com,admin@privatetube.org
+      - key: GEMINI_API_KEY
+        sync: false
+      - key: YOUTUBE_CLIENT_ID
+        sync: false
+      - key: YOUTUBE_CLIENT_SECRET
+        sync: false
+      - key: YOUTUBE_REFRESH_TOKEN
+        sync: false
+      - key: SHORTS_CUSTOM_CHANNEL_ID
+        value: UCSaJppP4zb2vivjxYfTqOKw
+      - key: SHORTS_PRIVACY_STATUS
+        value: unlisted
+      - key: EMBEDDING_SERVICE_URL
+        value: https://router.huggingface.co/hf-inference
+      - key: EMBEDDING_AUTH_TOKEN
+        sync: false
+      - key: EMBEDDING_MODEL
+        value: intfloat/multilingual-e5-small
+      - key: EMBEDDING_DIM
+        value: "384"
+      - key: EMBEDDING_VERSION
+        value: "1"
+      - key: EMBEDDING_PROVIDER
+        value: huggingface
+      - key: EMBEDDING_TIMEOUT_MS
+        value: "8000"
+      - key: INTERNAL_JOB_SECRET
+        sync: false
+      - key: GITHUB_FEEDBACK_TOKEN
+        sync: false
+      - key: AUTH_JWT_KEYS
+        sync: false
+      - key: AUTH_REJECT_LEGACY_GUEST_IMPERSONATION
+        value: "false"
+      - key: UPSTASH_VECTOR_REST_URL
+        sync: false
+      - key: UPSTASH_VECTOR_REST_TOKEN
+        sync: false
+      - key: UPSTASH_REDIS_REST_URL
+        sync: false
+      - key: UPSTASH_REDIS_REST_TOKEN
+        sync: false
+      - key: UPSTASH_VIDEO_VECTOR_READ_ONLY
+        value: "true"
+
+  # ─── christianapp-alpha Alpha API (CI-deployed on develop push) ───────────
+  - type: web
+    name: christianapp-alpha
+    branch: develop
+    autoDeploy: false
+    runtime: docker
+    dockerfilePath: deployment/staging/Dockerfile.backend
+    plan: free
+    region: oregon
+    healthCheckPath: /health
+    envVars:
+      - key: NODE_ENV
+        value: production
+      - key: PORT
+        value: 3000
+      - key: INSTANCE_ID
+        value: christian_tube
+      - key: CACHE_PREFIX
+        value: ct:christian_tube_alpha
+      - key: YOUTUBE_SYNC_ENABLED
+        value: "false"
+      - key: SYNC_ON_BOOT
+        value: "false"
+      - key: CLONE_DB_ON_DEPLOY
+        value: "false"
+      - key: DATABASE_URL
+        sync: false
+      - key: DIRECT_URL
+        sync: false
+      - key: ADMIN_EMAILS
+        value: arul.rozario4@gmail.com,admin@privatetube.org
+      - key: GEMINI_API_KEY
+        sync: false
+      - key: YOUTUBE_CLIENT_ID
+        sync: false
+      - key: YOUTUBE_CLIENT_SECRET
+        sync: false
+      - key: YOUTUBE_REFRESH_TOKEN
+        sync: false
+      - key: SHORTS_CUSTOM_CHANNEL_ID
+        value: UCSaJppP4zb2vivjxYfTqOKw
+      - key: SHORTS_PRIVACY_STATUS
+        value: unlisted
+      - key: EMBEDDING_SERVICE_URL
+        value: https://router.huggingface.co/hf-inference
+      - key: EMBEDDING_AUTH_TOKEN
+        sync: false
+      - key: EMBEDDING_MODEL
+        value: intfloat/multilingual-e5-small
+      - key: EMBEDDING_DIM
+        value: "384"
+      - key: EMBEDDING_VERSION
+        value: "1"
+      - key: EMBEDDING_PROVIDER
+        value: huggingface
+      - key: EMBEDDING_TIMEOUT_MS
+        value: "8000"
+      - key: INTERNAL_JOB_SECRET
+        sync: false
+      - key: GITHUB_FEEDBACK_TOKEN
+        sync: false
+      - key: AUTH_JWT_KEYS
+        sync: false
+      - key: AUTH_REJECT_LEGACY_GUEST_IMPERSONATION
+        value: "false"
+      - key: UPSTASH_VECTOR_REST_URL
+        sync: false
+      - key: UPSTASH_VECTOR_REST_TOKEN
+        sync: false
+      - key: UPSTASH_REDIS_REST_URL
+        sync: false
+      - key: UPSTASH_REDIS_REST_TOKEN
+        sync: false
+      - key: UPSTASH_VIDEO_VECTOR_READ_ONLY
+        value: "true"

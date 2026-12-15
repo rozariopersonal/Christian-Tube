@@ -35,6 +35,7 @@ class ArticleReaderController extends ChangeNotifier {
 
   ArticleReaderState _state = const ArticleReaderState();
   ArticleReaderState get state => _state;
+  bool _disposed = false;
 
   ArticleReaderController(
     this.articleId, {
@@ -48,17 +49,21 @@ class ArticleReaderController extends ChangeNotifier {
   Future<void> _init() async {
     appearance.languageCode = lang;
     await appearance.loadFromPrefs();
+    if (_disposed) return;
     await loadArticle();
   }
 
   Future<void> loadArticle() async {
+    if (_disposed) return;
     _state = _state.copyWith(isLoading: true, hasError: false);
     notifyListeners();
 
     try {
       final data = await _syncService.getArticle(articleId, lang: lang);
+      if (_disposed) return;
       _state = _state.copyWith(isLoading: false, article: data);
     } catch (e) {
+      if (_disposed) return;
       _state = _state.copyWith(isLoading: false, hasError: true);
     }
     notifyListeners();
@@ -66,6 +71,7 @@ class ArticleReaderController extends ChangeNotifier {
 
   @override
   void dispose() {
+    _disposed = true;
     appearance.removeListener(notifyListeners);
     super.dispose();
   }

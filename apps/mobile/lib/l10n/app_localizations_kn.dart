@@ -13,8 +13,6 @@ class AppLocalizationsKn extends AppLocalizations {
   @override
   String get channels => 'ಚಾನೆಲ್‌ಗಳು';
   @override
-  String get watchPlans => 'ಯೋಜನೆಗಳು';
-  @override
   String get profile => 'ನೀವು';
   @override
   String get search => 'ವೀಡಿಯೊಗಳನ್ನು ಹುಡುಕಿ...';

@@ -11,7 +11,11 @@
     "lightBackground": "#FFFFFF"
   },
   "apiBaseUrl": "https://christianapp-zjdh.onrender.com",
+  "betaApiBaseUrl": "https://christianapp-beta.onrender.com",
+  "alphaApiBaseUrl": "https://christianapp-alpha.onrender.com",
   "webAppUrl": "https://christianapp.vercel.app",
+  "betaWebAppUrl": "https://christianapp-beta.vercel.app",
+  "alphaWebAppUrl": "https://christianapp-alpha.vercel.app",
   "releasesRepo": "rozariopersonal/Christian-Tube-Releases",
   "apkFileName": "christian-app.apk",
   "adminEmails": [

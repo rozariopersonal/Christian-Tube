@@ -14,7 +14,7 @@ export default () => {
     console.warn(`Could not load instance config for ${instanceId}:`, e);
   }
 
-  const rawAdminEmails = process.env.ADMIN_EMAILS || 'admin@privatetube.org,admin@centumacademy.org,arul.rozario4@gmail.com,arul@example.com';
+  const rawAdminEmails = process.env.ADMIN_EMAILS || 'admin@privatetube.org,arul.rozario4@gmail.com,arul@example.com';
   const instanceAdminEmails: string[] = Array.isArray(instanceConfig.adminEmails) ? instanceConfig.adminEmails : [];
   const adminEmails = Array.from(new Set([
     ...rawAdminEmails.split(',').map((e) => e.trim().toLowerCase()),
@@ -39,11 +39,12 @@ export default () => {
   return {
     port: parseInt(process.env.PORT || '3000', 10),
     instanceId,
-    appName: process.env.APP_NAME || instanceConfig.appName || 'PrivateTube',
+    appName: process.env.APP_NAME || instanceConfig.appName || 'ChristianApp',
     databaseUrl: process.env.DATABASE_URL,
     googleClientId: process.env.GOOGLE_CLIENT_ID || instanceConfig.googleClientId,
     googleClientIds,
     youtubeApiKey: process.env.YOUTUBE_API_KEY,
+    youtubeSyncEnabled: process.env.YOUTUBE_SYNC_ENABLED !== 'false',
     youtubeClientId: process.env.YOUTUBE_CLIENT_ID || instanceConfig.shorts?.youtubeClientId,
     youtubeClientSecret: process.env.YOUTUBE_CLIENT_SECRET || instanceConfig.shorts?.youtubeClientSecret,
     youtubeRefreshToken: process.env.YOUTUBE_REFRESH_TOKEN || instanceConfig.shorts?.youtubeRefreshToken,
@@ -57,7 +58,28 @@ export default () => {
       selfDeclaredMadeForKids: instanceConfig.shorts?.selfDeclaredMadeForKids ?? true,
     },
     geminiApiKey: process.env.GEMINI_API_KEY,
+    geminiModel: process.env.GEMINI_MODEL || "gemini-2.5-flash-lite",
+    geminiKeyVersion: process.env.GEMINI_KEY_VERSION || "1",
+    sermonVector: {
+      restUrl:
+        process.env.SERMON_UPSTASH_VECTOR_REST_URL ||
+        process.env.UPSTASH_RAG_VECTOR_REST_URL ||
+        process.env.UPSTASH_VECTOR_REST_URL,
+      restToken:
+        process.env.SERMON_UPSTASH_VECTOR_REST_TOKEN ||
+        process.env.UPSTASH_RAG_VECTOR_REST_TOKEN ||
+        process.env.UPSTASH_VECTOR_REST_TOKEN,
+      readOnlyToken:
+        process.env.SERMON_UPSTASH_VECTOR_READ_ONLY_TOKEN ||
+        process.env.UPSTASH_RAG_VECTOR_READ_ONLY_TOKEN,
+      namespace:
+        process.env.SERMON_UPSTASH_VECTOR_NAMESPACE ||
+        process.env.UPSTASH_RAG_NAMESPACE ||
+        "video-chunks",
+      timeoutMs: parseInt(process.env.SERMON_UPSTASH_VECTOR_TIMEOUT_MS || "8000", 10),
+    },
     redis: {
+      cachePrefix: process.env.CACHE_PREFIX,
       upstashRestUrl: process.env.UPSTASH_REDIS_REST_URL,
       upstashRestToken: process.env.UPSTASH_REDIS_REST_TOKEN,
       url: process.env.REDIS_URL || process.env.UPSTASH_REDIS_URL,
@@ -68,6 +90,17 @@ export default () => {
       restUrl: process.env.UPSTASH_VECTOR_REST_URL,
       restToken: process.env.UPSTASH_VECTOR_REST_TOKEN,
       timeoutMs: parseInt(process.env.UPSTASH_VECTOR_TIMEOUT_MS || '3000', 10),
+    },
+    upstashVideoVector: {
+      restUrl: process.env.UPSTASH_VIDEO_VECTOR_REST_URL || process.env.UPSTASH_VECTOR_REST_URL,
+      restToken: process.env.UPSTASH_VIDEO_VECTOR_REST_TOKEN || process.env.UPSTASH_VECTOR_REST_TOKEN,
+      namespace:
+        process.env.UPSTASH_VIDEO_VECTOR_NAMESPACE ||
+        (instanceId === 'christian_tube' ? 'videos' : `videos_${instanceId}`),
+      timeoutMs: parseInt(process.env.UPSTASH_VIDEO_VECTOR_TIMEOUT_MS || '2500', 10),
+      minScore: parseFloat(process.env.VIDEO_VECTOR_MIN_SCORE || '0.72'),
+      maxInlineOps: parseInt(process.env.VIDEO_VECTOR_MAX_INLINE_OPS || '200', 10),
+      readOnly: process.env.UPSTASH_VIDEO_VECTOR_READ_ONLY === 'true',
     },
     storage: {
       endpoint: process.env.STORAGE_ENDPOINT,
@@ -94,10 +127,21 @@ export default () => {
       maxChunks: parseInt(process.env.CONTENT_SEARCH_MAX_CHUNKS || '60', 10),
     },
     internalJobSecret: process.env.INTERNAL_JOB_SECRET,
+    youVersionAppKey: process.env.YOUVERSION_APP_KEY,
+    apiBibleKey: process.env.API_BIBLE_KEY,
     githubToken: process.env.GITHUB_TOKEN || process.env.GITHUB_FEEDBACK_TOKEN,
     githubRepo: process.env.GITHUB_REPO || 'rozariopersonal/Christian-Tube',
+    auth: {
+      jwtKeysRaw: process.env.AUTH_JWT_KEYS || '',
+      jwtSecretFallback: process.env.AUTH_JWT_SECRET || '',
+      accessTokenTtlSec: 900,
+      refreshTokenTtlDays: 90,
+      graceWindowSec: 60,
+      maxSessionsPerUser: 20,
+    },
     adminEmails,
     instanceConfig,
     seedChannels: [],
   };
 };
+

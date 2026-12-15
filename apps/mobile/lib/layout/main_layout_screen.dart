@@ -3,29 +3,42 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
 
+import '../core/analytics/analytics_service.dart';
 import '../core/engines/active_engine.g.dart';
 import '../core/layout/adaptivity.dart';
 import '../core/layout/shell_back_handler.dart';
-import '../core/navigation/navigation_history_service.dart';
 import '../core/services/bottom_bar_visibility_service.dart';
 import '../core/services/user_sync_service.dart';
 import '../features/user_items/services/user_item_sync_service.dart';
 import '../core/theme/app_tokens.dart';
-import '../core/config/app_config.dart';
 import '../features/auth/auth_service.dart';
 import '../features/shorts/players/shorts_player.dart';
+import 'package:package_info_plus/package_info_plus.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 import '../features/update/update_service.dart';
+import '../features/whats_new/screens/whats_new_screen.dart';
+import '../features/whats_new/services/whats_new_preferences.dart';
+import '../features/whats_new/services/whats_new_service.dart';
+import '../features/update/services/update_preferences.dart';
 import '../features/audio/controllers/audio_player_controller.dart';
 import '../features/audio/widgets/mini_audio_player.dart';
 import '../features/feedback/widgets/floating_feedback_button.dart';
+import '../features/help/controllers/help_tour_controller.dart';
+import '../features/help/services/tour_target_registry.dart';
+import '../features/help/widgets/tour_spotlight_overlay.dart';
+import '../features/watch/controllers/video_queue_controller.dart';
+import '../features/watch/widgets/video_queue_mini_bar.dart';
+import '../shared/ui/sync_avatar_button.dart';
 
 class MainLayoutScreen extends StatefulWidget {
   final Widget child;
   final AuthService authService;
+  final VideoQueueController? videoQueueController;
   const MainLayoutScreen({
     super.key,
     required this.child,
     required this.authService,
+    this.videoQueueController,
   });
 
   @override
@@ -36,11 +49,30 @@ class _MainLayoutScreenState extends State<MainLayoutScreen>
     with WidgetsBindingObserver {
   int _lastSelectedTabIndex = 0;
 
+  VideoQueueController get _videoQueueController =>
+      widget.videoQueueController ?? VideoQueueController.instance;
+
   @override
   void initState() {
     super.initState();
     WidgetsBinding.instance.addObserver(this);
     _checkAutoUpdate();
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      unawaited(_maybeStartFirstRunTour());
+    });
+  }
+
+  Future<void> _maybeStartFirstRunTour() async {
+    try {
+      await HelpTourController.instance.initialize();
+      if (!mounted) return;
+      final currentPath = GoRouterState.of(context).uri.path;
+      if (currentPath == '/feed') {
+        await HelpTourController.instance.maybeStartPendingFirstRunTour();
+      }
+    } catch (_) {
+      // Safe no-op in isolated widget tests or when GoRouter is unavailable.
+    }
   }
 
   @override
@@ -56,41 +88,98 @@ class _MainLayoutScreenState extends State<MainLayoutScreen>
         state == AppLifecycleState.detached) {
       AudioPlayerController.instance.flushPlayback();
     } else if (state == AppLifecycleState.resumed) {
-      AudioPlayerController.instance.syncWithCloud();
-      unawaited(UserSyncService.instance.pullAndFlush());
-      unawaited(UserItemSyncService.instance.pullAndPush());
+      unawaited(
+        widget.authService.proactiveRefreshIfNearExpiry().then((_) {
+          AudioPlayerController.instance.syncWithCloud();
+          unawaited(UserSyncService.instance.pullAndFlush());
+          unawaited(UserItemSyncService.instance.pullAndPush());
+        }),
+      );
+    }
+    if (state == AppLifecycleState.paused) {
+      AnalyticsService.instance.onAppPaused();
+    } else if (state == AppLifecycleState.resumed) {
+      AnalyticsService.instance.onAppResumed();
     }
   }
 
   Future<void> _checkAutoUpdate() async {
-    if (kIsWeb || kDebugMode) return;
+    if (kDebugMode) return;
     // Wait for the root navigator and initial frame to settle
     await Future.delayed(const Duration(milliseconds: 1500));
     if (!mounted) return;
-    final updateData = await UpdateService.checkForUpdate();
-    if (updateData != null && mounted) {
-      UpdateService.showUpdatePopup(context, updateData);
+    var showedUpdateDialog = false;
+    if (!kIsWeb) {
+      try {
+        final updateData = await UpdateService.checkForUpdate();
+        if (updateData != null) {
+          final skipped = await UpdatePreferences.isSkipped(updateData['latestVersion'] as String);
+          if (!skipped && mounted) {
+            showedUpdateDialog = true;
+            UpdateService.showUpdatePopup(context, updateData);
+          }
+        }
+      } catch (_) {
+        // Automatic checks must never interrupt the app.
+      }
+    }
+    if (!showedUpdateDialog) {
+      await _checkWhatsNew();
     }
   }
 
-  bool get _isBibleTabEnabled {
-    return AppConfig.instanceId != 'centum_academy';
+  Future<void> _checkWhatsNew() async {
+    if (!mounted) return;
+    try {
+      final info = await PackageInfo.fromPlatform();
+      final prefs = await SharedPreferences.getInstance();
+      final wnPrefs = WhatsNewPreferences(prefs);
+      final release = await WhatsNewService(prefs).fetchRelease(
+        version: info.version,
+      );
+      if (release == null ||
+          !wnPrefs.shouldShowForUpdate(
+            currentVersion: info.version,
+            showOnUpdate: release.showOnUpdate,
+          )) {
+        return;
+      }
+      await wnPrefs.markSeen(info.version);
+      if (!mounted) return;
+      await Navigator.of(context).push(
+        MaterialPageRoute<void>(
+          builder: (_) => WhatsNewScreen(
+            release: release,
+            onContinue: () => Navigator.of(context).pop(),
+            onAction: (action) {
+              Navigator.of(context).pop();
+              context.go(action.route);
+            },
+          ),
+        ),
+      );
+    } catch (_) {
+      // Non-fatal: What's New must never block app startup.
+    }
   }
 
-  bool get _isBooksTabEnabled {
-    return AppConfig.instanceId != 'centum_academy';
-  }
+  bool get _isBibleTabEnabled => true;
 
-  bool get _isAudioTabEnabled {
-    return AppConfig.instanceId != 'centum_academy';
-  }
+  bool get _isBooksTabEnabled => true;
+
+  bool get _isAudioTabEnabled => true;
 
   int _getSelectedIndex(String currentPath) {
     // Build the destination paths in the same order they appear in the bar.
     final destinations = _destinationPaths();
+    final normalizedPath = (currentPath.startsWith('/books') ||
+            currentPath.startsWith('/articles') ||
+            currentPath.startsWith('/songs'))
+        ? '/library'
+        : currentPath;
     for (var i = 0; i < destinations.length; i++) {
       final path = destinations[i];
-      if (currentPath.startsWith(path)) {
+      if (normalizedPath.startsWith(path)) {
         _lastSelectedTabIndex = i;
         break;
       }
@@ -131,7 +220,15 @@ class _MainLayoutScreenState extends State<MainLayoutScreen>
     final destinations = _destinationPaths();
     if (index < 0 || index >= destinations.length) return;
     final targetPath = destinations[index];
-    NavigationHistoryService.instance.recordTab(targetPath);
+    if (targetPath == '/audio' || targetPath == '/library') {
+      final router = GoRouter.of(context);
+      final currentPath = GoRouterState.of(context).uri.path;
+      if (currentPath != targetPath) {
+        while (router.canPop()) {
+          router.pop();
+        }
+      }
+    }
     context.go(targetPath);
   }
 
@@ -186,17 +283,16 @@ class _MainLayoutScreenState extends State<MainLayoutScreen>
     final isDark = theme.brightness == Brightness.dark;
     final tokens = theme.extension<AppTokens>();
     final currentPath = GoRouterState.of(context).uri.path;
-    if (kRootTabs.contains(currentPath)) {
-      NavigationHistoryService.instance.recordTab(currentPath);
-    }
     final selectedIndex = _getSelectedIndex(currentPath);
     final isAudioPage = currentPath.startsWith('/audio');
+    final isWatchRoute = currentPath.startsWith('/watch');
 
     return ShellBackHandler(
       path: currentPath,
-      child: ListenableBuilder(
-        listenable: Listenable.merge(
-            [BottomBarVisibilityService.instance, widget.authService]),
+      child: TourSpotlightOverlay(
+        child: ListenableBuilder(
+          listenable: Listenable.merge(
+              [BottomBarVisibilityService.instance, widget.authService]),
         builder: (context, _) {
           final service = BottomBarVisibilityService.instance;
           final size = MediaQuery.sizeOf(context);
@@ -206,9 +302,10 @@ class _MainLayoutScreenState extends State<MainLayoutScreen>
             width: size.width,
             isLandscape: isLandscape,
             isShortPlaying: service.isShortPlaying,
+            isReaderFullscreen: service.isReaderFullscreen,
             isExplicitlyHidden: service.isExplicitlyHidden,
             currentPath: currentPath,
-            isWatchRoute: currentPath.startsWith('/watch'),
+            isWatchRoute: isWatchRoute,
             isWeb: kIsWeb,
           );
 
@@ -224,11 +321,18 @@ class _MainLayoutScreenState extends State<MainLayoutScreen>
                     const FloatingFeedbackButton(),
                   ],
                 ),
-                bottomNavigationBar: _buildBottomBar(
-                  isDark,
-                  selectedIndex,
-                  isAudioPage: isAudioPage,
-                  isHidden: isHidden,
+                bottomNavigationBar: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    if (!isWatchRoute)
+                      VideoQueueMiniBar(controller: _videoQueueController),
+                    _buildBottomBar(
+                      isDark,
+                      selectedIndex,
+                      isAudioPage: isAudioPage,
+                      isHidden: isHidden,
+                    ),
+                  ],
                 ),
               );
             case AppNavMode.rail:
@@ -254,6 +358,10 @@ class _MainLayoutScreenState extends State<MainLayoutScreen>
                               ],
                             ),
                           ),
+                          if (!isWatchRoute)
+                            VideoQueueMiniBar(
+                              controller: _videoQueueController,
+                            ),
                           if (_isAudioTabEnabled && isAudioPage)
                             ListenableBuilder(
                               listenable: AudioPlayerController.instance,
@@ -274,9 +382,32 @@ class _MainLayoutScreenState extends State<MainLayoutScreen>
                 ),
               );
             case AppNavMode.hidden:
-              return Scaffold(body: widget.child);
+              final showHiddenAudioMini = _isAudioTabEnabled &&
+                  isAudioPage &&
+                  !service.isShortPlaying &&
+                  !service.isReaderFullscreen &&
+                  !service.isExplicitlyHidden;
+              return Scaffold(
+                body: widget.child,
+                bottomNavigationBar: showHiddenAudioMini
+                    ? ListenableBuilder(
+                        listenable: AudioPlayerController.instance,
+                        builder: (context, _) {
+                          final state = AudioPlayerController.instance.state;
+                          if (state.isMiniPlayerVisible && state.hasTrack) {
+                            return SafeArea(
+                              top: false,
+                              child: MiniAudioPlayer(state: state),
+                            );
+                          }
+                          return const SizedBox.shrink();
+                        },
+                      )
+                    : null,
+              );
           }
         },
+      ),
       ),
     );
   }
@@ -330,6 +461,8 @@ class _MainLayoutScreenState extends State<MainLayoutScreen>
                 }),
               ),
               child: NavigationBar(
+                key: TourTargetRegistry.instance
+                    .keyFor(TourKeySlot.navBottomBar),
                 selectedIndex: selectedIndex,
                 backgroundColor: tokens.background,
                 elevation: 0,
@@ -389,6 +522,7 @@ class _MainLayoutScreenState extends State<MainLayoutScreen>
     final indicator = context.primary.withValues(alpha: 0.12);
 
     return NavigationRail(
+      key: TourTargetRegistry.instance.keyFor(TourKeySlot.navRail),
       backgroundColor: tokens.background,
       selectedIndex: selectedIndex,
       onDestinationSelected: _onTabSelected,
@@ -421,6 +555,19 @@ class _MainLayoutScreenState extends State<MainLayoutScreen>
             ),
           )
           .toList(),
+      trailing: Expanded(
+        child: Align(
+          alignment: Alignment.bottomCenter,
+          child: Padding(
+            padding: const EdgeInsets.only(bottom: 16),
+            child: SyncAvatarButton(
+              key: TourTargetRegistry.instance
+                  .keyFor(TourKeySlot.railSyncAvatar),
+              authService: widget.authService,
+            ),
+          ),
+        ),
+      ),
     );
   }
 }

@@ -12,14 +12,20 @@ for (let i = 0; i < args.length; i++) {
     channel = args[++i].toLowerCase();
   } else if (arg.startsWith('--channel=')) {
     channel = arg.split('=')[1].toLowerCase();
-  } else if (arg === 'beta' || arg === 'prod') {
-    channel = arg;
+  } else if (['alpha', 'dev', 'development', 'beta', 'staging', 'prod', 'production'].includes(arg.toLowerCase())) {
+    channel = arg.toLowerCase();
   } else if (!arg.startsWith('--')) {
     instanceId = arg;
   }
 }
 
+if (channel === 'dev' || channel === 'development') channel = 'alpha';
+if (channel === 'staging') channel = 'beta';
+if (channel === 'production') channel = 'prod';
+
+const isAlpha = channel === 'alpha';
 const isBeta = channel === 'beta';
+const isNonProd = isAlpha || isBeta;
 const rootDir = path.resolve(__dirname, '..');
 const instanceDir = path.join(rootDir, 'instances', instanceId);
 
@@ -35,24 +41,37 @@ if (!fs.existsSync(configPath)) {
 }
 
 const config = JSON.parse(fs.readFileSync(configPath, 'utf8'));
-if (isBeta) {
+if (isAlpha) {
+  config.isBeta = true;
+  config.channel = 'alpha';
+  config.applicationId = `${config.applicationId}.alpha`;
+  config.apkFileName = config.apkFileName.replace(/\.apk$/, '-alpha.apk');
+  config.apiBaseUrl = process.env.ALPHA_API_BASE_URL || config.alphaApiBaseUrl || config.betaApiBaseUrl || config.stagingApiBaseUrl || config.apiBaseUrl;
+  config.webAppUrl = process.env.ALPHA_WEB_APP_URL || config.alphaWebAppUrl || config.betaWebAppUrl || config.stagingWebAppUrl || config.webAppUrl;
+  config.feedbackEnabled = true;
+} else if (isBeta) {
   config.isBeta = true;
   config.channel = 'beta';
   config.applicationId = `${config.applicationId}.beta`;
-  config.appName = `${config.appName} Beta`;
   config.apkFileName = config.apkFileName.replace(/\.apk$/, '-beta.apk');
+  config.apiBaseUrl = process.env.BETA_API_BASE_URL || process.env.STAGING_API_BASE_URL || config.betaApiBaseUrl || config.stagingApiBaseUrl || config.apiBaseUrl;
+  config.webAppUrl = process.env.BETA_WEB_APP_URL || process.env.STAGING_WEB_APP_URL || config.betaWebAppUrl || config.stagingWebAppUrl || config.webAppUrl;
+  config.feedbackEnabled = true;
 } else {
   config.isBeta = false;
   config.channel = 'prod';
+  if (config.feedbackEnabled === undefined) {
+    config.feedbackEnabled = true;
+  }
 }
 
-console.log(`🚀 Preparing PrivateTube engine for instance: ${config.appName} (${config.instanceId}) [Channel: ${channel.toUpperCase()}]...`);
+console.log(`🚀 Preparing ChristianApp engine for instance: ${config.appName} (${config.instanceId}) [Channel: ${channel.toUpperCase()}]...`);
 
 // 1. Write instance config to mobile assets
 const mobileAssetsDir = path.join(rootDir, 'apps', 'mobile', 'assets');
 fs.mkdirSync(mobileAssetsDir, { recursive: true });
 fs.writeFileSync(path.join(mobileAssetsDir, 'app_config.json'), JSON.stringify(config, null, 2), 'utf8');
-console.log(`✅ Synced app_config.json to mobile assets (${isBeta ? 'Beta' : 'Production'})`);
+console.log(`✅ Synced app_config.json to mobile assets (${isAlpha ? 'Alpha' : isBeta ? 'Beta' : 'Production'})`);
 
 // 2. Prepare instance icons (with dynamic BETA badge overlay if in beta channel)
 const iconSrc = path.join(instanceDir, 'assets', 'icon.png');
@@ -62,9 +81,9 @@ if (fs.existsSync(iconSrc)) {
   const iconScript = path.join(rootDir, 'scripts', 'generate-icons.py');
   try {
     const pythonCmd = process.platform === 'win32' ? 'python' : 'python3';
-    execSync(`"${pythonCmd}" "${iconScript}" "${iconSrc}" "${resDir}" "${logoTarget}" "${isBeta ? 'true' : 'false'}"`, { stdio: 'inherit' });
-    console.log(`✅ Generated resized Android launcher icons (48x48 to 192x192)${isBeta ? ' with BETA badge' : ''}`);
-    console.log(`✅ Synced logo.png to mobile assets${isBeta ? ' with BETA badge' : ''}`);
+    execSync(`"${pythonCmd}" "${iconScript}" "${iconSrc}" "${resDir}" "${logoTarget}" "${channel}"`, { stdio: 'inherit' });
+    console.log(`✅ Generated resized Android launcher icons (48x48 to 192x192)${isNonProd ? ` with ${channel.toUpperCase()} badge` : ''}`);
+    console.log(`✅ Synced logo.png to mobile assets${isNonProd ? ` with ${channel.toUpperCase()} badge` : ''}`);
   } catch (err) {
     console.log(`⚠️ Python icon resize fallback: ${err.message}`);
     fs.copyFileSync(iconSrc, logoTarget);
@@ -87,6 +106,33 @@ if (fs.existsSync(buildGradlePath)) {
   );
   fs.writeFileSync(buildGradlePath, buildGradle, 'utf8');
   console.log(`✅ Updated Android applicationId to: ${config.applicationId}`);
+}
+
+// 4b. Sync google-services.json only if present AND matching config.applicationId
+const gsSrc = path.join(instanceDir, 'google-services.json');
+const gsTarget = path.join(rootDir, 'apps', 'mobile', 'android', 'app', 'google-services.json');
+let gsCopied = false;
+if (fs.existsSync(gsSrc)) {
+  try {
+    const gsData = JSON.parse(fs.readFileSync(gsSrc, 'utf8'));
+    const clients = Array.isArray(gsData.client) ? gsData.client : [];
+    const matchesAppId = clients.some(
+      (c) => c?.client_info?.android_client_info?.package_name === config.applicationId
+    );
+    if (matchesAppId) {
+      fs.copyFileSync(gsSrc, gsTarget);
+      gsCopied = true;
+      console.log(`✅ Synced google-services.json for ${config.applicationId}`);
+    } else {
+      console.log(`⚠️ google-services.json does not include ${config.applicationId}; skipping`);
+    }
+  } catch (err) {
+    console.log(`⚠️ Could not parse google-services.json: ${err.message}`);
+  }
+}
+if (!gsCopied && fs.existsSync(gsTarget)) {
+  fs.unlinkSync(gsTarget);
+  console.log(`🧹 Removed non-matching google-services.json from Android app dir`);
 }
 
 // 5. Update AndroidManifest.xml label

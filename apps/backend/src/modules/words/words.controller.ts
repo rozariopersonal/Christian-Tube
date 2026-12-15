@@ -68,9 +68,9 @@ export class WordsController {
     return this.wordsService.remove(id);
   }
 
-  @Post(':id/like')
-  async likeWord(@Param('id') id: string) {
-    return this.wordsService.like(id);
+  @Post(':id/favourite')
+  async favouriteWord(@Param('id') id: string) {
+    return this.wordsService.favourite(id);
   }
 }
 

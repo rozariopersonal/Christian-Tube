@@ -23,6 +23,17 @@ class _OfflineSyncService implements ArticleSyncService {
   Future<ArticleData?> getArticle(String articleId, {String? lang}) async {
     throw Exception('offline');
   }
+
+  @override
+  Future<void> clearCacheForLanguage(String lang) async {}
+
+  @override
+  Future<Map<String, Set<String>>> searchOfflineContent(
+    String query, {
+    Iterable<String>? languages,
+    int limit = 100,
+  }) async =>
+      const {};
 }
 
 void main() {
@@ -88,4 +99,114 @@ void main() {
       findsOneWidget,
     );
   });
+
+  testWidgets(
+      'renders hero header, deduplicates lines[0], renders catchy quote and progress bar',
+      (tester) async {
+    final fakeSync = _LoadedSyncService(
+      const ArticleData(
+        id: '2026_09_06',
+        title: 'Walking in the Light',
+        date: '2026-09-06',
+        author: 'Zac Poonen',
+        lines: [
+          ArticleLine(
+              line: 1,
+              text: 'Walking in the Light',
+              isHeading: true,
+              headingLevel: 1),
+          ArticleLine(
+              line: 2,
+              text:
+                  'God is light and in Him there is no darkness at all (1 John 1:5).'),
+          ArticleLine(
+              line: 3,
+              text: 'Subheading Section',
+              isHeading: true,
+              headingLevel: 2),
+          ArticleLine(
+              line: 4,
+              text:
+                  '"If we confess our sins, He is faithful and righteous to forgive us."'),
+        ],
+      ),
+    );
+
+    for (final width in [320.0, 600.0, 840.0, 1400.0]) {
+      setSurfaceSize(tester, width, 800);
+      await tester.pumpWidget(
+        MaterialApp(
+          theme: testTheme(),
+          localizationsDelegates: AppLocalizations.localizationsDelegates,
+          supportedLocales: AppLocalizations.supportedLocales,
+          home: MediaQuery(
+            data: const MediaQueryData(disableAnimations: true),
+            child: ArticleReaderScreen(
+              articleId: '2026_09_06',
+              syncService: fakeSync,
+            ),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      expect(tester.takeException(), isNull, reason: 'overflow at $width');
+      expect(find.text('WORD FOR THE WEEK • EN'), findsOneWidget);
+      // Appears in AppBar + Hero Header, NOT duplicated a 3rd time in body.
+      expect(find.text('Walking in the Light'), findsNWidgets(2));
+      expect(find.text('Subheading Section'), findsOneWidget);
+      expect(find.byType(LinearProgressIndicator), findsOneWidget);
+      expect(find.text('\u201C'), findsOneWidget);
+      await tester.scrollUntilVisible(find.text('End of article'), 200);
+      await tester.pumpAndSettle();
+      expect(find.text('End of article'), findsOneWidget);
+    }
+  });
+
+  testWidgets('renders empty-content fallback when article has no body lines',
+      (tester) async {
+    setSurfaceSize(tester, 400, 800);
+    final emptySync = _LoadedSyncService(
+      const ArticleData(
+        id: 'empty_1',
+        title: 'Empty Article',
+        date: '2026-09-06',
+        author: 'Zac Poonen',
+        lines: [],
+      ),
+    );
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: testTheme(),
+        localizationsDelegates: AppLocalizations.localizationsDelegates,
+        supportedLocales: AppLocalizations.supportedLocales,
+        home: ArticleReaderScreen(
+          articleId: 'empty_1',
+          syncService: emptySync,
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    expect(find.text('No article content available.'), findsOneWidget);
+  });
+}
+
+class _LoadedSyncService implements ArticleSyncService {
+  final ArticleData article;
+  _LoadedSyncService(this.article);
+
+  @override
+  Future<ArticleData?> getArticle(String articleId, {String? lang}) async =>
+      article;
+
+  @override
+  Future<void> clearCacheForLanguage(String lang) async {}
+
+  @override
+  Future<Map<String, Set<String>>> searchOfflineContent(
+    String query, {
+    Iterable<String>? languages,
+    int limit = 100,
+  }) async =>
+      const {};
 }

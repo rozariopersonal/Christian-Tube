@@ -2,6 +2,7 @@ import {
   ChangeDetectionStrategy,
   Component,
   HostListener,
+  OnDestroy,
   OnInit,
   computed,
   effect,
@@ -10,16 +11,32 @@ import {
   untracked,
 } from '@angular/core';
 import { DomSanitizer, SafeResourceUrl } from '@angular/platform-browser';
-import { RouterLink } from '@angular/router';
+import { ActivatedRoute, RouterLink } from '@angular/router';
 import { InfiniteScrollTriggerDirective } from '../../../shared/ui/infinite-scroll-trigger.directive';
+import { NoteEditorModalComponent } from '../../../shared/ui/note-editor-modal.component';
+import { ToastService } from '../../../shared/ui/toast.service';
+import { VideoWatchedOverlaysComponent } from '../../../shared/ui/video-watched-overlays.component';
+import { AuthService } from '../../../core/auth/auth.service';
+import { WebAnalyticsService } from '../../../core/analytics/web-analytics.service';
+import { AudioPlayerService } from '../../audio/services/audio-player.service';
 import { ChannelService } from '../../channels/services/channel.service';
 import { Video, formatViewCount } from '../models/video.model';
+import { VideoLibraryService } from '../services/video-library.service';
+import { VideoNotesService } from '../services/video-notes.service';
+import { VideoPlayerService } from '../services/video-player.service';
 import { VideoService } from '../services/video.service';
+import { UserSyncService } from '../../../core/services/user-sync.service';
+import { normalizeVideo } from '../models/video.model';
 
 @Component({
   selector: 'app-shorts-page',
   standalone: true,
-  imports: [RouterLink, InfiniteScrollTriggerDirective],
+  imports: [
+    RouterLink,
+    InfiniteScrollTriggerDirective,
+    NoteEditorModalComponent,
+    VideoWatchedOverlaysComponent,
+  ],
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
     @if (activeShort(); as current) {
@@ -39,12 +56,24 @@ import { VideoService } from '../services/video.service';
             Shorts
           </button>
           <span class="stage-counter">
-            {{ activeIndex()! + 1 }} / {{ videos.shorts().length }}
+            {{ activeIndex()! + 1 }} / {{ visibleShorts().length }}
           </span>
         </div>
 
-        <div class="stage-center">
-          <div class="vertical-player">
+        <div
+          class="stage-center"
+          [class.transition-exit-next]="transitionPhase() === 'exit' && transitionDirection() === 'next'"
+          [class.transition-exit-prev]="transitionPhase() === 'exit' && transitionDirection() === 'prev'"
+          [class.transition-enter-next]="transitionPhase() === 'enter' && transitionDirection() === 'next'"
+          [class.transition-enter-prev]="transitionPhase() === 'enter' && transitionDirection() === 'prev'"
+          (animationend)="onPlayerAnimationEnd($event)"
+        >
+          <div
+            class="vertical-player"
+            (wheel)="onPlayerWheel($event)"
+            (touchstart)="onPlayerTouchStart($event)"
+            (touchend)="onPlayerTouchEnd($event)"
+          >
             @if (current.streamUrl) {
               <video
                 class="short-media"
@@ -53,6 +82,7 @@ import { VideoService } from '../services/video.service';
                 autoplay
                 playsinline
                 loop
+                (timeupdate)="onShortVideoTimeUpdate($event, current)"
               ></video>
             } @else if (activeEmbedUrl(); as safeUrl) {
               <iframe
@@ -62,6 +92,17 @@ import { VideoService } from '../services/video.service';
                 allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture"
                 allowfullscreen
               ></iframe>
+              <div
+                class="embed-gesture-surface"
+                aria-hidden="true"
+                (wheel)="onPlayerWheel($event)"
+                (touchstart)="onPlayerTouchStart($event)"
+                (touchend)="onPlayerTouchEnd($event)"
+              >
+                <span class="gesture-zone gesture-zone-top"></span>
+                <span class="gesture-zone gesture-zone-left"></span>
+                <span class="gesture-zone gesture-zone-right"></span>
+              </div>
             }
 
             <div class="bottom-overlay">
@@ -91,8 +132,18 @@ import { VideoService } from '../services/video.service';
             <button
               type="button"
               class="rail-btn"
+              [class.active]="isShortFavourite(current.id)"
+              [attr.aria-pressed]="isShortFavourite(current.id)"
+              title="Favourite"
+              (click)="toggleShortFavourite(current)"
+            >
+              <span class="material-symbols-rounded" [class.filled]="isShortFavourite(current.id)">favorite</span>
+            </button>
+            <button
+              type="button"
+              class="rail-btn"
               title="Previous Short"
-              [disabled]="activeIndex()! <= 0"
+              [disabled]="activeIndex()! <= 0 || transitionPhase() !== 'idle'"
               (click)="prev()"
             >
               <span class="material-symbols-rounded">keyboard_arrow_up</span>
@@ -101,10 +152,19 @@ import { VideoService } from '../services/video.service';
               type="button"
               class="rail-btn"
               title="Next Short"
-              [disabled]="activeIndex()! >= videos.shorts().length - 1"
+              [disabled]="activeIndex()! >= visibleShorts().length - 1 || transitionPhase() !== 'idle'"
               (click)="next()"
             >
               <span class="material-symbols-rounded">keyboard_arrow_down</span>
+            </button>
+            <button
+              type="button"
+              class="rail-btn"
+              [class.active]="hasShortNote(current.id)"
+              title="Personal Note"
+              (click)="noteOpen.set(true)"
+            >
+              <span class="material-symbols-rounded">sticky_note_2</span>
             </button>
             <button
               type="button"
@@ -124,11 +184,86 @@ import { VideoService } from '../services/video.service';
           </div>
         </div>
       </div>
+      @if (noteOpen()) {
+        <app-note-editor-modal
+          [title]="current.title"
+          [contextText]="current.channelTitle"
+          [initialText]="currentShortNote()?.text ?? ''"
+          [hasExistingNote]="currentShortNote() !== null"
+          (saveNote)="saveShortNote($event)"
+          (deleteNote)="deleteShortNote()"
+          (closeModal)="noteOpen.set(false)"
+        />
+      }
     } @else {
       <div class="shorts-page max-width-box">
         <header class="page-head">
           <h1 class="font-display">Shorts</h1>
+          <a
+            class="icon-btn"
+            [routerLink]="auth.isAdmin() ? '/curated-videos' : '/submit-video'"
+            [queryParams]="{ kind: 'SHORT' }"
+            [attr.aria-label]="auth.isAdmin() ? 'Add' : 'New'"
+            [title]="auth.isAdmin() ? 'Add' : 'New'"
+          >
+            <span class="material-symbols-rounded">add</span>
+          </a>
         </header>
+
+        <div class="shorts-filter-strip" aria-label="Filter shorts by channel">
+          <button type="button" class="pill-chip" [class.active]="statusFilter() === 'favourite'" (click)="selectShortStatus('favourite')">
+            <span class="material-symbols-rounded" [class.filled]="statusFilter() === 'favourite'">favorite</span> Favourite
+          </button>
+          <button
+            type="button"
+            class="pill-chip"
+            [class.active]="selectedChannelId() === null && statusFilter() === 'all'"
+            (click)="selectShortStatus('all')"
+          >
+            All
+          </button>
+          <button
+            type="button"
+            class="pill-chip"
+            [class.active]="statusFilter() === 'watched'"
+            (click)="selectShortStatus('watched')"
+          >
+            Watched
+          </button>
+          <button
+            type="button"
+            class="pill-chip"
+            [class.active]="statusFilter() === 'unwatched'"
+            (click)="selectShortStatus('unwatched')"
+          >
+            Unwatched
+          </button>
+          <button
+            type="button"
+            class="pill-chip"
+            [class.active]="statusFilter() === 'in_progress'"
+            (click)="selectShortStatus('in_progress')"
+          >
+            In Progress
+          </button>
+          @for (ch of shortChannels(); track ch.id) {
+            <button
+              type="button"
+              class="pill-chip"
+              [class.active]="selectedChannelId() === ch.id"
+              (click)="selectShortChannel(ch.id)"
+            >
+              @if (ch.avatarUrl) {
+                <img class="chip-avatar" [src]="ch.avatarUrl" [alt]="ch.title" />
+              } @else {
+                <span class="chip-avatar fallback">
+                  {{ ch.title.slice(0, 1).toUpperCase() }}
+                </span>
+              }
+              {{ ch.title }}
+            </button>
+          }
+        </div>
 
         @if (videos.shortsLoading() && videos.shorts().length === 0) {
           <p class="status-msg">Loading shorts...</p>
@@ -143,22 +278,30 @@ import { VideoService } from '../services/video.service';
               Retry
             </button>
           </div>
-        } @else if (channelService.subscribedIds().length === 0) {
+        } @else if (channelService.subscribedIds().length === 0 && visibleShorts().length === 0 && statusFilter() !== 'favourite') {
           <div class="empty-state">
             <span class="material-symbols-rounded empty-icon">subscriptions</span>
             <h2>Follow channels to watch Shorts</h2>
             <p class="muted">Shorts from channels you follow will appear here.</p>
             <a class="pill-chip active" routerLink="/channels">Browse Channels</a>
           </div>
-        } @else if (videos.shorts().length === 0) {
-          <p class="status-msg">No shorts available from your followed channels right now.</p>
+        } @else if (visibleShorts().length === 0) {
+          <p class="status-msg">
+            @if (statusFilter() === 'favourite') {
+              No favourite Shorts yet.
+            } @else if (selectedChannelId()) {
+              No shorts available from this channel right now.
+            } @else {
+              No shorts available from your followed channels right now.
+            }
+          </p>
         } @else {
           <div class="shorts-grid">
-            @for (s of videos.shorts(); track s.id; let i = $index) {
+            @for (s of visibleShorts(); track s.id; let i = $index) {
               <button
                 type="button"
                 class="short-tile"
-                (click)="activeIndex.set(i)"
+                (click)="openShort(i)"
               >
                 <img
                   class="short-thumb"
@@ -166,6 +309,7 @@ import { VideoService } from '../services/video.service';
                   [alt]="s.title"
                   loading="lazy"
                 />
+                <app-video-watched-overlays [videoId]="s.id" />
                 <div class="short-scrim">
                   <span class="short-title">{{ s.title }}</span>
                   <span class="short-meta">
@@ -179,7 +323,7 @@ import { VideoService } from '../services/video.service';
             }
           </div>
 
-          @if (videos.shortsHasMore()) {
+          @if (videos.shortsHasMore() && statusFilter() !== 'favourite') {
             <div
               class="load-more-wrap"
               appInfiniteScrollTrigger
@@ -202,6 +346,41 @@ import { VideoService } from '../services/video.service';
         padding-bottom: 32px;
       }
 
+      .shorts-filter-strip {
+        display: flex;
+        align-items: center;
+        gap: 8px;
+        overflow-x: auto;
+        scrollbar-width: none;
+        -ms-overflow-style: none;
+        padding: 4px 0 12px;
+      }
+
+      .shorts-filter-strip::-webkit-scrollbar {
+        display: none;
+      }
+
+      .shorts-filter-strip .pill-chip {
+        flex: 0 0 auto;
+      }
+
+      .chip-avatar {
+        width: 18px;
+        height: 18px;
+        border-radius: var(--radius-pill);
+        object-fit: cover;
+        flex-shrink: 0;
+      }
+
+      .chip-avatar.fallback {
+        display: grid;
+        place-items: center;
+        font-size: 10px;
+        font-weight: 700;
+        background-color: var(--accent-soft);
+        color: var(--accent);
+      }
+
       .page-head h1 {
         margin: 0 0 14px;
         font-size: 22px;
@@ -210,7 +389,7 @@ import { VideoService } from '../services/video.service';
 
       .shorts-grid {
         display: grid;
-        grid-template-columns: repeat(auto-fill, minmax(165px, 1fr));
+        grid-template-columns: repeat(auto-fill, minmax(136px, 1fr));
         gap: 14px;
       }
 
@@ -236,10 +415,15 @@ import { VideoService } from '../services/video.service';
         inset: auto 0 0 0;
         padding: 28px 10px 10px;
         background: linear-gradient(to top, rgba(0, 0, 0, 0.82), transparent);
-        color: #ffffff;
+        color: var(--on-scrim);
         display: flex;
         flex-direction: column;
         gap: 3px;
+        z-index: 1;
+      }
+
+      .short-tile app-video-watched-overlays {
+        z-index: 2;
       }
 
       .short-title {
@@ -262,7 +446,7 @@ import { VideoService } from '../services/video.service';
 
       /* In-page Fullscreen Vertical Shorts Stage */
       .shorts-stage {
-        height: calc(100dvh - var(--shell-bottom-height) - var(--shell-top-offset));
+        height: calc(100dvh - var(--shell-bottom-offset, 0px) - var(--shell-top-offset));
         background-color: var(--bg);
         color: var(--on-surface);
         display: flex;
@@ -275,7 +459,6 @@ import { VideoService } from '../services/video.service';
 
       @media (min-width: 600px) {
         .shorts-stage {
-          height: calc(100dvh - var(--shell-top-offset));
           padding: 16px 24px;
         }
       }
@@ -319,12 +502,84 @@ import { VideoService } from '../services/video.service';
         gap: 14px;
       }
 
+      .stage-center.transition-exit-next,
+      .stage-center.transition-exit-prev,
+      .stage-center.transition-enter-next,
+      .stage-center.transition-enter-prev {
+        will-change: transform, opacity;
+      }
+
+      .stage-center.transition-exit-next {
+        animation: shorts-exit-next 180ms cubic-bezier(0.4, 0, 1, 1) both;
+      }
+
+      .stage-center.transition-exit-prev {
+        animation: shorts-exit-prev 180ms cubic-bezier(0.4, 0, 1, 1) both;
+      }
+
+      .stage-center.transition-enter-next {
+        animation: shorts-enter-next 220ms cubic-bezier(0, 0, 0.2, 1) both;
+      }
+
+      .stage-center.transition-enter-prev {
+        animation: shorts-enter-prev 220ms cubic-bezier(0, 0, 0.2, 1) both;
+      }
+
+      @keyframes shorts-exit-next {
+        to {
+          transform: translate3d(0, -110%, 0);
+          opacity: 0.35;
+        }
+      }
+
+      @keyframes shorts-exit-prev {
+        to {
+          transform: translate3d(0, 110%, 0);
+          opacity: 0.35;
+        }
+      }
+
+      @keyframes shorts-enter-next {
+        from {
+          transform: translate3d(0, 110%, 0);
+          opacity: 0.35;
+        }
+        to {
+          transform: translate3d(0, 0, 0);
+          opacity: 1;
+        }
+      }
+
+      @keyframes shorts-enter-prev {
+        from {
+          transform: translate3d(0, -110%, 0);
+          opacity: 0.35;
+        }
+        to {
+          transform: translate3d(0, 0, 0);
+          opacity: 1;
+        }
+      }
+
+      @media (prefers-reduced-motion: reduce) {
+        .stage-center.transition-exit-next,
+        .stage-center.transition-exit-prev,
+        .stage-center.transition-enter-next,
+        .stage-center.transition-enter-prev {
+          animation-duration: 1ms;
+        }
+      }
+
       .vertical-player {
         position: relative;
-        height: 100%;
+        width: min(
+          calc(100% - 60px),
+          calc((100dvh - var(--shell-bottom-offset, 0px) - var(--shell-top-offset) - 84px) * 9 / 16),
+          440px
+        );
+        height: auto;
         max-height: 780px;
         aspect-ratio: 9 / 16;
-        max-width: calc(100% - 60px);
         background-color: #000000;
         border-radius: var(--radius-lg);
         overflow: hidden;
@@ -338,13 +593,50 @@ import { VideoService } from '../services/video.service';
         display: block;
       }
 
+      .embed-gesture-surface {
+        position: absolute;
+        inset: 0 0 96px;
+        z-index: 1;
+        pointer-events: none;
+      }
+
+      .gesture-zone {
+        position: absolute;
+        display: block;
+        background: transparent;
+        pointer-events: auto;
+        touch-action: none;
+      }
+
+      .gesture-zone-top {
+        inset: 0 0 auto;
+        height: 16%;
+      }
+
+      .gesture-zone-left,
+      .gesture-zone-right {
+        top: 16%;
+        bottom: 0;
+        width: 18%;
+      }
+
+      .gesture-zone-left {
+        left: 0;
+      }
+
+      .gesture-zone-right {
+        right: 0;
+      }
+
       .bottom-overlay {
         position: absolute;
         left: 0;
         right: 0;
         bottom: 0;
+        z-index: 2;
         padding: 36px 14px 14px;
         background: linear-gradient(to top, rgba(0, 0, 0, 0.85), transparent);
+        color: #ffffff;
         pointer-events: none;
       }
 
@@ -408,6 +700,7 @@ import { VideoService } from '../services/video.service';
         place-items: center;
       }
 
+      .rail-btn.active,
       .rail-btn:hover:not([disabled]) {
         background-color: var(--accent-soft);
         color: var(--accent);
@@ -449,17 +742,140 @@ import { VideoService } from '../services/video.service';
     `,
   ],
 })
-export class ShortsComponent implements OnInit {
+export class ShortsComponent implements OnInit, OnDestroy {
   private readonly sanitizer = inject(DomSanitizer);
+  private readonly route = inject(ActivatedRoute);
+  readonly auth = inject(AuthService);
   readonly videos = inject(VideoService);
+  readonly library = inject(VideoLibraryService);
+  readonly notes = inject(VideoNotesService);
+  private readonly audioPlayer = inject(AudioPlayerService);
+  private readonly playerService = inject(VideoPlayerService);
+  private readonly toast = inject(ToastService);
+  private readonly analytics = inject(WebAnalyticsService);
+  private lastShortSavedSec = -1;
+
+  onShortVideoTimeUpdate(event: Event, short: Video): void {
+    const el = event.target as HTMLVideoElement | null;
+    if (!el || !Number.isFinite(el.duration) || el.duration <= 0) return;
+    const pos = Math.floor(el.currentTime);
+    const dur = Math.floor(el.duration);
+    if (pos !== this.lastShortSavedSec && (pos % 2 === 0 || pos >= dur - 10)) {
+      this.lastShortSavedSec = pos;
+      this.library.recordProgress(short, pos, dur);
+    }
+  }
+  readonly noteOpen = signal(false);
+
+  readonly currentShortNote = computed(() => {
+    const s = this.activeShort();
+    return s ? this.notes.getNote('short', s.id) : null;
+  });
+
+  hasShortNote(id: string): boolean {
+    return this.notes.hasNote('short', id);
+  }
+
+  saveShortNote(text: string): void {
+    const s = this.activeShort();
+    if (!s) return;
+    this.notes.saveNote('short', s.id, text, s.channelTitle);
+    this.noteOpen.set(false);
+  }
+
+  deleteShortNote(): void {
+    const s = this.activeShort();
+    if (!s) return;
+    this.notes.deleteNote('short', s.id);
+    this.noteOpen.set(false);
+  }
   readonly channelService = inject(ChannelService);
+  readonly userSync = inject(UserSyncService);
 
   readonly activeIndex = signal<number | null>(null);
-  private lastWheelNavAt = 0;
+  readonly selectedChannelId = signal<string | null>(null);
+  readonly statusFilter = signal<'all' | 'watched' | 'unwatched' | 'in_progress' | 'favourite'>('all');
+  private readonly playerShorts = signal<Video[] | null>(null);
+  readonly shortChannels = computed(() => {
+    const channelsWithLoadedShorts = new Set(
+      this.videos.shorts().map((short) => short.channelId),
+    );
+    return this.channelService
+      .subscribedChannels()
+      .filter((channel) => channelsWithLoadedShorts.has(channel.id));
+  });
+  readonly visibleShorts = computed(() => {
+    const channelId = this.selectedChannelId();
+    const status = this.statusFilter();
+    this.userSync.remoteState();
+    this.userSync.pendingOps();
+    const active = this.activeIndex() !== null ? this.playerShorts() : null;
+    let shorts = active;
+    if (!shorts && status === 'favourite') {
+      const byId = new Map<string, Video>();
+      for (const item of this.userSync.favouriteItems('favourite_short')) {
+        const short = normalizeVideo(item);
+        if (short.id && short.title) byId.set(short.id, short);
+      }
+      const ids = this.userSync.favouriteIds('favourite_short');
+      for (const short of this.videos.shorts()) if (ids.has(short.id)) byId.set(short.id, short);
+      shorts = [...byId.values()];
+    }
+    shorts ??= this.videos.shorts();
+    if (channelId) {
+      shorts = shorts.filter((short) => short.channelId === channelId);
+    }
+    if (status === 'watched') {
+      shorts = shorts.filter((short) => this.library.isWatched(short.id));
+    } else if (status === 'unwatched') {
+      shorts = shorts.filter((short) => !this.library.isWatched(short.id));
+    } else if (status === 'in_progress') {
+      shorts = shorts.filter((short) => this.library.isInProgress(short.id));
+    }
+    return shorts;
+  });
+  readonly transitionPhase = signal<'idle' | 'exit' | 'enter'>('idle');
+  readonly transitionDirection = signal<'next' | 'prev'>('next');
+  private readonly requestedShortId = signal<string | null>(
+    this.route.snapshot.queryParamMap.get('shortId'),
+  );
+  private accumulatedWheelDelta = 0;
+  private wheelGestureLocked = false;
+  private wheelGestureResetTimer: ReturnType<typeof setTimeout> | null = null;
   private touchStartY: number | null = null;
   private lastLoadedSubKey = [...this.channelService.subscribedIds()].sort().join(',');
 
   constructor() {
+    effect(() => {
+      const shortId = this.requestedShortId();
+      if (!shortId) return;
+
+      const index = this.videos.shorts().findIndex((short) => short.id === shortId);
+      if (index >= 0) {
+        this.audioPlayer.pause();
+        this.playerService.closeMiniPlayer();
+        this.playerShorts.set([...this.visibleShorts()]);
+        this.activeIndex.set(index);
+        this.requestedShortId.set(null);
+      }
+    });
+
+    effect(() => {
+      const allShorts = this.videos.shorts();
+      const isStageActive = this.activeIndex() !== null;
+      if (!isStageActive) return;
+      untracked(() => {
+        if (this.statusFilter() === 'favourite') return;
+        const current = this.playerShorts();
+        if (!current) return;
+        const seen = new Set(current.map((s) => s.id));
+        const additions = allShorts.filter((s) => !seen.has(s.id));
+        if (additions.length > 0) {
+          this.playerShorts.set([...current, ...additions]);
+        }
+      });
+    });
+
     effect(() => {
       const subKey = [...this.channelService.subscribedIds()].sort().join(',');
       if (subKey !== this.lastLoadedSubKey && this.activeIndex() === null) {
@@ -474,7 +890,7 @@ export class ShortsComponent implements OnInit {
   readonly activeShort = computed<Video | null>(() => {
     const idx = this.activeIndex();
     if (idx === null) return null;
-    return this.videos.shorts()[idx] ?? null;
+    return this.visibleShorts()[idx] ?? null;
   });
 
   readonly activeEmbedUrl = computed<SafeResourceUrl | null>(() => {
@@ -488,8 +904,51 @@ export class ShortsComponent implements OnInit {
 
   formatViews = formatViewCount;
 
+  openShort(index: number): void {
+    const shorts = this.visibleShorts();
+    if (index < 0 || index >= shorts.length) return;
+    this.audioPlayer.pause();
+    this.playerService.closeMiniPlayer();
+    this.playerShorts.set([...shorts]);
+    this.activeIndex.set(index);
+  }
+
+  isShortFavourite(id: string): boolean { return this.userSync.isFavourite('favourite_short', id); }
+  toggleShortFavourite(short: Video): void {
+    const applied = this.userSync.setFavourite({
+      itemType: 'favourite_short',
+      itemId: short.id,
+      favourite: !this.isShortFavourite(short.id),
+      payloadSnapshot: {
+        id: short.id,
+        title: short.title,
+        thumbnailUrl: short.thumbnailUrl,
+        channelId: short.channelId,
+        channelTitle: short.channelTitle,
+        duration: short.duration,
+        viewCount: short.viewCount,
+        publishedAt: short.publishedAt,
+        type: short.type,
+      },
+    });
+    if (!applied) {
+      this.toast.show('Sign in to favourite Shorts', 'info');
+    }
+  }
+  toggleFavouriteFilter(): void {
+    this.selectShortStatus('favourite');
+    this.activeIndex.set(null);
+    this.playerShorts.set(null);
+  }
+
   @HostListener('window:keydown', ['$event'])
   onKeyDown(event: KeyboardEvent): void {
+    if (this.noteOpen()) {
+      if (event.key === 'Escape') {
+        this.noteOpen.set(false);
+      }
+      return;
+    }
     if (this.activeIndex() === null) return;
     if (event.key === 'Escape') {
       this.exitStage();
@@ -504,23 +963,65 @@ export class ShortsComponent implements OnInit {
 
   onStageWheel(event: WheelEvent): void {
     if (this.activeIndex() === null) return;
-    if (Math.abs(event.deltaY) < 16) return;
+
+    const delta =
+      Math.abs(event.deltaX) > Math.abs(event.deltaY)
+        ? event.deltaX
+        : event.deltaY;
+    if (delta === 0) return;
+
     event.preventDefault();
-    const now = Date.now();
-    if (now - this.lastWheelNavAt < 380) return;
-    this.lastWheelNavAt = now;
-    if (event.deltaY > 0) {
-      this.next();
-    } else {
-      this.prev();
+    this.armWheelGestureReset();
+
+    if (this.wheelGestureLocked) return;
+    if (this.transitionPhase() !== 'idle') {
+      this.accumulatedWheelDelta = 0;
+      this.wheelGestureLocked = true;
+      return;
     }
+
+    const normalizedDelta =
+      event.deltaMode === WheelEvent.DOM_DELTA_LINE
+        ? delta * 40
+        : event.deltaMode === WheelEvent.DOM_DELTA_PAGE
+          ? delta * window.innerHeight
+          : delta;
+    this.accumulatedWheelDelta += normalizedDelta;
+    if (Math.abs(this.accumulatedWheelDelta) < 48) return;
+
+    const direction = this.accumulatedWheelDelta > 0 ? 'next' : 'prev';
+    this.accumulatedWheelDelta = 0;
+    this.wheelGestureLocked = true;
+    this.navigateShort(direction);
+  }
+
+  private armWheelGestureReset(): void {
+    if (this.wheelGestureResetTimer !== null) {
+      clearTimeout(this.wheelGestureResetTimer);
+    }
+    this.wheelGestureResetTimer = setTimeout(() => {
+      this.wheelGestureLocked = false;
+      this.accumulatedWheelDelta = 0;
+      this.wheelGestureResetTimer = null;
+    }, 500);
+  }
+
+  onPlayerWheel(event: WheelEvent): void {
+    event.stopPropagation();
+    this.onStageWheel(event);
   }
 
   onTouchStart(event: TouchEvent): void {
     this.touchStartY = event.touches[0]?.clientY ?? null;
   }
 
+  onPlayerTouchStart(event: TouchEvent): void {
+    event.stopPropagation();
+    this.onTouchStart(event);
+  }
+
   onTouchEnd(event: TouchEvent): void {
+    if (this.transitionPhase() !== 'idle') return;
     if (this.touchStartY === null) return;
     const endY = event.changedTouches[0]?.clientY ?? this.touchStartY;
     const dy = endY - this.touchStartY;
@@ -533,13 +1034,28 @@ export class ShortsComponent implements OnInit {
     }
   }
 
+  onPlayerTouchEnd(event: TouchEvent): void {
+    event.stopPropagation();
+    this.onTouchEnd(event);
+  }
+
   ngOnInit(): void {
+    this.audioPlayer.pause();
+    this.playerService.closeMiniPlayer();
     void this.videos.fetchShorts();
     void this.channelService.loadSubscriptions();
+    void this.channelService.fetchChannels();
+  }
+
+  ngOnDestroy(): void {
+    if (this.wheelGestureResetTimer !== null) {
+      clearTimeout(this.wheelGestureResetTimer);
+    }
   }
 
   exitStage(): void {
     this.activeIndex.set(null);
+    this.playerShorts.set(null);
     const subKey = [...this.channelService.subscribedIds()].sort().join(',');
     if (subKey !== this.lastLoadedSubKey) {
       this.lastLoadedSubKey = subKey;
@@ -551,19 +1067,91 @@ export class ShortsComponent implements OnInit {
     return this.channelService.subscribedIds().includes(channelId);
   }
 
-  prev(): void {
-    const idx = this.activeIndex();
-    if (idx !== null && idx > 0) {
-      this.activeIndex.set(idx - 1);
+  selectShortStatus(status: 'all' | 'watched' | 'unwatched' | 'in_progress' | 'favourite'): void {
+    const next =
+      status !== 'all' && this.statusFilter() === status ? 'all' : status;
+    this.statusFilter.set(next);
+    if (next === 'all') {
+      this.selectedChannelId.set(null);
     }
   }
 
+  selectShortChannel(channelId: string | null): void {
+    const currentShortId = this.activeShort()?.id;
+    if (this.activeIndex() !== null) this.playerShorts.set(null);
+    this.selectedChannelId.set(channelId);
+
+    const filteredShorts = channelId
+      ? this.videos.shorts().filter((short) => short.channelId === channelId)
+      : this.videos.shorts();
+
+    if (this.activeIndex() !== null) {
+      const currentIndex = filteredShorts.findIndex(
+        (short) => short.id === currentShortId,
+      );
+      this.activeIndex.set(
+        currentIndex >= 0 ? currentIndex : filteredShorts.length > 0 ? 0 : null,
+      );
+      this.transitionPhase.set('idle');
+    }
+
+    this.accumulatedWheelDelta = 0;
+    this.wheelGestureLocked = false;
+    if (this.wheelGestureResetTimer !== null) {
+      clearTimeout(this.wheelGestureResetTimer);
+      this.wheelGestureResetTimer = null;
+    }
+  }
+
+  prev(): void {
+    this.navigateShort('prev');
+  }
+
   next(): void {
-    const idx = this.activeIndex();
-    const list = this.videos.shorts();
-    if (idx !== null && idx + 1 < list.length) {
-      this.activeIndex.set(idx + 1);
-      if (idx + 3 >= list.length && this.videos.shortsHasMore()) {
+    this.navigateShort('next');
+  }
+
+  onPlayerAnimationEnd(event: AnimationEvent): void {
+    if (event.target !== event.currentTarget) return;
+
+    if (this.transitionPhase() === 'exit') {
+      const index = this.activeIndex();
+      const targetIndex =
+        index === null
+          ? null
+          : this.transitionDirection() === 'next'
+            ? index + 1
+            : index - 1;
+      if (
+        targetIndex !== null &&
+        targetIndex >= 0 &&
+        targetIndex < this.visibleShorts().length
+      ) {
+        this.activeIndex.set(targetIndex);
+      }
+      this.transitionPhase.set('enter');
+    } else if (this.transitionPhase() === 'enter') {
+      this.transitionPhase.set('idle');
+    }
+  }
+
+  private navigateShort(direction: 'next' | 'prev'): void {
+    const index = this.activeIndex();
+    if (index === null || this.transitionPhase() !== 'idle') return;
+
+    const list = this.visibleShorts();
+    const targetIndex = direction === 'next' ? index + 1 : index - 1;
+    if (targetIndex < 0 || targetIndex >= list.length) return;
+
+    this.transitionDirection.set(direction);
+    this.transitionPhase.set('exit');
+    this.analytics.trackFeatureAction('shorts', 'short_swipe', {
+      direction,
+      shortId: list[targetIndex]?.id,
+    });
+
+    if (direction === 'next') {
+      if (index + 3 >= list.length && this.videos.shortsHasMore()) {
         void this.videos.fetchShorts();
       }
     }

@@ -4,25 +4,41 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/scheduler.dart';
 import 'package:flutter/services.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 import 'package:share_plus/share_plus.dart';
 import 'package:url_launcher/url_launcher.dart';
+import '../../core/analytics/analytics_service.dart';
 import '../../core/layout/adaptivity.dart';
 import '../../core/layout/content_width.dart';
 import '../../core/link/deep_link_service.dart';
 import '../../core/theme/app_tokens.dart';
 import '../../core/api/api_client.dart';
 import '../../core/services/ai_search_launcher.dart';
+import '../../core/services/user_preference_service.dart';
+import '../../core/services/user_sync_service.dart';
 import '../../core/models/video.dart';
 import '../../core/utils/formatters.dart';
+import '../../shared/annotations/user_item.dart';
+import '../../shared/services/note_service.dart';
 import '../../shared/ui/channel_avatar.dart';
+import '../../shared/ui/media_note_helper.dart';
 import '../../shared/ui/recommendation_video_card.dart';
-import '../../shared/ui/video_options_bottom_sheet.dart';
+import '../playlists/services/playlist_service.dart';
+import '../playlists/services/watch_later_service.dart';
+import '../playlists/widgets/save_to_playlist_sheet.dart';
 import '../channels/channel_service.dart';
 import '../channels/channel_detail_screen.dart';
 import '../profile/user_service.dart';
 import '../../core/config/app_config.dart';
+import 'controllers/video_queue_controller.dart';
 import 'widgets/youtube_playlist_widget.dart';
 import 'players/universal_video_player.dart';
+import 'package:go_router/go_router.dart';
+import '../sermon_moments/models/moment_playback_context.dart';
+import '../sermon_moments/widgets/moment_banner.dart';
+import '../sermon_moments/widgets/moment_list_section.dart';
+import 'widgets/shorts_trimmer_sheet.dart';
+import 'widgets/video_action_bar.dart';
 import '../../core/models/short.dart';
 import '../audio/controllers/audio_player_controller.dart';
 import '../audio/models/audio_track.dart';
@@ -36,6 +52,12 @@ class VideoPlayerScreen extends StatefulWidget {
   final String? playlistTitle;
   final int initialPlaylistIndex;
   final double? startSeconds;
+  final VideoQueueController? queueController;
+  final bool playNow;
+  final MomentPlaybackContext? momentContext;
+  final PlaylistService? playlistService;
+  @visibleForTesting
+  final List<Video>? initialRelatedVideos;
 
   const VideoPlayerScreen({
     super.key,
@@ -45,29 +67,53 @@ class VideoPlayerScreen extends StatefulWidget {
     this.playlistTitle,
     this.initialPlaylistIndex = 0,
     this.startSeconds,
+    this.queueController,
+    this.playNow = false,
+    this.momentContext,
+    this.playlistService,
+    this.initialRelatedVideos,
   });
 
   @override
   State<VideoPlayerScreen> createState() => _VideoPlayerScreenState();
 }
 
-class _VideoPlayerScreenState extends State<VideoPlayerScreen> {
+class _VideoPlayerScreenState extends State<VideoPlayerScreen>
+    with WidgetsBindingObserver {
+  static const _autoplayPreferenceKey = 'ct_video_autoplay_v1';
+  static const _recommendationsPageSize = 20;
   final ApiClient _apiClient = ApiClient();
   final ChannelService _channelService = ChannelService();
 
   late String _activeVideoId;
   Video? _video;
   List<Video> _relatedVideos = [];
+  final ScrollController _watchScrollController = ScrollController();
+  bool _isLoadingRelated = false;
+  bool _hasMoreRelated = true;
+  int _relatedGeneration = 0;
+  int _videoDetailsGeneration = 0;
+  int? _autoplayCountdown;
+  Timer? _autoplayCountdownTimer;
+  DateTime? _relatedCursorPublishedBefore;
+  String? _relatedCursorBeforeId;
   List<Video> _playlist = [];
   int _playlistIndex = 0;
+  bool _isQueueBound = false;
+
+  VideoQueueController get _queueController =>
+      widget.queueController ?? VideoQueueController.instance;
+
+  PlaylistService get _playlistService =>
+      widget.playlistService ?? PlaylistService.instance;
   bool _isDescriptionExpanded = false;
-  bool _isLiked = false;
-  bool _isDisliked = false;
-  
+  bool _hasNote = false;
   AudioTrack? _matchedAudioTrack;
+  bool _isVideoActivelyPlaying = true;
 
   double _currentPositionSeconds = 0.0;
   double? _restoredStartSeconds;
+  double? _activeStartSeconds;
   Timer? _positionSaveTimer;
 
   /// Persistent GlobalKey to ensure the underlying platform player (WebView / iframe)
@@ -82,26 +128,65 @@ class _VideoPlayerScreenState extends State<VideoPlayerScreen> {
   /// fullscreen until the device returns to portrait orientation.
   bool _userExitedFullscreen = false;
 
+  /// True while a programmatic portrait-lock cooldown is active after exiting
+  /// fullscreen on a phone. Prevents [_userExitedFullscreen] from being cleared
+  /// prematurely before [DeviceOrientation.values] is restored.
+  bool _isLockingPortraitForExit = false;
+  Timer? _portraitExitCooldownTimer;
+
   PlaylistLoopMode _loopMode = PlaylistLoopMode.off;
   bool _isShuffle = false;
   bool _isAutoplay = true;
+  bool _routeIsCurrent = false;
+  bool _handledPlayNow = false;
+  MomentPlaybackContext? _momentCtx;
 
   @override
   void initState() {
     super.initState();
+    WidgetsBinding.instance.addObserver(this);
     AudioPlayerController.instance.pause();
     _activeVideoId = widget.videoId;
     _video = widget.initialVideo;
-    _playlist = widget.playlist != null ? List.from(widget.playlist!) : [];
-    _playlistIndex = widget.initialPlaylistIndex;
-
-    if (_video != null) {
-      UserService().addToHistory(_video!);
+    _activeStartSeconds = widget.startSeconds;
+    _momentCtx = widget.momentContext;
+    if (widget.playlist != null) {
+      _playlist = List.from(widget.playlist!);
+      _playlistIndex = widget.initialPlaylistIndex;
+    } else {
+      final qState = _queueController.state;
+      final qIdx = qState.queue.indexWhere((v) => v.id == widget.videoId);
+      if (qState.hasQueue && qIdx >= 0) {
+        _isQueueBound = true;
+        _playlist = List.of(qState.queue);
+        _playlistIndex = qState.currentVideo?.id == widget.videoId
+            ? qState.currentIndex
+            : qIdx;
+        _queueController.addListener(_onQueueChanged);
+      }
     }
+    _watchScrollController.addListener(_onWatchScroll);
+
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted) return;
+      final video = _video;
+      if (video != null) UserService().addToHistory(video);
+      _channelService.loadSubscriptions();
+      _channelService.fetchChannels();
+    });
 
     if (widget.startSeconds == null) {
-      UserService().getVideoPosition(_activeVideoId).then((saved) {
-        if (mounted && saved > 5) {
+      final requestedId = _activeVideoId;
+      UserService().getVideoPosition(requestedId).then((saved) {
+        if (!mounted || requestedId != _activeVideoId) return;
+        final dur = UserService.parseDurationSeconds(_video?.duration);
+        final wasWatched =
+            UserService().isWatched(_activeVideoId, durationSeconds: dur);
+        if (wasWatched) {
+          // Re-watching a watched video resets progress to 0 so the user sees
+          // active progress until reaching the last 10 seconds again.
+          UserService().saveVideoPosition(_activeVideoId, 0, durationSeconds: dur);
+        } else if (saved > 5) {
           setState(() {
             _restoredStartSeconds = saved;
           });
@@ -109,17 +194,172 @@ class _VideoPlayerScreenState extends State<VideoPlayerScreen> {
       });
     }
 
-    _channelService.loadSubscriptions();
-    _channelService.fetchChannels();
+    _loadAutoplayPreference();
+    if (widget.initialRelatedVideos != null) {
+      _relatedVideos = List.of(widget.initialRelatedVideos!);
+      _hasMoreRelated = false;
+    } else if (_video != null) {
+      _loadRelatedVideos(reset: true);
+    }
     _loadVideoDetails();
-    _loadRelatedVideos();
     _checkAudioTrack();
+    _loadNoteStatus();
+  }
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    final isCurrent = ModalRoute.isCurrentOf(context) ?? true;
+    if (_routeIsCurrent == isCurrent) return;
+    _routeIsCurrent = isCurrent;
+    if (isCurrent) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted && _routeIsCurrent) _syncQueueWithRoute();
+      });
+    }
+  }
+
+  void _syncQueueWithRoute() {
+    final video = widget.initialVideo;
+    if (widget.playNow && !_handledPlayNow && video != null) {
+      _handledPlayNow = true;
+      if (!_isQueueBound) {
+        _isQueueBound = true;
+        _queueController.addListener(_onQueueChanged);
+      }
+      _queueController.playNow(video);
+      return;
+    }
+    if (!_isQueueBound) return;
+    final queue = _queueController.state;
+    final index = queue.queue.indexWhere((video) => video.id == _activeVideoId);
+    if (index < 0) {
+      _detachQueue();
+    } else if (index != queue.currentIndex) {
+      _queueController.selectAt(index);
+    } else {
+      _onQueueChanged();
+    }
+  }
+
+  Future<void> _loadNoteStatus() async {
+    final requestedId = _activeVideoId;
+    try {
+      final note = await NoteService.instance
+          .getNoteForTarget(UserItem.featureVideo, requestedId);
+      if (mounted && requestedId == _activeVideoId) {
+        setState(() => _hasNote = note != null && !note.isEmpty);
+      }
+    } catch (_) {}
+  }
+
+  Future<void> _openNoteEditor() async {
+    final hasNote = await showMediaNoteEditor(
+      context,
+      feature: UserItem.featureVideo,
+      targetId: _activeVideoId,
+      title: _video?.title,
+      contextText: _video?.channelTitle,
+    );
+    if (mounted && hasNote != null) {
+      setState(() => _hasNote = hasNote);
+    }
+  }
+
+  Future<void> _loadAutoplayPreference() async {
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      if (mounted) {
+        setState(() => _isAutoplay = prefs.getBool(_autoplayPreferenceKey) ?? true);
+      }
+    } catch (_) {}
+  }
+
+  Future<void> _setAutoplay(bool enabled) async {
+    final prev = _isAutoplay;
+    setState(() => _isAutoplay = enabled);
+    AnalyticsService.instance.trackSettingChange('autoplayEnabled', prev, enabled);
+    if (!enabled) _cancelAutoplayCountdown();
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      await prefs.setBool(_autoplayPreferenceKey, enabled);
+    } catch (_) {}
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state == AppLifecycleState.paused) {
+      _handleBackgroundVideoToAudioHandoff();
+    } else if (state == AppLifecycleState.resumed) {
+      unawaited(_handleForegroundAudioToVideoResume());
+    }
+  }
+
+  /// Synchronously hands off an actively playing video to its pre-resolved
+  /// [_matchedAudioTrack] when the screen turns off or the app is backgrounded.
+  void _handleBackgroundVideoToAudioHandoff() {
+    if (kIsWeb) return;
+    if (!UserPreferenceService.instance.preferences.videoBackgroundAudioHandoff) {
+      return;
+    }
+    final track = _matchedAudioTrack;
+    if (track == null || !_isVideoActivelyPlaying) return;
+    if (AudioPlayerController.instance.activeVideoHandoff?.videoId ==
+        _activeVideoId) {
+      return;
+    }
+
+    _isVideoActivelyPlaying = false;
+    pausePlatformMainVideo();
+    final rawSec = _currentPositionSeconds.round();
+    final initialPosition = Duration(seconds: rawSec < 0 ? 0 : rawSec);
+
+    unawaited(
+      AudioPlayerController.instance.startVideoBackgroundHandoff(
+        track: track,
+        videoId: _activeVideoId,
+        initialPosition: initialPosition,
+      ),
+    );
+  }
+
+  /// Restores the video player to the latest background audio position on
+  /// foreground return, respecting lock-screen pauses and track skips.
+  Future<void> _handleForegroundAudioToVideoResume() async {
+    final activeHandoff = AudioPlayerController.instance.activeVideoHandoff;
+    if (activeHandoff == null || activeHandoff.videoId != _activeVideoId) {
+      return;
+    }
+
+    final completion =
+        await AudioPlayerController.instance.completeVideoBackgroundHandoff(
+      expectedVideoId: _activeVideoId,
+    );
+    if (completion == null || !mounted) return;
+
+    if (completion.trackChangedDuringBackground) {
+      _isVideoActivelyPlaying = false;
+      return;
+    }
+
+    final targetSec = completion.targetVideoPositionSeconds.toDouble();
+    _currentPositionSeconds = targetSec;
+    seekPlatformMainVideoTo(targetSec);
+
+    if (completion.wasAudioPlaying) {
+      _isVideoActivelyPlaying = true;
+      resumePlatformMainVideo();
+    } else {
+      _isVideoActivelyPlaying = false;
+      pausePlatformMainVideo();
+    }
   }
 
   Future<void> _checkAudioTrack() async {
+    final requestedVideoId = _activeVideoId;
     try {
-      final track = await AudioCatalogService().findTrackByYoutubeId(_activeVideoId);
-      if (mounted) {
+      final track = await AudioCatalogService().findTrackByYoutubeId(requestedVideoId);
+      if (mounted && requestedVideoId == _activeVideoId) {
         setState(() {
           _matchedAudioTrack = track;
         });
@@ -127,8 +367,46 @@ class _VideoPlayerScreenState extends State<VideoPlayerScreen> {
     } catch (_) {}
   }
 
+  void _onQueueChanged() {
+    if (!mounted || !_isQueueBound || !_routeIsCurrent) return;
+    final qState = _queueController.state;
+    if (!qState.hasQueue) {
+      _detachQueue();
+      return;
+    }
+
+    final nextList = List<Video>.of(qState.queue);
+    final nextIndex = qState.currentIndex.clamp(0, nextList.length - 1);
+    final nextVideo = nextList[nextIndex];
+    if (nextVideo.id != _activeVideoId) {
+      _switchToPlaylistVideo(nextList, nextIndex);
+    } else {
+      setState(() {
+        _playlist = nextList;
+        _playlistIndex = nextIndex;
+      });
+    }
+  }
+
+  void _detachQueue() {
+    _queueController.removeListener(_onQueueChanged);
+    setState(() {
+      _isQueueBound = false;
+      _playlist = [];
+      _playlistIndex = 0;
+    });
+  }
+
   void _playNextInPlaylist() {
     if (_playlist.isEmpty) return;
+    if (_isQueueBound) {
+      if (_playlistIndex < _playlist.length - 1) {
+        _queueController.skipNext();
+      } else if (_loopMode == PlaylistLoopMode.all) {
+        _queueController.selectAt(0);
+      }
+      return;
+    }
     if (_playlistIndex < _playlist.length - 1) {
       _selectVideoFromPlaylist(_playlistIndex + 1);
     } else if (_loopMode == PlaylistLoopMode.all) {
@@ -136,27 +414,86 @@ class _VideoPlayerScreenState extends State<VideoPlayerScreen> {
     }
   }
 
-  void _playPreviousInPlaylist() {
-    if (_playlist.isNotEmpty && _playlistIndex > 0) {
-      _selectVideoFromPlaylist(_playlistIndex - 1);
+  Video? get _nextAutoplayVideo {
+    final inPlaylist = _playlistIndex >= 0 &&
+        _playlistIndex < _playlist.length &&
+        _playlist[_playlistIndex].id == _activeVideoId;
+    if (inPlaylist) {
+      if (_loopMode == PlaylistLoopMode.one) return _playlist[_playlistIndex];
+      final nextIndex = _playlistIndex + 1;
+      if (nextIndex < _playlist.length) return _playlist[nextIndex];
+      if (_loopMode == PlaylistLoopMode.all) return _playlist.first;
     }
+    return _relatedVideos.firstOrNull;
+  }
+
+  void _playNextNow() {
+    _cancelAutoplayCountdown();
+    final next = _nextAutoplayVideo;
+    if (next == null) return;
+    if (next.id == _activeVideoId) {
+      _saveAndResetPosition();
+      seekPlatformMainVideoTo(0);
+      resumePlatformMainVideo();
+      return;
+    }
+    _navigateToVideo(next);
+  }
+
+  void _playPreviousInPlaylist() {
+    if (_playlist.isEmpty || _playlistIndex <= 0) return;
+    if (_isQueueBound) {
+      _queueController.skipPrevious();
+      return;
+    }
+    _selectVideoFromPlaylist(_playlistIndex - 1);
   }
 
   void _selectVideoFromPlaylist(int index) {
     if (index < 0 || index >= _playlist.length) return;
-    final nextVid = _playlist[index];
+    if (_isQueueBound) {
+      _queueController.selectAt(index);
+      return;
+    }
+    _switchToPlaylistVideo(_playlist, index);
+  }
+
+  void _switchToPlaylistVideo(List<Video> list, int index) {
+    if (index < 0 || index >= list.length) return;
+    _cancelAutoplayCountdown();
+    _saveAndResetPosition();
+    unawaited(AudioPlayerController.instance.pause());
+    final nextVid = list[index];
     setState(() {
+      _playlist = list;
       _playlistIndex = index;
       _activeVideoId = nextVid.id;
       _video = nextVid;
+      _matchedAudioTrack = null;
+      _hasNote = false;
+      _isVideoActivelyPlaying = true;
+      _activeStartSeconds = null;
+      _restoredStartSeconds = null;
     });
+    _loadRelatedVideos(reset: true);
     UserService().addToHistory(nextVid);
     _loadVideoDetails();
-    _loadRelatedVideos();
     _checkAudioTrack();
+    _loadNoteStatus();
   }
 
   void _toggleShuffle() {
+    if (_isQueueBound) {
+      final nextShuffle = !_isShuffle;
+      setState(() => _isShuffle = nextShuffle);
+      if (nextShuffle && _playlist.isNotEmpty) {
+        final current = _playlist[_playlistIndex];
+        final remaining = List<Video>.from(_playlist)..removeAt(_playlistIndex);
+        remaining.shuffle();
+        _queueController.setQueue([current, ...remaining], initialIndex: 0);
+      }
+      return;
+    }
     setState(() {
       _isShuffle = !_isShuffle;
       if (_isShuffle && _playlist.isNotEmpty) {
@@ -170,39 +507,83 @@ class _VideoPlayerScreenState extends State<VideoPlayerScreen> {
   }
 
   Future<void> _loadVideoDetails() async {
+    final generation = ++_videoDetailsGeneration;
+    final requestedVideoId = _activeVideoId;
+    AnalyticsService.instance.trackFeatureAction(
+      'video_player',
+      'video_play',
+      metadata: {'videoId': requestedVideoId},
+    );
+    final shouldLoadRecommendations = _video == null;
     try {
       dynamic response;
       try {
-        response = await _apiClient.dio.get('/api/videos/$_activeVideoId');
+        response = await _apiClient.dio.get('/api/videos/$requestedVideoId');
       } catch (_) {
-        response = await _apiClient.dio.get('/videos/$_activeVideoId');
+        response = await _apiClient.dio.get('/videos/$requestedVideoId');
       }
 
       if (response.statusCode == 200 && response.data != null) {
         final loaded = Video.fromJson(response.data as Map<String, dynamic>);
-        if (mounted) {
+        if (mounted && generation == _videoDetailsGeneration) {
           setState(() {
             _video = loaded;
           });
         }
+        if (generation != _videoDetailsGeneration) return;
         UserService().addToHistory(loaded);
+        if (shouldLoadRecommendations) {
+          await _loadRelatedVideos(reset: true);
+        }
       }
     } catch (e) {
       debugPrint('Error loading video details: $e');
+      if (generation == _videoDetailsGeneration &&
+          shouldLoadRecommendations &&
+          _video != null) {
+        await _loadRelatedVideos(reset: true);
+      }
     }
   }
 
-  Future<void> _loadRelatedVideos() async {
+  Future<void> _loadRelatedVideos({bool reset = false}) async {
+    final current = _video;
+    if (current == null ||
+        (current.channelId.isEmpty &&
+            (current.groupId == null || current.groupId!.isEmpty))) {
+      return;
+    }
+    if (reset) {
+      _relatedGeneration++;
+      _isLoadingRelated = false;
+      _relatedVideos = [];
+      _hasMoreRelated = true;
+      _relatedCursorPublishedBefore = current.publishedAt;
+      _relatedCursorBeforeId = current.id;
+      if (_watchScrollController.hasClients) {
+        _watchScrollController.jumpTo(0);
+      }
+    }
+    await _loadMoreRelatedVideos(_relatedGeneration);
+  }
+
+  Future<void> _loadMoreRelatedVideos(int generation) async {
+    final current = _video;
+    if (_isLoadingRelated || !_hasMoreRelated || current == null) return;
+    _isLoadingRelated = true;
+    if (mounted) setState(() {});
     try {
       final queryParams = <String, dynamic>{
         'type': 'VIDEO',
-        'limit': 20,
+        'sort': 'latest',
+        if (current.channelId.isNotEmpty) 'channelId': current.channelId,
+        if (current.channelId.isEmpty && current.groupId != null)
+          'groupId': current.groupId,
+        'limit': _recommendationsPageSize,
+        if (_relatedCursorPublishedBefore != null)
+          'publishedBefore': _relatedCursorPublishedBefore!.toIso8601String(),
+        if (_relatedCursorBeforeId != null) 'beforeId': _relatedCursorBeforeId,
       };
-      if (_video?.category != null &&
-          _video!.category != 'All' &&
-          _video!.category!.isNotEmpty) {
-        queryParams['category'] = _video!.category;
-      }
 
       dynamic response;
       try {
@@ -217,26 +598,144 @@ class _VideoPlayerScreenState extends State<VideoPlayerScreen> {
         final dynamic raw = response.data;
         final List<dynamic> list =
             raw is List ? raw : (raw['videos'] ?? raw['data'] ?? []);
-        if (mounted) {
+        if (mounted && generation == _relatedGeneration) {
+          final page = list
+              .whereType<Map<String, dynamic>>()
+              .where((json) => !Short.isShort(json))
+              .map((json) => Video.fromJson(json))
+              .where((video) => video.id != current.id && video.type != 'SHORT')
+              .toList();
+          final knownIds = _relatedVideos.map((video) => video.id).toSet();
+          final uniquePage = page.where((video) => knownIds.add(video.id)).toList();
           setState(() {
-            _relatedVideos = list
-                .whereType<Map<String, dynamic>>()
-                .where((json) => !Short.isShort(json))
-                .map((v) => Video.fromJson(v))
-                .where((v) => v.id != _activeVideoId && v.type != 'SHORT')
-                .take(15)
-                .toList();
+            _relatedVideos = [..._relatedVideos, ...uniquePage];
+            _hasMoreRelated = list.length == _recommendationsPageSize;
+            if (page.isNotEmpty) {
+              final last = page.last;
+              _relatedCursorPublishedBefore = last.publishedAt;
+              _relatedCursorBeforeId = last.id;
+            }
           });
         }
       }
     } catch (e) {
       debugPrint('Error loading related videos: $e');
+    } finally {
+      if (generation == _relatedGeneration) {
+        _isLoadingRelated = false;
+        if (mounted) setState(() {});
+      }
     }
   }
 
+  void _onWatchScroll() {
+    if (!_watchScrollController.hasClients || _isLoadingRelated || !_hasMoreRelated) return;
+    if (_watchScrollController.position.extentAfter < 500) {
+      _loadMoreRelatedVideos(_relatedGeneration);
+    }
+  }
+
+  Future<void> _onPlaybackEnded() async {
+    _isVideoActivelyPlaying = false;
+    if (!mounted || !_isAutoplay || !_routeIsCurrent) return;
+    final endedVideoId = _activeVideoId;
+    if (_nextAutoplayVideo == null && _hasMoreRelated) {
+      await _loadMoreRelatedVideos(_relatedGeneration);
+    }
+    if (mounted &&
+        _isAutoplay &&
+        _routeIsCurrent &&
+        _activeVideoId == endedVideoId &&
+        _nextAutoplayVideo != null) {
+      _startAutoplayCountdown();
+    }
+  }
+
+  void _startAutoplayCountdown() {
+    _cancelAutoplayCountdown();
+    setState(() => _autoplayCountdown = 5);
+    _autoplayCountdownTimer = Timer.periodic(const Duration(seconds: 1), (timer) {
+      if (!mounted ||
+          !_isAutoplay ||
+          !_routeIsCurrent ||
+          _nextAutoplayVideo == null) {
+        _cancelAutoplayCountdown();
+        return;
+      }
+      final remaining = _autoplayCountdown ?? 0;
+      if (remaining <= 1) {
+        _playNextNow();
+      } else {
+        setState(() => _autoplayCountdown = remaining - 1);
+      }
+    });
+  }
+
+  void _cancelAutoplayCountdown() {
+    _autoplayCountdownTimer?.cancel();
+    _autoplayCountdownTimer = null;
+    if (_autoplayCountdown != null && mounted) {
+      setState(() => _autoplayCountdown = null);
+    }
+  }
+
+  void _saveAndResetPosition() {
+    _positionSaveTimer?.cancel();
+    _positionSaveTimer = null;
+    if (_currentPositionSeconds > 0) {
+      final durationSec = _video != null
+          ? Short.parseDurationInSeconds(_video!.duration)
+          : null;
+      UserService().saveVideoPosition(
+        _activeVideoId,
+        _currentPositionSeconds,
+        durationSeconds:
+            durationSec != null && durationSec > 0 ? durationSec : null,
+      );
+    }
+    _currentPositionSeconds = 0;
+  }
+
+  void _goToMoment(int i) {
+    final ctx = _momentCtx;
+    if (ctx == null || i < 0 || i >= ctx.moments.length) return;
+    final next = ctx.withIndex(i);
+    final m = next.current.moment;
+    if (m.videoId == _activeVideoId) {
+      setState(() => _momentCtx = next);
+      seekPlatformMainVideoTo(m.startSeconds.toDouble());
+      resumePlatformMainVideo();
+      return;
+    }
+    if (next.canSwitchWatch) context.pushReplacement(next.currentWatchRoute, extra: next.routeExtra());
+  }
+
+  void _replayMoment() {
+    final ctx = _momentCtx;
+    if (ctx == null) return;
+    seekPlatformMainVideoTo(ctx.current.moment.startSeconds.toDouble());
+    resumePlatformMainVideo();
+  }
+
+  Widget _buildMomentBanner() {
+    final ctx = _momentCtx!;
+    return MomentBanner(
+      momentContext: ctx,
+      onPrevious: ctx.hasPrevious ? () => _goToMoment(ctx.index - 1) : null,
+      onReplay: _replayMoment,
+      onNext: ctx.hasNext ? () => _goToMoment(ctx.index + 1) : null,
+    );
+  }
+
+  Widget _buildMomentList() =>
+      MomentListSection(momentContext: _momentCtx!, onSelect: _goToMoment);
+
   void _shareVideo() {
+    final ctx = _momentCtx;
     final title = _video?.title;
-    final url = DeepLinkService.video(_activeVideoId);
+    final url = ctx != null
+        ? 'https://youtu.be/$_activeVideoId?t=${ctx.current.moment.startSeconds}'
+        : DeepLinkService.video(_activeVideoId);
     final text = (title != null && title.trim().isNotEmpty)
         ? 'Watch "$title" on ${AppConfig.appName}:\n$url'
         : 'Watch on ${AppConfig.appName}:\n$url';
@@ -250,26 +749,146 @@ class _VideoPlayerScreenState extends State<VideoPlayerScreen> {
     }
   }
 
+  void _openShortsTrimmer() {
+    final durationSec = _video != null
+        ? Short.parseDurationInSeconds(_video!.duration).toDouble()
+        : 1800.0;
+
+    final initialPlayhead =
+        _currentPositionSeconds > 0 ? _currentPositionSeconds : 60.0;
+
+    String? channelLanguage;
+    final channelId = _video?.channelId ?? '';
+    if (channelId.isNotEmpty) {
+      for (final ch in _channelService.channels) {
+        if (ch.id == channelId &&
+            ch.language != null &&
+            ch.language!.isNotEmpty) {
+          channelLanguage = ch.language;
+          break;
+        }
+      }
+    }
+
+    showAdaptiveBottomSheet(
+      context: context,
+      isScrollControlled: true,
+      backgroundColor: Colors.transparent,
+      builder: (ctx) => ShortsTrimmerSheet(
+        sourceVideoId: _activeVideoId,
+        sourceVideoTitle: _video?.title ?? 'Sermon Clip',
+        sourceVideoThumbnail: _video?.thumbnailUrl,
+        sourceChannelId: _video?.channelId,
+        sourceChannelName: _video?.channelTitle,
+        sourceChannelThumbnail: _video?.channelAvatarUrl,
+        language: channelLanguage,
+        currentPlayheadSeconds: initialPlayhead,
+        totalDurationSeconds: durationSec > 0 ? durationSec : 1800.0,
+      ),
+    );
+  }
+
   void _navigateToVideo(Video video) {
+    _cancelAutoplayCountdown();
+    _saveAndResetPosition();
+    unawaited(AudioPlayerController.instance.pause());
+    final playlistIndex = _playlist.indexWhere((item) => item.id == video.id);
+    if (_isQueueBound) {
+      if (playlistIndex >= 0) {
+        _queueController.selectAt(playlistIndex);
+        return;
+      }
+      _isQueueBound = false;
+      _queueController.removeListener(_onQueueChanged);
+    }
     setState(() {
+      if (playlistIndex >= 0) {
+        _playlistIndex = playlistIndex;
+      } else {
+        _playlist = [];
+        _playlistIndex = 0;
+      }
       _activeVideoId = video.id;
       _video = video;
+      _matchedAudioTrack = null;
+      _hasNote = false;
+      _isVideoActivelyPlaying = true;
+      _activeStartSeconds = null;
+      _restoredStartSeconds = null;
     });
+    _loadRelatedVideos(reset: true);
     _loadVideoDetails();
-    _loadRelatedVideos();
+    _checkAudioTrack();
+    _loadNoteStatus();
   }
 
 
-  @override
-  void dispose() {
-    _positionSaveTimer?.cancel();
-    if (_currentPositionSeconds > 0) {
-      UserService().saveVideoPosition(_activeVideoId, _currentPositionSeconds);
+  void _enterFullScreen() {
+    _portraitExitCooldownTimer?.cancel();
+    _portraitExitCooldownTimer = null;
+    _isLockingPortraitForExit = false;
+    setState(() {
+      _isFullScreen = true;
+      _userExitedFullscreen = false;
+    });
+  }
+
+  void _exitFullScreen({required bool isPhone}) {
+    _portraitExitCooldownTimer?.cancel();
+    _portraitExitCooldownTimer = null;
+
+    if (!isPhone) {
+      // On tablets / desktop, exiting fullscreen must not force portrait lock.
+      _isLockingPortraitForExit = false;
+      setState(() {
+        _isFullScreen = false;
+        _userExitedFullscreen = false;
+      });
+      SystemChrome.setPreferredOrientations(DeviceOrientation.values);
+      return;
     }
+
+    // On phones, temporarily lock portrait while keeping _userExitedFullscreen
+    // latched across the cooldown so sensor-based landscape auto-fullscreen
+    // does not immediately re-trigger.
+    _isLockingPortraitForExit = true;
+    setState(() {
+      _isFullScreen = false;
+      _userExitedFullscreen = true;
+    });
     SystemChrome.setPreferredOrientations([
       DeviceOrientation.portraitUp,
       DeviceOrientation.portraitDown,
     ]);
+    _portraitExitCooldownTimer = Timer(const Duration(milliseconds: 500), () {
+      if (!mounted) return;
+      SystemChrome.setPreferredOrientations(DeviceOrientation.values);
+      _isLockingPortraitForExit = false;
+    });
+  }
+
+  @override
+  void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
+    if (_isQueueBound) {
+      _queueController.removeListener(_onQueueChanged);
+    }
+    _positionSaveTimer?.cancel();
+    _autoplayCountdownTimer?.cancel();
+    _portraitExitCooldownTimer?.cancel();
+    _watchScrollController
+      ..removeListener(_onWatchScroll)
+      ..dispose();
+    if (_currentPositionSeconds > 0) {
+      final dur = UserService.parseDurationSeconds(_video?.duration);
+      UserService().saveVideoPosition(
+        _activeVideoId,
+        _currentPositionSeconds,
+        durationSeconds: dur > 0 ? dur : null,
+      );
+    }
+    SystemChrome.setPreferredOrientations(DeviceOrientation.values);
+    SystemChrome.setEnabledSystemUIMode(SystemUiMode.edgeToEdge);
     super.dispose();
   }
 
@@ -283,12 +902,17 @@ class _VideoPlayerScreenState extends State<VideoPlayerScreen> {
     // On tablets, web, and desktop, landscape is normal orientation and renders
     // the two-column YouTube layout.
     final isPhoneLandscape = isPhone && orientation == Orientation.landscape;
-    // When the device returns to portrait, clear the "user exited" gate so that
-    // the next landscape rotation can auto-enter fullscreen again.
-    if (!isPhoneLandscape && _userExitedFullscreen) {
+    // When the device returns to portrait after any programmatic exit cooldown
+    // completes, clear the "user exited" gate so the next landscape rotation
+    // can auto-enter fullscreen again.
+    if (!isPhoneLandscape &&
+        _userExitedFullscreen &&
+        !_isLockingPortraitForExit) {
       // Schedule outside build to avoid setState-during-build.
       SchedulerBinding.instance.addPostFrameCallback((_) {
-        if (mounted) setState(() => _userExitedFullscreen = false);
+        if (mounted && !_isLockingPortraitForExit) {
+          setState(() => _userExitedFullscreen = false);
+        }
       });
     }
     // Auto-enter fullscreen on phone landscape ONLY when the user hasn't
@@ -298,39 +922,35 @@ class _VideoPlayerScreenState extends State<VideoPlayerScreen> {
 
     return buildPlatformVideoPlayer(
       videoId: _activeVideoId,
-      startSeconds: widget.startSeconds ?? _restoredStartSeconds,
+      startSeconds: _activeStartSeconds ?? _restoredStartSeconds,
       isFullScreen: isFullscreen,
       onToggleFullScreen: () {
-        if (_isFullScreen || isPhoneLandscape) {
-          // Exiting fullscreen: lock portrait so the sensor-based auto-fullscreen
-          // doesn't immediately re-trigger while the device is still landscape.
-          setState(() {
-            _isFullScreen = false;
-            _userExitedFullscreen = true;
-          });
-          SystemChrome.setPreferredOrientations([
-            DeviceOrientation.portraitUp,
-            DeviceOrientation.portraitDown,
-          ]);
-          Future.delayed(const Duration(milliseconds: 500), () {
-            if (mounted) {
-              SystemChrome.setPreferredOrientations(DeviceOrientation.values);
-            }
-          });
+        if (isFullscreen) {
+          _exitFullScreen(isPhone: isPhone);
         } else {
-          setState(() => _isFullScreen = true);
+          _enterFullScreen();
         }
+      },
+      onPlaybackStateChanged: (isPlaying) {
+        _isVideoActivelyPlaying = isPlaying;
       },
       onPositionChanged: (pos) {
         _currentPositionSeconds = pos.inMilliseconds / 1000.0;
-        _positionSaveTimer?.cancel();
-        _positionSaveTimer = Timer(const Duration(seconds: 4), () {
-          if (_currentPositionSeconds > 0) {
-            UserService()
-                .saveVideoPosition(_activeVideoId, _currentPositionSeconds);
-          }
-        });
+        if (_positionSaveTimer == null || !_positionSaveTimer!.isActive) {
+          _positionSaveTimer = Timer(const Duration(seconds: 4), () {
+            if (!mounted) return;
+            if (_currentPositionSeconds > 0) {
+              final dur = UserService.parseDurationSeconds(_video?.duration);
+              UserService().saveVideoPosition(
+                _activeVideoId,
+                _currentPositionSeconds,
+                durationSeconds: dur > 0 ? dur : null,
+              );
+            }
+          });
+        }
       },
+      onEnded: _onPlaybackEnded,
       builder: (context, player) {
         final tokens = context.tokens;
         // KeyedSubtree guarantees that Flutter will NEVER tear down the native
@@ -339,32 +959,19 @@ class _VideoPlayerScreenState extends State<VideoPlayerScreen> {
           key: _playerSubtreeKey,
           child: player,
         );
+        final playerSurface = _buildPlayerSurface(context, persistentPlayer);
 
         if (isFullscreen) {
           return PopScope(
-            canPop: !_isFullScreen,
+            canPop: !isFullscreen,
             onPopInvokedWithResult: (didPop, result) {
-              if (!didPop && _isFullScreen) {
-                // Exiting fullscreen via back button: also lock portrait.
-                setState(() {
-                  _isFullScreen = false;
-                  _userExitedFullscreen = true;
-                });
-                SystemChrome.setPreferredOrientations([
-                  DeviceOrientation.portraitUp,
-                  DeviceOrientation.portraitDown,
-                ]);
-                Future.delayed(const Duration(milliseconds: 500), () {
-                  if (mounted) {
-                    SystemChrome.setPreferredOrientations(
-                        DeviceOrientation.values);
-                  }
-                });
+              if (!didPop && isFullscreen) {
+                _exitFullScreen(isPhone: isPhone);
               }
             },
             child: Scaffold(
               backgroundColor: tokens.scrim,
-              body: SizedBox.expand(child: persistentPlayer),
+              body: SizedBox.expand(child: playerSurface),
             ),
           );
         }
@@ -374,11 +981,12 @@ class _VideoPlayerScreenState extends State<VideoPlayerScreen> {
           body: SafeArea(
             top: false,
             bottom: true,
-            child: SingleChildScrollView(
-              child: screenClass.isCompact
-                  ? _buildCompactLayout(context, persistentPlayer)
-                  : _buildExpandedLayout(context, persistentPlayer),
-            ),
+            child: screenClass.isCompact
+                ? _buildCompactLayout(context, playerSurface)
+                : SingleChildScrollView(
+                    controller: _watchScrollController,
+                    child: _buildExpandedLayout(context, playerSurface),
+                  ),
           ),
         );
       },
@@ -403,7 +1011,7 @@ class _VideoPlayerScreenState extends State<VideoPlayerScreen> {
             child: Text(
               AppConfig.appName.isNotEmpty
                   ? AppConfig.appName
-                  : 'ChristianTube',
+                  : 'ChristianApp',
               maxLines: 1,
               overflow: TextOverflow.ellipsis,
               style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 16),
@@ -466,63 +1074,76 @@ class _VideoPlayerScreenState extends State<VideoPlayerScreen> {
   // ── Compact (Phone Portrait) Layout ────────────────────────────────────────
   Widget _buildCompactLayout(BuildContext context, Widget player) {
     final tokens = context.tokens;
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        // Video Player (fills width)
-        AspectRatio(
-          aspectRatio: 16 / 9,
-          child: Container(
-            color: tokens.scrim,
-            child: player,
+    return CustomScrollView(
+      controller: _watchScrollController,
+      slivers: [
+        SliverToBoxAdapter(
+          child: AspectRatio(
+            aspectRatio: 16 / 9,
+            child: Container(
+              color: tokens.scrim,
+              child: player,
+            ),
           ),
         ),
-        const SizedBox(height: 12),
-
-        // Title & Views
-        Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 14),
-          child: _buildTitle(context, fontSize: 16),
-        ),
-        const SizedBox(height: 6),
-        Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 14),
-          child: _buildViewsAndDate(context),
-        ),
-        const SizedBox(height: 12),
-
-        // Channel Header Row
-        Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 14),
-          child: _buildChannelInfo(context),
-        ),
-        const SizedBox(height: 12),
-
-        // Horizontally Scrollable Action Pills
-        SingleChildScrollView(
-          scrollDirection: Axis.horizontal,
-          padding: const EdgeInsets.symmetric(horizontal: 14),
-          child: _buildActionButtons(context),
-        ),
-        const SizedBox(height: 12),
-
-        // Expandable Description Box
-        Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 14),
-          child: _buildDescriptionCard(context),
-        ),
-        const SizedBox(height: 14),
-
-        // Playlist Queue Widget (if active)
-        if (_playlist.isNotEmpty)
-          Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 4),
-            child: _buildPlaylistWidget(context),
-          ),
-
-        // Up Next Recommendations
-        ..._relatedChildren(context),
-        const SizedBox(height: 32),
+              SliverToBoxAdapter(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    const SizedBox(height: 12),
+                    Padding(
+                      padding: const EdgeInsets.symmetric(horizontal: 14),
+                      child: _buildTitle(context, fontSize: 16),
+                    ),
+                    const SizedBox(height: 6),
+                    Padding(
+                      padding: const EdgeInsets.symmetric(horizontal: 14),
+                      child: _buildViewsAndDate(context),
+                    ),
+                    const SizedBox(height: 12),
+                    Padding(
+                      padding: const EdgeInsets.symmetric(horizontal: 14),
+                      child: _buildChannelInfo(context),
+                    ),
+                    const SizedBox(height: 12),
+                    SingleChildScrollView(
+                      scrollDirection: Axis.horizontal,
+                      padding: const EdgeInsets.symmetric(horizontal: 14),
+                      child: _buildActionButtons(context),
+                    ),
+                    const SizedBox(height: 12),
+                    Padding(
+                      padding: const EdgeInsets.symmetric(horizontal: 14),
+                      child: _buildDescriptionCard(context),
+                    ),
+                    const SizedBox(height: 14),
+                    if (_momentCtx != null)
+                      Padding(
+                        padding: const EdgeInsets.symmetric(horizontal: 14),
+                        child: Column(children: [
+                          _buildMomentBanner(),
+                          const SizedBox(height: 12),
+                          _buildMomentList(),
+                          const SizedBox(height: 14),
+                        ]),
+                      ),
+                    if (_playlist.isNotEmpty)
+                      Padding(
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 14,
+                          vertical: 4,
+                        ),
+                        child: _buildPlaylistWidget(
+                          context,
+                          scrollableList: false,
+                        ),
+                      ),
+                    _buildRelatedHeader(context),
+                  ],
+                ),
+              ),
+              ..._relatedSlivers(context),
+        const SliverToBoxAdapter(child: SizedBox(height: 32)),
       ],
     );
   }
@@ -542,12 +1163,10 @@ class _VideoPlayerScreenState extends State<VideoPlayerScreen> {
         child: Row(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            // ── Primary Column (Left) ────────────────────────────────────────
             Expanded(
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  // Video Player (16:9 Aspect Ratio with rounded corners, capped at 1280)
                   Center(
                     child: ConstrainedBox(
                       constraints: const BoxConstraints(maxWidth: 1280),
@@ -564,34 +1183,35 @@ class _VideoPlayerScreenState extends State<VideoPlayerScreen> {
                     ),
                   ),
                   const SizedBox(height: 14),
-
-                  // Video Title (Large bold typography)
                   _buildTitle(context, fontSize: 20),
                   const SizedBox(height: 8),
-
-                  // Channel & Action Bar (Desktop Row or responsive wrap)
+                  _buildViewsAndDate(context),
+                  const SizedBox(height: 8),
                   _buildDesktopChannelAndActionsRow(context),
                   const SizedBox(height: 16),
-
-                  // Expandable Description Box
                   _buildDescriptionCard(context),
                   const SizedBox(height: 24),
                 ],
               ),
             ),
             SizedBox(width: outerPadding),
-
-            // ── Secondary Column (Right Sidebar) ─────────────────────────────
             SizedBox(
               width: sidebarWidth,
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
+                  if (_momentCtx != null) ...[
+                    _buildMomentBanner(),
+                    const SizedBox(height: 12),
+                    _buildMomentList(),
+                    const SizedBox(height: 16),
+                  ],
                   if (_playlist.isNotEmpty) ...[
                     _buildPlaylistWidget(context),
                     const SizedBox(height: 16),
                   ],
-                  ..._relatedChildren(context),
+                  _buildRelatedHeader(context),
+                  ..._relatedCards(context),
                   const SizedBox(height: 32),
                 ],
               ),
@@ -609,13 +1229,21 @@ class _VideoPlayerScreenState extends State<VideoPlayerScreen> {
 
     return LayoutBuilder(
       builder: (context, constraints) {
-        if (constraints.maxWidth >= 720) {
+        if (ScreenClass.ofWidth(constraints.maxWidth) != ScreenClass.compact) {
           return Row(
             crossAxisAlignment: CrossAxisAlignment.center,
             children: [
               Expanded(child: channelWidget),
               const SizedBox(width: 16),
-              actionsWidget,
+              Flexible(
+                child: Align(
+                  alignment: Alignment.centerRight,
+                  child: SingleChildScrollView(
+                    scrollDirection: Axis.horizontal,
+                    child: actionsWidget,
+                  ),
+                ),
+              ),
             ],
           );
         }
@@ -722,7 +1350,19 @@ class _VideoPlayerScreenState extends State<VideoPlayerScreen> {
                             style: const TextStyle(
                                 fontWeight: FontWeight.bold, fontSize: 13),
                           ),
-                          if (_video?.subscriberCount != null)
+                          if (_video?.groupName != null &&
+                              _video!.groupName!.isNotEmpty)
+                            Text(
+                              _video!.groupName!,
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: TextStyle(
+                                color: context.accent,
+                                fontSize: 12,
+                                fontWeight: FontWeight.w600,
+                              ),
+                            )
+                          else if (_video?.subscriberCount != null)
                             Text(
                               '${Formatters.formatSubscribers(_video!.subscriberCount)} subscribers',
                               maxLines: 1,
@@ -739,187 +1379,164 @@ class _VideoPlayerScreenState extends State<VideoPlayerScreen> {
                 ),
               ),
             ),
-            const SizedBox(width: 8),
+            if (_video?.channelId.isNotEmpty == true) ...[
+              const SizedBox(width: 8),
 
-            // Follow Button
-            ElevatedButton(
-              style: ElevatedButton.styleFrom(
-                backgroundColor:
-                    isSubscribed ? tokens.surfaceVariant : context.accent,
-                foregroundColor:
-                    isSubscribed ? tokens.onSurface : tokens.onScrim,
-                elevation: 0,
-                shape: RoundedRectangleBorder(
-                  borderRadius: BorderRadius.circular(20),
+              // Follow Button
+              ElevatedButton(
+                style: ElevatedButton.styleFrom(
+                  backgroundColor:
+                      isSubscribed ? tokens.surfaceVariant : context.accent,
+                  foregroundColor:
+                      isSubscribed ? tokens.onSurface : tokens.onScrim,
+                  elevation: 0,
+                  shape: RoundedRectangleBorder(
+                    borderRadius: BorderRadius.circular(20),
+                  ),
+                  padding:
+                      const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
+                  minimumSize: const Size(0, 40),
+                  tapTargetSize: MaterialTapTargetSize.padded,
                 ),
-                padding:
-                    const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
-                minimumSize: const Size(0, 40),
-                tapTargetSize: MaterialTapTargetSize.padded,
+                onPressed: () {
+                  if (_video?.channelId.isNotEmpty == true) {
+                    _channelService.toggleFollow(_video!.channelId);
+                  }
+                },
+                child: Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Icon(
+                      isSubscribed ? Icons.check : Icons.add,
+                      size: 15,
+                    ),
+                    const SizedBox(width: 4),
+                    Text(
+                      isSubscribed ? 'Following' : 'Follow',
+                      style: const TextStyle(
+                          fontSize: 13, fontWeight: FontWeight.bold),
+                    ),
+                  ],
+                ),
               ),
-              onPressed: () {
-                if (_video?.channelId.isNotEmpty == true) {
-                  _channelService.toggleFollow(_video!.channelId);
-                }
-              },
-              child: Row(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  Icon(
-                    isSubscribed ? Icons.check : Icons.add,
-                    size: 15,
-                  ),
-                  const SizedBox(width: 4),
-                  Text(
-                    isSubscribed ? 'Following' : 'Follow',
-                    style: const TextStyle(
-                        fontSize: 13, fontWeight: FontWeight.bold),
-                  ),
-                ],
-              ),
-            ),
+            ],
           ],
         );
       },
     );
   }
 
-  // ── Action Buttons (Like, Dislike, Clip, Share, Save, YouTube) ─────────────
+  // ── Action Buttons (Favourite, Clip, Share, Save, YouTube) ─────────────────
   Widget _buildActionButtons(BuildContext context) {
-    final tokens = context.tokens;
-    return Row(
-      mainAxisSize: MainAxisSize.min,
-      children: [
-        if (_matchedAudioTrack != null) ...[
-          _buildActionPill(
-            icon: Icons.headphones,
-            label: 'Listen to Audio',
-            onTap: () {
-              final pos = _currentPositionSeconds.toInt();
-              pausePlatformMainVideo();
-              AudioPlayerController.instance.playTrack(
-                _matchedAudioTrack!,
-                resumePositionSec: pos,
+    return AnimatedBuilder(
+      animation: Listenable.merge([
+        UserService(),
+        UserSyncService.instance,
+        WatchLaterService.instance,
+        PlaylistService.instance,
+      ]),
+      builder: (context, _) {
+        final targetId = _video?.id ?? _activeVideoId;
+        final isShort = _video?.type == 'SHORT';
+        final favouriteItemType = isShort
+            ? UserSyncService.favouriteShortType
+            : UserSyncService.favouriteVideoType;
+        final isFavourite = targetId.isNotEmpty &&
+            (isShort
+                ? UserSyncService.instance
+                    .isFavourite(favouriteItemType, targetId)
+                : UserService().isVideoFavourite(targetId));
+        final isSaved = targetId.isNotEmpty &&
+            (WatchLaterService.instance.isWatchLater(targetId) ||
+                PlaylistService.instance.isVideoInAnyPlaylist(targetId));
+        return VideoActionBar(
+          isFavourite: isFavourite,
+          isSaved: isSaved,
+          onToggleFavourite: () async {
+            if (targetId.isEmpty) return;
+            final messenger = ScaffoldMessenger.of(context);
+            final nextFavourite = !isFavourite;
+            if (!isShort) {
+              await UserService()
+                  .setVideoFavourite(targetId, nextFavourite, video: _video);
+              messenger.hideCurrentSnackBar();
+              messenger.showSnackBar(
+                SnackBar(
+                  content: Text(
+                    nextFavourite
+                        ? 'Saved to Favourites'
+                        : 'Removed from Favourites',
+                  ),
+                  duration: const Duration(seconds: 2),
+                  behavior: SnackBarBehavior.floating,
+                ),
               );
-              FullAudioPlayerSheet.show(context);
-            },
-          ),
-          const SizedBox(width: 8),
-        ],
-
-        // Like / Dislike Segmented Pill
-        Container(
-          decoration: BoxDecoration(
-            color: tokens.surfaceVariant,
-            borderRadius: BorderRadius.circular(20),
-          ),
-          child: Row(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              InkWell(
-                borderRadius:
-                    const BorderRadius.horizontal(left: Radius.circular(20)),
-                onTap: () {
-                  setState(() {
-                    _isLiked = !_isLiked;
-                    if (_isLiked) _isDisliked = false;
-                  });
-                },
-                child: Padding(
-                  padding:
-                      const EdgeInsets.symmetric(horizontal: 12, vertical: 7),
-                  child: Row(
-                    children: [
-                      Icon(
-                        _isLiked ? Icons.thumb_up : Icons.thumb_up_outlined,
-                        size: 16,
-                        color: _isLiked
-                            ? Theme.of(context).colorScheme.primary
-                            : null,
-                      ),
-                      const SizedBox(width: 5),
-                      Text(
-                        _isLiked ? '1' : 'Like',
-                        style: const TextStyle(
-                            fontSize: 12, fontWeight: FontWeight.w600),
-                      ),
-                    ],
-                  ),
+              return;
+            }
+            if (UserSyncService.instance.activeUserId == null) {
+              messenger.showSnackBar(
+                const SnackBar(
+                  content: Text('Sign in to save favourite videos'),
+                  duration: Duration(seconds: 2),
+                  behavior: SnackBarBehavior.floating,
                 ),
-              ),
-              Container(
-                width: 1,
-                height: 18,
-                color: tokens.surfaceBorder,
-              ),
-              InkWell(
-                borderRadius:
-                    const BorderRadius.horizontal(right: Radius.circular(20)),
-                onTap: () {
-                  setState(() {
-                    _isDisliked = !_isDisliked;
-                    if (_isDisliked) _isLiked = false;
-                  });
-                },
-                child: Padding(
-                  padding:
-                      const EdgeInsets.symmetric(horizontal: 12, vertical: 7),
-                  child: Icon(
-                    _isDisliked ? Icons.thumb_down : Icons.thumb_down_outlined,
-                    size: 16,
-                    color: _isDisliked
-                        ? Theme.of(context).colorScheme.error
-                        : null,
-                  ),
+              );
+              return;
+            }
+            await UserSyncService.instance.setFavourite(
+              itemType: favouriteItemType,
+              itemId: targetId,
+              favourite: nextFavourite,
+            );
+            messenger.hideCurrentSnackBar();
+            messenger.showSnackBar(
+              SnackBar(
+                content: Text(
+                  nextFavourite
+                      ? 'Saved to Favourites'
+                      : 'Removed from Favourites',
                 ),
+                duration: const Duration(seconds: 2),
+                behavior: SnackBarBehavior.floating,
               ),
-            ],
-          ),
-        ),
-        const SizedBox(width: 8),
-
-        // Share
-        _buildActionPill(
-          icon: Icons.share_outlined,
-          label: 'Share',
-          onTap: _shareVideo,
-        ),
-        const SizedBox(width: 8),
-
-        // Ask AI
-        _buildActionPill(
-          icon: Icons.auto_awesome,
-          label: 'Ask AI',
-          onTap: () => AiSearchLauncher.launchVideoSummary(
+            );
+          },
+          matchedAudioTrack: _matchedAudioTrack,
+          onListenAudio: _matchedAudioTrack == null
+              ? null
+              : () {
+                  final pos = _currentPositionSeconds.toInt();
+                  _isVideoActivelyPlaying = false;
+                  pausePlatformMainVideo();
+                  AudioPlayerController.instance.playTrack(
+                    _matchedAudioTrack!,
+                    resumePositionSec: pos,
+                  );
+                  FullAudioPlayerSheet.show(context);
+                },
+          onClip: _openShortsTrimmer,
+          onNote: _openNoteEditor,
+          hasNote: _hasNote,
+          onShare: _shareVideo,
+          onAskAi: () => AiSearchLauncher.launchVideoSummary(
             context,
             videoId: widget.videoId,
             title: _video?.title,
           ),
-        ),
-        const SizedBox(width: 8),
-
-        // Save
-        _buildActionPill(
-          icon: Icons.bookmark_add_outlined,
-          label: 'Save',
-          onTap: () {
+          shareLabel: _momentCtx != null
+              ? 'Share at ${formatMomentTime(_momentCtx!.current.moment.startSeconds)}'
+              : 'Share',
+          onSave: () {
             if (_video != null) {
-              VideoOptionsBottomSheet.show(
+              SaveToPlaylistSheet.show(
                 context,
                 video: _video!,
               );
             }
           },
-        ),
-        const SizedBox(width: 8),
-
-        // YouTube
-        _buildActionPill(
-          icon: Icons.open_in_new,
-          label: 'YouTube',
-          onTap: _openInYouTubeApp,
-        ),
-      ],
+          onOpenYouTube: _openInYouTubeApp,
+        );
+      },
     );
   }
 
@@ -998,9 +1615,14 @@ class _VideoPlayerScreenState extends State<VideoPlayerScreen> {
   }
 
   // ── Playlist Widget ────────────────────────────────────────────────────────
-  Widget _buildPlaylistWidget(BuildContext context) {
+  Widget _buildPlaylistWidget(
+    BuildContext context, {
+    bool scrollableList = true,
+  }) {
     return YouTubePlaylistWidget(
-      title: widget.playlistTitle ?? 'Playlist',
+      title: _isQueueBound
+          ? 'Play Now'
+          : (widget.playlistTitle ?? 'Playlist'),
       playlist: _playlist,
       currentIndex: _playlistIndex,
       onSelectVideo: _selectVideoFromPlaylist,
@@ -1011,64 +1633,271 @@ class _VideoPlayerScreenState extends State<VideoPlayerScreen> {
       isShuffle: _isShuffle,
       onToggleShuffle: _toggleShuffle,
       isAutoplay: _isAutoplay,
-      onToggleAutoplay: (val) => setState(() => _isAutoplay = val),
+      onToggleAutoplay: _setAutoplay,
+      onRemoveVideo: _isQueueBound ? _queueController.removeAt : null,
+      onClear: _isQueueBound ? _queueController.clear : null,
+      onSaveAsPlaylist: _isQueueBound ? _openSaveQueueAsPlaylistDialog : null,
+      scrollableList: scrollableList,
     );
   }
 
-  // ── Up Next / Related Videos List ──────────────────────────────────────────
-  List<Widget> _relatedChildren(BuildContext context) {
+  Future<void> _openSaveQueueAsPlaylistDialog() async {
+    if (_playlist.isEmpty) return;
+    final name = await showDialog<String>(
+      context: context,
+      builder: (_) => const _SaveQueuePlaylistDialog(),
+    );
+    if (name == null || name.isEmpty || !mounted) return;
+
+    final videos = List<Video>.of(_playlist);
+    if (videos.isEmpty) return;
+
+    final created = await _playlistService.createPlaylistWithVideos(
+      name,
+      videos: videos,
+    );
+    if (!mounted) return;
+    ScaffoldMessenger.maybeOf(context)?.showSnackBar(
+      SnackBar(
+        content: Text(
+          'Saved "${created.title}" (${created.videoCount} videos)',
+        ),
+        behavior: SnackBarBehavior.floating,
+        duration: const Duration(seconds: 2),
+      ),
+    );
+  }
+
+  Widget _buildRelatedHeader(BuildContext context) {
     final tokens = context.tokens;
-    return [
-      Padding(
-        padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 6),
-        child: Text(
-          'Up Next',
-          style: TextStyle(
-            fontWeight: FontWeight.bold,
-            fontSize: 16,
-            color: tokens.onSurface,
+    return Padding(
+      padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 6),
+      child: Row(
+        children: [
+          Expanded(
+            child: Text(
+              'Up Next',
+              style: TextStyle(
+                fontWeight: FontWeight.bold,
+                fontSize: 16,
+                color: tokens.onSurface,
+              ),
+            ),
+          ),
+          if (_playlist.isEmpty) ...[
+            const Text('Autoplay', style: TextStyle(fontSize: 12)),
+            Switch(
+              value: _isAutoplay,
+              onChanged: _setAutoplay,
+              materialTapTargetSize: MaterialTapTargetSize.shrinkWrap,
+            ),
+          ],
+        ],
+      ),
+    );
+  }
+
+  List<Widget> _relatedSlivers(BuildContext context) {
+    if (_relatedVideos.isEmpty && _isLoadingRelated) {
+      return const [
+        SliverToBoxAdapter(
+          child: Padding(
+            padding: EdgeInsets.all(16),
+            child: Center(child: CircularProgressIndicator()),
           ),
         ),
+      ];
+    }
+    if (_relatedVideos.isEmpty) {
+      return const [
+        SliverToBoxAdapter(
+          child: Padding(
+            padding: EdgeInsets.all(16),
+            child: Center(child: Text('No more videos from this channel.')),
+          ),
+        ),
+      ];
+    }
+    return [
+      SliverList.builder(
+        itemCount: _relatedVideos.length,
+        itemBuilder: (context, index) {
+          final video = _relatedVideos[index];
+          return RecommendationVideoCard(
+            key: ValueKey(video.id),
+            video: video,
+            onTap: () => _navigateToVideo(video),
+          );
+        },
       ),
-      const SizedBox(height: 4),
-      if (_relatedVideos.isEmpty)
-        const Padding(
-          padding: EdgeInsets.all(16),
-          child: Center(child: Text('Loading recommendations...')),
-        )
-      else
-        ..._relatedVideos.map((rv) => RecommendationVideoCard(
-              video: rv,
-              onTap: () => _navigateToVideo(rv),
-            )),
+      if (_isLoadingRelated)
+        const SliverToBoxAdapter(
+          child: Padding(
+            padding: EdgeInsets.all(16),
+            child: Center(child: CircularProgressIndicator()),
+          ),
+        ),
+      if (!_hasMoreRelated)
+        SliverToBoxAdapter(
+          child: Padding(
+            padding: const EdgeInsets.all(16),
+            child: Center(
+              child: Text(
+                'You’re all caught up',
+                style: TextStyle(color: context.tokens.onSurfaceMuted),
+              ),
+            ),
+          ),
+        ),
     ];
   }
 
-  Widget _buildActionPill({
-    required IconData icon,
-    required String label,
-    required VoidCallback onTap,
-  }) {
-    return InkWell(
-      onTap: onTap,
-      borderRadius: BorderRadius.circular(20),
-      child: Container(
-        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 7),
-        decoration: BoxDecoration(
-          color: context.tokens.surfaceVariant,
-          borderRadius: BorderRadius.circular(20),
+  List<Widget> _relatedCards(BuildContext context) {
+    if (_relatedVideos.isEmpty && _isLoadingRelated) {
+      return const [
+        Padding(
+          padding: EdgeInsets.all(16),
+          child: Center(child: CircularProgressIndicator()),
         ),
-        child: Row(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            Icon(icon, size: 16),
-            const SizedBox(width: 6),
-            Text(label,
-                style:
-                    const TextStyle(fontSize: 12, fontWeight: FontWeight.w600)),
-          ],
+      ];
+    }
+    if (_relatedVideos.isEmpty) {
+      return const [
+        Padding(
+          padding: EdgeInsets.all(16),
+          child: Center(child: Text('No more videos from this channel.')),
+        ),
+      ];
+    }
+    return [
+      ..._relatedVideos.map((video) => RecommendationVideoCard(
+            video: video,
+            onTap: () => _navigateToVideo(video),
+          )),
+      if (_isLoadingRelated)
+        const Padding(
+          padding: EdgeInsets.all(16),
+          child: Center(child: CircularProgressIndicator()),
+        ),
+      if (!_hasMoreRelated)
+        Padding(
+          padding: const EdgeInsets.all(16),
+          child: Center(
+            child: Text(
+              'You’re all caught up',
+              style: TextStyle(color: context.tokens.onSurfaceMuted),
+            ),
+          ),
+        ),
+    ];
+  }
+
+  Widget _buildPlayerSurface(BuildContext context, Widget player) {
+    final tokens = context.tokens;
+    if (_autoplayCountdown == null) return player;
+    final nextVideo = _nextAutoplayVideo;
+    if (nextVideo == null) return player;
+    return Stack(
+      fit: StackFit.expand,
+      children: [
+        player,
+        ColoredBox(
+          color: tokens.scrim.withValues(alpha: 0.82),
+          child: Center(
+            child: Padding(
+              padding: const EdgeInsets.all(20),
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Text(
+                    'Up next in $_autoplayCountdown seconds',
+                    style: TextStyle(color: tokens.onScrimMuted),
+                    textAlign: TextAlign.center,
+                  ),
+                  const SizedBox(height: 8),
+                  Text(
+                    nextVideo.title,
+                    maxLines: 2,
+                    overflow: TextOverflow.ellipsis,
+                    textAlign: TextAlign.center,
+                    style: TextStyle(
+                      color: tokens.onScrim,
+                      fontWeight: FontWeight.bold,
+                    ),
+                  ),
+                  const SizedBox(height: 12),
+                  Wrap(
+                    spacing: 8,
+                    children: [
+                      OutlinedButton(
+                        onPressed: _cancelAutoplayCountdown,
+                        child: Text('Cancel', style: TextStyle(color: tokens.onScrim)),
+                      ),
+                      FilledButton(
+                        onPressed: _playNextNow,
+                        child: const Text('Play now'),
+                      ),
+                    ],
+                  ),
+                ],
+              ),
+            ),
+          ),
+        ),
+      ],
+    );
+  }
+}
+
+class _SaveQueuePlaylistDialog extends StatefulWidget {
+  const _SaveQueuePlaylistDialog();
+
+  @override
+  State<_SaveQueuePlaylistDialog> createState() =>
+      _SaveQueuePlaylistDialogState();
+}
+
+class _SaveQueuePlaylistDialogState extends State<_SaveQueuePlaylistDialog> {
+  final TextEditingController _nameController = TextEditingController();
+
+  @override
+  void dispose() {
+    _nameController.dispose();
+    super.dispose();
+  }
+
+  void _submit() {
+    final trimmed = _nameController.text.trim();
+    if (trimmed.isEmpty) return;
+    Navigator.of(context).pop(trimmed);
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return AlertDialog(
+      title: const Text('Save Queue as Playlist'),
+      content: SingleChildScrollView(
+        child: TextField(
+          controller: _nameController,
+          autofocus: true,
+          textInputAction: TextInputAction.done,
+          onSubmitted: (_) => _submit(),
+          decoration: const InputDecoration(
+            labelText: 'Playlist name',
+            hintText: 'e.g. Sunday Watch Queue',
+          ),
         ),
       ),
+      actions: [
+        TextButton(
+          onPressed: () => Navigator.of(context).pop(),
+          child: const Text('Cancel'),
+        ),
+        FilledButton(
+          onPressed: _submit,
+          child: const Text('Save'),
+        ),
+      ],
     );
   }
 }

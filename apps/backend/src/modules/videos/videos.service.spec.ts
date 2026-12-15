@@ -14,13 +14,18 @@ function row(id: string) {
 }
 
 function makeService(
-  embedQuery: number[] | null = null,
+  vectorIds: string[] | null = null,
   config: Record<string, unknown> = {},
   cache?: { getOrSet: jest.Mock; invalidate: jest.Mock },
+  youtubeOrDegraded?: { verifyVideosVisibility: jest.Mock } | boolean,
 ) {
+  const vectorDegraded = typeof youtubeOrDegraded === 'boolean' ? youtubeOrDegraded : false;
+  const youtubeServiceOverride =
+    typeof youtubeOrDegraded === 'object' ? youtubeOrDegraded : undefined;
   const prisma = {
-    video: { findMany: jest.fn(), findUnique: jest.fn(), upsert: jest.fn() },
-    channel: { upsert: jest.fn() },
+    video: { findMany: jest.fn(), findUnique: jest.fn(), upsert: jest.fn(), deleteMany: jest.fn().mockResolvedValue({ count: 0 }) },
+    channel: { upsert: jest.fn(), findMany: jest.fn().mockResolvedValue([]) },
+    shortCreation: { deleteMany: jest.fn().mockResolvedValue({ count: 0 }) },
     $queryRawUnsafe: jest.fn(),
     $executeRawUnsafe: jest.fn().mockResolvedValue(1),
   };
@@ -28,15 +33,50 @@ function makeService(
   const embeddingService = {
     modelName: 'intfloat/multilingual-e5-small',
     modelVersion: 1,
-    embedQuery: jest.fn().mockResolvedValue(embedQuery),
+    embedQuery: jest.fn().mockResolvedValue(null),
   };
+  const youtubeService = youtubeServiceOverride || {
+    verifyVideosVisibility: jest.fn().mockImplementation(async (ids: string[]) =>
+      new Map(
+        ids.map((id) => [
+          id,
+          {
+            videoId: id,
+            status: 'eligible',
+            item: {
+              id,
+              snippet: { title: `Verified ${id}`, description: '' },
+              contentDetails: { duration: 'PT45S' },
+              status: { privacyStatus: 'public' },
+            },
+          },
+        ]),
+      ),
+    ),
+  };
+  const videoVector =
+    vectorIds !== null
+      ? {
+          isEnabled: jest.fn().mockReturnValue(true),
+          query: jest.fn().mockResolvedValue({ ids: vectorIds, degraded: vectorDegraded }),
+          upsertVideos: jest.fn().mockResolvedValue({ upserted: 1, skipped: 0 }),
+          deleteIds: jest.fn().mockResolvedValue(0),
+        }
+      : {
+          isEnabled: jest.fn().mockReturnValue(false),
+          query: jest.fn().mockResolvedValue({ ids: [], degraded: false }),
+          upsertVideos: jest.fn().mockResolvedValue({ upserted: 0, skipped: 0 }),
+          deleteIds: jest.fn().mockResolvedValue(0),
+        };
   const service = new VideosService(
     prisma as any,
     configService as any,
     embeddingService as any,
     cache as any,
+    youtubeService as any,
+    videoVector as any,
   );
-  return { service, prisma, configService, embeddingService, cache };
+  return { service, prisma, configService, embeddingService, videoVector, cache, youtubeService };
 }
 
 describe('VideosService', () => {
@@ -49,7 +89,14 @@ describe('VideosService', () => {
 
       expect(prisma.video.findMany).toHaveBeenCalledWith(
         expect.objectContaining({
-          where: expect.objectContaining({ channel: { isActive: true }, type: 'VIDEO' }),
+          where: expect.objectContaining({
+            AND: expect.arrayContaining([
+              expect.objectContaining({
+                OR: expect.arrayContaining([{ channel: { isActive: true } }]),
+              }),
+            ]),
+            type: 'VIDEO',
+          }),
           take: 50,
           skip: 0,
         }),
@@ -63,38 +110,32 @@ describe('VideosService', () => {
       });
     });
 
-    it('falls back to ILIKE keyword terms when the embedding service is unavailable', async () => {
-      const { service, prisma, embeddingService } = makeService(null);
-      prisma.video.findMany.mockResolvedValue([row('v1')]);
-
-      const out = await service.findAll({ search: 'love  God' });
-
-      expect(embeddingService.embedQuery).toHaveBeenCalledWith('love  God');
-      expect(prisma.$queryRawUnsafe).not.toHaveBeenCalled();
-      expect(prisma.video.findMany).toHaveBeenCalledWith(
-        expect.objectContaining({
-          where: expect.objectContaining({
-            OR: [
-              { title: { contains: 'love  God', mode: 'insensitive' } },
-              { description: { contains: 'love  God', mode: 'insensitive' } },
-              { channelName: { contains: 'love  God', mode: 'insensitive' } },
-            ],
-          }),
-        }),
-      );
-      expect(out).toHaveLength(1);
-    });
-
-    it('runs the hybrid vector + keyword query when an embedding is produced', async () => {
-      const { service, prisma, embeddingService } = makeService(
-        new Array(DIM).fill(0.1),
-      );
-      prisma.$queryRawUnsafe.mockResolvedValue([{ id: 'v2' }, { id: 'v1' }]);
+    it('falls back to lexical search when Upstash VideoVector is disabled', async () => {
+      const { service, prisma, videoVector } = makeService(null);
       prisma.video.findMany.mockImplementation((args: any) => {
         if (args.where?.id?.in) {
           return Promise.resolve(args.where.id.in.map((id: string) => row(id)));
         }
-        if (args.where?.OR) {
+        if (args.where?.OR || JSON.stringify(args.where ?? {}).includes('contains')) {
+          return Promise.resolve([{ id: 'v1' }]);
+        }
+        return Promise.resolve([]);
+      });
+
+      const out = await service.findAll({ search: 'love  God' });
+
+      expect(videoVector.query).not.toHaveBeenCalled();
+      expect(out).toHaveLength(1);
+      expect(out[0].id).toBe('v1');
+    });
+
+    it('runs hybrid Upstash Vector + lexical RRF search when VideoVector is enabled', async () => {
+      const { service, prisma, videoVector } = makeService(['v2', 'v1']);
+      prisma.video.findMany.mockImplementation((args: any) => {
+        if (args.where?.id?.in) {
+          return Promise.resolve(args.where.id.in.map((id: string) => row(id)));
+        }
+        if (args.where?.OR || JSON.stringify(args.where ?? {}).includes('contains')) {
           return Promise.resolve([{ id: 'v1' }, { id: 'v3' }]);
         }
         return Promise.resolve([]);
@@ -102,29 +143,22 @@ describe('VideosService', () => {
 
       const out = await service.findAll({ search: 'grace', limit: 5, offset: 0 });
 
-      // Default type filter is $1, then model/version/query vector follow
-      expect(prisma.$queryRawUnsafe).toHaveBeenCalledTimes(1);
-      const [sql, type, model, version, vec] = prisma.$queryRawUnsafe.mock.calls[0];
-      expect(sql).toContain(' AND v.type = $1::"VideoType"');
-      expect(sql).toContain('ve."model" = $2');
-      expect(sql).toContain('ve."version" = $3');
-      expect(sql).toContain('ve.embedding <=> $4::vector');
-      expect(type).toBe('VIDEO');
-      expect(model).toBe('intfloat/multilingual-e5-small');
-      expect(version).toBe(1);
-      expect(vec).toEqual(`[${new Array(DIM).fill(0.1).join(",")}]`);
-      // RRF: v1 ranks above both v2 and v3
+      expect(videoVector.query).toHaveBeenCalledWith(
+        'grace',
+        expect.objectContaining({ type: 'VIDEO' }),
+        100,
+      );
+      // RRF: v1 appears in both lexical and vector lists so it ranks #1
       expect(out.map((v: any) => v.id)).toEqual(['v1', 'v2', 'v3']);
     });
 
     it('pages through the fused result list with offset and limit', async () => {
-      const { service, prisma } = makeService(new Array(DIM).fill(0.1));
-      prisma.$queryRawUnsafe.mockResolvedValue([{ id: 'v2' }, { id: 'v1' }]);
+      const { service, prisma } = makeService(['v2', 'v1']);
       prisma.video.findMany.mockImplementation((args: any) => {
         if (args.where?.id?.in) {
           return Promise.resolve(args.where.id.in.map((id: string) => row(id)));
         }
-        if (args.where?.OR) {
+        if (args.where?.OR || JSON.stringify(args.where ?? {}).includes('contains')) {
           return Promise.resolve([{ id: 'v1' }, { id: 'v3' }]);
         }
         return Promise.resolve([]);
@@ -134,20 +168,35 @@ describe('VideosService', () => {
 
       expect(prisma.video.findMany).toHaveBeenLastCalledWith(
         expect.objectContaining({
-          where: expect.objectContaining({ id: { in: ['v2'] } }),
+          where: expect.objectContaining({
+            id: { in: ['v2'] },
+            AND: expect.arrayContaining([
+              expect.objectContaining({
+                OR: expect.arrayContaining([{ channel: { isActive: true } }]),
+              }),
+            ]),
+          }),
         }),
       );
       expect(out.map((v: any) => v.id)).toEqual(['v2']);
     });
 
-    it('degrades to keyword results when the vector query fails at the database', async () => {
-      const { service, prisma } = makeService(new Array(DIM).fill(0.1));
-      prisma.$queryRawUnsafe.mockRejectedValue(new Error('vector db down'));
+    it('degrades to lexical results and marks degraded=true when Upstash Vector fails', async () => {
+      const cache = {
+        getOrSet: jest.fn((_ns, _k, _ttl, fn, opts) => {
+          return fn().then((val: any) => {
+            expect(opts?.shouldCache?.(val)).toBe(false);
+            return val;
+          });
+        }),
+        invalidate: jest.fn().mockResolvedValue(undefined),
+      };
+      const { service, prisma } = makeService([], {}, cache, true);
       prisma.video.findMany.mockImplementation((args: any) => {
         if (args.where?.id?.in) {
           return Promise.resolve(args.where.id.in.map((id: string) => row(id)));
         }
-        if (args.where?.OR) {
+        if (args.where?.OR || JSON.stringify(args.where ?? {}).includes('contains')) {
           return Promise.resolve([{ id: 'v1' }, { id: 'v2' }]);
         }
         return Promise.resolve([]);
@@ -156,89 +205,50 @@ describe('VideosService', () => {
       const out = await service.findAll({ search: 'grace' });
 
       expect(out.map((v: any) => v.id)).toEqual(['v1', 'v2']);
+      expect(cache.getOrSet).toHaveBeenCalledWith(
+        'video-search',
+        expect.stringContaining('q=grace'),
+        6 * 3600,
+        expect.any(Function),
+        expect.objectContaining({ shouldCache: expect.any(Function) }),
+      );
     });
 
-    it('fuses transcript idea-chunks into the ranking and attaches contentMatch', async () => {
-      const { service, prisma } = makeService(new Array(DIM).fill(0.1), {
-        'contentSearch.enabled': true,
-        'contentSearch.maxChunks': 60,
-      });
-      // Call 1 = title/description vector query; call 2 = content chunk query
-      prisma.$queryRawUnsafe
-        .mockResolvedValueOnce([{ id: 'v3' }])
-        .mockResolvedValueOnce([
-          {
-            videoId: 'v3',
-            title: 'Grace is a Person',
-            content: 'Grace is a person, not a principle.',
-            quoteText: '“Grace is a person…”',
-            scriptureRefs: ['John 1:17'],
-            startSec: 120,
-            endSec: 132,
-            dist: 0.01,
-          },
-          {
-            videoId: 'v9',
-            title: 'Saved by grace',
-            content: 'We are saved by grace through faith.',
-            quoteText: '“We are saved by grace…”',
-            scriptureRefs: ['Ephesians 2:8'],
-            startSec: 45,
-            endSec: 58,
-            dist: 0.05,
-          },
-        ]);
+    it('pins exact YouTube ID/URL matches at position #1 and clamps extreme limits', async () => {
+      const { service, prisma } = makeService(['v2']);
       prisma.video.findMany.mockImplementation((args: any) => {
         if (args.where?.id?.in) {
           return Promise.resolve(args.where.id.in.map((id: string) => row(id)));
         }
-        if (args.where?.OR) {
-          return Promise.resolve([{ id: 'v1' }, { id: 'v3' }]);
-        }
         return Promise.resolve([]);
       });
 
-      const out = await service.findAll({ search: 'grace is a person', limit: 5 });
-
-      // Content query ran with model/version/vector and the max-chunks limit
-      expect(prisma.$queryRawUnsafe).toHaveBeenCalledTimes(2);
-      const contentCall = prisma.$queryRawUnsafe.mock.calls[1];
-      const [csql, ctype, cmodel, cversion, cvec, climit] = contentCall;
-      expect(csql).toContain('FROM "VideoChunk" vc');
-      expect(csql).toContain('vc.embedding <=> $4::vector');
-      expect(ctype).toBe('VIDEO');
-      expect(cmodel).toBe('intfloat/multilingual-e5-small');
-      expect(cversion).toBe(1);
-      expect(cvec).toEqual(`[${new Array(DIM).fill(0.1).join(",")}]`);
-      expect(climit).toBe(60);
-
-      const byId = new Map(out.map((v: any) => [v.id, v]));
-      expect(out[0].id).toBe('v3');
-      expect(byId.get('v3')?.contentMatch).toMatchObject({
-        title: 'Grace is a Person',
-        statement: 'Grace is a person, not a principle.',
-        quote: '“Grace is a person…”',
-        scriptureRefs: ['John 1:17'],
-        startSec: 120,
-        endSec: 132,
+      const out = await service.findAll({
+        search: 'https://youtu.be/dQw4w9WgXcQ',
+        limit: 99999,
+        offset: -5,
       });
-      expect(byId.get('v9')?.contentMatch?.statement).toBe(
-        'We are saved by grace through faith.',
-      );
+
+      expect(out[0].id).toBe('dQw4w9WgXcQ');
+      expect((service as any).clampLimit(99999)).toBe(100);
+      expect((service as any).clampOffset(-5)).toBe(0);
     });
 
-    it('skips content search when the feature is disabled', async () => {
-      const { service, prisma } = makeService(new Array(DIM).fill(0.1), {
-        'contentSearch.enabled': false,
-      });
-      prisma.$queryRawUnsafe.mockResolvedValueOnce([{ id: 'v1' }]);
-      prisma.video.findMany.mockResolvedValue([{ id: 'v1' }]);
+    it('includes sort in Redis cache keys so relevance, latest, and popular never collide', async () => {
+      const cache = {
+        getOrSet: jest.fn((_ns, _k, _ttl, fn) => fn()),
+        invalidate: jest.fn().mockResolvedValue(undefined),
+      };
+      const { service, prisma } = makeService(null, {}, cache);
+      prisma.video.findMany.mockResolvedValue([]);
 
-      const out = await service.findAll({ search: 'grace' });
+      await service.findAll({ search: 'grace', sort: 'latest' });
+      await service.findAll({ search: 'grace', sort: 'popular' });
 
-      expect(prisma.$queryRawUnsafe).toHaveBeenCalledTimes(1);
-      expect(out.map((v: any) => v.id)).toEqual(['v1']);
-      expect(out[0].contentMatch).toBeUndefined();
+      const keys = cache.getOrSet.mock.calls.map((c: any[]) => c[1]);
+      expect(keys[0]).toContain('sort=latest');
+      expect(keys[1]).toContain('sort=popular');
+      expect(keys[0]).not.toBe(keys[1]);
     });
   });
 
@@ -274,7 +284,7 @@ describe('VideosService', () => {
         channelId: 'c1',
       });
       expect(sql.clause).toBe(
-        ' AND v.type = $1::"VideoType" AND v.category = $2 AND v."channelId" = $3',
+        ' AND v.type = $1::"VideoType" AND v.category = $2 AND (v."channelId" = $3)',
       );
       expect(sql.params).toEqual(['SHORT', 'Worship', 'c1']);
     });
@@ -285,14 +295,16 @@ describe('VideosService', () => {
         type: 'ALL',
         channelIds: 'c1, c2',
       });
-      expect(sql.clause).toBe(' AND v."channelId" = ANY($1::text[])');
+      expect(sql.clause).toBe(
+        ' AND COALESCE(v."mediaKind"::text, \'VIDEO\') != \'SONG\' AND (v."channelId" = ANY($1::text[]))',
+      );
       expect(sql.params).toEqual([['c1', 'c2']]);
     });
 
-    it('returns an empty clause for unfiltered queries', () => {
+    it('excludes SONG mediaKind for unfiltered type=ALL queries', () => {
       const { service } = makeService();
       expect((service as any).buildBaseFilterSql({ type: 'ALL' })).toEqual({
-        clause: '',
+        clause: ' AND COALESCE(v."mediaKind"::text, \'VIDEO\') != \'SONG\'',
         params: [],
       });
     });
@@ -316,7 +328,7 @@ describe('VideosService', () => {
         expect.objectContaining({
           create: expect.objectContaining({
             id: 'UCSaJppP4zb2vivjxYfTqOKw',
-            name: 'Christian-Tube',
+            name: 'ChristianApp',
             isActive: true,
           }),
         }),
@@ -346,7 +358,49 @@ describe('VideosService', () => {
 
       await service.importShortVideo({ youtubeVideoId: 'short2', title: 'Short 2' });
 
-      expect(cache.invalidate).toHaveBeenCalledWith('videos', 'channels');
+      expect(cache.invalidate).toHaveBeenCalledWith('videos', 'channels', 'video-search');
+    });
+
+    it('rejects private videos without upserting caller-supplied metadata', async () => {
+      const youtubeService = {
+        verifyVideosVisibility: jest.fn().mockResolvedValue(
+          new Map([['priv1', { videoId: 'priv1', status: 'private' }]]),
+        ),
+      };
+      const { service, prisma } = makeService(null, {}, undefined, youtubeService);
+
+      await expect(
+        service.importShortVideo({ youtubeVideoId: 'priv1', title: 'Caller Private Title' }),
+      ).rejects.toThrow('Private videos cannot be imported');
+
+      expect(prisma.channel.upsert).not.toHaveBeenCalled();
+      expect(prisma.video.upsert).not.toHaveBeenCalled();
+      expect(prisma.video.deleteMany).toHaveBeenCalledWith({ where: { id: 'priv1' } });
+    });
+
+    it('fails closed when YouTube cannot verify visibility (unavailable or error)', async () => {
+      const youtubeService = {
+        verifyVideosVisibility: jest
+          .fn()
+          .mockResolvedValueOnce(
+            new Map([['unavail1', { videoId: 'unavail1', status: 'unavailable' }]]),
+          )
+          .mockResolvedValueOnce(
+            new Map([['err1', { videoId: 'err1', status: 'error', errorMessage: 'quota' }]]),
+          ),
+      };
+      const { service, prisma } = makeService(null, {}, undefined, youtubeService);
+
+      await expect(
+        service.importShortVideo({ youtubeVideoId: 'unavail1', title: 'Caller Title' }),
+      ).rejects.toThrow('Video visibility could not be verified on YouTube');
+      await expect(
+        service.importShortVideo({ youtubeVideoId: 'err1', title: 'Caller Title' }),
+      ).rejects.toThrow('Unable to verify video visibility with YouTube');
+
+      expect(prisma.channel.upsert).not.toHaveBeenCalled();
+      expect(prisma.video.upsert).not.toHaveBeenCalled();
+      expect(prisma.video.deleteMany).not.toHaveBeenCalled();
     });
   });
 

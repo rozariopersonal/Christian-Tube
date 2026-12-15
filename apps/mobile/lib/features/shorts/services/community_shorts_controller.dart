@@ -3,6 +3,8 @@ import 'package:flutter/foundation.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import '../../../core/api/api_client.dart';
 import '../../../core/models/short.dart';
+import '../../../core/services/user_sync_service.dart';
+import '../../profile/user_service.dart';
 import 'shorts_subscription_filter.dart';
 
 class CommunityShortsController extends ChangeNotifier {
@@ -29,39 +31,52 @@ class CommunityShortsController extends ChangeNotifier {
     if (!_disposed) notifyListeners();
   }
 
-  bool _isAuthenticated = false;
   Set<String> _subscribedChannelIds = const {};
   Set<String>? _candidateChannelIds;
+  Set<String>? _selectedChannelIds;
+  Set<String>? _selectedGroupIds;
 
   CommunityShortsController({
     ApiClient? apiClient,
-    bool isAuthenticated = false,
     Set<String> subscribedChannelIds = const {},
   })  : apiClient = apiClient ?? ApiClient(),
-        _isAuthenticated = isAuthenticated,
-        _subscribedChannelIds = subscribedChannelIds {
+        _subscribedChannelIds = Set<String>.of(subscribedChannelIds) {
     _candidateChannelIds = resolveSubscribedChannelIds(
-      isAuthenticated: isAuthenticated,
-      subscribedChannelIds: subscribedChannelIds,
+      subscribedChannelIds: _subscribedChannelIds,
     );
     _loadCachedShorts();
   }
 
   /// Active channel filter: `null` means show every short.
   Set<String>? get _effectiveChannelIds {
-    if (!_isAuthenticated || _subscribedChannelIds.isEmpty) return null;
+    if (_subscribedChannelIds.isEmpty) return null;
     final ids = _candidateChannelIds;
     if (ids == null || ids.isEmpty) return null;
     return ids;
   }
 
-  /// Cache key scoped to the active filter so a signed-out user (or a user
-  /// with no subscriptions) never sees a stale subscriptions-filtered snapshot,
-  /// and vice versa. Exposed for test assertions.
+  /// Explicit channel selection from the Shorts grid. `null` means use the
+  /// normal feed (all followed channels when subscribed, all otherwise).
+  Set<String>? get _activeChannelIds =>
+      _selectedChannelIds ?? _effectiveChannelIds;
+
+  Set<String> get selectedChannelIds =>
+      Set<String>.unmodifiable(_selectedChannelIds ?? const {});
+
+  Set<String> get selectedGroupIds =>
+      Set<String>.unmodifiable(_selectedGroupIds ?? const {});
+
+  /// Cache key scoped to the active filter so a user with no subscriptions
+  /// never sees a stale subscriptions-filtered snapshot, and vice versa.
+  /// Exposed for test assertions.
   String get activeCacheKey {
-    final ids = _effectiveChannelIds;
-    if (ids == null) return _cacheKeyAll;
-    return '${_cacheKeyAll}_sub_${_stableHash(_joinedSortedIds(ids))}';
+    final ids = _activeChannelIds;
+    final groups = _selectedGroupIds;
+    if (ids == null && (groups == null || groups.isEmpty)) return _cacheKeyAll;
+    final channelPart = ids == null ? '' : _stableHash(_joinedSortedIds(ids));
+    final groupPart =
+        (groups == null || groups.isEmpty) ? '' : '_g_${_stableHash(_joinedSortedIds(groups))}';
+    return '${_cacheKeyAll}_sub_$channelPart$groupPart';
   }
 
   static String _joinedSortedIds(Set<String> ids) {
@@ -86,22 +101,25 @@ class CommunityShortsController extends ChangeNotifier {
     return hash.toRadixString(16).padLeft(8, '0');
   }
 
-  /// Recomputes the subscriptions filter from the current auth + subscription
-  /// state. Refetches (and resets the feed) only when the resolved candidate
-  /// set actually changed.
+  /// Recomputes the subscriptions filter from the current subscription state.
+  /// Refetches (and resets the feed) only when the resolved candidate set
+  /// actually changed.
   Future<void> updateSubscriptionContext({
-    required bool isAuthenticated,
     required Set<String> subscribedChannelIds,
   }) async {
-    final previous = _effectiveChannelIds;
-    _isAuthenticated = isAuthenticated;
-    _subscribedChannelIds = subscribedChannelIds;
+    final previous = _activeChannelIds;
+    _subscribedChannelIds = Set<String>.of(subscribedChannelIds);
     _candidateChannelIds = resolveSubscribedChannelIds(
-      isAuthenticated: isAuthenticated,
-      subscribedChannelIds: subscribedChannelIds,
+      subscribedChannelIds: _subscribedChannelIds,
     );
 
-    if (_filtersEqual(previous, _effectiveChannelIds)) {
+    if (_selectedChannelIds != null) {
+      final eligibleIds = _candidateChannelIds ?? const <String>{};
+      final retained = _selectedChannelIds!.intersection(eligibleIds);
+      _selectedChannelIds = retained.isEmpty ? null : retained;
+    }
+
+    if (_filtersEqual(previous, _activeChannelIds)) {
       _safeNotify();
       return;
     }
@@ -121,9 +139,11 @@ class CommunityShortsController extends ChangeNotifier {
   /// render without waiting on the network. A background refresh then updates
   /// it in place (stale-while-revalidate).
   Future<void> _loadCachedShorts() async {
+    final cacheKey = activeCacheKey;
     try {
       final prefs = await SharedPreferences.getInstance();
-      final cachedJson = prefs.getString(activeCacheKey);
+      if (cacheKey != activeCacheKey) return;
+      final cachedJson = prefs.getString(cacheKey);
       if (cachedJson == null || cachedJson.isEmpty) return;
       final List<dynamic> list = jsonDecode(cachedJson);
       final cached = list
@@ -139,11 +159,11 @@ class CommunityShortsController extends ChangeNotifier {
     }
   }
 
-  Future<void> _saveCachedShorts(List<Short> shorts) async {
+  Future<void> _saveCachedShorts(List<Short> shorts, String cacheKey) async {
     try {
       final prefs = await SharedPreferences.getInstance();
       await prefs.setString(
-        activeCacheKey,
+        cacheKey,
         jsonEncode(shorts.take(50).map((s) => s.toJson()).toList()),
       );
     } catch (_) {}
@@ -156,33 +176,137 @@ class CommunityShortsController extends ChangeNotifier {
   bool _hasMore = true;
   bool get hasMore => _hasMore;
 
-  String _filter = 'all';
-  String get filter => _filter;
+  bool _favouriteOnly = false;
+  bool get favouriteOnly => _favouriteOnly;
 
-  List<Short> get filteredShorts {
-    if (_filter == 'popular') {
-      final list = List<Short>.from(_shorts);
-      list.sort((a, b) => b.viewCount.compareTo(a.viewCount));
-      return list;
-    } else if (_filter == 'recent') {
-      final list = List<Short>.from(_shorts);
-      list.sort((a, b) => b.publishedAt.compareTo(a.publishedAt));
-      return list;
+  String _watchStatusFilter = 'all';
+  String get watchStatusFilter => _watchStatusFilter;
+
+  List<Short> get displayShorts {
+    final byId = <String, Short>{for (final short in _shorts) short.id: short};
+    if (_favouriteOnly) {
+      for (final item in UserSyncService.instance
+          .favouriteItems(UserSyncService.favouriteShortType)) {
+        if (item['id'] is String && item['title'] is String && (item['title'] as String).isNotEmpty) {
+          byId.putIfAbsent(item['id'] as String, () => Short.fromJson(item));
+        }
+      }
     }
-    return _shorts;
+    return byId.values.toList(growable: false);
   }
 
-  void setFilter(String newFilter) {
-    if (_filter != newFilter) {
-      _filter = newFilter;
+  List<Short> get filteredShorts {
+    final favouriteIds = UserSyncService.instance
+        .favouriteIds(UserSyncService.favouriteShortType);
+    final selectedIds = _selectedChannelIds;
+    final selectedGroups = _selectedGroupIds;
+    final userService = UserService();
+    return displayShorts.where((short) {
+      if (_favouriteOnly && !favouriteIds.contains(short.id)) return false;
+      final hasChannels = selectedIds != null && selectedIds.isNotEmpty;
+      final hasGroups = selectedGroups != null && selectedGroups.isNotEmpty;
+      if (hasChannels || hasGroups) {
+        final matchChannel = hasChannels && selectedIds.contains(short.channelId);
+        final matchGroup =
+            hasGroups && short.groupId != null && selectedGroups.contains(short.groupId);
+        if (!matchChannel && !matchGroup) return false;
+      }
+      final dur = short.durationSeconds > 0 ? short.durationSeconds : null;
+      switch (_watchStatusFilter) {
+        case 'watched':
+          return userService.isWatched(short.id,
+              duration: short.duration, durationSeconds: dur);
+        case 'unwatched':
+          return !userService.isWatched(short.id,
+              duration: short.duration, durationSeconds: dur);
+        case 'in_progress':
+          return userService.progressFraction(short.id,
+                      duration: short.duration, durationSeconds: dur) >
+                  0 &&
+              !userService.isWatched(short.id,
+                  duration: short.duration, durationSeconds: dur);
+        default:
+          return true;
+      }
+    }).toList();
+  }
+
+  void setWatchStatusFilter(String filter) {
+    final next = (_watchStatusFilter == filter) ? 'all' : filter;
+    if (_watchStatusFilter == next) return;
+    _watchStatusFilter = next;
+    _safeNotify();
+  }
+
+  /// Sets [filter] directly without toggle-off behavior (used on sheet Apply).
+  void setWatchStatus(String filter) {
+    if (_watchStatusFilter == filter) return;
+    _watchStatusFilter = filter;
+    _safeNotify();
+  }
+
+  /// Clears channel, group, favourite, and watch-status filters together.
+  Future<void> resetFilters() async {
+    final hadChannels =
+        _selectedChannelIds != null && _selectedChannelIds!.isNotEmpty;
+    final hadGroups =
+        _selectedGroupIds != null && _selectedGroupIds!.isNotEmpty;
+    final hadLocal = _favouriteOnly || _watchStatusFilter != 'all';
+    _favouriteOnly = false;
+    _watchStatusFilter = 'all';
+    if (hadChannels || hadGroups) {
+      await setSourceFilters(channelIds: const {}, groupIds: const {});
+      return;
+    }
+    if (hadLocal) {
       _safeNotify();
     }
   }
 
+  void setFavouriteOnly(bool favouriteOnly) {
+    if (_favouriteOnly == favouriteOnly) return;
+    _favouriteOnly = favouriteOnly;
+    _safeNotify();
+  }
+
+  /// Applies an OR-based channel filter. An empty selection clears the filter.
+  Future<void> setChannelFilter(Set<String> channelIds) =>
+      setSourceFilters(channelIds: channelIds, groupIds: _selectedGroupIds ?? const {});
+
+  Future<void> setGroupFilter(Set<String> groupIds) =>
+      setSourceFilters(channelIds: _selectedChannelIds ?? const {}, groupIds: groupIds);
+
+  Future<void> setSourceFilters({
+    required Set<String> channelIds,
+    required Set<String> groupIds,
+  }) async {
+    final nextChannels = channelIds.isEmpty ? null : Set<String>.of(channelIds);
+    final nextGroups = groupIds.isEmpty ? null : Set<String>.of(groupIds);
+    if (_filtersEqual(_selectedChannelIds, nextChannels) &&
+        _filtersEqual(_selectedGroupIds, nextGroups)) {
+      return;
+    }
+    _selectedChannelIds = nextChannels;
+    _selectedGroupIds = nextGroups;
+    _page = 1;
+    _hasMore = true;
+    _shorts = [];
+    _isLoading = true;
+    await _loadCachedShorts();
+    _safeNotify();
+    await fetchShorts();
+  }
+
   Future<void> fetchShorts() async {
-    final filterSnapshot = _effectiveChannelIds == null
+    final cacheKeySnapshot = activeCacheKey;
+    final explicitChannels = _selectedChannelIds;
+    final explicitGroups = _selectedGroupIds;
+    final filterSnapshot = _activeChannelIds == null
         ? null
-        : Set<String>.of(_effectiveChannelIds!);
+        : Set<String>.of(_activeChannelIds!);
+    final groupSnapshot = explicitGroups == null ? null : Set<String>.of(explicitGroups);
+    final includeGroups = (explicitChannels == null || explicitChannels.isEmpty) &&
+        (groupSnapshot == null || groupSnapshot.isEmpty);
     _page = 1;
     _hasMore = true;
     // Only block the whole feed on the network when we have nothing to show yet.
@@ -196,12 +320,19 @@ class CommunityShortsController extends ChangeNotifier {
           'type': 'SHORT',
           'limit': 30,
           'offset': 0,
-          if (filterSnapshot != null) 'channelIds': filterSnapshot.join(','),
+          if (filterSnapshot != null && (groupSnapshot == null || groupSnapshot.isEmpty || (explicitChannels != null && explicitChannels.isNotEmpty)))
+            'channelIds': filterSnapshot.join(','),
+          if (groupSnapshot != null && groupSnapshot.isNotEmpty)
+            'groupIds': groupSnapshot.join(','),
+          if (includeGroups) 'includeGroups': 'true',
         },
       );
       if (response.statusCode == 200 && response.data != null) {
         // Ignore a response that resolved under a now-stale filter mode.
-        if (!_filtersEqual(filterSnapshot, _effectiveChannelIds)) return;
+        if (!_filtersEqual(filterSnapshot, _activeChannelIds) ||
+            !_filtersEqual(groupSnapshot, _selectedGroupIds)) {
+          return;
+        }
         final dynamic raw = response.data;
         final List<dynamic> list =
             raw is List ? raw : (raw['videos'] ?? raw['data'] ?? []);
@@ -212,25 +343,14 @@ class CommunityShortsController extends ChangeNotifier {
             .toList();
 
         if (allVideos.isNotEmpty) {
-          final shortsOnly = allVideos.where((s) {
-            if (s.durationSeconds > 0) {
-              return s.durationSeconds <= 180;
-            }
-            final durSec = Short.parseDurationInSeconds(s.duration);
-            if (durSec > 0) {
-              return durSec <= 180;
-            }
-            final isShortUrl = s.videoUrl.toLowerCase().contains('/shorts/');
-            final isShortTitle = s.title.toLowerCase().contains('#short');
-            final isShortDesc =
-                (s.description ?? '').toLowerCase().contains('#short');
-            return isShortUrl || isShortTitle || isShortDesc || s.type == 'SHORT';
-          }).toList();
+          final shortsOnly = allVideos
+              .where((s) => s.type?.toUpperCase() == 'SHORT')
+              .toList();
 
           _shorts = shortsOnly;
           _isLoading = false;
           _safeNotify();
-          await _saveCachedShorts(shortsOnly);
+          await _saveCachedShorts(shortsOnly, cacheKeySnapshot);
           return;
         }
       }
@@ -240,7 +360,7 @@ class CommunityShortsController extends ChangeNotifier {
       _safeNotify();
     } catch (e) {
       debugPrint('Error fetching shorts: $e');
-      if (_filtersEqual(filterSnapshot, _effectiveChannelIds)) {
+      if (_filtersEqual(filterSnapshot, _activeChannelIds)) {
         _shorts = [];
         _isLoading = false;
         _safeNotify();
@@ -251,9 +371,14 @@ class CommunityShortsController extends ChangeNotifier {
   Future<void> loadMoreShorts() async {
     if (_isLoadingMore || !_hasMore) return;
 
-    final filterSnapshot = _effectiveChannelIds == null
+    final explicitChannels = _selectedChannelIds;
+    final groupSnapshot =
+        _selectedGroupIds == null ? null : Set<String>.of(_selectedGroupIds!);
+    final filterSnapshot = _activeChannelIds == null
         ? null
-        : Set<String>.of(_effectiveChannelIds!);
+        : Set<String>.of(_activeChannelIds!);
+    final includeGroups = (explicitChannels == null || explicitChannels.isEmpty) &&
+        (groupSnapshot == null || groupSnapshot.isEmpty);
     _isLoadingMore = true;
     _safeNotify();
 
@@ -266,11 +391,18 @@ class CommunityShortsController extends ChangeNotifier {
           'type': 'SHORT',
           'limit': 30,
           'offset': offset,
-          if (filterSnapshot != null) 'channelIds': filterSnapshot.join(','),
+          if (filterSnapshot != null && (groupSnapshot == null || groupSnapshot.isEmpty || (explicitChannels != null && explicitChannels.isNotEmpty)))
+            'channelIds': filterSnapshot.join(','),
+          if (groupSnapshot != null && groupSnapshot.isNotEmpty)
+            'groupIds': groupSnapshot.join(','),
+          if (includeGroups) 'includeGroups': 'true',
         },
       );
       if (response.statusCode == 200 && response.data != null) {
-        if (!_filtersEqual(filterSnapshot, _effectiveChannelIds)) return;
+        if (!_filtersEqual(filterSnapshot, _activeChannelIds) ||
+            !_filtersEqual(groupSnapshot, _selectedGroupIds)) {
+          return;
+        }
         final dynamic raw = response.data;
         final List<dynamic> list =
             raw is List ? raw : (raw['videos'] ?? raw['data'] ?? []);
@@ -278,7 +410,7 @@ class CommunityShortsController extends ChangeNotifier {
         final newVideos = list
             .whereType<Map<String, dynamic>>()
             .map((v) => Short.fromJson(v))
-            .where((s) => s.durationSeconds <= 180 || s.type == 'SHORT')
+            .where((s) => s.type?.toUpperCase() == 'SHORT')
             .toList();
 
         if (newVideos.isEmpty) {

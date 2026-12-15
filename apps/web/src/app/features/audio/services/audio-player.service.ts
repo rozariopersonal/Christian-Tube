@@ -129,6 +129,7 @@ export class AudioPlayerService {
     const src = this.library.resolveStreamUrl(
       track.id,
       track.streamUrl || track.audioUrl,
+      track.audioUrl,
     );
     if (this.audio.src !== src) {
       this.audio.src = src;
@@ -166,6 +167,15 @@ export class AudioPlayerService {
     } else {
       this.audio.pause();
     }
+  }
+
+  pause(): void {
+    if (!this.audio) return;
+    if (!this.audio.paused) {
+      this.audio.pause();
+    }
+    this.isPlaying.set(false);
+    this.pushRemotePlayback(true);
   }
 
   seekTo(seconds: number): void {

@@ -1,27 +1,21 @@
 import 'dart:async';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/painting.dart';
+import 'package:mobile/core/analytics/analytics_service.dart';
 import 'package:mobile/core/theme/app_tokens.dart';
 import 'package:mobile/core/theme/highlight_palette.dart';
 import 'package:mobile/features/engines/scripture/models/scripture_theme_state.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
-/// Reader theme mode enum.
-///
-/// Kept here (rather than in the screen) so both the screen and the appearance
-/// service agree on a single source of truth.
-enum ReaderThemeMode { system, paper, sepia, dark, amoled }
-
 /// Persisted reading-appearance settings.
 ///
-/// Holds the reader's theme, font family, font size, line height, and text formatting
+/// Holds the reader's font family, font size, line height, and text formatting
 /// (bold, italic, underline) along with their color mappings and SharedPreferences persistence.
 /// This is pure logic with **no widget/build dependency**, so it is unit-testable in isolation.
 class ReaderAppearance extends ChangeNotifier {
   static const String prefFontSize = 'book_reader_font_size';
   static const String prefSerif = 'book_reader_serif';
   static const String prefFontFamily = 'book_reader_font_family';
-  static const String prefThemeMode = 'book_reader_theme_mode';
   static const String prefLineHeight = 'book_reader_line_height';
   static const String prefIsBold = 'reader_is_bold';
   static const String prefIsItalic = 'reader_is_italic';
@@ -31,8 +25,7 @@ class ReaderAppearance extends ChangeNotifier {
   static const double _maxFontSize = 26.0;
 
   double _fontSize = 17.0;
-  String _fontFamily = 'Playfair';
-  ReaderThemeMode _themeMode = ReaderThemeMode.system;
+  String _fontFamily = 'Lora';
   double _lineHeight = 1.65;
   String _languageCode = 'en';
   bool _isBold = false;
@@ -41,7 +34,6 @@ class ReaderAppearance extends ChangeNotifier {
 
   double get fontSize => _fontSize;
   String get fontFamily => _fontFamily;
-  ReaderThemeMode get themeMode => _themeMode;
   double get lineHeight => _lineHeight;
   double get minFontSize => _minFontSize;
   double get maxFontSize => _maxFontSize;
@@ -59,25 +51,38 @@ class ReaderAppearance extends ChangeNotifier {
   String? get resolvedFontFamily =>
       ScriptureThemeCatalog.resolveFontFamily(_fontFamily, _languageCode);
 
-  bool get usesSystemTheme => _themeMode == ReaderThemeMode.system;
-
-  bool get useSerifFont => _fontFamily == 'Playfair' || _fontFamily == 'serif';
+  bool get useSerifFont =>
+      _fontFamily == 'Lora' ||
+      _fontFamily == 'lora' ||
+      _fontFamily == 'Playfair' ||
+      _fontFamily == 'serif';
 
   set useSerifFont(bool value) {
+    final prevSerif = useSerifFont;
+    final prevFamily = _fontFamily;
     _fontFamily = value ? 'Playfair' : 'Outfit';
+    AnalyticsService.instance
+        .trackSettingChange('readerUseSerif', prevSerif, value);
+    AnalyticsService.instance
+        .trackSettingChange('readerFontFamily', prevFamily, _fontFamily);
     notifyListeners();
     unawaited(_saveFontFamily(_fontFamily));
   }
 
   set fontSize(double value) {
     if (value < _minFontSize || value > _maxFontSize) return;
+    final prev = _fontSize;
     _fontSize = value;
+    AnalyticsService.instance.trackSettingChange('readerFontSize', prev, value);
     notifyListeners();
     unawaited(_saveDouble(prefFontSize, value));
   }
 
   set fontFamily(String value) {
+    final prev = _fontFamily;
     _fontFamily = value;
+    AnalyticsService.instance
+        .trackSettingChange('readerFontFamily', prev, value);
     notifyListeners();
     unawaited(_saveFontFamily(value));
   }
@@ -89,14 +94,12 @@ class ReaderAppearance extends ChangeNotifier {
     notifyListeners();
   }
 
-  set themeMode(ReaderThemeMode value) {
-    _themeMode = value;
-    notifyListeners();
-  }
-
   set lineHeight(double value) {
     if (value < 1.0 || value > 2.5) return;
+    final prev = _lineHeight;
     _lineHeight = value;
+    AnalyticsService.instance
+        .trackSettingChange('readerLineHeight', prev, value);
     notifyListeners();
     unawaited(_saveDouble(prefLineHeight, value));
   }
@@ -148,11 +151,6 @@ class ReaderAppearance extends ChangeNotifier {
   Future<void> loadFromPrefs() async {
     try {
       final prefs = await SharedPreferences.getInstance();
-      // Remove any legacy theme mode override so readers always follow the app theme
-      if (prefs.containsKey(prefThemeMode)) {
-        await prefs.remove(prefThemeMode);
-      }
-
       final savedSize = prefs.getDouble(prefFontSize);
       if (savedSize != null && savedSize >= _minFontSize && savedSize <= _maxFontSize) {
         _fontSize = savedSize;

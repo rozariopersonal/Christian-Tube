@@ -1,5 +1,7 @@
 import { Injectable, Logger, Optional } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
+import { classifyQueryType } from '../analytics/analytics.catalog';
+import { AnalyticsService } from '../analytics/analytics.service';
 import { CacheService } from '../cache/cache.service';
 import {
   ParsedBibleRef,
@@ -74,6 +76,7 @@ export class BibleService {
   constructor(
     private readonly configService: ConfigService,
     @Optional() private readonly cache?: CacheService,
+    @Optional() private readonly analytics?: AnalyticsService,
   ) {
     this.restUrl = (
       this.configService.get<string>('upstashVector.restUrl') ||
@@ -118,30 +121,112 @@ export class BibleService {
     const normalizedKey = searchQuery.toLowerCase().replace(/\s+/g, ' ');
     const cacheKey = `search:v4:${limit}:${normalizedKey}`;
 
+    const startedAt = Date.now();
+    const execMeta = { hybridRescue: false };
+    let factoryInvoked = false;
+
     try {
-      if (this.cache) {
-        const cached = await this.cache.getOrSet(
-          'bible',
-          cacheKey,
-          this.cacheTtlSec,
-          () => this.queryUpstashVector(searchQuery, directRef, limit),
-        );
-        return { ...cached, query };
-      }
-      const res = await this.queryUpstashVector(searchQuery, directRef, limit);
+      const res = this.cache
+        ? await this.cache.getOrSet(
+            'bible',
+            cacheKey,
+            this.cacheTtlSec,
+            () => {
+              factoryInvoked = true;
+              return this.queryUpstashVector(searchQuery, directRef, limit, execMeta);
+            },
+          )
+        : await this.queryUpstashVector(searchQuery, directRef, limit, execMeta);
+
+      const cacheHit = Boolean(this.cache) && !factoryInvoked;
+      const results = Array.isArray(res?.results) ? res.results : [];
+      const status = results.length > 0 ? 'ok' : 'empty';
+      const scores = results
+        .map((r) => Number(r.score))
+        .filter((s) => Number.isFinite(s));
+      const topScore =
+        scores.length > 0
+          ? Math.round(Math.max(...scores) * 10000) / 10000
+          : null;
+      const avgScore =
+        scores.length > 0
+          ? Math.round((scores.reduce((sum, s) => sum + s, 0) / scores.length) * 10000) /
+            10000
+          : null;
+
+      this.recordSearchAnalytics(searchQuery, startedAt, {
+        status,
+        resultCount: results.length,
+        topScore,
+        avgScore,
+        cacheHit,
+        hybridRescue: execMeta.hybridRescue,
+        directRef: Boolean(directRef),
+      });
+
       return { ...res, query };
     } catch (err: any) {
       this.logger.warn(
         `Upstash Vector Bible search failed for "${query}": ${err?.message || err}`,
       );
+      this.recordSearchAnalytics(searchQuery, startedAt, {
+        status: 'error',
+        resultCount: 0,
+        topScore: null,
+        avgScore: null,
+        cacheHit: false,
+        hybridRescue: execMeta.hybridRescue,
+        directRef: Boolean(directRef),
+      });
       return { query, count: 0, results: [] };
     }
+  }
+
+  private recordSearchAnalytics(
+    searchQuery: string,
+    startedAt: number,
+    details: {
+      status: 'ok' | 'empty' | 'error';
+      resultCount: number;
+      topScore: number | null;
+      avgScore: number | null;
+      cacheHit: boolean;
+      hybridRescue: boolean;
+      directRef: boolean;
+    },
+  ): void {
+    const latencyMs = Math.max(0, Date.now() - startedAt);
+    const trimmed = searchQuery.trim();
+    this.analytics?.recordServerEvent({
+      eventType: 'vector_search',
+      featureKey: 'bible_search',
+      actionName: 'bible_vector',
+      durationMs: latencyMs,
+      metadata: {
+        source: 'bible_search',
+        namespace: 'default+windows',
+        queryMode: details.hybridRescue ? 'HYBRID' : 'DENSE',
+        status: details.status,
+        resultCount: details.resultCount,
+        topScore: details.topScore,
+        avgScore: details.avgScore,
+        latencyMs,
+        queryLength: trimmed.length,
+        wordCount: trimmed.split(/\s+/).filter(Boolean).length,
+        queryType: classifyQueryType(trimmed),
+        cacheHit: details.cacheHit,
+        degraded: details.status === 'error',
+        hybridRescue: details.hybridRescue,
+        directRef: details.directRef,
+      },
+    });
   }
 
   private async queryUpstashVector(
     query: string,
     directRef: ParsedBibleRef | null,
     limit: number,
+    meta?: { hybridRescue: boolean },
   ): Promise<BibleSearchResponse> {
     const fetchTopK = Math.min(50, Math.max(limit, 25));
     const [verseHits, windowHits, directHit] = await Promise.all([
@@ -165,6 +250,7 @@ export class BibleService {
     // Hybrid rescue only for low-density rare proper names/nouns ("Zacchaeus",
     // "axe head") when DENSE found 0 hits (never pollute high-confidence matches).
     if (candidates.length === 0 && maxDense >= RESCUE_DENSE_FLOOR) {
+      if (meta) meta.hybridRescue = true;
       const rescued = await this.runHybridRescue(query, 5);
       if (rescued.length > 0) {
         candidates = rescued.slice(0, 5);

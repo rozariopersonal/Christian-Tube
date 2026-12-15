@@ -1,8 +1,48 @@
-import { Injectable, Logger, BadRequestException, Optional } from '@nestjs/common';
+import {
+  Injectable,
+  Logger,
+  BadRequestException,
+  ForbiddenException,
+  NotFoundException,
+  ServiceUnavailableException,
+  Optional,
+} from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import axios from 'axios';
 import { PrismaService } from '../prisma/prisma.service';
 import { CacheService } from '../cache/cache.service';
+import { YoutubeService } from '../youtube/youtube.service';
+import { VideoVectorService } from '../video-vector/video-vector.service';
+
+export type NormalizedShortStatus = 'SUBMITTED' | 'PUBLISHED' | 'FAILED';
+
+export interface CreateShortRequestDto {
+  sourceVideoId: string;
+  title: string;
+  description?: string;
+  clipStartTime: number;
+  clipEndTime: number;
+  cropOffsetX?: number;
+  framingMode?: string;
+  creatorName?: string;
+  sourceVideoTitle?: string;
+  sourceVideoThumbnail?: string;
+  sourceChannelId?: string;
+  sourceChannelName?: string;
+  sourceChannelThumbnail?: string;
+  language?: string;
+  category?: string;
+  userId?: string;
+  userEmail?: string;
+}
+
+export interface CompleteShortRequestDto {
+  requestId: string;
+  youtubeVideoId: string;
+  description?: string;
+  thumbnail?: string;
+  durationSeconds?: number;
+}
 
 export interface InitiateUploadDto {
   title: string;
@@ -36,7 +76,9 @@ export class ShortsService {
   constructor(
     private readonly configService: ConfigService,
     private readonly prisma: PrismaService,
+    private readonly youtubeService: YoutubeService,
     @Optional() private readonly cache?: CacheService,
+    @Optional() private readonly videoVector?: VideoVectorService,
   ) {}
 
   private getTodayUtcDateString(): string {
@@ -126,12 +168,12 @@ export class ShortsService {
       dto.description || cleanTitle,
       '',
       '━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━',
-      '✂️ Clipped via Christian-Tube',
+      '✂️ Clipped via ChristianApp',
       dto.creatorName ? `👤 Clipped by: ${dto.creatorName}` : '',
       dto.creatorEmail ? `📧 Contact: ${dto.creatorEmail}` : '',
       dto.sourceVideoId ? `📖 Original Video: https://youtube.com/watch?v=${dto.sourceVideoId}` : '',
       '━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━',
-      '#Shorts #ChristianTube #Faith #Sermon',
+      '#Shorts #ChristianApp #Faith #Sermon',
       '',
       `<!-- CT_META: ${JSON.stringify(metadataPayload)} -->`,
     ].filter(Boolean).join('\n');
@@ -174,7 +216,7 @@ export class ShortsService {
             tags: ['#Shorts', 'Christian', 'Sermon', 'Faith'],
           },
           status: {
-            privacyStatus: shortsConfig.defaultPrivacyStatus || 'public',
+            privacyStatus: shortsConfig.defaultPrivacyStatus || 'unlisted',
             selfDeclaredMadeForKids: shortsConfig.selfDeclaredMadeForKids ?? false,
           },
         },
@@ -223,6 +265,36 @@ export class ShortsService {
     clipEndTime?: number;
     cropOffsetX?: number;
   }) {
+    const videoId = data.youtubeVideoId?.trim();
+    if (!videoId) {
+      throw new BadRequestException('youtubeVideoId is required');
+    }
+
+    const visibilityMap = await this.youtubeService.verifyVideosVisibility([videoId], {
+      allowShortsOAuth: true,
+    });
+    const visibility = visibilityMap.get(videoId);
+
+    if (visibility?.status === 'private') {
+      await this.prisma.video.deleteMany({ where: { id: videoId } }).catch(() => {});
+      await (this.prisma as any).shortCreation
+        ?.deleteMany?.({ where: { youtubeVideoId: videoId } })
+        .catch(() => {});
+      await this.cache?.invalidate('videos', 'channels');
+      this.logger.warn(`Rejected private Short creation for video ${videoId}`);
+      throw new BadRequestException('Private videos cannot be synced');
+    }
+
+    if (visibility?.status === 'error') {
+      this.logger.warn(`Visibility check error for Short creation ${videoId}: ${visibility.errorMessage || 'unknown'}`);
+      throw new ServiceUnavailableException('Unable to verify video visibility with YouTube');
+    }
+
+    if (!visibility || visibility.status !== 'eligible' || !visibility.item) {
+      this.logger.warn(`Rejected unverified Short creation for video ${videoId} (status: ${visibility?.status || 'unknown'})`);
+      throw new BadRequestException('Video visibility could not be verified on YouTube');
+    }
+
     try {
       // 0. Increment daily quota — charged only when a real YouTube ID is confirmed
       try {
@@ -301,7 +373,7 @@ export class ShortsService {
           },
         });
 
-        await this.prisma.video.upsert({
+        const savedShort = await this.prisma.video.upsert({
           where: { id: data.youtubeVideoId },
           update: {
             type: 'SHORT',
@@ -342,8 +414,11 @@ export class ShortsService {
             category,
           },
         });
+        this.videoVector?.upsertVideos([savedShort]).catch((e: any) => {
+          this.logger.warn(`Upstash vector upsert failed for short ${savedShort.id}: ${e?.message || e}`);
+        });
         this.logger.log(`✅ Short automatically mirrored to Video feed: ${data.youtubeVideoId} ("${data.title}")`);
-        await this.cache?.invalidate('videos', 'channels');
+        await this.cache?.invalidate('videos', 'channels', 'video-search');
       } catch (feedErr: any) {
         this.logger.warn(`Could not mirror short creation to Video feed: ${feedErr.message}`);
       }
@@ -355,79 +430,585 @@ export class ShortsService {
     }
   }
 
+  private normalizeShortStatus(rawStatus?: string | null): NormalizedShortStatus {
+    switch ((rawStatus || '').toUpperCase()) {
+      case 'PUBLISHED':
+        return 'PUBLISHED';
+      case 'FAILED':
+        return 'FAILED';
+      default:
+        return 'SUBMITTED';
+    }
+  }
+
+  private formatShortRequest(
+    req: any,
+    overrides?: {
+      thumbnailUrl?: string | null;
+      description?: string | null;
+      sourceChannelId?: string | null;
+      sourceChannelName?: string | null;
+      sourceChannelThumbnail?: string | null;
+      language?: string | null;
+      category?: string | null;
+    },
+  ) {
+    const rawStatus = req.status || 'PENDING';
+    const status = this.normalizeShortStatus(rawStatus);
+    const youtubeVideoId = req.publishedYoutubeId ?? null;
+    const publishedAt =
+      status === 'PUBLISHED'
+        ? new Date(req.processedAt || req.updatedAt || req.createdAt || Date.now()).toISOString()
+        : null;
+    const thumbnailUrl =
+      overrides?.thumbnailUrl ??
+      (youtubeVideoId
+        ? `https://img.youtube.com/vi/${youtubeVideoId}/hqdefault.jpg`
+        : req.sourceVideoThumbnail ?? null);
+
+    return {
+      id: youtubeVideoId || req.id,
+      requestId: req.id,
+      youtubeVideoId,
+      sourceVideoId: req.sourceVideoId ?? null,
+      sourceVideoTitle: req.sourceVideoTitle ?? null,
+      sourceVideoThumbnail: req.sourceVideoThumbnail ?? null,
+      thumbnailUrl,
+      sourceChannelId: req.sourceChannelId ?? overrides?.sourceChannelId ?? null,
+      sourceChannelName: req.sourceChannelName ?? overrides?.sourceChannelName ?? null,
+      sourceChannelThumbnail: req.sourceChannelThumbnail ?? overrides?.sourceChannelThumbnail ?? null,
+      language: req.language ?? overrides?.language ?? null,
+      category: req.category ?? overrides?.category ?? null,
+      title: req.title,
+      description: req.description ?? overrides?.description ?? '',
+      creatorName: req.creatorName ?? null,
+      creatorEmail: req.userEmail ?? null,
+      clipStartTime: req.clipStartTime ?? null,
+      clipEndTime: req.clipEndTime ?? null,
+      durationSeconds: req.durationSeconds ?? 60,
+      cropOffsetX: req.cropOffsetX ?? 0.0,
+      framingMode: req.framingMode || 'portrait9x16',
+      status,
+      rawStatus,
+      errorMessage: req.errorMessage ?? null,
+      createdAt: req.createdAt ? new Date(req.createdAt).toISOString() : new Date().toISOString(),
+      publishedAt,
+      isPublished: status === 'PUBLISHED',
+    };
+  }
+
+  async createRequest(dto: CreateShortRequestDto) {
+    const sourceVideoId = dto?.sourceVideoId?.trim();
+    if (!sourceVideoId) {
+      throw new BadRequestException('sourceVideoId is required');
+    }
+
+    const title = dto?.title?.trim();
+    if (!title) {
+      throw new BadRequestException('title is required');
+    }
+
+    const isBlank = (v: unknown) =>
+      v === undefined ||
+      v === null ||
+      typeof v === 'boolean' ||
+      (typeof v === 'string' && v.trim() === '');
+    const clipStartTime = isBlank(dto?.clipStartTime) ? NaN : Number(dto.clipStartTime);
+    const clipEndTime = isBlank(dto?.clipEndTime) ? NaN : Number(dto.clipEndTime);
+
+    if (!Number.isFinite(clipStartTime) || !Number.isFinite(clipEndTime)) {
+      throw new BadRequestException('clipStartTime and clipEndTime must be valid numbers');
+    }
+    if (clipStartTime < 0) {
+      throw new BadRequestException('clipStartTime must be >= 0');
+    }
+    const clipDuration = clipEndTime - clipStartTime;
+    if (clipDuration < 1 || clipDuration > 180) {
+      throw new BadRequestException(
+        'Clip duration (clipEndTime - clipStartTime) must be between 1 and 180 seconds',
+      );
+    }
+    const durationSeconds = Math.round(clipDuration);
+
+    const sourceVideo = await this.prisma.video.findUnique({
+      where: { id: sourceVideoId },
+      include: { channel: true },
+    });
+
+    const sourceVideoTitle = sourceVideo?.title || dto.sourceVideoTitle?.trim() || title;
+    const sourceVideoThumbnail =
+      sourceVideo?.thumbnail || dto.sourceVideoThumbnail?.trim() || null;
+    const sourceChannelId =
+      sourceVideo?.channelId ||
+      sourceVideo?.channel?.id ||
+      dto.sourceChannelId?.trim() ||
+      null;
+    const sourceChannelName =
+      sourceVideo?.channelName ||
+      sourceVideo?.channel?.name ||
+      dto.sourceChannelName?.trim() ||
+      null;
+    const sourceChannelThumbnail =
+      sourceVideo?.channelThumbnail ||
+      sourceVideo?.channel?.thumbnail ||
+      dto.sourceChannelThumbnail?.trim() ||
+      null;
+    const language =
+      sourceVideo?.channel?.language ||
+      (sourceVideo?.metadata as any)?.language ||
+      dto.language?.trim() ||
+      null;
+    const category =
+      sourceVideo?.category ||
+      sourceVideo?.channel?.category ||
+      dto.category?.trim() ||
+      null;
+    const cropOffsetX =
+      dto.cropOffsetX != null && Number.isFinite(Number(dto.cropOffsetX))
+        ? Number(dto.cropOffsetX)
+        : 0.0;
+    const framingMode = dto.framingMode?.trim() || 'portrait9x16';
+
+    const created = await this.prisma.shortRequest.create({
+      data: {
+        status: 'PENDING',
+        userId: dto.userId || null,
+        userEmail: dto.userEmail || null,
+        creatorName: dto.creatorName?.trim() || null,
+        sourceVideoId,
+        sourceVideoTitle,
+        sourceVideoThumbnail,
+        sourceChannelId,
+        sourceChannelName,
+        sourceChannelThumbnail,
+        language,
+        category,
+        title,
+        description: dto.description?.trim() || null,
+        clipStartTime,
+        clipEndTime,
+        durationSeconds,
+        cropOffsetX,
+        framingMode,
+      },
+    });
+
+    return this.formatShortRequest(created);
+  }
+
+  async cancelRequest(id: string, userId?: string, email?: string) {
+    const requestId = id?.trim();
+    if (!requestId) {
+      throw new BadRequestException('Request ID is required');
+    }
+
+    const existing = await this.prisma.shortRequest.findUnique({
+      where: { id: requestId },
+    });
+    if (!existing) {
+      throw new NotFoundException('Short request not found');
+    }
+
+    const matchesUserId = Boolean(userId && existing.userId && existing.userId === userId);
+    const matchesEmail = Boolean(
+      email && existing.userEmail && existing.userEmail.toLowerCase() === email.toLowerCase(),
+    );
+    if (!matchesUserId && !matchesEmail) {
+      throw new ForbiddenException('You do not have permission to cancel this short request');
+    }
+
+    if (existing.status === 'PUBLISHED') {
+      throw new BadRequestException('Published short requests cannot be cancelled');
+    }
+
+    await this.prisma.shortRequest.delete({
+      where: { id: requestId },
+    });
+
+    return { deleted: true, id: requestId };
+  }
+
+  async completeRequest(dto: CompleteShortRequestDto) {
+    const requestId = dto?.requestId?.trim();
+    const youtubeVideoId = dto?.youtubeVideoId?.trim();
+    if (!requestId) {
+      throw new BadRequestException('requestId is required');
+    }
+    if (!youtubeVideoId) {
+      throw new BadRequestException('youtubeVideoId is required');
+    }
+
+    const shortReq = await this.prisma.shortRequest.findUnique({
+      where: { id: requestId },
+    });
+    if (!shortReq) {
+      throw new NotFoundException(`ShortRequest ${requestId} not found`);
+    }
+
+    if (
+      shortReq.status === 'PUBLISHED' &&
+      shortReq.publishedYoutubeId &&
+      shortReq.publishedYoutubeId !== youtubeVideoId
+    ) {
+      throw new BadRequestException(
+        'ShortRequest is already published with a different YouTube video ID',
+      );
+    }
+
+    const alreadyPublishedSameVideo =
+      shortReq.status === 'PUBLISHED' && shortReq.publishedYoutubeId === youtubeVideoId;
+
+    const customChannelId = this.configService.get<string>('shorts.customChannelId') || null;
+    let channelId = shortReq.sourceChannelId || null;
+    let channelName = shortReq.sourceChannelName || null;
+    let channelThumbnail = shortReq.sourceChannelThumbnail || null;
+    let language = shortReq.language || null;
+    let category = shortReq.category || null;
+
+    if ((!channelId || !channelName || !language || !category) && shortReq.sourceVideoId) {
+      const sourceVideo = await this.prisma.video
+        .findUnique({
+          where: { id: shortReq.sourceVideoId },
+          include: { channel: true },
+        })
+        .catch(() => null);
+      if (sourceVideo) {
+        channelId = channelId || sourceVideo.channelId || sourceVideo.channel?.id || null;
+        channelName = channelName || sourceVideo.channelName || sourceVideo.channel?.name || null;
+        channelThumbnail =
+          channelThumbnail ?? sourceVideo.channelThumbnail ?? sourceVideo.channel?.thumbnail ?? null;
+        language =
+          language || sourceVideo.channel?.language || (sourceVideo.metadata as any)?.language || null;
+        category = category || sourceVideo.category || sourceVideo.channel?.category || null;
+      }
+    }
+
+    const resolvedChannelId = channelId || customChannelId || 'UCSaJppP4zb2vivjxYfTqOKw';
+    const resolvedChannelName = channelName || 'Community Shorts';
+    const resolvedCategory = category || 'General';
+
+    await this.prisma.channel?.upsert?.({
+      where: { id: resolvedChannelId },
+      update: {},
+      create: {
+        id: resolvedChannelId,
+        name: resolvedChannelName,
+        thumbnail: channelThumbnail,
+        isActive: true,
+        category: resolvedCategory,
+        language,
+      },
+    });
+
+    const thumbnail =
+      dto.thumbnail?.trim() || `https://img.youtube.com/vi/${youtubeVideoId}/hqdefault.jpg`;
+    const description = dto.description ?? shortReq.description ?? '';
+    const durationSeconds =
+      dto.durationSeconds && dto.durationSeconds > 0
+        ? Math.round(dto.durationSeconds)
+        : shortReq.durationSeconds || 60;
+    const duration = `PT${durationSeconds}S`;
+    const now = new Date();
+    const metadata = {
+      language,
+      isCustomShort: true,
+      hostedChannelId: customChannelId,
+    };
+
+    const savedShort = await this.prisma.video.upsert({
+      where: { id: youtubeVideoId },
+      update: {
+        type: 'SHORT',
+        title: shortReq.title,
+        description,
+        thumbnail,
+        channelId: resolvedChannelId,
+        channelName: resolvedChannelName,
+        channelThumbnail,
+        sourceVideoId: shortReq.sourceVideoId,
+        creatorUserId: shortReq.userId,
+        creatorName: shortReq.creatorName,
+        creatorEmail: shortReq.userEmail,
+        clipStartTime: shortReq.clipStartTime,
+        clipEndTime: shortReq.clipEndTime,
+        cropOffsetX: shortReq.cropOffsetX,
+        clippedAt: now,
+        category: resolvedCategory,
+        metadata: metadata as any,
+      },
+      create: {
+        id: youtubeVideoId,
+        type: 'SHORT',
+        title: shortReq.title,
+        description,
+        thumbnail,
+        channelId: resolvedChannelId,
+        channelName: resolvedChannelName,
+        channelThumbnail,
+        publishedAt: now,
+        duration,
+        viewCount: 0,
+        tags: ['#Shorts', 'Christian'],
+        sourceVideoId: shortReq.sourceVideoId,
+        creatorUserId: shortReq.userId,
+        creatorName: shortReq.creatorName,
+        creatorEmail: shortReq.userEmail,
+        clipStartTime: shortReq.clipStartTime,
+        clipEndTime: shortReq.clipEndTime,
+        cropOffsetX: shortReq.cropOffsetX,
+        clippedAt: now,
+        category: resolvedCategory,
+        metadata: metadata as any,
+      },
+    });
+
+    const creation = await this.prisma.shortCreation.upsert({
+      where: { youtubeVideoId },
+      update: {
+        userId: shortReq.userId || undefined,
+        userEmail: shortReq.userEmail || undefined,
+        creatorName: shortReq.creatorName || undefined,
+        youtubeVideoId,
+        sourceVideoId: shortReq.sourceVideoId,
+        title: shortReq.title,
+        description,
+        thumbnail,
+        durationSeconds,
+        clipStartTime: shortReq.clipStartTime,
+        clipEndTime: shortReq.clipEndTime,
+        cropOffsetX: shortReq.cropOffsetX,
+      },
+      create: {
+        userId: shortReq.userId || null,
+        userEmail: shortReq.userEmail || null,
+        creatorName: shortReq.creatorName || null,
+        youtubeVideoId,
+        sourceVideoId: shortReq.sourceVideoId,
+        title: shortReq.title,
+        description,
+        thumbnail,
+        durationSeconds,
+        clipStartTime: shortReq.clipStartTime,
+        clipEndTime: shortReq.clipEndTime,
+        cropOffsetX: shortReq.cropOffsetX,
+      },
+    });
+
+    if (!alreadyPublishedSameVideo) {
+      try {
+        const quota = await this.getQuotaStatus();
+        await this.prisma.dailyQuotaLog.update({
+          where: { date: quota.date },
+          data: { unitsConsumed: { increment: quota.uploadCostUnits } },
+        });
+      } catch (quotaErr: any) {
+        this.logger.warn(`Could not increment quota on completeRequest: ${quotaErr.message}`);
+      }
+    }
+
+    const updatedRequest = await this.prisma.shortRequest.update({
+      where: { id: requestId },
+      data: {
+        status: 'PUBLISHED',
+        publishedYoutubeId: youtubeVideoId,
+        processedAt: now,
+        errorMessage: null,
+      },
+    });
+
+    this.videoVector?.upsertVideos([savedShort]).catch((e: any) => {
+      this.logger.warn(`Upstash vector upsert failed for short ${savedShort.id}: ${e?.message || e}`);
+    });
+    await this.cache?.invalidate('videos', 'channels', 'video-search');
+
+    this.logger.log(
+      `✅ ShortRequest ${requestId} completed and published as ${youtubeVideoId} (channel=${resolvedChannelId})`,
+    );
+
+    return {
+      success: true,
+      request: this.formatShortRequest(updatedRequest, {
+        thumbnailUrl: thumbnail,
+        description,
+        sourceChannelId: resolvedChannelId,
+        sourceChannelName: resolvedChannelName,
+        sourceChannelThumbnail: channelThumbnail,
+        language,
+        category: resolvedCategory,
+      }),
+      video: savedShort,
+      creation,
+    };
+  }
+
   async getMyCreations(userId?: string, email?: string) {
     if (!userId && !email) {
       return [];
     }
 
-    const orConditions: any[] = [];
+    const shortRequestOr: any[] = [];
+    const shortCreationOr: any[] = [];
+    const videoOr: any[] = [];
     if (userId) {
-      orConditions.push({ userId }, { creatorUserId: userId });
+      shortRequestOr.push({ userId });
+      shortCreationOr.push({ userId });
+      videoOr.push({ creatorUserId: userId });
     }
     if (email) {
-      orConditions.push({ userEmail: email }, { creatorEmail: email });
+      shortRequestOr.push({ userEmail: email });
+      shortCreationOr.push({ userEmail: email });
+      videoOr.push({ creatorEmail: email });
     }
 
     try {
-      // 1. Fetch from ShortCreation table
-      const creations = await (this.prisma as any).shortCreation.findMany({
-        where: {
-          OR: orConditions,
-        },
-        orderBy: { createdAt: 'desc' },
-      }).catch(() => []);
+      const [requests, creations, videos] = await Promise.all([
+        (this.prisma as any).shortRequest?.findMany?.({
+          where: { OR: shortRequestOr },
+          orderBy: { createdAt: 'desc' },
+        })?.catch(() => []) ?? Promise.resolve([]),
+        (this.prisma as any).shortCreation?.findMany?.({
+          where: { OR: shortCreationOr },
+          orderBy: { createdAt: 'desc' },
+        })?.catch(() => []) ?? Promise.resolve([]),
+        this.prisma.video
+          .findMany({
+            where: {
+              type: 'SHORT',
+              OR: videoOr,
+            },
+            orderBy: { createdAt: 'desc' },
+          })
+          .catch(() => []),
+      ]);
 
-      // 2. Also fetch from Video table where type = SHORT
-      const videos = await this.prisma.video.findMany({
-        where: {
-          type: 'SHORT',
-          OR: orConditions,
-        },
-        orderBy: { createdAt: 'desc' },
-      }).catch(() => []);
+      const creationsByYtId = new Map<string, any>();
+      for (const c of creations) {
+        if (c?.youtubeVideoId && !creationsByYtId.has(c.youtubeVideoId)) {
+          creationsByYtId.set(c.youtubeVideoId, c);
+        }
+      }
 
-      // Deduplicate by YouTube Video ID
-      const map = new Map<string, any>();
+      const videosByYtId = new Map<string, any>();
+      for (const v of videos) {
+        if (v?.id && !videosByYtId.has(v.id)) {
+          videosByYtId.set(v.id, v);
+        }
+      }
+
+      const seenYoutubeIds = new Set<string>();
+      const results: any[] = [];
+
+      for (const req of requests) {
+        const ytId = req.publishedYoutubeId || null;
+        if (ytId) {
+          if (seenYoutubeIds.has(ytId)) continue;
+          seenYoutubeIds.add(ytId);
+        }
+        const matchingCreation = ytId ? creationsByYtId.get(ytId) : undefined;
+        const matchingVideo = ytId ? videosByYtId.get(ytId) : undefined;
+        results.push(
+          this.formatShortRequest(req, {
+            thumbnailUrl:
+              matchingCreation?.thumbnail ||
+              matchingVideo?.thumbnail ||
+              (ytId ? `https://img.youtube.com/vi/${ytId}/hqdefault.jpg` : req.sourceVideoThumbnail ?? null),
+            description: matchingCreation?.description ?? matchingVideo?.description ?? req.description ?? '',
+            sourceChannelId: matchingVideo?.channelId ?? null,
+            sourceChannelName: matchingVideo?.channelName ?? null,
+            sourceChannelThumbnail: matchingVideo?.channelThumbnail ?? null,
+            language: (matchingVideo?.metadata as any)?.language ?? null,
+            category: matchingVideo?.category ?? null,
+          }),
+        );
+      }
 
       for (const c of creations) {
-        map.set(c.youtubeVideoId, {
+        if (!c?.youtubeVideoId || seenYoutubeIds.has(c.youtubeVideoId)) continue;
+        seenYoutubeIds.add(c.youtubeVideoId);
+        const matchingVideo = videosByYtId.get(c.youtubeVideoId);
+        const createdIso = c.createdAt
+          ? new Date(c.createdAt).toISOString()
+          : new Date().toISOString();
+        results.push({
           id: c.youtubeVideoId,
+          requestId: null,
+          youtubeVideoId: c.youtubeVideoId,
+          sourceVideoId: c.sourceVideoId ?? null,
+          sourceVideoTitle: null,
+          sourceVideoThumbnail: null,
+          thumbnailUrl:
+            c.thumbnail ||
+            matchingVideo?.thumbnail ||
+            `https://img.youtube.com/vi/${c.youtubeVideoId}/hqdefault.jpg`,
+          sourceChannelId: matchingVideo?.channelId ?? null,
+          sourceChannelName: matchingVideo?.channelName ?? null,
+          sourceChannelThumbnail: matchingVideo?.channelThumbnail ?? null,
+          language: (matchingVideo?.metadata as any)?.language ?? null,
+          category: matchingVideo?.category ?? null,
           title: c.title,
           description: c.description || '',
-          thumbnailUrl: c.thumbnail || `https://img.youtube.com/vi/${c.youtubeVideoId}/hqdefault.jpg`,
+          creatorName: c.creatorName ?? null,
+          creatorEmail: c.userEmail ?? null,
+          clipStartTime: c.clipStartTime ?? null,
+          clipEndTime: c.clipEndTime ?? null,
           durationSeconds: c.durationSeconds || 60,
-          sourceVideoId: c.sourceVideoId,
-          clipStartTime: c.clipStartTime,
-          clipEndTime: c.clipEndTime,
           cropOffsetX: c.cropOffsetX ?? 0.0,
-          creatorName: c.creatorName,
-          creatorEmail: c.userEmail,
-          publishedAt: c.createdAt ? new Date(c.createdAt).toISOString() : new Date().toISOString(),
+          framingMode: 'portrait9x16',
+          status: 'PUBLISHED' as NormalizedShortStatus,
+          rawStatus: 'PUBLISHED',
+          errorMessage: null,
+          createdAt: createdIso,
+          publishedAt: createdIso,
           isPublished: true,
         });
       }
 
       for (const v of videos) {
-        if (!map.has(v.id)) {
-          map.set(v.id, {
-            id: v.id,
-            title: v.title,
-            description: v.description,
-            thumbnailUrl: v.thumbnail,
-            durationSeconds: 60,
-            sourceVideoId: v.sourceVideoId,
-            clipStartTime: v.clipStartTime,
-            clipEndTime: v.clipEndTime,
-            cropOffsetX: v.cropOffsetX ?? 0.0,
-            creatorName: v.creatorName,
-            creatorEmail: v.creatorEmail,
-            publishedAt: v.publishedAt ? new Date(v.publishedAt).toISOString() : new Date().toISOString(),
-            isPublished: true,
-          });
-        }
+        if (!v?.id || seenYoutubeIds.has(v.id)) continue;
+        seenYoutubeIds.add(v.id);
+        const createdIso = v.createdAt
+          ? new Date(v.createdAt).toISOString()
+          : v.publishedAt
+            ? new Date(v.publishedAt).toISOString()
+            : new Date().toISOString();
+        const publishedIso = v.publishedAt
+          ? new Date(v.publishedAt).toISOString()
+          : createdIso;
+        results.push({
+          id: v.id,
+          requestId: null,
+          youtubeVideoId: v.id,
+          sourceVideoId: v.sourceVideoId ?? null,
+          sourceVideoTitle: null,
+          sourceVideoThumbnail: null,
+          thumbnailUrl: v.thumbnail || `https://img.youtube.com/vi/${v.id}/hqdefault.jpg`,
+          sourceChannelId: v.channelId ?? null,
+          sourceChannelName: v.channelName ?? null,
+          sourceChannelThumbnail: v.channelThumbnail ?? null,
+          language: (v.metadata as any)?.language ?? null,
+          category: v.category ?? null,
+          title: v.title,
+          description: v.description || '',
+          creatorName: v.creatorName ?? null,
+          creatorEmail: v.creatorEmail ?? null,
+          clipStartTime: v.clipStartTime ?? null,
+          clipEndTime: v.clipEndTime ?? null,
+          durationSeconds: 60,
+          cropOffsetX: v.cropOffsetX ?? 0.0,
+          framingMode: 'portrait9x16',
+          status: 'PUBLISHED' as NormalizedShortStatus,
+          rawStatus: 'PUBLISHED',
+          errorMessage: null,
+          createdAt: createdIso,
+          publishedAt: publishedIso,
+          isPublished: true,
+        });
       }
 
-      return Array.from(map.values());
+      results.sort(
+        (a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime(),
+      );
+      return results;
     } catch (e: any) {
       this.logger.error(`getMyCreations error: ${e.message}`);
       return [];
@@ -436,17 +1017,30 @@ export class ShortsService {
 
   async cleanupLegacyShorts() {
     try {
-      // 1. Delete any mock / virtual shorts with synthetic IDs
-      const deletedVideos = await this.prisma.video.deleteMany({
-        where: {
-          OR: [
-            { id: { startsWith: 'short_' } },
-            { id: { startsWith: 'mock_' } },
-            { id: { startsWith: 'local_' } },
-            { type: 'SHORT', channelId: { startsWith: 'UC_ChristianTube' } },
-          ],
-        },
+      // 1. Capture synthetic IDs first, then delete from DB & Upstash Vector
+      const legacyWhere = {
+        OR: [
+          { id: { startsWith: 'short_' } },
+          { id: { startsWith: 'mock_' } },
+          { id: { startsWith: 'local_' } },
+          { type: 'SHORT' as const, channelId: { startsWith: 'UC_ChristianTube' } },
+        ],
+      };
+      const legacyRows = await this.prisma.video.findMany({
+        where: legacyWhere,
+        select: { id: true },
       });
+      const legacyIds = legacyRows.map((r) => r.id);
+
+      const deletedVideos = await this.prisma.video.deleteMany({
+        where: legacyWhere,
+      });
+
+      if (legacyIds.length > 0) {
+        this.videoVector?.deleteIds(legacyIds).catch((e: any) => {
+          this.logger.warn(`Upstash cleanup failed for legacy shorts: ${e?.message || e}`);
+        });
+      }
 
       // 2. Delete any mock creations
       const deletedCreations = await (this.prisma as any).shortCreation.deleteMany({
@@ -460,7 +1054,7 @@ export class ShortsService {
       }).catch(() => ({ count: 0 }));
 
       this.logger.log(`🧹 Cleaned up legacy/mock shorts: ${deletedVideos.count} videos, ${deletedCreations.count} creations.`);
-      await this.cache?.invalidate('videos', 'channels');
+      await this.cache?.invalidate('videos', 'channels', 'video-search');
       return {
         success: true,
         deletedVideos: deletedVideos.count,

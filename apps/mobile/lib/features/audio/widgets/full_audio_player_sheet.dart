@@ -6,7 +6,6 @@ import '../../../core/layout/content_width.dart';
 import '../../../core/link/deep_link_service.dart';
 import '../../../core/theme/app_tokens.dart';
 import '../controllers/audio_player_controller.dart';
-import '../models/audio_track.dart';
 import '../models/playback_state.dart';
 import 'full_player_bible_cta.dart';
 import 'full_player_controls.dart';
@@ -17,19 +16,16 @@ import 'full_player_utility_chips.dart';
 import 'playback_queue_sheet.dart';
 import 'sleep_timer_sheet.dart';
 
-/// Full-screen adaptive modal audio player adhering to Material 3, the design
-/// mockup, and repository adaptive standards (capping width at 640dp on wide
-/// viewports). Thin assembler: sub-views live in dedicated widgets.
+/// Full-screen audio player page adhering to Material 3 and repository
+/// adaptive standards (capping width at 640dp on wide viewports).
 class FullAudioPlayerSheet extends StatefulWidget {
   const FullAudioPlayerSheet({super.key});
 
   static Future<void> show(BuildContext context) {
-    return showAdaptiveBottomSheet(
-      context: context,
-      isScrollControlled: true,
-      useSafeArea: true,
-      backgroundColor: Colors.transparent,
-      builder: (_) => const FullAudioPlayerSheet(),
+    return Navigator.of(context, rootNavigator: true).push<void>(
+      MaterialPageRoute(
+        builder: (_) => const FullAudioPlayerSheet(),
+      ),
     );
   }
 
@@ -51,39 +47,124 @@ class _FullAudioPlayerSheetState extends State<FullAudioPlayerSheet> {
       builder: (context, _) {
         final state = AudioPlayerController.instance.state;
         final track = state.currentTrack;
-        if (track == null) return const SizedBox.shrink();
+        if (track == null) {
+          return Scaffold(
+            backgroundColor: tokens.background,
+            appBar: AppBar(
+              automaticallyImplyLeading: false,
+              backgroundColor: tokens.background,
+              elevation: 0,
+              centerTitle: true,
+              title: Text(
+                'Now Playing',
+                style: theme.textTheme.titleMedium?.copyWith(
+                  color: tokens.onSurface,
+                  fontWeight: FontWeight.w600,
+                ),
+              ),
+            ),
+            body: Center(
+              child: Padding(
+                padding: const EdgeInsets.all(24),
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Icon(
+                      Icons.music_off_rounded,
+                      size: 48,
+                      color: tokens.onSurfaceMuted,
+                    ),
+                    const SizedBox(height: 12),
+                    Text(
+                      'No track playing',
+                      style: theme.textTheme.titleMedium?.copyWith(
+                        color: tokens.onSurface,
+                        fontWeight: FontWeight.w600,
+                      ),
+                    ),
+                    const SizedBox(height: 12),
+                    OutlinedButton(
+                      onPressed: () => Navigator.of(context).maybePop(),
+                      child: const Text('Close'),
+                    ),
+                  ],
+                ),
+              ),
+            ),
+          );
+        }
 
         final hasPrevious =
             state.queueIndex > 0 || state.position.inSeconds > 5;
         final hasNext = state.queueIndex >= 0 &&
             state.queueIndex < state.queue.length - 1;
 
-        return Container(
-          height: MediaQuery.sizeOf(context).height * 0.94,
-          decoration: BoxDecoration(
-            color: tokens.background,
-            borderRadius: const BorderRadius.vertical(top: Radius.circular(24)),
+        return Scaffold(
+          backgroundColor: tokens.background,
+          appBar: AppBar(
+            automaticallyImplyLeading: false,
+            backgroundColor: tokens.background,
+            elevation: 0,
+            centerTitle: true,
+            title: Text(
+              track.seriesTitle,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: theme.textTheme.titleMedium?.copyWith(
+                color: tokens.onSurface,
+                fontWeight: FontWeight.w600,
+              ),
+            ),
+            actions: [
+              PopupMenuButton<String>(
+                icon: Icon(Icons.more_vert, color: tokens.onSurface),
+                tooltip: 'More options',
+                color: tokens.surfaceElevated,
+                onSelected: (value) {
+                  switch (value) {
+                    case 'share':
+                      final link = DeepLinkService.audioSeries(track.seriesId);
+                      Share.share(
+                        'Listening to "${track.title}" by ${track.speaker}\n'
+                        'Open in ChristianApp: $link',
+                        subject: '${track.title} — ${track.seriesTitle}',
+                      );
+                      break;
+                    case 'sleep_timer':
+                      showSleepTimerSheet(context);
+                      break;
+                    case 'view_series':
+                      Navigator.of(context).pop();
+                      context.push('/audio/series/${track.seriesId}');
+                      break;
+                  }
+                },
+                itemBuilder: (ctx) => [
+                  _menuItem(ctx, tokens, Icons.share_outlined, 'Share Sermon', 'share'),
+                  _menuItem(ctx, tokens, Icons.bedtime_outlined, 'Sleep Timer', 'sleep_timer'),
+                  _menuItem(ctx, tokens, Icons.folder_open_outlined, 'View Series', 'view_series'),
+                ],
+              ),
+            ],
           ),
-          child: Column(
-            children: [
-              _buildTopBar(context, theme, tokens, track),
-
-              Expanded(
-                child: SingleChildScrollView(
-                  padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
-                  child: Column(
-                    children: [
-                      if (state.status == AudioPlaybackStatus.error)
-                        FullPlayerErrorBanner(
-                          message: state.errorMessage,
-                          onRetry: () {
-                            AudioPlayerController.instance.playTrack(
-                              track,
-                              queue: state.queue,
-                              resumePositionSec: state.position.inSeconds,
-                            );
-                          },
-                        ),
+          body: SafeArea(
+            child: MaxWidthBox(
+              maxWidth: 640,
+              child: SingleChildScrollView(
+                padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
+                child: Column(
+                  children: [
+                    if (state.status == AudioPlaybackStatus.error)
+                      FullPlayerErrorBanner(
+                        message: state.errorMessage,
+                        onRetry: () {
+                          AudioPlayerController.instance.playTrack(
+                            track,
+                            queue: state.queue,
+                            resumePositionSec: state.position.inSeconds,
+                          );
+                        },
+                      ),
 
                       FullPlayerCoverArt(track: track),
                       const SizedBox(height: 24),
@@ -134,81 +215,9 @@ class _FullAudioPlayerSheetState extends State<FullAudioPlayerSheet> {
                   ),
                 ),
               ),
-            ],
-          ),
+            ),
         );
       },
-    );
-  }
-
-  Widget _buildTopBar(
-    BuildContext context,
-    ThemeData theme,
-    AppTokens tokens,
-    AudioTrack track,
-  ) {
-    return Padding(
-      padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
-      child: Column(
-        children: [
-          // Drag handle
-          Container(
-            width: 40,
-            height: 5,
-            decoration: BoxDecoration(
-              color: tokens.onSurfaceMuted.withValues(alpha: 0.3),
-              borderRadius: BorderRadius.circular(2.5),
-            ),
-          ),
-          const SizedBox(height: 12),
-          Row(
-            children: [
-              const SizedBox(width: 48), // Balance for trailing button
-              Expanded(
-                child: Text(
-                  track.seriesTitle,
-                  textAlign: TextAlign.center,
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: theme.textTheme.titleMedium?.copyWith(
-                    color: tokens.onSurface,
-                    fontWeight: FontWeight.w600,
-                  ),
-                ),
-              ),
-              PopupMenuButton<String>(
-                icon: Icon(Icons.more_vert, color: tokens.onSurface),
-                tooltip: 'More options',
-                color: tokens.surfaceElevated,
-                onSelected: (value) {
-                  switch (value) {
-                    case 'share':
-                      final link = DeepLinkService.audioSeries(track.seriesId);
-                      Share.share(
-                        'Listening to "${track.title}" by ${track.speaker}\n'
-                        'Open in ChristianApp: $link',
-                        subject: '${track.title} — ${track.seriesTitle}',
-                      );
-                      break;
-                    case 'sleep_timer':
-                      showSleepTimerSheet(context);
-                      break;
-                    case 'view_series':
-                      Navigator.of(context).pop();
-                      context.push('/audio/series/${track.seriesId}');
-                      break;
-                  }
-                },
-                itemBuilder: (ctx) => [
-                  _menuItem(ctx, tokens, Icons.share_outlined, 'Share Sermon', 'share'),
-                  _menuItem(ctx, tokens, Icons.bedtime_outlined, 'Sleep Timer', 'sleep_timer'),
-                  _menuItem(ctx, tokens, Icons.folder_open_outlined, 'View Series', 'view_series'),
-                ],
-              ),
-            ],
-          ),
-        ],
-      ),
     );
   }
 

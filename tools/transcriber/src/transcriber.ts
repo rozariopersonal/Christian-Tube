@@ -15,7 +15,17 @@ import {
 } from './checkpoint.js';
 import { wordsToSentences, buildTranscript, fmtTs } from './sentence_assembler.js';
 import { buildReport, printConsoleReport, saveFileReports } from './reporter.js';
-import { checkPureEnglish } from './language_filter.js';
+import { classifyLanguageSamples, LanguageCheckResult } from './language_filter.js';
+
+export class LanguageDecisionError extends Error {
+  constructor(
+    public readonly decision: LanguageCheckResult,
+    public readonly languageSamples: TranscriptResult['languageSamples']
+  ) {
+    super(decision.reason || `Audio language check returned ${decision.status}`);
+    this.name = 'LanguageDecisionError';
+  }
+}
 
 export async function processVideo(
   video: VideoRow,
@@ -23,11 +33,6 @@ export async function processVideo(
   asrClient: AsrClient,
   onProgress?: (percent: number) => Promise<void>
 ): Promise<TranscriptResult> {
-  const langCheck = checkPureEnglish(video.title, video.description);
-  if (!langCheck.isPureEnglish) {
-    throw new Error(`Video ${video.id} skipped: ${langCheck.reason}`);
-  }
-
   if (!video.audioUrl) {
     throw new Error(`Video ${video.id} has no audioUrl`);
   }
@@ -40,6 +45,7 @@ export async function processVideo(
   let downloadTimeMs = 0;
   let inferenceTimeMs = 0;
   let silenceCount = 0;
+  let languageSamples: TranscriptResult['languageSamples'] = [];
 
   try {
     // 1. Download & decode to WAV (reuse if already downloaded from interrupted run)
@@ -69,6 +75,16 @@ export async function processVideo(
     // 2. Determine duration
     const totalDuration = await getWavDuration(wavPath);
     console.log(`[Transcriber] Audio duration: ${totalDuration.toFixed(1)}s`);
+
+    // Use multilingual Whisper only as a light speech-language gate. Parakeet
+    // remains the full transcription model and never runs for rejected audio.
+    const languageResult = await asrClient.detectLanguage(wavPath, totalDuration);
+    languageSamples = languageResult.samples;
+    const languageDecision = classifyLanguageSamples(languageSamples);
+    if (languageDecision.status !== 'english') {
+      await cleanupWorkingFiles(wavPath, mp3Path, checkpointDir);
+      throw new LanguageDecisionError(languageDecision, languageSamples);
+    }
 
     // 3. Load or compute silence-based split points
     let splits = await loadSplits(checkpointDir);
@@ -188,9 +204,20 @@ export async function processVideo(
       maxSec: Math.round(maxSec * 100) / 100,
       wordCount: allWords.length,
       report: report.summary,
+      languageSamples,
     };
   } catch (err: any) {
+    if (err instanceof LanguageDecisionError) throw err;
     // Keep checkpoints and wav on error so resume works on retry
     throw err;
   }
+}
+
+async function cleanupWorkingFiles(wavPath: string, mp3Path: string, checkpointDir: string): Promise<void> {
+  for (const filePath of [wavPath, mp3Path]) {
+    try {
+      if (fs.existsSync(filePath)) await fs.promises.unlink(filePath);
+    } catch {}
+  }
+  await cleanCheckpoints(checkpointDir);
 }

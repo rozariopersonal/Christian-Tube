@@ -1,6 +1,18 @@
-import { Routes } from '@angular/router';
+import { inject } from '@angular/core';
+import { CanActivateFn, Router, Routes } from '@angular/router';
+import { AuthService } from './core/auth/auth.service';
 import { MainShellComponent } from './core/layout/main-shell.component';
+import { ContentPreferencesService } from './core/services/content-preferences.service';
 import { VideoFeedComponent } from './features/videos/pages/video-feed.component';
+
+const adminGuard: CanActivateFn = async () => {
+  const auth = inject(AuthService);
+  const router = inject(Router);
+  if (auth.isAdmin() || (await auth.checkIsAdmin())) {
+    return true;
+  }
+  return router.createUrlTree(['/videos']);
+};
 
 export const routes: Routes = [
   {
@@ -14,7 +26,11 @@ export const routes: Routes = [
     path: '',
     component: MainShellComponent,
     children: [
-      { path: '', pathMatch: 'full', redirectTo: 'feed' },
+      {
+        path: '',
+        pathMatch: 'full',
+        redirectTo: () => inject(ContentPreferencesService).defaultRoute(),
+      },
       { path: 'feed', component: VideoFeedComponent },
       {
         path: 'subscriptions',
@@ -35,6 +51,20 @@ export const routes: Routes = [
         loadComponent: () =>
           import('./features/videos/pages/watch-later.component').then(
             (m) => m.WatchLaterComponent,
+          ),
+      },
+      {
+        path: 'playlists',
+        loadComponent: () =>
+          import('./features/videos/pages/playlists.component').then(
+            (m) => m.PlaylistsComponent,
+          ),
+      },
+      {
+        path: 'playlists/:id',
+        loadComponent: () =>
+          import('./features/videos/pages/playlist-detail.component').then(
+            (m) => m.PlaylistDetailComponent,
           ),
       },
       {
@@ -143,6 +173,27 @@ export const routes: Routes = [
           ),
       },
       {
+        path: 'library',
+        loadComponent: () =>
+          import('./features/library/pages/library-hub.component').then(
+            (m) => m.LibraryHubComponent,
+          ),
+      },
+      {
+        path: 'songs',
+        loadComponent: () =>
+          import('./features/songs/pages/songs-library.component').then(
+            (m) => m.SongsLibraryComponent,
+          ),
+      },
+      {
+        path: 'song/:id',
+        loadComponent: () =>
+          import('./features/songs/pages/song-reader.component').then(
+            (m) => m.SongReaderComponent,
+          ),
+      },
+      {
         path: 'audio',
         loadComponent: () =>
           import('./features/audio/pages/audio-library.component').then(
@@ -170,7 +221,63 @@ export const routes: Routes = [
             (m) => m.AdminUsersComponent,
           ),
       },
+      {
+        path: 'admin/analytics',
+        canActivate: [adminGuard],
+        loadComponent: () =>
+          import('./features/admin/pages/admin-analytics.component').then(
+            (m) => m.AdminAnalyticsComponent,
+          ),
+      },
+      {
+        path: 'curated-videos',
+        canActivate: [adminGuard],
+        loadComponent: () =>
+          import('./features/curated/pages/curated-videos.component').then(
+            (m) => m.CuratedVideosComponent,
+          ),
+      },
+      {
+        path: 'curated-videos/:id',
+        canActivate: [adminGuard],
+        loadComponent: () =>
+          import('./features/curated/pages/curated-video-detail.component').then(
+            (m) => m.CuratedVideoDetailComponent,
+          ),
+      },
+      {
+        path: 'video-groups/edit',
+        canActivate: [adminGuard],
+        loadComponent: () =>
+          import('./features/curated/pages/group-editor.component').then(
+            (m) => m.GroupEditorComponent,
+          ),
+      },
+      {
+        path: 'submit-video',
+        loadComponent: () =>
+          import('./features/curated/pages/submit-video.component').then(
+            (m) => m.SubmitVideoComponent,
+          ),
+      },
+      {
+        path: 'request-video',
+        loadComponent: () =>
+          import('./features/curated/pages/submit-video.component').then(
+            (m) => m.SubmitVideoComponent,
+          ),
+      },
+      {
+        path: 'design-system',
+        loadComponent: () =>
+          import('./features/design-system/pages/design-system-gallery.component').then(
+            (m) => m.DesignSystemGalleryComponent,
+          ),
+      },
     ],
   },
-  { path: '**', redirectTo: 'feed' },
+  {
+    path: '**',
+    redirectTo: () => inject(ContentPreferencesService).defaultRoute(),
+  },
 ];

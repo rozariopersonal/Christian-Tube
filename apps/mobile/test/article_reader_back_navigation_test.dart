@@ -14,6 +14,17 @@ class _OfflineSyncService implements ArticleSyncService {
   Future<ArticleData?> getArticle(String articleId, {String? lang}) async {
     throw Exception('offline');
   }
+
+  @override
+  Future<void> clearCacheForLanguage(String lang) async {}
+
+  @override
+  Future<Map<String, Set<String>>> searchOfflineContent(
+    String query, {
+    Iterable<String>? languages,
+    int limit = 100,
+  }) async =>
+      const {};
 }
 
 ThemeData testTheme() => ThemeData(

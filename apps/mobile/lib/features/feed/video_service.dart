@@ -1,4 +1,5 @@
 import 'dart:convert';
+import 'package:dio/dio.dart';
 import 'package:flutter/foundation.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import '../../core/api/api_client.dart';
@@ -8,19 +9,32 @@ import '../../core/models/short.dart';
 class VideoService extends ChangeNotifier {
   static final VideoService _instance = VideoService._internal();
   factory VideoService() => _instance;
-  VideoService._internal() {
+  VideoService._internal({Dio? dio}) : _dio = dio ?? ApiClient().dio {
     _loadCachedFeed();
   }
 
-  final ApiClient _apiClient = ApiClient();
+  @visibleForTesting
+  VideoService.forTesting({Dio? dio, bool loadCache = false})
+      : _dio = dio ?? ApiClient().dio {
+    if (loadCache) {
+      _loadCachedFeed();
+    }
+  }
+
+  final Dio _dio;
   List<Video> _videos = [];
   bool _isLoading = false;
   bool _hasMore = true;
   int _offset = 0;
   final int _limit = 25;
+  int _requestGeneration = 0;
+  String? _errorMessage;
 
   String? _selectedCategory;
-  String? _selectedChannelId;
+  Set<String> _selectedChannelIds = {};
+  Set<String> _selectedGroupIds = {};
+  bool _favouriteOnly = false;
+  String _watchStatus = 'all';
   Set<String> _subscribedChannelIds = {};
   bool _onlySubscribed = true;
 
@@ -34,7 +48,7 @@ class VideoService extends ChangeNotifier {
             .whereType<Map<String, dynamic>>()
             .where((json) => !Short.isShort(json))
             .map((v) => Video.fromJson(v))
-            .where((v) => v.type != 'SHORT')
+            .where((v) => v.type?.toUpperCase() != 'SHORT')
             .toList();
         notifyListeners();
       }
@@ -52,22 +66,48 @@ class VideoService extends ChangeNotifier {
   List<Video> get videos => _videos;
   bool get isLoading => _isLoading;
   bool get hasMore => _hasMore;
+  String? get errorMessage => _errorMessage;
   String? get selectedCategory => _selectedCategory;
-  String? get selectedChannelId => _selectedChannelId;
+  String? get selectedChannelId =>
+      _selectedChannelIds.length == 1 ? _selectedChannelIds.first : null;
+  Set<String> get selectedChannelIds => Set.unmodifiable(_selectedChannelIds);
+  Set<String> get selectedGroupIds => Set.unmodifiable(_selectedGroupIds);
+  bool get favouriteOnly => _favouriteOnly;
+  String get watchStatus => _watchStatus;
   bool get onlySubscribed => _onlySubscribed;
+
+  /// Exposed for widget/unit test teardown isolation on the singleton.
+  @visibleForTesting
+  void resetFiltersForTesting() {
+    _selectedCategory = null;
+    _selectedChannelIds = {};
+    _selectedGroupIds = {};
+    _favouriteOnly = false;
+    _watchStatus = 'all';
+    _onlySubscribed = true;
+    notifyListeners();
+  }
 
   void updateSubscribedChannelIds(Set<String> ids, {bool triggerRefresh = false}) {
     final changed = !setEquals(_subscribedChannelIds, ids);
     _subscribedChannelIds = Set.from(ids);
+    if (_selectedChannelIds.isNotEmpty) {
+      _selectedChannelIds =
+          _selectedChannelIds.intersection(_subscribedChannelIds);
+    }
     if (changed) {
-      if (_onlySubscribed) {
+      if (_onlySubscribed || _selectedChannelIds.isEmpty) {
         if (_subscribedChannelIds.isEmpty) {
-          _videos = [];
-          _hasMore = false;
-          _isLoading = false;
-          notifyListeners();
+          _videos.removeWhere((v) => v.channelId.isNotEmpty);
+          if (triggerRefresh || _videos.isEmpty) {
+            refreshVideos();
+          } else {
+            notifyListeners();
+          }
         } else {
-          _videos.removeWhere((v) => !_subscribedChannelIds.contains(v.channelId));
+          _videos.removeWhere((v) =>
+              v.channelId.isNotEmpty &&
+              !_subscribedChannelIds.contains(v.channelId));
           if (triggerRefresh || _videos.isEmpty) {
             refreshVideos();
           } else {
@@ -75,38 +115,114 @@ class VideoService extends ChangeNotifier {
           }
         }
       }
-    } else if (triggerRefresh && _onlySubscribed && _subscribedChannelIds.isNotEmpty) {
+    } else if (triggerRefresh && _onlySubscribed) {
       refreshVideos();
     }
   }
 
-  void setFilter({String? category, String? channelId, bool? onlySubscribed}) {
+  void setFilter({
+    String? category,
+    String? channelId,
+    Set<String>? channelIds,
+    Set<String>? groupIds,
+    bool? onlySubscribed,
+    bool? favouriteOnly,
+    String? watchStatus,
+  }) {
     _selectedCategory = category;
-    _selectedChannelId = channelId;
+    if (channelIds != null) {
+      _selectedChannelIds = Set.of(channelIds);
+    } else if (channelId != null) {
+      _selectedChannelIds = channelId.isEmpty ? {} : {channelId};
+    } else {
+      _selectedChannelIds = {};
+    }
+    if (groupIds != null) {
+      _selectedGroupIds = Set.of(groupIds);
+    } else {
+      _selectedGroupIds = {};
+    }
     if (onlySubscribed != null) {
       _onlySubscribed = onlySubscribed;
+    }
+    if (favouriteOnly != null) {
+      _favouriteOnly = favouriteOnly;
+    }
+    if (watchStatus != null) {
+      _watchStatus = watchStatus;
     }
     refreshVideos();
   }
 
-  Future<void> refreshVideos() async {
-    _offset = 0;
-    _hasMore = true;
-    if (_selectedCategory != null && _selectedCategory != 'All') {
-      _videos = [];
+  void setViewFilters({
+    bool? favouriteOnly,
+    String? watchStatus,
+    Set<String>? channelIds,
+    Set<String>? groupIds,
+  }) {
+    final prevChannels = _selectedChannelIds;
+    final prevGroups = _selectedGroupIds;
+    if (favouriteOnly != null) _favouriteOnly = favouriteOnly;
+    if (watchStatus != null) _watchStatus = watchStatus;
+    if (channelIds != null) {
+      _selectedChannelIds = Set.of(channelIds);
     }
-    await fetchVideos();
+    if (groupIds != null) {
+      _selectedGroupIds = Set.of(groupIds);
+    }
+    if (!setEquals(prevChannels, _selectedChannelIds) ||
+        !setEquals(prevGroups, _selectedGroupIds)) {
+      refreshVideos();
+    } else {
+      notifyListeners();
+    }
   }
 
-  Future<void> fetchVideos() async {
-    if (_isLoading || !_hasMore) return;
+  void resetAllFilters() {
+    final hadSourceFilter =
+        _selectedChannelIds.isNotEmpty || _selectedGroupIds.isNotEmpty;
+    _selectedCategory = null;
+    _selectedChannelIds = {};
+    _selectedGroupIds = {};
+    _favouriteOnly = false;
+    _watchStatus = 'all';
+    _onlySubscribed = true;
+    if (hadSourceFilter) {
+      refreshVideos();
+    } else {
+      notifyListeners();
+    }
+  }
+
+  Future<void> refreshVideos() async {
+    _requestGeneration++;
+    _offset = 0;
+    _hasMore = true;
+    _errorMessage = null;
+    if ((_selectedCategory != null && _selectedCategory != 'All') ||
+        _selectedChannelIds.isNotEmpty ||
+        _selectedGroupIds.isNotEmpty) {
+      _videos = [];
+    }
+    await fetchVideos(forceRefresh: true);
+  }
+
+  Future<void> fetchVideos({bool forceRefresh = false}) async {
+    if (!forceRefresh && (_isLoading || !_hasMore)) return;
+    if (forceRefresh && !_hasMore) {
+      _hasMore = true;
+    }
+
+    final reqGen = ++_requestGeneration;
+    final requestOffset = _offset;
     _isLoading = true;
+    _errorMessage = null;
     notifyListeners();
 
     try {
       final Map<String, dynamic> queryParams = {
         'limit': _limit,
-        'offset': _offset,
+        'offset': requestOffset,
         'type': 'VIDEO',
       };
 
@@ -114,55 +230,69 @@ class VideoService extends ChangeNotifier {
         queryParams['category'] = _selectedCategory;
       }
 
-      if (_selectedChannelId != null && _selectedChannelId!.isNotEmpty) {
-        queryParams['channelId'] = _selectedChannelId;
-      } else if (_onlySubscribed) {
-        if (_subscribedChannelIds.isEmpty) {
-          _videos = [];
-          _isLoading = false;
-          _hasMore = false;
-          notifyListeners();
-          return;
+      if (_selectedChannelIds.isNotEmpty || _selectedGroupIds.isNotEmpty) {
+        if (_selectedChannelIds.length == 1 && _selectedGroupIds.isEmpty) {
+          queryParams['channelId'] = _selectedChannelIds.first;
+        } else if (_selectedChannelIds.isNotEmpty) {
+          queryParams['channelIds'] = _selectedChannelIds.join(',');
         }
-        queryParams['channelIds'] = _subscribedChannelIds.join(',');
+        if (_selectedGroupIds.isNotEmpty) {
+          queryParams['groupIds'] = _selectedGroupIds.join(',');
+        }
+      } else if (_onlySubscribed) {
+        queryParams['channelIds'] = _subscribedChannelIds.isEmpty
+            ? '__none__'
+            : _subscribedChannelIds.join(',');
+        queryParams['includeGroups'] = 'true';
       }
 
       dynamic response;
       try {
-        response = await _apiClient.dio.get('/api/videos', queryParameters: queryParams);
+        response = await _dio.get('/api/videos', queryParameters: queryParams);
       } catch (_) {
-        response = await _apiClient.dio.get('/videos', queryParameters: queryParams);
+        response = await _dio.get('/videos', queryParameters: queryParams);
       }
+
+      if (reqGen != _requestGeneration) return;
 
       if (response.statusCode == 200 && response.data != null) {
         final dynamic raw = response.data;
-        final List<dynamic> list = raw is List ? raw : (raw['videos'] ?? raw['data'] ?? []);
+        final List<dynamic> list =
+            raw is List ? raw : (raw['videos'] ?? raw['data'] ?? []);
         final newVideos = list
             .whereType<Map<String, dynamic>>()
             .where((json) => !Short.isShort(json))
             .map((v) => Video.fromJson(v))
-            .where((v) => v.type != 'SHORT')
+            .where((v) => v.type?.toUpperCase() != 'SHORT')
             .toList();
 
-        if (_offset == 0) {
+        if (requestOffset == 0) {
           _videos = newVideos;
-          if (_selectedCategory == null || _selectedCategory == 'All') {
+          final isUnfilteredHomeFeed =
+              (_selectedCategory == null || _selectedCategory == 'All') &&
+                  _selectedChannelIds.isEmpty &&
+                  _selectedGroupIds.isEmpty;
+          if (isUnfilteredHomeFeed) {
             _saveCachedFeed(newVideos);
           }
         } else {
           _videos.addAll(newVideos);
         }
 
-        _offset += newVideos.length;
-        if (newVideos.length < _limit) {
+        _offset += list.length;
+        if (list.length < _limit) {
           _hasMore = false;
         }
       }
     } catch (e) {
+      if (reqGen != _requestGeneration) return;
+      _errorMessage = e.toString();
       debugPrint('Error fetching videos: $e');
     } finally {
-      _isLoading = false;
-      notifyListeners();
+      if (reqGen == _requestGeneration) {
+        _isLoading = false;
+        notifyListeners();
+      }
     }
   }
 }

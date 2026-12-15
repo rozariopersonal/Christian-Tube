@@ -39,6 +39,17 @@ class _FakeLoader implements LibraryDataLoader {
       progress;
 }
 
+class _FakeArticleService implements WftwIndexService {
+  final List<WftwIndexEntry> entries;
+  _FakeArticleService(this.entries);
+
+  @override
+  Future<List<WftwIndexEntry>> getArticlesIndex({bool forceRefresh = false}) async => entries;
+
+  @override
+  dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
+}
+
 Book book(String id, String title) => Book(
       id: id,
       title: title,
@@ -78,6 +89,7 @@ const List<double> kBreakpoints = [320, 600, 840, 1400];
 Widget buildLibrary({
   LibraryDataLoader? loader,
   Future<List<WftwIndexEntry>> Function()? articlesLoader,
+  WftwIndexService? articlesService,
   Future<List<ArticleLanguage>> Function()? languagesLoader,
   Future<List<Song>> Function()? songsLoader,
   LibraryLanguagesController? langController,
@@ -87,6 +99,7 @@ Widget buildLibrary({
     home: LibraryScreen(
       loader: loader,
       articlesLoader: articlesLoader,
+      articlesService: articlesService,
       languagesLoader: languagesLoader,
       songsLoader: songsLoader ?? () async => const [],
       langController: langController ?? LibraryLanguagesController({'All'}),
@@ -123,16 +136,19 @@ void main() {
         await tester.pumpAndSettle();
 
         expect(find.text('Library'), findsOneWidget);
+        expect(find.text('Books • Articles • Songbook'), findsOneWidget);
+        expect(find.text('Continue Reading'), findsOneWidget);
+        expect(find.text('Resume'), findsOneWidget);
+        expect(find.text('A Heavenly Home'), findsNWidgets(2));
         expect(find.text('Books'), findsOneWidget);
-        expect(find.text('A Heavenly Home'), findsOneWidget);
         expect(find.text('Articles'), findsOneWidget);
-        expect(find.text('The Narrow Way (Tamil teaching)'), findsOneWidget);
-        expect(find.text('View all'), findsNWidgets(2));
+        expect(find.text('Songbook'), findsOneWidget);
+        expect(find.text('View all'), findsNothing);
         expect(tester.takeException(), isNull);
       });
     }
 
-    testWidgets('shows browse card when no reading progress exists',
+    testWidgets('hides Continue Reading when no reading progress exists',
         (tester) async {
       setSurfaceSize(tester, 400, 800);
       await tester.pumpWidget(buildLibrary(
@@ -142,11 +158,53 @@ void main() {
       ));
       await tester.pumpAndSettle();
 
-      expect(find.text('Explore the Books library'), findsOneWidget);
-      expect(find.text('A Heavenly Home'), findsNothing);
+      expect(find.text('Continue Reading'), findsNothing);
+      expect(find.text('Books'), findsOneWidget);
     });
 
-    testWidgets('hides articles shelf when combined index fails to load',
+    testWidgets('counts all catalog entries for each selected language',
+        (tester) async {
+      setSurfaceSize(tester, 840, 1000);
+      final languages = LibraryLanguagesController({'All'});
+      final articles = List.generate(
+        40,
+        (i) => WftwIndexEntry(
+          id: '$i', title: 'Article $i', date: '2026-01-01', year: 2026,
+          lang: i < 35 ? 'en' : 'ta',
+        ),
+      );
+      await tester.pumpWidget(buildLibrary(
+        loader: _FakeLoader(books: [
+          book('en', 'English book'),
+          Book.fromMap({'id': 'ta', 'title': 'Tamil book', 'language': 'Tamil'}),
+        ], progress: const []),
+        articlesService: _FakeArticleService(articles),
+        songsLoader: () async => const [
+          Song(id: '1', title: 'English song', language: 'English', verses: ['x']),
+          Song(id: '2', title: 'Tamil song', language: 'ta', verses: ['x']),
+          Song(id: '3', title: 'Tamil song 2', language: 'ta', verses: ['x']),
+        ],
+        langController: languages,
+      ));
+      await tester.pumpAndSettle();
+      expect(find.text('2 Books'), findsOneWidget);
+      expect(find.text('40 Articles'), findsOneWidget);
+      expect(find.text('3 Songs'), findsOneWidget);
+
+      languages.selectLanguages({'ta'});
+      await tester.pumpAndSettle();
+      expect(find.text('1 Book'), findsOneWidget);
+      expect(find.text('5 Articles'), findsOneWidget);
+      expect(find.text('2 Songs'), findsOneWidget);
+
+      languages.selectLanguages({'en', 'ta'});
+      await tester.pumpAndSettle();
+      expect(find.text('2 Books'), findsOneWidget);
+      expect(find.text('40 Articles'), findsOneWidget);
+      expect(find.text('3 Songs'), findsOneWidget);
+    });
+
+    testWidgets('keeps Articles card visible with 0 Articles when index fails to load',
         (tester) async {
       setSurfaceSize(tester, 400, 800);
       await tester.pumpWidget(buildLibrary(
@@ -155,10 +213,9 @@ void main() {
       ));
       await tester.pumpAndSettle();
 
-      expect(find.text('A Heavenly Home'), findsOneWidget);
-      expect(find.text('Articles'), findsNothing);
-      expect(find.text('Tamil'), findsNothing);
-      expect(find.text('Word for the Week'), findsNothing);
+      expect(find.text('A Heavenly Home'), findsNWidgets(2));
+      expect(find.text('Articles'), findsOneWidget);
+      expect(find.text('0 Articles'), findsOneWidget);
     });
 
     testWidgets('catalog languages outside the registry render as names',
@@ -218,7 +275,7 @@ void main() {
       );
 
   group('LibraryScreen navigation', () {
-    testWidgets('Books View all routes to /books', (tester) async {
+    testWidgets('Books Hub card routes to /books', (tester) async {
       setSurfaceSize(tester, 400, 800);
       await tester.pumpWidget(MaterialApp.router(
         routerConfig: buildRouter(),
@@ -226,12 +283,12 @@ void main() {
       ));
       await tester.pumpAndSettle();
 
-      await tester.tap(find.text('View all').at(0));
+      await tester.tap(find.text('Books'));
       await tester.pumpAndSettle();
       expect(find.text('books-dest'), findsOneWidget);
     });
 
-    testWidgets('Articles View all routes to /articles', (tester) async {
+    testWidgets('Articles Hub card routes to /articles', (tester) async {
       setSurfaceSize(tester, 400, 800);
       await tester.pumpWidget(MaterialApp.router(
         routerConfig: buildRouter(),
@@ -239,23 +296,9 @@ void main() {
       ));
       await tester.pumpAndSettle();
 
-      await tester.tap(find.text('View all').at(1));
+      await tester.tap(find.text('Articles'));
       await tester.pumpAndSettle();
       expect(find.text('articles-dest'), findsOneWidget);
-    });
-
-    testWidgets('tapping a non-English article tile carries its language',
-        (tester) async {
-      setSurfaceSize(tester, 400, 800);
-      await tester.pumpWidget(MaterialApp.router(
-        routerConfig: buildRouter(),
-        theme: testTheme(),
-      ));
-      await tester.pumpAndSettle();
-
-      await tester.tap(find.text('The Narrow Way (Tamil teaching)'));
-      await tester.pumpAndSettle();
-      expect(find.text('article-2026_09_06-lang-ta'), findsOneWidget);
     });
   });
 }

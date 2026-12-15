@@ -59,6 +59,8 @@ temp_repo/
 # Node (build tooling)
 **/node_modules/
 **/dist/
+**/*.tsbuildinfo
+.npm-cache/
 
 # Generated cross-reference payload (built by tool/build_cross_references.js
 # and published to the releases repo, not committed here)
@@ -81,6 +83,7 @@ data/hymnal/
 apps/mobile/test/scratch_*.dart
 .codex/
 .cache/
+.transcriber-work/
 .opencode/
 .processor.env
 .transcriber.env
@@ -95,3 +98,9 @@ scratch_work/
 .render_token
 .vercel/
 .env*
+
+# E2E reports and local recordings
+e2e-results/
+apps/web/playwright-report/
+apps/web/test-results/
+coverage/

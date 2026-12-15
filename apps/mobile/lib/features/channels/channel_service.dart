@@ -8,7 +8,6 @@ import '../../core/api/api_client.dart';
 import '../../core/models/channel.dart';
 import '../../core/models/channel_request.dart';
 import '../auth/auth_service.dart';
-import '../../core/services/user_preference_service.dart';
 import '../../core/services/user_sync_service.dart';
 
 class ChannelService extends ChangeNotifier {
@@ -71,6 +70,14 @@ class ChannelService extends ChangeNotifier {
   })  : _dio = dio ?? ApiClient().dio,
         _syncService = syncService ?? UserSyncService.instance {
     attachToAuth(authService);
+    _syncService.addListener(_onSyncStateChanged);
+  }
+
+  @override
+  void dispose() {
+    _authService?.removeListener(_onAuthChanged);
+    _syncService.removeListener(_onSyncStateChanged);
+    super.dispose();
   }
 
   @visibleForTesting
@@ -93,10 +100,13 @@ class ChannelService extends ChangeNotifier {
   }
 
   bool get _isAuthenticated => _authService?.isAuthenticated ?? false;
+  bool get _isAdmin => _authService?.isAdmin ?? false;
   List<Channel> _channels = [];
   List<Map<String, dynamic>> _channelRequests = [];
   bool _isLoading = false;
   bool _isLoadingRequests = false;
+  String? _lastRequestError;
+  String? _lastSearchError;
   Set<String> _subscribedIds = {};
   final Map<String, String> _channelNamesById = {};
   int _subscriptionMutationVersion = 0;
@@ -108,6 +118,8 @@ class ChannelService extends ChangeNotifier {
   List<Map<String, dynamic>> get channelRequests => _channelRequests;
   bool get isLoading => _isLoading;
   bool get isLoadingRequests => _isLoadingRequests;
+  String? get lastRequestError => _lastRequestError;
+  String? get lastSearchError => _lastSearchError;
   Set<String> get subscribedChannelIds => _subscribedIds;
   Set<String> get followedChannelIds => _subscribedIds;
 
@@ -132,7 +144,7 @@ class ChannelService extends ChangeNotifier {
   void toggleFollow(String channelId) => toggleSubscribe(channelId);
   Future<void> loadFollowing() => loadSubscriptions();
 
-  /// Seeds initial followed channel IDs (e.g. from onboarding or user preferences).
+  /// Seeds initial followed channel IDs (e.g. from onboarding).
   void seedSubscribedIds(Set<String> ids) {
     if (ids.isEmpty) return;
     _subscriptionMutationVersion++;
@@ -144,14 +156,10 @@ class ChannelService extends ChangeNotifier {
       _saveToPrefs();
       notifyListeners();
     }
-    if (_isAuthenticated && newIds.isNotEmpty) {
-      for (final id in newIds) {
-        if (_syncService.activeUserId != null) {
-          unawaited(_syncService.enqueueSubscription(id, true));
-        } else {
-          _syncSubscriptionToBackend(id, true, false);
-        }
-      }
+    if (_isAuthenticated && _syncService.activeUserId != null) {
+      unawaited(_syncService.enqueueSubscriptions({
+        for (final id in newIds) id: true,
+      }));
     }
   }
 
@@ -191,6 +199,8 @@ class ChannelService extends ChangeNotifier {
 
   Future<void> _loadFromBackend() async {
     final versionBefore = _subscriptionMutationVersion;
+    final acknowledgementVersion = _syncService.acknowledgementVersion;
+    final userId = _authService?.currentUser?.id;
     try {
       dynamic response;
       try {
@@ -199,7 +209,9 @@ class ChannelService extends ChangeNotifier {
         response = await _dio.get('/channels/subscriptions');
       }
 
-      if (versionBefore != _subscriptionMutationVersion) {
+      if (versionBefore != _subscriptionMutationVersion ||
+          acknowledgementVersion != _syncService.acknowledgementVersion ||
+          userId != _authService?.currentUser?.id) {
         return;
       }
 
@@ -225,7 +237,11 @@ class ChannelService extends ChangeNotifier {
       }
     } catch (e) {
       debugPrint('Error loading subscriptions from backend: $e');
-      await _loadFromPrefs();
+      if (versionBefore == _subscriptionMutationVersion &&
+          acknowledgementVersion == _syncService.acknowledgementVersion &&
+          userId == _authService?.currentUser?.id) {
+        await _loadFromPrefs();
+      }
     }
   }
 
@@ -309,12 +325,48 @@ class ChannelService extends ChangeNotifier {
     }
   }
 
+  Future<Response<dynamic>> _with404Fallback(
+    Future<Response<dynamic>> Function(String prefix) call,
+  ) async {
+    try {
+      return await call('/api');
+    } on DioException catch (e) {
+      if (e.response?.statusCode == 404) {
+        return await call('');
+      }
+      rethrow;
+    }
+  }
+
+  String _extractDioError(Object e, String fallback) {
+    if (e is DioException) {
+      final data = e.response?.data;
+      if (data is Map) {
+        final msg = data['message'];
+        if (msg is String && msg.trim().isNotEmpty) return msg.trim();
+        if (msg is List && msg.isNotEmpty) return msg.first.toString();
+      } else if (data is String && data.trim().isNotEmpty) {
+        return data.trim();
+      }
+    }
+    return fallback;
+  }
+
   Future<void> fetchRequests() async {
+    if (_authService != null && !_isAdmin) {
+      if (_channelRequests.isNotEmpty) {
+        _channelRequests = [];
+        notifyListeners();
+      }
+      return;
+    }
     _isLoadingRequests = true;
     notifyListeners();
 
     try {
-      final response = await _dio.get('/channels/requests');
+      final response = await _with404Fallback(
+        (prefix) => _dio.get('$prefix/channels/requests'),
+      );
       if (response.statusCode == 200 && response.data != null) {
         final List<dynamic> list = response.data is List ? response.data : [];
         _channelRequests = list.whereType<Map<String, dynamic>>().toList();
@@ -348,21 +400,17 @@ class ChannelService extends ChangeNotifier {
   }
 
   Future<List<Map<String, dynamic>>> searchYouTubeChannels(String query) async {
-    if (query.trim().isEmpty) return [];
+    final trimmed = query.trim();
+    _lastSearchError = null;
+    if (trimmed.length < 2) return [];
 
     try {
-      dynamic response;
-      try {
-        response = await _dio.get(
-          '/api/channels/search-youtube',
-          queryParameters: {'q': query},
-        );
-      } catch (_) {
-        response = await _dio.get(
-          '/channels/search-youtube',
-          queryParameters: {'q': query},
-        );
-      }
+      final response = await _with404Fallback(
+        (prefix) => _dio.get(
+          '$prefix/channels/search-youtube',
+          queryParameters: {'q': trimmed},
+        ),
+      );
 
       if (response.statusCode == 200 && response.data != null) {
         final dynamic list = response.data is List ? response.data : [];
@@ -370,6 +418,10 @@ class ChannelService extends ChangeNotifier {
       }
     } catch (e) {
       debugPrint('Error searching YouTube channels: $e');
+      _lastSearchError = _extractDioError(
+        e,
+        'Could not search YouTube right now. Try pasting the channel URL directly.',
+      );
     }
     return [];
   }
@@ -381,6 +433,7 @@ class ChannelService extends ChangeNotifier {
     String? language,
     String? adminEmail,
   }) async {
+    _lastRequestError = null;
     try {
       final data = {
         'channelUrl': channelUrl,
@@ -398,11 +451,16 @@ class ChannelService extends ChangeNotifier {
       }
 
       if (response.statusCode == 200 || response.statusCode == 201) {
-        await fetchChannels();
+        if (_isAdmin) {
+          await fetchAdminChannels();
+        } else {
+          await fetchChannels();
+        }
         return true;
       }
     } catch (e) {
       debugPrint('Error adding channel: $e');
+      _lastRequestError = _extractDioError(e, 'Failed to add channel');
     }
     return false;
   }
@@ -461,7 +519,9 @@ class ChannelService extends ChangeNotifier {
 
   Future<bool> removeChannel(String channelId) async {
     try {
-      final response = await _dio.delete('/channels/$channelId');
+      final response = await _with404Fallback(
+        (prefix) => _dio.delete('$prefix/channels/$channelId'),
+      );
       if (response.statusCode == 200 || response.statusCode == 204) {
         _channels.removeWhere((c) => c.id == channelId);
         _subscribedIds.remove(channelId);
@@ -477,43 +537,56 @@ class ChannelService extends ChangeNotifier {
   }
 
   Future<bool> submitChannelRequest(ChannelRequest request) async {
+    _lastRequestError = null;
     try {
-      final response = await _dio.post(
-        '/channels/request',
-        data: request.toJson(),
+      final response = await _with404Fallback(
+        (prefix) => _dio.post(
+          '$prefix/channels/request',
+          data: request.toJson(),
+        ),
       );
       if (response.statusCode == 200 || response.statusCode == 201) {
-        await fetchRequests();
+        if (_isAdmin) {
+          await fetchRequests();
+        }
         return true;
       }
     } catch (e) {
       debugPrint('Error submitting channel request: $e');
+      _lastRequestError = _extractDioError(e, 'Failed to submit request');
     }
     return false;
   }
 
   Future<bool> approveRequest(String requestId, [String? adminEmail]) async {
+    _lastRequestError = null;
     try {
-      final response = await _dio.post(
-        '/channels/requests/$requestId/approve',
-        data: {'adminEmail': adminEmail},
+      final response = await _with404Fallback(
+        (prefix) => _dio.post(
+          '$prefix/channels/requests/$requestId/approve',
+          data: {'adminEmail': adminEmail},
+        ),
       );
       if (response.statusCode == 200 || response.statusCode == 201) {
-        await fetchChannels();
+        await fetchAdminChannels();
         await fetchRequests();
         return true;
       }
     } catch (e) {
       debugPrint('Error approving channel request: $e');
+      _lastRequestError = _extractDioError(e, 'Approval failed');
     }
     return false;
   }
 
   Future<bool> rejectRequest(String requestId, [String? reason]) async {
+    _lastRequestError = null;
     try {
-      final response = await _dio.post(
-        '/channels/requests/$requestId/reject',
-        data: {'reason': reason},
+      final response = await _with404Fallback(
+        (prefix) => _dio.post(
+          '$prefix/channels/requests/$requestId/reject',
+          data: {'reason': reason},
+        ),
       );
       if (response.statusCode == 200 || response.statusCode == 201) {
         await fetchRequests();
@@ -521,6 +594,7 @@ class ChannelService extends ChangeNotifier {
       }
     } catch (e) {
       debugPrint('Error rejecting channel request: $e');
+      _lastRequestError = _extractDioError(e, 'Rejection failed');
     }
     return false;
   }
@@ -534,25 +608,59 @@ class ChannelService extends ChangeNotifier {
     _saveToPrefs();
     notifyListeners();
 
-    // Synchronize into UserPreference so video & shorts channels stay in sync
-    final ch = _channels.cast<Channel?>().firstWhere(
-          (c) => c?.id == channelId,
-          orElse: () => null,
-        );
-    try {
-      UserPreferenceService.instance.syncChannelFollowState(
-        channelId,
-        willSubscribe,
-        hasShorts: ch?.hasShorts ?? true,
-      );
-    } catch (_) {}
+    unawaited(_persistFollowChange(
+      channelId,
+      willSubscribe,
+      wasSubscribed,
+    ));
+  }
 
-    if (_isAuthenticated) {
-      if (_syncService.activeUserId != null) {
-        unawaited(_syncService.enqueueSubscription(channelId, willSubscribe));
-      } else {
-        _syncSubscriptionToBackend(channelId, willSubscribe, wasSubscribed);
+  Future<void> _persistFollowChange(
+    String channelId,
+    bool followed,
+    bool wasFollowed,
+  ) async {
+    if (!_isAuthenticated) return;
+    if (_syncService.activeUserId != null &&
+        (_authService?.currentUser == null ||
+            _authService!.currentUser!.id == _syncService.activeUserId)) {
+      await _syncService.enqueueSubscription(channelId, followed);
+    } else {
+      try {
+        if (followed) {
+          await _dio.post('/api/channels/$channelId/subscribe');
+        } else {
+          await _dio.delete('/api/channels/$channelId/subscribe');
+        }
+      } catch (error) {
+        debugPrint('Subscription backend sync failed, reverting: $error');
+        _applySubscriptionState(channelId, wasFollowed);
+        await _saveToPrefs();
+        notifyListeners();
       }
+    }
+  }
+
+  /// Applies the difference between two explicit sets of channel selections.
+  Future<void> saveChannelSelections(
+    Set<String> previous,
+    Set<String> selected,
+  ) async {
+    final changes = {
+      for (final id in previous.difference(selected)) id: false,
+      for (final id in selected.difference(previous)) id: true,
+    };
+    if (changes.isEmpty) return;
+    _subscriptionMutationVersion++;
+    for (final change in changes.entries) {
+      _applySubscriptionState(change.key, change.value);
+    }
+    notifyListeners();
+    await _saveToPrefs();
+    if (_syncService.activeUserId != null &&
+        (_authService?.currentUser == null ||
+            _authService!.currentUser!.id == _syncService.activeUserId)) {
+      await _syncService.enqueueSubscriptions(changes);
     }
   }
 
@@ -567,25 +675,6 @@ class ChannelService extends ChangeNotifier {
     if (index != -1) {
       final ch = _channels[index];
       _channels[index] = ch.copyWith(isSubscribed: subscribed);
-    }
-  }
-
-  Future<void> _syncSubscriptionToBackend(
-    String channelId,
-    bool willSubscribe,
-    bool wasSubscribed,
-  ) async {
-    try {
-      if (willSubscribe) {
-        await _dio.post('/api/channels/$channelId/subscribe');
-      } else {
-        await _dio.delete('/api/channels/$channelId/subscribe');
-      }
-    } catch (e) {
-      debugPrint('Subscription backend sync failed, reverting: $e');
-      _applySubscriptionState(channelId, wasSubscribed);
-      _saveToPrefs();
-      notifyListeners();
     }
   }
 }

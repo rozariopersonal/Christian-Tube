@@ -11,6 +11,7 @@ import { FormsModule } from '@angular/forms';
 import { NavigationEnd, Router, RouterLink, RouterLinkActive, RouterOutlet } from '@angular/router';
 import { filter } from 'rxjs';
 import { AuthService } from '../auth/auth.service';
+import { AccountAvatarMenuComponent } from '../auth/account-avatar-menu.component';
 import { AppConfig } from '../config/app-config';
 import { HeaderSearchService } from '../services/header-search.service';
 import { HeaderSlotService } from '../services/header-slot.service';
@@ -20,6 +21,10 @@ import { ChannelService } from '../../features/channels/services/channel.service
 import { VideoMiniPlayerComponent } from '../../features/videos/components/video-mini-player.component';
 import { VideoLibraryService } from '../../features/videos/services/video-library.service';
 import { ScreenClassService } from './screen-class.service';
+import { WebAnalyticsService } from '../analytics/web-analytics.service';
+import { ReaderFullscreenService } from '../services/reader-fullscreen.service';
+import { SaveToPlaylistModalComponent } from '../../shared/ui/save-to-playlist-modal.component';
+import { ToastHostComponent } from '../../shared/ui/toast-host.component';
 
 interface NavDestination {
   label: string;
@@ -33,8 +38,10 @@ const PRIMARY_NAV: readonly NavDestination[] = [
 ];
 
 const YOU_NAV: readonly NavDestination[] = [
+  { label: 'Subscriptions', route: '/subscriptions', icon: 'subscriptions' },
   { label: 'History', route: '/history', icon: 'history' },
   { label: 'Watch Later', route: '/watch-later', icon: 'watch_later' },
+  { label: 'Playlists', route: '/playlists', icon: 'playlist_play' },
 ];
 
 const STUDY_NAV: readonly NavDestination[] = [
@@ -42,21 +49,29 @@ const STUDY_NAV: readonly NavDestination[] = [
   { label: 'Bible', route: '/bible', icon: 'menu_book' },
   { label: 'Books', route: '/books', icon: 'auto_stories' },
   { label: 'Articles', route: '/articles', icon: 'article' },
+  { label: 'Songs', route: '/songs', icon: 'music_note' },
   { label: 'Audio', route: '/audio', icon: 'headphones' },
   { label: 'Channels', route: '/channels', icon: 'video_library' },
   { label: 'Settings', route: '/settings', icon: 'tune' },
 ];
 
 const COMPACT_BOTTOM_NAV: readonly NavDestination[] = [
-  { label: 'Videos', route: '/feed', icon: 'home' },
+  { label: 'Feed', route: '/feed', icon: 'home' },
   { label: 'Shorts', route: '/shorts', icon: 'smart_display' },
-  { label: 'Words', route: '/words', icon: 'auto_awesome' },
   { label: 'Bible', route: '/bible', icon: 'menu_book' },
-  { label: 'Books', route: '/books', icon: 'auto_stories' },
-  { label: 'Articles', route: '/articles', icon: 'article' },
+  { label: 'Library', route: '/library', icon: 'local_library' },
+  { label: 'Words', route: '/words', icon: 'auto_awesome' },
   { label: 'Audio', route: '/audio', icon: 'headphones' },
-  { label: 'Channels', route: '/channels', icon: 'video_library' },
-  { label: 'Settings', route: '/settings', icon: 'tune' },
+];
+
+const COMPACT_SUBPAGE_PREFIXES = [
+  '/watch/',
+  '/books/',
+  '/article/',
+  '/song/',
+  '/audio/series/',
+  '/channels/',
+  '/playlists/',
 ];
 
 @Component({
@@ -70,11 +85,20 @@ const COMPACT_BOTTOM_NAV: readonly NavDestination[] = [
     FormsModule,
     MiniPlayerComponent,
     VideoMiniPlayerComponent,
+    AccountAvatarMenuComponent,
+    SaveToPlaylistModalComponent,
+    ToastHostComponent,
   ],
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
-    <div class="shell">
-      @if (screen.isMediumOrExpanded()) {
+    <div
+      class="shell"
+      [class.reader-fullscreen]="readerFullscreen.activeReader() !== null"
+      [style.--sidebar-width]="sidebarWidthCss()"
+      [style.--shell-top-offset]="screen.showNavigationRail() ? 'var(--topbar-height)' : '0px'"
+      [style.--shell-bottom-offset]="showBottomBar() ? 'var(--shell-bottom-height)' : '0px'"
+    >
+      @if (screen.showNavigationRail()) {
         <header class="yt-topbar">
           <div class="topbar-left">
             <button
@@ -87,7 +111,9 @@ const COMPACT_BOTTOM_NAV: readonly NavDestination[] = [
             </button>
             <a class="top-brand" routerLink="/feed" aria-label="Home">
               <img src="logo.png" alt="ChristianApp" width="28" height="28" />
-              <span class="font-display brand-name">{{ appName }}</span>
+              @if (screen.isDesktop()) {
+                <span class="font-display brand-name">{{ appName }}</span>
+              }
             </a>
           </div>
 
@@ -191,23 +217,13 @@ const COMPACT_BOTTOM_NAV: readonly NavDestination[] = [
                 {{ theme.isDark() ? 'light_mode' : 'dark_mode' }}
               </span>
             </button>
-            <a class="icon-btn" routerLink="/settings" title="Account & Settings" aria-label="Account & Settings">
-              @if (auth.currentUser()?.photoUrl) {
-                <img
-                  class="user-avatar"
-                  [src]="auth.currentUser()!.photoUrl"
-                  [alt]="auth.currentUser()!.displayName"
-                />
-              } @else {
-                <span class="material-symbols-rounded">account_circle</span>
-              }
-            </a>
+            <app-account-avatar-menu />
           </div>
         </header>
       }
 
-      <div class="shell-body" [class.has-sidebar]="screen.isMediumOrExpanded()">
-        @if (screen.isMediumOrExpanded()) {
+      <div class="shell-body" [class.has-sidebar]="screen.showNavigationRail()">
+        @if (screen.showNavigationRail()) {
           @if (isDrawerMode() && drawerOpen()) {
             <div class="drawer-backdrop" (click)="drawerOpen.set(false)"></div>
           }
@@ -215,7 +231,7 @@ const COMPACT_BOTTOM_NAV: readonly NavDestination[] = [
           <aside
             class="yt-sidebar"
             [class.expanded]="sidebarExpanded()"
-            [class.mini]="!sidebarExpanded() && !isDrawerMode()"
+            [class.mini]="!sidebarExpanded() && !(isDrawerMode() && drawerOpen())"
             [class.drawer-open]="isDrawerMode() && drawerOpen()"
             aria-label="Sidebar navigation"
           >
@@ -258,6 +274,15 @@ const COMPACT_BOTTOM_NAV: readonly NavDestination[] = [
                     <span class="nav-heading">Admin</span>
                     <a
                       class="side-link"
+                      routerLink="/admin/analytics"
+                      routerLinkActive="active"
+                      (click)="closeDrawerIfNeeded()"
+                    >
+                      <span class="material-symbols-rounded">analytics</span>
+                      <span>Analytics Heatmap</span>
+                    </a>
+                    <a
+                      class="side-link"
                       routerLink="/admin/users"
                       routerLinkActive="active"
                       (click)="closeDrawerIfNeeded()"
@@ -274,6 +299,11 @@ const COMPACT_BOTTOM_NAV: readonly NavDestination[] = [
                     >
                       <span class="material-symbols-rounded">tune</span>
                       <span>Manage Channels</span>
+                      @if (channels.pendingRequestsSummary().total > 0) {
+                        <span class="nav-badge">
+                          {{ channels.pendingRequestsSummary().total }}
+                        </span>
+                      }
                     </a>
                   </div>
                 }
@@ -311,7 +341,7 @@ const COMPACT_BOTTOM_NAV: readonly NavDestination[] = [
           </aside>
         }
 
-        <main class="shell-content" [class.with-bottom-bar]="screen.isCompact()">
+        <main class="shell-content" [class.with-bottom-bar]="showBottomBar()">
           <router-outlet />
         </main>
       </div>
@@ -320,8 +350,10 @@ const COMPACT_BOTTOM_NAV: readonly NavDestination[] = [
       @if (isAudioPage()) {
         <app-mini-player />
       }
+      <app-save-to-playlist-modal />
+      <app-toast-host />
 
-      @if (screen.isCompact()) {
+      @if (showBottomBar()) {
         <nav class="bottom-nav" aria-label="Primary navigation">
           @for (dest of compactNav; track dest.route) {
             <a
@@ -381,9 +413,16 @@ const COMPACT_BOTTOM_NAV: readonly NavDestination[] = [
         letter-spacing: -0.02em;
       }
 
+      @media (max-width: 899px) {
+        .brand-name {
+          display: none;
+        }
+      }
+
       .topbar-center {
         position: relative;
         flex: 1;
+        min-width: 0;
         max-width: 580px;
         margin: 0 auto;
       }
@@ -575,7 +614,7 @@ const COMPACT_BOTTOM_NAV: readonly NavDestination[] = [
         width: 72px;
       }
 
-      @media (min-width: 600px) and (max-width: 839px) {
+      @media (max-width: 1023px) {
         .yt-sidebar.drawer-open {
           position: fixed;
           top: var(--topbar-height);
@@ -651,6 +690,21 @@ const COMPACT_BOTTOM_NAV: readonly NavDestination[] = [
 
       .side-link.active .material-symbols-rounded {
         font-variation-settings: 'FILL' 1, 'wght' 500, 'GRAD' 0, 'opsz' 24;
+      }
+
+      .nav-badge {
+        margin-left: auto;
+        min-width: 20px;
+        height: 20px;
+        padding: 0 6px;
+        border-radius: 999px;
+        background-color: var(--accent);
+        color: var(--on-accent, #ffffff);
+        font-size: 11px;
+        font-weight: 700;
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
       }
 
       .side-avatar {
@@ -773,16 +827,86 @@ const COMPACT_BOTTOM_NAV: readonly NavDestination[] = [
         background-color: var(--surface);
         border-top: 1px solid var(--surface-border);
         display: grid;
-        grid-auto-flow: column;
-        grid-auto-columns: minmax(64px, 1fr);
-        overflow-x: auto;
-        scrollbar-width: none;
+        grid-template-columns: repeat(6, minmax(0, 1fr));
         align-items: center;
         z-index: 50;
       }
 
-      .bottom-nav::-webkit-scrollbar {
-        display: none;
+      .more-section {
+        display: flex;
+        flex-direction: column;
+        gap: 8px;
+      }
+
+      .more-heading {
+        font-size: 11px;
+        font-weight: 700;
+        text-transform: uppercase;
+        letter-spacing: 0.05em;
+        color: var(--on-surface-muted);
+      }
+
+      .more-grid {
+        display: grid;
+        grid-template-columns: repeat(3, minmax(0, 1fr));
+        gap: 8px;
+      }
+
+      .more-tile {
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        justify-content: center;
+        gap: 6px;
+        padding: 12px 8px;
+        border-radius: var(--radius-md);
+        background-color: var(--surface-variant);
+        border: 1px solid var(--surface-border);
+        font-size: 12px;
+        font-weight: 600;
+        text-align: center;
+        color: var(--on-surface);
+      }
+
+      .more-tile.active {
+        background-color: var(--accent-soft);
+        border-color: var(--accent);
+        color: var(--accent);
+      }
+
+      .shell.reader-fullscreen {
+        position: fixed;
+        inset: 0;
+        z-index: 1000;
+        height: 100dvh;
+        min-height: 100dvh;
+        overflow: hidden;
+        --shell-top-offset: 0px;
+      }
+
+      .shell.reader-fullscreen .yt-topbar,
+      .shell.reader-fullscreen .yt-sidebar,
+      .shell.reader-fullscreen .drawer-backdrop,
+      .shell.reader-fullscreen .bottom-nav,
+      .shell.reader-fullscreen app-video-mini-player,
+      .shell.reader-fullscreen app-mini-player {
+        display: none !important;
+      }
+
+      .shell.reader-fullscreen .shell-body {
+        flex: 1;
+        min-height: 0;
+        height: auto;
+        overflow: hidden;
+      }
+
+      .shell.reader-fullscreen .shell-content {
+        min-height: 0;
+        height: 100%;
+      }
+
+      .shell.reader-fullscreen .shell-content.with-bottom-bar {
+        padding-bottom: 0;
       }
     `,
   ],
@@ -795,7 +919,9 @@ export class MainShellComponent implements OnInit {
   readonly headerSearch = inject(HeaderSearchService);
   readonly headerSlot = inject(HeaderSlotService);
   readonly theme = inject(ThemeService);
+  readonly readerFullscreen = inject(ReaderFullscreenService);
   private readonly router = inject(Router);
+  private readonly analytics = inject(WebAnalyticsService);
 
   readonly appName = AppConfig.appName;
   readonly primaryNav = PRIMARY_NAV;
@@ -808,6 +934,7 @@ export class MainShellComponent implements OnInit {
     { label: 'Bible', route: '/bible', icon: 'menu_book' },
     { label: 'Books', route: '/books', icon: 'auto_stories' },
     { label: 'Articles', route: '/articles', icon: 'article' },
+    { label: 'Songs', route: '/songs', icon: 'music_note' },
     { label: 'Audio', route: '/audio', icon: 'headphones' },
     { label: 'Channels', route: '/channels', icon: 'video_library' },
     { label: 'Settings', route: '/settings', icon: 'tune' },
@@ -815,8 +942,20 @@ export class MainShellComponent implements OnInit {
 
   readonly sidebarExpanded = signal<boolean>(false);
   readonly drawerOpen = signal<boolean>(false);
-  readonly isDrawerMode = computed(() => this.screen.screenClass() === 'medium');
+  readonly isDrawerMode = computed(() => !this.screen.isDesktop());
   readonly currentUrl = signal<string>(this.router.url);
+
+  readonly showBottomBar = computed(() => {
+    if (!this.screen.isCompact() || this.screen.isLandscapeCompact()) return false;
+    const path = this.currentUrl().split('?')[0];
+    return !COMPACT_SUBPAGE_PREFIXES.some((prefix) => path.startsWith(prefix));
+  });
+
+  readonly sidebarWidthCss = computed(() => {
+    if (!this.screen.showNavigationRail()) return '0px';
+    if (this.sidebarExpanded() && !this.isDrawerMode()) return '232px';
+    return '72px';
+  });
 
   readonly isAudioPage = computed(() =>
     this.currentUrl().split('?')[0].startsWith('/audio'),
@@ -854,6 +993,7 @@ export class MainShellComponent implements OnInit {
   });
 
   ngOnInit(): void {
+    this.analytics.init();
     void this.channels.loadSubscriptions();
     void this.channels.fetchChannels();
     this.router.events

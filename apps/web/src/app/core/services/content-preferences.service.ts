@@ -1,11 +1,50 @@
 import { Injectable, effect, inject, signal, untracked } from '@angular/core';
 import { AuthService } from '../auth/auth.service';
+import { WebAnalyticsService } from '../analytics/web-analytics.service';
 import { APP_COLOR_THEMES, AppColorTheme, ThemeMode, ThemeService } from '../theme/theme.service';
 import { ReaderAppearanceService } from './reader-appearance.service';
 import { UserSyncService } from './user-sync.service';
 import { SUPPORTED_LANGUAGES, canonicalLanguageCode } from '../../shared/ui/language-meta';
 
 const KEY_PREFERRED_LANGUAGES = 'preferred_languages';
+const KEY_DEFAULT_PAGE = 'ct_default_page';
+
+export function normalizeDefaultPage(page: string | null | undefined): string {
+  const clean = (page ?? 'feed').trim().toLowerCase();
+  switch (clean) {
+    case 'shorts':
+    case 'bible':
+    case 'words':
+    case 'library':
+    case 'books':
+    case 'articles':
+    case 'audio':
+    case 'feed':
+      return clean === 'books' ? 'library' : clean;
+    default:
+      return 'feed';
+  }
+}
+
+export function resolveDefaultWebRoute(page: string | null | undefined): string {
+  switch (normalizeDefaultPage(page)) {
+    case 'shorts':
+      return 'shorts';
+    case 'bible':
+      return 'bible';
+    case 'words':
+      return 'words';
+    case 'library':
+      return 'books';
+    case 'articles':
+      return 'articles';
+    case 'audio':
+      return 'audio';
+    case 'feed':
+    default:
+      return 'feed';
+  }
+}
 
 @Injectable({ providedIn: 'root' })
 export class ContentPreferencesService {
@@ -13,10 +52,20 @@ export class ContentPreferencesService {
   private readonly theme = inject(ThemeService);
   private readonly appearance = inject(ReaderAppearanceService);
   private readonly userSync = inject(UserSyncService);
+  private readonly analytics = inject(WebAnalyticsService);
 
   readonly preferredLanguages = signal<string[]>(this.readLocalLanguages());
+  readonly defaultPage = signal<string>(this.readLocalDefaultPage());
 
   constructor() {
+    effect(() => {
+      // Re-read per-user local default page when the active user changes.
+      this.auth.currentUser();
+      untracked(() => {
+        this.defaultPage.set(this.readLocalDefaultPage());
+      });
+    });
+
     effect(() => {
       const remote = this.userSync.remoteState()?.preferences;
       if (!remote) return;
@@ -56,6 +105,9 @@ export class ContentPreferencesService {
         ) {
           this.theme.setColorTheme(remote.accentColor as AppColorTheme['id'], false);
         }
+        if (!pending['pref:defaultPage'] && remote.defaultPage) {
+          this.setDefaultPage(remote.defaultPage, false);
+        }
       });
     });
   }
@@ -68,7 +120,8 @@ export class ContentPreferencesService {
     this.setLanguages(next.length > 0 ? next : ['en']);
   }
 
-  setLanguages(codes: string[]): void {
+  setLanguages(codes: string[], sync = true): void {
+    const prev = this.preferredLanguages();
     const clean = codes.length > 0 ? codes : ['en'];
     this.preferredLanguages.set(clean);
     try {
@@ -76,8 +129,11 @@ export class ContentPreferencesService {
     } catch {
       // ignore
     }
-    if (this.auth.isAuthenticated()) {
-      this.userSync.enqueuePreference('languages', clean);
+    if (sync) {
+      this.analytics.trackSettingChange('languages', prev, clean);
+      if (this.auth.isAuthenticated()) {
+        this.userSync.enqueuePreference('languages', clean);
+      }
     }
   }
 
@@ -95,9 +151,42 @@ export class ContentPreferencesService {
     });
   }
 
+  defaultRoute(): string {
+    return resolveDefaultWebRoute(this.defaultPage());
+  }
+
+  setDefaultPage(page: string, sync = true): void {
+    const prev = this.defaultPage();
+    const clean = normalizeDefaultPage(page);
+    this.defaultPage.set(clean);
+    try {
+      localStorage.setItem(this.userSync.userCacheKey(KEY_DEFAULT_PAGE), clean);
+    } catch {
+      // ignore
+    }
+    if (sync) {
+      this.analytics.trackSettingChange('defaultPage', prev, clean);
+      if (this.auth.isAuthenticated()) {
+        this.userSync.enqueuePreference('defaultPage', clean);
+      }
+    }
+  }
+
+  private readLocalDefaultPage(): string {
+    try {
+      const raw = localStorage.getItem(
+        this.userSync.userCacheKey(KEY_DEFAULT_PAGE),
+      );
+      return normalizeDefaultPage(raw);
+    } catch {
+      return 'feed';
+    }
+  }
+
   private readLocalLanguages(): string[] {
     try {
-      const raw = localStorage.getItem(KEY_PREFERRED_LANGUAGES);
+      const raw = localStorage.getItem(KEY_PREFERRED_LANGUAGES) ??
+        localStorage.getItem('selected_languages');
       const parsed = raw ? (JSON.parse(raw) as unknown) : null;
       return Array.isArray(parsed) && parsed.length > 0
         ? parsed.map(String)

@@ -123,12 +123,13 @@ class DeepLinkService {
         return null;
       }
       final id = uri.queryParameters['v'];
-      if (id != null && id.isNotEmpty) return id;
-      // youtu.be/VIDEO_ID style
-      final segs = uri.pathSegments;
+      final strictIdRe = RegExp(r'^[a-zA-Z0-9_-]{11}$');
+      if (id != null && strictIdRe.hasMatch(id)) return id;
+      // youtu.be/VIDEO_ID, /shorts/VIDEO_ID, /embed/VIDEO_ID, /live/VIDEO_ID
+      final segs = uri.pathSegments.where((s) => s.isNotEmpty).toList();
       if (segs.isNotEmpty) {
         final last = segs.last;
-        if (last.isNotEmpty && last.length <= 16) return last;
+        if (strictIdRe.hasMatch(last)) return last;
       }
     } catch (_) {}
     return null;

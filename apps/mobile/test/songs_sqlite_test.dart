@@ -124,11 +124,13 @@ void main() {
     late String dbPath;
 
     setUp(() async {
+      SqliteSongsCatalogAdapter.clearMemoryCache();
       dbPath = await _tempDbPath('songs.sqlite');
       await _createCatalogDb(dbPath);
     });
 
-    test('fetches all songs with verses in order', () async {
+    test('fetches all songs metadata in one query and loads verses lazily',
+        () async {
       final adapter =
           SqliteSongsCatalogAdapter(dbPathOverride: dbPath);
       addTearDown(adapter.close);
@@ -136,11 +138,13 @@ void main() {
 
       final songs = await adapter.fetchSongs();
       expect(songs.map((s) => s.id), ['s1', 's2', 's3']);
-      expect(songs.first.verses,
-          ['Amazing grace how sweet the sound', 'That saved a wretch like me']);
+      expect(songs.first.verses, isEmpty);
       expect(songs.first.author, 'John Newton');
       expect(songs[1].titleRoman, 'Enakkaai Jeevan Vittavarae');
-      expect(songs[1].versesRoman, ['Tamil line one', 'Ennodirukka ezhunthavarae']);
+
+      final full = await adapter.fetchSong('s1');
+      expect(full?.verses,
+          ['Amazing grace how sweet the sound', 'That saved a wretch like me']);
     });
 
     test('fetches one song by id', () async {

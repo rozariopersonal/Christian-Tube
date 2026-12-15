@@ -1,3 +1,4 @@
+import { BadRequestException } from '@nestjs/common';
 import { UserItemsService } from './user-items.service';
 
 describe('UserItemsService', () => {
@@ -8,6 +9,7 @@ describe('UserItemsService', () => {
     prisma = {
       user: {
         upsert: jest.fn().mockResolvedValue({ id: 'u1' }),
+        findUnique: jest.fn().mockResolvedValue(null),
       },
       userItem: {
         findMany: jest.fn().mockResolvedValue([]),
@@ -96,5 +98,58 @@ describe('UserItemsService', () => {
       feature: 'bible',
       deleted: false,
     });
+  });
+
+  it('accepts video and short note items and rejects unknown features', async () => {
+    const res = await service.upsertBatch('u1', 'u1@example.com', [
+      {
+        id: 'note-v1',
+        itemType: 'note',
+        feature: 'video',
+        targetId: 'vid-123',
+        text: 'Key sermon point at 12:30',
+        contextText: 'Grace Channel',
+        updatedAt: 6000,
+      },
+      {
+        id: 'note-s1',
+        itemType: 'note',
+        feature: 'short',
+        targetId: 'short-456',
+        text: 'Remember this verse',
+        updatedAt: 6001,
+      },
+      {
+        id: 'bad-feature',
+        itemType: 'note',
+        feature: 'unknown_feature',
+        targetId: 'x',
+        text: 'nope',
+      },
+    ]);
+
+    expect(res.results).toEqual([
+      { id: 'note-v1', status: 'ok' },
+      { id: 'note-s1', status: 'ok' },
+      { id: 'bad-feature', status: 'rejected' },
+    ]);
+  });
+
+  it('rejects creating a user when email is missing instead of synthesizing a guest email', async () => {
+    prisma.user.findUnique.mockResolvedValue(null);
+
+    await expect(
+      service.upsertBatch('u-no-email', '', [
+        {
+          id: 'hl-1',
+          itemType: 'highlight',
+          feature: 'bible',
+          targetId: 'GEN:1:1',
+        },
+      ]),
+    ).rejects.toThrow(BadRequestException);
+
+    expect(prisma.user.upsert).not.toHaveBeenCalled();
+    expect(prisma.userItem.createMany).not.toHaveBeenCalled();
   });
 });

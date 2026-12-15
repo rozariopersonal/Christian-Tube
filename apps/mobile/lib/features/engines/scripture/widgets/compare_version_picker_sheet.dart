@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import '../../../../core/layout/adaptive_sheet_frame.dart';
 import '../../../../core/theme/app_tokens.dart';
 import '../services/bible_download_manager.dart';
+import '../services/online_bible_service.dart';
 
 /// Lets the user pick (or clear) the secondary version shown alongside the
 /// active version on the Words feed cards. Only installed versions can be picked.
@@ -53,22 +54,76 @@ class CompareVersionPickerSheet extends StatelessWidget {
           ),
           const SizedBox(height: 8),
           Flexible(
-            child: ListView.separated(
-              shrinkWrap: true,
-              itemCount: installedList.length + 1,
-              separatorBuilder: (context, index) =>
-                  Divider(color: tokens.surfaceBorder, height: 1),
-              itemBuilder: (context, index) {
-                if (index == 0) {
-                  final isSelected = currentComparisonId == null;
+            child: Material(
+              type: MaterialType.transparency,
+              child: ValueListenableBuilder<int>(
+                valueListenable: OnlineBibleService.availabilityRevision,
+                builder: (context, _, __) => ListView.separated(
+                shrinkWrap: true,
+                itemCount: installedList.length + 1,
+                separatorBuilder: (context, index) =>
+                    Divider(color: tokens.surfaceBorder, height: 1),
+                itemBuilder: (context, index) {
+                  if (index == 0) {
+                    final isSelected = currentComparisonId == null;
+                    return ListTile(
+                      contentPadding: EdgeInsets.zero,
+                      title: Text(
+                        'None (single version)',
+                        style: TextStyle(
+                          color: tokens.onSurface,
+                          fontWeight: FontWeight.normal,
+                          fontSize: 15,
+                        ),
+                      ),
+                      trailing: isSelected
+                          ? Icon(
+                              Icons.check_circle_rounded,
+                              color: tokens.accent,
+                              size: 22,
+                            )
+                          : Icon(
+                              Icons.radio_button_unchecked,
+                              color: tokens.onSurfaceDisabled,
+                              size: 22,
+                            ),
+                      onTap: () {
+                        onSelectComparison(null);
+                        Navigator.pop(context);
+                      },
+                    );
+                  }
+                  final meta = installedList[index - 1];
+                  final isSelected = meta.id == currentComparisonId;
+                  final unavailableLabel =
+                      OnlineBibleService.unavailableLabel(meta.id);
+                  final isUnavailable = unavailableLabel != null;
                   return ListTile(
                     contentPadding: EdgeInsets.zero,
+                    enabled: !isUnavailable,
                     title: Text(
-                      'None (single version)',
+                      meta.name,
                       style: TextStyle(
-                        color: tokens.onSurface,
-                        fontWeight: FontWeight.normal,
+                        color: isUnavailable
+                            ? tokens.onSurfaceDisabled
+                            : isSelected
+                                ? tokens.accent
+                                : tokens.onSurface,
+                        fontWeight:
+                            isSelected ? FontWeight.bold : FontWeight.normal,
                         fontSize: 15,
+                      ),
+                    ),
+                    subtitle: Text(
+                      unavailableLabel ??
+                          '${meta.language} • ${meta.sizeDisplay}',
+                      style: TextStyle(
+                        color: isUnavailable
+                            ? tokens.onSurfaceDisabled
+                            : isSelected
+                                ? tokens.accent.withValues(alpha: 0.8)
+                                : tokens.onSurfaceMuted,
+                        fontSize: 12,
                       ),
                     ),
                     trailing: isSelected
@@ -82,54 +137,16 @@ class CompareVersionPickerSheet extends StatelessWidget {
                             color: tokens.onSurfaceDisabled,
                             size: 22,
                           ),
-                    onTap: () {
-                      onSelectComparison(null);
-                      Navigator.pop(context);
-                    },
-                  );
-                }
-                final meta = installedList[index - 1];
-                final isSelected = meta.id == currentComparisonId;
-                return ListTile(
-                  contentPadding: EdgeInsets.zero,
-                  title: Text(
-                    meta.name,
-                    style: TextStyle(
-                      color: isSelected
-                          ? tokens.accent
-                          : tokens.onSurface,
-                      fontWeight: isSelected
-                          ? FontWeight.bold
-                          : FontWeight.normal,
-                      fontSize: 15,
-                    ),
-                  ),
-                  subtitle: Text(
-                    '${meta.language} • ${meta.sizeDisplay}',
-                    style: TextStyle(
-                      color: isSelected
-                          ? tokens.accent.withValues(alpha: 0.8)
-                          : tokens.onSurfaceMuted,
-                      fontSize: 12,
-                    ),
-                  ),
-                  trailing: isSelected
-                      ? Icon(
-                          Icons.check_circle_rounded,
-                          color: tokens.accent,
-                          size: 22,
-                        )
-                      : Icon(
-                          Icons.radio_button_unchecked,
-                          color: tokens.onSurfaceDisabled,
-                          size: 22,
-                        ),
-                  onTap: () {
-                    onSelectComparison(meta.id);
-                    Navigator.pop(context);
+                      onTap: isUnavailable
+                          ? null
+                          : () {
+                              onSelectComparison(meta.id);
+                              Navigator.pop(context);
+                            },
+                    );
                   },
-                );
-              },
+                ),
+              ),
             ),
           ),
         ],

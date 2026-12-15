@@ -1,4 +1,4 @@
-import { Component, OnInit, computed, inject, signal } from '@angular/core';
+import { Component, DestroyRef, OnDestroy, OnInit, computed, inject, signal } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { ActivatedRoute, RouterLink } from '@angular/router';
 import { firstValueFrom } from 'rxjs';
@@ -47,7 +47,7 @@ type ChannelSort = 'latest' | 'popular' | 'oldest';
               <h1 class="font-display">{{ channel()!.title }}</h1>
               <p class="sub">
                 @if (channel()!.subscriberCount > 0) {
-                  <span>{{ formatViews(channel()!.subscriberCount).replace(' views', '') }} followers · </span>
+                  <span>{{ formatFollowers(channel()!.subscriberCount) }} followers · </span>
                 }
                 <span>{{ channel()!.videoCount }} videos</span>
               </p>
@@ -141,7 +141,7 @@ type ChannelSort = 'latest' | 'popular' | 'oldest';
               </div>
               <div class="shorts-strip">
                 @for (s of homeShorts(); track s.id) {
-                  <a class="short-tile" routerLink="/shorts">
+                  <a class="short-tile" [routerLink]="['/watch', s.id]">
                     <img class="short-thumb" [src]="s.thumbnailUrl" [alt]="s.title" />
                     <span class="short-title">{{ s.title }}</span>
                   </a>
@@ -204,7 +204,7 @@ type ChannelSort = 'latest' | 'popular' | 'oldest';
 
       .banner {
         width: 100%;
-        height: 190px;
+        height: clamp(110px, 22vw, 190px);
         object-fit: cover;
         border-radius: var(--radius-lg);
         margin-bottom: 18px;
@@ -320,6 +320,8 @@ type ChannelSort = 'latest' | 'popular' | 'oldest';
         background-color: var(--surface-variant);
         border: 1px solid var(--surface-border);
         margin-bottom: 4px;
+        flex: 1 1 160px;
+        max-width: 260px;
       }
 
       .channel-search .material-symbols-rounded {
@@ -328,11 +330,12 @@ type ChannelSort = 'latest' | 'popular' | 'oldest';
       }
 
       .channel-search input {
+        flex: 1;
+        min-width: 0;
         border: none;
         outline: none;
         background: transparent;
         font-size: 13px;
-        width: 150px;
       }
 
       .sort-row {
@@ -352,9 +355,9 @@ type ChannelSort = 'latest' | 'popular' | 'oldest';
         margin-bottom: 24px;
       }
 
-      @media (min-width: 720px) {
+      @media (min-width: 768px) {
         .featured-card {
-          grid-template-columns: 360px 1fr;
+          grid-template-columns: clamp(240px, 36vw, 360px) 1fr;
         }
       }
 
@@ -492,8 +495,9 @@ type ChannelSort = 'latest' | 'popular' | 'oldest';
     `,
   ],
 })
-export class ChannelDetailComponent implements OnInit {
+export class ChannelDetailComponent implements OnInit, OnDestroy {
   private readonly route = inject(ActivatedRoute);
+  private readonly destroyRef = inject(DestroyRef);
   private readonly api = inject(ApiService);
   private readonly videoService = inject(VideoService);
   readonly channelService = inject(ChannelService);
@@ -544,6 +548,9 @@ export class ChannelDetailComponent implements OnInit {
   });
 
   ngOnInit(): void {
+    this.destroyRef.onDestroy(() => {
+      if (this.searchTimer) clearTimeout(this.searchTimer);
+    });
     void this.channelService.loadSubscriptions();
     this.route.paramMap.subscribe(async (params) => {
       const id = params.get('id');
@@ -577,40 +584,66 @@ export class ChannelDetailComponent implements OnInit {
   }
 
   selectSort(nextSort: ChannelSort): void {
+    this.userSelectedSort = true;
     this.sort.set(nextSort);
     void this.loadTabPage(true);
+  }
+
+  private tabRequestId = 0;
+  private userSelectedSort = false;
+
+  ngOnDestroy(): void {
+    if (this.searchTimer) {
+      clearTimeout(this.searchTimer);
+      this.searchTimer = null;
+    }
   }
 
   onSearchChange(q: string): void {
     this.channelQuery.set(q);
     if (this.searchTimer) clearTimeout(this.searchTimer);
+    const trimmed = q.trim();
+    if (!trimmed) {
+      this.userSelectedSort = false;
+    } else if (trimmed.length < 3) {
+      return;
+    }
     this.searchTimer = setTimeout(() => {
       if (this.activeTab() === 'home' || this.activeTab() === 'about') {
         this.activeTab.set('videos');
       }
       void this.loadTabPage(true);
-    }, 280);
+    }, 450);
   }
 
   async loadTabPage(refresh: boolean): Promise<void> {
-    if (this.tabLoading() || !this.channelId) return;
+    if (!this.channelId) return;
+    if (!refresh && (this.tabLoading() || !this.hasMore())) return;
+    const reqId = ++this.tabRequestId;
     if (refresh) {
       this.offset = 0;
       this.hasMore.set(true);
     }
-    if (!this.hasMore()) return;
 
     this.tabLoading.set(true);
     try {
       const type = this.activeTab() === 'shorts' ? 'SHORT' : 'VIDEO';
+      const q = this.channelQuery().trim();
+      const effectiveSort =
+        q && !this.userSelectedSort
+          ? 'relevance'
+          : this.activeTab() === 'videos'
+            ? this.sort()
+            : 'latest';
       const batch = await this.videoService.queryVideos({
         channelId: this.channelId,
         type,
-        sort: this.activeTab() === 'videos' ? this.sort() : 'latest',
-        search: this.channelQuery(),
+        sort: effectiveSort,
+        search: q || undefined,
         limit: this.limit,
         offset: this.offset,
       });
+      if (reqId !== this.tabRequestId) return;
       if (refresh) {
         this.items.set(batch);
       } else {
@@ -622,9 +655,21 @@ export class ChannelDetailComponent implements OnInit {
       }
       this.offset += batch.length;
       this.hasMore.set(batch.length >= this.limit);
+    } catch {
+      if (reqId === this.tabRequestId) {
+        this.hasMore.set(false);
+      }
     } finally {
-      this.tabLoading.set(false);
+      if (reqId === this.tabRequestId) {
+        this.tabLoading.set(false);
+      }
     }
+  }
+
+  formatFollowers(n: number): string {
+    if (n >= 1_000_000) return `${(n / 1_000_000).toFixed(1)}M`;
+    if (n >= 1_000) return `${(n / 1_000).toFixed(1)}K`;
+    return String(n);
   }
 
   formatViews(n: number): string {

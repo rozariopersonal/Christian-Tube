@@ -1,5 +1,7 @@
 import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/rendering.dart';
+import 'package:mobile/core/layout/adaptivity.dart';
 import 'package:mobile/core/layout/content_width.dart';
 import 'package:mobile/core/link/deep_link_service.dart';
 import 'package:mobile/core/theme/app_tokens.dart';
@@ -13,10 +15,15 @@ import 'package:mobile/features/engines/scripture/services/book_name_service.dar
 import 'package:mobile/l10n/app_localizations.dart';
 import 'package:mobile/shared/services/reader_appearance.dart';
 import 'package:mobile/shared/services/reader_fonts_service.dart';
+import 'package:mobile/shared/ui/app_staggered_entrance.dart';
 import 'package:mobile/shared/ui/double_tap_dictionary_area.dart';
+import 'package:mobile/shared/ui/reader_appearance_sheet.dart';
+import 'package:mobile/shared/ui/reader_selection_line.dart';
 import 'package:mobile/shared/ui/widgets/reader_appearance_action_button.dart';
 import 'package:share_plus/share_plus.dart';
+
 import '../controllers/article_reader_controller.dart';
+import '../models/article_data.dart';
 import '../models/wftw_index_entry.dart';
 import '../services/article_sync_service.dart';
 
@@ -39,36 +46,104 @@ class ArticleReaderScreen extends StatefulWidget {
 }
 
 class _ArticleReaderScreenState extends State<ArticleReaderScreen> {
-  late final ArticleReaderController _controller;
+  late ArticleReaderController _controller;
   final ScrollController _scrollController = ScrollController();
-  final List<GestureRecognizer> _recognizers = [];
+  final ValueNotifier<double> _readProgress = ValueNotifier<double>(0.0);
+  bool _isChromeHidden = false;
+  double _lastScrollOffset = 0;
+  final Map<int, SelectedContentRange> _selectedRanges = {};
+  List<BookHighlight> _articleHighlights = const [];
+
+  // Memoized ScriptureRefParser tokenization per loaded ArticleData instance.
+  ArticleData? _tokenizedArticle;
+  final Map<int, List<ScriptureSpanToken>> _tokenCache = {};
+
+  String get _articleScope => 'article_${widget.articleId}_${widget.lang}';
 
   @override
   void initState() {
     super.initState();
-    _controller = ArticleReaderController(
-      widget.articleId,
-      lang: widget.lang,
-      syncService: widget.syncService,
-    );
-    _controller.appearance.addListener(_onAppearanceChanged);
+    _scrollController.addListener(_updateReadProgress);
+    _scrollController.addListener(_handleScrollChrome);
+    _controller = _createController();
+    _loadArticleHighlights();
     ReaderFontsService.instance.addListener(_onFontsChanged);
 
     // Load localized book names so scripture references in the article's
     // language resolve to tappable verse popups.
     BookNameService().ensureLoaded().then((_) {
       ScriptureRefParser.refreshRuntimeBookNumbers();
+      _tokenCache.clear();
+      if (mounted) setState(() {});
     });
+  }
+
+  ArticleReaderController _createController() {
+    final c = ArticleReaderController(
+      widget.articleId,
+      lang: widget.lang,
+      syncService: widget.syncService,
+    );
+    c.appearance.addListener(_onAppearanceChanged);
+    return c;
+  }
+
+  @override
+  void didUpdateWidget(covariant ArticleReaderScreen oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.articleId != widget.articleId ||
+        oldWidget.lang != widget.lang) {
+      _selectedRanges.clear();
+      _tokenCache.clear();
+      _tokenizedArticle = null;
+      _readProgress.value = 0.0;
+      _controller.appearance.removeListener(_onAppearanceChanged);
+      _controller.dispose();
+      _controller = _createController();
+      _loadArticleHighlights();
+    }
   }
 
   @override
   void dispose() {
+    _scrollController.removeListener(_updateReadProgress);
     _controller.appearance.removeListener(_onAppearanceChanged);
     ReaderFontsService.instance.removeListener(_onFontsChanged);
-    _disposeRecognizers();
     _scrollController.dispose();
+    _readProgress.dispose();
     _controller.dispose();
     super.dispose();
+  }
+
+  void _handleScrollChrome() {
+    if (!_scrollController.hasClients) return;
+    final offset = _scrollController.position.pixels;
+    final delta = offset - _lastScrollOffset;
+    _lastScrollOffset = offset;
+
+    if (offset <= 16) {
+      if (_isChromeHidden) {
+        setState(() => _isChromeHidden = false);
+      }
+      return;
+    }
+
+    if (delta > 12 && !_isChromeHidden) {
+      setState(() => _isChromeHidden = true);
+    } else if (delta < -12 && _isChromeHidden) {
+      setState(() => _isChromeHidden = false);
+    }
+  }
+
+  void _updateReadProgress() {
+    if (!_scrollController.hasClients) return;
+    final maxExtent = _scrollController.position.maxScrollExtent;
+    final next = maxExtent > 0
+        ? (_scrollController.offset / maxExtent).clamp(0.0, 1.0)
+        : 0.0;
+    if ((next - _readProgress.value).abs() > 0.005 || next == 0.0 || next == 1.0) {
+      _readProgress.value = next;
+    }
   }
 
   void _onAppearanceChanged() {
@@ -88,102 +163,116 @@ class _ArticleReaderScreenState extends State<ArticleReaderScreen> {
     if (mounted) setState(() {});
   }
 
-  Future<void> _saveArticleHighlight(String text, int colorIndex) async {
-    final clean = text.trim();
-    if (clean.isEmpty) return;
-    final scopeId = 'article_${widget.articleId}_${widget.lang}';
-    final highlight = BookHighlight(
-      id: '${scopeId}_${DateTime.now().millisecondsSinceEpoch}',
-      bookId: scopeId,
-      chapterIndex: 1,
-      pageNumber: 1,
-      startChar: 0,
-      endChar: clean.length,
-      text: clean,
-      color: colorIndex,
-      createdAt: DateTime.now().toIso8601String(),
-    );
-    await BookService.instance.saveHighlight(highlight);
-    if (mounted) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(
-          content: Text('Highlight saved'),
-          duration: Duration(seconds: 1),
-        ),
-      );
-    }
-  }
-
-  /// Disposes every recognizer created so far. Called before each build pass
-  /// (spans are rebuilt wholesale) and on dispose, so recognizers do not
-  /// accumulate while a reader stays on screen and rebuilds.
-  void _disposeRecognizers() {
-    for (final r in _recognizers) {
-      r.dispose();
-    }
-    _recognizers.clear();
-  }
-
-  TapGestureRecognizer _makeRecognizer(ParsedScriptureRef? parsed, String refText) {
-    final recognizer = TapGestureRecognizer()
-      ..onTap = () {
-        if (parsed != null && mounted) {
-          ScriptureVersePopup.show(
-            context,
-            bookNumber: parsed.bookNumber,
-            chapter: parsed.chapter,
-            startVerse: parsed.startVerse,
-            endVerse: parsed.endVerse,
-            rawReference: refText,
-            languageCode: widget.lang,
-          );
-        }
-      };
-    _recognizers.add(recognizer);
-    return recognizer;
-  }
-
-  List<InlineSpan> _buildSpans(
+  List<ScriptureSpanToken> _tokensForLine(
+    ArticleData article,
+    int lineIndex,
     String text,
-    Color textColor,
-    String? fontFamily,
-    ReaderAppearance appearance,
-    AppTokens tokens,
   ) {
-    final baseStyle = TextStyle(
-      color: textColor,
-      fontSize: appearance.fontSize,
-      height: appearance.lineHeight,
-      fontFamily: fontFamily,
-      fontWeight: appearance.fontWeight,
-      fontStyle: appearance.fontStyle,
-      decoration: appearance.textDecoration,
+    if (!identical(_tokenizedArticle, article)) {
+      _tokenizedArticle = article;
+      _tokenCache.clear();
+    }
+    return _tokenCache.putIfAbsent(
+      lineIndex,
+      () => ScriptureRefParser.tokenize(text),
     );
+  }
 
-    final textTokens = ScriptureRefParser.tokenize(text);
-    final spans = <InlineSpan>[];
+  void _shareArticle() {
+    final article = _controller.state.article;
+    if (article == null) return;
+    final link = DeepLinkService.article(widget.articleId, lang: widget.lang);
+    final buffer = StringBuffer()
+      ..writeln(article.title)
+      ..writeln('By ${article.author} • ${article.date}\n');
+    for (final line in article.lines.take(12)) {
+      buffer.writeln(line.text);
+    }
+    buffer.writeln(
+        '${AppLocalizations.maybeOf(context)?.readOnApp ?? 'Read on App'}: $link');
+    Share.share(buffer.toString(), subject: article.title);
+  }
 
-    for (final token in textTokens) {
-      if (token.isReference && token.ref != null) {
-        spans.add(TextSpan(
-          text: token.text,
-          style: baseStyle.copyWith(
-            color: tokens.accent,
-            fontWeight: FontWeight.bold,
-            decoration: TextDecoration.underline,
-            decorationColor: tokens.accent.withValues(alpha: 0.6),
-          ),
-          recognizer: _makeRecognizer(token.ref, token.text),
-        ));
-      } else {
-        spans.add(TextSpan(
-          text: token.text,
-          style: baseStyle,
-        ));
+  Future<void> _loadArticleHighlights() async {
+    try {
+      final highlights =
+          await BookService.instance.getHighlightsForBook(_articleScope);
+      if (mounted) setState(() => _articleHighlights = highlights);
+    } catch (_) {
+      // The reader remains usable if annotation storage is unavailable.
+    }
+  }
+
+  Future<void> _saveArticleHighlight(String text, int colorIndex) async {
+    final article = _controller.state.article;
+    if (article == null) return;
+    final ranges = Map<int, SelectedContentRange>.of(_selectedRanges);
+    var saved = 0;
+    for (final entry in ranges.entries) {
+      if (entry.key < 0 || entry.key >= article.lines.length) continue;
+      final line = article.lines[entry.key].text;
+      final start = entry.value.startOffset.clamp(0, line.length);
+      final end = entry.value.endOffset.clamp(start, line.length);
+      if (start == end) continue;
+      final highlight = BookHighlight(
+        id: 'article_range_${widget.articleId}_${widget.lang}_${entry.key}_${DateTime.now().microsecondsSinceEpoch}',
+        bookId: _articleScope,
+        chapterIndex: 1,
+        pageNumber: entry.key + 1,
+        startChar: start,
+        endChar: end,
+        text: line.substring(start, end),
+        color: colorIndex,
+        createdAt: DateTime.now().toIso8601String(),
+      );
+      await BookService.instance.saveHighlight(highlight);
+      saved++;
+    }
+    if (saved == 0) return;
+    await _loadArticleHighlights();
+    if (mounted) {
+      ScaffoldMessenger.of(context).showSnackBar(const SnackBar(
+        content: Text('Highlight saved'),
+        duration: Duration(seconds: 1),
+      ));
+    }
+  }
+
+  Future<void> _clearArticleHighlights(String text, int page) async {
+    final ranges = Map<int, SelectedContentRange>.of(_selectedRanges);
+    for (final h in _articleHighlights) {
+      if (!h.id.startsWith('article_range_')) continue;
+      final range = ranges[h.pageNumber - 1];
+      if (range != null &&
+          h.startChar < range.endOffset &&
+          h.endChar > range.startOffset) {
+        await BookService.instance.deleteHighlight(h.id);
       }
     }
+    await _loadArticleHighlights();
+  }
 
-    return spans;
+  void _openScriptureRef(ParsedScriptureRef parsed, String refText) {
+    if (!mounted) return;
+    ScriptureVersePopup.show(
+      context,
+      bookNumber: parsed.bookNumber,
+      chapter: parsed.chapter,
+      startVerse: parsed.startVerse,
+      endVerse: parsed.endVerse,
+      rawReference: refText,
+      languageCode: widget.lang,
+    );
+  }
+
+  int _estimateReadingMinutes(ArticleData article) {
+    var words = 0;
+    for (final line in article.lines) {
+      final trimmed = line.text.trim();
+      if (trimmed.isEmpty) continue;
+      words += trimmed.split(RegExp(r'\s+')).length;
+    }
+    return (words / 200).ceil().clamp(1, 99);
   }
 
   @override
@@ -193,7 +282,6 @@ class _ArticleReaderScreenState extends State<ArticleReaderScreen> {
     return ListenableBuilder(
       listenable: Listenable.merge([_controller, _controller.appearance]),
       builder: (context, _) {
-        _disposeRecognizers();
         final l10n = AppLocalizations.maybeOf(context);
         final state = _controller.state;
         final appearance = _controller.appearance;
@@ -202,11 +290,14 @@ class _ArticleReaderScreenState extends State<ArticleReaderScreen> {
           appearance.languageCode,
         );
 
-        final title = state.article?.title ?? widget.initialTitle ?? l10n?.appTitle ?? 'Article';
+        final title =
+            state.article?.title ?? widget.initialTitle ?? l10n?.appTitle ?? 'Article';
 
         return Scaffold(
           backgroundColor: appearance.background(tokens),
-          appBar: AppBar(
+          appBar: _isChromeHidden
+              ? null
+              : AppBar(
             backgroundColor: appearance.surface(tokens),
             elevation: 0,
             title: Text(
@@ -220,37 +311,79 @@ class _ArticleReaderScreenState extends State<ArticleReaderScreen> {
               ),
             ),
             automaticallyImplyLeading: false,
-            actions: [
-              // Standardized Aa typography appearance button
-              ReaderAppearanceActionButton(appearance: appearance),
-
-              // Share button
-              if (state.article != null)
-                IconButton(
-                  icon: Icon(Icons.share_rounded, color: appearance.textColor(tokens)),
-                  tooltip: l10n?.share ?? 'Share',
-                  onPressed: () {
-                    final article = state.article!;
-                    final link = DeepLinkService.article(
-                      widget.articleId,
-                      lang: widget.lang,
-                    );
-                    final buffer = StringBuffer();
-                    buffer.writeln(article.title);
-                    buffer.writeln('By ${article.author} • ${article.date}\n');
-                    for (final l in article.lines.take(12)) {
-                      buffer.writeln(l.text);
-                    }
-                    buffer.writeln('${l10n?.readOnApp ?? 'Read on App'}: $link');
-                    Share.share(
-                      buffer.toString(),
-                      subject: article.title,
-                    );
-                  },
+            actions: needsCollapsedActions(MediaQuery.sizeOf(context).width)
+                ? [
+                    PopupMenuButton<String>(
+                      tooltip: 'Reader options',
+                      color: appearance.surface(tokens),
+                      onSelected: (value) {
+                        if (value == 'appearance') {
+                          showReaderAppearanceSheet(context, appearance);
+                        } else if (value == 'share') {
+                          _shareArticle();
+                        }
+                      },
+                      itemBuilder: (context) => [
+                        const PopupMenuItem(
+                          value: 'appearance',
+                          child: Text('Reading appearance'),
+                        ),
+                        if (state.article != null)
+                          const PopupMenuItem(
+                            value: 'share',
+                            child: Text('Share article'),
+                          ),
+                      ],
+                    ),
+                  ]
+                : [
+                    ReaderAppearanceActionButton(appearance: appearance),
+                    if (state.article != null)
+                      IconButton(
+                        icon: Icon(
+                          Icons.share_rounded,
+                          color: appearance.textColor(tokens),
+                        ),
+                        tooltip: l10n?.share ?? 'Share',
+                        onPressed: _shareArticle,
+                      ),
+                  ],
+          ),
+          body: SafeArea(
+            top: _isChromeHidden,
+            bottom: false,
+            child: Stack(
+            fit: StackFit.expand,
+            children: [
+              AppContentSwitcher(
+                child: _buildBody(
+                  state,
+                  tokens,
+                  fontFamily,
+                  appearance,
+                  l10n,
+                ),
+              ),
+              if (!state.isLoading && state.article != null)
+                Positioned(
+                  top: 0,
+                  left: 0,
+                  right: 0,
+                  child: ValueListenableBuilder<double>(
+                    valueListenable: _readProgress,
+                    builder: (context, progress, _) {
+                      return LinearProgressIndicator(
+                        value: progress,
+                        minHeight: 2.5,
+                        backgroundColor: Colors.transparent,
+                        color: tokens.accent,
+                      );
+                    },
+                  ),
                 ),
             ],
           ),
-          body: _buildBody(state, tokens, fontFamily, appearance, l10n),
+          ),
         );
       },
     );
@@ -264,16 +397,12 @@ class _ArticleReaderScreenState extends State<ArticleReaderScreen> {
     AppLocalizations? l10n,
   ) {
     if (state.isLoading) {
-      return Center(
-        child: CircularProgressIndicator(
-          color: tokens.accent,
-          strokeWidth: 2.5,
-        ),
-      );
+      return _buildSkeleton(tokens);
     }
 
-    if (state.hasError && state.article == null) {
+    if (state.hasError || state.article == null) {
       return Center(
+        key: const ValueKey('article_reader_error'),
         child: Padding(
           padding: const EdgeInsets.all(24.0),
           child: Column(
@@ -296,7 +425,10 @@ class _ArticleReaderScreenState extends State<ArticleReaderScreen> {
               ),
               const SizedBox(height: 20),
               ElevatedButton.icon(
-                onPressed: _controller.loadArticle,
+                onPressed: () {
+                  _selectedRanges.clear();
+                  _controller.loadArticle();
+                },
                 icon: const Icon(Icons.refresh_rounded),
                 label: Text(l10n?.retry ?? 'Retry'),
                 style: ElevatedButton.styleFrom(
@@ -313,8 +445,18 @@ class _ArticleReaderScreenState extends State<ArticleReaderScreen> {
     final article = state.article!;
     final textColor = appearance.textColor(tokens);
     final mutedColor = appearance.mutedTextColor(tokens);
+    final readingMinutes = _estimateReadingMinutes(article);
+
+    final skipDuplicateTitle = article.lines.isNotEmpty &&
+        article.lines.first.isHeading &&
+        article.lines.first.text.trim().toLowerCase() ==
+            article.title.trim().toLowerCase();
+    final bodyCount = skipDuplicateTitle
+        ? (article.lines.length - 1).clamp(0, article.lines.length)
+        : article.lines.length;
 
     return Center(
+      key: ValueKey('article_reader_loaded_${article.id}_${widget.lang}'),
       child: MaxWidthBox(
         maxWidth: kReadingMaxWidth,
         child: AnimatedDefaultTextStyle(
@@ -329,11 +471,13 @@ class _ArticleReaderScreenState extends State<ArticleReaderScreen> {
             fontStyle: appearance.fontStyle,
           ),
           child: DoubleTapDictionaryArea(
-            contextMenuBuilder: (context, selectableRegionState) {
+            contextMenuBuilder: (context, selectableRegionState, selectedText) {
               return buildReaderSelectionToolbar(
                 context,
                 selectableRegionState,
                 1,
+                selectedText: selectedText,
+                onClearHighlight: _clearArticleHighlights,
                 onHighlight: (text, _) => _saveArticleHighlight(text, 0),
                 onHighlightWithColor: (text, _, colorIndex) =>
                     _saveArticleHighlight(text, colorIndex),
@@ -343,90 +487,516 @@ class _ArticleReaderScreenState extends State<ArticleReaderScreen> {
               controller: _scrollController,
               physics: const BouncingScrollPhysics(),
               slivers: [
-              SliverPadding(
-                padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 24),
-                sliver: SliverList(
-                  delegate: SliverChildListDelegate([
-                    // Metadata: Author & Date
-                    Row(
-                      children: [
-                        Icon(Icons.person_outline_rounded, size: 16, color: mutedColor),
-                        const SizedBox(width: 4),
-                        Flexible(
-                          child: Text(
-                            article.author,
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
-                            style: TextStyle(
-                              color: mutedColor,
-                              fontSize: 13,
-                              fontWeight: FontWeight.w500,
-                            ),
-                          ),
-                        ),
-                        const SizedBox(width: 12),
-                        Icon(Icons.calendar_today_rounded, size: 14, color: mutedColor),
-                        const SizedBox(width: 4),
-                        Flexible(
-                          child: Text(
-                            formatWftwDate(article.date),
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
-                            style: TextStyle(
-                              color: mutedColor,
-                              fontSize: 13,
-                              fontWeight: FontWeight.w500,
-                            ),
-                          ),
-                        ),
-                      ],
+                SliverPadding(
+                  padding: const EdgeInsets.fromLTRB(24, 24, 24, 0),
+                  sliver: SliverToBoxAdapter(
+                    child: _buildHeroHeader(
+                      article,
+                      tokens,
+                      textColor,
+                      mutedColor,
+                      fontFamily,
+                      appearance,
+                      readingMinutes,
                     ),
-                    const SizedBox(height: 20),
-                    Divider(color: appearance.surfaceBorder(tokens), height: 1),
-                    const SizedBox(height: 20),
+                  ),
+                ),
+                if (bodyCount == 0)
+                  SliverPadding(
+                    padding: const EdgeInsets.symmetric(
+                        horizontal: 24, vertical: 32),
+                    sliver: SliverToBoxAdapter(
+                      child: Text(
+                        'No article content available.',
+                        style: TextStyle(color: mutedColor, fontSize: 15),
+                      ),
+                    ),
+                  )
+                else
+                  SliverPadding(
+                    padding: const EdgeInsets.symmetric(horizontal: 24),
+                    sliver: SliverList(
+                      delegate: SliverChildBuilderDelegate(
+                        (context, builderIndex) {
+                          final lineIndex = skipDuplicateTitle
+                              ? builderIndex + 1
+                              : builderIndex;
+                          final line = article.lines[lineIndex];
+                          final lineTokens =
+                              _tokensForLine(article, lineIndex, line.text);
+                          final lineHighlights = _articleHighlights
+                              .where((h) =>
+                                  h.id.startsWith('article_range_') &&
+                                  h.pageNumber == lineIndex + 1)
+                              .toList(growable: false);
 
-                    // Paragraphs & Headings
-                    ...article.lines.map((line) {
-                      if (line.isHeading) {
-                        return Padding(
-                          padding: const EdgeInsets.only(top: 24, bottom: 12),
-                          child: Text(
-                            line.text,
-                            style: TextStyle(
-                              color: textColor,
-                              fontSize: appearance.fontSize * 1.25,
-                              fontWeight: FontWeight.bold,
-                              height: 1.3,
-                              fontFamily: fontFamily,
-                            ),
-                          ),
-                        );
-                      }
+                          final item = _ArticleLineItem(
+                            key: builderIndex < 8
+                                ? null
+                                : ValueKey('article-line-$lineIndex'),
+                            line: line,
+                            lineIndex: lineIndex,
+                            tokens: lineTokens,
+                            highlights: lineHighlights,
+                            textColor: textColor,
+                            accentColor: tokens.accent,
+                            surfaceBorder: appearance.surfaceBorder(tokens),
+                            fontFamily: fontFamily,
+                            appearance: appearance,
+                            onScriptureTap: _openScriptureRef,
+                            onSelection: (range) {
+                              if (range == null ||
+                                  range.startOffset == range.endOffset) {
+                                _selectedRanges.remove(lineIndex);
+                              } else {
+                                _selectedRanges[lineIndex] = range;
+                              }
+                            },
+                          );
 
-                      return Padding(
-                        padding: const EdgeInsets.only(bottom: 16),
-                        child: Text.rich(
-                          TextSpan(
-                            children: _buildSpans(
-                              line.text,
-                              textColor,
-                              fontFamily,
-                              appearance,
-                              tokens,
-                            ),
-                          ),
-                        ),
-                      );
-                    }),
-                    const SizedBox(height: 64),
-                  ]),
+                          if (builderIndex < 8) {
+                            return AppStaggeredEntrance(
+                              key: ValueKey('article-line-$lineIndex'),
+                              index: builderIndex,
+                              child: item,
+                            );
+                          }
+                          return item;
+                        },
+                        childCount: bodyCount,
+                      ),
+                    ),
+                  ),
+                SliverPadding(
+                  padding: const EdgeInsets.fromLTRB(24, 16, 24, 64),
+                  sliver: SliverToBoxAdapter(
+                    child: _buildFooter(
+                      tokens,
+                      mutedColor,
+                      appearance,
+                      l10n,
+                    ),
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+
+  Widget _buildHeroHeader(
+    ArticleData article,
+    AppTokens tokens,
+    Color textColor,
+    Color mutedColor,
+    String? fontFamily,
+    ReaderAppearance appearance,
+    int readingMinutes,
+  ) {
+    final formattedDate = formatWftwDate(article.date);
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Container(
+          padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+          decoration: BoxDecoration(
+            color: tokens.accent.withValues(alpha: 0.14),
+            borderRadius: BorderRadius.circular(20),
+          ),
+          child: Text(
+            'WORD FOR THE WEEK • ${widget.lang.toUpperCase()}',
+            style: TextStyle(
+              color: tokens.accent,
+              fontSize: 11,
+              fontWeight: FontWeight.w700,
+              letterSpacing: 0.6,
+            ),
+          ),
+        ),
+        const SizedBox(height: 12),
+        Text(
+          article.title,
+          style: TextStyle(
+            color: textColor,
+            fontFamily: fontFamily,
+            fontSize: (appearance.fontSize * 1.45).clamp(22.0, 34.0),
+            fontWeight: FontWeight.w700,
+            height: 1.25,
+          ),
+        ),
+        const SizedBox(height: 12),
+        Wrap(
+          crossAxisAlignment: WrapCrossAlignment.center,
+          spacing: 8,
+          runSpacing: 4,
+          children: [
+            Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Icon(Icons.person_outline_rounded, size: 15, color: mutedColor),
+                const SizedBox(width: 4),
+                Text(
+                  article.author,
+                  style: TextStyle(
+                    color: mutedColor,
+                    fontSize: 13,
+                    fontWeight: FontWeight.w500,
+                  ),
+                ),
+              ],
+            ),
+            if (formattedDate.isNotEmpty) ...[
+              Text('•', style: TextStyle(color: mutedColor, fontSize: 13)),
+              Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Icon(Icons.calendar_today_rounded,
+                      size: 13, color: mutedColor),
+                  const SizedBox(width: 4),
+                  Text(
+                    formattedDate,
+                    style: TextStyle(
+                      color: mutedColor,
+                      fontSize: 13,
+                      fontWeight: FontWeight.w500,
+                    ),
+                  ),
+                ],
+              ),
+            ],
+            Text('•', style: TextStyle(color: mutedColor, fontSize: 13)),
+            Text(
+              '$readingMinutes min read',
+              style: TextStyle(
+                color: mutedColor,
+                fontSize: 13,
+                fontWeight: FontWeight.w500,
+              ),
+            ),
+          ],
+        ),
+        const SizedBox(height: 18),
+        Divider(color: appearance.surfaceBorder(tokens), height: 1),
+        const SizedBox(height: 22),
+      ],
+    );
+  }
+
+  Widget _buildFooter(
+    AppTokens tokens,
+    Color mutedColor,
+    ReaderAppearance appearance,
+    AppLocalizations? l10n,
+  ) {
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        Divider(color: appearance.surfaceBorder(tokens), height: 1),
+        const SizedBox(height: 16),
+        Row(
+          mainAxisAlignment: MainAxisAlignment.spaceBetween,
+          children: [
+            Flexible(
+              child: Text(
+                'End of article',
+                style: TextStyle(
+                  color: mutedColor,
+                  fontSize: 13,
+                  fontWeight: FontWeight.w500,
+                ),
+              ),
+            ),
+            TextButton.icon(
+              onPressed: _shareArticle,
+              icon: Icon(Icons.share_rounded, size: 16, color: tokens.accent),
+              label: Text(
+                l10n?.share ?? 'Share',
+                style: TextStyle(
+                  color: tokens.accent,
+                  fontWeight: FontWeight.w600,
+                ),
+              ),
+            ),
+          ],
+        ),
+      ],
+    );
+  }
+
+  Widget _buildSkeleton(AppTokens tokens) {
+    // Do NOT attach _scrollController here so AnimatedSwitcher cross-fades cleanly.
+    return Center(
+      key: const ValueKey('article_reader_skeleton'),
+      child: MaxWidthBox(
+        maxWidth: kReadingMaxWidth,
+        child: ListView(
+          padding: const EdgeInsets.fromLTRB(24, 24, 24, 48),
+          children: [
+            Container(
+              height: 20,
+              width: 140,
+              decoration: BoxDecoration(
+                color: tokens.surfaceVariant,
+                borderRadius: BorderRadius.circular(10),
+              ),
+            ),
+            const SizedBox(height: 14),
+            Container(
+              height: 26,
+              width: double.infinity,
+              decoration: BoxDecoration(
+                color: tokens.surfaceVariant,
+                borderRadius: BorderRadius.circular(8),
+              ),
+            ),
+            const SizedBox(height: 10),
+            Container(
+              height: 14,
+              width: 200,
+              decoration: BoxDecoration(
+                color: tokens.surfaceVariant,
+                borderRadius: BorderRadius.circular(6),
+              ),
+            ),
+            const SizedBox(height: 28),
+            for (final factor in const [1.0, 0.94, 0.88, 1.0, 0.78, 0.92]) ...[
+              FractionallySizedBox(
+                alignment: Alignment.centerLeft,
+                widthFactor: factor,
+                child: Container(
+                  height: 15,
+                  margin: const EdgeInsets.only(bottom: 14),
+                  decoration: BoxDecoration(
+                    color: tokens.surfaceVariant,
+                    borderRadius: BorderRadius.circular(6),
+                  ),
                 ),
               ),
             ],
-          ),
-        ),
+          ],
         ),
       ),
+    );
+  }
+}
+
+/// Renders one article line (heading, catchy quote callout, or body paragraph)
+/// while owning its own [TapGestureRecognizer] lifecycle.
+class _ArticleLineItem extends StatefulWidget {
+  final ArticleLine line;
+  final int lineIndex;
+  final List<ScriptureSpanToken> tokens;
+  final List<BookHighlight> highlights;
+  final Color textColor;
+  final Color accentColor;
+  final Color surfaceBorder;
+  final String? fontFamily;
+  final ReaderAppearance appearance;
+  final void Function(ParsedScriptureRef parsed, String refText) onScriptureTap;
+  final ValueChanged<SelectedContentRange?> onSelection;
+
+  const _ArticleLineItem({
+    super.key,
+    required this.line,
+    required this.lineIndex,
+    required this.tokens,
+    required this.highlights,
+    required this.textColor,
+    required this.accentColor,
+    required this.surfaceBorder,
+    required this.fontFamily,
+    required this.appearance,
+    required this.onScriptureTap,
+    required this.onSelection,
+  });
+
+  @override
+  State<_ArticleLineItem> createState() => _ArticleLineItemState();
+}
+
+class _ArticleLineItemState extends State<_ArticleLineItem> {
+  final List<TapGestureRecognizer> _recognizers = [];
+
+  @override
+  void dispose() {
+    _disposeRecognizers();
+    super.dispose();
+  }
+
+  void _disposeRecognizers() {
+    for (final r in _recognizers) {
+      r.dispose();
+    }
+    _recognizers.clear();
+  }
+
+  TapGestureRecognizer _makeRecognizer(
+    ParsedScriptureRef parsed,
+    String refText,
+  ) {
+    final recognizer = TapGestureRecognizer()
+      ..onTap = () => widget.onScriptureTap(parsed, refText);
+    _recognizers.add(recognizer);
+    return recognizer;
+  }
+
+  List<InlineSpan> _buildSpans({required bool isQuote}) {
+    _disposeRecognizers();
+    final isHeading = widget.line.isHeading;
+    final appearance = widget.appearance;
+    final baseStyle = TextStyle(
+      color: widget.textColor,
+      fontSize: isHeading ? appearance.fontSize * 1.25 : appearance.fontSize,
+      height: isHeading ? 1.3 : appearance.lineHeight,
+      fontFamily: widget.fontFamily,
+      fontWeight: isHeading
+          ? FontWeight.bold
+          : (isQuote ? FontWeight.w500 : appearance.fontWeight),
+      fontStyle: isQuote ? FontStyle.italic : appearance.fontStyle,
+      decoration: appearance.textDecoration,
+    );
+
+    final spans = <InlineSpan>[];
+    var offset = 0;
+
+    for (final token in widget.tokens) {
+      final tokenStart = offset;
+      final tokenEnd = tokenStart + token.text.length;
+      final boundaries = <int>{tokenStart, tokenEnd};
+      for (final h in widget.highlights) {
+        if (h.startChar < tokenEnd && h.endChar > tokenStart) {
+          boundaries.add(h.startChar.clamp(tokenStart, tokenEnd));
+          boundaries.add(h.endChar.clamp(tokenStart, tokenEnd));
+        }
+      }
+      final cuts = boundaries.toList()..sort();
+      for (var i = 0; i + 1 < cuts.length; i++) {
+        final start = cuts[i], end = cuts[i + 1];
+        BookHighlight? highlight;
+        for (final h in widget.highlights) {
+          if (h.startChar <= start && h.endChar >= end) highlight = h;
+        }
+        final isReference = token.isReference && token.ref != null;
+        var style = isReference
+            ? baseStyle.copyWith(
+                color: widget.accentColor,
+                fontWeight: FontWeight.bold,
+                decoration: TextDecoration.underline,
+                decorationColor: widget.accentColor.withValues(alpha: 0.6),
+              )
+            : baseStyle;
+        if (highlight != null) {
+          style = style.copyWith(
+            backgroundColor:
+                ReaderAppearance.highlightColorByIndex(highlight.color)
+                    .withValues(alpha: 0.38),
+          );
+        }
+        spans.add(TextSpan(
+          text: token.text.substring(start - tokenStart, end - tokenStart),
+          style: style,
+          recognizer: isReference
+              ? _makeRecognizer(token.ref!, token.text)
+              : null,
+        ));
+      }
+      offset = tokenEnd;
+    }
+    return spans;
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final isQuote = widget.line.isQuoteOrHeuristic;
+    final richText = Text.rich(
+      TextSpan(children: _buildSpans(isQuote: isQuote)),
+      style: widget.line.isHeading
+          ? TextStyle(
+              color: widget.textColor,
+              fontSize: widget.appearance.fontSize * 1.25,
+              fontWeight: FontWeight.bold,
+              height: 1.3,
+              fontFamily: widget.fontFamily,
+            )
+          : null,
+    );
+
+    final selectionChild = ReaderSelectionLine(
+      onSelection: widget.onSelection,
+      child: richText,
+    );
+
+    if (widget.line.isHeading) {
+      return Padding(
+        padding: const EdgeInsets.only(top: 24, bottom: 12),
+        child: Container(
+          padding: const EdgeInsets.only(left: 12),
+          decoration: BoxDecoration(
+            border: Border(
+              left: BorderSide(color: widget.accentColor, width: 3),
+            ),
+          ),
+          child: selectionChild,
+        ),
+      );
+    }
+
+    if (isQuote) {
+      return Padding(
+        padding: const EdgeInsets.only(top: 4, bottom: 18),
+        child: Container(
+          padding: const EdgeInsets.fromLTRB(14, 14, 16, 14),
+          decoration: BoxDecoration(
+            color: widget.accentColor.withValues(alpha: 0.08),
+            borderRadius: BorderRadius.circular(14),
+            border: Border.all(
+              color: widget.accentColor.withValues(alpha: 0.22),
+            ),
+          ),
+          child: IntrinsicHeight(
+            child: Row(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                Container(
+                  width: 3.5,
+                  decoration: BoxDecoration(
+                    color: widget.accentColor,
+                    borderRadius: BorderRadius.circular(4),
+                  ),
+                ),
+                const SizedBox(width: 12),
+                Expanded(
+                  child: Row(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      ExcludeSemantics(
+                        child: Text(
+                          '\u201C',
+                          style: TextStyle(
+                            color: widget.accentColor.withValues(alpha: 0.55),
+                            fontSize: 30,
+                            height: 0.9,
+                            fontWeight: FontWeight.bold,
+                          ),
+                        ),
+                      ),
+                      const SizedBox(width: 6),
+                      Expanded(child: selectionChild),
+                    ],
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ),
+      );
+    }
+
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 16),
+      child: selectionChild,
     );
   }
 }

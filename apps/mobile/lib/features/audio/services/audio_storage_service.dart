@@ -31,6 +31,9 @@ class AudioStorageService {
   static const _lastQueueKey = 'audio_last_queue_json';
   static const _lastQueueIndexKey = 'audio_last_queue_index';
   static const _historyKey = 'audio_history_ids';
+  static const _inProgressSeriesKey = 'audio_in_progress_series_ids';
+
+  Future<void> _pendingPlaybackWrite = Future.value();
 
   /// Saves the playback position in seconds for [trackId], with an ISO timestamp.
   Future<void> savePosition(
@@ -53,6 +56,21 @@ class AudioStorageService {
     return prefs.getInt('$_positionPrefix$trackId') ?? 0;
   }
 
+  /// Batch-reads saved playback positions for [trackIds] in a single
+  /// SharedPreferences pass (avoids N sequential async calls on large series).
+  Future<Map<String, int>> getPositionsForTracks(List<String> trackIds) async {
+    if (trackIds.isEmpty) return const {};
+    final prefs = await SharedPreferences.getInstance();
+    final result = <String, int>{};
+    for (final id in trackIds) {
+      final pos = prefs.getInt('$_positionPrefix$id') ?? 0;
+      if (pos > 0) {
+        result[id] = pos;
+      }
+    }
+    return result;
+  }
+
   /// Gets the timestamp when [trackId]'s position was last persisted.
   Future<DateTime?> getPositionUpdatedAt(String trackId) async {
     final prefs = await SharedPreferences.getInstance();
@@ -61,7 +79,7 @@ class AudioStorageService {
     return DateTime.tryParse(raw);
   }
 
-  /// Atomically saves the complete playback session state: active track, playhead position,
+  /// Saves the complete playback session state: active track, playhead position,
   /// optional surrounding playlist queue, and updated timestamp.
   Future<void> savePlaybackState({
     required AudioTrack track,
@@ -69,37 +87,68 @@ class AudioStorageService {
     List<AudioTrack>? queue,
     int? queueIndex,
     DateTime? updatedAt,
-  }) async {
-    final prefs = await SharedPreferences.getInstance();
+  }) {
     final effectiveTime = updatedAt ?? DateTime.now().toUtc();
+    final write = _pendingPlaybackWrite.then((_) async {
+      final prefs = await SharedPreferences.getInstance();
 
-    // 1. Save track JSON & timestamp
-    await prefs.setString(_lastTrackKey, jsonEncode(track.toJson()));
-    await prefs.setString(
-      _lastPlaybackUpdatedAtKey,
-      effectiveTime.toIso8601String(),
+      // 1. Save track JSON & timestamp
+      await prefs.setString(_lastTrackKey, jsonEncode(track.toJson()));
+      await prefs.setString(
+        _lastPlaybackUpdatedAtKey,
+        effectiveTime.toIso8601String(),
+      );
+
+      // 2. Save position
+      await prefs.setInt('$_positionPrefix${track.id}', positionSeconds);
+      await prefs.setString(
+        '$_posUpdatedAtPrefix${track.id}',
+        effectiveTime.toIso8601String(),
+      );
+
+      // 3. Save queue if provided
+      if (queue != null && queue.isNotEmpty) {
+        final queueJson = jsonEncode(queue.map((t) => t.toJson()).toList());
+        await prefs.setString(_lastQueueKey, queueJson);
+        await prefs.setInt(_lastQueueIndexKey, queueIndex ?? 0);
+      }
+
+      // 4. Update history
+      final history = prefs.getStringList(_historyKey) ?? [];
+      history.remove(track.id);
+      history.insert(0, track.id);
+      if (history.length > 50) history.removeLast();
+      await prefs.setStringList(_historyKey, history);
+
+      if (track.seriesId.isNotEmpty) {
+        final seriesIds = prefs.getStringList(_inProgressSeriesKey) ?? [];
+        seriesIds.remove(track.seriesId);
+        seriesIds.insert(0, track.seriesId);
+        if (seriesIds.length > 50) seriesIds.removeLast();
+        await prefs.setStringList(_inProgressSeriesKey, seriesIds);
+      }
+    });
+    // Preserve invocation order even when one write fails.
+    _pendingPlaybackWrite = write.then<void>(
+      (_) {},
+      onError: (Object _, StackTrace __) {},
     );
+    return write;
+  }
 
-    // 2. Save position
-    await prefs.setInt('$_positionPrefix${track.id}', positionSeconds);
-    await prefs.setString(
-      '$_posUpdatedAtPrefix${track.id}',
-      effectiveTime.toIso8601String(),
-    );
-
-    // 3. Save queue if provided
-    if (queue != null && queue.isNotEmpty) {
-      final queueJson = jsonEncode(queue.map((t) => t.toJson()).toList());
-      await prefs.setString(_lastQueueKey, queueJson);
-      await prefs.setInt(_lastQueueIndexKey, queueIndex ?? 0);
-    }
-
-    // 4. Update history
-    final history = prefs.getStringList(_historyKey) ?? [];
-    history.remove(track.id);
-    history.insert(0, track.id);
-    if (history.length > 50) history.removeLast();
-    await prefs.setStringList(_historyKey, history);
+  /// Clears the saved session after earlier writes while preserving listening history.
+  Future<void> clearPlaybackState() {
+    final clearedAt = DateTime.now().toUtc();
+    final write = _pendingPlaybackWrite.then((_) async {
+      final prefs = await SharedPreferences.getInstance();
+      await prefs.remove(_lastTrackKey);
+      await prefs.remove(_lastQueueKey);
+      await prefs.remove(_lastQueueIndexKey);
+      await prefs.setString(_lastPlaybackUpdatedAtKey, clearedAt.toIso8601String());
+    });
+    _pendingPlaybackWrite = write.then<void>((_) {},
+        onError: (Object _, StackTrace __) {});
+    return write;
   }
 
   /// Restores the complete playback session state if one was previously persisted.
@@ -158,6 +207,12 @@ class AudioStorageService {
   Future<AudioTrack?> getLastTrack() async {
     final state = await getLastPlaybackState();
     return state?.track;
+  }
+
+  /// Returns series IDs with saved playback activity for fast O(1) filtering.
+  Future<Set<String>> getInProgressSeriesIds() async {
+    final prefs = await SharedPreferences.getInstance();
+    return (prefs.getStringList(_inProgressSeriesKey) ?? []).toSet();
   }
 
   /// Returns timestamp of last track update.

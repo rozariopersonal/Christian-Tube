@@ -18,11 +18,27 @@ class NavigationHistoryService {
   /// The active root tab path.
   String get currentTab => _tabHistory.isNotEmpty ? _tabHistory.last : '/feed';
 
-  /// Records a tab transition. Ignores consecutive duplicate paths.
+  /// Seeds the base tab when the app opens to a user-configured default page.
+  void setInitialTab(String path) {
+    if (path.isEmpty) return;
+    if (_tabHistory.length <= 1) {
+      _tabHistory
+        ..clear()
+        ..add(path);
+    }
+  }
+
+  /// Records a root tab visit, keeping only its most recent occurrence.
+  ///
+  /// Re-selecting the current tab is a no-op. Revisiting an earlier tab moves
+  /// it to the top, so Back visits each remaining tab at most once. Pushed
+  /// routes are owned by the navigator and must not be recorded here.
   void recordTab(String path) {
     if (path.isEmpty) return;
     if (_tabHistory.isNotEmpty && _tabHistory.last == path) return;
+    _tabHistory.remove(path);
     _tabHistory.add(path);
+    _lastBackPressTime = null;
   }
 
   /// Pops the current tab and returns the previous tab path to navigate to.
@@ -30,10 +46,23 @@ class NavigationHistoryService {
   String? popPreviousTab() {
     if (_tabHistory.length > 1) {
       _tabHistory.removeLast();
+      _lastBackPressTime = null;
       return _tabHistory.last;
     }
     return null;
   }
+
+  /// Replaces exhausted history when Back returns to the home tab.
+  void resetToTab(String path) {
+    if (path.isEmpty) return;
+    _tabHistory
+      ..clear()
+      ..add(path);
+    _lastBackPressTime = null;
+  }
+
+  /// A route or overlay transition invalidates a previous exit prompt.
+  void cancelExitConfirmation() => _lastBackPressTime = null;
 
   /// Checks if the back press constitutes a double-tap within 2 seconds.
   /// If true, the caller should exit the app. If false, records timestamp

@@ -8,53 +8,31 @@ import '../../../core/theme/app_tokens.dart';
 
 final Set<String> _registeredVideoViews = {};
 
-void pausePlatformMainVideo() {
-  try {
-    final iframes = html.document.querySelectorAll('iframe');
-    for (final elem in iframes) {
-      if (elem is html.IFrameElement) {
-        elem.contentWindow?.postMessage(
-          '{"event":"command","func":"pauseVideo","args":""}',
-          '*',
-        );
-      }
-    }
-  } catch (_) {}
+html.IFrameElement? _activeMainIframe;
+
+void _sendVideoCommand(html.IFrameElement? iframe, String command,
+    [List<Object> args = const []]) {
+  iframe?.contentWindow?.postMessage(
+    jsonEncode({'event': 'command', 'func': command, 'args': args}),
+    '*',
+  );
 }
 
-void resumePlatformMainVideo() {
-  try {
-    final iframes = html.document.querySelectorAll('iframe');
-    for (final elem in iframes) {
-      if (elem is html.IFrameElement) {
-        elem.contentWindow?.postMessage(
-          '{"event":"command","func":"playVideo","args":""}',
-          '*',
-        );
-      }
-    }
-  } catch (_) {}
-}
+void pausePlatformMainVideo() => _sendVideoCommand(_activeMainIframe, 'pauseVideo');
+
+void resumePlatformMainVideo() => _sendVideoCommand(_activeMainIframe, 'playVideo');
 
 void seekPlatformMainVideoTo(double seconds) {
   final sec = seconds > 0 ? seconds.toInt() : 0;
-  try {
-    final iframes = html.document.querySelectorAll('iframe');
-    for (final elem in iframes) {
-      if (elem is html.IFrameElement) {
-        elem.contentWindow?.postMessage(
-          '{"event":"command","func":"seekTo","args":[$sec,true]}',
-          '*',
-        );
-      }
-    }
-  } catch (_) {}
+  _sendVideoCommand(_activeMainIframe, 'seekTo', [sec, true]);
 }
 
 Widget buildPlatformVideoPlayer({
   required String videoId,
   double? startSeconds,
   ValueChanged<Duration>? onPositionChanged,
+  ValueChanged<bool>? onPlaybackStateChanged,
+  VoidCallback? onEnded,
   bool isFullScreen = false,
   VoidCallback? onToggleFullScreen,
   required Widget Function(BuildContext context, Widget player) builder,
@@ -63,6 +41,8 @@ Widget buildPlatformVideoPlayer({
     videoId: videoId,
     startSeconds: startSeconds,
     onPositionChanged: onPositionChanged,
+    onPlaybackStateChanged: onPlaybackStateChanged,
+    onEnded: onEnded,
     isFullScreen: isFullScreen,
     onToggleFullScreen: onToggleFullScreen,
     builder: builder,
@@ -73,6 +53,8 @@ class _WebVideoPlayerWrapper extends StatefulWidget {
   final String videoId;
   final double? startSeconds;
   final ValueChanged<Duration>? onPositionChanged;
+  final ValueChanged<bool>? onPlaybackStateChanged;
+  final VoidCallback? onEnded;
   final bool isFullScreen;
   final VoidCallback? onToggleFullScreen;
   final Widget Function(BuildContext context, Widget player) builder;
@@ -81,6 +63,8 @@ class _WebVideoPlayerWrapper extends StatefulWidget {
     required this.videoId,
     this.startSeconds,
     this.onPositionChanged,
+    this.onPlaybackStateChanged,
+    this.onEnded,
     this.isFullScreen = false,
     this.onToggleFullScreen,
     required this.builder,
@@ -92,6 +76,8 @@ class _WebVideoPlayerWrapper extends StatefulWidget {
 
 class _WebVideoPlayerWrapperState extends State<_WebVideoPlayerWrapper> {
   late String _viewId;
+  html.IFrameElement? _iframe;
+  bool _routeVisible = true;
   StreamSubscription? _msgSub;
   StreamSubscription? _fullScreenSub;
 
@@ -104,6 +90,21 @@ class _WebVideoPlayerWrapperState extends State<_WebVideoPlayerWrapper> {
   }
 
   @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    final visible = TickerMode.valuesOf(context).enabled;
+    if (_routeVisible == visible) return;
+    _routeVisible = visible;
+    if (visible) {
+      _activeMainIframe = _iframe;
+    } else {
+      widget.onPlaybackStateChanged?.call(false);
+      _sendVideoCommand(_iframe, 'pauseVideo');
+      if (_activeMainIframe == _iframe) _activeMainIframe = null;
+    }
+  }
+
+  @override
   void didUpdateWidget(covariant _WebVideoPlayerWrapper oldWidget) {
     super.didUpdateWidget(oldWidget);
     if (oldWidget.videoId != widget.videoId) {
@@ -113,6 +114,7 @@ class _WebVideoPlayerWrapperState extends State<_WebVideoPlayerWrapper> {
 
   @override
   void dispose() {
+    if (_activeMainIframe == _iframe) _activeMainIframe = null;
     _msgSub?.cancel();
     _fullScreenSub?.cancel();
     super.dispose();
@@ -137,8 +139,15 @@ class _WebVideoPlayerWrapperState extends State<_WebVideoPlayerWrapper> {
   void _listenToIframeEvents() {
     _msgSub = html.window.onMessage.listen((event) {
       try {
+        if (event.source != _iframe?.contentWindow) return;
         if (event.data is String) {
           final data = jsonDecode(event.data);
+          if (!_routeVisible) {
+            if (data is Map && data['event'] == 'onStateChange' && data['info'] == 1) {
+              _sendVideoCommand(_iframe, 'pauseVideo');
+            }
+            return;
+          }
           if (data is Map && data['event'] == 'infoDelivery') {
             final info = data['info'];
             if (info is Map && info['currentTime'] != null) {
@@ -146,6 +155,10 @@ class _WebVideoPlayerWrapperState extends State<_WebVideoPlayerWrapper> {
               final pos = Duration(milliseconds: (sec * 1000).toInt());
               widget.onPositionChanged?.call(pos);
             }
+          } else if (data is Map &&
+              data['event'] == 'onStateChange' &&
+              data['info'] == 0) {
+            widget.onEnded?.call();
           }
         }
       } catch (_) {}
@@ -153,6 +166,8 @@ class _WebVideoPlayerWrapperState extends State<_WebVideoPlayerWrapper> {
   }
 
   void _initView() {
+    if (_activeMainIframe == _iframe) _activeMainIframe = null;
+    _iframe = null;
     _viewId = 'video-player-${widget.videoId}-${DateTime.now().millisecondsSinceEpoch}';
     if (!_registeredVideoViews.contains(_viewId)) {
       _registeredVideoViews.add(_viewId);
@@ -183,6 +198,18 @@ class _WebVideoPlayerWrapperState extends State<_WebVideoPlayerWrapper> {
             // Native iframe fullscreen inside a Flutter HtmlElementView renders
             // a corrupt half-black/half-white screen and is impossible to exit.
             ..allowFullscreen = false;
+          _iframe = iframe;
+          if (_routeVisible) _activeMainIframe = iframe;
+          iframe.onLoad.listen((_) {
+            iframe.contentWindow?.postMessage(
+              '{"event":"listening","id":1}',
+              '*',
+            );
+            iframe.contentWindow?.postMessage(
+              '{"event":"command","func":"addEventListener","args":["onStateChange"]}',
+              '*',
+            );
+          });
           return iframe;
         },
       );

@@ -52,7 +52,8 @@ shell navigation:
   The bottom bar **must not** remain visible at these sizes.
 - The bottom bar **must not** be hidden in landscape on tablets/web — an
   alternate (rail) must be present there. Hidden nav is only acceptable for
-  fullscreen players/shorts (via `BottomBarVisibilityService`).
+  fullscreen players/shorts or an active Bible, book, or article fullscreen
+  reading session (via `BottomBarVisibilityService`).
 
 ### 3. Content width — never stretch
 
@@ -527,8 +528,10 @@ Every change to the Flutter mobile client is subject to a 3-tier quality gate lo
 
 ### 3. Agent Branching & Local Test Standard
 
-- **Dedicated Branch per Task**: Agents and developers **must not** commit or push directly to `main` or `develop`. Every task must be performed on an isolated branch created from `develop`:
+- **Dedicated Branch per Task**: Agents and developers **must not** commit or push directly to `main` or `develop`. Every task must be performed on an isolated branch created from `develop`.
+- **One-Way Promotion (`feature/*` → `develop` → `main`)**: Feature and fix PRs **must** target `develop` (never `main` directly). Once staging (`develop`) is verified, promote `develop` → `main` using a **standard merge commit** (never squash or rebase, and never force-push `develop`). If an emergency hotfix ever lands on `main`, merge `main` back into `develop` before creating new branches:
   ```bash
+  git fetch origin
   git checkout develop
   git pull origin develop
   git checkout -b agent/<short-task-name>
@@ -536,11 +539,24 @@ Every change to the Flutter mobile client is subject to a 3-tier quality gate lo
 - **Mandatory Unit & E2E Testing**:
   - Every agent adding or modifying logic **must** add corresponding unit and widget tests in `apps/mobile/test/`.
   - If introducing or modifying a critical user flow, the agent **must** add or update the declarative Maestro flow in `.maestro/`.
-- **Local Pre-Push Verification**:
-  Before pushing to their branch or opening a PR, agents **must** run the local verification suite:
-  1. `flutter analyze --no-fatal-infos` (must pass with zero errors)
-  2. `flutter test` (all unit and widget tests must pass)
-  3. `.\scripts\test-e2e.ps1` (Windows) or `./scripts/test-e2e.sh` (macOS/Linux) against a running emulator or connected device.
+- **Local Pre-Push Verification & Goal-to-Test Checklist**:
+  Before pushing to their branch or opening a PR, agents **must** audit their `git diff` against the task's acceptance criteria and run the local verification suite (E2E tests run locally—not in PR CI—so agents catch and fix issues immediately while keeping PR CI fast):
+  1. **Goal-to-Test Matrix**: Map every new or modified behavior, error state, and edge case in `git diff` to an automated test at the fastest layer:
+     - **Mobile**: unit/widget/adaptivity tests (`flutter test --coverage`, covering `320`/`600`/`840`/`1400` widths and light/dark/AMOLED) and golden tests (`matchesGoldenFile`) for shared UI/layout changes.
+     - **Web**: Angular/Vitest component specs (`npm test -- --watch=false --coverage`) and Playwright visual snapshots (`toHaveScreenshot`) when UI changes.
+     - **Backend**: Jest unit specs (`npm test -- --runInBand --coverage`) and Postgres integration specs (`*.int.spec.ts` via `npm run test:int`) for API/DB changes.
+  2. **80% Diff-Coverage Gate (MANDATORY)**:
+     - PR CI (`pr_validation.yml`) enforces **>= 80% line coverage on every changed/added line** against `origin/develop` for `apps/mobile/`, `apps/web/`, and `apps/backend/`.
+     - Before pushing, agents **must** run `flutter test --coverage` (or the app's `--coverage` test command) and verify locally with the exact CI base:
+       ```bash
+       node scripts/check-diff-coverage.mjs --lcov apps/mobile/coverage/lcov.info --prefix apps/mobile/ --min 80 --base origin/develop
+       ```
+     - Keep new/changed logic in small, shared, testable helpers (avoid duplicating blocks across branches/types) and ensure every new branch, helper, and callback is exercised by unit/widget tests so diff coverage stays >= 80%.
+  3. **Mobile Static & Unit Checks**: `flutter analyze --no-fatal-infos` and `flutter test --coverage` (must pass with zero errors).
+  4. **Local Mobile E2E (Critical Flows)**: `.\scripts\test-e2e.ps1` (Windows) or `./scripts/test-e2e.sh` (macOS/Linux) against a running emulator or connected device (records `.mp4` video and scenario `.png` screenshots to `e2e-results/mobile/`).
+  5. **Local Web E2E (`apps/web/**` changes)**: Run `npm run e2e` in `apps/web` (or `E2E_LIVE=1 npm run e2e` against a local backend), generating Playwright's HTML report with screenshots and videos in `apps/web/playwright-report/`.
+  6. **Visual Baseline Ownership**: Golden baselines (`apps/mobile/test/goldens/*.png`) and Playwright snapshots (`apps/web/e2e/*-snapshots/`) are committed in the repo. Agents **must not** blindly run `--update-goldens` or `--update-snapshots` to silence failures—fix unintended regressions, and only regenerate baselines for intentional UI changes after inspecting the diff and noting it in the PR.
+  7. **GitHub Pages PR Preview**: Publish local E2E media (`.\scripts\publish-e2e-preview.ps1 -PreviewId pr-<num>` or `./scripts/publish-e2e-preview.sh pr-<num>`) and include the GitHub Pages URL + Goal-to-Test summary in the PR body. (`pr_e2e_cleanup.yml` cleans up `pr-<num>/` from `gh-pages` when the PR closes.)
 - **Conventional Commits & Release Notes**:
   All commits by agents **must** use Conventional Commits so that automated release notes accurately describe the changes to users:
   - `feat(<scope>): <user-facing description>` for new features (e.g. `feat(channels): add search and subscription filtering`).
@@ -582,6 +598,43 @@ The repository operates on a two-channel release strategy: **Beta** (integration
 ### 2. Side-by-Side App Installations (Beta vs. Production)
 Beta and Production builds are completely isolated applications on Android:
 - **Production**:
+
+---
+
+## Post-Update "What's New" Standard
+
+Every user-facing feature release must ship structured release highlights in `releases/whats_new.json` (served via `GitHubDataService` with `ReleaseRevision` cache-busting):
+
+1. **Per-PR Unreleased Entries (`releases/unreleased/<slug>.json`)**:
+   - Every user-facing `feat:` / `fix:` PR adds a JSON file in `releases/unreleased/<slug>.json` (internal/chore PRs use the `skip-whats-new` label).
+   - Item schema: `id`, `badge` (`"new"` | `"critical_fix"` | `"fix"` | `"improved"`), `important` (`bool`), `title`, `summary` (2-line teaser), `detail` (Markdown rich text), and optional `action` (`{ "label", "route" }`).
+2. **Priority Ordering & Badge Colors**:
+   - Ordered strictly: `new` (**New**, accent) → `critical_fix` (**Resolved**, red) → `fix` (**Resolved**, green) → `improved` (**Improved**, purple).
+3. **Display Rules (`UpdateDialog` vs. `WhatsNewScreen`)**:
+   - **`UpdateDialog` (Before Update)**: Shows only the top 2–3 `important` / `new` items.
+   - **`WhatsNewScreen` (After Update)**: Shows **all** items in a single-expand accordion (3-line cards, no icons, Markdown `detail`), once per version bump; fresh installs call `WhatsNewPreferences.markSeen(currentVersion)` during onboarding.
+   - **Revisit anytime**: Expose a **What's New** entry in `Profile → Help & Tour`.
+4. **Release Checklist**: CI aggregates `releases/unreleased/*.json` into `releases/whats_new.json`, bumps `revision` in `releases/manifest.json`, and generates GitHub Release notes from `whats_new.json`.
+
+### Content & Writing Guidelines (Simple, Descriptive, Zero Jargon)
+
+Every `releases/unreleased/<slug>.json` entry is written for everyday readers, not developers.
+
+1. **Plain Language First**:
+   - **Never** use technical jargon (`bug`, `crash`, `exception`, `null`, `API`, `endpoint`, `cache`, `sync`, `refactor`, `widget`, `PR`, `migration`, `state`, `overflow`).
+   - Lead with the **user benefit** or **visible outcome**, not the code change.
+2. **Field-by-Field Rules**:
+   - **`title`** (3–6 words, single line, no trailing period): Clear, outcome-focused headline (e.g., `"Faster Bible Search"`).
+   - **`summary`** (1–2 short sentences, ~90–120 chars): States *what changed* and *why it helps* so it fits cleanly in 2 lines on the collapsed card.
+   - **`detail`** (2–4 short sentences or bullets in Markdown): Explains *how to use it* or *what works smoothly now*. Use **bold** for UI paths/labels (e.g., **Profile → Downloads**). Keep sentences under 20 words.
+   - **`action`** (optional, 2–3 word `label`): Include only when the user can jump straight to the feature (e.g., `"Open Downloads"`).
+3. **Tone by Badge**:
+   - `new` (**New**): Welcoming and clear; tell the user where to find it in `detail`.
+   - `critical_fix` / `fix` (**Resolved**): Reassuring, never alarmist; describe what works smoothly now.
+   - `improved` (**Improved**): Highlight the noticeable difference (faster, clearer, easier to tap).
+4. **Examples**:
+   - **Avoid**: `"title": "Fix BottomBarVisibilityService race"`, `"summary": "Fixed a bug where the bottom nav bar stayed hidden after exiting fullscreen."`
+   - **Use**: `"title": "Navigation Bar Always Returns"`, `"summary": "Exiting a fullscreen video now reliably brings back the bottom navigation bar."`
   - `applicationId`: `org.rozario.christiantube.mobile`
   - `appName`: `ChristianApp`
   - `apkFileName`: `christian-app.apk`
@@ -665,11 +718,11 @@ All worktrees reside under `.worktrees/<task-name>/` (which is git-ignored along
 
 ## Docker Compose & Environment Standard
 
-All backend and pipeline daemon services (`backend`, `youtube-processor`, `transcriber`, `chunker`, `embedder`) share a single unified environment configuration per target environment.
+All backend and pipeline daemon services (`backend`, `youtube-processor`, `transcriber`, `transcript-chunker`) share a single unified environment configuration per target environment.
 
 ### 1. Environment Folder (`envs/`)
 - All environment files live exclusively under `envs/`.
-- Never create individual `.processor.env`, `.embedder.env`, or `.transcriber.env` files scattered across the root.
+- Never create individual service `.env` files scattered across the root.
 - `envs/example.env`: Canonical template documenting all shared and service-specific variables.
 - `envs/local.env`: Pre-configured for local Docker PostgreSQL (`db:5432`).
 - `envs/neon.env`: Pre-configured for cloud Neon database.
@@ -736,6 +789,36 @@ All user-owned state (channel follows, preferences, watch later, video history, 
   - **Error policy**: Evict ops only on `ok` or permanent `400/404/422`; **pause on `401`** without deleting pending ops; retry `408/429/5xx` with backoff.
   - **Account isolation & Guest handoff**: User caches and outboxes **must** be namespaced by `userId` (never use a shared hardcoded guest email), with a one-time Guest → Authenticated handoff on Google sign-in.
   - **No stale cache-union resurrections**: Clients **must not** auto-re-subscribe to channels by diffing stale local caches against server subscriptions.
+
+---
+
+## Guided Tour & Help Maintenance Standard
+
+The mobile app includes a 3-layer multilingual guidance system under `apps/mobile/lib/features/help/`:
+1. **Layer 1 — Spotlight Guided Tours** (`TourSpotlightOverlay`, `TourTargetRegistry`, `HelpTourController`)
+2. **Layer 2 — Contextual First-Visit Tips** (`ContextualTipBanner`)
+3. **Layer 3 — Help & Quick Guides Hub** (`HelpHubScreen` at `/help`)
+
+### 1. When Updates Are Mandatory
+
+Whenever an agent or developer implements or modifies a mobile feature that meets **any** of the following conditions, they **must** update `apps/mobile/lib/features/help/` in the same PR:
+
+- **Navigation shell changes**: Adding, removing, reordering, or renaming a root tab in `MainLayoutScreen` (`NavigationBar` / `NavigationRail`) → update App Overview tour copy and `TourTargetRegistry` keys.
+- **Targeted widget refactors**: Moving or replacing any widget carrying a `TourTargetRegistry.instance.keyFor(...)` key (Feed Search/Help/Avatar/Overflow, Bible Version Pill/Verse Area/Appearance/More Menu, NavBar/NavRail) → preserve the key attachment and verify the spotlight cutout still resolves (including `320dp` narrow overflow fallbacks).
+- **New major user-facing features or non-obvious gestures**: Adding a new screen, reader gesture (e.g., double-tap, long-press, swipe), offline capability, or power setting → add or update the relevant Quick Guide in `HelpGuideSpec` / `HelpStrings` (and add a `ContextualTipBanner` if it introduces a discoverability-critical gesture).
+- **Route or setting renames**: Changing any deep-link route referenced by `kHelpGuideSpecs` or `TourId.targetRoute` (e.g., `/bible`, `/downloads`, `/settings?tab=app`, `/library`, `/feed`) → update the route reference so "Try it now →" links never break.
+
+### 2. Multilingual Parity (All 6 Languages Required)
+
+- Every new or edited tour step, contextual tip, or Help Hub guide **must** be translated naturally across all **6 supported languages** in `apps/mobile/lib/features/help/l10n/`:
+  - English (`help_strings_en.dart`)
+  - Hindi (`help_strings_hi.dart`)
+  - Tamil (`help_strings_ta.dart`)
+  - Telugu (`help_strings_te.dart`)
+  - Kannada (`help_strings_kn.dart`)
+  - Malayalam (`help_strings_ml.dart`)
+- **Must not** leave English fallback strings or empty strings in non-English files.
+- Keep `test/features/help/help_controller_and_l10n_test.dart` and `test/features/help/help_widgets_responsive_test.dart` updated and passing (`>= 80%` diff coverage).
 
 ---
 

@@ -3,7 +3,7 @@ import 'dart:typed_data';
 
 import 'package:dio/dio.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:mobile/core/services/user_preference_service.dart';
+import 'package:mobile/core/models/channel_request.dart';
 import 'package:mobile/core/services/user_sync_service.dart';
 import 'package:mobile/features/auth/auth_service.dart';
 import 'package:mobile/features/channels/channel_service.dart';
@@ -61,7 +61,11 @@ void main() {
       Dio(BaseOptions(baseUrl: 'http://localhost:3000'))
         ..httpClientAdapter = adapter;
 
-  Future<void> settle() => Future<void>.delayed(const Duration(milliseconds: 20));
+  Future<void> settle() async {
+    await pumpEventQueue(times: 20);
+    await Future<void>.delayed(const Duration(milliseconds: 150));
+    await pumpEventQueue(times: 20);
+  }
 
   test('guest toggleSubscribe is device-local and makes no network calls', () async {
     final adapter = StubAdapter();
@@ -95,6 +99,78 @@ void main() {
     expect(adapter.requests, hasLength(1));
     expect(adapter.requests.first.method, 'POST');
     expect(adapter.requests.first.path, '/api/channels/c1/subscribe');
+  });
+
+  test('successful follow and unfollow update the cached server snapshot', () async {
+    final adapter = StubAdapter(onFetch: (request) {
+      final body = request.path == '/api/user/state'
+          ? {'subscriptions': <String>[]}
+          : {};
+      return ResponseBody.fromString(jsonEncode(body), 200, headers: {
+        Headers.contentTypeHeader: [Headers.jsonContentType],
+      });
+    });
+    final dio = testDio(adapter);
+    final sync = UserSyncService.forTesting(dio: dio)
+      ..setActiveUserForTesting('u1');
+    final service = ChannelService.forTesting(
+      dio: dio,
+      authService: StubAuth(true),
+      syncService: sync,
+    );
+    addTearDown(service.dispose);
+    await sync.pullAndFlush(force: true);
+
+    service.toggleFollow('c1');
+    await settle();
+    expect(sync.pendingOps, isEmpty);
+    expect(sync.remoteState?['subscriptions'], ['c1']);
+    expect(service.followedChannelIds, {'c1'});
+
+    service.toggleFollow('c1');
+    await settle();
+    expect(sync.pendingOps, isEmpty);
+    expect(sync.remoteState?['subscriptions'], isEmpty);
+    expect(service.followedChannelIds, isEmpty);
+  });
+
+  test('onboarding selection persists additions and removes cleared follows', () async {
+    final adapter = StubAdapter();
+    final service = ChannelService.forTesting(dio: testDio(adapter));
+    addTearDown(service.dispose);
+    service.seedSubscribedIds({'old'});
+    await service.saveChannelSelections({'old'}, {'video', 'shorts'});
+    expect(service.followedChannelIds, {'video', 'shorts'});
+
+    final restored = ChannelService.forTesting(dio: testDio(adapter));
+    addTearDown(restored.dispose);
+    await restored.loadFollowing();
+    expect(restored.followedChannelIds, {'video', 'shorts'});
+  });
+
+  test('overlapping onboarding writes retain every pending field and channel', () async {
+    final sync = UserSyncService.forTesting(dio: testDio(StubAdapter(fail: true)))
+      ..setActiveUserForTesting('onboarding-user');
+    await Future.wait([
+      sync.enqueuePreferences({
+        'languages': ['en', 'ta'],
+        'defaultPage': 'shorts',
+      }),
+      sync.enqueueSubscriptions({'video': true, 'old': false}),
+      sync.enqueuePreference('hasCompletedOnboarding', true),
+    ]);
+
+    final prefs = await SharedPreferences.getInstance();
+    final saved = jsonDecode(
+      prefs.getString('mobile_sync_pending_v2_onboarding-user')!,
+    ) as Map<String, dynamic>;
+    expect(saved.keys, unorderedEquals([
+      'pref:languages',
+      'pref:defaultPage',
+      'sub:video',
+      'sub:old',
+      'pref:hasCompletedOnboarding',
+    ]));
   });
 
   test('authenticated second toggle unsubscribes via DELETE to the backend', () async {
@@ -354,23 +430,25 @@ void main() {
       expect(notifyCount, 1);
     });
 
-    test('toggleSubscribe syncs follow state to UserPreference', () async {
+    test('toggleSubscribe updates subscribedChannelIds and SharedPreferences directly', () async {
       final adapter = StubAdapter();
       final service = ChannelService.forTesting(dio: testDio(adapter));
 
       service.toggleSubscribe('c1');
       await settle();
 
-      final pref = UserPreferenceService.instance.preferences;
-      expect(pref.videoChannelIds, contains('c1'));
-      expect(pref.shortsChannelIds, contains('c1'));
+      expect(service.subscribedChannelIds, contains('c1'));
+      expect(service.followedChannelIds, contains('c1'));
+      var prefs = await SharedPreferences.getInstance();
+      expect(prefs.getStringList('subscribed_channel_ids'), contains('c1'));
 
       service.toggleSubscribe('c1');
       await settle();
 
-      final updatedPref = UserPreferenceService.instance.preferences;
-      expect(updatedPref.videoChannelIds, isNot(contains('c1')));
-      expect(updatedPref.shortsChannelIds, isNot(contains('c1')));
+      expect(service.subscribedChannelIds, isNot(contains('c1')));
+      expect(service.followedChannelIds, isNot(contains('c1')));
+      prefs = await SharedPreferences.getInstance();
+      expect(prefs.getStringList('subscribed_channel_ids'), isNot(contains('c1')));
     });
 
     test('loadSubscriptions merges backend IDs with existing local IDs without wiping them', () async {
@@ -405,6 +483,87 @@ void main() {
 
       await service.loadSubscriptions();
       expect(service.subscribedChannelIds, containsAll(['local_c1', 'backend_c1']));
+    });
+  });
+
+  group('channel requests & search', () {
+    ResponseBody jsonResponse(String body, int status) => ResponseBody.fromString(
+          body,
+          status,
+          headers: {
+            Headers.contentTypeHeader: [Headers.jsonContentType],
+          },
+        );
+
+    test('submitChannelRequest posts to /api/channels/request and skips fetchRequests for non-admins', () async {
+      final adapter = StubAdapter(
+        onFetch: (options) => jsonResponse(jsonEncode({'id': 'req_1'}), 201),
+      );
+      final service = ChannelService.forTesting(
+        dio: testDio(adapter),
+        authService: StubAuth(true),
+      );
+
+      final ok = await service.submitChannelRequest(
+        ChannelRequest(
+          channelUrl: '@GraceTV',
+          channelName: 'Grace TV',
+          language: 'en',
+          createdAt: DateTime(2026, 1, 1),
+        ),
+      );
+
+      expect(ok, isTrue);
+      expect(adapter.requests, hasLength(1));
+      expect(adapter.requests.first.path, '/api/channels/request');
+    });
+
+    test('submitChannelRequest does not retry /channels/request on 409 Conflict and exposes server message', () async {
+      final adapter = StubAdapter(
+        onFetch: (options) {
+          throw DioException.badResponse(
+            requestOptions: options,
+            statusCode: 409,
+            response: Response(
+              requestOptions: options,
+              statusCode: 409,
+              data: {'message': 'A pending request for this channel already exists.'},
+            ),
+          );
+        },
+      );
+      final service = ChannelService.forTesting(
+        dio: testDio(adapter),
+        authService: StubAuth(true),
+      );
+
+      final ok = await service.submitChannelRequest(
+        ChannelRequest(
+          channelUrl: '@GraceTV',
+          channelName: 'Grace TV',
+          language: 'en',
+          createdAt: DateTime(2026, 1, 1),
+        ),
+      );
+
+      expect(ok, isFalse);
+      expect(adapter.requests, hasLength(1));
+      expect(
+        service.lastRequestError,
+        'A pending request for this channel already exists.',
+      );
+    });
+
+    test('fetchRequests skips network call for non-admins', () async {
+      final adapter = StubAdapter();
+      final service = ChannelService.forTesting(
+        dio: testDio(adapter),
+        authService: StubAuth(false),
+      );
+
+      await service.fetchRequests();
+
+      expect(adapter.requests, isEmpty);
     });
   });
 }

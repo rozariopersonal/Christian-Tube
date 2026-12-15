@@ -1,15 +1,18 @@
-import 'package:flutter/material.dart';
-import 'package:flutter/services.dart';
 import 'package:cached_network_image/cached_network_image.dart';
+import 'package:flutter/material.dart';
+import '../../../core/layout/adaptivity.dart';
 import '../../../core/models/local_short_item.dart';
 import '../../../core/theme/app_tokens.dart';
 import '../../../core/utils/formatters.dart';
+import '../../../shared/ui/video_thumbnail_overlays.dart';
 
 class MyCreationsGrid extends StatelessWidget {
   final List<LocalShortItem> items;
   final Future<void> Function() onRefresh;
   final Function(int index) onShortTap;
   final Function(LocalShortItem item) onDeleteTap;
+  final VoidCallback? onBackToShorts;
+  final bool showHeader;
 
   const MyCreationsGrid({
     super.key,
@@ -17,10 +20,13 @@ class MyCreationsGrid extends StatelessWidget {
     required this.onRefresh,
     required this.onShortTap,
     required this.onDeleteTap,
+    this.onBackToShorts,
+    this.showHeader = true,
   });
 
   @override
   Widget build(BuildContext context) {
+    final count = items.length;
     return RefreshIndicator(
       color: context.accent,
       backgroundColor: context.tokens.surface,
@@ -28,42 +34,80 @@ class MyCreationsGrid extends StatelessWidget {
       child: CustomScrollView(
         physics: const BouncingScrollPhysics(),
         slivers: [
-          SliverPadding(
-            padding: const EdgeInsets.fromLTRB(16, 75, 16, 14),
-            sliver: SliverToBoxAdapter(
-              child: Row(
-                mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                children: [
-                  Text(
-                    '${items.length} ${items.length == 1 ? 'Creation' : 'Creations'}',
-                    style: TextStyle(
-                      color: context.tokens.onSurfaceMuted,
-                      fontSize: 14,
-                      fontWeight: FontWeight.w600,
-                    ),
+          if (showHeader)
+            SliverPadding(
+              padding: const EdgeInsets.fromLTRB(16, 10, 16, 10),
+              sliver: SliverConstrainedCrossAxis(
+                maxExtent: 1080,
+                sliver: SliverToBoxAdapter(
+                  child: Row(
+                    children: [
+                      Expanded(
+                        child: Text(
+                          '$count ${count == 1 ? 'Contribution' : 'Contributions'}',
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: TextStyle(
+                            color: context.tokens.onSurfaceMuted,
+                            fontSize: 14,
+                            fontWeight: FontWeight.w600,
+                          ),
+                        ),
+                      ),
+                      const SizedBox(width: 8),
+                      if (onBackToShorts != null)
+                        TextButton.icon(
+                          onPressed: onBackToShorts,
+                          icon: Icon(
+                            Icons.video_library_outlined,
+                            size: 16,
+                            color: context.accent,
+                          ),
+                          label: Text(
+                            'Back to Shorts',
+                            style: TextStyle(
+                              color: context.accent,
+                              fontSize: 13,
+                              fontWeight: FontWeight.w600,
+                            ),
+                          ),
+                        )
+                      else
+                        TextButton.icon(
+                          onPressed: onRefresh,
+                          icon: Icon(
+                            Icons.sync,
+                            size: 16,
+                            color: context.accent,
+                          ),
+                          label: Text(
+                            'Refresh',
+                            style: TextStyle(
+                              color: context.accent,
+                              fontSize: 13,
+                              fontWeight: FontWeight.bold,
+                            ),
+                          ),
+                        ),
+                    ],
                   ),
-                  TextButton.icon(
-                    onPressed: onRefresh,
-                    icon: Icon(Icons.sync, size: 16, color: context.accent),
-                    label: Text(
-                      'Refresh',
-                      style: TextStyle(
-                          color: context.accent,
-                          fontSize: 13,
-                          fontWeight: FontWeight.bold),
-                    ),
-                  ),
-                ],
+                ),
               ),
-            ),
-          ),
+            )
+          else
+            const SliverToBoxAdapter(child: SizedBox(height: 6)),
           SliverPadding(
             padding: const EdgeInsets.symmetric(horizontal: 16),
             sliver: SliverConstrainedCrossAxis(
               maxExtent: 1080,
               sliver: SliverGrid(
-                gridDelegate: const SliverGridDelegateWithMaxCrossAxisExtent(
-                  maxCrossAxisExtent: 150,
+                gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
+                  crossAxisCount: gridColumnsFor(
+                    context,
+                    compact: 2,
+                    medium: 3,
+                    expanded: 5,
+                  ),
                   childAspectRatio: 9 / 16,
                   crossAxisSpacing: 12,
                   mainAxisSpacing: 12,
@@ -107,19 +151,21 @@ class CreationGridCard extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final durSec = (item.clipEndTime - item.clipStartTime).toInt();
+    final isPublished = item.status == ShortCreationStatus.published;
+    final statusColor = item.resolveStatusColor(context);
 
     return GestureDetector(
       onTap: onTap,
-      onLongPress: onDeleteTap,
+      onLongPress: isPublished ? null : onDeleteTap,
       child: Container(
         decoration: BoxDecoration(
           color: context.tokens.surface,
           borderRadius: BorderRadius.circular(12),
           border: Border.all(
-            color: item.status == ShortCreationStatus.published
+            color: isPublished
                 ? context.tokens.surfaceBorder
-                : item.statusColor.withValues(alpha: 0.75),
-            width: item.status == ShortCreationStatus.published ? 1.0 : 1.5,
+                : statusColor.withValues(alpha: 0.75),
+            width: isPublished ? 1.0 : 1.5,
           ),
           boxShadow: [
             BoxShadow(
@@ -144,16 +190,24 @@ class CreationGridCard extends StatelessWidget {
                 errorWidget: (_, __, ___) => Container(
                   color: context.tokens.background,
                   child: Center(
-                      child: Icon(Icons.movie,
-                          color: context.tokens.onSurfaceDisabled, size: 36)),
+                    child: Icon(
+                      Icons.movie,
+                      color: context.tokens.onSurfaceDisabled,
+                      size: 36,
+                    ),
+                  ),
                 ),
               )
             else
               Container(
                 color: context.tokens.background,
                 child: Center(
-                    child: Icon(Icons.movie,
-                        color: context.tokens.onSurfaceDisabled, size: 36)),
+                  child: Icon(
+                    Icons.movie,
+                    color: context.tokens.onSurfaceDisabled,
+                    size: 36,
+                  ),
+                ),
               ),
 
             // Subtle Gradient Overlay
@@ -179,53 +233,82 @@ class CreationGridCard extends StatelessWidget {
               child: CreationGridBadge(item: item),
             ),
 
-            // Duration Badge & Delete Icon Top-Right
+            // Duration Badge & Cancel/Delete Icon Top-Right (Submitted & Failed only)
             Positioned(
               top: 8,
               right: 8,
               child: Row(
                 mainAxisSize: MainAxisSize.min,
                 children: [
-                  Container(
-                    padding:
-                        const EdgeInsets.symmetric(horizontal: 6, vertical: 3),
-                    decoration: BoxDecoration(
-                      color: context.tokens.scrim,
-                      borderRadius: BorderRadius.circular(6),
+                  ThumbnailGlassBadge(
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 6,
+                      vertical: 3,
                     ),
+                    borderRadius: 6,
                     child: Text(
                       Formatters.formatDuration(
-                          Duration(seconds: durSec > 0 ? durSec : 60)),
-                      style: TextStyle(
-                          color: context.tokens.onScrim,
-                          fontSize: 10,
-                          fontWeight: FontWeight.bold),
-                    ),
-                  ),
-                  const SizedBox(width: 4),
-                  GestureDetector(
-                    onTap: onDeleteTap,
-                    child: Container(
-                      padding: const EdgeInsets.all(4),
-                      decoration: BoxDecoration(
-                        color: context.tokens.scrim.withValues(alpha: 0.6),
-                        shape: BoxShape.circle,
+                        Duration(seconds: durSec > 0 ? durSec : 60),
                       ),
-                      child: Icon(Icons.delete_outline,
-                          size: 14, color: context.tokens.onScrimMuted),
+                      style: TextStyle(
+                        color: context.tokens.onScrim,
+                        fontSize: 10,
+                        fontWeight: FontWeight.bold,
+                      ),
                     ),
                   ),
+                  if (!isPublished) ...[
+                    const SizedBox(width: 4),
+                    Semantics(
+                      button: true,
+                      label: item.status == ShortCreationStatus.submitted
+                          ? 'Cancel Request'
+                          : 'Remove Contribution',
+                      child: GestureDetector(
+                        onTap: onDeleteTap,
+                        child: Container(
+                          padding: const EdgeInsets.all(4),
+                          decoration: BoxDecoration(
+                            color: context.tokens.scrim.withValues(alpha: 0.6),
+                            shape: BoxShape.circle,
+                          ),
+                          child: Icon(
+                            item.status == ShortCreationStatus.submitted
+                                ? Icons.close_rounded
+                                : Icons.delete_outline,
+                            size: 14,
+                            color: context.tokens.onScrimMuted,
+                          ),
+                        ),
+                      ),
+                    ),
+                  ],
                 ],
               ),
             ),
 
-            // Play Icon in Center
+            // Center Status / Play Indicator
             Center(
-              child: Icon(
-                Icons.play_circle_fill,
-                color: context.tokens.onScrimMuted,
-                size: 38,
-              ),
+              child: isPublished
+                  ? Icon(
+                      Icons.play_circle_fill,
+                      color: context.tokens.onScrimMuted,
+                      size: 38,
+                    )
+                  : Container(
+                      padding: const EdgeInsets.all(10),
+                      decoration: BoxDecoration(
+                        color: context.tokens.scrim.withValues(alpha: 0.62),
+                        shape: BoxShape.circle,
+                      ),
+                      child: Icon(
+                        item.status == ShortCreationStatus.submitted
+                            ? Icons.schedule_rounded
+                            : Icons.error_outline_rounded,
+                        color: statusColor,
+                        size: 28,
+                      ),
+                    ),
             ),
 
             // Bottom Title & Sermon Source
@@ -246,7 +329,7 @@ class CreationGridCard extends StatelessWidget {
                       fontSize: 12,
                       fontWeight: FontWeight.bold,
                       shadows: [
-                        Shadow(color: context.tokens.scrim, blurRadius: 4)
+                        Shadow(color: context.tokens.scrim, blurRadius: 4),
                       ],
                     ),
                   ),
@@ -260,21 +343,6 @@ class CreationGridCard extends StatelessWidget {
                       fontSize: 10,
                     ),
                   ),
-                  // Progress Bar for actively processing items
-                  if (item.status == ShortCreationStatus.downloading ||
-                      item.status == ShortCreationStatus.trimming ||
-                      item.status == ShortCreationStatus.uploading) ...[
-                    const SizedBox(height: 8),
-                    ClipRRect(
-                      borderRadius: BorderRadius.circular(2),
-                      child: LinearProgressIndicator(
-                        value: item.progress > 0 ? item.progress : null,
-                        minHeight: 3,
-                        backgroundColor: context.tokens.onSurfaceDisabled,
-                        color: item.statusColor,
-                      ),
-                    ),
-                  ],
                 ],
               ),
             ),
@@ -292,16 +360,12 @@ class CreationGridBadge extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final color = item.statusColor;
-    final isProgressing = item.status == ShortCreationStatus.downloading ||
-        item.status == ShortCreationStatus.trimming ||
-        item.status == ShortCreationStatus.uploading ||
-        item.status == ShortCreationStatus.processing;
+    final color = item.resolveStatusColor(context);
 
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3.5),
       decoration: BoxDecoration(
-        color: context.tokens.background.withValues(alpha: 0.88),
+        color: context.tokens.scrim.withValues(alpha: 0.72),
         borderRadius: BorderRadius.circular(12),
         border: Border.all(color: color.withValues(alpha: 0.75), width: 1.2),
         boxShadow: [
@@ -320,25 +384,11 @@ class CreationGridBadge extends StatelessWidget {
       child: Row(
         mainAxisSize: MainAxisSize.min,
         children: [
-          if (isProgressing)
-            SizedBox(
-              width: 10,
-              height: 10,
-              child: CircularProgressIndicator(
-                strokeWidth: 1.8,
-                value: (item.progress > 0 &&
-                        item.status == ShortCreationStatus.uploading)
-                    ? item.progress
-                    : null,
-                color: color,
-              ),
-            )
-          else
-            Icon(
-              item.statusIcon,
-              size: 11,
-              color: color,
-            ),
+          Icon(
+            item.statusIcon,
+            size: 11,
+            color: color,
+          ),
           const SizedBox(width: 5),
           Text(
             item.statusLabel,
@@ -357,25 +407,22 @@ class CreationGridBadge extends StatelessWidget {
 
 class CreationStatusChip extends StatelessWidget {
   final LocalShortItem item;
-  final VoidCallback onRetry;
+  final VoidCallback? onRetry;
 
-  const CreationStatusChip(
-      {super.key, required this.item, required this.onRetry});
+  const CreationStatusChip({
+    super.key,
+    required this.item,
+    this.onRetry,
+  });
 
   @override
   Widget build(BuildContext context) {
-    final color = item.statusColor;
-    final isProgressing = item.status == ShortCreationStatus.downloading ||
-        item.status == ShortCreationStatus.trimming ||
-        item.status == ShortCreationStatus.uploading ||
-        item.status == ShortCreationStatus.processing;
-    final isActionable = item.status == ShortCreationStatus.failed ||
-        item.status == ShortCreationStatus.scheduledUpload;
+    final color = item.resolveStatusColor(context);
 
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 7),
       decoration: BoxDecoration(
-        color: context.tokens.background.withValues(alpha: 0.88),
+        color: context.tokens.scrim.withValues(alpha: 0.72),
         borderRadius: BorderRadius.circular(20),
         border: Border.all(color: color.withValues(alpha: 0.8), width: 1.2),
         boxShadow: [
@@ -395,25 +442,11 @@ class CreationStatusChip extends StatelessWidget {
       child: Row(
         mainAxisSize: MainAxisSize.min,
         children: [
-          if (isProgressing)
-            SizedBox(
-              width: 12,
-              height: 12,
-              child: CircularProgressIndicator(
-                strokeWidth: 2,
-                value: (item.progress > 0 &&
-                        item.status == ShortCreationStatus.uploading)
-                    ? item.progress
-                    : null,
-                color: color,
-              ),
-            )
-          else
-            Icon(
-              item.statusIcon,
-              size: 14,
-              color: color,
-            ),
+          Icon(
+            item.statusIcon,
+            size: 14,
+            color: color,
+          ),
           const SizedBox(width: 8),
           Text(
             item.statusLabel,
@@ -423,25 +456,6 @@ class CreationStatusChip extends StatelessWidget {
               fontWeight: FontWeight.w600,
             ),
           ),
-          if (isActionable) ...[
-            const SizedBox(width: 6),
-            Text('•',
-                style: TextStyle(
-                    color: context.tokens.onSurfaceDisabled, fontSize: 12)),
-            const SizedBox(width: 6),
-            GestureDetector(
-              onTap: onRetry,
-              child: Text(
-                'Retry',
-                style: TextStyle(
-                  color: context.accent,
-                  fontSize: 12,
-                  fontWeight: FontWeight.bold,
-                  decoration: TextDecoration.underline,
-                ),
-              ),
-            ),
-          ],
         ],
       ),
     );
@@ -450,30 +464,24 @@ class CreationStatusChip extends StatelessWidget {
 
 class NonPlayableShortCard extends StatelessWidget {
   final LocalShortItem item;
-  final VoidCallback onRetry;
+  final VoidCallback? onRetry;
   final VoidCallback onClose;
 
   const NonPlayableShortCard({
     super.key,
     required this.item,
-    required this.onRetry,
+    this.onRetry,
     required this.onClose,
   });
 
   @override
   Widget build(BuildContext context) {
-    final color = item.statusColor;
+    final color = item.resolveStatusColor(context);
     final isFailed = item.status == ShortCreationStatus.failed;
-    final isScheduled = item.status == ShortCreationStatus.scheduledUpload;
-    final isProgressing = item.status == ShortCreationStatus.downloading ||
-        item.status == ShortCreationStatus.trimming ||
-        item.status == ShortCreationStatus.uploading ||
-        item.status == ShortCreationStatus.processing;
 
     return Stack(
       fit: StackFit.expand,
       children: [
-        // Background thumbnail with blur
         if (item.sourceVideoThumbnail != null &&
             item.sourceVideoThumbnail!.isNotEmpty)
           CachedNetworkImage(
@@ -485,13 +493,9 @@ class NonPlayableShortCard extends StatelessWidget {
           )
         else
           Container(color: context.tokens.background),
-
-        // Dark frosted overlay
         Container(
           color: context.tokens.scrim.withValues(alpha: 0.78),
         ),
-
-        // Central Status Card
         Center(
           child: Padding(
             padding: const EdgeInsets.symmetric(horizontal: 28),
@@ -515,52 +519,19 @@ class NonPlayableShortCard extends StatelessWidget {
               child: Column(
                 mainAxisSize: MainAxisSize.min,
                 children: [
-                  // Status Icon / Progress Spinner
-                  if (isProgressing)
-                    Stack(
-                      alignment: Alignment.center,
-                      children: [
-                        SizedBox(
-                          width: 56,
-                          height: 56,
-                          child: CircularProgressIndicator(
-                            value: (item.progress > 0 &&
-                                    item.status ==
-                                        ShortCreationStatus.uploading)
-                                ? item.progress
-                                : null,
-                            strokeWidth: 3.5,
-                            color: color,
-                            backgroundColor: context.tokens.onSurfaceDisabled,
-                          ),
-                        ),
-                        Text(
-                          '${(item.progress * 100).toInt()}%',
-                          style: TextStyle(
-                            color: context.tokens.onSurface,
-                            fontSize: 13,
-                            fontWeight: FontWeight.bold,
-                          ),
-                        ),
-                      ],
-                    )
-                  else
-                    Container(
-                      padding: const EdgeInsets.all(16),
-                      decoration: BoxDecoration(
-                        color: color.withValues(alpha: 0.15),
-                        shape: BoxShape.circle,
-                      ),
-                      child: Icon(
-                        item.statusIcon,
-                        size: 44,
-                        color: color,
-                      ),
+                  Container(
+                    padding: const EdgeInsets.all(16),
+                    decoration: BoxDecoration(
+                      color: color.withValues(alpha: 0.15),
+                      shape: BoxShape.circle,
                     ),
-
+                    child: Icon(
+                      item.statusIcon,
+                      size: 44,
+                      color: color,
+                    ),
+                  ),
                   const SizedBox(height: 18),
-
-                  // Title
                   Text(
                     item.title,
                     textAlign: TextAlign.center,
@@ -572,10 +543,7 @@ class NonPlayableShortCard extends StatelessWidget {
                       fontWeight: FontWeight.bold,
                     ),
                   ),
-
                   const SizedBox(height: 8),
-
-                  // Status Message
                   Text(
                     item.statusDisplay,
                     textAlign: TextAlign.center,
@@ -587,88 +555,25 @@ class NonPlayableShortCard extends StatelessWidget {
                       height: 1.3,
                     ),
                   ),
-
-                  if (isFailed &&
-                      item.errorMessage != null &&
-                      item.errorMessage!.isNotEmpty) ...[
-                    const SizedBox(height: 8),
-                    Container(
-                      padding: const EdgeInsets.symmetric(
-                          horizontal: 10, vertical: 6),
-                      decoration: BoxDecoration(
-                        color: context.tokens.surfaceElevated
-                            .withValues(alpha: 0.8),
-                        borderRadius: BorderRadius.circular(8),
-                      ),
-                      child: Text(
-                        item.errorMessage!,
-                        textAlign: TextAlign.center,
-                        maxLines: 3,
-                        overflow: TextOverflow.ellipsis,
-                        style: TextStyle(
-                          color: context.tokens.onSurfaceMuted,
-                          fontSize: 11,
-                        ),
-                      ),
-                    ),
-                  ],
-
                   const SizedBox(height: 20),
-
-                  // Action Buttons (Retry / Re-render / Back)
-                  if (isFailed || isScheduled)
-                    Row(
-                      mainAxisAlignment: MainAxisAlignment.center,
-                      children: [
-                        ElevatedButton.icon(
-                          style: ElevatedButton.styleFrom(
-                            backgroundColor: context.accent,
-                            foregroundColor: context.tokens.scrim,
-                            shape: RoundedRectangleBorder(
-                              borderRadius: BorderRadius.circular(20),
-                            ),
-                            padding: const EdgeInsets.symmetric(
-                                horizontal: 16, vertical: 10),
-                          ),
-                          onPressed: () {
-                            HapticFeedback.mediumImpact();
-                            onRetry();
-                          },
-                          icon: const Icon(Icons.refresh_rounded, size: 18),
-                          label: const Text(
-                            'Retry Now',
-                            style: TextStyle(
-                                fontWeight: FontWeight.bold, fontSize: 13),
-                          ),
-                        ),
-                        const SizedBox(width: 10),
-                        OutlinedButton(
-                          style: OutlinedButton.styleFrom(
-                            foregroundColor: context.tokens.onSurfaceMuted,
-                            side:
-                                BorderSide(color: context.tokens.surfaceBorder),
-                            shape: RoundedRectangleBorder(
-                              borderRadius: BorderRadius.circular(20),
-                            ),
-                            padding: const EdgeInsets.symmetric(
-                                horizontal: 14, vertical: 10),
-                          ),
-                          onPressed: onClose,
-                          child: const Text('Back to Grid',
-                              style: TextStyle(fontSize: 13)),
-                        ),
-                      ],
-                    )
-                  else
-                    Text(
-                      '✂️ You can return to the grid or continue watching while this processes.',
-                      textAlign: TextAlign.center,
-                      style: TextStyle(
-                        color: context.tokens.onSurfaceDisabled,
-                        fontSize: 11,
-                        fontStyle: FontStyle.italic,
+                  OutlinedButton(
+                    style: OutlinedButton.styleFrom(
+                      foregroundColor: context.tokens.onSurface,
+                      side: BorderSide(color: context.tokens.surfaceBorder),
+                      shape: RoundedRectangleBorder(
+                        borderRadius: BorderRadius.circular(20),
+                      ),
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 18,
+                        vertical: 10,
                       ),
                     ),
+                    onPressed: onClose,
+                    child: const Text(
+                      'Back to Grid',
+                      style: TextStyle(fontSize: 13),
+                    ),
+                  ),
                 ],
               ),
             ),

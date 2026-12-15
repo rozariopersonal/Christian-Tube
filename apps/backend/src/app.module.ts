@@ -3,6 +3,7 @@ import { ConfigModule } from '@nestjs/config';
 import { ScheduleModule } from '@nestjs/schedule';
 import configuration from './config/configuration';
 import { PrismaModule } from './modules/prisma/prisma.module';
+import { AuthModule } from './modules/auth/auth.module';
 import { UsersModule } from './modules/users/users.module';
 import { UserItemsModule } from './modules/user-items/user-items.module';
 import { VideosModule } from './modules/videos/videos.module';
@@ -16,9 +17,13 @@ import { HealthModule } from './modules/health/health.module';
 import { WordsModule } from './modules/words/words.module';
 import { ShortsModule } from './modules/shorts/shorts.module';
 import { FeedbackModule } from './modules/feedback/feedback.module';
-import { AdminReleaseModule } from './modules/admin-release/admin-release.module';
 import { AudioModule } from './modules/audio/audio.module';
 import { BibleModule } from './modules/bible/bible.module';
+import { VideoVectorModule } from './modules/video-vector/video-vector.module';
+import { VideoGroupsModule } from './modules/video-groups/video-groups.module';
+import { NotificationsModule } from './modules/notifications/notifications.module';
+import { SermonRagModule } from './modules/sermon-rag/sermon-rag.module';
+import { AnalyticsModule } from './modules/analytics/analytics.module';
 
 @Module({
   imports: [
@@ -30,10 +35,12 @@ import { BibleModule } from './modules/bible/bible.module';
     CacheModule,
     HealthModule,
     PrismaModule,
+    AuthModule,
     UsersModule,
     UserItemsModule,
     StorageModule,
     VideosModule,
+    VideoGroupsModule,
     ChannelsModule,
     YoutubeModule,
     SyncModule,
@@ -41,9 +48,12 @@ import { BibleModule } from './modules/bible/bible.module';
     WordsModule,
     ShortsModule,
     FeedbackModule,
-    AdminReleaseModule,
     AudioModule,
     BibleModule,
+    VideoVectorModule,
+    NotificationsModule,
+    SermonRagModule,
+    AnalyticsModule,
   ],
 })
 export class AppModule {}

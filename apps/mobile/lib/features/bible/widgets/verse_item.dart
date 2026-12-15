@@ -40,6 +40,7 @@ class VerseItem extends StatelessWidget {
   final int? bookNumber;
   final int? chapter;
   final Widget? inlineActionBar;
+  final int? dropCapChapterNumber;
 
   const VerseItem({
     super.key,
@@ -62,6 +63,7 @@ class VerseItem extends StatelessWidget {
     this.bookNumber,
     this.chapter,
     this.inlineActionBar,
+    this.dropCapChapterNumber,
   });
 
   @override
@@ -78,6 +80,7 @@ class VerseItem extends StatelessWidget {
       hasNote: hasNote,
       bookNumber: bookNumber,
       chapter: chapter,
+      dropCapChapterNumber: dropCapChapterNumber,
     );
     if (inlineActionBar == null) {
       return verseText;

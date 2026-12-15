@@ -1,9 +1,10 @@
 import 'package:flutter/material.dart';
-import 'package:flutter/services.dart';
 import 'package:cached_network_image/cached_network_image.dart';
+import '../../../core/layout/adaptivity.dart';
 import '../../../core/models/short.dart';
 import '../../../core/theme/app_tokens.dart';
 import '../../../core/utils/formatters.dart';
+import '../../../shared/ui/video_thumbnail_overlays.dart';
 
 class CommunityShortsGrid extends StatelessWidget {
   final List<Short> allShorts;
@@ -12,8 +13,7 @@ class CommunityShortsGrid extends StatelessWidget {
   final Future<void> Function() onRefresh;
   final bool isLoadingMore;
   final Function(int index) onShortTap;
-  final String currentFilter;
-  final Function(String filterKey) onFilterSelected;
+  final VoidCallback? onResetFilters;
 
   const CommunityShortsGrid({
     super.key,
@@ -23,8 +23,7 @@ class CommunityShortsGrid extends StatelessWidget {
     required this.onRefresh,
     required this.isLoadingMore,
     required this.onShortTap,
-    required this.currentFilter,
-    required this.onFilterSelected,
+    this.onResetFilters,
   });
 
   @override
@@ -37,101 +36,62 @@ class CommunityShortsGrid extends StatelessWidget {
         controller: scrollController,
         physics: const BouncingScrollPhysics(),
         slivers: [
-          SliverPadding(
-            padding: const EdgeInsets.fromLTRB(16, 75, 16, 14),
-            sliver: SliverToBoxAdapter(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Row(
-                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                    children: [
-                      Text(
-                        '${allShorts.length} Shorts',
-                        style: TextStyle(
-                          color: context.tokens.onSurfaceMuted,
-                          fontSize: 14,
-                          fontWeight: FontWeight.w600,
-                        ),
-                      ),
-                      TextButton.icon(
-                        onPressed: onRefresh,
-                        icon: Icon(Icons.refresh,
-                            size: 16, color: context.accent),
-                        label: Text(
-                          'Refresh',
-                          style: TextStyle(
-                              color: context.accent,
-                              fontSize: 13,
-                              fontWeight: FontWeight.bold),
-                        ),
+          const SliverToBoxAdapter(child: SizedBox(height: 6)),
+          if (filteredShorts.isEmpty)
+            SliverToBoxAdapter(
+              child: Padding(
+                padding: const EdgeInsets.fromLTRB(24, 36, 24, 24),
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Text(
+                      'No Shorts match the selected filters.',
+                      textAlign: TextAlign.center,
+                      style: Theme.of(context).textTheme.bodyMedium?.copyWith(
+                            color: context.tokens.onSurfaceMuted,
+                          ),
+                    ),
+                    if (onResetFilters != null) ...[
+                      const SizedBox(height: 12),
+                      OutlinedButton(
+                        onPressed: onResetFilters,
+                        child: const Text('Reset filters'),
                       ),
                     ],
-                  ),
-                  const SizedBox(height: 10),
-                  // Quick Filter Chips Row
-                  SingleChildScrollView(
-                    scrollDirection: Axis.horizontal,
-                    child: Row(
-                      children: [
-                        CommunityFilterChip(
-                          label: 'All Shorts',
-                          filterKey: 'all',
-                          icon: Icons.auto_awesome,
-                          currentFilter: currentFilter,
-                          onSelected: onFilterSelected,
-                        ),
-                        const SizedBox(width: 8),
-                        CommunityFilterChip(
-                          label: '🔥 Popular',
-                          filterKey: 'popular',
-                          icon: Icons.local_fire_department_rounded,
-                          currentFilter: currentFilter,
-                          onSelected: onFilterSelected,
-                        ),
-                        const SizedBox(width: 8),
-                        CommunityFilterChip(
-                          label: '✨ Recent',
-                          filterKey: 'recent',
-                          icon: Icons.schedule_rounded,
-                          currentFilter: currentFilter,
-                          onSelected: onFilterSelected,
-                        ),
-                      ],
+                  ],
+                ),
+              ),
+            )
+          else
+            SliverPadding(
+              padding: const EdgeInsets.symmetric(horizontal: 16),
+              sliver: SliverConstrainedCrossAxis(
+                maxExtent: 1080,
+                sliver: SliverGrid(
+                  gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
+                    crossAxisCount: gridColumnsFor(
+                      context,
+                      compact: 2,
+                      medium: 3,
+                      expanded: 5,
                     ),
+                    childAspectRatio: 9 / 16,
+                    crossAxisSpacing: 12,
+                    mainAxisSpacing: 12,
                   ),
-                ],
-              ),
-            ),
-          ),
-          SliverPadding(
-            padding: const EdgeInsets.symmetric(horizontal: 16),
-            sliver: SliverConstrainedCrossAxis(
-              maxExtent: 1080,
-              sliver: SliverGrid(
-                gridDelegate: const SliverGridDelegateWithMaxCrossAxisExtent(
-                  maxCrossAxisExtent: 150,
-                  childAspectRatio: 9 / 16,
-                  crossAxisSpacing: 12,
-                  mainAxisSpacing: 12,
-                ),
-                delegate: SliverChildBuilderDelegate(
-                  (context, index) {
-                    final short = filteredShorts[index];
-                    return CommunityGridCard(
-                      short: short,
-                      onTap: () {
-                        final realIndex =
-                            allShorts.indexWhere((s) => s.id == short.id);
-                        onShortTap(realIndex != -1 ? realIndex : index);
-                      },
-                    );
-                  },
-                  childCount: filteredShorts.length,
+                  delegate: SliverChildBuilderDelegate(
+                    (context, index) {
+                      final short = filteredShorts[index];
+                      return CommunityGridCard(
+                        short: short,
+                        onTap: () => onShortTap(index),
+                      );
+                    },
+                    childCount: filteredShorts.length,
+                  ),
                 ),
               ),
             ),
-          ),
           if (isLoadingMore)
             SliverToBoxAdapter(
               child: Padding(
@@ -143,67 +103,6 @@ class CommunityShortsGrid extends StatelessWidget {
             ),
           const SliverToBoxAdapter(child: SizedBox(height: 80)),
         ],
-      ),
-    );
-  }
-}
-
-class CommunityFilterChip extends StatelessWidget {
-  final String label;
-  final String filterKey;
-  final IconData icon;
-  final String currentFilter;
-  final Function(String filterKey) onSelected;
-
-  const CommunityFilterChip({
-    super.key,
-    required this.label,
-    required this.filterKey,
-    required this.icon,
-    required this.currentFilter,
-    required this.onSelected,
-  });
-
-  @override
-  Widget build(BuildContext context) {
-    final isSelected = currentFilter == filterKey;
-    final onAccent = context.accent.computeLuminance() > 0.45
-        ? context.tokens.scrim
-        : context.tokens.onSurface;
-    return GestureDetector(
-      onTap: () {
-        HapticFeedback.selectionClick();
-        onSelected(filterKey);
-      },
-      child: AnimatedContainer(
-        duration: const Duration(milliseconds: 180),
-        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
-        decoration: BoxDecoration(
-          color: isSelected ? context.accent : context.tokens.surface,
-          borderRadius: BorderRadius.circular(16),
-          border: Border.all(
-            color: isSelected ? context.accent : context.tokens.surfaceBorder,
-          ),
-        ),
-        child: Row(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            Icon(
-              icon,
-              size: 13,
-              color: isSelected ? onAccent : context.tokens.onSurfaceMuted,
-            ),
-            const SizedBox(width: 4),
-            Text(
-              label,
-              style: TextStyle(
-                color: isSelected ? onAccent : context.tokens.onSurface,
-                fontSize: 11,
-                fontWeight: isSelected ? FontWeight.bold : FontWeight.w500,
-              ),
-            ),
-          ],
-        ),
       ),
     );
   }
@@ -286,18 +185,15 @@ class CommunityGridCard extends StatelessWidget {
             Positioned(
               top: 8,
               left: 8,
-              child: Container(
+              child: ThumbnailGlassBadge(
                 padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 3),
-                decoration: BoxDecoration(
-                  color: context.tokens.scrim.withValues(alpha: 0.87),
-                  borderRadius: BorderRadius.circular(10),
-                  border: Border.all(
-                      color: context.tokens.surfaceBorder, width: 0.8),
-                ),
+                borderRadius: 10,
+                showBorder: true,
                 child: Row(
                   mainAxisSize: MainAxisSize.min,
                   children: [
-                    Icon(Icons.remove_red_eye, size: 10, color: context.accent),
+                    Icon(Icons.remove_red_eye,
+                        size: 10, color: context.tokens.onScrim),
                     const SizedBox(width: 4),
                     Text(
                       short.viewCount > 0
@@ -318,13 +214,10 @@ class CommunityGridCard extends StatelessWidget {
               Positioned(
                 top: 8,
                 right: 8,
-                child: Container(
+                child: ThumbnailGlassBadge(
                   padding:
                       const EdgeInsets.symmetric(horizontal: 6, vertical: 3),
-                  decoration: BoxDecoration(
-                    color: context.tokens.scrim,
-                    borderRadius: BorderRadius.circular(6),
-                  ),
+                  borderRadius: 6,
                   child: Text(
                     Formatters.formatDuration(Duration(seconds: durSec)),
                     style: TextStyle(
@@ -334,6 +227,19 @@ class CommunityGridCard extends StatelessWidget {
                   ),
                 ),
               ),
+
+            // 4.5 5dp Progress Bar & Saved Badges (no Watched / In Progress badges)
+            Positioned.fill(
+              child: VideoWatchedOverlays(
+                videoId: short.id,
+                duration: short.duration,
+                durationSeconds: durSec > 0 ? durSec : null,
+                compact: true,
+                badgeTopOffset: 34,
+                badgeLeftOffset: 8,
+                showWatchStatusBadges: false,
+              ),
+            ),
 
             // 5. Play Icon in Center
             Center(

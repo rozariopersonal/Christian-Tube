@@ -1,0 +1,114 @@
+import { ChangeDetectionStrategy, Component, input, output } from '@angular/core';
+
+@Component({
+  selector: 'ca-checkbox',
+  standalone: true,
+  changeDetection: ChangeDetectionStrategy.OnPush,
+  template: `
+    <label class="ca-check-row" [class.is-disabled]="disabled()">
+      <input
+        type="checkbox"
+        class="sr-only"
+        [checked]="checked()"
+        [indeterminate]="indeterminate()"
+        [disabled]="disabled()"
+        (change)="onChange($event)"
+      />
+      <span class="check-box" [class.is-active]="checked() || indeterminate()" aria-hidden="true">
+        @if (indeterminate()) {
+          <span class="material-symbols-rounded check-icon">remove</span>
+        } @else if (checked()) {
+          <span class="material-symbols-rounded check-icon">check</span>
+        }
+      </span>
+      @if (label() || description()) {
+        <span class="check-copy">
+          @if (label()) {
+            <span class="check-label">{{ label() }}</span>
+          }
+          @if (description()) {
+            <span class="check-desc">{{ description() }}</span>
+          }
+        </span>
+      }
+    </label>
+  `,
+  styles: [
+    `
+      :host {
+        display: inline-block;
+      }
+
+      .ca-check-row {
+        display: inline-flex;
+        align-items: center;
+        gap: var(--space-3);
+        cursor: pointer;
+        user-select: none;
+      }
+
+      .is-disabled {
+        opacity: 0.45;
+        cursor: not-allowed;
+      }
+
+      .check-box {
+        width: 20px;
+        height: 20px;
+        border-radius: var(--radius-xs);
+        border: 2px solid var(--surface-border-strong);
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        flex-shrink: 0;
+        transition:
+          background-color var(--dur-fast) var(--ease-standard),
+          border-color var(--dur-fast) var(--ease-standard);
+      }
+
+      .ca-check-row:has(input:focus-visible) .check-box {
+        outline: 2px solid var(--accent);
+        outline-offset: 2px;
+      }
+
+      .check-box.is-active {
+        background-color: var(--accent);
+        border-color: var(--accent);
+        color: var(--on-accent);
+      }
+
+      .check-icon {
+        font-size: 15px;
+      }
+
+      .check-copy {
+        display: flex;
+        flex-direction: column;
+      }
+
+      .check-label {
+        font-size: var(--text-body-md);
+        font-weight: 500;
+      }
+
+      .check-desc {
+        font-size: var(--text-body-sm);
+        color: var(--on-surface-muted);
+      }
+    `,
+  ],
+})
+export class CaCheckboxComponent {
+  readonly label = input<string | undefined>(undefined);
+  readonly description = input<string | undefined>(undefined);
+  readonly checked = input(false);
+  readonly indeterminate = input(false);
+  readonly disabled = input(false);
+
+  readonly changed = output<boolean>();
+
+  protected onChange(event: Event): void {
+    if (this.disabled()) return;
+    this.changed.emit((event.target as HTMLInputElement).checked);
+  }
+}

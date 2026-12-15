@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:google_fonts/google_fonts.dart';
 import 'package:shared_preferences/shared_preferences.dart';
+import '../analytics/analytics_service.dart';
 import 'app_tokens.dart';
 
 enum AppColorTheme {
@@ -13,6 +14,7 @@ enum AppColorTheme {
   teal(name: 'Cyan Teal', color: Color(0xFF06B6D4));
 
   final String name;
+  String get id => toString().split('.').last;
   final Color color;
   const AppColorTheme({required this.name, required this.color});
 }
@@ -21,21 +23,17 @@ class ThemeService extends ChangeNotifier {
   static const String _themePrefKey = 'theme_mode_preference';
   static const String _colorThemeKey = 'theme_color_preference';
   static const String _fontFamilyKey = 'theme_font_family';
-  static const String _languageKey = 'app_language_preference';
   static const String _amoledKey = 'theme_amoled_mode';
 
   ThemeMode _themeMode = ThemeMode.system;
   AppColorTheme _colorTheme = AppColorTheme.blue;
   String _fontFamily = 'Inter';
-  String _languageCode = 'en';
   bool _isAmoled = false;
 
   ThemeMode get themeMode => _themeMode;
   bool get isDarkMode => _themeMode == ThemeMode.dark;
   AppColorTheme get colorTheme => _colorTheme;
   String get fontFamily => _fontFamily;
-  String get languageCode => _languageCode;
-  Locale get locale => Locale(_languageCode);
   bool get isAmoled => _isAmoled;
 
   ThemeService() {
@@ -59,16 +57,13 @@ class ThemeService extends ChangeNotifier {
     final savedColor = prefs.getString(_colorThemeKey);
     if (savedColor != null) {
       _colorTheme = AppColorTheme.values.firstWhere(
-        (c) => c.name == savedColor || c.toString() == savedColor,
+        (c) => c.id == savedColor || c.name == savedColor || c.toString() == savedColor,
         orElse: () => AppColorTheme.blue,
       );
     }
 
     // Font Family
     _fontFamily = prefs.getString(_fontFamilyKey) ?? 'Inter';
-
-    // Language
-    _languageCode = prefs.getString(_languageKey) ?? 'en';
 
     // AMOLED Mode
     _isAmoled = prefs.getBool(_amoledKey) ?? false;
@@ -77,7 +72,9 @@ class ThemeService extends ChangeNotifier {
   }
 
   Future<void> setThemeMode(ThemeMode mode) async {
+    final prev = _themeMode.name;
     _themeMode = mode;
+    AnalyticsService.instance.trackSettingChange('themeMode', prev, mode.name);
     notifyListeners();
     final prefs = await SharedPreferences.getInstance();
     if (mode == ThemeMode.dark) {
@@ -90,28 +87,27 @@ class ThemeService extends ChangeNotifier {
   }
 
   Future<void> setColorTheme(AppColorTheme theme) async {
+    final prev = _colorTheme.id;
     _colorTheme = theme;
+    AnalyticsService.instance.trackSettingChange('accentColor', prev, theme.id);
     notifyListeners();
     final prefs = await SharedPreferences.getInstance();
-    await prefs.setString(_colorThemeKey, theme.name);
+    await prefs.setString(_colorThemeKey, theme.id);
   }
 
   Future<void> setFontFamily(String font) async {
+    final prev = _fontFamily;
     _fontFamily = font;
+    AnalyticsService.instance.trackSettingChange('appFont', prev, font);
     notifyListeners();
     final prefs = await SharedPreferences.getInstance();
     await prefs.setString(_fontFamilyKey, font);
   }
 
-  Future<void> setLanguage(String code) async {
-    _languageCode = code;
-    notifyListeners();
-    final prefs = await SharedPreferences.getInstance();
-    await prefs.setString(_languageKey, code);
-  }
-
   Future<void> setAmoled(bool enabled) async {
+    final prev = _isAmoled;
     _isAmoled = enabled;
+    AnalyticsService.instance.trackSettingChange('isAmoled', prev, enabled);
     notifyListeners();
     final prefs = await SharedPreferences.getInstance();
     await prefs.setBool(_amoledKey, enabled);
@@ -184,13 +180,14 @@ class ThemeService extends ChangeNotifier {
   ThemeData get darkTheme {
     final primaryColor = _colorTheme.color;
     final bgColor = _isAmoled ? Colors.black : const Color(0xFF0F172A);
-    final cardColor = _isAmoled ? const Color(0xFF121212) : const Color(0xFF1E293B);
+    final cardColor = _isAmoled ? const Color(0xFF0A0A0A) : const Color(0xFF1E293B);
 
     final AppTokens tokens = AppTokens.dark.copyWith(
       background: bgColor,
       surface: cardColor,
-      surfaceVariant: cardColor,
-      surfaceElevated: _isAmoled ? const Color(0xFF1E293B) : const Color(0xFF283548),
+      surfaceVariant: _isAmoled ? const Color(0xFF141414) : const Color(0xFF1E293B),
+      surfaceElevated: _isAmoled ? const Color(0xFF1C1C1C) : const Color(0xFF283548),
+      surfaceBorder: _isAmoled ? const Color(0x24FFFFFF) : null,
       accent: primaryColor,
     );
 
@@ -218,9 +215,9 @@ class ThemeService extends ChangeNotifier {
         backgroundColor: bgColor,
         elevation: 0,
         surfaceTintColor: Colors.transparent,
-        iconTheme: const IconThemeData(color: Colors.white),
-        titleTextStyle: const TextStyle(
-          color: Colors.white,
+        iconTheme: IconThemeData(color: tokens.onSurface),
+        titleTextStyle: TextStyle(
+          color: tokens.onSurface,
           fontSize: 18,
           fontWeight: FontWeight.w600,
         ),
@@ -228,7 +225,7 @@ class ThemeService extends ChangeNotifier {
       bottomNavigationBarTheme: BottomNavigationBarThemeData(
         backgroundColor: bgColor,
         selectedItemColor: primaryColor,
-        unselectedItemColor: Colors.white60,
+        unselectedItemColor: tokens.onSurfaceMuted,
         type: BottomNavigationBarType.fixed,
         elevation: 8,
       ),

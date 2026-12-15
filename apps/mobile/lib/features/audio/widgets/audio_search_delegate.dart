@@ -1,7 +1,8 @@
 import 'package:cached_network_image/cached_network_image.dart';
 import 'package:flutter/material.dart';
-import 'package:go_router/go_router.dart';
+import '../../../core/layout/content_width.dart';
 import '../../../core/theme/app_tokens.dart';
+import '../../../shared/ui/group_avatar.dart';
 import '../models/audio_series.dart';
 
 /// Search delegate for finding audio series across the catalog.
@@ -100,61 +101,72 @@ class AudioSearchDelegate extends SearchDelegate<AudioSeries?> {
       );
     }
 
-    return Container(
+    return Material(
       color: tokens.background,
-      child: ListView.separated(
-        padding: const EdgeInsets.symmetric(vertical: 8),
-        itemCount: results.length,
-        separatorBuilder: (_, __) => Divider(
-          color: tokens.surfaceBorder,
-          height: 1,
-        ),
-        itemBuilder: (context, index) {
-          final s = results[index];
-          return ListTile(
-            leading: ClipRRect(
-              borderRadius: BorderRadius.circular(8),
-              child: Container(
-                width: 48,
-                height: 48,
-                color: tokens.surfaceVariant,
-                child: s.coverUrl != null && s.coverUrl!.isNotEmpty
-                    ? CachedNetworkImage(
-                        imageUrl: s.coverUrl!,
-                        fit: BoxFit.cover,
-                        errorWidget: (_, __, ___) => Icon(
-                          Icons.headphones,
-                          color: theme.colorScheme.primary,
-                        ),
-                      )
-                    : Icon(
-                        Icons.headphones,
-                        color: theme.colorScheme.primary,
+      child: MaxWidthBox(
+        child: ListView.separated(
+          padding: const EdgeInsets.symmetric(vertical: 8),
+          itemCount: results.length,
+          separatorBuilder: (_, __) => Divider(
+            color: tokens.surfaceBorder,
+            height: 1,
+          ),
+          itemBuilder: (context, index) {
+            final s = results[index];
+            return ListTile(
+              leading: (s.coverUrl == null || s.coverUrl!.isEmpty) &&
+                      s.groupIconName != null
+                  ? GroupAvatar(
+                      iconName: s.groupIconName,
+                      iconColor: s.groupIconColor,
+                      label: s.title,
+                      size: 48,
+                    )
+                  : ClipRRect(
+                      borderRadius: BorderRadius.circular(8),
+                      child: Container(
+                        width: 48,
+                        height: 48,
+                        color: tokens.surfaceVariant,
+                        child: s.coverUrl != null && s.coverUrl!.isNotEmpty
+                            ? CachedNetworkImage(
+                                imageUrl: s.coverUrl!,
+                                fit: BoxFit.cover,
+                                errorWidget: (_, __, ___) => Icon(
+                                  Icons.headphones,
+                                  color: theme.colorScheme.primary,
+                                ),
+                              )
+                            : Icon(
+                                Icons.headphones,
+                                color: theme.colorScheme.primary,
+                              ),
                       ),
+                    ),
+              title: Text(
+                s.title,
+                maxLines: 2,
+                softWrap: true,
+                overflow: TextOverflow.ellipsis,
+                style: theme.textTheme.bodyMedium?.copyWith(
+                  fontWeight: FontWeight.bold,
+                  color: tokens.onSurface,
+                ),
               ),
-            ),
-            title: Text(
-              s.title,
-              maxLines: 2,
-              softWrap: true,
-              overflow: TextOverflow.ellipsis,
-              style: theme.textTheme.bodyMedium?.copyWith(
-                fontWeight: FontWeight.bold,
-                color: tokens.onSurface,
+              subtitle: Text(
+                [
+                  s.category,
+                  '${s.trackCount} Tracks',
+                  if (s.speaker.isNotEmpty) s.speaker,
+                ].join(' • '),
+                style: theme.textTheme.bodySmall?.copyWith(
+                  color: tokens.onSurfaceMuted,
+                ),
               ),
-            ),
-            subtitle: Text(
-              '${s.category} • ${s.trackCount} Tracks • ${s.speaker}',
-              style: theme.textTheme.bodySmall?.copyWith(
-                color: tokens.onSurfaceMuted,
-              ),
-            ),
-            onTap: () {
-              close(context, s);
-              context.push('/audio/series/${s.id}', extra: s);
-            },
-          );
-        },
+              onTap: () => close(context, s),
+            );
+          },
+        ),
       ),
     );
   }

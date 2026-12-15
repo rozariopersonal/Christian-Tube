@@ -13,8 +13,6 @@ class AppLocalizationsMl extends AppLocalizations {
   @override
   String get channels => 'ചാനലുകൾ';
   @override
-  String get watchPlans => 'പ്ലാനുകൾ';
-  @override
   String get profile => 'നിങ്ങൾ';
   @override
   String get search => 'വീഡിയോകൾ തിരയുക...';

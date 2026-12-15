@@ -72,6 +72,9 @@ class _WebClipPreviewWidgetState extends State<_WebClipPreviewWidget> {
   late String _viewId;
   html.IFrameElement? _iframeElement;
   StreamSubscription? _msgSub;
+  StreamSubscription? _loadSub;
+  Timer? _listeningRetryTimer;
+  bool _hasReceivedInfoDelivery = false;
   Timer? _loopTicker;
   double _currentPosition = 0.0;
   double _localCropOffset = 0.0;
@@ -97,6 +100,10 @@ class _WebClipPreviewWidgetState extends State<_WebClipPreviewWidget> {
   }
 
   void _initIframe() {
+    _loadSub?.cancel();
+    _listeningRetryTimer?.cancel();
+    _hasReceivedInfoDelivery = false;
+    _iframeElement = null;
     _viewId = 'clip-preview-${widget.videoId}-${DateTime.now().microsecondsSinceEpoch}';
     if (!_registeredClipViews.contains(_viewId)) {
       _registeredClipViews.add(_viewId);
@@ -124,18 +131,59 @@ class _WebClipPreviewWidgetState extends State<_WebClipPreviewWidget> {
             ..referrerPolicy = 'strict-origin-when-cross-origin'
             ..allowFullscreen = false;
           _iframeElement = iframe;
+          _loadSub?.cancel();
+          _loadSub = iframe.onLoad.listen((_) {
+            if (!mounted) return;
+            _postListeningHandshake();
+            _startListeningRetry();
+          });
           return iframe;
         },
       );
     }
   }
 
+  void _postListeningHandshake() {
+    final targetWindow = _iframeElement?.contentWindow;
+    if (targetWindow == null) return;
+    try {
+      targetWindow.postMessage(
+        jsonEncode({'event': 'listening', 'id': _viewId}),
+        '*',
+      );
+    } catch (_) {}
+  }
+
+  void _startListeningRetry() {
+    _listeningRetryTimer?.cancel();
+    if (_hasReceivedInfoDelivery) return;
+    int attempts = 0;
+    _listeningRetryTimer =
+        Timer.periodic(const Duration(milliseconds: 400), (timer) {
+      if (!mounted || _hasReceivedInfoDelivery || attempts >= 10) {
+        timer.cancel();
+        return;
+      }
+      attempts++;
+      _postListeningHandshake();
+    });
+  }
+
   void _listenToMessages() {
     _msgSub = html.window.onMessage.listen((event) {
+      if (!mounted) return;
+      if (_iframeElement == null ||
+          event.source != _iframeElement!.contentWindow) {
+        return;
+      }
       if (event.data is String) {
         try {
           final data = jsonDecode(event.data);
           if (data is Map && data['event'] == 'infoDelivery') {
+            if (!_hasReceivedInfoDelivery) {
+              _hasReceivedInfoDelivery = true;
+              _listeningRetryTimer?.cancel();
+            }
             final info = data['info'];
             if (info is Map) {
               if (info.containsKey('currentTime')) {
@@ -143,7 +191,8 @@ class _WebClipPreviewWidgetState extends State<_WebClipPreviewWidget> {
                 _currentPosition = curTime;
                 widget.onPositionChanged?.call(curTime);
 
-                if (curTime >= widget.clipEndTime || curTime < widget.clipStartTime - 1.0) {
+                if (curTime >= widget.clipEndTime ||
+                    curTime < widget.clipStartTime - 1.0) {
                   if (widget.isLooping) {
                     seekTo(widget.clipStartTime);
                   } else {
@@ -185,7 +234,7 @@ class _WebClipPreviewWidgetState extends State<_WebClipPreviewWidget> {
     html.IFrameElement? targetIframe = _iframeElement;
     if (targetIframe == null || targetIframe.contentWindow == null) {
       try {
-        final elem = html.document.getElementById(_viewId) ?? html.document.querySelector('iframe');
+        final elem = html.document.getElementById(_viewId);
         if (elem is html.IFrameElement) {
           targetIframe = elem;
           _iframeElement = elem;
@@ -273,6 +322,8 @@ class _WebClipPreviewWidgetState extends State<_WebClipPreviewWidget> {
   @override
   void dispose() {
     _loopTicker?.cancel();
+    _listeningRetryTimer?.cancel();
+    _loadSub?.cancel();
     _msgSub?.cancel();
     _feedbackTimer?.cancel();
     super.dispose();
@@ -549,7 +600,10 @@ class _WebClipPreviewWidgetState extends State<_WebClipPreviewWidget> {
                       Container(
                         padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
                         decoration: BoxDecoration(
-                          color: Colors.red.withValues(alpha: 0.85),
+                          color: Theme.of(context)
+                              .colorScheme
+                              .error
+                              .withValues(alpha: 0.85),
                           borderRadius: BorderRadius.circular(6),
                         ),
                         child: Row(
@@ -636,7 +690,7 @@ class _WebClipPreviewWidgetState extends State<_WebClipPreviewWidget> {
                         begin: Alignment.topCenter,
                         end: Alignment.bottomCenter,
                         colors: [
-                          Colors.transparent,
+                          tokens.scrim.withValues(alpha: 0.0),
                           tokens.scrim.withValues(alpha: 0.88),
                         ],
                       ),

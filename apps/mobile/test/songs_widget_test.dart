@@ -1,6 +1,10 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:go_router/go_router.dart';
 import 'package:shared_preferences/shared_preferences.dart';
+import 'package:mobile/core/navigation/app_page_transitions.dart';
 import 'package:mobile/core/theme/app_tokens.dart';
 import 'package:mobile/features/songs/models/song.dart';
 import 'package:mobile/features/songs/screens/song_reader_screen.dart';
@@ -8,6 +12,7 @@ import 'package:mobile/features/songs/screens/songs_library_screen.dart';
 import 'package:mobile/features/songs/adapters/song_catalog_adapter.dart';
 import 'package:mobile/features/songs/services/songs_catalog_service.dart';
 import 'package:mobile/features/songs/widgets/song_card.dart';
+import 'package:mobile/shared/services/library_languages_controller.dart';
 
 void setSurfaceSize(WidgetTester tester, double width, double height) {
   tester.view.physicalSize = Size(width, height);
@@ -82,9 +87,10 @@ void main() {
         await tester.pumpAndSettle();
 
         expect(find.text('Amazing Grace'), findsWidgets);
-        expect(find.text('John Newton • Hymnal'), findsOneWidget);
-        expect(find.text('Verse 1'), findsOneWidget);
-        expect(find.text('Verse 2'), findsOneWidget);
+        expect(find.text('By John Newton'), findsOneWidget);
+        expect(find.text('Hymnal'), findsWidgets);
+        expect(find.text('1'), findsOneWidget);
+        expect(find.text('2'), findsOneWidget);
         expect(tester.takeException(), isNull);
       });
     }
@@ -127,7 +133,7 @@ void main() {
       await tester.pumpAndSettle();
 
       expect(find.text('Song not found'), findsOneWidget);
-      expect(find.text('Verse 1'), findsNothing);
+      expect(find.text('1'), findsNothing);
       expect(tester.takeException(), isNull);
     });
   });
@@ -155,7 +161,7 @@ void main() {
         ));
         await tester.pumpAndSettle();
 
-        expect(find.text('Songs'), findsWidgets);
+        expect(find.text('Songbook'), findsWidgets);
         expect(find.text('Song A'), findsOneWidget);
         expect(find.text('Song B'), findsOneWidget);
         expect(find.text('Song C'), findsOneWidget);
@@ -163,7 +169,7 @@ void main() {
       });
     }
 
-    testWidgets('shows segmented control and group headers',
+    testWidgets('shows language filter bar without grouping tabs',
         (tester) async {
       setSurfaceSize(tester, 400, 800);
       await tester.pumpWidget(MaterialApp(
@@ -172,26 +178,13 @@ void main() {
       ));
       await tester.pumpAndSettle();
 
-      // Album grouping is default
-      expect(find.text('Album1'), findsOneWidget);
-      expect(find.text('Album2'), findsOneWidget);
-      expect(find.text('Songs'), findsWidgets);
-    });
-
-    testWidgets('groups by author after switching', (tester) async {
-      setSurfaceSize(tester, 400, 800);
-      await tester.pumpWidget(MaterialApp(
-        theme: testTheme(),
-        home: SongsLibraryScreen(service: fakeService()),
-      ));
-      await tester.pumpAndSettle();
-
-      // Tap the Authors segment button
-      await tester.tap(find.text('Authors'));
-      await tester.pumpAndSettle();
-
-      expect(find.text('Author1'), findsOneWidget);
-      expect(find.text('Author2'), findsOneWidget);
+      expect(find.text('Songbook'), findsOneWidget);
+      expect(find.text('Albums'), findsNothing);
+      expect(find.text('Authors'), findsNothing);
+      expect(find.text('Collections'), findsNothing);
+      expect(find.text('All'), findsOneWidget);
+      expect(find.text('English'), findsOneWidget);
+      expect(find.text('Tamil'), findsOneWidget);
     });
 
     testWidgets('search field filters the list', (tester) async {
@@ -252,7 +245,8 @@ void main() {
       await tester.enterText(find.byType(TextField), 'zzzz');
       await tester.pumpAndSettle();
 
-      expect(find.textContaining('No songs found'), findsOneWidget);
+      expect(find.text('No matching songs'), findsOneWidget);
+      expect(find.text('Reset Filters'), findsOneWidget);
       expect(find.text('Song A'), findsNothing);
     });
 
@@ -280,5 +274,157 @@ void main() {
       expect(find.byIcon(Icons.download_outlined), findsOneWidget);
       expect(tester.takeException(), isNull);
     });
+
+    testWidgets('adjusts font size and opens overflow menu at 320px',
+        (tester) async {
+      setSurfaceSize(tester, 400, 800);
+      final tamilSong = _song(
+        id: 'ta-font',
+        title: 'ஆண்டவரே',
+        titleRoman: 'Aandavare',
+        author: 'Author',
+        collection: 'Zion',
+        language: 'ta',
+        verses: const ['வரி ஒன்று'],
+        versesRoman: const ['Vari ondru'],
+      );
+      await tester.pumpWidget(MaterialApp(
+        theme: testTheme(),
+        home: SongReaderScreen(initialSong: tamilSong),
+      ));
+      await tester.pumpAndSettle();
+
+      await tester.tap(find.byIcon(Icons.text_increase_rounded));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byIcon(Icons.text_decrease_rounded));
+      await tester.pumpAndSettle();
+
+      // At 320px, actions collapse into the overflow PopupMenuButton.
+      setSurfaceSize(tester, 320, 800);
+      await tester.pumpWidget(MaterialApp(
+        theme: testTheme(),
+        home: SongReaderScreen(initialSong: tamilSong),
+      ));
+      await tester.pumpAndSettle();
+
+      await tester.tap(find.byIcon(Icons.more_vert));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Show Romanized'));
+      await tester.pumpAndSettle();
+      expect(find.text('Vari ondru'), findsOneWidget);
+      expect(tester.takeException(), isNull);
+    });
+
+    testWidgets('shows skeleton while loading, filters by chip, and resets empty state',
+        (tester) async {
+      setSurfaceSize(tester, 400, 800);
+      final completer = Completer<List<Song>>();
+      final loadingService = SongsCatalogService(
+        adapter: _DelayedFakeAdapter(completer.future),
+      );
+      final langController = LibraryLanguagesController();
+      await tester.pumpWidget(MaterialApp(
+        theme: testTheme(),
+        home: SongsLibraryScreen(
+          service: loadingService,
+          langController: langController,
+        ),
+      ));
+      await tester.pump();
+      expect(find.byKey(const ValueKey('songs_skeleton')), findsOneWidget);
+
+      final romanSongs = [
+        _song(
+          id: 'r1',
+          title: 'ஆண்டவரே',
+          titleRoman: 'Aandavare',
+          author: 'Author1',
+          collection: 'Zion',
+          language: 'ta',
+        ),
+        _song(
+          id: 'r2',
+          title: 'Amazing Grace',
+          author: 'John Newton',
+          collection: 'SDA Hymnal',
+          language: 'en',
+        ),
+      ];
+      completer.complete(romanSongs);
+      await tester.pumpAndSettle();
+
+      expect(find.text('Aandavare'), findsOneWidget);
+
+      // Tap English quick chip
+      await tester.tap(find.text('English'));
+      await tester.pumpAndSettle();
+      expect(find.text('Amazing Grace'), findsOneWidget);
+      expect(find.text('Aandavare'), findsNothing);
+
+      // Open language picker sheet via tune button
+      await tester.tap(find.byIcon(Icons.tune_rounded));
+      await tester.pumpAndSettle();
+      expect(find.text('Songbook Languages'), findsOneWidget);
+      Navigator.of(tester.element(find.text('Songbook Languages'))).pop();
+      await tester.pumpAndSettle();
+
+      // Search non-existent -> tap Reset Filters
+      await tester.enterText(find.byType(TextField), 'no-match-xyz');
+      await tester.pumpAndSettle();
+      expect(find.text('Reset Filters'), findsOneWidget);
+      await tester.tap(find.text('Reset Filters'));
+      await tester.pumpAndSettle();
+      expect(find.text('Aandavare'), findsOneWidget);
+      expect(tester.takeException(), isNull);
+    });
+
+    testWidgets('AppPageTransitions.sharedAxis works with reduced motion',
+        (tester) async {
+      final router = GoRouter(
+        initialLocation: '/songs',
+        routes: [
+          GoRoute(
+            path: '/songs',
+            builder: (_, __) => SongsLibraryScreen(service: fakeService()),
+          ),
+          GoRoute(
+            path: '/song/:id',
+            pageBuilder: (context, state) => AppPageTransitions.sharedAxis(
+              key: state.pageKey,
+              child: SongReaderScreen(initialSong: songs.first),
+            ),
+          ),
+        ],
+      );
+      await tester.pumpWidget(MediaQuery(
+        data: const MediaQueryData(disableAnimations: true),
+        child: MaterialApp.router(
+          theme: testTheme(),
+          routerConfig: router,
+        ),
+      ));
+      await tester.pumpAndSettle();
+
+      await tester.tap(find.text('Song A'));
+      await tester.pumpAndSettle();
+      expect(find.text('Author1'), findsNothing);
+      expect(find.text('By Author1'), findsOneWidget);
+      expect(tester.takeException(), isNull);
+    });
   });
+}
+
+class _DelayedFakeAdapter implements SongCatalogAdapter {
+  final Future<List<Song>> future;
+  _DelayedFakeAdapter(this.future);
+
+  @override
+  Future<List<Song>> fetchSongs({bool forceRefresh = false}) => future;
+
+  @override
+  Future<Song?> fetchSong(String songId, {bool forceRefresh = false}) async =>
+      null;
+
+  @override
+  Future<List<Song>> search(String query, {int limit = 50}) async => const [];
 }

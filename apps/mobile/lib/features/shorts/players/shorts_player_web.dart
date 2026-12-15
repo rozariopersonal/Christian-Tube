@@ -93,6 +93,8 @@ class _WebShortsPlayerWidget extends StatefulWidget {
 }
 
 class _WebShortsPlayerWidgetState extends State<_WebShortsPlayerWidget> {
+  static final Map<String, html.IFrameElement> _iframesByViewId = {};
+
   late String _viewId;
   html.IFrameElement? _iframeElement;
   StreamSubscription? _msgSub;
@@ -117,6 +119,7 @@ class _WebShortsPlayerWidgetState extends State<_WebShortsPlayerWidget> {
 
     if (!_registeredSlotViews.contains(_viewId)) {
       _registeredSlotViews.add(_viewId);
+      final initialAutoplay = widget.isPlaying ? 1 : 0;
       ui_web.platformViewRegistry.registerViewFactory(
         _viewId,
         (int viewId) {
@@ -135,7 +138,7 @@ class _WebShortsPlayerWidgetState extends State<_WebShortsPlayerWidget> {
           final iframe = html.IFrameElement()
             ..id = _viewId
             ..src =
-                'https://www.youtube-nocookie.com/embed/$videoId?autoplay=1&mute=0&loop=1&playlist=$videoId&playsinline=1&controls=0&rel=0&modestbranding=1&enablejsapi=1$startParam$endParam$originParam'
+                'https://www.youtube-nocookie.com/embed/$videoId?autoplay=$initialAutoplay&mute=0&loop=1&playlist=$videoId&playsinline=1&controls=0&rel=0&modestbranding=1&enablejsapi=1$startParam$endParam$originParam'
             ..style.border = 'none'
             ..style.position = isClipped ? 'absolute' : 'relative'
             ..style.top = '0'
@@ -153,10 +156,16 @@ class _WebShortsPlayerWidgetState extends State<_WebShortsPlayerWidget> {
             ..allowFullscreen = false;
 
           _iframeElement = iframe;
+          _iframesByViewId[_viewId] = iframe;
           _activeWebSlots[widget.slotIndex] = iframe;
           return iframe;
         },
       );
+    } else {
+      _iframeElement = _iframesByViewId[_viewId];
+      if (_iframeElement != null) {
+        _activeWebSlots[widget.slotIndex] = _iframeElement!;
+      }
     }
   }
 
@@ -175,7 +184,12 @@ class _WebShortsPlayerWidgetState extends State<_WebShortsPlayerWidget> {
 
   void _listenToMessages() {
     _msgSub = html.window.onMessage.listen((event) {
-      if (_iframeElement != null && event.source != _iframeElement!.contentWindow) {
+      final latestIframe = _iframesByViewId[_viewId];
+      if (latestIframe != null && latestIframe != _iframeElement) {
+        _iframeElement = latestIframe;
+        _activeWebSlots[widget.slotIndex] = latestIframe;
+      }
+      if (_iframeElement == null || event.source != _iframeElement!.contentWindow) {
         return;
       }
       if (event.data is String) {
@@ -189,6 +203,8 @@ class _WebShortsPlayerWidgetState extends State<_WebShortsPlayerWidget> {
               }
               if (widget.isPlaying) {
                 _sendIframeCommand('playVideo');
+              } else {
+                _sendIframeCommand('pauseVideo');
               }
             } else if (eventType == 'infoDelivery') {
               final info = data['info'];
@@ -237,6 +253,10 @@ class _WebShortsPlayerWidgetState extends State<_WebShortsPlayerWidget> {
   }
 
   void _sendIframeCommand(String func, [List<dynamic>? args]) {
+    final cachedIframe = _iframesByViewId[_viewId];
+    if (cachedIframe != null && cachedIframe != _iframeElement) {
+      _iframeElement = cachedIframe;
+    }
     html.IFrameElement? targetIframe = _iframeElement;
     if (targetIframe == null || targetIframe.contentWindow == null) {
       try {
@@ -245,6 +265,7 @@ class _WebShortsPlayerWidgetState extends State<_WebShortsPlayerWidget> {
         if (elem is html.IFrameElement) {
           targetIframe = elem;
           _iframeElement = elem;
+          _iframesByViewId[_viewId] = elem;
         }
       } catch (_) {}
     }

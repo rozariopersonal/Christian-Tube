@@ -1,6 +1,8 @@
 import { Component, DestroyRef, OnInit, computed, effect, inject, signal } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { RouterLink } from '@angular/router';
+import { AuthService } from '../../../core/auth/auth.service';
+import { WebAnalyticsService } from '../../../core/analytics/web-analytics.service';
 import { ScreenClassService } from '../../../core/layout/screen-class.service';
 import { ContentPreferencesService } from '../../../core/services/content-preferences.service';
 import { HeaderSearchService } from '../../../core/services/header-search.service';
@@ -21,6 +23,15 @@ import { AudioPlayerService } from '../services/audio-player.service';
       <header class="page-head">
         <div class="head-title-row">
           <h1 class="font-display">Audio Library</h1>
+          <a
+            class="icon-btn"
+            [routerLink]="auth.isAdmin() ? '/curated-videos' : '/submit-video'"
+            [queryParams]="{ kind: format() === 'songs' ? 'SONG' : 'VIDEO' }"
+            [attr.aria-label]="auth.isAdmin() ? 'Add' : 'New'"
+            [title]="auth.isAdmin() ? 'Add' : 'New'"
+          >
+            <span class="material-symbols-rounded">add</span>
+          </a>
           <button
             type="button"
             class="icon-btn"
@@ -75,20 +86,20 @@ import { AudioPlayerService } from '../services/audio-player.service';
       </header>
 
       <div class="mode-strip">
-        @for (m of ['featured', 'category', 'speaker', 'az']; track m) {
+        @for (fmt of ['youtube', 'archive', 'songs']; track fmt) {
           <button
             type="button"
             class="pill-chip"
-            [class.active]="mode() === m"
-            (click)="mode.set($any(m))"
+            [class.active]="format() === fmt"
+            (click)="format.set($any(fmt))"
           >
-            {{ modeLabel(m) }}
+            {{ formatLabel(fmt) }}
           </button>
         }
       </div>
 
       @if (player.currentTrack(); as last) {
-        <div class="continue-card" (click)="player.togglePlay()">
+        <div class="continue-card" (click)="toggleContinuePlay(last)">
           <span class="material-symbols-rounded filled continue-icon">
             {{ player.isPlaying() ? 'pause_circle' : 'play_circle' }}
           </span>
@@ -114,17 +125,18 @@ import { AudioPlayerService } from '../services/audio-player.service';
           @for (s of displayedSeries(); track s.id) {
             <a class="series-card" [routerLink]="['/audio/series', s.id]">
               <div class="cover-wrap">
-                @if (s.coverUrl) {
-                  <img class="cover" [src]="s.coverUrl" [alt]="s.title" loading="lazy" />
+                @if (cardCover(s); as img) {
+                  <img class="cover" [src]="img" [alt]="s.title" loading="lazy" />
                 } @else {
                   <div class="cover fallback">
                     <span class="material-symbols-rounded">headphones</span>
                   </div>
                 }
-              </div>
-              <div class="series-meta">
-                <h3 class="series-title">{{ s.title }}</h3>
-                <p class="series-sub">{{ s.speaker }} · {{ s.trackCount }} tracks</p>
+                <div class="series-scrim"></div>
+                <div class="series-meta">
+                  <h3 class="series-title">{{ s.title }}</h3>
+                  <p class="series-sub">{{ s.trackCount }} tracks</p>
+                </div>
               </div>
             </a>
           }
@@ -165,6 +177,8 @@ import { AudioPlayerService } from '../services/audio-player.service';
         align-items: center;
         gap: 10px;
         flex-wrap: wrap;
+        min-width: 0;
+        max-width: 100%;
       }
 
       .lang-strip {
@@ -172,6 +186,8 @@ import { AudioPlayerService } from '../services/audio-player.service';
         gap: 8px;
         overflow-x: auto;
         scrollbar-width: none;
+        min-width: 0;
+        max-width: 100%;
       }
 
       .lang-strip::-webkit-scrollbar {
@@ -251,7 +267,7 @@ import { AudioPlayerService } from '../services/audio-player.service';
 
       .series-grid {
         display: grid;
-        grid-template-columns: repeat(auto-fill, minmax(170px, 1fr));
+        grid-template-columns: repeat(auto-fill, minmax(136px, 1fr));
         gap: 18px 14px;
       }
 
@@ -262,11 +278,34 @@ import { AudioPlayerService } from '../services/audio-player.service';
       }
 
       .cover-wrap {
+        position: relative;
         aspect-ratio: 1 / 1;
-        border-radius: var(--radius-md);
+        border-radius: 14px;
         overflow: hidden;
         background-color: var(--surface-variant);
         border: 1px solid var(--surface-border);
+      }
+
+      .series-scrim {
+        position: absolute;
+        inset: 0;
+        background: linear-gradient(
+          to bottom,
+          transparent 40%,
+          color-mix(in srgb, var(--scrim) 82%, transparent) 100%
+        );
+        pointer-events: none;
+      }
+
+      .series-meta {
+        position: absolute;
+        left: 8px;
+        right: 8px;
+        bottom: 8px;
+        display: flex;
+        flex-direction: column;
+        gap: 2px;
+        pointer-events: none;
       }
 
       .cover {
@@ -284,9 +323,10 @@ import { AudioPlayerService } from '../services/audio-player.service';
 
       .series-title {
         margin: 0;
-        font-size: 14px;
-        font-weight: 600;
-        line-height: 1.3;
+        font-size: 13px;
+        font-weight: 700;
+        line-height: 1.25;
+        color: var(--on-scrim);
         display: -webkit-box;
         -webkit-line-clamp: 2;
         -webkit-box-orient: vertical;
@@ -294,9 +334,9 @@ import { AudioPlayerService } from '../services/audio-player.service';
       }
 
       .series-sub {
-        margin: 2px 0 0;
-        font-size: 12px;
-        color: var(--on-surface-muted);
+        margin: 0;
+        font-size: 11px;
+        color: var(--on-scrim-muted);
       }
 
       .status-msg {
@@ -308,16 +348,18 @@ import { AudioPlayerService } from '../services/audio-player.service';
   ],
 })
 export class AudioLibraryComponent implements OnInit {
+  readonly auth = inject(AuthService);
   readonly library = inject(AudioLibraryService);
   readonly player = inject(AudioPlayerService);
   readonly screen = inject(ScreenClassService);
   private readonly prefs = inject(ContentPreferencesService);
   private readonly headerSearch = inject(HeaderSearchService);
   private readonly destroyRef = inject(DestroyRef);
+  readonly analytics = inject(WebAnalyticsService);
 
   readonly search = signal<string>('');
   readonly selectedLanguages = signal<string[]>(this.prefs.preferredLanguages());
-  readonly mode = signal<'featured' | 'category' | 'speaker' | 'az'>('featured');
+  readonly format = signal<'youtube' | 'archive' | 'songs'>('youtube');
 
   constructor() {
     effect(() => {
@@ -382,8 +424,15 @@ export class AudioLibraryComponent implements OnInit {
     const selLangs = this.selectedLanguages();
     const allLangs = selLangs.length === 0 || selLangs.includes('All');
     const langSet = new Set(selLangs.map((l) => l.toLowerCase()));
-    const list = this.library.seriesList().filter((s) => {
-      if (!allLangs && !langSet.has(canonicalLanguageCode(s.language).toLowerCase())) {
+    const fmt = this.format();
+    return this.library.seriesList().filter((s) => {
+      const cat = s.category.toLowerCase();
+      const isSong = cat === 'songs';
+      const isYouTube = cat === 'youtube';
+      if (fmt === 'youtube' && !isYouTube) return false;
+      if (fmt === 'songs' && !isSong) return false;
+      if (fmt === 'archive' && (isSong || isYouTube)) return false;
+      if (!allLangs && s.language && !langSet.has(canonicalLanguageCode(s.language).toLowerCase())) {
         return false;
       }
       if (
@@ -396,16 +445,6 @@ export class AudioLibraryComponent implements OnInit {
       }
       return true;
     });
-    if (this.mode() === 'az') {
-      return [...list].sort((a, b) => a.title.localeCompare(b.title));
-    }
-    if (this.mode() === 'speaker') {
-      return [...list].sort((a, b) => a.speaker.localeCompare(b.speaker));
-    }
-    if (this.mode() === 'category') {
-      return [...list].sort((a, b) => a.category.localeCompare(b.category));
-    }
-    return list;
   });
 
   ngOnInit(): void {
@@ -417,16 +456,31 @@ export class AudioLibraryComponent implements OnInit {
     this.destroyRef.onDestroy(unregister);
   }
 
-  modeLabel(m: string): string {
-    switch (m) {
-      case 'category':
-        return 'By Category';
-      case 'speaker':
-        return 'By Speaker';
-      case 'az':
-        return 'A–Z';
+  toggleContinuePlay(track: { id: string; seriesId: string }): void {
+    if (!this.player.isPlaying()) {
+      this.analytics.trackFeatureAction('audio_sermons', 'audio_play', {
+        trackId: track.id,
+        seriesId: track.seriesId,
+      });
+    }
+    this.player.togglePlay();
+  }
+
+  cardCover(s: { category: string; channelThumbnail?: string; coverUrl?: string }): string | undefined {
+    if (s.category.toLowerCase() === 'youtube' && s.channelThumbnail) {
+      return s.channelThumbnail;
+    }
+    return s.coverUrl;
+  }
+
+  formatLabel(fmt: string): string {
+    switch (fmt) {
+      case 'youtube':
+        return 'YouTube';
+      case 'songs':
+        return 'Songs';
       default:
-        return 'Featured';
+        return 'Archive';
     }
   }
 }

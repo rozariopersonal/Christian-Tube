@@ -30,8 +30,8 @@ appId: org.rozario.christiantube.mobile
 - tapOn:
     point: 50%, 50%
 
-# 5. Like
-- tapOn: "Like"
+# 5. Favourite
+- tapOn: "Favourite"
   optional: true
 
 # 6. Open Comments sheet

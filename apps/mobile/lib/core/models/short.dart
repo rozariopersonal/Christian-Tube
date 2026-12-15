@@ -10,7 +10,6 @@ class Short {
   final String channelTitle;
   final String? channelAvatarUrl;
   final int viewCount;
-  final int likeCount;
   final DateTime publishedAt;
   final String? duration;
   final int durationSeconds;
@@ -24,6 +23,11 @@ class Short {
   final String? creatorName;
   final String? creatorEmail;
   final double cropOffsetX;
+  final String? groupId;
+  final String? groupName;
+  final String? groupIconName;
+  final String? groupIconColor;
+  final String? mediaKind;
 
   const Short({
     required this.id,
@@ -35,7 +39,6 @@ class Short {
     required this.channelTitle,
     this.channelAvatarUrl,
     this.viewCount = 0,
-    this.likeCount = 0,
     required this.publishedAt,
     this.duration,
     this.durationSeconds = 0,
@@ -49,10 +52,17 @@ class Short {
     this.creatorName,
     this.creatorEmail,
     this.cropOffsetX = 0.0,
+    this.groupId,
+    this.groupName,
+    this.groupIconName,
+    this.groupIconColor,
+    this.mediaKind,
   });
 
   bool get isClippedSermon =>
-      sourceVideoId != null && sourceVideoId!.trim().isNotEmpty;
+      sourceVideoId != null &&
+      sourceVideoId!.trim().isNotEmpty &&
+      playableVideoId == sourceVideoId;
 
   String get playableVideoId {
     if (sourceVideoId != null && sourceVideoId!.isNotEmpty) {
@@ -64,6 +74,7 @@ class Short {
   }
 
   int get playableStartSeconds {
+    if (!isClippedSermon) return 0;
     if (clipStartTime != null && clipStartTime! > 0) {
       return clipStartTime!.toInt();
     }
@@ -71,6 +82,7 @@ class Short {
   }
 
   int? get playableEndSeconds {
+    if (!isClippedSermon) return null;
     if (clipEndTime != null && clipEndTime! > 0) {
       return clipEndTime!.toInt();
     }
@@ -93,42 +105,10 @@ class Short {
     return 0;
   }
 
-  /// Strict validation: A video is ONLY a Short if duration <= 180s or contains explicit #shorts tag
+  /// Strict validation: A video is a Short if and only if its explicit type is 'SHORT'.
   static bool isShort(Map<String, dynamic> json) {
-    final durationStr = (json['duration'] ?? '').toString().trim();
-    final durationSeconds = parseDurationInSeconds(durationStr);
-
-    if (durationSeconds > 180) {
-      return false;
-    }
-
-    final videoUrl =
-        (json['videoUrl'] ?? json['video_url'] ?? '').toString().toLowerCase();
-    if (videoUrl.contains('/shorts/')) {
-      return true;
-    }
-
-    final title = (json['title'] ?? '').toString().toLowerCase();
-    final description = (json['description'] ?? '').toString().toLowerCase();
-    final hasShortsTag = title.contains('#shorts') ||
-        title.contains('#short') ||
-        description.contains('#shorts') ||
-        description.contains('#short');
-
-    if (hasShortsTag && (durationSeconds == 0 || durationSeconds <= 180)) {
-      return true;
-    }
-
-    if (durationSeconds > 0 && durationSeconds <= 180) {
-      return true;
-    }
-
-    final type = (json['type'] ?? '').toString().toUpperCase();
-    if (type == 'SHORT' && (durationSeconds == 0 || durationSeconds <= 180)) {
-      return true;
-    }
-
-    return false;
+    final type = (json['type'] ?? '').toString().trim().toUpperCase();
+    return type == 'SHORT';
   }
 
   factory Short.fromJson(Map<String, dynamic> json) {
@@ -182,14 +162,14 @@ class Short {
           json['channel_avatar_url'] ??
           json['channelThumbnail'],
       viewCount: json['viewCount'] ?? json['view_count'] ?? 0,
-      likeCount: json['likeCount'] ?? json['like_count'] ?? 0,
       publishedAt: json['publishedAt'] != null
           ? DateTime.tryParse(json['publishedAt'].toString()) ?? DateTime.now()
           : DateTime.now(),
       duration: durationStr,
       durationSeconds: durationSec,
       type: json['type']?.toString().toUpperCase() ?? 'SHORT',
-      directStreamUrl: json['directStreamUrl'] ?? json['stream_url'],
+      directStreamUrl:
+          json['directStreamUrl'] ?? json['streamUrl'] ?? json['stream_url'],
       isVertical: isVerticalVideo,
       aspectRatio: calculatedAspectRatio,
       sourceVideoId: json['sourceVideoId'] as String?,
@@ -198,6 +178,11 @@ class Short {
       creatorName: json['creatorName'] as String?,
       creatorEmail: json['creatorEmail'] as String?,
       cropOffsetX: (json['cropOffsetX'] as num?)?.toDouble() ?? 0.0,
+      groupId: json['groupId'] as String? ?? json['group_id'] as String?,
+      groupName: json['groupName'] as String? ?? json['group_name'] as String?,
+      groupIconName: json['groupIconName'] as String? ?? json['group_icon_name'] as String?,
+      groupIconColor: json['groupIconColor'] as String? ?? json['group_icon_color'] as String?,
+      mediaKind: json['mediaKind'] as String? ?? json['media_kind'] as String?,
     );
   }
 
@@ -224,7 +209,6 @@ class Short {
       channelTitle: video.channelTitle,
       channelAvatarUrl: video.channelAvatarUrl,
       viewCount: video.viewCount,
-      likeCount: 0,
       publishedAt: video.publishedAt,
       duration: video.duration,
       durationSeconds: durationSec,
@@ -236,6 +220,11 @@ class Short {
       clipStartTime: video.clipStartTime,
       clipEndTime: video.clipEndTime,
       cropOffsetX: video.cropOffsetX ?? 0.0,
+      groupId: video.groupId,
+      groupName: video.groupName,
+      groupIconName: video.groupIconName,
+      groupIconColor: video.groupIconColor,
+      mediaKind: video.mediaKind,
     );
   }
 
@@ -250,9 +239,13 @@ class Short {
       'channelTitle': channelTitle,
       'channelAvatarUrl': channelAvatarUrl,
       'viewCount': viewCount,
-      'likeCount': likeCount,
       'publishedAt': publishedAt.toIso8601String(),
       'directStreamUrl': directStreamUrl,
+      if (groupId != null) 'groupId': groupId,
+      if (groupName != null) 'groupName': groupName,
+      if (groupIconName != null) 'groupIconName': groupIconName,
+      if (groupIconColor != null) 'groupIconColor': groupIconColor,
+      if (mediaKind != null) 'mediaKind': mediaKind,
     };
   }
 }

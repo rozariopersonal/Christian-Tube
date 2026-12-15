@@ -1,16 +1,20 @@
+import 'dart:async' show unawaited;
 import 'package:flutter/foundation.dart' show debugPrint, kIsWeb;
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:go_router/go_router.dart';
 import 'package:just_audio_background/just_audio_background.dart';
+import 'core/analytics/analytics_route_observer.dart';
+import 'core/analytics/analytics_service.dart';
 import 'core/api/release_revision.dart';
 import 'core/config/app_config.dart';
 import 'core/engines/active_engine.g.dart';
 import 'core/link/deep_link_controller.dart';
 import 'core/models/playlist.dart';
+import 'core/models/short.dart';
 import 'core/models/video.dart';
-import 'core/models/watch_plan.dart';
 import 'core/services/notification_service.dart';
+import 'core/services/user_push_service.dart';
 import 'core/theme/app_tokens.dart';
 import 'core/theme/theme_service.dart';
 import 'core/web/url_strategy.dart'
@@ -18,35 +22,54 @@ import 'core/web/url_strategy.dart'
 import 'features/auth/auth_service.dart';
 import 'features/channels/channel_service.dart';
 import 'features/channels/channels_screen.dart';
+import 'features/curated/screens/curated_video_detail_page.dart';
+import 'features/curated/screens/curated_videos_page.dart';
+import 'features/curated/screens/group_editor_page.dart';
+import 'features/curated/screens/submit_video_page.dart';
 import 'features/engines/scripture/screens/saved_scriptures_screen.dart';
 import 'features/engines/scripture/screens/scripture_screensaver_app.dart';
 import 'features/feed/video_feed_screen.dart';
+import 'features/help/controllers/help_tour_controller.dart';
+import 'features/help/screens/help_hub_screen.dart';
 import 'features/history/history_screen.dart';
 import 'features/micro_feed/micro_feed_screen.dart';
+import 'features/playlists/screens/playlist_detail_screen.dart';
+import 'features/playlists/screens/playlists_screen.dart';
+import 'features/playlists/screens/watch_later_screen.dart';
+import 'features/playlists/services/playlist_service.dart';
+import 'features/playlists/services/watch_later_service.dart';
 import 'features/profile/admin_users_screen.dart';
-import 'features/profile/playlist_detail_screen.dart';
+import 'features/admin/screens/admin_analytics_screen.dart';
+import 'features/admin/services/admin_analytics_route_guard.dart';
+import 'features/admin/services/admin_fcm_service.dart';
+import 'features/admin/services/admin_pending_requests_service.dart';
 import 'features/profile/profile_screen.dart';
 import 'features/profile/settings_screen.dart';
-import 'features/profile/screens/content_preferences_screen.dart';
 import 'features/profile/subscriptions_screen.dart';
 import 'features/profile/user_service.dart';
 import 'features/onboarding/screens/onboarding_screen.dart';
+import 'core/navigation/app_page_transitions.dart';
+import 'core/navigation/navigation_history_service.dart';
+import 'core/navigation/navigation_history_coordinator.dart';
 import 'core/services/user_preference_service.dart';
+import 'features/search/models/video_search_models.dart';
 import 'features/search/search_screen.dart';
 import 'features/shorts/shorts_feed_screen.dart';
 import 'features/user_items/services/user_item_sync_service.dart';
+import 'features/sermon_moments/models/moment_playback_context.dart';
 import 'features/watch/video_player_screen.dart';
-import 'features/watch_plans/watch_plan_detail_screen.dart';
-import 'features/watch_plans/watch_plans_screen.dart';
 import 'features/bible/screens/bible_screen.dart';
 import 'features/bible/screens/bible_search_screen.dart';
 import 'features/bible/services/bible_passage_navigator.dart';
 import 'features/books/screens/books_catalog_screen.dart';
 import 'features/books/screens/book_reader_screen.dart';
 import 'shared/services/library_languages_controller.dart';
+import 'features/downloads/models/download_category.dart';
 import 'features/downloads/screens/downloads_manager_screen.dart';
 import 'features/library/screens/library_screen.dart';
+import 'features/audio/controllers/audio_library_controller.dart';
 import 'features/audio/screens/audio_library_screen.dart';
+import 'features/audio/screens/audio_section_screen.dart';
 import 'features/audio/screens/audio_series_screen.dart';
 import 'features/audio/models/audio_series.dart';
 import 'features/articles/screens/article_browser_screen.dart';
@@ -74,17 +97,21 @@ void main() async {
   configureUrlStrategy();
   await AppConfig.initialize();
 
-  // Resolve the dataset revision (used to cache-bust every release-asset URL)
-  // before the first frame so book covers / fonts render at the current
-  // revision instead of a stale cached copy.
-  await ReleaseRevision.load();
+  // Seed cached dataset revision from prefs immediately, then refresh from
+  // the live manifest in the background so startup never blocks on network IO.
+  await ReleaseRevision.loadCached();
+  unawaited(ReleaseRevision.load());
   await UserPreferenceService().initialize();
+  unawaited(AnalyticsService.instance.initialize());
 
   // Run secondary initializations in background to eliminate startup blank screen
   NotificationService().initialize().catchError((e) => debugPrint('Notification init error: $e'));
   LockScreenWordFeedService.instance.initialize().catchError((e) => debugPrint('LockScreenWordFeedService init error: $e'));
   LockScreenScreensaverService.instance.initialize().catchError((e) => debugPrint('LockScreenScreensaverService init error: $e'));
   NoteService.instance.initialize().catchError((e) => debugPrint('NoteService init error: $e'));
+  WatchLaterService.instance.init().catchError((e) => debugPrint('WatchLaterService init error: $e'));
+  PlaylistService.instance.init().catchError((e) => debugPrint('PlaylistService init error: $e'));
+  HelpTourController.instance.initialize().catchError((e) => debugPrint('HelpTourController init error: $e'));
   if (kMicroFeedEnabled) {
     try {
       final engine = createActiveFeedEngine();
@@ -92,22 +119,22 @@ void main() async {
     } catch (_) {}
   }
 
-  // Native: initialize background audio playback with a bounded timeout so
-  // AudioService is ready before AudioPlayerController is instantiated.
+  // Native: initialize background audio playback without blocking the first
+  // Flutter frame so slow AudioService binding cannot hold the white splash.
   if (!kIsWeb) {
-    try {
-      await JustAudioBackground.init(
+    unawaited(
+      JustAudioBackground.init(
         androidNotificationChannelId: 'org.rozario.christiantube.mobile.channel.audio',
         androidNotificationChannelName: 'Audio playback',
         androidNotificationOngoing: true,
         androidNotificationIcon: 'mipmap/ic_launcher',
-      ).timeout(const Duration(seconds: 3));
-    } catch (e) {
-      debugPrint('JustAudioBackground init warning: $e');
-    }
+      ).timeout(const Duration(seconds: 3)).catchError((Object e) {
+        debugPrint('JustAudioBackground init warning: $e');
+      }),
+    );
   }
 
-  runApp(const PrivateTubeApp());
+  runApp(const ChristianApp());
 }
 
 /// Dedicated Dart entrypoint invoked by Android's `WordFeedDreamService`
@@ -118,26 +145,32 @@ Future<void> screensaverMain() async {
   WidgetsFlutterBinding.ensureInitialized();
   initPlatformDatabases();
   await AppConfig.initialize();
-  await ReleaseRevision.load();
+  await ReleaseRevision.loadCached();
+  unawaited(ReleaseRevision.load());
   await UserPreferenceService().initialize();
+  unawaited(AnalyticsService.instance.initialize());
   runApp(const ScriptureScreensaverApp());
 }
 
-class PrivateTubeApp extends StatefulWidget {
-  const PrivateTubeApp({super.key});
+class ChristianApp extends StatefulWidget {
+  const ChristianApp({super.key});
 
   @override
-  State<PrivateTubeApp> createState() => _PrivateTubeAppState();
+  State<ChristianApp> createState() => _ChristianAppState();
 }
 
-class _PrivateTubeAppState extends State<PrivateTubeApp> {
+class _ChristianAppState extends State<ChristianApp> {
   final ThemeService _themeService = ThemeService();
   final AuthService _authService = AuthService();
   final UserService _userService = UserService();
   final ChannelService _channelService = ChannelService();
   final UserPreferenceService _preferenceService = UserPreferenceService();
+  bool _wasAdmin = false;
 
+  final GlobalKey<NavigatorState> _rootNavigatorKey = GlobalKey<NavigatorState>();
   late final GoRouter _router;
+  AnalyticsRouteObserver? _analyticsRouteObserver;
+  late final NavigationHistoryCoordinator _historyCoordinator;
 
   @override
   void initState() {
@@ -148,14 +181,22 @@ class _PrivateTubeAppState extends State<PrivateTubeApp> {
     UserItemSyncService.instance.attachTo(_authService);
     _channelService.attachToAuth(_authService);
 
+    final defaultRoute = _preferenceService.defaultRoutePath;
     final initialLoc =
-        _preferenceService.hasCompletedOnboarding ? '/feed' : '/onboarding';
+        _preferenceService.hasCompletedOnboarding ? defaultRoute : '/onboarding';
+    if (_preferenceService.hasCompletedOnboarding) {
+      NavigationHistoryService.instance.setInitialTab(defaultRoute);
+    }
 
     _router = GoRouter(
+      navigatorKey: _rootNavigatorKey,
+      observers: [ExitConfirmationObserver(NavigationHistoryService.instance)],
       initialLocation: initialLoc,
       redirect: (context, state) {
         if (state.matchedLocation == '/' || state.matchedLocation.isEmpty) {
-          return _preferenceService.hasCompletedOnboarding ? '/feed' : '/onboarding';
+          return _preferenceService.hasCompletedOnboarding
+              ? _preferenceService.defaultRoutePath
+              : '/onboarding';
         }
         return null;
       },
@@ -169,13 +210,14 @@ class _PrivateTubeAppState extends State<PrivateTubeApp> {
           ),
         ),
         ShellRoute(
+          observers: [ExitConfirmationObserver(NavigationHistoryService.instance)],
           builder: (context, state, child) {
             return MainLayoutScreen(authService: _authService, child: child);
           },
           routes: [
             GoRoute(
               path: '/feed',
-              builder: (context, state) => const VideoFeedScreen(),
+              builder: (context, state) => VideoFeedScreen(authService: _authService),
             ),
             GoRoute(
               path: '/shorts',
@@ -187,25 +229,24 @@ class _PrivateTubeAppState extends State<PrivateTubeApp> {
                     state.uri.queryParameters['videoId'] ??
                     extraMap?['shortId'] as String?;
                 final initialIndex = extraMap?['initialIndex'] as int?;
+                final rawShorts = extraMap?['initialShorts'];
+                final initialShorts = rawShorts is List<Short>
+                    ? rawShorts
+                    : (rawShorts is List
+                        ? rawShorts.whereType<Short>().toList(growable: false)
+                        : null);
                 return ShortsFeedScreen(
                   authService: _authService,
                   channelService: _channelService,
                   initialShortId: shortId,
                   initialIndex: initialIndex,
+                  initialShorts: initialShorts,
                 );
               },
             ),
             GoRoute(
               path: '/bible',
               builder: (context, state) {
-                // Bible is only available for christian_tube, not centum_academy
-                if (AppConfig.instanceId == 'centum_academy') {
-                  return const Scaffold(
-                    body: Center(
-                      child: Text('Bible not available for this instance'),
-                    ),
-                  );
-                }
                 final qp = state.uri.queryParameters;
                 final extra = state.extra as Map<String, dynamic>?;
                 return BibleScreen(
@@ -223,13 +264,6 @@ class _PrivateTubeAppState extends State<PrivateTubeApp> {
             GoRoute(
               path: '/bible/search',
               builder: (context, state) {
-                if (AppConfig.instanceId == 'centum_academy') {
-                  return const Scaffold(
-                    body: Center(
-                      child: Text('Bible not available for this instance'),
-                    ),
-                  );
-                }
                 final qp = state.uri.queryParameters;
                 final extra = state.extra as Map<String, dynamic>?;
                 return BibleSearchScreen(
@@ -252,7 +286,44 @@ class _PrivateTubeAppState extends State<PrivateTubeApp> {
               ),
             GoRoute(
               path: '/channels',
-              builder: (context, state) => const ChannelsScreen(),
+              builder: (context, state) => ChannelsScreen(
+                initialTab: state.uri.queryParameters['tab'],
+                initialRequestKind: state.uri.queryParameters['kind'],
+              ),
+            ),
+            GoRoute(
+              path: '/curated-videos',
+              builder: (context, state) => CuratedVideosPage(
+                initialKind: state.uri.queryParameters['kind'],
+              ),
+            ),
+            GoRoute(
+              path: '/curated-videos/:id',
+              builder: (context, state) => CuratedVideoDetailPage(
+                videoId: state.pathParameters['id'] ?? '',
+                initialVideo: state.extra is Video ? state.extra as Video : null,
+                args: state.extra is CuratedVideoDetailArgs
+                    ? state.extra as CuratedVideoDetailArgs
+                    : null,
+              ),
+            ),
+            GoRoute(
+              path: '/submit-video',
+              builder: (context, state) => SubmitVideoPage(
+                initialKind: state.uri.queryParameters['kind'],
+              ),
+            ),
+            GoRoute(
+              path: '/request-video',
+              builder: (context, state) => SubmitVideoPage(
+                initialKind: state.uri.queryParameters['kind'],
+              ),
+            ),
+            GoRoute(
+              path: '/video-groups/edit',
+              builder: (context, state) => GroupEditorPage(
+                initialGroupId: state.uri.queryParameters['id'],
+              ),
             ),
             GoRoute(
               path: '/library',
@@ -268,18 +339,32 @@ class _PrivateTubeAppState extends State<PrivateTubeApp> {
             GoRoute(
               path: '/audio',
               builder: (context, state) {
-                if (AppConfig.instanceId == 'centum_academy') {
-                  return const Scaffold(
-                    body: Center(
-                      child: Text('Audio not available for this instance'),
-                    ),
-                  );
-                }
                 return AudioLibraryScreen(
                   langController:
                       LibraryLanguagesController.fromRouteExtra(state.extra),
                 );
               },
+            ),
+            GoRoute(
+              path: '/audio/youtube',
+              builder: (context, state) => _buildAudioSection(
+                AudioFormat.youtube,
+                state.extra,
+              ),
+            ),
+            GoRoute(
+              path: '/audio/archive',
+              builder: (context, state) => _buildAudioSection(
+                AudioFormat.archive,
+                state.extra,
+              ),
+            ),
+            GoRoute(
+              path: '/audio/songs',
+              builder: (context, state) => _buildAudioSection(
+                AudioFormat.songs,
+                state.extra,
+              ),
             ),
             GoRoute(
               path: '/audio/series/:id',
@@ -312,7 +397,10 @@ class _PrivateTubeAppState extends State<PrivateTubeApp> {
                 final playlistTitle = extraMap?['playlistTitle'] as String?;
                 final initialIndex = extraMap?['initialIndex'] as int? ?? 0;
                 final startSec = double.tryParse(state.uri.queryParameters['start'] ?? '') ??
-                    (extraMap?['start'] as num?)?.toDouble();
+                    (extraMap?['start'] as num?)?.toDouble() ??
+                    (extraMap?['startAt'] as num?)?.toDouble();
+                final rawMomentCtx = extraMap?['momentContext'];
+                final momentCtx = rawMomentCtx is MomentPlaybackContext ? rawMomentCtx : null;
 
                 return VideoPlayerScreen(
                   videoId: videoId,
@@ -321,12 +409,22 @@ class _PrivateTubeAppState extends State<PrivateTubeApp> {
                   playlistTitle: playlistTitle,
                   initialPlaylistIndex: initialIndex,
                   startSeconds: startSec,
+                  playNow: extraMap?['playNow'] == true,
+                  momentContext: momentCtx,
                 );
               },
             ),
             GoRoute(
               path: '/search',
-              builder: (context, state) => const SearchScreen(),
+              builder: (context, state) {
+                final filterParam = state.uri.queryParameters['filter'];
+                final initialFilter = switch (filterParam) {
+                  'shorts' => VideoSearchFilter.shorts,
+                  'videos' => VideoSearchFilter.videos,
+                  _ => VideoSearchFilter.all,
+                };
+                return SearchScreen(initialFilter: initialFilter);
+              },
             ),
             GoRoute(
               path: '/articles',
@@ -343,26 +441,12 @@ class _PrivateTubeAppState extends State<PrivateTubeApp> {
               ),
             ),
             GoRoute(
-              path: '/watch-plans',
-              builder: (context, state) => const WatchPlansScreen(),
-            ),
-            GoRoute(
               path: '/downloads',
               builder: (context, state) {
-                final tabStr = state.uri.queryParameters['tab']?.toLowerCase();
-                var tab = int.tryParse(tabStr ?? '') ?? 0;
-                if (tabStr == 'bibles' || tabStr == 'bible') tab = 1;
-                if (tabStr == 'dictionaries' || tabStr == 'dict') tab = 2;
-                if (tabStr == 'books' || tabStr == 'book') tab = 3;
-                if (tabStr == 'audio' || tabStr == 'sermons') tab = 4;
-                if (tabStr == 'songs' || tabStr == 'hymns') tab = 5;
-                if (tabStr == 'fonts' || tabStr == 'font') tab = 6;
-                return DownloadsManagerScreen(initialTab: tab);
+                final tabStr = state.uri.queryParameters['tab'];
+                final category = DownloadCategory.fromQueryParam(tabStr);
+                return DownloadsManagerScreen(initialCategory: category);
               },
-            ),
-            GoRoute(
-              path: '/bible-manager',
-              builder: (context, state) => const DownloadsManagerScreen(initialTab: 1),
             ),
             GoRoute(
               path: '/books/:id',
@@ -384,29 +468,35 @@ class _PrivateTubeAppState extends State<PrivateTubeApp> {
             ),
             GoRoute(
               path: '/article/:id',
-              builder: (context, state) {
+              pageBuilder: (context, state) {
                 final articleId = state.pathParameters['id'] ?? '';
                 final extra = state.extra;
                 final extraMap = extra is Map<String, dynamic> ? extra : null;
                 final lang = (state.uri.queryParameters['lang'] ??
                         extraMap?['lang'] as String?)
                     ?.trim();
-                return ArticleReaderScreen(
-                  articleId: articleId,
-                  initialTitle: extraMap?['title'] as String?,
-                  lang: (lang == null || lang.isEmpty) ? 'en' : lang,
+                return AppPageTransitions.sharedAxis(
+                  key: state.pageKey,
+                  child: ArticleReaderScreen(
+                    articleId: articleId,
+                    initialTitle: extraMap?['title'] as String?,
+                    lang: (lang == null || lang.isEmpty) ? 'en' : lang,
+                  ),
                 );
               },
             ),
             GoRoute(
               path: '/song/:id',
-              builder: (context, state) {
+              pageBuilder: (context, state) {
                 final songId = state.pathParameters['id'] ?? '';
                 final extra = state.extra;
                 final song = extra is Song ? extra : null;
-                return SongReaderScreen(
-                  songId: songId,
-                  initialSong: song,
+                return AppPageTransitions.sharedAxis(
+                  key: state.pageKey,
+                  child: SongReaderScreen(
+                    songId: songId,
+                    initialSong: song,
+                  ),
                 );
               },
             ),
@@ -416,20 +506,29 @@ class _PrivateTubeAppState extends State<PrivateTubeApp> {
             ),
             GoRoute(
               path: '/settings',
-              builder: (context, state) =>
-                  SettingsScreen(themeService: _themeService),
+              builder: (context, state) => SettingsScreen(
+                themeService: _themeService,
+                authService: _authService,
+                channelService: _channelService,
+                initialTab: SettingsTab.fromQuery(
+                  state.uri.queryParameters['tab'],
+                ),
+              ),
             ),
             GoRoute(
-              path: '/preferences',
-              builder: (context, state) => ContentPreferencesScreen(
-                authService: _authService,
-                themeService: _themeService,
-              ),
+              path: '/help',
+              builder: (context, state) => const HelpHubScreen(),
             ),
             GoRoute(
               path: '/admin-users',
               builder: (context, state) =>
                   AdminUsersScreen(userService: _userService),
+            ),
+            GoRoute(
+              path: '/admin/analytics',
+              redirect: (context, state) =>
+                  adminAnalyticsRedirect(_authService.isAdmin),
+              builder: (context, state) => const AdminAnalyticsScreen(),
             ),
             GoRoute(
               path: '/subscriptions',
@@ -441,38 +540,49 @@ class _PrivateTubeAppState extends State<PrivateTubeApp> {
               builder: (context, state) => const SavedScripturesScreen(),
             ),
             GoRoute(
-              path: '/playlists/:id',
-              builder: (context, state) {
-                final playlist = state.extra is Playlist ? state.extra as Playlist : null;
-                if (playlist == null) {
-                  return const Scaffold(
-                    body: Center(child: Text('Playlist not found')),
-                  );
-                }
-                return PlaylistDetailScreen(playlist: playlist);
-              },
+              path: '/watch-later',
+              builder: (context, state) => const WatchLaterScreen(),
             ),
             GoRoute(
-              path: '/watch-plans/:id',
+              path: '/playlists',
+              builder: (context, state) => const PlaylistsScreen(),
+            ),
+            GoRoute(
+              path: '/playlists/:id',
               builder: (context, state) {
-                final plan = state.extra is WatchPlan ? state.extra as WatchPlan : null;
-                if (plan == null) {
-                  return const Scaffold(
-                    body: Center(child: Text('Watch plan not found')),
-                  );
-                }
-                return WatchPlanDetailScreen(plan: plan);
+                final playlistId = state.pathParameters['id'] ?? '';
+                final playlist = state.extra is Playlist ? state.extra as Playlist : null;
+                return PlaylistDetailScreen(
+                  playlistId: playlistId,
+                  initialPlaylist: playlist,
+                );
               },
             ),
           ],
         ),
       ],
     );
+    _historyCoordinator = NavigationHistoryCoordinator(
+      _router, NavigationHistoryService.instance,
+    );
     BiblePassageNavigator.instance.init(_router);
     DeepLinkController.instance.attach(_router);
+    _analyticsRouteObserver = AnalyticsRouteObserver(_router)..attach();
     NotificationService.onNotificationPayload = (payload) {
       _router.push(payload);
     };
+    UserPushService.instance.initialize(
+      onNavigate: (route) => _router.push(route),
+    );
+    // Initialize admin FCM push & pending badge when signed in as Admin
+    _wasAdmin = _authService.isAdmin;
+    if (_wasAdmin) {
+      AdminFcmService.instance.initializeForAdmin(
+        onNavigate: (route) => _router.push(route),
+      );
+      AdminPendingRequestsService.instance.refresh();
+    }
+    _authService.addListener(_onAdminAuthChanged);
     NotificationService().plugin.getNotificationAppLaunchDetails().then((details) {
       final response = details?.notificationResponse;
       final payload = response?.payload;
@@ -491,6 +601,36 @@ class _PrivateTubeAppState extends State<PrivateTubeApp> {
   }
 
   @override
+  void dispose() {
+    _analyticsRouteObserver?.dispose();
+    _historyCoordinator.dispose();
+    _authService.removeListener(_onAdminAuthChanged);
+    super.dispose();
+  }
+
+  void _onAdminAuthChanged() {
+    final isAdminNow = _authService.isAdmin;
+    if (isAdminNow && !_wasAdmin) {
+      AdminFcmService.instance.initializeForAdmin(
+        onNavigate: (route) => _router.push(route),
+      );
+      AdminPendingRequestsService.instance.refresh();
+    } else if (!isAdminNow && _wasAdmin) {
+      AdminFcmService.instance.resetOnSignOut();
+      AdminPendingRequestsService.instance.clear();
+    }
+    _wasAdmin = isAdminNow;
+  }
+
+
+  Widget _buildAudioSection(AudioFormat format, Object? extra) {
+    return AudioSectionScreen(
+      format: format,
+      controller: extra is AudioLibraryController ? extra : null,
+    );
+  }
+
+  @override
   Widget build(BuildContext context) {
     return AnimatedBuilder(
       animation: _themeService,
@@ -501,7 +641,6 @@ class _PrivateTubeAppState extends State<PrivateTubeApp> {
           theme: _themeService.lightTheme,
           darkTheme: _themeService.darkTheme,
           themeMode: _themeService.themeMode,
-          locale: _themeService.locale,
           routerConfig: _router,
           localizationsDelegates: AppLocalizations.localizationsDelegates,
           supportedLocales: AppLocalizations.supportedLocales,
@@ -573,3 +712,4 @@ class _NotFoundScreen extends StatelessWidget {
     );
   }
 }
+

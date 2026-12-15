@@ -16,12 +16,13 @@ class User {
   });
 
   factory User.fromJson(Map<String, dynamic> json) {
+    final id = (json['id'] ?? json['userId'] ?? json['_id'] ?? '').toString();
     return User(
-      id: json['id'] ?? json['userId'] ?? json['_id'] ?? '',
-      email: json['email'] ?? '',
-      displayName: json['displayName'] ?? json['name'] ?? 'User',
-      photoUrl: json['photoUrl'] ?? json['avatarUrl'] ?? json['picture'],
-      idToken: json['idToken'] ?? json['token'],
+      id: id,
+      email: (json['email'] ?? '').toString(),
+      displayName: (json['displayName'] ?? json['name'] ?? 'User').toString(),
+      photoUrl: (json['photoUrl'] ?? json['avatarUrl'] ?? json['picture']) as String?,
+      idToken: (json['idToken'] ?? json['token']) as String?,
       lastSyncedAt: json['lastSyncedAt'] != null
           ? DateTime.tryParse(json['lastSyncedAt'].toString())
           : null,

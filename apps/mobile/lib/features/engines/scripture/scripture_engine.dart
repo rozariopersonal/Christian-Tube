@@ -31,7 +31,7 @@ class ScriptureEngine
 
   final ScriptureService _service = ScriptureService();
   static ScriptureFilterState _cachedFilterState =
-      const ScriptureFilterState(activeVersionId: 'NASB');
+      const ScriptureFilterState(activeVersionId: 'NLT');
   static bool _hasLoadedPrefs = false;
 
   @override
@@ -63,7 +63,7 @@ class ScriptureEngine
       // Check downloaded bibles that contain verse text
       final installedIds = await _service.getInstalledVersionIds();
 
-      String activeVersion = 'NASB';
+      String activeVersion = 'NLT';
       if (savedVersion != null &&
           (installedIds.contains(savedVersion) ||
               OnlineBibleService.isOnlineVersion(savedVersion))) {
@@ -71,7 +71,7 @@ class ScriptureEngine
       } else if (installedIds.isNotEmpty) {
         activeVersion = installedIds.first;
       } else {
-        activeVersion = 'NASB';
+        activeVersion = 'NLT';
       }
 
       _cachedFilterState = await loadFilterStateForVersion(activeVersion);

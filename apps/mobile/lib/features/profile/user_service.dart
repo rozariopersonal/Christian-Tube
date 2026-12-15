@@ -6,6 +6,8 @@ import '../../core/api/api_client.dart';
 import '../../core/models/playlist.dart';
 import '../../core/models/video.dart';
 import '../../core/services/user_sync_service.dart';
+import '../playlists/services/playlist_service.dart';
+import '../playlists/services/watch_later_service.dart';
 
 class UserService extends ChangeNotifier {
   static final UserService _instance = UserService._internal();
@@ -24,6 +26,8 @@ class UserService extends ChangeNotifier {
   Map<String, Map<String, dynamic>> _playheads = {};
   List<Map<String, dynamic>> _registeredUsers = [];
   bool _isLoadingUsers = false;
+  int _localDataGeneration = 0;
+  Future<void>? _playbackSyncInFlight;
 
   List<Playlist> get playlists => _playlists;
   List<Video> get history => _history;
@@ -31,12 +35,15 @@ class UserService extends ChangeNotifier {
   bool get isLoadingUsers => _isLoadingUsers;
 
   Future<void> loadLocalHistory() async {
+    final generation = _localDataGeneration;
     try {
       final prefs = await SharedPreferences.getInstance();
+      if (generation != _localDataGeneration) return;
       final raw = prefs.getString(_historyStorageKey);
       if (raw != null && raw.isNotEmpty) {
         final List<dynamic> list = jsonDecode(raw);
-        _history = list.map((v) => Video.fromJson(v as Map<String, dynamic>)).toList();
+        _history =
+            list.map((v) => Video.fromJson(v as Map<String, dynamic>)).toList();
         notifyListeners();
       }
       final rawPlayheads = prefs.getString(_playheadsStorageKey);
@@ -50,10 +57,31 @@ class UserService extends ChangeNotifier {
       debugPrint('Error loading local watch history: $e');
     }
     // Non-blocking background sync from backend
-    _syncHistoryAndPlayheadsFromBackend();
+    final sync = _syncHistoryAndPlayheadsFromBackend(generation);
+    _playbackSyncInFlight = sync;
+    unawaited(sync.whenComplete(() {
+      if (identical(_playbackSyncInFlight, sync)) {
+        _playbackSyncInFlight = null;
+      }
+    }));
   }
 
-  Future<void> _syncHistoryAndPlayheadsFromBackend() async {
+  Future<void> clearPlaybackDataForSignOut() async {
+    _localDataGeneration++;
+    try {
+      await _playbackSyncInFlight;
+    } catch (_) {}
+    _history = [];
+    _playheads = {};
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      await prefs.remove(_historyStorageKey);
+      await prefs.remove(_playheadsStorageKey);
+    } catch (_) {}
+    notifyListeners();
+  }
+
+  Future<void> _syncHistoryAndPlayheadsFromBackend(int generation) async {
     try {
       final prefs = await SharedPreferences.getInstance();
       final token = prefs.getString('auth_token');
@@ -63,6 +91,7 @@ class UserService extends ChangeNotifier {
         '/api/user/playback',
         queryParameters: {'mediaType': 'video_history'},
       );
+      if (generation != _localDataGeneration) return;
       if (histRes.statusCode == 200 && histRes.data is Map) {
         final payloadJson = (histRes.data as Map)['payloadJson'] as String?;
         if (payloadJson != null && payloadJson.isNotEmpty) {
@@ -94,6 +123,7 @@ class UserService extends ChangeNotifier {
         '/api/user/playback',
         queryParameters: {'mediaType': 'video_playheads'},
       );
+      if (generation != _localDataGeneration) return;
       if (phRes.statusCode == 200 && phRes.data is Map) {
         final payloadJson = (phRes.data as Map)['payloadJson'] as String?;
         if (payloadJson != null && payloadJson.isNotEmpty) {
@@ -101,7 +131,8 @@ class UserService extends ChangeNotifier {
           for (final entry in decoded.entries) {
             if (entry.value is Map) {
               final remoteMap = Map<String, dynamic>.from(entry.value as Map);
-              final remoteUpdated = (remoteMap['updatedAt'] as num?)?.toInt() ?? 0;
+              final remoteUpdated =
+                  (remoteMap['updatedAt'] as num?)?.toInt() ?? 0;
               final localUpdated =
                   (_playheads[entry.key]?['updatedAt'] as num?)?.toInt() ?? 0;
               if (remoteUpdated > localUpdated) {
@@ -119,17 +150,33 @@ class UserService extends ChangeNotifier {
 
   Future<void> _onSyncStateChanged() async {
     if (UserSyncService.instance.activeUserId == null) {
-      if (_history.isNotEmpty || _playheads.isNotEmpty) {
-        _history = [];
-        _playheads = {};
+      _localDataGeneration++;
+      unawaited(WatchLaterService.instance.clearLocalState());
+      unawaited(PlaylistService.instance.clearLocalState());
+      final hadState = _history.isNotEmpty ||
+          _playheads.isNotEmpty ||
+          _favouriteVideoIds.isNotEmpty ||
+          _favouriteVideoSnapshots.isNotEmpty;
+      _history = [];
+      _playheads = {};
+      _favouriteVideoIds = {};
+      _favouriteVideoSnapshots = {};
+      _favouriteLoaded = true;
+      if (hadState) {
         notifyListeners();
       }
+      try {
+        final prefs = await SharedPreferences.getInstance();
+        await prefs.remove(_favouriteVideosStorageKey);
+        await prefs.remove(_favouriteVideoSnapshotsStorageKey);
+      } catch (_) {}
       return;
     }
     final remote = UserSyncService.instance.remoteState;
     if (remote == null) return;
     final pending = UserSyncService.instance.pendingOps;
-    var changed = false;
+    var historyChanged = false;
+    var favouritesChanged = false;
 
     final remoteHistory = remote['videoHistory'];
     if (remoteHistory is List) {
@@ -153,13 +200,48 @@ class UserService extends ChangeNotifier {
             !nextIds.contains(video.id)) {
           nextIds.add(video.id);
           next.add(video);
-          changed = true;
+          historyChanged = true;
         }
       }
-      if (next.length != existingIds.length || changed) {
+      if (next.length != existingIds.length || historyChanged) {
         _history = next.take(100).toList();
-        changed = true;
+        historyChanged = true;
       }
+    }
+
+    final syncedFavouriteIds = UserSyncService.instance
+        .favouriteIds(UserSyncService.favouriteVideoType);
+    _favouriteLoaded = true;
+    if (!setEquals(_favouriteVideoIds, syncedFavouriteIds)) {
+      _favouriteVideoIds = syncedFavouriteIds;
+      _favouriteVideoSnapshots
+          .removeWhere((id, _) => !syncedFavouriteIds.contains(id));
+      favouritesChanged = true;
+    }
+    for (final item in UserSyncService.instance
+        .favouriteItems(UserSyncService.favouriteVideoType)) {
+      final video = Video.fromJson(item);
+      if (video.id.isNotEmpty &&
+          video.title.isNotEmpty &&
+          !_favouriteVideoSnapshots.containsKey(video.id)) {
+        _favouriteVideoSnapshots[video.id] = video;
+        favouritesChanged = true;
+      }
+    }
+    if (favouritesChanged) {
+      try {
+        final prefs = await SharedPreferences.getInstance();
+        await prefs.setStringList(
+          _favouriteVideosStorageKey,
+          _favouriteVideoIds.toList(),
+        );
+        await prefs.setString(
+          _favouriteVideoSnapshotsStorageKey,
+          jsonEncode(
+            _favouriteVideoSnapshots.map((k, v) => MapEntry(k, v.toJson())),
+          ),
+        );
+      } catch (_) {}
     }
 
     final remotePlayheads = remote['videoPlayheads'];
@@ -169,7 +251,8 @@ class UserService extends ChangeNotifier {
         if (entry.value is Map && !pending.containsKey('video_playhead:$vid')) {
           final map = Map<String, dynamic>.from(entry.value as Map);
           final remoteUpdated = (map['updatedAt'] as num?)?.toInt() ?? 0;
-          final localUpdated = (_playheads[vid]?['updatedAt'] as num?)?.toInt() ?? 0;
+          final localUpdated =
+              (_playheads[vid]?['updatedAt'] as num?)?.toInt() ?? 0;
           if (remoteUpdated >= localUpdated) {
             _playheads[vid] = map;
           }
@@ -181,7 +264,7 @@ class UserService extends ChangeNotifier {
       } catch (_) {}
     }
 
-    if (changed) {
+    if (historyChanged) {
       try {
         final prefs = await SharedPreferences.getInstance();
         await prefs.setString(
@@ -189,18 +272,23 @@ class UserService extends ChangeNotifier {
           jsonEncode(_history.map((v) => v.toJson()).toList()),
         );
       } catch (_) {}
+    }
+    if (historyChanged || favouritesChanged) {
       notifyListeners();
     }
   }
 
-  Future<void> _persistHistoryItemToSync(Video video, {bool isDeleted = false}) async {
-    unawaited(
-      UserSyncService.instance.enqueueWatchItem(
-        itemType: 'video_history',
-        itemId: video.id,
-        positionSeconds: (_playheads[video.id]?['positionSeconds'] as num?)?.toInt() ?? 0,
-        isDeleted: isDeleted,
-      ),
+  Future<void> _persistHistoryItemToSync(Video video,
+      {bool isDeleted = false}) async {
+    await UserSyncService.instance.enqueueWatchItem(
+      itemType: 'video_history',
+      itemId: video.id,
+      positionSeconds:
+          (_playheads[video.id]?['positionSeconds'] as num?)?.toInt() ?? 0,
+      durationSeconds:
+          (_playheads[video.id]?['durationSeconds'] as num?)?.toInt() ?? 0,
+      payloadJson: isDeleted ? null : jsonEncode(video.toJson()),
+      isDeleted: isDeleted,
     );
   }
 
@@ -230,6 +318,13 @@ class UserService extends ChangeNotifier {
   }
 
   Future<void> removeFromHistory(String videoId) async {
+    Video? removed;
+    for (final video in _history) {
+      if (video.id == videoId) {
+        removed = video;
+        break;
+      }
+    }
     _history.removeWhere((v) => v.id == videoId);
     notifyListeners();
 
@@ -241,16 +336,16 @@ class UserService extends ChangeNotifier {
       debugPrint('Error updating watch history: $e');
     }
 
-    unawaited(
-      UserSyncService.instance.enqueueWatchItem(
-        itemType: 'video_history',
-        itemId: videoId,
-        isDeleted: true,
-      ),
+    await UserSyncService.instance.enqueueWatchItem(
+      itemType: 'video_history',
+      itemId: videoId,
+      payloadJson: removed != null ? jsonEncode(removed.toJson()) : null,
+      isDeleted: true,
     );
   }
 
   Future<void> clearHistory() async {
+    final removedVideos = List<Video>.from(_history);
     _history.clear();
     notifyListeners();
 
@@ -261,9 +356,15 @@ class UserService extends ChangeNotifier {
       debugPrint('Error clearing watch history: $e');
     }
 
-    try {
-      await _apiClient.dio.delete('/user/history');
-    } catch (_) {}
+    for (final video in removedVideos) {
+      if (video.id.isEmpty) continue;
+      await UserSyncService.instance.enqueueWatchItem(
+        itemType: 'video_history',
+        itemId: video.id,
+        payloadJson: jsonEncode(video.toJson()),
+        isDeleted: true,
+      );
+    }
   }
 
   Future<void> fetchUserData() async {
@@ -355,16 +456,238 @@ class UserService extends ChangeNotifier {
   }
 
   static const String _videoPositionPrefix = 'video_playhead_';
+  static const String _favouriteVideosStorageKey = 'favourite_video_ids_v1';
+  static const String _favouriteVideoSnapshotsStorageKey =
+      'favourite_video_snapshots_v1';
+  Set<String> _favouriteVideoIds = {};
+  Map<String, Video> _favouriteVideoSnapshots = {};
+  bool _favouriteLoaded = false;
+
+  @visibleForTesting
+  void resetFavouriteForTesting() {
+    _favouriteLoaded = false;
+    _favouriteVideoIds = {};
+    _favouriteVideoSnapshots = {};
+  }
+
+  Future<void> _ensureFavouriteLoaded() async {
+    if (_favouriteLoaded) return;
+    _favouriteLoaded = true;
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      var changed = false;
+      final list = prefs.getStringList(_favouriteVideosStorageKey);
+      if (list != null) {
+        _favouriteVideoIds = list.toSet();
+        changed = true;
+      }
+      final rawSnapshots = prefs.getString(_favouriteVideoSnapshotsStorageKey);
+      if (rawSnapshots != null && rawSnapshots.isNotEmpty) {
+        final decoded = jsonDecode(rawSnapshots);
+        if (decoded is Map) {
+          final loaded = <String, Video>{};
+          for (final entry in decoded.entries) {
+            if (entry.value is Map) {
+              final map = Map<String, dynamic>.from(entry.value as Map);
+              map.putIfAbsent('id', () => entry.key.toString());
+              final video = Video.fromJson(map);
+              if (video.id.isNotEmpty) {
+                loaded[video.id] = video;
+              }
+            }
+          }
+          _favouriteVideoSnapshots = loaded;
+          changed = true;
+        }
+      }
+      if (UserSyncService.instance.activeUserId != null &&
+          UserSyncService.instance.remoteState != null) {
+        final syncedIds = UserSyncService.instance
+            .favouriteIds(UserSyncService.favouriteVideoType);
+        if (!setEquals(_favouriteVideoIds, syncedIds)) {
+          _favouriteVideoIds = syncedIds;
+          _favouriteVideoSnapshots
+              .removeWhere((id, _) => !syncedIds.contains(id));
+          changed = true;
+        }
+      }
+      if (changed) {
+        notifyListeners();
+      }
+    } catch (_) {}
+  }
+
+  Set<String> get favouriteVideoIds {
+    if (!_favouriteLoaded) {
+      unawaited(_ensureFavouriteLoaded());
+    }
+    if (UserSyncService.instance.activeUserId != null) {
+      final synced = UserSyncService.instance
+          .favouriteIds(UserSyncService.favouriteVideoType);
+      if (UserSyncService.instance.remoteState != null) {
+        return synced;
+      }
+      return {..._favouriteVideoIds, ...synced};
+    }
+    return Set<String>.unmodifiable(_favouriteVideoIds);
+  }
+
+  List<Video> getFavouriteVideoSnapshots() {
+    if (!_favouriteLoaded) {
+      unawaited(_ensureFavouriteLoaded());
+    }
+    final byId = <String, Video>{};
+    if (UserSyncService.instance.activeUserId != null) {
+      for (final item in UserSyncService.instance
+          .favouriteItems(UserSyncService.favouriteVideoType)) {
+        final video = Video.fromJson(item);
+        if (video.id.isEmpty) continue;
+        if (video.title.isNotEmpty) {
+          byId[video.id] = video;
+        } else {
+          final local = _favouriteVideoSnapshots[video.id];
+          if (local != null && local.title.isNotEmpty) {
+            byId[video.id] = local;
+          }
+        }
+      }
+      if (UserSyncService.instance.remoteState == null) {
+        for (final id in favouriteVideoIds) {
+          if (byId.containsKey(id)) continue;
+          final local = _favouriteVideoSnapshots[id];
+          if (local != null && local.title.isNotEmpty) {
+            byId[id] = local;
+          }
+        }
+      }
+    } else {
+      for (final id in _favouriteVideoIds) {
+        final local = _favouriteVideoSnapshots[id];
+        if (local != null && local.title.isNotEmpty) {
+          byId[id] = local;
+        }
+      }
+    }
+    return byId.values.toList(growable: false);
+  }
+
+  bool isVideoFavourite(String videoId) {
+    if (videoId.isEmpty) return false;
+    return favouriteVideoIds.contains(videoId);
+  }
+
+  Future<void> setVideoFavourite(
+    String videoId,
+    bool favourite, {
+    Video? video,
+  }) async {
+    if (videoId.isEmpty) return;
+    await _ensureFavouriteLoaded();
+    if (favourite) {
+      _favouriteVideoIds = {..._favouriteVideoIds, videoId};
+      if (video != null) {
+        _favouriteVideoSnapshots = {
+          ..._favouriteVideoSnapshots,
+          videoId: video
+        };
+      }
+    } else {
+      _favouriteVideoIds = {..._favouriteVideoIds}..remove(videoId);
+      _favouriteVideoSnapshots = {..._favouriteVideoSnapshots}..remove(videoId);
+    }
+    unawaited(
+      UserSyncService.instance.setFavourite(
+        itemType: UserSyncService.favouriteVideoType,
+        itemId: videoId,
+        favourite: favourite,
+      ),
+    );
+    notifyListeners();
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      await prefs.setStringList(
+          _favouriteVideosStorageKey, _favouriteVideoIds.toList());
+      await prefs.setString(
+        _favouriteVideoSnapshotsStorageKey,
+        jsonEncode(
+          _favouriteVideoSnapshots.map((k, v) => MapEntry(k, v.toJson())),
+        ),
+      );
+    } catch (_) {}
+  }
+
+  /// Parses a formatted duration (`MM:SS` or `HH:MM:SS`) into total seconds.
+  static int parseDurationSeconds(String? duration) {
+    if (duration == null || duration.isEmpty) return 0;
+    final parts = duration.trim().split(':').map(int.tryParse).toList();
+    if (parts.any((p) => p == null)) return 0;
+    if (parts.length == 2) {
+      return parts[0]! * 60 + parts[1]!;
+    }
+    if (parts.length == 3) {
+      return parts[0]! * 3600 + parts[1]! * 60 + parts[2]!;
+    }
+    return 0;
+  }
+
+  /// Fraction watched in `[0.0, 1.0]`, returning `0.0` below 3% or without duration.
+  double progressFraction(
+    String videoId, {
+    String? duration,
+    int? durationSeconds,
+  }) {
+    if (videoId.isEmpty) return 0.0;
+    final entry = _playheads[videoId];
+    final pos = (entry?['positionSeconds'] as num?)?.toDouble() ?? 0.0;
+    final dur = (durationSeconds != null && durationSeconds > 0)
+        ? durationSeconds
+        : ((entry?['durationSeconds'] as num?)?.toInt() ??
+            parseDurationSeconds(duration));
+    if (dur <= 0 || pos <= 0) return 0.0;
+    final ratio = pos / dur;
+    if (ratio < 0.03) return 0.0;
+    return ratio.clamp(0.0, 1.0);
+  }
+
+  /// True when the user has reached the last 10 seconds of the video/short
+  /// (or last 1 second for clips <= 10 seconds).
+  bool isWatched(
+    String videoId, {
+    String? duration,
+    int? durationSeconds,
+  }) {
+    if (videoId.isEmpty) return false;
+    final entry = _playheads[videoId];
+    final pos = (entry?['positionSeconds'] as num?)?.toDouble() ?? 0.0;
+    final dur = (durationSeconds != null && durationSeconds > 0)
+        ? durationSeconds
+        : ((entry?['durationSeconds'] as num?)?.toInt() ??
+            parseDurationSeconds(duration));
+    if (dur <= 0 || pos <= 0) return false;
+    final threshold = dur > 10 ? dur - 10 : dur - 1;
+    return pos >= threshold;
+  }
 
   /// Saves the last known playback position in seconds for [videoId].
-  Future<void> saveVideoPosition(String videoId, double seconds) async {
+  Future<void> saveVideoPosition(
+    String videoId,
+    double seconds, {
+    int? durationSeconds,
+  }) async {
     if (videoId.isEmpty) return;
     try {
       final prefs = await SharedPreferences.getInstance();
       await prefs.setDouble('$_videoPositionPrefix$videoId', seconds);
 
+      final existingDur =
+          (_playheads[videoId]?['durationSeconds'] as num?)?.toInt() ?? 0;
+      final resolvedDur = (durationSeconds != null && durationSeconds > 0)
+          ? durationSeconds
+          : existingDur;
+
       _playheads[videoId] = {
         'positionSeconds': seconds.round(),
+        if (resolvedDur > 0) 'durationSeconds': resolvedDur,
         'updatedAt': DateTime.now().millisecondsSinceEpoch,
       };
       if (_playheads.length > 200) {
@@ -373,6 +696,7 @@ class UserService extends ChangeNotifier {
               .compareTo((a.value['updatedAt'] as num?)?.toInt() ?? 0));
         _playheads = Map.fromEntries(sorted.take(200));
       }
+      notifyListeners();
       await prefs.setString(_playheadsStorageKey, jsonEncode(_playheads));
 
       unawaited(
@@ -380,6 +704,7 @@ class UserService extends ChangeNotifier {
           itemType: 'video_playhead',
           itemId: videoId,
           positionSeconds: seconds.round(),
+          durationSeconds: resolvedDur > 0 ? resolvedDur : 0,
           isDeleted: false,
         ),
       );
@@ -390,7 +715,8 @@ class UserService extends ChangeNotifier {
   Future<double> getVideoPosition(String videoId) async {
     if (videoId.isEmpty) return 0.0;
     try {
-      final synced = (_playheads[videoId]?['positionSeconds'] as num?)?.toDouble();
+      final synced =
+          (_playheads[videoId]?['positionSeconds'] as num?)?.toDouble();
       if (synced != null && synced > 0) return synced;
       final prefs = await SharedPreferences.getInstance();
       return prefs.getDouble('$_videoPositionPrefix$videoId') ?? 0.0;

@@ -1,10 +1,12 @@
 generator client {
-  provider = "prisma-client-js"
+  provider        = "prisma-client-js"
+  previewFeatures = ["postgresqlExtensions"]
 }
 
 datasource db {
-  provider = "postgresql"
-  url      = env("DATABASE_URL")
+  provider   = "postgresql"
+  url        = env("DATABASE_URL")
+  extensions = [pg_trgm]
 }
 
 enum VideoType {
@@ -12,17 +14,26 @@ enum VideoType {
   SHORT
 }
 
+enum VideoKind {
+  VIDEO
+  SHORT
+  SONG
+}
+
 model Video {
   id                     String              @id // YouTube Video ID
   type                   VideoType           @default(VIDEO)
+  mediaKind              VideoKind           @default(VIDEO)
   title                  String
   description            String              @db.Text
   thumbnail              String
-  channelId              String
+  channelId              String?
+  groupId                String?
   channelName            String
   channelThumbnail       String?
   channelSubscriberCount String?
   publishedAt            DateTime
+  curatedAt              DateTime?
   duration               String
   viewCount              Int                 @default(0)
   tags                   String[]            @default([])
@@ -43,10 +54,14 @@ model Video {
   audioUrl               String?
   audioLastRetryAt       DateTime?
 
+  // Postgres FTS vector (maintained by video_search_vector_trg trigger)
+  searchVector           Unsupported("tsvector")?
+
   createdAt              DateTime            @default(now())
   updatedAt              DateTime            @updatedAt
 
   channel                Channel?            @relation(fields: [channelId], references: [id])
+  group                  VideoGroup?         @relation(fields: [groupId], references: [id], onDelete: SetNull)
   transcription          Transcription?
   pipelineStatus         VideoPipelineStatus?
   videoChunks            VideoChunk[]
@@ -55,12 +70,18 @@ model Video {
   // shortCreations back-relation removed; ShortCreation now tracks by youtubeVideoId only
 
   @@index([channelId])
+  @@index([groupId])
+  @@index([mediaKind])
+  @@index([curatedAt])
   @@index([publishedAt])
   @@index([type])
   @@index([category])
   @@index([sourceVideoId])
   @@index([type, publishedAt(sort: Desc)])
   @@index([channelId, type, publishedAt(sort: Desc)])
+  @@index([searchVector], type: Gin, map: "Video_searchVector_idx")
+  @@index([title(ops: raw("gin_trgm_ops"))], type: Gin, map: "Video_title_trgm_idx")
+  @@index([channelName(ops: raw("gin_trgm_ops"))], type: Gin, map: "Video_channelName_trgm_idx")
 }
 
 /// Per-video pipeline status. One row per video; each worker owns a JSONB
@@ -213,11 +234,52 @@ model ChannelSubscription {
 model ChannelRequest {
   id              String         @id @default(uuid())
   channelUrl      String
+  channelName     String?
   notes           String?
   status          String         @default("PENDING") // PENDING, APPROVED, REJECTED
   submittedBy     String?
   createdAt       DateTime       @default(now())
   updatedAt       DateTime       @updatedAt
+}
+
+model VideoGroup {
+  id          String        @id @default(uuid())
+  name        String
+  slug        String        @unique
+  description String?       @db.Text
+  coverUrl    String?
+  iconName    String        @default("folder")
+  iconColor   String        @default("accent")
+  isActive    Boolean       @default(true)
+  createdAt   DateTime      @default(now())
+  updatedAt   DateTime      @updatedAt
+
+  videos      Video[]
+  audioSeries AudioSeries[]
+
+  @@index([isActive])
+  @@index([name])
+}
+
+model VideoRequest {
+  id                 String    @id @default(uuid())
+  videoUrl           String
+  youtubeVideoId     String
+  title              String?
+  thumbnail          String?
+  channelName        String?
+  duration           String?
+  requestedKind      VideoKind @default(VIDEO)
+  requestedGroupName String?
+  requestedGroupIcon String?
+  notes              String?   @db.Text
+  status             String    @default("PENDING") // PENDING, APPROVED, REJECTED
+  submittedBy        String?
+  createdAt          DateTime  @default(now())
+  updatedAt          DateTime  @updatedAt
+
+  @@index([status, createdAt])
+  @@index([youtubeVideoId])
 }
 
 model User {
@@ -226,18 +288,38 @@ model User {
   displayName   String?
   photoUrl      String?
   isBlocked     Boolean               @default(false)
+  isGuest       Boolean               @default(false)
   role          String                @default("USER") // "ADMIN" or "USER"
   lastLoginAt   DateTime              @default(now())
   createdAt     DateTime              @default(now())
   updatedAt     DateTime              @updatedAt
   subscriptions ChannelSubscription[]
   shortCreations ShortCreation[]
+  shortRequests ShortRequest[]
   preference    UserPreference?
   watchItems    UserWatchItem[]
   userItems     UserItem[]
+  playlists     UserPlaylist[]
+  sessions      UserSession[]
+  deviceTokens  UserDeviceToken[]
 
   @@index([isBlocked])
   @@index([email])
+}
+
+model UserDeviceToken {
+  id         String   @id @default(uuid())
+  userId     String
+  token      String   @unique
+  platform   String   @default("android")
+  instanceId String   @default("default")
+  createdAt  DateTime @default(now())
+  updatedAt  DateTime @updatedAt
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId, platform])
+  @@index([instanceId])
 }
 
 model UserPreference {
@@ -250,8 +332,9 @@ model UserPreference {
   bibleVersionIds        String[] @default([])
   themeMode              String?  @default("system")
   accentColor            String?  @default("blue")
-  dailyReminderEnabled             Boolean  @default(false)
-  dailyReminderTime                String?  @default("07:00")
+  defaultPage            String?  @default("feed")
+  dailyReminderEnabled   Boolean  @default(false)
+  dailyReminderTime      String?  @default("07:00")
   lockScreenWordFeedEnabled        Boolean  @default(false)
   lockScreenRefreshIntervalMinutes Int      @default(60)
   hasCompletedOnboarding           Boolean  @default(false)
@@ -279,7 +362,8 @@ model MicroFeedItem {
   category         String   @default("General")
   backgroundPreset String   @default("mountain_dawn")
   tags             String[] @default([])
-  likesCount       Int      @default(0)
+  // Keep the deployed column name so existing likes counts remain in place.
+  favouritesCount  Int      @default(0) @map("likesCount")
   sharesCount      Int      @default(0)
   isFeatured       Boolean  @default(false)
   createdAt        DateTime @default(now())
@@ -323,6 +407,53 @@ model ShortCreation {
   @@index([createdAt])
 }
 
+enum ShortRequestStatus {
+  PENDING
+  PROCESSING
+  UPLOADING
+  QUOTA_DEFERRED
+  PUBLISHED
+  FAILED
+}
+
+model ShortRequest {
+  id                     String             @id @default(uuid())
+  status                 ShortRequestStatus @default(PENDING)
+  userId                 String?
+  userEmail              String?
+  creatorName            String?
+  sourceVideoId          String
+  sourceVideoTitle       String
+  sourceVideoThumbnail   String?
+  sourceChannelId        String?
+  sourceChannelName      String?
+  sourceChannelThumbnail String?
+  language               String?
+  category               String?
+  title                  String
+  description            String?            @db.Text
+  clipStartTime          Float
+  clipEndTime            Float
+  durationSeconds        Int
+  cropOffsetX            Float              @default(0.0)
+  framingMode            String             @default("portrait9x16")
+  publishedYoutubeId     String?            @unique
+  errorMessage           String?            @db.Text
+  attempts               Int                @default(0)
+  claimedAt              DateTime?
+  nextRetryAt            DateTime?
+  processedAt            DateTime?
+  createdAt              DateTime           @default(now())
+  updatedAt              DateTime           @updatedAt
+
+  user User? @relation(fields: [userId], references: [id], onDelete: SetNull)
+
+  @@index([status, nextRetryAt, createdAt])
+  @@index([userId, createdAt(sort: Desc)])
+  @@index([sourceVideoId])
+  @@index([sourceChannelId])
+}
+
 model UserPlayback {
   id              String   @id @default(uuid())
   userEmail       String
@@ -351,8 +482,8 @@ model UserPlayback {
 model UserWatchItem {
   id              String   @id @default(uuid())
   userId          String
-  itemType        String   // "watch_later" | "video_history" | "video_playhead" | "audio_playback"
-  itemId          String   // videoId or "audio"
+  itemType        String   // watch_later | video_history | video_playhead | audio_playback | favourite_video | favourite_short
+  itemId          String   // videoId, shortId, or "audio"
   positionSeconds Int      @default(0)
   durationSeconds Int      @default(0)
   payloadJson     String?  @db.Text
@@ -364,6 +495,35 @@ model UserWatchItem {
 
   @@unique([userId, itemType, itemId])
   @@index([userId, itemType, isDeleted, clientUpdatedAt])
+}
+
+model UserPlaylist {
+  id              String             @id @default(uuid())
+  userId          String
+  title           String
+  description     String?            @db.Text
+  isDeleted       Boolean            @default(false)
+  clientUpdatedAt DateTime           @default(now())
+  createdAt       DateTime           @default(now())
+  updatedAt       DateTime           @updatedAt
+
+  user            User               @relation(fields: [userId], references: [id], onDelete: Cascade)
+  items           UserPlaylistItem[]
+
+  @@index([userId, isDeleted, updatedAt])
+}
+
+model UserPlaylistItem {
+  id         String       @id @default(uuid())
+  playlistId String
+  videoId    String
+  position   Int          @default(0)
+  addedAt    DateTime     @default(now())
+
+  playlist   UserPlaylist @relation(fields: [playlistId], references: [id], onDelete: Cascade)
+
+  @@unique([playlistId, videoId])
+  @@index([playlistId, position])
 }
 
 model UserItem {
@@ -403,6 +563,7 @@ model AudioSeries {
   language         String?
   coverUrl         String?
   channelId        String?
+  groupId          String?
   trackCount       Int          @default(0)
   latestPublishedAt DateTime?
   updatedAt        DateTime     @updatedAt
@@ -410,10 +571,12 @@ model AudioSeries {
 
   tracks           AudioTrack[]
   channel          Channel?     @relation(fields: [channelId], references: [id], onDelete: SetNull)
+  group            VideoGroup?  @relation(fields: [groupId], references: [id], onDelete: SetNull)
 
   @@index([category])
   @@index([speaker])
   @@index([channelId])
+  @@index([groupId])
   @@index([latestPublishedAt])
   @@index([updatedAt])
 }
@@ -443,4 +606,137 @@ model AudioTrack {
   @@index([speaker])
   @@index([publishedAt])
   @@index([updatedAt])
+}
+
+model UserSession {
+  id                  String    @id @default(uuid())
+  userId              String
+  user                User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  refreshTokenHash    String
+  prevTokenHash       String?
+  prevTokenGraceUntil DateTime?
+  deviceId            String?
+  deviceLabel         String?
+  isGuest             Boolean   @default(false)
+  expiresAt           DateTime
+  revokedAt           DateTime?
+  revokeReason        String?
+  lastUsedAt          DateTime  @default(now())
+  createdAt           DateTime  @default(now())
+
+  @@index([userId])
+  @@index([expiresAt])
+}
+
+model WebSession {
+  tokenHash String   @id
+  userId    String
+  email     String
+  expiresAt DateTime
+
+  @@index([expiresAt])
+}
+
+model OnlineBibleChapter {
+  id         Int      @id @default(autoincrement())
+  versionId  String
+  bookNumber Int
+  chapter    Int
+  provider   String
+  verses     Json     @db.JsonB
+  createdAt  DateTime @default(now())
+  updatedAt  DateTime @updatedAt
+
+  @@unique([versionId, bookNumber, chapter])
+  @@index([versionId])
+}
+
+model AnalyticsEvent {
+  id              String   @id @default(uuid())
+  actorId         String
+  userId          String?
+  deviceId        String
+  platform        String
+  appVersion      String?
+  eventType       String
+  featureKey      String
+  actionName      String?
+  screenName      String?
+  route           String?
+  settingKey      String?
+  settingValue    String?
+  previousValue   String?
+  isDefaultValue  Boolean?
+  durationMs      Int      @default(0)
+  sessionId       String?
+  metadata        Json?    @db.JsonB
+  clientTimestamp DateTime
+  createdAt       DateTime @default(now())
+
+  @@index([createdAt])
+  @@index([featureKey, createdAt])
+  @@index([actorId, createdAt])
+  @@index([eventType, createdAt])
+  @@index([platform, createdAt])
+  @@index([settingKey, createdAt])
+}
+
+model UserFeatureSummary {
+  id                 String    @id @default(uuid())
+  actorId            String
+  userId             String?
+  deviceId           String
+  featureKey         String
+  platform           String    @default("unknown")
+  totalEvents        Int       @default(0)
+  totalDurationMs    BigInt    @default(0)
+  activeDaysCount    Int       @default(1)
+  lastActiveDay      String
+  firstUsedAt        DateTime  @default(now())
+  lastUsedAt         DateTime  @default(now())
+  dismissedUntil     DateTime?
+  lastNudgeShownAt   DateTime?
+  lastNudgeClickedAt DateTime?
+
+  @@unique([actorId, featureKey])
+  @@index([featureKey, lastUsedAt])
+  @@index([userId])
+  @@index([deviceId])
+}
+
+model FeatureUsageDaily {
+  id              String @id @default(uuid())
+  date            String
+  platform        String
+  featureKey      String
+  uniqueActors    Int    @default(0)
+  totalEvents     Int    @default(0)
+  totalDurationMs BigInt @default(0)
+  avgDurationMs   Int    @default(0)
+  repeat7dActors  Int    @default(0)
+
+  @@unique([date, platform, featureKey])
+  @@index([date, platform])
+  @@index([featureKey, date])
+}
+
+model DiscoveryNudgeEvent {
+  id            String    @id @default(uuid())
+  nudgeId       String
+  actorId       String
+  userId        String?
+  deviceId      String
+  platform      String
+  featureKey    String
+  triggerReason String
+  cohort        String
+  status        String
+  shownAt       DateTime  @default(now())
+  clickedAt     DateTime?
+  dismissedAt   DateTime?
+  convertedAt   DateTime?
+
+  @@index([actorId, featureKey, shownAt])
+  @@index([cohort, status, shownAt])
+  @@index([featureKey, status])
 }

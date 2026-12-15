@@ -10,12 +10,15 @@ import { Prisma } from '@prisma/client';
 import { randomUUID } from 'crypto';
 import { PrismaService } from '../prisma/prisma.service';
 import { CacheService } from '../cache/cache.service';
+import { UserPlaylistsService } from './user-playlists.service';
 
 export type WatchItemType =
   | 'watch_later'
   | 'video_history'
   | 'video_playhead'
-  | 'audio_playback';
+  | 'audio_playback'
+  | 'favourite_video'
+  | 'favourite_short';
 
 export interface WatchItemInput {
   opId?: string;
@@ -33,6 +36,8 @@ const VALID_WATCH_ITEM_TYPES = new Set<string>([
   'video_history',
   'video_playhead',
   'audio_playback',
+  'favourite_video',
+  'favourite_short',
 ]);
 
 const PREF_FIELDS = [
@@ -43,6 +48,7 @@ const PREF_FIELDS = [
   'bibleVersionIds',
   'themeMode',
   'accentColor',
+  'defaultPage',
   'dailyReminderEnabled',
   'dailyReminderTime',
   'lockScreenWordFeedEnabled',
@@ -58,6 +64,7 @@ export class UsersService {
     private readonly prisma: PrismaService,
     private readonly configService: ConfigService,
     @Optional() private readonly cache?: CacheService,
+    @Optional() private readonly userPlaylistsService?: UserPlaylistsService,
   ) {}
 
   isAdmin(email?: string): boolean {
@@ -87,14 +94,26 @@ export class UsersService {
     photoUrl?: string;
   }) {
     const cleanEmail = (data.email || '').trim().toLowerCase();
-    const fallbackEmail = `guest_${data.id}@christianapp.local`;
+    if (!cleanEmail) {
+      if (typeof this.prisma.user?.findUnique === 'function') {
+        const existing = await this.prisma.user.findUnique({
+          where: { id: data.id },
+          include: { preference: true },
+        });
+        if (existing) {
+          return existing;
+        }
+      }
+      throw new BadRequestException('Valid email is required to create user');
+    }
+
     const role = this.isAdmin(cleanEmail) ? 'ADMIN' : 'USER';
 
     try {
       return await this.prisma.user.upsert({
         where: { id: data.id },
         update: {
-          email: cleanEmail || undefined,
+          email: cleanEmail,
           displayName: data.displayName || undefined,
           photoUrl: data.photoUrl || undefined,
           role,
@@ -102,7 +121,7 @@ export class UsersService {
         },
         create: {
           id: data.id,
-          email: cleanEmail || fallbackEmail,
+          email: cleanEmail,
           displayName: data.displayName || 'User',
           photoUrl: data.photoUrl || null,
           role,
@@ -114,28 +133,14 @@ export class UsersService {
         },
       });
     } catch (err: any) {
-      if (err?.code === 'P2002') {
-        return this.prisma.user.upsert({
+      if (err?.code === 'P2002' && typeof this.prisma.user?.findUnique === 'function') {
+        const existing = await this.prisma.user.findUnique({
           where: { id: data.id },
-          update: {
-            displayName: data.displayName || undefined,
-            photoUrl: data.photoUrl || undefined,
-            role,
-            lastLoginAt: new Date(),
-          },
-          create: {
-            id: data.id,
-            email: fallbackEmail,
-            displayName: data.displayName || 'User',
-            photoUrl: data.photoUrl || null,
-            role,
-            isBlocked: false,
-            lastLoginAt: new Date(),
-          },
-          include: {
-            preference: true,
-          },
+          include: { preference: true },
         });
+        if (existing) {
+          return existing;
+        }
       }
       throw err;
     }
@@ -150,15 +155,42 @@ export class UsersService {
     return this.ensureUser(data);
   }
 
-  async getPreferences(userId: string) {
-    return this.getPreferencesUncached(userId);
+  async getPreferences(userId: string, userEmail?: string | null) {
+    return this.getPreferencesUncached(userId, userEmail);
   }
 
-  private async getPreferencesUncached(userId: string) {
+  private async getPreferencesUncached(userId: string, userEmail?: string | null) {
     let pref = await this.prisma.userPreference.findUnique({
       where: { userId },
     });
     if (!pref) {
+      const cleanEmail = (userEmail || '').trim().toLowerCase();
+      if (cleanEmail) {
+        await this.ensureUser({ id: userId, email: cleanEmail });
+      } else if (typeof this.prisma.user?.findUnique === 'function') {
+        const existingUser = await this.prisma.user.findUnique({
+          where: { id: userId },
+        });
+        if (!existingUser) {
+          return {
+            userId,
+            languages: ['en'],
+            videoChannelIds: [],
+            shortsChannelIds: [],
+            primaryBibleVersionId: 'NASB',
+            bibleVersionIds: [],
+            themeMode: 'system',
+            accentColor: 'blue',
+            defaultPage: 'feed',
+            dailyReminderEnabled: false,
+            dailyReminderTime: '07:00',
+            lockScreenWordFeedEnabled: false,
+            lockScreenRefreshIntervalMinutes: 60,
+            hasCompletedOnboarding: false,
+          };
+        }
+      }
+
       pref = await this.prisma.userPreference.create({
         data: {
           userId,
@@ -166,7 +198,10 @@ export class UsersService {
           videoChannelIds: [],
           shortsChannelIds: [],
           primaryBibleVersionId: 'NASB',
-          bibleVersionIds: ['NASB'],
+          bibleVersionIds: [],
+          dailyReminderEnabled: false,
+          dailyReminderTime: '07:00',
+          defaultPage: 'feed',
           hasCompletedOnboarding: false,
         },
       });
@@ -185,8 +220,9 @@ export class UsersService {
       bibleVersionIds?: string[];
       themeMode?: string;
       accentColor?: string;
+      defaultPage?: string;
       dailyReminderEnabled?: boolean;
-      dailyReminderTime?: string;
+      dailyReminderTime?: string | null;
       lockScreenWordFeedEnabled?: boolean;
       lockScreenRefreshIntervalMinutes?: number;
       hasCompletedOnboarding?: boolean;
@@ -247,6 +283,7 @@ export class UsersService {
           bibleVersionIds: data.bibleVersionIds || [],
           themeMode: data.themeMode || 'system',
           accentColor: data.accentColor || 'blue',
+          defaultPage: data.defaultPage || 'feed',
           dailyReminderEnabled: data.dailyReminderEnabled ?? false,
           dailyReminderTime: data.dailyReminderTime || '07:00',
           lockScreenWordFeedEnabled: data.lockScreenWordFeedEnabled ?? false,
@@ -451,10 +488,12 @@ export class UsersService {
       subRows,
       watchLaterRows,
       historyRows,
+      favouriteVideoRows,
+      favouriteShortRows,
       playheadRows,
       audioRow,
     ] = await Promise.all([
-      this.getPreferencesUncached(userId),
+      this.getPreferencesUncached(userId, userEmail),
       subModel?.findMany
         ? subModel.findMany({
             where: { userId },
@@ -473,6 +512,20 @@ export class UsersService {
             where: { userId, itemType: 'video_history' },
             orderBy: { clientUpdatedAt: 'desc' },
             take: 100,
+          })
+        : Promise.resolve([]),
+      watchItemModel?.findMany
+        ? watchItemModel.findMany({
+            where: { userId, itemType: 'favourite_video' },
+            orderBy: { clientUpdatedAt: 'desc' },
+            take: 1000,
+          })
+        : Promise.resolve([]),
+      watchItemModel?.findMany
+        ? watchItemModel.findMany({
+            where: { userId, itemType: 'favourite_short' },
+            orderBy: { clientUpdatedAt: 'desc' },
+            take: 1000,
           })
         : Promise.resolve([]),
       watchItemModel?.findMany
@@ -510,6 +563,12 @@ export class UsersService {
         ...(historyRows || [])
           .filter((r: any) => !r.isDeleted)
           .map((r: any) => String(r.itemId)),
+        ...(favouriteVideoRows || [])
+          .filter((r: any) => !r.isDeleted)
+          .map((r: any) => String(r.itemId)),
+        ...(favouriteShortRows || [])
+          .filter((r: any) => !r.isDeleted)
+          .map((r: any) => String(r.itemId)),
       ]),
     );
 
@@ -517,7 +576,10 @@ export class UsersService {
     if (activeVideoIds.length > 0 && (this.prisma as any).video?.findMany) {
       const videos = await (this.prisma as any).video.findMany({
         where: { id: { in: activeVideoIds } },
-        include: { channel: { select: { id: true, name: true, thumbnail: true } } },
+        include: {
+          channel: { select: { id: true, name: true, thumbnail: true } },
+          group: { select: { id: true, name: true, iconName: true, iconColor: true } },
+        },
       });
       for (const v of videos || []) {
         videoMap.set(v.id, v);
@@ -532,7 +594,8 @@ export class UsersService {
         watchLaterTombstones[row.itemId] = ts;
         continue;
       }
-      const video = videoMap.get(row.itemId);
+      const rawVideo = videoMap.get(row.itemId);
+      const video = rawVideo ? this.serializeFavouriteVideo(rawVideo) : null;
       if (video) {
         watchLater.push({ video, updatedAt: ts });
       }
@@ -546,7 +609,8 @@ export class UsersService {
         videoHistoryTombstones[row.itemId] = ts;
         continue;
       }
-      const video = videoMap.get(row.itemId);
+      const rawVideo = videoMap.get(row.itemId);
+      const video = rawVideo ? this.serializeFavouriteVideo(rawVideo) : null;
       if (video) {
         videoHistory.push({
           video,
@@ -555,6 +619,32 @@ export class UsersService {
           watchedAt: ts,
         });
       }
+    }
+
+    const favouriteVideos: any[] = [];
+    const favouriteVideoTombstones: Record<string, number> = {};
+    for (const row of favouriteVideoRows || []) {
+      const ts = new Date(row.clientUpdatedAt).getTime();
+      if (row.isDeleted) {
+        favouriteVideoTombstones[row.itemId] = ts;
+        continue;
+      }
+      const rawVideo = videoMap.get(row.itemId) ?? this.parseVideoSnapshot(row.payloadJson);
+      const video = rawVideo ? this.serializeFavouriteVideo(rawVideo) : null;
+      if (video) favouriteVideos.push({ video, favouriteAt: ts });
+    }
+
+    const favouriteShorts: any[] = [];
+    const favouriteShortTombstones: Record<string, number> = {};
+    for (const row of favouriteShortRows || []) {
+      const ts = new Date(row.clientUpdatedAt).getTime();
+      if (row.isDeleted) {
+        favouriteShortTombstones[row.itemId] = ts;
+        continue;
+      }
+      const rawVideo = videoMap.get(row.itemId) ?? this.parseVideoSnapshot(row.payloadJson);
+      const video = rawVideo ? this.serializeFavouriteVideo(rawVideo) : null;
+      if (video) favouriteShorts.push({ video, favouriteAt: ts });
     }
 
     const videoPlayheads: Record<string, { positionSeconds: number; updatedAt: number }> = {};
@@ -589,6 +679,10 @@ export class UsersService {
       }
     }
 
+    const playlistSlice = this.userPlaylistsService
+      ? await this.userPlaylistsService.getPlaylistsSyncSlice(userId, videoMap)
+      : { playlists: [], playlistTombstones: {} };
+
     return {
       serverTime,
       preferences,
@@ -596,10 +690,54 @@ export class UsersService {
       subscriptionTombstones,
       watchLater,
       watchLaterTombstones,
+      playlists: playlistSlice.playlists,
+      playlistTombstones: playlistSlice.playlistTombstones,
       videoHistory,
       videoHistoryTombstones,
+      favouriteVideos,
+      favouriteVideoTombstones,
+      favouriteShorts,
+      favouriteShortTombstones,
       videoPlayheads,
       audioPlayback,
+    };
+  }
+
+  private parseVideoSnapshot(payloadJson?: string | null): any | null {
+    if (!payloadJson) return null;
+    try {
+      const parsed = JSON.parse(payloadJson);
+      return parsed && typeof parsed === 'object' ? parsed : null;
+    } catch {
+      return null;
+    }
+  }
+
+  private serializeFavouriteVideo(video: any) {
+    return {
+      id: String(video.id ?? ''),
+      type: String(video.type ?? 'VIDEO'),
+      mediaKind: video.mediaKind ?? 'VIDEO',
+      title: video.title ?? '',
+      description: video.description ?? undefined,
+      thumbnailUrl: video.thumbnailUrl ?? video.thumbnail ?? '',
+      channelId: video.channelId ?? '',
+      channelTitle: video.channelTitle ?? video.channelName ?? video.channel?.name ?? 'Channel',
+      channelAvatarUrl: video.channelAvatarUrl ?? video.channelThumbnail ?? video.channel?.thumbnail ?? undefined,
+      subscriberCount: video.subscriberCount ?? video.channelSubscriberCount ?? undefined,
+      groupId: video.groupId ?? video.group?.id ?? undefined,
+      groupName: video.groupName ?? video.group?.name ?? undefined,
+      groupIconName: video.groupIconName ?? video.group?.iconName ?? undefined,
+      groupIconColor: video.groupIconColor ?? video.group?.iconColor ?? undefined,
+      viewCount: Number(video.viewCount ?? 0),
+      publishedAt: video.publishedAt ?? new Date(0).toISOString(),
+      duration: video.duration ?? '0:00',
+      streamUrl: video.streamUrl ?? video.stream_url ?? undefined,
+      sourceVideoId: video.sourceVideoId ?? undefined,
+      clipStartTime: video.clipStartTime ?? undefined,
+      clipEndTime: video.clipEndTime ?? undefined,
+      cropOffsetX: video.cropOffsetX ?? undefined,
+      isLive: Boolean(video.isLive ?? video.is_live ?? false),
     };
   }
 

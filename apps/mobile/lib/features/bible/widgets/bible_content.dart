@@ -6,6 +6,7 @@ import '../../../core/layout/content_width.dart';
 import '../../../core/theme/app_tokens.dart';
 import '../../engines/scripture/services/bible_download_manager.dart';
 import '../../engines/scripture/services/book_name_service.dart';
+import '../../engines/scripture/services/online_bible_service.dart';
 import '../models/bible_verse.dart';
 import '../services/bible_chapter_stream.dart';
 import '../widgets/verse_item.dart';
@@ -116,22 +117,30 @@ class BibleContent extends StatelessWidget {
                   anchorLink: anchorLink,
                   anchorKey: anchorKey,
                 );
-                if (index == 0 || verse.number == 1) {
-                  return Column(
-                    crossAxisAlignment: CrossAxisAlignment.stretch,
-                    children: [
+                final isChapterStart = index == 0 || verse.number == 1;
+                final isChapterEnd = index == s.verses.length - 1;
+                final versionId = controller.selectedVersion?.shortname;
+                if (!isChapterStart && !isChapterEnd) {
+                  return verseWidget;
+                }
+                return Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    if (isChapterStart)
                       _ChapterHeader(
                         chapter: controller.currentChapter,
                         appearance: controller.appearance,
                         bookName: controller.displayBookName(controller.currentBook),
-                        chapterTitle: controller.displayChapterTitle(controller.currentChapter),
                         isBookStart: controller.currentChapter == 1,
                       ),
-                      verseWidget,
-                    ],
-                  );
-                }
-                return verseWidget;
+                    verseWidget,
+                    if (isChapterEnd && versionId != null)
+                      _ChapterCopyrightFooter(
+                        versionId: versionId,
+                        appearance: controller.appearance,
+                      ),
+                  ],
+                );
               }
               final ref = verseIndex.rowToReference(index);
               final rows =
@@ -213,22 +222,31 @@ class BibleContent extends StatelessWidget {
                 anchorLink: anchorLink,
                 anchorKey: anchorKey,
               );
-              if (ref.verse == 1) {
-                return Column(
-                  crossAxisAlignment: CrossAxisAlignment.stretch,
-                  children: [
+              final isChapterStart = ref.verse == 1;
+              final isChapterEnd =
+                  rows.isNotEmpty && matchedVerse.number == rows.last.number;
+              final versionId = controller.selectedVersion?.shortname;
+              if (!isChapterStart && !isChapterEnd) {
+                return verseWidget;
+              }
+              return Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  if (isChapterStart)
                     _ChapterHeader(
                       chapter: ref.chapter,
                       appearance: controller.appearance,
                       bookName: controller.displayBookName(bookName),
-                      chapterTitle: controller.displayChapterTitle(ref.chapter),
                       isBookStart: ref.chapter == 1,
                     ),
-                    verseWidget,
-                  ],
-                );
-              }
-              return verseWidget;
+                  verseWidget,
+                  if (isChapterEnd && versionId != null)
+                    _ChapterCopyrightFooter(
+                      versionId: versionId,
+                      appearance: controller.appearance,
+                    ),
+                ],
+              );
             },
           ),
         ),
@@ -316,6 +334,7 @@ class _VerseRow extends StatelessWidget {
           onOpenStudyPage(verse.number, initialTab: initialTab, book: book, chapter: chapter),
       bookNumber: bn,
       chapter: chapter,
+      dropCapChapterNumber: verse.number == 1 ? chapter : null,
     );
 
     if (isActionAnchor && anchorLink != null) {
@@ -474,7 +493,10 @@ class _ChapterEmptyState extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final dm = BibleDownloadManager();
-    if (dm.isDownloading(BibleDownloadManager.defaultVersionId)) {
+    final versionId =
+        controller.selectedVersion?.shortname ?? BibleDownloadManager.defaultVersionId;
+    final isOnline = OnlineBibleService.isOnlineVersion(versionId);
+    if (!isOnline && dm.isDownloading(versionId)) {
       return Center(
         child: Padding(
           padding: const EdgeInsets.symmetric(horizontal: 32),
@@ -499,6 +521,14 @@ class _ChapterEmptyState extends StatelessWidget {
     final chapterLabel = bookLabel.isNotEmpty
         ? '$bookLabel ${controller.currentChapter}'
         : controller.displayChapterTitle(controller.currentChapter);
+    final detailMessage = isOnline
+        ? 'Could not load this online translation. Please check your internet connection and try again.'
+        : 'The offline copy of this translation may be incomplete.';
+    final buttonLabel = isOnline
+        ? 'Retry $versionId'
+        : (versionId == BibleDownloadManager.defaultVersionId
+            ? 'Re-download Tamil Bible'
+            : 'Re-download $versionId');
     return Center(
       child: Padding(
         padding: const EdgeInsets.symmetric(horizontal: 32),
@@ -515,15 +545,15 @@ class _ChapterEmptyState extends StatelessWidget {
             ),
             const SizedBox(height: 6),
             Text(
-              'The offline copy of this translation may be incomplete.',
+              detailMessage,
               textAlign: TextAlign.center,
               style: TextStyle(color: Theme.of(context).colorScheme.onSurface),
             ),
             const SizedBox(height: 16),
             OutlinedButton.icon(
-              onPressed: onRedownloadDefault,
+              onPressed: isOnline ? controller.retryCurrentChapter : onRedownloadDefault,
               icon: const Icon(Icons.refresh_rounded, size: 18),
-              label: const Text('Re-download Tamil Bible'),
+              label: Text(buttonLabel),
             ),
           ],
         ),
@@ -553,49 +583,168 @@ class _ChapterHeader extends StatelessWidget {
     final tokens = context.tokens;
     final hasBookName = bookName != null && bookName!.isNotEmpty;
 
+    if (!isBookStart || !hasBookName) {
+      return const SizedBox(height: 20);
+    }
+
     return Padding(
-      padding: EdgeInsets.only(
-        top: isBookStart ? 20.0 : 32.0,
-        bottom: 16.0,
+      padding: const EdgeInsets.only(
+        top: 20.0,
+        bottom: 14.0,
         left: 16.0,
         right: 16.0,
       ),
-      child: Column(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          if (isBookStart && hasBookName) ...[
-            Text(
-              bookName!,
-              style: theme.textTheme.headlineSmall?.copyWith(
-                fontWeight: FontWeight.bold,
-                color: theme.colorScheme.primary,
-                letterSpacing: 0.5,
-              ),
-              textAlign: TextAlign.center,
-            ),
-            const SizedBox(height: 6),
-          ],
-          Text(
-            chapterTitle ?? 'Chapter $chapter',
-            style: theme.textTheme.titleMedium?.copyWith(
-              fontWeight: FontWeight.bold,
-              color: isBookStart
-                  ? appearance.mutedTextColor(tokens)
-                  : theme.colorScheme.primary,
-              letterSpacing: 0.3,
-            ),
-            textAlign: TextAlign.center,
-          ),
-          const SizedBox(height: 12),
-          Divider(
-            height: 1,
-            thickness: 0.5,
-            indent: 48,
-            endIndent: 48,
-            color: appearance.surfaceBorder(tokens).withValues(alpha: 0.6),
-          ),
-        ],
+      child: Text(
+        bookName!,
+        style: theme.textTheme.headlineSmall?.copyWith(
+          fontWeight: FontWeight.bold,
+          color: appearance.textColor(tokens),
+          letterSpacing: 0.3,
+        ),
+        textAlign: TextAlign.center,
       ),
+    );
+  }
+}
+
+class _ChapterCopyrightFooter extends StatelessWidget {
+  const _ChapterCopyrightFooter({
+    required this.versionId,
+    required this.appearance,
+  });
+
+  final String versionId;
+  final ReaderAppearance appearance;
+
+  @override
+  Widget build(BuildContext context) {
+    final meta = BibleDownloadManager.getMeta(versionId);
+    final notice = (meta.attributionText != null &&
+            meta.attributionText!.trim().isNotEmpty)
+        ? meta.attributionText!.trim()
+        : '${meta.name} (${meta.license})';
+    final tokens = context.tokens;
+
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(16, 20, 16, 12),
+      child: Center(
+        child: Material(
+          color: Colors.transparent,
+          child: InkWell(
+            borderRadius: BorderRadius.circular(999),
+            onTap: () => _showCopyrightSheet(context, meta.name, notice),
+            child: Container(
+              padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 6),
+              decoration: BoxDecoration(
+                color: tokens.surfaceVariant.withValues(alpha: 0.65),
+                borderRadius: BorderRadius.circular(999),
+                border: Border.all(
+                  color: tokens.surfaceBorder.withValues(alpha: 0.75),
+                  width: 1,
+                ),
+              ),
+              child: Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Flexible(
+                    child: Text(
+                      notice,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                            color: appearance
+                                .mutedTextColor(tokens)
+                                .withValues(alpha: 0.82),
+                            fontSize: 13,
+                            height: 1.3,
+                          ),
+                    ),
+                  ),
+                  const SizedBox(width: 4),
+                  Icon(
+                    Icons.chevron_right_rounded,
+                    size: 16,
+                    color: appearance
+                        .mutedTextColor(tokens)
+                        .withValues(alpha: 0.72),
+                  ),
+                ],
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+
+  void _showCopyrightSheet(
+    BuildContext context,
+    String versionName,
+    String notice,
+  ) {
+    final tokens = context.tokens;
+    showModalBottomSheet<void>(
+      context: context,
+      isScrollControlled: true,
+      useSafeArea: true,
+      backgroundColor: tokens.surface,
+      constraints: const BoxConstraints(maxWidth: 640),
+      shape: const RoundedRectangleBorder(
+        borderRadius: BorderRadius.vertical(top: Radius.circular(20)),
+      ),
+      builder: (sheetContext) {
+        final sheetTokens = sheetContext.tokens;
+        final textTheme = Theme.of(sheetContext).textTheme;
+        return SingleChildScrollView(
+          padding: const EdgeInsets.fromLTRB(20, 12, 20, 28),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Center(
+                child: Container(
+                  width: 36,
+                  height: 4,
+                  margin: const EdgeInsets.only(bottom: 16),
+                  decoration: BoxDecoration(
+                    color: sheetTokens.surfaceBorder,
+                    borderRadius: BorderRadius.circular(2),
+                  ),
+                ),
+              ),
+              Text(
+                versionName,
+                style: textTheme.titleMedium?.copyWith(
+                  color: sheetTokens.onSurface,
+                  fontWeight: FontWeight.w600,
+                ),
+              ),
+              const SizedBox(height: 10),
+              Text(
+                notice,
+                style: textTheme.bodyMedium?.copyWith(
+                  color: sheetTokens.onSurfaceMuted,
+                  height: 1.5,
+                ),
+              ),
+              const SizedBox(height: 18),
+              Center(
+                child: FilledButton.tonal(
+                  onPressed: () => Navigator.of(sheetContext).pop(),
+                  style: FilledButton.styleFrom(
+                    shape: const StadiumBorder(),
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 24,
+                      vertical: 10,
+                    ),
+                  ),
+                  child: const Text('Close'),
+                ),
+              ),
+            ],
+          ),
+        );
+      },
     );
   }
 }
