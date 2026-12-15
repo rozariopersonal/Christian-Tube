@@ -22,7 +22,8 @@ class _FloatingFeedbackButtonState extends State<FloatingFeedbackButton> {
         BottomBarVisibilityService.instance,
       ]),
       builder: (context, _) {
-        if (!AppConfig.feedbackEnabled ||
+        if (!AppConfig.isBeta ||
+            !AppConfig.feedbackEnabled ||
             VoiceFeedbackSheet.isSheetOpen.value ||
             BottomBarVisibilityService.instance.isShortPlaying ||
             BottomBarVisibilityService.instance.isExplicitlyHidden) {
