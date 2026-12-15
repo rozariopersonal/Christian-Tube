@@ -4,33 +4,39 @@ import 'package:mobile/shared/services/library_languages_controller.dart';
 
 void main() {
   group('AiSearchLauncher.buildVideoSummaryUrl', () {
-    test('builds Google AI Mode udm=50 URL with video link and title', () {
+    test('builds Google AI Mode udm=50 URL with video link, title, and study sections', () {
       final uri = AiSearchLauncher.buildVideoSummaryUrl(
         videoId: 'abc123XYZ',
         title: 'Walking in Faith',
       );
 
+      final q = uri.queryParameters['q']!;
       expect(uri.scheme, 'https');
       expect(uri.host, 'www.google.com');
       expect(uri.path, '/search');
       expect(uri.queryParameters['udm'], '50');
-      expect(
-        uri.queryParameters['q'],
-        'Summarize this sermon video "Walking in Faith": https://youtu.be/abc123XYZ',
-      );
+      expect(q, contains('Walking in Faith'));
+      expect(q, contains('https://youtu.be/abc123XYZ'));
+      expect(q, contains('1. Short Summary'));
+      expect(q, contains('2. Detailed Breakdown'));
+      expect(q, contains('3. Deep Analysis'));
+      expect(q, contains('4. Key Takeaways & Practical Application'));
       expect(
         uri.toString().length,
         lessThanOrEqualTo(AiSearchLauncher.maxEncodedUrlLength),
       );
     });
 
-    test('truncates long titles so encoded URL never exceeds 1900 chars', () {
+    test('omits overly long titles while preserving video link and full instructions', () {
       final longTitle = 'A' * 3000;
       final uri = AiSearchLauncher.buildVideoSummaryUrl(
         videoId: 'abc123XYZ',
         title: longTitle,
       );
 
+      final q = uri.queryParameters['q']!;
+      expect(q, contains('https://youtu.be/abc123XYZ'));
+      expect(q, contains('4. Key Takeaways & Practical Application'));
       expect(
         uri.toString().length,
         lessThanOrEqualTo(AiSearchLauncher.maxEncodedUrlLength),

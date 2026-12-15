@@ -11,22 +11,33 @@ export class AiSearchLauncherService {
   }): string {
     const url = `https://youtu.be/${options.videoId}`;
     const cleanTitle = options.title?.trim() ?? '';
-    const langSuffix =
+    const langLine =
       options.responseLanguage && options.responseLanguage.trim().length > 0
-        ? ` Respond in ${options.responseLanguage.trim()}.`
+        ? `\nRespond in ${options.responseLanguage.trim()}.`
         : '';
 
-    const fullPrompt =
-      cleanTitle.length > 0
-        ? `Summarize this sermon video "${cleanTitle}": ${url}${langSuffix}`
-        : `Summarize this sermon video: ${url}${langSuffix}`;
+    const buildPrompt = (maybeTitle: string) => {
+      const header =
+        maybeTitle.length > 0
+          ? `Analyze this sermon video "${maybeTitle}": ${url}`
+          : `Analyze this sermon video: ${url}`;
+      return (
+        `${header}\n` +
+        `Provide a complete breakdown so a reader gets the full message without watching:\n` +
+        `1. Short Summary (2-3 sentences capturing the core message)\n` +
+        `2. Detailed Breakdown (all main points, flow, illustrations, and Scripture references in order)\n` +
+        `3. Deep Analysis (key spiritual truths, theological context, and insights/warnings)\n` +
+        `4. Key Takeaways & Practical Application (actionable steps for daily life)${langLine}`
+      );
+    };
 
-    const fullUri = this.buildGoogleAiUrl(fullPrompt);
-    if (fullUri.length <= AiSearchLauncherService.MAX_ENCODED_URL_LENGTH) {
+    const fullUri = this.buildGoogleAiUrl(buildPrompt(cleanTitle));
+    const parsedQuery = new URL(fullUri).searchParams.get('q') ?? '';
+    if (parsedQuery.includes('4. Key Takeaways')) {
       return fullUri;
     }
 
-    return this.buildGoogleAiUrl(`Summarize this sermon video: ${url}${langSuffix}`);
+    return this.buildGoogleAiUrl(buildPrompt(''));
   }
 
   buildBibleStudyUrl(options: {

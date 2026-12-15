@@ -1520,7 +1520,7 @@ class _VideoPlayerScreenState extends State<VideoPlayerScreen>
           onShare: _shareVideo,
           onAskAi: () => AiSearchLauncher.launchVideoSummary(
             context,
-            videoId: widget.videoId,
+            videoId: _video?.id ?? _activeVideoId,
             title: _video?.title,
           ),
           shareLabel: _momentCtx != null

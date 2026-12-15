@@ -47,8 +47,8 @@ class AiSearchLauncher {
     return LanguageMeta.fromCode(chosen).englishName;
   }
 
-  /// Builds a Google AI Mode (`udm=50`) URL preloaded with a summarize prompt
-  /// for the given YouTube [videoId] and optional [title].
+  /// Builds a Google AI Mode (`udm=50`) URL preloaded with a comprehensive
+  /// study-guide prompt for the given YouTube [videoId] and optional [title].
   static Uri buildVideoSummaryUrl({
     required String videoId,
     String? title,
@@ -56,14 +56,33 @@ class AiSearchLauncher {
   }) {
     final videoUrl = 'https://youtu.be/$videoId';
     final cleanTitle = title?.trim();
-    final langSuffix = (responseLanguage != null && responseLanguage.isNotEmpty)
-        ? ' Respond in $responseLanguage.'
+    final langLine = (responseLanguage != null && responseLanguage.isNotEmpty)
+        ? '\nRespond in $responseLanguage.'
         : '';
-    final prompt = (cleanTitle != null && cleanTitle.isNotEmpty)
-        ? 'Summarize this sermon video "$cleanTitle": $videoUrl$langSuffix'
-        : 'Summarize this sermon video: $videoUrl$langSuffix';
 
-    return _buildGoogleAiUri(prompt);
+    String buildPrompt(String? maybeTitle) {
+      final header = (maybeTitle != null && maybeTitle.isNotEmpty)
+          ? 'Analyze this sermon video "$maybeTitle": $videoUrl'
+          : 'Analyze this sermon video: $videoUrl';
+      return '$header\n'
+          'Provide a complete breakdown so a reader gets the full message '
+          'without watching:\n'
+          '1. Short Summary (2-3 sentences capturing the core message)\n'
+          '2. Detailed Breakdown (all main points, flow, illustrations, and '
+          'Scripture references in order)\n'
+          '3. Deep Analysis (key spiritual truths, theological context, and '
+          'insights/warnings)\n'
+          '4. Key Takeaways & Practical Application (actionable steps for '
+          'daily life)$langLine';
+    }
+
+    final fullUri = _buildGoogleAiUri(buildPrompt(cleanTitle));
+    if (fullUri.queryParameters['q']?.contains('4. Key Takeaways') ?? false) {
+      return fullUri;
+    }
+    // If the title was too long and got truncated, omit it so the video URL
+    // and full breakdown instructions always stay intact.
+    return _buildGoogleAiUri(buildPrompt(null));
   }
 
   /// Builds a Google AI Mode (`udm=50`) URL for sermon moment search results,
