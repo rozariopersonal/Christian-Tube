@@ -90,7 +90,7 @@ void main() {
   });
 
   group('AiSearchLauncher.buildMomentsSummaryUrl', () {
-    test('includes userQuery, 15-minute instruction, and timestamped links',
+    test('includes userQuery, incremental mental model sections, entire-video & moment instruction, and timestamped links',
         () {
       final uri = AiSearchLauncher.buildMomentsSummaryUrl(
         userQuery: 'how to overcome fear',
@@ -98,12 +98,19 @@ void main() {
           (videoId: 'vid1', startSeconds: 120),
           (videoId: 'vid2', startSeconds: 455),
         ],
+        responseLanguage: 'Tamil',
       );
 
       final q = uri.queryParameters['q']!;
       expect(uri.queryParameters['udm'], '50');
       expect(q, contains('how to overcome fear'));
-      expect(q, contains('15 minutes'));
+      expect(q, contains('entire matched sermon videos'));
+      expect(q, contains('timestamped moments'));
+      expect(q, contains('1. Short Summary'));
+      expect(q, contains('2. Step-by-Step Mental Model'));
+      expect(q, contains('3. Deep Analysis & Scriptural Synthesis'));
+      expect(q, contains('4. Practical Application'));
+      expect(q, contains('Respond in Tamil.'));
       expect(q, contains('https://youtu.be/vid1?t=120'));
       expect(q, contains('https://youtu.be/vid2?t=455'));
       expect(

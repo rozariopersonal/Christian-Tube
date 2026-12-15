@@ -45,4 +45,32 @@ describe('AiSearchLauncherService', () => {
       AiSearchLauncherService.MAX_ENCODED_URL_LENGTH,
     );
   });
+
+  it('builds moments summary URL with incremental mental model structure and moment cap', () => {
+    const moments = Array.from({ length: 40 }, (_, i) => ({
+      videoId: `vid${i}_123456`,
+      startSeconds: (i + 1) * 60,
+    }));
+    const url = service.buildMomentsSummaryUrl({
+      userQuery: 'how to overcome fear',
+      moments,
+      responseLanguage: 'Tamil',
+    });
+
+    const parsed = new URL(url);
+    const q = parsed.searchParams.get('q') ?? '';
+    expect(parsed.searchParams.get('udm')).toBe('50');
+    expect(q).toContain('how to overcome fear');
+    expect(q).toContain('entire matched sermon videos');
+    expect(q).toContain('timestamped moments');
+    expect(q).toContain('1. Short Summary');
+    expect(q).toContain('2. Step-by-Step Mental Model');
+    expect(q).toContain('3. Deep Analysis & Scriptural Synthesis');
+    expect(q).toContain('4. Practical Application');
+    expect(q).toContain('Respond in Tamil.');
+    expect(q).toContain('https://youtu.be/vid0_123456?t=60');
+    expect(url.length).toBeLessThanOrEqual(
+      AiSearchLauncherService.MAX_ENCODED_URL_LENGTH,
+    );
+  });
 });

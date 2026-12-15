@@ -97,8 +97,9 @@ class AiSearchLauncher {
   }
 
   /// Builds a Google AI Mode (`udm=50`) URL for sermon moment search results,
-  /// instructing AI to analyze up to 15 minutes from each moment and summarize
-  /// the answer for [userQuery]. Respects [maxEncodedUrlLength].
+  /// instructing AI to analyze the entire matched videos (especially around
+  /// each timestamped moment) and build an incremental mental model for
+  /// [userQuery]. Respects [maxEncodedUrlLength].
   static Uri buildMomentsSummaryUrl({
     required String userQuery,
     required List<({String videoId, int startSeconds})> moments,
@@ -107,10 +108,20 @@ class AiSearchLauncher {
     final langLine = (responseLanguage != null && responseLanguage.isNotEmpty)
         ? 'Respond in $responseLanguage.\n'
         : '';
-    final header = 'Answer: "${userQuery.trim()}"\n'
-        'Analyze up to 15 minutes from each sermon moment and provide a '
-        'summarized answer:\n'
-        '$langLine';
+    final header = 'Question: "${userQuery.trim()}"\n\n'
+        'Analyze the entire matched sermon videos below—especially focusing '
+        'on the timestamped moments—for this question (skip any unrelated '
+        'filler) and answer thoroughly using this structure:\n'
+        '1. Short Summary (a clear, direct overview of the answer)\n'
+        '2. Step-by-Step Mental Model (build an incremental, organized '
+        'framework—moving logically from foundation, to core principles/'
+        'stages, to how they connect)\n'
+        '3. Deep Analysis & Scriptural Synthesis (thoroughly unpack the '
+        'teaching across the videos and moments, citing Bible references and '
+        'key distinctions)\n'
+        '4. Practical Application (concrete takeaways to live out this truth)\n'
+        '$langLine\n'
+        'Moments:\n';
 
     final buffer = StringBuffer(header);
     var count = 0;
