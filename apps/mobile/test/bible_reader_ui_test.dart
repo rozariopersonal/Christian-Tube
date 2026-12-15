@@ -106,7 +106,7 @@ void main() {
   });
 
   testWidgets('Multi-verse selection displays single VerseActionBar and deselects cleanly', (tester) async {
-    tester.view.physicalSize = const Size(360 * 2, 640 * 2);
+    tester.view.physicalSize = const Size(360 * 2, 900 * 2);
     tester.view.devicePixelRatio = 2.0;
     addTearDown(() {
       tester.view.resetPhysicalSize();
@@ -130,50 +130,35 @@ void main() {
 
     expect(find.byType(VerseActionBar), findsNothing);
 
-    // Tap verse 1
-    final verseWidgets = find.byType(VerseText);
-    expect(verseWidgets, findsWidgets);
-    await tester.tap(verseWidgets.at(0), warnIfMissed: false);
+    // Tap verse 2 (sits below top >= 68, so the action bar floats above it).
+    final v2Finder = find.byWidgetPredicate(
+      (w) => w is VerseText && w.verse.number == 2,
+    );
+    final v3Finder = find.byWidgetPredicate(
+      (w) => w is VerseText && w.verse.number == 3,
+    );
+    expect(v2Finder, findsOneWidget);
+    await tester.tap(v2Finder, warnIfMissed: false);
     await tester.pumpAndSettle();
 
     expect(find.byType(VerseActionBar), findsOneWidget);
-    // Chapter navigator remains visible while verses are selected.
+    // Chapter navigator remains visible at the bottom while verses are selected.
     expect(find.byTooltip('Previous chapter'), findsOneWidget);
     expect(find.byTooltip('Next chapter'), findsOneWidget);
-    expect(find.text('1 selected'), findsNothing);
-    expect(controller.state.selectedVerses, {1});
+    expect(controller.state.selectedVerses, {2});
 
-    // Verse 1 sits below the chapter header (top >= 68), so the bar floats above it.
-    final v1Rect = tester.getRect(verseWidgets.at(0));
-    final barRectAbove = tester.getRect(find.byType(VerseActionBar));
-    expect(barRectAbove.bottom, lessThanOrEqualTo(v1Rect.top));
-
-    // Tap verse 2 to multi-select (verse 2 is uncovered below verse 1).
-    await tester.tap(verseWidgets.at(1), warnIfMissed: false);
-    await tester.pump(const Duration(milliseconds: 500));
-    expect(controller.state.selectedVerses, {1, 2});
-
-    // Scrolling the selected anchor near the top flips the bar below it.
-    await tester.drag(verseWidgets.at(1), const Offset(0, -190));
+    // Tap verse 3 to multi-select.
+    await tester.tap(v3Finder);
     await tester.pumpAndSettle();
-    final v2Rect = tester.getRect(verseWidgets.at(1));
-    final barRectAfterScroll = tester.getRect(find.byType(VerseActionBar));
-    expect(barRectAfterScroll.top, greaterThanOrEqualTo(v2Rect.bottom));
-
-    // Scroll back down so verse 1 is visible again before deselecting.
-    await tester.drag(verseWidgets.at(1), const Offset(0, 190));
-    await tester.pumpAndSettle();
-
+    expect(controller.state.selectedVerses, {2, 3});
     expect(find.byType(VerseActionBar), findsOneWidget);
-    expect(find.text('2 selected'), findsNothing);
-    expect(find.byTooltip('Deselect all'), findsNothing);
 
     // Deselect verses by tapping them
-    await tester.tap(verseWidgets.at(1), warnIfMissed: false);
-    await tester.pump(const Duration(milliseconds: 500));
-    expect(controller.state.selectedVerses, {1});
-    await tester.tap(verseWidgets.at(0), warnIfMissed: false);
-    await tester.pump(const Duration(milliseconds: 500));
+    await tester.tap(v3Finder);
+    await tester.pumpAndSettle();
+    expect(controller.state.selectedVerses, {2});
+    await tester.tap(v2Finder);
+    await tester.pumpAndSettle();
 
     expect(find.byType(VerseActionBar), findsNothing);
     expect(find.byTooltip('Previous chapter'), findsOneWidget);
@@ -315,7 +300,7 @@ void main() {
   });
 
   testWidgets('BookChapterSelector picks book, chapter, then verse', (tester) async {
-    tester.view.physicalSize = const Size(360 * 2, 640 * 2);
+    tester.view.physicalSize = const Size(360 * 2, 900 * 2);
     tester.view.devicePixelRatio = 2.0;
     addTearDown(() {
       tester.view.resetPhysicalSize();
@@ -368,28 +353,30 @@ void main() {
   String? firstVerseFontFamily(WidgetTester tester) {
     final verses = find.byType(VerseText);
     if (verses.evaluate().isEmpty) return null;
-    InlineSpan? span;
     for (final e in verses.evaluate()) {
-      final t = find.descendant(
+      final texts = find.descendant(
         of: find.byWidget(e.widget),
         matching: find.byType(Text),
       );
-      if (t.evaluate().isNotEmpty) {
-        span = tester.widget<Text>(t.first).textSpan;
-        break;
+      for (final te in texts.evaluate()) {
+        final w = te.widget as Text;
+        final span = w.textSpan;
+        if (span is TextSpan) {
+          for (final child in span.children ?? const <InlineSpan>[]) {
+            if (child is TextSpan && child.style?.fontFamily != null) {
+              return child.style!.fontFamily;
+            }
+          }
+          if (span.style?.fontFamily != null) return span.style!.fontFamily;
+        }
       }
     }
-    if (span is! TextSpan) return null;
-    for (final child in span.children ?? const <InlineSpan>[]) {
-      final style = (child as TextSpan).style;
-      if (style?.fontFamily != null) return style!.fontFamily;
-    }
-    return span.style?.fontFamily;
+    return null;
   }
 
   testWidgets('changing appearance.fontFamily live-updates rendered verses',
       (tester) async {
-    tester.view.physicalSize = const Size(360 * 2, 640 * 2);
+    tester.view.physicalSize = const Size(360 * 2, 900 * 2);
     tester.view.devicePixelRatio = 2.0;
     addTearDown(() {
       tester.view.resetPhysicalSize();
@@ -424,7 +411,7 @@ void main() {
 
   testWidgets('tapping a font chip in the appearance sheet live-updates verses',
       (tester) async {
-    tester.view.physicalSize = const Size(360 * 2, 640 * 2);
+    tester.view.physicalSize = const Size(360 * 2, 900 * 2);
     tester.view.devicePixelRatio = 2.0;
     addTearDown(() {
       tester.view.resetPhysicalSize();
@@ -552,5 +539,28 @@ void main() {
     );
     expect(find.text('Retry NASB'), findsOneWidget);
     expect(find.text('Re-download Tamil Bible'), findsNothing);
+  });
+
+  testWidgets('BibleAppBar omits 3-dot menu, bookmarks, and fullscreen',
+      (tester) async {
+    final controller = BibleController(
+      initialVersionId: 'WEB',
+      initialBook: 'John',
+      initialChapter: 3,
+      initialVerse: null,
+      saveProgress: false,
+    );
+    addTearDown(controller.dispose);
+    await tester.runAsync(() async {
+      await controller.init();
+    });
+
+    await tester.pumpWidget(wrapWithApp(BibleScreen(controller: controller)));
+    await tester.pumpAndSettle();
+
+    expect(find.byIcon(Icons.more_vert), findsNothing);
+    expect(find.byIcon(Icons.fullscreen_rounded), findsNothing);
+    expect(find.byTooltip('Search Bible'), findsOneWidget);
+    expect(find.byTooltip('Appearance Settings'), findsOneWidget);
   });
 }

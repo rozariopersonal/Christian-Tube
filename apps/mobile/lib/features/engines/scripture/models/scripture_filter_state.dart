@@ -17,7 +17,7 @@ class ScriptureFilterState extends BaseFeedFilterState {
   final List<String> selectedTags;
 
   const ScriptureFilterState({
-    this.activeVersionId = 'NASB',
+    this.activeVersionId = 'NLT',
     this.fontSizeScale = 1.0,
     this.activeFontFamily = 'Playfair',
     this.textColorHex = '#FFFFFF',
@@ -72,7 +72,9 @@ class ScriptureFilterState extends BaseFeedFilterState {
       textAlign: textAlign ?? this.textAlign,
       backgroundPreset: backgroundPreset ?? this.backgroundPreset,
       bookFilter: clearBookFilter ? null : (bookFilter ?? this.bookFilter),
-      testamentFilter: clearTestamentFilter ? null : (testamentFilter ?? this.testamentFilter),
+      testamentFilter: clearTestamentFilter
+          ? null
+          : (testamentFilter ?? this.testamentFilter),
       comparisonVersionId: clearComparisonVersion
           ? null
           : (comparisonVersionId ?? this.comparisonVersionId),

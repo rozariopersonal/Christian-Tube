@@ -222,9 +222,11 @@ void main() {
       await tester.pumpAndSettle();
 
       expect(find.byKey(VerseActionBar.bookmarkKey), findsOneWidget);
+      expect(find.byKey(VerseActionBar.noteKey), findsOneWidget);
+      expect(find.byKey(VerseActionBar.copyKey), findsOneWidget);
       expect(find.byKey(VerseActionBar.shareKey), findsOneWidget);
       expect(find.byKey(VerseActionBar.studyKey), findsOneWidget);
-      expect(find.bySemanticsLabel(RegExp('^Highlight ')), findsNWidgets(3));
+      expect(find.byKey(VerseActionBar.colorScrollKey), findsOneWidget);
       expect(find.byType(BackdropFilter), findsNothing);
     });
   });

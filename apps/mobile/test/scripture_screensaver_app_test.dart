@@ -3,8 +3,14 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:mobile/features/engines/scripture/models/scripture_card.dart';
 import 'package:mobile/features/engines/scripture/screens/scripture_screensaver_app.dart';
 import 'package:mobile/features/engines/scripture/widgets/scripture_card_view.dart';
+import 'package:sqflite_common_ffi/sqflite_ffi.dart';
 
 void main() {
+  setUpAll(() {
+    sqfliteFfiInit();
+    databaseFactory = databaseFactoryFfi;
+  });
+
   testWidgets(
       'ScriptureScreensaverApp renders without overflow at 320, 600, 840, and 1400px',
       (tester) async {

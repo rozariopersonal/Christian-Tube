@@ -28,7 +28,7 @@ class SqliteBibleDataAdapter implements BibleDataAdapter {
 
     _db = await openDatabase(
       path,
-      version: 5,
+      version: 6,
       onCreate: (db, version) async {
         await _createSchema(db);
       },
@@ -62,9 +62,27 @@ class SqliteBibleDataAdapter implements BibleDataAdapter {
           await db.execute(
               'CREATE INDEX IF NOT EXISTS idx_bible_highlights_chapter ON bible_highlights (book, chapter);');
         }
+        if (oldVersion < 6) {
+          await _createOnlineChaptersCacheTable(db);
+        }
       },
     );
     OnlineBibleService.addChapterListener(_onOnlineChapterPrefetched);
+  }
+
+  Future<void> _createOnlineChaptersCacheTable(Database db) async {
+    await db.execute('''
+      CREATE TABLE IF NOT EXISTS online_chapters_cache (
+        version_id TEXT NOT NULL,
+        book_number INTEGER NOT NULL,
+        chapter INTEGER NOT NULL,
+        verses_json TEXT NOT NULL,
+        cached_at TEXT NOT NULL
+      );
+    ''');
+    await db.execute(
+      'CREATE UNIQUE INDEX IF NOT EXISTS idx_online_chapters_cache_lookup ON online_chapters_cache (version_id, book_number, chapter);',
+    );
   }
 
   void _onOnlineChapterPrefetched(
@@ -75,7 +93,7 @@ class SqliteBibleDataAdapter implements BibleDataAdapter {
   ) {
     final cacheKey = '${versionId.toLowerCase()}_${bookNumber}_$chapter';
     _liveChapterCache[cacheKey] = verses;
-    _persistChapterVerses(versionId, verses);
+    _persistOnlineChapter(versionId, bookNumber, chapter, verses);
   }
 
   Future<bool> hasChapterLocally(String versionId, int bookNumber, int chapter) async {
@@ -83,6 +101,15 @@ class SqliteBibleDataAdapter implements BibleDataAdapter {
     if (_liveChapterCache.containsKey(cacheKey)) return true;
     if (_db == null || !_db!.isOpen) return false;
     try {
+      if (OnlineBibleService.isOnlineVersion(versionId)) {
+        final count = Sqflite.firstIntValue(
+          await _db!.rawQuery(
+            'SELECT COUNT(*) FROM online_chapters_cache WHERE version_id = ? AND book_number = ? AND chapter = ?',
+            [versionId.toUpperCase(), bookNumber, chapter],
+          ),
+        );
+        return (count ?? 0) > 0;
+      }
       final count = Sqflite.firstIntValue(
         await _db!.rawQuery(
           'SELECT COUNT(*) FROM verses WHERE LOWER(version_id) = ? AND book_number = ? AND chapter = ?',
@@ -133,6 +160,7 @@ class SqliteBibleDataAdapter implements BibleDataAdapter {
       );
     ''');
     await db.execute('CREATE INDEX IF NOT EXISTS idx_bible_highlights_chapter ON bible_highlights (book, chapter);');
+    await _createOnlineChaptersCacheTable(db);
   }
 
   @override
@@ -213,6 +241,40 @@ class SqliteBibleDataAdapter implements BibleDataAdapter {
     }
 
     if (_db == null) await initialize();
+
+    if (OnlineBibleService.isOnlineVersion(versionId)) {
+      if (bookNum <= 0) return const [];
+      if (_db != null && _db!.isOpen) {
+        final cached = await _loadOnlineChapter(versionId, bookNum, chapter);
+        if (cached.isNotEmpty) {
+          _liveChapterCache[cacheKey] = cached;
+          OnlineBibleService.prefetchAdjacentChapters(
+            versionId,
+            bookNum,
+            chapter,
+            radius: 1,
+            isCachedLocally: (b, c) => hasChapterLocally(versionId, b, c),
+          );
+          return cached;
+        }
+      }
+
+      final liveResults = await OnlineBibleService.fetchLiveChapter(versionId, bookNum, chapter);
+      if (liveResults.isNotEmpty) {
+        _liveChapterCache[cacheKey] = liveResults;
+        _persistOnlineChapter(versionId, bookNum, chapter, liveResults);
+        OnlineBibleService.prefetchAdjacentChapters(
+          versionId,
+          bookNum,
+          chapter,
+          radius: 1,
+          isCachedLocally: (b, c) => hasChapterLocally(versionId, b, c),
+        );
+        return liveResults;
+      }
+      return const [];
+    }
+
     if (_db != null && _db!.isOpen) {
       final localRows = await _db!.query(
         'verses',
@@ -221,37 +283,10 @@ class SqliteBibleDataAdapter implements BibleDataAdapter {
         orderBy: 'verse ASC',
       );
       if (localRows.isNotEmpty) {
-        if (OnlineBibleService.isOnlineVersion(versionId)) {
-          OnlineBibleService.prefetchAdjacentChapters(
-            versionId,
-            bookNum,
-            chapter,
-            radius: 2,
-            isCachedLocally: (b, c) => hasChapterLocally(versionId, b, c),
-          );
-        }
         return localRows;
       }
-      if (!OnlineBibleService.isOnlineVersion(versionId) &&
-          await _isVersionFullyInstalled(versionId)) {
+      if (await _isVersionFullyInstalled(versionId)) {
         return const [];
-      }
-    }
-
-    // Direct streaming for online API versions (API.Bible / YouVersion)
-    if (OnlineBibleService.isOnlineVersion(versionId) && bookNum > 0) {
-      final liveResults = await OnlineBibleService.fetchLiveChapter(versionId, bookNum, chapter);
-      if (liveResults.isNotEmpty) {
-        _liveChapterCache[cacheKey] = liveResults;
-        _persistChapterVerses(versionId, liveResults);
-        OnlineBibleService.prefetchAdjacentChapters(
-          versionId,
-          bookNum,
-          chapter,
-          radius: 2,
-          isCachedLocally: (b, c) => hasChapterLocally(versionId, b, c),
-        );
-        return liveResults;
       }
     }
 
@@ -307,6 +342,56 @@ class SqliteBibleDataAdapter implements BibleDataAdapter {
     }
 
     return const [];
+  }
+
+  Future<List<Map<String, dynamic>>> _loadOnlineChapter(
+    String versionId,
+    int bookNumber,
+    int chapter,
+  ) async {
+    if (_db == null || !_db!.isOpen) return const [];
+    try {
+      final rows = await _db!.query(
+        'online_chapters_cache',
+        columns: ['verses_json'],
+        where: 'version_id = ? AND book_number = ? AND chapter = ?',
+        whereArgs: [versionId.toUpperCase(), bookNumber, chapter],
+        limit: 1,
+      );
+      if (rows.isEmpty) return const [];
+      final raw = rows.first['verses_json'] as String?;
+      if (raw == null || raw.isEmpty) return const [];
+      final decoded = jsonDecode(raw);
+      if (decoded is! List) return const [];
+      return decoded
+          .whereType<Map>()
+          .map((e) => Map<String, dynamic>.from(e))
+          .toList();
+    } catch (_) {
+      return const [];
+    }
+  }
+
+  Future<void> _persistOnlineChapter(
+    String versionId,
+    int bookNumber,
+    int chapter,
+    List<Map<String, dynamic>> verses,
+  ) async {
+    if (_db == null || !_db!.isOpen || verses.isEmpty) return;
+    try {
+      await _db!.insert(
+        'online_chapters_cache',
+        {
+          'version_id': versionId.toUpperCase(),
+          'book_number': bookNumber,
+          'chapter': chapter,
+          'verses_json': jsonEncode(verses),
+          'cached_at': DateTime.now().toIso8601String(),
+        },
+        conflictAlgorithm: ConflictAlgorithm.replace,
+      );
+    } catch (_) {}
   }
 
   Future<void> _persistChapterVerses(String versionId, List<Map<String, dynamic>> verses) async {
@@ -605,6 +690,7 @@ class SqliteBibleDataAdapter implements BibleDataAdapter {
     if (_db == null) return;
     await _db!.delete('verses', where: 'LOWER(version_id) = ?', whereArgs: [versionId.toLowerCase()]);
     await _db!.delete('installed_versions', where: 'LOWER(id) = ?', whereArgs: [versionId.toLowerCase()]);
+    await _db!.delete('online_chapters_cache', where: 'version_id = ?', whereArgs: [versionId.toUpperCase()]);
   }
 
   @override

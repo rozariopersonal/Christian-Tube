@@ -5,13 +5,13 @@ import 'package:scrollable_positioned_list/scrollable_positioned_list.dart';
 import 'package:share_plus/share_plus.dart';
 import 'package:flutter/services.dart';
 import '../widgets/book_chapter_selector.dart';
-import '../../../shared/ui/reader_appearance_sheet.dart';
 import '../../../shared/ui/highlight_color_picker.dart';
 import '../../../shared/ui/note_editor_sheet.dart';
+import '../../../core/analytics/analytics_service.dart';
+import '../../../core/services/ai_search_launcher.dart';
 import '../../../core/theme/app_tokens.dart';
 import '../../../core/link/deep_link_service.dart';
 import '../models/bible_verse.dart';
-import '../screens/bible_bookmarks_screen.dart';
 import '../../../core/layout/content_width.dart';
 import '../models/bible_book.dart';
 import '../models/bible_reference.dart';
@@ -24,9 +24,12 @@ import '../widgets/bible_app_bar.dart';
 import '../widgets/bible_content.dart';
 import '../widgets/verse_action_bar.dart';
 import '../widgets/bible_bottom_nav.dart';
+import '../../../core/dimens.dart';
 import '../../../core/services/bottom_bar_visibility_service.dart';
-import '../../../core/services/reader_fullscreen_service.dart';
-import '../../../shared/ui/reader_fullscreen_button.dart';
+import '../../help/controllers/help_tour_controller.dart';
+import '../../help/models/tour_models.dart';
+import '../../help/services/tour_target_registry.dart';
+import '../../help/widgets/contextual_tip_banner.dart';
 
 class BibleScreen extends StatefulWidget {
   const BibleScreen({
@@ -53,8 +56,6 @@ class BibleScreen extends StatefulWidget {
 }
 
 class _BibleScreenState extends State<BibleScreen> {
-  static const String _readerId = 'bible';
-  final ReaderFullscreenService _fullscreen = ReaderFullscreenService.instance;
   late final BibleController _controller;
   final ItemScrollController _itemScrollController = ItemScrollController();
   final ItemPositionsListener _itemPositionsListener =
@@ -66,13 +67,15 @@ class _BibleScreenState extends State<BibleScreen> {
   final LayerLink _verseActionLink = LayerLink();
   final GlobalKey _verseAnchorKey = GlobalKey();
   final GlobalKey _readerStackKey = GlobalKey();
+  final GlobalKey<ScaffoldState> _scaffoldKey = GlobalKey<ScaffoldState>();
+  PersistentBottomSheetController? _selectionSheetController;
   bool _placeActionBarBelow = false;
   bool _anchorOffscreen = false;
+  String? _lastTrackedChapterKey;
 
   @override
   void initState() {
     super.initState();
-    _fullscreen.attach(_readerId);
     if (widget.controller != null) {
       _controller = widget.controller!;
     } else {
@@ -121,7 +124,6 @@ class _BibleScreenState extends State<BibleScreen> {
 
   @override
   void dispose() {
-    _fullscreen.detach(_readerId);
     BottomBarVisibilityService.instance.resetBibleNav();
     _highlightTimer?.cancel();
     _programmaticScrollTimer?.cancel();
@@ -210,7 +212,44 @@ class _BibleScreenState extends State<BibleScreen> {
     }
   }
 
+  void _syncSelectionSheet(BibleControllerState s) {
+    if (s.selectedVerses.isNotEmpty && _selectionSheetController == null) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (!mounted || _selectionSheetController != null) return;
+        if (_controller.state.selectedVerses.isEmpty) return;
+        final sheet = _scaffoldKey.currentState?.showBottomSheet(
+          (ctx) => ListenableBuilder(
+            listenable: _controller,
+            builder: (ctx, _) {
+              final state = _controller.state;
+              if (state.selectedVerses.isEmpty) {
+                return const SizedBox.shrink();
+              }
+              return _buildSelectionBar(state);
+            },
+          ),
+          backgroundColor: Colors.transparent,
+          elevation: 0,
+        );
+        _selectionSheetController = sheet;
+        sheet?.closed.whenComplete(() {
+          if (_selectionSheetController == sheet) {
+            _selectionSheetController = null;
+          }
+          if (mounted && _controller.state.selectedVerses.isNotEmpty) {
+            _controller.clearSelection();
+          }
+        });
+      });
+    } else if (s.selectedVerses.isEmpty && _selectionSheetController != null) {
+      final sheet = _selectionSheetController;
+      _selectionSheetController = null;
+      sheet?.close();
+    }
+  }
+
   void _onControllerUpdate() {
+    _syncSelectionSheet(_controller.state);
     if (!mounted) return;
     setState(() {});
     final s = _controller.state;
@@ -218,6 +257,20 @@ class _BibleScreenState extends State<BibleScreen> {
       WidgetsBinding.instance.addPostFrameCallback((_) => _updateAnchorPlacement());
     }
     if (s.isLoading) return;
+    if (!s.chapterEmpty) {
+      final chapterKey = '${_controller.currentBook}:${_controller.currentChapter}';
+      if (_lastTrackedChapterKey != chapterKey) {
+        _lastTrackedChapterKey = chapterKey;
+        AnalyticsService.instance.trackFeatureAction(
+          'bible_reader',
+          'bible_read',
+          metadata: {
+            'book': _controller.currentBook,
+            'chapter': _controller.currentChapter,
+          },
+        );
+      }
+    }
 
     final target = _controller.consumeScrollTargetIfReady();
     if (target != null) {
@@ -335,7 +388,7 @@ class _BibleScreenState extends State<BibleScreen> {
   // ── Navigation helpers ────────────────────────────────────────────────
 
   Future<void> _pushManager() async {
-    await context.push('/bible-manager');
+    await context.push('/downloads?tab=bibles');
     _controller.fetchData();
   }
 
@@ -359,10 +412,6 @@ class _BibleScreenState extends State<BibleScreen> {
     );
   }
 
-  void _showReadingSettings() {
-    showReaderAppearanceSheet(context, _controller.appearance);
-  }
-
   Future<void> _showSearch() async {
     final versionId = _controller.selectedVersion?.shortname;
     final ref = await context.push<BibleReference>(
@@ -375,19 +424,6 @@ class _BibleScreenState extends State<BibleScreen> {
     );
     if (!mounted || ref == null) return;
     _moveToReference(ref);
-  }
-
-  void _openBookmarks() {
-    Navigator.push(
-      context,
-      MaterialPageRoute(
-        builder: (_) => BibleBookmarksScreen(
-          onJumpTo: (book, chapter, [verse]) {
-            _controller.goToBookAndChapter(book, chapter, verse: verse);
-          },
-        ),
-      ),
-    );
   }
 
   void _navigateToPassage({
@@ -459,6 +495,11 @@ class _BibleScreenState extends State<BibleScreen> {
     }
     final bookCommentariesFuture = BookService.instance.getCommentariesForVerse(
       bookNum, targetChapter, verseNumber,
+    );
+    AnalyticsService.instance.trackFeatureAction(
+      'bible_study',
+      'bible_study_open',
+      metadata: {'book': targetBook, 'chapter': targetChapter, 'verse': verseNumber},
     );
     Navigator.of(context).push(
       MaterialPageRoute<void>(
@@ -679,23 +720,17 @@ class _BibleScreenState extends State<BibleScreen> {
       listenable: Listenable.merge([
         appearance,
         BottomBarVisibilityService.instance,
-        _fullscreen,
       ]),
       builder: (context, _) {
         final isNavHidden = BottomBarVisibilityService.instance.isBibleNavHidden;
-        final isFullscreen = _fullscreen.isFullscreenFor(_readerId);
         final hasInScreenInterception =
-            s.selectedVerses.isNotEmpty || isNavHidden || isFullscreen;
+            s.selectedVerses.isNotEmpty || isNavHidden;
         return PopScope(
           canPop: !hasInScreenInterception,
           onPopInvokedWithResult: (didPop, _) {
             if (didPop) return;
             if (s.selectedVerses.isNotEmpty) {
               _controller.clearSelection();
-              return;
-            }
-            if (_fullscreen.isFullscreenFor(_readerId)) {
-              _fullscreen.exit(_readerId);
               return;
             }
             if (BottomBarVisibilityService.instance.isBibleNavHidden) {
@@ -707,28 +742,56 @@ class _BibleScreenState extends State<BibleScreen> {
               return;
             }
           },
-          child: Listener(
-            onPointerDown: (_) => _fullscreen.noteActivity(_readerId),
-            child: Scaffold(
+          child: Scaffold(
+          key: _scaffoldKey,
           backgroundColor: appearance.background(tokens),
-        appBar: isFullscreen ? null : BibleAppBar(
-          controller: _controller,
-          onShowSearch: _showSearch,
-          onShowReadingSettings: _showReadingSettings,
-          onOpenBookmarks: _openBookmarks,
-          onPushManager: _pushManager,
-          onToggleFullscreen: () => _fullscreen.toggle(_readerId),
-        ),
-        body: Stack(
+        body: SafeArea(
+          top: true,
+          bottom: false,
+          child: Stack(
           fit: StackFit.expand,
           children: [
             Column(
               children: [
-            Expanded(
-              child: Stack(
-                key: _readerStackKey,
-                clipBehavior: Clip.none,
-                children: [
+                ClipRect(
+                  child: AnimatedAlign(
+                    duration: const Duration(milliseconds: 240),
+                    curve: Curves.easeOutCubic,
+                    alignment: Alignment.bottomCenter,
+                    heightFactor: isNavHidden ? 0.0 : 1.0,
+                    child: AnimatedOpacity(
+                      duration: const Duration(milliseconds: 180),
+                      opacity: isNavHidden ? 0.0 : 1.0,
+                      child: BibleAppBar(
+                        controller: _controller,
+                        onShowSearch: _showSearch,
+                        onPushManager: _pushManager,
+                      ),
+                    ),
+                  ),
+                ),
+                  MaxWidthBox(
+                    maxWidth: 1080,
+                    child: ContextualTipBanner(
+                      tipId: ContextualTipId.bibleReader,
+                      margin: const EdgeInsets.fromLTRB(
+                        AppDimens.lg,
+                        AppDimens.sm,
+                        AppDimens.lg,
+                        AppDimens.xs,
+                      ),
+                      onPrimaryCta: () => HelpTourController.instance
+                          .startTour(TourId.bibleStudy),
+                    ),
+                  ),
+                Expanded(
+                  child: KeyedSubtree(
+                    key: TourTargetRegistry.instance
+                        .keyFor(TourKeySlot.bibleVerseArea),
+                    child: Stack(
+                      key: _readerStackKey,
+                      clipBehavior: Clip.none,
+                      children: [
                   
 BibleContent(
                 controller: _controller,
@@ -748,70 +811,58 @@ BibleContent(
                     anchorLink: _verseActionLink,
                     anchorKey: _verseAnchorKey,
                   ),
-                  if (s.selectedVerses.isNotEmpty && !_anchorOffscreen)
-                    Positioned(
-                      top: 0,
-                      left: 0,
-                      child: CompositedTransformFollower(
-                        link: _verseActionLink,
-                        showWhenUnlinked: false,
-                        targetAnchor: _placeActionBarBelow
-                            ? Alignment.bottomCenter
-                            : Alignment.topCenter,
-                        followerAnchor: _placeActionBarBelow
-                            ? Alignment.topCenter
-                            : Alignment.bottomCenter,
-                        offset: Offset(0, _placeActionBarBelow ? 6 : -6),
-                        child: _buildSelectionBar(
-                          s,
-                          expandBelow: _placeActionBarBelow,
-                        ),
-                      ),
-                    )
-                  else if (s.selectedVerses.isNotEmpty)
-                    Positioned(
-                      left: 0,
-                      right: 0,
-                      bottom: 12,
-                      child: Center(child: _buildSelectionBar(s)),
-                    ),
                 ],
               ),
-            ),
-              if (!isFullscreen) BibleBottomNav(
-                controller: _controller,
-                onShowBookChapterSelector: _showBookChapterSelector,
-                onCopy: _copySelectedVerses,
-                onShare: _shareSelectedVerses,
-                onBookmark: _bookmarkSelectedVerses,
-                onHighlight: _highlightSelectedVerses,
-                onNote: _openNoteEditor,
-                onClear: _controller.clearSelection,
-                onStudy: null,
-              ),
+                  ),
+                ),
+                BibleBottomNav(
+                  controller: _controller,
+                  onShowBookChapterSelector: _showBookChapterSelector,
+                  onCopy: _copySelectedVerses,
+                  onShare: _shareSelectedVerses,
+                  onBookmark: _bookmarkSelectedVerses,
+                  onHighlight: _highlightSelectedVerses,
+                  onNote: _openNoteEditor,
+                  onClear: _controller.clearSelection,
+                  onStudy: null,
+                ),
               ],
             ),
-            if (isFullscreen)
-              ReaderFullscreenButton(
-                onExit: () => _fullscreen.exit(_readerId),
-              ),
           ],
         ),
+        ),
       ),
-          ),
     );
   },
 );
 }
 
-  Widget _buildSelectionBar(BibleControllerState s, {bool expandBelow = false}) {
+  Widget _buildSelectionBar(BibleControllerState s) {
+    final sorted = s.selectedVerses.toList()..sort();
+    final book = s.selectedBook ?? _controller.currentBook;
+    final chapter = s.selectedChapter ?? _controller.currentChapter;
+    final versePart = sorted.length == 1
+        ? '${sorted.first}'
+        : (sorted.last - sorted.first == sorted.length - 1
+            ? '${sorted.first}–${sorted.last}'
+            : sorted.join(', '));
+    final refLabel = '${_controller.displayBookName(book)} $chapter:$versePart';
+
     return VerseActionBar(
       selectedCount: s.selectedVerses.length,
-      expandBelow: expandBelow,
+      verseReferenceLabel: refLabel,
       onCopy: _copySelectedVerses,
       onShare: _shareSelectedVerses,
       onBookmark: _bookmarkSelectedVerses,
       onNote: _openNoteEditor,
+      onSaveNote: (text) {
+        _controller.saveNoteForVerse(
+          sorted.first,
+          text,
+          book: book,
+          chapter: chapter,
+        );
+      },
       onHighlightColor: (color) => _controller.applyHighlight(color),
       onRemoveHighlight: () => _controller.removeHighlight(),
       currentColorIndex: s.highlightColorForSelection,
@@ -819,9 +870,20 @@ BibleContent(
       isBookmarked: s.selectionIsBookmarked,
       onClear: _controller.clearSelection,
       onStudy: () => _openVerseStudyScreen(
-        s.selectedVerses.first,
-        book: s.selectedBook,
-        chapter: s.selectedChapter,
+        sorted.first,
+        book: book,
+        chapter: chapter,
       ),
+      onAskAi: () {
+        final selectedText = _controller.state.verses
+            .where((v) => s.selectedVerses.contains(v.number))
+            .map((v) => v.text)
+            .join(' ');
+        AiSearchLauncher.launchBibleStudy(
+          context,
+          reference: refLabel,
+          verseText: selectedText,
+        );
+      },
     );
   }}

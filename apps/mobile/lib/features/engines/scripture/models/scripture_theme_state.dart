@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:google_fonts/google_fonts.dart';
+import 'package:mobile/shared/services/reader_fonts_service.dart';
 
 class BackgroundPreset {
   final String id;
@@ -61,6 +62,8 @@ class ScriptureFontOption {
   final String subtitle;
   final String sampleGlyph;
   final String? languageCode;
+  final String? category;
+  final String? sampleText;
 
   const ScriptureFontOption({
     required this.id,
@@ -68,6 +71,8 @@ class ScriptureFontOption {
     required this.subtitle,
     this.sampleGlyph = 'Aa',
     this.languageCode,
+    this.category,
+    this.sampleText,
   });
 }
 
@@ -137,9 +142,36 @@ class ScriptureThemeCatalog {
   ];
 
   static List<ScriptureFontOption> getFontsForLanguage(String? languageCode) {
+    final remoteCatalog = ReaderFontsService.instance.catalog;
+    if (remoteCatalog != null && !remoteCatalog.isEmpty) {
+      final norm = remoteCatalog.normalizeLanguage(languageCode);
+      final entries = (languageCode == 'all')
+          ? remoteCatalog.fonts
+          : remoteCatalog.fontsForLanguage(norm);
+      if (entries.isNotEmpty) {
+        return entries
+            .map((e) => ScriptureFontOption(
+                  id: e.id,
+                  name: e.label,
+                  subtitle: e.subtitle,
+                  sampleGlyph: e.sampleGlyph,
+                  languageCode: e.language,
+                  category: e.category,
+                  sampleText: e.sampleText,
+                ))
+            .toList();
+      }
+    }
     switch (normalizeLanguageCode(languageCode)) {
       case 'tam':
         return const [
+          ScriptureFontOption(
+            id: 'NotoSansTamil',
+            name: 'நோட்டோ சான்ஸ் (Noto Sans)',
+            subtitle: 'Clean Modern Tamil',
+            sampleGlyph: 'அன்பு',
+            languageCode: 'tam',
+          ),
           ScriptureFontOption(
             id: 'MuktaMalar',
             name: 'முக்தா மலர் (Mukta Malar)',
@@ -354,8 +386,23 @@ class ScriptureThemeCatalog {
 
   static String getDefaultFontForLanguage(String? languageCode) {
     final fonts = getFontsForLanguage(languageCode);
+    final norm = normalizeLanguageCode(languageCode);
+    if (norm == 'en') {
+      for (final f in fonts) {
+        if (f.id == 'lora' || f.id == 'Lora') return f.id;
+      }
+      return 'Lora';
+    }
+    if (norm == 'tam') {
+      for (final f in fonts) {
+        if (f.id == 'noto-sans-tamil' || f.id == 'NotoSansTamil') {
+          return f.id;
+        }
+      }
+      return 'NotoSansTamil';
+    }
     if (fonts.isNotEmpty) return fonts.first.id;
-    return 'Playfair';
+    return 'Lora';
   }
 
   /// Normalizes a locale/ISO language code so 2-letter (books catalog) and
@@ -394,6 +441,10 @@ class ScriptureThemeCatalog {
   /// in widget-free unit tests). The returned name resolves at paint time
   /// because the same family is registered app-wide via the theme text theme.
   static String? resolveFontFamily(String fontFamily, String? languageCode) {
+    final remoteEntry = ReaderFontsService.instance.catalog?.findByIdOrLegacy(fontFamily);
+    if (remoteEntry != null) {
+      return remoteEntry.family;
+    }
     switch (normalizeLanguageCode(languageCode)) {
       case 'tam':
         switch (fontFamily) {
@@ -407,6 +458,8 @@ class ScriptureThemeCatalog {
             return 'Arima';
           case 'Coiny':
             return 'Coiny';
+          case 'NotoSansTamil':
+            return 'Noto Sans Tamil';
           case 'NotoSerifTamil':
           default:
             return 'Noto Serif Tamil';
@@ -736,6 +789,14 @@ class ScriptureThemeCatalog {
         case 'Coiny':
           return GoogleFonts.coiny(
             fontSize: baseSize - 2,
+            fontWeight: fontWeight,
+            fontStyle: fontStyle,
+            color: color,
+            height: 1.45,
+          );
+        case 'NotoSansTamil':
+          return GoogleFonts.notoSansTamil(
+            fontSize: baseSize,
             fontWeight: fontWeight,
             fontStyle: fontStyle,
             color: color,
