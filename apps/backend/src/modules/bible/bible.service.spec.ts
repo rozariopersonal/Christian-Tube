@@ -1,3 +1,5 @@
+import { AnalyticsModule } from '../analytics/analytics.module';
+import { BibleModule } from './bible.module';
 import { BibleService } from './bible.service';
 
 function makeConfig(values: Record<string, unknown> = {}) {
@@ -497,5 +499,265 @@ describe('BibleService', () => {
     const res = await svc.search('hope');
     expect(res).toEqual({ query: 'hope', count: 0, results: [] });
     expect(store.size).toBe(0);
+  });
+
+  describe('analytics instrumentation', () => {
+    it('imports AnalyticsModule in BibleModule', () => {
+      const imports = Reflect.getMetadata('imports', BibleModule) || [];
+      expect(imports).toContain(AnalyticsModule);
+    });
+
+    it('tracks cacheHit=true when cache.getOrSet returns without invoking factory vs cacheHit=false on live miss', async () => {
+      const analytics = { recordServerEvent: jest.fn() };
+      const fetchMock = jest.fn(async (url: string) => {
+        if (url.endsWith('/query-data/windows')) {
+          return { ok: true, json: async () => ({ result: [] }) };
+        }
+        return {
+          ok: true,
+          json: async () => ({
+            result: [
+              {
+                id: '43:3:16',
+                score: 0.91,
+                metadata: {
+                  b: 43,
+                  n: 'John',
+                  c: 3,
+                  v: 16,
+                  text: 'For God so loved the world...',
+                },
+              },
+            ],
+          }),
+        };
+      });
+      global.fetch = fetchMock as any;
+
+      const cacheStore = new Map<string, unknown>();
+      const cache = {
+        getOrSet: jest.fn(async (_ns, key, _ttl, fn) => {
+          if (cacheStore.has(key)) {
+            return cacheStore.get(key);
+          }
+          const val = await fn();
+          cacheStore.set(key, val);
+          return val;
+        }),
+      };
+
+      const svc = new BibleService(
+        makeConfig({
+          'upstashVector.restUrl': 'https://example-vector.upstash.io',
+          'upstashVector.restToken': 'vec-token',
+        }),
+        cache as any,
+        analytics as any,
+      );
+
+      // 1st call: cache miss -> live query
+      await svc.search('God loved the world', 10);
+      expect(fetchMock).toHaveBeenCalled();
+      expect(analytics.recordServerEvent).toHaveBeenNthCalledWith(1, {
+        eventType: 'vector_search',
+        featureKey: 'bible_search',
+        actionName: 'bible_vector',
+        durationMs: expect.any(Number),
+        metadata: {
+          source: 'bible_search',
+          namespace: 'default+windows',
+          queryMode: 'DENSE',
+          status: 'ok',
+          resultCount: 1,
+          topScore: 0.91,
+          avgScore: 0.91,
+          latencyMs: expect.any(Number),
+          queryLength: 19,
+          wordCount: 4,
+          queryType: 'phrase',
+          cacheHit: false,
+          degraded: false,
+          hybridRescue: false,
+          directRef: false,
+        },
+      });
+      expect(JSON.stringify(analytics.recordServerEvent.mock.calls[0][0])).not.toContain(
+        'God loved',
+      );
+
+      // 2nd call: cache hit -> factory not invoked
+      fetchMock.mockClear();
+      await svc.search('God loved the world', 10);
+      expect(fetchMock).not.toHaveBeenCalled();
+      expect(analytics.recordServerEvent).toHaveBeenNthCalledWith(
+        2,
+        expect.objectContaining({
+          metadata: expect.objectContaining({
+            status: 'ok',
+            resultCount: 1,
+            topScore: 0.91,
+            avgScore: 0.91,
+            cacheHit: true,
+            degraded: false,
+            hybridRescue: false,
+            directRef: false,
+          }),
+        }),
+      );
+    });
+
+    it('tracks hybridRescue, directRef, empty, and error states accurately', async () => {
+      const analytics = { recordServerEvent: jest.fn() };
+      const svcUnconfigured = new BibleService(makeConfig(), undefined, analytics as any);
+      await svcUnconfigured.search('love of God');
+      expect(analytics.recordServerEvent).not.toHaveBeenCalled();
+
+      // Hybrid rescue path
+      global.fetch = jest.fn(async (url: string, init?: any) => {
+        const body = init?.body ? JSON.parse(init.body) : {};
+        if (body.fusionAlgorithm === 'RRF') {
+          return {
+            ok: true,
+            json: async () => ({
+              result: url.endsWith('/windows')
+                ? []
+                : [
+                    {
+                      id: '42:19:4',
+                      score: 0.0167,
+                      metadata: {
+                        b: 42,
+                        n: 'Luke',
+                        c: 19,
+                        v: 4,
+                        text: 'He climbed up into a sycamore tree to see him.',
+                      },
+                    },
+                  ],
+            }),
+          };
+        }
+        return {
+          ok: true,
+          json: async () => ({
+            result: url.endsWith('/windows')
+              ? []
+              : [
+                  {
+                    id: '42:19:4',
+                    score: 0.73,
+                    metadata: {
+                      b: 42,
+                      n: 'Luke',
+                      c: 19,
+                      v: 4,
+                      text: 'He climbed up into a sycamore tree to see him.',
+                    },
+                  },
+                ],
+          }),
+        };
+      }) as any;
+
+      const svc = new BibleService(
+        makeConfig({
+          'upstashVector.restUrl': 'https://example-vector.upstash.io',
+          'upstashVector.restToken': 'vec-token',
+        }),
+        undefined,
+        analytics as any,
+      );
+
+      await svc.search('zacchaeus climbs sycamore tree', 10);
+      expect(analytics.recordServerEvent).toHaveBeenLastCalledWith(
+        expect.objectContaining({
+          metadata: expect.objectContaining({
+            queryMode: 'HYBRID',
+            hybridRescue: true,
+            directRef: false,
+            status: 'ok',
+            resultCount: 1,
+            topScore: 0.0167,
+            avgScore: 0.0167,
+            cacheHit: false,
+            degraded: false,
+          }),
+        }),
+      );
+
+      // Direct ref path ("mathew 6:33")
+      global.fetch = jest.fn(async (url: string) => {
+        if (url.endsWith('/fetch')) {
+          return {
+            ok: true,
+            json: async () => ({
+              result: [
+                {
+                  id: '40:6:33',
+                  metadata: {
+                    b: 40,
+                    n: 'Matthew',
+                    c: 6,
+                    v: 33,
+                    text: "But seek first God's Kingdom...",
+                  },
+                },
+              ],
+            }),
+          };
+        }
+        return { ok: true, json: async () => ({ result: [] }) };
+      }) as any;
+
+      await svc.search('mathew 6:33', 5);
+      expect(analytics.recordServerEvent).toHaveBeenLastCalledWith(
+        expect.objectContaining({
+          metadata: expect.objectContaining({
+            queryMode: 'DENSE',
+            hybridRescue: false,
+            directRef: true,
+            queryType: 'verse_ref',
+            status: 'ok',
+            resultCount: 1,
+            topScore: 1,
+            avgScore: 1,
+          }),
+        }),
+      );
+
+      // Empty path
+      global.fetch = jest.fn().mockResolvedValue({
+        ok: true,
+        json: async () => ({ result: [] }),
+      }) as any;
+      await svc.search('obscure query', 5);
+      expect(analytics.recordServerEvent).toHaveBeenLastCalledWith(
+        expect.objectContaining({
+          metadata: expect.objectContaining({
+            status: 'empty',
+            resultCount: 0,
+            topScore: null,
+            avgScore: null,
+            degraded: false,
+          }),
+        }),
+      );
+
+      // Error path
+      global.fetch = jest.fn().mockRejectedValue(new Error('network down')) as any;
+      await svc.search('hope');
+      expect(analytics.recordServerEvent).toHaveBeenLastCalledWith(
+        expect.objectContaining({
+          metadata: expect.objectContaining({
+            status: 'error',
+            resultCount: 0,
+            topScore: null,
+            avgScore: null,
+            cacheHit: false,
+            degraded: true,
+          }),
+        }),
+      );
+    });
   });
 });

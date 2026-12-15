@@ -28,16 +28,20 @@ describe('channel video pagination', () => {
     await service.findAll({ channelId: 'channel', sort: 'oldest', publishedAfter: publishedAt.toISOString(), afterId: 'middle', limit: 16 });
     expect(prisma.video.findMany).toHaveBeenLastCalledWith(expect.objectContaining({
       orderBy: [{ publishedAt: 'asc' }, { id: 'asc' }],
-      where: expect.objectContaining({ AND: [{ OR: [
-        { publishedAt: { gt: publishedAt } }, { publishedAt, id: { gt: 'middle' } },
-      ] }] }),
+      where: expect.objectContaining({
+        AND: expect.arrayContaining([
+          { OR: [{ publishedAt: { gt: publishedAt } }, { publishedAt, id: { gt: 'middle' } }] },
+        ]),
+      }),
     }));
     await service.findAll({ channelId: 'channel', sort: 'latest', publishedBefore: publishedAt.toISOString(), beforeId: 'middle', limit: 16 });
     expect(prisma.video.findMany).toHaveBeenLastCalledWith(expect.objectContaining({
       orderBy: [{ publishedAt: 'desc' }, { id: 'desc' }],
-      where: expect.objectContaining({ AND: [{ OR: [
-        { publishedAt: { lt: publishedAt } }, { publishedAt, id: { lt: 'middle' } },
-      ] }] }),
+      where: expect.objectContaining({
+        AND: expect.arrayContaining([
+          { OR: [{ publishedAt: { lt: publishedAt } }, { publishedAt, id: { lt: 'middle' } }] },
+        ]),
+      }),
     }));
   });
 });

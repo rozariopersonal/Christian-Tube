@@ -1,6 +1,66 @@
-import { Injectable, Logger } from '@nestjs/common';
+import { BadRequestException, Injectable, Logger } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import axios from 'axios';
+
+export const STRICT_YOUTUBE_ID_RE = /^[A-Za-z0-9_-]{11}$/;
+
+export function parseYoutubeVideoInput(raw: string): {
+  videoId: string | null;
+  isPlaylistOnly: boolean;
+} {
+  const clean = (raw || '').trim();
+  if (!clean) return { videoId: null, isPlaylistOnly: false };
+
+  if (STRICT_YOUTUBE_ID_RE.test(clean) && /[0-9_-]/.test(clean)) {
+    return { videoId: clean, isPlaylistOnly: false };
+  }
+
+  let normalized = clean;
+  if (!/^https?:\/\//i.test(normalized) && /(?:youtube\.com|youtu\.be)/i.test(normalized)) {
+    normalized = `https://${normalized}`;
+  }
+
+  try {
+    const uri = new URL(normalized);
+    const host = uri.hostname.toLowerCase();
+    const isYtHost =
+      host === 'youtu.be' ||
+      host.endsWith('.youtu.be') ||
+      host === 'youtube.com' ||
+      host.endsWith('.youtube.com');
+    if (!isYtHost) return { videoId: null, isPlaylistOnly: false };
+
+    const vParam = uri.searchParams.get('v')?.trim() ?? '';
+    if (STRICT_YOUTUBE_ID_RE.test(vParam)) {
+      return { videoId: vParam, isPlaylistOnly: false };
+    }
+
+    const segs = uri.pathname.split('/').filter(Boolean);
+    if (host === 'youtu.be' || host.endsWith('.youtu.be')) {
+      const candidate = segs[0]?.trim() ?? '';
+      if (STRICT_YOUTUBE_ID_RE.test(candidate)) {
+        return { videoId: candidate, isPlaylistOnly: false };
+      }
+    }
+
+    if (segs.length >= 2 && ['shorts', 'live', 'embed', 'v'].includes(segs[0].toLowerCase())) {
+      const candidate = segs[1].trim();
+      if (STRICT_YOUTUBE_ID_RE.test(candidate)) {
+        return { videoId: candidate, isPlaylistOnly: false };
+      }
+    }
+
+    if (
+      (uri.pathname.toLowerCase().includes('playlist') || uri.searchParams.has('list')) &&
+      !vParam
+    ) {
+      return { videoId: null, isPlaylistOnly: true };
+    }
+  } catch {
+    // Not a URL
+  }
+  return { videoId: null, isPlaylistOnly: false };
+}
 
 export interface ExtractedVideo {
   videoId: string;
@@ -916,5 +976,224 @@ export class YoutubeService {
       this.logger.warn(`Google WebSub ${mode} error for channel ${channelId}: ${err.message}`);
       return false;
     }
+  }
+
+  async fetchChannelThumbnails(channelIds: string[]): Promise<Map<string, string>> {
+    const map = new Map<string, string>();
+    const unique = Array.from(new Set(channelIds.filter(Boolean)));
+    if (!unique.length || !this.apiKey) return map;
+
+    try {
+      for (let i = 0; i < unique.length; i += 50) {
+        const idsStr = unique.slice(i, i + 50).map(encodeURIComponent).join(',');
+        const url = `https://www.googleapis.com/youtube/v3/channels?key=${this.apiKey}&id=${idsStr}&part=snippet`;
+        const res = await axios.get(url, { timeout: 8000 });
+        for (const ch of res.data?.items || []) {
+          const thumb =
+            ch.snippet?.thumbnails?.medium?.url ||
+            ch.snippet?.thumbnails?.default?.url ||
+            ch.snippet?.thumbnails?.high?.url;
+          if (ch.id && thumb) map.set(ch.id, thumb);
+        }
+      }
+    } catch (e: any) {
+      this.logger.warn(`fetchChannelThumbnails warning: ${e.message}`);
+    }
+    return map;
+  }
+
+  async resolveVideoForCuration(videoIdOrUrl: string): Promise<{
+    id: string;
+    title: string;
+    description: string;
+    thumbnail: string;
+    channelId: string;
+    channelName: string;
+    channelThumbnail: string | null;
+    publishedAt: Date;
+    duration: string;
+    durationSeconds: number;
+    viewCount: number;
+    tags: string[];
+    embeddable: boolean;
+  }> {
+    const parsed = parseYoutubeVideoInput(videoIdOrUrl);
+    if (parsed.isPlaylistOnly) {
+      throw new BadRequestException('Paste a YouTube video link (playlists are not imported)');
+    }
+    const videoId = parsed.videoId;
+    if (!videoId) {
+      throw new BadRequestException('Invalid YouTube video URL or 11-character video ID');
+    }
+
+    const visMap = await this.verifyVideosVisibility([videoId]);
+    const vis = visMap.get(videoId);
+
+    if (vis?.status === 'private') {
+      throw new BadRequestException('This YouTube video is private and cannot be added');
+    }
+    if (vis?.status === 'unavailable') {
+      throw new BadRequestException('This YouTube video is unavailable or deleted');
+    }
+
+    if (vis?.status === 'eligible' && vis.item) {
+      const item = vis.item;
+      const liveState = item.snippet?.liveBroadcastContent;
+      if (liveState === 'live' || liveState === 'upcoming') {
+        throw new BadRequestException(
+          'Active or upcoming YouTube livestreams cannot be added until the broadcast ends',
+        );
+      }
+
+      const snippet = item.snippet || {};
+      const stats = item.statistics || {};
+      const ytChannelId = snippet.channelId || '';
+      const thumbMap = ytChannelId
+        ? await this.fetchChannelThumbnails([ytChannelId])
+        : new Map<string, string>();
+      const isoDuration = item.contentDetails?.duration || '';
+      const duration = parseIsoDuration(isoDuration);
+      const durationSeconds = parseIsoDurationSeconds(isoDuration);
+      const thumbnail =
+        snippet.thumbnails?.maxres?.url ||
+        snippet.thumbnails?.high?.url ||
+        snippet.thumbnails?.medium?.url ||
+        `https://img.youtube.com/vi/${videoId}/hqdefault.jpg`;
+
+      return {
+        id: videoId,
+        title: snippet.title || 'Untitled Video',
+        description: snippet.description || '',
+        thumbnail,
+        channelId: ytChannelId,
+        channelName: snippet.channelTitle || 'YouTube',
+        channelThumbnail: thumbMap.get(ytChannelId) ?? null,
+        publishedAt: snippet.publishedAt ? new Date(snippet.publishedAt) : new Date(),
+        duration,
+        durationSeconds,
+        viewCount: stats.viewCount ? parseInt(stats.viewCount, 10) || 0 : 0,
+        tags: Array.isArray(snippet.tags) ? snippet.tags.slice(0, 15) : [],
+        embeddable: item.status?.embeddable !== false,
+      };
+    }
+
+    // Fallback: oEmbed when API key is missing/throttled
+    try {
+      const [oembedRes, watchDurationSeconds] = await Promise.all([
+        axios.get(
+          `https://www.youtube.com/oembed?url=${encodeURIComponent(`https://www.youtube.com/watch?v=${videoId}`)}&format=json`,
+          { timeout: 8000 },
+        ),
+        this.fetchDurationSecondsFromWatchPage(videoId),
+      ]);
+      const data = oembedRes.data || {};
+      return {
+        id: videoId,
+        title: data.title || 'YouTube Video',
+        description: '',
+        thumbnail: data.thumbnail_url || `https://img.youtube.com/vi/${videoId}/hqdefault.jpg`,
+        channelId: '',
+        channelName: data.author_name || 'YouTube',
+        channelThumbnail: null,
+        publishedAt: new Date(),
+        duration: this.formatDurationSeconds(watchDurationSeconds),
+        durationSeconds: watchDurationSeconds,
+        viewCount: 0,
+        tags: [],
+        embeddable: true,
+      };
+    } catch {
+      throw new BadRequestException('Could not verify this YouTube video');
+    }
+  }
+
+  private formatDurationSeconds(totalSeconds: number): string {
+    if (!Number.isFinite(totalSeconds) || totalSeconds <= 0) {
+      return '0:00';
+    }
+    const sec = Math.floor(totalSeconds);
+    const hours = Math.floor(sec / 3600);
+    const minutes = Math.floor((sec % 3600) / 60);
+    const seconds = sec % 60;
+    const pad2 = (n: number) => n.toString().padStart(2, '0');
+    if (hours > 0) {
+      return `${hours}:${pad2(minutes)}:${pad2(seconds)}`;
+    }
+    return `${minutes}:${pad2(seconds)}`;
+  }
+
+  private async fetchDurationSecondsFromWatchPage(videoId: string): Promise<number> {
+    try {
+      const res = await axios.get<string>(`https://www.youtube.com/watch?v=${videoId}`, {
+        timeout: 4000,
+        responseType: 'text',
+        headers: {
+          'User-Agent':
+            'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36',
+          'Accept-Language': 'en-US,en;q=0.9',
+        },
+      });
+      const html = typeof res.data === 'string' ? res.data : '';
+      const lengthMatch = html.match(/"lengthSeconds"\s*:\s*"(\d+)"/);
+      if (lengthMatch) {
+        const parsed = parseInt(lengthMatch[1], 10);
+        if (Number.isFinite(parsed) && parsed > 0) return parsed;
+      }
+      const metaMatch = html.match(/itemprop=["']duration["'][^>]*content=["'](PT[^"']+)["']/i);
+      if (metaMatch) {
+        const parsed = parseIsoDurationSeconds(metaMatch[1]);
+        if (parsed > 0) return parsed;
+      }
+    } catch {
+      // Best-effort fallback only
+    }
+    return 0;
+  }
+
+  async searchVideos(query: string): Promise<Array<{
+    id: string;
+    title: string;
+    thumbnail: string;
+    channelId: string;
+    channelName: string;
+    channelThumbnail: string | null;
+    duration: string;
+    durationSeconds: number;
+    viewCount: number;
+    publishedAtLabel: string;
+    publishedAt: string;
+    videoType: 'VIDEO' | 'SHORT';
+    embeddable: boolean;
+  }>> {
+    const clean = (query || '').trim();
+    if (!clean) return [];
+
+    const parsed = parseYoutubeVideoInput(clean);
+    if (parsed.isPlaylistOnly) {
+      throw new BadRequestException('Paste a YouTube video link (playlists are not imported)');
+    }
+    if (parsed.videoId) {
+      const resolved = await this.resolveVideoForCuration(parsed.videoId);
+      const isShort = resolved.durationSeconds > 0 && resolved.durationSeconds <= 90;
+      return [
+        {
+          id: resolved.id,
+          title: resolved.title,
+          thumbnail: resolved.thumbnail,
+          channelId: resolved.channelId,
+          channelName: resolved.channelName,
+          channelThumbnail: resolved.channelThumbnail,
+          duration: resolved.duration,
+          durationSeconds: resolved.durationSeconds,
+          viewCount: resolved.viewCount,
+          publishedAtLabel: '',
+          publishedAt: resolved.publishedAt.toISOString(),
+          videoType: isShort ? 'SHORT' : 'VIDEO',
+          embeddable: resolved.embeddable,
+        },
+      ];
+    }
+
+    return [];
   }
 }

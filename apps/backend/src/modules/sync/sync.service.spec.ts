@@ -22,6 +22,15 @@ function makeSyncService(config: Record<string, any> = {}) {
       upsert: jest.fn().mockResolvedValue({}),
       deleteMany: jest.fn().mockResolvedValue({ count: 0 }),
     },
+    audioTrack: {
+      findMany: jest.fn().mockResolvedValue([]),
+      deleteMany: jest.fn().mockResolvedValue({ count: 0 }),
+      count: jest.fn().mockResolvedValue(0),
+    },
+    audioSeries: {
+      update: jest.fn().mockResolvedValue({}),
+      deleteMany: jest.fn().mockResolvedValue({ count: 0 }),
+    },
   };
   const youtubeService = {
     hasApiKey: jest.fn().mockReturnValue(true),
@@ -39,13 +48,19 @@ function makeSyncService(config: Record<string, any> = {}) {
     invalidate: jest.fn().mockResolvedValue(undefined),
   };
 
+  const videoPushService = {
+    notifyNewVideoIfEligible: jest.fn().mockResolvedValue(undefined),
+  };
+
   const service = new SyncService(
     configService as any,
     prisma as any,
     youtubeService as any,
     cache as any,
+    undefined,
+    videoPushService as any,
   );
-  return { service, prisma, youtubeService, cache, configService };
+  return { service, prisma, youtubeService, cache, configService, videoPushService };
 }
 
 describe('SyncService private video safeguards', () => {
@@ -135,6 +150,109 @@ describe('SyncService private video safeguards', () => {
       expect(prisma.video.deleteMany).toHaveBeenCalledTimes(1);
       expect(prisma.video.deleteMany).toHaveBeenCalledWith({ where: { id: 'v_priv' } });
     });
+
+    it('preserves source channelId, channelName, channelThumbnail, and category when syncing customChannelId shorts with CT_META', async () => {
+      const { service, prisma, youtubeService } = makeSyncService({
+        'shorts.customChannelId': 'UC_HOST_SHORTS',
+      });
+
+      prisma.channel.findUnique.mockImplementation(async ({ where }: any) => {
+        if (where.id === 'UC_HOST_SHORTS') {
+          return {
+            id: 'UC_HOST_SHORTS',
+            name: 'Community Shorts',
+            thumbnail: 'https://img/host.jpg',
+            category: 'Shorts',
+            syncStatus: 'COMPLETED',
+            syncCursor: null,
+          };
+        }
+        if (where.id === 'UC_SOURCE_PASTOR') {
+          return {
+            id: 'UC_SOURCE_PASTOR',
+            name: 'CFC Chennai',
+            thumbnail: 'https://img/pastor.jpg',
+            subscriberCount: '50K',
+            category: 'Sermons',
+            language: 'Tamil',
+          };
+        }
+        return null;
+      });
+
+      youtubeService.fetchPlaylistItems.mockResolvedValue({
+        items: [
+          {
+            contentDetails: { videoId: 'short_custom_1' },
+            snippet: { title: 'Short Clip #Shorts', channelTitle: 'Community Shorts' },
+          },
+        ],
+        nextPageToken: undefined,
+      });
+
+      const meta = {
+        creatorUserId: 'u1',
+        creatorName: 'Arul',
+        creatorEmail: 'arul@example.com',
+        sourceVideoId: 'src_vid_1',
+        sourceChannelId: 'UC_SOURCE_PASTOR',
+        startTime: 10,
+        endTime: 40,
+      };
+      youtubeService.verifyVideosVisibility.mockResolvedValue(
+        new Map([
+          [
+            'short_custom_1',
+            {
+              videoId: 'short_custom_1',
+              status: 'eligible',
+              item: {
+                id: 'short_custom_1',
+                snippet: {
+                  title: 'Short Clip #Shorts',
+                  description: `Highlight\n<!-- CT_META: ${JSON.stringify(meta)} -->`,
+                  channelId: 'UC_HOST_SHORTS',
+                  channelTitle: 'Community Shorts',
+                },
+                contentDetails: { duration: 'PT30S' },
+                statistics: { viewCount: '42' },
+              },
+            },
+          ],
+        ]),
+      );
+      youtubeService.parseIsoDuration.mockReturnValue('0:30');
+      youtubeService.parseIsoDurationSeconds.mockReturnValue(30);
+      prisma.video.findUnique.mockResolvedValue(null);
+
+      await service.syncChannel('UC_HOST_SHORTS', 'Shorts');
+
+      expect(prisma.video.upsert).toHaveBeenCalledWith(
+        expect.objectContaining({
+          where: { id: 'short_custom_1' },
+          update: expect.objectContaining({
+            channelId: 'UC_SOURCE_PASTOR',
+            channelName: 'CFC Chennai',
+            channelThumbnail: 'https://img/pastor.jpg',
+            category: 'Sermons',
+            sourceVideoId: 'src_vid_1',
+            metadata: expect.objectContaining({
+              isCustomShort: true,
+              hostedChannelId: 'UC_HOST_SHORTS',
+              language: 'Tamil',
+            }),
+          }),
+          create: expect.objectContaining({
+            id: 'short_custom_1',
+            channelId: 'UC_SOURCE_PASTOR',
+            channelName: 'CFC Chennai',
+            channelThumbnail: 'https://img/pastor.jpg',
+            category: 'Sermons',
+            sourceVideoId: 'src_vid_1',
+          }),
+        }),
+      );
+    });
   });
 
   describe('handleWebSubPushNotification', () => {
@@ -214,6 +332,112 @@ describe('SyncService private video safeguards', () => {
       expect(prisma.shortCreation.deleteMany).toHaveBeenCalledWith({
         where: { youtubeVideoId: 'priv_short' },
       });
+    });
+
+    it('uses customChannelId as expectedChannelId for Shorts OAuth and preserves source channel on upsert', async () => {
+      const { service, prisma, youtubeService } = makeSyncService({
+        'shorts.customChannelId': 'UC_HOST_SHORTS',
+      });
+
+      prisma.video.findUnique.mockImplementation(async ({ where }: any) => {
+        if (where.id === 'short_custom_2') {
+          return {
+            id: 'short_custom_2',
+            channelId: 'UC_SOURCE_PASTOR',
+            channelName: 'Grace Church',
+            channelThumbnail: 'https://img/pastor.jpg',
+            category: 'Sermons',
+            sourceVideoId: 'src_vid_2',
+            metadata: {
+              language: 'English',
+              isCustomShort: true,
+              hostedChannelId: 'UC_HOST_SHORTS',
+            },
+          };
+        }
+        if (where.id === 'src_vid_2') {
+          return {
+            id: 'src_vid_2',
+            channelId: 'UC_SOURCE_PASTOR',
+            channelName: 'Grace Church',
+            channelThumbnail: 'https://img/pastor.jpg',
+            category: 'Sermons',
+            metadata: { language: 'English' },
+            channel: {
+              id: 'UC_SOURCE_PASTOR',
+              name: 'Grace Church',
+              thumbnail: 'https://img/pastor.jpg',
+              category: 'Sermons',
+              language: 'English',
+            },
+          };
+        }
+        return null;
+      });
+      prisma.channel.findUnique.mockResolvedValue({
+        id: 'UC_SOURCE_PASTOR',
+        name: 'Grace Church',
+        thumbnail: 'https://img/pastor.jpg',
+        category: 'Sermons',
+        language: 'English',
+      });
+
+      const meta = {
+        creatorUserId: 'u1',
+        creatorName: 'Arul',
+        creatorEmail: 'arul@example.com',
+        sourceVideoId: 'src_vid_2',
+        sourceChannelId: 'UC_SOURCE_PASTOR',
+        startTime: 5,
+        endTime: 35,
+      };
+      youtubeService.verifyVideosVisibility.mockResolvedValue(
+        new Map([
+          [
+            'short_custom_2',
+            {
+              videoId: 'short_custom_2',
+              status: 'eligible',
+              item: {
+                id: 'short_custom_2',
+                snippet: {
+                  title: 'Grace Short #Shorts',
+                  description: `Desc\n<!-- CT_META: ${JSON.stringify(meta)} -->`,
+                  channelId: 'UC_HOST_SHORTS',
+                  channelTitle: 'Community Shorts',
+                },
+                contentDetails: { duration: 'PT30S' },
+                statistics: { viewCount: '99' },
+              },
+            },
+          ],
+        ]),
+      );
+      youtubeService.parseIsoDuration.mockReturnValue('0:30');
+      youtubeService.parseIsoDurationSeconds.mockReturnValue(30);
+
+      await service.syncSingleVideo('short_custom_2', true);
+
+      expect(youtubeService.verifyVideosVisibility).toHaveBeenCalledWith(['short_custom_2'], {
+        allowShortsOAuth: true,
+        expectedChannelId: 'UC_HOST_SHORTS',
+      });
+      expect(prisma.video.upsert).toHaveBeenCalledWith(
+        expect.objectContaining({
+          where: { id: 'short_custom_2' },
+          update: expect.objectContaining({
+            channelId: 'UC_SOURCE_PASTOR',
+            channelName: 'Grace Church',
+            channelThumbnail: 'https://img/pastor.jpg',
+            category: 'Sermons',
+            metadata: expect.objectContaining({
+              isCustomShort: true,
+              hostedChannelId: 'UC_HOST_SHORTS',
+              language: 'English',
+            }),
+          }),
+        }),
+      );
     });
   });
 });
@@ -344,5 +568,54 @@ describe('SyncService fault-tolerant pagination & status', () => {
 
     await service.syncChannel('UC1', 'Sermons', true, { full: true });
     expect(returnedFromOnPage).toBe(true);
+  });
+
+  it('calls videoPushService only for newly inserted videos across sync paths', async () => {
+    const { service, prisma, youtubeService, videoPushService } = makeSyncService();
+    youtubeService.verifyVideosVisibility.mockResolvedValue(
+      new Map([
+        [
+          'ws_new',
+          {
+            status: 'eligible',
+            item: {
+              snippet: {
+                title: 'New WebSub Video',
+                description: '',
+                publishedAt: new Date().toISOString(),
+                channelTitle: 'Grace',
+              },
+              contentDetails: { duration: 'PT5M' },
+              statistics: { viewCount: '1' },
+            },
+          },
+        ],
+      ]),
+    );
+    prisma.channel.findUnique.mockResolvedValue({ id: 'UC1', name: 'Grace', category: 'Sermons' });
+    prisma.video.findUnique.mockResolvedValueOnce(null).mockResolvedValueOnce({ id: 'ws_new' });
+    prisma.video.upsert.mockResolvedValue({
+      id: 'ws_new',
+      title: 'New WebSub Video',
+      channelId: 'UC1',
+      channelName: 'Grace',
+      thumbnail: 't.jpg',
+      publishedAt: new Date(),
+      type: 'VIDEO',
+      mediaKind: 'VIDEO',
+    });
+
+    const xml = '<entry><yt:videoId>ws_new</yt:videoId><yt:channelId>UC1</yt:channelId><title>New</title></entry>';
+    await service.handleWebSubPushNotification(xml);
+    expect(videoPushService.notifyNewVideoIfEligible).toHaveBeenCalledTimes(1);
+
+    // Second call where video already exists should not notify again
+    await service.handleWebSubPushNotification(xml);
+    expect(videoPushService.notifyNewVideoIfEligible).toHaveBeenCalledTimes(1);
+
+    // Single video sync when new
+    prisma.video.findUnique.mockResolvedValueOnce(null);
+    await service.syncSingleVideo('ws_new');
+    expect(videoPushService.notifyNewVideoIfEligible).toHaveBeenCalledTimes(2);
   });
 });

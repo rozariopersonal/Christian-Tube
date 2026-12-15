@@ -1,0 +1,5 @@
+-- User preferences and guest-account records are retained.
+-- The former version of this migration deleted guest users and dropped
+-- UserPreference videoChannelIds, shortsChannelIds, bibleVersionIds,
+-- dailyReminderEnabled, and dailyReminderTime. That would discard user data.
+-- Keep this migration as a no-op so a pending migration does not destroy it.

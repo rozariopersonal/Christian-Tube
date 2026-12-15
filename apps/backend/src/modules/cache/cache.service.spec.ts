@@ -42,6 +42,17 @@ describe('CacheService', () => {
     await expect(svc.invalidate('videos')).resolves.toBeUndefined();
   });
 
+  it('uses a configured cache prefix to isolate staging keys', () => {
+    const svc = new CacheService(
+      makeConfig({
+        instanceId: 'christian_tube',
+        'redis.cachePrefix': 'ct:christian_tube_staging',
+      }),
+    );
+
+    expect(svc.getStatus().prefix).toBe('ct:christian_tube_staging');
+  });
+
   it('uses Upstash REST API for getOrSet (miss then hit) and versioned invalidation', async () => {
     const store = new Map<string, string>();
     const fetchMock = jest.fn(async (_url: string, init: any) => {
@@ -145,6 +156,44 @@ describe('CacheService', () => {
 
     const out = await svc.getOrSet('audio', 'yt:missing', 900, async () => null);
     expect(out).toBeNull();
+    const commands = fetchMock.mock.calls.map((c: any) => JSON.parse(c[1].body)[0]);
+    expect(commands).not.toContain('SET');
+  });
+
+  it('skips caching when shouldCache returns false and deduplicates concurrent misses', async () => {
+    const fetchMock = jest.fn().mockResolvedValue({
+      ok: true,
+      json: async () => ({ result: null }),
+    });
+    global.fetch = fetchMock as any;
+
+    const svc = new CacheService(
+      makeConfig({
+        instanceId: 'christian_tube',
+        'redis.upstashRestUrl': 'https://example-upstash.upstash.io',
+        'redis.upstashRestToken': 'secret-token',
+      }),
+    );
+
+    let calls = 0;
+    const loader = jest.fn(async () => {
+      calls++;
+      await new Promise((r) => setTimeout(r, 20));
+      return { ids: ['v1'], degraded: true };
+    });
+
+    const [a, b] = await Promise.all([
+      svc.getOrSet('video-search', 'cand:grace', 3600, loader, {
+        shouldCache: (v) => !v.degraded,
+      }),
+      svc.getOrSet('video-search', 'cand:grace', 3600, loader, {
+        shouldCache: (v) => !v.degraded,
+      }),
+    ]);
+
+    expect(a).toEqual({ ids: ['v1'], degraded: true });
+    expect(b).toEqual({ ids: ['v1'], degraded: true });
+    expect(calls).toBe(1);
     const commands = fetchMock.mock.calls.map((c: any) => JSON.parse(c[1].body)[0]);
     expect(commands).not.toContain('SET');
   });

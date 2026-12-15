@@ -84,6 +84,41 @@ describe('AudioService', () => {
       });
     });
 
+    it('re-syncs tracks when force=true even if trackCount is unchanged', async () => {
+      const { service, prisma } = makeService();
+      global.fetch = jest.fn()
+        // manifest.json
+        .mockResolvedValueOnce(jsonResponse({ revision: 'abc123' }))
+        // catalog.json
+        .mockResolvedValueOnce(jsonResponse([
+          { id: 's1', title: 'S1', speaker: 'ZP', category: 'X', trackCount: 3 },
+        ]))
+        // series JSON for s1 (same trackCount, updated durationSeconds)
+        .mockResolvedValueOnce(jsonResponse({
+          id: 's1',
+          tracks: [
+            { id: 't1', durationSeconds: 1800 },
+            { id: 't2', durationSeconds: 2400 },
+            { id: 't3', durationSeconds: 2100 },
+          ],
+        }));
+
+      prisma.audioSeries.findUnique.mockResolvedValue({
+        id: 's1',
+        trackCount: 3,
+      });
+      prisma.audioSeries.upsert.mockResolvedValue({ id: 's1' });
+      prisma.audioTrack.createMany.mockResolvedValue({ count: 3 });
+      prisma.audioSeries.update.mockResolvedValue({ id: 's1', trackCount: 3 });
+
+      await service.syncCatalogFromGitHub(true);
+
+      expect(prisma.audioTrack.deleteMany).toHaveBeenCalledWith({
+        where: { seriesId: 's1' },
+      });
+      expect(prisma.audioTrack.createMany).toHaveBeenCalled();
+    });
+
     it('backfills channelId from a matching Channel row by slug-of-name', async () => {
       const { service, prisma } = makeService();
       global.fetch = jest.fn()
@@ -348,10 +383,13 @@ describe('AudioService', () => {
 
       const catalog = await service.getCatalog();
 
-      expect(prisma.audioSeries.findMany).toHaveBeenCalledWith({
-        orderBy: { title: 'asc' },
-        select: expect.objectContaining({ id: true, trackCount: true }),
-      });
+      expect(prisma.audioSeries.findMany).toHaveBeenCalledWith(
+        expect.objectContaining({
+          orderBy: { title: 'asc' },
+          select: expect.objectContaining({ id: true, trackCount: true }),
+          where: { OR: [{ groupId: null }, { group: { isActive: true } }] },
+        }),
+      );
       expect(catalog).toHaveLength(2);
       expect(catalog[0].id).toBe('s2');
       expect(catalog[0]).not.toHaveProperty('tracks');
@@ -402,10 +440,12 @@ describe('AudioService', () => {
 
       const series = await service.getSeries('s1');
 
-      expect(prisma.audioSeries.findUnique).toHaveBeenCalledWith({
-        where: { id: 's1' },
-        include: { tracks: true, channel: true },
-      });
+      expect(prisma.audioSeries.findUnique).toHaveBeenCalledWith(
+        expect.objectContaining({
+          where: { id: 's1' },
+          include: expect.objectContaining({ channel: true, group: true }),
+        }),
+      );
       expect(series).not.toBeNull();
       expect(series!.id).toBe('s1');
       expect(series!.tracks).toHaveLength(1);
@@ -556,6 +596,103 @@ describe('AudioService', () => {
       expect(out[0].id).toBe('s1');
       expect(out[0].tracks).toHaveLength(1);
       expect(out[0].tracks[0].id).toBe('t1');
+    });
+  });
+
+  describe('paginated getSeries & Upstash caching', () => {
+    it('returns paginated series with hasMore and stable tie-breaker ordering', async () => {
+      const { service, prisma } = makeService();
+      prisma.audioSeries.findUnique.mockResolvedValue({
+        id: 's1',
+        title: 'CFC India',
+        description: 'desc',
+        speaker: 'Zac Poonen',
+        coverUrl: null,
+        trackCount: 120,
+        category: 'youtube',
+        language: 'English',
+        channelId: 'UC1',
+        channel: { name: 'CFC India', thumbnail: 'https://yt/thumb.jpg' },
+      });
+      (prisma.audioTrack as any).count = jest.fn().mockResolvedValue(120);
+      prisma.audioTrack.findMany.mockResolvedValue([
+        {
+          id: 't1',
+          seriesId: 's1',
+          title: 'Sermon 1',
+          speaker: 'Zac Poonen',
+          durationSeconds: 300,
+          audioUrl: 'https://audio.com/1',
+          streamUrl: null,
+          fallbackUrl: null,
+          ifCoverUrl: null,
+          thumbnailUrl: 'https://yt/t1.jpg',
+          youtubeVideoId: 'v1',
+          publishedAt: new Date('2026-01-01T00:00:00Z'),
+          scriptureBook: null,
+          scriptureChapter: null,
+          scriptureVerse: null,
+        },
+      ]);
+
+      const page1: any = await service.getSeries('s1', {
+        page: 1,
+        limit: 50,
+        sort: 'oldest',
+        q: 'Sermon',
+      });
+
+      expect(page1).not.toBeNull();
+      expect(page1.totalTracks).toBe(120);
+      expect(page1.hasMore).toBe(true);
+      expect(page1.channelThumbnail).toBe('https://yt/thumb.jpg');
+      expect(page1.tracks).toHaveLength(1);
+      expect(prisma.audioTrack.findMany).toHaveBeenCalledWith(
+        expect.objectContaining({
+          skip: 0,
+          take: 50,
+          orderBy: [
+            { publishedAt: 'asc' },
+            { createdAt: 'asc' },
+            { id: 'asc' },
+          ],
+        }),
+      );
+    });
+
+    it('uses CacheService.getOrSet for paginated getSeries, searchCatalog, and full getSyncData', async () => {
+      const { service, prisma } = makeService();
+      const cache = {
+        getOrSet: jest.fn(async (_ns: string, _key: string, _ttl: number, fn: () => Promise<any>) => fn()),
+      };
+      (service as any).cache = cache;
+
+      prisma.audioSeries.findUnique.mockResolvedValue(null);
+      await service.getSeries('s1', { page: 2, limit: 25, sort: 'az', q: 'Grace' });
+      expect(cache.getOrSet).toHaveBeenCalledWith(
+        'audio',
+        'series:s1:p2:l25:saz:qgrace',
+        86400,
+        expect.any(Function),
+      );
+
+      prisma.$queryRaw.mockResolvedValue([]);
+      await service.searchCatalog('Grace', 10);
+      expect(cache.getOrSet).toHaveBeenCalledWith(
+        'audio',
+        'search:10:grace',
+        3600,
+        expect.any(Function),
+      );
+
+      prisma.audioSeries.findMany.mockResolvedValue([]);
+      await service.getSyncData();
+      expect(cache.getOrSet).toHaveBeenCalledWith(
+        'audio',
+        'sync:full',
+        3600,
+        expect.any(Function),
+      );
     });
   });
 });
