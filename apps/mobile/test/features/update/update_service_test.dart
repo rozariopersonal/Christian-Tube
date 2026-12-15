@@ -105,5 +105,72 @@ void main() {
       expect(result!['latestVersion'], 'v2.0.0');
       expect(result['downloadUrl'], 'https://example.com/prod-2.0.0.apk');
     });
+
+    test('alpha channel selects versioned vX.Y.Z-alpha-N and upgrades legacy 0.0.0-alpha', () {
+      final versionedReleases = [
+        {
+          'tag_name': 'v2.1.0-alpha-10',
+          'prerelease': true,
+          'draft': false,
+          'body': 'Alpha 2.1.0 #10',
+          'assets': [
+            {
+              'name': 'christian-app-alpha.apk',
+              'browser_download_url': 'https://example.com/alpha-2.1.0-10.apk',
+              'size': 120,
+            },
+          ],
+        },
+        ...sampleReleases,
+      ];
+
+      final fromLegacy = UpdateService.selectUpdateRelease(
+        versionedReleases,
+        '0.0.0-alpha.853+853',
+        channel: 'alpha',
+        isBeta: true,
+        apkFileName: 'christian-app-alpha.apk',
+      );
+      expect(fromLegacy, isNotNull);
+      expect(fromLegacy!['latestVersion'], 'v2.1.0-alpha-10');
+
+      final fromOlderAlpha = UpdateService.selectUpdateRelease(
+        versionedReleases,
+        '2.1.0-alpha-2',
+        channel: 'alpha',
+        isBeta: true,
+        apkFileName: 'christian-app-alpha.apk',
+      );
+      expect(fromOlderAlpha, isNotNull);
+      expect(fromOlderAlpha!['latestVersion'], 'v2.1.0-alpha-10');
+
+      final upToDate = UpdateService.selectUpdateRelease(
+        versionedReleases,
+        '2.1.0-alpha-10',
+        channel: 'alpha',
+        isBeta: true,
+        apkFileName: 'christian-app-alpha.apk',
+      );
+      expect(upToDate, isNull);
+
+      final betaIgnoresVersionedAlpha = UpdateService.selectUpdateRelease(
+        versionedReleases,
+        '2.0.0-beta.1',
+        channel: 'beta',
+        isBeta: true,
+        apkFileName: 'christian-app-beta.apk',
+      );
+      expect(betaIgnoresVersionedAlpha, isNull);
+    });
+  });
+
+  group('UpdateService.isNewerVersion', () {
+    test('compares hyphen-separated and dot-separated alpha prereleases numerically', () {
+      expect(UpdateService.isNewerVersion('v2.0.0-alpha-10', '2.0.0-alpha-2'), isTrue);
+      expect(UpdateService.isNewerVersion('v2.0.0-alpha-2', '2.0.0-alpha-10'), isFalse);
+      expect(UpdateService.isNewerVersion('v2.2.1-alpha-0', '2.0.0-alpha-9'), isTrue);
+      expect(UpdateService.isNewerVersion('v2.0.0-beta.0', '2.0.0-alpha-3'), isTrue);
+      expect(UpdateService.isNewerVersion('v2.0.0', '2.0.0-alpha-3'), isTrue);
+    });
   });
 }

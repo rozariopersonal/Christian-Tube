@@ -194,6 +194,8 @@ jobs:
       - name: Resolve Version & APK Name
         id: version
         if: steps.info.outputs.skip_all != 'true'
+        env:
+          GH_TOKEN: ${{ secrets.RELEASE_PAT }}
         run: |
           CHANNEL="${{ steps.info.outputs.channel }}"
           TAG=""
@@ -203,8 +205,88 @@ jobs:
           SHOULD_PUSH_TAG="false"
 
           if [ "$CHANNEL" = "alpha" ]; then
-            TAG="alpha-${{ github.run_number }}"
-            VERSION_NAME="0.0.0-alpha.${{ github.run_number }}"
+            VERSION_NAME=$(node -e '
+              const { execSync } = require("child_process");
+              const pkgBase = require("./package.json").version.replace(/^v/i, "").split("-")[0];
+              const parseBase = (v) => v.replace(/^v/i, "").split("-")[0].split(".").map((n) => parseInt(n, 10) || 0);
+              const cmpBase = (a, b) => {
+                for (let i = 0; i < 3; i++) {
+                  if ((a[i] || 0) !== (b[i] || 0)) return (a[i] || 0) - (b[i] || 0);
+                }
+                return 0;
+              };
+
+              // Find highest non-alpha v* tag in source repo
+              const allTags = execSync("git tag -l \"v*\"", { encoding: "utf8" })
+                .split(/\r?\n/)
+                .map((t) => t.trim())
+                .filter((t) => t && !/-(?:alpha|dev)(?:[.-]|$)/i.test(t));
+
+              let latestTag = "";
+              let latestBase = [0, 0, 0];
+              for (const t of allTags) {
+                const b = parseBase(t);
+                if (!latestTag || cmpBase(b, latestBase) > 0) {
+                  latestTag = t;
+                  latestBase = b;
+                }
+              }
+
+              // Determine bump level from commits on develop since latestTag (or origin/main)
+              let logRange = "origin/main..HEAD";
+              if (latestTag) {
+                try {
+                  execSync(`git merge-base --is-ancestor "${latestTag}" HEAD`, { stdio: "ignore" });
+                  logRange = `${latestTag}..HEAD`;
+                } catch (_) {}
+              }
+              let logText = "";
+              try {
+                logText = execSync(`git log ${logRange} --format="%s%n%b"`, { encoding: "utf8" });
+              } catch (_) {}
+
+              let bump = "patch";
+              if (/BREAKING CHANGE:/i.test(logText) || /^[a-z]+(\([^)]+\))?!:/m.test(logText)) {
+                bump = "major";
+              } else if (/^feat(\([^)]+\))?:/m.test(logText)) {
+                bump = "minor";
+              }
+
+              let [maj, min, pat] = latestBase;
+              if (bump === "major") {
+                maj += 1; min = 0; pat = 0;
+              } else if (bump === "minor") {
+                min += 1; pat = 0;
+              } else {
+                pat += 1;
+              }
+              const commitNext = [maj, min, pat];
+              const pkgParsed = parseBase(pkgBase);
+              const targetBaseArr = cmpBase(pkgParsed, commitNext) > 0 ? pkgParsed : commitNext;
+              const targetBase = targetBaseArr.join(".");
+
+              // Query Christian-Tube-Releases for existing -alpha-N / -alpha.N increments
+              let existingNums = [];
+              if (process.env.GH_TOKEN) {
+                try {
+                  const raw = execSync(
+                    "gh release list --repo rozariopersonal/Christian-Tube-Releases --limit 100 --json tagName",
+                    { encoding: "utf8" }
+                  );
+                  const releases = JSON.parse(raw);
+                  const escaped = targetBase.replace(/\./g, "\\.");
+                  const re = new RegExp(`^v?${escaped}-alpha[.-](\\d+)$`, "i");
+                  for (const r of releases) {
+                    const m = (r.tagName || "").match(re);
+                    if (m) existingNums.push(parseInt(m[1], 10));
+                  }
+                } catch (_) {}
+              }
+
+              const nextAlpha = existingNums.length ? Math.max(...existingNums) + 1 : 0;
+              console.log(`${targetBase}-alpha-${nextAlpha}`);
+            ')
+            TAG="v${VERSION_NAME}"
             BUILD_NUMBER="${{ github.run_number }}"
             APK_NAME="christian-app-alpha.apk"
           else

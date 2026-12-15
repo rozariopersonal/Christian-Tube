@@ -116,9 +116,9 @@ class UpdateService {
         return false;
       }
       if (latestPre != null && currentPre != null) {
-        // Both are prereleases. Compare prerelease dot-separated identifiers.
-        final lSegments = latestPre.split('.');
-        final cSegments = currentPre.split('.');
+        // Both are prereleases. Compare prerelease dot/hyphen-separated identifiers.
+        final lSegments = latestPre.split(RegExp(r'[.-]'));
+        final cSegments = currentPre.split(RegExp(r'[.-]'));
         final minLen = lSegments.length < cSegments.length ? lSegments.length : cSegments.length;
 
         for (int i = 0; i < minLen; i++) {
@@ -245,16 +245,33 @@ class UpdateService {
       final latestTag = item['tag_name'] as String?;
       if (latestTag == null) continue;
 
+      final lowerTag = latestTag.trim().toLowerCase();
+      if (lowerTag == 'alpha-latest' || lowerTag == 'beta-latest') continue;
+
       if (isAlphaChannel) {
-        final alphaMatch = RegExp(r'^(?:alpha|dev)-(\d+)$', caseSensitive: false).firstMatch(latestTag.trim());
-        if (alphaMatch == null) continue;
-        final latestBuild = int.tryParse(alphaMatch.group(1) ?? '') ?? 0;
-        final currentBuildStr = currentVersion.contains('+') ? currentVersion.split('+').last : '';
-        final currentBuild = int.tryParse(currentBuildStr) ?? 0;
-        if (latestBuild <= currentBuild) continue;
+        final isVersionedAlpha = RegExp(
+          r'^v?\d+\.\d+\.\d+-(?:alpha|dev)[.-]\d+(?:\+\d+)?$',
+        ).hasMatch(lowerTag);
+        if (isVersionedAlpha) {
+          if (!isNewerVersion(latestTag, currentVersion)) continue;
+        } else {
+          final legacyMatch = RegExp(r'^(?:alpha|dev)-(\d+)$').firstMatch(lowerTag);
+          if (legacyMatch == null) continue;
+          final cleanCur = currentVersion.trim().toLowerCase();
+          final isLegacyCurrent =
+              cleanCur.startsWith('0.0.0-') || cleanCur.startsWith('alpha-') || cleanCur.startsWith('dev-');
+          if (!isLegacyCurrent) continue;
+          final latestBuild = int.tryParse(legacyMatch.group(1) ?? '') ?? 0;
+          final currentBuildStr = currentVersion.contains('+') ? currentVersion.split('+').last : '';
+          final currentBuild = int.tryParse(currentBuildStr) ?? 0;
+          if (latestBuild <= currentBuild) continue;
+        }
       } else {
-        final lowerTag = latestTag.toLowerCase();
-        if (lowerTag.startsWith('alpha-') || lowerTag.startsWith('dev-')) continue;
+        if (lowerTag.startsWith('alpha-') ||
+            lowerTag.startsWith('dev-') ||
+            RegExp(r'-(?:alpha|dev)(?:[.-]|$)').hasMatch(lowerTag)) {
+          continue;
+        }
         if (!isNewerVersion(latestTag, currentVersion)) continue;
       }
 
@@ -302,7 +319,10 @@ class UpdateService {
         return {
           'hasUpdate': true,
           'currentVersion': currentVersion.startsWith('v') ? currentVersion : 'v$currentVersion',
-          'latestVersion': isAlphaChannel || latestTag.startsWith('v') ? latestTag : 'v$latestTag',
+          'latestVersion': latestTag.startsWith('v') ||
+                  (isAlphaChannel && RegExp(r'^(?:alpha|dev)-\d+$', caseSensitive: false).hasMatch(latestTag.trim()))
+              ? latestTag
+              : 'v$latestTag',
           'title': item['name'] ?? '$appName $latestTag',
           'downloadUrl': apkAsset['browser_download_url'] ?? '',
           'sizeBytes': apkAsset['size'] ?? 0,
