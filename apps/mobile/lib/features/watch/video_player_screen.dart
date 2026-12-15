@@ -13,6 +13,7 @@ import '../../core/layout/content_width.dart';
 import '../../core/link/deep_link_service.dart';
 import '../../core/theme/app_tokens.dart';
 import '../../core/api/api_client.dart';
+import '../../core/services/ai_search_launcher.dart';
 import '../../core/services/user_preference_service.dart';
 import '../../core/services/user_sync_service.dart';
 import '../../core/models/video.dart';
@@ -1517,6 +1518,11 @@ class _VideoPlayerScreenState extends State<VideoPlayerScreen>
           onNote: _openNoteEditor,
           hasNote: _hasNote,
           onShare: _shareVideo,
+          onAskAi: () => AiSearchLauncher.launchVideoSummary(
+            context,
+            videoId: widget.videoId,
+            title: _video?.title,
+          ),
           shareLabel: _momentCtx != null
               ? 'Share at ${formatMomentTime(_momentCtx!.current.moment.startSeconds)}'
               : 'Share',

@@ -1,0 +1,87 @@
+import 'package:flutter/material.dart';
+import 'package:flutter_custom_tabs/flutter_custom_tabs.dart' as custom_tabs;
+import 'package:url_launcher/url_launcher.dart' as url_launcher;
+
+/// Builds Google AI Mode URLs and opens them in an in-app Custom Tab / Safari
+/// sheet, falling back to the external browser if Custom Tabs are unavailable.
+class AiSearchLauncher {
+  AiSearchLauncher._();
+
+  static const int maxEncodedUrlLength = 1900;
+
+  /// Builds a Google AI Mode (`udm=50`) URL preloaded with a summarize prompt
+  /// for the given YouTube [videoId] and optional [title].
+  static Uri buildVideoSummaryUrl({
+    required String videoId,
+    String? title,
+  }) {
+    final videoUrl = 'https://youtu.be/$videoId';
+    final cleanTitle = title?.trim();
+    final prompt = (cleanTitle != null && cleanTitle.isNotEmpty)
+        ? 'Summarize this sermon video "$cleanTitle": $videoUrl'
+        : 'Summarize this sermon video: $videoUrl';
+
+    return _buildGoogleAiUri(prompt);
+  }
+
+  static Uri _buildGoogleAiUri(String prompt) {
+    final base = Uri.https('www.google.com', '/search', {
+      'udm': '50',
+      'q': prompt,
+    });
+    if (base.toString().length <= maxEncodedUrlLength) {
+      return base;
+    }
+
+    // Binary-search / trim prompt length so the final encoded URL stays safe.
+    var trimmed = prompt;
+    while (trimmed.isNotEmpty) {
+      trimmed = trimmed.substring(0, (trimmed.length * 0.85).floor());
+      final candidate = Uri.https('www.google.com', '/search', {
+        'udm': '50',
+        'q': trimmed,
+      });
+      if (candidate.toString().length <= maxEncodedUrlLength) {
+        return candidate;
+      }
+    }
+    return Uri.https('www.google.com', '/search', {'udm': '50', 'q': ''});
+  }
+
+  /// Launches Google AI Mode in a full-height Custom Tab (Android) / pageSheet
+  /// SafariViewController (iOS), falling back to external browser on failure.
+  static Future<void> launchVideoSummary(
+    BuildContext context, {
+    required String videoId,
+    String? title,
+  }) async {
+    final uri = buildVideoSummaryUrl(videoId: videoId, title: title);
+    final colorScheme = Theme.of(context).colorScheme;
+
+    try {
+      await custom_tabs.launchUrl(
+        uri,
+        customTabsOptions: custom_tabs.CustomTabsOptions(
+          colorSchemes: custom_tabs.CustomTabsColorSchemes.defaults(
+            toolbarColor: colorScheme.surface,
+          ),
+          urlBarHidingEnabled: true,
+          showTitle: true,
+          shareState: custom_tabs.CustomTabsShareState.on,
+        ),
+        safariVCOptions: custom_tabs.SafariViewControllerOptions(
+          preferredBarTintColor: colorScheme.surface,
+          preferredControlTintColor: colorScheme.primary,
+          barCollapsingEnabled: true,
+          modalPresentationStyle:
+              custom_tabs.ViewControllerModalPresentationStyle.pageSheet,
+        ),
+      );
+    } catch (_) {
+      await url_launcher.launchUrl(
+        uri,
+        mode: url_launcher.LaunchMode.externalApplication,
+      );
+    }
+  }
+}

@@ -10,10 +10,11 @@ class VideoActionBar extends StatelessWidget {
   final VoidCallback onToggleFavourite;
   final AudioTrack? matchedAudioTrack;
   final VoidCallback? onListenAudio;
-  final VoidCallback onClip;
+  final VoidCallback? onClip;
   final VoidCallback? onNote;
   final bool hasNote;
   final VoidCallback onShare;
+  final VoidCallback? onAskAi;
   final String shareLabel;
   final VoidCallback onSave;
   final bool isSaved;
@@ -25,10 +26,11 @@ class VideoActionBar extends StatelessWidget {
     required this.onToggleFavourite,
     this.matchedAudioTrack,
     this.onListenAudio,
-    required this.onClip,
+    this.onClip,
     this.onNote,
     this.hasNote = false,
     required this.onShare,
+    this.onAskAi,
     this.shareLabel = 'Share',
     required this.onSave,
     this.isSaved = false,
@@ -54,9 +56,22 @@ class VideoActionBar extends StatelessWidget {
           onTap: onToggleFavourite,
         ),
         _ActionPill(
-          icon: Icons.content_cut,
-          label: 'Clip',
-          onTap: onClip,
+          icon: Icons.share_outlined,
+          label: shareLabel,
+          onTap: onShare,
+        ),
+        if (onAskAi != null)
+          _ActionPill(
+            icon: Icons.auto_awesome,
+            label: 'Ask AI',
+            highlighted: true,
+            onTap: onAskAi!,
+          ),
+        _ActionPill(
+          icon: isSaved ? Icons.bookmark_rounded : Icons.bookmark_add_outlined,
+          label: isSaved ? 'Saved' : 'Save',
+          highlighted: isSaved,
+          onTap: onSave,
         ),
         if (onNote != null)
           _ActionPill(
@@ -66,17 +81,6 @@ class VideoActionBar extends StatelessWidget {
             label: hasNote ? 'Note ✓' : 'Note',
             onTap: onNote!,
           ),
-        _ActionPill(
-          icon: Icons.share_outlined,
-          label: shareLabel,
-          onTap: onShare,
-        ),
-        _ActionPill(
-          icon: isSaved ? Icons.bookmark_rounded : Icons.bookmark_add_outlined,
-          label: isSaved ? 'Saved' : 'Save',
-          highlighted: isSaved,
-          onTap: onSave,
-        ),
       ],
     );
   }
