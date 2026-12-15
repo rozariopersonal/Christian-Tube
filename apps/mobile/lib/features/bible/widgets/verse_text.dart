@@ -338,11 +338,14 @@ class _VerseTextState extends State<VerseText> {
     required double iconSize,
   }) {
     final textScaler = MediaQuery.textScalerOf(context);
-    final dropCapWidget = Padding(
-      padding: const EdgeInsets.only(right: 12.0, top: 2.0),
-      child: Text(
-        '$chapterNumber',
-        style: dropCapStyle,
+    final dropCapWidget = MetaData(
+      metaData: 'dropCap',
+      child: Padding(
+        padding: const EdgeInsets.only(right: 12.0, top: 2.0),
+        child: Text(
+          '$chapterNumber',
+          style: dropCapStyle,
+        ),
       ),
     );
 

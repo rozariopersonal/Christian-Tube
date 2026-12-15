@@ -106,7 +106,7 @@ void main() {
   });
 
   testWidgets('Multi-verse selection displays single VerseActionBar and deselects cleanly', (tester) async {
-    tester.view.physicalSize = const Size(360 * 2, 640 * 2);
+    tester.view.physicalSize = const Size(360 * 2, 900 * 2);
     tester.view.devicePixelRatio = 2.0;
     addTearDown(() {
       tester.view.resetPhysicalSize();
@@ -142,23 +142,23 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(find.byType(VerseActionBar), findsOneWidget);
-    // Docked bottom sheet replaces the chapter navigator while verses are selected.
-    expect(find.byTooltip('Previous chapter'), findsNothing);
-    expect(find.byTooltip('Next chapter'), findsNothing);
+    // Chapter navigator remains visible at the bottom while verses are selected.
+    expect(find.byTooltip('Previous chapter'), findsOneWidget);
+    expect(find.byTooltip('Next chapter'), findsOneWidget);
     expect(controller.state.selectedVerses, {2});
 
-    // Tap verse 3 to multi-select (verse 3 is uncovered below verse 2).
-    await tester.tap(v3Finder, warnIfMissed: false);
-    await tester.pump(const Duration(milliseconds: 500));
+    // Tap verse 3 to multi-select.
+    await tester.tap(v3Finder);
+    await tester.pumpAndSettle();
     expect(controller.state.selectedVerses, {2, 3});
     expect(find.byType(VerseActionBar), findsOneWidget);
 
     // Deselect verses by tapping them
-    await tester.tap(v3Finder, warnIfMissed: false);
-    await tester.pump(const Duration(milliseconds: 500));
+    await tester.tap(v3Finder);
+    await tester.pumpAndSettle();
     expect(controller.state.selectedVerses, {2});
-    await tester.tap(v2Finder, warnIfMissed: false);
-    await tester.pump(const Duration(milliseconds: 500));
+    await tester.tap(v2Finder);
+    await tester.pumpAndSettle();
 
     expect(find.byType(VerseActionBar), findsNothing);
     expect(find.byTooltip('Previous chapter'), findsOneWidget);
@@ -300,7 +300,7 @@ void main() {
   });
 
   testWidgets('BookChapterSelector picks book, chapter, then verse', (tester) async {
-    tester.view.physicalSize = const Size(360 * 2, 640 * 2);
+    tester.view.physicalSize = const Size(360 * 2, 900 * 2);
     tester.view.devicePixelRatio = 2.0;
     addTearDown(() {
       tester.view.resetPhysicalSize();
@@ -376,7 +376,7 @@ void main() {
 
   testWidgets('changing appearance.fontFamily live-updates rendered verses',
       (tester) async {
-    tester.view.physicalSize = const Size(360 * 2, 640 * 2);
+    tester.view.physicalSize = const Size(360 * 2, 900 * 2);
     tester.view.devicePixelRatio = 2.0;
     addTearDown(() {
       tester.view.resetPhysicalSize();
@@ -411,7 +411,7 @@ void main() {
 
   testWidgets('tapping a font chip in the appearance sheet live-updates verses',
       (tester) async {
-    tester.view.physicalSize = const Size(360 * 2, 640 * 2);
+    tester.view.physicalSize = const Size(360 * 2, 900 * 2);
     tester.view.devicePixelRatio = 2.0;
     addTearDown(() {
       tester.view.resetPhysicalSize();

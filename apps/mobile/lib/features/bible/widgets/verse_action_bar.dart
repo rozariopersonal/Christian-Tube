@@ -135,6 +135,7 @@ class _VerseActionBarState extends State<VerseActionBar> {
         '${widget.selectedCount} ${widget.selectedCount == 1 ? 'verse' : 'verses'} selected';
 
     return Center(
+      heightFactor: 1.0,
       child: ConstrainedBox(
         constraints: const BoxConstraints(maxWidth: 640),
         child: Material(

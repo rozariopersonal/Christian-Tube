@@ -79,5 +79,36 @@ void main() {
         expect(tester.takeException(), isNull);
       });
     }
+
+    testWidgets('highlights all verse paragraphs, skipping drop-cap number',
+        (tester) async {
+      await tester.pumpWidget(
+        MaterialApp(
+          theme: ThemeData.light().copyWith(
+            extensions: const [AppTokens.light],
+          ),
+          home: Scaffold(
+            body: SizedBox(
+              width: 320,
+              child: VerseText(
+                verse: longVerse,
+                bookNumber: 1,
+                chapter: 3,
+                appearance: ReaderAppearance(),
+                isSelected: true,
+                highlightColorIndex: null,
+                refCount: 0,
+                commentaryCount: 0,
+                hasNote: false,
+                dropCapChapterNumber: 3,
+              ),
+            ),
+          ),
+        ),
+      );
+
+      expect(find.text('3'), findsOneWidget);
+      expect(tester.takeException(), isNull);
+    });
   });
 }

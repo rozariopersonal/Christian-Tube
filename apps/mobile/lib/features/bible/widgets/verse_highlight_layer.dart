@@ -119,16 +119,12 @@ class RenderVerseHighlightLayer extends RenderProxyBox {
     markNeedsPaint();
   }
 
-  List<Rect>? _cachedBands;
-  RenderParagraph? _cachedParagraph;
+  List<({Offset offset, List<Rect> bands})>? _cachedParagraphBands;
   double? _cachedWidth;
-  Offset? _cachedParagraphOffset;
 
   void _clearBandCache() {
-    _cachedBands = null;
-    _cachedParagraph = null;
+    _cachedParagraphBands = null;
     _cachedWidth = null;
-    _cachedParagraphOffset = null;
   }
 
   @override
@@ -137,14 +133,16 @@ class RenderVerseHighlightLayer extends RenderProxyBox {
     _clearBandCache();
   }
 
-  RenderParagraph? _findParagraph(RenderObject? node) {
-    if (node == null) return null;
-    if (node is RenderParagraph) return node;
-    RenderParagraph? result;
+  void _collectParagraphs(RenderObject? node, List<RenderParagraph> out) {
+    if (node == null) return;
+    if (node is RenderMetaData && node.metaData == 'dropCap') return;
+    if (node is RenderParagraph) {
+      out.add(node);
+      return;
+    }
     node.visitChildren((child) {
-      result ??= _findParagraph(child);
+      _collectParagraphs(child, out);
     });
-    return result;
   }
 
   @override
@@ -156,66 +154,67 @@ class RenderVerseHighlightLayer extends RenderProxyBox {
       return;
     }
 
-    final paragraph = _cachedParagraph ??= _findParagraph(child);
-
-    if (paragraph != null && paragraph.hasSize) {
-      final textLength = paragraph.text.toPlainText().length;
-      if (textLength > 0) {
-        final columnWidth = size.width;
-        if (_cachedBands == null || _cachedWidth != columnWidth) {
-          final selection = TextSelection(baseOffset: 0, extentOffset: textLength);
-          final rawBoxes = paragraph.getBoxesForSelection(
-            selection,
-            boxHeightStyle: BoxHeightStyle.max,
-          );
-
-          // Get offset of paragraph relative to this RenderObject
-          _cachedParagraphOffset = paragraph.localToGlobal(Offset.zero, ancestor: this);
-          _cachedBands = VerseBandGeometry.computeLineBands(
-            rawBoxes,
-            mode: _bandWidthMode,
-            columnWidth: columnWidth,
-            horizontalBleed: 5.0,
-            topBleed: _highlightColor != null ? _verticalBleed : 0.0,
-            bottomBleed: _highlightColor != null ? _verticalBleed : 0.0,
-          );
-          _cachedWidth = columnWidth;
-        }
-
-        final bands = _cachedBands!;
-        final paragraphOffset = _cachedParagraphOffset ?? Offset.zero;
-        final canvas = context.canvas;
-
-        // 1. Draw Highlight Bands or Hover Background with rounded outer corners
+    final columnWidth = size.width;
+    if (_cachedParagraphBands == null || _cachedWidth != columnWidth) {
+      final paragraphs = <RenderParagraph>[];
+      _collectParagraphs(child, paragraphs);
+      final computed = <({Offset offset, List<Rect> bands})>[];
+      for (final paragraph in paragraphs) {
+        if (!paragraph.hasSize) continue;
+        final textLength = paragraph.text.toPlainText().length;
+        if (textLength <= 0) continue;
+        final selection = TextSelection(baseOffset: 0, extentOffset: textLength);
+        final rawBoxes = paragraph.getBoxesForSelection(
+          selection,
+          boxHeightStyle: BoxHeightStyle.max,
+        );
+        final paragraphOffset =
+            paragraph.localToGlobal(Offset.zero, ancestor: this);
+        final bands = VerseBandGeometry.computeLineBands(
+          rawBoxes,
+          mode: _bandWidthMode,
+          columnWidth: columnWidth,
+          horizontalBleed: 5.0,
+          topBleed: _highlightColor != null ? _verticalBleed : 0.0,
+          bottomBleed: _highlightColor != null ? _verticalBleed : 0.0,
+        );
         if (bands.isNotEmpty) {
-          final paint = Paint()
-            ..color = fillColor
-            ..style = PaintingStyle.fill;
-
-          final radius = Radius.circular(_cornerRadius);
-
-          for (int i = 0; i < bands.length; i++) {
-            final targetRect = bands[i].shift(offset + paragraphOffset);
-            final isFirst = i == 0;
-            final isLast = i == bands.length - 1;
-
-            final rrect = RRect.fromRectAndCorners(
-              targetRect,
-              topLeft: isFirst ? radius : Radius.zero,
-              topRight: isFirst ? radius : (isLast ? radius : Radius.zero),
-              bottomLeft: isLast ? radius : Radius.zero,
-              bottomRight: isLast ? radius : Radius.zero,
-            );
-            canvas.drawRRect(rrect, paint);
-          }
+          computed.add((offset: paragraphOffset, bands: bands));
         }
+      }
+      _cachedParagraphBands = computed;
+      _cachedWidth = columnWidth;
+    }
 
-        // 2. Paint Child Content (the text and icons)
-        super.paint(context, offset);
-        return;
+    final entries = _cachedParagraphBands!;
+    if (entries.isNotEmpty) {
+      final canvas = context.canvas;
+      final paint = Paint()
+        ..color = fillColor
+        ..style = PaintingStyle.fill;
+      final radius = Radius.circular(_cornerRadius);
+
+      for (final entry in entries) {
+        final bands = entry.bands;
+        final paragraphOffset = entry.offset;
+        for (int i = 0; i < bands.length; i++) {
+          final targetRect = bands[i].shift(offset + paragraphOffset);
+          final isFirst = i == 0;
+          final isLast = i == bands.length - 1;
+
+          final rrect = RRect.fromRectAndCorners(
+            targetRect,
+            topLeft: isFirst ? radius : Radius.zero,
+            topRight: isFirst ? radius : (isLast ? radius : Radius.zero),
+            bottomLeft: isLast ? radius : Radius.zero,
+            bottomRight: isLast ? radius : Radius.zero,
+          );
+          canvas.drawRRect(rrect, paint);
+        }
       }
     }
 
+    // 2. Paint Child Content (the text and icons)
     super.paint(context, offset);
   }
 }

@@ -66,6 +66,8 @@ class _BibleScreenState extends State<BibleScreen> {
   final LayerLink _verseActionLink = LayerLink();
   final GlobalKey _verseAnchorKey = GlobalKey();
   final GlobalKey _readerStackKey = GlobalKey();
+  final GlobalKey<ScaffoldState> _scaffoldKey = GlobalKey<ScaffoldState>();
+  PersistentBottomSheetController? _selectionSheetController;
   bool _placeActionBarBelow = false;
   bool _anchorOffscreen = false;
   String? _lastTrackedChapterKey;
@@ -209,7 +211,44 @@ class _BibleScreenState extends State<BibleScreen> {
     }
   }
 
+  void _syncSelectionSheet(BibleControllerState s) {
+    if (s.selectedVerses.isNotEmpty && _selectionSheetController == null) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (!mounted || _selectionSheetController != null) return;
+        if (_controller.state.selectedVerses.isEmpty) return;
+        final sheet = _scaffoldKey.currentState?.showBottomSheet(
+          (ctx) => ListenableBuilder(
+            listenable: _controller,
+            builder: (ctx, _) {
+              final state = _controller.state;
+              if (state.selectedVerses.isEmpty) {
+                return const SizedBox.shrink();
+              }
+              return _buildSelectionBar(state);
+            },
+          ),
+          backgroundColor: Colors.transparent,
+          elevation: 0,
+        );
+        _selectionSheetController = sheet;
+        sheet?.closed.whenComplete(() {
+          if (_selectionSheetController == sheet) {
+            _selectionSheetController = null;
+          }
+          if (mounted && _controller.state.selectedVerses.isNotEmpty) {
+            _controller.clearSelection();
+          }
+        });
+      });
+    } else if (s.selectedVerses.isEmpty && _selectionSheetController != null) {
+      final sheet = _selectionSheetController;
+      _selectionSheetController = null;
+      sheet?.close();
+    }
+  }
+
   void _onControllerUpdate() {
+    _syncSelectionSheet(_controller.state);
     if (!mounted) return;
     setState(() {});
     final s = _controller.state;
@@ -703,6 +742,7 @@ class _BibleScreenState extends State<BibleScreen> {
             }
           },
           child: Scaffold(
+          key: _scaffoldKey,
           backgroundColor: appearance.background(tokens),
         appBar: isNavHidden
             ? null
@@ -764,30 +804,27 @@ BibleContent(
               ),
                   ),
                 ),
-              if (s.selectedVerses.isNotEmpty)
-                _buildSelectionBar(s)
-              else
-                AnimatedSize(
-                  duration: const Duration(milliseconds: 200),
-                  curve: Curves.easeInOut,
-                  child: isNavHidden
-                      ? const SizedBox(width: double.infinity, height: 0)
-                      : BibleBottomNav(
-                          controller: _controller,
-                          onShowBookChapterSelector: _showBookChapterSelector,
-                          onCopy: _copySelectedVerses,
-                          onShare: _shareSelectedVerses,
-                          onBookmark: _bookmarkSelectedVerses,
-                          onHighlight: _highlightSelectedVerses,
-                          onNote: _openNoteEditor,
-                          onClear: _controller.clearSelection,
-                          onStudy: null,
-                        ),
-                ),
               ],
             ),
           ],
         ),
+        ),
+        bottomNavigationBar: AnimatedSize(
+          duration: const Duration(milliseconds: 200),
+          curve: Curves.easeInOut,
+          child: (isNavHidden && s.selectedVerses.isEmpty)
+              ? const SizedBox(width: double.infinity, height: 0)
+              : BibleBottomNav(
+                  controller: _controller,
+                  onShowBookChapterSelector: _showBookChapterSelector,
+                  onCopy: _copySelectedVerses,
+                  onShare: _shareSelectedVerses,
+                  onBookmark: _bookmarkSelectedVerses,
+                  onHighlight: _highlightSelectedVerses,
+                  onNote: _openNoteEditor,
+                  onClear: _controller.clearSelection,
+                  onStudy: null,
+                ),
         ),
       ),
     );
