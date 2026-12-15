@@ -149,7 +149,7 @@ void main() {
 
     // Scroll verse 3 above the persistent bottom sheet before tapping it.
     await tester.dragFrom(
-      tester.getTopLeft(find.byType(BibleScreen)) + const Offset(100, 100),
+      const Offset(180, 220),
       const Offset(0, -140),
     );
     await tester.pumpAndSettle();
