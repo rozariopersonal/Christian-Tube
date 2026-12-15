@@ -456,8 +456,8 @@ jobs:
         with:
           python-version: '3.11'
 
-      - name: Install Pillow for Web Channel Icons
-        if: needs.detect.outputs.web == 'true'
+      - name: Install Pillow for Web & QR Icons
+        if: needs.detect.outputs.web == 'true' || needs.detect.outputs.mobile == 'true'
         run: python -m pip install --upgrade pip pillow
 
       - name: Download Artifacts (Current Run or Promoted Beta Run)
@@ -510,7 +510,8 @@ jobs:
 
           sudo apt-get update && sudo apt-get install -y qrencode
           DOWNLOAD_URL="https://github.com/$RELEASE_REPO/releases/download/$TAG/$APK_NAME"
-          qrencode -o "$DIR/download-qrcode.png" -s 10 -m 2 -l M "$DOWNLOAD_URL"
+          qrencode -o "$DIR/raw-qrcode.png" -s 10 -m 2 -l H "$DOWNLOAD_URL"
+          python scripts/generate-icons.py --qr-overlay "$DIR/raw-qrcode.png" instances/christian_tube/assets/icon.png "$CHANNEL" "$DIR/download-qrcode.png"
           node scripts/aggregate-whats-new.mjs "$TAG"
           node scripts/generate-release-notes.js "ChristianApp" "$TAG" "$CHANNEL" "$RELEASE_REPO" "$APK_NAME" "$DIR/release_body.md"
 
@@ -628,8 +629,8 @@ jobs:
         with:
           python-version: '3.11'
 
-      - name: Install Pillow for Web Icons
-        if: needs.detect.outputs.web == 'true'
+      - name: Install Pillow for Web & QR Icons
+        if: needs.detect.outputs.web == 'true' || needs.detect.outputs.mobile == 'true'
         run: python -m pip install --upgrade pip pillow
 
       - name: Download Verified Artifacts from Current Run
@@ -670,7 +671,8 @@ jobs:
 
           sudo apt-get update && sudo apt-get install -y qrencode
           DOWNLOAD_URL="https://github.com/$RELEASE_REPO/releases/download/$TAG/$APK_NAME"
-          qrencode -o "$DIR/download-qrcode.png" -s 10 -m 2 -l M "$DOWNLOAD_URL"
+          qrencode -o "$DIR/raw-qrcode.png" -s 10 -m 2 -l H "$DOWNLOAD_URL"
+          python scripts/generate-icons.py --qr-overlay "$DIR/raw-qrcode.png" instances/christian_tube/assets/icon.png "prod" "$DIR/download-qrcode.png"
           node scripts/aggregate-whats-new.mjs "$TAG"
           node scripts/generate-release-notes.js "ChristianApp" "$TAG" "prod" "$RELEASE_REPO" "$APK_NAME" "$DIR/release_body.md"
 

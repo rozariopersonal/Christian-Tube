@@ -92,7 +92,47 @@ def _write_web_assets(img, web_dir):
     img.save(os.path.join(web_dir, 'favicon.ico'), format='ICO', sizes=[(16, 16), (32, 32), (48, 48)])
 
 
+def _overlay_icon_on_qr(qr_path, icon_img, out_path):
+    qr = Image.open(qr_path).convert('RGBA')
+    qw, qh = qr.size
+    badge_size = int(min(qw, qh) * 0.22)
+    pad = max(6, int(badge_size * 0.12))
+    box_size = badge_size + pad * 2
+
+    # White rounded-square backing for high contrast & reliable scanning
+    backing = Image.new('RGBA', (box_size, box_size), (0, 0, 0, 0))
+    bdraw = ImageDraw.Draw(backing)
+    radius = max(8, int(box_size * 0.18))
+    bdraw.rounded_rectangle([0, 0, box_size - 1, box_size - 1], radius=radius, fill=(255, 255, 255, 255))
+
+    resized_icon = icon_img.resize((badge_size, badge_size), Image.Resampling.LANCZOS)
+    backing.paste(resized_icon, (pad, pad), resized_icon)
+
+    ox = (qw - box_size) // 2
+    oy = (qh - box_size) // 2
+    qr.paste(backing, (ox, oy), backing)
+    os.makedirs(os.path.dirname(os.path.abspath(out_path)), exist_ok=True)
+    qr.save(out_path, 'PNG')
+
+
 def main():
+    if '--qr-overlay' in sys.argv:
+        # Usage: python generate-icons.py --qr-overlay <qr_png> <src_icon> <channel> <out_png>
+        idx = sys.argv.index('--qr-overlay')
+        if len(sys.argv) < idx + 5:
+            print("Usage: python generate-icons.py --qr-overlay <qr_png> <src_icon> <channel> <out_png>")
+            sys.exit(1)
+        qr_path = sys.argv[idx + 1]
+        src_icon = sys.argv[idx + 2]
+        raw_channel = sys.argv[idx + 3].strip().lower()
+        out_path = sys.argv[idx + 4]
+        channel = 'beta' if raw_channel == 'true' else ('prod' if raw_channel in ('false', 'prod', 'production', '') else raw_channel)
+        icon_img = Image.open(src_icon).convert('RGBA')
+        if channel in ('alpha', 'beta'):
+            icon_img = _apply_channel_badge(icon_img, channel)
+        _overlay_icon_on_qr(qr_path, icon_img, out_path)
+        return
+
     if '--web-dir' in sys.argv:
         # Usage: python generate-icons.py <src_icon> <channel> --web-dir <web_dir>
         idx = sys.argv.index('--web-dir')
