@@ -17,7 +17,6 @@ import '../curated/services/video_groups_service.dart';
 import '../discovery/controllers/feature_discovery_controller.dart';
 import '../discovery/widgets/discover_feature_card.dart';
 import '../help/controllers/help_tour_controller.dart';
-import '../help/l10n/help_strings_resolver.dart';
 import '../help/services/tour_target_registry.dart';
 import '../profile/user_service.dart';
 import 'video_service.dart';
@@ -245,10 +244,6 @@ class _VideoFeedScreenState extends State<VideoFeedScreen> {
 
         final collapseActions =
             needsCollapsedActions(MediaQuery.sizeOf(context).width);
-        final helpStrings = HelpStringsResolver.of(
-          context,
-          overrideLangCode: HelpTourController.instance.state.langOverride,
-        );
 
         return Scaffold(
           appBar: AppBar(
@@ -300,9 +295,6 @@ class _VideoFeedScreenState extends State<VideoFeedScreen> {
                           case 'search':
                             context.push('/search');
                             break;
-                          case 'help':
-                            context.push('/help');
-                            break;
                           case 'profile':
                             context.push('/profile');
                             break;
@@ -314,14 +306,6 @@ class _VideoFeedScreenState extends State<VideoFeedScreen> {
                           child: ListTile(
                             leading: AiSearchIcon(),
                             title: Text('Search'),
-                            contentPadding: EdgeInsets.zero,
-                          ),
-                        ),
-                        PopupMenuItem(
-                          value: 'help',
-                          child: ListTile(
-                            leading: const Icon(Icons.help_outline_rounded),
-                            title: Text(helpStrings.helpTitle),
                             contentPadding: EdgeInsets.zero,
                           ),
                         ),
@@ -343,13 +327,6 @@ class _VideoFeedScreenState extends State<VideoFeedScreen> {
                       icon: const AiSearchIcon(),
                       tooltip: 'Search videos & moments',
                       onPressed: () => context.push('/search'),
-                    ),
-                    IconButton(
-                      key: TourTargetRegistry.instance
-                          .keyFor(TourKeySlot.feedHelpBtn),
-                      icon: const Icon(Icons.help_outline_rounded),
-                      tooltip: helpStrings.helpTitle,
-                      onPressed: () => context.push('/help'),
                     ),
                     if (ScreenClass.of(context).isCompact)
                       Padding(
