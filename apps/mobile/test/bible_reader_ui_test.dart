@@ -147,7 +147,11 @@ void main() {
     expect(find.byTooltip('Next chapter'), findsOneWidget);
     expect(controller.state.selectedVerses, {2});
 
-    // Tap verse 3 to multi-select (verse 3 is uncovered below verse 2).
+    // Scroll verse 3 above the persistent bottom sheet before tapping it.
+    await tester.drag(v2Finder, const Offset(0, -180));
+    await tester.pumpAndSettle();
+
+    // Tap verse 3 to multi-select.
     await tester.tap(v3Finder, warnIfMissed: false);
     await tester.pump(const Duration(milliseconds: 500));
     expect(controller.state.selectedVerses, {2, 3});
