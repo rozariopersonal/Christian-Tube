@@ -5,6 +5,18 @@ appId: org.rozario.christiantube.mobile
 - tapOn:
     text: "Later"
     optional: true
+- tapOn:
+    text: "Tamil (தமிழ்)"
+    optional: true
+- tapOn:
+    text: "English"
+    optional: true
+- assertVisible:
+    text: "Primary Bible: TAOBVSI"
+    optional: true
+- tapOn:
+    text: "Start Exploring"
+    optional: true
 
 # 1. Verify app launches and cold start succeeds
 - assertVisible:
@@ -13,32 +25,68 @@ appId: org.rozario.christiantube.mobile
 # 2. Main Feed Verification
 - assertVisible:
     text: "All"
+- takeScreenshot: "01_main_feed"
+- extendedWaitUntil:
+    visible: "Later"
+    timeout: 6000
+    optional: true
+- tapOn:
+    text: "Later"
+    optional: true
+- extendedWaitUntil:
+    notVisible: "Update Available!"
+    timeout: 10000
+    optional: true
+
+# Revisiting a root tab must not trap Back in a tab loop.
+- tapOn:
+    id: "tab_Audio"
+- assertVisible:
+    text: "YouTube Audio"
+- tapOn:
+    id: "tab_Videos"
+- pressKey: Back
+- assertVisible:
+    text: "YouTube Audio"
+- pressKey: Back
+- assertVisible:
+    text: "ChristianApp"
 
 # 3. Test Navigation Shell: Words (Micro-feed / Scripture) Tab
 - tapOn:
     id: "tab_Words"
 - assertVisible:
     text: ".*"
+- takeScreenshot: "02_words_tab"
 
-# 4. Test Navigation Shell: Audio Library Tab
+# 4. Test Navigation Shell: Audio Hub Tab
 - tapOn:
     id: "tab_Audio"
 - assertVisible:
-    text: "Audio Library"
+    text: "YouTube Audio"
+- takeScreenshot: "03_audio_tab"
 
 # 5. Test Navigation Shell: Bible Tab
 - tapOn:
     id: "tab_Bible"
 - assertVisible:
     text: ".*"
+- takeScreenshot: "04_bible_tab"
 
 # 6. Test Settings & In-App Update Engine
 - tapOn:
     id: "tab_Videos"
 - assertVisible:
     text: "ChristianApp"
-- tapOn: "Profile"
-- tapOn: "Settings"
+- tapOn: "Account & Settings"
+- tapOn: "Profile & Settings"
+- scrollUntilVisible:
+    element:
+      text: ".*Settings & Preferences.*"
+    direction: DOWN
+- tapOn: ".*Settings & Preferences.*"
+- tapOn:
+    text: ".*Tab 3 of 3.*"
 - scrollUntilVisible:
     element:
       text: ".*Check for Updates.*"
@@ -46,6 +94,7 @@ appId: org.rozario.christiantube.mobile
 - tapOn: ".*Check for Updates.*"
 - assertVisible:
     text: ".*Checking for new releases.*"
+- takeScreenshot: "05_settings_update_check"
 
 # 7. Return to Feed
 - pressKey: Back
@@ -53,3 +102,4 @@ appId: org.rozario.christiantube.mobile
     id: "tab_Videos"
 - assertVisible:
     text: "ChristianApp"
+- takeScreenshot: "06_return_to_feed"

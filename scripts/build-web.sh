@@ -12,47 +12,24 @@ echo "==> Building Angular web for instance: $INSTANCE_ID"
 
 # Determine target API base URL:
 # - Explicit API_BASE_URL env var wins
-# - Otherwise, if Vercel preview / develop branch and STAGING_API_BASE_URL is set, use it
-# - Fallback to staging URL on develop branch if not production
+# - DEPLOY_ENV=alpha (or develop branch preview) -> ALPHA_API_BASE_URL / christianapp-alpha.onrender.com
+# - DEPLOY_ENV=beta|staging -> BETA_API_BASE_URL / STAGING_API_BASE_URL / christianapp-beta.onrender.com
 EFFECTIVE_API_URL="${API_BASE_URL:-}"
-if [ -z "$EFFECTIVE_API_URL" ] && [ "${VERCEL_ENV:-}" != "production" ]; then
-  if [ -n "${STAGING_API_BASE_URL:-}" ]; then
-    EFFECTIVE_API_URL="$STAGING_API_BASE_URL"
-  elif [ "${VERCEL_GIT_COMMIT_REF:-}" = "develop" ]; then
-    EFFECTIVE_API_URL="https://christianapp-test.onrender.com"
+if [ -z "$EFFECTIVE_API_URL" ]; then
+  if [ "${DEPLOY_ENV:-}" = "alpha" ] || [ "${VERCEL_GIT_COMMIT_REF:-}" = "develop" ]; then
+    EFFECTIVE_API_URL="${ALPHA_API_BASE_URL:-https://christianapp-alpha.onrender.com}"
+  elif [ "${DEPLOY_ENV:-}" = "beta" ] || [ "${DEPLOY_ENV:-}" = "staging" ] || [ "${VERCEL_ENV:-}" != "production" ]; then
+    EFFECTIVE_API_URL="${BETA_API_BASE_URL:-${STAGING_API_BASE_URL:-https://christianapp-beta.onrender.com}}"
   fi
 fi
-
-APP_CONFIG_TS="$WEB_DIR/src/app/core/config/app-config.ts"
-RESTORE_CONFIG=0
-if [ -n "$EFFECTIVE_API_URL" ] && [ -f "$APP_CONFIG_TS" ]; then
-  echo "==> Patching Angular AppConfig.apiBaseUrl -> $EFFECTIVE_API_URL"
-  cp "$APP_CONFIG_TS" "$APP_CONFIG_TS.bak"
-  RESTORE_CONFIG=1
-  node -e "
-    const fs = require('fs');
-    const p = process.argv[1];
-    const url = process.argv[2];
-    const orig = fs.readFileSync(p, 'utf8');
-    const next = orig.replace(/(apiBaseUrl:[^\n]*)'https:\/\/[^']*'/, \"\$1'\" + url + \"'\");
-    if (next === orig) {
-      console.error('Failed to patch apiBaseUrl in', p);
-      process.exit(1);
-    }
-    fs.writeFileSync(p, next, 'utf8');
-  " "$APP_CONFIG_TS" "$EFFECTIVE_API_URL"
-fi
-
-cleanup_config() {
-  if [ "$RESTORE_CONFIG" -eq 1 ] && [ -f "$APP_CONFIG_TS.bak" ]; then
-    mv "$APP_CONFIG_TS.bak" "$APP_CONFIG_TS"
-  fi
-}
-trap cleanup_config EXIT
 
 cd "$WEB_DIR"
-npm ci
-npm run build
+if [ "${SKIP_ANGULAR_BUILD:-false}" != "true" ] || [ ! -d "$WEB_BUILD" ]; then
+  npm ci
+  npm run build
+else
+  echo "==> Reusing prebuilt Angular dist at $WEB_BUILD (SKIP_ANGULAR_BUILD=true)"
+fi
 
 # Copy well-known deep-link verification files if present (App Links / Universal Links)
 if [ -d "$WELL_KNOWN_SRC" ]; then
@@ -73,6 +50,39 @@ mkdir -p "$OUTPUT_DIR/static"
 mkdir -p "$OUTPUT_DIR/functions/og.func"
 
 cp -R "$WEB_BUILD/." "$OUTPUT_DIR/static/"
+
+# Generate channel-badged web logo & favicons (alpha / beta) when applicable
+WEB_CHANNEL="${DEPLOY_ENV:-}"
+if [ -z "$WEB_CHANNEL" ] && [ "${VERCEL_GIT_COMMIT_REF:-}" = "develop" ]; then
+  WEB_CHANNEL="alpha"
+fi
+if [ "$WEB_CHANNEL" = "staging" ]; then
+  WEB_CHANNEL="beta"
+fi
+ICON_SRC="$ROOT_DIR/instances/$INSTANCE_ID/assets/icon.png"
+if [ "$WEB_CHANNEL" = "alpha" ] || [ "$WEB_CHANNEL" = "beta" ]; then
+  if [ -f "$ICON_SRC" ]; then
+    PYTHON_BIN="$(command -v python3 || command -v python || true)"
+    if [ -n "$PYTHON_BIN" ] && "$PYTHON_BIN" -c "import PIL" 2>/dev/null; then
+      echo "==> Generating $WEB_CHANNEL web icons (logo.png, favicon.png, favicon.ico)"
+      "$PYTHON_BIN" "$ROOT_DIR/scripts/generate-icons.py" "$ICON_SRC" "$WEB_CHANNEL" --web-dir "$OUTPUT_DIR/static"
+    elif [ -f "$ROOT_DIR/apps/mobile/assets/logo.png" ]; then
+      echo "==> Copying pre-generated mobile $WEB_CHANNEL logo.png to web static assets"
+      cp "$ROOT_DIR/apps/mobile/assets/logo.png" "$OUTPUT_DIR/static/logo.png"
+      cp "$ROOT_DIR/apps/mobile/assets/logo.png" "$OUTPUT_DIR/static/favicon.png"
+    fi
+  fi
+fi
+
+if [ -n "$EFFECTIVE_API_URL" ]; then
+  echo "==> Writing runtime env-config.js (apiBaseUrl=$EFFECTIVE_API_URL)"
+  node -e "
+    const fs = require('fs');
+    const out = process.argv[1];
+    const url = process.argv[2];
+    fs.writeFileSync(out, 'window.__APP_CONFIG__ = ' + JSON.stringify({ apiBaseUrl: url }) + ';\n');
+  " "$OUTPUT_DIR/static/env-config.js" "$EFFECTIVE_API_URL"
+fi
 cp "$ROOT_DIR/serverless/og.js" "$OUTPUT_DIR/functions/og.func/index.js"
 cat > "$OUTPUT_DIR/functions/og.func/.vc-config.json" <<'VC'
 {
@@ -87,6 +97,10 @@ cat > "$OUTPUT_DIR/config.json" <<'CONFIG'
   "headers": [
     {
       "source": "/index.html",
+      "headers": [{ "key": "Cache-Control", "value": "no-cache, no-store, must-revalidate" }]
+    },
+    {
+      "source": "/env-config.js",
       "headers": [{ "key": "Cache-Control", "value": "no-cache, no-store, must-revalidate" }]
     },
     {

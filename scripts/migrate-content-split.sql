@@ -1,8 +1,8 @@
 -- Cutover migration for the split transcription / chunking / embedding pipeline.
 --
 -- The monolithic content-worker wrote transcripts AND chunks AND embeddings in
--- one atomic step. The new daemons (services/transcriber, services/chunker,
--- services/embedder) advance three independent statuses. This script is
+-- one atomic step. The local transcriber and transcript-chunker advance
+-- transcription and chunk statuses. This script is
 -- idempotent and safe to run before starting the new services; the workers also
 -- self-heal the same columns on boot, so re-runs are harmless.
 
@@ -29,7 +29,7 @@ WHERE "chunkStatus" = 'pending'
   AND EXISTS (SELECT 1 FROM "VideoChunk" vc WHERE vc."videoId" = "Video"."id");
 
 -- 3. Existing chunks that already carry vectors were embedded by the old
---    pipeline; mark them completed so the embedder does not re-embed at the
+--    pipeline; mark them completed so the vector indexer does not re-embed at the
 --    current model version.
 UPDATE "VideoChunk" SET "embeddingStatus" = 'completed'
 WHERE "embedding" IS NOT NULL

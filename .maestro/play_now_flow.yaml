@@ -1,0 +1,46 @@
+appId: org.rozario.christiantube.mobile
+---
+- launchApp:
+    clearState: true
+- tapOn:
+    text: "Later"
+    optional: true
+- tapOn:
+    text: "Start Exploring"
+    optional: true
+- extendedWaitUntil:
+    visible: "Video options"
+    timeout: 30000
+- tapOn:
+    text: "Video options"
+    index: 0
+- tapOn: "Play Now"
+- scrollUntilVisible:
+    direction: DOWN
+    visibilityPercentage: 50
+    element:
+      text: "(?s).*Video 1 of 1.*"
+- takeScreenshot: "play_now_queue_initial"
+- scrollUntilVisible:
+    direction: DOWN
+    element:
+      text: "More options"
+- tapOn:
+    text: "More options"
+    index: 0
+- tapOn: "Play Now"
+- scrollUntilVisible:
+    direction: DOWN
+    visibilityPercentage: 50
+    element:
+      text: "(?s).*Video 1 of 2.*"
+- pressKey: Back
+- scrollUntilVisible:
+    direction: UP
+    visibilityPercentage: 50
+    element:
+      text: "(?s).*Video 2 of 2.*"
+- takeScreenshot: "play_now_queue_restored"
+- pressKey: Back
+- assertVisible:
+    id: "tab_Videos"
