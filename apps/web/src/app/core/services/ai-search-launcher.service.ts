@@ -74,6 +74,37 @@ export class AiSearchLauncherService {
     this.openUrl(this.buildBibleStudyUrl(options));
   }
 
+  buildMomentsSummaryUrl(options: {
+    userQuery: string;
+    moments: Array<{ videoId: string; startSeconds: number }>;
+    responseLanguage?: string | null;
+  }): string {
+    const cleanQuery = options.userQuery.trim();
+    const langLine =
+      options.responseLanguage && options.responseLanguage.trim().length > 0
+        ? ` Respond in ${options.responseLanguage.trim()}.`
+        : '';
+
+    const links = options.moments
+      .map((m) => `https://youtu.be/${m.videoId}?t=${Math.max(0, m.startSeconds)}`)
+      .join('\n');
+
+    const prompt =
+      `Answer "${cleanQuery}" using these sermon moments. ` +
+      `Analyze up to 15 minutes from each timestamp and provide a summarized answer.${langLine}\n\n` +
+      links;
+
+    return this.buildGoogleAiUrl(prompt);
+  }
+
+  launchMomentsSummary(options: {
+    userQuery: string;
+    moments: Array<{ videoId: string; startSeconds: number }>;
+    responseLanguage?: string | null;
+  }): void {
+    this.openUrl(this.buildMomentsSummaryUrl(options));
+  }
+
   private buildGoogleAiUrl(prompt: string): string {
     const params = new URLSearchParams({ udm: '50', q: prompt });
     const full = `https://www.google.com/search?${params.toString()}`;

@@ -3,15 +3,17 @@ import { FormsModule } from '@angular/forms';
 import { ActivatedRoute, Router, RouterLink } from '@angular/router';
 import { ScreenClassService } from '../../../core/layout/screen-class.service';
 import { WebAnalyticsService } from '../../../core/analytics/web-analytics.service';
+import { AiSearchLauncherService } from '../../../core/services/ai-search-launcher.service';
 import { InfiniteScrollTriggerDirective } from '../../../shared/ui/infinite-scroll-trigger.directive';
 import { BibleVersionPickerComponent } from '../../../shared/ui/bible-version-picker.component';
 import { BibleSemanticHit } from '../../bible/models/bible.model';
 import { BibleService } from '../../bible/services/bible.service';
 import { ChannelService } from '../../channels/services/channel.service';
 import { Video, formatTimeAgo, formatViewCount } from '../models/video.model';
+import { SermonMoment, SermonRagService } from '../services/sermon-rag.service';
 import { VideoService } from '../services/video.service';
 
-type SearchTypeFilter = 'ALL' | 'VIDEO' | 'SHORT' | 'CHANNELS' | 'BIBLE';
+type SearchTypeFilter = 'ALL' | 'VIDEO' | 'SHORT' | 'CHANNELS' | 'BIBLE' | 'MOMENTS';
 type SearchSort = 'relevance' | 'latest' | 'popular';
 
 @Component({
@@ -54,7 +56,7 @@ type SearchSort = 'relevance' | 'latest' | 'popular';
           }
         </div>
 
-        @if (typeFilter() !== 'CHANNELS' && typeFilter() !== 'BIBLE') {
+        @if (typeFilter() !== 'CHANNELS' && typeFilter() !== 'BIBLE' && typeFilter() !== 'MOMENTS') {
           <select
             class="sort-select"
             aria-label="Sort search results"
@@ -68,7 +70,7 @@ type SearchSort = 'relevance' | 'latest' | 'popular';
         }
       </div>
 
-      @if (loading() && results().length === 0 && bibleResults().length === 0) {
+      @if (loading() && results().length === 0 && bibleResults().length === 0 && momentResults().length === 0) {
         <p class="hint">Searching...</p>
       } @else if (errorMessage()) {
         <div class="hint">
@@ -77,9 +79,50 @@ type SearchSort = 'relevance' | 'latest' | 'popular';
         </div>
       } @else if (query().trim().length === 0) {
         <p class="hint">Type to search sermons, worship, Bible verses, and channels.</p>
-      } @else if (filteredResults().length === 0 && matchedChannels().length === 0 && visibleBibleResults().length === 0) {
+      } @else if (filteredResults().length === 0 && matchedChannels().length === 0 && visibleBibleResults().length === 0 && momentResults().length === 0) {
         <p class="hint">No results for "{{ query() }}".</p>
       } @else {
+        @if (typeFilter() === 'MOMENTS' && momentResults().length > 0) {
+          <section class="section">
+            <div class="section-head">
+              <h2 class="section-title">Sermon Moments ({{ momentResults().length }})</h2>
+              @if (bestStrongMoments().length > 0) {
+                <button
+                  type="button"
+                  class="pill-chip active"
+                  (click)="askAiMoments()"
+                >
+                  <span class="material-symbols-rounded">auto_awesome</span>
+                  Ask AI
+                </button>
+              }
+            </div>
+            <div class="moments-list">
+              @for (m of momentResults(); track m.id) {
+                <a
+                  class="moment-card"
+                  [routerLink]="['/watch', m.videoId]"
+                  [queryParams]="{ t: m.startSeconds }"
+                >
+                  <div class="moment-top">
+                    <span class="moment-badge" [class.best]="m.tier === 'best'" [class.strong]="m.tier === 'strong'">
+                      {{ m.tier === 'best' ? 'Best match' : m.tier === 'strong' ? 'Strong match' : 'Related' }}
+                    </span>
+                    <span class="moment-time">{{ formatTimestamp(m.startSeconds) }}</span>
+                  </div>
+                  <h3 class="moment-title">{{ m.title }}</h3>
+                  @if (m.speaker) {
+                    <div class="moment-speaker">{{ m.speaker }}</div>
+                  }
+                  @if (m.text) {
+                    <p class="moment-text">{{ m.text }}</p>
+                  }
+                </a>
+              }
+            </div>
+          </section>
+        }
+
         @if (visibleBibleResults().length > 0) {
           <section class="section">
             <div class="section-head">
@@ -516,11 +559,14 @@ export class SearchComponent implements OnInit {
   readonly channels = inject(ChannelService);
   readonly screen = inject(ScreenClassService);
   private readonly analytics = inject(WebAnalyticsService);
+  private readonly sermonRag = inject(SermonRagService);
+  private readonly aiSearch = inject(AiSearchLauncherService);
 
   readonly typeFilters: readonly { id: SearchTypeFilter; label: string }[] = [
     { id: 'ALL', label: 'All' },
     { id: 'VIDEO', label: 'Videos' },
     { id: 'SHORT', label: 'Shorts' },
+    { id: 'MOMENTS', label: 'Moments' },
     { id: 'CHANNELS', label: 'Channels' },
     { id: 'BIBLE', label: 'Bible' },
   ];
@@ -530,6 +576,10 @@ export class SearchComponent implements OnInit {
   readonly sort = signal<SearchSort>('relevance');
   readonly results = signal<Video[]>([]);
   readonly bibleResults = signal<BibleSemanticHit[]>([]);
+  readonly momentResults = signal<SermonMoment[]>([]);
+  readonly bestStrongMoments = computed(() =>
+    this.momentResults().filter((m) => m.tier === 'best' || m.tier === 'strong'),
+  );
   readonly loading = signal<boolean>(false);
   readonly errorMessage = signal<string | null>(null);
   readonly hasMore = signal<boolean>(true);
@@ -579,7 +629,7 @@ export class SearchComponent implements OnInit {
       const rawType = qp.get('type') as SearchTypeFilter | null;
       const rawSort = qp.get('sort') as SearchSort | null;
       const nextType: SearchTypeFilter =
-        rawType && ['ALL', 'VIDEO', 'SHORT', 'CHANNELS', 'BIBLE'].includes(rawType)
+        rawType && ['ALL', 'VIDEO', 'SHORT', 'CHANNELS', 'BIBLE', 'MOMENTS'].includes(rawType)
           ? rawType
           : 'ALL';
       const nextSort: SearchSort =
@@ -658,6 +708,7 @@ export class SearchComponent implements OnInit {
       this.results.set([]);
       this.rawBibleResults = [];
       this.bibleResults.set([]);
+      this.momentResults.set([]);
       this.errorMessage.set(null);
       this.hasMore.set(false);
       this.loading.set(false);
@@ -681,6 +732,13 @@ export class SearchComponent implements OnInit {
     this.loading.set(true);
     try {
       const f = this.typeFilter();
+      if (f === 'MOMENTS') {
+        this.hasMore.set(false);
+        const moments = await this.sermonRag.searchMoments(q, 30);
+        if (reqId !== this.requestId) return;
+        this.momentResults.set(moments);
+        return;
+      }
       if (f === 'BIBLE') {
         this.hasMore.set(false);
         const res = await this.bibleService.searchSemantic(q, 40).catch(() => ({
@@ -769,5 +827,24 @@ export class SearchComponent implements OnInit {
 
   formatTime(iso: string): string {
     return formatTimeAgo(iso);
+  }
+
+  formatTimestamp(seconds: number): string {
+    const mins = Math.floor(seconds / 60);
+    const secs = Math.floor(seconds % 60);
+    return `${mins}:${secs.toString().padStart(2, '0')}`;
+  }
+
+  askAiMoments(): void {
+    const q = this.query().trim();
+    const moments = this.bestStrongMoments();
+    if (!q || moments.length === 0) return;
+    this.aiSearch.launchMomentsSummary({
+      userQuery: q,
+      moments: moments.map((m) => ({
+        videoId: m.videoId,
+        startSeconds: m.startSeconds,
+      })),
+    });
   }
 }
