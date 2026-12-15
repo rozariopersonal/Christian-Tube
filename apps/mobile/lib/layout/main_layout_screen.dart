@@ -311,8 +311,9 @@ class _MainLayoutScreenState extends State<MainLayoutScreen>
 
           switch (navMode) {
             case AppNavMode.bottomBar:
-              final isBiblePage = currentPath.startsWith('/bible');
-              final isHidden = isBiblePage && service.isBibleNavHidden;
+              // Keep the app bottom bar stationary on Bible so the docked
+              // BibleBottomNav chapter navigator never shifts away on scroll.
+              const isHidden = false;
               return Scaffold(
                 body: Stack(
                   fit: StackFit.expand,

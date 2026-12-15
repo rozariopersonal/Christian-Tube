@@ -131,8 +131,9 @@ void main() {
     await tester.tap(find.byKey(VerseActionBar.noteKey));
     await tester.pumpAndSettle();
 
-    expect(find.byKey(VerseActionBar.expandPaletteKey), findsNothing);
-    expect(find.byKey(VerseActionBar.bookmarkKey), findsNothing);
+    expect(find.byKey(VerseActionBar.expandPaletteKey), findsOneWidget);
+    expect(find.byKey(VerseActionBar.bookmarkKey), findsOneWidget);
+    expect(find.text('Swipe down'), findsOneWidget);
     expect(find.byKey(VerseActionBar.relatedTabKey), findsOneWidget);
     expect(find.byKey(VerseActionBar.savedTabKey), findsOneWidget);
     expect(find.text('YOUR NOTE'), findsOneWidget);
