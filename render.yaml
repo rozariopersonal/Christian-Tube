@@ -88,7 +88,7 @@ services:
       - key: YOUTUBE_SYNC_ENABLED
         value: "true"
       - key: SYNC_ON_BOOT
-        value: "false"
+        value: "true"
       - key: CLONE_DB_ON_DEPLOY
         value: "true"
       - key: NEON_API_KEY
@@ -174,7 +174,7 @@ services:
       - key: YOUTUBE_SYNC_ENABLED
         value: "true"
       - key: SYNC_ON_BOOT
-        value: "false"
+        value: "true"
       - key: CLONE_DB_ON_DEPLOY
         value: "false"
       - key: DATABASE_URL

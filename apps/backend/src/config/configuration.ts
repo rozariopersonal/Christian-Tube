@@ -40,6 +40,7 @@ export default () => {
     port: parseInt(process.env.PORT || '3000', 10),
     instanceId,
     appName: process.env.APP_NAME || instanceConfig.appName || 'ChristianApp',
+    apiBaseUrl: process.env.API_BASE_URL || process.env.RENDER_EXTERNAL_URL,
     databaseUrl: process.env.DATABASE_URL,
     googleClientId: process.env.GOOGLE_CLIENT_ID || instanceConfig.googleClientId,
     googleClientIds,
