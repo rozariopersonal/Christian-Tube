@@ -44,15 +44,18 @@ import {
   ScriptureRefParserService,
   ScriptureSpanToken,
 } from '../../books/services/scripture-ref-parser.service';
-import { ArticleData, ArticleLine } from '../models/article.model';
+import {
+  ArticleData,
+  ArticleLine,
+  formatArticleDate,
+  isArticleQuote,
+} from '../models/article.model';
 import { ArticlesService } from '../services/articles.service';
 
 @Component({
   selector: 'app-article-reader',
   standalone: true,
   imports: [
-    ReaderColumnsToggleComponent,
-    ReaderTypographyToggleComponent,
     ReaderSpreadFooterComponent,
     TextSelectionPopoverComponent,
     ReaderAutoFullscreenToggleComponent,
@@ -70,18 +73,28 @@ import { ArticlesService } from '../services/articles.service';
     </ng-template>
 
     <ng-template #topbarRight>
-      <app-reader-columns-toggle />
-      <app-reader-typography-toggle />
-      <app-reader-auto-fullscreen-toggle />
-      <div class="tb-actions-pill">
+      <div class="tb-font-stepper" aria-label="Font size">
         <button
           type="button"
-          class="tb-action-btn"
-          title="Share article link"
-          (click)="shareArticle()"
+          class="tb-font-btn"
+          aria-label="Decrease font size"
+          title="Decrease font size"
+          (click)="appearance.stepFontSize(-1)"
         >
-          <span class="material-symbols-rounded">share</span>
+          −
         </button>
+        <span class="tb-font-val">{{ appearance.fontSize() }}</span>
+        <button
+          type="button"
+          class="tb-font-btn"
+          aria-label="Increase font size"
+          title="Increase font size"
+          (click)="appearance.stepFontSize(1)"
+        >
+          +
+        </button>
+      </div>
+      <div class="tb-actions-pill">
         <button
           type="button"
           class="tb-action-btn"
@@ -91,15 +104,37 @@ import { ArticlesService } from '../services/articles.service';
         >
           <span class="material-symbols-rounded">palette</span>
         </button>
-        <button
-          type="button"
-          class="tb-action-btn"
-          title="Focus mode (F)"
-          aria-label="Focus mode"
-          (click)="immersive.set(true)"
-        >
-          <span class="material-symbols-rounded">fullscreen</span>
-        </button>
+        <div class="tb-menu-wrap">
+          <button
+            type="button"
+            class="tb-action-btn"
+            aria-label="More article options"
+            title="Share & Focus Mode"
+            (click)="menuOpen.set(!menuOpen())"
+          >
+            <span class="material-symbols-rounded">more_vert</span>
+          </button>
+          @if (menuOpen()) {
+            <div class="tb-overflow-menu" (click)="menuOpen.set(false)">
+              <button
+                type="button"
+                class="tb-menu-item"
+                (click)="shareArticle()"
+              >
+                <span class="material-symbols-rounded">share</span>
+                Share Article
+              </button>
+              <button
+                type="button"
+                class="tb-menu-item"
+                (click)="immersive.set(true)"
+              >
+                <span class="material-symbols-rounded">fullscreen</span>
+                Focus Mode
+              </button>
+            </div>
+          }
+        </div>
       </div>
     </ng-template>
 
@@ -165,13 +200,20 @@ import { ArticlesService } from '../services/articles.service';
         [attr.data-margin]="appearance.bookMargin()"
       >
         @if (loading()) {
-          <p class="status-msg">Loading article...</p>
+          <div class="reader-skeleton" aria-label="Loading article">
+            <div class="sk-eyebrow"></div>
+            <div class="sk-title"></div>
+            <div class="sk-meta"></div>
+            @for (_ of skeletons; track $index) {
+              <div class="sk-para" [class.short]="$index % 3 === 2"></div>
+            }
+          </div>
         } @else if (error()) {
-          <p class="status-msg">{{ error() }}</p>
+          <p class="status-msg ca-text-swap">{{ error() }}</p>
         } @else if (article(); as art) {
-          <div class="spread-viewport" #spreadViewport>
+          <div class="spread-viewport ca-page-forward" #spreadViewport>
             <div class="spread-track" [attr.data-cols]="isPaginated() ? effectiveCols() : 1">
-            <header class="article-hero">
+            <header class="article-hero ca-text-swap">
               <span class="hero-eyebrow">
                 Word for the Week · {{ lang().toUpperCase() }}
               </span>
@@ -180,7 +222,7 @@ import { ArticlesService } from '../services/articles.service';
                 <span>{{ art.author }}</span>
                 @if (art.date) {
                   <span>·</span>
-                  <span>{{ art.date }}</span>
+                  <span>{{ formatDate(art.date) }}</span>
                 }
                 <span>·</span>
                 <span>{{ readingMinutes() }} min read</span>
@@ -198,10 +240,55 @@ import { ArticlesService } from '../services/articles.service';
             >
             @for (item of parsedLines(); track $index) {
               @if (item.line.isHeading) {
-                <h2 class="article-heading">{{ item.line.text }}</h2>
+                <h2
+                  class="article-heading"
+                  [class.ca-stagger-item]="!isPaginated() && $index < 8"
+                  [style.--stagger-i]="$index"
+                >{{ item.line.text }}</h2>
+              } @else if (isQuoteLine(item.line)) {
+                <blockquote
+                  class="article-quote"
+                  [class.ca-stagger-item]="!isPaginated() && $index < 8"
+                  [style.--stagger-i]="$index"
+                >
+                  <span class="quote-glyph" aria-hidden="true">“</span>
+                  <p
+                    class="article-para quote-text"
+                    [attr.data-hl-scope]="articleScopeKey()"
+                    [attr.data-hl-line]="$index"
+                    (mouseup)="onTextSelectionChange()"
+                    (touchend)="onTextSelectionChange()"
+                  >
+                    @for (tok of item.tokens; track $index) {
+                      @if (tok.ref) {
+                        <button
+                          type="button"
+                          class="scripture-link"
+                          [class.inline-hl]="!!tok.highlightColor"
+                          [style.background-color]="tok.highlightColor ?? null"
+                          [style.color]="tok.highlightColor ? contrastColor(tok.highlightColor) : null"
+                          (click)="activeScriptureRef.set(tok.ref!)"
+                        >
+                          {{ tok.text }}
+                        </button>
+                      } @else if (tok.highlightColor) {
+                        <mark
+                          class="inline-hl"
+                          [style.background-color]="tok.highlightColor"
+                          [style.color]="contrastColor(tok.highlightColor)"
+                          (click)="onHighlightMarkClick($event, tok.highlightRange)"
+                        >{{ tok.text }}</mark>
+                      } @else {
+                        <span>{{ tok.text }}</span>
+                      }
+                    }
+                  </p>
+                </blockquote>
               } @else {
                 <p
                   class="article-para"
+                  [class.ca-stagger-item]="!isPaginated() && $index < 8"
+                  [style.--stagger-i]="$index"
                   [attr.data-hl-scope]="articleScopeKey()"
                   [attr.data-hl-line]="$index"
                   (mouseup)="onTextSelectionChange()"
@@ -289,27 +376,6 @@ import { ArticlesService } from '../services/articles.service';
         transition: background-color 180ms ease, color 180ms ease;
       }
 
-      .article-page[data-paper='paper'] {
-        --reader-bg: #faf8f5;
-        --reader-fg: #1f2937;
-        --reader-muted: #6b7280;
-        --reader-border: rgba(31, 41, 55, 0.12);
-      }
-
-      .article-page[data-paper='sepia'] {
-        --reader-bg: #f4ecd8;
-        --reader-fg: #433422;
-        --reader-muted: #78644c;
-        --reader-border: rgba(67, 52, 34, 0.14);
-      }
-
-      .article-page[data-paper='night'] {
-        --reader-bg: #121620;
-        --reader-fg: #e2e8f0;
-        --reader-muted: #94a3b8;
-        --reader-border: rgba(226, 232, 240, 0.12);
-      }
-
       .reader-bar {
         position: sticky;
         top: var(--shell-top-offset);
@@ -357,6 +423,81 @@ import { ArticlesService } from '../services/articles.service';
         overflow: hidden;
         text-overflow: ellipsis;
         min-width: 0;
+      }
+
+      .tb-font-stepper {
+        display: inline-flex;
+        align-items: center;
+        height: 32px;
+        padding: 0 2px;
+        border-radius: var(--radius-pill);
+        background-color: var(--surface-variant);
+        border: 1px solid var(--surface-border);
+      }
+
+      .tb-font-btn {
+        width: 26px;
+        height: 28px;
+        border-radius: var(--radius-pill);
+        display: grid;
+        place-items: center;
+        color: var(--on-surface);
+        font-size: 15px;
+        font-weight: 600;
+      }
+
+      .tb-font-btn:hover {
+        background-color: var(--accent-soft);
+        color: var(--accent);
+      }
+
+      .tb-font-val {
+        min-width: 22px;
+        text-align: center;
+        font-size: 12px;
+        font-weight: 600;
+        color: var(--on-surface-muted);
+      }
+
+      .tb-menu-wrap {
+        position: relative;
+      }
+
+      .tb-overflow-menu {
+        position: absolute;
+        top: calc(100% + 6px);
+        right: 0;
+        min-width: 170px;
+        padding: 6px;
+        border-radius: var(--radius-md);
+        background-color: var(--surface);
+        border: 1px solid var(--surface-border);
+        box-shadow: 0 10px 28px color-mix(in srgb, var(--scrim) 24%, transparent);
+        display: flex;
+        flex-direction: column;
+        gap: 2px;
+        z-index: 60;
+      }
+
+      .tb-menu-item {
+        display: flex;
+        align-items: center;
+        gap: 8px;
+        padding: 8px 10px;
+        border-radius: var(--radius-sm);
+        color: var(--on-surface);
+        font-size: 13px;
+        font-weight: 500;
+        text-align: left;
+      }
+
+      .tb-menu-item:hover {
+        background-color: var(--surface-variant);
+      }
+
+      .tb-menu-item .material-symbols-rounded {
+        font-size: 18px;
+        color: var(--on-surface-muted);
       }
 
       .tb-actions-pill {
@@ -429,6 +570,7 @@ import { ArticlesService } from '../services/articles.service';
         height: 40px;
         border-radius: var(--radius-pill);
         background-color: var(--surface);
+        color: var(--on-surface);
         border: 1px solid var(--surface-border);
         display: grid;
         place-items: center;
@@ -573,6 +715,73 @@ import { ArticlesService } from '../services/articles.service';
         margin: 0;
       }
 
+      .article-quote {
+        margin: 0.4em 0 1.35em;
+        padding: 14px 16px;
+        border-radius: var(--radius-lg);
+        background: color-mix(in srgb, var(--accent) 8%, transparent);
+        border: 1px solid color-mix(in srgb, var(--accent) 22%, transparent);
+        border-left: 4px solid var(--accent);
+        display: flex;
+        align-items: flex-start;
+        gap: 10px;
+      }
+
+      .quote-glyph {
+        font-size: 2rem;
+        line-height: 0.9;
+        font-weight: 700;
+        color: color-mix(in srgb, var(--accent) 55%, transparent);
+        user-select: none;
+        flex-shrink: 0;
+      }
+
+      .quote-text {
+        margin: 0;
+        font-style: italic;
+        font-weight: 500;
+      }
+
+      .reader-skeleton {
+        padding: 20px 0;
+        display: flex;
+        flex-direction: column;
+        gap: 12px;
+      }
+
+      .sk-eyebrow {
+        width: 140px;
+        height: 20px;
+        border-radius: var(--radius-full);
+        background: var(--surface-variant);
+      }
+
+      .sk-title {
+        width: 78%;
+        height: 28px;
+        border-radius: var(--radius-sm);
+        background: var(--surface-variant);
+      }
+
+      .sk-meta {
+        width: 180px;
+        height: 14px;
+        margin-bottom: 12px;
+        border-radius: var(--radius-sm);
+        background: var(--surface-variant);
+      }
+
+      .sk-para {
+        width: 100%;
+        height: 15px;
+        border-radius: var(--radius-sm);
+        background: var(--surface-variant);
+      }
+
+      .sk-para.short {
+        width: 72%;
+      }
+
       .inline-hl {
         color: #111827;
         border-radius: 3px;
@@ -695,6 +904,7 @@ export class ArticleReaderComponent implements OnInit, AfterViewInit {
   readonly loading = signal<boolean>(true);
   readonly error = signal<string | null>(null);
   readonly showAppearance = signal<boolean>(false);
+  readonly menuOpen = signal<boolean>(false);
   readonly immersive = signal<boolean>(false);
   readonly activeScriptureRef = signal<ParsedScriptureRef | null>(null);
   readonly lookupWord = signal<string | null>(null);
@@ -869,19 +1079,29 @@ export class ArticleReaderComponent implements OnInit, AfterViewInit {
     );
   }
 
+  private loadSeq = 0;
+  readonly skeletons = Array.from({ length: 6 });
+  readonly formatDate = formatArticleDate;
+  readonly isQuoteLine = isArticleQuote;
+
   private async load(id: string, lang: string): Promise<void> {
+    const seq = ++this.loadSeq;
     this.lang.set(lang);
     this.loading.set(true);
     this.error.set(null);
     try {
       const data = await this.articlesService.fetchArticle(id, lang);
+      if (seq !== this.loadSeq) return;
       this.article.set(data);
     } catch (err) {
+      if (seq !== this.loadSeq) return;
       this.error.set(
         err instanceof Error ? err.message : 'Unable to load article',
       );
     } finally {
-      this.loading.set(false);
+      if (seq === this.loadSeq) {
+        this.loading.set(false);
+      }
     }
   }
 

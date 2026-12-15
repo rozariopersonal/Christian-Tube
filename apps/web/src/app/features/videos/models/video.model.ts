@@ -14,6 +14,11 @@ export interface Video {
   isLive: boolean;
   type?: string;
   category?: string;
+  groupId?: string;
+  groupName?: string;
+  groupIconName?: string;
+  groupIconColor?: string;
+  mediaKind?: string;
 }
 
 export function normalizeVideo(raw: Record<string, unknown>): Video {
@@ -64,7 +69,28 @@ export function normalizeVideo(raw: Record<string, unknown>): Video {
     isLive: Boolean(raw['isLive'] ?? raw['is_live'] ?? false),
     type: raw['type'] ? String(raw['type']) : undefined,
     category: raw['category'] ? String(raw['category']) : undefined,
+    groupId: raw['groupId'] ? String(raw['groupId']) : undefined,
+    groupName: raw['groupName'] ? String(raw['groupName']) : undefined,
+    groupIconName: raw['groupIconName'] ? String(raw['groupIconName']) : undefined,
+    groupIconColor: raw['groupIconColor']
+      ? String(raw['groupIconColor'])
+      : undefined,
+    mediaKind: raw['mediaKind'] ? String(raw['mediaKind']) : undefined,
   };
+}
+
+export function parseDurationSeconds(duration?: string): number {
+  if (!duration) return 0;
+  const trimmed = duration.trim();
+  if (!trimmed || trimmed === '0:00') return 0;
+  const parts = trimmed.split(':').map((p) => Number(p));
+  if (parts.some((n) => !Number.isFinite(n) || n < 0)) return 0;
+  if (parts.length === 1) return Math.floor(parts[0]);
+  if (parts.length === 2) return Math.floor(parts[0] * 60 + parts[1]);
+  if (parts.length === 3) {
+    return Math.floor(parts[0] * 3600 + parts[1] * 60 + parts[2]);
+  }
+  return 0;
 }
 
 export function formatViewCount(views: number): string {

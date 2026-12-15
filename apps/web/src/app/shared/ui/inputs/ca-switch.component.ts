@@ -1,0 +1,117 @@
+import { ChangeDetectionStrategy, Component, input, output } from '@angular/core';
+
+@Component({
+  selector: 'ca-switch',
+  standalone: true,
+  changeDetection: ChangeDetectionStrategy.OnPush,
+  template: `
+    <label class="ca-switch-row" [class.is-disabled]="disabled()">
+      <button
+        type="button"
+        role="switch"
+        class="switch-track"
+        [class.is-checked]="checked()"
+        [disabled]="disabled()"
+        [attr.aria-checked]="checked()"
+        [attr.aria-label]="label() || 'Toggle'"
+        (click)="toggle()"
+      >
+        <span class="switch-thumb"></span>
+      </button>
+      @if (label() || description()) {
+        <span class="switch-copy">
+          @if (label()) {
+            <span class="switch-label">{{ label() }}</span>
+          }
+          @if (description()) {
+            <span class="switch-desc">{{ description() }}</span>
+          }
+        </span>
+      }
+    </label>
+  `,
+  styles: [
+    `
+      :host {
+        display: inline-block;
+      }
+
+      .ca-switch-row {
+        display: inline-flex;
+        align-items: center;
+        gap: var(--space-3);
+        cursor: pointer;
+        user-select: none;
+      }
+
+      .is-disabled {
+        opacity: 0.45;
+        cursor: not-allowed;
+      }
+
+      .switch-track {
+        position: relative;
+        width: 44px;
+        height: 24px;
+        border-radius: var(--radius-pill);
+        background-color: var(--surface-variant);
+        border: var(--border-hairline) solid var(--surface-border-strong);
+        flex-shrink: 0;
+        transition:
+          background-color var(--dur-fast) var(--ease-standard),
+          border-color var(--dur-fast) var(--ease-standard);
+      }
+
+      .switch-track.is-checked {
+        background-color: var(--accent);
+        border-color: var(--accent);
+      }
+
+      .switch-thumb {
+        position: absolute;
+        inset-block-start: 2px;
+        inset-inline-start: 2px;
+        width: 18px;
+        height: 18px;
+        border-radius: 50%;
+        background-color: var(--on-surface-muted);
+        transition:
+          transform var(--dur-fast) var(--ease-standard),
+          background-color var(--dur-fast) var(--ease-standard);
+      }
+
+      .switch-track.is-checked .switch-thumb {
+        transform: translateX(20px);
+        background-color: var(--on-accent);
+      }
+
+      .switch-copy {
+        display: flex;
+        flex-direction: column;
+      }
+
+      .switch-label {
+        font-size: var(--text-body-md);
+        font-weight: 500;
+      }
+
+      .switch-desc {
+        font-size: var(--text-body-sm);
+        color: var(--on-surface-muted);
+      }
+    `,
+  ],
+})
+export class CaSwitchComponent {
+  readonly label = input<string | undefined>(undefined);
+  readonly description = input<string | undefined>(undefined);
+  readonly checked = input(false);
+  readonly disabled = input(false);
+
+  readonly changed = output<boolean>();
+
+  protected toggle(): void {
+    if (this.disabled()) return;
+    this.changed.emit(!this.checked());
+  }
+}

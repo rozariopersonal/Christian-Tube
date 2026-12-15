@@ -17,13 +17,20 @@ import { ActivatedRoute, Router, RouterLink } from '@angular/router';
 import { combineLatest } from 'rxjs';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { ScreenClassService } from '../../../core/layout/screen-class.service';
+import { WebAnalyticsService } from '../../../core/analytics/web-analytics.service';
+import { AiSearchLauncherService } from '../../../core/services/ai-search-launcher.service';
 import { NoteEditorModalComponent } from '../../../shared/ui/note-editor-modal.component';
+import { SaveToPlaylistModalService } from '../../../shared/ui/save-to-playlist-modal.service';
+import { ToastService } from '../../../shared/ui/toast.service';
+import { AudioPlayerService } from '../../audio/services/audio-player.service';
 import { ChannelService } from '../../channels/services/channel.service';
 import {
   Video,
   formatTimeAgo,
   formatViewCount,
+  parseDurationSeconds,
 } from '../models/video.model';
+import { PlaylistService } from '../services/playlist.service';
 import { VideoLibraryService } from '../services/video-library.service';
 import { VideoNotesService } from '../services/video-notes.service';
 import { VideoPlayerService } from '../services/video-player.service';
@@ -124,7 +131,8 @@ function ensureYouTubeIframeApi(): Promise<void> {
                   playsinline
                   (loadedmetadata)="onVideoLoaded($event)"
                   (timeupdate)="onNativeTimeUpdate($event)"
-                  (ended)="onPlaybackEnded()"
+                  (pause)="saveCurrentProgress()"
+                  (ended)="markCurrentVideoCompleted(); onPlaybackEnded()"
                 ></video>
               } @else {
                 <div #ytHost class="yt-host"></div>
@@ -146,25 +154,47 @@ function ensureYouTubeIframeApi(): Promise<void> {
               <h1 class="video-title">{{ video()!.title }}</h1>
 
               <div class="channel-bar">
-                <a class="channel-link" [routerLink]="['/channels', video()!.channelId]">
-                  @if (video()!.channelAvatarUrl) {
-                    <img
-                      class="ch-avatar"
-                      [src]="video()!.channelAvatarUrl"
-                      [alt]="video()!.channelTitle"
-                    />
-                  } @else {
-                    <span class="ch-avatar fallback">
-                      {{ video()!.channelTitle.slice(0, 1).toUpperCase() }}
-                    </span>
-                  }
-                  <div class="ch-meta">
-                    <span class="ch-name">{{ video()!.channelTitle }}</span>
-                    @if (video()!.subscriberCount) {
-                      <span class="ch-subs">{{ video()!.subscriberCount }}</span>
+                @if (video()!.channelId) {
+                  <a class="channel-link" [routerLink]="['/channels', video()!.channelId]">
+                    @if (video()!.channelAvatarUrl) {
+                      <img
+                        class="ch-avatar"
+                        [src]="video()!.channelAvatarUrl"
+                        [alt]="video()!.channelTitle"
+                      />
+                    } @else {
+                      <span class="ch-avatar fallback">
+                        {{ video()!.channelTitle.slice(0, 1).toUpperCase() }}
+                      </span>
                     }
+                    <div class="ch-meta">
+                      <span class="ch-name">{{ video()!.channelTitle }}</span>
+                      @if (video()!.subscriberCount) {
+                        <span class="ch-subs">{{ video()!.subscriberCount }}</span>
+                      }
+                    </div>
+                  </a>
+                } @else {
+                  <div class="channel-link">
+                    @if (video()!.channelAvatarUrl) {
+                      <img
+                        class="ch-avatar"
+                        [src]="video()!.channelAvatarUrl"
+                        [alt]="video()!.channelTitle"
+                      />
+                    } @else {
+                      <span class="ch-avatar fallback">
+                        {{ video()!.channelTitle.slice(0, 1).toUpperCase() }}
+                      </span>
+                    }
+                    <div class="ch-meta">
+                      <span class="ch-name">{{ video()!.channelTitle }}</span>
+                      @if (video()!.groupName) {
+                        <span class="ch-subs">{{ video()!.groupName }}</span>
+                      }
+                    </div>
                   </div>
-                </a>
+                }
 
                 @if (video()!.channelId) {
                   <button
@@ -178,30 +208,33 @@ function ensureYouTubeIframeApi(): Promise<void> {
                 }
 
                 <div class="bar-actions">
-                  <button type="button" class="pill-chip" [class.active]="isLiked()" (click)="toggleLike()" [attr.aria-pressed]="isLiked()">
-                    <span class="material-symbols-rounded" [class.filled]="isLiked()">favorite</span>
-                    {{ isLiked() ? 'Liked' : 'Like' }}
-                  </button>
-                  <button
-                    type="button"
-                    class="pill-chip"
-                    [class.active]="isLiked()"
-                    (click)="toggleLike()"
-                  >
-                    <span class="material-symbols-rounded">thumb_up</span>
-                    {{ isLiked() ? 'Liked' : 'Like' }}
+                  <button type="button" class="pill-chip" [class.active]="isFavourite()" (click)="toggleFavourite()" [attr.aria-pressed]="isFavourite()">
+                    <span class="material-symbols-rounded" [class.filled]="isFavourite()">favorite</span>
+                    Favourite
                   </button>
 
                   <button
                     type="button"
                     class="pill-chip"
                     [class.active]="isWatchLater()"
-                    (click)="library.toggleWatchLater(video()!)"
+                    (click)="toggleWatchLater()"
                   >
                     <span class="material-symbols-rounded">
                       {{ isWatchLater() ? 'bookmark_added' : 'watch_later' }}
                     </span>
                     {{ isWatchLater() ? 'Saved' : 'Watch Later' }}
+                  </button>
+
+                  <button
+                    type="button"
+                    class="pill-chip"
+                    [class.active]="isSavedAnywhere()"
+                    (click)="openSaveModal()"
+                  >
+                    <span class="material-symbols-rounded">
+                      {{ isSavedAnywhere() ? 'playlist_add_check' : 'playlist_add' }}
+                    </span>
+                    Save
                   </button>
 
                   <button
@@ -234,6 +267,15 @@ function ensureYouTubeIframeApi(): Promise<void> {
 
                   <button
                     type="button"
+                    class="pill-chip active"
+                    (click)="askAi()"
+                  >
+                    <span class="material-symbols-rounded">auto_awesome</span>
+                    Ask AI
+                  </button>
+
+                  <button
+                    type="button"
                     class="pill-chip"
                     title="Mini player"
                     (click)="minimizeToMini()"
@@ -254,6 +296,12 @@ function ensureYouTubeIframeApi(): Promise<void> {
                   }
                   @if (video()!.category) {
                     <span class="cat-badge">{{ video()!.category }}</span>
+                  }
+                  @if (library.isWatched(video()!.id)) {
+                    <span class="watched-pill">
+                      <span class="material-symbols-rounded watched-pill-icon">check_circle</span>
+                      Watched
+                    </span>
                   }
                 </div>
 
@@ -286,6 +334,48 @@ function ensureYouTubeIframeApi(): Promise<void> {
           </div>
 
           <aside class="sidebar-col">
+            @if (activePlaylist(); as pl) {
+              <div class="queue-box playlist-box">
+                <div class="queue-head">
+                  <a class="section-heading playlist-link" [routerLink]="['/playlists', pl.id]">
+                    {{ pl.title }}
+                  </a>
+                  <span class="playlist-progress">
+                    {{ playlistTrackIndex() >= 0 ? playlistTrackIndex() + 1 : '-' }}/{{ pl.videos.length }}
+                  </span>
+                </div>
+                <div class="related-list playlist-tracks">
+                  @for (track of pl.videos; track track.id; let idx = $index) {
+                    <a
+                      class="related-row"
+                      [class.now-playing]="track.id === video()!.id"
+                      [routerLink]="['/watch', track.id]"
+                      [queryParams]="{ playlist: pl.id }"
+                    >
+                      <span class="pl-idx">{{ idx + 1 }}</span>
+                      <div class="rel-thumb-wrap">
+                        <img
+                          class="rel-thumb"
+                          [src]="track.thumbnailUrl"
+                          [alt]="track.title"
+                          loading="lazy"
+                        />
+                        @if (track.id === video()!.id) {
+                          <span class="rel-playing">Playing</span>
+                        } @else if (track.duration && track.duration !== '0:00') {
+                          <span class="rel-dur">{{ track.duration }}</span>
+                        }
+                      </div>
+                      <div class="rel-meta">
+                        <span class="rel-title">{{ track.title }}</span>
+                        <span class="rel-sub">{{ track.channelTitle }}</span>
+                      </div>
+                    </a>
+                  }
+                </div>
+              </div>
+            }
+
             @if (library.queue().length > 0) {
               <div class="queue-box">
                 <div class="queue-head">
@@ -330,7 +420,7 @@ function ensureYouTubeIframeApi(): Promise<void> {
                 <input
                   type="checkbox"
                   [ngModel]="library.autoplay()"
-                  (ngModelChange)="library.setAutoplay($event)"
+                  (ngModelChange)="setAutoplay($event)"
                 />
               </label>
             </div>
@@ -636,6 +726,21 @@ function ensureYouTubeIframeApi(): Promise<void> {
         font-size: 11px;
       }
 
+      .watched-pill {
+        display: inline-flex;
+        align-items: center;
+        gap: 4px;
+        padding: 2px 8px;
+        border-radius: var(--radius-pill);
+        background-color: var(--accent-soft);
+        color: var(--accent);
+        font-size: 11px;
+      }
+
+      .watched-pill-icon {
+        font-size: 13px;
+      }
+
       .desc-text {
         margin: 0;
         font-size: 13px;
@@ -678,6 +783,38 @@ function ensureYouTubeIframeApi(): Promise<void> {
         border: 1px solid var(--surface-border);
         border-radius: var(--radius-md);
         padding: 12px;
+      }
+
+      .playlist-box {
+        display: flex;
+        flex-direction: column;
+        gap: 10px;
+      }
+
+      .playlist-link:hover {
+        color: var(--accent);
+      }
+
+      .playlist-progress {
+        font-size: 12px;
+        font-weight: 600;
+        color: var(--on-surface-muted);
+        flex-shrink: 0;
+      }
+
+      .playlist-tracks {
+        max-height: 360px;
+        overflow-y: auto;
+      }
+
+      .pl-idx {
+        width: 18px;
+        font-size: 12px;
+        font-weight: 600;
+        color: var(--on-surface-muted);
+        text-align: center;
+        flex-shrink: 0;
+        align-self: center;
       }
 
       .queue-head,
@@ -895,11 +1032,17 @@ export class WatchVideoComponent implements OnInit, OnDestroy {
   readonly channels = inject(ChannelService);
   readonly screen = inject(ScreenClassService);
   readonly library = inject(VideoLibraryService);
+  readonly playlistService = inject(PlaylistService);
+  private readonly saveModal = inject(SaveToPlaylistModalService);
+  private readonly toast = inject(ToastService);
   readonly notes = inject(VideoNotesService);
   readonly userSync = inject(UserSyncService);
   private readonly playerService = inject(VideoPlayerService);
+  private readonly audioPlayer = inject(AudioPlayerService);
   private readonly zone = inject(NgZone);
   private readonly destroyRef = inject(DestroyRef);
+  private readonly analytics = inject(WebAnalyticsService);
+  private readonly aiSearch = inject(AiSearchLauncherService);
 
   private recommendationsObserver?: IntersectionObserver;
   private previousObserver?: IntersectionObserver;
@@ -968,6 +1111,23 @@ export class WatchVideoComponent implements OnInit, OnDestroy {
   @ViewChild('playerContainer') playerContainerRef?: ElementRef<HTMLDivElement>;
 
   readonly video = signal<Video | null>(null);
+  readonly activePlaylistId = signal<string | null>(null);
+  readonly activePlaylist = computed(() => {
+    const id = this.activePlaylistId();
+    return id ? this.playlistService.playlistById(id) : null;
+  });
+  readonly playlistTrackIndex = computed(() => {
+    const pl = this.activePlaylist();
+    const vid = this.video()?.id;
+    if (!pl || !vid) return -1;
+    return pl.videos.findIndex((item) => item.id === vid);
+  });
+  readonly nextPlaylistTrack = computed<Video | null>(() => {
+    const pl = this.activePlaylist();
+    const idx = this.playlistTrackIndex();
+    if (!pl || idx < 0 || idx + 1 >= pl.videos.length) return null;
+    return pl.videos[idx + 1];
+  });
   readonly related = signal<Video[]>([]);
   readonly previousVideos = signal<Video[]>([]);
   readonly previousVideosAvailable = signal(false);
@@ -993,6 +1153,7 @@ export class WatchVideoComponent implements OnInit, OnDestroy {
   private ytPlayer: YTPlayerInstance | null = null;
   private progressTimer: ReturnType<typeof setInterval> | null = null;
   private countdownTimer: ReturnType<typeof setInterval> | null = null;
+  private pendingQueueVideoId: string | null = null;
   private initialStartSeconds = 0;
   readonly recommendationsHasMore = signal<boolean>(false);
   private recommendationsInitialLoadComplete = false;
@@ -1010,18 +1171,58 @@ export class WatchVideoComponent implements OnInit, OnDestroy {
     return id ? this.library.isWatchLater(id) : false;
   });
 
-  readonly isLiked = computed(() => {
-    const v = this.video();
-    if (!v) return false;
-    const itemType = v.type === 'SHORT' ? 'liked_short' : 'liked_video';
-    return this.userSync.isLiked(itemType, v.id);
+  readonly isSavedAnywhere = computed(() => {
+    const id = this.video()?.id;
+    if (!id) return false;
+    return this.isWatchLater() || this.playlistService.isInAnyPlaylist(id);
   });
 
-  toggleLike(): void {
+  toggleWatchLater(): void {
+    const v = this.video();
+    if (!v) return;
+    const added = this.library.toggleWatchLater(v);
+    this.toast.show(
+      added ? 'Saved to Watch Later' : 'Removed from Watch Later',
+      'success',
+    );
+  }
+
+  openSaveModal(): void {
+    const v = this.video();
+    if (!v) return;
+    this.saveModal.open(v);
+  }
+
+  readonly isFavourite = computed(() => {
+    const v = this.video();
+    if (!v) return false;
+    const itemType = v.type === 'SHORT' ? 'favourite_short' : 'favourite_video';
+    return this.userSync.isFavourite(itemType, v.id);
+  });
+
+  toggleFavourite(): void {
     const video = this.video();
     if (!video) return;
-    const itemType = video.type === 'SHORT' ? 'liked_short' : 'liked_video';
-    this.userSync.setLiked({ itemType, itemId: video.id, liked: !this.isLiked() });
+    const itemType = video.type === 'SHORT' ? 'favourite_short' : 'favourite_video';
+    const applied = this.userSync.setFavourite({
+      itemType,
+      itemId: video.id,
+      favourite: !this.isFavourite(),
+      payloadSnapshot: {
+        id: video.id,
+        title: video.title,
+        thumbnailUrl: video.thumbnailUrl,
+        channelId: video.channelId,
+        channelTitle: video.channelTitle,
+        duration: video.duration,
+        viewCount: video.viewCount,
+        publishedAt: video.publishedAt,
+        type: video.type,
+      },
+    });
+    if (!applied) {
+      this.toast.show('Sign in to favourite videos', 'info');
+    }
   }
 
   readonly currentNote = computed(() => {
@@ -1046,6 +1247,8 @@ export class WatchVideoComponent implements OnInit, OnDestroy {
   }
 
   readonly nextUpVideo = computed<Video | null>(() => {
+    const nextFromPlaylist = this.nextPlaylistTrack();
+    if (nextFromPlaylist) return nextFromPlaylist;
     const currentId = this.video()?.id;
     const queued = this.library.queue().find((item) => item.id !== currentId);
     return queued ?? this.related()[0] ?? null;
@@ -1087,10 +1290,12 @@ export class WatchVideoComponent implements OnInit, OnDestroy {
 
   ngOnInit(): void {
     this.playerService.closeMiniPlayer();
+    this.audioPlayer.pause();
     void this.channels.loadSubscriptions();
     combineLatest([this.route.paramMap, this.route.queryParamMap]).pipe(takeUntilDestroyed(this.destroyRef)).subscribe(
       async ([params, qp]) => {
         const id = params.get('id');
+        this.activePlaylistId.set(qp.get('playlist'));
         if (!id) return;
         const tParam = Number(qp.get('t') || '0');
         await this.loadVideo(id, Number.isFinite(tParam) ? tParam : 0);
@@ -1175,6 +1380,10 @@ export class WatchVideoComponent implements OnInit, OnDestroy {
 
     const v = await this.videoService.fetchVideoById(id);
     if (generation !== this.recommendationsGeneration) return;
+    if (v && v.id === this.pendingQueueVideoId) {
+      this.library.removeFromQueue(v.id);
+    }
+    this.pendingQueueVideoId = null;
     this.video.set(v);
     this.loading.set(false);
 
@@ -1183,10 +1392,19 @@ export class WatchVideoComponent implements OnInit, OnDestroy {
       return;
     }
 
+    this.analytics.trackFeatureAction('video_player', 'video_play', {
+      videoId: v.id,
+      channelId: v.channelId,
+    });
+
     this.initialStartSeconds =
       queryStartSeconds > 0 ? queryStartSeconds : this.library.resumeSeconds(v.id);
 
-    this.library.recordProgress(v, this.initialStartSeconds, 0);
+    this.library.recordProgress(
+      v,
+      this.initialStartSeconds,
+      parseDurationSeconds(v.duration),
+    );
 
     this.previousCursor = v;
     this.recommendationsCursor = v;
@@ -1197,6 +1415,7 @@ export class WatchVideoComponent implements OnInit, OnDestroy {
         videoId: v.id,
         startSeconds: this.initialStartSeconds > 0 ? this.initialStartSeconds : 0,
       });
+      this.startProgressPolling();
     }
     if (v.channelId) void this.loadChannelPageCounts(v, generation);
   }
@@ -1236,7 +1455,13 @@ export class WatchVideoComponent implements OnInit, OnDestroy {
           this.startProgressPolling();
         },
         onStateChange: (ev) => {
-          if (ev.data === window.YT?.PlayerState?.ENDED) {
+          const state = window.YT?.PlayerState;
+          if (ev.data === state?.PLAYING && !this.progressTimer) {
+            this.startProgressPolling();
+          } else if (ev.data === state?.PAUSED) {
+            this.saveCurrentProgress();
+          } else if (ev.data === state?.ENDED) {
+            this.markCurrentVideoCompleted();
             this.onPlaybackEnded();
           }
         },
@@ -1247,6 +1472,18 @@ export class WatchVideoComponent implements OnInit, OnDestroy {
   private startProgressPolling(): void {
     if (this.progressTimer) clearInterval(this.progressTimer);
     this.progressTimer = setInterval(() => this.saveCurrentProgress(), 5000);
+  }
+
+  markCurrentVideoCompleted(): void {
+    const v = this.video();
+    if (!v) return;
+    let dur = 0;
+    if (this.ytPlayer) {
+      dur = this.ytPlayer.getDuration?.() ?? 0;
+    } else if (this.nativeVideoRef?.nativeElement) {
+      dur = this.nativeVideoRef.nativeElement.duration || 0;
+    }
+    this.library.markWatched(v, dur > 0 ? dur : parseDurationSeconds(v.duration));
   }
 
   private saveCurrentProgress(): void {
@@ -1306,18 +1543,29 @@ export class WatchVideoComponent implements OnInit, OnDestroy {
     void this.startAutoplayCountdown();
   }
 
+  setAutoplay(enabled: boolean): void {
+    this.library.setAutoplay(enabled);
+    if (!enabled) this.cancelCountdown();
+  }
+
   private async startAutoplayCountdown(): Promise<void> {
+    const generation = this.recommendationsGeneration;
     if (!this.nextUpVideo() && this.recommendationsHasMore()) {
-      await this.loadMoreRecommendations(this.recommendationsGeneration);
+      await this.loadMoreRecommendations(generation);
     }
-    if (!this.library.autoplay() || !this.nextUpVideo()) return;
+    if (generation !== this.recommendationsGeneration ||
+        !this.library.autoplay() || !this.nextUpVideo()) return;
     this.cancelCountdown();
     this.countdown.set(5);
     this.countdownTimer = setInterval(() => {
+      if (!this.library.autoplay() || !this.nextUpVideo()) {
+        this.cancelCountdown();
+        return;
+      }
       const cur = this.countdown();
       if (cur === null) return;
       if (cur <= 1) {
-        this.playNextNow();
+        void this.playNextNow();
       } else {
         this.countdown.set(cur - 1);
       }
@@ -1332,17 +1580,28 @@ export class WatchVideoComponent implements OnInit, OnDestroy {
     this.countdown.set(null);
   }
 
-  playNextNow(): void {
+  async playNextNow(): Promise<void> {
     this.cancelCountdown();
-    const currentId = this.video()?.id;
-    let queued = this.library.consumeNextInQueue();
-    while (queued?.id === currentId) {
-      queued = this.library.consumeNextInQueue();
+    if (this.pendingQueueVideoId !== null) return;
+    const next = this.nextUpVideo();
+    if (!next) return;
+
+    const playlistId = this.nextPlaylistTrack() ? this.activePlaylistId() : null;
+    if (!playlistId) {
+      const head = this.library.queue()[0];
+      if (head && head.id === this.video()?.id) this.library.removeFromQueue(head.id);
+      if (this.library.queue()[0]?.id === next.id) this.pendingQueueVideoId = next.id;
     }
-    const next = queued ?? this.related()[0] ?? null;
-    if (next) {
-      void this.router.navigate(['/watch', next.id]);
+
+    try {
+      const navigated = playlistId
+        ? await this.router.navigate(['/watch', next.id], { queryParams: { playlist: playlistId } })
+        : await this.router.navigate(['/watch', next.id]);
+      if (navigated) return;
+    } catch {
+      // The queue still holds the video for another attempt.
     }
+    if (this.pendingQueueVideoId === next.id) this.pendingQueueVideoId = null;
   }
 
   loadNextRecommendationsPage(): void {
@@ -1372,6 +1631,9 @@ export class WatchVideoComponent implements OnInit, OnDestroy {
     const current = this.video();
     const cursor = this.previousCursor;
     if (!current?.channelId || !cursor || !this.previousVideosAvailable() || this.loadingPreviousVideos()) return;
+    if (this.previousLoadError()) {
+      this.lastPreviousPageKey = null;
+    }
     this.previousLoadingEnabled = true;
     this.previousScrollArmed = false;
     this.loadingPreviousVideos.set(true);
@@ -1379,20 +1641,18 @@ export class WatchVideoComponent implements OnInit, OnDestroy {
     const generation = this.recommendationsGeneration;
     try {
       const page = await this.videoService.queryVideos({
-          channelId: current.channelId,
-          type: 'VIDEO',
-          sort: 'oldest',
-          limit: 16,
-          publishedAfter: cursor.publishedAt,
-          afterId: cursor.id,
-        });
-        if (generation !== this.recommendationsGeneration) return;
-        const key = page.map((item) => item.id).join('\u0000');
-        if (page.length > 0 && key === this.lastPreviousPageKey) {
-          throw new Error('Previous video pagination did not advance');
-        }
-        this.lastPreviousPageKey = key;
+        channelId: current.channelId,
+        type: 'VIDEO',
+        sort: 'oldest',
+        limit: 16,
+        publishedAfter: cursor.publishedAt,
+        afterId: cursor.id,
+      });
       if (generation !== this.recommendationsGeneration) return;
+      const key = page.map((item) => item.id).join('\u0000');
+      if (page.length > 0 && key === this.lastPreviousPageKey) {
+        throw new Error('Previous video pagination did not advance');
+      }
       const knownIds = new Set(this.previousVideos().map((item) => item.id));
       const cursorTime = Date.parse(cursor.publishedAt);
       const items = page.filter((item) => {
@@ -1402,9 +1662,10 @@ export class WatchVideoComponent implements OnInit, OnDestroy {
         knownIds.add(item.id);
         return true;
       });
-      if (page.length > 0 && items.length !== page.length) {
+      if (page.length > 0 && items.length === 0) {
         throw new Error('Previous video page did not advance');
       }
+      this.lastPreviousPageKey = key;
       if (items.length) {
         this.previousCursor = items[items.length - 1];
         this.previousVideos.set([...items.reverse(), ...this.previousVideos()]);
@@ -1420,6 +1681,7 @@ export class WatchVideoComponent implements OnInit, OnDestroy {
 
   retryRecommendationsPage(): void {
     this.recommendationsLoadError.set(false);
+    this.lastRecommendationsPageKey = null;
     if (!this.recommendationsInitialLoadComplete && this.nextTotalPages === 0) {
       const current = this.video();
       if (current) void this.loadChannelPageCounts(current, this.recommendationsGeneration);
@@ -1445,19 +1707,18 @@ export class WatchVideoComponent implements OnInit, OnDestroy {
         const cursor = this.recommendationsCursor;
         if (!cursor) return;
         const page = await this.videoService.queryVideos({
-            channelId: current.channelId,
-            type: 'VIDEO',
-            sort: 'latest',
-            limit: 16,
-            publishedBefore: cursor.publishedAt,
-            beforeId: cursor.id,
-          });
-          if (generation !== this.recommendationsGeneration) return;
-          const pageKey = page.map((item) => item.id).join('\u0000');
-          if (page.length > 0 && pageKey === this.lastRecommendationsPageKey) {
-            throw new Error('Recommendations pagination did not advance');
-          }
-          this.lastRecommendationsPageKey = pageKey;
+          channelId: current.channelId,
+          type: 'VIDEO',
+          sort: 'latest',
+          limit: 16,
+          publishedBefore: cursor.publishedAt,
+          beforeId: cursor.id,
+        });
+        if (generation !== this.recommendationsGeneration) return;
+        const pageKey = page.map((item) => item.id).join('\u0000');
+        if (page.length > 0 && pageKey === this.lastRecommendationsPageKey) {
+          throw new Error('Recommendations pagination did not advance');
+        }
 
         const existingIds = new Set(this.related().map((item) => item.id));
         const currentTime = Date.parse(cursor.publishedAt);
@@ -1469,9 +1730,10 @@ export class WatchVideoComponent implements OnInit, OnDestroy {
           existingIds.add(item.id);
           return true;
         });
-        if (page.length > 0 && unique.length !== page.length) {
+        if (page.length > 0 && unique.length === 0) {
           throw new Error('Recommendations pagination did not advance');
         }
+        this.lastRecommendationsPageKey = pageKey;
         if (unique.length > 0) {
           this.related.set([...this.related(), ...unique]);
           this.recommendationsCursor = unique[unique.length - 1];
@@ -1562,6 +1824,15 @@ export class WatchVideoComponent implements OnInit, OnDestroy {
     this.currentSecondsSnapshot.set(this.getCurrentSeconds());
     this.copied.set(false);
     this.shareOpen.set(true);
+  }
+
+  askAi(): void {
+    const v = this.video();
+    if (!v) return;
+    this.aiSearch.launchVideoSummary({
+      videoId: v.id,
+      title: v.title,
+    });
   }
 
   copyShareUrl(): void {

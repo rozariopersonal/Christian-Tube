@@ -1,12 +1,15 @@
 import {
   ChangeDetectionStrategy,
   Component,
+  OnInit,
   computed,
+  inject,
   input,
   output,
 } from '@angular/core';
 import { ModalSheetComponent } from '../../../shared/ui/modal-sheet.component';
 import { BIBLE_VERSIONS } from '../models/bible.model';
+import { OnlineBibleService } from '../services/online-bible.service';
 
 @Component({
   selector: 'app-bible-parallel-sheet',
@@ -31,12 +34,16 @@ import { BIBLE_VERSIONS } from '../models/bible.model';
         @for (v of versions; track v.id) {
           @let isPrimary = v.id === primaryId();
           @let isCompare = compareIds().includes(v.id);
+          @let reason = unavailableLabel(v.id);
+          @let isBlocked = reason !== null && !isCompare;
           <button
             type="button"
             class="version-row"
             [class.active]="isPrimary || isCompare"
-            [disabled]="isPrimary"
-            (click)="toggled.emit(v.id)"
+            [class.unavailable]="reason !== null"
+            [disabled]="isPrimary || isBlocked"
+            [attr.title]="reason"
+            (click)="onToggle(v.id, isPrimary, isBlocked)"
           >
             <span class="ver-badge">{{ v.label }}</span>
             <div class="ver-meta">
@@ -44,6 +51,9 @@ import { BIBLE_VERSIONS } from '../models/bible.model';
               <span class="muted">
                 {{ v.language }}{{ isPrimary ? ' · Primary' : '' }}
               </span>
+              @if (reason) {
+                <span class="availability-status">{{ reason }}</span>
+              }
             </div>
             @if (isPrimary || isCompare) {
               <span class="material-symbols-rounded ver-check">check_circle</span>
@@ -96,6 +106,16 @@ import { BIBLE_VERSIONS } from '../models/bible.model';
         cursor: default;
       }
 
+      .version-row.unavailable {
+        opacity: 0.55;
+      }
+
+      .availability-status {
+        font-size: 11px;
+        font-weight: 600;
+        color: var(--on-surface-disabled);
+      }
+
       .ver-badge {
         min-width: 68px;
         text-align: center;
@@ -128,7 +148,13 @@ import { BIBLE_VERSIONS } from '../models/bible.model';
     `,
   ],
 })
-export class BibleParallelSheetComponent {
+export class BibleParallelSheetComponent implements OnInit {
+  private readonly onlineBible = inject(OnlineBibleService);
+
+  ngOnInit(): void {
+    void this.onlineBible.ensureAvailabilityChecked?.();
+  }
+
   readonly primaryId = input.required<string>();
   readonly compareIds = input.required<string[]>();
 
@@ -145,4 +171,13 @@ export class BibleParallelSheetComponent {
   );
 
   readonly totalSelected = computed(() => 1 + this.compareIds().length);
+
+  unavailableLabel(versionId: string): string | null {
+    return this.onlineBible.unavailableLabel(versionId);
+  }
+
+  onToggle(versionId: string, isPrimary: boolean, isBlocked: boolean): void {
+    if (isPrimary || isBlocked) return;
+    this.toggled.emit(versionId);
+  }
 }

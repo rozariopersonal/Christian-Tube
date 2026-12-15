@@ -169,6 +169,15 @@ export class AudioPlayerService {
     }
   }
 
+  pause(): void {
+    if (!this.audio) return;
+    if (!this.audio.paused) {
+      this.audio.pause();
+    }
+    this.isPlaying.set(false);
+    this.pushRemotePlayback(true);
+  }
+
   seekTo(seconds: number): void {
     if (!this.audio) return;
     this.audio.currentTime = seconds;

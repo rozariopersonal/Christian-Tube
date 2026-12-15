@@ -16,6 +16,7 @@ import {
 } from '@angular/core';
 import { Router } from '@angular/router';
 import { ScreenClassService } from '../../../core/layout/screen-class.service';
+import { WebAnalyticsService } from '../../../core/analytics/web-analytics.service';
 import { HeaderSlotService } from '../../../core/services/header-slot.service';
 import { ThemeService } from '../../../core/theme/theme.service';
 import {
@@ -810,6 +811,7 @@ export class WordsFeedComponent implements OnInit, AfterViewInit {
   readonly prefs = inject(WordsPreferencesService);
   readonly theme = inject(ThemeService);
   private readonly exporter = inject(WordsImageExporterService);
+  private readonly analytics = inject(WebAnalyticsService);
 
   @ViewChild('topbarCenter') topbarCenterRef?: TemplateRef<unknown>;
   @ViewChild('topbarRight') topbarRightRef?: TemplateRef<unknown>;
@@ -954,6 +956,10 @@ export class WordsFeedComponent implements OnInit, AfterViewInit {
       if (idx <= 0) return;
       this.transitionDirection.set('prev');
       this.transitionPhase.set('exit');
+      this.analytics.trackFeatureAction('words_feed', 'word_card_swipe', {
+        direction: 'prev',
+        index: idx - 1,
+      });
       return;
     }
 
@@ -961,6 +967,10 @@ export class WordsFeedComponent implements OnInit, AfterViewInit {
     if (nextIdx < this.words.items().length) {
       this.transitionDirection.set('next');
       this.transitionPhase.set('exit');
+      this.analytics.trackFeatureAction('words_feed', 'word_card_swipe', {
+        direction: 'next',
+        index: nextIdx,
+      });
       if (
         this.words.hasMore() &&
         nextIdx >= this.words.items().length - 4

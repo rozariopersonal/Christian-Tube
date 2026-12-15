@@ -14,11 +14,16 @@ import { DomSanitizer, SafeResourceUrl } from '@angular/platform-browser';
 import { ActivatedRoute, RouterLink } from '@angular/router';
 import { InfiniteScrollTriggerDirective } from '../../../shared/ui/infinite-scroll-trigger.directive';
 import { NoteEditorModalComponent } from '../../../shared/ui/note-editor-modal.component';
+import { ToastService } from '../../../shared/ui/toast.service';
 import { VideoWatchedOverlaysComponent } from '../../../shared/ui/video-watched-overlays.component';
+import { AuthService } from '../../../core/auth/auth.service';
+import { WebAnalyticsService } from '../../../core/analytics/web-analytics.service';
+import { AudioPlayerService } from '../../audio/services/audio-player.service';
 import { ChannelService } from '../../channels/services/channel.service';
 import { Video, formatViewCount } from '../models/video.model';
 import { VideoLibraryService } from '../services/video-library.service';
 import { VideoNotesService } from '../services/video-notes.service';
+import { VideoPlayerService } from '../services/video-player.service';
 import { VideoService } from '../services/video.service';
 import { UserSyncService } from '../../../core/services/user-sync.service';
 import { normalizeVideo } from '../models/video.model';
@@ -127,12 +132,12 @@ import { normalizeVideo } from '../models/video.model';
             <button
               type="button"
               class="rail-btn"
-              [class.active]="isShortLiked(current.id)"
-              [attr.aria-pressed]="isShortLiked(current.id)"
-              [title]="isShortLiked(current.id) ? 'Liked' : 'Like'"
-              (click)="toggleShortLike(current)"
+              [class.active]="isShortFavourite(current.id)"
+              [attr.aria-pressed]="isShortFavourite(current.id)"
+              title="Favourite"
+              (click)="toggleShortFavourite(current)"
             >
-              <span class="material-symbols-rounded" [class.filled]="isShortLiked(current.id)">favorite</span>
+              <span class="material-symbols-rounded" [class.filled]="isShortFavourite(current.id)">favorite</span>
             </button>
             <button
               type="button"
@@ -151,15 +156,6 @@ import { normalizeVideo } from '../models/video.model';
               (click)="next()"
             >
               <span class="material-symbols-rounded">keyboard_arrow_down</span>
-            </button>
-            <button
-              type="button"
-              class="rail-btn"
-              [class.active]="userSync.isLiked('liked_short', current.id)"
-              title="Like Short"
-              (click)="userSync.setLiked({ itemType: 'liked_short', itemId: current.id, liked: !userSync.isLiked('liked_short', current.id) })"
-            >
-              <span class="material-symbols-rounded">thumb_up</span>
             </button>
             <button
               type="button"
@@ -203,11 +199,20 @@ import { normalizeVideo } from '../models/video.model';
       <div class="shorts-page max-width-box">
         <header class="page-head">
           <h1 class="font-display">Shorts</h1>
+          <a
+            class="icon-btn"
+            [routerLink]="auth.isAdmin() ? '/curated-videos' : '/submit-video'"
+            [queryParams]="{ kind: 'SHORT' }"
+            [attr.aria-label]="auth.isAdmin() ? 'Add' : 'New'"
+            [title]="auth.isAdmin() ? 'Add' : 'New'"
+          >
+            <span class="material-symbols-rounded">add</span>
+          </a>
         </header>
 
         <div class="shorts-filter-strip" aria-label="Filter shorts by channel">
-          <button type="button" class="pill-chip" [class.active]="statusFilter() === 'liked'" (click)="selectShortStatus('liked')">
-            <span class="material-symbols-rounded" [class.filled]="statusFilter() === 'liked'">favorite</span> Liked
+          <button type="button" class="pill-chip" [class.active]="statusFilter() === 'favourite'" (click)="selectShortStatus('favourite')">
+            <span class="material-symbols-rounded" [class.filled]="statusFilter() === 'favourite'">favorite</span> Favourite
           </button>
           <button
             type="button"
@@ -273,7 +278,7 @@ import { normalizeVideo } from '../models/video.model';
               Retry
             </button>
           </div>
-        } @else if (channelService.subscribedIds().length === 0 && statusFilter() !== 'liked') {
+        } @else if (channelService.subscribedIds().length === 0 && visibleShorts().length === 0 && statusFilter() !== 'favourite') {
           <div class="empty-state">
             <span class="material-symbols-rounded empty-icon">subscriptions</span>
             <h2>Follow channels to watch Shorts</h2>
@@ -282,8 +287,8 @@ import { normalizeVideo } from '../models/video.model';
           </div>
         } @else if (visibleShorts().length === 0) {
           <p class="status-msg">
-            @if (statusFilter() === 'liked') {
-              No liked Shorts yet.
+            @if (statusFilter() === 'favourite') {
+              No favourite Shorts yet.
             } @else if (selectedChannelId()) {
               No shorts available from this channel right now.
             } @else {
@@ -318,7 +323,7 @@ import { normalizeVideo } from '../models/video.model';
             }
           </div>
 
-          @if (videos.shortsHasMore() && statusFilter() !== 'liked') {
+          @if (videos.shortsHasMore() && statusFilter() !== 'favourite') {
             <div
               class="load-more-wrap"
               appInfiniteScrollTrigger
@@ -410,10 +415,15 @@ import { normalizeVideo } from '../models/video.model';
         inset: auto 0 0 0;
         padding: 28px 10px 10px;
         background: linear-gradient(to top, rgba(0, 0, 0, 0.82), transparent);
-        color: #ffffff;
+        color: var(--on-scrim);
         display: flex;
         flex-direction: column;
         gap: 3px;
+        z-index: 1;
+      }
+
+      .short-tile app-video-watched-overlays {
+        z-index: 2;
       }
 
       .short-title {
@@ -735,9 +745,14 @@ import { normalizeVideo } from '../models/video.model';
 export class ShortsComponent implements OnInit, OnDestroy {
   private readonly sanitizer = inject(DomSanitizer);
   private readonly route = inject(ActivatedRoute);
+  readonly auth = inject(AuthService);
   readonly videos = inject(VideoService);
   readonly library = inject(VideoLibraryService);
   readonly notes = inject(VideoNotesService);
+  private readonly audioPlayer = inject(AudioPlayerService);
+  private readonly playerService = inject(VideoPlayerService);
+  private readonly toast = inject(ToastService);
+  private readonly analytics = inject(WebAnalyticsService);
   private lastShortSavedSec = -1;
 
   onShortVideoTimeUpdate(event: Event, short: Video): void {
@@ -779,7 +794,7 @@ export class ShortsComponent implements OnInit, OnDestroy {
 
   readonly activeIndex = signal<number | null>(null);
   readonly selectedChannelId = signal<string | null>(null);
-  readonly statusFilter = signal<'all' | 'watched' | 'unwatched' | 'in_progress' | 'liked'>('all');
+  readonly statusFilter = signal<'all' | 'watched' | 'unwatched' | 'in_progress' | 'favourite'>('all');
   private readonly playerShorts = signal<Video[] | null>(null);
   readonly shortChannels = computed(() => {
     const channelsWithLoadedShorts = new Set(
@@ -796,13 +811,13 @@ export class ShortsComponent implements OnInit, OnDestroy {
     this.userSync.pendingOps();
     const active = this.activeIndex() !== null ? this.playerShorts() : null;
     let shorts = active;
-    if (!shorts && status === 'liked') {
+    if (!shorts && status === 'favourite') {
       const byId = new Map<string, Video>();
-      for (const item of this.userSync.likedItems('liked_short')) {
+      for (const item of this.userSync.favouriteItems('favourite_short')) {
         const short = normalizeVideo(item);
         if (short.id && short.title) byId.set(short.id, short);
       }
-      const ids = this.userSync.likedIds('liked_short');
+      const ids = this.userSync.favouriteIds('favourite_short');
       for (const short of this.videos.shorts()) if (ids.has(short.id)) byId.set(short.id, short);
       shorts = [...byId.values()];
     }
@@ -837,10 +852,28 @@ export class ShortsComponent implements OnInit, OnDestroy {
 
       const index = this.videos.shorts().findIndex((short) => short.id === shortId);
       if (index >= 0) {
+        this.audioPlayer.pause();
+        this.playerService.closeMiniPlayer();
         this.playerShorts.set([...this.visibleShorts()]);
         this.activeIndex.set(index);
         this.requestedShortId.set(null);
       }
+    });
+
+    effect(() => {
+      const allShorts = this.videos.shorts();
+      const isStageActive = this.activeIndex() !== null;
+      if (!isStageActive) return;
+      untracked(() => {
+        if (this.statusFilter() === 'favourite') return;
+        const current = this.playerShorts();
+        if (!current) return;
+        const seen = new Set(current.map((s) => s.id));
+        const additions = allShorts.filter((s) => !seen.has(s.id));
+        if (additions.length > 0) {
+          this.playerShorts.set([...current, ...additions]);
+        }
+      });
     });
 
     effect(() => {
@@ -874,16 +907,36 @@ export class ShortsComponent implements OnInit, OnDestroy {
   openShort(index: number): void {
     const shorts = this.visibleShorts();
     if (index < 0 || index >= shorts.length) return;
+    this.audioPlayer.pause();
+    this.playerService.closeMiniPlayer();
     this.playerShorts.set([...shorts]);
     this.activeIndex.set(index);
   }
 
-  isShortLiked(id: string): boolean { return this.userSync.isLiked('liked_short', id); }
-  toggleShortLike(short: Video): void {
-    this.userSync.setLiked({ itemType: 'liked_short', itemId: short.id, liked: !this.isShortLiked(short.id) });
+  isShortFavourite(id: string): boolean { return this.userSync.isFavourite('favourite_short', id); }
+  toggleShortFavourite(short: Video): void {
+    const applied = this.userSync.setFavourite({
+      itemType: 'favourite_short',
+      itemId: short.id,
+      favourite: !this.isShortFavourite(short.id),
+      payloadSnapshot: {
+        id: short.id,
+        title: short.title,
+        thumbnailUrl: short.thumbnailUrl,
+        channelId: short.channelId,
+        channelTitle: short.channelTitle,
+        duration: short.duration,
+        viewCount: short.viewCount,
+        publishedAt: short.publishedAt,
+        type: short.type,
+      },
+    });
+    if (!applied) {
+      this.toast.show('Sign in to favourite Shorts', 'info');
+    }
   }
-  toggleLikedFilter(): void {
-    this.selectShortStatus('liked');
+  toggleFavouriteFilter(): void {
+    this.selectShortStatus('favourite');
     this.activeIndex.set(null);
     this.playerShorts.set(null);
   }
@@ -987,6 +1040,8 @@ export class ShortsComponent implements OnInit, OnDestroy {
   }
 
   ngOnInit(): void {
+    this.audioPlayer.pause();
+    this.playerService.closeMiniPlayer();
     void this.videos.fetchShorts();
     void this.channelService.loadSubscriptions();
     void this.channelService.fetchChannels();
@@ -1012,7 +1067,7 @@ export class ShortsComponent implements OnInit, OnDestroy {
     return this.channelService.subscribedIds().includes(channelId);
   }
 
-  selectShortStatus(status: 'all' | 'watched' | 'unwatched' | 'in_progress' | 'liked'): void {
+  selectShortStatus(status: 'all' | 'watched' | 'unwatched' | 'in_progress' | 'favourite'): void {
     const next =
       status !== 'all' && this.statusFilter() === status ? 'all' : status;
     this.statusFilter.set(next);
@@ -1090,6 +1145,10 @@ export class ShortsComponent implements OnInit, OnDestroy {
 
     this.transitionDirection.set(direction);
     this.transitionPhase.set('exit');
+    this.analytics.trackFeatureAction('shorts', 'short_swipe', {
+      direction,
+      shortId: list[targetIndex]?.id,
+    });
 
     if (direction === 'next') {
       if (index + 3 >= list.length && this.videos.shortsHasMore()) {

@@ -1,6 +1,7 @@
 import { DOCUMENT } from '@angular/common';
 import { Injectable, computed, effect, inject, signal } from '@angular/core';
 import { AuthService } from '../auth/auth.service';
+import { WebAnalyticsService } from '../analytics/web-analytics.service';
 import { UserSyncService } from '../services/user-sync.service';
 
 export type ThemeMode = 'system' | 'light' | 'dark';
@@ -32,16 +33,38 @@ export const APP_FONT_FAMILIES = [
 
 export type AppFontFamily = (typeof APP_FONT_FAMILIES)[number];
 
+const LAZY_GOOGLE_FONTS: Partial<Record<AppFontFamily, string>> = {
+  Roboto: 'https://fonts.googleapis.com/css2?family=Roboto:wght@400;500;700&display=swap',
+  Poppins: 'https://fonts.googleapis.com/css2?family=Poppins:wght@400;500;600;700&display=swap',
+  Nunito: 'https://fonts.googleapis.com/css2?family=Nunito:wght@400;500;600;700&display=swap',
+  'Playfair Display':
+    'https://fonts.googleapis.com/css2?family=Playfair+Display:wght@400;600;700&display=swap',
+};
+
 const KEY_THEME_MODE = 'theme_mode';
 const KEY_COLOR_THEME = 'color_theme';
 const KEY_AMOLED = 'is_amoled';
 const KEY_APP_FONT = 'app_font_family';
+
+function relativeLuminance(hex: string): number {
+  const clean = hex.replace('#', '');
+  const r = parseInt(clean.slice(0, 2), 16) / 255;
+  const g = parseInt(clean.slice(2, 4), 16) / 255;
+  const b = parseInt(clean.slice(4, 6), 16) / 255;
+  const toLinear = (c: number) => (c <= 0.03928 ? c / 12.92 : Math.pow((c + 0.055) / 1.055, 2.4));
+  return 0.2126 * toLinear(r) + 0.7152 * toLinear(g) + 0.0722 * toLinear(b);
+}
+
+function contrastOnColor(hex: string): string {
+  return relativeLuminance(hex) > 0.35 ? '#0F172A' : '#FFFFFF';
+}
 
 @Injectable({ providedIn: 'root' })
 export class ThemeService {
   private readonly doc = inject(DOCUMENT);
   private readonly auth = inject(AuthService);
   private readonly userSync = inject(UserSyncService);
+  private readonly analytics = inject(WebAnalyticsService);
   private readonly systemDark = signal(
     typeof window !== 'undefined' &&
       window.matchMedia?.('(prefers-color-scheme: dark)').matches,
@@ -70,11 +93,16 @@ export class ThemeService {
       const dark = this.isDark();
       const amoled = this.isAmoled();
       const accent = this.colorTheme();
+      const font = this.appFont();
 
       root.setAttribute('data-theme', dark ? 'dark' : 'light');
       root.setAttribute('data-amoled', dark && amoled ? 'true' : 'false');
+      root.setAttribute('data-accent', accent.id);
       root.style.setProperty('--accent', accent.color);
-      this.doc.body.style.fontFamily = `'${this.appFont()}', system-ui, -apple-system, sans-serif`;
+      root.style.setProperty('--on-accent', contrastOnColor(accent.color));
+
+      this.ensureFontLoaded(font);
+      this.doc.body.style.fontFamily = `'${font}', system-ui, -apple-system, sans-serif`;
 
       const metaTheme = this.doc.querySelector('meta[name="theme-color"]');
       if (metaTheme) {
@@ -87,30 +115,57 @@ export class ThemeService {
   }
 
   setThemeMode(mode: ThemeMode, sync = true): void {
+    const prev = this.themeMode();
     this.themeMode.set(mode);
     this.writeStorage(KEY_THEME_MODE, mode);
-    if (sync && this.auth.isAuthenticated()) {
-      this.userSync.enqueuePreference('themeMode', mode);
+    if (sync) {
+      this.analytics.trackSettingChange('themeMode', prev, mode);
+      if (this.auth.isAuthenticated()) {
+        this.userSync.enqueuePreference('themeMode', mode);
+      }
     }
   }
 
   setColorTheme(id: AppColorTheme['id'], sync = true): void {
+    const prev = this.colorTheme().id;
     const found = APP_COLOR_THEMES.find((c) => c.id === id) ?? APP_COLOR_THEMES[0];
     this.colorTheme.set(found);
     this.writeStorage(KEY_COLOR_THEME, found.id);
-    if (sync && this.auth.isAuthenticated()) {
-      this.userSync.enqueuePreference('accentColor', found.id);
+    if (sync) {
+      this.analytics.trackSettingChange('accentColor', prev, found.id);
+      if (this.auth.isAuthenticated()) {
+        this.userSync.enqueuePreference('accentColor', found.id);
+      }
     }
   }
 
-  setAmoled(enabled: boolean): void {
+  setAmoled(enabled: boolean, sync = true): void {
+    const prev = this.isAmoled();
     this.isAmoled.set(enabled);
     this.writeStorage(KEY_AMOLED, String(enabled));
+    if (sync) {
+      this.analytics.trackSettingChange('isAmoled', prev, enabled);
+    }
   }
 
-  setAppFont(font: AppFontFamily): void {
+  setAppFont(font: AppFontFamily, sync = true): void {
+    const prev = this.appFont();
     this.appFont.set(font);
     this.writeStorage(KEY_APP_FONT, font);
+    if (sync) {
+      this.analytics.trackSettingChange('appFont', prev, font);
+    }
+  }
+
+  private ensureFontLoaded(font: AppFontFamily): void {
+    const href = LAZY_GOOGLE_FONTS[font];
+    if (!href || !this.doc.head) return;
+    if (this.doc.head.querySelector(`link[data-ca-font="${font}"]`)) return;
+    const link = this.doc.createElement('link');
+    link.rel = 'stylesheet';
+    link.href = href;
+    link.setAttribute('data-ca-font', font);
+    this.doc.head.appendChild(link);
   }
 
   private readAppFont(): AppFontFamily {

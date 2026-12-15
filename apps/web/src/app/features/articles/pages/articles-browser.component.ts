@@ -20,6 +20,7 @@ import {
   languageMetaFromCode,
 } from '../../../shared/ui/language-meta';
 import { ArticlesService } from '../services/articles.service';
+import { formatArticleDate } from '../models/article.model';
 
 @Component({
   selector: 'app-articles-browser',
@@ -95,9 +96,20 @@ import { ArticlesService } from '../services/articles.service';
       </div>
 
       @if (articlesService.loading() && articlesService.entries().length === 0) {
-        <p class="status-msg">Loading articles...</p>
+        <div class="articles-grid" aria-label="Loading articles">
+          @for (_ of skeletons; track $index) {
+            <div class="article-card skeleton-card" aria-hidden="true">
+              <div class="card-top">
+                <span class="sk-pill"></span>
+                <span class="sk-tag"></span>
+              </div>
+              <div class="sk-line"></div>
+              <div class="sk-line short"></div>
+            </div>
+          }
+        </div>
       } @else if (articlesService.error()) {
-        <div class="status-msg">
+        <div class="status-msg ca-text-swap">
           <p>{{ articlesService.error() }}</p>
           <button
             type="button"
@@ -108,17 +120,19 @@ import { ArticlesService } from '../services/articles.service';
           </button>
         </div>
       } @else if (filteredArticles().length === 0) {
-        <p class="status-msg">No articles match your filter.</p>
+        <p class="status-msg ca-text-swap">No articles match your filter.</p>
       } @else {
         <div class="articles-grid">
           @for (item of visibleArticles(); track item.id + ':' + item.lang) {
             <a
-              class="article-card"
+              class="article-card ca-interactive-card"
+              [class.ca-stagger-item]="$index < 8"
+              [style.--stagger-i]="$index"
               [routerLink]="['/article', item.id]"
               [queryParams]="{ lang: item.lang }"
             >
               <div class="card-top">
-                <span class="date-badge">{{ item.date }}</span>
+                <span class="date-badge">{{ formatDate(item.date) }}</span>
                 <span class="lang-tag">{{ item.lang.toUpperCase() }}</span>
               </div>
               <h2 class="article-title">{{ item.title }}</h2>
@@ -297,6 +311,36 @@ import { ArticlesService } from '../services/articles.service';
         padding: 36px 0;
         color: var(--on-surface-muted);
       }
+
+      .skeleton-card {
+        pointer-events: none;
+        min-height: 112px;
+      }
+
+      .sk-pill {
+        width: 82px;
+        height: 20px;
+        border-radius: var(--radius-full);
+        background: var(--surface-variant);
+      }
+
+      .sk-tag {
+        width: 30px;
+        height: 16px;
+        border-radius: var(--radius-sm);
+        background: var(--surface-variant);
+      }
+
+      .sk-line {
+        height: 15px;
+        width: 88%;
+        border-radius: var(--radius-sm);
+        background: var(--surface-variant);
+      }
+
+      .sk-line.short {
+        width: 55%;
+      }
     `,
   ],
 })
@@ -311,6 +355,8 @@ export class ArticlesBrowserComponent implements OnInit {
   readonly selectedLanguages = signal<string[]>(this.prefs.preferredLanguages());
   readonly selectedYear = signal<string>('All');
   readonly visibleLimit = signal<number>(60);
+  readonly skeletons = Array.from({ length: 8 });
+  readonly formatDate = formatArticleDate;
 
   constructor() {
     effect(() => {

@@ -106,6 +106,17 @@ export const READER_HIGHLIGHT_SWATCHES = HIGHLIGHT_PALETTE.map((s) => s.hex);
         <span class="pop-sep" aria-hidden="true"></span>
 
         <div class="pop-group">
+          @if (showAskAi()) {
+            <button
+              type="button"
+              class="pop-btn active"
+              title="Ask AI"
+              aria-label="Ask AI"
+              (click)="askAi.emit()"
+            >
+              <span class="material-symbols-rounded">auto_awesome</span>
+            </button>
+          }
           @if (showBookmark()) {
             <button
               type="button"
@@ -380,6 +391,7 @@ export class TextSelectionPopoverComponent {
 
   readonly anchor = input.required<InlineToolbarAnchor>();
   readonly activeColor = input<string | null>(null);
+  readonly showAskAi = input<boolean>(false);
   readonly showBookmark = input<boolean>(false);
   readonly isBookmarked = input<boolean>(false);
   readonly showNote = input<boolean>(false);
@@ -393,6 +405,7 @@ export class TextSelectionPopoverComponent {
 
   readonly highlight = output<string>();
   readonly clear = output<void>();
+  readonly askAi = output<void>();
   readonly toggleBookmark = output<void>();
   readonly openNote = output<void>();
   readonly compare = output<void>();
