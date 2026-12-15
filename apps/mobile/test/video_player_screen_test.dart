@@ -58,7 +58,7 @@ void main() {
             reason: 'overflow/exception at $width');
 
         // Top navigation bar adheres to No On-Screen Back Arrow standard
-        expect(find.byType(AppBar), findsOneWidget);
+        expect(find.byType(AppBar), findsNothing);
         expect(find.byIcon(Icons.arrow_back_rounded), findsNothing);
 
         // Video title is rendered
@@ -130,7 +130,7 @@ void main() {
       await tester.pump(const Duration(milliseconds: 300));
 
       expect(tester.takeException(), isNull);
-      expect(find.byType(AppBar), findsOneWidget);
+      expect(find.byType(AppBar), findsNothing);
       expect(find.byIcon(Icons.arrow_back_rounded), findsNothing);
       expect(find.text('Grace Community'), findsOneWidget);
     });
@@ -182,7 +182,7 @@ void main() {
       setSurfaceSize(tester, 390, 844); // Portrait phone
       await tester.pumpWidget(createSubject());
       await tester.pump(const Duration(milliseconds: 300));
-      expect(find.byType(AppBar), findsOneWidget);
+      expect(find.byType(AppBar), findsNothing);
 
       // Rotate to phone landscape (enters fullscreen)
       setSurfaceSize(tester, 844, 390);
@@ -198,7 +198,7 @@ void main() {
       setSurfaceSize(tester, 390, 844);
       await tester.pumpWidget(createSubject());
       await tester.pump(const Duration(milliseconds: 300));
-      expect(find.byType(AppBar), findsOneWidget);
+      expect(find.byType(AppBar), findsNothing);
 
       // Advance timers for portrait transition resume retries
       await tester.pump(const Duration(milliseconds: 1000));
