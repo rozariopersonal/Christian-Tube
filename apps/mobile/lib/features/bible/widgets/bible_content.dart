@@ -627,15 +627,94 @@ class _ChapterCopyrightFooter extends StatelessWidget {
 
     return Padding(
       padding: const EdgeInsets.fromLTRB(16, 20, 16, 12),
-      child: Text(
-        notice,
-        style: Theme.of(context).textTheme.bodySmall?.copyWith(
-              color: appearance.mutedTextColor(tokens).withValues(alpha: 0.72),
-              fontSize: 13,
-              height: 1.4,
+      child: Center(
+        child: Material(
+          color: Colors.transparent,
+          child: InkWell(
+            borderRadius: BorderRadius.circular(999),
+            onTap: () => _showCopyrightSheet(context, meta.name, notice),
+            child: Container(
+              padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 6),
+              decoration: BoxDecoration(
+                borderRadius: BorderRadius.circular(999),
+                border: Border.all(
+                  color: tokens.surfaceBorder.withValues(alpha: 0.75),
+                  width: 1,
+                ),
+              ),
+              child: Text(
+                notice,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                      color: appearance
+                          .mutedTextColor(tokens)
+                          .withValues(alpha: 0.78),
+                      fontSize: 13,
+                      height: 1.3,
+                    ),
+              ),
             ),
-        textAlign: TextAlign.center,
+          ),
+        ),
       ),
+    );
+  }
+
+  void _showCopyrightSheet(
+    BuildContext context,
+    String versionName,
+    String notice,
+  ) {
+    final tokens = context.tokens;
+    showModalBottomSheet<void>(
+      context: context,
+      isScrollControlled: true,
+      useSafeArea: true,
+      backgroundColor: tokens.surface,
+      constraints: const BoxConstraints(maxWidth: 640),
+      shape: const RoundedRectangleBorder(
+        borderRadius: BorderRadius.vertical(top: Radius.circular(20)),
+      ),
+      builder: (sheetContext) {
+        final sheetTokens = sheetContext.tokens;
+        final textTheme = Theme.of(sheetContext).textTheme;
+        return SingleChildScrollView(
+          padding: const EdgeInsets.fromLTRB(20, 12, 20, 28),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Center(
+                child: Container(
+                  width: 36,
+                  height: 4,
+                  margin: const EdgeInsets.only(bottom: 16),
+                  decoration: BoxDecoration(
+                    color: sheetTokens.surfaceBorder,
+                    borderRadius: BorderRadius.circular(2),
+                  ),
+                ),
+              ),
+              Text(
+                versionName,
+                style: textTheme.titleMedium?.copyWith(
+                  color: sheetTokens.onSurface,
+                  fontWeight: FontWeight.w600,
+                ),
+              ),
+              const SizedBox(height: 10),
+              Text(
+                notice,
+                style: textTheme.bodyMedium?.copyWith(
+                  color: sheetTokens.onSurfaceMuted,
+                  height: 1.5,
+                ),
+              ),
+            ],
+          ),
+        );
+      },
     );
   }
 }
