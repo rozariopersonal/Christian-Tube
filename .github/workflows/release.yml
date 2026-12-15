@@ -9,13 +9,21 @@ on:
       - 'v*'
     paths:
       - 'apps/mobile/**'
+      - 'apps/web/**'
+      - 'apps/backend/**'
+      - 'packages/**'
+      - 'deployment/**'
+      - 'instances/**'
       - 'scripts/**'
-      - '!scripts/build-web.sh'
+      - 'serverless/**'
       - '.github/workflows/release.yml'
       - 'releases/**'
       - 'releases'
       - 'tool/**'
+      - '.maestro/**'
       - 'package.json'
+      - 'vercel.json'
+      - 'render.yaml'
   workflow_dispatch:
     inputs:
       tag:
@@ -38,6 +46,18 @@ on:
         description: 'Build & Release CentumAcademy (optional, manual only)'
         type: boolean
         default: false
+      deploy_mobile:
+        description: 'Build & Release Mobile APK'
+        type: boolean
+        default: true
+      deploy_web:
+        description: 'Build & Deploy Web (Vercel)'
+        type: boolean
+        default: true
+      deploy_backend:
+        description: 'Deploy Backend (Render)'
+        type: boolean
+        default: true
 
 permissions:
   contents: write
@@ -48,10 +68,187 @@ concurrency:
 
 jobs:
   # ============================================================================
-  # GATE 1: CODE & UNIT QUALITY GATE
+  # GATE 0: DETECT CHANGED SURFACES (SELECTIVE BUILD & DEPLOY)
+  # ============================================================================
+  detect_changes:
+    name: 'Detect Changed Surfaces'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      skip_all: ${{ steps.detect.outputs.skip_all }}
+      channel: ${{ steps.detect.outputs.channel }}
+      mobile: ${{ steps.detect.outputs.mobile }}
+      web: ${{ steps.detect.outputs.web }}
+      backend: ${{ steps.detect.outputs.backend }}
+    steps:
+      - name: Checkout Code
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 2
+
+      - name: Detect Channel & Changed Paths
+        id: detect
+        run: |
+          SKIP_ALL="false"
+          CHANNEL="prod"
+
+          if [ "${{ github.event_name }}" = "push" ] && [ "${{ github.ref }}" = "refs/heads/develop" ]; then
+            git fetch origin main --depth=1
+            if [ "$(git rev-parse HEAD)" = "$(git rev-parse origin/main)" ]; then
+              echo "develop matches origin/main; skipping redundant alpha run."
+              SKIP_ALL="true"
+            fi
+            CHANNEL="alpha"
+          elif [ "${{ github.event_name }}" = "push" ] && [ "${{ github.ref }}" = "refs/heads/main" ]; then
+            CHANNEL="beta"
+          elif [ "${{ github.event_name }}" = "workflow_dispatch" ]; then
+            CHANNEL="${{ github.event.inputs.channel || 'prod' }}"
+            if [ "${{ github.event.inputs.is_prerelease }}" = "true" ] && [ "$CHANNEL" = "prod" ]; then
+              CHANNEL="beta"
+            fi
+          elif [[ "${{ github.ref }}" == *"beta"* ]]; then
+            CHANNEL="beta"
+          fi
+
+          MOBILE="false"
+          WEB="false"
+          BACKEND="false"
+
+          if [ "$SKIP_ALL" = "true" ]; then
+            :
+          elif [ "${{ github.event_name }}" = "workflow_dispatch" ]; then
+            MOBILE="${{ github.event.inputs.deploy_mobile }}"
+            WEB="${{ github.event.inputs.deploy_web }}"
+            BACKEND="${{ github.event.inputs.deploy_backend }}"
+          elif [[ "${{ github.ref }}" == refs/tags/v* ]]; then
+            MOBILE="true"
+            WEB="true"
+            BACKEND="true"
+          else
+            CHANGED=$(git diff --name-only HEAD~1 HEAD 2>/dev/null || echo "")
+            if [ -z "$CHANGED" ]; then
+              MOBILE="true"; WEB="true"; BACKEND="true"
+            else
+              echo "Changed files:"
+              echo "$CHANGED"
+              if echo "$CHANGED" | grep -qE '^(apps/mobile/|instances/|releases|\.maestro/|scripts/prepare-instance\.js|scripts/generate-icons\.py|scripts/aggregate-whats-new\.mjs|scripts/generate-release-notes\.js|package\.json|\.github/workflows/release\.yml)'; then
+                MOBILE="true"
+              fi
+              if echo "$CHANGED" | grep -qE '^(apps/web/|instances/|serverless/|scripts/build-web\.sh|scripts/generate-icons\.py|vercel\.json|package\.json|\.github/workflows/release\.yml)'; then
+                WEB="true"
+              fi
+              if echo "$CHANGED" | grep -qE '^(apps/backend/|packages/|deployment/|render\.yaml|package\.json|\.github/workflows/release\.yml)'; then
+                BACKEND="true"
+              fi
+            fi
+          fi
+
+          echo "skip_all=$SKIP_ALL" >> $GITHUB_OUTPUT
+          echo "channel=$CHANNEL" >> $GITHUB_OUTPUT
+          echo "mobile=$MOBILE" >> $GITHUB_OUTPUT
+          echo "web=$WEB" >> $GITHUB_OUTPUT
+          echo "backend=$BACKEND" >> $GITHUB_OUTPUT
+          echo "Resolved -> skip_all=$SKIP_ALL channel=$CHANNEL mobile=$MOBILE web=$WEB backend=$BACKEND"
+
+  # ============================================================================
+  # BACKEND DEPLOY (RENDER API - ONLY WHEN BACKEND CHANGED OR MANUAL)
+  # ============================================================================
+  backend_deploy:
+    name: 'Deploy Backend (Render)'
+    needs: detect_changes
+    if: needs.detect_changes.outputs.skip_all != 'true' && needs.detect_changes.outputs.backend == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Trigger Render Deploy
+        env:
+          CHANNEL: ${{ needs.detect_changes.outputs.channel }}
+          RENDER_API_KEY: ${{ secrets.RENDER_API_KEY }}
+          RENDER_ALPHA_SERVICE_ID: ${{ secrets.RENDER_ALPHA_SERVICE_ID }}
+          RENDER_BETA_SERVICE_ID: ${{ secrets.RENDER_BETA_SERVICE_ID }}
+          RENDER_PROD_SERVICE_ID: ${{ secrets.RENDER_PROD_SERVICE_ID }}
+        run: |
+          RENDER_SERVICE_ID=""
+          if [ "$CHANNEL" = "alpha" ]; then
+            RENDER_SERVICE_ID="$RENDER_ALPHA_SERVICE_ID"
+          elif [ "$CHANNEL" = "beta" ]; then
+            RENDER_SERVICE_ID="$RENDER_BETA_SERVICE_ID"
+          elif [ "$CHANNEL" = "prod" ]; then
+            RENDER_SERVICE_ID="$RENDER_PROD_SERVICE_ID"
+          fi
+
+          if [ -n "$RENDER_API_KEY" ] && [ -n "$RENDER_SERVICE_ID" ]; then
+            echo "Triggering Render deploy for $CHANNEL ($RENDER_SERVICE_ID)..."
+            curl -fsS -X POST "https://api.render.com/v1/services/${RENDER_SERVICE_ID}/deploys" \
+              -H "Authorization: Bearer ${RENDER_API_KEY}" \
+              -H "Content-Type: application/json" \
+              -d '{"clearCache":"do_not_clear"}'
+          else
+            echo "::warning::Skipping Render deploy (RENDER_API_KEY or service ID secret not set for $CHANNEL)."
+          fi
+
+  # ============================================================================
+  # WEB DEPLOY (VERCEL CLI - ONLY WHEN WEB CHANGED OR MANUAL)
+  # ============================================================================
+  web_deploy:
+    name: 'Deploy Web (Vercel)'
+    needs: detect_changes
+    if: needs.detect_changes.outputs.skip_all != 'true' && needs.detect_changes.outputs.web == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - name: Checkout Code
+        uses: actions/checkout@v4
+
+      - name: Set up Node.js 24
+        uses: actions/setup-node@v4
+        with:
+          node-version: 24
+
+      - name: Set up Python 3.11 & Pillow
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+
+      - name: Install Pillow for Icon Processing
+        run: python -m pip install --upgrade pip pillow
+
+      - name: Build & Deploy to Vercel
+        env:
+          CHANNEL: ${{ needs.detect_changes.outputs.channel }}
+          DEPLOY_ENV: ${{ needs.detect_changes.outputs.channel }}
+          VERCEL_TOKEN: ${{ secrets.VERCEL_TOKEN }}
+          VERCEL_ORG_ID: ${{ secrets.VERCEL_ORG_ID }}
+          VERCEL_ALPHA_PROJECT_ID: ${{ secrets.VERCEL_ALPHA_PROJECT_ID }}
+          VERCEL_BETA_PROJECT_ID: ${{ secrets.VERCEL_BETA_PROJECT_ID }}
+          VERCEL_PROD_PROJECT_ID: ${{ secrets.VERCEL_PROD_PROJECT_ID }}
+        run: |
+          VERCEL_PROJECT_ID=""
+          if [ "$CHANNEL" = "alpha" ]; then
+            VERCEL_PROJECT_ID="$VERCEL_ALPHA_PROJECT_ID"
+          elif [ "$CHANNEL" = "beta" ]; then
+            VERCEL_PROJECT_ID="$VERCEL_BETA_PROJECT_ID"
+          elif [ "$CHANNEL" = "prod" ]; then
+            VERCEL_PROJECT_ID="$VERCEL_PROD_PROJECT_ID"
+          fi
+
+          if [ -n "$VERCEL_TOKEN" ] && [ -n "$VERCEL_ORG_ID" ] && [ -n "$VERCEL_PROJECT_ID" ]; then
+            echo "Deploying Vercel frontend for $CHANNEL ($VERCEL_PROJECT_ID)..."
+            export VERCEL_ORG_ID VERCEL_PROJECT_ID DEPLOY_ENV
+            npx --yes vercel@latest pull --yes --environment=production --token="$VERCEL_TOKEN"
+            npx --yes vercel@latest build --prod --token="$VERCEL_TOKEN"
+            npx --yes vercel@latest deploy --prebuilt --prod --yes --token="$VERCEL_TOKEN"
+          else
+            echo "::warning::Skipping Vercel deploy (VERCEL_TOKEN, VERCEL_ORG_ID, or project ID secret not set for $CHANNEL)."
+          fi
+
+  # ============================================================================
+  # GATE 1: CODE & UNIT QUALITY GATE (MOBILE ONLY)
   # ============================================================================
   code_quality_gate:
     name: 'Gate 1: Code & Unit Quality Gate'
+    needs: detect_changes
+    if: needs.detect_changes.outputs.skip_all != 'true' && needs.detect_changes.outputs.mobile == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 15
     outputs:
@@ -156,9 +353,11 @@ jobs:
   # ============================================================================
   release_matrix:
     name: Build & Release (${{ matrix.appName }})
-    needs: [code_quality_gate, auto_tag]
+    needs: [detect_changes, code_quality_gate, auto_tag]
     if: |
       always() && 
+      (needs.detect_changes.outputs.skip_all != 'true') &&
+      (needs.detect_changes.outputs.mobile == 'true') &&
       (needs.code_quality_gate.result == 'success') &&
       (needs.auto_tag.result == 'success' || needs.auto_tag.result == 'skipped') &&
       (github.event_name != 'push' || github.ref != 'refs/heads/main' || needs.auto_tag.outputs.new_tag != '')
@@ -178,28 +377,11 @@ jobs:
         id: tag_info
         run: |
           # Determine Channel (alpha, beta, prod)
-          RELEASE_CHANNEL="prod"
+          RELEASE_CHANNEL="${{ needs.detect_changes.outputs.channel }}"
           IS_PRERELEASE="false"
           BUILD_NUMBER=""
 
-          if [ "${{ github.event_name }}" = "push" ] && [ "${{ github.ref }}" = "refs/heads/develop" ]; then
-            # Skip redundant alpha build right after develop is reset to main
-            git fetch origin main --depth=1
-            if [ "$(git rev-parse HEAD)" = "$(git rev-parse origin/main)" ]; then
-              echo "develop matches origin/main; skipping redundant alpha build."
-              echo "SKIP_BUILD=true" >> $GITHUB_ENV
-              exit 0
-            fi
-            RELEASE_CHANNEL="alpha"
-            IS_PRERELEASE="true"
-          elif [ "${{ github.event_name }}" = "workflow_dispatch" ] && [ "${{ github.event.inputs.channel }}" = "alpha" ]; then
-            RELEASE_CHANNEL="alpha"
-            IS_PRERELEASE="true"
-          elif [ "${{ github.event_name }}" = "push" ] && [ "${{ github.ref }}" = "refs/heads/main" ]; then
-            RELEASE_CHANNEL="beta"
-            IS_PRERELEASE="true"
-          elif [ "${{ github.event.inputs.channel }}" = "beta" ] || [ "${{ github.event.inputs.is_prerelease }}" = "true" ]; then
-            RELEASE_CHANNEL="beta"
+          if [ "$RELEASE_CHANNEL" = "alpha" ] || [ "$RELEASE_CHANNEL" = "beta" ]; then
             IS_PRERELEASE="true"
           fi
 
@@ -527,58 +709,4 @@ jobs:
                 --notes-file release_body.md \
                 --prerelease
             fi
-          fi
-
-      - name: Deploy Backend (Render API) & Web (Vercel CLI)
-        if: env.SKIP_BUILD != 'true' && matrix.instance == 'christian_tube'
-        env:
-          RENDER_API_KEY: ${{ secrets.RENDER_API_KEY }}
-          RENDER_ALPHA_SERVICE_ID: ${{ secrets.RENDER_ALPHA_SERVICE_ID }}
-          RENDER_BETA_SERVICE_ID: ${{ secrets.RENDER_BETA_SERVICE_ID }}
-          RENDER_PROD_SERVICE_ID: ${{ secrets.RENDER_PROD_SERVICE_ID }}
-          VERCEL_TOKEN: ${{ secrets.VERCEL_TOKEN }}
-          VERCEL_ORG_ID: ${{ secrets.VERCEL_ORG_ID }}
-          VERCEL_ALPHA_PROJECT_ID: ${{ secrets.VERCEL_ALPHA_PROJECT_ID }}
-          VERCEL_BETA_PROJECT_ID: ${{ secrets.VERCEL_BETA_PROJECT_ID }}
-          VERCEL_PROD_PROJECT_ID: ${{ secrets.VERCEL_PROD_PROJECT_ID }}
-          DEPLOY_ENV: ${{ env.RELEASE_CHANNEL }}
-        run: |
-          # 1. Trigger Render backend deploy via Render REST API (works on Free tier)
-          RENDER_SERVICE_ID=""
-          if [ "${{ env.RELEASE_CHANNEL }}" = "alpha" ]; then
-            RENDER_SERVICE_ID="$RENDER_ALPHA_SERVICE_ID"
-          elif [ "${{ env.RELEASE_CHANNEL }}" = "beta" ]; then
-            RENDER_SERVICE_ID="$RENDER_BETA_SERVICE_ID"
-          elif [ "${{ env.RELEASE_CHANNEL }}" = "prod" ]; then
-            RENDER_SERVICE_ID="$RENDER_PROD_SERVICE_ID"
-          fi
-
-          if [ -n "$RENDER_API_KEY" ] && [ -n "$RENDER_SERVICE_ID" ]; then
-            echo "Triggering Render deploy for ${{ env.RELEASE_CHANNEL }} ($RENDER_SERVICE_ID)..."
-            curl -fsS -X POST "https://api.render.com/v1/services/${RENDER_SERVICE_ID}/deploys" \
-              -H "Authorization: Bearer ${RENDER_API_KEY}" \
-              -H "Content-Type: application/json" \
-              -d '{"clearCache":"do_not_clear"}'
-          else
-            echo "::warning::Skipping Render deploy (RENDER_API_KEY or service ID secret not set for ${{ env.RELEASE_CHANNEL }})."
-          fi
-
-          # 2. Deploy Vercel frontend via Vercel CLI (works on Hobby/Free tier)
-          VERCEL_PROJECT_ID=""
-          if [ "${{ env.RELEASE_CHANNEL }}" = "alpha" ]; then
-            VERCEL_PROJECT_ID="$VERCEL_ALPHA_PROJECT_ID"
-          elif [ "${{ env.RELEASE_CHANNEL }}" = "beta" ]; then
-            VERCEL_PROJECT_ID="$VERCEL_BETA_PROJECT_ID"
-          elif [ "${{ env.RELEASE_CHANNEL }}" = "prod" ]; then
-            VERCEL_PROJECT_ID="$VERCEL_PROD_PROJECT_ID"
-          fi
-
-          if [ -n "$VERCEL_TOKEN" ] && [ -n "$VERCEL_ORG_ID" ] && [ -n "$VERCEL_PROJECT_ID" ]; then
-            echo "Deploying Vercel frontend for ${{ env.RELEASE_CHANNEL }} ($VERCEL_PROJECT_ID)..."
-            export VERCEL_ORG_ID VERCEL_PROJECT_ID DEPLOY_ENV
-            npx --yes vercel@latest pull --yes --environment=production --token="$VERCEL_TOKEN"
-            npx --yes vercel@latest build --prod --token="$VERCEL_TOKEN"
-            npx --yes vercel@latest deploy --prebuilt --prod --yes --token="$VERCEL_TOKEN"
-          else
-            echo "::warning::Skipping Vercel deploy (VERCEL_TOKEN, VERCEL_ORG_ID, or project ID secret not set for ${{ env.RELEASE_CHANNEL }})."
           fi
