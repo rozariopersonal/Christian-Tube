@@ -624,6 +624,40 @@ void main() {
       );
     });
 
+    test('maps connectionError, cancel, badResponse, and unknown DioExceptions cleanly', () async {
+      final cases = <(DioExceptionType, int?, String)>[
+        (DioExceptionType.connectionError, null, 'internet connection'),
+        (DioExceptionType.cancel, null, 'cancelled'),
+        (DioExceptionType.badResponse, 503, 'Server error (503)'),
+        (DioExceptionType.unknown, null, 'Network or server error'),
+      ];
+
+      for (final (type, statusCode, expectedSubstring) in cases) {
+        final dio = Dio(BaseOptions(baseUrl: 'https://example.com'));
+        dio.httpClientAdapter = _FakeDioAdapter((options) async {
+          throw DioException(
+            requestOptions: options,
+            type: type,
+            response: statusCode != null
+                ? Response(requestOptions: options, statusCode: statusCode)
+                : null,
+          );
+        });
+
+        final client = AuthSessionClient(dio: dio);
+        await expectLater(
+          client.exchangeGoogle(idToken: 'tok', deviceId: 'dev_1'),
+          throwsA(
+            isA<SessionTransientException>().having(
+              (e) => e.message,
+              'message',
+              contains(expectedSubstring),
+            ),
+          ),
+        );
+      }
+    });
+
     test('signInWithGoogle surfaces SessionTransientException message without raw prefix', () async {
       final mockGoogle = MockGoogleSignIn();
       final mockAccount = MockGoogleSignInAccount();
