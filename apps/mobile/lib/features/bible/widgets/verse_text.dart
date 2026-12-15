@@ -167,127 +167,124 @@ class _VerseTextState extends State<VerseText> {
 
     final isDropCap = widget.dropCapChapterNumber != null;
 
-    final richText = Text.rich(
-      TextSpan(
-        children: [
-          if (!isDropCap) ...[
-            if (hasHighlight)
-              WidgetSpan(
-                alignment: PlaceholderAlignment.middle,
-                child: Container(
-                  padding: const EdgeInsets.symmetric(horizontal: 4.5, vertical: 1.0),
-                  margin: const EdgeInsets.only(right: 2.5),
-                  decoration: BoxDecoration(
-                    color: Color.alphaBlend(
-                      const Color(0xFF000000).withValues(alpha: 0.28),
-                      highlightColor,
-                    ),
-                    borderRadius: BorderRadius.circular(4),
-                  ),
-                  child: Text(
-                    widget.verse.verseDisplay,
-                    style: theme.textTheme.bodySmall?.copyWith(
-                      color: HighlightPalette.onColorFor(widget.highlightColorIndex!),
-                      fontWeight: FontWeight.bold,
-                      fontSize: app.fontSize * 0.65,
-                      fontFamily: fontFamily,
-                      height: 1.1,
-                    ),
-                  ),
+    final spans = <InlineSpan>[
+      if (!isDropCap) ...[
+        if (hasHighlight)
+          WidgetSpan(
+            alignment: PlaceholderAlignment.middle,
+            child: Container(
+              padding: const EdgeInsets.symmetric(horizontal: 4.5, vertical: 1.0),
+              margin: const EdgeInsets.only(right: 2.5),
+              decoration: BoxDecoration(
+                color: Color.alphaBlend(
+                  const Color(0xFF000000).withValues(alpha: 0.28),
+                  highlightColor,
                 ),
-              )
-            else
-              WidgetSpan(
-                alignment: PlaceholderAlignment.top,
-                child: Padding(
-                  padding: const EdgeInsets.only(top: 1.5, right: 2.5),
-                  child: Text(
-                    widget.verse.verseDisplay,
-                    style: theme.textTheme.bodySmall?.copyWith(
-                      color: mutedTextColor,
-                      fontWeight: FontWeight.w600,
-                      fontSize: app.fontSize * 0.62,
-                      height: 1.0,
-                      fontFamily: fontFamily,
-                    ),
-                  ),
-                ),
+                borderRadius: BorderRadius.circular(4),
               ),
-          ],
-          if (widget.refCount > 0)
-            WidgetSpan(
-              alignment: PlaceholderAlignment.top,
-              child: Padding(
-                padding: const EdgeInsets.only(left: 2.0, right: 1.0, top: 2.0),
-                child: Icon(
-                  Icons.link_rounded,
-                  size: app.fontSize * 0.45,
-                  color: iconColor,
+              child: Text(
+                widget.verse.verseDisplay,
+                style: theme.textTheme.bodySmall?.copyWith(
+                  color: HighlightPalette.onColorFor(widget.highlightColorIndex!),
+                  fontWeight: FontWeight.bold,
+                  fontSize: app.fontSize * 0.65,
+                  fontFamily: fontFamily,
+                  height: 1.1,
                 ),
               ),
             ),
-          if (widget.commentaryCount > 0)
-            WidgetSpan(
-              alignment: PlaceholderAlignment.top,
-              child: Padding(
-                padding: const EdgeInsets.only(left: 1.0, right: 1.0, top: 2.0),
-                child: Icon(
-                  Icons.menu_book_rounded,
-                  size: app.fontSize * 0.45,
-                  color: iconColor,
+          )
+        else
+          WidgetSpan(
+            alignment: PlaceholderAlignment.top,
+            child: Padding(
+              padding: const EdgeInsets.only(top: 1.5, right: 2.5),
+              child: Text(
+                widget.verse.verseDisplay,
+                style: theme.textTheme.bodySmall?.copyWith(
+                  color: mutedTextColor,
+                  fontWeight: FontWeight.w600,
+                  fontSize: app.fontSize * 0.62,
+                  height: 1.0,
+                  fontFamily: fontFamily,
                 ),
               ),
             ),
-          if (widget.hasNote)
-            WidgetSpan(
-              alignment: PlaceholderAlignment.top,
-              child: Padding(
-                padding: const EdgeInsets.only(left: 1.0, right: 1.0, top: 2.0),
-                child: Icon(
-                  Icons.edit_note_rounded,
-                  size: app.fontSize * 0.45,
-                  color: iconColor,
-                ),
-              ),
-            ),
-          if (!isDropCap ||
-              widget.refCount > 0 ||
-              widget.commentaryCount > 0 ||
-              widget.hasNote)
-            const TextSpan(text: ' '),
-          ..._buildWordSpans(widget.verse.text, bodyStyle ?? const TextStyle()),
-        ],
-      ),
-      strutStyle: StrutStyle(
-        fontFamily: fontFamily,
-        fontSize: app.fontSize,
-        height: app.lineHeight,
-        forceStrutHeight: false,
-      ),
-    );
-
-    if (!isDropCap) {
-      return richText;
-    }
-
-    return Row(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        Padding(
-          padding: const EdgeInsets.only(right: 12.0, top: 2.0),
-          child: Text(
-            '${widget.dropCapChapterNumber}',
-            style: theme.textTheme.displaySmall?.copyWith(
-              fontSize: app.fontSize * 2.5,
-              height: 0.92,
-              fontWeight: FontWeight.w500,
-              fontFamily: fontFamily,
-              color: app.mutedTextColor(tokens).withValues(alpha: 0.65),
+          ),
+      ],
+      if (widget.refCount > 0)
+        WidgetSpan(
+          alignment: PlaceholderAlignment.top,
+          child: Padding(
+            padding: const EdgeInsets.only(left: 2.0, right: 1.0, top: 2.0),
+            child: Icon(
+              Icons.link_rounded,
+              size: app.fontSize * 0.45,
+              color: iconColor,
             ),
           ),
         ),
-        Expanded(child: richText),
-      ],
+      if (widget.commentaryCount > 0)
+        WidgetSpan(
+          alignment: PlaceholderAlignment.top,
+          child: Padding(
+            padding: const EdgeInsets.only(left: 1.0, right: 1.0, top: 2.0),
+            child: Icon(
+              Icons.menu_book_rounded,
+              size: app.fontSize * 0.45,
+              color: iconColor,
+            ),
+          ),
+        ),
+      if (widget.hasNote)
+        WidgetSpan(
+          alignment: PlaceholderAlignment.top,
+          child: Padding(
+            padding: const EdgeInsets.only(left: 1.0, right: 1.0, top: 2.0),
+            child: Icon(
+              Icons.edit_note_rounded,
+              size: app.fontSize * 0.45,
+              color: iconColor,
+            ),
+          ),
+        ),
+      if (!isDropCap ||
+          widget.refCount > 0 ||
+          widget.commentaryCount > 0 ||
+          widget.hasNote)
+        const TextSpan(text: ' '),
+      ..._buildWordSpans(widget.verse.text, bodyStyle ?? const TextStyle()),
+    ];
+
+    final strutStyle = StrutStyle(
+      fontFamily: fontFamily,
+      fontSize: app.fontSize,
+      height: app.lineHeight,
+      forceStrutHeight: false,
+    );
+
+    if (!isDropCap) {
+      return Text.rich(
+        TextSpan(children: spans),
+        strutStyle: strutStyle,
+      );
+    }
+
+    final dropCapStyle = theme.textTheme.displaySmall?.copyWith(
+      fontSize: app.fontSize * 2.5,
+      height: 0.92,
+      fontWeight: FontWeight.w500,
+      fontFamily: fontFamily,
+      color: app.mutedTextColor(tokens).withValues(alpha: 0.65),
+    );
+
+    return _buildDropCapLayout(
+      context: context,
+      chapterNumber: widget.dropCapChapterNumber!,
+      dropCapStyle: dropCapStyle,
+      spans: spans,
+      strutStyle: strutStyle,
+      iconSize: app.fontSize * 0.45,
     );
   }
 
@@ -331,4 +328,218 @@ class _VerseTextState extends State<VerseText> {
     }
     return spans;
   }
+
+  Widget _buildDropCapLayout({
+    required BuildContext context,
+    required int chapterNumber,
+    required TextStyle? dropCapStyle,
+    required List<InlineSpan> spans,
+    required StrutStyle strutStyle,
+    required double iconSize,
+  }) {
+    final textScaler = MediaQuery.textScalerOf(context);
+    final dropCapWidget = Padding(
+      padding: const EdgeInsets.only(right: 12.0, top: 2.0),
+      child: Text(
+        '$chapterNumber',
+        style: dropCapStyle,
+      ),
+    );
+
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        if (!constraints.hasBoundedWidth) {
+          return Row(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              dropCapWidget,
+              Expanded(
+                child: Text.rich(
+                  TextSpan(children: spans),
+                  strutStyle: strutStyle,
+                ),
+              ),
+            ],
+          );
+        }
+
+        final dropCapPainter = TextPainter(
+          text: TextSpan(text: '$chapterNumber', style: dropCapStyle),
+          textDirection: Directionality.of(context),
+          textScaler: textScaler,
+        )..layout();
+
+        final dropCapWidth = dropCapPainter.width + 12.0;
+        final dropCapHeight = dropCapPainter.height + 2.0;
+        final availableWidth = constraints.maxWidth - dropCapWidth;
+
+        if (availableWidth <= 24.0) {
+          return Row(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              dropCapWidget,
+              Expanded(
+                child: Text.rich(
+                  TextSpan(children: spans),
+                  strutStyle: strutStyle,
+                ),
+              ),
+            ],
+          );
+        }
+
+        final placeholderDims = <PlaceholderDimensions>[
+          for (final span in spans)
+            if (span is WidgetSpan)
+              PlaceholderDimensions(
+                size: Size(iconSize + 3.0, iconSize + 2.0),
+                alignment: PlaceholderAlignment.top,
+              ),
+        ];
+
+        final textPainter = TextPainter(
+          text: TextSpan(children: spans),
+          textDirection: Directionality.of(context),
+          textScaler: textScaler,
+          strutStyle: strutStyle,
+        );
+        if (placeholderDims.isNotEmpty) {
+          textPainter.setPlaceholderDimensions(placeholderDims);
+        }
+        textPainter.layout(maxWidth: availableWidth);
+
+        final lines = textPainter.computeLineMetrics();
+        int lastBesideIndex = -1;
+        for (int i = 0; i < lines.length; i++) {
+          final lineTop = lines[i].baseline - lines[i].ascent;
+          if (lineTop < dropCapHeight - 2.0) {
+            lastBesideIndex = i;
+          } else {
+            break;
+          }
+        }
+
+        if (lastBesideIndex < 0 || lastBesideIndex >= lines.length - 1) {
+          return Row(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              dropCapWidget,
+              Expanded(
+                child: Text.rich(
+                  TextSpan(children: spans),
+                  strutStyle: strutStyle,
+                ),
+              ),
+            ],
+          );
+        }
+
+        final lastLine = lines[lastBesideIndex];
+        final endPos = textPainter.getPositionForOffset(
+          Offset(availableWidth, lastLine.baseline),
+        );
+        final split = splitInlineSpans(spans, endPos.offset);
+
+        return Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Row(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                dropCapWidget,
+                Expanded(
+                  child: Text.rich(
+                    TextSpan(children: split.top),
+                    strutStyle: strutStyle,
+                  ),
+                ),
+              ],
+            ),
+            if (split.bottom.isNotEmpty)
+              Text.rich(
+                TextSpan(children: split.bottom),
+                strutStyle: strutStyle,
+              ),
+          ],
+        );
+      },
+    );
+  }
+}
+
+/// Splits [spans] at character [splitOffset] into top and bottom span lists,
+/// trimming leading whitespace from the bottom list.
+@visibleForTesting
+({List<InlineSpan> top, List<InlineSpan> bottom}) splitInlineSpans(
+  List<InlineSpan> spans,
+  int splitOffset,
+) {
+  final top = <InlineSpan>[];
+  final bottom = <InlineSpan>[];
+  int cursor = 0;
+
+  for (final span in spans) {
+    if (cursor >= splitOffset) {
+      bottom.add(span);
+      continue;
+    }
+
+    if (span is WidgetSpan) {
+      top.add(span);
+      cursor += 1;
+      continue;
+    }
+
+    if (span is TextSpan) {
+      final text = span.text ?? '';
+      final end = cursor + text.length;
+      if (end <= splitOffset) {
+        top.add(span);
+      } else {
+        final cut = splitOffset - cursor;
+        final head = text.substring(0, cut);
+        final tail = text.substring(cut);
+        if (head.isNotEmpty) {
+          top.add(TextSpan(
+            text: head,
+            style: span.style,
+            recognizer: span.recognizer,
+          ));
+        }
+        if (tail.isNotEmpty) {
+          bottom.add(TextSpan(
+            text: tail,
+            style: span.style,
+            recognizer: span.recognizer,
+          ));
+        }
+      }
+      cursor = end;
+      continue;
+    }
+
+    top.add(span);
+  }
+
+  // Trim leading whitespace from bottom so the wrapped line starts flush left.
+  while (bottom.isNotEmpty) {
+    final first = bottom.first;
+    if (first is TextSpan) {
+      final trimmed = (first.text ?? '').trimLeft();
+      if (trimmed.isEmpty) {
+        bottom.removeAt(0);
+        continue;
+      }
+      if (trimmed != first.text) {
+        bottom[0] = TextSpan(
+          text: trimmed,
+          style: first.style,
+          recognizer: first.recognizer,
+        );
+      }
+    }
+    break;
+  }
+
+  return (top: top, bottom: bottom);
 }
