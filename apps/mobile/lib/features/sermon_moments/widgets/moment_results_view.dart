@@ -63,20 +63,20 @@ class MomentResultsView extends StatelessWidget {
               SliverToBoxAdapter(
                 child: Padding(
                   padding: const EdgeInsets.fromLTRB(4, 14, 4, 6),
-                  child: Row(
+                  child: Wrap(
+                    alignment: WrapAlignment.spaceBetween,
+                    crossAxisAlignment: WrapCrossAlignment.center,
+                    spacing: 8,
+                    runSpacing: 6,
                     children: [
-                      Expanded(
-                        child: Text(
-                          summaryText(summary),
-                          style:
-                              Theme.of(context).textTheme.bodySmall?.copyWith(
-                                    color: tokens.onSurfaceMuted,
-                                    fontWeight: FontWeight.w600,
-                                  ),
-                        ),
+                      Text(
+                        summaryText(summary),
+                        style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                              color: tokens.onSurfaceMuted,
+                              fontWeight: FontWeight.w600,
+                            ),
                       ),
-                      if (strongMatches.isNotEmpty) ...[
-                        const SizedBox(width: 8),
+                      if (strongMatches.isNotEmpty)
                         ActionChip(
                           avatar: Icon(
                             Icons.auto_awesome,
@@ -97,7 +97,6 @@ class MomentResultsView extends StatelessWidget {
                                 .toList(),
                           ),
                         ),
-                      ],
                     ],
                   ),
                 ),
