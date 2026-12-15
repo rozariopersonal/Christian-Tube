@@ -84,7 +84,31 @@ def _apply_channel_badge(img, channel):
     return Image.alpha_composite(img, overlay)
 
 
+def _write_web_assets(img, web_dir):
+    os.makedirs(web_dir, exist_ok=True)
+    img.save(os.path.join(web_dir, 'logo.png'), 'PNG')
+    fav_png = img.resize((64, 64), Image.Resampling.LANCZOS)
+    fav_png.save(os.path.join(web_dir, 'favicon.png'), 'PNG')
+    img.save(os.path.join(web_dir, 'favicon.ico'), format='ICO', sizes=[(16, 16), (32, 32), (48, 48)])
+
+
 def main():
+    if '--web-dir' in sys.argv:
+        # Usage: python generate-icons.py <src_icon> <channel> --web-dir <web_dir>
+        idx = sys.argv.index('--web-dir')
+        if len(sys.argv) < 5 or idx + 1 >= len(sys.argv):
+            print("Usage: python generate-icons.py <src_icon> <channel> --web-dir <web_dir>")
+            sys.exit(1)
+        src = sys.argv[1]
+        raw_channel = sys.argv[2].strip().lower()
+        web_dir = sys.argv[idx + 1]
+        channel = 'beta' if raw_channel == 'true' else ('prod' if raw_channel in ('false', 'prod', 'production', '') else raw_channel)
+        img = Image.open(src).convert('RGBA')
+        if channel in ('alpha', 'beta'):
+            img = _apply_channel_badge(img, channel)
+        _write_web_assets(img, web_dir)
+        return
+
     if len(sys.argv) < 5:
         print("Usage: python generate-icons.py <src_icon> <res_dir> <logo_dst> <channel_or_is_beta>")
         sys.exit(1)

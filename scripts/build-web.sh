@@ -46,6 +46,30 @@ mkdir -p "$OUTPUT_DIR/static"
 mkdir -p "$OUTPUT_DIR/functions/og.func"
 
 cp -R "$WEB_BUILD/." "$OUTPUT_DIR/static/"
+
+# Generate channel-badged web logo & favicons (alpha / beta) when applicable
+WEB_CHANNEL="${DEPLOY_ENV:-}"
+if [ -z "$WEB_CHANNEL" ] && [ "${VERCEL_GIT_COMMIT_REF:-}" = "develop" ]; then
+  WEB_CHANNEL="alpha"
+fi
+if [ "$WEB_CHANNEL" = "staging" ]; then
+  WEB_CHANNEL="beta"
+fi
+ICON_SRC="$ROOT_DIR/instances/$INSTANCE_ID/assets/icon.png"
+if [ "$WEB_CHANNEL" = "alpha" ] || [ "$WEB_CHANNEL" = "beta" ]; then
+  if [ -f "$ICON_SRC" ]; then
+    PYTHON_BIN="$(command -v python3 || command -v python || true)"
+    if [ -n "$PYTHON_BIN" ] && "$PYTHON_BIN" -c "import PIL" 2>/dev/null; then
+      echo "==> Generating $WEB_CHANNEL web icons (logo.png, favicon.png, favicon.ico)"
+      "$PYTHON_BIN" "$ROOT_DIR/scripts/generate-icons.py" "$ICON_SRC" "$WEB_CHANNEL" --web-dir "$OUTPUT_DIR/static"
+    elif [ -f "$ROOT_DIR/apps/mobile/assets/logo.png" ]; then
+      echo "==> Copying pre-generated mobile $WEB_CHANNEL logo.png to web static assets"
+      cp "$ROOT_DIR/apps/mobile/assets/logo.png" "$OUTPUT_DIR/static/logo.png"
+      cp "$ROOT_DIR/apps/mobile/assets/logo.png" "$OUTPUT_DIR/static/favicon.png"
+    fi
+  fi
+fi
+
 if [ -n "$EFFECTIVE_API_URL" ]; then
   echo "==> Writing runtime env-config.js (apiBaseUrl=$EFFECTIVE_API_URL)"
   node -e "
