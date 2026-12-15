@@ -22,6 +22,17 @@ class _Articles implements ArticleSyncService {
           ArticleLine(line: 1, text: 'Grace')
         ],
       );
+
+  @override
+  Future<void> clearCacheForLanguage(String lang) async {}
+
+  @override
+  Future<Map<String, Set<String>>> searchOfflineContent(
+    String query, {
+    Iterable<String>? languages,
+    int limit = 100,
+  }) async =>
+      const {};
 }
 
 void main() {

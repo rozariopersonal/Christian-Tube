@@ -4,27 +4,30 @@ import 'package:go_router/go_router.dart';
 import '../../../core/layout/content_width.dart';
 import '../../../core/theme/app_tokens.dart';
 import '../../../shared/services/library_languages_controller.dart';
-import '../../../shared/ui/language_dropdown.dart';
+import '../../../shared/ui/hub_dashboard_card.dart';
+import '../../auth/auth_service.dart';
+import '../adapters/seed_audio_catalog.dart';
 import '../controllers/audio_library_controller.dart';
+import '../controllers/audio_player_controller.dart';
 import '../models/audio_series.dart';
-import '../widgets/audio_category_chips.dart';
-import '../widgets/audio_category_rail.dart';
 import '../widgets/audio_continue_listening_card.dart';
-import '../widgets/audio_grouped_sections.dart';
-import '../widgets/audio_search_bar.dart';
-import '../widgets/audio_series_carousel.dart';
-import '../widgets/audio_series_grid.dart';
-import '../widgets/audio_channel_grid.dart';
-import '../widgets/audio_view_mode_segmented_bar.dart';
+import '../widgets/audio_search_delegate.dart';
+import '../widgets/audio_series_list_tile.dart';
+import '../widgets/playback_queue_sheet.dart';
 
-/// Main Audio tab screen — browse sermon series with real-time inline search,
-/// segmented view modes (Featured, By Category, By Speaker, A–Z), horizontal
-/// category rails, and language filtering. Thin assembler: all behavior
-/// lives in [AudioLibraryController], the widgets are presentational.
+/// Audio Hub screen — surfaces `Continue Listening` and 3 whole-card
+/// `HubDashboardCard`s (`YouTube Audio`, `Archive`, `Songs`) that push
+/// dedicated filterable section pages.
 class AudioLibraryScreen extends StatefulWidget {
   final LibraryLanguagesController? langController;
+  @visibleForTesting
+  final AudioLibraryController? controller;
 
-  const AudioLibraryScreen({super.key, this.langController});
+  const AudioLibraryScreen({
+    super.key,
+    this.langController,
+    this.controller,
+  });
 
   @override
   State<AudioLibraryScreen> createState() => _AudioLibraryScreenState();
@@ -32,25 +35,50 @@ class AudioLibraryScreen extends StatefulWidget {
 
 class _AudioLibraryScreenState extends State<AudioLibraryScreen> {
   late final AudioLibraryController _controller;
-  final TextEditingController _searchController = TextEditingController();
+  late final bool _ownsController;
 
   @override
   void initState() {
     super.initState();
-    _controller = AudioLibraryController(
-      langController: widget.langController,
-    );
+    if (widget.controller != null) {
+      _controller = widget.controller!;
+      _ownsController = false;
+    } else if (widget.langController != null) {
+      _controller = AudioLibraryController(
+        langController: widget.langController,
+      );
+      _ownsController = true;
+    } else {
+      _controller = AudioLibraryController.shared;
+      _ownsController = false;
+    }
   }
 
   @override
   void dispose() {
-    _searchController.dispose();
-    _controller.dispose();
+    if (_ownsController) {
+      _controller.dispose();
+    }
     super.dispose();
   }
 
-  void _openSeries(AudioSeries series) {
-    context.push('/audio/series/${series.id}', extra: series);
+  Future<void> _openSearch(AudioLibraryViewState state) async {
+    final selected = await showSearch<AudioSeries?>(
+      context: context,
+      delegate: AudioSearchDelegate(state.eligibleSearchSeries),
+    );
+    if (selected == null || !mounted) return;
+    await context.push('/audio/series/${selected.id}', extra: selected);
+    if (mounted) {
+      _controller.refreshLocalStatus();
+    }
+  }
+
+  Future<void> _openSection(String routePath) async {
+    await context.push(routePath, extra: _controller);
+    if (mounted) {
+      _controller.refreshLocalStatus();
+    }
   }
 
   @override
@@ -59,18 +87,23 @@ class _AudioLibraryScreenState extends State<AudioLibraryScreen> {
     final tokens = context.tokens;
 
     return ListenableBuilder(
-      listenable: _controller,
+      listenable: Listenable.merge([
+        _controller,
+        AuthService(),
+      ]),
       builder: (context, _) {
         final state = _controller.state;
+        final isInitialLoading = state.isLoading && state.seriesList.isEmpty;
 
         return Scaffold(
           backgroundColor: tokens.background,
           appBar: AppBar(
             automaticallyImplyLeading: false,
+            titleSpacing: 16,
             backgroundColor: tokens.background,
             elevation: 0,
             title: Text(
-              'Audio Library',
+              'Audio',
               style: theme.textTheme.headlineSmall?.copyWith(
                 fontWeight: FontWeight.bold,
                 color: tokens.onSurface,
@@ -78,367 +111,217 @@ class _AudioLibraryScreenState extends State<AudioLibraryScreen> {
             ),
             actions: [
               IconButton(
-                icon: const Icon(Icons.refresh),
+                icon: const Icon(Icons.search_rounded),
                 color: tokens.onSurfaceMuted,
-                tooltip: 'Refresh Library',
+                tooltip: 'Search audio',
+                onPressed: state.isLoading && state.seriesList.isEmpty
+                    ? null
+                    : () => _openSearch(state),
+              ),
+              ListenableBuilder(
+                listenable: AudioPlayerController.instance,
+                builder: (ctx, _) {
+                  final playerState = AudioPlayerController.instance.state;
+                  if (playerState.queue.isEmpty) return const SizedBox.shrink();
+                  return IconButton(
+                    icon: Badge.count(
+                      count: playerState.queue.length,
+                      child: Icon(
+                        Icons.queue_music_rounded,
+                        color: tokens.onSurfaceMuted,
+                      ),
+                    ),
+                    tooltip: 'Playback Queue',
+                    onPressed: () => showPlaybackQueueSheet(ctx, playerState),
+                  );
+                },
+              ),
+              IconButton(
+                icon: const Icon(Icons.refresh_rounded),
+                color: tokens.onSurfaceMuted,
+                tooltip: 'Refresh Audio',
                 onPressed: () => _controller.loadData(forceRefresh: true),
               ),
             ],
           ),
-          body: state.isLoading
-              ? const Center(child: CircularProgressIndicator())
-              : Column(
-                  children: [
-                    // Sticky Header Controls
-                    Container(
-                      color: tokens.background,
-                      padding: const EdgeInsets.symmetric(vertical: 8),
-                      child: MaxWidthBox(
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            // 1. Search Bar
+          body: Column(
+            children: [
+              if (state.isLoading)
+                LinearProgressIndicator(
+                  minHeight: 2,
+                  color: tokens.accent,
+                  backgroundColor: tokens.surfaceVariant,
+                ),
+              Expanded(
+                child: RefreshIndicator(
+                  color: tokens.accent,
+                  onRefresh: () => _controller.loadData(forceRefresh: true),
+                  child: SingleChildScrollView(
+                    physics: const AlwaysScrollableScrollPhysics(),
+                    padding: const EdgeInsets.only(top: 12),
+                    child: MaxWidthBox(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.stretch,
+                        children: [
+                          if (!state.isLoading &&
+                              identical(
+                                  state.seriesList, SeedAudioCatalog.catalog))
                             Padding(
-                              padding: const EdgeInsets.symmetric(horizontal: 20),
-                              child: AudioSearchBar(
-                                controller: _searchController,
-                                onChanged: _controller.setSearchQuery,
-                                onClear: () {
-                                  _controller.clearSearch();
-                                  FocusScope.of(context).unfocus();
-                                },
-                              ),
-                            ),
-                            const SizedBox(height: 12),
-
-                            // 2. Language Selector
-                            Padding(
-                              padding: const EdgeInsets.symmetric(horizontal: 20),
-                              child: LanguageDropdown(
-                                selectedLanguages:
-                                    _controller.languageController.state.selectedLanguages,
-                                availableLanguages: state.availableLanguages,
-                                itemCounts: state.languageTrackCounts,
-                                onLanguagesSelected:
-                                    _controller.languageController.selectLanguages,
-                                itemNoun: 'tracks',
-                                headerTitle: 'Audio by Language',
-                              ),
-                            ),
-                            const SizedBox(height: 12),
-
-                            // 3. Format and View Mode Selectors
-                            if (!state.isSearching) ...[
-                              Padding(
-                                padding: const EdgeInsets.symmetric(horizontal: 20),
+                              padding:
+                                  const EdgeInsets.fromLTRB(16, 0, 16, 12),
+                              child: Container(
+                                padding: const EdgeInsets.symmetric(
+                                  horizontal: 12,
+                                  vertical: 8,
+                                ),
+                                decoration: BoxDecoration(
+                                  color: tokens.surfaceVariant,
+                                  borderRadius: BorderRadius.circular(12),
+                                  border:
+                                      Border.all(color: tokens.surfaceBorder),
+                                ),
                                 child: Row(
                                   children: [
+                                    Icon(
+                                      Icons.cloud_off_rounded,
+                                      size: 18,
+                                      color: tokens.onSurfaceMuted,
+                                    ),
+                                    const SizedBox(width: 8),
                                     Expanded(
-                                      child: SegmentedButton<AudioFormat>(
-                                        segments: const [
-                                          ButtonSegment(value: AudioFormat.archive, label: Text('Archive')),
-                                          ButtonSegment(value: AudioFormat.songs, label: Text('Songs')),
-                                          ButtonSegment(value: AudioFormat.youtube, label: Text('YouTube')),
-                                        ],
-                                        selected: {state.selectedFormat},
-                                        onSelectionChanged: (set) => _controller.selectFormat(set.first),
+                                      child: Text(
+                                        'Offline — showing sample catalog',
+                                        style:
+                                            theme.textTheme.bodySmall?.copyWith(
+                                          color: tokens.onSurfaceMuted,
+                                        ),
                                       ),
+                                    ),
+                                    TextButton(
+                                      onPressed: () => _controller.loadData(
+                                          forceRefresh: true),
+                                      child: const Text('Retry'),
                                     ),
                                   ],
                                 ),
                               ),
-                              // The view-mode selector only applies to
-                              // Archive/Songs; the YouTube tab is a single
-                              // subscribed-channel surface with its own sort.
-                              if (state.selectedFormat != AudioFormat.youtube) ...[
-                                const SizedBox(height: 14),
-                                Padding(
-                                  padding: const EdgeInsets.symmetric(horizontal: 20),
-                                  child: AudioViewModeSegmentedBar(
-                                    currentMode: state.viewMode,
-                                    onModeChanged: _controller.setViewMode,
-                                  ),
-                                ),
-                              ],
-                            ],
+                            ),
+                          if (state.lastPlayedTrack != null) ...[
+                            AudioContinueListeningCard(
+                              track: state.lastPlayedTrack!,
+                              savedSeconds: state.lastPlayedSeconds,
+                            ),
+                            const SizedBox(height: 16),
                           ],
-                        ),
-                      ),
-                    ),
-
-                    // Scrollable Body Content
-                    Expanded(
-                      child: RefreshIndicator(
-                        onRefresh: () => _controller.loadData(forceRefresh: true),
-                        child: SingleChildScrollView(
-                          physics: const AlwaysScrollableScrollPhysics(),
-                          padding: const EdgeInsets.symmetric(vertical: 8),
-                          child: MaxWidthBox(
-                            child: Column(
-                              crossAxisAlignment: CrossAxisAlignment.start,
-                              children: [
-                                _buildContent(context, theme, tokens, state),
-                                const SizedBox(height: 100),
-                              ],
+                          Padding(
+                            padding: const EdgeInsets.symmetric(horizontal: 16),
+                            child: HubCardGrid(
+                              cards: _buildCardWidgets(
+                                state,
+                                isInitialLoading: isInitialLoading,
+                              ),
                             ),
                           ),
-                        ),
+                          const SizedBox(height: 100),
+                        ],
                       ),
                     ),
-                  ],
+                  ),
                 ),
+              ),
+            ],
+          ),
         );
       },
     );
   }
 
-  Widget _buildContent(
-    BuildContext context,
-    ThemeData theme,
-    AppTokens tokens,
-    AudioLibraryViewState state,
-  ) {
-    // A. SEARCH RESULTS MODE
-    if (state.isSearching) {
-      final results = state.searchResults;
-      return Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 4),
-            child: Row(
-              mainAxisAlignment: MainAxisAlignment.spaceBetween,
-              children: [
-                Text(
-                  'Search Results (${results.length})',
-                  style: theme.textTheme.titleMedium?.copyWith(
-                    fontWeight: FontWeight.bold,
-                    color: tokens.onSurface,
-                  ),
-                ),
-                TextButton(
-                  onPressed: () {
-                    _searchController.clear();
-                    _controller.clearSearch();
-                  },
-                  child: const Text('Clear Search'),
-                ),
-              ],
-            ),
-          ),
-          const SizedBox(height: 8),
-          if (results.isEmpty)
-            Center(
-              child: Padding(
-                padding: const EdgeInsets.all(40),
-                child: Column(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    Icon(
-                      Icons.search_off_rounded,
-                      size: 48,
-                      color: tokens.onSurfaceMuted,
-                    ),
-                    const SizedBox(height: 12),
-                    Text(
-                      'No audio series found for "${state.searchQuery}"',
-                      style: theme.textTheme.bodyMedium?.copyWith(
-                        color: tokens.onSurfaceMuted,
-                      ),
-                    ),
-                  ],
-                ),
-              ),
-            )
-          else
-            AudioSeriesGrid(
-              state: state.copyWith(seriesList: results),
-              onReset: () {
-                _searchController.clear();
-                _controller.clearSearch();
-              },
-              onOpenSeries: _openSeries,
-            ),
+  List<Widget> _buildCardWidgets(
+    AudioLibraryViewState state, {
+    required bool isInitialLoading,
+  }) {
+    final ytSeries = state.seriesForSection(AudioFormat.youtube);
+    final ytTracks = ytSeries.fold<int>(0, (sum, s) => sum + s.trackCount);
+    final ytDownloaded = ytSeries
+        .where((s) => state.downloadedSeriesIds.contains(s.id))
+        .length;
+    final hasSubs = state.hasChannelSubscriptions;
+
+    final String ytKpi;
+    final String ytHighlight;
+    final String? ytBadge;
+    if (isInitialLoading) {
+      ytKpi = '— · Subscribed channels';
+      ytHighlight = 'Loading audio channels…';
+      ytBadge = null;
+    } else if (!hasSubs && ytSeries.isEmpty) {
+      ytKpi = '0 Channels · Tap to explore';
+      ytHighlight = 'Follow YouTube channels to listen in audio mode';
+      ytBadge = 'Explore';
+    } else {
+      final chWord = ytSeries.length == 1 ? 'Channel' : 'Channels';
+      ytKpi =
+          '${ytSeries.length} $chWord · ${AudioSeriesListTile.formatTrackCount(ytTracks)}';
+      ytHighlight = ytSeries.isNotEmpty
+          ? ytSeries.first.title
+          : 'No matching channels in active filter';
+      ytBadge = ytDownloaded > 0 ? '$ytDownloaded Offline' : 'Following';
+    }
+
+    final archSeries = state.seriesForSection(AudioFormat.archive);
+    final archTracks = archSeries.fold<int>(0, (sum, s) => sum + s.trackCount);
+    final archDownloaded = archSeries
+        .where((s) => state.downloadedSeriesIds.contains(s.id))
+        .length;
+
+    final songSeries = state.seriesForSection(AudioFormat.songs);
+    final songTracks = songSeries.fold<int>(0, (sum, s) => sum + s.trackCount);
+    final songDownloaded = songSeries
+        .where((s) => state.downloadedSeriesIds.contains(s.id))
+        .length;
+
+    return [
+      HubDashboardCard(
+        icon: Icons.subscriptions_outlined,
+        title: 'YouTube Audio',
+        kpiSubtitle: ytKpi,
+        highlightText: ytHighlight,
+        statusBadge: ytBadge,
+        tags: [
+          if (!isInitialLoading && hasSubs && ytSeries.isNotEmpty) 'Audio Feed',
         ],
-      );
-    }
-
-    // B. YOUTUBE — dedicated subscribed-channel grid. Category chips and the
-    // view-mode selector only apply to Archive/Songs; the grid owns its own
-    // empty state (including the subscribe call to action).
-    if (state.selectedFormat == AudioFormat.youtube) {
-      return _buildYouTubeContent(state);
-    }
-
-    // C. BY CATEGORY (ACCORDION / GROUPED SECTIONS)
-    if (state.viewMode == AudioViewMode.byCategory) {
-      return AudioGroupedSections(
-        groups: state.seriesByCategory,
-        onOpenSeries: _openSeries,
-        emptyMessage: 'No audio categories found for selected language.',
-      );
-    }
-
-    // D. BY SPEAKER (ACCORDION / GROUPED SECTIONS)
-    if (state.viewMode == AudioViewMode.bySpeaker) {
-      return AudioGroupedSections(
-        groups: state.seriesBySpeaker,
-        onOpenSeries: _openSeries,
-        emptyMessage: 'No speakers found for selected language.',
-      );
-    }
-
-    // E. ALPHABETICAL (A–Z)
-    if (state.viewMode == AudioViewMode.alphabetical) {
-      return AudioGroupedSections(
-        groups: state.seriesAlphabetical,
-        onOpenSeries: _openSeries,
-        emptyMessage: 'No audio series found for selected language.',
-      );
-    }
-
-    // F. FEATURED (DEFAULT)
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        // Category Filter Chips (Only for Archive mode)
-        if (state.selectedFormat == AudioFormat.archive) ...[
-          AudioCategoryChips(
-            categories: AudioLibraryController.categories,
-            selected: state.selectedCategory,
-            onSelected: _controller.selectCategory,
-          ),
-          const SizedBox(height: 16),
-        ],
-
-        // When a specific category is filtered, show full category grid
-        if (state.selectedCategory != 'All') ...[
-          AudioSeriesGrid(
-            state: state,
-            onReset: _controller.resetFilters,
-            onOpenSeries: _openSeries,
-          ),
-        ] else ...[
-          // Continue Listening Card
-          if (state.lastPlayedTrack != null) ...[
-            AudioContinueListeningCard(
-              track: state.lastPlayedTrack!,
-              savedSeconds: state.lastPlayedSeconds,
-            ),
-            const SizedBox(height: 20),
-          ],
-
-          // Featured Carousel
-          if (state.isAllLanguagesSelected && state.filteredSeries.isNotEmpty && state.selectedFormat != AudioFormat.youtube) ...[
-            AudioSeriesCarousel(
-              seriesList: state.filteredSeries,
-              onTapSeries: _openSeries,
-            ),
-            const SizedBox(height: 20),
-          ],
-
-          // Horizontal Rails per Category (Eliminates massive vertical scroll)
-          if (state.selectedFormat == AudioFormat.archive)
-            ..._buildCategoryRails(state)
-          else
-            AudioSeriesGrid(
-              state: state,
-              onReset: _controller.resetFilters,
-              onOpenSeries: _openSeries,
-            ),
-        ],
-      ],
-    );
-  }
-
-  List<Widget> _buildCategoryRails(AudioLibraryViewState state) {
-    final categorized = state.seriesByCategory;
-    final rails = <Widget>[];
-
-    // Priority ordering for category rails
-    final railOrder = [
-      'Bible Survey',
-      'Verse By Verse',
-      'Foundations',
-      'Discipleship',
-      'Christian Living',
-      'Daily Devotions',
-      'Family & Home',
-      'The Church',
-      'Conferences',
-      'Multilingual',
-      'Archive',
+        onTap: () => _openSection('/audio/youtube'),
+      ),
+      HubDashboardCard(
+        icon: Icons.library_music_outlined,
+        title: 'Archive',
+        kpiSubtitle: isInitialLoading
+            ? '— · Sermon archive'
+            : '${archSeries.length} Series · ${AudioSeriesListTile.formatTrackCount(archTracks)}',
+        highlightText: isInitialLoading
+            ? 'Loading sermon archive…'
+            : (archSeries.isNotEmpty
+                ? archSeries.first.title
+                : 'Bible Survey, Foundations & Studies'),
+        statusBadge: archDownloaded > 0 ? '$archDownloaded Offline' : null,
+        tags: const ['9 Categories'],
+        onTap: () => _openSection('/audio/archive'),
+      ),
+      HubDashboardCard(
+        icon: Icons.music_note_rounded,
+        title: 'Songs',
+        kpiSubtitle: isInitialLoading
+            ? '— · Audio tracks & albums'
+            : '${songSeries.length} ${songSeries.length == 1 ? 'Album' : 'Albums'} · ${AudioSeriesListTile.formatTrackCount(songTracks)}',
+        highlightText: isInitialLoading
+            ? 'Loading audio albums…'
+            : (songSeries.isNotEmpty
+                ? songSeries.first.title
+                : 'Audio recordings & albums'),
+        statusBadge: songDownloaded > 0 ? '$songDownloaded Offline' : null,
+        tags: const ['Audio Tracks'],
+        onTap: () => _openSection('/audio/songs'),
+      ),
     ];
-
-    for (final cat in railOrder) {
-      final list = categorized[cat];
-      if (list != null && list.isNotEmpty) {
-        rails.add(
-          Padding(
-            padding: const EdgeInsets.only(bottom: 24),
-            child: AudioCategoryRail(
-              title: cat,
-              seriesList: list,
-              onSeeAll: () => _controller.selectCategory(cat),
-              onTapSeries: _openSeries,
-            ),
-          ),
-        );
-      }
-    }
-
-    // Add any remaining categories not in priority list
-    for (final entry in categorized.entries) {
-      if (!railOrder.contains(entry.key) && entry.value.isNotEmpty) {
-        rails.add(
-          Padding(
-            padding: const EdgeInsets.only(bottom: 24),
-            child: AudioCategoryRail(
-              title: entry.key,
-              seriesList: entry.value,
-              onSeeAll: () => _controller.selectCategory(entry.key),
-              onTapSeries: _openSeries,
-            ),
-          ),
-        );
-      }
-    }
-
-    if (rails.isEmpty && state.filteredSeries.isNotEmpty) {
-      rails.add(
-        AudioSeriesGrid(
-          state: state,
-          onReset: _controller.resetFilters,
-          onOpenSeries: _openSeries,
-        ),
-      );
-    }
-
-    return rails;
-  }
-
-  Widget _buildYouTubeContent(AudioLibraryViewState state) {
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        // Keep the "resume playing" card visible on this tab too.
-        if (state.lastPlayedTrack != null) ...[
-          AudioContinueListeningCard(
-            track: state.lastPlayedTrack!,
-            savedSeconds: state.lastPlayedSeconds,
-          ),
-          const SizedBox(height: 20),
-        ],
-        // Always rendered: the grid owns its empty state, including the
-        // subscribe call to action when there are no subscriptions.
-        AudioChannelGrid(
-          state: state,
-          onReset: _controller.resetFilters,
-          onSubscribe: () => context.push('/channels'),
-          onOpenSeries: _openSeries,
-          onChannelSortChanged: _controller.setChannelSort,
-        ),
-      ],
-    );
   }
 }

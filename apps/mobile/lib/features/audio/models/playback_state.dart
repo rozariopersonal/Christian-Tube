@@ -49,6 +49,13 @@ class AudioPlayerState {
   bool get isPlaying => status == AudioPlaybackStatus.playing;
   bool get isLoading => status == AudioPlaybackStatus.loading;
   bool get hasTrack => currentTrack != null;
+  bool get hasNext =>
+      queue.isNotEmpty && queueIndex >= 0 && queueIndex < queue.length - 1;
+  bool get hasPrevious => queue.isNotEmpty && queueIndex > 0;
+  List<AudioTrack> get upNext =>
+      (queueIndex >= 0 && queueIndex < queue.length - 1)
+          ? queue.sublist(queueIndex + 1)
+          : const [];
 
   double get progress {
     if (duration.inMilliseconds <= 0) return 0.0;

@@ -22,10 +22,16 @@ class FullPlayerCoverArt extends StatelessWidget {
             ? AppTokens.dark
             : AppTokens.light);
 
+    final hasWideThumb =
+        track.thumbnailUrl != null && track.thumbnailUrl!.isNotEmpty;
+
     return ConstrainedBox(
-      constraints: const BoxConstraints(maxHeight: 320, maxWidth: 320),
+      constraints: BoxConstraints(
+        maxHeight: hasWideThumb ? 220 : 320,
+        maxWidth: 360,
+      ),
       child: AspectRatio(
-        aspectRatio: 1,
+        aspectRatio: hasWideThumb ? 16 / 9 : 1,
         child: ClipRRect(
           borderRadius: BorderRadius.circular(20),
           child: Container(
@@ -42,7 +48,7 @@ class FullPlayerCoverArt extends StatelessWidget {
             child: track.displayImageUrl != null
                 ? CachedNetworkImage(
                     imageUrl: track.displayImageUrl!,
-                    fit: BoxFit.cover,
+                    fit: BoxFit.contain,
                     errorWidget: (_, __, ___) => const _CoverFallback(),
                   )
                 : const _CoverFallback(),

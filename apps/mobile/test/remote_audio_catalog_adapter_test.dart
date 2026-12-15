@@ -171,6 +171,33 @@ void main() {
 
       expect(catalog, same(SeedAudioCatalog.catalog));
     });
+
+    test('does not cache seed fallback so subsequent fetch recovers on 200',
+        () async {
+      var attempt = 0;
+      final client = MockClient((request) async {
+        attempt++;
+        if (attempt == 1) {
+          return http.Response('cold start', 503);
+        }
+        return http.Response(
+          jsonEncode({
+            'data': [
+              {'id': 'song_1', 'title': 'Song 1', 'category': 'Songs', 'trackCount': 3},
+            ],
+          }),
+          200,
+        );
+      });
+      final adapter = RemoteAudioCatalogAdapter(client: client);
+
+      final first = await adapter.fetchCatalog();
+      expect(first, same(SeedAudioCatalog.catalog));
+
+      final second = await adapter.fetchCatalog();
+      expect(attempt, 2);
+      expect(second.map((s) => s.id), ['song_1']);
+    });
   });
 
   group('RemoteAudioCatalogAdapter offline fallback (SQLite mirror)', () {

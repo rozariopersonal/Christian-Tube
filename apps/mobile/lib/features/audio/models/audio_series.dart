@@ -22,6 +22,10 @@ class AudioSeries {
   final String? channelId;
   final String? channelName;
   final String? channelThumbnail;
+  final String? groupId;
+  final String? groupName;
+  final String? groupIconName;
+  final String? groupIconColor;
 
   const AudioSeries({
     required this.id,
@@ -36,8 +40,15 @@ class AudioSeries {
     this.channelId,
     this.channelName,
     this.channelThumbnail,
+    this.groupId,
+    this.groupName,
+    this.groupIconName,
+    this.groupIconColor,
     this.tracks = const [],
   });
+
+  bool get isCuratedSeries =>
+      (groupId != null && groupId!.isNotEmpty) || id.startsWith('grp-');
 
   factory AudioSeries.fromJson(Map<String, dynamic> json) {
     final rawTracks = json['tracks'] as List<dynamic>? ?? [];
@@ -45,19 +56,32 @@ class AudioSeries {
         .map((t) => AudioTrack.fromJson(t as Map<String, dynamic>))
         .toList();
 
+    final rawGroupId = json['groupId'] as String?;
+    final rawLang = (json['language'] ?? '').toString();
+    final resolvedLang = (rawLang.isEmpty && (rawGroupId != null && rawGroupId.isNotEmpty))
+        ? ''
+        : LanguageMeta.canonicalCode(rawLang.isEmpty ? 'en' : rawLang);
+
     return AudioSeries(
       id: json['id'] as String? ?? '',
       title: json['title'] as String? ?? '',
       description: json['description'] as String? ?? '',
-      speaker: json['speaker'] as String? ?? 'Zac Poonen',
+      speaker: json['speaker'] as String? ??
+          json['channelName'] as String? ??
+          json['groupName'] as String? ??
+          '',
       coverUrl: json['coverUrl'] as String?,
       trackCount: json['trackCount'] as int? ?? tracks.length,
       category: json['category'] as String? ?? 'Sermons',
-      language: LanguageMeta.canonicalCode((json['language'] ?? 'en').toString()),
+      language: resolvedLang,
       latestPublishedAt: _parseTimestamp(json['latestPublishedAt']),
       channelId: json['channelId'] as String?,
       channelName: json['channelName'] as String?,
       channelThumbnail: json['channelThumbnail'] as String?,
+      groupId: rawGroupId,
+      groupName: json['groupName'] as String?,
+      groupIconName: json['groupIconName'] as String?,
+      groupIconColor: json['groupIconColor'] as String?,
       tracks: tracks,
     );
   }
@@ -86,6 +110,10 @@ class AudioSeries {
         if (channelId != null) 'channelId': channelId,
         if (channelName != null) 'channelName': channelName,
         if (channelThumbnail != null) 'channelThumbnail': channelThumbnail,
+        if (groupId != null) 'groupId': groupId,
+        if (groupName != null) 'groupName': groupName,
+        if (groupIconName != null) 'groupIconName': groupIconName,
+        if (groupIconColor != null) 'groupIconColor': groupIconColor,
         if (tracks.isNotEmpty)
           'tracks': tracks.map((t) => t.toJson()).toList(),
       };
@@ -104,6 +132,10 @@ class AudioSeries {
     String? channelId,
     String? channelName,
     String? channelThumbnail,
+    String? groupId,
+    String? groupName,
+    String? groupIconName,
+    String? groupIconColor,
     List<AudioTrack>? tracks,
   }) {
     return AudioSeries(
@@ -121,6 +153,10 @@ class AudioSeries {
       channelId: channelId ?? this.channelId,
       channelName: channelName ?? this.channelName,
       channelThumbnail: channelThumbnail ?? this.channelThumbnail,
+      groupId: groupId ?? this.groupId,
+      groupName: groupName ?? this.groupName,
+      groupIconName: groupIconName ?? this.groupIconName,
+      groupIconColor: groupIconColor ?? this.groupIconColor,
       tracks: tracks ?? this.tracks,
     );
   }

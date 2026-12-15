@@ -166,5 +166,79 @@ void main() {
       await tester.pumpAndSettle();
       expect(find.byType(_ArticleStub), findsOneWidget);
     });
+
+    testWidgets('uses SliverGrid on medium+ and scales without overflow at 1.8x text scale',
+        (tester) async {
+      setSurfaceSize(tester, 840, 800);
+      await tester.pumpWidget(MediaQuery(
+        data: MediaQueryData.fromView(tester.view).copyWith(
+          textScaler: const TextScaler.linear(1.8),
+        ),
+        child: MaterialApp(
+          theme: testTheme(),
+          home: ArticleBrowserScreen(loader: () async => sampleCombined),
+        ),
+      ));
+      await tester.pumpAndSettle();
+
+      expect(tester.takeException(), isNull);
+      expect(find.byType(SliverGrid), findsWidgets);
+    });
+
+    testWidgets('shows skeleton while loading and surfaces offline FTS5 content matches',
+        (tester) async {
+      setSurfaceSize(tester, 400, 800);
+      await tester.pumpWidget(MaterialApp(
+        theme: testTheme(),
+        home: ArticleBrowserScreen(
+          loader: () async {
+            await Future<void>.delayed(const Duration(milliseconds: 20));
+            return sampleCombined;
+          },
+          offlineSearch: (query, {languages, limit = 100}) async {
+            if (query.toLowerCase() == 'grace') {
+              return {
+                'en': {'2026_09_06'},
+              };
+            }
+            return const {};
+          },
+        ),
+      ));
+
+      expect(find.byKey(const ValueKey('articles_skeleton')), findsOneWidget);
+      await tester.pumpAndSettle();
+
+      await tester.enterText(find.byType(TextField), 'grace');
+      await tester.pump(const Duration(milliseconds: 260));
+      await tester.pumpAndSettle();
+
+      expect(find.text('Few Will Find the Narrow Way'), findsOneWidget);
+      expect(find.text('Content match'), findsOneWidget);
+    });
+
+    testWidgets('shows empty state with Clear search button and preserves search bar',
+        (tester) async {
+      setSurfaceSize(tester, 400, 800);
+      await tester.pumpWidget(MaterialApp(
+        theme: testTheme(),
+        home: ArticleBrowserScreen(
+          loader: () async => sampleCombined,
+          offlineSearch: (_, {languages, limit = 100}) async => const {},
+        ),
+      ));
+      await tester.pumpAndSettle();
+
+      await tester.enterText(find.byType(TextField), 'nonexistent_xyz');
+      await tester.pump(const Duration(milliseconds: 260));
+      await tester.pumpAndSettle();
+
+      expect(find.byType(TextField), findsOneWidget);
+      expect(find.text('Clear search'), findsOneWidget);
+
+      await tester.tap(find.text('Clear search'));
+      await tester.pumpAndSettle();
+      expect(find.text('Few Will Find the Narrow Way'), findsOneWidget);
+    });
   });
 }

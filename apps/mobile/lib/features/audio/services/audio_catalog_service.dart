@@ -76,6 +76,23 @@ class AudioCatalogService {
   }) async {
     return _remoteAdapter.fetchSeries(seriesId, forceRefresh: forceRefresh);
   }
+
+  /// Loads a single paginated/sorted/filtered page of tracks for [seriesId].
+  Future<AudioSeriesPageResult?> getSeriesPage(
+    String seriesId, {
+    int page = 1,
+    int limit = 50,
+    String sort = 'newest',
+    String? query,
+  }) async {
+    return _remoteAdapter.fetchSeriesPage(
+      seriesId,
+      page: page,
+      limit: limit,
+      sort: sort,
+      query: query,
+    );
+  }
   
   /// Searches the audio catalog via the backend search API (with an offline
   /// fallback to the local SQLite FTS mirror).

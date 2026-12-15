@@ -7,10 +7,11 @@ import 'package:mobile/features/books/services/book_highlight_ranges.dart';
 import 'package:flutter/services.dart';
 import 'package:go_router/go_router.dart';
 import 'package:share_plus/share_plus.dart';
+import '../../../core/analytics/analytics_service.dart';
+import '../../../core/dimens.dart';
 import '../../../../core/layout/adaptivity.dart';
 import '../../../../core/layout/content_width.dart';
 import '../../../../core/theme/app_tokens.dart';
-import '../../../../core/services/reader_fullscreen_service.dart';
 import '../controllers/book_reader_controller.dart';
 import '../controllers/book_reader_view_coordinator.dart';
 import '../models/book_highlight.dart';
@@ -32,7 +33,8 @@ import '../widgets/reader_appbar.dart';
 import '../widgets/reader_navigation_bar.dart';
 import '../widgets/reader_selection_toolbar.dart';
 import '../widgets/scripture_verse_popup.dart';
-import '../../../../shared/ui/reader_fullscreen_button.dart';
+import '../../help/models/tour_models.dart';
+import '../../help/widgets/contextual_tip_banner.dart';
 
 /// Adaptive reading screen featuring:
 /// - Horizontal swiping page view for mobile screens
@@ -77,8 +79,6 @@ class BookReaderScreen extends StatefulWidget {
 }
 
 class _BookReaderScreenState extends State<BookReaderScreen> with WidgetsBindingObserver {
-  static const String _readerId = 'book';
-  final ReaderFullscreenService _fullscreen = ReaderFullscreenService.instance;
   late BookReaderController _controller;
   late BookReaderViewCoordinator _coordinator;
   bool _isPopping = false;
@@ -91,7 +91,6 @@ class _BookReaderScreenState extends State<BookReaderScreen> with WidgetsBinding
   @override
   void initState() {
     super.initState();
-    _fullscreen.attach(_readerId);
     WidgetsBinding.instance.addObserver(this);
     // Prewarm localized book names so scripture references inside the book
     // (in any supported language) resolve to tappable verse popups.
@@ -140,6 +139,11 @@ class _BookReaderScreenState extends State<BookReaderScreen> with WidgetsBinding
     _controller.pageLoader.onPageFetched = _coordinator.onPageFetched;
     _controller.addListener(_onControllerChanged);
     _controller.load();
+    AnalyticsService.instance.trackFeatureAction(
+      'books',
+      'book_read',
+      metadata: {'bookId': widget.bookId},
+    );
   }
 
   void _onControllerChanged() {
@@ -155,10 +159,6 @@ class _BookReaderScreenState extends State<BookReaderScreen> with WidgetsBinding
   /// then always pop so a failing flush can never strand the user on the
   /// reader page.
   Future<void> _handleBack(Object? result) async {
-    if (_fullscreen.isFullscreenFor(_readerId)) {
-      _fullscreen.exit(_readerId);
-      return;
-    }
     if (!_controller.state.showChrome) {
       _controller.toggleChrome();
       return;
@@ -182,7 +182,6 @@ class _BookReaderScreenState extends State<BookReaderScreen> with WidgetsBinding
 
   @override
   void dispose() {
-    _fullscreen.detach(_readerId);
     WidgetsBinding.instance.removeObserver(this);
     if (_controller.hasUnsavedProgress) {
       unawaited(_controller.flushProgressToDb());
@@ -459,18 +458,17 @@ class _BookReaderScreenState extends State<BookReaderScreen> with WidgetsBinding
     final rightPage = validLeftPage + 1 <= totalPages ? validLeftPage + 1 : null;
 
     return ListenableBuilder(
-      listenable: Listenable.merge([appearance, _fullscreen]),
-      builder: (context, _) => PopScope(
+      listenable: appearance,
+      builder: (context, _) {
+        return PopScope(
         canPop: false,
         onPopInvokedWithResult: (didPop, result) {
           if (didPop) return;
           _handleBack(result);
         },
-        child: Listener(
-          onPointerDown: (_) => _fullscreen.noteActivity(_readerId),
-          child: Scaffold(
+        child: Scaffold(
           backgroundColor: bgColor,
-          appBar: s.showChrome && !_fullscreen.isFullscreenFor(_readerId)
+          appBar: s.showChrome
               ? BookReaderAppBar(
                   controller: _controller,
                   tokens: tokens,
@@ -482,7 +480,6 @@ class _BookReaderScreenState extends State<BookReaderScreen> with WidgetsBinding
                   onOpenToc: () => _openToc(isDualPage),
                   onOpenHighlights: _openHighlights,
                   onShowAppearance: () => _showAppearanceSheet(context),
-                  onToggleFullscreen: () => _fullscreen.toggle(_readerId),
                 )
               : null,
           body: s.isLoading
@@ -515,70 +512,83 @@ class _BookReaderScreenState extends State<BookReaderScreen> with WidgetsBinding
                         ),
                       ),
                     )
-                  : Stack(
-                      fit: StackFit.expand,
+                  : Column(
                       children: [
-                        BookReaderZoomCanvas(
-                          controller: _coordinator.zoomController,
-                          child: continuous
-                              ? _buildContinuousContent(tokens)
-                              : isDualPage
-                                  ? _buildDualPageSpreadView(tokens)
-                                  : _buildMobilePageView(tokens),
-                        ),
-                        if (_selectedHighlight != null)
-                          Positioned(
-                            left: 0,
-                            right: 0,
-                            bottom: 12,
-                            child: Center(
-                              child: FloatingSelectionBar(
-                                currentColorIndex: _selectedHighlight!.color,
-                                hasHighlight: true,
-                                onSwatch: (c) => _recolorSelectedHighlight(
-                                  _selectedHighlight!,
-                                  c,
-                                ),
-                                onClearHighlight: () => _deleteSelectedHighlight(
-                                  _selectedHighlight!,
-                                ),
-                                onDismiss: () =>
-                                    setState(() => _selectedHighlight = null),
-                                actions: [
-                                  SelectionBarAction(
-                                    icon: Icons.copy_rounded,
-                                    tooltip: 'Copy',
-                                    onTap: () {
-                                      Clipboard.setData(
-                                        ClipboardData(
-                                          text: _selectedHighlight!.text,
-                                        ),
-                                      );
-                                      setState(() => _selectedHighlight = null);
-                                    },
-                                  ),
-                                  SelectionBarAction(
-                                    icon: Icons.ios_share_rounded,
-                                    tooltip: 'Share',
-                                    onTap: () {
-                                      final txt = _selectedHighlight!.text;
-                                      setState(() => _selectedHighlight = null);
-                                      Share.share(txt);
-                                    },
-                                  ),
-                                ],
+                        if (s.showChrome)
+                          const MaxWidthBox(
+                            maxWidth: 1080,
+                            child: ContextualTipBanner(
+                              tipId: ContextualTipId.bookReader,
+                              margin: EdgeInsets.fromLTRB(
+                                AppDimens.lg,
+                                AppDimens.sm,
+                                AppDimens.lg,
+                                AppDimens.xs,
                               ),
                             ),
                           ),
-                        if (_fullscreen.isFullscreenFor(_readerId))
-                          ReaderFullscreenButton(
-                            onExit: () => _fullscreen.exit(_readerId),
+                        Expanded(
+                          child: Stack(
+                            fit: StackFit.expand,
+                            children: [
+                              BookReaderZoomCanvas(
+                                controller: _coordinator.zoomController,
+                                child: continuous
+                                    ? _buildContinuousContent(tokens)
+                                    : isDualPage
+                                        ? _buildDualPageSpreadView(tokens)
+                                        : _buildMobilePageView(tokens),
+                              ),
+                              if (_selectedHighlight != null)
+                                Positioned(
+                                  left: 0,
+                                  right: 0,
+                                  bottom: 12,
+                                  child: Center(
+                                    child: FloatingSelectionBar(
+                                      currentColorIndex: _selectedHighlight!.color,
+                                      hasHighlight: true,
+                                      onSwatch: (c) => _recolorSelectedHighlight(
+                                        _selectedHighlight!,
+                                        c,
+                                      ),
+                                      onClearHighlight: () => _deleteSelectedHighlight(
+                                        _selectedHighlight!,
+                                      ),
+                                      onDismiss: () =>
+                                          setState(() => _selectedHighlight = null),
+                                      actions: [
+                                        SelectionBarAction(
+                                          icon: Icons.copy_rounded,
+                                          tooltip: 'Copy',
+                                          onTap: () {
+                                            Clipboard.setData(
+                                              ClipboardData(
+                                                text: _selectedHighlight!.text,
+                                              ),
+                                            );
+                                            setState(() => _selectedHighlight = null);
+                                          },
+                                        ),
+                                        SelectionBarAction(
+                                          icon: Icons.ios_share_rounded,
+                                          tooltip: 'Share',
+                                          onTap: () {
+                                            final txt = _selectedHighlight!.text;
+                                            setState(() => _selectedHighlight = null);
+                                            Share.share(txt);
+                                          },
+                                        ),
+                                      ],
+                                    ),
+                                  ),
+                                ),
+                            ],
                           ),
+                        ),
                       ],
                     ),
-          bottomNavigationBar: s.showChrome &&
-                  s.book != null &&
-                  !_fullscreen.isFullscreenFor(_readerId)
+          bottomNavigationBar: s.showChrome && s.book != null
               ? ReaderNavigationBar(
                   controller: _controller,
                   tokens: tokens,
@@ -603,9 +613,9 @@ class _BookReaderScreenState extends State<BookReaderScreen> with WidgetsBinding
                   },
                 )
               : null,
-          ),
         ),
-      ),
+      );
+      },
     );
   }
 }

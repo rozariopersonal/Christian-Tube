@@ -146,6 +146,10 @@ void main() {
         contains('Authentication required'),
       );
       expect(
+        AudioPlayerController.errorMessageFrom('Source error'),
+        contains('Unable to play this audio source'),
+      );
+      expect(
         AudioPlayerController.errorMessageFrom('Something unexpected broke'),
         contains('Unable to stream audio'),
       );

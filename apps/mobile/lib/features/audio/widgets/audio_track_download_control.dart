@@ -10,11 +10,13 @@ import '../services/audio_download_service.dart';
 class AudioTrackDownloadControl extends StatelessWidget {
   final AudioTrack track;
   final bool compact;
+  final Color? foregroundColor;
 
   const AudioTrackDownloadControl({
     super.key,
     required this.track,
     this.compact = false,
+    this.foregroundColor,
   });
 
   @override
@@ -29,12 +31,12 @@ class AudioTrackDownloadControl extends StatelessWidget {
             : AppTokens.light);
     final downloadService = AudioDownloadService.instance;
 
-    final double iconSize = compact ? 17.0 : 21.0;
+    final double iconSize = compact ? 20.0 : 22.0;
     final BoxConstraints? constraints = compact
-        ? const BoxConstraints(minWidth: 26, minHeight: 26)
+        ? const BoxConstraints(minWidth: 36, minHeight: 36)
         : null;
     final EdgeInsetsGeometry padding = compact
-        ? const EdgeInsets.all(2)
+        ? const EdgeInsets.all(6)
         : const EdgeInsets.all(8);
 
     return ListenableBuilder(
@@ -49,7 +51,7 @@ class AudioTrackDownloadControl extends StatelessWidget {
             // Downloaded: allow removal.
             return IconButton(
               icon: Icon(Icons.download_done, size: iconSize),
-              color: theme.colorScheme.primary,
+              color: foregroundColor ?? theme.colorScheme.primary,
               constraints: constraints,
               padding: padding,
               visualDensity: compact ? VisualDensity.compact : null,
@@ -68,7 +70,7 @@ class AudioTrackDownloadControl extends StatelessWidget {
                 child: CircularProgressIndicator(
                   value: progress,
                   strokeWidth: compact ? 1.8 : 2.2,
-                  color: theme.colorScheme.primary,
+                  color: foregroundColor ?? theme.colorScheme.primary,
                 ),
               ),
               constraints: constraints,
@@ -80,7 +82,7 @@ class AudioTrackDownloadControl extends StatelessWidget {
           case AudioDownloadStatus.failed:
             return IconButton(
               icon: Icon(Icons.error_outline, size: iconSize),
-              color: theme.colorScheme.error,
+              color: foregroundColor ?? theme.colorScheme.error,
               constraints: constraints,
               padding: padding,
               visualDensity: compact ? VisualDensity.compact : null,
@@ -92,7 +94,7 @@ class AudioTrackDownloadControl extends StatelessWidget {
             // Not downloaded: show cloud-download icon.
             return IconButton(
               icon: Icon(Icons.download_outlined, size: iconSize),
-              color: tokens.onSurfaceMuted,
+              color: foregroundColor ?? tokens.onSurfaceMuted,
               constraints: constraints,
               padding: padding,
               visualDensity: compact ? VisualDensity.compact : null,

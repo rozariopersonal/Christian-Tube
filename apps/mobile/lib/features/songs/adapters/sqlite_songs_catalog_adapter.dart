@@ -16,6 +16,15 @@ import 'song_catalog_adapter.dart';
 class SqliteSongsCatalogAdapter implements SongCatalogAdapter {
   static const String defaultFileName = 'songs.sqlite';
 
+  static List<Song>? _cachedSongs;
+  static String? _cachedDbPath;
+
+  /// Clears the in-memory catalog cache (called after offline DB install/delete).
+  static void clearMemoryCache() {
+    _cachedSongs = null;
+    _cachedDbPath = null;
+  }
+
   /// Test seam: override the database file location instead of using the
   /// platform databases directory.
   final String? _dbPathOverride;
@@ -74,13 +83,44 @@ class SqliteSongsCatalogAdapter implements SongCatalogAdapter {
 
   @override
   Future<List<Song>> fetchSongs({bool forceRefresh = false}) async {
+    final path = await _dbPath();
+    if (!forceRefresh && _cachedSongs != null && _cachedDbPath == path) {
+      return _cachedSongs!;
+    }
     final db = await _getDb();
     if (db == null) return const [];
-    final rows = await db.query('songs', orderBy: 'rowid');
-    final songs = <Song>[];
-    for (final row in rows) {
-      songs.add(await _songFromRow(db, row));
-    }
+    final rows = await db.query(
+      'songs',
+      columns: const [
+        'id',
+        'title',
+        'title_roman',
+        'author',
+        'album',
+        'collection',
+        'language',
+        'category',
+        'audio_url',
+      ],
+      orderBy: 'rowid',
+    );
+    final songs = rows
+        .map(
+          (row) => Song(
+            id: row['id'] as String,
+            title: row['title'] as String? ?? '',
+            titleRoman: row['title_roman'] as String?,
+            author: row['author'] as String?,
+            album: row['album'] as String?,
+            collection: row['collection'] as String?,
+            language: row['language'] as String? ?? 'en',
+            category: row['category'] as String?,
+            audioUrl: row['audio_url'] as String?,
+          ),
+        )
+        .toList(growable: false);
+    _cachedSongs = songs;
+    _cachedDbPath = path;
     return songs;
   }
 

@@ -13,6 +13,7 @@ bool isSubscribedAudioSeries({
   required Set<String> subscribedChannelNames,
   required AudioSeries series,
 }) {
+  if (series.isCuratedSeries) return true;
   if (subscribedChannelIds.isNotEmpty) {
     final channelId = series.channelId;
     if (channelId != null && channelId.isNotEmpty) {

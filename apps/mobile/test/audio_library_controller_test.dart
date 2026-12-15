@@ -1,5 +1,8 @@
+import 'dart:convert';
+
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
+import 'package:mobile/features/audio/adapters/seed_audio_catalog.dart';
 import 'package:mobile/features/audio/controllers/audio_library_controller.dart';
 import 'package:mobile/features/audio/models/audio_series.dart';
 import 'package:mobile/features/audio/models/audio_track.dart';
@@ -125,6 +128,7 @@ void main() {
       );
 
       await Future<void>.delayed(const Duration(milliseconds: 50));
+      controller.selectFormat(AudioFormat.archive);
 
       expect(controller.state.filteredSeries.length, 3);
       expect(controller.state.isSearching, isFalse);
@@ -168,6 +172,7 @@ void main() {
       );
 
       await Future<void>.delayed(const Duration(milliseconds: 50));
+      controller.selectFormat(AudioFormat.archive);
 
       // Category grouping
       final byCat = controller.state.seriesByCategory;
@@ -289,6 +294,7 @@ void main() {
       );
 
       await Future<void>.delayed(const Duration(milliseconds: 50));
+      controller.selectFormat(AudioFormat.archive);
 
       controller.selectCategory('Foundations');
       controller.setSearchQuery('faith');
@@ -455,8 +461,9 @@ test('newest sort orders by recency, placing series without a date last',
       );
 
       await Future<void>.delayed(const Duration(milliseconds: 50));
+      controller.selectFormat(AudioFormat.archive);
 
-      // Default format is archive: no subscriptions yet, but archive content
+      // Archive format: no subscriptions yet, but archive content
       // must still be reachable and the CTA must not appear.
       expect(controller.state.filteredSeries.map((s) => s.id), ['a1']);
       expect(controller.state.shouldShowSubscribedCta, isFalse);
@@ -489,6 +496,213 @@ test('newest sort orders by recency, placing series without a date last',
       channelService.setSubscription(const {});
       expect(controller.state.filteredSeries, isEmpty);
       expect(controller.state.shouldShowSubscribedCta, isTrue);
+
+      controller.dispose();
+    });
+
+    test('seriesForSection filters by downloaded and in-progress series without mutating selectedFormat',
+        () async {
+      SharedPreferences.setMockInitialValues({
+        'audio_downloaded_series_v1': ['arch_1'],
+        'audio_in_progress_series_ids': ['song_1'],
+      });
+      final yt = _youtubeSeries('yt_1', 'Grace Channel', 20);
+      final arch1 = _series('arch_1', 'Romans', category: 'Bible Survey');
+      final arch2 = _series('arch_2', 'Acts', category: 'Foundations');
+      final song1 = _series('song_1', 'Hymns', category: 'Songs');
+
+      final controller = AudioLibraryController(
+        catalogService: _FakeCatalogService([yt, arch1, arch2, song1]),
+        storageService: _FakeStorageService(),
+        langController: LibraryLanguagesController(),
+        channelService: _FakeChannelService({'Grace Channel'}),
+      );
+
+      await Future<void>.delayed(const Duration(milliseconds: 80));
+
+      expect(
+        controller.state
+            .seriesForSection(AudioFormat.archive, status: 'downloaded')
+            .map((s) => s.id),
+        ['arch_1'],
+      );
+      expect(
+        controller.state
+            .seriesForSection(
+              AudioFormat.archive,
+              category: 'Foundations',
+              status: 'all',
+            )
+            .map((s) => s.id),
+        ['arch_2'],
+      );
+      expect(
+        controller.state
+            .seriesForSection(AudioFormat.songs, status: 'in_progress')
+            .map((s) => s.id),
+        ['song_1'],
+      );
+
+      controller.dispose();
+    });
+
+    test('eligibleSearchSeries and seriesForSection support language filtering and YouTube sorts',
+        () async {
+      final ytAlpha = _youtubeSeries(
+        'yt_a',
+        'Alpha Channel',
+        10,
+        language: 'ta',
+        latestPublishedAt: DateTime.utc(2025, 1, 1),
+      );
+      final ytBeta = _youtubeSeries(
+        'yt_b',
+        'Beta Channel',
+        30,
+        language: 'ta',
+        latestPublishedAt: DateTime.utc(2026, 5, 1),
+      );
+      final ytUnsub = _youtubeSeries('yt_u', 'Unsubscribed', 99, language: 'ta');
+      final archEn = _series('arch_en', 'English Study', language: 'en');
+      final archTa = _series('arch_ta', 'Tamil Study', language: 'ta');
+
+      final lang = LibraryLanguagesController({'ta'});
+      final controller = AudioLibraryController(
+        catalogService: _FakeCatalogService([
+          ytAlpha,
+          ytBeta,
+          ytUnsub,
+          archEn,
+          archTa,
+        ]),
+        storageService: _FakeStorageService(),
+        langController: lang,
+        channelService: _FakeChannelService({'Alpha Channel', 'Beta Channel'}),
+      );
+
+      await Future<void>.delayed(const Duration(milliseconds: 50));
+
+      expect(
+        controller.state.eligibleSearchSeries.map((s) => s.id),
+        ['yt_a', 'yt_b', 'arch_ta'],
+      );
+      expect(
+        controller.state
+            .seriesForSection(AudioFormat.youtube, sort: AudioChannelSort.name)
+            .map((s) => s.id),
+        ['yt_a', 'yt_b'],
+      );
+      expect(
+        controller.state
+            .seriesForSection(AudioFormat.youtube, sort: AudioChannelSort.newest)
+            .map((s) => s.id),
+        ['yt_b', 'yt_a'],
+      );
+
+      controller.dispose();
+    });
+  });
+
+  group('SharedPreferences catalog cache & seed fallback protection', () {
+    test('paints cached catalog from SharedPreferences and saves fresh catalog',
+        () async {
+      final cachedSeries = _series('cached_song', 'Cached Song',
+          category: 'Songs');
+      SharedPreferences.setMockInitialValues({
+        'ct_cached_audio_catalog': jsonEncode([cachedSeries.toJson()]),
+      });
+
+      final freshSeries = _series('fresh_song', 'Fresh Song',
+          category: 'Songs');
+      final controller = AudioLibraryController(
+        catalogService: _FakeCatalogService([freshSeries]),
+        storageService: _FakeStorageService(),
+        langController: LibraryLanguagesController({'All'}),
+        channelService: _FakeChannelService(const {}),
+      );
+
+      await Future<void>.delayed(const Duration(milliseconds: 50));
+
+      expect(controller.state.seriesList.map((s) => s.id), ['fresh_song']);
+      expect(controller.state.isLoading, isFalse);
+
+      final prefs = await SharedPreferences.getInstance();
+      final savedRaw = prefs.getString('ct_cached_audio_catalog');
+      expect(savedRaw, isNotNull);
+      final savedList = jsonDecode(savedRaw!) as List<dynamic>;
+      expect((savedList.single as Map<String, dynamic>)['id'], 'fresh_song');
+
+      controller.dispose();
+    });
+
+    test('preserves SharedPreferences catalog when remote falls back to seed',
+        () async {
+      final cachedSong = _series('cached_song', 'Cached Song',
+          category: 'Songs');
+      SharedPreferences.setMockInitialValues({
+        'ct_cached_audio_catalog': jsonEncode([cachedSong.toJson()]),
+      });
+
+      final controller = AudioLibraryController(
+        catalogService: _FakeCatalogService(SeedAudioCatalog.catalog),
+        storageService: _FakeStorageService(),
+        langController: LibraryLanguagesController({'All'}),
+        channelService: _FakeChannelService(const {}),
+      );
+
+      await Future<void>.delayed(const Duration(milliseconds: 50));
+
+      expect(controller.state.seriesList.map((s) => s.id), ['cached_song']);
+      expect(controller.state.isLoading, isFalse);
+
+      // Pull-to-refresh while offline should also preserve the cached catalog.
+      await controller.loadData(forceRefresh: true);
+      expect(controller.state.seriesList.map((s) => s.id), ['cached_song']);
+
+      controller.dispose();
+    });
+
+    test('ignores corrupt SharedPreferences cache and loads from service',
+        () async {
+      SharedPreferences.setMockInitialValues({
+        'ct_cached_audio_catalog': '{not valid json',
+      });
+
+      final fresh = _series('s1', 'Song One', category: 'Songs');
+      final controller = AudioLibraryController(
+        catalogService: _FakeCatalogService([fresh]),
+        storageService: _FakeStorageService(),
+        langController: LibraryLanguagesController({'All'}),
+        channelService: _FakeChannelService(const {}),
+      );
+
+      await Future<void>.delayed(const Duration(milliseconds: 50));
+
+      expect(controller.state.seriesList.map((s) => s.id), ['s1']);
+      expect(controller.state.isLoading, isFalse);
+
+      controller.dispose();
+    });
+
+    test('refreshLocalStatus retries loadData when stuck on seed fallback',
+        () async {
+      SharedPreferences.setMockInitialValues({});
+      final fakeService = _FakeCatalogService(SeedAudioCatalog.catalog);
+      final controller = AudioLibraryController(
+        catalogService: fakeService,
+        storageService: _FakeStorageService(),
+        langController: LibraryLanguagesController({'All'}),
+        channelService: _FakeChannelService(const {}),
+      );
+
+      await Future<void>.delayed(const Duration(milliseconds: 50));
+      expect(controller.state.seriesList, same(SeedAudioCatalog.catalog));
+      final callsBefore = fakeService.catalogCalls;
+
+      await controller.refreshLocalStatus();
+      await Future<void>.delayed(const Duration(milliseconds: 50));
+
+      expect(fakeService.catalogCalls, greaterThan(callsBefore));
 
       controller.dispose();
     });

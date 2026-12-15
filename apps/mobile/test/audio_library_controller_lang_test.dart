@@ -59,6 +59,7 @@ void main() {
         langController: lang,
       );
       await Future<void>.delayed(const Duration(milliseconds: 50));
+      controller.selectFormat(AudioFormat.archive);
 
       // Audio languages are registered with the shared controller.
       final available = lang.state.availableLanguages
@@ -120,6 +121,7 @@ void main() {
         langController: lang,
       );
       await Future<void>.delayed(const Duration(milliseconds: 50));
+      controller.selectFormat(AudioFormat.archive);
 
       // States expose canonical codes, not the raw catalog names.
       expect(controller.state.availableLanguages, containsAll(['All', 'en', 'ta', 'fr']));

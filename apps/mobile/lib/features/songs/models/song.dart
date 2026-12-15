@@ -73,6 +73,51 @@ class Song {
     return false;
   }
 
+  /// Formats the song title, attribution, lyrics, and deep [link] for sharing.
+  ///
+  /// When [romanized] is true, uses [titleRoman] and [versesRoman] entries
+  /// where available, falling back to [title] and [verses] for any missing
+  /// or empty entry.
+  String formatShareText({
+    required String link,
+    bool romanized = false,
+    String? fallbackAttribution,
+  }) {
+    final resolvedTitle =
+        romanized && (titleRoman?.trim().isNotEmpty ?? false)
+            ? titleRoman!.trim()
+            : title.trim();
+
+    final attribution = [author, collection, fallbackAttribution]
+        .map((v) => v?.trim() ?? '')
+        .firstWhere((v) => v.isNotEmpty, orElse: () => '');
+
+    final header = attribution.isEmpty
+        ? resolvedTitle
+        : '$resolvedTitle — $attribution';
+
+    final stanzaTexts = <String>[];
+    for (var i = 0; i < verses.length; i++) {
+      final roman = i < versesRoman.length ? versesRoman[i].trim() : '';
+      final primary = verses[i].trim();
+      final text = (romanized && roman.isNotEmpty) ? roman : primary;
+      if (text.isNotEmpty) {
+        stanzaTexts.add(text);
+      }
+    }
+
+    final buffer = StringBuffer()..writeln(header);
+    if (stanzaTexts.isNotEmpty) {
+      buffer
+        ..writeln()
+        ..writeln(stanzaTexts.join('\n\n'));
+    }
+    buffer
+      ..writeln()
+      ..write(link);
+    return buffer.toString();
+  }
+
   const Song.empty({String language = 'en'})
       : this(id: '', title: '', language: language);
 
