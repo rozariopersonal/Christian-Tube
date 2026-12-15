@@ -148,7 +148,10 @@ void main() {
     expect(controller.state.selectedVerses, {2});
 
     // Scroll verse 3 above the persistent bottom sheet before tapping it.
-    await tester.drag(v2Finder, const Offset(0, -180));
+    await tester.dragFrom(
+      tester.getTopLeft(find.byType(BibleContent)) + const Offset(100, 40),
+      const Offset(0, -140),
+    );
     await tester.pumpAndSettle();
 
     // Tap verse 3 to multi-select.
