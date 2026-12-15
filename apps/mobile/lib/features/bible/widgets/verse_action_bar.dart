@@ -66,6 +66,9 @@ class VerseActionBar extends StatefulWidget {
   static const copyKey = Key('verse_bar_copy');
   static const expandPaletteKey = Key('verse_bar_expand_palette');
   static const closePaletteKey = Key('verse_bar_close_palette');
+  static const relatedTabKey = Key('verse_bar_related_tab');
+  static const savedTabKey = Key('verse_bar_saved_tab');
+  static const swipeUpHintKey = Key('verse_bar_swipe_up_hint');
 
   @override
   State<VerseActionBar> createState() => _VerseActionBarState();
@@ -74,6 +77,7 @@ class VerseActionBar extends StatefulWidget {
 class _VerseActionBarState extends State<VerseActionBar> {
   bool _paletteExpanded = false;
   bool _sheetExpanded = false;
+  int _expandedTabIndex = 0; // 0 = Related, 1 = Saved
   late List<int> _orderedColors;
   late TextEditingController _noteController;
   final FocusNode _noteFocusNode = FocusNode();
@@ -119,6 +123,7 @@ class _VerseActionBarState extends State<VerseActionBar> {
     }
     setState(() {
       _sheetExpanded = true;
+      _expandedTabIndex = 1; // Saved tab
     });
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (mounted) {
@@ -222,13 +227,47 @@ class _VerseActionBarState extends State<VerseActionBar> {
         _buildColorRow(tokens),
         const SizedBox(height: 10),
         _buildActionsRow(context, tokens),
+        const SizedBox(height: 8),
+        InkWell(
+          key: VerseActionBar.swipeUpHintKey,
+          borderRadius: BorderRadius.circular(12),
+          onTap: () => _toggleSheet(true),
+          child: Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 2),
+            child: Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Icon(
+                  Icons.keyboard_arrow_up_rounded,
+                  size: 16,
+                  color: tokens.onSurfaceMuted,
+                ),
+                const SizedBox(width: 2),
+                Flexible(
+                  child: Text(
+                    'Swipe up for more',
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                          color: tokens.onSurfaceMuted,
+                          fontSize: 12,
+                          fontWeight: FontWeight.w500,
+                        ),
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ),
       ],
     );
   }
 
   Widget _buildColorRow(AppTokens tokens) {
-    final quickIndices = _orderedColors.take(6).toList();
-    final miniIndices = _orderedColors.skip(6).take(3).toList();
+    final showClear = widget.hasHighlight && widget.onRemoveHighlight != null;
+    final quickCount = showClear ? 6 : 7;
+    final quickIndices = _orderedColors.take(quickCount).toList();
+    final miniIndices = _orderedColors.skip(quickCount).take(3).toList();
 
     return Container(
       width: double.infinity,
@@ -299,31 +338,26 @@ class _VerseActionBarState extends State<VerseActionBar> {
                 key: const ValueKey('compact_palette'),
                 children: [
                   Expanded(
-                    child: SingleChildScrollView(
-                      scrollDirection: Axis.horizontal,
-                      child: Row(
-                        children: [
-                          if (widget.hasHighlight &&
-                              widget.onRemoveHighlight != null) ...[
-                            _ClearSwatchButton(
-                              onTap: widget.onRemoveHighlight!,
-                              tokens: tokens,
-                            ),
-                            const SizedBox(width: 10),
-                          ],
-                          for (int i = 0; i < quickIndices.length; i++) ...[
-                            if (i > 0) const SizedBox(width: 10),
-                            _ColorDot(
-                              color: HighlightPalette.colorFor(quickIndices[i]),
-                              isActive: widget.hasHighlight &&
-                                  widget.currentColorIndex == quickIndices[i],
-                              onTap: () =>
-                                  widget.onHighlightColor(quickIndices[i]),
-                              accentColor: tokens.accent,
-                            ),
-                          ],
-                        ],
-                      ),
+                    child: Row(
+                      mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                      children: [
+                        if (showClear)
+                          _ClearSwatchButton(
+                            onTap: widget.onRemoveHighlight!,
+                            tokens: tokens,
+                            size: 30,
+                          ),
+                        for (int i = 0; i < quickIndices.length; i++)
+                          _ColorDot(
+                            color: HighlightPalette.colorFor(quickIndices[i]),
+                            isActive: widget.hasHighlight &&
+                                widget.currentColorIndex == quickIndices[i],
+                            onTap: () =>
+                                widget.onHighlightColor(quickIndices[i]),
+                            accentColor: tokens.accent,
+                            size: 30,
+                          ),
+                      ],
                     ),
                   ),
                   const SizedBox(width: 8),
@@ -435,6 +469,91 @@ class _VerseActionBarState extends State<VerseActionBar> {
       mainAxisSize: MainAxisSize.min,
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
+        Center(
+          child: Container(
+            padding: const EdgeInsets.all(3),
+            decoration: BoxDecoration(
+              color: tokens.surfaceVariant,
+              borderRadius: BorderRadius.circular(999),
+            ),
+            child: Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                _SheetSegmentTab(
+                  key: VerseActionBar.relatedTabKey,
+                  label: 'Related',
+                  isActive: _expandedTabIndex == 0,
+                  onTap: () => setState(() => _expandedTabIndex = 0),
+                  tokens: tokens,
+                ),
+                _SheetSegmentTab(
+                  key: VerseActionBar.savedTabKey,
+                  label: 'Saved',
+                  isActive: _expandedTabIndex == 1,
+                  onTap: () => setState(() => _expandedTabIndex = 1),
+                  tokens: tokens,
+                ),
+              ],
+            ),
+          ),
+        ),
+        const SizedBox(height: 14),
+        AnimatedSwitcher(
+          duration: const Duration(milliseconds: 180),
+          child: _expandedTabIndex == 0
+              ? _buildRelatedTab(textTheme, tokens)
+              : _buildSavedTab(textTheme, tokens),
+        ),
+      ],
+    );
+  }
+
+  Widget _buildRelatedTab(TextTheme textTheme, AppTokens tokens) {
+    return Column(
+      key: const ValueKey('related_tab_panel'),
+      mainAxisSize: MainAxisSize.min,
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Text(
+          'VERSE STUDY LINKS',
+          style: textTheme.labelSmall?.copyWith(
+            color: tokens.onSurfaceMuted,
+            fontWeight: FontWeight.w600,
+            letterSpacing: 0.5,
+          ),
+        ),
+        const SizedBox(height: 8),
+        if (widget.onOpenCrossRefs != null)
+          _StudyLinkTile(
+            label: widget.crossRefCount > 0
+                ? 'Cross References (${widget.crossRefCount})'
+                : 'Cross References',
+            onTap: widget.onOpenCrossRefs!,
+            tokens: tokens,
+          ),
+        if (widget.onOpenCrossRefs != null && widget.onStudy != null)
+          const SizedBox(height: 8),
+        if (widget.onStudy != null)
+          _StudyLinkTile(
+            label: 'Open Verse Study & Commentary',
+            onTap: widget.onStudy!,
+            tokens: tokens,
+          ),
+        if (widget.onOpenCrossRefs == null && widget.onStudy == null)
+          Text(
+            'Tap Study to explore cross references and commentary.',
+            style: textTheme.bodySmall?.copyWith(color: tokens.onSurfaceMuted),
+          ),
+      ],
+    );
+  }
+
+  Widget _buildSavedTab(TextTheme textTheme, AppTokens tokens) {
+    return Column(
+      key: const ValueKey('saved_tab_panel'),
+      mainAxisSize: MainAxisSize.min,
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
         Row(
           mainAxisAlignment: MainAxisAlignment.spaceBetween,
           children: [
@@ -497,34 +616,49 @@ class _VerseActionBarState extends State<VerseActionBar> {
             ),
           ),
         ),
-        if (widget.onOpenCrossRefs != null || widget.onStudy != null) ...[
-          const SizedBox(height: 14),
-          Text(
-            'VERSE STUDY LINKS',
-            style: textTheme.labelSmall?.copyWith(
-              color: tokens.onSurfaceMuted,
-              fontWeight: FontWeight.w600,
-              letterSpacing: 0.5,
+        const SizedBox(height: 10),
+        InkWell(
+          borderRadius: BorderRadius.circular(12),
+          onTap: widget.onBookmark,
+          child: Container(
+            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+            decoration: BoxDecoration(
+              color: tokens.surfaceVariant,
+              borderRadius: BorderRadius.circular(12),
+              border: Border.all(color: tokens.surfaceBorder),
+            ),
+            child: Row(
+              children: [
+                Icon(
+                  widget.isBookmarked
+                      ? Icons.bookmark_rounded
+                      : Icons.bookmark_add_outlined,
+                  size: 18,
+                  color: widget.isBookmarked
+                      ? tokens.accent
+                      : tokens.onSurfaceMuted,
+                ),
+                const SizedBox(width: 8),
+                Expanded(
+                  child: Text(
+                    'Bookmark',
+                    style: textTheme.bodySmall?.copyWith(
+                      color: tokens.onSurface,
+                      fontWeight: FontWeight.w600,
+                    ),
+                  ),
+                ),
+                Text(
+                  widget.isBookmarked ? 'Saved' : 'Save Verse',
+                  style: textTheme.bodySmall?.copyWith(
+                    color: tokens.accent,
+                    fontWeight: FontWeight.w600,
+                  ),
+                ),
+              ],
             ),
           ),
-          const SizedBox(height: 8),
-          if (widget.onOpenCrossRefs != null)
-            _StudyLinkTile(
-              label: widget.crossRefCount > 0
-                  ? 'Cross References (${widget.crossRefCount})'
-                  : 'Cross References',
-              onTap: widget.onOpenCrossRefs!,
-              tokens: tokens,
-            ),
-          if (widget.onOpenCrossRefs != null && widget.onStudy != null)
-            const SizedBox(height: 8),
-          if (widget.onStudy != null)
-            _StudyLinkTile(
-              label: 'Open Verse Study & Commentary',
-              onTap: widget.onStudy!,
-              tokens: tokens,
-            ),
-        ],
+        ),
       ],
     );
   }
@@ -536,20 +670,22 @@ class _ColorDot extends StatelessWidget {
     required this.isActive,
     required this.onTap,
     required this.accentColor,
+    this.size = 34,
   });
 
   final Color color;
   final bool isActive;
   final VoidCallback onTap;
   final Color accentColor;
+  final double size;
 
   @override
   Widget build(BuildContext context) {
     return GestureDetector(
       onTap: onTap,
       child: Container(
-        width: 34,
-        height: 34,
+        width: size,
+        height: size,
         decoration: BoxDecoration(
           color: color,
           shape: BoxShape.circle,
@@ -564,24 +700,26 @@ class _ClearSwatchButton extends StatelessWidget {
   const _ClearSwatchButton({
     required this.onTap,
     required this.tokens,
+    this.size = 34,
   });
 
   final VoidCallback onTap;
   final AppTokens tokens;
+  final double size;
 
   @override
   Widget build(BuildContext context) {
     return GestureDetector(
       onTap: onTap,
       child: Container(
-        width: 34,
-        height: 34,
+        width: size,
+        height: size,
         decoration: BoxDecoration(
           shape: BoxShape.circle,
           border: Border.all(color: tokens.onSurfaceMuted, width: 1.5),
         ),
         child: Icon(
-          Icons.format_color_reset_rounded,
+          Icons.close_rounded,
           size: 16,
           color: tokens.onSurfaceMuted,
         ),
@@ -684,6 +822,53 @@ class _StudyLinkTile extends StatelessWidget {
               ),
             ],
           ),
+        ),
+      ),
+    );
+  }
+}
+
+class _SheetSegmentTab extends StatelessWidget {
+  const _SheetSegmentTab({
+    super.key,
+    required this.label,
+    required this.isActive,
+    required this.onTap,
+    required this.tokens,
+  });
+
+  final String label;
+  final bool isActive;
+  final VoidCallback onTap;
+  final AppTokens tokens;
+
+  @override
+  Widget build(BuildContext context) {
+    return GestureDetector(
+      onTap: onTap,
+      child: AnimatedContainer(
+        duration: const Duration(milliseconds: 180),
+        padding: const EdgeInsets.symmetric(horizontal: 22, vertical: 6),
+        decoration: BoxDecoration(
+          color: isActive ? tokens.surface : Colors.transparent,
+          borderRadius: BorderRadius.circular(999),
+          boxShadow: isActive
+              ? [
+                  BoxShadow(
+                    color: tokens.scrim.withValues(alpha: 0.08),
+                    blurRadius: 4,
+                    offset: const Offset(0, 1),
+                  ),
+                ]
+              : null,
+        ),
+        child: Text(
+          label,
+          style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                color: isActive ? tokens.onSurface : tokens.onSurfaceMuted,
+                fontWeight: FontWeight.w600,
+                fontSize: 12.5,
+              ),
         ),
       ),
     );

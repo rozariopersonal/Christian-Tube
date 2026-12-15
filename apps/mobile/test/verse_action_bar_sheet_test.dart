@@ -114,7 +114,7 @@ void main() {
     expect(find.byKey(VerseActionBar.expandPaletteKey), findsOneWidget);
   });
 
-  testWidgets('tapping Note expands sheet, hides colors/actions, and focuses note',
+  testWidgets('tapping Note expands sheet to Saved tab, focuses note, and Related tab shows study links',
       (tester) async {
     String? savedNote;
     await mount(
@@ -127,19 +127,25 @@ void main() {
       ),
     );
 
+    expect(find.byKey(VerseActionBar.swipeUpHintKey), findsOneWidget);
     await tester.tap(find.byKey(VerseActionBar.noteKey));
     await tester.pumpAndSettle();
 
     expect(find.byKey(VerseActionBar.expandPaletteKey), findsNothing);
     expect(find.byKey(VerseActionBar.bookmarkKey), findsNothing);
+    expect(find.byKey(VerseActionBar.relatedTabKey), findsOneWidget);
+    expect(find.byKey(VerseActionBar.savedTabKey), findsOneWidget);
     expect(find.text('YOUR NOTE'), findsOneWidget);
-    expect(find.text('VERSE STUDY LINKS'), findsOneWidget);
     expect(find.byType(TextField), findsOneWidget);
 
     await tester.enterText(find.byType(TextField), 'Updated note');
     await tester.tap(find.text('Save Note'));
     await tester.pumpAndSettle();
     expect(savedNote, 'Updated note');
+
+    await tester.tap(find.byKey(VerseActionBar.relatedTabKey));
+    await tester.pumpAndSettle();
+    expect(find.text('VERSE STUDY LINKS'), findsOneWidget);
   });
 
   for (final width in [320.0, 600.0, 840.0, 1400.0]) {
