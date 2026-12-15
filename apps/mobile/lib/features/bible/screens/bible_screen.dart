@@ -704,12 +704,17 @@ class _BibleScreenState extends State<BibleScreen> {
           },
           child: Scaffold(
           backgroundColor: appearance.background(tokens),
-        appBar: BibleAppBar(
-          controller: _controller,
-          onShowSearch: _showSearch,
-          onPushManager: _pushManager,
-        ),
-        body: Stack(
+        appBar: isNavHidden
+            ? null
+            : BibleAppBar(
+                controller: _controller,
+                onShowSearch: _showSearch,
+                onPushManager: _pushManager,
+              ),
+        body: SafeArea(
+          top: isNavHidden,
+          bottom: false,
+          child: Stack(
           fit: StackFit.expand,
           children: [
             Column(
@@ -762,20 +767,27 @@ BibleContent(
               if (s.selectedVerses.isNotEmpty)
                 _buildSelectionBar(s)
               else
-                BibleBottomNav(
-                  controller: _controller,
-                  onShowBookChapterSelector: _showBookChapterSelector,
-                  onCopy: _copySelectedVerses,
-                  onShare: _shareSelectedVerses,
-                  onBookmark: _bookmarkSelectedVerses,
-                  onHighlight: _highlightSelectedVerses,
-                  onNote: _openNoteEditor,
-                  onClear: _controller.clearSelection,
-                  onStudy: null,
+                AnimatedSize(
+                  duration: const Duration(milliseconds: 200),
+                  curve: Curves.easeInOut,
+                  child: isNavHidden
+                      ? const SizedBox(width: double.infinity, height: 0)
+                      : BibleBottomNav(
+                          controller: _controller,
+                          onShowBookChapterSelector: _showBookChapterSelector,
+                          onCopy: _copySelectedVerses,
+                          onShare: _shareSelectedVerses,
+                          onBookmark: _bookmarkSelectedVerses,
+                          onHighlight: _highlightSelectedVerses,
+                          onNote: _openNoteEditor,
+                          onClear: _controller.clearSelection,
+                          onStudy: null,
+                        ),
                 ),
               ],
             ),
           ],
+        ),
         ),
       ),
     );

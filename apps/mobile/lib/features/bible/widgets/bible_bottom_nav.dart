@@ -75,12 +75,13 @@ class _ChapterNav extends StatelessWidget {
       width: double.infinity,
       decoration: BoxDecoration(
         color: appearance.surface(tokens),
-        border: Border(
-          top: BorderSide(
-            color: appearance.surfaceBorder(tokens).withValues(alpha: 0.7),
-            width: 0.75,
+        boxShadow: [
+          BoxShadow(
+            color: tokens.scrim.withValues(alpha: 0.08),
+            blurRadius: 8,
+            offset: const Offset(0, -2),
           ),
-        ),
+        ],
       ),
       child: SafeArea(
         top: false,
