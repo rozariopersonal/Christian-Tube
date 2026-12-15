@@ -304,6 +304,7 @@ class _VerseActionBarState extends State<VerseActionBar> {
                 key: VerseActionBar.askAiKey,
                 icon: Icons.auto_awesome_rounded,
                 label: 'Ask AI',
+                isActive: true,
                 onTap: widget.onAskAi!,
                 tokens: tokens,
               ),
