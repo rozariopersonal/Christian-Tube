@@ -142,9 +142,9 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(find.byType(VerseActionBar), findsOneWidget);
-    // Docked bottom sheet replaces the chapter navigator while verses are selected.
-    expect(find.byTooltip('Previous chapter'), findsNothing);
-    expect(find.byTooltip('Next chapter'), findsNothing);
+    // Chapter navigator remains visible at the bottom while verses are selected.
+    expect(find.byTooltip('Previous chapter'), findsOneWidget);
+    expect(find.byTooltip('Next chapter'), findsOneWidget);
     expect(controller.state.selectedVerses, {2});
 
     // Tap verse 3 to multi-select (verse 3 is uncovered below verse 2).
