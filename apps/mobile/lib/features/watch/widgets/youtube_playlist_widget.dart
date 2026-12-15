@@ -18,6 +18,10 @@ class YouTubePlaylistWidget extends StatefulWidget {
   final Function() onToggleShuffle;
   final bool isAutoplay;
   final Function(bool enabled) onToggleAutoplay;
+  final Function(int index)? onRemoveVideo;
+  final Function()? onClear;
+  final Function()? onSaveAsPlaylist;
+  final bool scrollableList;
 
   const YouTubePlaylistWidget({
     super.key,
@@ -33,6 +37,10 @@ class YouTubePlaylistWidget extends StatefulWidget {
     required this.onToggleShuffle,
     required this.isAutoplay,
     required this.onToggleAutoplay,
+    this.onRemoveVideo,
+    this.onClear,
+    this.onSaveAsPlaylist,
+    this.scrollableList = true,
   });
 
   @override
@@ -47,7 +55,10 @@ class _YouTubePlaylistWidgetState extends State<YouTubePlaylistWidget> {
     final tokens = context.tokens;
     final primary = context.primary;
     final total = widget.playlist.length;
-    final currentNumber = widget.currentIndex + 1;
+    final currentNumber =
+        total == 0 ? 0 : (widget.currentIndex + 1).clamp(1, total);
+    final hasQueueActions =
+        widget.onSaveAsPlaylist != null || widget.onClear != null;
 
     return Container(
       margin: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
@@ -106,9 +117,12 @@ class _YouTubePlaylistWidgetState extends State<YouTubePlaylistWidget> {
                   const SizedBox(height: 10),
 
                   // Action Row: Loop, Shuffle, Prev, Next
-                  Row(
-                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                    children: [
+                  SizedBox(
+                    width: double.infinity,
+                    child: Wrap(
+                      alignment: WrapAlignment.spaceBetween,
+                      crossAxisAlignment: WrapCrossAlignment.center,
+                      children: [
                       // Loop Button
                       IconButton(
                         icon: Icon(
@@ -164,22 +178,84 @@ class _YouTubePlaylistWidgetState extends State<YouTubePlaylistWidget> {
                       ),
                     ],
                   ),
+                  ),
                   const SizedBox(height: 2),
 
-                  // Autoplay Toggle (own row so it never overflows at 320dp)
-                  Row(
-                    mainAxisAlignment: MainAxisAlignment.end,
-                    children: [
-                      Text('Autoplay',
-                          style: TextStyle(fontSize: 13, color: tokens.onSurfaceMuted)),
-                      const SizedBox(width: 4),
-                      Switch(
-                        value: widget.isAutoplay,
-                        activeThumbColor: primary,
-                        materialTapTargetSize: MaterialTapTargetSize.shrinkWrap,
-                        onChanged: widget.onToggleAutoplay,
-                      ),
-                    ],
+                  // Queue Actions (Save / Clear) + Autoplay Toggle (Wrap so it never overflows at 320dp)
+                  SizedBox(
+                    width: double.infinity,
+                    child: Wrap(
+                      alignment: hasQueueActions
+                          ? WrapAlignment.spaceBetween
+                          : WrapAlignment.end,
+                      crossAxisAlignment: WrapCrossAlignment.center,
+                      spacing: 8,
+                      runSpacing: 4,
+                      children: [
+                        if (hasQueueActions)
+                          Wrap(
+                            spacing: 4,
+                            runSpacing: 4,
+                            crossAxisAlignment: WrapCrossAlignment.center,
+                            children: [
+                              if (widget.onSaveAsPlaylist != null)
+                                TextButton.icon(
+                                  onPressed: widget.onSaveAsPlaylist,
+                                  style: TextButton.styleFrom(
+                                    foregroundColor: primary,
+                                    padding: const EdgeInsets.symmetric(
+                                      horizontal: 8,
+                                      vertical: 4,
+                                    ),
+                                    minimumSize: Size.zero,
+                                    tapTargetSize:
+                                        MaterialTapTargetSize.shrinkWrap,
+                                  ),
+                                  icon: const Icon(
+                                    Icons.playlist_add_rounded,
+                                    size: 18,
+                                  ),
+                                  label: const Text('Save'),
+                                ),
+                              if (widget.onClear != null)
+                                TextButton(
+                                  onPressed: widget.onClear,
+                                  style: TextButton.styleFrom(
+                                    foregroundColor: tokens.onSurfaceMuted,
+                                    padding: const EdgeInsets.symmetric(
+                                      horizontal: 8,
+                                      vertical: 4,
+                                    ),
+                                    minimumSize: Size.zero,
+                                    tapTargetSize:
+                                        MaterialTapTargetSize.shrinkWrap,
+                                  ),
+                                  child: const Text('Clear'),
+                                ),
+                            ],
+                          ),
+                        Row(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            Text(
+                              'Autoplay',
+                              style: TextStyle(
+                                fontSize: 13,
+                                color: tokens.onSurfaceMuted,
+                              ),
+                            ),
+                            const SizedBox(width: 4),
+                            Switch(
+                              value: widget.isAutoplay,
+                              activeThumbColor: primary,
+                              materialTapTargetSize:
+                                  MaterialTapTargetSize.shrinkWrap,
+                              onChanged: widget.onToggleAutoplay,
+                            ),
+                          ],
+                        ),
+                      ],
+                    ),
                   ),
                 ],
               ),
@@ -190,9 +266,15 @@ class _YouTubePlaylistWidgetState extends State<YouTubePlaylistWidget> {
           if (_isExpanded) ...[
             const Divider(height: 1),
             Container(
-              constraints: const BoxConstraints(maxHeight: 320),
+              constraints: widget.scrollableList
+                  ? const BoxConstraints(maxHeight: 320)
+                  : null,
               child: ListView.separated(
                 shrinkWrap: true,
+                primary: false,
+                physics: widget.scrollableList
+                    ? null
+                    : const NeverScrollableScrollPhysics(),
                 padding: const EdgeInsets.symmetric(vertical: 8),
                 itemCount: widget.playlist.length,
                 separatorBuilder: (_, __) => const Divider(height: 1, indent: 64),
@@ -288,6 +370,22 @@ class _YouTubePlaylistWidgetState extends State<YouTubePlaylistWidget> {
                               ],
                             ),
                           ),
+                          if (widget.onRemoveVideo != null)
+                            IconButton(
+                              icon: Icon(
+                                Icons.close_rounded,
+                                size: 18,
+                                color: tokens.onSurfaceMuted,
+                              ),
+                              tooltip: 'Remove from queue',
+                              padding: EdgeInsets.zero,
+                              constraints: const BoxConstraints(
+                                minWidth: 32,
+                                minHeight: 32,
+                              ),
+                              visualDensity: VisualDensity.compact,
+                              onPressed: () => widget.onRemoveVideo!(index),
+                            ),
                         ],
                       ),
                     ),

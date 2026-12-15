@@ -16,8 +16,8 @@ class ShortPlayerOverlay extends StatelessWidget {
   final Short short;
   final LocalShortItem? localItem;
 
-  final bool showLikeBurst;
-  final VoidCallback? onDoubleTapLike;
+  final bool showFavouriteBurst;
+  final VoidCallback? onDoubleTapFavourite;
   final VoidCallback onShare;
   final VoidCallback? onNote;
   final bool hasNote;
@@ -44,8 +44,8 @@ class ShortPlayerOverlay extends StatelessWidget {
     required this.areControlsVisible,
     required this.short,
     this.localItem,
-    this.showLikeBurst = false,
-    this.onDoubleTapLike,
+    this.showFavouriteBurst = false,
+    this.onDoubleTapFavourite,
     required this.onShare,
     this.onNote,
     this.hasNote = false,
@@ -63,16 +63,22 @@ class ShortPlayerOverlay extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return Stack(
-      fit: StackFit.expand,
-      children: [
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        final topInset = MediaQuery.paddingOf(context).top + 60;
+        const bottomInset = 250.0;
+        final availableHeight = constraints.maxHeight - topInset - bottomInset;
+
+        return Stack(
+          fit: StackFit.expand,
+          children: [
         // 2. Full-Screen Tap Arena (Dynamic HUD Auto-Hide, Play/Pause, Double-Tap Heart)
         if (!isNonPlayableLocalShort)
           Positioned.fill(
             child: GestureDetector(
               behavior: HitTestBehavior.opaque,
               onTap: onScreenTap,
-              onDoubleTap: onDoubleTapLike,
+              onDoubleTap: onDoubleTapFavourite,
               child: Stack(
                 alignment: Alignment.center,
                 children: [
@@ -96,7 +102,7 @@ class ShortPlayerOverlay extends StatelessWidget {
                       ),
                     ),
                   // Double-Tap Heart Burst Feedback Overlay
-                  if (showLikeBurst)
+                  if (showFavouriteBurst)
                     TweenAnimationBuilder<double>(
                       tween: Tween<double>(begin: 0.6, end: 1.1),
                       duration: const Duration(milliseconds: 220),
@@ -114,7 +120,7 @@ class ShortPlayerOverlay extends StatelessWidget {
                         child: Icon(
                           Icons.favorite_rounded,
                           size: 72,
-                          color: context.accent,
+                          color: context.tokens.favourite,
                         ),
                       ),
                     ),
@@ -155,7 +161,7 @@ class ShortPlayerOverlay extends StatelessWidget {
           ),
         ),
 
-        // 3. Floating Right Action Bar (Like, Share)
+        // 3. Floating Right Action Bar (Favourite, Share)
         // Moved after ShortBottomDetails in the Stack to guarantee it sits on top (z-index)
         Positioned(
           right: 14,
@@ -170,18 +176,18 @@ class ShortPlayerOverlay extends StatelessWidget {
                 onShare: onShare,
                 onNote: onNote,
                 hasNote: hasNote,
-                enableLike: localItem == null,
+                enableFavourite: localItem == null,
               ),
             ),
           ),
         ),
 
         // 5. Vertical Position Rail
-        if (!isNonPlayableLocalShort)
+        if (!isNonPlayableLocalShort && availableHeight >= 48)
           Positioned(
             right: 2,
-            top: MediaQuery.paddingOf(context).top + 60,
-            bottom: 250,
+            top: topInset,
+            bottom: bottomInset,
             child: IgnorePointer(
               ignoring: !areControlsVisible,
               child: AnimatedOpacity(
@@ -195,7 +201,7 @@ class ShortPlayerOverlay extends StatelessWidget {
                   ),
                   child: FractionallySizedBox(
                     alignment: Alignment.topCenter,
-                    heightFactor: verticalRailHeightFactor,
+                    heightFactor: verticalRailHeightFactor.clamp(0.0, 1.0),
                     child: Container(
                       decoration: BoxDecoration(
                         color: context.accent,
@@ -208,6 +214,8 @@ class ShortPlayerOverlay extends StatelessWidget {
             ),
           ),
       ],
+    );
+      },
     );
   }
 }

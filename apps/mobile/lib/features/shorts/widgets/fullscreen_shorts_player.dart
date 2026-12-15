@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:go_router/go_router.dart';
 
+import '../../../core/layout/adaptivity.dart';
 import '../../../core/models/short.dart';
 import '../../../core/models/local_short_item.dart';
 import '../../../core/services/bottom_bar_visibility_service.dart';
@@ -16,7 +17,6 @@ import '../../profile/user_service.dart';
 import '../services/shorts_orchestrator_service.dart';
 import '../services/shorts_dialog_service.dart';
 import '../players/shorts_player.dart';
-import '../players/local_short_player.dart';
 import '../native_shorts_player.dart';
 import 'short_player_overlay.dart';
 import 'my_creations_grid.dart'; // For NonPlayableShortCard
@@ -25,30 +25,63 @@ class FullscreenShortsPlayer extends StatefulWidget {
   final List<Short>? shorts;
   final List<LocalShortItem>? localItems;
   final int initialIndex;
+  final int? targetVersion;
   final VoidCallback onClose;
   final VoidCallback? onLoadMore;
   final ShortsOrchestratorService? orchestrator;
+  final bool isVisible;
 
   const FullscreenShortsPlayer({
     super.key,
     this.shorts,
     this.localItems,
     required this.initialIndex,
+    this.targetVersion,
     required this.onClose,
     this.onLoadMore,
     this.orchestrator,
+    this.isVisible = true,
   }) : assert(shorts != null || localItems != null,
             'Must provide either shorts or localItems');
+
+  @visibleForTesting
+  static List<T>? mergeListById<T>(
+    List<T>? current,
+    List<T>? incoming,
+    String Function(T) idOf,
+  ) {
+    if (incoming == null) return current;
+    if (current == null) return List<T>.of(incoming);
+    final byId = <String, T>{for (final item in incoming) idOf(item): item};
+    final existingIds = <String>{};
+    final merged = <T>[];
+    for (final existing in current) {
+      final id = idOf(existing);
+      existingIds.add(id);
+      merged.add(byId[id] ?? existing);
+    }
+    for (final item in incoming) {
+      if (existingIds.add(idOf(item))) {
+        merged.add(item);
+      }
+    }
+    return merged;
+  }
 
   @override
   State<FullscreenShortsPlayer> createState() => _FullscreenShortsPlayerState();
 }
 
 class _FullscreenShortsPlayerState extends State<FullscreenShortsPlayer> {
+  static int _activePlayerCount = 0;
+
   late PageController _pageController;
   late int _currentPage;
+  List<Short>? _activeShorts;
+  List<LocalShortItem>? _activeLocalItems;
 
   bool _isPlaying = true;
+  bool _wasPlayingBeforeHidden = false;
   bool _areControlsVisible = true;
   Timer? _autoHideTimer;
   bool _isScrubbing = false;
@@ -61,19 +94,138 @@ class _FullscreenShortsPlayerState extends State<FullscreenShortsPlayer> {
   Set<String> _notedShortIds = {};
   final Map<String, int> _lastSavedSecondByShort = {};
 
-  bool _showLikeBurst = false;
-  Timer? _likeBurstTimer;
+  bool _showFavouriteBurst = false;
+  Timer? _favouriteBurstTimer;
 
-  int get _itemCount => widget.shorts?.length ?? widget.localItems?.length ?? 0;
+  int get _itemCount => _activeShorts?.length ?? _activeLocalItems?.length ?? 0;
+
+  String? _shortIdAt(FullscreenShortsPlayer w, int index) {
+    if (w.shorts != null) {
+      if (index >= 0 && index < w.shorts!.length) return w.shorts![index].id;
+      return null;
+    }
+    if (w.localItems != null) {
+      if (index >= 0 && index < w.localItems!.length) {
+        return w.localItems![index].id;
+      }
+      return null;
+    }
+    return null;
+  }
+
+  String? _activeShortIdAt(int index) {
+    if (_activeShorts != null) {
+      if (index >= 0 && index < _activeShorts!.length) {
+        return _activeShorts![index].id;
+      }
+      return null;
+    }
+    if (_activeLocalItems != null) {
+      if (index >= 0 && index < _activeLocalItems!.length) {
+        return _activeLocalItems![index].id;
+      }
+      return null;
+    }
+    return null;
+  }
+
+  void _syncActiveListsFromWidget() {
+    _activeShorts = widget.shorts != null ? List<Short>.of(widget.shorts!) : null;
+    _activeLocalItems = widget.localItems != null
+        ? List<LocalShortItem>.of(widget.localItems!)
+        : null;
+  }
+
+  void _mergeActiveListsFromWidget() {
+    _activeShorts = FullscreenShortsPlayer.mergeListById(
+        _activeShorts, widget.shorts, (s) => s.id);
+    _activeLocalItems = FullscreenShortsPlayer.mergeListById(
+        _activeLocalItems, widget.localItems, (i) => i.id);
+  }
 
   @override
   void initState() {
     super.initState();
-    _currentPage = widget.initialIndex;
+    _syncActiveListsFromWidget();
+    final maxIndex = _itemCount > 0 ? _itemCount - 1 : 0;
+    _currentPage = widget.initialIndex.clamp(0, maxIndex);
+    _isPlaying = widget.isVisible;
+    _wasPlayingBeforeHidden = !widget.isVisible;
     _pageController = PageController(initialPage: _currentPage);
+    _activePlayerCount++;
     BottomBarVisibilityService.instance.setShortPlaying(true);
-    _startAutoHideTimer();
+    if (_isPlaying) {
+      _startAutoHideTimer();
+    }
     _loadNotedShortIds();
+  }
+
+  @override
+  void didUpdateWidget(covariant FullscreenShortsPlayer oldWidget) {
+    super.didUpdateWidget(oldWidget);
+
+    if (oldWidget.isVisible != widget.isVisible) {
+      if (!widget.isVisible) {
+        _wasPlayingBeforeHidden = _isPlaying;
+        _isPlaying = false;
+        _autoHideTimer?.cancel();
+      } else if (_wasPlayingBeforeHidden) {
+        _isPlaying = true;
+        _wasPlayingBeforeHidden = false;
+        _startAutoHideTimer();
+      }
+    }
+
+    final bool targetChanged;
+    if (widget.targetVersion != null || oldWidget.targetVersion != null) {
+      targetChanged = widget.targetVersion != oldWidget.targetVersion ||
+          widget.initialIndex != oldWidget.initialIndex;
+    } else {
+      final oldTargetId = _shortIdAt(oldWidget, oldWidget.initialIndex);
+      final newTargetId = _shortIdAt(widget, widget.initialIndex);
+      targetChanged = widget.initialIndex != oldWidget.initialIndex ||
+          (newTargetId != null && newTargetId != oldTargetId);
+    }
+
+    if (targetChanged) {
+      _syncActiveListsFromWidget();
+      if (_itemCount > 0) {
+        final targetPage = widget.initialIndex.clamp(0, _itemCount - 1);
+        _currentPage = targetPage;
+        _isPlaying = widget.isVisible;
+        _wasPlayingBeforeHidden = !widget.isVisible;
+        _areControlsVisible = true;
+        _isScrubbing = false;
+        _showFavouriteBurst = false;
+        _currentPosition = 0.0;
+        _totalDuration = 0.0;
+        _favouriteBurstTimer?.cancel();
+        if (_isPlaying) {
+          _startAutoHideTimer();
+        } else {
+          _autoHideTimer?.cancel();
+        }
+        WidgetsBinding.instance.addPostFrameCallback((_) {
+          if (mounted &&
+              _pageController.hasClients &&
+              _pageController.page?.round() != _currentPage) {
+            _pageController.jumpToPage(_currentPage);
+          }
+        });
+      }
+    } else {
+      _mergeActiveListsFromWidget();
+      if (_itemCount > 0 && _currentPage >= _itemCount) {
+        _currentPage = _itemCount - 1;
+        WidgetsBinding.instance.addPostFrameCallback((_) {
+          if (mounted &&
+              _pageController.hasClients &&
+              _pageController.page?.round() != _currentPage) {
+            _pageController.jumpToPage(_currentPage);
+          }
+        });
+      }
+    }
   }
 
   Future<void> _loadNotedShortIds() async {
@@ -119,20 +271,23 @@ class _FullscreenShortsPlayerState extends State<FullscreenShortsPlayer> {
     _pageController.dispose();
     _autoHideTimer?.cancel();
     _overlayTimer?.cancel();
-    _likeBurstTimer?.cancel();
-    // Do not setShortPlaying(false) here, let the parent do it so it doesn't flash.
+    _favouriteBurstTimer?.cancel();
+    _activePlayerCount = (_activePlayerCount - 1).clamp(0, 1 << 30);
+    if (_activePlayerCount == 0) {
+      BottomBarVisibilityService.instance.setShortPlaying(false);
+    }
     super.dispose();
   }
 
-  void _triggerLikeBurst() {
-    _likeBurstTimer?.cancel();
+  void _triggerFavouriteBurst() {
+    _favouriteBurstTimer?.cancel();
     setState(() {
-      _showLikeBurst = true;
+      _showFavouriteBurst = true;
     });
-    _likeBurstTimer = Timer(const Duration(milliseconds: 650), () {
+    _favouriteBurstTimer = Timer(const Duration(milliseconds: 650), () {
       if (mounted) {
         setState(() {
-          _showLikeBurst = false;
+          _showFavouriteBurst = false;
         });
       }
     });
@@ -189,27 +344,13 @@ class _FullscreenShortsPlayerState extends State<FullscreenShortsPlayer> {
     final isCurrentActive = index == _currentPage;
     final slotIndex = index % 3;
 
-    final short = widget.shorts != null
-        ? widget.shorts![index]
-        : widget.localItems![index].toShort();
+    final short = _activeShorts != null
+        ? _activeShorts![index]
+        : _activeLocalItems![index].toShort();
     final localItem =
-        widget.localItems != null ? widget.localItems![index] : null;
+        _activeLocalItems != null ? _activeLocalItems![index] : null;
 
-    final hasLocalVideo = localItem != null &&
-        localItem.localVideoPath != null &&
-        localItem.localVideoPath!.isNotEmpty;
-
-    final isNonPlayableLocalShort = localItem != null &&
-        !hasLocalVideo &&
-        localItem.status != ShortCreationStatus.published;
-
-    Widget? topStatusChip;
-    if (isNonPlayableLocalShort && widget.orchestrator != null) {
-      topStatusChip = CreationStatusChip(
-        item: localItem,
-        onRetry: () => widget.orchestrator!.retryUpload(localItem.id),
-      );
-    }
+    final isNonPlayableLocalShort = localItem != null && !localItem.isPlayable;
 
     // Determine height factor for the right rail
     final heightFactor = _itemCount > 0 ? (index / _itemCount) : 0.0;
@@ -220,40 +361,13 @@ class _FullscreenShortsPlayerState extends State<FullscreenShortsPlayer> {
         if (isNonPlayableLocalShort)
           NonPlayableShortCard(
             item: localItem,
-            onRetry: () => widget.orchestrator!.retryUpload(localItem.id),
             onClose: widget.onClose,
-          )
-        else if (hasLocalVideo && isWithinSlidingWindow)
-          LocalShortPlayer(
-            key: ValueKey('local_slot_${localItem.id}'),
-            item: localItem,
-            isPlaying: isCurrentActive && _isPlaying,
-            onProgress: (cur, dur) {
-              if (isCurrentActive && !_isScrubbing && mounted) {
-                setState(() {
-                  _currentPosition = cur;
-                  if (dur > 0) _totalDuration = dur;
-                });
-                final resolvedDur = dur > 0 ? dur.round() : short.durationSeconds;
-                if (cur >= 1 && (cur.floor() != (_lastSavedSecondByShort[short.id] ?? -1))) {
-                  _lastSavedSecondByShort[short.id] = cur.floor();
-                  if (cur.floor() % 2 == 0 ||
-                      (resolvedDur > 0 && cur >= resolvedDur - 10)) {
-                    UserService().saveVideoPosition(
-                      short.id,
-                      cur,
-                      durationSeconds: resolvedDur > 0 ? resolvedDur : null,
-                    );
-                  }
-                }
-              }
-            },
           )
         else if (isWithinSlidingWindow)
           NativeShortsPlayer(
             key: ValueKey('slot_${slotIndex}_${short.id}'),
             short: short,
-            isPlaying: isCurrentActive && _isPlaying,
+            isPlaying: isCurrentActive && _isPlaying && widget.isVisible,
             slotIndex: slotIndex,
             onProgress: (cur, dur) {
               if (isCurrentActive && !_isScrubbing && mounted) {
@@ -288,30 +402,29 @@ class _FullscreenShortsPlayerState extends State<FullscreenShortsPlayer> {
           showPlayPauseOverlay: _showPlayPauseOverlay,
           playPauseOverlayPlaying: _playPauseOverlayPlaying,
           onScreenTap: _onScreenTap,
-          topStatusChip: topStatusChip,
           areControlsVisible: _areControlsVisible,
           short: short,
           localItem: localItem,
-          showLikeBurst: isCurrentActive && _showLikeBurst,
-          onDoubleTapLike: (localItem == null && !isNonPlayableLocalShort)
+          showFavouriteBurst: isCurrentActive && _showFavouriteBurst,
+          onDoubleTapFavourite: (localItem == null && !isNonPlayableLocalShort)
               ? () {
                   HapticFeedback.lightImpact();
                   if (UserSyncService.instance.activeUserId == null) {
                     ScaffoldMessenger.of(context).showSnackBar(
                       const SnackBar(
-                        content: Text('Sign in to save liked Shorts'),
+                        content: Text('Sign in to save favourite Shorts'),
                         duration: Duration(seconds: 2),
                         behavior: SnackBarBehavior.floating,
                       ),
                     );
                     return;
                   }
-                  UserSyncService.instance.setLiked(
-                    itemType: UserSyncService.likedShortType,
+                  UserSyncService.instance.setFavourite(
+                    itemType: UserSyncService.favouriteShortType,
                     itemId: short.id,
-                    liked: true,
+                    favourite: true,
                   );
-                  _triggerLikeBurst();
+                  _triggerFavouriteBurst();
                 }
               : null,
           onShare: () => ShortsDialogService.shareShort(context, short,
@@ -352,13 +465,20 @@ class _FullscreenShortsPlayerState extends State<FullscreenShortsPlayer> {
 
   @override
   Widget build(BuildContext context) {
-    return LayoutBuilder(
-      builder: (context, constraints) {
+    return ColoredBox(
+      color: context.tokens.scrim,
+      child: SafeArea(
+        top: true,
+        bottom: false,
+        child: LayoutBuilder(
+          builder: (context, constraints) {
         // Phone-like column on wide windows: cap the player (and its chrome)
         // to ~480dp, centered, so the 9:16 video isn't pillarboxed tiny and the
         // floating action bar stays anchored to the player column.
         final playerWidth =
-            constraints.maxWidth > 560.0 ? 480.0 : constraints.maxWidth;
+            ScreenClass.ofWidth(constraints.maxWidth) != ScreenClass.compact
+                ? 480.0
+                : constraints.maxWidth;
 
         return Align(
           alignment: Alignment.topCenter,
@@ -382,12 +502,12 @@ class _FullscreenShortsPlayerState extends State<FullscreenShortsPlayer> {
                     itemCount: _itemCount,
                     onPageChanged: (index) {
                       HapticFeedback.lightImpact();
-                      _likeBurstTimer?.cancel();
+                      _favouriteBurstTimer?.cancel();
                       setState(() {
                         _currentPage = index;
-                        _isPlaying = true;
+                        _isPlaying = widget.isVisible;
                         _areControlsVisible = true;
-                        _showLikeBurst = false;
+                        _showFavouriteBurst = false;
                         _currentPosition = 0.0;
                         _totalDuration = 0.0;
                       });
@@ -398,8 +518,9 @@ class _FullscreenShortsPlayerState extends State<FullscreenShortsPlayer> {
                       }
                     },
                     itemBuilder: (context, index) {
+                      final shortId = _activeShortIdAt(index) ?? '$index';
                       return _ShortPageItem(
-                        key: ValueKey('short_page_$index'),
+                        key: ValueKey('short_page_$shortId'),
                         index: index,
                         currentPage: _currentPage,
                         child: _buildShortPlayerStack(index),
@@ -407,13 +528,13 @@ class _FullscreenShortsPlayerState extends State<FullscreenShortsPlayer> {
                     },
                   ),
                 ),
-
-
               ],
             ),
           ),
         );
-      },
+          },
+        ),
+      ),
     );
   }
 }

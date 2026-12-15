@@ -27,7 +27,7 @@ class EmptyMyCreations extends StatelessWidget {
             ),
             const SizedBox(height: 18),
             Text(
-              'No Clips Created Yet',
+              'No Contributions Yet',
               style: TextStyle(
                 color: context.tokens.onSurface,
                 fontSize: 18,
@@ -36,9 +36,13 @@ class EmptyMyCreations extends StatelessWidget {
             ),
             const SizedBox(height: 8),
             Text(
-              'While watching any sermon or worship video, tap the "✂️ Clip Short" button to create an inspiring 1 to 3 minute clip!',
+              'While watching any sermon or worship video, tap "Clip Short" to submit a Short request.',
               textAlign: TextAlign.center,
-              style: TextStyle(color: context.tokens.onSurfaceMuted, fontSize: 13, height: 1.4),
+              style: TextStyle(
+                color: context.tokens.onSurfaceMuted,
+                fontSize: 13,
+                height: 1.4,
+              ),
             ),
           ],
         ),

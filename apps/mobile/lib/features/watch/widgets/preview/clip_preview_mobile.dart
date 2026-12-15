@@ -418,12 +418,16 @@ class _MobileClipPreviewWidgetState extends State<_MobileClipPreviewWidget> {
                                 children: [
                                   Icon(Icons.drag_indicator_rounded, color: tokens.accent, size: 13),
                                   const SizedBox(width: 2),
-                                  Text(
-                                    _getPanLabel(),
-                                    style: TextStyle(
-                                      color: tokens.onScrim,
-                                      fontSize: 10,
-                                      fontWeight: FontWeight.bold,
+                                  Flexible(
+                                    child: Text(
+                                      _getPanLabel(),
+                                      maxLines: 1,
+                                      overflow: TextOverflow.ellipsis,
+                                      style: TextStyle(
+                                        color: tokens.onScrim,
+                                        fontSize: 10,
+                                        fontWeight: FontWeight.bold,
+                                      ),
                                     ),
                                   ),
                                 ],
@@ -488,8 +492,10 @@ class _MobileClipPreviewWidgetState extends State<_MobileClipPreviewWidget> {
                   top: 10,
                   left: 12,
                   right: 12,
-                  child: Row(
-                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                  child: Wrap(
+                    alignment: WrapAlignment.spaceBetween,
+                    spacing: 6,
+                    runSpacing: 4,
                     children: [
                       Container(
                         padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
@@ -502,13 +508,17 @@ class _MobileClipPreviewWidgetState extends State<_MobileClipPreviewWidget> {
                           children: [
                             Icon(Icons.circle, color: tokens.onScrim, size: 7),
                             const SizedBox(width: 5),
-                            Text(
-                              'LIVE PREVIEW',
-                              style: TextStyle(
-                                color: tokens.onScrim,
-                                fontSize: 10,
-                                fontWeight: FontWeight.bold,
-                                letterSpacing: 0.8,
+                            Flexible(
+                              child: Text(
+                                'LIVE PREVIEW',
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                                style: TextStyle(
+                                  color: tokens.onScrim,
+                                  fontSize: 10,
+                                  fontWeight: FontWeight.bold,
+                                  letterSpacing: 0.8,
+                                ),
                               ),
                             ),
                           ],
@@ -589,11 +599,18 @@ class _MobileClipPreviewWidgetState extends State<_MobileClipPreviewWidget> {
                     child: Column(
                       mainAxisSize: MainAxisSize.min,
                       children: [
-                        Row(
-                          mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                          children: [
-                            Row(
-                              mainAxisSize: MainAxisSize.min,
+                        SizedBox(
+                          width: double.infinity,
+                          child: Wrap(
+                            alignment: WrapAlignment.spaceBetween,
+                            crossAxisAlignment: WrapCrossAlignment.center,
+                            spacing: 6,
+                            runSpacing: 4,
+                            children: [
+                            Wrap(
+                              crossAxisAlignment: WrapCrossAlignment.center,
+                              spacing: 8,
+                              runSpacing: 4,
                               children: [
                                 InkWell(
                                   onTap: togglePlayPause,
@@ -629,7 +646,6 @@ class _MobileClipPreviewWidgetState extends State<_MobileClipPreviewWidget> {
                                     ),
                                   ),
                                 ),
-                                const SizedBox(width: 8),
                                 Text(
                                   '${_formatSeconds(elapsedInClip)} / ${_formatSeconds(clipDuration)}',
                                   style: TextStyle(
@@ -643,6 +659,7 @@ class _MobileClipPreviewWidgetState extends State<_MobileClipPreviewWidget> {
                             ),
                             if (widget.isLooping) ...[
                               Row(
+                                mainAxisSize: MainAxisSize.min,
                                 children: [
                                   Icon(Icons.repeat, color: tokens.accent, size: 12),
                                   const SizedBox(width: 4),
@@ -659,6 +676,7 @@ class _MobileClipPreviewWidgetState extends State<_MobileClipPreviewWidget> {
                             ],
                           ],
                         ),
+                      ),
                         const SizedBox(height: 4),
                         // Draggable Interactive Scrubber Bar
                         LayoutBuilder(
