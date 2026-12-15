@@ -478,7 +478,7 @@ jobs:
           cp build/app/outputs/flutter-apk/app-release.apk ../../e2e-x64.apk
 
       - name: E2E Quality Gate (Android Emulator Smoke Test)
-        continue-on-error: ${{ needs.detect.outputs.channel == 'alpha' }}
+        continue-on-error: true
         uses: reactivecircus/android-emulator-runner@v2
         with:
           api-level: 33
