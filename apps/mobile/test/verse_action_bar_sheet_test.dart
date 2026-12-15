@@ -88,7 +88,7 @@ void main() {
     );
 
     expect(find.text('Isaiah 49:10'), findsOneWidget);
-    expect(find.byKey(VerseActionBar.expandPaletteKey), findsOneWidget);
+    expect(find.byKey(VerseActionBar.colorScrollKey), findsOneWidget);
     await tester.tap(find.byKey(VerseActionBar.bookmarkKey));
     await tester.tap(find.byKey(VerseActionBar.copyKey));
     await tester.tap(find.byKey(VerseActionBar.shareKey));
@@ -97,19 +97,23 @@ void main() {
     expect(calls, ['bookmark', 'copy', 'share', 'study']);
   });
 
-  testWidgets('mini-dots expand full palette with sticky close button',
+  testWidgets(
+      'color swatches scroll horizontally by default and auto-scroll to selected swatch',
       (tester) async {
-    await mount(tester, bar());
-    expect(find.byKey(VerseActionBar.expandPaletteKey), findsOneWidget);
-    expect(find.byKey(VerseActionBar.closePaletteKey), findsNothing);
+    await mount(
+      tester,
+      bar(
+        hasHighlight: true,
+        currentColorIndex: 20,
+        onRemove: () {},
+      ),
+    );
 
-    await tester.tap(find.byKey(VerseActionBar.expandPaletteKey));
-    await tester.pumpAndSettle();
-    expect(find.byKey(VerseActionBar.closePaletteKey), findsOneWidget);
-
-    await tester.tap(find.byKey(VerseActionBar.closePaletteKey));
-    await tester.pumpAndSettle();
-    expect(find.byKey(VerseActionBar.expandPaletteKey), findsOneWidget);
+    final scrollFinder = find.byKey(VerseActionBar.colorScrollKey);
+    expect(scrollFinder, findsOneWidget);
+    final scrollView = tester.widget<SingleChildScrollView>(scrollFinder);
+    expect(scrollView.controller?.offset ?? 0, greaterThan(0));
+    expect(find.byKey(VerseActionBar.colorDotKey(20)), findsOneWidget);
   });
 
   testWidgets('tapping Note replaces sheet content with note editor and saves back to actions',
@@ -128,7 +132,7 @@ void main() {
     await tester.tap(find.byKey(VerseActionBar.noteKey));
     await tester.pumpAndSettle();
 
-    expect(find.byKey(VerseActionBar.expandPaletteKey), findsNothing);
+    expect(find.byKey(VerseActionBar.colorScrollKey), findsNothing);
     expect(find.byKey(VerseActionBar.bookmarkKey), findsNothing);
     expect(find.text('YOUR NOTE'), findsOneWidget);
     expect(find.byType(TextField), findsOneWidget);
@@ -138,7 +142,7 @@ void main() {
     await tester.tap(find.byKey(VerseActionBar.saveNoteKey));
     await tester.pumpAndSettle();
     expect(savedNote, 'Updated note');
-    expect(find.byKey(VerseActionBar.expandPaletteKey), findsOneWidget);
+    expect(find.byKey(VerseActionBar.colorScrollKey), findsOneWidget);
     expect(find.byKey(VerseActionBar.bookmarkKey), findsOneWidget);
   });
 

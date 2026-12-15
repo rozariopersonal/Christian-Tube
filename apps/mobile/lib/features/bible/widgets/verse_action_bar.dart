@@ -57,8 +57,8 @@ class VerseActionBar extends StatefulWidget {
   static const studyKey = Key('verse_bar_study');
   static const noteKey = Key('verse_bar_note');
   static const copyKey = Key('verse_bar_copy');
-  static const expandPaletteKey = Key('verse_bar_expand_palette');
-  static const closePaletteKey = Key('verse_bar_close_palette');
+  static const colorScrollKey = Key('verse_bar_color_scroll');
+  static Key colorDotKey(int colorIndex) => Key('verse_bar_color_$colorIndex');
   static const cancelNoteKey = Key('verse_bar_cancel_note');
   static const saveNoteKey = Key('verse_bar_save_note');
 
@@ -67,11 +67,11 @@ class VerseActionBar extends StatefulWidget {
 }
 
 class _VerseActionBarState extends State<VerseActionBar> {
-  bool _paletteExpanded = false;
   bool _editingNote = false;
   late List<int> _orderedColors;
   late TextEditingController _noteController;
   final FocusNode _noteFocusNode = FocusNode();
+  final ScrollController _colorScrollController = ScrollController();
 
   @override
   void initState() {
@@ -79,6 +79,7 @@ class _VerseActionBarState extends State<VerseActionBar> {
     _orderedColors =
         HighlightUsageService.instance.topColors(HighlightPalette.count);
     _noteController = TextEditingController(text: widget.initialNoteText ?? '');
+    _scheduleScrollToSelected(animate: false);
   }
 
   @override
@@ -88,17 +89,49 @@ class _VerseActionBarState extends State<VerseActionBar> {
         !_noteFocusNode.hasFocus) {
       _noteController.text = widget.initialNoteText ?? '';
     }
-    if (oldWidget.verseReferenceLabel != widget.verseReferenceLabel) {
+    final refChanged =
+        oldWidget.verseReferenceLabel != widget.verseReferenceLabel;
+    if (refChanged) {
       _orderedColors =
           HighlightUsageService.instance.topColors(HighlightPalette.count);
+    }
+    if (refChanged ||
+        oldWidget.hasHighlight != widget.hasHighlight ||
+        oldWidget.currentColorIndex != widget.currentColorIndex) {
+      _scheduleScrollToSelected(animate: true);
     }
   }
 
   @override
   void dispose() {
+    _colorScrollController.dispose();
     _noteController.dispose();
     _noteFocusNode.dispose();
     super.dispose();
+  }
+
+  void _scheduleScrollToSelected({required bool animate}) {
+    if (!widget.hasHighlight || widget.currentColorIndex == null) return;
+    final listIndex = _orderedColors.indexOf(widget.currentColorIndex!);
+    if (listIndex < 0) return;
+
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted || !_colorScrollController.hasClients) return;
+      final position = _colorScrollController.position;
+      const itemExtent = 44.0; // 34px dot + 10px spacing
+      final itemCenter = listIndex * itemExtent + 17.0;
+      final target = (itemCenter - position.viewportDimension / 2)
+          .clamp(0.0, position.maxScrollExtent);
+      if (animate) {
+        _colorScrollController.animateTo(
+          target,
+          duration: const Duration(milliseconds: 260),
+          curve: Curves.easeOutCubic,
+        );
+      } else {
+        _colorScrollController.jumpTo(target);
+      }
+    });
   }
 
   void _openNoteEditor() {
@@ -217,135 +250,41 @@ class _VerseActionBarState extends State<VerseActionBar> {
 
   Widget _buildColorRow(AppTokens tokens) {
     final showClear = widget.hasHighlight && widget.onRemoveHighlight != null;
-    final quickCount = showClear ? 5 : 6;
-    final quickIndices = _orderedColors.take(quickCount).toList();
-    final miniIndices = _orderedColors.skip(quickCount).take(3).toList();
 
     return Padding(
       padding: const EdgeInsets.symmetric(vertical: 4),
-      child: AnimatedSwitcher(
-        duration: const Duration(milliseconds: 200),
-        child: _paletteExpanded
-            ? Row(
-                key: const ValueKey('expanded_palette'),
+      child: Row(
+        children: [
+          if (showClear) ...[
+            _ClearSwatchButton(
+              onTap: widget.onRemoveHighlight!,
+              tokens: tokens,
+            ),
+            const SizedBox(width: 10),
+          ],
+          Expanded(
+            child: SingleChildScrollView(
+              key: VerseActionBar.colorScrollKey,
+              controller: _colorScrollController,
+              scrollDirection: Axis.horizontal,
+              child: Row(
                 children: [
-                  Expanded(
-                    child: SingleChildScrollView(
-                      scrollDirection: Axis.horizontal,
-                      child: Row(
-                        children: [
-                          if (widget.hasHighlight &&
-                              widget.onRemoveHighlight != null) ...[
-                            _ClearSwatchButton(
-                              onTap: widget.onRemoveHighlight!,
-                              tokens: tokens,
-                            ),
-                            const SizedBox(width: 10),
-                          ],
-                          for (int i = 0; i < _orderedColors.length; i++) ...[
-                            if (i > 0) const SizedBox(width: 10),
-                            _ColorDot(
-                              color: HighlightPalette.colorFor(
-                                _orderedColors[i],
-                              ),
-                              isActive: widget.hasHighlight &&
-                                  widget.currentColorIndex ==
-                                      _orderedColors[i],
-                              onTap: () => widget
-                                  .onHighlightColor(_orderedColors[i]),
-                              accentColor: tokens.accent,
-                            ),
-                          ],
-                        ],
-                      ),
+                  for (int i = 0; i < _orderedColors.length; i++) ...[
+                    if (i > 0) const SizedBox(width: 10),
+                    _ColorDot(
+                      key: VerseActionBar.colorDotKey(_orderedColors[i]),
+                      color: HighlightPalette.colorFor(_orderedColors[i]),
+                      isActive: widget.hasHighlight &&
+                          widget.currentColorIndex == _orderedColors[i],
+                      onTap: () => widget.onHighlightColor(_orderedColors[i]),
+                      accentColor: tokens.accent,
                     ),
-                  ),
-                  const SizedBox(width: 10),
-                  InkWell(
-                    key: VerseActionBar.closePaletteKey,
-                    borderRadius: BorderRadius.circular(999),
-                    onTap: () => setState(() => _paletteExpanded = false),
-                    child: Container(
-                      width: 34,
-                      height: 34,
-                      decoration: BoxDecoration(
-                        color: tokens.onSurface,
-                        shape: BoxShape.circle,
-                      ),
-                      child: Icon(
-                        Icons.close_rounded,
-                        size: 18,
-                        color: tokens.surface,
-                      ),
-                    ),
-                  ),
-                ],
-              )
-            : Row(
-                key: const ValueKey('compact_palette'),
-                children: [
-                  Expanded(
-                    child: Row(
-                      mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                      children: [
-                        if (showClear)
-                          _ClearSwatchButton(
-                            onTap: widget.onRemoveHighlight!,
-                            tokens: tokens,
-                          ),
-                        for (int i = 0; i < quickIndices.length; i++)
-                          _ColorDot(
-                            color: HighlightPalette.colorFor(quickIndices[i]),
-                            isActive: widget.hasHighlight &&
-                                widget.currentColorIndex == quickIndices[i],
-                            onTap: () =>
-                                widget.onHighlightColor(quickIndices[i]),
-                            accentColor: tokens.accent,
-                          ),
-                      ],
-                    ),
-                  ),
-                  const SizedBox(width: 10),
-                  InkWell(
-                    key: VerseActionBar.expandPaletteKey,
-                    borderRadius: BorderRadius.circular(14),
-                    onTap: () => setState(() => _paletteExpanded = true),
-                    child: Padding(
-                      padding: const EdgeInsets.symmetric(
-                        horizontal: 4,
-                        vertical: 6,
-                      ),
-                      child: SizedBox(
-                        width: 34,
-                        height: 20,
-                        child: Stack(
-                          children: [
-                            for (int i = 0; i < miniIndices.length; i++)
-                              Positioned(
-                                left: i * 9.0,
-                                top: 2,
-                                child: Container(
-                                  width: 16,
-                                  height: 16,
-                                  decoration: BoxDecoration(
-                                    color: HighlightPalette.colorFor(
-                                      miniIndices[i],
-                                    ),
-                                    shape: BoxShape.circle,
-                                    border: Border.all(
-                                      color: tokens.surface,
-                                      width: 1.5,
-                                    ),
-                                  ),
-                                ),
-                              ),
-                          ],
-                        ),
-                      ),
-                    ),
-                  ),
+                  ],
                 ],
               ),
+            ),
+          ),
+        ],
       ),
     );
   }
@@ -500,6 +439,7 @@ class _VerseActionBarState extends State<VerseActionBar> {
 
 class _ColorDot extends StatelessWidget {
   const _ColorDot({
+    super.key,
     required this.color,
     required this.isActive,
     required this.onTap,
