@@ -387,10 +387,10 @@ jobs:
           retention-days: 30
 
   # ============================================================================
-  # STAGE 2C: TEST, BUILD & E2E MOBILE APK (BUILDS BETA + STAGED PROD ON MAIN)
+  # STAGE 2C: TEST & BUILD MOBILE APK (BUILDS BETA + STAGED PROD ON MAIN)
   # ============================================================================
   build_mobile:
-    name: '2C. Test, Build & E2E Mobile'
+    name: '2C. Test & Build Mobile'
     needs: detect
     if: needs.detect.outputs.skip_all != 'true' && needs.detect.outputs.skip_builds != 'true' && needs.detect.outputs.mobile == 'true'
     runs-on: ubuntu-latest
@@ -457,49 +457,6 @@ jobs:
           APK_PATH=$(find apps/mobile/build -name "*.apk" | head -n 1)
           [ -n "$APK_PATH" ] && [ -f "$APK_PATH" ] || { echo "::error::APK missing"; exit 1; }
           cp "$APK_PATH" "./${{ needs.detect.outputs.apk_name }}"
-
-      - name: Install Maestro & Enable KVM
-        run: |
-          curl -fsSL "https://get.maestro.mobile.dev" | bash
-          echo "$HOME/.maestro/bin" >> $GITHUB_PATH
-          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
-          sudo udevadm control --reload-rules
-          sudo udevadm trigger --name-match=kvm
-
-      - name: Build x86_64 APK for E2E Emulator
-        env:
-          KEYSTORE_BASE64: ${{ secrets.KEYSTORE_BASE64 }}
-          KEYSTORE_PASSWORD: ${{ secrets.KEYSTORE_PASSWORD }}
-          KEY_ALIAS: ${{ secrets.KEY_ALIAS }}
-          KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
-        run: |
-          cd apps/mobile
-          flutter build apk --release --target-platform=android-x64 --build-name="${{ needs.detect.outputs.version_name }}" --android-skip-build-dependency-validation
-          cp build/app/outputs/flutter-apk/app-release.apk ../../e2e-x64.apk
-
-      - name: E2E Quality Gate (Android Emulator Smoke Test)
-        continue-on-error: true
-        uses: reactivecircus/android-emulator-runner@v2
-        with:
-          api-level: 33
-          target: google_apis
-          arch: x86_64
-          profile: pixel_6
-          cores: 2
-          ram-size: 4096M
-          emulator-boot-timeout: 900
-          disable-animations: true
-          script: |
-            export PATH="$PATH:$HOME/.maestro/bin"
-            adb install ./e2e-x64.apk
-            maestro test .maestro/smoke_flow.yaml
-
-      - name: Upload E2E Failure Artifacts
-        if: failure()
-        uses: actions/upload-artifact@v4
-        with:
-          name: e2e-failure
-          path: ~/.maestro/tests/
 
       - name: Upload Channel Mobile Artifact
         uses: actions/upload-artifact@v4

@@ -97,19 +97,45 @@ export class AiSearchLauncherService {
     const cleanQuery = options.userQuery.trim();
     const langLine =
       options.responseLanguage && options.responseLanguage.trim().length > 0
-        ? ` Respond in ${options.responseLanguage.trim()}.`
+        ? `Respond in ${options.responseLanguage.trim()}.\n`
         : '';
 
-    const links = options.moments
-      .map((m) => `https://youtu.be/${m.videoId}?t=${Math.max(0, m.startSeconds)}`)
-      .join('\n');
+    const header =
+      `Question: "${cleanQuery}"\n\n` +
+      'Analyze the entire matched sermon videos below—especially focusing on ' +
+      'the timestamped moments—for this question (skip any unrelated filler) ' +
+      'and answer thoroughly using this structure:\n' +
+      '1. Short Summary (a clear, direct overview of the answer)\n' +
+      '2. Step-by-Step Mental Model (build an incremental, organized ' +
+      'framework—moving logically from foundation, to core principles/' +
+      'stages, to how they connect)\n' +
+      '3. Deep Analysis & Scriptural Synthesis (thoroughly unpack the ' +
+      'teaching across the videos and moments, citing Bible references and ' +
+      'key distinctions)\n' +
+      '4. Practical Application (concrete takeaways to live out this truth)\n' +
+      `${langLine}\n` +
+      'Moments:\n';
 
-    const prompt =
-      `Answer "${cleanQuery}" using these sermon moments. ` +
-      `Analyze up to 15 minutes from each timestamp and provide a summarized answer.${langLine}\n\n` +
-      links;
+    let prompt = header;
+    let count = 0;
+    for (const m of options.moments) {
+      const t = Math.max(0, m.startSeconds);
+      const line = `${count + 1}. https://youtu.be/${m.videoId}?t=${t}\n`;
+      const candidate = `https://www.google.com/search?${new URLSearchParams({
+        udm: '50',
+        q: `${prompt}${line}`.trimEnd(),
+      }).toString()}`;
+      if (
+        candidate.length > AiSearchLauncherService.MAX_ENCODED_URL_LENGTH &&
+        count > 0
+      ) {
+        break;
+      }
+      prompt += line;
+      count++;
+    }
 
-    return this.buildGoogleAiUrl(prompt);
+    return this.buildGoogleAiUrl(prompt.trimEnd());
   }
 
   launchMomentsSummary(options: {

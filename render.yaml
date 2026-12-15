@@ -149,6 +149,8 @@ services:
         sync: false
       - key: UPSTASH_VIDEO_VECTOR_READ_ONLY
         value: "true"
+      - key: FIREBASE_SERVICE_ACCOUNT_JSON
+        sync: false
 
   # ─── christianapp-alpha Alpha API (CI-deployed on develop push) ───────────
   - type: web
@@ -170,7 +172,7 @@ services:
       - key: CACHE_PREFIX
         value: ct:christian_tube_alpha
       - key: YOUTUBE_SYNC_ENABLED
-        value: "false"
+        value: "true"
       - key: SYNC_ON_BOOT
         value: "false"
       - key: CLONE_DB_ON_DEPLOY
@@ -225,3 +227,5 @@ services:
         sync: false
       - key: UPSTASH_VIDEO_VECTOR_READ_ONLY
         value: "true"
+      - key: FIREBASE_SERVICE_ACCOUNT_JSON
+        sync: false
