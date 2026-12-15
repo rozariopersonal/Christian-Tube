@@ -11,6 +11,7 @@ import '../../core/layout/content_width.dart';
 import '../../core/link/deep_link_service.dart';
 import '../../core/theme/app_tokens.dart';
 import '../../core/api/api_client.dart';
+import '../../core/services/ai_search_launcher.dart';
 import '../../core/models/video.dart';
 import '../../core/utils/formatters.dart';
 import '../../shared/ui/channel_avatar.dart';
@@ -22,7 +23,6 @@ import '../profile/user_service.dart';
 import '../../core/config/app_config.dart';
 import 'widgets/youtube_playlist_widget.dart';
 import 'players/universal_video_player.dart';
-import 'widgets/shorts_trimmer_sheet.dart';
 import '../../core/models/short.dart';
 import '../audio/controllers/audio_player_controller.dart';
 import '../audio/models/audio_track.dart';
@@ -248,28 +248,6 @@ class _VideoPlayerScreenState extends State<VideoPlayerScreen> {
     if (await canLaunchUrl(uri)) {
       await launchUrl(uri, mode: LaunchMode.externalApplication);
     }
-  }
-
-  void _openShortsTrimmer() {
-    final durationSec = _video != null
-        ? Short.parseDurationInSeconds(_video!.duration).toDouble()
-        : 1800.0;
-
-    final initialPlayhead =
-        _currentPositionSeconds > 0 ? _currentPositionSeconds : 60.0;
-
-    showAdaptiveBottomSheet(
-      context: context,
-      isScrollControlled: true,
-      backgroundColor: Colors.transparent,
-      builder: (ctx) => ShortsTrimmerSheet(
-        sourceVideoId: _activeVideoId,
-        sourceVideoTitle: _video?.title ?? 'Sermon Clip',
-        sourceVideoThumbnail: _video?.thumbnailUrl,
-        currentPlayheadSeconds: initialPlayhead,
-        totalDurationSeconds: durationSec > 0 ? durationSec : 1800.0,
-      ),
-    );
   }
 
   void _navigateToVideo(Video video) {
@@ -900,19 +878,23 @@ class _VideoPlayerScreenState extends State<VideoPlayerScreen> {
         ),
         const SizedBox(width: 8),
 
-        // Clip Short
-        _buildActionPill(
-          icon: Icons.content_cut,
-          label: 'Clip',
-          onTap: _openShortsTrimmer,
-        ),
-        const SizedBox(width: 8),
-
         // Share
         _buildActionPill(
           icon: Icons.share_outlined,
           label: 'Share',
           onTap: _shareVideo,
+        ),
+        const SizedBox(width: 8),
+
+        // Ask AI
+        _buildActionPill(
+          icon: Icons.auto_awesome,
+          label: 'Ask AI',
+          onTap: () => AiSearchLauncher.launchVideoSummary(
+            context,
+            videoId: widget.videoId,
+            title: _video?.title,
+          ),
         ),
         const SizedBox(width: 8),
 
