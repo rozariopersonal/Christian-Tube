@@ -106,21 +106,34 @@ export function wordsToSentences(
  */
 export function buildTranscript(segments: SentenceSegment[]): string {
   return segments
-    .map((seg) => `[${fmtTs(seg.start)} ${fmtTs(seg.end)}] ${seg.text.trim()}`)
+    .map((seg) => `[${fmtTranscriptTs(seg.start)} ${fmtTranscriptTs(seg.end)}] ${seg.text.trim()}`)
     .join('\n');
+}
+
+function fmtTranscriptTs(sec: number): string {
+  const safe = Math.max(0, Number.isFinite(sec) ? sec : 0);
+  const rounded = Math.round(safe * 100) / 100;
+  const hours = Math.floor(rounded / 3600);
+  const minutes = Math.floor((rounded % 3600) / 60);
+  const seconds = (rounded % 60).toFixed(2).padStart(5, '0');
+  const mm = String(minutes).padStart(2, '0');
+  return hours > 0 ? `${hours}:${mm}:${seconds}` : `${mm}:${seconds}`;
 }
 
 export function parseTranscriptSegments(transcript: string): SentenceSegment[] {
   const segments: SentenceSegment[] = [];
   const lines = transcript.split('\n');
-  const regex = /\[(\d{1,2}):(\d{2})(?:\s*->\s*|\s+)(\d{1,2}):(\d{2})\]\s*(.*)/;
+  const clock = '(?:\\d{1,3}:)?\\d{1,2}:\\d{2}(?:\\.\\d+)?';
+  const regex = new RegExp(`^\\[(${clock})(?:\\s*->\\s*|\\s+)(${clock})\\]\\s*(.*)$`);
+  const parseClock = (raw: string) =>
+    raw.split(':').map(Number).reduce((total, part) => total * 60 + part, 0);
   for (const line of lines) {
     const m = line.match(regex);
     if (m) {
-      const start = parseInt(m[1], 10) * 60 + parseInt(m[2], 10);
-      const end = parseInt(m[3], 10) * 60 + parseInt(m[4], 10);
-      const text = m[5].trim();
-      if (text) {
+      const start = parseClock(m[1]);
+      const end = parseClock(m[2]);
+      const text = m[3].trim();
+      if (text && Number.isFinite(start) && Number.isFinite(end) && end >= start) {
         segments.push({ start, end, text });
       }
     }

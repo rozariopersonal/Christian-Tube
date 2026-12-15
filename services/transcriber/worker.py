@@ -7,11 +7,10 @@ transcribed by NVIDIA Parakeet (NeMo). The timestamped transcript is written to
 the ``Transcription`` table and the row's transcription status is marked
 ``completed`` on the shared ``VideoPipelineStatus`` row (``transcription`` JSONB).
 
-This service ONLY transcribes. Chunking (LLM idea extraction) and embedding are
-separate daemons that consume the transcript straight from the database:
-    services/transcriber  -> Transcription                    (this daemon)
-    services/chunker      -> Transcription -> VideoChunk rows (no vectors)
-    services/embedder     -> VideoChunk.embedding (async fill-in)
+This legacy worker is not wired into the active Docker Compose stack. The active
+pipeline uses tools/transcriber to persist full transcripts locally, then
+services/transcript-chunker to read those rows and index timestamped chunks in
+Upstash Vector.
 """
 
 import argparse
@@ -117,11 +116,15 @@ class Database:
         self.cur.execute(
             """SELECT v.id, v.title, v.description, v."audioUrl", v.duration
                FROM "Video" v
-               JOIN "Channel" c ON c.id = v."channelId"
+               LEFT JOIN "Channel" c ON c.id = v."channelId"
+               LEFT JOIN "VideoGroup" g ON g.id = v."groupId"
                LEFT JOIN "VideoPipelineStatus" s ON s."videoId" = v.id
-               WHERE c."isActive" = true
-                 AND c.language = 'English'
+               WHERE (
+                   (v."channelId" IS NOT NULL AND c."isActive" = true AND c.language = 'English')
+                   OR (v."channelId" IS NULL AND (v."groupId" IS NULL OR g."isActive" = true))
+                 )
                  AND v.type = 'VIDEO'
+                 AND COALESCE(v."mediaKind"::text, 'VIDEO') != 'SONG'
                  AND COALESCE(s.ingest->>'status', 'pending') = 'completed'
                  AND v."audioUrl" IS NOT NULL
                  AND (COALESCE(s.transcription->>'status', 'pending') IS NULL
