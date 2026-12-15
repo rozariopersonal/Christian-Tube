@@ -77,8 +77,8 @@ void main() {
         expect(find.byIcon(Icons.thumb_up_outlined), findsNothing);
         expect(find.byIcon(Icons.thumb_down), findsNothing);
         expect(find.byIcon(Icons.thumb_down_outlined), findsNothing);
-        expect(find.text('Clip'), findsOneWidget);
         expect(find.text('Share'), findsOneWidget);
+        expect(find.text('Ask AI'), findsOneWidget);
         expect(find.text('Save'), findsOneWidget);
       });
     }
