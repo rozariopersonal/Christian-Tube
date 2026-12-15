@@ -148,17 +148,17 @@ void main() {
     expect(controller.state.selectedVerses, {2});
 
     // Tap verse 3 to multi-select.
-    await tester.tap(v3Finder, warnIfMissed: false);
-    await tester.pump(const Duration(milliseconds: 500));
+    await tester.tap(v3Finder);
+    await tester.pumpAndSettle();
     expect(controller.state.selectedVerses, {2, 3});
     expect(find.byType(VerseActionBar), findsOneWidget);
 
     // Deselect verses by tapping them
-    await tester.tap(v3Finder, warnIfMissed: false);
-    await tester.pump(const Duration(milliseconds: 500));
+    await tester.tap(v3Finder);
+    await tester.pumpAndSettle();
     expect(controller.state.selectedVerses, {2});
-    await tester.tap(v2Finder, warnIfMissed: false);
-    await tester.pump(const Duration(milliseconds: 500));
+    await tester.tap(v2Finder);
+    await tester.pumpAndSettle();
 
     expect(find.byType(VerseActionBar), findsNothing);
     expect(find.byTooltip('Previous chapter'), findsOneWidget);
