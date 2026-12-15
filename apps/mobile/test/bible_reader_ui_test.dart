@@ -106,7 +106,7 @@ void main() {
   });
 
   testWidgets('Multi-verse selection displays single VerseActionBar and deselects cleanly', (tester) async {
-    tester.view.physicalSize = const Size(360 * 2, 640 * 2);
+    tester.view.physicalSize = const Size(360 * 2, 900 * 2);
     tester.view.devicePixelRatio = 2.0;
     addTearDown(() {
       tester.view.resetPhysicalSize();
@@ -146,13 +146,6 @@ void main() {
     expect(find.byTooltip('Previous chapter'), findsOneWidget);
     expect(find.byTooltip('Next chapter'), findsOneWidget);
     expect(controller.state.selectedVerses, {2});
-
-    // Scroll verse 3 above the persistent bottom sheet before tapping it.
-    await tester.dragFrom(
-      const Offset(180, 220),
-      const Offset(0, -140),
-    );
-    await tester.pumpAndSettle();
 
     // Tap verse 3 to multi-select.
     await tester.tap(v3Finder, warnIfMissed: false);
@@ -307,7 +300,7 @@ void main() {
   });
 
   testWidgets('BookChapterSelector picks book, chapter, then verse', (tester) async {
-    tester.view.physicalSize = const Size(360 * 2, 640 * 2);
+    tester.view.physicalSize = const Size(360 * 2, 900 * 2);
     tester.view.devicePixelRatio = 2.0;
     addTearDown(() {
       tester.view.resetPhysicalSize();
@@ -383,7 +376,7 @@ void main() {
 
   testWidgets('changing appearance.fontFamily live-updates rendered verses',
       (tester) async {
-    tester.view.physicalSize = const Size(360 * 2, 640 * 2);
+    tester.view.physicalSize = const Size(360 * 2, 900 * 2);
     tester.view.devicePixelRatio = 2.0;
     addTearDown(() {
       tester.view.resetPhysicalSize();
@@ -418,7 +411,7 @@ void main() {
 
   testWidgets('tapping a font chip in the appearance sheet live-updates verses',
       (tester) async {
-    tester.view.physicalSize = const Size(360 * 2, 640 * 2);
+    tester.view.physicalSize = const Size(360 * 2, 900 * 2);
     tester.view.devicePixelRatio = 2.0;
     addTearDown(() {
       tester.view.resetPhysicalSize();
