@@ -744,21 +744,31 @@ class _BibleScreenState extends State<BibleScreen> {
           child: Scaffold(
           key: _scaffoldKey,
           backgroundColor: appearance.background(tokens),
-        appBar: isNavHidden
-            ? null
-            : BibleAppBar(
-                controller: _controller,
-                onShowSearch: _showSearch,
-                onPushManager: _pushManager,
-              ),
         body: SafeArea(
-          top: isNavHidden,
+          top: true,
           bottom: false,
           child: Stack(
           fit: StackFit.expand,
           children: [
             Column(
               children: [
+                ClipRect(
+                  child: AnimatedAlign(
+                    duration: const Duration(milliseconds: 240),
+                    curve: Curves.easeOutCubic,
+                    alignment: Alignment.bottomCenter,
+                    heightFactor: isNavHidden ? 0.0 : 1.0,
+                    child: AnimatedOpacity(
+                      duration: const Duration(milliseconds: 180),
+                      opacity: isNavHidden ? 0.0 : 1.0,
+                      child: BibleAppBar(
+                        controller: _controller,
+                        onShowSearch: _showSearch,
+                        onPushManager: _pushManager,
+                      ),
+                    ),
+                  ),
+                ),
                   MaxWidthBox(
                     maxWidth: 1080,
                     child: ContextualTipBanner(
@@ -809,22 +819,16 @@ BibleContent(
           ],
         ),
         ),
-        bottomNavigationBar: AnimatedSize(
-          duration: const Duration(milliseconds: 200),
-          curve: Curves.easeInOut,
-          child: (isNavHidden && s.selectedVerses.isEmpty)
-              ? const SizedBox(width: double.infinity, height: 0)
-              : BibleBottomNav(
-                  controller: _controller,
-                  onShowBookChapterSelector: _showBookChapterSelector,
-                  onCopy: _copySelectedVerses,
-                  onShare: _shareSelectedVerses,
-                  onBookmark: _bookmarkSelectedVerses,
-                  onHighlight: _highlightSelectedVerses,
-                  onNote: _openNoteEditor,
-                  onClear: _controller.clearSelection,
-                  onStudy: null,
-                ),
+        bottomNavigationBar: BibleBottomNav(
+          controller: _controller,
+          onShowBookChapterSelector: _showBookChapterSelector,
+          onCopy: _copySelectedVerses,
+          onShare: _shareSelectedVerses,
+          onBookmark: _bookmarkSelectedVerses,
+          onHighlight: _highlightSelectedVerses,
+          onNote: _openNoteEditor,
+          onClear: _controller.clearSelection,
+          onStudy: null,
         ),
       ),
     );

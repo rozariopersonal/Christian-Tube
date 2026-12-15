@@ -100,8 +100,6 @@ class _VerseTextState extends State<VerseText> {
                 final Color? highlightFill;
                 if (hasPersistentHighlight) {
                   highlightFill = highlightColor;
-                } else if (widget.isSelected) {
-                  highlightFill = theme.colorScheme.primary.withValues(alpha: 0.22);
                 } else if (widget.isHighlighted) {
                   highlightFill = widget.appearance.isDark(context.tokens)
                       ? theme.colorScheme.primary.withValues(alpha: 0.28)
@@ -162,7 +160,12 @@ class _VerseTextState extends State<VerseText> {
       color: bodyTextColor,
       fontWeight: app.fontWeight,
       fontStyle: app.fontStyle,
-      decoration: app.textDecoration,
+      decoration: widget.isSelected
+          ? TextDecoration.underline
+          : app.textDecoration,
+      decorationStyle: widget.isSelected ? TextDecorationStyle.dotted : null,
+      decorationColor: widget.isSelected ? mutedTextColor : null,
+      decorationThickness: widget.isSelected ? 1.5 : null,
     );
 
     final isDropCap = widget.dropCapChapterNumber != null;

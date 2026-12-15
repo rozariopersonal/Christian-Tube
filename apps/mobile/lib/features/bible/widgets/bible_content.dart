@@ -636,23 +636,39 @@ class _ChapterCopyrightFooter extends StatelessWidget {
             child: Container(
               padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 6),
               decoration: BoxDecoration(
+                color: tokens.surfaceVariant.withValues(alpha: 0.65),
                 borderRadius: BorderRadius.circular(999),
                 border: Border.all(
                   color: tokens.surfaceBorder.withValues(alpha: 0.75),
                   width: 1,
                 ),
               ),
-              child: Text(
-                notice,
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
-                style: Theme.of(context).textTheme.bodySmall?.copyWith(
-                      color: appearance
-                          .mutedTextColor(tokens)
-                          .withValues(alpha: 0.78),
-                      fontSize: 13,
-                      height: 1.3,
+              child: Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Flexible(
+                    child: Text(
+                      notice,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                            color: appearance
+                                .mutedTextColor(tokens)
+                                .withValues(alpha: 0.82),
+                            fontSize: 13,
+                            height: 1.3,
+                          ),
                     ),
+                  ),
+                  const SizedBox(width: 4),
+                  Icon(
+                    Icons.chevron_right_rounded,
+                    size: 16,
+                    color: appearance
+                        .mutedTextColor(tokens)
+                        .withValues(alpha: 0.72),
+                  ),
+                ],
               ),
             ),
           ),
@@ -709,6 +725,20 @@ class _ChapterCopyrightFooter extends StatelessWidget {
                 style: textTheme.bodyMedium?.copyWith(
                   color: sheetTokens.onSurfaceMuted,
                   height: 1.5,
+                ),
+              ),
+              const SizedBox(height: 18),
+              Center(
+                child: FilledButton.tonal(
+                  onPressed: () => Navigator.of(sheetContext).pop(),
+                  style: FilledButton.styleFrom(
+                    shape: const StadiumBorder(),
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 24,
+                      vertical: 10,
+                    ),
+                  ),
+                  child: const Text('Close'),
                 ),
               ),
             ],
