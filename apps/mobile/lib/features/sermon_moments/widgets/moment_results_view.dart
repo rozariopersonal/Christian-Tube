@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 import 'package:share_plus/share_plus.dart';
 
 import '../../../core/layout/content_width.dart';
+import '../../../core/services/ai_search_launcher.dart';
 import '../../../core/theme/app_tokens.dart';
 import '../services/moment_ranker.dart';
 import 'moment_result_card.dart';
@@ -43,6 +44,11 @@ class MomentResultsView extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final tokens = context.tokens;
+    final strongMatches = moments
+        .where(
+          (r) => r.tier == MomentTier.best || r.tier == MomentTier.strong,
+        )
+        .toList();
     return MaxWidthBox(
       padding: const EdgeInsets.symmetric(horizontal: 12),
       child: LayoutBuilder(
@@ -57,12 +63,42 @@ class MomentResultsView extends StatelessWidget {
               SliverToBoxAdapter(
                 child: Padding(
                   padding: const EdgeInsets.fromLTRB(4, 14, 4, 6),
-                  child: Text(
-                    summaryText(summary),
-                    style: Theme.of(context).textTheme.bodySmall?.copyWith(
-                          color: tokens.onSurfaceMuted,
-                          fontWeight: FontWeight.w600,
+                  child: Row(
+                    children: [
+                      Expanded(
+                        child: Text(
+                          summaryText(summary),
+                          style:
+                              Theme.of(context).textTheme.bodySmall?.copyWith(
+                                    color: tokens.onSurfaceMuted,
+                                    fontWeight: FontWeight.w600,
+                                  ),
                         ),
+                      ),
+                      if (strongMatches.isNotEmpty) ...[
+                        const SizedBox(width: 8),
+                        ActionChip(
+                          avatar: Icon(
+                            Icons.auto_awesome,
+                            size: 16,
+                            color: Theme.of(context).colorScheme.primary,
+                          ),
+                          label: const Text('Ask AI'),
+                          onPressed: () => AiSearchLauncher.launchMomentsSummary(
+                            context,
+                            userQuery: query,
+                            moments: strongMatches
+                                .map(
+                                  (r) => (
+                                    videoId: r.moment.videoId,
+                                    startSeconds: r.moment.startSeconds,
+                                  ),
+                                )
+                                .toList(),
+                          ),
+                        ),
+                      ],
+                    ],
                   ),
                 ),
               ),

@@ -24,6 +24,36 @@ class AiSearchLauncher {
     return _buildGoogleAiUri(prompt);
   }
 
+  /// Builds a Google AI Mode (`udm=50`) URL for sermon moment search results,
+  /// instructing AI to analyze up to 15 minutes from each moment and summarize
+  /// the answer for [userQuery]. Respects [maxEncodedUrlLength].
+  static Uri buildMomentsSummaryUrl({
+    required String userQuery,
+    required List<({String videoId, int startSeconds})> moments,
+  }) {
+    final header = 'Answer: "${userQuery.trim()}"\n'
+        'Analyze up to 15 minutes from each sermon moment and provide a '
+        'summarized answer:\n';
+
+    final buffer = StringBuffer(header);
+    var count = 0;
+    for (final m in moments) {
+      final line =
+          '${count + 1}. https://youtu.be/${m.videoId}?t=${m.startSeconds}\n';
+      final candidate = Uri.https('www.google.com', '/search', {
+        'udm': '50',
+        'q': '$buffer$line'.trimRight(),
+      });
+      if (candidate.toString().length > maxEncodedUrlLength && count > 0) {
+        break;
+      }
+      buffer.write(line);
+      count++;
+    }
+
+    return _buildGoogleAiUri(buffer.toString().trimRight());
+  }
+
   static Uri _buildGoogleAiUri(String prompt) {
     final base = Uri.https('www.google.com', '/search', {
       'udm': '50',
@@ -54,8 +84,24 @@ class AiSearchLauncher {
     BuildContext context, {
     required String videoId,
     String? title,
-  }) async {
-    final uri = buildVideoSummaryUrl(videoId: videoId, title: title);
+  }) =>
+      _launchUri(
+        context,
+        buildVideoSummaryUrl(videoId: videoId, title: title),
+      );
+
+  /// Launches Google AI Mode for the given best/strong sermon [moments].
+  static Future<void> launchMomentsSummary(
+    BuildContext context, {
+    required String userQuery,
+    required List<({String videoId, int startSeconds})> moments,
+  }) =>
+      _launchUri(
+        context,
+        buildMomentsSummaryUrl(userQuery: userQuery, moments: moments),
+      );
+
+  static Future<void> _launchUri(BuildContext context, Uri uri) async {
     final colorScheme = Theme.of(context).colorScheme;
 
     try {
