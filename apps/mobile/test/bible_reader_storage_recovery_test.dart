@@ -1,6 +1,12 @@
+import 'dart:async';
+import 'dart:convert';
 import 'dart:io';
 
 import 'package:dio/dio.dart';
+import 'package:mobile/features/bible/controllers/bible_controller.dart';
+import 'package:mobile/features/engines/scripture/services/bible_download_manager.dart';
+import 'package:mobile/features/engines/scripture/services/local_bible_service.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:mobile/features/engines/scripture/adapters/sqlite_bible_data_adapter.dart';
 import 'package:sqflite_common_ffi/sqflite_ffi.dart';
@@ -38,4 +44,60 @@ void main() {
     expect(chapter.single['text'], 'This chapter came from the fixture.');
     expect(requests.single.path, endsWith('/bibles/web/43/3.json'));
   });
+
+  test('reader keeps the visible passage until an undownloaded translation is ready', () async {
+    SharedPreferences.setMockInitialValues({});
+    final folder = await Directory.systemTemp.createTemp('bible_download_switch_');
+    LocalBibleService.overrideDbPath = '${folder.path}/reader.db';
+    addTearDown(() async {
+      LocalBibleService.overrideDbPath = null;
+      await LocalBibleService.resetForTest();
+      await folder.delete(recursive: true);
+    });
+
+    await LocalBibleService.resetForTest();
+    final service = LocalBibleService();
+    await service.registerInstalledVersion(
+      id: 'WEB', name: 'World English Bible', language: 'English',
+      languageCode: 'en', sizeDisplay: '1 MB',
+    );
+    await service.insertVerses('WEB', [
+      {'bookNumber': 43, 'bookName': 'John', 'chapter': 2, 'verse': 1, 'text': 'Original chapter'},
+    ]);
+
+    final requested = Completer<void>();
+    final response = Completer<List<int>>();
+    final downloads = BibleDownloadManager.forTesting(() {
+      return Dio()..interceptors.add(InterceptorsWrapper(onRequest: (options, handler) async {
+        if (!requested.isCompleted) requested.complete();
+        handler.resolve(Response<List<int>>(
+          requestOptions: options, statusCode: 200, data: await response.future,
+        ));
+      }));
+    });
+    final reader = BibleController(
+      initialVersionId: 'WEB', initialBook: 'John', initialChapter: 2,
+      initialVerse: null, saveProgress: true, downloads: downloads,
+    );
+    addTearDown(reader.dispose);
+    await reader.init();
+    expect(reader.state.verses.single.text, 'Original chapter');
+    await reader.selectVersion(reader.versions.firstWhere((v) => v.shortname == 'WEB'));
+    expect(reader.state.verses.single.text, 'Original chapter');
+
+    final switching = reader.selectVersion(reader.versions.firstWhere((v) => v.shortname == 'KJV'));
+    await requested.future.timeout(const Duration(seconds: 5));
+    expect(reader.state.selectedVersion?.shortname, 'WEB');
+    expect(reader.state.verses.single.text, 'Original chapter');
+    response.complete(utf8.encode('{"books":[{"b":43,"n":"John","ch":[[],["New translation"]]}]}'));
+    await switching;
+    expect(reader.state.selectedVersion?.shortname, 'KJV');
+    expect(reader.state.currentBook, 'John');
+    expect(reader.state.currentChapter, 2);
+    expect(reader.state.verses.single.text, 'New translation');
+    final prefs = await SharedPreferences.getInstance();
+    final selections = prefs.getKeys().where((key) => key.startsWith('bible_reader_selection_'));
+    expect(selections.map(prefs.getString), contains('KJV'));
+  });
+
 }
