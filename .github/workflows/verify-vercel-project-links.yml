@@ -1,0 +1,59 @@
+name: Verify Vercel project links (read only)
+on:
+  push:
+    branches: [ops/verify-vercel-project-links]
+    paths: [.github/workflows/verify-vercel-project-links.yml]
+permissions: {}
+jobs:
+  inspect:
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    steps:
+      - name: Verify branch routing without exposing credentials
+        env:
+          TOKEN: ${{ secrets.VERCEL_TOKEN }}
+          TEAM: ${{ secrets.VERCEL_ORG_ID }}
+          ALPHA_ID: ${{ secrets.VERCEL_ALPHA_PROJECT_ID }}
+          BETA_ID: ${{ secrets.VERCEL_BETA_PROJECT_ID }}
+          PROD_ID: ${{ secrets.VERCEL_PROD_PROJECT_ID }}
+        shell: bash
+        run: |
+          python3 - <<'PY'
+          import json, os, urllib.error, urllib.parse, urllib.request
+
+          class NoRedirect(urllib.request.HTTPRedirectHandler):
+              def redirect_request(self, *args, **kwargs):
+                  return None
+
+          def report(stage, key):
+              project_id = os.getenv(key)
+              if not project_id:
+                  print(f'{stage}: no project ID configured')
+                  return
+              url = 'https://api.vercel.com/v9/projects/' + urllib.parse.quote(project_id, safe='')
+              if os.getenv('TEAM'):
+                  url += '?' + urllib.parse.urlencode({'teamId': os.environ['TEAM']})
+              req = urllib.request.Request(url, headers={'Authorization': 'Bearer ' + os.environ['TOKEN']})
+              try:
+                  with urllib.request.build_opener(NoRedirect).open(req, timeout=12) as response:
+                      p = json.load(response)
+              except urllib.error.HTTPError as e:
+                  print(f'{stage}: Vercel returned HTTP {e.code}')
+                  return
+              except (OSError, ValueError):
+                  print(f'{stage}: Vercel request failed')
+                  return
+              link = p.get('link') or {}
+              linked_repo = '/'.join(str(link.get(key, '')) for key in ('org','repo')).lower()
+              production = link.get('productionBranch') or p.get('productionBranch')
+              production = production if production in ('main','develop','production','prod') else ('other' if production else 'unset')
+              root = p.get('rootDirectory')
+              root = 'apps/web' if root == 'apps/web' else ('repo root' if not root else 'other')
+              ignore = bool(p.get('commandForIgnoringBuildStep'))
+              print(f'{stage}: link present={bool(link)}, linked to this repository={linked_repo == os.environ["GITHUB_REPOSITORY"].lower()}, production branch={production}, build root={root}, custom ignore command={ignore}')
+
+          if not os.getenv('TOKEN'):
+              raise SystemExit('No Vercel credential available to this job')
+          for stage, key in [('alpha', 'ALPHA_ID'), ('beta', 'BETA_ID'), ('production', 'PROD_ID')]:
+              report(stage, key)
+          PY
