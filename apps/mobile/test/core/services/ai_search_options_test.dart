@@ -70,9 +70,21 @@ void main() {
 
     await tester.tap(find.byKey(preferences));
     await tester.pumpAndSettle();
-    await tester.tap(find.text('Moments'));
+    expect(find.byType(AskAiSettingsPage), findsOneWidget);
+    await tester.tap(find.widgetWithText(Tab, 'Moments'));
     await tester.pumpAndSettle();
-    await tester.tap(find.widgetWithText(FilterChip, 'Quick summary'));
+    final momentsOptions = find.byKey(const ValueKey('ask-ai-options-moments'));
+    expect(momentsOptions.hitTestable(), findsOneWidget);
+    final quick = find.byKey(const ValueKey('ask-ai-moments-quickSummary'));
+    await tester.scrollUntilVisible(
+      quick,
+      80,
+      scrollable: find.descendant(
+        of: momentsOptions,
+        matching: find.byType(Scrollable),
+      ),
+    );
+    await tester.tap(quick);
     await tester.pumpAndSettle();
     await tester.tap(find.widgetWithText(FilledButton, 'Save settings'));
     await tester.pumpAndSettle();

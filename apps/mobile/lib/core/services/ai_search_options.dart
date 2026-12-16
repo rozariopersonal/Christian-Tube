@@ -172,7 +172,6 @@ class _AskAiSettingsPageState extends State<AskAiSettingsPage>
     return Scaffold(
       backgroundColor: tokens.background,
       appBar: AppBar(
-        automaticallyImplyLeading: false,
         titleSpacing: AppDimens.lg,
         title: const Text('Ask AI settings'),
         bottom: TabBar(
@@ -195,6 +194,7 @@ class _AskAiSettingsPageState extends State<AskAiSettingsPage>
                 children: [
                   for (final target in AskAiTarget.values)
                     ListView(
+                      key: ValueKey('ask-ai-options-${target.name}'),
                       padding: const EdgeInsets.all(AppDimens.lg),
                       children: [
                         Text('Response language', style: type.titleMedium),
@@ -215,6 +215,7 @@ class _AskAiSettingsPageState extends State<AskAiSettingsPage>
                           children: [
                             for (final detail in AskAiDetail.values)
                               FilterChip(
+                                key: ValueKey('ask-ai-${target.name}-${detail.name}'),
                                 selected: detail == _modes[target],
                                 showCheckmark: true,
                                 checkmarkColor: scheme.onPrimary,
