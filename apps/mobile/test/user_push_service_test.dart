@@ -14,6 +14,9 @@ class _MockNotificationService extends Mock implements NotificationService {}
 class _MockLocalNotifPlugin extends Mock
     implements FlutterLocalNotificationsPlugin {}
 
+class _MockAndroidLocalNotifPlugin extends Mock
+    implements AndroidFlutterLocalNotificationsPlugin {}
+
 class _MockFirebaseMessaging extends Mock implements FirebaseMessaging {}
 
 class _MockDio extends Mock implements Dio {}
@@ -21,6 +24,8 @@ class _MockDio extends Mock implements Dio {}
 void main() {
   setUpAll(() {
     registerFallbackValue(const NotificationDetails());
+    registerFallbackValue(const InitializationSettings());
+    registerFallbackValue(const AndroidNotificationChannel('id', 'name'));
   });
 
   setUp(() {
@@ -314,6 +319,37 @@ void main() {
       verify(
         () => mockPlugin.show(42, 'Channel', 'Title', any(), payload: '/watch/42'),
       ).called(1);
+    });
+
+    test('NotificationService.initialize creates new_videos channel on Android',
+        () async {
+      final mockPlugin = _MockLocalNotifPlugin();
+      final mockAndroid = _MockAndroidLocalNotifPlugin();
+      when(
+        () => mockPlugin.initialize(
+          any(),
+          onDidReceiveNotificationResponse: any(named: 'onDidReceiveNotificationResponse'),
+          onDidReceiveBackgroundNotificationResponse:
+              any(named: 'onDidReceiveBackgroundNotificationResponse'),
+        ),
+      ).thenAnswer((_) async => true);
+      when(
+        () => mockPlugin.resolvePlatformSpecificImplementation<
+            AndroidFlutterLocalNotificationsPlugin>(),
+      ).thenReturn(mockAndroid);
+      when(() => mockAndroid.requestNotificationsPermission())
+          .thenAnswer((_) async => true);
+      when(() => mockAndroid.createNotificationChannel(any()))
+          .thenAnswer((_) async {});
+
+      await NotificationService().initialize(pluginOverride: mockPlugin);
+
+      verify(() => mockAndroid.requestNotificationsPermission()).called(1);
+      final captured = verify(
+        () => mockAndroid.createNotificationChannel(captureAny()),
+      ).captured.single as AndroidNotificationChannel;
+      expect(captured.id, endsWith('_new_videos_channel'));
+      expect(captured.importance, Importance.high);
     });
   });
 }

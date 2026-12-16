@@ -23,7 +23,9 @@ class NotificationService {
 
   static void Function(String payload)? onNotificationPayload;
 
-  Future<void> initialize() async {
+  Future<void> initialize({
+    FlutterLocalNotificationsPlugin? pluginOverride,
+  }) async {
     const AndroidInitializationSettings initializationSettingsAndroid =
         AndroidInitializationSettings('@mipmap/ic_launcher');
 
@@ -31,7 +33,8 @@ class NotificationService {
       android: initializationSettingsAndroid,
     );
 
-    await _notificationsPlugin.initialize(
+    final plugin = pluginOverride ?? _notificationsPlugin;
+    await plugin.initialize(
       initializationSettings,
       onDidReceiveNotificationResponse: (NotificationResponse response) async {
         if (response.actionId == LockScreenWordFeedService.actionNextWord) {
@@ -51,7 +54,7 @@ class NotificationService {
     );
 
     // Request notification permission for Android 13+ (API 33+) to allow lockscreen media controls
-    final androidImplementation = _notificationsPlugin
+    final androidImplementation = plugin
         .resolvePlatformSpecificImplementation<AndroidFlutterLocalNotificationsPlugin>();
     if (androidImplementation != null) {
       await androidImplementation.requestNotificationsPermission();
