@@ -344,6 +344,7 @@ class _VideoFeedScreenState extends State<VideoFeedScreen> {
                       builder: (context, _) {
                         final unseen = NotificationsFeedService.instance.unseenCount;
                         return IconButton(
+                          iconSize: _headerVisualSize,
                           icon: Badge.count(
                             count: unseen,
                             isLabelVisible: unseen > 0,
@@ -360,6 +361,7 @@ class _VideoFeedScreenState extends State<VideoFeedScreen> {
                     IconButton(
                       key: TourTargetRegistry.instance
                           .keyFor(TourKeySlot.feedSearchBtn),
+                      iconSize: _headerVisualSize,
                       icon: const AiSearchIcon(size: _headerVisualSize),
                       tooltip: 'Search videos & moments',
                       onPressed: () => context.push('/search'),
