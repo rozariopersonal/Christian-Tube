@@ -211,6 +211,7 @@ class _WatchLaterRow extends StatelessWidget {
                         videoId: video.id,
                         duration: video.duration,
                         compact: true,
+                        showWatchLaterBadge: false,
                         badgeTopOffset: 4,
                         badgeLeftOffset: 4,
                       ),
