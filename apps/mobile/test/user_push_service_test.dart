@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:typed_data';
 
 import 'package:dio/dio.dart';
 import 'package:firebase_messaging/firebase_messaging.dart';
@@ -75,6 +76,7 @@ void main() {
           title: any(named: 'title'),
           body: any(named: 'body'),
           payload: any(named: 'payload'),
+          thumbnailBytes: any(named: 'thumbnailBytes'),
         ),
       ).thenAnswer((_) async {});
 
@@ -101,6 +103,64 @@ void main() {
           title: 'Grace Church',
           body: 'Sunday Sermon',
           payload: '/watch/vid99',
+          thumbnailBytes: null,
+        ),
+      ).called(1);
+    });
+
+    test('handleForegroundMessage downloads thumbnail bytes when provided', () async {
+      final mockNotif = _MockNotificationService();
+      final mockImageDio = _MockDio();
+      when(
+        () => mockNotif.showNewVideoNotification(
+          id: any(named: 'id'),
+          title: any(named: 'title'),
+          body: any(named: 'body'),
+          payload: any(named: 'payload'),
+          thumbnailBytes: any(named: 'thumbnailBytes'),
+        ),
+      ).thenAnswer((_) async {});
+      when(
+        () => mockImageDio.get<List<int>>(
+          'https://img.youtube.com/vi/vid99/hqdefault.jpg',
+          options: any(named: 'options'),
+        ),
+      ).thenAnswer(
+        (_) async => Response<List<int>>(
+          data: [1, 2, 3, 4],
+          statusCode: 200,
+          requestOptions: RequestOptions(
+            path: 'https://img.youtube.com/vi/vid99/hqdefault.jpg',
+          ),
+        ),
+      );
+
+      const msg = RemoteMessage(
+        notification: RemoteNotification(
+          title: 'Grace Church',
+          body: 'Sunday Sermon',
+        ),
+        data: {
+          'type': 'new_video',
+          'videoId': 'vid99',
+          'route': '/watch/vid99',
+          'thumbnail': 'https://img.youtube.com/vi/vid99/hqdefault.jpg',
+        },
+      );
+
+      await UserPushService.instance.handleForegroundMessage(
+        msg,
+        notificationService: mockNotif,
+        imageDio: mockImageDio,
+      );
+
+      verify(
+        () => mockNotif.showNewVideoNotification(
+          id: any(named: 'id'),
+          title: 'Grace Church',
+          body: 'Sunday Sermon',
+          payload: '/watch/vid99',
+          thumbnailBytes: Uint8List.fromList([1, 2, 3, 4]),
         ),
       ).called(1);
     });
@@ -313,12 +373,19 @@ void main() {
         title: 'Channel',
         body: 'Title',
         payload: '/watch/42',
+        thumbnailBytes: Uint8List.fromList([10, 20, 30]),
         pluginOverride: mockPlugin,
       );
 
       verify(
         () => mockPlugin.show(42, 'Channel', 'Title', any(), payload: '/watch/42'),
       ).called(1);
+    });
+
+    test('didChangeAppLifecycleState retries on resumed', () {
+      TestWidgetsFlutterBinding.ensureInitialized();
+      UserPushService.instance.didChangeAppLifecycleState(AppLifecycleState.paused);
+      UserPushService.instance.didChangeAppLifecycleState(AppLifecycleState.resumed);
     });
 
     test('NotificationService.initialize creates new_videos channel on Android',

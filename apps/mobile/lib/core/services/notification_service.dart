@@ -1,3 +1,4 @@
+import 'dart:typed_data';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_local_notifications/flutter_local_notifications.dart';
 import '../config/app_config.dart';
@@ -53,7 +54,16 @@ class NotificationService {
       onDidReceiveBackgroundNotificationResponse: notificationTapBackground,
     );
 
-    // Request notification permission for Android 13+ (API 33+) to allow lockscreen media controls
+    // Request notification permission for Android 13+ (API 33+) and ensure channels exist
+    await ensureAndroidNotificationSetup(pluginOverride: plugin);
+  }
+
+  /// Ensures Android notification permission and the new-videos channel exist.
+  /// Safe to call after MainActivity is attached (e.g. on app upgrade or resume).
+  Future<void> ensureAndroidNotificationSetup({
+    FlutterLocalNotificationsPlugin? pluginOverride,
+  }) async {
+    final plugin = pluginOverride ?? _notificationsPlugin;
     final androidImplementation = plugin
         .resolvePlatformSpecificImplementation<AndroidFlutterLocalNotificationsPlugin>();
     if (androidImplementation != null) {
@@ -93,8 +103,19 @@ class NotificationService {
     required String title,
     required String body,
     String? payload,
+    Uint8List? thumbnailBytes,
     FlutterLocalNotificationsPlugin? pluginOverride,
   }) async {
+    final styleInformation =
+        (thumbnailBytes != null && thumbnailBytes.isNotEmpty)
+            ? BigPictureStyleInformation(
+                ByteArrayAndroidBitmap(thumbnailBytes),
+                contentTitle: title,
+                summaryText: body,
+                hideExpandedLargeIcon: true,
+              )
+            : null;
+
     final AndroidNotificationDetails androidDetails = AndroidNotificationDetails(
       '${AppConfig.instanceId}_new_videos_channel',
       '${AppConfig.appName} New Videos',
@@ -102,6 +123,7 @@ class NotificationService {
       importance: Importance.high,
       priority: Priority.high,
       showWhen: true,
+      styleInformation: styleInformation,
     );
 
     final NotificationDetails platformDetails = NotificationDetails(android: androidDetails);
