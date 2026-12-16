@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 import 'dart:typed_data';
 
@@ -16,6 +17,7 @@ import 'package:mobile/core/theme/theme_service.dart';
 import 'package:mobile/features/auth/auth_service.dart';
 import 'package:mobile/features/channels/channel_service.dart';
 import 'package:mobile/features/onboarding/screens/onboarding_screen.dart';
+import 'package:mobile/features/engines/scripture/models/bible_version_meta.dart';
 
 class _StubAdapter implements HttpClientAdapter {
   _StubAdapter({this.onFetch});
@@ -108,6 +110,7 @@ void main() {
     required ThemeService themeService,
     required ChannelService channelService,
     required UserPreferenceService preferenceService,
+    Future<bool> Function(BibleVersionMeta)? prepareBible,
   }) {
     return GoRouter(
       initialLocation: '/onboarding',
@@ -115,7 +118,7 @@ void main() {
         GoRoute(
           path: '/onboarding',
           builder: (context, state) => OnboardingScreen(
-            prepareBible: (_) async => true,
+            prepareBible: prepareBible ?? (_) async => true,
             authService: authService,
             themeService: themeService,
             channelService: channelService,
@@ -262,11 +265,16 @@ void main() {
           apiClient: buildApiClient(_StubAdapter()),
         );
 
+        final installed = Completer<bool>();
         final router = buildRouter(
           authService: authService,
           themeService: themeService,
           channelService: channelService,
           preferenceService: prefService,
+          prepareBible: (version) {
+            expect(version.id, 'TAOBVSI');
+            return installed.future;
+          },
         );
 
         await tester.pumpWidget(
@@ -319,6 +327,13 @@ void main() {
         final startButton = find.text('Start Exploring');
         await tester.ensureVisible(startButton);
         await tester.tap(startButton);
+        await tester.pump();
+        expect(find.text('Setting up your Bible'), findsOneWidget);
+        expect(find.byType(LinearProgressIndicator), findsOneWidget);
+        expect(prefService.hasCompletedOnboarding, isFalse);
+        expect(find.text('Feed Destination'), findsNothing);
+        installed.complete(true);
+
         for (var i = 0; i < 40; i++) {
           await tester.runAsync(
             () => Future<void>.delayed(const Duration(milliseconds: 15)),
