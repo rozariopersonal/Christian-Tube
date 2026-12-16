@@ -1,3 +1,4 @@
+import 'package:mobile/features/engines/scripture/services/bible_download_manager.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:mobile/features/onboarding/services/onboarding_bible_version_resolver.dart';
 import 'package:mobile/shared/ui/language_meta.dart';
@@ -5,12 +6,22 @@ import 'package:mobile/shared/ui/language_meta.dart';
 void main() {
   group('OnboardingBibleVersionResolver', () {
     test(
-        'every configured language priority resolves to a matching catalog version',
+        'resolves published priorities and never recommends an unpublished edition',
         () {
       for (final entry in OnboardingBibleVersionResolver
           .preferredVersionByLanguage.entries) {
+        final version = BibleDownloadManager.getMeta(entry.value);
+        final resolved = OnboardingBibleVersionResolver.resolve([entry.key]);
+        if (!BibleDownloadManager.hasPublishedSource(version)) {
+          expect(resolved, isNot(entry.value));
+          final eligible = OnboardingBibleVersionResolver.availableForLanguages(
+            [entry.key], includeEnglishFallback: false,
+          ).map((version) => version.id);
+          expect(resolved.isEmpty ? eligible.isEmpty : eligible.contains(resolved), isTrue);
+          continue;
+        }
         expect(
-          OnboardingBibleVersionResolver.resolve([entry.key]),
+          resolved,
           entry.value,
           reason: '${entry.key} must resolve to its explicit preferred version',
         );
