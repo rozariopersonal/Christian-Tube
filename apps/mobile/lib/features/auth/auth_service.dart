@@ -21,6 +21,7 @@ import '../bible/services/study/bible_study_updater.dart';
 import '../books/services/book_service.dart';
 import '../dictionary/services/dictionary_download_manager.dart';
 import '../engines/scripture/services/bible_download_manager.dart';
+import '../engines/scripture/services/local_bible_service.dart';
 import '../engines/scripture/services/saved_scripture_service.dart';
 import '../songs/services/songs_download_manager.dart';
 import '../user_items/services/user_item_sync_service.dart';
@@ -637,14 +638,7 @@ class AuthService extends ChangeNotifier {
     try {
       await BookService.instance.removeAllBooks();
     } catch (_) {}
-    try {
-      final bibleMgr = BibleDownloadManager();
-      for (final meta in BibleDownloadManager.catalog) {
-        if (bibleMgr.isInstalled(meta.id)) {
-          await bibleMgr.removeVersion(meta.id);
-        }
-      }
-    } catch (_) {}
+    await _attemptCleanup(BibleDownloadManager().clearForSignOut);
     try {
       await BibleStudyUpdater.removeDownload('taobvsi');
     } catch (_) {}
@@ -656,6 +650,8 @@ class AuthService extends ChangeNotifier {
         if (await dbDir.exists()) {
           for (final entity in dbDir.listSync()) {
             if (entity is File &&
+                // The Bible store owns its connection and its file lifecycle.
+                p.basename(entity.path) != LocalBibleService.databaseFileName &&
                 (entity.path.endsWith('.db') ||
                     entity.path.endsWith('.sqlite'))) {
               try {

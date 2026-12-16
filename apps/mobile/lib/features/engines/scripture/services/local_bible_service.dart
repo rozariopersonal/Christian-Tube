@@ -1,4 +1,7 @@
+import 'dart:async';
+
 import 'package:flutter/foundation.dart';
+import 'package:sqflite/sqflite.dart';
 import 'package:mobile/features/bible/models/bible_highlight.dart';
 import 'package:mobile/features/engines/scripture/adapters/bible_data_adapter.dart';
 import 'package:mobile/features/engines/scripture/adapters/sqlite_bible_data_adapter.dart';
@@ -10,61 +13,78 @@ class LocalBibleService {
   LocalBibleService._internal();
 
   BibleDataAdapter? _adapterInstance;
+  Future<void>? _initializing;
+  Future<void>? _resetting;
+
+  static const databaseFileName = SqliteBibleDataAdapter.databaseFileName;
 
   @visibleForTesting
   static String? overrideDbPath;
 
-  BibleDataAdapter get _adapter {
-    if (_adapterInstance == null) {
-      if (kIsWeb) {
-        _adapterInstance = WebBibleDataAdapter();
-      } else {
-        _adapterInstance = SqliteBibleDataAdapter(overrideDbPath: overrideDbPath);
-      }
-      _adapterInstance!.initialize();
-    }
-    return _adapterInstance!;
-  }
-
   Future<BibleDataAdapter> _getAdapter() async {
-    if (_adapterInstance == null) {
+    while (true) {
       await initialize();
+      final adapter = _adapterInstance;
+      if (adapter != null && _resetting == null) return adapter;
     }
-    return _adapterInstance!;
   }
 
   @visibleForTesting
   static Future<void> resetForTest() async {
-    if (_instance._adapterInstance != null) {
-      await _instance._adapterInstance!.close();
-    }
-    // Reopen an explicitly configured test database so fixtures retain the
-    // normal initialized state. When no override is set, leave the service
-    // closed: opening the production database here makes parallel test
-    // workers contend for the same SQLite file after fixture teardown.
-    if (overrideDbPath == null) {
-      _instance._adapterInstance = null;
-      return;
-    }
-    if (kIsWeb) {
-      _instance._adapterInstance = WebBibleDataAdapter();
-    } else {
-      _instance._adapterInstance = SqliteBibleDataAdapter(overrideDbPath: overrideDbPath);
-    }
-    await _instance._adapterInstance!.initialize();
+    await _instance._initializing;
+    await _instance._adapterInstance?.close();
+    _instance._adapterInstance = null;
+    // Do not open the production database from a test teardown.
+    if (overrideDbPath != null) await _instance.initialize();
   }
 
-  Future<void> initialize() async {
-    if (_adapterInstance != null) {
-      await _adapterInstance!.initialize();
-      return;
+  Future<void> initialize() {
+    final reset = _resetting;
+    if (reset != null) return reset.then((_) => initialize());
+    final pending = _initializing;
+    if (pending != null) return pending;
+    final adapter = _adapterInstance ??= kIsWeb
+        ? WebBibleDataAdapter()
+        : SqliteBibleDataAdapter(overrideDbPath: overrideDbPath);
+    final operation = adapter.initialize();
+    _initializing = operation;
+    return operation.whenComplete(() {
+      if (identical(_initializing, operation)) _initializing = null;
+    });
+  }
+
+  /// Close the live connection before deleting its database. The next reader
+  /// or download opens a fresh database, even without restarting the app.
+  Future<void> clearForSignOut() {
+    final pending = _resetting;
+    if (pending != null) return pending;
+    final reset = Completer<void>();
+    _resetting = reset.future;
+    unawaited(_wipeLocalStore(reset));
+    return reset.future;
+  }
+
+  Future<void> _wipeLocalStore(Completer<void> reset) async {
+    try {
+      try {
+        await _initializing;
+      } catch (_) {
+        // A failed open should not prevent removing the database.
+      }
+      final adapter = _adapterInstance;
+      _adapterInstance = null;
+      await adapter?.close();
+      if (!kIsWeb) {
+        await deleteDatabase(
+          await SqliteBibleDataAdapter.databasePath(overrideDbPath),
+        );
+      }
+      reset.complete();
+    } catch (error, stack) {
+      reset.completeError(error, stack);
+    } finally {
+      _resetting = null;
     }
-    if (kIsWeb) {
-      _adapterInstance = WebBibleDataAdapter();
-    } else {
-      _adapterInstance = SqliteBibleDataAdapter(overrideDbPath: overrideDbPath);
-    }
-    await _adapterInstance!.initialize();
   }
 
   Future<bool> hasVerses(String versionId) async {
@@ -96,7 +116,8 @@ class LocalBibleService {
     required int startVerse,
     int? endVerse,
   }) {
-    return _adapter.resolvePassageSync(
+    if (_resetting != null) return null;
+    return _adapterInstance?.resolvePassageSync(
       versionId: versionId,
       bookNumber: bookNumber,
       chapter: chapter,
