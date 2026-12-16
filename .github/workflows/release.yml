@@ -157,7 +157,7 @@ jobs:
             CANDIDATE_ID=$(gh api "repos/${{ github.repository }}/actions/workflows/release.yml/runs?head_sha=${{ github.sha }}&status=success&per_page=10" \
               --jq '.workflow_runs[] | select(.head_branch == "main" and .event == "push") | .id' | head -n 1 || true)
             if [ -n "$CANDIDATE_ID" ]; then
-              ARTIFACTS=$(gh api "repos/${{ github.repository }}/actions/runs/${CANDIDATE_ID}/artifacts" --jq '[.artifacts[].name] | join(",")' || true)
+              ARTIFACTS=$(gh api "repos/${{ github.repository }}/actions/runs/${CANDIDATE_ID}/artifacts" --jq '[.artifacts[] | select(.expired == false) | .name] | join(",")' || true)
               NEED_OK="true"
               if [ "${{ steps.info.outputs.mobile }}" = "true" ] && [[ "$ARTIFACTS" != *"mobile-prod-staged"* ]]; then
                 NEED_OK="false"
@@ -380,6 +380,7 @@ jobs:
         with:
           name: web-dist
           path: apps/web/dist/web/browser
+          if-no-files-found: error
           retention-days: 30
 
   # ============================================================================
@@ -459,6 +460,7 @@ jobs:
         with:
           name: mobile-build
           path: ${{ needs.detect.outputs.apk_name }}
+          if-no-files-found: error
           retention-days: 30
 
       - name: Build & Stage Production APK Alongside Beta (main push)
@@ -483,24 +485,66 @@ jobs:
         with:
           name: mobile-prod-staged
           path: christian-app.apk
+          if-no-files-found: error
           retention-days: 30
 
   # ============================================================================
-  # STAGE 3: ATOMIC TAG, PUBLISH & DEPLOY (PROMOTES VERIFIED ARTIFACTS ON PROD)
+  # STAGE 3: PUBLISH EACH SURFACE INDEPENDENTLY
   # ============================================================================
-  deploy:
-    name: '3. Tag, Publish & Deploy'
-    needs: [detect, build_backend, build_web, build_mobile]
+  publish_backend:
+    name: '3A. Publish Backend (Render)'
+    needs: [detect, build_backend]
     if: |
-      always() &&
+      !cancelled() &&
+      needs.detect.result == 'success' &&
       needs.detect.outputs.skip_all != 'true' &&
-      (needs.build_backend.result == 'success' || needs.build_backend.result == 'skipped') &&
-      (needs.build_web.result == 'success' || needs.build_web.result == 'skipped') &&
-      (needs.build_mobile.result == 'success' || needs.build_mobile.result == 'skipped') &&
-      (needs.detect.outputs.mobile == 'true' || needs.detect.outputs.web == 'true' || needs.detect.outputs.backend == 'true')
+      needs.detect.outputs.backend == 'true' &&
+      (needs.build_backend.result == 'success' ||
+        (needs.build_backend.result == 'skipped' && needs.detect.outputs.promote_run_id != ''))
     runs-on: ubuntu-latest
     concurrency:
-      group: release-deploy-${{ github.ref }}
+      group: release-deploy-backend-${{ github.ref }}
+      cancel-in-progress: ${{ github.ref == 'refs/heads/develop' }}
+    timeout-minutes: 15
+    steps:
+      - name: Deploy Backend to Render
+        env:
+          CHANNEL: ${{ needs.detect.outputs.channel }}
+          RENDER_API_KEY: ${{ secrets.RENDER_API_KEY }}
+          RENDER_ALPHA_SERVICE_ID: ${{ secrets.RENDER_ALPHA_SERVICE_ID }}
+          RENDER_BETA_SERVICE_ID: ${{ secrets.RENDER_BETA_SERVICE_ID }}
+          RENDER_PROD_SERVICE_ID: ${{ secrets.RENDER_PROD_SERVICE_ID }}
+        run: |
+          RENDER_SERVICE_ID=""
+          [ "$CHANNEL" = "alpha" ] && RENDER_SERVICE_ID="$RENDER_ALPHA_SERVICE_ID"
+          [ "$CHANNEL" = "beta" ] && RENDER_SERVICE_ID="$RENDER_BETA_SERVICE_ID"
+          [ "$CHANNEL" = "prod" ] && RENDER_SERVICE_ID="$RENDER_PROD_SERVICE_ID"
+
+          if [ -n "$RENDER_API_KEY" ] && [ -n "$RENDER_SERVICE_ID" ]; then
+            echo "Triggering Render deploy for $CHANNEL ($RENDER_SERVICE_ID)..."
+            curl -fsS -X POST "https://api.render.com/v1/services/${RENDER_SERVICE_ID}/deploys" \
+              -H "Authorization: Bearer ${RENDER_API_KEY}" \
+              -H "Content-Type: application/json" \
+              -d '{"clearCache":"do_not_clear"}'
+          else
+            echo "::error::Render deploy requires RENDER_API_KEY and the selected channel service ID."
+            exit 1
+          fi
+
+  publish_web:
+    name: '3B. Publish Angular Web (Vercel)'
+    needs: [detect, build_web]
+    if: |
+      !cancelled() &&
+      needs.detect.result == 'success' &&
+      needs.detect.outputs.skip_all != 'true' &&
+      needs.detect.outputs.web == 'true' &&
+      (needs.build_web.result == 'success' ||
+        (needs.build_web.result == 'skipped' && needs.detect.outputs.promote_run_id != ''))
+    continue-on-error: true
+    runs-on: ubuntu-latest
+    concurrency:
+      group: release-deploy-web-${{ github.ref }}
       cancel-in-progress: ${{ github.ref == 'refs/heads/develop' }}
     timeout-minutes: 15
     steps:
@@ -516,36 +560,90 @@ jobs:
         with:
           python-version: '3.11'
 
-      - name: Install Pillow for Web & QR Icons
-        if: needs.detect.outputs.web == 'true' || needs.detect.outputs.mobile == 'true'
+      - name: Install Pillow for Icons
         run: python -m pip install --upgrade pip pillow
 
-      - name: Download Artifacts (Current Run or Promoted Beta Run)
+      - name: Download Compiled Web Artifact
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-          PROMOTE_RUN_ID: ${{ needs.detect.outputs.promote_run_id }}
+          RUN_ID: ${{ needs.detect.outputs.promote_run_id || github.run_id }}
+        run: gh run download "$RUN_ID" -n web-dist -D staged-artifacts/web-dist
+
+      - name: Package & Deploy Prebuilt Web to Vercel
+        env:
+          CHANNEL: ${{ needs.detect.outputs.channel }}
+          VERCEL_TOKEN: ${{ secrets.VERCEL_TOKEN }}
+          VERCEL_ORG_ID: ${{ secrets.VERCEL_ORG_ID }}
+          VERCEL_ALPHA_PROJECT_ID: ${{ secrets.VERCEL_ALPHA_PROJECT_ID }}
+          VERCEL_BETA_PROJECT_ID: ${{ secrets.VERCEL_BETA_PROJECT_ID }}
+          VERCEL_PROD_PROJECT_ID: ${{ secrets.VERCEL_PROD_PROJECT_ID }}
         run: |
-          mkdir -p staged-artifacts
-          if [ -n "$PROMOTE_RUN_ID" ]; then
-            echo "Promoting artifacts from verified Beta run $PROMOTE_RUN_ID..."
-            if [ "${{ needs.detect.outputs.web }}" = "true" ]; then
-              gh run download "$PROMOTE_RUN_ID" -n web-dist -D staged-artifacts/web-dist
-            fi
-            if [ "${{ needs.detect.outputs.mobile }}" = "true" ]; then
-              gh run download "$PROMOTE_RUN_ID" -n mobile-prod-staged -D staged-artifacts/mobile-build
-            fi
+          VERCEL_PROJECT_ID=""
+          [ "$CHANNEL" = "alpha" ] && VERCEL_PROJECT_ID="$VERCEL_ALPHA_PROJECT_ID"
+          [ "$CHANNEL" = "beta" ] && VERCEL_PROJECT_ID="$VERCEL_BETA_PROJECT_ID"
+          [ "$CHANNEL" = "prod" ] && VERCEL_PROJECT_ID="$VERCEL_PROD_PROJECT_ID"
+
+          if [ -n "$VERCEL_TOKEN" ] && [ -n "$VERCEL_ORG_ID" ] && [ -n "$VERCEL_PROJECT_ID" ] && [ -d "staged-artifacts/web-dist" ]; then
+            mkdir -p apps/web/dist/web/browser
+            cp -R staged-artifacts/web-dist/. apps/web/dist/web/browser/
+            export VERCEL_ORG_ID VERCEL_PROJECT_ID
+            npx --yes vercel@latest pull --yes --environment=production --token="$VERCEL_TOKEN"
+            SKIP_ANGULAR_BUILD=true DEPLOY_ENV="$CHANNEL" bash scripts/build-web.sh
+            npx --yes vercel@latest deploy --prebuilt --prod --yes --token="$VERCEL_TOKEN"
           else
-            if [ "${{ needs.detect.outputs.web }}" = "true" ]; then
-              gh run download "${{ github.run_id }}" -n web-dist -D staged-artifacts/web-dist
-            fi
-            if [ "${{ needs.detect.outputs.mobile }}" = "true" ]; then
-              gh run download "${{ github.run_id }}" -n mobile-build -D staged-artifacts/mobile-build
-            fi
+            echo "::error::Vercel deploy requires secrets and a web-dist artifact."
+            exit 1
           fi
+
+      - name: Report non-blocking Angular web publish failure
+        if: failure()
+        run: |
+          echo "::warning::Angular web publish failed; this does not block Render."
+          echo "⚠️ Angular web publish failed. See this job's logs." >> "$GITHUB_STEP_SUMMARY"
+
+  publish_mobile:
+    name: '3C. Tag & Publish Mobile APK'
+    needs: [detect, build_mobile]
+    if: |
+      !cancelled() &&
+      needs.detect.result == 'success' &&
+      needs.detect.outputs.skip_all != 'true' &&
+      needs.detect.outputs.mobile == 'true' &&
+      (needs.build_mobile.result == 'success' ||
+        (needs.build_mobile.result == 'skipped' && needs.detect.outputs.promote_run_id != ''))
+    continue-on-error: true
+    runs-on: ubuntu-latest
+    concurrency:
+      group: release-deploy-mobile-${{ github.ref }}
+      cancel-in-progress: ${{ github.ref == 'refs/heads/develop' }}
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+
+      - name: Install Pillow for Icons
+        run: python -m pip install --upgrade pip pillow
+
+      - name: Download Mobile APK Artifact
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          RUN_ID: ${{ needs.detect.outputs.promote_run_id || github.run_id }}
+          ARTIFACT_NAME: ${{ needs.detect.outputs.promote_run_id != '' && 'mobile-prod-staged' || 'mobile-build' }}
+        run: gh run download "$RUN_ID" -n "$ARTIFACT_NAME" -D staged-artifacts/mobile-build
 
       - name: Push Git Release Tag (Post-Build)
         if: needs.detect.outputs.should_push_tag == 'true'
         run: |
+          test -s "staged-artifacts/mobile-build/${{ needs.detect.outputs.apk_name }}"
           TAG="${{ needs.detect.outputs.tag }}"
           git config user.name "github-actions[bot]"
           git config user.email "github-actions[bot]@users.noreply.github.com"
@@ -554,7 +652,6 @@ jobs:
           echo "✅ Tagged $TAG"
 
       - name: Publish Mobile APK Release
-        if: needs.detect.outputs.mobile == 'true'
         env:
           GH_TOKEN: ${{ secrets.RELEASE_PAT }}
         run: |
@@ -616,63 +713,28 @@ jobs:
             fi
           fi
 
-      - name: Package & Deploy Prebuilt Web to Vercel
-        if: needs.detect.outputs.web == 'true'
-        env:
-          CHANNEL: ${{ needs.detect.outputs.channel }}
-          VERCEL_TOKEN: ${{ secrets.VERCEL_TOKEN }}
-          VERCEL_ORG_ID: ${{ secrets.VERCEL_ORG_ID }}
-          VERCEL_ALPHA_PROJECT_ID: ${{ secrets.VERCEL_ALPHA_PROJECT_ID }}
-          VERCEL_BETA_PROJECT_ID: ${{ secrets.VERCEL_BETA_PROJECT_ID }}
-          VERCEL_PROD_PROJECT_ID: ${{ secrets.VERCEL_PROD_PROJECT_ID }}
+      - name: Report non-blocking Mobile APK publish failure
+        if: failure()
         run: |
-          VERCEL_PROJECT_ID=""
-          [ "$CHANNEL" = "alpha" ] && VERCEL_PROJECT_ID="$VERCEL_ALPHA_PROJECT_ID"
-          [ "$CHANNEL" = "beta" ] && VERCEL_PROJECT_ID="$VERCEL_BETA_PROJECT_ID"
-          [ "$CHANNEL" = "prod" ] && VERCEL_PROJECT_ID="$VERCEL_PROD_PROJECT_ID"
-
-          if [ -n "$VERCEL_TOKEN" ] && [ -n "$VERCEL_ORG_ID" ] && [ -n "$VERCEL_PROJECT_ID" ] && [ -d "staged-artifacts/web-dist" ]; then
-            mkdir -p apps/web/dist/web/browser
-            cp -R staged-artifacts/web-dist/. apps/web/dist/web/browser/
-            export VERCEL_ORG_ID VERCEL_PROJECT_ID
-            npx --yes vercel@latest pull --yes --environment=production --token="$VERCEL_TOKEN"
-            SKIP_ANGULAR_BUILD=true DEPLOY_ENV="$CHANNEL" bash scripts/build-web.sh
-            npx --yes vercel@latest deploy --prebuilt --prod --yes --token="$VERCEL_TOKEN"
-          else
-            echo "::warning::Skipping Vercel deploy (missing secrets or web-dist artifact)."
-          fi
-
-      - name: Deploy Backend to Render
-        if: needs.detect.outputs.backend == 'true'
-        env:
-          CHANNEL: ${{ needs.detect.outputs.channel }}
-          RENDER_API_KEY: ${{ secrets.RENDER_API_KEY }}
-          RENDER_ALPHA_SERVICE_ID: ${{ secrets.RENDER_ALPHA_SERVICE_ID }}
-          RENDER_BETA_SERVICE_ID: ${{ secrets.RENDER_BETA_SERVICE_ID }}
-          RENDER_PROD_SERVICE_ID: ${{ secrets.RENDER_PROD_SERVICE_ID }}
-        run: |
-          RENDER_SERVICE_ID=""
-          [ "$CHANNEL" = "alpha" ] && RENDER_SERVICE_ID="$RENDER_ALPHA_SERVICE_ID"
-          [ "$CHANNEL" = "beta" ] && RENDER_SERVICE_ID="$RENDER_BETA_SERVICE_ID"
-          [ "$CHANNEL" = "prod" ] && RENDER_SERVICE_ID="$RENDER_PROD_SERVICE_ID"
-
-          if [ -n "$RENDER_API_KEY" ] && [ -n "$RENDER_SERVICE_ID" ]; then
-            echo "Triggering Render deploy for $CHANNEL ($RENDER_SERVICE_ID)..."
-            curl -fsS -X POST "https://api.render.com/v1/services/${RENDER_SERVICE_ID}/deploys" \
-              -H "Authorization: Bearer ${RENDER_API_KEY}" \
-              -H "Content-Type: application/json" \
-              -d '{"clearCache":"do_not_clear"}'
-          else
-            echo "::warning::Skipping Render deploy (missing RENDER_API_KEY or service ID)."
-          fi
+          echo "::warning::Mobile APK publish failed; this does not block Render."
+          echo "⚠️ Mobile APK publish failed. See this job's logs." >> "$GITHUB_STEP_SUMMARY"
 
   # ============================================================================
   # STAGE 4: PROMOTE VERIFIED BETA ARTIFACTS TO PRODUCTION (MANUAL APPROVAL)
   # ============================================================================
   deploy_prod:
     name: '4. Promote to Production (Approval Gate)'
-    needs: [detect, deploy]
-    if: needs.detect.outputs.skip_all != 'true' && needs.detect.outputs.channel == 'beta' && needs.deploy.result == 'success'
+    needs: [detect, build_backend, build_web, build_mobile, publish_backend, publish_web, publish_mobile]
+    if: |
+      !cancelled() &&
+      needs.detect.result == 'success' &&
+      needs.detect.outputs.skip_all != 'true' &&
+      needs.detect.outputs.channel == 'beta' &&
+      (needs.detect.outputs.backend != 'true' ||
+        (needs.build_backend.result == 'success' && needs.publish_backend.result == 'success')) &&
+      (needs.detect.outputs.backend == 'true' ||
+        (needs.detect.outputs.web == 'true' && needs.build_web.result == 'success') ||
+        (needs.detect.outputs.mobile == 'true' && needs.build_mobile.result == 'success'))
     environment: Production
     concurrency:
       group: release-prod
@@ -680,37 +742,64 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 15
     steps:
+      - name: Deploy Production Backend to Render
+        if: needs.detect.outputs.backend == 'true' && needs.build_backend.result == 'success'
+        env:
+          RENDER_API_KEY: ${{ secrets.RENDER_API_KEY }}
+          RENDER_PROD_SERVICE_ID: ${{ secrets.RENDER_PROD_SERVICE_ID }}
+        run: |
+          if [ -n "$RENDER_API_KEY" ] && [ -n "$RENDER_PROD_SERVICE_ID" ]; then
+            echo "Triggering Render Production deploy ($RENDER_PROD_SERVICE_ID)..."
+            curl -fsS -X POST "https://api.render.com/v1/services/${RENDER_PROD_SERVICE_ID}/deploys" \
+              -H "Authorization: Bearer ${RENDER_API_KEY}" \
+              -H "Content-Type: application/json" \
+              -d '{"clearCache":"do_not_clear"}'
+          else
+            echo "::error::Render Production deploy requires RENDER_API_KEY and RENDER_PROD_SERVICE_ID."
+            exit 1
+          fi
+
       - uses: actions/checkout@v4
+        continue-on-error: true
+        if: (needs.detect.outputs.mobile == 'true' && needs.build_mobile.result == 'success') || (needs.detect.outputs.web == 'true' && needs.build_web.result == 'success')
+        id: checkout
         with:
           fetch-depth: 0
 
       - uses: actions/setup-node@v4
+        continue-on-error: true
+        if: (needs.detect.outputs.mobile == 'true' && needs.build_mobile.result == 'success') || (needs.detect.outputs.web == 'true' && needs.build_web.result == 'success')
+        id: setup_node
         with:
           node-version: 24
 
       - uses: actions/setup-python@v5
+        continue-on-error: true
+        if: (needs.detect.outputs.mobile == 'true' && needs.build_mobile.result == 'success') || (needs.detect.outputs.web == 'true' && needs.build_web.result == 'success')
+        id: setup_python
         with:
           python-version: '3.11'
 
       - name: Install Pillow for Web & QR Icons
-        if: needs.detect.outputs.web == 'true' || needs.detect.outputs.mobile == 'true'
+        id: pillow
+        if: steps.setup_python.outcome == 'success'
+        continue-on-error: true
         run: python -m pip install --upgrade pip pillow
 
-      - name: Download Verified Artifacts from Current Run
+      - name: Download Verified Mobile Artifact from Current Run
+        id: artifact_mobile
+        if: needs.detect.outputs.mobile == 'true' && needs.build_mobile.result == 'success'
+        continue-on-error: true
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-        run: |
-          mkdir -p staged-artifacts
-          if [ "${{ needs.detect.outputs.web }}" = "true" ]; then
-            gh run download "${{ github.run_id }}" -n web-dist -D staged-artifacts/web-dist
-          fi
-          if [ "${{ needs.detect.outputs.mobile }}" = "true" ]; then
-            gh run download "${{ github.run_id }}" -n mobile-prod-staged -D staged-artifacts/mobile-build
-          fi
+        run: gh run download "${{ github.run_id }}" -n mobile-prod-staged -D staged-artifacts/mobile-build
 
       - name: Push Production Git Tag
-        if: needs.detect.outputs.mobile == 'true'
+        id: tag
+        if: steps.artifact_mobile.outcome == 'success' && steps.checkout.outcome == 'success' && steps.setup_node.outcome == 'success' && steps.pillow.outcome == 'success'
+        continue-on-error: true
         run: |
+          test -s staged-artifacts/mobile-build/christian-app.apk
           PROD_VER=$(node -p "require('./package.json').version")
           PROD_TAG="v${PROD_VER#v}"
           git config user.name "github-actions[bot]"
@@ -720,7 +809,9 @@ jobs:
           echo "PROD_TAG=$PROD_TAG" >> $GITHUB_ENV
 
       - name: Publish Production Mobile APK
-        if: needs.detect.outputs.mobile == 'true'
+        id: publish_mobile
+        if: steps.tag.outcome == 'success'
+        continue-on-error: true
         env:
           GH_TOKEN: ${{ secrets.RELEASE_PAT }}
         run: |
@@ -765,8 +856,24 @@ jobs:
           done
           [ $SUCCESS -eq 1 ] || { echo "::error::Failed to publish $TAG"; exit 1; }
 
+      - name: Report non-blocking Production mobile failure
+        if: ${{ !cancelled() && (success() && needs.detect.outputs.mobile == 'true' && needs.build_mobile.result == 'success') && steps.publish_mobile.outcome != 'success' }}
+        run: |
+          echo "::warning::Production mobile publish did not succeed; see the preceding steps."
+          echo "⚠️ Production mobile publish did not succeed." >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Download Verified Web Artifact from Current Run
+        id: artifact_web
+        if: needs.detect.outputs.web == 'true' && needs.build_web.result == 'success'
+        continue-on-error: true
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: gh run download "${{ github.run_id }}" -n web-dist -D staged-artifacts/web-dist
+
       - name: Deploy Production Web to Vercel
-        if: needs.detect.outputs.web == 'true'
+        id: publish_web
+        if: steps.artifact_web.outcome == 'success' && steps.checkout.outcome == 'success' && steps.setup_node.outcome == 'success' && steps.pillow.outcome == 'success'
+        continue-on-error: true
         env:
           VERCEL_TOKEN: ${{ secrets.VERCEL_TOKEN }}
           VERCEL_ORG_ID: ${{ secrets.VERCEL_ORG_ID }}
@@ -780,21 +887,12 @@ jobs:
             SKIP_ANGULAR_BUILD=true DEPLOY_ENV=prod bash scripts/build-web.sh
             npx --yes vercel@latest deploy --prebuilt --prod --yes --token="$VERCEL_TOKEN"
           else
-            echo "::warning::Skipping Vercel Production deploy (missing secrets or web-dist artifact)."
+            echo "::error::Vercel Production deploy requires secrets and a web-dist artifact."
+            exit 1
           fi
 
-      - name: Deploy Production Backend to Render
-        if: needs.detect.outputs.backend == 'true'
-        env:
-          RENDER_API_KEY: ${{ secrets.RENDER_API_KEY }}
-          RENDER_PROD_SERVICE_ID: ${{ secrets.RENDER_PROD_SERVICE_ID }}
+      - name: Report non-blocking Production web failure
+        if: ${{ !cancelled() && (success() && needs.detect.outputs.web == 'true' && needs.build_web.result == 'success') && steps.publish_web.outcome != 'success' }}
         run: |
-          if [ -n "$RENDER_API_KEY" ] && [ -n "$RENDER_PROD_SERVICE_ID" ]; then
-            echo "Triggering Render Production deploy ($RENDER_PROD_SERVICE_ID)..."
-            curl -fsS -X POST "https://api.render.com/v1/services/${RENDER_PROD_SERVICE_ID}/deploys" \
-              -H "Authorization: Bearer ${RENDER_API_KEY}" \
-              -H "Content-Type: application/json" \
-              -d '{"clearCache":"do_not_clear"}'
-          else
-            echo "::warning::Skipping Render Production deploy (missing secrets)."
-          fi
+          echo "::warning::Production web publish did not succeed; see the preceding steps."
+          echo "⚠️ Production web publish did not succeed." >> "$GITHUB_STEP_SUMMARY"
