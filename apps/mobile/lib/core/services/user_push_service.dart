@@ -19,7 +19,8 @@ Future<void> appFcmBackgroundHandler(RemoteMessage message) async {
   try {
     WidgetsFlutterBinding.ensureInitialized();
     await AppConfig.initialize();
-    await NotificationService().initialize();
+    // The FCM background isolate has no Android activity for a permission prompt.
+    await NotificationService().initialize(requestPermission: false);
     await UserPushService.instance.handleIncomingPushMessage(
       message,
       isBackground: true,
