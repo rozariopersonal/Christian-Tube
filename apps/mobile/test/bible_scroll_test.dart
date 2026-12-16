@@ -369,18 +369,24 @@ void main() {
   testWidgets('a delayed switch shows progress without blanking the passage and saves the new edition',
       (tester) async {
     SharedPreferences.setMockInitialValues({});
-    final started = Completer<void>();
-    final finish = Completer<void>();
-    final controller = BibleController(
-      initialVersionId: 'WEB',
-      initialBook: 'John',
-      initialChapter: 3,
-      initialVerse: 1,
-      saveProgress: true,
-      downloads: pendingKjvDownload(started, finish),
-    );
+    late Completer<void> started;
+    late Completer<void> finish;
+    late BibleController controller;
+    // Keep the network fixture and its futures out of the widget fake clock.
+    await tester.runAsync(() async {
+      started = Completer<void>.sync();
+      finish = Completer<void>.sync();
+      controller = BibleController(
+        initialVersionId: 'WEB',
+        initialBook: 'John',
+        initialChapter: 3,
+        initialVerse: 1,
+        saveProgress: true,
+        downloads: pendingKjvDownload(started, finish),
+      );
+      await controller.init();
+    });
     addTearDown(controller.dispose);
-    await tester.runAsync(controller.init);
     await tester.pumpWidget(MaterialApp(
       theme: ThemeData.dark().copyWith(extensions: const [AppTokens.dark]),
       home: BibleScreen(controller: controller),
@@ -391,7 +397,7 @@ void main() {
     late Future<void> switching;
     await tester.runAsync(() async {
       switching = controller.selectVersionById('KJV');
-      await started.future;
+      await started.future.timeout(const Duration(seconds: 5));
     });
     await tester.pump();
     expect(controller.selectedVersion?.shortname, 'WEB');
@@ -401,7 +407,7 @@ void main() {
 
     await tester.runAsync(() async {
       finish.complete();
-      await switching;
+      await switching.timeout(const Duration(seconds: 10));
       // Selecting the currently open version is an idempotent no-op.
       await controller.selectVersionById('KJV');
     });
