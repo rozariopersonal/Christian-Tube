@@ -97,7 +97,9 @@ void main() {
     await downloads.clearForSignOut();
     expect(File(LocalBibleService.overrideDbPath!).existsSync(), isFalse);
     expect(downloads.isInstalled(web.id), isFalse);
-    expect(await storage.getInstalledVersionIds(), isEmpty);
+    // The storage API also lists online-only editions; they are not downloads.
+    expect(await storage.getInstalledVersionIds(), isNot(contains(web.id)));
+    expect(await storage.hasVerses(web.id), isFalse);
 
     expect(await downloads.downloadVersion(web), isTrue);
     expect(fixture.calls, 2);
@@ -128,7 +130,8 @@ void main() {
     expect(await downloading, isFalse);
     stale.complete(_bible);
     expect(downloads.downloadingIds, isEmpty);
-    expect(await LocalBibleService().getInstalledVersionIds(), isEmpty);
+    expect(await LocalBibleService().getInstalledVersionIds(), isNot(contains(web.id)));
+    expect(await LocalBibleService().hasVerses(web.id), isFalse);
 
     expect(await downloads.downloadVersion(web), isTrue);
     expect(fixture.calls, 2);
