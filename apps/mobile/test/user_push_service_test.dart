@@ -10,6 +10,7 @@ import 'package:mobile/core/services/notification_service.dart';
 import 'package:mobile/core/services/user_push_service.dart';
 import 'package:mobile/features/auth/auth_service.dart';
 import 'package:mocktail/mocktail.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 
 class _MockNotificationService extends Mock implements NotificationService {}
 
@@ -184,6 +185,26 @@ void main() {
         {'route': '/watch/v2', 'videoId': 'v2'},
       );
       expect(NotificationService.parsePayload('  '), isEmpty);
+    });
+
+    test('notificationTapBackground and handleWatchLaterAction handle actions safely',
+        () async {
+      TestWidgetsFlutterBinding.ensureInitialized();
+      SharedPreferences.setMockInitialValues({});
+      await notificationTapBackground(
+        const NotificationResponse(
+          notificationResponseType: NotificationResponseType.selectedNotificationAction,
+          actionId: NotificationService.actionWatchLater,
+          payload: '{"videoId":"vid_wl","title":"Test Sermon","channelName":"CFC"}',
+        ),
+      );
+      await notificationTapBackground(
+        const NotificationResponse(
+          notificationResponseType: NotificationResponseType.selectedNotificationAction,
+          actionId: NotificationService.actionIgnore,
+          payload: '/watch/vid_wl',
+        ),
+      );
     });
 
     test('handleForegroundMessage ignores non-new_video messages', () async {
