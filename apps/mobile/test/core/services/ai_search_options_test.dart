@@ -74,7 +74,7 @@ void main() {
     await tester.tap(find.widgetWithText(Tab, 'Moments'));
     await tester.pumpAndSettle();
     final momentsOptions = find.byKey(const ValueKey('ask-ai-options-moments'));
-    expect(momentsOptions.hitTestable(), findsOneWidget);
+    expect(momentsOptions, findsOneWidget);
     final quick = find.byKey(const ValueKey('ask-ai-moments-quickSummary'));
     await tester.scrollUntilVisible(
       quick,
@@ -84,8 +84,10 @@ void main() {
         matching: find.byType(Scrollable),
       ),
     );
+    expect(quick.hitTestable(), findsOneWidget);
     await tester.tap(quick);
     await tester.pumpAndSettle();
+    expect(tester.widget<FilterChip>(quick).selected, isTrue);
     await tester.tap(find.widgetWithText(FilledButton, 'Save settings'));
     await tester.pumpAndSettle();
     expect((await AskAiOptions.load(AskAiTarget.moments)).detail, AskAiDetail.quickSummary);

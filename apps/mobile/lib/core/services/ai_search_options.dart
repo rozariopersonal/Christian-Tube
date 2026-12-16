@@ -246,6 +246,7 @@ class _AskAiSettingsPageState extends State<AskAiSettingsPage>
         minimum: const EdgeInsets.all(AppDimens.lg),
         child: MaxWidthBox(
           maxWidth: 840,
+          heightFactor: 1,
           child: SizedBox(width: double.infinity, child: FilledButton(
             style: FilledButton.styleFrom(
               minimumSize: const Size(0, AppDimens.minTouchTarget),
