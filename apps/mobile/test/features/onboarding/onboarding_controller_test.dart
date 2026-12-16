@@ -159,7 +159,8 @@ void main() {
       deviceLanguageCode: 'ta',
       prepareBible: (version) async {
         expect(version.id, 'TAOBVSI');
-        return ++attempts == 2;
+        if (++attempts == 1) throw StateError('Storage unavailable');
+        return attempts == 3;
       },
     );
     addTearDown(controller.dispose);
@@ -168,9 +169,30 @@ void main() {
     expect(controller.state.errorMessage, contains('Could not download'));
     expect(controller.state.pendingNavigationRoute, isNull);
     expect(prefService.preferences.hasCompletedOnboarding, isFalse);
+    expect(await controller.startExploring(), isFalse);
+    expect(controller.state.errorMessage, contains('Could not download'));
+    expect(controller.state.pendingNavigationRoute, isNull);
     expect(await controller.startExploring(), isTrue);
     expect(prefService.preferences.primaryBibleVersionId, 'TAOBVSI');
-    expect(attempts, 2);
+    expect(attempts, 3);
+  });
+
+  test('an explicitly chosen online edition can finish without a download', () async {
+    final prefService = UserPreferenceService.forTesting(
+      apiClient: buildApiClient(_StubAdapter()),
+    );
+    final controller = OnboardingController(
+      authService: _FakeAuthService(),
+      channelService: ChannelService.forTesting(dio: buildDio(_StubAdapter())),
+      preferenceService: prefService,
+      deviceLanguageCode: 'en',
+      prepareBible: (_) async => throw StateError('Must not download online edition'),
+    );
+    addTearDown(controller.dispose);
+    controller.selectPrimaryBible('NLT');
+    expect(await controller.startExploring(), isTrue);
+    expect(prefService.preferences.primaryBibleVersionId, 'NLT');
+    expect(controller.preparingBible, isNull);
   });
 
   group('OnboardingController unit tests', () {
