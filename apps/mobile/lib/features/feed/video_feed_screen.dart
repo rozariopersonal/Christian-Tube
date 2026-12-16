@@ -336,11 +336,11 @@ class _VideoFeedScreenState extends State<VideoFeedScreen> {
                     ListenableBuilder(
                       listenable: NotificationsFeedService.instance,
                       builder: (context, _) {
-                        final unread = NotificationsFeedService.instance.unreadCount;
+                        final unseen = NotificationsFeedService.instance.unseenCount;
                         return IconButton(
                           icon: Badge.count(
-                            count: unread,
-                            isLabelVisible: unread > 0,
+                            count: unseen,
+                            isLabelVisible: unseen > 0,
                             child: const Icon(Icons.notifications_outlined),
                           ),
                           tooltip: 'Notifications',
