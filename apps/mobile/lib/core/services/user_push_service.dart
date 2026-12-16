@@ -73,6 +73,17 @@ class UserPushService with WidgetsBindingObserver {
     }
   }
 
+  /// Use the same Android notification ID if Firebase redelivers a video
+  /// after the process restarts. Posting again replaces the existing card.
+  @visibleForTesting
+  static int notificationIdForVideo(String videoId) {
+    var hash = 0;
+    for (final unit in videoId.codeUnits) {
+      hash = (hash * 31 + unit) & 0x7fffffff;
+    }
+    return hash;
+  }
+
   static String? extractRouteFromMessage(RemoteMessage message) {
     final data = message.data;
     if (data['type'] != 'new_video') return null;
@@ -215,7 +226,7 @@ class UserPushService with WidgetsBindingObserver {
         '';
     final videoId = message.data['videoId']?.toString() ?? route;
     final duration = message.data['duration']?.toString().trim();
-    final notifId = videoId.hashCode & 0x7fffffff;
+    final notifId = notificationIdForVideo(videoId);
 
     final imageUrl =
         message.notification?.android?.imageUrl ??

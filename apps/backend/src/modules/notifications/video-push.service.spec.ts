@@ -47,6 +47,8 @@ function makeVideoPushService(overrides: {
 
   const cache = {
     getPrefix: jest.fn().mockReturnValue('ct:christian_tube'),
+    isEnabled: jest.fn().mockReturnValue(false),
+    evalQueueScript: jest.fn(),
     setNxEx: jest.fn().mockResolvedValue(overrides.setNxEx ?? true),
   } as any;
 
@@ -182,10 +184,180 @@ describe('VideoPushService', () => {
     expect(burst.sendEachForMulticast).toHaveBeenCalledTimes(5);
   });
 
+  it('retries only temporarily rejected tokens and prunes invalid tokens', async () => {
+    jest.useFakeTimers();
+    try {
+      const { service, prisma, sendEachForMulticast } = makeVideoPushService({
+        tokens: ['accepted', 'temporary', 'invalid', 'quota'].map((token) => ({ token })),
+      });
+      sendEachForMulticast
+        .mockResolvedValueOnce({
+          responses: [
+            { success: true },
+            { success: false, error: { code: 'messaging/server-unavailable' } },
+            { success: false, error: { code: 'messaging/registration-token-not-registered' } },
+            { success: false, error: { code: 'messaging/message-rate-exceeded' } },
+          ],
+        })
+        .mockResolvedValueOnce({ responses: [{ success: true }] });
+
+      const send = service.notifyNewVideoIfEligible(baseVideo);
+      await jest.advanceTimersByTimeAsync(9_999);
+      expect(sendEachForMulticast).toHaveBeenCalledTimes(1);
+      await jest.runAllTimersAsync();
+      await send;
+
+      expect(sendEachForMulticast).toHaveBeenCalledTimes(2);
+      const [first, second] = sendEachForMulticast.mock.calls.map(([message]) => message);
+      expect(second).toEqual({ ...first, tokens: ['temporary'] });
+      expect(prisma.userDeviceToken.deleteMany).toHaveBeenCalledWith({
+        where: { token: { in: ['invalid'] } },
+      });
+    } finally {
+      jest.useRealTimers();
+    }
+  });
+
+  it('backs off and retries an explicit temporary batch error only once', async () => {
+    jest.useFakeTimers();
+    try {
+      const { service, sendEachForMulticast } = makeVideoPushService();
+      sendEachForMulticast.mockRejectedValue({ code: 'messaging/internal-error' });
+
+      const send = service.notifyNewVideoIfEligible(baseVideo);
+      await jest.runAllTimersAsync();
+      await send;
+
+      expect(sendEachForMulticast).toHaveBeenCalledTimes(2);
+      expect(sendEachForMulticast.mock.calls[1][0]).toEqual(
+        sendEachForMulticast.mock.calls[0][0],
+      );
+    } finally {
+      jest.useRealTimers();
+    }
+  });
+
   it('logs warning and continues when sendEachForMulticast throws', async () => {
     const { service, sendEachForMulticast } = makeVideoPushService();
     sendEachForMulticast.mockRejectedValueOnce(new Error('network timeout'));
     await expect(service.notifyNewVideoIfEligible(baseVideo)).resolves.toBeUndefined();
+    expect(sendEachForMulticast).toHaveBeenCalledTimes(1);
+  });
+
+  describe('Redis-backed video pushes', () => {
+    const rows = [
+      { id: 'id-ok', userId: 'u1', token: 'accepted-token' },
+      { id: 'id-temp', userId: 'u2', token: 'temporary-token' },
+      { id: 'id-dead', userId: 'u3', token: 'dead-token' },
+      { id: 'id-changed', userId: 'new-owner', token: 'changed-owner-token' },
+    ];
+    const job = () => ({
+      videoId: 'vid123',
+      channelId: 'UC123',
+      expiresAt: Date.now() + 3_600_000,
+      attempt: 0,
+      payload: { type: 'new_video', videoId: 'vid123' },
+      recipients: rows.map((row) => ({
+        id: row.id, userId: row.id === 'id-changed' ? 'old-owner' : row.userId,
+      })),
+    });
+
+    it('enqueues recipients without raw tokens even if Firebase is temporarily unavailable', async () => {
+      const { service, cache, firebaseAdmin, prisma, sendEachForMulticast } = makeVideoPushService();
+      cache.isEnabled.mockReturnValue(true);
+      cache.evalQueueScript.mockResolvedValue(1);
+      firebaseAdmin.getApp.mockReturnValue(null);
+      prisma.userDeviceToken.findMany.mockResolvedValue(rows);
+
+      await service.notifyNewVideoIfEligible(baseVideo);
+
+      const [, keys, args] = cache.evalQueueScript.mock.calls[0];
+      expect(keys[0]).toContain('christian_tube');
+      const payload = JSON.parse(args.at(-1));
+      expect(payload.recipients[0]).toEqual({ id: 'id-ok', userId: 'u1' });
+      expect(JSON.stringify(payload)).not.toContain('accepted-token');
+      expect(sendEachForMulticast).not.toHaveBeenCalled();
+    });
+
+    it('does not send directly after an ambiguous Redis enqueue failure', async () => {
+      const { service, cache, prisma, sendEachForMulticast } = makeVideoPushService();
+      cache.isEnabled.mockReturnValue(true);
+      cache.evalQueueScript.mockRejectedValue(new Error('no Redis acknowledgment'));
+      prisma.userDeviceToken.findMany.mockResolvedValue(rows);
+
+      await expect(service.notifyNewVideoIfEligible(baseVideo)).resolves.toBeUndefined();
+      expect(sendEachForMulticast).not.toHaveBeenCalled();
+    });
+
+    it('acknowledges accepted recipients and retries only eligible temporary failures', async () => {
+      const { service, cache, prisma, sendEachForMulticast } = makeVideoPushService();
+      cache.isEnabled.mockReturnValue(true);
+      cache.evalQueueScript
+        .mockResolvedValueOnce(['vid123:0'])
+        .mockResolvedValueOnce(JSON.stringify(job()))
+        .mockResolvedValueOnce(1);
+      prisma.userDeviceToken.findMany.mockResolvedValue(rows);
+      sendEachForMulticast.mockResolvedValueOnce({
+        responses: [
+          { success: true },
+          { success: false, error: { code: 'messaging/message-rate-exceeded' } },
+          { success: false, error: { code: 'messaging/registration-token-not-registered' } },
+        ],
+      });
+
+      await service.drainVideoPushQueue();
+
+      expect(sendEachForMulticast).toHaveBeenCalledTimes(1);
+      expect(sendEachForMulticast.mock.calls[0][0].tokens).toEqual([
+        'accepted-token', 'temporary-token', 'dead-token',
+      ]);
+      const [, , settleArgs] = cache.evalQueueScript.mock.calls[2];
+      expect(JSON.parse(settleArgs[2])).toMatchObject({
+        attempt: 1,
+        recipients: [{ id: 'id-temp', userId: 'u2' }],
+      });
+      expect(settleArgs[3]).toBeGreaterThan(Date.now() + 55_000);
+      expect(prisma.userDeviceToken.deleteMany).toHaveBeenCalledWith({
+        where: { OR: [rows[2]] },
+      });
+    });
+
+    it('settles a fully accepted batch without keeping a retry payload', async () => {
+      const { service, cache, prisma, sendEachForMulticast } = makeVideoPushService();
+      cache.isEnabled.mockReturnValue(true);
+      cache.evalQueueScript
+        .mockResolvedValueOnce(['vid123:0'])
+        .mockResolvedValueOnce(JSON.stringify({ ...job(), recipients: [rows[0]] }))
+        .mockResolvedValueOnce(1);
+      prisma.userDeviceToken.findMany.mockResolvedValue([rows[0]]);
+
+      await service.drainVideoPushQueue();
+
+      expect(sendEachForMulticast).toHaveBeenCalledTimes(1);
+      expect(cache.evalQueueScript.mock.calls[2][2].slice(2)).toEqual(['', 0, 0]);
+    });
+
+    it('settles expired, unsubscribed, and exhausted work without retaining jobs', async () => {
+      const { service, cache, prisma, sendEachForMulticast } = makeVideoPushService();
+      cache.isEnabled.mockReturnValue(true);
+      cache.evalQueueScript
+        .mockResolvedValueOnce(['old:0', 'unsubscribed:0', 'vid123:0'])
+        .mockResolvedValueOnce(JSON.stringify({ ...job(), expiresAt: Date.now() - 1 }))
+        .mockResolvedValueOnce(1)
+        .mockResolvedValueOnce(JSON.stringify(job()))
+        .mockResolvedValueOnce(1)
+        .mockResolvedValueOnce(JSON.stringify({ ...job(), attempt: 5 }))
+        .mockResolvedValueOnce(1);
+      prisma.userDeviceToken.findMany.mockResolvedValueOnce([]).mockResolvedValueOnce([rows[0]]);
+      sendEachForMulticast.mockRejectedValueOnce({ code: 'app/network-error' });
+
+      await service.drainVideoPushQueue();
+
+      expect(sendEachForMulticast).toHaveBeenCalledTimes(1);
+      for (const index of [2, 4, 6]) {
+        expect(cache.evalQueueScript.mock.calls[index][2].slice(2)).toEqual(['', 0, 0]);
+      }
+    });
   });
 
   it('skips when firebase admin is unconfigured or no subscribed tokens exist', async () => {
