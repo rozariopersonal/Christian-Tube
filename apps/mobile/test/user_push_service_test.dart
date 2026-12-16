@@ -484,6 +484,41 @@ void main() {
       ).called(1);
     });
 
+    test('headless notification setup creates the channel without asking permission',
+        () async {
+      final mockPlugin = _MockLocalNotifPlugin();
+      final mockAndroid = _MockAndroidLocalNotifPlugin();
+      when(
+        () => mockPlugin.initialize(
+          any(),
+          onDidReceiveNotificationResponse:
+              any(named: 'onDidReceiveNotificationResponse'),
+          onDidReceiveBackgroundNotificationResponse:
+              any(named: 'onDidReceiveBackgroundNotificationResponse'),
+        ),
+      ).thenAnswer((_) async => true);
+      when(
+        () => mockPlugin.resolvePlatformSpecificImplementation<
+            AndroidFlutterLocalNotificationsPlugin>(),
+      ).thenReturn(mockAndroid);
+      when(() => mockAndroid.requestNotificationsPermission())
+          .thenThrow(StateError('No Android activity in the background'));
+      when(() => mockAndroid.createNotificationChannel(any()))
+          .thenAnswer((_) async {});
+
+      await NotificationService().initialize(
+        pluginOverride: mockPlugin,
+        requestPermission: false,
+      );
+
+      verifyNever(() => mockAndroid.requestNotificationsPermission());
+      final channel = verify(
+        () => mockAndroid.createNotificationChannel(captureAny()),
+      ).captured.single as AndroidNotificationChannel;
+      expect(channel.id, endsWith('_new_videos_channel'));
+      expect(channel.importance, Importance.high);
+    });
+
     test('NotificationService.initialize creates new_videos channel on Android',
         () async {
       final mockPlugin = _MockLocalNotifPlugin();

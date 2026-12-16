@@ -65,6 +65,7 @@ class NotificationService {
 
   Future<void> initialize({
     FlutterLocalNotificationsPlugin? pluginOverride,
+    bool requestPermission = true,
   }) async {
     const AndroidInitializationSettings initializationSettingsAndroid =
         AndroidInitializationSettings('@mipmap/ic_launcher');
@@ -100,20 +101,26 @@ class NotificationService {
       onDidReceiveBackgroundNotificationResponse: notificationTapBackground,
     );
 
-    // Request notification permission for Android 13+ (API 33+) and ensure channels exist
-    await ensureAndroidNotificationSetup(pluginOverride: plugin);
+    await ensureAndroidNotificationSetup(
+      pluginOverride: plugin,
+      requestPermission: requestPermission,
+    );
   }
 
-  /// Ensures Android notification permission and the new-videos channel exist.
-  /// Safe to call after MainActivity is attached (e.g. on app upgrade or resume).
+  /// Creates the new-videos channel and optionally requests permission.
+  /// Permission requires an attached Android activity; background delivery
+  /// must use the permission already granted by the user.
   Future<void> ensureAndroidNotificationSetup({
     FlutterLocalNotificationsPlugin? pluginOverride,
+    bool requestPermission = true,
   }) async {
     final plugin = pluginOverride ?? _notificationsPlugin;
     final androidImplementation = plugin
         .resolvePlatformSpecificImplementation<AndroidFlutterLocalNotificationsPlugin>();
     if (androidImplementation != null) {
-      await androidImplementation.requestNotificationsPermission();
+      if (requestPermission) {
+        await androidImplementation.requestNotificationsPermission();
+      }
       await androidImplementation.createNotificationChannel(
         AndroidNotificationChannel(
           '${AppConfig.instanceId}_new_videos_channel',
