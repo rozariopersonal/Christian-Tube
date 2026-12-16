@@ -34,11 +34,14 @@ class SessionBootstrap {
   Future<SessionBootstrapResult> bootstrapIfNeeded({
     required User cachedUser,
     required Future<String?> Function() fetchSilentGoogleIdToken,
+    Future<void> Function(Future<void> Function())? commitLocalChange,
   }) async {
+    Future<void> commit(Future<void> Function() change) =>
+        commitLocalChange == null ? change() : commitLocalChange(change);
     final isLegacyGuest =
         cachedUser.id.startsWith('guest_') || cachedUser.id.startsWith('user_');
     if (isLegacyGuest) {
-      await _store.clearAuthSessionKeysOnly(legacyGuestUserId: cachedUser.id);
+      await commit(() => _store.clearAuthSessionKeysOnly(legacyGuestUserId: cachedUser.id));
       return const SessionBootstrapResult(cleared: true);
     }
 
@@ -58,7 +61,7 @@ class SessionBootstrap {
       if (idToken == null || idToken.isEmpty) {
         final existingAccess = await _store.getAccessToken();
         if (existingAccess == null || existingAccess.isEmpty) {
-          await _store.clearSessionTokensOnly();
+          await commit(_store.clearSessionTokensOnly);
           return SessionBootstrapResult(user: cachedUser, sessionExpired: true);
         }
         return SessionBootstrapResult(user: cachedUser);
@@ -70,15 +73,15 @@ class SessionBootstrap {
         deviceLabel: deviceLabel,
       );
       final migratedUser = res.user ?? cachedUser;
-      await _store.saveSession(
+      await commit(() => _store.saveSession(
         user: migratedUser,
         accessToken: res.accessToken,
         refreshToken: res.refreshToken,
         sessionId: res.sessionId,
-      );
+      ));
       return SessionBootstrapResult(user: migratedUser, migrated: true);
     } on SessionUnrecoverableException {
-      await _store.clearSessionTokensOnly();
+      await commit(_store.clearSessionTokensOnly);
       return SessionBootstrapResult(user: cachedUser, sessionExpired: true);
     } catch (e) {
       debugPrint('Google silent bootstrap skipped: $e');

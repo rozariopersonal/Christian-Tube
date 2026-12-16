@@ -25,6 +25,9 @@
         android:label="ChristianApp"
         android:name="${applicationName}"
         android:icon="@mipmap/ic_launcher"
+        android:allowBackup="false"
+        android:fullBackupContent="@xml/no_app_backup"
+        android:dataExtractionRules="@xml/no_app_data_transfer"
         android:usesCleartextTraffic="true">
 
         <provider

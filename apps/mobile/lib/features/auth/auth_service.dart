@@ -164,6 +164,9 @@ class AuthService extends ChangeNotifier {
       await _bootstrap.bootstrapIfNeeded(
         cachedUser: user,
         fetchSilentGoogleIdToken: _fetchSilentGoogleIdToken,
+        commitLocalChange: (change) => _withAuthStorageLock(() async {
+          if (operationVersion == _authOperationVersion) await change();
+        }),
       );
       return;
     }
@@ -180,6 +183,9 @@ class AuthService extends ChangeNotifier {
     final result = await _bootstrap.bootstrapIfNeeded(
       cachedUser: user,
       fetchSilentGoogleIdToken: _fetchSilentGoogleIdToken,
+      commitLocalChange: (change) => _withAuthStorageLock(() async {
+        if (operationVersion == _authOperationVersion) await change();
+      }),
     );
     if (operationVersion != _authOperationVersion) return;
     if (result.cleared) {
@@ -239,12 +245,17 @@ class AuthService extends ChangeNotifier {
                 : account.email.split('@').first,
             photoUrl: account.photoUrl,
           );
-      await _tokenStore.saveSession(
-        user: user,
-        accessToken: res.accessToken,
-        refreshToken: res.refreshToken,
-        sessionId: res.sessionId,
-      );
+      final saved = await _withAuthStorageLock(() async {
+        if (operationVersion != _authOperationVersion) return false;
+        await _tokenStore.saveSession(
+          user: user,
+          accessToken: res.accessToken,
+          refreshToken: res.refreshToken,
+          sessionId: res.sessionId,
+        );
+        return true;
+      });
+      if (!saved || operationVersion != _authOperationVersion) return null;
       _currentUser = user;
       _sessionExpired = false;
       notifyListeners();
@@ -537,6 +548,10 @@ class AuthService extends ChangeNotifier {
       } catch (error) {
         debugPrint('Could not read auth credentials for remote logout: $error');
       }
+      // Startup uses this cached identity to restore a local session. Remove
+      // it before awaiting Google or Android push-token cleanup.
+      await _attemptCleanup(_tokenStore.clearCachedUser);
+
       if (accessToken != null &&
           accessToken.isNotEmpty &&
           sessionId != null &&
@@ -560,7 +575,7 @@ class AuthService extends ChangeNotifier {
       } catch (error) {
         debugPrint('Auth storage cleanup warning: $error');
         try {
-          await _tokenStore.clearSessionTokensOnly();
+          await _tokenStore.clearAuthSessionKeysOnly();
         } catch (fallbackError) {
           debugPrint('Auth token fallback cleanup warning: $fallbackError');
         }

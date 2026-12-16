@@ -196,6 +196,81 @@ void main() {
       expect(savedScripture.savedCountNotifier.value, 0);
     });
 
+    test('signOut removes the cached account before provider cleanup completes', () async {
+      const user = User(id: 'signed-in', email: '', displayName: 'Reader');
+      final store = AuthTokenStore.instance;
+      await store.saveSession(user: user, accessToken: 'access');
+
+      final providerStarted = Completer<void>();
+      final providerCompleted = Completer<void>();
+      final google = MockGoogleSignIn();
+      when(() => google.signOut()).thenAnswer((_) async {
+        providerStarted.complete();
+        await providerCompleted.future;
+        return null;
+      });
+
+      final auth = AuthService(
+        googleSignInForTesting: google,
+        initialUserForTesting: user,
+        skipInitialLoad: true,
+        registerAsShared: false,
+      );
+      addTearDown(auth.dispose);
+
+      final signOut = auth.signOut();
+      await providerStarted.future;
+      try {
+        expect(await store.readUser(), isNull);
+        expect(auth.isAuthenticated, isFalse);
+      } finally {
+        providerCompleted.complete();
+        await signOut;
+      }
+      expect(await store.getAccessToken(), isNull);
+    });
+
+    test('a delayed legacy exchange cannot persist after sign-out', () async {
+      const user = User(id: 'reader-id', email: '', displayName: 'Reader');
+      final store = AuthTokenStore.instance;
+      await store.saveSession(user: user, accessToken: 'old-access');
+      final started = Completer<void>();
+      final exchange = Completer<AuthSessionResult>();
+      final client = MockAuthSessionClient();
+      when(() => client.exchangeGoogle(
+            idToken: any(named: 'idToken'),
+            deviceId: any(named: 'deviceId'),
+            deviceLabel: any(named: 'deviceLabel'),
+          )).thenAnswer((_) {
+        started.complete();
+        return exchange.future;
+      });
+      var signedIn = true;
+      final migration = SessionBootstrap(store: store, client: client)
+          .bootstrapIfNeeded(
+        cachedUser: user,
+        fetchSilentGoogleIdToken: () async => 'provider-token',
+        commitLocalChange: (change) async {
+          if (signedIn) await change();
+        },
+      );
+      await started.future;
+      signedIn = false;
+      await store.clearAllExceptDeviceId();
+      exchange.complete(const AuthSessionResult(
+        accessToken: 'stale-token',
+        refreshToken: 'stale-refresh',
+        sessionId: 'stale-session',
+        expiresIn: 900,
+        user: user,
+      ));
+      await migration;
+
+      expect(await store.readUser(), isNull);
+      expect(await store.getAccessToken(), isNull);
+      expect(await store.getRefreshToken(), isNull);
+    });
+
     test('account switching preserves selected Google account for exchange', () async {
       const oldUser = User(id: 'old-user', email: 'old@example.com', displayName: 'Old User');
       const nextUser = User(id: 'new-user', email: 'new@example.com', displayName: 'New User');
