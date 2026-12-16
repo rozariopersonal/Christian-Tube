@@ -573,6 +573,7 @@ class _ChristianAppState extends State<ChristianApp> {
     };
     UserPushService.instance.initialize(
       onNavigate: (route) => _router.push(route),
+      authService: _authService,
     );
     // Initialize admin FCM push & pending badge when signed in as Admin
     _wasAdmin = _authService.isAdmin;

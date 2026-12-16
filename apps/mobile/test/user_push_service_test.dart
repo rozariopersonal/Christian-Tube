@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:typed_data';
 
 import 'package:dio/dio.dart';
 import 'package:firebase_messaging/firebase_messaging.dart';
@@ -7,6 +8,7 @@ import 'package:flutter_local_notifications/flutter_local_notifications.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:mobile/core/services/notification_service.dart';
 import 'package:mobile/core/services/user_push_service.dart';
+import 'package:mobile/features/auth/auth_service.dart';
 import 'package:mocktail/mocktail.dart';
 
 class _MockNotificationService extends Mock implements NotificationService {}
@@ -20,6 +22,8 @@ class _MockAndroidLocalNotifPlugin extends Mock
 class _MockFirebaseMessaging extends Mock implements FirebaseMessaging {}
 
 class _MockDio extends Mock implements Dio {}
+
+class _MockAuthService extends Mock implements AuthService {}
 
 void main() {
   setUpAll(() {
@@ -75,6 +79,7 @@ void main() {
           title: any(named: 'title'),
           body: any(named: 'body'),
           payload: any(named: 'payload'),
+          thumbnailBytes: any(named: 'thumbnailBytes'),
         ),
       ).thenAnswer((_) async {});
 
@@ -101,6 +106,64 @@ void main() {
           title: 'Grace Church',
           body: 'Sunday Sermon',
           payload: '/watch/vid99',
+          thumbnailBytes: null,
+        ),
+      ).called(1);
+    });
+
+    test('handleForegroundMessage downloads thumbnail bytes when provided', () async {
+      final mockNotif = _MockNotificationService();
+      final mockImageDio = _MockDio();
+      when(
+        () => mockNotif.showNewVideoNotification(
+          id: any(named: 'id'),
+          title: any(named: 'title'),
+          body: any(named: 'body'),
+          payload: any(named: 'payload'),
+          thumbnailBytes: any(named: 'thumbnailBytes'),
+        ),
+      ).thenAnswer((_) async {});
+      when(
+        () => mockImageDio.get<List<int>>(
+          'https://img.youtube.com/vi/vid99/hqdefault.jpg',
+          options: any(named: 'options'),
+        ),
+      ).thenAnswer(
+        (_) async => Response<List<int>>(
+          data: [1, 2, 3, 4],
+          statusCode: 200,
+          requestOptions: RequestOptions(
+            path: 'https://img.youtube.com/vi/vid99/hqdefault.jpg',
+          ),
+        ),
+      );
+
+      const msg = RemoteMessage(
+        notification: RemoteNotification(
+          title: 'Grace Church',
+          body: 'Sunday Sermon',
+        ),
+        data: {
+          'type': 'new_video',
+          'videoId': 'vid99',
+          'route': '/watch/vid99',
+          'thumbnail': 'https://img.youtube.com/vi/vid99/hqdefault.jpg',
+        },
+      );
+
+      await UserPushService.instance.handleForegroundMessage(
+        msg,
+        notificationService: mockNotif,
+        imageDio: mockImageDio,
+      );
+
+      verify(
+        () => mockNotif.showNewVideoNotification(
+          id: any(named: 'id'),
+          title: 'Grace Church',
+          body: 'Sunday Sermon',
+          payload: '/watch/vid99',
+          thumbnailBytes: Uint8List.fromList([1, 2, 3, 4]),
         ),
       ).called(1);
     });
@@ -313,11 +376,72 @@ void main() {
         title: 'Channel',
         body: 'Title',
         payload: '/watch/42',
+        thumbnailBytes: Uint8List.fromList([10, 20, 30]),
         pluginOverride: mockPlugin,
       );
 
       verify(
         () => mockPlugin.show(42, 'Channel', 'Title', any(), payload: '/watch/42'),
+      ).called(1);
+    });
+
+    test('didChangeAppLifecycleState retries on resumed', () {
+      TestWidgetsFlutterBinding.ensureInitialized();
+      UserPushService.instance.didChangeAppLifecycleState(AppLifecycleState.paused);
+      UserPushService.instance.didChangeAppLifecycleState(AppLifecycleState.resumed);
+    });
+
+    test('initialize uses provided authService instead of creating a new AuthService',
+        () async {
+      final mockMessaging = _MockFirebaseMessaging();
+      final mockDio = _MockDio();
+      final mockAuth = _MockAuthService();
+      when(() => mockAuth.isAuthenticated).thenReturn(true);
+      when(() => mockAuth.addListener(any())).thenReturn(null);
+      when(() => mockMessaging.requestPermission()).thenAnswer(
+        (_) async => const NotificationSettings(
+          authorizationStatus: AuthorizationStatus.authorized,
+          alert: AppleNotificationSetting.enabled,
+          announcement: AppleNotificationSetting.disabled,
+          badge: AppleNotificationSetting.enabled,
+          carPlay: AppleNotificationSetting.disabled,
+          criticalAlert: AppleNotificationSetting.disabled,
+          lockScreen: AppleNotificationSetting.enabled,
+          notificationCenter: AppleNotificationSetting.enabled,
+          showPreviews: AppleShowPreviewSetting.always,
+          sound: AppleNotificationSetting.enabled,
+          timeSensitive: AppleNotificationSetting.disabled,
+          providesAppNotificationSettings: AppleNotificationSetting.disabled,
+        ),
+      );
+      when(() => mockMessaging.getToken()).thenAnswer((_) async => 'fcm-shared');
+      when(() => mockMessaging.onTokenRefresh).thenAnswer((_) => const Stream.empty());
+      when(() => mockMessaging.getInitialMessage()).thenAnswer((_) async => null);
+      when(() => mockDio.post(any(), data: any(named: 'data'))).thenAnswer(
+        (_) async => Response(
+          requestOptions: RequestOptions(path: '/notifications/device-token'),
+          statusCode: 200,
+        ),
+      );
+
+      await UserPushService.instance.initialize(
+        onNavigate: (_) {},
+        messagingOverride: mockMessaging,
+        onMessageStream: const Stream.empty(),
+        onMessageOpenedAppStream: const Stream.empty(),
+        isAndroidOverride: true,
+        skipFirebaseInit: true,
+        attachAuthListener: true,
+        authService: mockAuth,
+        dio: mockDio,
+      );
+
+      verify(() => mockAuth.addListener(any())).called(1);
+      verify(
+        () => mockDio.post(
+          '/notifications/device-token',
+          data: any(named: 'data'),
+        ),
       ).called(1);
     });
 

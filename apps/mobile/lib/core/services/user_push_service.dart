@@ -1,3 +1,4 @@
+import 'dart:typed_data';
 import 'package:dio/dio.dart';
 import 'package:firebase_core/firebase_core.dart';
 import 'package:firebase_messaging/firebase_messaging.dart';
@@ -19,7 +20,7 @@ Future<void> appFcmBackgroundHandler(RemoteMessage message) async {
   }
 }
 
-class UserPushService {
+class UserPushService with WidgetsBindingObserver {
   static final UserPushService instance = UserPushService._();
   UserPushService._();
 
@@ -27,7 +28,9 @@ class UserPushService {
   String? _syncedForToken;
   bool _initialized = false;
   bool _authListenerAttached = false;
+  bool _lifecycleObserverAttached = false;
   void Function(String route)? _onNavigate;
+  AuthService? _authService;
 
   bool get _isAndroid =>
       !kIsWeb && defaultTargetPlatform == TargetPlatform.android;
@@ -36,11 +39,28 @@ class UserPushService {
 
   @visibleForTesting
   void resetForTest() {
+    if (_lifecycleObserverAttached) {
+      WidgetsBinding.instance.removeObserver(this);
+      _lifecycleObserverAttached = false;
+    }
     _registeredToken = null;
     _syncedForToken = null;
     _initialized = false;
     _authListenerAttached = false;
     _onNavigate = null;
+    _authService = null;
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state != AppLifecycleState.resumed) return;
+    if (!_initialized && _onNavigate != null) {
+      initialize(onNavigate: _onNavigate!);
+      return;
+    }
+    if (_registeredToken != null && _syncedForToken != _registeredToken) {
+      syncTokenIfSignedIn();
+    }
   }
 
   static String? extractRouteFromMessage(RemoteMessage message) {
@@ -63,11 +83,22 @@ class UserPushService {
     bool? isAndroidOverride,
     bool skipFirebaseInit = false,
     bool attachAuthListener = true,
+    AuthService? authService,
     Dio? dio,
     bool? isAuthenticatedOverride,
   }) async {
     _onNavigate = onNavigate;
+    if (authService != null) {
+      _authService = authService;
+    }
     if (!(isAndroidOverride ?? _isAndroid) || _initialized) return;
+
+    if (!_lifecycleObserverAttached) {
+      try {
+        WidgetsBinding.instance.addObserver(this);
+        _lifecycleObserverAttached = true;
+      } catch (_) {}
+    }
 
     try {
       if (!skipFirebaseInit) {
@@ -75,6 +106,7 @@ class UserPushService {
           await Firebase.initializeApp();
         }
         FirebaseMessaging.onBackgroundMessage(appFcmBackgroundHandler);
+        await NotificationService().ensureAndroidNotificationSetup().catchError((_) {});
       }
 
       final messaging = messagingOverride ?? FirebaseMessaging.instance;
@@ -98,10 +130,11 @@ class UserPushService {
         );
       });
 
-      if (attachAuthListener && !_authListenerAttached) {
+      final auth = _authService ?? AuthService.shared;
+      if (attachAuthListener && !_authListenerAttached && auth != null) {
         _authListenerAttached = true;
-        AuthService().addListener(() {
-          if (AuthService().isAuthenticated) {
+        auth.addListener(() {
+          if (auth.isAuthenticated) {
             syncTokenIfSignedIn();
           }
         });
@@ -139,6 +172,7 @@ class UserPushService {
   Future<void> handleForegroundMessage(
     RemoteMessage message, {
     NotificationService? notificationService,
+    Dio? imageDio,
   }) async {
     final route = extractRouteFromMessage(message);
     if (route == null) return;
@@ -154,11 +188,36 @@ class UserPushService {
     final videoId = message.data['videoId']?.toString() ?? route;
     final notifId = videoId.hashCode & 0x7fffffff;
 
+    final imageUrl =
+        message.notification?.android?.imageUrl ??
+        message.data['thumbnail']?.toString();
+    Uint8List? thumbnailBytes;
+    if (imageUrl != null && imageUrl.trim().isNotEmpty) {
+      try {
+        final client =
+            imageDio ??
+            Dio(
+              BaseOptions(
+                connectTimeout: const Duration(seconds: 3),
+                receiveTimeout: const Duration(seconds: 3),
+              ),
+            );
+        final res = await client.get<List<int>>(
+          imageUrl.trim(),
+          options: Options(responseType: ResponseType.bytes),
+        );
+        if (res.data != null && res.data!.isNotEmpty) {
+          thumbnailBytes = Uint8List.fromList(res.data!);
+        }
+      } catch (_) {}
+    }
+
     await (notificationService ?? NotificationService()).showNewVideoNotification(
       id: notifId,
       title: title,
       body: body,
       payload: route,
+      thumbnailBytes: thumbnailBytes,
     );
   }
 
@@ -169,7 +228,10 @@ class UserPushService {
   }) async {
     final token = tokenOverride ?? _registeredToken;
     if (token == null || token.isEmpty) return;
-    if (!(isAuthenticatedOverride ?? AuthService().isAuthenticated)) return;
+    final isAuth =
+        isAuthenticatedOverride ??
+        ((_authService ?? AuthService.shared)?.isAuthenticated ?? false);
+    if (!isAuth) return;
     if (_syncedForToken == token) return;
 
     try {
