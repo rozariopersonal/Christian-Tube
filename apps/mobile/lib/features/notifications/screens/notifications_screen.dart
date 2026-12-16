@@ -10,11 +10,13 @@ import '../services/notifications_feed_service.dart';
 class NotificationsScreen extends StatefulWidget {
   final NotificationsFeedService? feedService;
   final void Function(String route, {bool playNow})? onOpenRoute;
+  final Future<bool> Function(Video)? onSaveWatchLater;
 
   const NotificationsScreen({
     super.key,
     this.feedService,
     this.onOpenRoute,
+    this.onSaveWatchLater,
   });
 
   @override
@@ -106,11 +108,14 @@ class _NotificationsScreenState extends State<NotificationsScreen> {
     final owner = AuthService.shared?.currentUser?.id;
     var saved = false;
     try {
-      if (owner != null) {
+      final saveOverride = widget.onSaveWatchLater;
+      if (saveOverride != null) {
+        saved = await saveOverride(video);
+      } else if (owner != null) {
         saved = await WatchLaterService.instance.saveFromNotification(video, userId: owner);
-        if (saved && AuthService.shared?.currentUser?.id == owner) {
-          await _service.markRead(videoId: video.id);
-        }
+      }
+      if (saved && (saveOverride != null || AuthService.shared?.currentUser?.id == owner)) {
+        await _service.markRead(videoId: video.id);
       }
     } catch (_) {}
     if (!mounted) return;

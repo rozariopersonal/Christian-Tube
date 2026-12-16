@@ -43,6 +43,7 @@ class VideoFeedScreen extends StatefulWidget {
 class _VideoFeedScreenState extends State<VideoFeedScreen> {
   static double _savedScrollOffset = 0.0;
   static const double _headerVisualSize = 30.0;
+  static const _headerActionConstraints = BoxConstraints(minWidth: kMinInteractiveDimension, minHeight: kMinInteractiveDimension);
 
   late final VideoService _videoService = widget.videoService ?? VideoService();
   late final ChannelService _channelService =
@@ -345,6 +346,8 @@ class _VideoFeedScreenState extends State<VideoFeedScreen> {
                         final unseen = NotificationsFeedService.instance.unseenCount;
                         return IconButton(
                           iconSize: _headerVisualSize,
+                          constraints: _headerActionConstraints,
+                          visualDensity: VisualDensity.standard,
                           icon: Badge.count(
                             count: unseen,
                             isLabelVisible: unseen > 0,
@@ -362,6 +365,8 @@ class _VideoFeedScreenState extends State<VideoFeedScreen> {
                       key: TourTargetRegistry.instance
                           .keyFor(TourKeySlot.feedSearchBtn),
                       iconSize: _headerVisualSize,
+                      constraints: _headerActionConstraints,
+                      visualDensity: VisualDensity.standard,
                       icon: const AiSearchIcon(size: _headerVisualSize),
                       tooltip: 'Search videos & moments',
                       onPressed: () => context.push('/search'),
