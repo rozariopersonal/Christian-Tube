@@ -4,6 +4,7 @@ import { TestBed } from '@angular/core/testing';
 import { ActivatedRoute, convertToParamMap, provideRouter, Router } from '@angular/router';
 import { BehaviorSubject, of } from 'rxjs';
 import { vi } from 'vitest';
+import { AiSearchLauncherService } from '../../../core/services/ai-search-launcher.service';
 import { ChannelService } from '../../channels/services/channel.service';
 import { Video } from '../models/video.model';
 import { VideoService } from '../services/video.service';
@@ -115,4 +116,44 @@ describe('WatchVideoComponent Play Now', () => {
     expect(component.video()).toEqual(next);
     expect(component.library.queue()).toEqual([]);
   });
+  it('only launches Ask AI once the current video has verified captions', async () => {
+    const first = { ...current, id: 'aaaaaaaaaaa', hasCaptions: false };
+    const second = { ...next, id: 'bbbbbbbbbbb' };
+    const third = { ...current, id: 'ccccccccccc', hasCaptions: true };
+    params.next(convertToParamMap({ id: first.id }));
+    vi.spyOn(videoService, 'fetchVideoById').mockImplementation(async (id) =>
+      [first, second, third].find((video) => video.id === id) ?? null);
+    let resolveFirst!: (available: boolean) => void;
+    let resolveSecond!: (available: boolean) => void;
+    const probe = vi.spyOn(videoService, 'fetchVideoCaptionStatus').mockImplementation((id) =>
+      new Promise((resolve) => {
+        if (id === first.id) resolveFirst = resolve;
+        else resolveSecond = resolve;
+      }));
+    const launch = vi.spyOn(TestBed.inject(AiSearchLauncherService), 'launchVideoSummary');
+    component.ngOnInit();
+    await Promise.resolve();
+    expect(probe).toHaveBeenCalledWith(first.id);
+    expect(component.canAskAi()).toBe(false);
+    component.askAi();
+    expect(launch).not.toHaveBeenCalled();
+
+    params.next(convertToParamMap({ id: second.id }));
+    await Promise.resolve();
+    expect(probe).toHaveBeenCalledWith(second.id);
+    resolveFirst(true);
+    await Promise.resolve();
+    expect(component.canAskAi()).toBe(false);
+    resolveSecond(true);
+    await Promise.resolve();
+    expect(component.canAskAi()).toBe(true);
+    component.askAi();
+    expect(launch).toHaveBeenCalledWith({ videoId: second.id, title: second.title });
+
+    params.next(convertToParamMap({ id: third.id }));
+    await Promise.resolve();
+    expect(component.canAskAi()).toBe(true);
+    expect(probe).toHaveBeenCalledTimes(2);
+  });
+
 });
