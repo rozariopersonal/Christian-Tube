@@ -196,6 +196,174 @@ void main() {
       expect(savedScripture.savedCountNotifier.value, 0);
     });
 
+    test('signOut removes the cached account before provider cleanup completes', () async {
+      const user = User(id: 'signed-in', email: '', displayName: 'Reader');
+      final store = AuthTokenStore.instance;
+      await store.saveSession(user: user, accessToken: 'access');
+
+      final providerStarted = Completer<void>();
+      final providerCompleted = Completer<void>();
+      final google = MockGoogleSignIn();
+      when(() => google.signOut()).thenAnswer((_) async {
+        providerStarted.complete();
+        await providerCompleted.future;
+        return null;
+      });
+
+      final auth = AuthService(
+        googleSignInForTesting: google,
+        initialUserForTesting: user,
+        skipInitialLoad: true,
+        registerAsShared: false,
+      );
+      addTearDown(auth.dispose);
+
+      final signOut = auth.signOut();
+      await providerStarted.future;
+      try {
+        expect(await store.readUser(), isNull);
+        expect(auth.isAuthenticated, isFalse);
+      } finally {
+        providerCompleted.complete();
+        await signOut;
+      }
+      expect(await store.getAccessToken(), isNull);
+    });
+
+    test('a delayed legacy exchange cannot persist after sign-out', () async {
+      const user = User(id: 'reader-id', email: '', displayName: 'Reader');
+      final store = AuthTokenStore.instance;
+      await store.saveSession(user: user, accessToken: 'old-access');
+      final started = Completer<void>();
+      final exchange = Completer<AuthSessionResult>();
+      final client = MockAuthSessionClient();
+      when(() => client.exchangeGoogle(
+            idToken: any(named: 'idToken'),
+            deviceId: any(named: 'deviceId'),
+            deviceLabel: any(named: 'deviceLabel'),
+          )).thenAnswer((_) {
+        started.complete();
+        return exchange.future;
+      });
+      var signedIn = true;
+      final migration = SessionBootstrap(store: store, client: client)
+          .bootstrapIfNeeded(
+        cachedUser: user,
+        fetchSilentGoogleIdToken: () async => 'provider-token',
+        commitLocalChange: (change) async {
+          if (signedIn) await change();
+        },
+      );
+      await started.future;
+      signedIn = false;
+      await store.clearAllExceptDeviceId();
+      exchange.complete(const AuthSessionResult(
+        accessToken: 'stale-token',
+        refreshToken: 'stale-refresh',
+        sessionId: 'stale-session',
+        expiresIn: 900,
+        user: user,
+      ));
+      await migration;
+
+      expect(await store.readUser(), isNull);
+      expect(await store.getAccessToken(), isNull);
+      expect(await store.getRefreshToken(), isNull);
+    });
+
+    test('refresh can renew an intended sign-in through the silent Google fallback', () async {
+      const user = User(id: 'reader-refresh', email: '', displayName: 'Reader');
+      final google = MockGoogleSignIn();
+      final account = MockGoogleSignInAccount();
+      final identity = MockGoogleSignInAuthentication();
+      final client = MockAuthSessionClient();
+      when(() => google.signInSilently()).thenAnswer((_) async => account);
+      when(() => account.authentication).thenAnswer((_) async => identity);
+      when(() => identity.idToken).thenReturn('silent-provider-token');
+      when(() => client.exchangeGoogle(
+            idToken: 'silent-provider-token',
+            deviceId: any(named: 'deviceId'),
+            deviceLabel: any(named: 'deviceLabel'),
+          )).thenAnswer((_) async => const AuthSessionResult(
+            accessToken: 'renewed-access',
+            refreshToken: 'renewed-refresh',
+            sessionId: 'renewed-session',
+            expiresIn: 900,
+            user: user,
+          ));
+
+      final coordinator = RefreshCoordinator.forTesting(client: client);
+      final auth = AuthService(
+        sessionClient: client,
+        refreshCoordinator: coordinator,
+        googleSignInForTesting: google,
+        registerAsShared: false,
+      );
+      addTearDown(auth.dispose);
+
+      expect(await coordinator.refresh(), 'renewed-access');
+      expect(auth.currentUser?.id, user.id);
+      final store = AuthTokenStore.instance;
+      expect(await store.getAccessToken(), 'renewed-access');
+      expect(await store.getRefreshToken(), 'renewed-refresh');
+      expect(await store.getSessionId(), 'renewed-session');
+      expect(await store.readSessionExpired(), isFalse);
+    });
+
+    test('startup expires a cached account with no tokens or silent Google login', () async {
+      const user = User(id: 'reader-tokenless', email: '', displayName: 'Reader');
+      SharedPreferences.setMockInitialValues({
+        AuthTokenStore.keyUser: jsonEncode(user.toJson()),
+        AuthTokenStore.keySessionId: 'obsolete-session',
+      });
+
+      final google = MockGoogleSignIn();
+      final client = MockAuthSessionClient();
+      when(() => google.signInSilently()).thenAnswer((_) async => null);
+      final auth = AuthService(
+        googleSignInForTesting: google,
+        sessionClient: client,
+        refreshCoordinator: RefreshCoordinator.forTesting(client: client),
+        registerAsShared: false,
+      );
+      addTearDown(auth.dispose);
+      final expired = Completer<void>();
+      auth.addListener(() {
+        if (auth.sessionExpired && !expired.isCompleted) expired.complete();
+      });
+
+      await expired.future.timeout(const Duration(seconds: 5));
+      expect(auth.currentUser?.id, user.id);
+      expect(await AuthTokenStore.instance.getSessionId(), isNull);
+      expect(await AuthTokenStore.instance.readSessionExpired(), isTrue);
+      verifyNever(() => client.exchangeGoogle(
+        idToken: any(named: 'idToken'),
+        deviceId: any(named: 'deviceId'),
+        deviceLabel: any(named: 'deviceLabel'),
+      ));
+    });
+
+    test('unrecoverable legacy exchange clears obsolete session tokens', () async {
+      const user = User(id: 'reader-expired', email: '', displayName: 'Reader');
+      final store = AuthTokenStore.instance;
+      await store.saveSession(user: user, accessToken: 'old-token', sessionId: 'old-session');
+      final client = MockAuthSessionClient();
+      when(() => client.exchangeGoogle(
+            idToken: 'rejected-provider-token',
+            deviceId: any(named: 'deviceId'),
+            deviceLabel: any(named: 'deviceLabel'),
+          )).thenThrow(SessionUnrecoverableException(401, 'Revoked'));
+
+      final result = await SessionBootstrap(store: store, client: client).bootstrapIfNeeded(
+        cachedUser: user,
+        fetchSilentGoogleIdToken: () async => 'rejected-provider-token',
+      );
+      expect(result.sessionExpired, isTrue);
+      expect(result.user?.id, user.id);
+      expect(await store.getAccessToken(), isNull);
+      expect(await store.getSessionId(), isNull);
+    });
+
     test('account switching preserves selected Google account for exchange', () async {
       const oldUser = User(id: 'old-user', email: 'old@example.com', displayName: 'Old User');
       const nextUser = User(id: 'new-user', email: 'new@example.com', displayName: 'New User');

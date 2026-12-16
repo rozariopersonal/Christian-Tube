@@ -342,6 +342,12 @@ class BibleController extends ChangeNotifier {
   bool _retryRepair = false;
   bool get downloadFailed => _downloadFailed;
   bool _disposed = false;
+  int _versionSelectionRequest = 0;
+  BibleVersion? _preparingVersion;
+  String? _versionSwitchError;
+
+  BibleVersion? get preparingVersion => _preparingVersion;
+  String? get versionSwitchError => _versionSwitchError;
 
   String _currentBook;
   int _currentChapter;
@@ -547,8 +553,13 @@ class BibleController extends ChangeNotifier {
   Future<void> _fetchData() async {
     _update((s) => s.copyWith(isLoading: true));
     try {
-      await _localBibleService.initialize();
-      await _downloadManager.refreshInstalledList();
+      try {
+        await _localBibleService.initialize();
+        await _downloadManager.refreshInstalledList();
+      } catch (e) {
+        // Storage setup must not leave an inert, empty translation picker.
+        debugPrint('Bible storage setup failed: $e');
+      }
       await _loadSettings();
       if (_disposed) return;
       await _loadVersions();
@@ -598,10 +609,18 @@ class BibleController extends ChangeNotifier {
     BibleVersion? find(String? id) => versions
         .where((version) => version.shortname == id?.toUpperCase())
         .firstOrNull;
-    final choice = (await SharedPreferences.getInstance()).getString(_readerSelectionKey);
+    String? choice;
+    try {
+      choice = (await SharedPreferences.getInstance()).getString(_readerSelectionKey);
+    } catch (e) {
+      debugPrint('Could not restore Bible selection: $e');
+    }
     final selected = _state.selectedVersion ??
         find(initialVersionId) ??
         find(choice) ??
+        (matching.contains(preference.primaryBibleVersionId.toUpperCase())
+            ? find(preference.primaryBibleVersionId)
+            : null) ??
         // Don't resume a legacy auto-selected Tamil copy for readers whose
         // selected languages don't include Tamil.
         (matching.contains(lastRead) ? find(lastRead) : null) ??
@@ -682,7 +701,7 @@ class BibleController extends ChangeNotifier {
   /// (Re)builds the chapter stream and whole-Bible index for the active
   /// version, then buffers the chapter currently selected. Called on startup,
   /// version switch, and after installer changes.
-  Future<void> _loadChapter({bool repair = false, bool forceOnline = false}) async {
+  Future<void> _loadChapter({bool repair = false, bool forceOnline = false, bool allowMissingChapterStream = false}) async {
     if (_state.selectedVersion == null) return;
     final epoch = ++_loadEpoch;
     final version = _state.selectedVersion!;
@@ -691,6 +710,7 @@ class BibleController extends ChangeNotifier {
     _stream = null;
     _downloadFailed = false;
     _retryRepair = repair;
+    var mayStream = forceOnline;
     _update((s) => s.copyWith(
       isLoading: true,
       chapterEmpty: false,
@@ -699,6 +719,7 @@ class BibleController extends ChangeNotifier {
     ));
     try {
       final online = forceOnline || await _downloadManager.prefersOnline(id);
+      mayStream = online;
       if (_disposed || _loadEpoch != epoch) return;
       if (BibleDownloadManager.canDownload(meta) &&
           (repair || (!online && !_downloadManager.isInstalled(id)))) {
@@ -706,8 +727,13 @@ class BibleController extends ChangeNotifier {
         if (_disposed || _loadEpoch != epoch) return;
         if (!installed) {
           _downloadFailed = true;
-          _update((s) => s.copyWith(isLoading: false, chapterEmpty: true));
-          return;
+          if (repair) {
+            _update((s) => s.copyWith(isLoading: false, chapterEmpty: true));
+            return;
+          }
+          // Until an offline copy is ready, show the requested chapter if
+          // the same translation can be streamed without downloading it.
+          mayStream = true;
         }
       }
     } catch (e) {
@@ -718,6 +744,7 @@ class BibleController extends ChangeNotifier {
     }
     _stream = BibleChapterStream(
       version.shortname,
+      allowMissingChapterStream: mayStream || allowMissingChapterStream,
       onChapterLoaded: (bookNumber, chapter, rows) {
         if (_disposed || _loadEpoch != epoch) return;
         _fillChapterRows(rows, bookNumber, chapter);
@@ -775,6 +802,7 @@ class BibleController extends ChangeNotifier {
     if (epoch != _loadEpoch || _disposed) return;
     _fillChapterRows(rows, bn, chapter);
     if (book != _currentBook || chapter != _currentChapter) return;
+    if (rows.isNotEmpty) _downloadFailed = false;
     final indexEmpty = _state.index != null && _state.index!.chapterRowCount(
           bookNumber: bn,
           chapter: chapter,
@@ -956,22 +984,63 @@ class BibleController extends ChangeNotifier {
   Future<void> fetchData() => _fetchData();
 
   Future<void> selectVersionById(String id) async {
-    final version = _state.versions.where((v) => v.shortname == id).firstOrNull;
+    final normalized = id.trim().toUpperCase();
+    final version = _state.versions.where((v) => v.shortname == normalized).firstOrNull;
     if (version != null) await selectVersion(version);
   }
 
   Future<void> selectVersion(BibleVersion version) async {
-    if (saveProgress) {
-      unawaited(_saveReaderSelection(version.shortname));
-    }
-    unawaited(BibleRecentVersionsService()
-        .recordRecentVersion(version.shortname));
+    final request = ++_versionSelectionRequest;
+    _preparingVersion = null;
+    _versionSwitchError = null;
     if (_state.selectedVersion?.shortname == version.shortname &&
-        _stream != null) {
+        _stream != null && !_state.chapterEmpty) {
       _update((s) => s.copyWith(selectedVersion: version));
       _syncAppearanceLanguage();
       return;
     }
+
+    var streamUntilInstalled = false;
+    if (_state.verses.isNotEmpty && !_state.chapterEmpty) {
+      // A switch should not clear a chapter the reader can already read.
+      final book = _currentBook;
+      final chapter = _currentChapter;
+      _preparingVersion = version;
+      notifyListeners();
+      try {
+        final id = version.shortname;
+        final meta = BibleDownloadManager.getMeta(id);
+        final online = await _downloadManager.prefersOnline(id);
+        if (_disposed || request != _versionSelectionRequest) return;
+        if (BibleDownloadManager.canDownload(meta) &&
+            !online && !_downloadManager.isInstalled(id)) {
+          await _downloadManager.downloadVersion(meta);
+        }
+        if (_disposed || request != _versionSelectionRequest) return;
+        streamUntilInstalled = !_downloadManager.isInstalled(id);
+        final rows = await _localBibleService.getChapter(
+          id, book, chapter, allowMissingChapterStream: true,
+        );
+        if (_disposed || request != _versionSelectionRequest) return;
+        _preparingVersion = null;
+        if (book != _currentBook || chapter != _currentChapter) {
+          notifyListeners();
+          return;
+        }
+        if (rows.isEmpty) {
+          _versionSwitchError = 'Could not open this chapter in ${version.name}.';
+          notifyListeners();
+          return;
+        }
+      } catch (e) {
+        if (_disposed || request != _versionSelectionRequest) return;
+        _preparingVersion = null;
+        _versionSwitchError = 'Could not open ${version.name}. Try again.';
+        notifyListeners();
+        return;
+      }
+    }
+
     _scrollTarget = BibleScrollTarget(
       book: _currentBook,
       chapter: _currentChapter,
@@ -983,7 +1052,11 @@ class BibleController extends ChangeNotifier {
           isLoading: true,
         ));
     _syncAppearanceLanguage();
-    await _loadChapter();
+    await _loadChapter(forceOnline: streamUntilInstalled, allowMissingChapterStream: true);
+    if (_disposed || request != _versionSelectionRequest || _state.chapterEmpty ||
+        _state.verses.isEmpty) return;
+    if (saveProgress) await _saveReaderSelection(version.shortname);
+    unawaited(BibleRecentVersionsService().recordRecentVersion(version.shortname));
   }
 
   Future<void> _saveReaderSelection(String id) async {
@@ -1423,7 +1496,7 @@ class BibleController extends ChangeNotifier {
   /// streamed chapter failed to load).
   Future<void> retryCurrentChapter() async {
     if (_disposed) return;
-    if (_stream == null) {
+    if (_stream == null || _downloadFailed) {
       await _loadChapter(repair: _retryRepair);
       return;
     }
@@ -1438,11 +1511,6 @@ class BibleController extends ChangeNotifier {
   Future<void> readSelectedVersionOnline() async {
     final id = _state.selectedVersion?.shortname;
     if (id == null) return;
-    try {
-      await _downloadManager.setReadOnline(id, true);
-    } catch (e) {
-      debugPrint('Could not save online reading mode: $e');
-    }
     if (!_disposed && _state.selectedVersion?.shortname == id) {
       await _loadChapter(forceOnline: true);
     }

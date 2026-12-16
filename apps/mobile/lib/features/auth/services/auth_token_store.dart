@@ -143,6 +143,14 @@ class AuthTokenStore {
     }
   }
 
+  /// Drops the cached identity before sign-out waits on external services.
+  Future<void> clearCachedUser() async {
+    final prefs = await SharedPreferences.getInstance();
+    if (!await prefs.remove(keyUser)) {
+      throw StateError('Could not remove the cached account during sign-out');
+    }
+  }
+
   Future<void> clearSessionTokensOnly() async {
     final prefs = await SharedPreferences.getInstance();
     await prefs.remove(keyAccessToken);

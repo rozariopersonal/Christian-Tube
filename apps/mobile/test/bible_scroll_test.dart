@@ -1,4 +1,10 @@
+import 'package:dio/dio.dart';
+import 'package:mobile/features/engines/scripture/adapters/sqlite_bible_data_adapter.dart';
+import 'dart:async';
+import 'dart:convert';
 import 'dart:io';
+
+import 'package:mobile/features/engines/scripture/services/bible_download_manager.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:path/path.dart' as p;
@@ -9,6 +15,7 @@ import 'package:mobile/core/theme/app_tokens.dart';
 import 'package:mobile/features/bible/controllers/bible_controller.dart';
 import 'package:mobile/features/bible/screens/bible_screen.dart';
 import 'package:mobile/features/bible/widgets/book_chapter_selector.dart';
+import 'package:mobile/features/bible/widgets/verse_text.dart';
 import 'package:mobile/features/engines/scripture/services/book_name_service.dart';
 import 'package:mobile/features/engines/scripture/services/local_bible_service.dart';
 
@@ -288,6 +295,160 @@ void main() {
     expect(controller.state.currentChapter, 4);
     expect(find.text('4'), findsOneWidget);
     expect(find.text('John 4'), findsOneWidget);
+  });
+
+  test('unavailable chapter keeps the translation and text already open', () async {
+    final controller = BibleController(
+      initialVersionId: 'WEB',
+      initialBook: 'John',
+      initialChapter: 4,
+      initialVerse: null,
+      saveProgress: true,
+    );
+    addTearDown(controller.dispose);
+    await controller.init();
+
+    final previous = controller.state.verses.first.text;
+    await controller.selectVersionById('TAOBVSI');
+
+    expect(controller.selectedVersion?.shortname, 'WEB');
+    expect(controller.state.verses.first.text, previous);
+    expect(controller.versionSwitchError, contains('Tamil'));
+    final prefs = await SharedPreferences.getInstance();
+    expect(prefs.getKeys().where((key) => key.startsWith('bible_reader_selection_')), isEmpty);
+  });
+
+  test('Read Online can fetch a chapter absent from an installed copy', () async {
+    var requests = 0;
+    final dio = Dio()..interceptors.add(InterceptorsWrapper(
+      onRequest: (options, handler) {
+        requests++;
+        handler.resolve(Response<dynamic>(
+          requestOptions: options,
+          statusCode: 200,
+          data: [{'verse': 1, 'text': 'Chapter from the mirror'}],
+        ));
+      },
+    ));
+    final adapter = SqliteBibleDataAdapter(
+      overrideDbPath: p.join(tempDir.path, 'bible.db'),
+      chapterClientForTesting: dio,
+    );
+    addTearDown(adapter.close);
+    await adapter.initialize();
+
+    expect(await adapter.getChapter('TAOBVSI', 'John', 4), isEmpty);
+    expect(requests, 0);
+    final rows = await adapter.getChapter(
+      'TAOBVSI', 'John', 4, allowMissingChapterStream: true,
+    );
+    expect(rows.single['text'], 'Chapter from the mirror');
+    expect(requests, 1);
+  });
+
+  BibleDownloadManager pendingKjvDownload(
+    Completer<void> started,
+    Completer<void> finish,
+  ) {
+    return BibleDownloadManager.forTesting(() => Dio()
+      ..interceptors.add(InterceptorsWrapper(
+        onRequest: (options, handler) async {
+          if (!started.isCompleted) started.complete();
+          await finish.future;
+          handler.resolve(Response<List<int>>(
+            requestOptions: options,
+            statusCode: 200,
+            data: utf8.encode(
+              '{"books":[{"b":43,"n":"John","ch":[[],[],["Prepared KJV passage"]]}]}',
+            ),
+          ));
+        },
+      )));
+  }
+
+  testWidgets('a delayed switch shows progress without blanking the passage and saves the new edition',
+      (tester) async {
+    SharedPreferences.setMockInitialValues({});
+    late Completer<void> started;
+    late Completer<void> finish;
+    late BibleController controller;
+    // Keep the network fixture and its futures out of the widget fake clock.
+    await tester.runAsync(() async {
+      started = Completer<void>.sync();
+      finish = Completer<void>.sync();
+      controller = BibleController(
+        initialVersionId: 'WEB',
+        initialBook: 'John',
+        initialChapter: 3,
+        initialVerse: 1,
+        saveProgress: true,
+        downloads: pendingKjvDownload(started, finish),
+      );
+      await controller.init();
+    });
+    addTearDown(controller.dispose);
+    await tester.pumpWidget(MaterialApp(
+      theme: ThemeData.dark().copyWith(extensions: const [AppTokens.dark]),
+      home: BibleScreen(controller: controller),
+    ));
+    await tester.pumpAndSettle();
+
+    final oldVerse = controller.state.verses.first.text;
+    late Future<void> switching;
+    await tester.runAsync(() async {
+      switching = controller.selectVersionById('KJV');
+      await started.future.timeout(const Duration(seconds: 5));
+    });
+    await tester.pump();
+    expect(controller.selectedVersion?.shortname, 'WEB');
+    expect(find.byWidgetPredicate((w) => w is VerseText && w.verse.text == oldVerse), findsWidgets);
+    expect(find.textContaining('Opening '), findsOneWidget);
+    expect(find.byType(LinearProgressIndicator), findsWidgets);
+
+    await tester.runAsync(() async {
+      finish.complete();
+      await switching.timeout(const Duration(seconds: 10));
+      // Selecting the currently open version is an idempotent no-op.
+      await controller.selectVersionById('KJV');
+    });
+    await tester.pumpAndSettle();
+    expect(controller.currentBook, 'John');
+    expect(controller.currentChapter, 3);
+    expect(controller.selectedVersion?.shortname, 'KJV');
+    expect(find.byWidgetPredicate((w) => w is VerseText && w.verse.text == 'Prepared KJV passage'), findsOneWidget);
+    expect(find.textContaining('Opening '), findsNothing);
+
+    final prefs = await SharedPreferences.getInstance();
+    final selectionKey = prefs.getKeys()
+        .singleWhere((key) => key.startsWith('bible_reader_selection_'));
+    expect(prefs.getString(selectionKey), 'KJV');
+  });
+
+  test('a delayed switch does not pull the reader away from a newly opened chapter',
+      () async {
+    final started = Completer<void>();
+    final finish = Completer<void>();
+    final controller = BibleController(
+      initialVersionId: 'WEB',
+      initialBook: 'John',
+      initialChapter: 3,
+      initialVerse: 1,
+      saveProgress: false,
+      downloads: pendingKjvDownload(started, finish),
+    );
+    addTearDown(controller.dispose);
+    await controller.init();
+
+    final switching = controller.selectVersionById('KJV');
+    await started.future;
+    await controller.fetchNextChapter();
+    finish.complete();
+    await switching;
+
+    expect(controller.currentChapter, 4);
+    expect(controller.selectedVersion?.shortname, 'WEB');
+    expect(controller.preparingVersion, isNull);
+    expect(controller.state.verses.first.text, contains('John 4:1'));
   });
 
   testWidgets('Switching version changes chapter title to version language and loads verses', (tester) async {

@@ -13,8 +13,6 @@ class OnboardingBibleVersionStep extends StatelessWidget {
   final String selectedBibleId;
   final String languageNames;
   final ValueChanged<String> onSelectBible;
-  final bool? downloadForOffline;
-  final ValueChanged<bool?>? onReadingModeChanged;
 
   const OnboardingBibleVersionStep({
     super.key,
@@ -22,8 +20,6 @@ class OnboardingBibleVersionStep extends StatelessWidget {
     required this.selectedBibleId,
     required this.languageNames,
     required this.onSelectBible,
-    this.downloadForOffline,
-    this.onReadingModeChanged,
   });
 
   static const Map<String, String> _samplesByLanguage = {
@@ -164,28 +160,13 @@ class OnboardingBibleVersionStep extends StatelessWidget {
           ),
         ),
         const SizedBox(height: AppDimens.md),
-        if (BibleDownloadManager.canDownload(activeBible) && selectedBibleId.isNotEmpty)
-          Wrap(
-            spacing: AppDimens.sm,
-            runSpacing: AppDimens.xs,
-            children: [
-              ChoiceChip(
-                label: const Text('Download at end of setup'),
-                selected: downloadForOffline == true,
-                onSelected: (_) => onReadingModeChanged?.call(true),
-              ),
-              ChoiceChip(
-                label: const Text('Read online'),
-                selected: downloadForOffline == false,
-                onSelected: (_) => onReadingModeChanged?.call(false),
-              ),
-              ChoiceChip(
-                label: const Text('Download when first opened'),
-                selected: downloadForOffline == null,
-                onSelected: (_) => onReadingModeChanged?.call(null),
-              ),
-            ],
-          ),
+        Text(
+          BibleDownloadManager.canDownload(activeBible)
+              ? 'This translation will download during setup.'
+              : 'This translation needs an internet connection.',
+          style: textTheme.bodyMedium?.copyWith(color: tokens.onSurfaceMuted),
+        ),
+        const SizedBox(height: AppDimens.md),
         GridView.builder(
           shrinkWrap: true,
           physics: const NeverScrollableScrollPhysics(),
@@ -258,7 +239,7 @@ class OnboardingBibleVersionStep extends StatelessWidget {
                           const SizedBox(height: 2),
                           Text(
                             BibleDownloadManager.canDownload(bible)
-                                ? 'Online or offline • ${bible.sizeDisplay}'
+                                ? 'Offline download • ${bible.sizeDisplay}'
                                 : 'Online only',
                             maxLines: 1,
                             overflow: TextOverflow.ellipsis,
