@@ -32,6 +32,8 @@ class BibleDownloadManager extends ChangeNotifier {
   final Set<String> _indeterminateIds = {};
   final Map<String, Future<bool>> _downloads = {};
   final Set<String> _preparingIds = {};
+  final Map<String, CancelToken> _downloadTokens = {};
+  Future<void>? _signOutReset;
 
   // These legacy catalog entries have neither the expected monolith nor the
   // sampled chapter asset in Christian-Tube-Releases. Keep their metadata so
@@ -714,6 +716,8 @@ class BibleDownloadManager extends ChangeNotifier {
   /// Existing callers join the transfer, validation and local installation.
   Future<bool> downloadVersion(BibleVersionMeta meta, {bool repair = false}) {
     if (!canDownload(meta)) return Future.value(false);
+    final reset = _signOutReset;
+    if (reset != null) return reset.then((_) => downloadVersion(meta, repair: repair));
     final existing = _downloads[meta.id];
     if (existing != null) return existing;
     final completion = Completer<bool>();
@@ -731,15 +735,18 @@ class BibleDownloadManager extends ChangeNotifier {
     Completer<bool> completion,
   ) async {
     var success = false;
+    final cancel = CancelToken();
+    _downloadTokens[meta.id] = cancel;
     try {
       await _localBible.initialize();
+      if (cancel.isCancelled) return;
       if (!repair &&
           (await _localBible.getInstalledVersionIds()).contains(meta.id) &&
           await _localBible.hasVerses(meta.id)) {
         success = true;
       } else {
-        final verses = await _fetchVerses(meta);
-        if (verses == null) return;
+        final verses = await _fetchVerses(meta, cancel);
+        if (cancel.isCancelled || verses == null) return;
         // This replaces the old verses in a transaction; a failed transfer
         // or failed write does not destroy a previously installed copy.
         await _localBible.insertVerses(meta.id, verses);
@@ -758,6 +765,7 @@ class BibleDownloadManager extends ChangeNotifier {
       debugPrint('Could not install ${meta.id}: $e');
     } finally {
       _downloads.remove(meta.id);
+      _downloadTokens.remove(meta.id);
       _downloadProgress.remove(meta.id);
       _indeterminateIds.remove(meta.id);
       _preparingIds.remove(meta.id);
@@ -766,15 +774,21 @@ class BibleDownloadManager extends ChangeNotifier {
     }
   }
 
-  Future<List<Map<String, dynamic>>?> _fetchVerses(BibleVersionMeta meta) async {
+  Future<List<Map<String, dynamic>>?> _fetchVerses(
+    BibleVersionMeta meta,
+    CancelToken transfer,
+  ) async {
     final dio = _newDio();
     try {
       for (final url in GitHubDataService.bibleMonolithUrls(meta.id)) {
+        if (transfer.isCancelled) return null;
         _downloadProgress[meta.id] = 0;
         _indeterminateIds.add(meta.id);
         _preparingIds.remove(meta.id);
         notifyListeners();
         final cancel = CancelToken();
+        unawaited(transfer.whenCancel.then((_) => cancel.cancel('Signed out')));
+        if (transfer.isCancelled) return null;
         try {
           final response = await dio.get<List<int>>(
             url,
@@ -795,6 +809,7 @@ class BibleDownloadManager extends ChangeNotifier {
           notifyListeners();
           return await compute(decodeBibleDownload, response.data ?? const <int>[]);
         } catch (e) {
+          if (transfer.isCancelled) return null;
           // An HTTP success with invalid data is still a failed mirror.
           debugPrint('Could not read ${meta.id} from a download mirror: $e');
         }
@@ -802,6 +817,32 @@ class BibleDownloadManager extends ChangeNotifier {
       return null;
     } finally {
       dio.close(force: true);
+    }
+  }
+
+  Future<void> clearForSignOut() {
+    final pending = _signOutReset;
+    if (pending != null) return pending;
+    final reset = Completer<void>();
+    _signOutReset = reset.future;
+    unawaited(_resetAfterDownloads(reset));
+    return reset.future;
+  }
+
+  Future<void> _resetAfterDownloads(Completer<void> reset) async {
+    try {
+      for (final token in _downloadTokens.values) {
+        token.cancel('Signed out');
+      }
+      await Future.wait(_downloads.values.toList());
+      await _localBible.clearForSignOut();
+      reset.complete();
+    } catch (error, stack) {
+      reset.completeError(error, stack);
+    } finally {
+      _installedIds = <String>{};
+      _signOutReset = null;
+      notifyListeners();
     }
   }
 

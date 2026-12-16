@@ -387,7 +387,7 @@ class DownloadsController extends ChangeNotifier {
     if (_isDisposed) return;
     try {
       if (!await _bibleManager.downloadVersion(bible)) {
-        _setError('Could not download ${bible.name}. Check your connection and try again.');
+        _setError('Could not install ${bible.name}. Please try again.');
       }
     } catch (e) {
       _setError('Failed to download ${bible.name}: $e');

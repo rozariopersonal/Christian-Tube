@@ -513,7 +513,7 @@ class _ChapterEmptyState extends StatelessWidget {
     if (controller.downloadFailed) {
       return _ReaderStatus(
         message: 'Could not download ${version.name}.',
-        detail: 'Check your connection and try again, or read online without downloading.',
+        detail: 'Try the download again, or read online without downloading.',
         actions: [
           FilledButton(onPressed: controller.retryCurrentChapter, child: const Text('Retry download')),
           TextButton(onPressed: controller.readSelectedVersionOnline, child: const Text('Read online')),

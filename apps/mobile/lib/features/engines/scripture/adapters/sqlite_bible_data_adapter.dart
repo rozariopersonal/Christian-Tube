@@ -11,6 +11,11 @@ import '../services/online_bible_service.dart';
 import 'bible_data_adapter.dart';
 
 class SqliteBibleDataAdapter implements BibleDataAdapter {
+  static const databaseFileName = 'christian_tube_bibles.db';
+
+  static Future<String> databasePath(String? overrideDbPath) async =>
+      overrideDbPath ?? p.join(await getDatabasesPath(), databaseFileName);
+
   Database? _db;
   final String? overrideDbPath;
   final Map<String, List<Map<String, dynamic>>> _liveChapterCache = {};
@@ -23,10 +28,9 @@ class SqliteBibleDataAdapter implements BibleDataAdapter {
 
   @override
   Future<void> initialize() async {
-    if (_db != null) return;
-    
-    final path = overrideDbPath ??
-        p.join(await getDatabasesPath(), 'christian_tube_bibles.db');
+    if (_db?.isOpen == true) return;
+    if (_db != null) await close();
+    final path = await databasePath(overrideDbPath);
 
     _db = await openDatabase(
       path,
@@ -170,8 +174,10 @@ class SqliteBibleDataAdapter implements BibleDataAdapter {
     OnlineBibleService.removeChapterListener(_onOnlineChapterPrefetched);
     _liveChapterCache.clear();
     _liveCountsCache.clear();
-    await _db?.close();
+    _resolvedPassageCache.clear();
+    final db = _db;
     _db = null;
+    if (db?.isOpen == true) await db!.close();
   }
 
   @override

@@ -22,7 +22,16 @@ class _Mirrors implements HttpClientAdapter {
     RequestOptions options,
     Stream<Uint8List>? requestStream,
     Future<void>? cancelFuture,
-  ) async => ResponseBody.fromString(await respond(++calls), 200);
+  ) async {
+    final response = respond(++calls)
+        .then((text) => ResponseBody.fromString(text, 200));
+    if (cancelFuture == null) return response;
+    return Future.any([
+      response,
+      cancelFuture.then<ResponseBody>((_) =>
+          throw DioException(requestOptions: options, type: DioExceptionType.cancel)),
+    ]);
+  }
 
   @override
   void close({bool force = false}) {}
@@ -76,6 +85,58 @@ void main() {
     },
   );
 
+  test('sign-out deletes the open database and the same manager downloads again', () async {
+    final fixture = _Mirrors((_) async => _bible);
+    final downloads = BibleDownloadManager.forTesting(
+      () => Dio()..httpClientAdapter = fixture,
+    );
+    final storage = LocalBibleService();
+    expect(await downloads.downloadVersion(web), isTrue);
+    expect(await storage.getInstalledVersionIds(), contains(web.id));
+
+    await downloads.clearForSignOut();
+    expect(File(LocalBibleService.overrideDbPath!).existsSync(), isFalse);
+    expect(downloads.isInstalled(web.id), isFalse);
+    // The storage API also lists online-only editions; they are not downloads.
+    expect(await storage.getInstalledVersionIds(), isNot(contains(web.id)));
+    expect(await storage.hasVerses(web.id), isFalse);
+
+    expect(await downloads.downloadVersion(web), isTrue);
+    expect(fixture.calls, 2);
+    expect(await storage.getInstalledVersionIds(), contains(web.id));
+    expect(await storage.getChapter(web.id, 'Genesis', 1), hasLength(2));
+  });
+
+  test('sign-out aborts an in-flight download before a fresh download', () async {
+    final entered = Completer<void>();
+    final stale = Completer<String>();
+    final fixture = _Mirrors((call) async {
+      if (call > 1) return _bible;
+      entered.complete();
+      return stale.future;
+    });
+    final downloads = BibleDownloadManager.forTesting(
+      () => Dio()..httpClientAdapter = fixture,
+    );
+    final downloading = downloads.downloadVersion(web);
+    await Future.any<void>([
+      entered.future,
+      downloading.then<void>((installed) {
+        throw StateError('Download ended before requesting bytes: $installed');
+      }),
+    ]).timeout(const Duration(seconds: 5));
+
+    await downloads.clearForSignOut().timeout(const Duration(seconds: 3));
+    expect(await downloading, isFalse);
+    stale.complete(_bible);
+    expect(downloads.downloadingIds, isEmpty);
+    expect(await LocalBibleService().getInstalledVersionIds(), isNot(contains(web.id)));
+    expect(await LocalBibleService().hasVerses(web.id), isFalse);
+
+    expect(await downloads.downloadVersion(web), isTrue);
+    expect(fixture.calls, 2);
+  });
+
   test('a broken replacement does not erase a readable copy', () async {
     var broken = false;
     final fixture = _Mirrors((_) async => broken ? '{"books":[]}' : _bible);
@@ -113,7 +174,7 @@ void main() {
     addTearDown(reader.dispose);
 
     final openReader = reader.init();
-    await requested.future;
+    await requested.future.timeout(const Duration(seconds: 5));
     expect(reader.state.isLoading, isTrue);
     expect(reader.state.chapterEmpty, isFalse);
     expect(reader.state.verses, isEmpty);
