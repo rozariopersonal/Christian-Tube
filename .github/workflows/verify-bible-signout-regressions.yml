@@ -23,3 +23,5 @@ jobs:
           cache: true
       - run: flutter pub get
       - run: flutter test --no-pub test/bible_download_manager_test.dart --reporter expanded --timeout 25s
+
+# Rerun the tightened offline-version assertion.
