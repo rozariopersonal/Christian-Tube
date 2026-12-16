@@ -285,6 +285,23 @@ export class CacheService implements OnModuleDestroy {
     }
   }
 
+  /// Queue operations must surface Redis errors. Cache-oriented methods
+  /// intentionally fall back on failure, which is not safe for acknowledgments.
+  async evalQueueScript<T>(
+    script: string,
+    keys: string[],
+    args: Array<string | number>,
+  ): Promise<T | null> {
+    if (this.provider === 'upstash-rest') {
+      return this.upstashCommand<T>(['EVAL', script, keys.length, ...keys, ...args]);
+    }
+    if (this.provider === 'ioredis' && this.redisClient) {
+      if (this.redisClient.status === 'wait') await this.redisClient.connect();
+      return (await this.redisClient.eval(script, keys.length, ...keys, ...args)) as T | null;
+    }
+    throw new Error('Redis queue is not configured');
+  }
+
   async zadd(key: string, score: number, member: string): Promise<void> {
     if (!this.isEnabled()) return;
     try {

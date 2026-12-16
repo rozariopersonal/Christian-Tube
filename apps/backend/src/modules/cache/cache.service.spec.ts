@@ -42,6 +42,27 @@ describe('CacheService', () => {
     await expect(svc.invalidate('videos')).resolves.toBeUndefined();
   });
 
+  it('keeps Redis queue failures distinguishable from an empty queue', async () => {
+    const disabled = new CacheService(makeConfig());
+    await expect(disabled.evalQueueScript('return nil', [], []))
+      .rejects.toThrow('Redis queue is not configured');
+
+    const fetchMock = jest.fn()
+      .mockResolvedValueOnce({ ok: true, json: async () => ({ result: null }) })
+      .mockResolvedValueOnce({ ok: true, json: async () => ({ error: 'queue unavailable' }) });
+    global.fetch = fetchMock as any;
+    const svc = new CacheService(makeConfig({
+      'redis.upstashRestUrl': 'https://example-upstash.upstash.io',
+      'redis.upstashRestToken': 'test-token',
+    }));
+
+    await expect(svc.evalQueueScript('return nil', ['queue-key'], [12])).resolves.toBeNull();
+    expect(JSON.parse(fetchMock.mock.calls[0][1].body)).toEqual([
+      'EVAL', 'return nil', 1, 'queue-key', 12,
+    ]);
+    await expect(svc.evalQueueScript('return nil', [], [])).rejects.toThrow('queue unavailable');
+  });
+
   it('uses a configured cache prefix to isolate staging keys', () => {
     const svc = new CacheService(
       makeConfig({
