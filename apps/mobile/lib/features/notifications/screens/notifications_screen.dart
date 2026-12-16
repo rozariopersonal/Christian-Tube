@@ -22,12 +22,15 @@ class NotificationsScreen extends StatefulWidget {
 class _NotificationsScreenState extends State<NotificationsScreen> {
   late final NotificationsFeedService _service =
       widget.feedService ?? NotificationsFeedService.instance;
+  bool _markingAll = false;
+
+  Future<void> _refreshInbox() => _service.refresh(markSeenIf: () => mounted);
 
   @override
   void initState() {
     super.initState();
     _service.addListener(_onChanged);
-    unawaited(_service.refresh());
+    unawaited(_refreshInbox());
   }
 
   @override
@@ -48,6 +51,19 @@ class _NotificationsScreenState extends State<NotificationsScreen> {
     if (diff.inDays < 7) return '${diff.inDays}d ago';
     final weeks = diff.inDays ~/ 7;
     return '${weeks}w ago';
+  }
+
+  Future<void> _markAllRead() async {
+    if (_markingAll) return;
+    setState(() => _markingAll = true);
+    final saved = await _service.markRead(markAll: true);
+    if (!mounted) return;
+    setState(() => _markingAll = false);
+    if (!saved) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('Could not mark notifications as read. Try again.')),
+      );
+    }
   }
 
   void _openItem(UserNotificationItem item) {
@@ -98,13 +114,13 @@ class _NotificationsScreenState extends State<NotificationsScreen> {
         actions: [
           if (hasUnread)
             TextButton(
-              onPressed: () => _service.markRead(markAll: true),
+              onPressed: _markingAll ? null : _markAllRead,
               child: const Text('Mark all read'),
             ),
         ],
       ),
       body: RefreshIndicator(
-        onRefresh: () => _service.refresh(),
+        onRefresh: _refreshInbox,
         child: _service.isLoading && items.isEmpty
             ? const Center(child: CircularProgressIndicator())
             : items.isEmpty
