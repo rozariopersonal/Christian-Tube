@@ -182,10 +182,64 @@ describe('VideoPushService', () => {
     expect(burst.sendEachForMulticast).toHaveBeenCalledTimes(5);
   });
 
+  it('retries only temporarily rejected tokens and prunes invalid tokens', async () => {
+    jest.useFakeTimers();
+    try {
+      const { service, prisma, sendEachForMulticast } = makeVideoPushService({
+        tokens: ['accepted', 'temporary', 'invalid', 'quota'].map((token) => ({ token })),
+      });
+      sendEachForMulticast
+        .mockResolvedValueOnce({
+          responses: [
+            { success: true },
+            { success: false, error: { code: 'messaging/server-unavailable' } },
+            { success: false, error: { code: 'messaging/registration-token-not-registered' } },
+            { success: false, error: { code: 'messaging/message-rate-exceeded' } },
+          ],
+        })
+        .mockResolvedValueOnce({ responses: [{ success: true }] });
+
+      const send = service.notifyNewVideoIfEligible(baseVideo);
+      await jest.advanceTimersByTimeAsync(9_999);
+      expect(sendEachForMulticast).toHaveBeenCalledTimes(1);
+      await jest.runAllTimersAsync();
+      await send;
+
+      expect(sendEachForMulticast).toHaveBeenCalledTimes(2);
+      const [first, second] = sendEachForMulticast.mock.calls.map(([message]) => message);
+      expect(second).toEqual({ ...first, tokens: ['temporary'] });
+      expect(prisma.userDeviceToken.deleteMany).toHaveBeenCalledWith({
+        where: { token: { in: ['invalid'] } },
+      });
+    } finally {
+      jest.useRealTimers();
+    }
+  });
+
+  it('backs off and retries an explicit temporary batch error only once', async () => {
+    jest.useFakeTimers();
+    try {
+      const { service, sendEachForMulticast } = makeVideoPushService();
+      sendEachForMulticast.mockRejectedValue({ code: 'messaging/internal-error' });
+
+      const send = service.notifyNewVideoIfEligible(baseVideo);
+      await jest.runAllTimersAsync();
+      await send;
+
+      expect(sendEachForMulticast).toHaveBeenCalledTimes(2);
+      expect(sendEachForMulticast.mock.calls[1][0]).toEqual(
+        sendEachForMulticast.mock.calls[0][0],
+      );
+    } finally {
+      jest.useRealTimers();
+    }
+  });
+
   it('logs warning and continues when sendEachForMulticast throws', async () => {
     const { service, sendEachForMulticast } = makeVideoPushService();
     sendEachForMulticast.mockRejectedValueOnce(new Error('network timeout'));
     await expect(service.notifyNewVideoIfEligible(baseVideo)).resolves.toBeUndefined();
+    expect(sendEachForMulticast).toHaveBeenCalledTimes(1);
   });
 
   it('skips when firebase admin is unconfigured or no subscribed tokens exist', async () => {
