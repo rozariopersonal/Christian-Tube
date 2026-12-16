@@ -15,6 +15,7 @@ import 'package:mobile/core/theme/app_tokens.dart';
 import 'package:mobile/features/bible/controllers/bible_controller.dart';
 import 'package:mobile/features/bible/screens/bible_screen.dart';
 import 'package:mobile/features/bible/widgets/book_chapter_selector.dart';
+import 'package:mobile/features/bible/widgets/verse_text.dart';
 import 'package:mobile/features/engines/scripture/services/book_name_service.dart';
 import 'package:mobile/features/engines/scripture/services/local_bible_service.dart';
 
@@ -394,7 +395,7 @@ void main() {
     });
     await tester.pump();
     expect(controller.selectedVersion?.shortname, 'WEB');
-    expect(find.text(oldVerse), findsWidgets);
+    expect(find.byWidgetPredicate((w) => w is VerseText && w.verse.text == oldVerse), findsWidgets);
     expect(find.textContaining('Opening '), findsOneWidget);
     expect(find.byType(LinearProgressIndicator), findsWidgets);
 
@@ -408,7 +409,7 @@ void main() {
     expect(controller.currentBook, 'John');
     expect(controller.currentChapter, 3);
     expect(controller.selectedVersion?.shortname, 'KJV');
-    expect(find.text('Prepared KJV passage'), findsOneWidget);
+    expect(find.byWidgetPredicate((w) => w is VerseText && w.verse.text == 'Prepared KJV passage'), findsOneWidget);
     expect(find.textContaining('Opening '), findsNothing);
 
     final prefs = await SharedPreferences.getInstance();
