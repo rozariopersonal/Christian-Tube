@@ -22,18 +22,25 @@ class LocalBibleService {
   static String? overrideDbPath;
 
   Future<BibleDataAdapter> _getAdapter() async {
-    while (true) {
-      await initialize();
-      final adapter = _adapterInstance;
-      if (adapter != null && _resetting == null) return adapter;
+    final reset = _resetting;
+    if (reset != null) {
+      await reset;
+      return _getAdapter();
     }
+    final opening = _initializing;
+    if (opening != null) await opening;
+    final adapter = _adapterInstance;
+    if (adapter != null && _resetting == null) return adapter;
+    await initialize();
+    return _getAdapter();
   }
 
   @visibleForTesting
   static Future<void> resetForTest() async {
-    await _instance._initializing;
-    await _instance._adapterInstance?.close();
+    final adapter = _instance._adapterInstance;
     _instance._adapterInstance = null;
+    _instance._initializing = null;
+    await adapter?.close();
     // Do not open the production database from a test teardown.
     if (overrideDbPath != null) await _instance.initialize();
   }

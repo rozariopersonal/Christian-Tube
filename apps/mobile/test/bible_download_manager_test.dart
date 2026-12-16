@@ -117,7 +117,12 @@ void main() {
       () => Dio()..httpClientAdapter = fixture,
     );
     final downloading = downloads.downloadVersion(web);
-    await entered.future;
+    await Future.any<void>([
+      entered.future,
+      downloading.then<void>((installed) {
+        throw StateError('Download ended before requesting bytes: $installed');
+      }),
+    ]).timeout(const Duration(seconds: 5));
 
     await downloads.clearForSignOut().timeout(const Duration(seconds: 3));
     expect(await downloading, isFalse);
@@ -166,7 +171,7 @@ void main() {
     addTearDown(reader.dispose);
 
     final openReader = reader.init();
-    await requested.future;
+    await requested.future.timeout(const Duration(seconds: 5));
     expect(reader.state.isLoading, isTrue);
     expect(reader.state.chapterEmpty, isFalse);
     expect(reader.state.verses, isEmpty);
