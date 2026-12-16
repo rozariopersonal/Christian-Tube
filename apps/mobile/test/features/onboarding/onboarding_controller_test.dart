@@ -118,6 +118,61 @@ void main() {
         ),
       );
 
+  test('setup waits for exactly one offline Bible before completing', () async {
+    final requested = <String>[];
+    final installed = Completer<bool>();
+    final auth = _FakeAuthService();
+    final prefService = UserPreferenceService.forTesting(
+      apiClient: buildApiClient(_StubAdapter()),
+    );
+    final controller = OnboardingController(
+      authService: auth,
+      channelService: ChannelService.forTesting(dio: buildDio(_StubAdapter())),
+      preferenceService: prefService,
+      deviceLanguageCode: 'en',
+      prepareBible: (version) { requested.add(version.id); return installed.future; },
+    );
+    addTearDown(controller.dispose);
+    controller.toggleLanguage('ta');
+    final finishing = controller.startExploring();
+    expect(requested, ['WEB']);
+    expect(controller.preparingBible?.id, 'WEB');
+    expect(prefService.preferences.hasCompletedOnboarding, isFalse);
+    expect(controller.state.pendingNavigationRoute, isNull);
+    installed.complete(true);
+    expect(await finishing, isTrue);
+    expect(controller.preparingBible, isNull);
+    expect(prefService.preferences.primaryBibleVersionId, 'WEB');
+    expect(controller.state.pendingNavigationRoute, isNotNull);
+  });
+
+  test('failed Bible setup remains on onboarding and can be retried', () async {
+    final auth = _FakeAuthService();
+    final prefService = UserPreferenceService.forTesting(
+      apiClient: buildApiClient(_StubAdapter()),
+    );
+    var attempts = 0;
+    final controller = OnboardingController(
+      authService: auth,
+      channelService: ChannelService.forTesting(dio: buildDio(_StubAdapter())),
+      preferenceService: prefService,
+      deviceLanguageCode: 'ta',
+      prepareBible: (version) async {
+        expect(version.id, 'TAOBVSI');
+        return ++attempts == 2;
+      },
+    );
+    addTearDown(controller.dispose);
+    expect(await controller.startExploring(), isFalse);
+    expect(controller.preparingBible, isNull);
+    expect(controller.state.errorMessage, contains('Could not download'));
+    expect(controller.state.pendingNavigationRoute, isNull);
+    expect(prefService.preferences.hasCompletedOnboarding, isFalse);
+    expect(await controller.startExploring(), isTrue);
+    expect(prefService.preferences.primaryBibleVersionId, 'TAOBVSI');
+    expect(attempts, 2);
+  });
+
   group('OnboardingController unit tests', () {
     test('defaults to device language and a matching Bible version', () {
       final auth = _FakeAuthService();
@@ -129,6 +184,7 @@ void main() {
       );
 
       final controller = OnboardingController(
+        prepareBible: (_) async => true,
         authService: auth,
         channelService: channelService,
         preferenceService: prefService,
@@ -136,7 +192,7 @@ void main() {
       );
 
       expect(controller.state.selectedLanguages, equals({'en'}));
-      expect(controller.state.primaryBibleVersionId, equals('NLT'));
+      expect(controller.state.primaryBibleVersionId, equals('WEB'));
       expect(controller.state.isSaving, isFalse);
       expect(controller.state.pendingNavigationRoute, isNull);
 
@@ -155,6 +211,7 @@ void main() {
         );
 
         final controller = OnboardingController(
+          prepareBible: (_) async => true,
           authService: auth,
           channelService: channelService,
           preferenceService: prefService,
@@ -163,7 +220,7 @@ void main() {
         // Adding another language keeps the current valid English selection.
         expect(controller.toggleLanguage('ta'), isTrue);
         expect(controller.state.selectedLanguages, equals({'en', 'ta'}));
-        expect(controller.state.primaryBibleVersionId, equals('NLT'));
+        expect(controller.state.primaryBibleVersionId, equals('WEB'));
 
         // Remove English -> derives Tamil Bible (TAOBVSI)
         expect(controller.toggleLanguage('en'), isTrue);
@@ -199,6 +256,7 @@ void main() {
         );
 
         final tamilController = OnboardingController(
+          prepareBible: (_) async => true,
           authService: _FakeAuthService(),
           channelService: channelService,
           preferenceService: prefService,
@@ -214,6 +272,7 @@ void main() {
         );
 
         final unsupportedController = OnboardingController(
+          prepareBible: (_) async => true,
           authService: _FakeAuthService(),
           channelService: channelService,
           preferenceService: prefService,
@@ -222,7 +281,7 @@ void main() {
         expect(unsupportedController.state.selectedLanguages, equals({'en'}));
         expect(
           unsupportedController.state.primaryBibleVersionId,
-          equals('NLT'),
+          equals('WEB'),
         );
 
         tamilController.dispose();
@@ -238,6 +297,7 @@ void main() {
         apiClient: buildApiClient(_StubAdapter()),
       );
       final controller = OnboardingController(
+        prepareBible: (_) async => true,
         authService: _FakeAuthService(),
         channelService: channelService,
         preferenceService: prefService,
@@ -267,6 +327,7 @@ void main() {
       );
 
       final controller = OnboardingController(
+        prepareBible: (_) async => true,
         authService: auth,
         channelService: channelService,
         preferenceService: prefService,
@@ -312,6 +373,7 @@ void main() {
       );
 
       final controller = OnboardingController(
+        prepareBible: (_) async => true,
         authService: auth,
         channelService: channelService,
         preferenceService: prefService,
@@ -339,12 +401,6 @@ void main() {
       controller.selectPrimaryBible('KJV');
       expect(controller.state.primaryBibleVersionId, 'KJV');
       expect(controller.availableBibles.any((bible) => bible.id == 'BSB'), isFalse);
-      controller.setBibleReadingMode(true);
-      expect(controller.downloadBibleForOffline, isTrue);
-      controller.setBibleReadingMode(null);
-      expect(controller.downloadBibleForOffline, isNull);
-      controller.setBibleReadingMode(false);
-      expect(controller.downloadBibleForOffline, isFalse);
 
       controller.nextStep();
       expect(controller.state.currentStep, 5);
@@ -364,7 +420,6 @@ void main() {
 
       final prefs = await SharedPreferences.getInstance();
       expect(prefs.getDouble(ReaderAppearance.prefFontSize), 20.0);
-      expect(prefs.getBool('bible_read_online_KJV'), isTrue);
       expect(
         prefs.getString(ReaderAppearance.fontPrefKey('ta')),
         'NotoSerifTamil',
@@ -387,6 +442,7 @@ void main() {
         );
 
         final controller = OnboardingController(
+          prepareBible: (_) async => true,
           authService: auth,
           channelService: channelService,
           preferenceService: prefService,
@@ -464,6 +520,7 @@ void main() {
       );
 
       final controller = OnboardingController(
+        prepareBible: (_) async => true,
         authService: auth,
         channelService: channelService,
         preferenceService: prefService,
@@ -497,6 +554,7 @@ void main() {
       );
 
       final controller = OnboardingController(
+        prepareBible: (_) async => true,
         authService: auth,
         channelService: channelService,
         preferenceService: prefService,
@@ -591,6 +649,7 @@ void main() {
         );
 
         final controller = OnboardingController(
+          prepareBible: (_) async => true,
           authService: auth,
           channelService: channelService,
           preferenceService: prefService,
@@ -620,6 +679,7 @@ void main() {
         );
 
         final controller = OnboardingController(
+          prepareBible: (_) async => true,
           authService: auth,
           channelService: channelService,
           preferenceService: prefService,
@@ -690,6 +750,7 @@ void main() {
       );
 
       final controller = OnboardingController(
+        prepareBible: (_) async => true,
         authService: auth,
         channelService: channelService,
         preferenceService: prefService,
@@ -736,6 +797,7 @@ void main() {
       );
 
       final controller = OnboardingController(
+        prepareBible: (_) async => true,
         authService: auth,
         channelService: channelService,
         preferenceService: prefService,
@@ -792,6 +854,7 @@ void main() {
         );
 
         final controller = OnboardingController(
+          prepareBible: (_) async => true,
           authService: auth,
           channelService: channelService,
           preferenceService: prefService,

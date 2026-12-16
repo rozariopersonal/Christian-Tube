@@ -115,6 +115,7 @@ void main() {
         GoRoute(
           path: '/onboarding',
           builder: (context, state) => OnboardingScreen(
+            prepareBible: (_) async => true,
             authService: authService,
             themeService: themeService,
             channelService: channelService,
@@ -214,6 +215,7 @@ void main() {
         await tester.pumpWidget(
           buildApp(
             OnboardingScreen(
+              prepareBible: (_) async => true,
               authService: authService,
               themeService: themeService,
               channelService: channelService,

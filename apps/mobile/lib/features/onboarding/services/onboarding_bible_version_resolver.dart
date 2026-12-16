@@ -10,7 +10,7 @@ class OnboardingBibleVersionResolver {
   OnboardingBibleVersionResolver._();
 
   static const Map<String, String> preferredVersionByLanguage = {
-    'en': 'NLT',
+    'en': 'WEB',
     'ta': 'TAOBVSI',
     'hi': 'HIN_IRV',
     'te': 'TEL_IRV',

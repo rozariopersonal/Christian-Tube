@@ -14,6 +14,8 @@ import '../../../shared/ui/language_meta.dart';
 import '../../auth/auth_service.dart';
 import '../../channels/channel_service.dart';
 import '../controllers/onboarding_controller.dart';
+import '../../engines/scripture/models/bible_version_meta.dart';
+import '../../engines/scripture/services/bible_download_manager.dart';
 import '../widgets/onboarding_bible_version_step.dart';
 import '../widgets/onboarding_channels_card.dart';
 import '../widgets/onboarding_expanded_rail.dart';
@@ -33,6 +35,7 @@ class OnboardingScreen extends StatefulWidget {
   final ThemeService themeService;
   final ChannelService? channelService;
   final UserPreferenceService? preferenceService;
+  final Future<bool> Function(BibleVersionMeta)? prepareBible;
 
   const OnboardingScreen({
     super.key,
@@ -40,6 +43,7 @@ class OnboardingScreen extends StatefulWidget {
     required this.themeService,
     this.channelService,
     this.preferenceService,
+    this.prepareBible,
   });
 
   @override
@@ -56,6 +60,7 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
       authService: widget.authService,
       channelService: widget.channelService,
       preferenceService: widget.preferenceService,
+      prepareBible: widget.prepareBible,
       themeService: widget.themeService,
     );
     _controller.addListener(_onControllerChanged);
@@ -116,6 +121,8 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
       ]),
       builder: (context, _) {
         final state = _controller.state;
+        final preparing = _controller.preparingBible;
+        if (preparing != null) return _BibleSetupPage(version: preparing);
 
         return PopScope(
           canPop: state.currentStep <= 1,
@@ -420,8 +427,6 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
           selectedBibleId: state.primaryBibleVersionId,
           languageNames: languageNames,
           onSelectBible: _controller.selectPrimaryBible,
-          downloadForOffline: _controller.downloadBibleForOffline,
-          onReadingModeChanged: _controller.setBibleReadingMode,
         );
       case 5:
         return OnboardingReaderFontsStep(
@@ -497,6 +502,64 @@ class _ErrorBanner extends StatelessWidget {
             onPressed: onDismiss,
           ),
         ],
+      ),
+    );
+  }
+}
+
+class _BibleSetupPage extends StatelessWidget {
+  const _BibleSetupPage({required this.version});
+
+  final BibleVersionMeta version;
+
+  @override
+  Widget build(BuildContext context) {
+    final downloads = BibleDownloadManager();
+    final tokens = context.tokens;
+    final text = Theme.of(context).textTheme;
+    return PopScope(
+      canPop: false,
+      child: Scaffold(
+        backgroundColor: tokens.background,
+        body: SafeArea(
+          child: Center(
+            child: MaxWidthBox(
+              maxWidth: 440,
+              child: SingleChildScrollView(
+                padding: const EdgeInsets.all(AppDimens.lg),
+                child: ListenableBuilder(
+                  listenable: downloads,
+                  builder: (context, _) {
+                    final id = version.id;
+                    final preparing = downloads.isPreparing(id);
+                    final fraction = !preparing &&
+                            downloads.isDownloading(id) &&
+                            !downloads.isIndeterminate(id)
+                        ? downloads.getProgress(id)
+                        : null;
+                    return Column(
+                      mainAxisSize: MainAxisSize.min,
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: [
+                        Text('Setting up your Bible', textAlign: TextAlign.center,
+                            style: text.titleLarge?.copyWith(color: tokens.onSurface)),
+                        const SizedBox(height: AppDimens.sm),
+                        Text(preparing ? 'Preparing ${version.name}…' : 'Downloading ${version.name}…',
+                            textAlign: TextAlign.center,
+                            style: text.bodyMedium?.copyWith(color: tokens.onSurfaceMuted)),
+                        const SizedBox(height: AppDimens.lg),
+                        LinearProgressIndicator(
+                          value: fraction,
+                          semanticsLabel: 'Bible download progress',
+                        ),
+                      ],
+                    );
+                  },
+                ),
+              ),
+            ),
+          ),
+        ),
       ),
     );
   }

@@ -184,6 +184,9 @@ class OnboardingController extends ChangeNotifier {
   final UserPreferenceService _preferenceService;
   final ThemeService? _themeService;
   final ReaderFontsService _fontsService;
+  final Future<bool> Function(BibleVersionMeta) _prepareBible;
+  BibleVersionMeta? _preparingBible;
+  BibleVersionMeta? get preparingBible => _preparingBible;
   final bool _wasSignedOutOnEntry;
 
   late OnboardingState _state;
@@ -202,11 +205,13 @@ class OnboardingController extends ChangeNotifier {
     ThemeService? themeService,
     ReaderFontsService? fontsService,
     String? deviceLanguageCode,
+    Future<bool> Function(BibleVersionMeta)? prepareBible,
   })  : _authService = authService,
         _channelService = channelService ?? ChannelService(),
         _preferenceService = preferenceService ?? UserPreferenceService(),
         _themeService = themeService,
         _fontsService = fontsService ?? ReaderFontsService.instance,
+        _prepareBible = prepareBible ?? BibleDownloadManager().downloadVersion,
         _wasSignedOutOnEntry = !authService.isAuthenticated {
     final localeLanguage =
         (deviceLanguageCode ?? PlatformDispatcher.instance.locale.languageCode)
@@ -510,24 +515,9 @@ class OnboardingController extends ChangeNotifier {
     _updateState(_state.copyWith(selectedChannelIds: next));
   }
 
-  final Map<String, bool> _bibleDownloadChoices = {};
-
-  bool? get downloadBibleForOffline =>
-      _bibleDownloadChoices[_state.primaryBibleVersionId];
-
-  void setBibleReadingMode(bool? offline) {
-    if (_state.primaryBibleVersionId.isEmpty) return;
-    if (offline == null) {
-      _bibleDownloadChoices.remove(_state.primaryBibleVersionId);
-    } else {
-      _bibleDownloadChoices[_state.primaryBibleVersionId] = offline;
-    }
-    notifyListeners();
-  }
-
   /// Selects a primary Bible version in Step 4.
   void selectPrimaryBible(String versionId) {
-    if (versionId.trim().isEmpty) return;
+    if (_state.isSaving || versionId.trim().isEmpty) return;
     _updateState(_state.copyWith(primaryBibleVersionId: versionId));
   }
 
@@ -698,6 +688,27 @@ class OnboardingController extends ChangeNotifier {
         current: _state.primaryBibleVersionId,
       );
 
+      if (primaryBible.isNotEmpty) {
+        final meta = BibleDownloadManager.getMeta(primaryBible);
+        if (BibleDownloadManager.canDownload(meta)) {
+          _preparingBible = meta;
+          notifyListeners();
+          final bool installed;
+          try {
+            installed = await _prepareBible(meta);
+          } catch (e) {
+            debugPrint('Onboarding Bible install failed: $e');
+            if (!_disposed) _showBibleSetupFailure(meta);
+            return false;
+          }
+          if (_disposed) return false;
+          if (!installed) {
+            _showBibleSetupFailure(meta);
+            return false;
+          }
+        }
+      }
+
       if (_channelService.channels.isEmpty && _inFlightChannelsLoad != null) {
         try {
           await _inFlightChannelsLoad!.timeout(
@@ -739,20 +750,6 @@ class OnboardingController extends ChangeNotifier {
         syncAll: _authService.isAuthenticated,
       );
 
-      final download = _bibleDownloadChoices[primaryBible];
-      if (download != null && primaryBible.isNotEmpty) {
-        final manager = BibleDownloadManager();
-        final meta = BibleDownloadManager.getMeta(primaryBible);
-        try {
-          await manager.setReadOnline(primaryBible, !download);
-          if (download && BibleDownloadManager.canDownload(meta)) {
-            unawaited(manager.downloadVersion(meta));
-          }
-        } catch (e) {
-          debugPrint('Could not save Bible reading mode: $e');
-        }
-      }
-
       await HelpTourController.instance.markFirstRunTourPending();
       try {
         final prefs = await SharedPreferences.getInstance();
@@ -762,6 +759,7 @@ class OnboardingController extends ChangeNotifier {
         // Non-fatal in unit tests where PackageInfo platform channel is absent.
       }
 
+      _preparingBible = null;
       _updateState(
         _state.copyWith(
           isSaving: false,
@@ -772,6 +770,7 @@ class OnboardingController extends ChangeNotifier {
       return true;
     } catch (e) {
       debugPrint('Error completing onboarding: $e');
+      _preparingBible = null;
       _updateState(
         _state.copyWith(
           isSaving: false,
@@ -780,6 +779,14 @@ class OnboardingController extends ChangeNotifier {
       );
       return false;
     }
+  }
+
+  void _showBibleSetupFailure(BibleVersionMeta meta) {
+    _preparingBible = null;
+    _updateState(_state.copyWith(
+      isSaving: false,
+      errorMessage: 'Could not download ${meta.name}. Check your connection and storage, then try again.',
+    ));
   }
 
   Future<void> _persistReaderFontPreferences(Set<String> languages) async {
