@@ -4,8 +4,7 @@ import 'package:flutter/services.dart';
 import 'package:flutter_custom_tabs/flutter_custom_tabs.dart' as custom_tabs;
 import 'package:url_launcher/url_launcher.dart' as url_launcher;
 
-import '../../shared/services/library_languages_controller.dart';
-import '../../shared/ui/language_meta.dart';
+import 'ai_search_options.dart';
 
 /// Builds Google AI Mode URLs and opens them in an in-app Custom Tab / Safari
 /// sheet, falling back to the external browser if Custom Tabs are unavailable.
@@ -16,43 +15,13 @@ class AiSearchLauncher {
   static const MethodChannel _customTabsChannel =
       MethodChannel('org.rozario.christiantube/custom_tabs');
 
-  /// Resolves the primary response language name from [state].
-  /// Returns `null` for "All"; the prompt then follows the question or source.
-  static String? resolveResponseLanguage(LibraryLanguagesState state) {
-    if (state.isAllLanguages) return null;
-
-    final selected = state.selectedLanguages
-        .map(LanguageMeta.canonicalCode)
-        .where((c) => c.isNotEmpty && c != 'all')
-        .toSet();
-
-    final nonEnglish = selected.where((c) => c != 'en').toSet();
-    if (nonEnglish.isEmpty) return selected.contains('en') ? 'English' : null;
-
-    String? chosen;
-    for (final code in state.frequentlyUsedLanguages) {
-      final canonical = LanguageMeta.canonicalCode(code);
-      if (nonEnglish.contains(canonical)) {
-        chosen = canonical;
-        break;
-      }
-    }
-    chosen ??= state.recentLanguages
-        .map(LanguageMeta.canonicalCode)
-        .firstWhere(nonEnglish.contains, orElse: () => '');
-    if (chosen.isEmpty) {
-      chosen = nonEnglish.first;
-    }
-
-    return LanguageMeta.fromCode(chosen).englishName;
-  }
-
   /// Builds a Google AI Mode (`udm=50`) URL preloaded with a comprehensive
   /// study-guide prompt for the given YouTube [videoId] and optional [title].
   static Uri buildVideoSummaryUrl({
     required String videoId,
     String? title,
     String? responseLanguage,
+    AskAiDetail detail = AskAiDetail.detailed,
   }) {
     final videoUrl = 'https://youtu.be/$videoId';
     final cleanTitle = title?.trim();
@@ -62,6 +31,11 @@ class AiSearchLauncher {
       final header = (maybeTitle != null && maybeTitle.isNotEmpty)
           ? 'Analyze this Christian video "$maybeTitle": $videoUrl'
           : 'Analyze this Christian video: $videoUrl';
+      if (detail == AskAiDetail.quickSummary) {
+        return '$langLine$header\n'
+            'Summarize the main teaching in 3–5 concise bullet points. '
+            'Skip announcements, singing and filler.';
+      }
       return '$langLine$header\n'
           'If it\'s a full meeting/service recording, skip singing, '
           'announcements, and filler—focus only on the core teaching/message '
@@ -103,9 +77,13 @@ class AiSearchLauncher {
     required String userQuery,
     required List<({String videoId, int startSeconds})> moments,
     String? responseLanguage,
+    AskAiDetail detail = AskAiDetail.detailed,
   }) {
     final langLine = _responseLanguagePrefix(responseLanguage);
-    final header = '${langLine}Question: "${userQuery.trim()}"\n\n'
+    final header = detail == AskAiDetail.quickSummary
+        ? '${langLine}Question: "${userQuery.trim()}"\n\n'
+            'Answer briefly in 3–5 bullet points using the timestamped excerpts. Cite the relevant moments.\n\nMoments:\n'
+        : '${langLine}Question: "${userQuery.trim()}"\n\n'
         'Analyze the entire matched sermon videos below—especially focusing '
         'on the timestamped moments—for this question (skip any unrelated '
         'filler) and answer thoroughly using this structure:\n'
@@ -176,38 +154,45 @@ class AiSearchLauncher {
     BuildContext context, {
     required String videoId,
     String? title,
-  }) =>
-      _launchUri(
-        context,
-        buildVideoSummaryUrl(
-          videoId: videoId,
-          title: title,
-          responseLanguage:
-              resolveResponseLanguage(LibraryLanguagesController.instance.state),
-        ),
-      );
+  }) async {
+    final options = await AskAiOptions.choose(context, AskAiTarget.video);
+    if (options == null || !context.mounted) return;
+    await _launchUri(
+      context,
+      buildVideoSummaryUrl(
+        videoId: videoId,
+        title: title,
+        responseLanguage: options.responseLanguage,
+        detail: options.detail,
+      ),
+    );
+  }
 
   /// Launches Google AI Mode for the given best/strong sermon [moments].
   static Future<void> launchMomentsSummary(
     BuildContext context, {
     required String userQuery,
     required List<({String videoId, int startSeconds})> moments,
-  }) =>
-      _launchUri(
-        context,
-        buildMomentsSummaryUrl(
-          userQuery: userQuery,
-          moments: moments,
-          responseLanguage:
-              resolveResponseLanguage(LibraryLanguagesController.instance.state),
-        ),
-      );
+  }) async {
+    final options = await AskAiOptions.choose(context, AskAiTarget.moments);
+    if (options == null || !context.mounted) return;
+    await _launchUri(
+      context,
+      buildMomentsSummaryUrl(
+        userQuery: userQuery,
+        moments: moments,
+        responseLanguage: options.responseLanguage,
+        detail: options.detail,
+      ),
+    );
+  }
 
   /// Builds a Google AI Mode URL for a Bible study guide on [reference].
   static Uri buildBibleStudyUrl({
     required String reference,
     String? verseText,
     String? responseLanguage,
+    AskAiDetail detail = AskAiDetail.detailed,
   }) {
     final cleanRef = reference.trim();
     final cleanText = verseText?.trim();
@@ -215,8 +200,10 @@ class AiSearchLauncher {
         (cleanText != null && cleanText.isNotEmpty) ? ' ("$cleanText")' : '';
     final langLine = _responseLanguagePrefix(responseLanguage);
 
-    String buildPrompt(String q) =>
-        '${langLine}Explain $cleanRef$q as a Bible study guide:\n'
+    String buildPrompt(String q) => detail == AskAiDetail.quickSummary
+        ? '${langLine}Summarize $cleanRef$q in 3–5 concise bullet points. '
+            'Include the main meaning and one practical takeaway.'
+        : '${langLine}Explain $cleanRef$q as a Bible study guide:\n'
         '1. Zac Poonen\'s commentaries and teachings on this passage\n'
         '2. Chapter & surrounding-verses context, historical setting, and '
         'speaker/audience\n'
@@ -243,16 +230,19 @@ class AiSearchLauncher {
     BuildContext context, {
     required String reference,
     String? verseText,
-  }) =>
-      _launchUri(
-        context,
-        buildBibleStudyUrl(
-          reference: reference,
-          verseText: verseText,
-          responseLanguage:
-              resolveResponseLanguage(LibraryLanguagesController.instance.state),
-        ),
-      );
+  }) async {
+    final options = await AskAiOptions.choose(context, AskAiTarget.bible);
+    if (options == null || !context.mounted) return;
+    await _launchUri(
+      context,
+      buildBibleStudyUrl(
+        reference: reference,
+        verseText: verseText,
+        responseLanguage: options.responseLanguage,
+        detail: options.detail,
+      ),
+    );
+  }
 
   static Future<void> _launchUri(BuildContext context, Uri uri) async {
     final colorScheme = Theme.of(context).colorScheme;

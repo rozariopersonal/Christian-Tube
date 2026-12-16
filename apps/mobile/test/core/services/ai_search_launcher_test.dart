@@ -1,6 +1,6 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:mobile/core/services/ai_search_launcher.dart';
-import 'package:mobile/shared/services/library_languages_controller.dart';
+import 'package:mobile/core/services/ai_search_options.dart';
 
 void main() {
   group('AiSearchLauncher.buildVideoSummaryUrl', () {
@@ -102,42 +102,25 @@ void main() {
     }
   });
 
-  group('AiSearchLauncher.resolveResponseLanguage', () {
-    test('uses the source fallback for All and explicitly selects English', () {
-      expect(
-        AiSearchLauncher.resolveResponseLanguage(
-          const LibraryLanguagesState(selectedLanguages: {'All'}),
-        ),
-        isNull,
-      );
-      expect(
-        AiSearchLauncher.resolveResponseLanguage(
-          const LibraryLanguagesState(selectedLanguages: {'en'}),
-        ),
-        'English',
-      );
-    });
-
-    test('returns language name for single non-English selection', () {
-      expect(
-        AiSearchLauncher.resolveResponseLanguage(
-          const LibraryLanguagesState(selectedLanguages: {'ta'}),
-        ),
-        'Tamil',
-      );
-    });
-
-    test('picks most frequently used non-English language when multiple set', () {
-      expect(
-        AiSearchLauncher.resolveResponseLanguage(
-          const LibraryLanguagesState(
-            selectedLanguages: {'en', 'ta', 'hi'},
-            usageCounts: {'hi': 5, 'ta': 2},
-          ),
-        ),
-        'Hindi',
-      );
-    });
+  test('quick mode keeps the chosen language and source on all three prompts', () {
+    final video = AiSearchLauncher.buildVideoSummaryUrl(
+      videoId: 'vid', responseLanguage: 'Tamil', detail: AskAiDetail.quickSummary,
+    ).queryParameters['q']!;
+    final bible = AiSearchLauncher.buildBibleStudyUrl(
+      reference: 'John 3:16', responseLanguage: 'Tamil', detail: AskAiDetail.quickSummary,
+    ).queryParameters['q']!;
+    final moments = AiSearchLauncher.buildMomentsSummaryUrl(
+      userQuery: 'Faith', moments: [(videoId: 'sermon', startSeconds: 11)],
+      responseLanguage: 'Tamil', detail: AskAiDetail.quickSummary,
+    ).queryParameters['q']!;
+    for (final prompt in [video, bible, moments]) {
+      expect(prompt, startsWith('Respond in Tamil.\n'));
+      expect(prompt, contains('3–5'));
+    }
+    expect(video, contains('https://youtu.be/vid'));
+    expect(video, isNot(contains('8. Recall Q&A')));
+    expect(bible, contains('John 3:16'));
+    expect(moments, contains('https://youtu.be/sermon?t=11'));
   });
 
   group('AiSearchLauncher.buildMomentsSummaryUrl', () {
