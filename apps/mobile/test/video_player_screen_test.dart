@@ -25,6 +25,7 @@ void main() {
   });
 
   final sampleVideo = Video(
+    hasCaptions: true,
     id: 'test_video_1',
     title: 'Sunday Morning Sermon - Faith and Hope',
     description: 'A powerful sermon about enduring in faith and hope during trials.',

@@ -35,6 +35,7 @@ model Video {
   publishedAt            DateTime
   curatedAt              DateTime?
   duration               String
+  hasCaptions            Boolean?
   viewCount              Int                 @default(0)
   tags                   String[]            @default([])
   category               String?

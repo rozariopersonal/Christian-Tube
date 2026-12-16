@@ -1,5 +1,5 @@
 import { Injectable, inject } from '@angular/core';
-import { firstValueFrom } from 'rxjs';
+import { firstValueFrom, timeout } from 'rxjs';
 import { ApiService } from '../../../core/api/api.service';
 
 export type MomentMatchTier = 'best' | 'strong' | 'related';
@@ -60,6 +60,28 @@ export class SermonRagService {
       // Fallback to direct Upstash Vector query if backend proxy is unavailable.
       return this.searchDirect(trimmed, topK);
     }
+  }
+
+  async captionedMoments(results: SermonMoment[]): Promise<SermonMoment[]> {
+    // Use rank for the AI handoff only; leave the search cards untouched.
+    const ranked = results
+      .filter(({ videoId, score }) => /^[A-Za-z0-9_-]{11}$/.test(videoId) && score > 0)
+      .sort((a, b) => b.score - a.score);
+    if (ranked.length === 0) return [];
+    // Match the mobile ranker's relative weak-tail cut-off despite provider
+    // score scales differing. Only existing relevant hits fill a vacant slot.
+    const eligible = ranked.filter(({ score }) => score >= ranked[0].score * 0.25);
+    const videoIds = [...new Set(eligible.map(({ videoId }) => videoId))].slice(0, 50);
+    const { captionsById } = await firstValueFrom(
+      this.api.post<{ captionsById: Record<string, boolean | null> }>(
+        '/api/videos/caption-status', { videoIds },
+      ).pipe(timeout(8000)),
+    );
+    if (!captionsById || typeof captionsById !== 'object' || Array.isArray(captionsById)) {
+      throw new Error('Invalid caption status');
+    }
+    const checked = new Set(videoIds);
+    return eligible.filter(({ videoId }) => checked.has(videoId) && captionsById[videoId] === true);
   }
 
   private async searchDirect(trimmed: string, topK: number): Promise<SermonMoment[]> {

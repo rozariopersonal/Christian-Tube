@@ -1,3 +1,4 @@
+import { youtubeCaptionAvailability } from '../youtube/video-caption-status';
 import { Injectable, Logger, OnModuleInit, Optional } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { Cron, CronExpression } from '@nestjs/schedule';
@@ -619,6 +620,7 @@ export class SyncService implements OnModuleInit {
               channelThumbnail: resolvedChannelThumbnail,
               channelSubscriberCount: resolvedChannelSubscriberCount,
               duration,
+              hasCaptions: youtubeCaptionAvailability({ contentDetails }),
               viewCount,
               tags,
               category: preserveCurated ? undefined : resolvedCategory,
@@ -643,6 +645,7 @@ export class SyncService implements OnModuleInit {
               channelSubscriberCount: resolvedChannelSubscriberCount,
               publishedAt,
               duration,
+              hasCaptions: youtubeCaptionAvailability({ contentDetails }),
               viewCount,
               tags,
               category: resolvedCategory,
@@ -1027,6 +1030,7 @@ export class SyncService implements OnModuleInit {
           thumbnail: thumb,
           publishedAt: snippet?.publishedAt ? new Date(snippet.publishedAt) : publishedAt,
           duration,
+          hasCaptions: youtubeCaptionAvailability({ contentDetails }),
           viewCount: stats?.viewCount ? parseInt(stats.viewCount, 10) : 0,
           channelName: snippet?.channelTitle || channelName,
           channelThumbnail: channelThumb,
@@ -1044,6 +1048,7 @@ export class SyncService implements OnModuleInit {
           channelThumbnail: channelThumb,
           publishedAt: snippet?.publishedAt ? new Date(snippet.publishedAt) : publishedAt,
           duration,
+          hasCaptions: youtubeCaptionAvailability({ contentDetails }),
           viewCount: stats?.viewCount ? parseInt(stats.viewCount, 10) : 0,
           category,
           metadata: videoMetadata as any,
@@ -1108,6 +1113,7 @@ export class SyncService implements OnModuleInit {
             where: { id },
             data: {
               duration: duration !== '0:00' ? duration : undefined,
+              hasCaptions: youtubeCaptionAvailability({ contentDetails }),
               viewCount: stats?.viewCount ? parseInt(stats.viewCount, 10) : undefined,
               type: preserveCurated ? undefined : (isShort ? 'SHORT' : (isSong ? 'VIDEO' : undefined)),
               category: preserveCurated ? undefined : (isSong ? 'Songs' : undefined),
@@ -1264,6 +1270,7 @@ export class SyncService implements OnModuleInit {
         category: resolvedCategory,
         publishedAt,
         duration,
+        hasCaptions: youtubeCaptionAvailability({ contentDetails }),
         viewCount: stats?.viewCount ? parseInt(stats.viewCount, 10) : 0,
         metadata: videoMetadata as any,
         creatorUserId: parsedMeta?.creatorUserId || undefined,
@@ -1285,6 +1292,7 @@ export class SyncService implements OnModuleInit {
         channelThumbnail: resolvedChannelThumbnail,
         publishedAt,
         duration,
+        hasCaptions: youtubeCaptionAvailability({ contentDetails }),
         viewCount: stats?.viewCount ? parseInt(stats.viewCount, 10) : 0,
         tags: ['#Shorts'],
         category: resolvedCreateCategory,
