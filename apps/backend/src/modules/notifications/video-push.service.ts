@@ -9,7 +9,9 @@ export interface NewVideoPushPayload {
   title: string;
   channelId?: string | null;
   channelName: string;
+  channelThumbnail?: string | null;
   thumbnail?: string | null;
+  duration?: string | null;
   publishedAt: Date | string;
   type?: string | null;
   mediaKind?: string | null;
@@ -117,6 +119,119 @@ export class VideoPushService {
     return { status: 'unregistered' };
   }
 
+  async getUserNotifications(
+    userId: string,
+    limit = 40,
+  ): Promise<{
+    items: Array<{
+      videoId: string;
+      title: string;
+      thumbnail: string | null;
+      duration: string | null;
+      publishedAt: string;
+      type: string;
+      mediaKind: string;
+      channelId: string | null;
+      channelName: string;
+      channelThumbnail: string | null;
+      route: string;
+      isRead: boolean;
+    }>;
+    unreadCount: number;
+  }> {
+    const subRows = await this.prisma.channelSubscription.findMany({
+      where: { userId, isActive: true },
+      select: { channelId: true },
+    });
+    const channelIds = subRows.map((s) => s.channelId).filter(Boolean);
+    if (channelIds.length === 0) {
+      return { items: [], unreadCount: 0 };
+    }
+
+    const since = new Date(Date.now() - 30 * 24 * 3600 * 1000);
+    const take = Math.min(Math.max(limit || 40, 1), 60);
+    const videos = await this.prisma.video.findMany({
+      where: {
+        channelId: { in: channelIds },
+        publishedAt: { gte: since },
+      },
+      orderBy: { publishedAt: 'desc' },
+      take,
+      select: {
+        id: true,
+        title: true,
+        thumbnail: true,
+        duration: true,
+        publishedAt: true,
+        type: true,
+        mediaKind: true,
+        channelId: true,
+        channelName: true,
+        channelThumbnail: true,
+      },
+    });
+    if (videos.length === 0) {
+      return { items: [], unreadCount: 0 };
+    }
+
+    const readRows = await this.prisma.userNotificationRead.findMany({
+      where: {
+        userId,
+        videoId: { in: videos.map((v) => v.id) },
+      },
+      select: { videoId: true },
+    });
+    const readSet = new Set(readRows.map((r) => r.videoId));
+
+    const items = videos.map((v) => {
+      const isShort = v.type === 'SHORT' || v.mediaKind === 'SHORT';
+      return {
+        videoId: v.id,
+        title: v.title,
+        thumbnail: v.thumbnail,
+        duration: v.duration,
+        publishedAt: v.publishedAt.toISOString(),
+        type: v.type,
+        mediaKind: v.mediaKind,
+        channelId: v.channelId,
+        channelName: v.channelName,
+        channelThumbnail: v.channelThumbnail,
+        route: isShort ? `/shorts?id=${v.id}` : `/watch/${v.id}`,
+        isRead: readSet.has(v.id),
+      };
+    });
+
+    const unreadCount = items.filter((item) => !item.isRead).length;
+    return { items, unreadCount };
+  }
+
+  async markNotificationsRead(
+    userId: string,
+    params: { videoId?: string; markAll?: boolean },
+  ): Promise<{ status: string }> {
+    const cleanVideoId = (params?.videoId || '').trim();
+    if (cleanVideoId) {
+      await this.prisma.userNotificationRead.upsert({
+        where: { userId_videoId: { userId, videoId: cleanVideoId } },
+        update: { readAt: new Date() },
+        create: { userId, videoId: cleanVideoId },
+      });
+      return { status: 'ok' };
+    }
+
+    if (params?.markAll !== false) {
+      const { items } = await this.getUserNotifications(userId, 60);
+      const unreadIds = items.filter((i) => !i.isRead).map((i) => i.videoId);
+      if (unreadIds.length > 0) {
+        await this.prisma.userNotificationRead.createMany({
+          data: unreadIds.map((videoId) => ({ userId, videoId })),
+          skipDuplicates: true,
+        });
+      }
+    }
+    return { status: 'ok' };
+  }
+
   async notifyNewVideoIfEligible(
     video: NewVideoPushPayload,
     options: { fullSync?: boolean } = {},
@@ -191,8 +306,7 @@ export class VideoPushService {
     }
 
     const isShort = video.type === 'SHORT' || video.mediaKind === 'SHORT';
-    const route = isShort ? '/shorts' : `/watch/${video.id}`;
-    const channelIdAndroid = `${instanceId}_new_videos_channel`;
+    const route = isShort ? `/shorts?id=${video.id}` : `/watch/${video.id}`;
     const messaging = app.messaging();
     const deadTokens: string[] = [];
     let sentCount = 0;
@@ -203,27 +317,24 @@ export class VideoPushService {
       try {
         const response = await messaging.sendEachForMulticast({
           tokens: batch,
-          notification: {
-            title: (video.channelName || 'New Video').slice(0, 80),
-            body: (video.title || 'Watch now').slice(0, 140),
-            ...(video.thumbnail ? { imageUrl: video.thumbnail } : {}),
-          },
           data: {
             type: 'new_video',
             videoId: video.id,
             channelId: video.channelId,
+            channelName: (video.channelName || 'New Video').slice(0, 80),
+            title: (video.title || 'Watch now').slice(0, 140),
             mediaKind: isShort ? 'SHORT' : video.mediaKind || 'VIDEO',
             route,
+            publishedAt: pubDate.toISOString(),
+            ...(video.duration ? { duration: video.duration } : {}),
             ...(video.thumbnail ? { thumbnail: video.thumbnail } : {}),
+            ...(video.channelThumbnail
+              ? { channelThumbnail: video.channelThumbnail }
+              : {}),
           },
           android: {
             priority: 'high',
             ttl: 86400 * 1000,
-            notification: {
-              channelId: channelIdAndroid,
-              clickAction: 'FLUTTER_NOTIFICATION_CLICK',
-              ...(video.thumbnail ? { imageUrl: video.thumbnail } : {}),
-            },
           },
         });
 

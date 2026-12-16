@@ -300,8 +300,9 @@ model User {
   watchItems    UserWatchItem[]
   userItems     UserItem[]
   playlists     UserPlaylist[]
-  sessions      UserSession[]
-  deviceTokens  UserDeviceToken[]
+  sessions          UserSession[]
+  deviceTokens      UserDeviceToken[]
+  notificationReads UserNotificationRead[]
 
   @@index([isBlocked])
   @@index([email])
@@ -320,6 +321,18 @@ model UserDeviceToken {
 
   @@index([userId, platform])
   @@index([instanceId])
+}
+
+model UserNotificationRead {
+  id      String   @id @default(uuid())
+  userId  String
+  videoId String
+  readAt  DateTime @default(now())
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([userId, videoId])
+  @@index([userId, readAt])
 }
 
 model UserPreference {

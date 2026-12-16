@@ -19,6 +19,7 @@ import '../discovery/widgets/discover_feature_card.dart';
 import '../help/controllers/help_tour_controller.dart';
 import '../help/services/tour_target_registry.dart';
 import '../profile/user_service.dart';
+import '../../features/notifications/services/notifications_feed_service.dart';
 import 'video_service.dart';
 
 class VideoFeedScreen extends StatefulWidget {
@@ -292,6 +293,9 @@ class _VideoFeedScreenState extends State<VideoFeedScreen> {
                       tooltip: 'More',
                       onSelected: (value) {
                         switch (value) {
+                          case 'notifications':
+                            context.push('/notifications');
+                            break;
                           case 'search':
                             context.push('/search');
                             break;
@@ -301,6 +305,14 @@ class _VideoFeedScreenState extends State<VideoFeedScreen> {
                         }
                       },
                       itemBuilder: (context) => [
+                        const PopupMenuItem(
+                          value: 'notifications',
+                          child: ListTile(
+                            leading: Icon(Icons.notifications_outlined),
+                            title: Text('Notifications'),
+                            contentPadding: EdgeInsets.zero,
+                          ),
+                        ),
                         const PopupMenuItem(
                           value: 'search',
                           child: ListTile(
@@ -321,6 +333,21 @@ class _VideoFeedScreenState extends State<VideoFeedScreen> {
                     ),
                   ]
                 : [
+                    ListenableBuilder(
+                      listenable: NotificationsFeedService.instance,
+                      builder: (context, _) {
+                        final unread = NotificationsFeedService.instance.unreadCount;
+                        return IconButton(
+                          icon: Badge.count(
+                            count: unread,
+                            isLabelVisible: unread > 0,
+                            child: const Icon(Icons.notifications_outlined),
+                          ),
+                          tooltip: 'Notifications',
+                          onPressed: () => context.push('/notifications'),
+                        );
+                      },
+                    ),
                     IconButton(
                       key: TourTargetRegistry.instance
                           .keyFor(TourKeySlot.feedSearchBtn),

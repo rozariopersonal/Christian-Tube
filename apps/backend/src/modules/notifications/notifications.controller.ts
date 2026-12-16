@@ -1,4 +1,4 @@
-import { Body, Controller, Delete, Post, UseGuards } from '@nestjs/common';
+import { Body, Controller, Delete, Get, Post, Query, UseGuards } from '@nestjs/common';
 import { AdminGuard } from '../../guards/admin.guard';
 import { AuthGuard } from '../../guards/auth.guard';
 import { CurrentUser, CurrentUser as CurrentUserType } from '../../guards/current-user.decorator';
@@ -9,6 +9,26 @@ import { VideoPushService } from './video-push.service';
 @UseGuards(AuthGuard)
 export class NotificationsController {
   constructor(private readonly videoPushService: VideoPushService) {}
+
+  @Get()
+  async getNotifications(
+    @CurrentUser() user: CurrentUserType,
+    @Query('limit') limit?: string,
+  ) {
+    const parsedLimit = limit ? parseInt(limit, 10) : 40;
+    return this.videoPushService.getUserNotifications(
+      user.userId,
+      Number.isFinite(parsedLimit) ? parsedLimit : 40,
+    );
+  }
+
+  @Post('read')
+  async markRead(
+    @CurrentUser() user: CurrentUserType,
+    @Body() body: { videoId?: string; markAll?: boolean },
+  ) {
+    return this.videoPushService.markNotificationsRead(user.userId, body || {});
+  }
 
   @Post('device-token')
   async registerDeviceToken(

@@ -33,6 +33,9 @@ import 'features/help/controllers/help_tour_controller.dart';
 import 'features/help/screens/help_hub_screen.dart';
 import 'features/history/history_screen.dart';
 import 'features/micro_feed/micro_feed_screen.dart';
+import 'features/feed/video_service.dart';
+import 'features/notifications/screens/notifications_screen.dart';
+import 'features/notifications/services/notifications_feed_service.dart';
 import 'features/playlists/screens/playlist_detail_screen.dart';
 import 'features/playlists/screens/playlists_screen.dart';
 import 'features/playlists/screens/watch_later_screen.dart';
@@ -544,6 +547,19 @@ class _ChristianAppState extends State<ChristianApp> {
               builder: (context, state) => const WatchLaterScreen(),
             ),
             GoRoute(
+              path: '/notifications',
+              builder: (context, state) => NotificationsScreen(
+                onOpenRoute: (route, {bool playNow = false}) {
+                  unawaited(VideoService().refreshVideos());
+                  if (route.startsWith('/watch/')) {
+                    _router.push(route, extra: {'playNow': playNow});
+                  } else {
+                    _router.push(route);
+                  }
+                },
+              ),
+            ),
+            GoRoute(
               path: '/playlists',
               builder: (context, state) => const PlaylistsScreen(),
             ),
@@ -568,13 +584,14 @@ class _ChristianAppState extends State<ChristianApp> {
     BiblePassageNavigator.instance.init(_router);
     DeepLinkController.instance.attach(_router);
     _analyticsRouteObserver = AnalyticsRouteObserver(_router)..attach();
-    NotificationService.onNotificationPayload = (payload) {
-      _router.push(payload);
-    };
+    NotificationService.onNotificationPayload = _handleNotificationOpen;
     UserPushService.instance.initialize(
-      onNavigate: (route) => _router.push(route),
+      onNavigate: (route) => _handleNotificationOpen(route),
       authService: _authService,
     );
+    if (_authService.isAuthenticated) {
+      unawaited(NotificationsFeedService.instance.refresh());
+    }
     // Initialize admin FCM push & pending badge when signed in as Admin
     _wasAdmin = _authService.isAdmin;
     if (_wasAdmin) {
@@ -593,12 +610,31 @@ class _ChristianAppState extends State<ChristianApp> {
           payload.isNotEmpty &&
           (actionId == null ||
               actionId.isEmpty ||
+              actionId == NotificationService.actionPlayNow ||
               actionId == LockScreenWordFeedService.actionReadChapter)) {
         WidgetsBinding.instance.addPostFrameCallback((_) {
-          _router.push(payload);
+          _handleNotificationOpen(payload);
         });
       }
     });
+  }
+
+  void _handleNotificationOpen(String rawPayload) {
+    final parsed = NotificationService.parsePayload(rawPayload);
+    final route = parsed['route']?.toString().trim() ?? rawPayload.trim();
+    if (route.isEmpty) return;
+
+    final videoId = parsed['videoId']?.toString().trim();
+    if (videoId != null && videoId.isNotEmpty) {
+      unawaited(NotificationsFeedService.instance.markRead(videoId: videoId));
+    }
+    unawaited(VideoService().refreshVideos());
+
+    if (route.startsWith('/watch/')) {
+      _router.push(route, extra: const {'playNow': true});
+    } else {
+      _router.push(route);
+    }
   }
 
   @override

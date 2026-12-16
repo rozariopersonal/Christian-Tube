@@ -1,3 +1,5 @@
+import 'dart:async';
+import 'dart:convert';
 import 'dart:typed_data';
 import 'package:dio/dio.dart';
 import 'package:firebase_core/firebase_core.dart';
@@ -6,6 +8,8 @@ import 'package:flutter/foundation.dart'
     show TargetPlatform, debugPrint, defaultTargetPlatform, kIsWeb, visibleForTesting;
 import 'package:flutter/widgets.dart';
 import '../../features/auth/auth_service.dart';
+import '../../features/feed/video_service.dart';
+import '../../features/notifications/services/notifications_feed_service.dart';
 import '../api/api_client.dart';
 import '../config/app_config.dart';
 import 'notification_service.dart';
@@ -15,6 +19,11 @@ Future<void> appFcmBackgroundHandler(RemoteMessage message) async {
   try {
     WidgetsFlutterBinding.ensureInitialized();
     await AppConfig.initialize();
+    await NotificationService().initialize();
+    await UserPushService.instance.handleIncomingPushMessage(
+      message,
+      isBackground: true,
+    );
   } catch (e) {
     debugPrint('FCM background handler warning: $e');
   }
@@ -70,7 +79,7 @@ class UserPushService with WidgetsBindingObserver {
     if (rawRoute != null && rawRoute.isNotEmpty) return rawRoute;
     final videoId = data['videoId']?.toString().trim();
     if (videoId != null && videoId.isNotEmpty) {
-      return data['mediaKind'] == 'SHORT' ? '/shorts' : '/watch/$videoId';
+      return data['mediaKind'] == 'SHORT' ? '/shorts?id=$videoId' : '/watch/$videoId';
     }
     return null;
   }
@@ -173,9 +182,27 @@ class UserPushService with WidgetsBindingObserver {
     RemoteMessage message, {
     NotificationService? notificationService,
     Dio? imageDio,
+  }) =>
+      handleIncomingPushMessage(
+        message,
+        isBackground: false,
+        notificationService: notificationService,
+        imageDio: imageDio,
+      );
+
+  Future<void> handleIncomingPushMessage(
+    RemoteMessage message, {
+    bool isBackground = false,
+    NotificationService? notificationService,
+    Dio? imageDio,
   }) async {
     final route = extractRouteFromMessage(message);
     if (route == null) return;
+
+    if (!isBackground && notificationService == null) {
+      unawaited(VideoService().refreshVideos());
+      unawaited(NotificationsFeedService.instance.refresh());
+    }
 
     final title =
         message.notification?.title ??
@@ -186,6 +213,7 @@ class UserPushService with WidgetsBindingObserver {
         message.data['title']?.toString() ??
         '';
     final videoId = message.data['videoId']?.toString() ?? route;
+    final duration = message.data['duration']?.toString().trim();
     final notifId = videoId.hashCode & 0x7fffffff;
 
     final imageUrl =
@@ -212,11 +240,26 @@ class UserPushService with WidgetsBindingObserver {
       } catch (_) {}
     }
 
+    final richPayload = jsonEncode({
+      'route': route,
+      'videoId': videoId,
+      'title': body,
+      'channelName': title,
+      if (message.data['channelId'] != null) 'channelId': message.data['channelId'],
+      if (message.data['channelThumbnail'] != null)
+        'channelThumbnail': message.data['channelThumbnail'],
+      if (imageUrl != null && imageUrl.trim().isNotEmpty) 'thumbnail': imageUrl.trim(),
+      if (duration != null && duration.isNotEmpty) 'duration': duration,
+      if (message.data['mediaKind'] != null) 'mediaKind': message.data['mediaKind'],
+      if (message.data['publishedAt'] != null) 'publishedAt': message.data['publishedAt'],
+    });
+
     await (notificationService ?? NotificationService()).showNewVideoNotification(
       id: notifId,
       title: title,
       body: body,
-      payload: route,
+      payload: richPayload,
+      subText: (duration != null && duration.isNotEmpty) ? duration : null,
       thumbnailBytes: thumbnailBytes,
     );
   }
