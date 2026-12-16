@@ -48,6 +48,7 @@ void main() {
   });
 
   final sampleVideo = Video(
+    hasCaptions: true,
     id: 'test_video_m1',
     title: 'Test Sermon',
     description: 'Description',

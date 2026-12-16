@@ -23,6 +23,7 @@ class Video {
   final String? groupIconName;
   final String? groupIconColor;
   final String? mediaKind;
+  final bool? hasCaptions;
 
   const Video({
     required this.id,
@@ -49,6 +50,7 @@ class Video {
     this.groupIconName,
     this.groupIconColor,
     this.mediaKind,
+    this.hasCaptions,
   });
 
   bool get isStandaloneCurated => channelId.isEmpty;
@@ -87,6 +89,7 @@ class Video {
       groupName: json['groupName'] as String? ?? json['group_name'] as String?,
       groupIconName: json['groupIconName'] as String? ?? json['group_icon_name'] as String?,
       groupIconColor: json['groupIconColor'] as String? ?? json['group_icon_color'] as String?,
+      hasCaptions: json['hasCaptions'] is bool ? json['hasCaptions'] as bool : null,
       mediaKind: json['mediaKind'] as String? ?? json['media_kind'] as String?,
     );
   }
@@ -117,6 +120,7 @@ class Video {
       if (groupIconName != null) 'groupIconName': groupIconName,
       if (groupIconColor != null) 'groupIconColor': groupIconColor,
       if (mediaKind != null) 'mediaKind': mediaKind,
+      if (hasCaptions != null) 'hasCaptions': hasCaptions,
     };
   }
 }
