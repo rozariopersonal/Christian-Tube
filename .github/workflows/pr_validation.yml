@@ -268,7 +268,7 @@ jobs:
   # AUTOMATED MERGE TO DEVELOP BRANCH
   # ============================================================================
   auto_merge:
-    name: 'Auto-Merge to Develop Branch'
+    name: 'Merge'
     needs: [paths, pr_quality_check, backend_quality_check, web_quality_check, services_quality_check, transcriber_quality_check]
     if: |
       always() &&
