@@ -98,7 +98,7 @@ class BibleContent extends StatelessWidget {
     final verseIndex = s.index;
     final itemCount = s.totalRows;
     final isWholeBible = verseIndex != null;
-    return MaxWidthBox(
+    final reader = MaxWidthBox(
       maxWidth: kReadingMaxWidth,
       child: GestureDetector(
         behavior: HitTestBehavior.translucent,
@@ -293,6 +293,20 @@ class BibleContent extends StatelessWidget {
         ),
       ),
     );
+    final preparing = controller.preparingVersion;
+    final switchError = controller.versionSwitchError;
+    if (preparing == null && switchError == null) return reader;
+    return Column(children: [
+      if (preparing != null) const LinearProgressIndicator(),
+      Semantics(
+        liveRegion: true,
+        child: Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
+          child: Text(preparing == null ? switchError! : 'Opening ${preparing.name}…'),
+        ),
+      ),
+      Expanded(child: reader),
+    ]);
   }
 }
 
@@ -509,10 +523,12 @@ class _ChapterEmptyState extends StatelessWidget {
     return _ReaderStatus(
       message: local ? 'No verses found for $chapter.' : 'Could not load $chapter.',
       detail: local
-          ? 'If this chapter belongs to this translation, you can repair the offline copy.'
+          ? 'This chapter is missing from the offline copy. You can try reading it online.'
           : 'Check your internet connection and try again.',
       actions: [
         FilledButton(onPressed: controller.retryCurrentChapter, child: const Text('Retry chapter')),
+        if (local && canDownload)
+          TextButton(onPressed: controller.readSelectedVersionOnline, child: const Text('Read online')),
         if (canDownload)
           TextButton(
             onPressed: onRedownloadDefault,

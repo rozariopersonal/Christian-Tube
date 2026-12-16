@@ -155,8 +155,11 @@ class LocalBibleService {
     return adapter.search(versionId, query, limit: limit);
   }
 
-  Future<List<Map<String, dynamic>>> getChapter(String versionId, String bookName, int chapter) async {
+  Future<List<Map<String, dynamic>>> getChapter(String versionId, String bookName, int chapter, {bool allowMissingChapterStream = false}) async {
     final adapter = await _getAdapter();
+    if (allowMissingChapterStream && adapter is SqliteBibleDataAdapter) {
+      return adapter.getChapter(versionId, bookName, chapter, allowMissingChapterStream: true);
+    }
     return adapter.getChapter(versionId, bookName, chapter);
   }
 

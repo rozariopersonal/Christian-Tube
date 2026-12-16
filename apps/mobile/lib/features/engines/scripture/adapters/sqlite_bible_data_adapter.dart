@@ -17,7 +17,9 @@ class SqliteBibleDataAdapter implements BibleDataAdapter {
   final Map<String, List<List<int>>> _liveCountsCache = {};
   final Map<String, String> _resolvedPassageCache = {};
 
-  SqliteBibleDataAdapter({this.overrideDbPath});
+  SqliteBibleDataAdapter({this.overrideDbPath, this.chapterClientForTesting});
+
+  final Dio? chapterClientForTesting;
 
   @override
   Future<void> initialize() async {
@@ -233,14 +235,20 @@ class SqliteBibleDataAdapter implements BibleDataAdapter {
   }
 
   @override
-  Future<List<Map<String, dynamic>>> getChapter(String versionId, String bookName, int chapter) async {
+  Future<List<Map<String, dynamic>>> getChapter(String versionId, String bookName, int chapter, {bool allowMissingChapterStream = false}) async {
     final bookNum = BookNameService.englishBookNames.indexOf(bookName) + 1;
     final cacheKey = '${versionId.toLowerCase()}_${bookNum}_$chapter';
     if (_liveChapterCache.containsKey(cacheKey)) {
       return _liveChapterCache[cacheKey]!;
     }
 
-    if (_db == null) await initialize();
+    if (_db == null) {
+      try {
+        await initialize();
+      } catch (_) {
+        if (!allowMissingChapterStream && !OnlineBibleService.isOnlineVersion(versionId)) rethrow;
+      }
+    }
 
     if (OnlineBibleService.isOnlineVersion(versionId)) {
       if (bookNum <= 0) return const [];
@@ -285,13 +293,13 @@ class SqliteBibleDataAdapter implements BibleDataAdapter {
       if (localRows.isNotEmpty) {
         return localRows;
       }
-      if (await _isVersionFullyInstalled(versionId)) {
+      if (!allowMissingChapterStream && await _isVersionFullyInstalled(versionId)) {
         return const [];
       }
     }
 
     // Fallback: Stream live from GitHub CDN (skip in unit tests with overrideDbPath)
-    if (overrideDbPath != null) {
+    if (overrideDbPath != null && chapterClientForTesting == null) {
       return const [];
     }
     if (bookNum > 0) {
@@ -299,7 +307,7 @@ class SqliteBibleDataAdapter implements BibleDataAdapter {
         versionId, bookNum, chapter,
       );
 
-      final dio = Dio();
+      final dio = chapterClientForTesting ?? Dio(BaseOptions(connectTimeout: const Duration(seconds: 5)));
       for (final url in urls) {
         try {
           final res = await dio.get<dynamic>(

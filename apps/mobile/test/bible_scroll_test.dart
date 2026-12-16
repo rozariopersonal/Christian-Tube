@@ -1,3 +1,5 @@
+import 'package:dio/dio.dart';
+import 'package:mobile/features/engines/scripture/adapters/sqlite_bible_data_adapter.dart';
 import 'dart:io';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -288,6 +290,55 @@ void main() {
     expect(controller.state.currentChapter, 4);
     expect(find.text('4'), findsOneWidget);
     expect(find.text('John 4'), findsOneWidget);
+  });
+
+  test('unavailable chapter keeps the translation and text already open', () async {
+    final controller = BibleController(
+      initialVersionId: 'WEB',
+      initialBook: 'John',
+      initialChapter: 4,
+      initialVerse: null,
+      saveProgress: true,
+    );
+    addTearDown(controller.dispose);
+    await controller.init();
+
+    final previous = controller.state.verses.first.text;
+    await controller.selectVersionById('TAOBVSI');
+
+    expect(controller.selectedVersion?.shortname, 'WEB');
+    expect(controller.state.verses.first.text, previous);
+    expect(controller.versionSwitchError, contains('Tamil'));
+    final prefs = await SharedPreferences.getInstance();
+    expect(prefs.getKeys().where((key) => key.startsWith('bible_reader_selection_')), isEmpty);
+  });
+
+  test('Read Online can fetch a chapter absent from an installed copy', () async {
+    var requests = 0;
+    final dio = Dio()..interceptors.add(InterceptorsWrapper(
+      onRequest: (options, handler) {
+        requests++;
+        handler.resolve(Response<dynamic>(
+          requestOptions: options,
+          statusCode: 200,
+          data: [{'verse': 1, 'text': 'Chapter from the mirror'}],
+        ));
+      },
+    ));
+    final adapter = SqliteBibleDataAdapter(
+      overrideDbPath: p.join(tempDir.path, 'bible.db'),
+      chapterClientForTesting: dio,
+    );
+    addTearDown(adapter.close);
+    await adapter.initialize();
+
+    expect(await adapter.getChapter('TAOBVSI', 'John', 4), isEmpty);
+    expect(requests, 0);
+    final rows = await adapter.getChapter(
+      'TAOBVSI', 'John', 4, allowMissingChapterStream: true,
+    );
+    expect(rows.single['text'], 'Chapter from the mirror');
+    expect(requests, 1);
   });
 
   testWidgets('Switching version changes chapter title to version language and loads verses', (tester) async {
