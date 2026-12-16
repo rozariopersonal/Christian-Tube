@@ -26,7 +26,7 @@ describe('AiSearchLauncherService', () => {
     expect(q).toContain('4. Spiritual Revelations');
     expect(q).toContain('6. Memorable Quotes & Counsel');
     expect(q).toContain('8. Recall Q&A');
-    expect(q).toContain('Respond in Tamil.');
+    expect(q.startsWith('Respond in Tamil.\n')).toBe(true);
     expect(url.length).toBeLessThanOrEqual(
       AiSearchLauncherService.MAX_ENCODED_URL_LENGTH,
     );
@@ -67,7 +67,7 @@ describe('AiSearchLauncherService', () => {
     expect(q).toContain('2. Step-by-Step Mental Model');
     expect(q).toContain('3. Deep Analysis & Scriptural Synthesis');
     expect(q).toContain('4. Practical Application');
-    expect(q).toContain('Respond in Tamil.');
+    expect(q.startsWith('Respond in Tamil.\n')).toBe(true);
     expect(q).toContain('https://youtu.be/vid0_123456?t=60');
     expect(url.length).toBeLessThanOrEqual(
       AiSearchLauncherService.MAX_ENCODED_URL_LENGTH,
@@ -84,9 +84,20 @@ describe('AiSearchLauncherService', () => {
     const q = new URL(url).searchParams.get('q') ?? '';
     expect(q).toContain('1 Corinthians 13:4-7');
     expect(q).toContain('6. Practical New Covenant application');
-    expect(q).toContain('Respond in Tamil.');
+    expect(q.startsWith('Respond in Tamil.\n')).toBe(true);
     expect(url.length).toBeLessThanOrEqual(
       AiSearchLauncherService.MAX_ENCODED_URL_LENGTH,
     );
+  });
+  it('starts all three prompts with the source-language fallback when unspecified', () => {
+    const urls = [
+      service.buildVideoSummaryUrl({ videoId: 'vid' }),
+      service.buildBibleStudyUrl({ reference: 'John 3:16' }),
+      service.buildMomentsSummaryUrl({ userQuery: 'Faith', moments: [] }),
+    ];
+    for (const url of urls) {
+      const query = new URL(url).searchParams.get('q') ?? '';
+      expect(query.startsWith('Respond in the language of the question or source material.\n')).toBe(true);
+    }
   });
 });

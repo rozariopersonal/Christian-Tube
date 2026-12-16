@@ -11,10 +11,7 @@ export class AiSearchLauncherService {
   }): string {
     const url = `https://youtu.be/${options.videoId}`;
     const cleanTitle = options.title?.trim() ?? '';
-    const langLine =
-      options.responseLanguage && options.responseLanguage.trim().length > 0
-        ? `\nRespond in ${options.responseLanguage.trim()}.`
-        : '';
+    const langLine = this.responseLanguagePrefix(options.responseLanguage);
 
     const buildPrompt = (maybeTitle: string) => {
       const header =
@@ -22,7 +19,7 @@ export class AiSearchLauncherService {
           ? `Analyze this Christian video "${maybeTitle}": ${url}`
           : `Analyze this Christian video: ${url}`;
       return (
-        `${header}\n` +
+        `${langLine}${header}\n` +
         `If it's a full meeting/service recording, skip singing, announcements, and filler—focus only on the core teaching/message (sermon, Q&A, family session, or skit lesson) meant for spiritual learning. Provide a complete study guide so a reader gets the full substance without watching:\n` +
         `1. Short Summary (2-3 sentences capturing the core message)\n` +
         `2. Detailed Breakdown (main points in order, key illustrations, and Q&A/lessons)\n` +
@@ -31,7 +28,7 @@ export class AiSearchLauncherService {
         `5. Deep Analysis (New Covenant truths, theological insights, and warnings/misconceptions)\n` +
         `6. Memorable Quotes & Counsel (impactful spiritual quotes and practical advice actually spoken in the message)\n` +
         `7. Key Takeaways & Reflection (actionable daily application and a one-line prayer/meditation)\n` +
-        `8. Recall Q&A (3-5 quick questions with brief answers to help retain the key points)${langLine}`
+        `8. Recall Q&A (3-5 quick questions with brief answers to help retain the key points)`
       );
     };
 
@@ -53,19 +50,16 @@ export class AiSearchLauncherService {
     const cleanRef = options.reference.trim();
     const cleanText = options.verseText?.trim() ?? '';
     const quote = cleanText.length > 0 ? ` ("${cleanText}")` : '';
-    const langLine =
-      options.responseLanguage && options.responseLanguage.trim().length > 0
-        ? `\nRespond in ${options.responseLanguage.trim()}.`
-        : '';
+    const langLine = this.responseLanguagePrefix(options.responseLanguage);
 
     const buildPrompt = (q: string) =>
-      `Explain ${cleanRef}${q} as a Bible study guide:\n` +
+      `${langLine}Explain ${cleanRef}${q} as a Bible study guide:\n` +
       `1. Zac Poonen's commentaries and teachings on this passage\n` +
       `2. Chapter & surrounding-verses context, historical setting, and speaker/audience\n` +
       `3. Key words glossary (important words & Greek/Hebrew lexical meanings) and OT/NT connections\n` +
       `4. Related Scripture cross-references and common misunderstandings\n` +
       `5. How The Living Bible (TLB), The Message (MSG), and other major translations render and clarify it\n` +
-      `6. Practical New Covenant application and a one-line meditation/prayer takeaway${langLine}`;
+      `6. Practical New Covenant application and a one-line meditation/prayer takeaway`;
 
     const promptWithQuote = buildPrompt(quote);
     const fullUri = this.buildGoogleAiUrl(promptWithQuote);
@@ -98,13 +92,10 @@ export class AiSearchLauncherService {
     responseLanguage?: string | null;
   }): string {
     const cleanQuery = options.userQuery.trim();
-    const langLine =
-      options.responseLanguage && options.responseLanguage.trim().length > 0
-        ? `Respond in ${options.responseLanguage.trim()}.\n`
-        : '';
+    const langLine = this.responseLanguagePrefix(options.responseLanguage);
 
     const header =
-      `Question: "${cleanQuery}"\n\n` +
+      `${langLine}Question: "${cleanQuery}"\n\n` +
       'Analyze the entire matched sermon videos below—especially focusing on ' +
       'the timestamped moments—for this question (skip any unrelated filler) ' +
       'and answer thoroughly using this structure:\n' +
@@ -116,7 +107,7 @@ export class AiSearchLauncherService {
       'teaching across the videos and moments, citing Bible references and ' +
       'key distinctions)\n' +
       '4. Practical Application (concrete takeaways to live out this truth)\n' +
-      `${langLine}\n` +
+      '\n' +
       'Moments:\n';
 
     let prompt = header;
@@ -147,6 +138,13 @@ export class AiSearchLauncherService {
     responseLanguage?: string | null;
   }): void {
     this.openUrl(this.buildMomentsSummaryUrl(options));
+  }
+
+  private responseLanguagePrefix(responseLanguage?: string | null): string {
+    const language = responseLanguage?.trim() ?? '';
+    return language
+      ? `Respond in ${language}.\n`
+      : 'Respond in the language of the question or source material.\n';
   }
 
   private buildGoogleAiUrl(prompt: string): string {

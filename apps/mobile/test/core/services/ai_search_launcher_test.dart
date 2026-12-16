@@ -27,7 +27,7 @@ void main() {
       expect(q, contains('6. Memorable Quotes & Counsel'));
       expect(q, contains('7. Key Takeaways & Reflection'));
       expect(q, contains('8. Recall Q&A'));
-      expect(q, contains('Respond in Tamil.'));
+      expect(q, startsWith('Respond in Tamil.\n'));
       expect(
         uri.toString().length,
         lessThanOrEqualTo(AiSearchLauncher.maxEncodedUrlLength),
@@ -64,7 +64,7 @@ void main() {
       expect(q, contains('Romans 8:1'));
       expect(q, contains('There is therefore now no condemnation.'));
       expect(q, contains('6. Practical New Covenant application'));
-      expect(q, contains('Respond in Tamil.'));
+      expect(q, startsWith('Respond in Tamil.\n'));
       expect(
         uri.toString().length,
         lessThanOrEqualTo(AiSearchLauncher.maxEncodedUrlLength),
@@ -82,7 +82,7 @@ void main() {
       final q = uri.queryParameters['q']!;
       expect(q, contains('1 Corinthians 13:4-7'));
       expect(q, contains('6. Practical New Covenant application'));
-      expect(q, contains('Respond in Tamil.'));
+      expect(q, startsWith('Respond in Tamil.\n'));
       expect(
         uri.toString().length,
         lessThanOrEqualTo(AiSearchLauncher.maxEncodedUrlLength),
@@ -90,8 +90,20 @@ void main() {
     });
   });
 
+  test('all prompts retain the source-language fallback as the first line', () {
+    const fallback = 'Respond in the language of the question or source material.\n';
+    final urls = [
+      AiSearchLauncher.buildVideoSummaryUrl(videoId: 'vid'),
+      AiSearchLauncher.buildBibleStudyUrl(reference: 'John 3:16'),
+      AiSearchLauncher.buildMomentsSummaryUrl(userQuery: 'Faith', moments: const []),
+    ];
+    for (final url in urls) {
+      expect(url.queryParameters['q'], startsWith(fallback));
+    }
+  });
+
   group('AiSearchLauncher.resolveResponseLanguage', () {
-    test('returns null when All or only English is selected', () {
+    test('uses the source fallback for All and explicitly selects English', () {
       expect(
         AiSearchLauncher.resolveResponseLanguage(
           const LibraryLanguagesState(selectedLanguages: {'All'}),
@@ -102,7 +114,7 @@ void main() {
         AiSearchLauncher.resolveResponseLanguage(
           const LibraryLanguagesState(selectedLanguages: {'en'}),
         ),
-        isNull,
+        'English',
       );
     });
 
@@ -149,7 +161,7 @@ void main() {
       expect(q, contains('2. Step-by-Step Mental Model'));
       expect(q, contains('3. Deep Analysis & Scriptural Synthesis'));
       expect(q, contains('4. Practical Application'));
-      expect(q, contains('Respond in Tamil.'));
+      expect(q, startsWith('Respond in Tamil.\n'));
       expect(q, contains('https://youtu.be/vid1?t=120'));
       expect(q, contains('https://youtu.be/vid2?t=455'));
       expect(

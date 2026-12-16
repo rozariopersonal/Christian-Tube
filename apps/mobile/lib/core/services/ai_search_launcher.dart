@@ -17,7 +17,7 @@ class AiSearchLauncher {
       MethodChannel('org.rozario.christiantube/custom_tabs');
 
   /// Resolves the primary response language name from [state].
-  /// Returns `null` when "All" or only English is selected.
+  /// Returns `null` for "All"; the prompt then follows the question or source.
   static String? resolveResponseLanguage(LibraryLanguagesState state) {
     if (state.isAllLanguages) return null;
 
@@ -27,7 +27,7 @@ class AiSearchLauncher {
         .toSet();
 
     final nonEnglish = selected.where((c) => c != 'en').toSet();
-    if (nonEnglish.isEmpty) return null;
+    if (nonEnglish.isEmpty) return selected.contains('en') ? 'English' : null;
 
     String? chosen;
     for (final code in state.frequentlyUsedLanguages) {
@@ -56,15 +56,13 @@ class AiSearchLauncher {
   }) {
     final videoUrl = 'https://youtu.be/$videoId';
     final cleanTitle = title?.trim();
-    final langLine = (responseLanguage != null && responseLanguage.isNotEmpty)
-        ? '\nRespond in $responseLanguage.'
-        : '';
+    final langLine = _responseLanguagePrefix(responseLanguage);
 
     String buildPrompt(String? maybeTitle) {
       final header = (maybeTitle != null && maybeTitle.isNotEmpty)
           ? 'Analyze this Christian video "$maybeTitle": $videoUrl'
           : 'Analyze this Christian video: $videoUrl';
-      return '$header\n'
+      return '$langLine$header\n'
           'If it\'s a full meeting/service recording, skip singing, '
           'announcements, and filler—focus only on the core teaching/message '
           '(sermon, Q&A, family session, or skit lesson) meant for spiritual '
@@ -84,7 +82,7 @@ class AiSearchLauncher {
           '7. Key Takeaways & Reflection (actionable daily application and a '
           'one-line prayer/meditation)\n'
           '8. Recall Q&A (3-5 quick questions with brief answers to help '
-          'retain the key points)$langLine';
+          'retain the key points)';
     }
 
     final promptWithTitle = buildPrompt(cleanTitle);
@@ -106,10 +104,8 @@ class AiSearchLauncher {
     required List<({String videoId, int startSeconds})> moments,
     String? responseLanguage,
   }) {
-    final langLine = (responseLanguage != null && responseLanguage.isNotEmpty)
-        ? 'Respond in $responseLanguage.\n'
-        : '';
-    final header = 'Question: "${userQuery.trim()}"\n\n'
+    final langLine = _responseLanguagePrefix(responseLanguage);
+    final header = '${langLine}Question: "${userQuery.trim()}"\n\n'
         'Analyze the entire matched sermon videos below—especially focusing '
         'on the timestamped moments—for this question (skip any unrelated '
         'filler) and answer thoroughly using this structure:\n'
@@ -121,7 +117,7 @@ class AiSearchLauncher {
         'teaching across the videos and moments, citing Bible references and '
         'key distinctions)\n'
         '4. Practical Application (concrete takeaways to live out this truth)\n'
-        '$langLine\n'
+        '\n'
         'Moments:\n';
 
     final buffer = StringBuffer(header);
@@ -141,6 +137,13 @@ class AiSearchLauncher {
     }
 
     return _buildGoogleAiUri(buffer.toString().trimRight());
+  }
+
+  static String _responseLanguagePrefix(String? responseLanguage) {
+    final language = responseLanguage?.trim() ?? '';
+    return language.isEmpty
+        ? 'Respond in the language of the question or source material.\n'
+        : 'Respond in $language.\n';
   }
 
   static Uri _buildGoogleAiUri(String prompt) {
@@ -210,12 +213,10 @@ class AiSearchLauncher {
     final cleanText = verseText?.trim();
     final quote =
         (cleanText != null && cleanText.isNotEmpty) ? ' ("$cleanText")' : '';
-    final langLine = (responseLanguage != null && responseLanguage.isNotEmpty)
-        ? '\nRespond in $responseLanguage.'
-        : '';
+    final langLine = _responseLanguagePrefix(responseLanguage);
 
     String buildPrompt(String q) =>
-        'Explain $cleanRef$q as a Bible study guide:\n'
+        '${langLine}Explain $cleanRef$q as a Bible study guide:\n'
         '1. Zac Poonen\'s commentaries and teachings on this passage\n'
         '2. Chapter & surrounding-verses context, historical setting, and '
         'speaker/audience\n'
@@ -225,7 +226,7 @@ class AiSearchLauncher {
         '5. How The Living Bible (TLB), The Message (MSG), and other major '
         'translations render and clarify it\n'
         '6. Practical New Covenant application and a one-line '
-        'meditation/prayer takeaway$langLine';
+        'meditation/prayer takeaway';
 
     final promptWithQuote = buildPrompt(quote);
     final fullUri = _buildGoogleAiUri(promptWithQuote);
