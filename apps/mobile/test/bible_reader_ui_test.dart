@@ -1,4 +1,6 @@
 import 'dart:io';
+import 'dart:typed_data';
+import 'package:dio/dio.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:path/path.dart' as p;
@@ -17,6 +19,19 @@ import 'package:mobile/features/bible/models/bible_verse.dart';
 import 'package:mobile/shared/services/reader_appearance.dart';
 import 'package:mobile/features/engines/scripture/services/book_name_service.dart';
 import 'package:mobile/features/engines/scripture/services/local_bible_service.dart';
+import 'package:mobile/features/engines/scripture/services/online_bible_service.dart';
+
+class _EmptyBibleChapterAdapter implements HttpClientAdapter {
+  @override
+  Future<ResponseBody> fetch(
+    RequestOptions options, Stream<Uint8List>? requestStream, Future<void>? cancelFuture,
+  ) async => ResponseBody.fromString('{"verses":[]}', 200, headers: {
+    Headers.contentTypeHeader: [Headers.jsonContentType],
+  });
+
+  @override
+  void close({bool force = false}) {}
+}
 
 Widget wrapWithApp(Widget child) {
   return MaterialApp(
@@ -516,6 +531,12 @@ void main() {
   testWidgets(
       'empty chapter state shows Retry for online version (NASB) instead of Re-download Tamil Bible',
       (tester) async {
+    OnlineBibleService.clearRateLimitStateForTest();
+    final previous = OnlineBibleService.swapHttpClientAdapter(_EmptyBibleChapterAdapter());
+    addTearDown(() {
+      OnlineBibleService.swapHttpClientAdapter(previous);
+      OnlineBibleService.clearRateLimitStateForTest();
+    });
     final controller = BibleController(
       initialVersionId: 'NASB',
       initialBook: 'John',
@@ -531,13 +552,13 @@ void main() {
     await tester.pumpWidget(wrapWithApp(BibleScreen(controller: controller)));
     await tester.pumpAndSettle();
 
-    expect(find.text('No verses found for John 21.'), findsOneWidget);
+    expect(find.text('Could not load John 21.'), findsOneWidget);
     expect(
       find.text(
-          'Could not load this online translation. Please check your internet connection and try again.'),
+          'Check your internet connection and try again.'),
       findsOneWidget,
     );
-    expect(find.text('Retry NASB'), findsOneWidget);
+    expect(find.text('Retry chapter'), findsOneWidget);
     expect(find.text('Re-download Tamil Bible'), findsNothing);
   });
 

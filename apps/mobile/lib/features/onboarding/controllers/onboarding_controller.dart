@@ -20,6 +20,7 @@ import '../../engines/scripture/models/bible_version_meta.dart';
 import '../../engines/scripture/models/scripture_theme_state.dart';
 import '../../help/controllers/help_tour_controller.dart';
 import '../services/onboarding_bible_version_resolver.dart';
+import '../../engines/scripture/services/bible_download_manager.dart';
 
 /// Immutable UI and behavioral state for the 6-step onboarding flow.
 @immutable
@@ -267,6 +268,7 @@ class OnboardingController extends ChangeNotifier {
   List<BibleVersionMeta> get availableBibles =>
       OnboardingBibleVersionResolver.availableForLanguages(
         _state.selectedLanguages,
+        includeEnglishFallback: false,
       );
 
   /// Initializes channel & font catalog preloading, pre-fills existing local
@@ -508,6 +510,21 @@ class OnboardingController extends ChangeNotifier {
     _updateState(_state.copyWith(selectedChannelIds: next));
   }
 
+  final Map<String, bool> _bibleDownloadChoices = {};
+
+  bool? get downloadBibleForOffline =>
+      _bibleDownloadChoices[_state.primaryBibleVersionId];
+
+  void setBibleReadingMode(bool? offline) {
+    if (_state.primaryBibleVersionId.isEmpty) return;
+    if (offline == null) {
+      _bibleDownloadChoices.remove(_state.primaryBibleVersionId);
+    } else {
+      _bibleDownloadChoices[_state.primaryBibleVersionId] = offline;
+    }
+    notifyListeners();
+  }
+
   /// Selects a primary Bible version in Step 4.
   void selectPrimaryBible(String versionId) {
     if (versionId.trim().isEmpty) return;
@@ -721,6 +738,20 @@ class OnboardingController extends ChangeNotifier {
         auth: _authService,
         syncAll: _authService.isAuthenticated,
       );
+
+      final download = _bibleDownloadChoices[primaryBible];
+      if (download != null && primaryBible.isNotEmpty) {
+        final manager = BibleDownloadManager();
+        final meta = BibleDownloadManager.getMeta(primaryBible);
+        try {
+          await manager.setReadOnline(primaryBible, !download);
+          if (download && BibleDownloadManager.canDownload(meta)) {
+            unawaited(manager.downloadVersion(meta));
+          }
+        } catch (e) {
+          debugPrint('Could not save Bible reading mode: $e');
+        }
+      }
 
       await HelpTourController.instance.markFirstRunTourPending();
       try {

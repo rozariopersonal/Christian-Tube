@@ -433,7 +433,7 @@ class SqliteBibleDataAdapter implements BibleDataAdapter {
     if (_db == null) await initialize();
     if (_db != null && _db!.isOpen) {
       final results = await _db!.rawQuery(
-        'SELECT book_number, chapter, COUNT(*) AS row_count FROM verses '
+        'SELECT book_number, chapter, MAX(verse) AS row_count FROM verses '
         'WHERE LOWER(version_id) = ? GROUP BY book_number, chapter '
         'ORDER BY book_number, chapter',
         [versionId.toLowerCase()],
@@ -649,20 +649,25 @@ class SqliteBibleDataAdapter implements BibleDataAdapter {
 
   @override
   Future<void> insertVerses(String versionId, List<Map<String, dynamic>> verses) async {
-    if (_db == null) return;
-    await _db!.delete('verses', where: 'LOWER(version_id) = ?', whereArgs: [versionId.toLowerCase()]);
-    final batch = _db!.batch();
-    for (final v in verses) {
-      batch.insert('verses', {
-        'version_id': versionId,
-        'book_number': v['bookNumber'] ?? v['book_number'] ?? 0,
-        'book_name': v['bookName'] ?? v['book_name'] ?? '',
-        'chapter': v['chapter'] ?? 0,
-        'verse': v['verse'] ?? 0,
-        'text': v['text'] ?? '',
-      }, conflictAlgorithm: ConflictAlgorithm.replace);
-    }
-    await batch.commit(noResult: true);
+    final db = _db;
+    if (db == null) throw StateError('Bible storage is not available');
+    await db.transaction((txn) async {
+      final batch = txn.batch();
+      batch.delete('verses', where: 'LOWER(version_id) = ?', whereArgs: [versionId.toLowerCase()]);
+      for (final v in verses) {
+        batch.insert('verses', {
+          'version_id': versionId,
+          'book_number': v['bookNumber'] ?? v['book_number'] ?? 0,
+          'book_name': v['bookName'] ?? v['book_name'] ?? '',
+          'chapter': v['chapter'] ?? 0,
+          'verse': v['verse'] ?? 0,
+          'text': v['text'] ?? '',
+        }, conflictAlgorithm: ConflictAlgorithm.replace);
+      }
+      await batch.commit(noResult: true);
+    });
+    _liveChapterCache.removeWhere((key, _) => key.startsWith('${versionId.toLowerCase()}_'));
+    _liveCountsCache.remove(versionId.toLowerCase());
   }
 
   @override

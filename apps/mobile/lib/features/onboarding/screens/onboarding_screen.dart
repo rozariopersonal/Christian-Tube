@@ -420,6 +420,8 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
           selectedBibleId: state.primaryBibleVersionId,
           languageNames: languageNames,
           onSelectBible: _controller.selectPrimaryBible,
+          downloadForOffline: _controller.downloadBibleForOffline,
+          onReadingModeChanged: _controller.setBibleReadingMode,
         );
       case 5:
         return OnboardingReaderFontsStep(

@@ -4,6 +4,7 @@ import '../../../core/dimens.dart';
 import '../../../core/layout/adaptivity.dart';
 import '../../../core/theme/app_tokens.dart';
 import '../../engines/scripture/models/bible_version_meta.dart';
+import '../../engines/scripture/services/bible_download_manager.dart';
 
 /// Step 4: Dedicated Bible Version selector with live Psalm 23:1 reading preview
 /// and all translations matching the user's selected languages.
@@ -12,6 +13,8 @@ class OnboardingBibleVersionStep extends StatelessWidget {
   final String selectedBibleId;
   final String languageNames;
   final ValueChanged<String> onSelectBible;
+  final bool? downloadForOffline;
+  final ValueChanged<bool?>? onReadingModeChanged;
 
   const OnboardingBibleVersionStep({
     super.key,
@@ -19,6 +22,8 @@ class OnboardingBibleVersionStep extends StatelessWidget {
     required this.selectedBibleId,
     required this.languageNames,
     required this.onSelectBible,
+    this.downloadForOffline,
+    this.onReadingModeChanged,
   });
 
   static const Map<String, String> _samplesByLanguage = {
@@ -41,6 +46,9 @@ class OnboardingBibleVersionStep extends StatelessWidget {
     final textTheme = Theme.of(context).textTheme;
     final screenClass = ScreenClass.of(context);
 
+    if (bibles.isEmpty) {
+      return const Text('No Bible translations are available for these languages yet. You can choose another translation in the Bible reader.');
+    }
     final activeBible = bibles.firstWhere(
       (b) => b.id == selectedBibleId,
       orElse: () => bibles.first,
@@ -156,6 +164,28 @@ class OnboardingBibleVersionStep extends StatelessWidget {
           ),
         ),
         const SizedBox(height: AppDimens.md),
+        if (BibleDownloadManager.canDownload(activeBible) && selectedBibleId.isNotEmpty)
+          Wrap(
+            spacing: AppDimens.sm,
+            runSpacing: AppDimens.xs,
+            children: [
+              ChoiceChip(
+                label: const Text('Download at end of setup'),
+                selected: downloadForOffline == true,
+                onSelected: (_) => onReadingModeChanged?.call(true),
+              ),
+              ChoiceChip(
+                label: const Text('Read online'),
+                selected: downloadForOffline == false,
+                onSelected: (_) => onReadingModeChanged?.call(false),
+              ),
+              ChoiceChip(
+                label: const Text('Later'),
+                selected: downloadForOffline == null,
+                onSelected: (_) => onReadingModeChanged?.call(null),
+              ),
+            ],
+          ),
         GridView.builder(
           shrinkWrap: true,
           physics: const NeverScrollableScrollPhysics(),
@@ -227,7 +257,9 @@ class OnboardingBibleVersionStep extends StatelessWidget {
                           ),
                           const SizedBox(height: 2),
                           Text(
-                            bible.description,
+                            BibleDownloadManager.canDownload(bible)
+                                ? 'Online or offline • ${bible.sizeDisplay}'
+                                : 'Online only',
                             maxLines: 1,
                             overflow: TextOverflow.ellipsis,
                             style: textTheme.bodySmall?.copyWith(

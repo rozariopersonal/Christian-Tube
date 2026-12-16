@@ -8,7 +8,6 @@ import '../api/api_client.dart';
 import '../engines/active_engine.g.dart';
 import '../models/user_preference.dart';
 import '../../shared/services/library_languages_controller.dart';
-import '../../features/bible/services/bible_settings_service.dart';
 import '../../features/auth/auth_service.dart';
 import 'lockscreen_word_feed_service.dart';
 import 'user_sync_service.dart';
@@ -264,19 +263,12 @@ class UserPreferenceService extends ChangeNotifier {
       );
     }
 
-    // 2. Preferred Bible version
-    if (pref.primaryBibleVersionId.isNotEmpty) {
-      try {
-        final bibleService = BibleSettingsService();
-        final currentSettings = await bibleService.loadSettings();
-        await bibleService.saveSettings(
-          currentSettings.copyWith(lastVersion: pref.primaryBibleVersionId),
-        );
-        final prefs = await SharedPreferences.getInstance();
-        await prefs.setString('pref_bible_version', pref.primaryBibleVersionId);
-      } catch (e) {
-        debugPrint('Failed to set preferred Bible version: $e');
-      }
+    // Reading progress and the shared translation preference are distinct.
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      await prefs.setString('pref_bible_version', pref.primaryBibleVersionId);
+    } catch (e) {
+      debugPrint('Failed to set preferred Bible version: $e');
     }
 
     // 4. Lock screen word feed

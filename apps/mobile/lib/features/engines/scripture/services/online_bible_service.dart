@@ -675,14 +675,14 @@ class OnlineBibleService {
           }
         }
       }
-      _markUnavailable(
-        config.versionId,
-        OnlineBibleUnavailableReason.temporarilyUnavailable,
-      );
+      // A single absent or empty chapter does not disable the translation.
     } catch (error) {
       final reason = _reasonForError(error);
       final retryAfter = _retryAfterDuration(error);
-      _markUnavailable(config.versionId, reason, cooldown: retryAfter);
+      if (reason != OnlineBibleUnavailableReason.temporarilyUnavailable ||
+          retryAfter != null) {
+        _markUnavailable(config.versionId, reason, cooldown: retryAfter);
+      }
       if (config.fallbackProvider == null &&
           reason == OnlineBibleUnavailableReason.rateLimited) {
         _markProviderUnavailable(config.provider, reason, cooldown: retryAfter);

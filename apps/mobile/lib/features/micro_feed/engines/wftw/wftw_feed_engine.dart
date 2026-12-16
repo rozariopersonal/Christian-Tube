@@ -7,12 +7,12 @@ import 'package:mobile/core/link/deep_link_service.dart';
 import 'package:mobile/core/theme/app_tokens.dart';
 import 'package:mobile/features/bible/models/bible_reference.dart';
 import 'package:mobile/features/bible/services/bible_passage_navigator.dart';
-import 'package:mobile/features/engines/scripture/services/bible_download_manager.dart';
 import 'package:mobile/features/engines/scripture/services/book_name_service.dart';
 import 'package:mobile/features/engines/scripture/services/local_bible_service.dart';
 import 'package:mobile/shared/ui/bible_version_pill.dart';
 import 'package:mobile/features/micro_feed/widgets/card_action_button.dart';
 import 'package:shared_preferences/shared_preferences.dart';
+import '../../../../core/services/user_preference_service.dart';
 import 'package:share_plus/share_plus.dart';
 import 'models/wftw_card.dart';
 import 'models/wftw_filter_state.dart';
@@ -54,12 +54,12 @@ class WftwFeedEngine implements BaseFeedEngine<WftwCard, WftwFilterState> {
   Future<void> initialize() async {
     await _bibleService.initialize();
     await BookNameService().ensureLoaded();
-    await BibleDownloadManager().ensureDefaultInstalled();
 
     if (!_hasLoadedPrefs) {
       try {
         final prefs = await SharedPreferences.getInstance();
-        final savedVersion = prefs.getString('pref_bible_version') ?? 'TAOBVSI';
+        final savedVersion = prefs.getString('pref_bible_version') ??
+            UserPreferenceService.instance.preferences.primaryBibleVersionId;
         final savedScale = prefs.getDouble('pref_wftw_font_scale') ?? 1.0;
         final savedPreset =
             prefs.getString('pref_wftw_bg_preset') ?? 'mountain_dawn';

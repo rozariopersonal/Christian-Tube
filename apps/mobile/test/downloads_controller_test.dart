@@ -131,11 +131,6 @@ void main() {
       expect(controller.state.onlyInstalled, isTrue);
     });
 
-    test('protects default base Bible translation from deletion', () async {
-      final result = await controller.deleteBible(BibleDownloadManager.defaultVersionId);
-      expect(result, isFalse, reason: 'Default version must be protected');
-    });
-
     test('isBookInstalled strictly checks installedBookIds', () {
       expect(controller.isBookInstalled('unknown_book'), isFalse);
     });

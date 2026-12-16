@@ -88,8 +88,9 @@ class OnboardingBibleVersionResolver {
   /// selection order, deduplicated). Falls back to English catalog entries when
   /// none of the selected languages have a catalog version.
   static List<BibleVersionMeta> availableForLanguages(
-    Iterable<String> languages,
-  ) {
+    Iterable<String> languages, {
+    bool includeEnglishFallback = true,
+  }) {
     final orderedLanguages = <String>[];
     final seenLanguages = <String>{};
     for (final raw in languages) {
@@ -112,7 +113,7 @@ class OnboardingBibleVersionResolver {
       }
     }
 
-    if (result.isEmpty) {
+    if (result.isEmpty && includeEnglishFallback) {
       for (final version in catalog) {
         if (_matches(version, 'en') && seenIds.add(version.id)) {
           result.add(version);
