@@ -223,10 +223,6 @@ import { AuthService } from './auth.service';
                 <span class="material-symbols-rounded">history</span>
                 <span>History</span>
               </a>
-              <a class="menu-link" routerLink="/profile/ask-ai" (click)="close()">
-                <span class="material-symbols-rounded" aria-hidden="true">auto_awesome</span>
-                <span>Ask AI settings</span>
-              </a>
               <a class="menu-link" routerLink="/settings" (click)="close()">
                 <span class="material-symbols-rounded">tune</span>
                 <span>Settings</span>
