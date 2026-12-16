@@ -28,7 +28,15 @@ describe('NotificationsController & AdminNotificationsController', () => {
       items: [],
       unreadCount: 0,
     });
-    expect(videoPushService.getUserNotifications).toHaveBeenCalledWith('u1', 25);
+    // Older builds omit the flag and must keep receiving server receipts.
+    expect(videoPushService.getUserNotifications).toHaveBeenCalledWith('u1', 25, true);
+
+    // Device-local builds explicitly skip server receipts.
+    await expect(controller.getNotifications(user, 'invalid', 'false')).resolves.toEqual({
+      items: [],
+      unreadCount: 0,
+    });
+    expect(videoPushService.getUserNotifications).toHaveBeenLastCalledWith('u1', 40, false);
 
     await expect(controller.markRead(user, { videoId: 'v1' })).resolves.toEqual({
       status: 'ok',
