@@ -42,10 +42,7 @@ class UserPreference {
 
     return UserPreference(
       languages: parseStringList(json['languages'], const ['en']),
-      primaryBibleVersionId:
-          (json['primaryBibleVersionId'] as String?)?.trim().isNotEmpty == true
-              ? (json['primaryBibleVersionId'] as String).trim()
-              : 'NLT',
+      primaryBibleVersionId: (json['primaryBibleVersionId'] as String?)?.trim() ?? 'NLT',
       themeMode: (json['themeMode'] as String?) ?? 'system',
       accentColor: (json['accentColor'] as String?) ?? 'blue',
       defaultPage: (json['defaultPage'] as String?)?.trim().isNotEmpty == true

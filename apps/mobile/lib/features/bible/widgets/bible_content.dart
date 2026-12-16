@@ -6,7 +6,7 @@ import '../../../core/layout/content_width.dart';
 import '../../../core/theme/app_tokens.dart';
 import '../../engines/scripture/services/bible_download_manager.dart';
 import '../../engines/scripture/services/book_name_service.dart';
-import '../../engines/scripture/services/online_bible_service.dart';
+import '../../../shared/ui/bible_version_picker_sheet.dart';
 import '../models/bible_verse.dart';
 import '../services/bible_chapter_stream.dart';
 import '../widgets/verse_item.dart';
@@ -53,8 +53,42 @@ class BibleContent extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final s = controller.state;
-    if (s.isLoading) return const Center(child: CircularProgressIndicator());
-    if (s.versions.isEmpty) return _EmptyState(onPushManager: onPushManager);
+    final version = s.selectedVersion;
+    final downloads = controller.downloadManager;
+    if (s.isLoading) {
+      final id = version?.shortname;
+      final transferring = id != null && downloads.isDownloading(id);
+      final preparing = id != null && downloads.isPreparing(id);
+      final progress = id != null && !downloads.isIndeterminate(id)
+          ? downloads.getProgress(id)
+          : null;
+      return _ReaderStatus(
+        message: preparing
+            ? 'Preparing ${version!.name}…'
+            : transferring
+                ? 'Downloading ${version!.name}…'
+                : 'Loading Bible…',
+        progress: transferring && !preparing
+            ? LinearProgressIndicator(value: progress)
+            : const CircularProgressIndicator(),
+      );
+    }
+    if (version == null) {
+      return _ReaderStatus(
+        message: 'Choose a Bible translation to start reading.',
+        actions: [
+          FilledButton(
+            onPressed: () => BibleVersionPickerSheet.show(
+              context,
+              activeVersionId: '',
+              onSelectVersion: controller.selectVersionById,
+              onOpenManager: onPushManager,
+            ),
+            child: const Text('Choose translation'),
+          ),
+        ],
+      );
+    }
     if (s.chapterEmpty || s.totalRows == 0) {
       return _ChapterEmptyState(
         controller: controller,
@@ -409,162 +443,82 @@ class _PlaceholderRow extends StatelessWidget {
   }
 }
 
-class _EmptyState extends StatelessWidget {
-  const _EmptyState({required this.onPushManager});
-  final VoidCallback onPushManager;
+class _ReaderStatus extends StatelessWidget {
+  const _ReaderStatus({
+    required this.message,
+    this.detail,
+    this.progress,
+    this.actions = const [],
+  });
+
+  final String message;
+  final String? detail;
+  final Widget? progress;
+  final List<Widget> actions;
 
   @override
-  Widget build(BuildContext context) {
-    final dm = BibleDownloadManager();
-    final isDownloading = dm.isDownloading(BibleDownloadManager.defaultVersionId);
-    final indeterminate = dm.isIndeterminate(BibleDownloadManager.defaultVersionId);
-    final progress = dm.getProgress(BibleDownloadManager.defaultVersionId);
-
-    if (isDownloading) {
-      return Center(
-        child: Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 32),
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              Padding(
-                padding: const EdgeInsets.symmetric(horizontal: 4),
-                child: ClipRRect(
-                  borderRadius: BorderRadius.circular(4),
-                  child: LinearProgressIndicator(
-                    value: indeterminate ? null : progress,
-                    minHeight: 4,
-                  ),
-                ),
-              ),
-              const SizedBox(height: 12),
-              Text(
-                'Downloading the Tamil Bible (${BibleDownloadManager.defaultVersionId})…',
-                textAlign: TextAlign.center,
-                style: TextStyle(
-                  color: Theme.of(context).colorScheme.onSurfaceVariant,
-                ),
-              ),
-              const SizedBox(height: 8),
-              Text(
-                indeterminate ? 'Downloading…' : '${(progress * 100).toStringAsFixed(0)}%',
-                style: TextStyle(
-                  color: Theme.of(context).colorScheme.onSurfaceVariant,
-                  fontSize: 12,
-                ),
-              ),
-            ],
-          ),
-        ),
-      );
-    }
-
-    return Center(
-      child: Padding(
-        padding: const EdgeInsets.symmetric(horizontal: 32),
+  Widget build(BuildContext context) => Center(
+    child: SingleChildScrollView(
+      padding: const EdgeInsets.all(24),
+      child: ConstrainedBox(
+        constraints: const BoxConstraints(maxWidth: 440),
         child: Column(
           mainAxisSize: MainAxisSize.min,
           children: [
-            Text(
-              'No Bibles installed yet.',
-              style: TextStyle(color: Theme.of(context).colorScheme.onSurfaceVariant),
-            ),
-            const SizedBox(height: 6),
-            Text(
-              'Download one from the Bible Translations page.',
-              textAlign: TextAlign.center,
-              style: TextStyle(color: Theme.of(context).colorScheme.onSurface),
-            ),
-            const SizedBox(height: 16),
-            OutlinedButton.icon(
-              onPressed: onPushManager,
-              icon: const Icon(Icons.download_rounded, size: 18),
-              label: const Text('Manage Bibles'),
-            ),
+            if (progress != null) ...[progress!, const SizedBox(height: 16)],
+            Semantics(liveRegion: true, child: Text(message, textAlign: TextAlign.center)),
+            if (detail != null) ...[
+              const SizedBox(height: 8),
+              Text(detail!, textAlign: TextAlign.center),
+            ],
+            if (actions.isNotEmpty) ...[
+              const SizedBox(height: 16),
+              Wrap(spacing: 8, runSpacing: 8, alignment: WrapAlignment.center, children: actions),
+            ],
           ],
         ),
       ),
-    );
-  }
+    ),
+  );
 }
 
 class _ChapterEmptyState extends StatelessWidget {
-  const _ChapterEmptyState({
-    required this.controller,
-    required this.onRedownloadDefault,
-  });
+  const _ChapterEmptyState({required this.controller, required this.onRedownloadDefault});
 
   final BibleController controller;
   final VoidCallback onRedownloadDefault;
 
   @override
   Widget build(BuildContext context) {
-    final dm = BibleDownloadManager();
-    final versionId =
-        controller.selectedVersion?.shortname ?? BibleDownloadManager.defaultVersionId;
-    final isOnline = OnlineBibleService.isOnlineVersion(versionId);
-    if (!isOnline && dm.isDownloading(versionId)) {
-      return Center(
-        child: Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 32),
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              const CircularProgressIndicator(),
-              const SizedBox(height: 16),
-              Text(
-                'Downloading Bible translation...',
-                textAlign: TextAlign.center,
-                style: TextStyle(
-                  color: Theme.of(context).colorScheme.onSurfaceVariant,
-                ),
-              ),
-            ],
-          ),
-        ),
+    final version = controller.selectedVersion!;
+    final id = version.shortname;
+    final downloads = controller.downloadManager;
+    final canDownload = BibleDownloadManager.canDownload(BibleDownloadManager.getMeta(id));
+    final local = downloads.isInstalled(id);
+    final chapter = '${controller.displayBookName(controller.currentBook)} ${controller.currentChapter}';
+    if (controller.downloadFailed) {
+      return _ReaderStatus(
+        message: 'Could not download ${version.name}.',
+        detail: 'Check your connection and try again, or read online without downloading.',
+        actions: [
+          FilledButton(onPressed: controller.retryCurrentChapter, child: const Text('Retry download')),
+          TextButton(onPressed: controller.readSelectedVersionOnline, child: const Text('Read online')),
+        ],
       );
     }
-    final bookLabel = controller.displayBookName(controller.currentBook);
-    final chapterLabel = bookLabel.isNotEmpty
-        ? '$bookLabel ${controller.currentChapter}'
-        : controller.displayChapterTitle(controller.currentChapter);
-    final detailMessage = isOnline
-        ? 'Could not load this online translation. Please check your internet connection and try again.'
-        : 'The offline copy of this translation may be incomplete.';
-    final buttonLabel = isOnline
-        ? 'Retry $versionId'
-        : (versionId == BibleDownloadManager.defaultVersionId
-            ? 'Re-download Tamil Bible'
-            : 'Re-download $versionId');
-    return Center(
-      child: Padding(
-        padding: const EdgeInsets.symmetric(horizontal: 32),
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            Icon(Icons.menu_book_outlined, size: 40,
-                color: Theme.of(context).colorScheme.onSurfaceVariant),
-            const SizedBox(height: 12),
-            Text(
-              'No verses found for $chapterLabel.',
-              textAlign: TextAlign.center,
-              style: TextStyle(color: Theme.of(context).colorScheme.onSurfaceVariant),
-            ),
-            const SizedBox(height: 6),
-            Text(
-              detailMessage,
-              textAlign: TextAlign.center,
-              style: TextStyle(color: Theme.of(context).colorScheme.onSurface),
-            ),
-            const SizedBox(height: 16),
-            OutlinedButton.icon(
-              onPressed: isOnline ? controller.retryCurrentChapter : onRedownloadDefault,
-              icon: const Icon(Icons.refresh_rounded, size: 18),
-              label: Text(buttonLabel),
-            ),
-          ],
-        ),
-      ),
+    return _ReaderStatus(
+      message: local ? 'No verses found for $chapter.' : 'Could not load $chapter.',
+      detail: local
+          ? 'If this chapter belongs to this translation, you can repair the offline copy.'
+          : 'Check your internet connection and try again.',
+      actions: [
+        FilledButton(onPressed: controller.retryCurrentChapter, child: const Text('Retry chapter')),
+        if (canDownload)
+          TextButton(
+            onPressed: onRedownloadDefault,
+            child: Text(local ? 'Repair offline copy' : 'Download for offline'),
+          ),
+      ],
     );
   }
 }

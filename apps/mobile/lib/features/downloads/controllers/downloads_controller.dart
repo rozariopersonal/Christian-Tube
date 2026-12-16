@@ -164,7 +164,9 @@ class DownloadsController extends ChangeNotifier {
     _state = _state.copyWith(
       isLoading: false,
       storage: storage,
-      bibles: BibleDownloadManager.catalog,
+      bibles: BibleDownloadManager.availableVersions(
+        installedIds: _bibleManager.installedIds,
+      ).toList(),
       dictionaries: DictionaryDownloadManager.catalog,
       books: catalog,
       installedBookIds: installedBookIds,
@@ -384,7 +386,9 @@ class DownloadsController extends ChangeNotifier {
   Future<void> downloadBible(BibleVersionMeta bible) async {
     if (_isDisposed) return;
     try {
-      await _bibleManager.downloadVersion(bible);
+      if (!await _bibleManager.downloadVersion(bible)) {
+        _setError('Could not download ${bible.name}. Check your connection and try again.');
+      }
     } catch (e) {
       _setError('Failed to download ${bible.name}: $e');
     } finally {
@@ -392,14 +396,9 @@ class DownloadsController extends ChangeNotifier {
     }
   }
 
-  /// Removes an installed Bible. Returns false if attempting to delete the
-  /// protected base translation.
+  /// Removes an installed Bible without affecting other translations.
   Future<bool> deleteBible(String id) async {
     if (_isDisposed) return false;
-    if (id.toUpperCase() ==
-        BibleDownloadManager.defaultVersionId.toUpperCase()) {
-      return false;
-    }
     try {
       await _bibleManager.removeVersion(id);
       return true;
@@ -432,8 +431,6 @@ class DownloadsController extends ChangeNotifier {
       _runGuardedBatch('rm_bibles:$langLabel', () async {
         final targets = _state.bibles
             .where((b) =>
-                b.id.toUpperCase() !=
-                    BibleDownloadManager.defaultVersionId.toUpperCase() &&
                 _bibleManager.isInstalled(b.id) &&
                 (DownloadFilterHelper.matchesLanguageFilter(
                         b.languageCode, langLabel) ||
@@ -825,11 +822,6 @@ class DownloadsController extends ChangeNotifier {
         _state.copyWith(isCoreBundleDownloading: true, coreBundleProgress: 0.05);
     notifyListeners();
     try {
-      final defaultMeta =
-          BibleDownloadManager.getMeta(BibleDownloadManager.defaultVersionId);
-      if (!_bibleManager.isInstalled(defaultMeta.id)) {
-        await _bibleManager.downloadVersion(defaultMeta);
-      }
       if (_isDisposed) return;
       _state = _state.copyWith(coreBundleProgress: 0.35);
       notifyListeners();
@@ -1016,10 +1008,7 @@ class DownloadsController extends ChangeNotifier {
   Future<void> batchDeleteBibles(List<String> ids) async {
     for (final id in ids) {
       if (_isDisposed) return;
-      if (id.toUpperCase() !=
-          BibleDownloadManager.defaultVersionId.toUpperCase()) {
-        await _bibleManager.removeVersion(id);
-      }
+      await _bibleManager.removeVersion(id);
     }
     await refreshAll();
   }

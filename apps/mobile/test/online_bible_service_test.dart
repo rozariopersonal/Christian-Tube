@@ -15,14 +15,6 @@ import 'package:path/path.dart' as p;
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:sqflite_common_ffi/sqflite_ffi.dart';
 
-class _AllowAllHttpOverrides extends HttpOverrides {
-  @override
-  HttpClient createHttpClient(SecurityContext? context) {
-    return super.createHttpClient(context)
-      ..badCertificateCallback = (cert, host, port) => true;
-  }
-}
-
 class _BackendProxyFixtureAdapter implements HttpClientAdapter {
   int requestCount = 0;
   final Map<int, int> requestCountsByChapter = {};
@@ -110,7 +102,6 @@ class _HttpStatusFixtureAdapter implements HttpClientAdapter {
 
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
-  HttpOverrides.global = _AllowAllHttpOverrides();
   sqfliteFfiInit();
   databaseFactory = databaseFactoryFfi;
 
@@ -211,36 +202,6 @@ void main() {
   });
 
   group('OnlineBibleService Live Chapter Fetching', () {
-    test('fetches John 3 (book 43, ch 3) for NASB from API.Bible', () async {
-      final verses = await OnlineBibleService.fetchLiveChapter('NASB', 43, 3);
-      if (verses.isEmpty && OnlineBibleService.isRateLimited('NASB')) {
-        markTestSkipped('NASB API rate limit reached (403/429)');
-        return;
-      }
-      expect(verses, isNotEmpty);
-      final v16 = verses.where((v) => v['verse'] == 16).firstOrNull;
-      expect(v16, isNotNull);
-      expect((v16!['text'] as String).toLowerCase(), contains('begotten son'));
-    }, timeout: const Timeout(Duration(seconds: 25)),
-        skip: 'Live Bible APIs currently return HTTP 403 and 429.');
-
-    test('fetches Genesis 1 (book 1, ch 1) for MSG with clubbed verse spans', () async {
-      final verses = await OnlineBibleService.fetchLiveChapter('MSG', 1, 1);
-      if (verses.isEmpty && OnlineBibleService.isUnavailable('MSG')) {
-        markTestSkipped(
-          'MSG API.Bible request is unavailable (access denied or rate limited).',
-        );
-        return;
-      }
-      expect(verses, isNotEmpty);
-      expect(verses.length, greaterThan(5));
-      final v1 = verses.where((v) => v['verse'] == 1).firstOrNull;
-      expect(v1, isNotNull);
-      expect((v1!['text'] as String).isNotEmpty, isTrue);
-      expect(v1['verse_span'], isNotNull);
-    }, timeout: const Timeout(Duration(seconds: 25)),
-        skip: 'Live Bible APIs currently return HTTP 403 and 429.');
-
     test('tracks rate limit state and clears cleanly', () async {
       OnlineBibleService.clearRateLimitStateForTest();
       expect(OnlineBibleService.isRateLimited('MSG'), isFalse);
@@ -459,32 +420,6 @@ void main() {
     });
   });
 
-  group('OnlineBibleService Adjacent Prefetching', () {
-    test('prefetchAdjacentChapters dispatches background fetch and populates listener', () async {
-      final loaded = <(int, int)>[];
-      void listener(String versionId, int bookNumber, int chapter, List<Map<String, dynamic>> verses) {
-        if (versionId == 'NASB') {
-          loaded.add((bookNumber, chapter));
-        }
-      }
-
-      OnlineBibleService.addChapterListener(listener);
-
-      // Trigger prefetch around John 14 (book 43, ch 14)
-      OnlineBibleService.prefetchAdjacentChapters('NASB', 43, 14, radius: 1);
-
-      // Wait a moment for background queue to drain
-      await Future<void>.delayed(const Duration(seconds: 4));
-
-      OnlineBibleService.removeChapterListener(listener);
-
-      // At least John 15 or John 13 should have loaded through the queue
-      expect(loaded, isNotEmpty);
-      expect(loaded.any((item) => item.$1 == 43 && (item.$2 == 13 || item.$2 == 15)), isTrue);
-    }, timeout: const Timeout(Duration(seconds: 25)),
-        skip: 'Live Bible APIs currently return HTTP 403 and 429.');
-  });
-
   group('BibleVersionPickerSheet Rate Limit UI', () {
     testWidgets('disables rate-limited online version and shows API limit reached',
         (tester) async {
@@ -659,7 +594,7 @@ void main() {
       expect(parsed, equals(const Duration(seconds: 150)));
     });
 
-    test('extracts faultstring on 403 and marks 503 as temporarilyUnavailable', () async {
+    test('keeps 403 access protection without disabling a translation on 503 or 404', () async {
       OnlineBibleService.clearRateLimitStateForTest();
       final previous = OnlineBibleService.swapHttpClientAdapter(
         _HttpStatusFixtureAdapter(
@@ -678,7 +613,13 @@ void main() {
 
       OnlineBibleService.swapHttpClientAdapter(_HttpStatusFixtureAdapter(503, body: 'Down'));
       await OnlineBibleService.fetchLiveChapter('NIV', 1, 3);
-      expect(OnlineBibleService.unavailableLabel('NIV'), 'Temporarily unavailable');
+      expect(OnlineBibleService.unavailableLabel('NIV'), isNull);
+
+      OnlineBibleService.swapHttpClientAdapter(_HttpStatusFixtureAdapter(404, body: 'Chapter not found'));
+      expect(await OnlineBibleService.fetchLiveChapter('NIV', 1, 3), isEmpty);
+      expect(OnlineBibleService.isUnavailable('NIV'), isFalse);
+      OnlineBibleService.swapHttpClientAdapter(_BackendProxyFixtureAdapter());
+      expect(await OnlineBibleService.fetchLiveChapter('NIV', 1, 3), isNotEmpty);
     });
 
     test('SqliteBibleDataAdapter persists online chapters with verse_span and cleans on deleteVersion',

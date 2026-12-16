@@ -50,7 +50,7 @@ class OnboardingBibleVersionResolver {
     }
     if (orderedLanguages.isEmpty) return '';
 
-    const catalog = BibleDownloadManager.catalog;
+    final catalog = BibleDownloadManager.availableVersions();
     final currentId = currentVersionId?.trim().toUpperCase();
     if (currentId != null && currentId.isNotEmpty) {
       for (final version in catalog) {
@@ -88,8 +88,9 @@ class OnboardingBibleVersionResolver {
   /// selection order, deduplicated). Falls back to English catalog entries when
   /// none of the selected languages have a catalog version.
   static List<BibleVersionMeta> availableForLanguages(
-    Iterable<String> languages,
-  ) {
+    Iterable<String> languages, {
+    bool includeEnglishFallback = true,
+  }) {
     final orderedLanguages = <String>[];
     final seenLanguages = <String>{};
     for (final raw in languages) {
@@ -101,7 +102,7 @@ class OnboardingBibleVersionResolver {
       }
     }
 
-    const catalog = BibleDownloadManager.catalog;
+    final catalog = BibleDownloadManager.availableVersions();
     final result = <BibleVersionMeta>[];
     final seenIds = <String>{};
     for (final language in orderedLanguages) {
@@ -112,7 +113,7 @@ class OnboardingBibleVersionResolver {
       }
     }
 
-    if (result.isEmpty) {
+    if (result.isEmpty && includeEnglishFallback) {
       for (final version in catalog) {
         if (_matches(version, 'en') && seenIds.add(version.id)) {
           result.add(version);

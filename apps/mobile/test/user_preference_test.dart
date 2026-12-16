@@ -139,7 +139,7 @@ void main() {
     });
 
     test(
-      'applyToRuntimeControllers propagates to library and Bible settings',
+      'applyToRuntimeControllers applies the Bible preference without overwriting progress',
       () async {
         final service = UserPreferenceService.forTesting();
         const pref = UserPreference(
@@ -148,6 +148,7 @@ void main() {
           hasCompletedOnboarding: true,
         );
 
+        await BibleSettingsService().saveReadingProgress('WEB', 'Genesis', 3);
         await service.applyToRuntimeControllers(pref);
 
         // Verify LibraryLanguagesController has Tamil selected
@@ -156,9 +157,17 @@ void main() {
           contains('ta'),
         );
 
-        // Verify BibleSettingsService has TAOBVSI recorded
+        final prefs = await SharedPreferences.getInstance();
+        expect(prefs.getString('pref_bible_version'), 'TAOBVSI');
         final bibleSettings = await BibleSettingsService().loadSettings();
-        expect(bibleSettings.lastVersion, equals('TAOBVSI'));
+        expect(bibleSettings.lastVersion, 'WEB');
+        expect(bibleSettings.lastBook, 'Genesis');
+        expect(bibleSettings.lastChapter, 3);
+
+        await service.applyToRuntimeControllers(
+          pref.copyWith(primaryBibleVersionId: ''),
+        );
+        expect(prefs.getString('pref_bible_version'), isEmpty);
       },
     );
   });

@@ -69,8 +69,7 @@ class BiblesCategoryView extends StatelessWidget {
             matchingOffline.where((b) => controller.isBibleInstalled(b.id)).length;
         final deletableCount = matchingOffline
             .where((b) =>
-                controller.isBibleInstalled(b.id) &&
-                b.id.toUpperCase() != BibleDownloadManager.defaultVersionId.toUpperCase())
+                controller.isBibleInstalled(b.id))
             .length;
         final isBatchDownloading =
             matchingOffline.any((b) => controller.isBibleDownloading(b.id));
@@ -287,8 +286,6 @@ class BibleDownloadCard extends StatelessWidget {
     return ListenableBuilder(
       listenable: controller,
       builder: (context, _) {
-        final isProtected = bible.id.toUpperCase() ==
-            BibleDownloadManager.defaultVersionId.toUpperCase();
         final isInstalled = controller.isBibleInstalled(bible.id);
         final isDownloading = controller.isBibleDownloading(bible.id);
         final progress = controller.getBibleProgress(bible.id);
@@ -366,8 +363,8 @@ class BibleDownloadCard extends StatelessWidget {
               Align(
                 alignment: Alignment.centerRight,
                 child: DownloadActionPill(
-                  isOnlineOnly: bible.isOnlineOnly,
-                  isProtected: isProtected,
+                  isOnlineOnly: !BibleDownloadManager.canDownload(bible),
+                  isProtected: false,
                   isInstalled: isInstalled,
                   isDownloading: isDownloading,
                   progress: progress,

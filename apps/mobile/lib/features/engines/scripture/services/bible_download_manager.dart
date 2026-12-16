@@ -1,19 +1,26 @@
 import 'dart:async';
 import 'dart:convert';
-import 'dart:io';
 import 'package:dio/dio.dart';
 import 'package:flutter/foundation.dart';
 import 'package:mobile/core/api/github_data_service.dart';
-import 'package:path/path.dart' as p;
-import 'package:path_provider/path_provider.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 import '../models/bible_version_meta.dart';
 import 'local_bible_service.dart';
 
 class BibleDownloadManager extends ChangeNotifier {
-  static final BibleDownloadManager _instance =
-      BibleDownloadManager._internal();
+  static final BibleDownloadManager _instance = BibleDownloadManager._internal();
   factory BibleDownloadManager() => _instance;
-  BibleDownloadManager._internal();
+  BibleDownloadManager._internal() : _newDio = _defaultDio;
+
+  @visibleForTesting
+  BibleDownloadManager.forTesting(this._newDio);
+
+  final Dio Function() _newDio;
+
+  static Dio _defaultDio() => Dio(BaseOptions(
+    connectTimeout: const Duration(seconds: 10),
+    receiveTimeout: const Duration(seconds: 30),
+  ));
 
   static const String defaultVersionId = 'TAOBVSI';
 
@@ -23,7 +30,40 @@ class BibleDownloadManager extends ChangeNotifier {
   // Versions whose download does not advertise a total byte count (so the bar
   // must render indeterminate instead of a frozen 0-progress bar).
   final Set<String> _indeterminateIds = {};
-  final Set<String> _downloadingIds = {};
+  final Map<String, Future<bool>> _downloads = {};
+  final Set<String> _preparingIds = {};
+
+  // These legacy catalog entries have neither the expected monolith nor the
+  // sampled chapter asset in Christian-Tube-Releases. Keep their metadata so
+  // already installed copies still display correctly. Re-enable an entry
+  // only after verifying the release paths used by GitHubDataService.
+  static const _unpublishedIds = {
+    'ALB', 'BKR', 'BSB', 'CROATIA', 'CUT', 'DANISH', 'ESPERANTO', 'JAPKOUGO',
+    'KAROLI', 'KOREAN', 'MAL1910', 'PYHAAMATTU1933', 'SWEDISH', 'TAGALOG',
+    'VIETNAMESE',
+  };
+
+  static bool hasPublishedSource(BibleVersionMeta version) =>
+      !_unpublishedIds.contains(version.id.toUpperCase());
+
+  static bool canDownload(BibleVersionMeta version) =>
+      !kIsWeb && !version.isOnlineOnly && hasPublishedSource(version);
+
+  static Iterable<BibleVersionMeta> availableVersions({
+    Set<String> installedIds = const {},
+  }) => catalog.where((version) =>
+      hasPublishedSource(version) || installedIds.contains(version.id));
+
+  static String _onlineKey(String id) => 'bible_read_online_${id.toUpperCase()}';
+
+  Future<bool> prefersOnline(String id) async =>
+      (await SharedPreferences.getInstance()).getBool(_onlineKey(id)) ?? false;
+
+  Future<void> setReadOnline(String id, bool online) async {
+    await (await SharedPreferences.getInstance()).setBool(_onlineKey(id), online);
+  }
+
+  bool isPreparing(String id) => _preparingIds.contains(id);
   // Bibles are downloaded on demand from the releases repo; nothing ships in
   // the app bundle.
   Set<String> _installedIds = {};
@@ -449,7 +489,6 @@ class BibleDownloadManager extends ChangeNotifier {
       sizeDisplay: '1.5 MB',
       description:
           'The classic Bower revision standard Tamil Bible used across Tamil churches.',
-      isDefaultBundled: true,
       license: 'Public Domain (India)',
       sourceUrl: 'https://github.com/berinaniesh/bible-tamil',
       attributionText: 'Tamil Old Version Bible (Bower-Balfour Revision). In the Public Domain in India.',
@@ -648,10 +687,10 @@ class BibleDownloadManager extends ChangeNotifier {
   ];
 
   Set<String> get installedIds => _installedIds;
-  Set<String> get downloadingIds => _downloadingIds;
+  Set<String> get downloadingIds => Set.unmodifiable(_downloads.keys);
 
   bool isInstalled(String versionId) => _installedIds.contains(versionId);
-  bool isDownloading(String versionId) => _downloadingIds.contains(versionId);
+  bool isDownloading(String versionId) => _downloads.containsKey(versionId);
   double getProgress(String versionId) => _downloadProgress[versionId] ?? 0.0;
 
   /// True when the running download for [versionId] has no known total byte
@@ -664,7 +703,7 @@ class BibleDownloadManager extends ChangeNotifier {
     // Only count versions that actually contain verse text as installed.
     final usable = <String>[];
     for (final id in ids) {
-      if (await _localBible.hasVerses(id)) {
+      if (!getMeta(id).isOnlineOnly && await _localBible.hasVerses(id)) {
         usable.add(id);
       }
     }
@@ -672,163 +711,102 @@ class BibleDownloadManager extends ChangeNotifier {
     notifyListeners();
   }
 
-  /// Ensures the app's default bible (TAOBVSI) is installed, downloading it on
-  /// demand from the releases repo on first run when a network is available.
-  Future<void> ensureDefaultInstalled() async {
-    await _localBible.initialize();
-    await refreshInstalledList();
-    if (_installedIds.contains(defaultVersionId) ||
-        _downloadingIds.contains(defaultVersionId)) {
-      return;
-    }
-    unawaited(downloadVersion(getMeta(defaultVersionId)));
+  /// Existing callers join the transfer, validation and local installation.
+  Future<bool> downloadVersion(BibleVersionMeta meta, {bool repair = false}) {
+    if (!canDownload(meta)) return Future.value(false);
+    final existing = _downloads[meta.id];
+    if (existing != null) return existing;
+    final completion = Completer<bool>();
+    _downloads[meta.id] = completion.future;
+    _downloadProgress[meta.id] = 0;
+    _indeterminateIds.add(meta.id);
+    notifyListeners();
+    unawaited(_runDownload(meta, repair, completion));
+    return completion.future;
   }
 
-  /// Downloads and installs [meta]. Returns true when the version is ready for
-  /// offline use; false when it could not be fetched (no data source, or a
-  /// network failure on every mirror).
-  Future<bool> downloadVersion(BibleVersionMeta meta) async {
-    if (meta.isOnlineOnly) {
-      debugPrint('Version ${meta.id} is an online-only streaming translation.');
-      return false;
-    }
-    await _localBible.initialize();
-    if (_installedIds.contains(meta.id)) return true;
-    if (_downloadingIds.contains(meta.id)) return true;
-
-    _downloadingIds.add(meta.id);
-    _downloadProgress[meta.id] = 0.0;
-    notifyListeners();
-
+  Future<void> _runDownload(
+    BibleVersionMeta meta,
+    bool repair,
+    Completer<bool> completion,
+  ) async {
+    var success = false;
     try {
-      final downloaded = await _downloadVersionText(meta);
-      if (!downloaded) {
-        // No servable data source for this version (e.g. copyrighted), so do
-        // not mark it installed.
-        debugPrint('Version ${meta.id} is not available for download.');
-        return false;
+      await _localBible.initialize();
+      if (!repair &&
+          (await _localBible.getInstalledVersionIds()).contains(meta.id) &&
+          await _localBible.hasVerses(meta.id)) {
+        success = true;
+      } else {
+        final verses = await _fetchVerses(meta);
+        if (verses == null) return;
+        // This replaces the old verses in a transaction; a failed transfer
+        // or failed write does not destroy a previously installed copy.
+        await _localBible.insertVerses(meta.id, verses);
+        if (!await _localBible.hasVerses(meta.id)) return;
+        await _localBible.registerInstalledVersion(
+          id: meta.id,
+          name: meta.name,
+          language: meta.language,
+          languageCode: meta.languageCode,
+          sizeDisplay: meta.sizeDisplay,
+        );
+        success = true;
       }
-
-      // Register in local SQLite database
-      await _localBible.registerInstalledVersion(
-        id: meta.id,
-        name: meta.name,
-        language: meta.language,
-        languageCode: meta.languageCode,
-        sizeDisplay: meta.sizeDisplay,
-      );
-
       _installedIds.add(meta.id);
-      return true;
     } catch (e) {
-      debugPrint('Error downloading version ${meta.id}: $e');
-      return false;
+      debugPrint('Could not install ${meta.id}: $e');
     } finally {
-      _downloadingIds.remove(meta.id);
+      _downloads.remove(meta.id);
       _downloadProgress.remove(meta.id);
       _indeterminateIds.remove(meta.id);
+      _preparingIds.remove(meta.id);
+      completion.complete(success);
       notifyListeners();
     }
   }
 
-  Future<bool> _downloadVersionText(BibleVersionMeta meta) async {
-    final tempDir = await getTemporaryDirectory();
-    final filePath = p.join(tempDir.path,
-        'bible_${meta.id.toLowerCase()}_${DateTime.now().millisecondsSinceEpoch}.json');
-    final urls =
-        GitHubDataService.bibleMonolithUrls(meta.id);
-    final dio = Dio();
-    var downloaded = false;
-    for (final url in urls) {
-      _downloadProgress[meta.id] = 0.0;
-      _indeterminateIds.add(meta.id);
-      notifyListeners();
-      try {
-        await dio.download(
-          url,
-          filePath,
-          options: Options(
-            // Large payloads can take a while on slow networks.
-            receiveTimeout: const Duration(minutes: 5),
-          ),
-          onReceiveProgress: (received, total) {
-            if (total != -1 && total > 0) {
-              // The server told us the total size -> determinate progress.
-              _indeterminateIds.remove(meta.id);
-              _downloadProgress[meta.id] = received / total;
-            } else {
-              // Unknown total (chunked/no content-length) -> keep the bar in
-              // an animated indeterminate state so progress is always visible.
-              _indeterminateIds.add(meta.id);
-            }
-            notifyListeners();
-          },
-        );
-        downloaded = true;
-        _indeterminateIds.remove(meta.id);
-        _downloadProgress[meta.id] = 1.0;
-        notifyListeners();
-        break;
-      } catch (e) {
-        debugPrint('Failed to download ${meta.id} from $url: $e');
-      }
-    }
-    if (!downloaded) return false;
-
+  Future<List<Map<String, dynamic>>?> _fetchVerses(BibleVersionMeta meta) async {
+    final dio = _newDio();
     try {
-      final jsonStr = await File(filePath).readAsString();
-      await File(filePath).delete();
-
-      final books = (jsonDecode(jsonStr) as Map<String, dynamic>)['books']
-          as List<dynamic>;
-      final verses = <Map<String, dynamic>>[];
-      for (final rawBook in books) {
-        final book = rawBook as Map<String, dynamic>;
-        final bookNumber = book['b'] as int;
-        final bookName = book['n'] as String;
-        final chapters = book['ch'] as List<dynamic>;
-        for (var c = 0; c < chapters.length; c++) {
-          final chapterVerses = chapters[c] as List<dynamic>;
-          for (var v = 0; v < chapterVerses.length; v++) {
-            verses.add({
-              'bookNumber': bookNumber,
-              'bookName': bookName,
-              'chapter': c + 1,
-              'verse': v + 1,
-              'text': chapterVerses[v],
-            });
-          }
+      for (final url in GitHubDataService.bibleMonolithUrls(meta.id)) {
+        _downloadProgress[meta.id] = 0;
+        _indeterminateIds.add(meta.id);
+        _preparingIds.remove(meta.id);
+        notifyListeners();
+        final cancel = CancelToken();
+        try {
+          final response = await dio.get<List<int>>(
+            url,
+            cancelToken: cancel,
+            options: Options(responseType: ResponseType.bytes),
+            onReceiveProgress: (received, total) {
+              if (total > 0) {
+                _indeterminateIds.remove(meta.id);
+                _downloadProgress[meta.id] = (received / total).clamp(0.0, 1.0).toDouble();
+              }
+              notifyListeners();
+            },
+          ).timeout(const Duration(minutes: 2), onTimeout: () {
+            cancel.cancel('Bible download timed out');
+            throw TimeoutException('Bible download timed out');
+          });
+          _preparingIds.add(meta.id);
+          notifyListeners();
+          return await compute(decodeBibleDownload, response.data ?? const <int>[]);
+        } catch (e) {
+          // An HTTP success with invalid data is still a failed mirror.
+          debugPrint('Could not read ${meta.id} from a download mirror: $e');
         }
       }
-
-      await _localBible.insertVerses(meta.id, verses);
-      debugPrint('Downloaded ${meta.id} (${verses.length} verses).');
-      return true;
-    } catch (e) {
-      debugPrint('Failed to process ${meta.id}: $e');
-      if (await File(filePath).exists()) {
-        try {
-          await File(filePath).delete();
-        } catch (_) {}
-      }
-      return false;
+      return null;
+    } finally {
+      dio.close(force: true);
     }
-  }
-
-  /// Wipes any existing (possibly stale/partial) default bible data and
-  /// re-downloads it from scratch.
-  Future<void> forceRedownloadDefault() async {
-    await _localBible.initialize();
-    _installedIds.remove(defaultVersionId);
-    _downloadingIds.remove(defaultVersionId);
-    await _localBible.deleteVersion(defaultVersionId);
-    unawaited(downloadVersion(getMeta(defaultVersionId)));
   }
 
   Future<void> removeVersion(String versionId) async {
-    // The default version stays installed so the app always has a working
-    // bible; every other version can be removed freely.
-    if (versionId == defaultVersionId) return;
+    await _downloads[versionId];
     await _localBible.deleteVersion(versionId);
     _installedIds.remove(versionId);
     notifyListeners();
@@ -847,4 +825,39 @@ class BibleDownloadManager extends ChangeNotifier {
       ),
     );
   }
+}
+
+/// Rejects empty or malformed mirror responses before they can replace local data.
+@visibleForTesting
+List<Map<String, dynamic>> decodeBibleDownload(List<int> bytes) {
+  final payload = jsonDecode(utf8.decode(bytes)) as Map<String, dynamic>;
+  final books = payload['books'] as List<dynamic>;
+  final verses = <Map<String, dynamic>>[];
+  final seen = <int>{};
+  for (final rawBook in books) {
+    final book = rawBook as Map<String, dynamic>;
+    final bookNumber = book['b'] as int;
+    final bookName = book['n'] as String;
+    final chapters = book['ch'] as List<dynamic>;
+    if (bookNumber < 1 || bookName.trim().isEmpty || !seen.add(bookNumber)) {
+      throw const FormatException('Invalid Bible book');
+    }
+    for (var c = 0; c < chapters.length; c++) {
+      final chapter = chapters[c] as List<dynamic>;
+      for (var v = 0; v < chapter.length; v++) {
+        // Empty placeholders preserve the original verse numbering.
+        final verse = chapter[v] as String?;
+        if (verse == null || verse.trim().isEmpty) continue;
+        verses.add({
+          'bookNumber': bookNumber,
+          'bookName': bookName,
+          'chapter': c + 1,
+          'verse': v + 1,
+          'text': verse,
+        });
+      }
+    }
+  }
+  if (verses.isEmpty) throw const FormatException('Bible has no verses');
+  return verses;
 }
