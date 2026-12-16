@@ -1,13 +1,114 @@
-import { Injectable } from '@angular/core';
+import { Injectable, signal } from '@angular/core';
+import { SUPPORTED_LANGUAGES } from '../../shared/ui/language-meta';
+
+export const ASK_AI_LANGUAGES = [
+  { id: 'source', label: 'Match the source' },
+  ...Object.values(SUPPORTED_LANGUAGES)
+    .filter((language) => language.code !== 'All')
+    .map((language) => ({ id: language.code, label: language.englishName })),
+];
+
+export type AskAiContext = 'verse' | 'video' | 'moments';
+export type AskAiMode = 'quick' | 'detailed';
+type AskAiLanguage = typeof ASK_AI_LANGUAGES[number]['id'];
+
+interface AskAiPreferences {
+  language: AskAiLanguage | null;
+  modes: Record<AskAiContext, AskAiMode>;
+}
+
+const PREFERENCES_KEY = 'ask-ai-preferences-v1';
+
+function validLanguage(language: unknown): AskAiLanguage | null {
+  return ASK_AI_LANGUAGES.find((option) => option.id === language)?.id ?? null;
+}
+
+function loadPreferences(): AskAiPreferences {
+  let saved: { language?: unknown; modes?: Partial<Record<AskAiContext, unknown>> } | null = null;
+  try {
+    saved = JSON.parse(localStorage.getItem(PREFERENCES_KEY) ?? 'null');
+  } catch {
+    // A private browser or blocked storage uses the in-memory defaults.
+  }
+  return {
+    language: validLanguage(saved?.language),
+    modes: {
+      verse: saved?.modes?.verse === 'quick' ? 'quick' : 'detailed',
+      video: saved?.modes?.video === 'quick' ? 'quick' : 'detailed',
+      moments: saved?.modes?.moments === 'quick' ? 'quick' : 'detailed',
+    },
+  };
+}
 
 @Injectable({ providedIn: 'root' })
 export class AiSearchLauncherService {
   static readonly MAX_ENCODED_URL_LENGTH = 1900;
 
+  private readonly preferencesState = signal(loadPreferences());
+  readonly preferences = this.preferencesState.asReadonly();
+  private readonly pendingState = signal<AskAiContext | null>(null);
+  readonly pendingContext = this.pendingState.asReadonly();
+  private pendingLaunch: ((language: AskAiLanguage) => void) | null = null;
+
+  setLanguage(value: string): boolean {
+    const language = validLanguage(value);
+    if (!language) return false;
+    this.savePreferences({ ...this.preferences(), language });
+    return true;
+  }
+
+  setMode(context: AskAiContext, mode: AskAiMode): void {
+    const preferences = this.preferences();
+    this.savePreferences({ ...preferences, modes: { ...preferences.modes, [context]: mode } });
+  }
+
+  confirmFirstLanguage(value: string): void {
+    const launch = this.pendingLaunch;
+    const language = validLanguage(value);
+    if (!launch || !language) return;
+    this.setLanguage(language);
+    this.cancelFirstLanguage();
+    launch(language);
+  }
+
+  cancelFirstLanguage(): void {
+    this.pendingLaunch = null;
+    this.pendingState.set(null);
+  }
+
+  private savePreferences(preferences: AskAiPreferences): void {
+    this.preferencesState.set(preferences);
+    try {
+      localStorage.setItem(PREFERENCES_KEY, JSON.stringify(preferences));
+    } catch {
+      // The current page remains usable without persistent storage.
+    }
+  }
+
+  private launch(
+    context: AskAiContext,
+    build: (language: string | null, mode: AskAiMode) => string,
+  ): void {
+    const perform = (language: AskAiLanguage) => {
+      const name = language === 'source'
+        ? null
+        : ASK_AI_LANGUAGES.find((option) => option.id === language)?.label ?? null;
+      this.openUrl(build(name, this.preferences().modes[context]));
+    };
+    const language = this.preferences().language;
+    if (language) {
+      perform(language);
+    } else {
+      this.pendingLaunch = perform;
+      this.pendingState.set(context);
+    }
+  }
+
   buildVideoSummaryUrl(options: {
     videoId: string;
     title?: string | null;
     responseLanguage?: string | null;
+    mode?: AskAiMode;
   }): string {
     const url = `https://youtu.be/${options.videoId}`;
     const cleanTitle = options.title?.trim() ?? '';
@@ -18,6 +119,9 @@ export class AiSearchLauncherService {
         maybeTitle.length > 0
           ? `Analyze this Christian video "${maybeTitle}": ${url}`
           : `Analyze this Christian video: ${url}`;
+      if (options.mode === 'quick') {
+        return `${langLine}${header}\nSummarize the core teaching in 2–3 sentences. List key Bible references and one practical takeaway. Skip unrelated filler. Do not invent quotes or references.`;
+      }
       return (
         `${langLine}${header}\n` +
         `If it's a full meeting/service recording, skip singing, announcements, and filler—focus only on the core teaching/message (sermon, Q&A, family session, or skit lesson) meant for spiritual learning. Provide a complete study guide so a reader gets the full substance without watching:\n` +
@@ -46,14 +150,16 @@ export class AiSearchLauncherService {
     reference: string;
     verseText?: string | null;
     responseLanguage?: string | null;
+    mode?: AskAiMode;
   }): string {
     const cleanRef = options.reference.trim();
     const cleanText = options.verseText?.trim() ?? '';
     const quote = cleanText.length > 0 ? ` ("${cleanText}")` : '';
     const langLine = this.responseLanguagePrefix(options.responseLanguage);
 
-    const buildPrompt = (q: string) =>
-      `${langLine}Explain ${cleanRef}${q} as a Bible study guide:\n` +
+    const buildPrompt = (q: string) => options.mode === 'quick'
+      ? `${langLine}Briefly explain ${cleanRef}${q}. Include the main meaning, essential context, and one practical takeaway.`
+      : `${langLine}Explain ${cleanRef}${q} as a Bible study guide:\n` +
       `1. Zac Poonen's commentaries and teachings on this passage\n` +
       `2. Chapter & surrounding-verses context, historical setting, and speaker/audience\n` +
       `3. Key words glossary (important words & Greek/Hebrew lexical meanings) and OT/NT connections\n` +
@@ -75,7 +181,8 @@ export class AiSearchLauncherService {
     title?: string | null;
     responseLanguage?: string | null;
   }): void {
-    this.openUrl(this.buildVideoSummaryUrl(options));
+    this.launch('video', (responseLanguage, mode) =>
+      this.buildVideoSummaryUrl({ ...options, responseLanguage, mode }));
   }
 
   launchBibleStudy(options: {
@@ -83,19 +190,22 @@ export class AiSearchLauncherService {
     verseText?: string | null;
     responseLanguage?: string | null;
   }): void {
-    this.openUrl(this.buildBibleStudyUrl(options));
+    this.launch('verse', (responseLanguage, mode) =>
+      this.buildBibleStudyUrl({ ...options, responseLanguage, mode }));
   }
 
   buildMomentsSummaryUrl(options: {
     userQuery: string;
     moments: Array<{ videoId: string; startSeconds: number }>;
     responseLanguage?: string | null;
+    mode?: AskAiMode;
   }): string {
     const cleanQuery = options.userQuery.trim();
     const langLine = this.responseLanguagePrefix(options.responseLanguage);
 
-    const header =
-      `${langLine}Question: "${cleanQuery}"\n\n` +
+    const header = options.mode === 'quick'
+      ? `${langLine}Question: "${cleanQuery}"\n\nGive a short answer from the matched sermon moments with key Bible references and one practical takeaway.\n\nMoments:\n`
+      : `${langLine}Question: "${cleanQuery}"\n\n` +
       'Analyze the entire matched sermon videos below—especially focusing on ' +
       'the timestamped moments—for this question (skip any unrelated filler) ' +
       'and answer thoroughly using this structure:\n' +
@@ -137,7 +247,8 @@ export class AiSearchLauncherService {
     moments: Array<{ videoId: string; startSeconds: number }>;
     responseLanguage?: string | null;
   }): void {
-    this.openUrl(this.buildMomentsSummaryUrl(options));
+    this.launch('moments', (responseLanguage, mode) =>
+      this.buildMomentsSummaryUrl({ ...options, responseLanguage, mode }));
   }
 
   private responseLanguagePrefix(responseLanguage?: string | null): string {
