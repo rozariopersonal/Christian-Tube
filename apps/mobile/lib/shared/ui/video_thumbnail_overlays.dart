@@ -21,6 +21,7 @@ class VideoWatchedOverlays extends StatelessWidget {
   final WatchLaterService? watchLaterService;
   final PlaylistService? playlistService;
   final bool showWatchStatusBadges;
+  final bool showWatchLaterBadge;
 
   const VideoWatchedOverlays({
     super.key,
@@ -33,6 +34,7 @@ class VideoWatchedOverlays extends StatelessWidget {
     this.watchLaterService,
     this.playlistService,
     this.showWatchStatusBadges = true,
+    this.showWatchLaterBadge = true,
   });
 
   @override
@@ -42,7 +44,11 @@ class VideoWatchedOverlays extends StatelessWidget {
     final playlistSvc = playlistService ?? PlaylistService.instance;
 
     return ListenableBuilder(
-      listenable: Listenable.merge([userService, watchLater, playlistSvc]),
+      listenable: Listenable.merge([
+        userService,
+        if (showWatchLaterBadge) watchLater,
+        playlistSvc,
+      ]),
       builder: (context, _) {
         final watched = userService.isWatched(
           videoId,
@@ -54,7 +60,8 @@ class VideoWatchedOverlays extends StatelessWidget {
           duration: duration,
           durationSeconds: durationSeconds,
         );
-        final isWatchLater = watchLater.isWatchLater(videoId);
+        final isWatchLater =
+            showWatchLaterBadge && watchLater.isWatchLater(videoId);
         final playlists = playlistSvc.playlistsContainingVideo(videoId);
 
         if (!watched &&
