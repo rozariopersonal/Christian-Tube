@@ -8,6 +8,7 @@ import 'package:flutter_local_notifications/flutter_local_notifications.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:mobile/core/services/notification_service.dart';
 import 'package:mobile/core/services/user_push_service.dart';
+import 'package:mobile/features/auth/auth_service.dart';
 import 'package:mocktail/mocktail.dart';
 
 class _MockNotificationService extends Mock implements NotificationService {}
@@ -21,6 +22,8 @@ class _MockAndroidLocalNotifPlugin extends Mock
 class _MockFirebaseMessaging extends Mock implements FirebaseMessaging {}
 
 class _MockDio extends Mock implements Dio {}
+
+class _MockAuthService extends Mock implements AuthService {}
 
 void main() {
   setUpAll(() {
@@ -386,6 +389,60 @@ void main() {
       TestWidgetsFlutterBinding.ensureInitialized();
       UserPushService.instance.didChangeAppLifecycleState(AppLifecycleState.paused);
       UserPushService.instance.didChangeAppLifecycleState(AppLifecycleState.resumed);
+    });
+
+    test('initialize uses provided authService instead of creating a new AuthService',
+        () async {
+      final mockMessaging = _MockFirebaseMessaging();
+      final mockDio = _MockDio();
+      final mockAuth = _MockAuthService();
+      when(() => mockAuth.isAuthenticated).thenReturn(true);
+      when(() => mockAuth.addListener(any())).thenReturn(null);
+      when(() => mockMessaging.requestPermission()).thenAnswer(
+        (_) async => const NotificationSettings(
+          authorizationStatus: AuthorizationStatus.authorized,
+          alert: AppleNotificationSetting.enabled,
+          announcement: AppleNotificationSetting.disabled,
+          badge: AppleNotificationSetting.enabled,
+          carPlay: AppleNotificationSetting.disabled,
+          criticalAlert: AppleNotificationSetting.disabled,
+          lockScreen: AppleNotificationSetting.enabled,
+          notificationCenter: AppleNotificationSetting.enabled,
+          showPreviews: AppleShowPreviewSetting.always,
+          sound: AppleNotificationSetting.enabled,
+          timeSensitive: AppleNotificationSetting.disabled,
+          providesAppNotificationSettings: AppleNotificationSetting.disabled,
+        ),
+      );
+      when(() => mockMessaging.getToken()).thenAnswer((_) async => 'fcm-shared');
+      when(() => mockMessaging.onTokenRefresh).thenAnswer((_) => const Stream.empty());
+      when(() => mockMessaging.getInitialMessage()).thenAnswer((_) async => null);
+      when(() => mockDio.post(any(), data: any(named: 'data'))).thenAnswer(
+        (_) async => Response(
+          requestOptions: RequestOptions(path: '/notifications/device-token'),
+          statusCode: 200,
+        ),
+      );
+
+      await UserPushService.instance.initialize(
+        onNavigate: (_) {},
+        messagingOverride: mockMessaging,
+        onMessageStream: const Stream.empty(),
+        onMessageOpenedAppStream: const Stream.empty(),
+        isAndroidOverride: true,
+        skipFirebaseInit: true,
+        attachAuthListener: true,
+        authService: mockAuth,
+        dio: mockDio,
+      );
+
+      verify(() => mockAuth.addListener(any())).called(1);
+      verify(
+        () => mockDio.post(
+          '/notifications/device-token',
+          data: any(named: 'data'),
+        ),
+      ).called(1);
     });
 
     test('NotificationService.initialize creates new_videos channel on Android',

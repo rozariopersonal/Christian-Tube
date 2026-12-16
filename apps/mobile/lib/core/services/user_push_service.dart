@@ -30,6 +30,7 @@ class UserPushService with WidgetsBindingObserver {
   bool _authListenerAttached = false;
   bool _lifecycleObserverAttached = false;
   void Function(String route)? _onNavigate;
+  AuthService? _authService;
 
   bool get _isAndroid =>
       !kIsWeb && defaultTargetPlatform == TargetPlatform.android;
@@ -47,6 +48,7 @@ class UserPushService with WidgetsBindingObserver {
     _initialized = false;
     _authListenerAttached = false;
     _onNavigate = null;
+    _authService = null;
   }
 
   @override
@@ -81,10 +83,14 @@ class UserPushService with WidgetsBindingObserver {
     bool? isAndroidOverride,
     bool skipFirebaseInit = false,
     bool attachAuthListener = true,
+    AuthService? authService,
     Dio? dio,
     bool? isAuthenticatedOverride,
   }) async {
     _onNavigate = onNavigate;
+    if (authService != null) {
+      _authService = authService;
+    }
     if (!(isAndroidOverride ?? _isAndroid) || _initialized) return;
 
     if (!_lifecycleObserverAttached) {
@@ -124,10 +130,11 @@ class UserPushService with WidgetsBindingObserver {
         );
       });
 
-      if (attachAuthListener && !_authListenerAttached) {
+      final auth = _authService ?? AuthService.shared;
+      if (attachAuthListener && !_authListenerAttached && auth != null) {
         _authListenerAttached = true;
-        AuthService().addListener(() {
-          if (AuthService().isAuthenticated) {
+        auth.addListener(() {
+          if (auth.isAuthenticated) {
             syncTokenIfSignedIn();
           }
         });
@@ -221,7 +228,10 @@ class UserPushService with WidgetsBindingObserver {
   }) async {
     final token = tokenOverride ?? _registeredToken;
     if (token == null || token.isEmpty) return;
-    if (!(isAuthenticatedOverride ?? AuthService().isAuthenticated)) return;
+    final isAuth =
+        isAuthenticatedOverride ??
+        ((_authService ?? AuthService.shared)?.isAuthenticated ?? false);
+    if (!isAuth) return;
     if (_syncedForToken == token) return;
 
     try {
