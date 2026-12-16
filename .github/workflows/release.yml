@@ -148,12 +148,27 @@ jobs:
       - name: Check Existing Passing Beta Run for Same Commit (Build Once, Deploy Twice)
         id: promote
         env:
+          REQUESTED_TAG: ${{ inputs.tag }}
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
           SKIP_BUILDS="false"
           PROMOTE_RUN_ID=""
+          CAN_REUSE=true
 
-          if [ "${{ steps.info.outputs.skip_all }}" != "true" ] && [ "${{ steps.info.outputs.channel }}" = "prod" ]; then
+          # A staged production APK uses the package.json version. A different
+          # explicit tag must build its own APK instead of relabeling that one.
+          if [ "${{ steps.info.outputs.channel }}" = "prod" ] && [ "${{ steps.info.outputs.mobile }}" = "true" ]; then
+            PACKAGE_VERSION=$(node -p "require('./package.json').version")
+            if [[ "$GITHUB_REF" == refs/tags/v* ]]; then
+              REQUESTED_TAG="${GITHUB_REF#refs/tags/}"
+            fi
+            REQUESTED_TAG="${REQUESTED_TAG#refs/tags/}"
+            if [ -n "$REQUESTED_TAG" ] && [ "${REQUESTED_TAG#v}" != "${PACKAGE_VERSION#v}" ]; then
+              CAN_REUSE=false
+            fi
+          fi
+
+          if [ "$CAN_REUSE" = "true" ] && [ "${{ steps.info.outputs.skip_all }}" != "true" ] && [ "${{ steps.info.outputs.channel }}" = "prod" ]; then
             CANDIDATE_ID=$(gh api "repos/${{ github.repository }}/actions/workflows/release.yml/runs?head_sha=${{ github.sha }}&status=success&per_page=10" \
               --jq '.workflow_runs[] | select(.head_branch == "main" and .event == "push") | .id' | head -n 1 || true)
             if [ -n "$CANDIDATE_ID" ]; then
@@ -191,6 +206,7 @@ jobs:
         id: version
         if: steps.info.outputs.skip_all != 'true'
         env:
+          REQUESTED_TAG: ${{ inputs.tag }}
           GH_TOKEN: ${{ secrets.RELEASE_PAT }}
         run: |
           CHANNEL="${{ steps.info.outputs.channel }}"
@@ -286,8 +302,8 @@ jobs:
             BUILD_NUMBER="${{ github.run_number }}"
             APK_NAME="christian-app-alpha.apk"
           else
-            if [ "${{ github.event_name }}" = "workflow_dispatch" ] && [ -n "${{ github.event.inputs.tag }}" ]; then
-              RAW_TAG="${{ github.event.inputs.tag }}"
+            if [ "${{ github.event_name }}" = "workflow_dispatch" ] && [ -n "$REQUESTED_TAG" ]; then
+              RAW_TAG="$REQUESTED_TAG"
               SHOULD_PUSH_TAG="true"
             elif [ -n "${{ steps.dry_tag.outputs.new_tag }}" ]; then
               RAW_TAG=$(DRY_TAG="${{ steps.dry_tag.outputs.new_tag }}" node -e '
@@ -321,6 +337,7 @@ jobs:
             fi
 
             RAW_TAG="${RAW_TAG#refs/tags/}"
+            git check-ref-format "refs/tags/v${RAW_TAG#v}" || { echo "::error::Invalid release tag."; exit 1; }
             VERSION_NAME="${RAW_TAG#v}"
             TAG="v${VERSION_NAME}"
             if [ "$CHANNEL" = "beta" ]; then
@@ -498,9 +515,9 @@ jobs:
       !cancelled() &&
       needs.detect.result == 'success' &&
       needs.detect.outputs.skip_all != 'true' &&
+      (needs.detect.outputs.channel == 'alpha' || needs.detect.outputs.channel == 'beta') &&
       needs.detect.outputs.backend == 'true' &&
-      (needs.build_backend.result == 'success' ||
-        (needs.build_backend.result == 'skipped' && needs.detect.outputs.promote_run_id != ''))
+      needs.build_backend.result == 'success'
     runs-on: ubuntu-latest
     concurrency:
       group: release-deploy-backend-${{ github.ref }}
@@ -513,12 +530,10 @@ jobs:
           RENDER_API_KEY: ${{ secrets.RENDER_API_KEY }}
           RENDER_ALPHA_SERVICE_ID: ${{ secrets.RENDER_ALPHA_SERVICE_ID }}
           RENDER_BETA_SERVICE_ID: ${{ secrets.RENDER_BETA_SERVICE_ID }}
-          RENDER_PROD_SERVICE_ID: ${{ secrets.RENDER_PROD_SERVICE_ID }}
         run: |
           RENDER_SERVICE_ID=""
           [ "$CHANNEL" = "alpha" ] && RENDER_SERVICE_ID="$RENDER_ALPHA_SERVICE_ID"
           [ "$CHANNEL" = "beta" ] && RENDER_SERVICE_ID="$RENDER_BETA_SERVICE_ID"
-          [ "$CHANNEL" = "prod" ] && RENDER_SERVICE_ID="$RENDER_PROD_SERVICE_ID"
 
           if [ -n "$RENDER_API_KEY" ] && [ -n "$RENDER_SERVICE_ID" ]; then
             echo "Triggering Render deploy for $CHANNEL ($RENDER_SERVICE_ID)..."
@@ -538,9 +553,9 @@ jobs:
       !cancelled() &&
       needs.detect.result == 'success' &&
       needs.detect.outputs.skip_all != 'true' &&
+      (needs.detect.outputs.channel == 'alpha' || needs.detect.outputs.channel == 'beta') &&
       needs.detect.outputs.web == 'true' &&
-      (needs.build_web.result == 'success' ||
-        (needs.build_web.result == 'skipped' && needs.detect.outputs.promote_run_id != ''))
+      needs.build_web.result == 'success'
     continue-on-error: true
     runs-on: ubuntu-latest
     concurrency:
@@ -566,7 +581,7 @@ jobs:
       - name: Download Compiled Web Artifact
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-          RUN_ID: ${{ needs.detect.outputs.promote_run_id || github.run_id }}
+          RUN_ID: ${{ github.run_id }}
         run: gh run download "$RUN_ID" -n web-dist -D staged-artifacts/web-dist
 
       - name: Package & Deploy Prebuilt Web to Vercel
@@ -576,12 +591,10 @@ jobs:
           VERCEL_ORG_ID: ${{ secrets.VERCEL_ORG_ID }}
           VERCEL_ALPHA_PROJECT_ID: ${{ secrets.VERCEL_ALPHA_PROJECT_ID }}
           VERCEL_BETA_PROJECT_ID: ${{ secrets.VERCEL_BETA_PROJECT_ID }}
-          VERCEL_PROD_PROJECT_ID: ${{ secrets.VERCEL_PROD_PROJECT_ID }}
         run: |
           VERCEL_PROJECT_ID=""
           [ "$CHANNEL" = "alpha" ] && VERCEL_PROJECT_ID="$VERCEL_ALPHA_PROJECT_ID"
           [ "$CHANNEL" = "beta" ] && VERCEL_PROJECT_ID="$VERCEL_BETA_PROJECT_ID"
-          [ "$CHANNEL" = "prod" ] && VERCEL_PROJECT_ID="$VERCEL_PROD_PROJECT_ID"
 
           if [ -n "$VERCEL_TOKEN" ] && [ -n "$VERCEL_ORG_ID" ] && [ -n "$VERCEL_PROJECT_ID" ] && [ -d "staged-artifacts/web-dist" ]; then
             mkdir -p apps/web/dist/web/browser
@@ -608,9 +621,9 @@ jobs:
       !cancelled() &&
       needs.detect.result == 'success' &&
       needs.detect.outputs.skip_all != 'true' &&
+      (needs.detect.outputs.channel == 'alpha' || needs.detect.outputs.channel == 'beta') &&
       needs.detect.outputs.mobile == 'true' &&
-      (needs.build_mobile.result == 'success' ||
-        (needs.build_mobile.result == 'skipped' && needs.detect.outputs.promote_run_id != ''))
+      needs.build_mobile.result == 'success'
     continue-on-error: true
     runs-on: ubuntu-latest
     concurrency:
@@ -636,9 +649,8 @@ jobs:
       - name: Download Mobile APK Artifact
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-          RUN_ID: ${{ needs.detect.outputs.promote_run_id || github.run_id }}
-          ARTIFACT_NAME: ${{ needs.detect.outputs.promote_run_id != '' && 'mobile-prod-staged' || 'mobile-build' }}
-        run: gh run download "$RUN_ID" -n "$ARTIFACT_NAME" -D staged-artifacts/mobile-build
+          RUN_ID: ${{ github.run_id }}
+        run: gh run download "$RUN_ID" -n mobile-build -D staged-artifacts/mobile-build
 
       - name: Push Git Release Tag (Post-Build)
         if: needs.detect.outputs.should_push_tag == 'true'
@@ -720,7 +732,7 @@ jobs:
           echo "⚠️ Mobile APK publish failed. See this job's logs." >> "$GITHUB_STEP_SUMMARY"
 
   # ============================================================================
-  # STAGE 4: PROMOTE VERIFIED BETA ARTIFACTS TO PRODUCTION (MANUAL APPROVAL)
+  # STAGE 4: PUBLISH TO PRODUCTION ONLY AFTER MANUAL APPROVAL
   # ============================================================================
   deploy_prod:
     name: '4. Promote to Production (Approval Gate)'
@@ -729,12 +741,12 @@ jobs:
       !cancelled() &&
       needs.detect.result == 'success' &&
       needs.detect.outputs.skip_all != 'true' &&
-      needs.detect.outputs.channel == 'beta' &&
+      (needs.detect.outputs.channel == 'beta' || needs.detect.outputs.channel == 'prod') &&
       (needs.detect.outputs.backend != 'true' ||
-        (needs.build_backend.result == 'success' && needs.publish_backend.result == 'success')) &&
+        ((needs.build_backend.result == 'success' || (needs.detect.outputs.channel == 'prod' && needs.build_backend.result == 'skipped' && needs.detect.outputs.promote_run_id != '')) && (needs.detect.outputs.channel == 'prod' || needs.publish_backend.result == 'success'))) &&
       (needs.detect.outputs.backend == 'true' ||
-        (needs.detect.outputs.web == 'true' && needs.build_web.result == 'success') ||
-        (needs.detect.outputs.mobile == 'true' && needs.build_mobile.result == 'success'))
+        (needs.detect.outputs.web == 'true' && (needs.build_web.result == 'success' || (needs.detect.outputs.channel == 'prod' && needs.build_web.result == 'skipped' && needs.detect.outputs.promote_run_id != ''))) ||
+        (needs.detect.outputs.mobile == 'true' && (needs.build_mobile.result == 'success' || (needs.detect.outputs.channel == 'prod' && needs.build_mobile.result == 'skipped' && needs.detect.outputs.promote_run_id != ''))))
     environment: Production
     concurrency:
       group: release-prod
@@ -742,8 +754,29 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 15
     steps:
+      - name: Resolve approved targets and verified artifacts
+        id: plan
+        env:
+          BACKEND_READY: ${{ needs.detect.outputs.backend == 'true' && (needs.build_backend.result == 'success' || (needs.detect.outputs.channel == 'prod' && needs.build_backend.result == 'skipped' && needs.detect.outputs.promote_run_id != '')) }}
+          WEB_READY: ${{ needs.detect.outputs.web == 'true' && (needs.build_web.result == 'success' || (needs.detect.outputs.channel == 'prod' && needs.build_web.result == 'skipped' && needs.detect.outputs.promote_run_id != '')) }}
+          MOBILE_READY: ${{ needs.detect.outputs.mobile == 'true' && (needs.build_mobile.result == 'success' || (needs.detect.outputs.channel == 'prod' && needs.build_mobile.result == 'skipped' && needs.detect.outputs.promote_run_id != '')) }}
+          RELEASE_CHANNEL: ${{ needs.detect.outputs.channel }}
+          PROMOTE_RUN_ID: ${{ needs.detect.outputs.promote_run_id }}
+        run: |
+          APK_ARTIFACT=mobile-build
+          if [ "$RELEASE_CHANNEL" = 'beta' ] || [ -n "$PROMOTE_RUN_ID" ]; then
+            APK_ARTIFACT=mobile-prod-staged
+          fi
+          {
+            echo "backend=$BACKEND_READY"
+            echo "web=$WEB_READY"
+            echo "mobile=$MOBILE_READY"
+            echo "artifact_run_id=${PROMOTE_RUN_ID:-$GITHUB_RUN_ID}"
+            echo "apk_artifact=$APK_ARTIFACT"
+          } >> "$GITHUB_OUTPUT"
+
       - name: Deploy Production Backend to Render
-        if: needs.detect.outputs.backend == 'true' && needs.build_backend.result == 'success'
+        if: steps.plan.outputs.backend == 'true'
         env:
           RENDER_API_KEY: ${{ secrets.RENDER_API_KEY }}
           RENDER_PROD_SERVICE_ID: ${{ secrets.RENDER_PROD_SERVICE_ID }}
@@ -761,21 +794,21 @@ jobs:
 
       - uses: actions/checkout@v4
         continue-on-error: true
-        if: (needs.detect.outputs.mobile == 'true' && needs.build_mobile.result == 'success') || (needs.detect.outputs.web == 'true' && needs.build_web.result == 'success')
+        if: steps.plan.outputs.mobile == 'true' || steps.plan.outputs.web == 'true'
         id: checkout
         with:
           fetch-depth: 0
 
       - uses: actions/setup-node@v4
         continue-on-error: true
-        if: (needs.detect.outputs.mobile == 'true' && needs.build_mobile.result == 'success') || (needs.detect.outputs.web == 'true' && needs.build_web.result == 'success')
+        if: steps.plan.outputs.mobile == 'true' || steps.plan.outputs.web == 'true'
         id: setup_node
         with:
           node-version: 24
 
       - uses: actions/setup-python@v5
         continue-on-error: true
-        if: (needs.detect.outputs.mobile == 'true' && needs.build_mobile.result == 'success') || (needs.detect.outputs.web == 'true' && needs.build_web.result == 'success')
+        if: steps.plan.outputs.mobile == 'true' || steps.plan.outputs.web == 'true'
         id: setup_python
         with:
           python-version: '3.11'
@@ -786,27 +819,39 @@ jobs:
         continue-on-error: true
         run: python -m pip install --upgrade pip pillow
 
-      - name: Download Verified Mobile Artifact from Current Run
+      - name: Download Verified Mobile Artifact
         id: artifact_mobile
-        if: needs.detect.outputs.mobile == 'true' && needs.build_mobile.result == 'success'
+        if: steps.plan.outputs.mobile == 'true'
         continue-on-error: true
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-        run: gh run download "${{ github.run_id }}" -n mobile-prod-staged -D staged-artifacts/mobile-build
+          RUN_ID: ${{ steps.plan.outputs.artifact_run_id }}
+          APK_ARTIFACT: ${{ steps.plan.outputs.apk_artifact }}
+        run: gh run download "$RUN_ID" -n "$APK_ARTIFACT" -D staged-artifacts/mobile-build
 
-      - name: Push Production Git Tag
+      - name: Resolve Production Tag and Push If Needed
         id: tag
         if: steps.artifact_mobile.outcome == 'success' && steps.checkout.outcome == 'success' && steps.setup_node.outcome == 'success' && steps.pillow.outcome == 'success'
         continue-on-error: true
+        env:
+          RELEASE_CHANNEL: ${{ needs.detect.outputs.channel }}
+          RESOLVED_TAG: ${{ needs.detect.outputs.tag }}
+          SHOULD_PUSH_TAG: ${{ needs.detect.outputs.should_push_tag }}
         run: |
           test -s staged-artifacts/mobile-build/christian-app.apk
-          PROD_VER=$(node -p "require('./package.json').version")
-          PROD_TAG="v${PROD_VER#v}"
-          git config user.name "github-actions[bot]"
-          git config user.email "github-actions[bot]@users.noreply.github.com"
-          git tag -f "$PROD_TAG"
-          git push origin "refs/tags/$PROD_TAG" --force
-          echo "PROD_TAG=$PROD_TAG" >> $GITHUB_ENV
+          PROD_TAG="$RESOLVED_TAG"
+          if [ "$RELEASE_CHANNEL" = 'beta' ]; then
+            PROD_VER=$(node -p "require('./package.json').version")
+            PROD_TAG="v${PROD_VER#v}"
+          fi
+          git check-ref-format "refs/tags/$PROD_TAG"
+          if [ "$RELEASE_CHANNEL" = 'beta' ] || [ "$SHOULD_PUSH_TAG" = 'true' ]; then
+            git config user.name "github-actions[bot]"
+            git config user.email "github-actions[bot]@users.noreply.github.com"
+            git tag -f "$PROD_TAG"
+            git push origin "refs/tags/$PROD_TAG" --force
+          fi
+          echo "PROD_TAG=$PROD_TAG" >> "$GITHUB_ENV"
 
       - name: Publish Production Mobile APK
         id: publish_mobile
@@ -818,7 +863,7 @@ jobs:
           set -euo pipefail
           [ -n "${{ secrets.RELEASE_PAT }}" ] || { echo "::error::RELEASE_PAT missing"; exit 1; }
 
-          TAG="${{ env.PROD_TAG }}"
+          TAG="$PROD_TAG"
           APK_NAME="christian-app.apk"
           RELEASE_REPO="rozariopersonal/Christian-Tube-Releases"
           DIR="staged-artifacts/mobile-build"
@@ -857,18 +902,19 @@ jobs:
           [ $SUCCESS -eq 1 ] || { echo "::error::Failed to publish $TAG"; exit 1; }
 
       - name: Report non-blocking Production mobile failure
-        if: ${{ !cancelled() && (success() && needs.detect.outputs.mobile == 'true' && needs.build_mobile.result == 'success') && steps.publish_mobile.outcome != 'success' }}
+        if: ${{ !cancelled() && (success() && steps.plan.outputs.mobile == 'true') && steps.publish_mobile.outcome != 'success' }}
         run: |
           echo "::warning::Production mobile publish did not succeed; see the preceding steps."
           echo "⚠️ Production mobile publish did not succeed." >> "$GITHUB_STEP_SUMMARY"
 
-      - name: Download Verified Web Artifact from Current Run
+      - name: Download Verified Web Artifact
         id: artifact_web
-        if: needs.detect.outputs.web == 'true' && needs.build_web.result == 'success'
+        if: steps.plan.outputs.web == 'true'
         continue-on-error: true
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-        run: gh run download "${{ github.run_id }}" -n web-dist -D staged-artifacts/web-dist
+          RUN_ID: ${{ steps.plan.outputs.artifact_run_id }}
+        run: gh run download "$RUN_ID" -n web-dist -D staged-artifacts/web-dist
 
       - name: Deploy Production Web to Vercel
         id: publish_web
@@ -892,7 +938,7 @@ jobs:
           fi
 
       - name: Report non-blocking Production web failure
-        if: ${{ !cancelled() && (success() && needs.detect.outputs.web == 'true' && needs.build_web.result == 'success') && steps.publish_web.outcome != 'success' }}
+        if: ${{ !cancelled() && (success() && steps.plan.outputs.web == 'true') && steps.publish_web.outcome != 'success' }}
         run: |
           echo "::warning::Production web publish did not succeed; see the preceding steps."
           echo "⚠️ Production web publish did not succeed." >> "$GITHUB_STEP_SUMMARY"
