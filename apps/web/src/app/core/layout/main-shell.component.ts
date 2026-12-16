@@ -23,6 +23,7 @@ import { VideoLibraryService } from '../../features/videos/services/video-librar
 import { ScreenClassService } from './screen-class.service';
 import { WebAnalyticsService } from '../analytics/web-analytics.service';
 import { ReaderFullscreenService } from '../services/reader-fullscreen.service';
+import { AskAiLanguageDialogComponent } from '../../features/settings/pages/ask-ai-settings.component';
 import { SaveToPlaylistModalComponent } from '../../shared/ui/save-to-playlist-modal.component';
 import { ToastHostComponent } from '../../shared/ui/toast-host.component';
 
@@ -87,6 +88,7 @@ const COMPACT_SUBPAGE_PREFIXES = [
     VideoMiniPlayerComponent,
     AccountAvatarMenuComponent,
     SaveToPlaylistModalComponent,
+    AskAiLanguageDialogComponent,
     ToastHostComponent,
   ],
   changeDetection: ChangeDetectionStrategy.OnPush,
@@ -351,6 +353,7 @@ const COMPACT_SUBPAGE_PREFIXES = [
         <app-mini-player />
       }
       <app-save-to-playlist-modal />
+      <app-ask-ai-language-dialog />
       <app-toast-host />
 
       @if (showBottomBar()) {

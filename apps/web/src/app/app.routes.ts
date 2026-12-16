@@ -208,6 +208,13 @@ export const routes: Routes = [
           ),
       },
       {
+        path: 'profile/ask-ai',
+        loadComponent: () =>
+          import('./features/settings/pages/ask-ai-settings.component').then(
+            (m) => m.AskAiSettingsComponent,
+          ),
+      },
+      {
         path: 'settings',
         loadComponent: () =>
           import('./features/settings/pages/settings.component').then(
