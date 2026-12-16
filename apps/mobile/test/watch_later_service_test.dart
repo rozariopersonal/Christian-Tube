@@ -20,6 +20,25 @@ void main() {
     SharedPreferences.setMockInitialValues({});
   });
 
+  test('notification saves only for the active account and never toggles off', () async {
+    final sync = UserSyncService.forTesting(dio: Dio(), canSyncCheck: () => false);
+    sync.setActiveUserForTesting('account_a');
+    final service = WatchLaterService.forTesting(syncService: sync);
+    addTearDown(service.dispose);
+    final video = _video('notification_video');
+
+    expect(await service.saveFromNotification(video, userId: 'another_user'), isFalse);
+    expect(await service.saveFromNotification(_video(''), userId: 'account_a'), isFalse);
+    expect(await service.saveFromNotification(video, userId: 'account_a'), isTrue);
+    expect(await service.saveFromNotification(video, userId: 'account_a'), isTrue);
+    expect(service.videos.map((v) => v.id), ['notification_video']);
+    expect(sync.pendingOps['${UserSyncService.watchLaterType}:notification_video']?.isDeleted, isFalse);
+
+    final prefs = await SharedPreferences.getInstance();
+    expect(prefs.getString('watch_later_v1_guest'), isNull);
+    expect(prefs.getString('watch_later_v1_account_a'), contains('notification_video'));
+  });
+
   test('toggleWatchLater adds, persists per-user, enqueues sync op, and removes', () async {
     final sync = UserSyncService.forTesting(
       dio: Dio(),

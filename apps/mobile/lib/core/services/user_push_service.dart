@@ -291,7 +291,7 @@ class UserPushService with WidgetsBindingObserver {
   }
 
   Future<Uint8List?> _loadNotificationImage(
-    Dio client, String? url, {bool circle = false},
+    Dio client, String? url, {bool circle = false}
   ) async {
     final uri = Uri.tryParse(url?.trim() ?? '');
     if (uri == null || uri.scheme != 'https' || uri.host.isEmpty) return null;

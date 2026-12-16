@@ -1,5 +1,6 @@
 import 'dart:async';
 import 'dart:typed_data';
+import 'dart:ui' as ui;
 
 import 'package:dio/dio.dart';
 import 'package:firebase_messaging/firebase_messaging.dart';
@@ -183,6 +184,59 @@ void main() {
           thumbnailBytes: Uint8List.fromList([1, 2, 3, 4]),
         ),
       ).called(1);
+    });
+
+    test('downloads and rounds the optional channel avatar independently', () async {
+      TestWidgetsFlutterBinding.ensureInitialized();
+      final recorder = ui.PictureRecorder();
+      final canvas = ui.Canvas(recorder);
+      canvas.drawColor(const ui.Color(0xff336699), ui.BlendMode.src);
+      final picture = recorder.endRecording();
+      final image = await picture.toImage(8, 8);
+      final source = (await image.toByteData(format: ui.ImageByteFormat.png))!;
+      image.dispose();
+      picture.dispose();
+      const avatar = 'https://example.invalid/channel-avatar.png';
+      const thumb = 'https://example.invalid/video-thumbnail.png';
+      final mockImageDio = _MockDio();
+      final notification = _MockNotificationService();
+      when(() => mockImageDio.get<List<int>>(
+        avatar, options: any(named: 'options'), cancelToken: any(named: 'cancelToken'),
+      )).thenAnswer((_) async => Response(
+        data: source.buffer.asUint8List(),
+        requestOptions: RequestOptions(path: avatar),
+      ));
+      when(() => mockImageDio.get<List<int>>(
+        thumb, options: any(named: 'options'), cancelToken: any(named: 'cancelToken'),
+      )).thenThrow(Exception('thumbnail unavailable'));
+      when(() => notification.showNewVideoNotification(
+        id: any(named: 'id'), title: any(named: 'title'), body: any(named: 'body'),
+        payload: any(named: 'payload'), subText: any(named: 'subText'),
+        thumbnailBytes: any(named: 'thumbnailBytes'), avatarBytes: any(named: 'avatarBytes'),
+      )).thenAnswer((_) async {});
+
+      await UserPushService.instance.handleForegroundMessage(
+        const RemoteMessage(data: {
+          'type': 'new_video', 'videoId': 'new-video',
+          'channelThumbnail': avatar, 'thumbnail': thumb,
+        }),
+        notificationService: notification, imageDio: mockImageDio,
+      );
+
+      final bytes = verify(() => notification.showNewVideoNotification(
+        id: any(named: 'id'), title: any(named: 'title'), body: any(named: 'body'),
+        payload: any(named: 'payload'), subText: any(named: 'subText'),
+        thumbnailBytes: null, avatarBytes: captureAny(named: 'avatarBytes'),
+      )).captured.single as Uint8List;
+      final avatarImage = await ui.instantiateImageCodec(bytes);
+      final frame = await avatarImage.getNextFrame();
+      final pixels = (await frame.image.toByteData())!;
+      expect(frame.image.width, 96);
+      expect(frame.image.height, 96);
+      expect(pixels.getUint8(3), 0); // transparent corner of the circular icon
+      expect(pixels.getUint8(((48 * 96 + 48) * 4) + 3), 255);
+      frame.image.dispose();
+      avatarImage.dispose();
     });
 
     test('NotificationService.parsePayload handles JSON and plain route strings', () {
