@@ -271,6 +271,34 @@ void main() {
       );
     });
 
+    test('headless tray action queues for its signed-in owner, never guest or another account', () async {
+      TestWidgetsFlutterBinding.ensureInitialized();
+      SharedPreferences.setMockInitialValues({'current_user': '{"id":"account-a"}'});
+      final prefs = await SharedPreferences.getInstance();
+      const prefix = 'pending_watch_later_notification_v1_';
+
+      await notificationTapBackground(const NotificationResponse(
+        id: 73,
+        notificationResponseType: NotificationResponseType.selectedNotificationAction,
+        actionId: NotificationService.actionWatchLater,
+        payload: '{"videoId":"test-video","notificationOwner":"account-b"}',
+      ));
+      await prefs.reload();
+      expect(prefs.getKeys().where((key) => key.startsWith(prefix)), isEmpty);
+
+      await notificationTapBackground(const NotificationResponse(
+        id: 73,
+        notificationResponseType: NotificationResponseType.selectedNotificationAction,
+        actionId: NotificationService.actionWatchLater,
+        payload: '{"videoId":"test-video","notificationOwner":"account-a","title":"Sermon"}',
+      ));
+      await prefs.reload();
+      final key = prefs.getKeys().singleWhere((key) => key.startsWith(prefix));
+      expect(key, endsWith(':account-a:test-video'));
+      expect(prefs.getString(key), contains('"notificationId":73'));
+      expect(prefs.getKeys().where((key) => key.startsWith('watch_later_v1_guest')), isEmpty);
+    });
+
     test('handleForegroundMessage ignores non-new_video messages', () async {
       final mockNotif = _MockNotificationService();
       const msg = RemoteMessage(data: {'type': 'other'});
