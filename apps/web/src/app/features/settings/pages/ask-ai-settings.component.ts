@@ -102,19 +102,22 @@ export class AskAiLanguageDialogComponent {
       </header>
       <app-ask-ai-language-select [selected]="launcher.preferences().language ?? ''"
         (selectedChange)="launcher.setLanguage($event)" />
-      <div role="group" aria-label="Ask AI contexts" class="contexts">
+      <div role="tablist" aria-label="Ask AI contexts" class="contexts" (keydown)="onTabsKeydown($event)">
         @for (item of contexts; track item.id) {
-          <button type="button" [attr.aria-pressed]="activeContext() === item.id"
+          <button type="button" role="tab" [id]="'ask-ai-tab-' + item.id" aria-controls="ask-ai-depth-panel"
+            [attr.aria-selected]="activeContext() === item.id" [attr.tabindex]="activeContext() === item.id ? 0 : -1"
             (click)="activeContext.set(item.id)">{{ item.label }}</button>
         }
       </div>
-      <fieldset>
-        <legend>Response depth</legend>
-        <label><input type="radio" name="ask-ai-depth" [checked]="mode() === 'quick'"
-          (change)="launcher.setMode(activeContext(), 'quick')" /> Quick summary</label>
-        <label><input type="radio" name="ask-ai-depth" [checked]="mode() === 'detailed'"
-          (change)="launcher.setMode(activeContext(), 'detailed')" /> Detailed</label>
-      </fieldset>
+      <section id="ask-ai-depth-panel" role="tabpanel" [attr.aria-labelledby]="'ask-ai-tab-' + activeContext()">
+        <fieldset>
+          <legend>Response depth</legend>
+          <label><input type="radio" name="ask-ai-depth" [checked]="mode() === 'quick'"
+            (change)="launcher.setMode(activeContext(), 'quick')" /> Quick summary</label>
+          <label><input type="radio" name="ask-ai-depth" [checked]="mode() === 'detailed'"
+            (change)="launcher.setMode(activeContext(), 'detailed')" /> Detailed</label>
+        </fieldset>
+      </section>
     </main>
   `,
   styles: [`
@@ -124,7 +127,7 @@ export class AskAiLanguageDialogComponent {
     .contexts { display: flex; flex-wrap: wrap; gap: .5rem; margin-block: 1.5rem 1rem; }
     button { min-height: 44px; padding: .5rem 1rem; border: 1px solid var(--surface-border);
       border-radius: 999px; color: inherit; background: var(--surface-variant); font: inherit; cursor: pointer; }
-    button[aria-pressed="true"] { background: var(--primary); color: var(--on-primary); }
+    button[aria-selected="true"] { background: var(--primary); color: var(--on-primary); }
     fieldset { padding: .75rem 1rem; border: 1px solid var(--surface-border); border-radius: .75rem; }
     fieldset label { display: flex; align-items: center; min-height: 44px; gap: .65rem; cursor: pointer; }
   `],
@@ -135,6 +138,32 @@ export class AskAiSettingsComponent {
     { id: 'verse', label: 'Verse' }, { id: 'video', label: 'Videos' }, { id: 'moments', label: 'Moments' },
   ];
   readonly activeContext = signal<AskAiContext>('verse');
+
+  onTabsKeydown(event: KeyboardEvent): void {
+    const contexts = this.contexts;
+    const active = contexts.findIndex((item) => item.id === this.activeContext());
+    let next: number;
+    switch (event.key) {
+      case 'ArrowRight':
+        next = (active + 1) % contexts.length;
+        break;
+      case 'ArrowLeft':
+        next = (active + contexts.length - 1) % contexts.length;
+        break;
+      case 'Home':
+        next = 0;
+        break;
+      case 'End':
+        next = contexts.length - 1;
+        break;
+      default:
+        return;
+    }
+    event.preventDefault();
+    const { id } = contexts[next];
+    this.activeContext.set(id);
+    (event.currentTarget as HTMLElement).querySelector<HTMLButtonElement>(`#ask-ai-tab-${id}`)?.focus();
+  }
 
   mode() {
     return this.launcher.preferences().modes[this.activeContext()];
