@@ -139,6 +139,10 @@ export class PrismaService extends PrismaClient implements OnModuleInit, OnModul
         `ALTER TABLE "Video" ADD COLUMN IF NOT EXISTS "curatedAt" TIMESTAMP(3)`,
       ],
       [
+        'Video hasCaptions column',
+        `ALTER TABLE "Video" ADD COLUMN IF NOT EXISTS "hasCaptions" BOOLEAN`,
+      ],
+      [
         'VideoRequest table',
         `CREATE TABLE IF NOT EXISTS "VideoRequest" (
           "id" TEXT NOT NULL PRIMARY KEY,
