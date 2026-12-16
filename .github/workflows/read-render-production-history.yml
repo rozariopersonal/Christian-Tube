@@ -29,8 +29,8 @@ jobs:
 
           client = urllib.request.build_opener(NoRedirect)
           url = 'https://api.render.com/v1/services/' + service
-          def get(suffix=''):
-              req = urllib.request.Request(url + suffix, headers={
+          def get(suffix='', target=url):
+              req = urllib.request.Request(target + suffix, headers={
                   'Authorization': 'Bearer ' + token,
                   'Accept': 'application/json',
               }, method='GET')
@@ -45,29 +45,60 @@ jobs:
           def safe(value, pattern):
               return value if isinstance(value, str) and re.fullmatch(pattern, value) else None
 
-          details = get()
-          if not isinstance(details, dict) or details.get('name') != 'achristianapp':
-              raise SystemExit('Configured service did not match the expected production service name')
-          print(json.dumps({
-              'service': 'achristianapp',
-              'branch': safe(details.get('branch'), r'[A-Za-z0-9_./-]{1,80}'),
-              'autoDeploy': safe(details.get('autoDeploy'), r'yes|no|true|false'),
-              'autoDeployTrigger': safe(details.get('autoDeployTrigger'), r'commit|checksPass|off'),
-          }))
-          query = urllib.parse.urlencode({'limit':'30', 'createdAfter':'2026-12-16T00:00:00Z'})
-          reports = get('/deploys?' + query)
-          if not isinstance(reports, list):
-              raise SystemExit('Unexpected deploy history response')
-          print(f'Deploy records: {len(reports)}')
-          for entry in reports:
-              deploy = entry.get('deploy') or {}
-              commit = deploy.get('commit') or {}
+          def safe(value, pattern):
+              return value if isinstance(value, str) and re.fullmatch(pattern, value) else None
+
+          def is_our_repo(details):
+              repo = str(details.get('repo') or '').lower().rstrip('/')
+              return repo in ('https://github.com/rozariopersonal/christian-tube',
+                              'https://github.com/rozariopersonal/christian-tube.git')
+
+          def describe(label, details):
               print(json.dumps({
-                  'trigger': safe(deploy.get('trigger'), r'[a-z_]{1,40}'),
-                  'status': safe(deploy.get('status'), r'[a-z_]{1,40}'),
-                  'commit': safe(commit.get('id'), r'[0-9a-f]{7,64}'),
-                  'createdAt': safe(deploy.get('createdAt'), r'\d{4}-[0-9T:.+Z\-]{15,40}'),
-                  'startedAt': safe(deploy.get('startedAt'), r'\d{4}-[0-9T:.+Z\-]{15,40}'),
-                  'finishedAt': safe(deploy.get('finishedAt'), r'\d{4}-[0-9T:.+Z\-]{15,40}'),
+                  'label': label,
+                  'name': safe(details.get('name'), r'[A-Za-z0-9_-]{1,80}'),
+                  'linkedRepoMatches': is_our_repo(details),
+                  'branch': safe(details.get('branch'), r'[A-Za-z0-9_./-]{1,80}'),
+                  'autoDeploy': safe(details.get('autoDeploy'), r'yes|no|true|false'),
+                  'autoDeployTrigger': safe(details.get('autoDeployTrigger'), r'commit|checksPass|off'),
               }))
+
+          def history(label, identifier):
+              if not re.fullmatch(r'srv-[a-z0-9]+', identifier):
+                  return
+              query = urllib.parse.urlencode({'limit':'30', 'createdAfter':'2026-12-16T00:00:00Z'})
+              reports = get('/deploys?' + query, target='https://api.render.com/v1/services/' + identifier)
+              if not isinstance(reports, list):
+                  raise SystemExit('Unexpected deploy history response')
+              print(f'{label}: deploy records={len(reports)}')
+              for entry in reports:
+                  deploy = entry.get('deploy') or {}
+                  commit = deploy.get('commit') or {}
+                  print(json.dumps({
+                      'label': label,
+                      'trigger': safe(deploy.get('trigger'), r'[a-z_]{1,40}'),
+                      'status': safe(deploy.get('status'), r'[a-z_]{1,40}'),
+                      'commit': safe(commit.get('id'), r'[0-9a-f]{7,64}'),
+                      'createdAt': safe(deploy.get('createdAt'), r'\d{4}-[0-9T:.+Z\-]{15,40}'),
+                      'startedAt': safe(deploy.get('startedAt'), r'\d{4}-[0-9T:.+Z\-]{15,40}'),
+                      'finishedAt': safe(deploy.get('finishedAt'), r'\d{4}-[0-9T:.+Z\-]{15,40}'),
+                  }))
+
+          details = get()
+          if not isinstance(details, dict):
+              raise SystemExit('Unexpected service detail response')
+          describe('github_production_target', details)
+          if details.get('name') == 'achristianapp' or is_our_repo(details):
+              history('github_production_target', service)
+          if details.get('name') != 'achristianapp':
+              filters = urllib.parse.urlencode({'name':'achristianapp','limit':'5','includePreviews':'false'})
+              candidates = get('?' + filters, target='https://api.render.com/v1/services')
+              found = 0
+              for entry in candidates if isinstance(candidates, list) else []:
+                  match = entry.get('service') or entry
+                  if match.get('name') == 'achristianapp':
+                      found += 1
+                      describe('blueprint_production_name', match)
+                      history('blueprint_production_name', match.get('id') or '')
+              print(f'Exact blueprint-name matches={found}')
           PY
