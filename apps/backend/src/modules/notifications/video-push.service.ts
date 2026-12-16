@@ -1,8 +1,11 @@
 import { Injectable, Logger, Optional } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
+import { Interval } from '@nestjs/schedule';
+import type { Messaging } from 'firebase-admin/messaging';
 import { PrismaService } from '../prisma/prisma.service';
 import { CacheService } from '../cache/cache.service';
 import { FirebaseAdminService } from './firebase-admin.service';
+import { ClaimedVideoPush, PushRecipient, QueuedVideoPush, VideoPushQueue } from './video-push-queue';
 
 export interface NewVideoPushPayload {
   id: string;
@@ -20,14 +23,46 @@ export interface NewVideoPushPayload {
 const FRESHNESS_WINDOW_MS = 48 * 3600 * 1000;
 const DEDUP_TTL_SEC = 7 * 24 * 3600;
 const FCM_BATCH_SIZE = 500;
+const FCM_RETRY_MIN_MS = 10_000;
+const FCM_RETRY_JITTER_MS = 2_000;
+// Retry only FCM's explicit temporary server errors. Quota errors require
+// different backoff, and unknown transport failures may already be accepted.
+const FCM_RETRYABLE_CODES = new Set([
+  'messaging/server-unavailable',
+  'messaging/internal-error',
+]);
+const FCM_INVALID_TOKEN_CODES = new Set([
+  'messaging/registration-token-not-registered',
+  'messaging/invalid-registration-token',
+]);
+
+function getFcmErrorCode(error: unknown): string {
+  if (error && typeof error === 'object' && 'code' in error) {
+    return typeof error.code === 'string' ? error.code : '';
+  }
+  return '';
+}
 const BURST_WINDOW_MS = 3600 * 1000;
 const BURST_MAX_PER_CHANNEL = 5;
+const QUEUE_LIFETIME_MS = 24 * 60 * 60_000;
+const QUEUE_RETRY_MINUTES = [1, 2, 5, 15, 60] as const;
+const QUEUE_DRAIN_LIMIT = 10;
+const QUEUE_RETRYABLE_CODES = new Set([
+  ...FCM_RETRYABLE_CODES,
+  'messaging/message-rate-exceeded',
+  'messaging/device-message-rate-exceeded',
+  'messaging/topics-message-rate-exceeded',
+  'messaging/quota-exceeded',
+  'app/network-error',
+  'app/network-timeout',
+]);
 
 @Injectable()
 export class VideoPushService {
   private readonly logger = new Logger(VideoPushService.name);
   private readonly channelBurstTimestamps = new Map<string, number[]>();
   private loggedMissingFirebase = false;
+  private drainingQueue = false;
 
   constructor(
     private readonly configService: ConfigService,
@@ -122,6 +157,7 @@ export class VideoPushService {
   async getUserNotifications(
     userId: string,
     limit = 40,
+    includeReadState = true,
   ): Promise<{
     items: Array<{
       videoId: string;
@@ -174,13 +210,16 @@ export class VideoPushService {
       return { items: [], unreadCount: 0 };
     }
 
-    const readRows = await this.prisma.userNotificationRead.findMany({
-      where: {
-        userId,
-        videoId: { in: videos.map((v) => v.id) },
-      },
-      select: { videoId: true },
-    });
+    // Device-local clients get the same inbox without querying read receipts.
+    const readRows = includeReadState
+      ? await this.prisma.userNotificationRead.findMany({
+          where: {
+            userId,
+            videoId: { in: videos.map((v) => v.id) },
+          },
+          select: { videoId: true },
+        })
+      : [];
     const readSet = new Set(readRows.map((r) => r.videoId));
 
     const items = videos.map((v) => {
@@ -232,6 +271,158 @@ export class VideoPushService {
     return { status: 'ok' };
   }
 
+  private redisQueue(): VideoPushQueue | null {
+    const cache = this.cache;
+    if (!cache || !cache.isEnabled() || process.env.VIDEO_PUSH_REDIS_QUEUE_ENABLED === 'false') {
+      return null;
+    }
+    return new VideoPushQueue(cache, this.getInstanceId());
+  }
+
+  private pushData(video: NewVideoPushPayload, channelId: string, publishedAt: Date): Record<string, string> {
+    const isShort = video.type === 'SHORT' || video.mediaKind === 'SHORT';
+    return {
+      type: 'new_video',
+      videoId: video.id,
+      channelId,
+      channelName: (video.channelName || 'New Video').slice(0, 80),
+      title: (video.title || 'Watch now').slice(0, 140),
+      mediaKind: isShort ? 'SHORT' : video.mediaKind || 'VIDEO',
+      route: isShort ? `/shorts?id=${video.id}` : `/watch/${video.id}`,
+      publishedAt: publishedAt.toISOString(),
+      ...(video.duration ? { duration: video.duration } : {}),
+      ...(video.thumbnail ? { thumbnail: video.thumbnail } : {}),
+      ...(video.channelThumbnail ? { channelThumbnail: video.channelThumbnail } : {}),
+    };
+  }
+
+  private eligibleRecipients(channelId: string, ids?: string[]) {
+    return this.prisma.userDeviceToken.findMany({
+      where: {
+        ...(ids ? { id: { in: ids } } : {}),
+        platform: 'android',
+        instanceId: this.getInstanceId(),
+        user: {
+          isBlocked: false,
+          subscriptions: { some: { channelId, isActive: true } },
+        },
+      },
+      select: { id: true, token: true, userId: true },
+    });
+  }
+
+  @Interval(15_000)
+  async drainVideoPushQueue(): Promise<void> {
+    if (this.drainingQueue || !this.isEnabled()) return;
+    const queue = this.redisQueue();
+    if (!queue) return;
+    const app = this.firebaseAdmin.getApp();
+    if (!app) {
+      if (!this.loggedMissingFirebase) {
+        this.loggedMissingFirebase = true;
+        this.logger.warn('Firebase Admin is unavailable; queued video pushes will wait until expiry');
+      }
+      return;
+    }
+    this.drainingQueue = true;
+
+    try {
+      const messaging = app.messaging();
+      for (const id of await queue.due(Date.now(), QUEUE_DRAIN_LIMIT)) {
+        const claim = await queue.claim(id, Date.now());
+        if (!claim) continue;
+        try {
+          await this.deliverQueuedPush(queue, claim, messaging);
+        } catch (_) {
+          // A dependency failed or acknowledgment was uncertain. The lease
+          // allows recovery after a restart; do not delete the pending job.
+          this.logger.warn(`Video push lease will recover after a worker error for ${claim.job.videoId}`);
+        }
+      }
+    } catch (_) {
+      this.logger.warn('Could not drain the Redis video push queue');
+    } finally {
+      this.drainingQueue = false;
+    }
+  }
+
+  private async deliverQueuedPush(
+    queue: VideoPushQueue,
+    claim: ClaimedVideoPush,
+    messaging: Messaging,
+  ): Promise<void> {
+    const job = claim.job;
+    if (job.expiresAt <= Date.now()) {
+      await queue.settle(claim, Date.now());
+      return;
+    }
+
+    // Check eligibility again so a logout, unsubscribe or token reassignment
+    // cannot make an old job push to the wrong account.
+    const channel = await this.prisma.channel.findUnique({
+      where: { id: job.channelId },
+      select: { isActive: true },
+    });
+    const original = new Map(job.recipients.map(({ id, userId }) => [id, userId]));
+    const rows = channel?.isActive
+      ? await this.eligibleRecipients(job.channelId, [...original.keys()])
+      : [];
+    const recipients = rows.filter((row) => original.get(row.id) === row.userId && row.token);
+    if (recipients.length === 0) {
+      await queue.settle(claim, Date.now());
+      return;
+    }
+
+    const retry: PushRecipient[] = [];
+    const dead: { id: string; token: string; userId: string }[] = [];
+    let accepted = 0;
+    let failed = 0;
+    try {
+      const response = await messaging.sendEachForMulticast({
+        tokens: recipients.map((row) => row.token),
+        data: job.payload,
+        android: { priority: 'high', ttl: Math.max(0, job.expiresAt - Date.now()) },
+      });
+      for (const [i, row] of recipients.entries()) {
+        const result = response.responses[i];
+        const code = getFcmErrorCode(result?.error);
+        if (result?.success) accepted++;
+        else if (QUEUE_RETRYABLE_CODES.has(code)) retry.push({ id: row.id, userId: row.userId });
+        else {
+          failed++;
+          if (FCM_INVALID_TOKEN_CODES.has(code)) dead.push(row);
+        }
+      }
+    } catch (error: unknown) {
+      const code = getFcmErrorCode(error);
+      if (QUEUE_RETRYABLE_CODES.has(code)) {
+        retry.push(...recipients.map(({ id, userId }) => ({ id, userId })));
+      } else {
+        failed = recipients.length;
+        this.logger.warn(`Non-retryable FCM send error for ${job.videoId}: ${code || 'unclassified'}`);
+      }
+    }
+
+    const now = Date.now();
+    const delay = QUEUE_RETRY_MINUTES[job.attempt];
+    const dueAt = delay === undefined ? job.expiresAt :
+      now + delay * 60_000 + Math.floor(Math.random() * 5_000);
+    const scheduled = retry.length > 0 && dueAt < job.expiresAt;
+    const settled = await queue.settle(claim, now, scheduled
+      ? { job: { ...job, attempt: job.attempt + 1, recipients: retry }, dueAt }
+      : undefined);
+    if (!settled) {
+      this.logger.warn(`Video push acknowledgment lost its Redis lease for ${job.videoId}`);
+      return;
+    }
+    this.logger.log(
+      `Video push for ${job.videoId}: ${accepted} accepted by FCM, ${scheduled ? retry.length : 0} retrying, ${failed + (scheduled ? 0 : retry.length)} dropped`,
+    );
+    if (dead.length > 0) {
+      await this.prisma.userDeviceToken.deleteMany({ where: { OR: dead } }).catch(() => {});
+    }
+  }
+
   async notifyNewVideoIfEligible(
     video: NewVideoPushPayload,
     options: { fullSync?: boolean } = {},
@@ -245,8 +436,9 @@ export class VideoPushService {
     if (Number.isNaN(pubDate.getTime())) return;
     if (Date.now() - pubDate.getTime() > FRESHNESS_WINDOW_MS) return;
 
+    const queue = this.redisQueue();
     const app = this.firebaseAdmin.getApp();
-    if (!app) {
+    if (!app && !queue) {
       if (!this.loggedMissingFirebase) {
         this.loggedMissingFirebase = true;
         this.logger.warn(
@@ -261,6 +453,45 @@ export class VideoPushService {
       select: { isActive: true },
     });
     if (!channel?.isActive) return;
+
+    if (queue) {
+      const rows = await this.eligibleRecipients(video.channelId);
+      const recipients = rows.filter((row) => row.token).map(({ id, userId }) => ({ id, userId }));
+      if (recipients.length === 0) {
+        this.logger.log(`Skipping video push for ${video.id}: no eligible Android devices`);
+        return;
+      }
+      const now = Date.now();
+      const expiresAt = Math.min(now + QUEUE_LIFETIME_MS, pubDate.getTime() + FRESHNESS_WINDOW_MS);
+      const payload = this.pushData(video, video.channelId, pubDate);
+      const jobs: QueuedVideoPush[] = [];
+      for (let offset = 0; offset < recipients.length; offset += FCM_BATCH_SIZE) {
+        jobs.push({
+          videoId: video.id,
+          channelId: video.channelId,
+          expiresAt,
+          attempt: 0,
+          payload,
+          recipients: recipients.slice(offset, offset + FCM_BATCH_SIZE),
+        });
+      }
+      try {
+        const count = await queue.enqueue(jobs, now);
+        if (count > 0) {
+          this.logger.log(`Queued video push for ${video.id}: ${count} batch(es)`);
+          void this.drainVideoPushQueue();
+        } else if (count < 0) {
+          this.logger.warn(`Video push skipped for ${video.id}: ${count === -2 ? 'channel burst cap' : 'queue capacity'}`);
+        }
+      } catch (_) {
+        // The write may have committed even if the response was lost. Do not
+        // send directly and risk duplicating those queued notifications.
+        this.logger.warn(`Could not confirm Redis video push enqueue for ${video.id}`);
+      }
+      return;
+    }
+
+    if (!app) return;
 
     if (this.cache) {
       const prefix = this.cache.getPrefix();
@@ -305,61 +536,60 @@ export class VideoPushService {
       return;
     }
 
-    const isShort = video.type === 'SHORT' || video.mediaKind === 'SHORT';
-    const route = isShort ? `/shorts?id=${video.id}` : `/watch/${video.id}`;
     const messaging = app.messaging();
     const deadTokens: string[] = [];
     let sentCount = 0;
     let failedCount = 0;
+    const message = {
+      data: this.pushData(video, video.channelId, pubDate),
+      android: { priority: 'high' as const, ttl: QUEUE_LIFETIME_MS },
+    };
+    const retryTokens: string[] = [];
 
-    for (let offset = 0; offset < tokens.length; offset += FCM_BATCH_SIZE) {
-      const batch = tokens.slice(offset, offset + FCM_BATCH_SIZE);
+    const sendBatch = async (batch: string[], canRetry: boolean) => {
       try {
         const response = await messaging.sendEachForMulticast({
+          ...message,
           tokens: batch,
-          data: {
-            type: 'new_video',
-            videoId: video.id,
-            channelId: video.channelId,
-            channelName: (video.channelName || 'New Video').slice(0, 80),
-            title: (video.title || 'Watch now').slice(0, 140),
-            mediaKind: isShort ? 'SHORT' : video.mediaKind || 'VIDEO',
-            route,
-            publishedAt: pubDate.toISOString(),
-            ...(video.duration ? { duration: video.duration } : {}),
-            ...(video.thumbnail ? { thumbnail: video.thumbnail } : {}),
-            ...(video.channelThumbnail
-              ? { channelThumbnail: video.channelThumbnail }
-              : {}),
-          },
-          android: {
-            priority: 'high',
-            ttl: 86400 * 1000,
-          },
         });
 
-        if (response?.responses) {
-          for (let i = 0; i < response.responses.length; i++) {
-            const r = response.responses[i];
-            if (r.success) {
-              sentCount++;
-            } else {
-              failedCount++;
-              if (r.error?.code) {
-                const code = String(r.error.code);
-                if (
-                  code.includes('registration-token-not-registered') ||
-                  code.includes('invalid-registration-token')
-                ) {
-                  deadTokens.push(batch[i]);
-                }
-              }
+        for (const [i, token] of batch.entries()) {
+          const result = response.responses[i];
+          if (result?.success) {
+            sentCount++;
+          } else {
+            const code = getFcmErrorCode(result?.error);
+            if (canRetry && FCM_RETRYABLE_CODES.has(code)) {
+              retryTokens.push(token);
+              continue;
             }
+            failedCount++;
+            if (FCM_INVALID_TOKEN_CODES.has(code)) deadTokens.push(token);
           }
         }
-      } catch (err: any) {
+      } catch (error: unknown) {
+        const code = getFcmErrorCode(error);
+        if (canRetry && FCM_RETRYABLE_CODES.has(code)) {
+          retryTokens.push(...batch);
+          return;
+        }
         failedCount += batch.length;
-        this.logger.warn(`Video FCM multicast failed: ${err?.message || err}`);
+        this.logger.warn(`Video FCM multicast failed for ${video.id}: ${code || 'unknown error'}`);
+      }
+    };
+
+    for (let offset = 0; offset < tokens.length; offset += FCM_BATCH_SIZE) {
+      await sendBatch(tokens.slice(offset, offset + FCM_BATCH_SIZE), true);
+    }
+
+    if (retryTokens.length > 0) {
+      this.logger.log(
+        `Retrying video push for ${video.id}: ${retryTokens.length} temporary FCM failure(s)`,
+      );
+      const delay = FCM_RETRY_MIN_MS + Math.floor(Math.random() * FCM_RETRY_JITTER_MS);
+      await new Promise<void>((resolve) => setTimeout(resolve, delay));
+      for (let offset = 0; offset < retryTokens.length; offset += FCM_BATCH_SIZE) {
+        await sendBatch(retryTokens.slice(offset, offset + FCM_BATCH_SIZE), false);
       }
     }
 

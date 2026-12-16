@@ -14,11 +14,13 @@ export class NotificationsController {
   async getNotifications(
     @CurrentUser() user: CurrentUserType,
     @Query('limit') limit?: string,
+    @Query('includeReadState') includeReadState?: string,
   ) {
     const parsedLimit = limit ? parseInt(limit, 10) : 40;
     return this.videoPushService.getUserNotifications(
       user.userId,
       Number.isFinite(parsedLimit) ? parsedLimit : 40,
+      includeReadState !== 'false',
     );
   }
 

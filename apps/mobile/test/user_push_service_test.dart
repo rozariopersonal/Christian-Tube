@@ -37,6 +37,11 @@ void main() {
     UserPushService.instance.resetForTest();
   });
 
+  test('video notification IDs remain stable for redelivery', () {
+    expect(UserPushService.notificationIdForVideo('vid99'), 112201457);
+    expect(UserPushService.notificationIdForVideo('vid100'), isNot(112201457));
+  });
+
   group('UserPushService.extractRouteFromMessage', () {
     test('returns explicit route for new_video message', () {
       const msg = RemoteMessage(

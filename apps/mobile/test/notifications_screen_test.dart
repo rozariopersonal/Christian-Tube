@@ -1,15 +1,74 @@
+import 'dart:async';
+
 import 'package:dio/dio.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:mobile/core/models/user.dart';
 import 'package:mobile/features/auth/auth_service.dart';
 import 'package:mobile/features/notifications/screens/notifications_screen.dart';
 import 'package:mobile/features/notifications/services/notifications_feed_service.dart';
+import 'package:mobile/features/notifications/services/notification_inbox_store.dart';
 import 'package:mocktail/mocktail.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 class _MockDio extends Mock implements Dio {}
 
 class _MockAuthService extends Mock implements AuthService {}
+
+class _MemoryInboxStore implements NotificationInboxStore {
+  final rows = <String, String>{};
+  bool failRead = false;
+  bool failWrite = false;
+
+  @override
+  Future<String?> read(String scope) async {
+    if (failRead) throw StateError('Storage temporarily unavailable');
+    return rows[scope];
+  }
+
+  @override
+  Future<void> write(String scope, String snapshot) async {
+    if (failWrite) throw StateError('Storage is full');
+    rows[scope] = snapshot;
+  }
+}
+
+const _reader = User(
+  id: 'reader',
+  email: 'reader@example.test',
+  displayName: 'Reader',
+);
+const _otherReader = User(
+  id: 'other-reader',
+  email: 'other@example.test',
+  displayName: 'Other Reader',
+);
+
+Response<dynamic> _feedResponse(
+  List<String> ids, {
+  bool legacyRead = false,
+  DateTime? publishedAt,
+}) =>
+    Response(
+      requestOptions: RequestOptions(path: '/api/notifications'),
+      statusCode: 200,
+      data: {
+        'items': ids
+            .map((id) => {
+                  'videoId': id,
+                  'isRead': legacyRead,
+                  if (publishedAt != null)
+                    'publishedAt': publishedAt.toIso8601String(),
+                })
+            .toList(),
+      },
+    );
+
+void _stubFeed(_MockDio dio, Future<Response<dynamic>> Function() fetch) {
+  when(() => dio.get('/api/notifications',
+          queryParameters: any(named: 'queryParameters')))
+      .thenAnswer((_) => fetch());
+}
 
 void main() {
   setUp(() {
@@ -20,7 +79,8 @@ void main() {
       (tester) async {
     final mockDio = _MockDio();
     final mockAuth = _MockAuthService();
-    when(() => mockAuth.isAuthenticated).thenReturn(true);
+    when(() => mockAuth.currentUser).thenReturn(_reader);
+    final store = _MemoryInboxStore();
     when(
       () => mockDio.get(
         '/api/notifications',
@@ -66,22 +126,10 @@ void main() {
         },
       ),
     );
-    when(
-      () => mockDio.post(
-        '/api/notifications/read',
-        data: any(named: 'data'),
-      ),
-    ).thenAnswer(
-      (_) async => Response(
-        requestOptions: RequestOptions(path: '/api/notifications/read'),
-        statusCode: 200,
-        data: {'status': 'ok'},
-      ),
-    );
-
     final service = NotificationsFeedService.forTesting(
       dio: mockDio,
       authService: mockAuth,
+      store: store,
     );
 
     String? openedRoute;
@@ -105,12 +153,18 @@ void main() {
     expect(find.text('5m ago'), findsOneWidget);
     expect(find.text('2h ago'), findsOneWidget);
     expect(find.text('Mark all read'), findsOneWidget);
+    expect(service.unseenCount, 0);
+    expect(service.unreadCount, 2);
 
     await tester.tap(find.byType(PopupMenuButton<String>).first);
     await tester.pumpAndSettle();
     await tester.tap(find.text('Save to Watch Later'));
     await tester.pumpAndSettle();
     expect(find.text('Saved to Watch Later'), findsOneWidget);
+    // Finish the earlier success snackbar before testing the write error.
+    ScaffoldMessenger.of(tester.element(find.byType(NotificationsScreen)))
+        .removeCurrentSnackBar();
+    await tester.pumpAndSettle();
 
     await tester.tap(find.text('Grace Church: Grace Sermon'));
     await tester.pumpAndSettle();
@@ -119,20 +173,33 @@ void main() {
     expect(openedPlayNow, isTrue);
     expect(service.unreadCount, 1);
 
+    store.failWrite = true;
+    await tester.tap(find.text('Mark all read'));
+    await tester.pumpAndSettle();
+    expect(service.unreadCount, 1);
+    expect(find.text('Could not save read status on this device. Try again.'),
+        findsOneWidget);
+
+    store.failWrite = false;
     await tester.tap(find.text('Mark all read'));
     await tester.pumpAndSettle();
     expect(service.unreadCount, 0);
+    verifyNever(() => mockDio.post(
+          '/api/notifications/read',
+          data: any(named: 'data'),
+        ));
   });
 
   testWidgets('NotificationsScreen renders empty state and handles unauthenticated refresh',
       (tester) async {
     final mockDio = _MockDio();
     final mockAuth = _MockAuthService();
-    when(() => mockAuth.isAuthenticated).thenReturn(false);
+    when(() => mockAuth.currentUser).thenReturn(null);
 
     final service = NotificationsFeedService.forTesting(
       dio: mockDio,
       authService: mockAuth,
+      store: _MemoryInboxStore(),
     );
 
     await tester.pumpWidget(
@@ -146,4 +213,153 @@ void main() {
     expect(service.items, isEmpty);
     await service.markRead(markAll: true);
   });
+
+  test('cached inbox and read state survive restart and work offline', () async {
+    final dio = _MockDio();
+    final auth = _MockAuthService();
+    final store = _MemoryInboxStore();
+    when(() => auth.currentUser).thenReturn(_reader);
+    _stubFeed(dio, () async => _feedResponse(['old', 'old'], legacyRead: true));
+    final first = NotificationsFeedService.forTesting(
+        dio: dio, authService: auth, store: store);
+
+    await first.refresh(markSeenIf: () => true);
+    expect(first.items.single.videoId, 'old');
+    expect(first.unreadCount, 1); // Legacy read flags are deliberately ignored.
+    expect(first.unseenCount, 0);
+    verify(() => dio.get('/api/notifications',
+        queryParameters: {'limit': 40, 'includeReadState': 'false'})).called(1);
+
+    _stubFeed(dio, () async => throw StateError('Offline'));
+    final restarted = NotificationsFeedService.forTesting(
+        dio: dio, authService: auth, store: store);
+    await restarted.refresh();
+    expect(restarted.items.single.videoId, 'old');
+    expect(restarted.unseenCount, 0);
+    expect(restarted.error, isNotNull);
+    expect(await restarted.markRead(markAll: true), isTrue);
+
+    final reopened = NotificationsFeedService.forTesting(
+        dio: dio, authService: auth, store: store);
+    // A newly discovered video has an older publication date.
+    _stubFeed(dio, () async => _feedResponse(['backfill', 'old'],
+        publishedAt: DateTime.now().subtract(const Duration(days: 2))));
+    await reopened.refresh();
+    expect(reopened.unseenCount, 1);
+    expect(reopened.items.first.isRead, isFalse);
+    expect(reopened.items.last.isRead, isTrue);
+    verifyNever(() => dio.post(
+          '/api/notifications/read', data: any(named: 'data')));
+  });
+
+  test('mark all works while a refresh is pending and excludes later alerts',
+      () async {
+    final dio = _MockDio();
+    final auth = _MockAuthService();
+    final store = _MemoryInboxStore();
+    when(() => auth.currentUser).thenReturn(_reader);
+    _stubFeed(dio, () async => _feedResponse(['old']));
+    final service = NotificationsFeedService.forTesting(
+        dio: dio, authService: auth, store: store);
+    await service.refresh();
+
+    final pending = Completer<Response<dynamic>>();
+    final started = Completer<void>();
+    _stubFeed(dio, () {
+      started.complete();
+      return pending.future;
+    });
+    final refreshing = service.refresh();
+    await started.future;
+    expect(await service.markRead(markAll: true), isTrue);
+    expect(service.unreadCount, 0);
+
+    pending.complete(_feedResponse(['new', 'old']));
+    await refreshing;
+    expect(service.unseenCount, 1);
+    expect(service.items.first.videoId, 'new');
+    expect(service.items.first.isRead, isFalse);
+    expect(service.items.last.isRead, isTrue);
+  });
+
+  test('late responses do not replace a new account or a newer refresh',
+      () async {
+    final dio = _MockDio();
+    final auth = _MockAuthService();
+    var account = _reader;
+    when(() => auth.currentUser).thenAnswer((_) => account);
+    final service = NotificationsFeedService.forTesting(
+        dio: dio, authService: auth, store: _MemoryInboxStore());
+
+    final stale = Completer<Response<dynamic>>();
+    final started = Completer<void>();
+    _stubFeed(dio, () {
+      started.complete();
+      return stale.future;
+    });
+    final oldRefresh = service.refresh();
+    await started.future;
+
+    account = _otherReader;
+    expect(service.items, isEmpty);
+    _stubFeed(dio, () async => _feedResponse(['private-other']));
+    await service.refresh(markSeenIf: () => true);
+    stale.complete(_feedResponse(['private-first']));
+    await oldRefresh;
+    expect(service.items.single.videoId, 'private-other');
+    expect(service.unseenCount, 0);
+
+    account = _reader;
+    _stubFeed(dio, () async => _feedResponse(['private-first']));
+    await service.refresh();
+    expect(service.unseenCount, 1);
+
+    final staleSameAccount = Completer<Response<dynamic>>();
+    final sameAccountStarted = Completer<void>();
+    _stubFeed(dio, () {
+      sameAccountStarted.complete();
+      return staleSameAccount.future;
+    });
+    final staleRefresh = service.refresh();
+    await sameAccountStarted.future;
+    _stubFeed(dio, () async => _feedResponse(['latest']));
+    await service.refresh();
+    staleSameAccount.complete(_feedResponse(['older']));
+    await staleRefresh;
+    expect(service.items.single.videoId, 'latest');
+  });
+
+  test('storage read failures do not overwrite saved state; a corrupt cache rebuilds',
+      () async {
+    final dio = _MockDio();
+    final auth = _MockAuthService();
+    final store = _MemoryInboxStore();
+    when(() => auth.currentUser).thenReturn(_reader);
+    _stubFeed(dio, () async => _feedResponse(['v']));
+    final first = NotificationsFeedService.forTesting(
+        dio: dio, authService: auth, store: store);
+    await first.refresh();
+    expect(await first.markRead(videoId: 'v'), isTrue);
+    final saved = store.rows.values.single;
+
+    store.failRead = true;
+    final next = NotificationsFeedService.forTesting(
+        dio: dio, authService: auth, store: store);
+    await next.refresh();
+    expect(next.items.single.videoId, 'v');
+    expect(await next.markRead(videoId: 'v'), isFalse);
+    expect(store.rows.values.single, saved);
+
+    store.failRead = false;
+    await next.refresh();
+    expect(next.items.single.isRead, isTrue);
+    store.rows.updateAll((_, __) => '{not json');
+    final repaired = NotificationsFeedService.forTesting(
+        dio: dio, authService: auth, store: store);
+    await repaired.refresh();
+    expect(repaired.items.single.videoId, 'v');
+    expect(repaired.items.single.isRead, isFalse);
+    expect(store.rows.values.single, isNot('{not json'));
+  });
+
 }
