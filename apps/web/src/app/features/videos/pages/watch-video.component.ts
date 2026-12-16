@@ -265,14 +265,12 @@ function ensureYouTubeIframeApi(): Promise<void> {
                     Share
                   </button>
 
-                  <button
-                    type="button"
-                    class="pill-chip active"
-                    (click)="askAi()"
-                  >
-                    <span class="material-symbols-rounded">auto_awesome</span>
-                    Ask AI
-                  </button>
+                  @if (canAskAi()) {
+                    <button type="button" class="pill-chip active" (click)="askAi()">
+                      <span class="material-symbols-rounded">auto_awesome</span>
+                      Ask AI
+                    </button>
+                  }
 
                   <button
                     type="button"
@@ -1111,6 +1109,11 @@ export class WatchVideoComponent implements OnInit, OnDestroy {
   @ViewChild('playerContainer') playerContainerRef?: ElementRef<HTMLDivElement>;
 
   readonly video = signal<Video | null>(null);
+  private readonly captionConfirmedFor = signal<string | null>(null);
+  readonly canAskAi = computed(() => {
+    const video = this.video();
+    return video != null && video.id === this.captionConfirmedFor();
+  });
   readonly activePlaylistId = signal<string | null>(null);
   readonly activePlaylist = computed(() => {
     const id = this.activePlaylistId();
@@ -1352,6 +1355,7 @@ export class WatchVideoComponent implements OnInit, OnDestroy {
 
   private async loadVideo(id: string, queryStartSeconds: number): Promise<void> {
     const generation = ++this.recommendationsGeneration;
+    this.captionConfirmedFor.set(null);
     this.saveCurrentProgress();
     this.cancelCountdown();
     this.related.set([]);
@@ -1386,6 +1390,13 @@ export class WatchVideoComponent implements OnInit, OnDestroy {
     this.pendingQueueVideoId = null;
     this.video.set(v);
     this.loading.set(false);
+    if (v?.id === id) {
+      if (v.hasCaptions === true) {
+        this.captionConfirmedFor.set(id);
+      } else {
+        void this.confirmVideoCaptions(id, generation);
+      }
+    }
 
     if (!v) {
       this.teardownPlayers();
@@ -1826,9 +1837,16 @@ export class WatchVideoComponent implements OnInit, OnDestroy {
     this.shareOpen.set(true);
   }
 
+  private async confirmVideoCaptions(id: string, generation: number): Promise<void> {
+    const confirmed = await this.videoService.fetchVideoCaptionStatus(id);
+    if (confirmed && generation === this.recommendationsGeneration && this.video()?.id === id) {
+      this.captionConfirmedFor.set(id);
+    }
+  }
+
   askAi(): void {
     const v = this.video();
-    if (!v) return;
+    if (!v || !this.canAskAi()) return;
     this.aiSearch.launchVideoSummary({
       videoId: v.id,
       title: v.title,

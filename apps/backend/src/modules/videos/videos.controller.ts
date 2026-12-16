@@ -2,6 +2,7 @@ import {
   Controller,
   Delete,
   Get,
+  HttpCode,
   Patch,
   Post,
   Body,
@@ -28,6 +29,12 @@ import {
 @Controller(['videos', 'api/videos'])
 export class VideosController {
   constructor(private readonly videosService: VideosService) {}
+
+  @Post('caption-status')
+  @HttpCode(200)
+  lookupCaptionStatus(@Body('videoIds') videoIds: unknown) {
+    return this.videosService.lookupCaptionStatus(videoIds);
+  }
 
   @Get()
   async getVideos(

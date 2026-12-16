@@ -13,6 +13,7 @@ import { PrismaService } from "../prisma/prisma.service";
 import { EmbeddingService } from "../embedding/embedding.service";
 import { CacheService } from "../cache/cache.service";
 import { parseYoutubeVideoInput, YoutubeService } from "../youtube/youtube.service";
+import { VideoCaptionStatusLookup } from "../youtube/video-caption-status";
 import { VideoVectorService } from "../video-vector/video-vector.service";
 import { AdminPushService } from "../notifications/admin-push.service";
 import { slugifyGroupName } from "../video-groups/video-groups.service";
@@ -59,6 +60,21 @@ const RAW_YOUTUBE_ID_RE = /^[A-Za-z0-9_-]{11}$/;
 @Injectable()
 export class VideosService implements OnModuleInit {
   private readonly logger = new Logger(VideosService.name);
+  private readonly captionStatus = new VideoCaptionStatusLookup(
+    (ids) => this.prisma.video.findMany({
+      where: { id: { in: ids } },
+      select: { id: true, hasCaptions: true },
+    }),
+    async (ids) => this.youtubeService?.fetchVideosDetails(ids) ?? new Map(),
+    (id, hasCaptions) => this.prisma.video.updateMany({
+      where: { id },
+      data: { hasCaptions },
+    }),
+  );
+
+  lookupCaptionStatus(videoIds: unknown) {
+    return this.captionStatus.lookup(videoIds);
+  }
   private inactiveChannelCache: { ids: string[]; expiresAt: number } | null = null;
   private inactiveGroupCache: { ids: string[]; expiresAt: number } | null = null;
 
@@ -1107,6 +1123,7 @@ export class VideosService implements OnModuleInit {
         publishedAt: true,
         curatedAt: true,
         duration: true,
+        hasCaptions: true,
         viewCount: true,
         tags: true,
         category: true,
