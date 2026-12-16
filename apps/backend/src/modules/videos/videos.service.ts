@@ -61,10 +61,7 @@ const RAW_YOUTUBE_ID_RE = /^[A-Za-z0-9_-]{11}$/;
 export class VideosService implements OnModuleInit {
   private readonly logger = new Logger(VideosService.name);
   private readonly captionStatus = new VideoCaptionStatusLookup(
-    (ids) => this.prisma.video.findMany({
-      where: { id: { in: ids } },
-      select: { id: true, hasCaptions: true },
-    }),
+    (ids) => this.readCaptionEvidence(ids),
     async (ids) => this.youtubeService?.fetchVideosDetails(ids) ?? new Map(),
     (id, hasCaptions) => this.prisma.video.updateMany({
       where: { id },
@@ -74,6 +71,27 @@ export class VideosService implements OnModuleInit {
 
   lookupCaptionStatus(videoIds: unknown) {
     return this.captionStatus.lookup(videoIds);
+  }
+
+  private async readCaptionEvidence(ids: string[]) {
+    const [videos, transcripts] = await Promise.all([
+      this.prisma.video.findMany({
+        where: { id: { in: ids } },
+        select: { id: true, hasCaptions: true },
+      }),
+      // The transcriber marks text copied from real YouTube caption tracks as
+      // 'caption'; audio-only ASR uses a different source and is not evidence.
+      // Select only the IDs, not the transcript text.
+      this.prisma.transcription.findMany({
+        where: { videoId: { in: ids }, source: 'caption', content: { not: '' } },
+        select: { videoId: true },
+      }).catch(() => []),
+    ]);
+    const verified = new Set(transcripts.map((record) => record.videoId));
+    return videos.map((video) => ({
+      id: video.id,
+      hasCaptions: verified.has(video.id) ? true : video.hasCaptions,
+    }));
   }
   private inactiveChannelCache: { ids: string[]; expiresAt: number } | null = null;
   private inactiveGroupCache: { ids: string[]; expiresAt: number } | null = null;

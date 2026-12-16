@@ -26,6 +26,7 @@ function makeService(
     video: { findMany: jest.fn(), findUnique: jest.fn(), upsert: jest.fn(), deleteMany: jest.fn().mockResolvedValue({ count: 0 }) },
     channel: { upsert: jest.fn(), findMany: jest.fn().mockResolvedValue([]) },
     shortCreation: { deleteMany: jest.fn().mockResolvedValue({ count: 0 }) },
+    transcription: { findMany: jest.fn().mockResolvedValue([]) },
     $queryRawUnsafe: jest.fn(),
     $executeRawUnsafe: jest.fn().mockResolvedValue(1),
   };
@@ -80,6 +81,52 @@ function makeService(
 }
 
 describe('VideosService', () => {
+  describe('caption eligibility', () => {
+    it('keeps confirmed caption tracks eligible when the YouTube flag is false or missing', async () => {
+      const captioned = 'aaaaaaaaaaa';
+      const asrOnly = 'bbbbbbbbbbb';
+      const missing = 'ccccccccccc';
+      const direct = 'ddddddddddd';
+      const provider = {
+        verifyVideosVisibility: jest.fn(),
+        fetchVideosDetails: jest.fn(async () => new Map([
+          [asrOnly, { contentDetails: { caption: 'false' } }],
+        ])),
+      };
+      const { service, prisma } = makeService(null, {}, undefined, provider);
+      prisma.video.findMany.mockResolvedValue([
+        { id: captioned, hasCaptions: false },
+        { id: asrOnly, hasCaptions: false },
+        { id: missing, hasCaptions: null },
+        { id: direct, hasCaptions: true },
+      ]);
+      prisma.transcription.findMany.mockResolvedValue([{ videoId: captioned }]);
+
+      await expect(service.lookupCaptionStatus([captioned, asrOnly, missing, direct])).resolves.toEqual({
+        captionsById: { [captioned]: true, [asrOnly]: false, [missing]: null, [direct]: true },
+      });
+      expect(prisma.transcription.findMany).toHaveBeenCalledWith({
+        where: {
+          videoId: { in: [captioned, asrOnly, missing, direct] },
+          source: 'caption',
+          content: { not: '' },
+        },
+        select: { videoId: true },
+      });
+      expect(provider.fetchVideosDetails).toHaveBeenCalledWith([asrOnly, missing]);
+    });
+
+    it('still honors stored YouTube positives when the transcript lookup fails', async () => {
+      const id = 'aaaaaaaaaaa';
+      const { service, prisma } = makeService();
+      prisma.video.findMany.mockResolvedValue([{ id, hasCaptions: true }]);
+      prisma.transcription.findMany.mockRejectedValue(new Error('unavailable'));
+      await expect(service.lookupCaptionStatus([id])).resolves.toEqual({
+        captionsById: { [id]: true },
+      });
+    });
+  });
+
   describe('findAll', () => {
     it('uses keyword-only query when no search term is provided', async () => {
       const { service, prisma } = makeService();
