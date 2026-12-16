@@ -4,6 +4,8 @@ import 'package:mobile/core/layout/adaptivity.dart';
 import 'package:mobile/core/layout/content_width.dart';
 import 'package:mobile/core/theme/app_tokens.dart';
 import 'package:mobile/features/feed/video_feed_screen.dart';
+import 'package:mobile/shared/ui/ai_search_icon.dart';
+import 'package:mobile/shared/ui/sync_avatar_button.dart';
 
 void setSurfaceSize(WidgetTester tester, double width, double height) {
   tester.view.physicalSize = Size(width, height);
@@ -163,7 +165,7 @@ void main() {
   });
 
   group('VideoFeedScreen size matrix', () {
-    for (final width in [320.0, 600.0, 840.0, 1400.0, 2560.0]) {
+    for (final width in [320.0, 390.0, 600.0, 840.0, 1400.0, 2560.0]) {
       testWidgets('renders without overflow at $width logical px',
           (tester) async {
         setSurfaceSize(tester, width, width > 1000 ? 900 : 700);
@@ -173,6 +175,27 @@ void main() {
         await tester.pump(const Duration(milliseconds: 300));
         expect(tester.takeException(), isNull,
             reason: 'overflow/exception at $width');
+
+        final avatar = find.byType(SyncAvatarButton);
+        if (ScreenClass.ofWidth(width).isCompact) {
+          expect(tester.widget<SyncAvatarButton>(avatar).radius, 15);
+        }
+        if (needsCollapsedActions(width)) {
+          expect(find.byTooltip('More'), findsOneWidget);
+        } else {
+          final bell = find.byTooltip('Notifications');
+          final search = find.byTooltip('Search videos & moments');
+          expect(tester.getSize(bell).width, greaterThanOrEqualTo(48));
+          expect(tester.getSize(search).width, greaterThanOrEqualTo(48));
+          expect(tester.widget<Icon>(find.descendant(
+            of: bell,
+            matching: find.byIcon(Icons.notifications_outlined),
+          )).size, 30);
+          expect(tester.widget<AiSearchIcon>(find.descendant(
+            of: search,
+            matching: find.byType(AiSearchIcon),
+          )).size, 30);
+        }
       });
     }
   });
