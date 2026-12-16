@@ -107,7 +107,9 @@ void main() {
     await tester.pumpAndSettle();
     await tester.tap(find.text('Ask AI'));
     expect(requests, 2);
-    expect(recorded, [('current', [(videoId: 'bbbbbbbbbbb', startSeconds: 50)])]);
+    expect(recorded, hasLength(1));
+    expect(recorded.single.$1, 'current');
+    expect(recorded.single.$2, [(videoId: 'bbbbbbbbbbb', startSeconds: 50)]);
   });
 
   for (final fails in [false, true]) {
