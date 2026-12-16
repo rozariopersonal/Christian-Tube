@@ -123,8 +123,21 @@ void main() {
         });
 
       final service = VideoService.forTesting(dio: dio);
-      service.setFilter(onlySubscribed: false);
-      await Future<void>.delayed(const Duration(milliseconds: 20));
+      final firstPageLoaded = Completer<void>();
+      void onFetchComplete() {
+        if (!service.isLoading && !firstPageLoaded.isCompleted) {
+          firstPageLoaded.complete();
+        }
+      }
+
+      // setFilter starts the fetch but does not expose its Future.
+      service.addListener(onFetchComplete);
+      try {
+        service.setFilter(onlySubscribed: false);
+        await firstPageLoaded.future;
+      } finally {
+        service.removeListener(onFetchComplete);
+      }
 
       expect(service.videos.length, 20);
       expect(service.hasMore, isTrue);
