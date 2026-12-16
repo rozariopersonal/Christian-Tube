@@ -22,6 +22,17 @@ function makeVideoPushService(overrides: {
         overrides.channelActive === false ? { isActive: false } : { isActive: true },
       ),
     },
+    channelSubscription: {
+      findMany: jest.fn().mockResolvedValue([{ channelId: 'UC123' }]),
+    },
+    video: {
+      findMany: jest.fn().mockResolvedValue([]),
+    },
+    userNotificationRead: {
+      findMany: jest.fn().mockResolvedValue([]),
+      upsert: jest.fn().mockResolvedValue({}),
+      createMany: jest.fn().mockResolvedValue({ count: 0 }),
+    },
     user: {
       upsert: jest.fn().mockResolvedValue({}),
     },
@@ -57,29 +68,33 @@ describe('VideoPushService', () => {
     title: 'Sunday Sermon',
     channelId: 'UC123',
     channelName: 'Grace Church',
+    channelThumbnail: 'https://yt3.ggpht.com/ch.jpg',
     thumbnail: 'https://img.youtube.com/vi/vid123/hqdefault.jpg',
+    duration: '42:10',
     publishedAt: new Date(),
     type: 'VIDEO',
     mediaKind: 'VIDEO',
   };
 
-  it('sends notification + route payload to subscribed Android tokens', async () => {
+  it('sends data-only high-priority payload with rich metadata to subscribed Android tokens', async () => {
     const { service, sendEachForMulticast } = makeVideoPushService();
     await service.notifyNewVideoIfEligible(baseVideo);
 
     expect(sendEachForMulticast).toHaveBeenCalledTimes(1);
     const msg = sendEachForMulticast.mock.calls[0][0];
     expect(msg.tokens).toEqual(['fcm-tok-1']);
-    expect(msg.notification.title).toBe('Grace Church');
-    expect(msg.notification.body).toBe('Sunday Sermon');
+    expect(msg.notification).toBeUndefined();
     expect(msg.data.type).toBe('new_video');
+    expect(msg.data.channelName).toBe('Grace Church');
+    expect(msg.data.title).toBe('Sunday Sermon');
+    expect(msg.data.duration).toBe('42:10');
+    expect(msg.data.channelThumbnail).toBe('https://yt3.ggpht.com/ch.jpg');
     expect(msg.data.route).toBe('/watch/vid123');
     expect(msg.data.thumbnail).toBe('https://img.youtube.com/vi/vid123/hqdefault.jpg');
-    expect(msg.android.notification.channelId).toBe('christian_tube_new_videos_channel');
-    expect(msg.android.notification.imageUrl).toBe('https://img.youtube.com/vi/vid123/hqdefault.jpg');
+    expect(msg.android.priority).toBe('high');
   });
 
-  it('routes SHORT videos to /shorts', async () => {
+  it('routes SHORT videos to /shorts?id=<videoId>', async () => {
     const { service, sendEachForMulticast } = makeVideoPushService();
     await service.notifyNewVideoIfEligible({
       ...baseVideo,
@@ -89,7 +104,7 @@ describe('VideoPushService', () => {
     });
 
     expect(sendEachForMulticast).toHaveBeenCalledTimes(1);
-    expect(sendEachForMulticast.mock.calls[0][0].data.route).toBe('/shorts');
+    expect(sendEachForMulticast.mock.calls[0][0].data.route).toBe('/shorts?id=short1');
   });
 
   it('skips fullSync backfills and videos older than 48h', async () => {
@@ -182,5 +197,65 @@ describe('VideoPushService', () => {
     const noTokens = makeVideoPushService({ tokens: [] });
     await noTokens.service.notifyNewVideoIfEligible(baseVideo);
     expect(noTokens.sendEachForMulticast).not.toHaveBeenCalled();
+  });
+
+  it('returns recent followed-channel notifications with read state and marks them read', async () => {
+    const { service, prisma } = makeVideoPushService();
+    prisma.video.findMany.mockResolvedValue([
+      {
+        id: 'v1',
+        title: 'Sermon 1',
+        thumbnail: 'https://img/1.jpg',
+        duration: '15:00',
+        publishedAt: new Date('2026-12-16T08:00:00Z'),
+        type: 'VIDEO',
+        mediaKind: 'VIDEO',
+        channelId: 'UC123',
+        channelName: 'Grace Church',
+        channelThumbnail: 'https://img/ch.jpg',
+      },
+      {
+        id: 's1',
+        title: 'Short 1',
+        thumbnail: 'https://img/s1.jpg',
+        duration: '0:45',
+        publishedAt: new Date('2026-12-16T07:00:00Z'),
+        type: 'SHORT',
+        mediaKind: 'SHORT',
+        channelId: 'UC123',
+        channelName: 'Grace Church',
+        channelThumbnail: null,
+      },
+    ]);
+    prisma.userNotificationRead.findMany.mockResolvedValue([{ videoId: 's1' }]);
+
+    const res = await service.getUserNotifications('u1', 20);
+    expect(res.unreadCount).toBe(1);
+    expect(res.items[0]).toMatchObject({
+      videoId: 'v1',
+      route: '/watch/v1',
+      duration: '15:00',
+      isRead: false,
+    });
+    expect(res.items[1]).toMatchObject({
+      videoId: 's1',
+      route: '/shorts?id=s1',
+      isRead: true,
+    });
+
+    await service.markNotificationsRead('u1', { videoId: 'v1' });
+    expect(prisma.userNotificationRead.upsert).toHaveBeenCalled();
+
+    await service.markNotificationsRead('u1', { markAll: true });
+    expect(prisma.userNotificationRead.createMany).toHaveBeenCalledWith({
+      data: [{ userId: 'u1', videoId: 'v1' }],
+      skipDuplicates: true,
+    });
+
+    prisma.channelSubscription.findMany.mockResolvedValueOnce([]);
+    await expect(service.getUserNotifications('u1')).resolves.toEqual({
+      items: [],
+      unreadCount: 0,
+    });
   });
 });

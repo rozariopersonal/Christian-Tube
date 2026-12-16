@@ -1,7 +1,10 @@
+import 'dart:convert';
 import 'dart:typed_data';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_local_notifications/flutter_local_notifications.dart';
+import '../../features/playlists/services/watch_later_service.dart';
 import '../config/app_config.dart';
+import '../models/video.dart';
 import 'lockscreen_word_feed_service.dart';
 
 @pragma('vm:entry-point')
@@ -11,10 +14,16 @@ Future<void> notificationTapBackground(NotificationResponse response) async {
     await LockScreenWordFeedService.instance.rotateNextWord();
   } else if (response.actionId == LockScreenWordFeedService.actionBookmark) {
     await LockScreenWordFeedService.instance.toggleBookmarkCurrentWord();
+  } else if (response.actionId == NotificationService.actionWatchLater) {
+    await NotificationService.handleWatchLaterAction(response.payload);
   }
 }
 
 class NotificationService {
+  static const String actionPlayNow = 'play_now_video';
+  static const String actionWatchLater = 'watch_later_video';
+  static const String actionIgnore = 'ignore_video';
+
   static final NotificationService _instance = NotificationService._internal();
   factory NotificationService() => _instance;
   NotificationService._internal();
@@ -23,6 +32,36 @@ class NotificationService {
   FlutterLocalNotificationsPlugin get plugin => _notificationsPlugin;
 
   static void Function(String payload)? onNotificationPayload;
+
+  static Map<String, dynamic> parsePayload(String? raw) {
+    final trimmed = raw?.trim() ?? '';
+    if (trimmed.isEmpty) return const {};
+    if (trimmed.startsWith('{')) {
+      try {
+        final decoded = jsonDecode(trimmed);
+        if (decoded is Map) {
+          return Map<String, dynamic>.from(decoded);
+        }
+      } catch (_) {}
+    }
+    return {'route': trimmed};
+  }
+
+  static Future<void> handleWatchLaterAction(String? rawPayload) async {
+    final data = parsePayload(rawPayload);
+    final videoId = data['videoId']?.toString().trim() ?? '';
+    if (videoId.isEmpty) return;
+    try {
+      await AppConfig.initialize();
+      await WatchLaterService.instance.init();
+      final video = Video.fromJson(data);
+      if (!WatchLaterService.instance.isWatchLater(video.id)) {
+        await WatchLaterService.instance.toggleWatchLater(video);
+      }
+    } catch (e) {
+      debugPrint('Notification Watch Later action warning: $e');
+    }
+  }
 
   Future<void> initialize({
     FlutterLocalNotificationsPlugin? pluginOverride,
@@ -44,6 +83,13 @@ class NotificationService {
         }
         if (response.actionId == LockScreenWordFeedService.actionBookmark) {
           await LockScreenWordFeedService.instance.toggleBookmarkCurrentWord();
+          return;
+        }
+        if (response.actionId == actionIgnore) {
+          return;
+        }
+        if (response.actionId == actionWatchLater) {
+          await handleWatchLaterAction(response.payload);
           return;
         }
         final payload = response.payload;
@@ -103,6 +149,7 @@ class NotificationService {
     required String title,
     required String body,
     String? payload,
+    String? subText,
     Uint8List? thumbnailBytes,
     FlutterLocalNotificationsPlugin? pluginOverride,
   }) async {
@@ -123,7 +170,28 @@ class NotificationService {
       importance: Importance.high,
       priority: Priority.high,
       showWhen: true,
+      subText: (subText != null && subText.trim().isNotEmpty) ? subText.trim() : null,
       styleInformation: styleInformation,
+      actions: const <AndroidNotificationAction>[
+        AndroidNotificationAction(
+          actionPlayNow,
+          'Play now',
+          showsUserInterface: true,
+          cancelNotification: true,
+        ),
+        AndroidNotificationAction(
+          actionWatchLater,
+          'Watch Later',
+          showsUserInterface: false,
+          cancelNotification: true,
+        ),
+        AndroidNotificationAction(
+          actionIgnore,
+          'Ignore',
+          showsUserInterface: false,
+          cancelNotification: true,
+        ),
+      ],
     );
 
     final NotificationDetails platformDetails = NotificationDetails(android: androidDetails);

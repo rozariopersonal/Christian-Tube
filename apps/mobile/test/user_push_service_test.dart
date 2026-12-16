@@ -10,6 +10,7 @@ import 'package:mobile/core/services/notification_service.dart';
 import 'package:mobile/core/services/user_push_service.dart';
 import 'package:mobile/features/auth/auth_service.dart';
 import 'package:mocktail/mocktail.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 
 class _MockNotificationService extends Mock implements NotificationService {}
 
@@ -48,7 +49,7 @@ void main() {
       expect(UserPushService.extractRouteFromMessage(msg), '/watch/abc123');
     });
 
-    test('falls back to /shorts when mediaKind is SHORT and route is absent', () {
+    test('falls back to /shorts?id=<videoId> when mediaKind is SHORT and route is absent', () {
       const msg = RemoteMessage(
         data: {
           'type': 'new_video',
@@ -56,7 +57,7 @@ void main() {
           'mediaKind': 'SHORT',
         },
       );
-      expect(UserPushService.extractRouteFromMessage(msg), '/shorts');
+      expect(UserPushService.extractRouteFromMessage(msg), '/shorts?id=short1');
     });
 
     test('returns null for non-new_video message types', () {
@@ -79,6 +80,7 @@ void main() {
           title: any(named: 'title'),
           body: any(named: 'body'),
           payload: any(named: 'payload'),
+          subText: any(named: 'subText'),
           thumbnailBytes: any(named: 'thumbnailBytes'),
         ),
       ).thenAnswer((_) async {});
@@ -105,13 +107,15 @@ void main() {
           id: any(named: 'id'),
           title: 'Grace Church',
           body: 'Sunday Sermon',
-          payload: '/watch/vid99',
+          payload: any(named: 'payload', that: contains('/watch/vid99')),
+          subText: null,
           thumbnailBytes: null,
         ),
       ).called(1);
     });
 
-    test('handleForegroundMessage downloads thumbnail bytes when provided', () async {
+    test('handleForegroundMessage downloads thumbnail bytes and passes duration subText',
+        () async {
       final mockNotif = _MockNotificationService();
       final mockImageDio = _MockDio();
       when(
@@ -120,6 +124,7 @@ void main() {
           title: any(named: 'title'),
           body: any(named: 'body'),
           payload: any(named: 'payload'),
+          subText: any(named: 'subText'),
           thumbnailBytes: any(named: 'thumbnailBytes'),
         ),
       ).thenAnswer((_) async {});
@@ -147,6 +152,7 @@ void main() {
           'type': 'new_video',
           'videoId': 'vid99',
           'route': '/watch/vid99',
+          'duration': '12:34',
           'thumbnail': 'https://img.youtube.com/vi/vid99/hqdefault.jpg',
         },
       );
@@ -162,10 +168,43 @@ void main() {
           id: any(named: 'id'),
           title: 'Grace Church',
           body: 'Sunday Sermon',
-          payload: '/watch/vid99',
+          payload: any(named: 'payload', that: contains('"videoId":"vid99"')),
+          subText: '12:34',
           thumbnailBytes: Uint8List.fromList([1, 2, 3, 4]),
         ),
       ).called(1);
+    });
+
+    test('NotificationService.parsePayload handles JSON and plain route strings', () {
+      expect(
+        NotificationService.parsePayload('/watch/v1'),
+        {'route': '/watch/v1'},
+      );
+      expect(
+        NotificationService.parsePayload('{"route":"/watch/v2","videoId":"v2"}'),
+        {'route': '/watch/v2', 'videoId': 'v2'},
+      );
+      expect(NotificationService.parsePayload('  '), isEmpty);
+    });
+
+    test('notificationTapBackground and handleWatchLaterAction handle actions safely',
+        () async {
+      TestWidgetsFlutterBinding.ensureInitialized();
+      SharedPreferences.setMockInitialValues({});
+      await notificationTapBackground(
+        const NotificationResponse(
+          notificationResponseType: NotificationResponseType.selectedNotificationAction,
+          actionId: NotificationService.actionWatchLater,
+          payload: '{"videoId":"vid_wl","title":"Test Sermon","channelName":"CFC"}',
+        ),
+      );
+      await notificationTapBackground(
+        const NotificationResponse(
+          notificationResponseType: NotificationResponseType.selectedNotificationAction,
+          actionId: NotificationService.actionIgnore,
+          payload: '/watch/vid_wl',
+        ),
+      );
     });
 
     test('handleForegroundMessage ignores non-new_video messages', () async {

@@ -1,10 +1,12 @@
 import { AdminNotificationsController, NotificationsController } from './notifications.controller';
 
 describe('NotificationsController & AdminNotificationsController', () => {
-  it('delegates user device-token registration and unregistration', async () => {
+  it('delegates user device-token registration, unregistration, notifications list, and markRead', async () => {
     const videoPushService = {
       registerDeviceToken: jest.fn().mockResolvedValue({ status: 'ok' }),
       unregisterDeviceToken: jest.fn().mockResolvedValue({ status: 'ok' }),
+      getUserNotifications: jest.fn().mockResolvedValue({ items: [], unreadCount: 0 }),
+      markNotificationsRead: jest.fn().mockResolvedValue({ status: 'ok' }),
     } as any;
     const controller = new NotificationsController(videoPushService);
     const user = { userId: 'u1', email: 'u1@example.com' } as any;
@@ -21,6 +23,19 @@ describe('NotificationsController & AdminNotificationsController', () => {
       status: 'ok',
     });
     expect(videoPushService.unregisterDeviceToken).toHaveBeenCalledWith('u1', 'tok-1');
+
+    await expect(controller.getNotifications(user, '25')).resolves.toEqual({
+      items: [],
+      unreadCount: 0,
+    });
+    expect(videoPushService.getUserNotifications).toHaveBeenCalledWith('u1', 25);
+
+    await expect(controller.markRead(user, { videoId: 'v1' })).resolves.toEqual({
+      status: 'ok',
+    });
+    expect(videoPushService.markNotificationsRead).toHaveBeenCalledWith('u1', {
+      videoId: 'v1',
+    });
   });
 
   it('delegates admin device-token registration and unregistration', async () => {
