@@ -1,0 +1,73 @@
+name: Read Render production deployment history
+on:
+  push:
+    branches: [ops/read-render-production-history]
+    paths: [.github/workflows/read-render-production-history.yml]
+permissions: {}
+jobs:
+  read-render-history:
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    steps:
+      - name: Read selected production deploy metadata (GET only)
+        env:
+          RENDER_KEY: ${{ secrets.RENDER_API_KEY }}
+          PROD_SERVICE: ${{ secrets.RENDER_PROD_SERVICE_ID }}
+        shell: bash
+        run: |
+          python3 - <<'PY'
+          import json, os, re, urllib.error, urllib.parse, urllib.request
+
+          token = os.getenv('RENDER_KEY', '')
+          service = os.getenv('PROD_SERVICE', '')
+          if not token or not re.fullmatch(r'srv-[a-z0-9]+', service):
+              raise SystemExit('Render production read credentials are unavailable in this job')
+
+          class NoRedirect(urllib.request.HTTPRedirectHandler):
+              def redirect_request(self, *args, **kwargs):
+                  return None
+
+          client = urllib.request.build_opener(NoRedirect)
+          url = 'https://api.render.com/v1/services/' + service
+          def get(suffix=''):
+              req = urllib.request.Request(url + suffix, headers={
+                  'Authorization': 'Bearer ' + token,
+                  'Accept': 'application/json',
+              }, method='GET')
+              try:
+                  with client.open(req, timeout=12) as reply:
+                      return json.load(reply)
+              except urllib.error.HTTPError as e:
+                  raise SystemExit(f'Render returned HTTP {e.code}')
+              except (OSError, ValueError):
+                  raise SystemExit('Render history could not be read')
+
+          def safe(value, pattern):
+              return value if isinstance(value, str) and re.fullmatch(pattern, value) else None
+
+          details = get()
+          if not isinstance(details, dict) or details.get('name') != 'achristianapp':
+              raise SystemExit('Configured service did not match the expected production service name')
+          print(json.dumps({
+              'service': 'achristianapp',
+              'branch': safe(details.get('branch'), r'[A-Za-z0-9_./-]{1,80}'),
+              'autoDeploy': safe(details.get('autoDeploy'), r'yes|no|true|false'),
+              'autoDeployTrigger': safe(details.get('autoDeployTrigger'), r'commit|checksPass|off'),
+          }))
+          query = urllib.parse.urlencode({'limit':'30', 'createdAfter':'2026-12-16T00:00:00Z'})
+          reports = get('/deploys?' + query)
+          if not isinstance(reports, list):
+              raise SystemExit('Unexpected deploy history response')
+          print(f'Deploy records: {len(reports)}')
+          for entry in reports:
+              deploy = entry.get('deploy') or {}
+              commit = deploy.get('commit') or {}
+              print(json.dumps({
+                  'trigger': safe(deploy.get('trigger'), r'[a-z_]{1,40}'),
+                  'status': safe(deploy.get('status'), r'[a-z_]{1,40}'),
+                  'commit': safe(commit.get('id'), r'[0-9a-f]{7,64}'),
+                  'createdAt': safe(deploy.get('createdAt'), r'\d{4}-[0-9T:.+Z\-]{15,40}'),
+                  'startedAt': safe(deploy.get('startedAt'), r'\d{4}-[0-9T:.+Z\-]{15,40}'),
+                  'finishedAt': safe(deploy.get('finishedAt'), r'\d{4}-[0-9T:.+Z\-]{15,40}'),
+              }))
+          PY
