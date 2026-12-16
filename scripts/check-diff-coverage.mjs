@@ -12,24 +12,23 @@ import fs from 'node:fs';
 import path from 'node:path';
 
 function parseArgs(argv) {
-  const args = { base: 'origin/develop', min: 80, prefix: '', lcov: '' };
+  const args = { base: 'origin/develop', min: 80, prefix: '', lcov: [] };
   for (let i = 2; i < argv.length; i++) {
     const k = argv[i];
-    if (k === '--lcov') args.lcov = argv[++i];
+    if (k === '--lcov') args.lcov.push(argv[++i]);
     else if (k === '--prefix') args.prefix = argv[++i];
     else if (k === '--min') args.min = Number(argv[++i]);
     else if (k === '--base') args.base = argv[++i];
   }
-  if (!args.lcov) {
+  if (args.lcov.length === 0) {
     console.error('Missing --lcov <path>');
     process.exit(2);
   }
   return args;
 }
 
-function parseLcov(lcovPath, prefix) {
+function parseLcov(lcovPath, prefix, map) {
   const content = fs.readFileSync(lcovPath, 'utf8');
-  const map = new Map(); // normalized repo-relative path -> Map<lineNum, hits>
   let currentFile = null;
 
   for (const raw of content.split(/\r?\n/)) {
@@ -47,13 +46,13 @@ function parseLcov(lcovPath, prefix) {
       const ln = Number(lnStr);
       const hits = Number(hitsStr);
       if (Number.isFinite(ln) && Number.isFinite(hits)) {
-        map.get(currentFile).set(ln, hits);
+        const fileHits = map.get(currentFile);
+        fileHits.set(ln, Math.max(fileHits.get(ln) ?? 0, hits));
       }
     } else if (line === 'end_of_record') {
       currentFile = null;
     }
   }
-  return map;
 }
 
 function getChangedLines(base, prefix) {
@@ -93,12 +92,14 @@ function getChangedLines(base, prefix) {
 }
 
 const args = parseArgs(process.argv);
-if (!fs.existsSync(args.lcov)) {
-  console.error(`LCOV file not found: ${args.lcov}`);
-  process.exit(1);
+const lcovMap = new Map(); // normalized repo-relative path -> Map<lineNum, hits>
+for (const lcov of args.lcov) {
+  if (!lcov || !fs.existsSync(lcov)) {
+    console.error(`LCOV file not found: ${lcov}`);
+    process.exit(1);
+  }
+  parseLcov(lcov, args.prefix, lcovMap);
 }
-
-const lcovMap = parseLcov(args.lcov, args.prefix);
 const changedMap = getChangedLines(args.base, args.prefix);
 
 let totalExecutable = 0;
