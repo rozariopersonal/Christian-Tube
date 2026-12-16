@@ -1,5 +1,6 @@
 import 'dart:async';
 import 'dart:typed_data';
+import 'dart:ui' as ui;
 
 import 'package:dio/dio.dart';
 import 'package:firebase_messaging/firebase_messaging.dart';
@@ -81,6 +82,7 @@ void main() {
       final mockNotif = _MockNotificationService();
       when(
         () => mockNotif.showNewVideoNotification(
+          avatarBytes: any(named: 'avatarBytes'),
           id: any(named: 'id'),
           title: any(named: 'title'),
           body: any(named: 'body'),
@@ -109,6 +111,7 @@ void main() {
 
       verify(
         () => mockNotif.showNewVideoNotification(
+          avatarBytes: any(named: 'avatarBytes'),
           id: any(named: 'id'),
           title: 'Grace Church',
           body: 'Sunday Sermon',
@@ -125,6 +128,7 @@ void main() {
       final mockImageDio = _MockDio();
       when(
         () => mockNotif.showNewVideoNotification(
+          avatarBytes: any(named: 'avatarBytes'),
           id: any(named: 'id'),
           title: any(named: 'title'),
           body: any(named: 'body'),
@@ -137,6 +141,7 @@ void main() {
         () => mockImageDio.get<List<int>>(
           'https://img.youtube.com/vi/vid99/hqdefault.jpg',
           options: any(named: 'options'),
+          cancelToken: any(named: 'cancelToken'),
         ),
       ).thenAnswer(
         (_) async => Response<List<int>>(
@@ -170,6 +175,7 @@ void main() {
 
       verify(
         () => mockNotif.showNewVideoNotification(
+          avatarBytes: any(named: 'avatarBytes'),
           id: any(named: 'id'),
           title: 'Grace Church',
           body: 'Sunday Sermon',
@@ -178,6 +184,59 @@ void main() {
           thumbnailBytes: Uint8List.fromList([1, 2, 3, 4]),
         ),
       ).called(1);
+    });
+
+    test('downloads and rounds the optional channel avatar independently', () async {
+      TestWidgetsFlutterBinding.ensureInitialized();
+      final recorder = ui.PictureRecorder();
+      final canvas = ui.Canvas(recorder);
+      canvas.drawColor(const ui.Color(0xff336699), ui.BlendMode.src);
+      final picture = recorder.endRecording();
+      final image = await picture.toImage(8, 8);
+      final source = (await image.toByteData(format: ui.ImageByteFormat.png))!;
+      image.dispose();
+      picture.dispose();
+      const avatar = 'https://example.invalid/channel-avatar.png';
+      const thumb = 'https://example.invalid/video-thumbnail.png';
+      final mockImageDio = _MockDio();
+      final notification = _MockNotificationService();
+      when(() => mockImageDio.get<List<int>>(
+        avatar, options: any(named: 'options'), cancelToken: any(named: 'cancelToken'),
+      )).thenAnswer((_) async => Response(
+        data: source.buffer.asUint8List(),
+        requestOptions: RequestOptions(path: avatar),
+      ));
+      when(() => mockImageDio.get<List<int>>(
+        thumb, options: any(named: 'options'), cancelToken: any(named: 'cancelToken'),
+      )).thenThrow(Exception('thumbnail unavailable'));
+      when(() => notification.showNewVideoNotification(
+        id: any(named: 'id'), title: any(named: 'title'), body: any(named: 'body'),
+        payload: any(named: 'payload'), subText: any(named: 'subText'),
+        thumbnailBytes: any(named: 'thumbnailBytes'), avatarBytes: any(named: 'avatarBytes'),
+      )).thenAnswer((_) async {});
+
+      await UserPushService.instance.handleForegroundMessage(
+        const RemoteMessage(data: {
+          'type': 'new_video', 'videoId': 'new-video',
+          'channelThumbnail': avatar, 'thumbnail': thumb,
+        }),
+        notificationService: notification, imageDio: mockImageDio,
+      );
+
+      final bytes = verify(() => notification.showNewVideoNotification(
+        id: any(named: 'id'), title: any(named: 'title'), body: any(named: 'body'),
+        payload: any(named: 'payload'), subText: any(named: 'subText'),
+        thumbnailBytes: null, avatarBytes: captureAny(named: 'avatarBytes'),
+      )).captured.single as Uint8List;
+      final avatarImage = await ui.instantiateImageCodec(bytes);
+      final frame = await avatarImage.getNextFrame();
+      final pixels = (await frame.image.toByteData())!;
+      expect(frame.image.width, 96);
+      expect(frame.image.height, 96);
+      expect(pixels.getUint8(3), 0); // transparent corner of the circular icon
+      expect(pixels.getUint8(((48 * 96 + 48) * 4) + 3), 255);
+      frame.image.dispose();
+      avatarImage.dispose();
     });
 
     test('NotificationService.parsePayload handles JSON and plain route strings', () {
@@ -212,6 +271,34 @@ void main() {
       );
     });
 
+    test('headless tray action queues for its signed-in owner, never guest or another account', () async {
+      TestWidgetsFlutterBinding.ensureInitialized();
+      SharedPreferences.setMockInitialValues({'current_user': '{"id":"account-a"}'});
+      final prefs = await SharedPreferences.getInstance();
+      const prefix = 'pending_watch_later_notification_v1_';
+
+      await notificationTapBackground(const NotificationResponse(
+        id: 73,
+        notificationResponseType: NotificationResponseType.selectedNotificationAction,
+        actionId: NotificationService.actionWatchLater,
+        payload: '{"videoId":"test-video","notificationOwner":"account-b"}',
+      ));
+      await prefs.reload();
+      expect(prefs.getKeys().where((key) => key.startsWith(prefix)), isEmpty);
+
+      await notificationTapBackground(const NotificationResponse(
+        id: 73,
+        notificationResponseType: NotificationResponseType.selectedNotificationAction,
+        actionId: NotificationService.actionWatchLater,
+        payload: '{"videoId":"test-video","notificationOwner":"account-a","title":"Sermon"}',
+      ));
+      await prefs.reload();
+      final key = prefs.getKeys().singleWhere((key) => key.startsWith(prefix));
+      expect(key, endsWith(':account-a:test-video'));
+      expect(prefs.getString(key), contains('"notificationId":73'));
+      expect(prefs.getKeys().where((key) => key.startsWith('watch_later_v1_guest')), isEmpty);
+    });
+
     test('handleForegroundMessage ignores non-new_video messages', () async {
       final mockNotif = _MockNotificationService();
       const msg = RemoteMessage(data: {'type': 'other'});
@@ -223,6 +310,7 @@ void main() {
 
       verifyNever(
         () => mockNotif.showNewVideoNotification(
+          avatarBytes: any(named: 'avatarBytes'),
           id: any(named: 'id'),
           title: any(named: 'title'),
           body: any(named: 'body'),
@@ -427,6 +515,31 @@ void main() {
       verify(
         () => mockPlugin.show(42, 'Channel', 'Title', any(), payload: '/watch/42'),
       ).called(1);
+    });
+
+    test('notification separates channel avatar from expanded thumbnail', () async {
+      final plugin = _MockLocalNotifPlugin();
+      final avatar = Uint8List.fromList([1, 2, 3]);
+      final thumbnail = Uint8List.fromList([4, 5, 6]);
+      when(() => plugin.show(any(), any(), any(), any(), payload: any(named: 'payload')))
+          .thenAnswer((_) async {});
+
+      await NotificationService().showNewVideoNotification(
+        id: 42, title: 'Channel', body: 'Video',
+        payload: '{"videoId":"vid","notificationOwner":"account"}',
+        avatarBytes: avatar, thumbnailBytes: thumbnail, pluginOverride: plugin,
+      );
+      final details = verify(() => plugin.show(
+        42, 'Channel', 'Video', captureAny(), payload: any(named: 'payload'),
+      )).captured.single as NotificationDetails;
+      final android = details.android!;
+      expect(android.largeIcon, isA<ByteArrayAndroidBitmap>());
+      expect(android.styleInformation, isA<BigPictureStyleInformation>());
+      final watchLater = android.actions!.firstWhere(
+        (action) => action.id == NotificationService.actionWatchLater,
+      );
+      expect(watchLater.cancelNotification, isFalse);
+      expect(watchLater.showsUserInterface, isFalse);
     });
 
     test('didChangeAppLifecycleState retries on resumed', () {

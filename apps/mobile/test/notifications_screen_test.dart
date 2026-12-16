@@ -134,11 +134,18 @@ void main() {
 
     String? openedRoute;
     bool? openedPlayNow;
+    var allowWatchLater = false;
+    final savedVideoIds = <String>[];
 
     await tester.pumpWidget(
       MaterialApp(
         home: NotificationsScreen(
           feedService: service,
+          onSaveWatchLater: (video) async {
+            if (!allowWatchLater) return false;
+            savedVideoIds.add(video.id);
+            return true;
+          },
           onOpenRoute: (route, {bool playNow = false}) {
             openedRoute = route;
             openedPlayNow = playNow;
@@ -160,7 +167,20 @@ void main() {
     await tester.pumpAndSettle();
     await tester.tap(find.text('Save to Watch Later'));
     await tester.pumpAndSettle();
+    expect(find.text('Could not save to Watch Later. Try again.'), findsOneWidget);
+    expect(service.unreadCount, 2);
+    ScaffoldMessenger.of(tester.element(find.byType(NotificationsScreen)))
+        .removeCurrentSnackBar();
+    await tester.pumpAndSettle();
+
+    allowWatchLater = true;
+    await tester.tap(find.byType(PopupMenuButton<String>).first);
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Save to Watch Later'));
+    await tester.pumpAndSettle();
     expect(find.text('Saved to Watch Later'), findsOneWidget);
+    expect(savedVideoIds, ['v1']);
+    expect(service.unreadCount, 1);
     // Finish the earlier success snackbar before testing the write error.
     ScaffoldMessenger.of(tester.element(find.byType(NotificationsScreen)))
         .removeCurrentSnackBar();

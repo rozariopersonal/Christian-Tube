@@ -328,6 +328,17 @@ void main() {
         );
         await tester.pump(const Duration(milliseconds: 100));
         expect(find.byType(VideoWatchedOverlays), findsWidgets);
+        if (screen is WatchLaterScreen) {
+          final overlays = find.byType(VideoWatchedOverlays);
+          expect(tester.widget<VideoWatchedOverlays>(overlays).showWatchLaterBadge,
+              isFalse);
+          expect(find.descendant(
+            of: overlays,
+            matching: find.text('Watch Later'),
+          ), findsNothing);
+          expect(find.textContaining('In progress'), findsOneWidget);
+          expect(find.text('10:00'), findsOneWidget);
+        }
         expect(tester.takeException(), isNull);
       }
     });

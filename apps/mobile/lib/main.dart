@@ -544,7 +544,10 @@ class _ChristianAppState extends State<ChristianApp> {
             ),
             GoRoute(
               path: '/watch-later',
-              builder: (context, state) => const WatchLaterScreen(),
+              builder: (context, state) {
+                unawaited(NotificationService().replayPendingWatchLater());
+                return const WatchLaterScreen();
+              },
             ),
             GoRoute(
               path: '/notifications',
@@ -601,6 +604,7 @@ class _ChristianAppState extends State<ChristianApp> {
       AdminPendingRequestsService.instance.refresh();
     }
     _authService.addListener(_onAdminAuthChanged);
+    unawaited(NotificationService().replayPendingWatchLater());
     NotificationService().plugin.getNotificationAppLaunchDetails().then((details) {
       final response = details?.notificationResponse;
       final payload = response?.payload;
@@ -646,6 +650,7 @@ class _ChristianAppState extends State<ChristianApp> {
   }
 
   void _onAdminAuthChanged() {
+    unawaited(NotificationService().replayPendingWatchLater());
     final isAdminNow = _authService.isAdmin;
     if (isAdminNow && !_wasAdmin) {
       AdminFcmService.instance.initializeForAdmin(

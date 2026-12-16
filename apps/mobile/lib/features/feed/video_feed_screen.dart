@@ -42,6 +42,8 @@ class VideoFeedScreen extends StatefulWidget {
 
 class _VideoFeedScreenState extends State<VideoFeedScreen> {
   static double _savedScrollOffset = 0.0;
+  static const double _headerVisualSize = 30.0;
+  static const _headerActionConstraints = BoxConstraints(minWidth: kMinInteractiveDimension, minHeight: kMinInteractiveDimension);
 
   late final VideoService _videoService = widget.videoService ?? VideoService();
   late final ChannelService _channelService =
@@ -256,10 +258,14 @@ class _VideoFeedScreenState extends State<VideoFeedScreen> {
               children: [
                 Image.asset(
                   'assets/logo.png',
-                  height: 28,
+                  height: _headerVisualSize,
                   fit: BoxFit.contain,
                   errorBuilder: (_, __, ___) =>
-                      Icon(Icons.menu_book_rounded, color: context.primary),
+                      Icon(
+                    Icons.menu_book_rounded,
+                    size: _headerVisualSize,
+                    color: context.primary,
+                  ),
                 ),
                 const SizedBox(width: 10),
                 Flexible(
@@ -269,7 +275,8 @@ class _VideoFeedScreenState extends State<VideoFeedScreen> {
                     maxLines: 1,
                     style: const TextStyle(
                         fontWeight: FontWeight.bold,
-                        fontSize: 19,
+                        fontSize: 22,
+                        height: _headerVisualSize / 22,
                         letterSpacing: -0.5),
                   ),
                 ),
@@ -283,13 +290,13 @@ class _VideoFeedScreenState extends State<VideoFeedScreen> {
                             .keyFor(TourKeySlot.feedSyncAvatar),
                         child: SyncAvatarButton(
                           authService: widget.authService,
-                          radius: 13,
+                          radius: _headerVisualSize / 2,
                         ),
                       ),
                     PopupMenuButton<String>(
                       key: TourTargetRegistry.instance
                           .keyFor(TourKeySlot.feedOverflowMenu),
-                      icon: const Icon(Icons.more_vert),
+                      icon: const Icon(Icons.more_vert, size: _headerVisualSize),
                       tooltip: 'More',
                       onSelected: (value) {
                         switch (value) {
@@ -338,10 +345,16 @@ class _VideoFeedScreenState extends State<VideoFeedScreen> {
                       builder: (context, _) {
                         final unseen = NotificationsFeedService.instance.unseenCount;
                         return IconButton(
+                          iconSize: _headerVisualSize,
+                          constraints: _headerActionConstraints,
+                          visualDensity: VisualDensity.standard,
                           icon: Badge.count(
                             count: unseen,
                             isLabelVisible: unseen > 0,
-                            child: const Icon(Icons.notifications_outlined),
+                            child: const Icon(
+                              Icons.notifications_outlined,
+                              size: _headerVisualSize,
+                            ),
                           ),
                           tooltip: 'Notifications',
                           onPressed: () => context.push('/notifications'),
@@ -351,7 +364,10 @@ class _VideoFeedScreenState extends State<VideoFeedScreen> {
                     IconButton(
                       key: TourTargetRegistry.instance
                           .keyFor(TourKeySlot.feedSearchBtn),
-                      icon: const AiSearchIcon(),
+                      iconSize: _headerVisualSize,
+                      constraints: _headerActionConstraints,
+                      visualDensity: VisualDensity.standard,
+                      icon: const AiSearchIcon(size: _headerVisualSize),
                       tooltip: 'Search videos & moments',
                       onPressed: () => context.push('/search'),
                     ),
@@ -363,6 +379,7 @@ class _VideoFeedScreenState extends State<VideoFeedScreen> {
                               .keyFor(TourKeySlot.feedSyncAvatar),
                           child: SyncAvatarButton(
                             authService: widget.authService,
+                            radius: _headerVisualSize / 2,
                           ),
                         ),
                       ),
