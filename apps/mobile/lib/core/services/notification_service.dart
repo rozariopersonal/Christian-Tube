@@ -55,6 +55,14 @@ class NotificationService {
         .resolvePlatformSpecificImplementation<AndroidFlutterLocalNotificationsPlugin>();
     if (androidImplementation != null) {
       await androidImplementation.requestNotificationsPermission();
+      await androidImplementation.createNotificationChannel(
+        AndroidNotificationChannel(
+          '${AppConfig.instanceId}_new_videos_channel',
+          '${AppConfig.appName} New Videos',
+          description: 'Notifications when subscribed channels upload new videos',
+          importance: Importance.high,
+        ),
+      );
     }
   }
 
