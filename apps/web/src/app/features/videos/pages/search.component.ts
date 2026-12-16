@@ -1,4 +1,4 @@
-import { Component, OnInit, computed, inject, signal } from '@angular/core';
+import { Component, OnDestroy, OnInit, computed, inject, signal } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { ActivatedRoute, Router, RouterLink } from '@angular/router';
 import { ScreenClassService } from '../../../core/layout/screen-class.service';
@@ -15,6 +15,9 @@ import { VideoService } from '../services/video.service';
 
 type SearchTypeFilter = 'ALL' | 'VIDEO' | 'SHORT' | 'CHANNELS' | 'BIBLE' | 'MOMENTS';
 type SearchSort = 'relevance' | 'latest' | 'popular';
+type CaptionedMomentState =
+  | { query: string; status: 'checking' | 'empty' | 'unavailable' }
+  | { query: string; status: 'ready'; moments: SermonMoment[] };
 
 @Component({
   selector: 'app-search-page',
@@ -86,7 +89,7 @@ type SearchSort = 'relevance' | 'latest' | 'popular';
           <section class="section">
             <div class="section-head">
               <h2 class="section-title">Sermon Moments ({{ momentResults().length }})</h2>
-              @if (bestStrongMoments().length > 0) {
+              @if (momentPrompt()?.status === 'ready') {
                 <button
                   type="button"
                   class="pill-chip active"
@@ -95,6 +98,14 @@ type SearchSort = 'relevance' | 'latest' | 'popular';
                   <span class="material-symbols-rounded">auto_awesome</span>
                   Ask AI
                 </button>
+              } @else if (momentPrompt(); as prompt) {
+                <span class="hint" role="status">
+                  @switch (prompt.status) {
+                    @case ('checking') { Checking captions for Ask AI… }
+                    @case ('empty') { No captioned matches for Ask AI. }
+                    @case ('unavailable') { Could not check captions for Ask AI. }
+                  }
+                </span>
               }
             </div>
             <div class="moments-list">
@@ -551,7 +562,7 @@ type SearchSort = 'relevance' | 'latest' | 'popular';
     `,
   ],
 })
-export class SearchComponent implements OnInit {
+export class SearchComponent implements OnInit, OnDestroy {
   private readonly route = inject(ActivatedRoute);
   private readonly router = inject(Router);
   private readonly videoService = inject(VideoService);
@@ -577,9 +588,12 @@ export class SearchComponent implements OnInit {
   readonly results = signal<Video[]>([]);
   readonly bibleResults = signal<BibleSemanticHit[]>([]);
   readonly momentResults = signal<SermonMoment[]>([]);
-  readonly bestStrongMoments = computed(() =>
-    this.momentResults().filter((m) => m.tier === 'best' || m.tier === 'strong'),
-  );
+  private readonly captionedMoments = signal<CaptionedMomentState | null>(null);
+  readonly momentPrompt = computed(() => {
+    const current = this.captionedMoments();
+    return this.typeFilter() === 'MOMENTS' && current?.query === this.query().trim()
+      ? current : null;
+  });
   readonly loading = signal<boolean>(false);
   readonly errorMessage = signal<string | null>(null);
   readonly hasMore = signal<boolean>(true);
@@ -650,6 +664,10 @@ export class SearchComponent implements OnInit {
     });
   }
 
+  ngOnDestroy(): void {
+    this.requestId++;
+  }
+
   submitCompactSearch(): void {
     const q = this.query().trim();
     void this.router.navigate([], {
@@ -688,6 +706,8 @@ export class SearchComponent implements OnInit {
     });
     if (f !== 'CHANNELS') {
       void this.loadMore(true);
+    } else {
+      this.captionedMoments.set(null);
     }
   }
 
@@ -709,6 +729,7 @@ export class SearchComponent implements OnInit {
       this.rawBibleResults = [];
       this.bibleResults.set([]);
       this.momentResults.set([]);
+      this.captionedMoments.set(null);
       this.errorMessage.set(null);
       this.hasMore.set(false);
       this.loading.set(false);
@@ -720,6 +741,7 @@ export class SearchComponent implements OnInit {
     const reqId = ++this.requestId;
     if (refresh) {
       this.offset = 0;
+      this.captionedMoments.set(null);
       this.hasMore.set(true);
       this.errorMessage.set(null);
       this.analytics.trackFeatureAction('video_search', 'search_query', {
@@ -737,6 +759,7 @@ export class SearchComponent implements OnInit {
         const moments = await this.sermonRag.searchMoments(q, 30);
         if (reqId !== this.requestId) return;
         this.momentResults.set(moments);
+        if (moments.length > 0) void this.loadMomentPrompt(q, reqId, moments);
         return;
       }
       if (f === 'BIBLE') {
@@ -835,10 +858,26 @@ export class SearchComponent implements OnInit {
     return `${mins}:${secs.toString().padStart(2, '0')}`;
   }
 
+  private async loadMomentPrompt(query: string, requestId: number, results: SermonMoment[]): Promise<void> {
+    const isCurrent = () => requestId === this.requestId &&
+      this.typeFilter() === 'MOMENTS' && this.query().trim() === query;
+    if (!isCurrent()) return;
+    this.captionedMoments.set({ query, status: 'checking' });
+    try {
+      const moments = await this.sermonRag.captionedMoments(results);
+      if (!isCurrent()) return;
+      this.captionedMoments.set(moments.length
+        ? { query, status: 'ready', moments }
+        : { query, status: 'empty' });
+    } catch {
+      if (isCurrent()) this.captionedMoments.set({ query, status: 'unavailable' });
+    }
+  }
+
   askAiMoments(): void {
-    const q = this.query().trim();
-    const moments = this.bestStrongMoments();
-    if (!q || moments.length === 0) return;
+    const prompt = this.momentPrompt();
+    if (prompt?.status !== 'ready') return;
+    const { query: q, moments } = prompt;
     this.aiSearch.launchMomentsSummary({
       userQuery: q,
       moments: moments.map((m) => ({
