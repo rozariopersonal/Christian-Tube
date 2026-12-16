@@ -48,6 +48,8 @@ jobs:
           filters: |
             mobile:
               - 'apps/mobile/**'
+              - '.github/workflows/pr_validation.yml'
+              - 'scripts/check-diff-coverage*.mjs'
               - 'releases/**'
               - 'releases'
               - 'tool/**'
@@ -168,17 +170,21 @@ jobs:
   # ============================================================================
   # GATE 1: CODE & UNIT QUALITY GATE
   # ============================================================================
-  pr_quality_check:
-    name: 'PR Quality Gate (Flutter Analyze, Tests & Diff Coverage)'
+  flutter_test_shards:
+    name: 'Flutter Tests (shard ${{ matrix.shard }})'
     runs-on: ubuntu-latest
     timeout-minutes: 15
     needs: paths
     if: needs.paths.outputs.mobile == 'true'
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [0, 1]
+    permissions:
+      contents: read
     steps:
       - name: Checkout Code
         uses: actions/checkout@v4
-        with:
-          fetch-depth: 0
 
       - name: Set up Flutter SDK
         uses: subosito/flutter-action@v2
@@ -188,22 +194,67 @@ jobs:
           cache: true
 
       - name: Install Dependencies
-        run: |
-          cd apps/mobile
-          flutter pub get
+        working-directory: apps/mobile
+        run: flutter pub get
 
       - name: Flutter Static Analysis
-        run: |
-          cd apps/mobile
-          flutter analyze --no-pub --no-fatal-infos --no-fatal-warnings
+        if: matrix.shard == 0
+        working-directory: apps/mobile
+        run: flutter analyze --no-pub --no-fatal-infos --no-fatal-warnings
 
       - name: Flutter Unit & Widget Tests (with Coverage)
+        working-directory: apps/mobile
+        env:
+          SHARD_INDEX: ${{ matrix.shard }}
+          TOTAL_SHARDS: ${{ strategy.job-total }}
         run: |
-          cd apps/mobile
-          flutter test --no-pub --coverage -j $(nproc)
+          flutter test --no-pub --coverage -j "$(nproc)" \
+            --total-shards "$TOTAL_SHARDS" --shard-index "$SHARD_INDEX"
+
+      - name: Upload shard coverage
+        uses: actions/upload-artifact@v4
+        with:
+          name: flutter-coverage-${{ matrix.shard }}
+          path: apps/mobile/coverage/lcov.info
+          if-no-files-found: error
+          retention-days: 3
+
+  pr_quality_check:
+    name: 'PR Quality Gate (Flutter Analyze, Tests & Diff Coverage)'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    needs: [paths, flutter_test_shards]
+    if: always() && needs.paths.outputs.mobile == 'true'
+    permissions:
+      contents: read
+    steps:
+      - name: Require both test shards to succeed
+        env:
+          SHARD_RESULT: ${{ needs.flutter_test_shards.result }}
+        run: test "$SHARD_RESULT" = success
+
+      - name: Checkout Code
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Download shard coverage
+        uses: actions/download-artifact@v4
+        with:
+          pattern: flutter-coverage-*
+          path: flutter-coverage
+
+      - name: Check coverage aggregation
+        run: node --test scripts/check-diff-coverage.test.mjs
 
       - name: Mobile Diff Coverage (>= 80%)
-        run: node scripts/check-diff-coverage.mjs --lcov apps/mobile/coverage/lcov.info --prefix apps/mobile/ --min 80 --base "origin/${{ github.base_ref }}"
+        env:
+          BASE_REF: ${{ github.base_ref }}
+        run: |
+          node scripts/check-diff-coverage.mjs \
+            --lcov flutter-coverage/flutter-coverage-0/lcov.info \
+            --lcov flutter-coverage/flutter-coverage-1/lcov.info \
+            --prefix apps/mobile/ --min 80 --base "origin/$BASE_REF"
 
   services_quality_check:
     name: 'Services Quality Gate (Python Unit Tests)'
