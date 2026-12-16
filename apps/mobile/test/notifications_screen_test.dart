@@ -161,6 +161,10 @@ void main() {
     await tester.tap(find.text('Save to Watch Later'));
     await tester.pumpAndSettle();
     expect(find.text('Saved to Watch Later'), findsOneWidget);
+    // Finish the earlier success snackbar before testing the write error.
+    ScaffoldMessenger.of(tester.element(find.byType(NotificationsScreen)))
+        .removeCurrentSnackBar();
+    await tester.pumpAndSettle();
 
     await tester.tap(find.text('Grace Church: Grace Sermon'));
     await tester.pumpAndSettle();
