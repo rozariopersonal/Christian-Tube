@@ -20,6 +20,25 @@ export interface NewVideoPushPayload {
 const FRESHNESS_WINDOW_MS = 48 * 3600 * 1000;
 const DEDUP_TTL_SEC = 7 * 24 * 3600;
 const FCM_BATCH_SIZE = 500;
+const FCM_RETRY_MIN_MS = 10_000;
+const FCM_RETRY_JITTER_MS = 2_000;
+// Retry only FCM's explicit temporary server errors. Quota errors require
+// different backoff, and unknown transport failures may already be accepted.
+const FCM_RETRYABLE_CODES = new Set([
+  'messaging/server-unavailable',
+  'messaging/internal-error',
+]);
+const FCM_INVALID_TOKEN_CODES = new Set([
+  'messaging/registration-token-not-registered',
+  'messaging/invalid-registration-token',
+]);
+
+function getFcmErrorCode(error: unknown): string {
+  if (error && typeof error === 'object' && 'code' in error) {
+    return typeof error.code === 'string' ? error.code : '';
+  }
+  return '';
+}
 const BURST_WINDOW_MS = 3600 * 1000;
 const BURST_MAX_PER_CHANNEL = 5;
 
@@ -312,54 +331,73 @@ export class VideoPushService {
     let sentCount = 0;
     let failedCount = 0;
 
-    for (let offset = 0; offset < tokens.length; offset += FCM_BATCH_SIZE) {
-      const batch = tokens.slice(offset, offset + FCM_BATCH_SIZE);
+    const message = {
+      data: {
+        type: 'new_video',
+        videoId: video.id,
+        channelId: video.channelId,
+        channelName: (video.channelName || 'New Video').slice(0, 80),
+        title: (video.title || 'Watch now').slice(0, 140),
+        mediaKind: isShort ? 'SHORT' : video.mediaKind || 'VIDEO',
+        route,
+        publishedAt: pubDate.toISOString(),
+        ...(video.duration ? { duration: video.duration } : {}),
+        ...(video.thumbnail ? { thumbnail: video.thumbnail } : {}),
+        ...(video.channelThumbnail
+          ? { channelThumbnail: video.channelThumbnail }
+          : {}),
+      },
+      android: {
+        priority: 'high' as const,
+        ttl: 86400 * 1000,
+      },
+    };
+    const retryTokens: string[] = [];
+
+    const sendBatch = async (batch: string[], canRetry: boolean) => {
       try {
         const response = await messaging.sendEachForMulticast({
+          ...message,
           tokens: batch,
-          data: {
-            type: 'new_video',
-            videoId: video.id,
-            channelId: video.channelId,
-            channelName: (video.channelName || 'New Video').slice(0, 80),
-            title: (video.title || 'Watch now').slice(0, 140),
-            mediaKind: isShort ? 'SHORT' : video.mediaKind || 'VIDEO',
-            route,
-            publishedAt: pubDate.toISOString(),
-            ...(video.duration ? { duration: video.duration } : {}),
-            ...(video.thumbnail ? { thumbnail: video.thumbnail } : {}),
-            ...(video.channelThumbnail
-              ? { channelThumbnail: video.channelThumbnail }
-              : {}),
-          },
-          android: {
-            priority: 'high',
-            ttl: 86400 * 1000,
-          },
         });
 
-        if (response?.responses) {
-          for (let i = 0; i < response.responses.length; i++) {
-            const r = response.responses[i];
-            if (r.success) {
-              sentCount++;
-            } else {
-              failedCount++;
-              if (r.error?.code) {
-                const code = String(r.error.code);
-                if (
-                  code.includes('registration-token-not-registered') ||
-                  code.includes('invalid-registration-token')
-                ) {
-                  deadTokens.push(batch[i]);
-                }
-              }
+        for (const [i, token] of batch.entries()) {
+          const result = response.responses[i];
+          if (result?.success) {
+            sentCount++;
+          } else {
+            const code = getFcmErrorCode(result?.error);
+            if (canRetry && FCM_RETRYABLE_CODES.has(code)) {
+              retryTokens.push(token);
+              continue;
             }
+            failedCount++;
+            if (FCM_INVALID_TOKEN_CODES.has(code)) deadTokens.push(token);
           }
         }
-      } catch (err: any) {
+      } catch (error: unknown) {
+        const code = getFcmErrorCode(error);
+        if (canRetry && FCM_RETRYABLE_CODES.has(code)) {
+          retryTokens.push(...batch);
+          return;
+        }
         failedCount += batch.length;
-        this.logger.warn(`Video FCM multicast failed: ${err?.message || err}`);
+        this.logger.warn(`Video FCM multicast failed for ${video.id}: ${code || 'unknown error'}`);
+      }
+    };
+
+    for (let offset = 0; offset < tokens.length; offset += FCM_BATCH_SIZE) {
+      await sendBatch(tokens.slice(offset, offset + FCM_BATCH_SIZE), true);
+    }
+
+    if (retryTokens.length > 0) {
+      this.logger.log(
+        `Retrying video push for ${video.id}: ${retryTokens.length} temporary FCM failure(s)`,
+      );
+      const delay = FCM_RETRY_MIN_MS + Math.floor(Math.random() * FCM_RETRY_JITTER_MS);
+      await new Promise<void>((resolve) => setTimeout(resolve, delay));
+      for (let offset = 0; offset < retryTokens.length; offset += FCM_BATCH_SIZE) {
+        await sendBatch(retryTokens.slice(offset, offset + FCM_BATCH_SIZE), false);
       }
     }
 
