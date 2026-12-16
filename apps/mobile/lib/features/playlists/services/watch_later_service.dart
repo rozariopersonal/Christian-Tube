@@ -141,6 +141,39 @@ class WatchLaterService extends ChangeNotifier {
     return true;
   }
 
+  /// Idempotent save for deferred notification actions. Never write to guest
+  /// storage and report success only after the account's list is saved.
+  Future<bool> saveFromNotification(Video video, {required String userId}) async {
+    if (video.id.isEmpty || userId.isEmpty || _effectiveUserId != userId) {
+      return false;
+    }
+    await init();
+    if (_effectiveUserId != userId) return false;
+    if (_loadedUserId != userId) await reloadForCurrentUser();
+    final prefs = await SharedPreferences.getInstance();
+    if (_effectiveUserId != userId || _loadedUserId != userId) return false;
+
+    if (!isWatchLater(video.id)) {
+      final next = [video, ..._videos];
+      final saved = await prefs.setString(
+        _storageKey(userId),
+        jsonEncode(next.map((item) => item.toJson()).toList()),
+      );
+      if (!saved || _effectiveUserId != userId || _loadedUserId != userId) {
+        return false;
+      }
+      _videos = next;
+      notifyListeners();
+    }
+
+    await _sync.enqueueWatchItem(
+      itemType: UserSyncService.watchLaterType,
+      itemId: video.id,
+      payloadJson: jsonEncode(video.toJson()),
+    );
+    return _effectiveUserId == userId;
+  }
+
   Future<void> removeFromWatchLater(String videoId) async {
     if (videoId.isEmpty) return;
     Video? removed;

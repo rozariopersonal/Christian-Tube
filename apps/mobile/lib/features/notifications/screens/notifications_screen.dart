@@ -3,6 +3,8 @@ import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
 import '../../../core/models/video.dart';
 import '../../playlists/services/watch_later_service.dart';
+import '../../../core/services/notification_service.dart';
+import '../../auth/auth_service.dart';
 import '../services/notifications_feed_service.dart';
 
 class NotificationsScreen extends StatefulWidget {
@@ -27,7 +29,10 @@ class _NotificationsScreenState extends State<NotificationsScreen> {
   late final bool Function() _isInboxVisible =
       () => mounted && (ModalRoute.of(context)?.isCurrent ?? true);
 
-  Future<void> _refreshInbox() => _service.refresh();
+  Future<void> _refreshInbox() async {
+    await NotificationService().replayPendingWatchLater();
+    await _service.refresh();
+  }
 
   @override
   void initState() {
@@ -98,13 +103,20 @@ class _NotificationsScreenState extends State<NotificationsScreen> {
       type: item.type,
       mediaKind: item.mediaKind,
     );
-    if (!WatchLaterService.instance.isWatchLater(video.id)) {
-      await WatchLaterService.instance.toggleWatchLater(video);
-    }
+    final owner = AuthService.shared?.currentUser?.id;
+    var saved = false;
+    try {
+      if (owner != null) {
+        saved = await WatchLaterService.instance.saveFromNotification(video, userId: owner);
+        if (saved && AuthService.shared?.currentUser?.id == owner) {
+          await _service.markRead(videoId: video.id);
+        }
+      }
+    } catch (_) {}
     if (!mounted) return;
-    ScaffoldMessenger.of(context).showSnackBar(
-      const SnackBar(content: Text('Saved to Watch Later')),
-    );
+    ScaffoldMessenger.of(context).showSnackBar(SnackBar(
+      content: Text(saved ? 'Saved to Watch Later' : 'Could not save to Watch Later. Try again.'),
+    ));
   }
 
   @override

@@ -2,10 +2,15 @@ import 'dart:convert';
 import 'dart:typed_data';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_local_notifications/flutter_local_notifications.dart';
+import 'package:shared_preferences/shared_preferences.dart';
+import '../../features/auth/auth_service.dart';
+import '../../features/auth/services/auth_token_store.dart';
+import '../../features/notifications/services/notifications_feed_service.dart';
 import '../../features/playlists/services/watch_later_service.dart';
 import '../config/app_config.dart';
 import '../models/video.dart';
 import 'lockscreen_word_feed_service.dart';
+import 'notification_watch_later_store.dart';
 
 @pragma('vm:entry-point')
 Future<void> notificationTapBackground(NotificationResponse response) async {
@@ -15,7 +20,7 @@ Future<void> notificationTapBackground(NotificationResponse response) async {
   } else if (response.actionId == LockScreenWordFeedService.actionBookmark) {
     await LockScreenWordFeedService.instance.toggleBookmarkCurrentWord();
   } else if (response.actionId == NotificationService.actionWatchLater) {
-    await NotificationService.handleWatchLaterAction(response.payload);
+    await NotificationService.handleWatchLaterAction(response.payload, notificationId: response.id);
   }
 }
 
@@ -27,6 +32,9 @@ class NotificationService {
   static final NotificationService _instance = NotificationService._internal();
   factory NotificationService() => _instance;
   NotificationService._internal();
+
+  final _watchLaterStore = NotificationWatchLaterStore();
+  Future<void>? _watchLaterReplay;
 
   final FlutterLocalNotificationsPlugin _notificationsPlugin = FlutterLocalNotificationsPlugin();
   FlutterLocalNotificationsPlugin get plugin => _notificationsPlugin;
@@ -47,19 +55,51 @@ class NotificationService {
     return {'route': trimmed};
   }
 
-  static Future<void> handleWatchLaterAction(String? rawPayload) async {
+  static Future<void> handleWatchLaterAction(String? rawPayload, {int? notificationId}) async {
     final data = parsePayload(rawPayload);
+    final owner = data['notificationOwner']?.toString().trim() ?? '';
     final videoId = data['videoId']?.toString().trim() ?? '';
-    if (videoId.isEmpty) return;
+    if (owner.isEmpty || videoId.isEmpty) return;
     try {
       await AppConfig.initialize();
-      await WatchLaterService.instance.init();
-      final video = Video.fromJson(data);
-      if (!WatchLaterService.instance.isWatchLater(video.id)) {
-        await WatchLaterService.instance.toggleWatchLater(video);
-      }
+      final prefs = await SharedPreferences.getInstance();
+      await prefs.reload();
+      if ((await AuthTokenStore.instance.readUser())?.id != owner) return;
+      final service = NotificationService();
+      await service._watchLaterStore.enqueue(
+        instanceId: AppConfig.instanceId,
+        accountId: owner,
+        video: Video.fromJson({...data, 'id': videoId}),
+        notificationId: notificationId,
+      );
+      // A headless notification engine has no authenticated app instance.
+      // On app startup/resume the same queue is replayed for its owner.
+      await service.replayPendingWatchLater();
     } catch (e) {
       debugPrint('Notification Watch Later action warning: $e');
+    }
+  }
+
+  Future<void> replayPendingWatchLater() {
+    final accountId = AuthService.shared?.currentUser?.id;
+    if (accountId == null || accountId.isEmpty) return Future.value();
+    return _watchLaterReplay ??= _replayWatchLater(accountId).whenComplete(() {
+      _watchLaterReplay = null;
+    });
+  }
+
+  Future<void> _replayWatchLater(String accountId) async {
+    try {
+      await _watchLaterStore.replay(
+        instanceId: AppConfig.instanceId,
+        accountId: accountId,
+        isCurrentAccount: () => AuthService.shared?.currentUser?.id == accountId,
+        save: (video) => WatchLaterService.instance.saveFromNotification(video, userId: accountId),
+        markRead: (id) => NotificationsFeedService.instance.markRead(videoId: id),
+        dismiss: _notificationsPlugin.cancel,
+      );
+    } catch (e) {
+      debugPrint('Notification Watch Later replay warning: $e');
     }
   }
 
@@ -90,7 +130,7 @@ class NotificationService {
           return;
         }
         if (response.actionId == actionWatchLater) {
-          await handleWatchLaterAction(response.payload);
+          await handleWatchLaterAction(response.payload, notificationId: response.id);
           return;
         }
         final payload = response.payload;
@@ -158,6 +198,7 @@ class NotificationService {
     String? payload,
     String? subText,
     Uint8List? thumbnailBytes,
+    Uint8List? avatarBytes,
     FlutterLocalNotificationsPlugin? pluginOverride,
   }) async {
     final styleInformation =
@@ -166,7 +207,7 @@ class NotificationService {
                 ByteArrayAndroidBitmap(thumbnailBytes),
                 contentTitle: title,
                 summaryText: body,
-                hideExpandedLargeIcon: true,
+                hideExpandedLargeIcon: avatarBytes == null || avatarBytes.isEmpty,
               )
             : null;
 
@@ -179,20 +220,24 @@ class NotificationService {
       showWhen: true,
       subText: (subText != null && subText.trim().isNotEmpty) ? subText.trim() : null,
       styleInformation: styleInformation,
-      actions: const <AndroidNotificationAction>[
-        AndroidNotificationAction(
+      largeIcon: avatarBytes == null || avatarBytes.isEmpty
+          ? null
+          : ByteArrayAndroidBitmap(avatarBytes),
+      actions: <AndroidNotificationAction>[
+        const AndroidNotificationAction(
           actionPlayNow,
           'Play now',
           showsUserInterface: true,
           cancelNotification: true,
         ),
-        AndroidNotificationAction(
-          actionWatchLater,
-          'Watch Later',
-          showsUserInterface: false,
-          cancelNotification: true,
-        ),
-        AndroidNotificationAction(
+        if (parsePayload(payload)['notificationOwner']?.toString().isNotEmpty ?? false)
+          const AndroidNotificationAction(
+            actionWatchLater,
+            'Watch Later',
+            showsUserInterface: false,
+            cancelNotification: false,
+          ),
+        const AndroidNotificationAction(
           actionIgnore,
           'Ignore',
           showsUserInterface: false,

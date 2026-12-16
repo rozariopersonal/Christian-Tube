@@ -1,12 +1,16 @@
 import 'dart:async';
 import 'dart:convert';
 import 'dart:typed_data';
+import 'dart:math' as math;
+import 'dart:ui' as ui;
 import 'package:dio/dio.dart';
 import 'package:firebase_core/firebase_core.dart';
 import 'package:firebase_messaging/firebase_messaging.dart';
 import 'package:flutter/foundation.dart'
     show TargetPlatform, debugPrint, defaultTargetPlatform, kIsWeb, visibleForTesting;
 import 'package:flutter/widgets.dart';
+import 'package:shared_preferences/shared_preferences.dart';
+import '../../features/auth/services/auth_token_store.dart';
 import '../../features/auth/auth_service.dart';
 import '../../features/feed/video_service.dart';
 import '../../features/notifications/services/notifications_feed_service.dart';
@@ -64,6 +68,7 @@ class UserPushService with WidgetsBindingObserver {
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
     if (state != AppLifecycleState.resumed) return;
+    unawaited(NotificationService().replayPendingWatchLater());
     if (!_initialized && _onNavigate != null) {
       initialize(onNavigate: _onNavigate!);
       return;
@@ -231,30 +236,38 @@ class UserPushService with WidgetsBindingObserver {
     final imageUrl =
         message.notification?.android?.imageUrl ??
         message.data['thumbnail']?.toString();
-    Uint8List? thumbnailBytes;
-    if (imageUrl != null && imageUrl.trim().isNotEmpty) {
-      try {
-        final client =
-            imageDio ??
-            Dio(
-              BaseOptions(
-                connectTimeout: const Duration(seconds: 3),
-                receiveTimeout: const Duration(seconds: 3),
-              ),
-            );
-        final res = await client.get<List<int>>(
-          imageUrl.trim(),
-          options: Options(responseType: ResponseType.bytes),
-        );
-        if (res.data != null && res.data!.isNotEmpty) {
-          thumbnailBytes = Uint8List.fromList(res.data!);
-        }
-      } catch (_) {}
+    final avatarUrl = message.data['channelThumbnail']?.toString();
+    final client = imageDio ?? Dio(BaseOptions(
+      connectTimeout: const Duration(seconds: 3),
+      receiveTimeout: const Duration(seconds: 3),
+    ));
+    late final List<Uint8List?> images;
+    try {
+      images = await Future.wait([
+        _loadNotificationImage(client, imageUrl),
+        _loadNotificationImage(client, avatarUrl, circle: true),
+      ]);
+    } finally {
+      if (imageDio == null) client.close(force: true);
+    }
+
+    String? ownerId;
+    try {
+      if (isBackground) {
+        final prefs = await SharedPreferences.getInstance();
+        await prefs.reload();
+        ownerId = (await AuthTokenStore.instance.readUser())?.id;
+      } else {
+        ownerId = (_authService ?? AuthService.shared)?.currentUser?.id;
+      }
+    } catch (e) {
+      debugPrint('Could not resolve notification account: $e');
     }
 
     final richPayload = jsonEncode({
       'route': route,
       'videoId': videoId,
+      if (ownerId != null && ownerId.isNotEmpty) 'notificationOwner': ownerId,
       'title': body,
       'channelName': title,
       if (message.data['channelId'] != null) 'channelId': message.data['channelId'],
@@ -272,8 +285,67 @@ class UserPushService with WidgetsBindingObserver {
       body: body,
       payload: richPayload,
       subText: (duration != null && duration.isNotEmpty) ? duration : null,
-      thumbnailBytes: thumbnailBytes,
+      thumbnailBytes: images[0],
+      avatarBytes: images[1],
     );
+  }
+
+  Future<Uint8List?> _loadNotificationImage(
+    Dio client, String? url, {bool circle = false},
+  ) async {
+    final uri = Uri.tryParse(url?.trim() ?? '');
+    if (uri == null || uri.scheme != 'https' || uri.host.isEmpty) return null;
+    final cancel = CancelToken();
+    try {
+      final response = await client.get<List<int>>(
+        uri.toString(),
+        cancelToken: cancel,
+        options: Options(responseType: ResponseType.bytes),
+      ).timeout(const Duration(seconds: 3));
+      final bytes = response.data;
+      if (bytes == null || bytes.isEmpty) return null;
+      final data = Uint8List.fromList(bytes);
+      return circle ? await _circleAvatar(data) : data;
+    } catch (_) {
+      cancel.cancel();
+      return null;
+    }
+  }
+
+  Future<Uint8List?> _circleAvatar(Uint8List bytes) async {
+    const size = 96.0;
+    const target = ui.Rect.fromLTWH(0, 0, size, size);
+    final codec = await ui.instantiateImageCodec(bytes, targetWidth: size.toInt());
+    try {
+      final frame = await codec.getNextFrame();
+      final image = frame.image;
+      try {
+        final w = image.width.toDouble();
+        final h = image.height.toDouble();
+        final side = math.min(w, h);
+        final source = ui.Rect.fromLTWH((w - side) / 2, (h - side) / 2, side, side);
+        final recorder = ui.PictureRecorder();
+        final canvas = ui.Canvas(recorder)..clipPath(ui.Path()..addOval(target));
+        canvas.drawImageRect(image, source, target, ui.Paint()..filterQuality = ui.FilterQuality.medium);
+        final picture = recorder.endRecording();
+        try {
+          final cropped = await picture.toImage(size.toInt(), size.toInt());
+          try {
+            final encoded = await cropped.toByteData(format: ui.ImageByteFormat.png);
+            if (encoded == null) return null;
+            return encoded.buffer.asUint8List(encoded.offsetInBytes, encoded.lengthInBytes);
+          } finally {
+            cropped.dispose();
+          }
+        } finally {
+          picture.dispose();
+        }
+      } finally {
+        image.dispose();
+      }
+    } finally {
+      codec.dispose();
+    }
   }
 
   Future<void> syncTokenIfSignedIn({

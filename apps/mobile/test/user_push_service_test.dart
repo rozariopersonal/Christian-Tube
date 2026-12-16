@@ -81,6 +81,7 @@ void main() {
       final mockNotif = _MockNotificationService();
       when(
         () => mockNotif.showNewVideoNotification(
+          avatarBytes: any(named: 'avatarBytes'),
           id: any(named: 'id'),
           title: any(named: 'title'),
           body: any(named: 'body'),
@@ -109,6 +110,7 @@ void main() {
 
       verify(
         () => mockNotif.showNewVideoNotification(
+          avatarBytes: any(named: 'avatarBytes'),
           id: any(named: 'id'),
           title: 'Grace Church',
           body: 'Sunday Sermon',
@@ -125,6 +127,7 @@ void main() {
       final mockImageDio = _MockDio();
       when(
         () => mockNotif.showNewVideoNotification(
+          avatarBytes: any(named: 'avatarBytes'),
           id: any(named: 'id'),
           title: any(named: 'title'),
           body: any(named: 'body'),
@@ -137,6 +140,7 @@ void main() {
         () => mockImageDio.get<List<int>>(
           'https://img.youtube.com/vi/vid99/hqdefault.jpg',
           options: any(named: 'options'),
+          cancelToken: any(named: 'cancelToken'),
         ),
       ).thenAnswer(
         (_) async => Response<List<int>>(
@@ -170,6 +174,7 @@ void main() {
 
       verify(
         () => mockNotif.showNewVideoNotification(
+          avatarBytes: any(named: 'avatarBytes'),
           id: any(named: 'id'),
           title: 'Grace Church',
           body: 'Sunday Sermon',
@@ -223,6 +228,7 @@ void main() {
 
       verifyNever(
         () => mockNotif.showNewVideoNotification(
+          avatarBytes: any(named: 'avatarBytes'),
           id: any(named: 'id'),
           title: any(named: 'title'),
           body: any(named: 'body'),
@@ -427,6 +433,31 @@ void main() {
       verify(
         () => mockPlugin.show(42, 'Channel', 'Title', any(), payload: '/watch/42'),
       ).called(1);
+    });
+
+    test('notification separates channel avatar from expanded thumbnail', () async {
+      final plugin = _MockLocalNotifPlugin();
+      final avatar = Uint8List.fromList([1, 2, 3]);
+      final thumbnail = Uint8List.fromList([4, 5, 6]);
+      when(() => plugin.show(any(), any(), any(), any(), payload: any(named: 'payload')))
+          .thenAnswer((_) async {});
+
+      await NotificationService().showNewVideoNotification(
+        id: 42, title: 'Channel', body: 'Video',
+        payload: '{"videoId":"vid","notificationOwner":"account"}',
+        avatarBytes: avatar, thumbnailBytes: thumbnail, pluginOverride: plugin,
+      );
+      final details = verify(() => plugin.show(
+        42, 'Channel', 'Video', captureAny(), payload: any(named: 'payload'),
+      )).captured.single as NotificationDetails;
+      final android = details.android!;
+      expect(android.largeIcon, isA<ByteArrayAndroidBitmap>());
+      expect(android.styleInformation, isA<BigPictureStyleInformation>());
+      final watchLater = android.actions!.firstWhere(
+        (action) => action.id == NotificationService.actionWatchLater,
+      );
+      expect(watchLater.cancelNotification, isFalse);
+      expect(watchLater.showsUserInterface, isFalse);
     });
 
     test('didChangeAppLifecycleState retries on resumed', () {
