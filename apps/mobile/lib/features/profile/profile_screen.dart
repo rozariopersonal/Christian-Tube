@@ -554,6 +554,13 @@ class _ProfileScreenState extends State<ProfileScreen> {
 
                 const Divider(height: 24),
 
+                ListTile(
+                  leading: Icon(Icons.auto_awesome_outlined, color: context.accent),
+                  title: const Text('Ask AI settings'),
+                  subtitle: const Text('Language and response detail'),
+                  trailing: const Icon(Icons.chevron_right_rounded),
+                  onTap: () => context.push('/profile/ask-ai'),
+                ),
                 // Watch Later Section
                 ListTile(
                   contentPadding: const EdgeInsets.symmetric(horizontal: 16),

@@ -1,6 +1,6 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:mobile/core/services/ai_search_launcher.dart';
-import 'package:mobile/shared/services/library_languages_controller.dart';
+import 'package:mobile/core/services/ai_search_options.dart';
 
 void main() {
   group('AiSearchLauncher.buildVideoSummaryUrl', () {
@@ -27,7 +27,7 @@ void main() {
       expect(q, contains('6. Memorable Quotes & Counsel'));
       expect(q, contains('7. Key Takeaways & Reflection'));
       expect(q, contains('8. Recall Q&A'));
-      expect(q, contains('Respond in Tamil.'));
+      expect(q, startsWith('Respond in Tamil.\n'));
       expect(
         uri.toString().length,
         lessThanOrEqualTo(AiSearchLauncher.maxEncodedUrlLength),
@@ -64,7 +64,7 @@ void main() {
       expect(q, contains('Romans 8:1'));
       expect(q, contains('There is therefore now no condemnation.'));
       expect(q, contains('6. Practical New Covenant application'));
-      expect(q, contains('Respond in Tamil.'));
+      expect(q, startsWith('Respond in Tamil.\n'));
       expect(
         uri.toString().length,
         lessThanOrEqualTo(AiSearchLauncher.maxEncodedUrlLength),
@@ -82,7 +82,7 @@ void main() {
       final q = uri.queryParameters['q']!;
       expect(q, contains('1 Corinthians 13:4-7'));
       expect(q, contains('6. Practical New Covenant application'));
-      expect(q, contains('Respond in Tamil.'));
+      expect(q, startsWith('Respond in Tamil.\n'));
       expect(
         uri.toString().length,
         lessThanOrEqualTo(AiSearchLauncher.maxEncodedUrlLength),
@@ -90,42 +90,37 @@ void main() {
     });
   });
 
-  group('AiSearchLauncher.resolveResponseLanguage', () {
-    test('returns null when All or only English is selected', () {
-      expect(
-        AiSearchLauncher.resolveResponseLanguage(
-          const LibraryLanguagesState(selectedLanguages: {'All'}),
-        ),
-        isNull,
-      );
-      expect(
-        AiSearchLauncher.resolveResponseLanguage(
-          const LibraryLanguagesState(selectedLanguages: {'en'}),
-        ),
-        isNull,
-      );
-    });
+  test('all prompts retain the source-language fallback as the first line', () {
+    const fallback = 'Respond in the language of the question or source material.\n';
+    final urls = [
+      AiSearchLauncher.buildVideoSummaryUrl(videoId: 'vid'),
+      AiSearchLauncher.buildBibleStudyUrl(reference: 'John 3:16'),
+      AiSearchLauncher.buildMomentsSummaryUrl(userQuery: 'Faith', moments: const []),
+    ];
+    for (final url in urls) {
+      expect(url.queryParameters['q'], startsWith(fallback));
+    }
+  });
 
-    test('returns language name for single non-English selection', () {
-      expect(
-        AiSearchLauncher.resolveResponseLanguage(
-          const LibraryLanguagesState(selectedLanguages: {'ta'}),
-        ),
-        'Tamil',
-      );
-    });
-
-    test('picks most frequently used non-English language when multiple set', () {
-      expect(
-        AiSearchLauncher.resolveResponseLanguage(
-          const LibraryLanguagesState(
-            selectedLanguages: {'en', 'ta', 'hi'},
-            usageCounts: {'hi': 5, 'ta': 2},
-          ),
-        ),
-        'Hindi',
-      );
-    });
+  test('quick mode keeps the chosen language and source on all three prompts', () {
+    final video = AiSearchLauncher.buildVideoSummaryUrl(
+      videoId: 'vid', responseLanguage: 'Tamil', detail: AskAiDetail.quickSummary,
+    ).queryParameters['q']!;
+    final bible = AiSearchLauncher.buildBibleStudyUrl(
+      reference: 'John 3:16', responseLanguage: 'Tamil', detail: AskAiDetail.quickSummary,
+    ).queryParameters['q']!;
+    final moments = AiSearchLauncher.buildMomentsSummaryUrl(
+      userQuery: 'Faith', moments: [(videoId: 'sermon', startSeconds: 11)],
+      responseLanguage: 'Tamil', detail: AskAiDetail.quickSummary,
+    ).queryParameters['q']!;
+    for (final prompt in [video, bible, moments]) {
+      expect(prompt, startsWith('Respond in Tamil.\n'));
+      expect(prompt, contains('3–5'));
+    }
+    expect(video, contains('https://youtu.be/vid'));
+    expect(video, isNot(contains('8. Recall Q&A')));
+    expect(bible, contains('John 3:16'));
+    expect(moments, contains('https://youtu.be/sermon?t=11'));
   });
 
   group('AiSearchLauncher.buildMomentsSummaryUrl', () {
@@ -149,7 +144,7 @@ void main() {
       expect(q, contains('2. Step-by-Step Mental Model'));
       expect(q, contains('3. Deep Analysis & Scriptural Synthesis'));
       expect(q, contains('4. Practical Application'));
-      expect(q, contains('Respond in Tamil.'));
+      expect(q, startsWith('Respond in Tamil.\n'));
       expect(q, contains('https://youtu.be/vid1?t=120'));
       expect(q, contains('https://youtu.be/vid2?t=455'));
       expect(

@@ -1,0 +1,149 @@
+import { TestBed } from '@angular/core/testing';
+import { vi } from 'vitest';
+import { AiSearchLauncherService } from '../../../core/services/ai-search-launcher.service';
+import {
+  AskAiLanguageDialogComponent,
+  AskAiSettingsComponent,
+} from './ask-ai-settings.component';
+
+function chooseLanguage(root: HTMLElement, language: string) {
+  const select = root.querySelector<HTMLSelectElement>('select')!;
+  select.value = language;
+  select.dispatchEvent(new Event('change', { bubbles: true }));
+}
+
+describe('Ask AI settings and first-use dialog', () => {
+  const nativeShowModal = Object.getOwnPropertyDescriptor(HTMLDialogElement.prototype, 'showModal');
+  const showModal = vi.fn(function (this: HTMLDialogElement) { this.open = true; });
+
+  beforeEach(() => {
+    localStorage.clear();
+    showModal.mockClear();
+    // jsdom does not simulate the dialog top layer. Keep the real event wiring
+    // and replace only the browser's promotion of the dialog to that layer.
+    Object.defineProperty(HTMLDialogElement.prototype, 'showModal', {
+      configurable: true, writable: true, value: showModal,
+    });
+    TestBed.configureTestingModule({
+      imports: [AskAiSettingsComponent, AskAiLanguageDialogComponent],
+    });
+  });
+
+  afterEach(() => {
+    TestBed.resetTestingModule();
+    localStorage.clear();
+    vi.restoreAllMocks();
+    if (nativeShowModal) {
+      Object.defineProperty(HTMLDialogElement.prototype, 'showModal', nativeShowModal);
+    } else {
+      Reflect.deleteProperty(HTMLDialogElement.prototype, 'showModal');
+    }
+  });
+
+  it('shares one language across contexts and remembers each response-depth choice', () => {
+    const fixture = TestBed.createComponent(AskAiSettingsComponent);
+    fixture.detectChanges();
+    const root = fixture.nativeElement as HTMLElement;
+    expect(root.querySelector('h1')?.textContent).toBe('Ask AI settings');
+    expect(root.querySelector<HTMLSelectElement>('select')?.value).toBe('');
+    chooseLanguage(root, 'ta');
+    fixture.detectChanges();
+
+    const contexts = root.querySelectorAll<HTMLButtonElement>('.contexts button');
+    expect(Array.from(contexts, (item) => item.textContent?.trim())).toEqual(['Verse', 'Videos', 'Moments']);
+    const depth = () => root.querySelectorAll<HTMLInputElement>('input[name="ask-ai-depth"]');
+    expect(depth()[1].checked).toBe(true);
+    depth()[0].click();
+    fixture.detectChanges();
+    expect(depth()[0].checked).toBe(true);
+
+    const press = (tab: HTMLButtonElement, key: string) => {
+      tab.dispatchEvent(new KeyboardEvent('keydown', { key, bubbles: true, cancelable: true }));
+      fixture.detectChanges();
+    };
+    contexts[0].focus();
+    press(contexts[0], 'Tab');
+    expect(contexts[0].getAttribute('aria-selected')).toBe('true');
+    press(contexts[0], 'ArrowLeft');
+    expect(contexts[2].getAttribute('aria-selected')).toBe('true');
+    press(contexts[2], 'Home');
+    expect(contexts[0].getAttribute('aria-selected')).toBe('true');
+    press(contexts[0], 'ArrowRight');
+    expect(contexts[1].getAttribute('aria-selected')).toBe('true');
+    expect(document.activeElement).toBe(contexts[1]);
+    expect(root.querySelector<HTMLSelectElement>('select')?.value).toBe('ta');
+    expect(depth()[1].checked).toBe(true);
+    depth()[0].click();
+    fixture.detectChanges();
+    press(contexts[1], 'End');
+    expect(contexts[2].getAttribute('aria-selected')).toBe('true');
+    expect(depth()[1].checked).toBe(true);
+
+    contexts[0].click();
+    fixture.detectChanges();
+    expect(depth()[0].checked).toBe(true);
+    depth()[1].click();
+    fixture.detectChanges();
+
+    const restored = new AiSearchLauncherService();
+    expect(restored.preferences()).toEqual({
+      language: 'ta',
+      modes: { verse: 'detailed', video: 'quick', moments: 'detailed' },
+    });
+  });
+
+  it('asks for a language in place and launches the original request only on Continue', () => {
+    const open = vi.spyOn(window, 'open').mockImplementation(() => null);
+    const fixture = TestBed.createComponent(AskAiLanguageDialogComponent);
+    const launcher = TestBed.inject(AiSearchLauncherService);
+    const root = fixture.nativeElement as HTMLElement;
+    fixture.detectChanges();
+    expect(root.querySelector('dialog')).toBeNull();
+
+    launcher.launchVideoSummary({ videoId: 'video1', title: 'Faith' });
+    fixture.detectChanges();
+    const dialog = root.querySelector('dialog')!;
+    expect(showModal).toHaveBeenCalledOnce();
+    expect(dialog.open).toBe(true);
+    const submit = dialog.querySelector<HTMLButtonElement>('button[type="submit"]')!;
+    expect(submit.disabled).toBe(true);
+    expect(open).not.toHaveBeenCalled();
+    chooseLanguage(dialog, 'ta');
+    fixture.detectChanges();
+    expect(submit.disabled).toBe(false);
+    submit.click();
+    fixture.detectChanges();
+
+    expect(root.querySelector('dialog')).toBeNull();
+    expect(open).toHaveBeenCalledOnce();
+    expect(open.mock.calls[0].slice(1)).toEqual(['_blank', 'noopener,noreferrer']);
+    const prompt = new URL(open.mock.calls[0][0] as string).searchParams.get('q');
+    expect(prompt?.startsWith('Respond in Tamil.\n')).toBe(true);
+    expect(prompt).toContain('https://youtu.be/video1');
+    expect(launcher.preferences().language).toBe('ta');
+  });
+
+  it('closes on Escape or Cancel without launching or storing a language', () => {
+    const open = vi.spyOn(window, 'open').mockImplementation(() => null);
+    const fixture = TestBed.createComponent(AskAiLanguageDialogComponent);
+    const launcher = TestBed.inject(AiSearchLauncherService);
+    const root = fixture.nativeElement as HTMLElement;
+
+    launcher.launchBibleStudy({ reference: 'John 3:16' });
+    fixture.detectChanges();
+    root.querySelector('dialog')!.dispatchEvent(new Event('cancel', { cancelable: true }));
+    fixture.detectChanges();
+    expect(root.querySelector('dialog')).toBeNull();
+
+    launcher.launchMomentsSummary({ userQuery: 'Hope', moments: [] });
+    fixture.detectChanges();
+    chooseLanguage(root, 'source');
+    fixture.detectChanges();
+    root.querySelector<HTMLButtonElement>('dialog button[type="button"]')!.click();
+    fixture.detectChanges();
+
+    expect(root.querySelector('dialog')).toBeNull();
+    expect(launcher.preferences().language).toBeNull();
+    expect(open).not.toHaveBeenCalled();
+  });
+});

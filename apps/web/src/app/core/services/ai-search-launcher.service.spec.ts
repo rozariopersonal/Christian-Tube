@@ -1,3 +1,4 @@
+import { vi } from 'vitest';
 import { TestBed } from '@angular/core/testing';
 import { AiSearchLauncherService } from './ai-search-launcher.service';
 
@@ -5,6 +6,7 @@ describe('AiSearchLauncherService', () => {
   let service: AiSearchLauncherService;
 
   beforeEach(() => {
+    localStorage.clear();
     TestBed.configureTestingModule({});
     service = TestBed.inject(AiSearchLauncherService);
   });
@@ -26,7 +28,7 @@ describe('AiSearchLauncherService', () => {
     expect(q).toContain('4. Spiritual Revelations');
     expect(q).toContain('6. Memorable Quotes & Counsel');
     expect(q).toContain('8. Recall Q&A');
-    expect(q).toContain('Respond in Tamil.');
+    expect(q.startsWith('Respond in Tamil.\n')).toBe(true);
     expect(url.length).toBeLessThanOrEqual(
       AiSearchLauncherService.MAX_ENCODED_URL_LENGTH,
     );
@@ -67,7 +69,7 @@ describe('AiSearchLauncherService', () => {
     expect(q).toContain('2. Step-by-Step Mental Model');
     expect(q).toContain('3. Deep Analysis & Scriptural Synthesis');
     expect(q).toContain('4. Practical Application');
-    expect(q).toContain('Respond in Tamil.');
+    expect(q.startsWith('Respond in Tamil.\n')).toBe(true);
     expect(q).toContain('https://youtu.be/vid0_123456?t=60');
     expect(url.length).toBeLessThanOrEqual(
       AiSearchLauncherService.MAX_ENCODED_URL_LENGTH,
@@ -84,9 +86,78 @@ describe('AiSearchLauncherService', () => {
     const q = new URL(url).searchParams.get('q') ?? '';
     expect(q).toContain('1 Corinthians 13:4-7');
     expect(q).toContain('6. Practical New Covenant application');
-    expect(q).toContain('Respond in Tamil.');
+    expect(q.startsWith('Respond in Tamil.\n')).toBe(true);
     expect(url.length).toBeLessThanOrEqual(
       AiSearchLauncherService.MAX_ENCODED_URL_LENGTH,
     );
   });
+  it('starts all three prompts with the source-language fallback when unspecified', () => {
+    const urls = [
+      service.buildVideoSummaryUrl({ videoId: 'vid' }),
+      service.buildBibleStudyUrl({ reference: 'John 3:16' }),
+      service.buildMomentsSummaryUrl({ userQuery: 'Faith', moments: [] }),
+    ];
+    for (const url of urls) {
+      const query = new URL(url).searchParams.get('q') ?? '';
+      expect(query.startsWith('Respond in the language of the question or source material.\n')).toBe(true);
+    }
+  });
+  it('requires a first language and reuses it across all contexts afterward', () => {
+    const open = vi.spyOn(window, 'open').mockImplementation(() => null);
+    try {
+      service.launchVideoSummary({ videoId: 'video1' });
+      expect(service.pendingContext()).toBe('video');
+      service.confirmFirstLanguage('');
+      expect(open).not.toHaveBeenCalled();
+      service.confirmFirstLanguage('ta');
+      expect(service.pendingContext()).toBeNull();
+      service.launchBibleStudy({ reference: 'John 3:16' });
+      service.launchMomentsSummary({ userQuery: 'Faith', moments: [] });
+      expect(open).toHaveBeenCalledTimes(3);
+      for (const call of open.mock.calls) {
+        const query = new URL(call[0] as string).searchParams.get('q');
+        expect(query?.startsWith('Respond in Tamil.\n')).toBe(true);
+      }
+    } finally {
+      open.mockRestore();
+    }
+  });
+
+  it('persists depth independently and uses the matching quick prompt', () => {
+    service.setMode('verse', 'quick');
+    service.setMode('moments', 'quick');
+    service.setLanguage('source');
+    const restored = new AiSearchLauncherService();
+    expect(restored.preferences()).toEqual({
+      language: 'source', modes: { verse: 'quick', video: 'detailed', moments: 'quick' },
+    });
+    const open = vi.spyOn(window, 'open').mockImplementation(() => null);
+    try {
+      restored.launchMomentsSummary({ userQuery: 'Faith', moments: [{ videoId: 'video1', startSeconds: 12 }] });
+      const prompt = new URL(open.mock.calls[0][0] as string).searchParams.get('q') ?? '';
+      expect(prompt).toContain('Respond in the language of the question or source material.\n');
+      expect(prompt).toContain('https://youtu.be/video1?t=12');
+      expect(prompt).not.toContain('Step-by-Step Mental Model');
+      expect(new URL(restored.buildVideoSummaryUrl({ videoId: 'video1', mode: 'quick' })).searchParams.get('q'))
+        .not.toContain('Recall Q&A');
+      expect(new URL(restored.buildBibleStudyUrl({ reference: 'John 3:16', mode: 'quick' })).searchParams.get('q'))
+        .toContain('Briefly explain John 3:16');
+    } finally {
+      open.mockRestore();
+    }
+  });
+
+  it('discards a canceled request instead of opening it later', () => {
+    const open = vi.spyOn(window, 'open').mockImplementation(() => null);
+    try {
+      service.launchBibleStudy({ reference: 'John 3:16' });
+      service.cancelFirstLanguage();
+      service.confirmFirstLanguage('en');
+      expect(open).not.toHaveBeenCalled();
+      expect(service.preferences().language).toBeNull();
+    } finally {
+      open.mockRestore();
+    }
+  });
+
 });

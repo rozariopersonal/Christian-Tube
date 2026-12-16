@@ -1,6 +1,6 @@
-import 'dart:ui';
 
 import 'package:flutter/foundation.dart';
+import '../../../shared/ui/glass_dialog_frame.dart';
 import 'package:flutter/material.dart';
 
 import '../../../core/theme/app_tokens.dart';
@@ -57,62 +57,25 @@ class _UpdateDialogState extends State<UpdateDialog> {
     final size = widget.updateData['sizeBytes'] as int? ?? 0;
     final url = widget.updateData['downloadUrl'] as String? ?? '';
 
-    return Dialog(
-      backgroundColor: Colors.transparent,
-      elevation: 0,
-      insetPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 24),
-      child: ConstrainedBox(
-        constraints: const BoxConstraints(maxWidth: 380),
-        child: ClipRRect(
-          borderRadius: BorderRadius.circular(24),
-          child: BackdropFilter(
-            filter: ImageFilter.blur(sigmaX: 20, sigmaY: 20),
-            child: Container(
-              decoration: BoxDecoration(
-                color: tokens.surface.withValues(
-                  alpha: tokens.isDark ? 0.80 : 0.86,
+    return GlassDialogFrame(
+      child: SingleChildScrollView(
+        child: ListenableBuilder(
+          listenable: _download,
+          builder: (context, _) {
+            final state = _download.state;
+            return Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                _buildHeader(theme, tokens, colorScheme, state, version, size),
+                Padding(
+                  padding: const EdgeInsets.fromLTRB(20, 0, 20, 20),
+                  child: _buildBody(context, theme, tokens, colorScheme, state,
+                      version, size, notes, url),
                 ),
-                borderRadius: BorderRadius.circular(24),
-                border: Border.all(color: tokens.surfaceBorder),
-              ),
-              child: SingleChildScrollView(
-                child: ListenableBuilder(
-                  listenable: _download,
-                  builder: (context, _) {
-                    final state = _download.state;
-                    return Column(
-                      mainAxisSize: MainAxisSize.min,
-                      crossAxisAlignment: CrossAxisAlignment.stretch,
-                      children: [
-                        _buildHeader(
-                          theme,
-                          tokens,
-                          colorScheme,
-                          state,
-                          version,
-                          size,
-                        ),
-                        Padding(
-                          padding: const EdgeInsets.fromLTRB(20, 0, 20, 20),
-                          child: _buildBody(
-                            context,
-                            theme,
-                            tokens,
-                            colorScheme,
-                            state,
-                            version,
-                            size,
-                            notes,
-                            url,
-                          ),
-                        ),
-                      ],
-                    );
-                  },
-                ),
-              ),
-            ),
-          ),
+              ],
+            );
+          },
         ),
       ),
     );

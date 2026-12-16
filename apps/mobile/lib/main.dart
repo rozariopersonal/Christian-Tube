@@ -47,6 +47,7 @@ import 'features/admin/services/admin_analytics_route_guard.dart';
 import 'features/admin/services/admin_fcm_service.dart';
 import 'features/admin/services/admin_pending_requests_service.dart';
 import 'features/profile/profile_screen.dart';
+import 'core/services/ai_search_options.dart';
 import 'features/profile/settings_screen.dart';
 import 'features/profile/subscriptions_screen.dart';
 import 'features/profile/user_service.dart';
@@ -514,6 +515,14 @@ class _ChristianAppState extends State<ChristianApp> {
                 authService: _authService,
                 channelService: _channelService,
                 initialTab: SettingsTab.fromQuery(
+                  state.uri.queryParameters['tab'],
+                ),
+              ),
+            ),
+            GoRoute(
+              path: AskAiOptions.path,
+              builder: (context, state) => AskAiSettingsPage(
+                initialTab: AskAiTarget.fromQuery(
                   state.uri.queryParameters['tab'],
                 ),
               ),
