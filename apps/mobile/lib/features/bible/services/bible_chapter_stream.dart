@@ -91,7 +91,9 @@ List<BibleVerse> chapterVersesFromRows(
 /// switch). Failed chapters resolve to an empty list and are remembered so
 /// retries are not hammered during a single session.
 class BibleChapterStream {
-  BibleChapterStream(this.versionId, {this.onChapterLoaded});
+  BibleChapterStream(this.versionId, {this.onChapterLoaded, this.allowMissingChapterStream = false});
+
+  final bool allowMissingChapterStream;
 
   final String versionId;
   final void Function(int bookNumber, int chapter, List<BibleVerse> verses)?
@@ -172,7 +174,7 @@ class BibleChapterStream {
     final id = bibleChapterId(bookNumber, chapter);
     try {
       final bookName = BookNameService.englishBookNames[bookNumber - 1];
-      final rows = await _service.getChapter(versionId, bookName, chapter);
+      final rows = await _service.getChapter(versionId, bookName, chapter, allowMissingChapterStream: allowMissingChapterStream);
       final verses = chapterVersesFromRows(rows, versionId);
       _chapters[id] = verses;
       onChapterLoaded?.call(bookNumber, chapter, verses);
