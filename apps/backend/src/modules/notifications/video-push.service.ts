@@ -25,6 +25,7 @@ const BURST_MAX_PER_CHANNEL = 5;
 export class VideoPushService {
   private readonly logger = new Logger(VideoPushService.name);
   private readonly channelBurstTimestamps = new Map<string, number[]>();
+  private loggedMissingFirebase = false;
 
   constructor(
     private readonly configService: ConfigService,
@@ -99,6 +100,9 @@ export class VideoPushService {
       },
     });
 
+    this.logger.log(
+      `Registered ${platform} FCM token for user ${user.userId} (instance ${instanceId})`,
+    );
     return { status: 'registered' };
   }
 
@@ -127,7 +131,15 @@ export class VideoPushService {
     if (Date.now() - pubDate.getTime() > FRESHNESS_WINDOW_MS) return;
 
     const app = this.firebaseAdmin.getApp();
-    if (!app) return;
+    if (!app) {
+      if (!this.loggedMissingFirebase) {
+        this.loggedMissingFirebase = true;
+        this.logger.warn(
+          'Skipping video push notifications: Firebase Admin is not configured (FIREBASE_SERVICE_ACCOUNT_JSON missing or invalid)',
+        );
+      }
+      return;
+    }
 
     const channel = await this.prisma.channel.findUnique({
       where: { id: video.channelId },
@@ -171,13 +183,20 @@ export class VideoPushService {
     });
 
     const tokens = Array.from(new Set(tokenRows.map((r) => r.token).filter(Boolean)));
-    if (tokens.length === 0) return;
+    if (tokens.length === 0) {
+      this.logger.log(
+        `Skipping push for ${video.id} (channel ${video.channelId}, instance ${instanceId}): 0 matching subscribed Android tokens`,
+      );
+      return;
+    }
 
     const isShort = video.type === 'SHORT' || video.mediaKind === 'SHORT';
     const route = isShort ? '/shorts' : `/watch/${video.id}`;
     const channelIdAndroid = `${instanceId}_new_videos_channel`;
     const messaging = app.messaging();
     const deadTokens: string[] = [];
+    let sentCount = 0;
+    let failedCount = 0;
 
     for (let offset = 0; offset < tokens.length; offset += FCM_BATCH_SIZE) {
       const batch = tokens.slice(offset, offset + FCM_BATCH_SIZE);
@@ -209,21 +228,31 @@ export class VideoPushService {
         if (response?.responses) {
           for (let i = 0; i < response.responses.length; i++) {
             const r = response.responses[i];
-            if (!r.success && r.error?.code) {
-              const code = String(r.error.code);
-              if (
-                code.includes('registration-token-not-registered') ||
-                code.includes('invalid-registration-token')
-              ) {
-                deadTokens.push(batch[i]);
+            if (r.success) {
+              sentCount++;
+            } else {
+              failedCount++;
+              if (r.error?.code) {
+                const code = String(r.error.code);
+                if (
+                  code.includes('registration-token-not-registered') ||
+                  code.includes('invalid-registration-token')
+                ) {
+                  deadTokens.push(batch[i]);
+                }
               }
             }
           }
         }
       } catch (err: any) {
+        failedCount += batch.length;
         this.logger.warn(`Video FCM multicast failed: ${err?.message || err}`);
       }
     }
+
+    this.logger.log(
+      `Video push for ${video.id} (channel ${video.channelId}): ${sentCount} sent, ${failedCount} failed (${tokens.length} token(s))`,
+    );
 
     if (deadTokens.length > 0) {
       await this.prisma.userDeviceToken

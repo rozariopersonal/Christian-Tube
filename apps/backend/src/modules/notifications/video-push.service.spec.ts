@@ -170,4 +170,15 @@ describe('VideoPushService', () => {
     sendEachForMulticast.mockRejectedValueOnce(new Error('network timeout'));
     await expect(service.notifyNewVideoIfEligible(baseVideo)).resolves.toBeUndefined();
   });
+
+  it('skips when firebase admin is unconfigured or no subscribed tokens exist', async () => {
+    const unconfigured = makeVideoPushService();
+    unconfigured.firebaseAdmin.getApp.mockReturnValue(null);
+    await unconfigured.service.notifyNewVideoIfEligible(baseVideo);
+    expect(unconfigured.sendEachForMulticast).not.toHaveBeenCalled();
+
+    const noTokens = makeVideoPushService({ tokens: [] });
+    await noTokens.service.notifyNewVideoIfEligible(baseVideo);
+    expect(noTokens.sendEachForMulticast).not.toHaveBeenCalled();
+  });
 });
