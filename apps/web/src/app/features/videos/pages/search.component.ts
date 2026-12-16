@@ -98,9 +98,9 @@ type CaptionedMomentState =
                   <span class="material-symbols-rounded">auto_awesome</span>
                   Ask AI
                 </button>
-              } @else if (momentPrompt(); as prompt) {
+              } @else if (momentPrompt()) {
                 <span class="hint" role="status">
-                  @switch (prompt.status) {
+                  @switch (momentPrompt()?.status) {
                     @case ('checking') { Checking captions for Ask AI… }
                     @case ('empty') { No captioned matches for Ask AI. }
                     @case ('unavailable') { Could not check captions for Ask AI. }
