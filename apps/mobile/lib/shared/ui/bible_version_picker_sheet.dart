@@ -170,10 +170,11 @@ class _BibleVersionPickerSheetState extends State<BibleVersionPickerSheet> {
     if (widget.installedIdsOverride != null) {
       effectiveIds = widget.installedIdsOverride!;
     } else if (widget.showAllCatalog) {
-      effectiveIds = BibleDownloadManager.catalog.map((v) => v.id).toSet();
+      effectiveIds = BibleDownloadManager.availableVersions(installedIds: installedIds)
+          .map((v) => v.id).toSet();
     } else {
       effectiveIds = installedIds.isEmpty
-          ? BibleDownloadManager.catalog.map((v) => v.id).toSet()
+          ? BibleDownloadManager.availableVersions().map((v) => v.id).toSet()
           : installedIds;
     }
 

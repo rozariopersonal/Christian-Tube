@@ -338,6 +338,13 @@ void main() {
       expect(controller.state.currentStep, 4);
       controller.selectPrimaryBible('KJV');
       expect(controller.state.primaryBibleVersionId, 'KJV');
+      expect(controller.availableBibles.any((bible) => bible.id == 'BSB'), isFalse);
+      controller.setBibleReadingMode(true);
+      expect(controller.downloadBibleForOffline, isTrue);
+      controller.setBibleReadingMode(null);
+      expect(controller.downloadBibleForOffline, isNull);
+      controller.setBibleReadingMode(false);
+      expect(controller.downloadBibleForOffline, isFalse);
 
       controller.nextStep();
       expect(controller.state.currentStep, 5);
@@ -357,6 +364,7 @@ void main() {
 
       final prefs = await SharedPreferences.getInstance();
       expect(prefs.getDouble(ReaderAppearance.prefFontSize), 20.0);
+      expect(prefs.getBool('bible_read_online_KJV'), isTrue);
       expect(
         prefs.getString(ReaderAppearance.fontPrefKey('ta')),
         'NotoSerifTamil',

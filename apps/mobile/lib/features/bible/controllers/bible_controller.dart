@@ -586,7 +586,9 @@ class BibleController extends ChangeNotifier {
     final lastRead = _state.settings.hasProgress
         ? _state.settings.lastVersion
         : null;
-    final versions = BibleDownloadManager.catalog.map((meta) => BibleVersion(
+    final versions = BibleDownloadManager.availableVersions(
+      installedIds: _downloadManager.installedIds,
+    ).map((meta) => BibleVersion(
       id: meta.id,
       name: meta.name,
       shortname: meta.id,

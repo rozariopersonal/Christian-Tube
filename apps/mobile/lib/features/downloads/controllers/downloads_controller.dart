@@ -164,7 +164,9 @@ class DownloadsController extends ChangeNotifier {
     _state = _state.copyWith(
       isLoading: false,
       storage: storage,
-      bibles: BibleDownloadManager.catalog,
+      bibles: BibleDownloadManager.availableVersions(
+        installedIds: _bibleManager.installedIds,
+      ).toList(),
       dictionaries: DictionaryDownloadManager.catalog,
       books: catalog,
       installedBookIds: installedBookIds,

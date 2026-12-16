@@ -33,8 +33,26 @@ class BibleDownloadManager extends ChangeNotifier {
   final Map<String, Future<bool>> _downloads = {};
   final Set<String> _preparingIds = {};
 
+  // These legacy catalog entries have neither the expected monolith nor the
+  // sampled chapter asset in Christian-Tube-Releases. Keep their metadata so
+  // already installed copies still display correctly. Re-enable an entry
+  // only after verifying the release paths used by GitHubDataService.
+  static const _unpublishedIds = {
+    'ALB', 'BKR', 'BSB', 'CROATIA', 'CUT', 'DANISH', 'ESPERANTO', 'JAPKOUGO',
+    'KAROLI', 'KOREAN', 'MAL1910', 'PYHAAMATTU1933', 'SWEDISH', 'TAGALOG',
+    'VIETNAMESE',
+  };
+
+  static bool hasPublishedSource(BibleVersionMeta version) =>
+      !_unpublishedIds.contains(version.id.toUpperCase());
+
   static bool canDownload(BibleVersionMeta version) =>
-      !kIsWeb && !version.isOnlineOnly;
+      !kIsWeb && !version.isOnlineOnly && hasPublishedSource(version);
+
+  static Iterable<BibleVersionMeta> availableVersions({
+    Set<String> installedIds = const {},
+  }) => catalog.where((version) =>
+      hasPublishedSource(version) || installedIds.contains(version.id));
 
   static String _onlineKey(String id) => 'bible_read_online_${id.toUpperCase()}';
 
@@ -685,7 +703,7 @@ class BibleDownloadManager extends ChangeNotifier {
     // Only count versions that actually contain verse text as installed.
     final usable = <String>[];
     for (final id in ids) {
-      if (canDownload(getMeta(id)) && await _localBible.hasVerses(id)) {
+      if (!getMeta(id).isOnlineOnly && await _localBible.hasVerses(id)) {
         usable.add(id);
       }
     }

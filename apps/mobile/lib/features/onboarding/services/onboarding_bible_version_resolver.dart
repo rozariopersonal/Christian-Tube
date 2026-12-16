@@ -50,7 +50,7 @@ class OnboardingBibleVersionResolver {
     }
     if (orderedLanguages.isEmpty) return '';
 
-    const catalog = BibleDownloadManager.catalog;
+    final catalog = BibleDownloadManager.availableVersions();
     final currentId = currentVersionId?.trim().toUpperCase();
     if (currentId != null && currentId.isNotEmpty) {
       for (final version in catalog) {
@@ -102,7 +102,7 @@ class OnboardingBibleVersionResolver {
       }
     }
 
-    const catalog = BibleDownloadManager.catalog;
+    final catalog = BibleDownloadManager.availableVersions();
     final result = <BibleVersionMeta>[];
     final seenIds = <String>{};
     for (final language in orderedLanguages) {

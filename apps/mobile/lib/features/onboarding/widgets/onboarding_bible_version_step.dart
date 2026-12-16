@@ -180,7 +180,7 @@ class OnboardingBibleVersionStep extends StatelessWidget {
                 onSelected: (_) => onReadingModeChanged?.call(false),
               ),
               ChoiceChip(
-                label: const Text('Later'),
+                label: const Text('Download when first opened'),
                 selected: downloadForOffline == null,
                 onSelected: (_) => onReadingModeChanged?.call(null),
               ),

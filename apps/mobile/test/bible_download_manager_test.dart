@@ -189,6 +189,31 @@ void main() {
     },
   );
 
+  test('missing remote editions are not offered but installed copies remain usable', () async {
+    final bsb = BibleDownloadManager.getMeta('BSB');
+    final service = LocalBibleService();
+    await service.insertVerses(bsb.id, [
+      {'bookNumber': 43, 'bookName': 'John', 'chapter': 1, 'verse': 1, 'text': 'Local copy'},
+    ]);
+    await service.registerInstalledVersion(id: bsb.id, name: bsb.name,
+      language: bsb.language, languageCode: bsb.languageCode, sizeDisplay: bsb.sizeDisplay);
+    final downloads = BibleDownloadManager.forTesting(
+      () => throw StateError('Unavailable source must not go to the network'),
+    );
+    expect(await downloads.downloadVersion(bsb), isFalse);
+    await downloads.refreshInstalledList();
+    expect(downloads.isInstalled(bsb.id), isTrue);
+    expect(BibleDownloadManager.availableVersions(), isNot(contains(bsb)));
+    expect(BibleDownloadManager.availableVersions(installedIds: downloads.installedIds), contains(bsb));
+    final reader = BibleController(initialVersionId: bsb.id, initialBook: null,
+      initialChapter: null, initialVerse: null, saveProgress: false, downloads: downloads);
+    addTearDown(reader.dispose);
+    await reader.init();
+    expect(reader.state.selectedVersion?.shortname, 'BSB');
+    expect(reader.state.currentBook, 'John');
+    expect(reader.state.verses.single.text, 'Local copy');
+  });
+
   test('an intentionally empty Bible preference survives reload', () {
     const preference = UserPreference(
       languages: ['ro'],
