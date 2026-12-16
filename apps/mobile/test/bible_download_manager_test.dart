@@ -1,5 +1,4 @@
 import 'dart:async';
-import 'dart:convert';
 import 'dart:io';
 import 'dart:typed_data';
 
@@ -58,7 +57,7 @@ void main() {
       final response = Completer<String>();
       final fixture = _Mirrors(
         (call) async =>
-            call == 1 ? '<html>not a Bible</html>' : response.future,
+            call == 1 ? '<html>not a Bible</html>' : await response.future,
       );
       final downloads = BibleDownloadManager.forTesting(
         () => Dio()..httpClientAdapter = fixture,
@@ -124,6 +123,71 @@ void main() {
     expect(reader.state.chapterEmpty, isFalse);
     expect(reader.state.verses.map((v) => v.text), ['First', 'Third']);
   });
+
+  test(
+    'a failed reader download can retry, and a removed copy stays removed',
+    () async {
+      var offline = true;
+      final fixture = _Mirrors((_) async => offline ? '{"books":[]}' : _bible);
+      final downloads = BibleDownloadManager.forTesting(
+        () => Dio()..httpClientAdapter = fixture,
+      );
+      final reader = BibleController(
+        initialVersionId: 'WEB',
+        initialBook: 'Genesis',
+        initialChapter: 1,
+        initialVerse: null,
+        saveProgress: false,
+        downloads: downloads,
+      );
+      addTearDown(reader.dispose);
+      await reader.init();
+      expect(reader.downloadFailed, isTrue);
+      expect(reader.state.isLoading, isFalse);
+
+      offline = false;
+      await reader.retryCurrentChapter();
+      expect(reader.downloadFailed, isFalse);
+      expect(reader.state.verses, hasLength(2));
+
+      await downloads.removeVersion('WEB');
+      await downloads.refreshInstalledList();
+      expect(downloads.isInstalled('WEB'), isFalse);
+    },
+  );
+
+  test(
+    'read online skips a full download and can use cached chapter text',
+    () async {
+      final fixture = _Mirrors((_) async => _bible);
+      final downloads = BibleDownloadManager.forTesting(
+        () => Dio()..httpClientAdapter = fixture,
+      );
+      await LocalBibleService().insertVerses('WEB', [
+        {
+          'bookNumber': 1,
+          'bookName': 'Genesis',
+          'chapter': 1,
+          'verse': 1,
+          'text': 'Cached',
+        },
+      ]);
+      await downloads.setReadOnline('WEB', true);
+      final reader = BibleController(
+        initialVersionId: 'WEB',
+        initialBook: 'Genesis',
+        initialChapter: 1,
+        initialVerse: null,
+        saveProgress: false,
+        downloads: downloads,
+      );
+      addTearDown(reader.dispose);
+      await reader.init();
+      expect(reader.state.verses.single.text, 'Cached');
+      expect(fixture.calls, 0);
+      expect(downloads.isInstalled('WEB'), isFalse);
+    },
+  );
 
   test('an intentionally empty Bible preference survives reload', () {
     const preference = UserPreference(

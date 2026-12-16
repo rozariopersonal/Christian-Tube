@@ -506,7 +506,9 @@ class BibleController extends ChangeNotifier {
     final savedChapter = _state.settings.lastChapter;
     final savedVersion = _state.settings.lastVersion;
     if (savedBook == null || !bibleBooks.containsKey(savedBook) ||
-        savedChapter < 1 || savedChapter > bibleBooks[savedBook]!) return false;
+        savedChapter < 1 || savedChapter > bibleBooks[savedBook]!) {
+      return false;
+    }
     if (savedVersion != _state.selectedVersion?.shortname) return false;
     _currentBook = savedBook;
     _currentChapter = savedChapter;
