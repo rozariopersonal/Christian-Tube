@@ -22,16 +22,24 @@ class NotificationsScreen extends StatefulWidget {
 class _NotificationsScreenState extends State<NotificationsScreen> {
   late final NotificationsFeedService _service =
       widget.feedService ?? NotificationsFeedService.instance;
+  bool _markingAll = false;
+
+  late final bool Function() _isInboxVisible =
+      () => mounted && (ModalRoute.of(context)?.isCurrent ?? true);
+
+  Future<void> _refreshInbox() => _service.refresh();
 
   @override
   void initState() {
     super.initState();
     _service.addListener(_onChanged);
-    unawaited(_service.refresh());
+    _service.observeInboxVisibility(_isInboxVisible);
+    unawaited(_refreshInbox());
   }
 
   @override
   void dispose() {
+    _service.stopObservingInboxVisibility(_isInboxVisible);
     _service.removeListener(_onChanged);
     super.dispose();
   }
@@ -48,6 +56,19 @@ class _NotificationsScreenState extends State<NotificationsScreen> {
     if (diff.inDays < 7) return '${diff.inDays}d ago';
     final weeks = diff.inDays ~/ 7;
     return '${weeks}w ago';
+  }
+
+  Future<void> _markAllRead() async {
+    if (_markingAll) return;
+    setState(() => _markingAll = true);
+    final saved = await _service.markRead(markAll: true);
+    if (!mounted) return;
+    setState(() => _markingAll = false);
+    if (!saved) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('Could not save read status on this device. Try again.')),
+      );
+    }
   }
 
   void _openItem(UserNotificationItem item) {
@@ -95,16 +116,25 @@ class _NotificationsScreenState extends State<NotificationsScreen> {
     return Scaffold(
       appBar: AppBar(
         title: const Text('Notifications'),
+        bottom: _service.error == null
+            ? null
+            : const PreferredSize(
+                preferredSize: Size.fromHeight(32),
+                child: Padding(
+                  padding: EdgeInsets.only(bottom: 8),
+                  child: Text('Could not refresh. Pull down to retry.'),
+                ),
+              ),
         actions: [
           if (hasUnread)
             TextButton(
-              onPressed: () => _service.markRead(markAll: true),
+              onPressed: _markingAll ? null : _markAllRead,
               child: const Text('Mark all read'),
             ),
         ],
       ),
       body: RefreshIndicator(
-        onRefresh: () => _service.refresh(),
+        onRefresh: _refreshInbox,
         child: _service.isLoading && items.isEmpty
             ? const Center(child: CircularProgressIndicator())
             : items.isEmpty

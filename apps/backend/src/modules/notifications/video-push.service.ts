@@ -157,6 +157,7 @@ export class VideoPushService {
   async getUserNotifications(
     userId: string,
     limit = 40,
+    includeReadState = true,
   ): Promise<{
     items: Array<{
       videoId: string;
@@ -209,13 +210,16 @@ export class VideoPushService {
       return { items: [], unreadCount: 0 };
     }
 
-    const readRows = await this.prisma.userNotificationRead.findMany({
-      where: {
-        userId,
-        videoId: { in: videos.map((v) => v.id) },
-      },
-      select: { videoId: true },
-    });
+    // Device-local clients get the same inbox without querying read receipts.
+    const readRows = includeReadState
+      ? await this.prisma.userNotificationRead.findMany({
+          where: {
+            userId,
+            videoId: { in: videos.map((v) => v.id) },
+          },
+          select: { videoId: true },
+        })
+      : [];
     const readSet = new Set(readRows.map((r) => r.videoId));
 
     const items = videos.map((v) => {
