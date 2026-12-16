@@ -1,6 +1,8 @@
 import 'package:dio/dio.dart';
 import 'package:flutter/foundation.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 import '../../../core/api/api_client.dart';
+import '../../../core/config/app_config.dart';
 import '../../auth/auth_service.dart';
 
 class UserNotificationItem {
@@ -97,97 +99,166 @@ class NotificationsFeedService extends ChangeNotifier {
   final Dio? _dioOverride;
   final AuthService? _authOverride;
 
+  static const _seenHistoryLimit = 240;
+
   List<UserNotificationItem> _items = [];
-  int _unreadCount = 0;
+  final Set<String> _seenIds = {};
+  String? _loadedScope;
+  Future<void> _operations = Future.value();
   bool _isLoading = false;
   String? _error;
 
-  List<UserNotificationItem> get items => List.unmodifiable(_items);
-  int get unreadCount => _unreadCount;
+  List<UserNotificationItem> get items =>
+      _loadedScope == _activeScope ? List.unmodifiable(_items) : const [];
+  int get unreadCount => items.where((item) => !item.isRead).length;
+  int get unseenCount => items
+      .where((item) => !item.isRead && !_seenIds.contains(item.videoId))
+      .length;
   bool get isLoading => _isLoading;
   String? get error => _error;
 
   Dio get _dio => _dioOverride ?? ApiClient().dio;
-  bool get _isAuthenticated =>
-      (_authOverride ?? AuthService.shared)?.isAuthenticated ?? false;
 
-  Future<void> refresh({int limit = 40}) async {
-    if (!_isAuthenticated) {
-      if (_items.isNotEmpty || _unreadCount != 0) {
-        _items = [];
-        _unreadCount = 0;
-        notifyListeners();
-      }
-      return;
-    }
+  String? get _activeScope {
+    final userId = (_authOverride ?? AuthService.shared)?.currentUser?.id;
+    if (userId == null || userId.isEmpty) return null;
+    return '${AppConfig.instanceId}:${Uri.encodeComponent(userId)}';
+  }
 
-    _isLoading = true;
+  String _seenKey(String scope) => 'notifications_seen_v1:$scope';
+
+  // Serialize fetches and writes so a response taken before a read mutation
+  // cannot arrive later and turn the row (and its badge) unread again.
+  Future<T> _enqueue<T>(Future<T> Function() operation) {
+    final next = _operations.then((_) => operation());
+    _operations = next.then<void>((_) {}, onError: (Object _, StackTrace __) {});
+    return next;
+  }
+
+  Future<void> _loadScope(String? scope) async {
+    if (scope == _loadedScope) return;
+    _loadedScope = scope;
+    _items = [];
+    _seenIds.clear();
     _error = null;
-    notifyListeners();
+    if (scope == null) return;
 
     try {
-      final res = await _dio.get(
-        '/api/notifications',
-        queryParameters: {'limit': limit},
-      );
-      if (res.statusCode == 200 && res.data is Map) {
-        final data = Map<String, dynamic>.from(res.data as Map);
-        final rawItems = (data['items'] as List?) ?? const [];
-        _items = rawItems
-            .whereType<Map>()
-            .map(
-              (m) => UserNotificationItem.fromJson(
-                Map<String, dynamic>.from(m),
-              ),
-            )
-            .where((item) => item.videoId.isNotEmpty)
-            .toList();
-        _unreadCount = (data['unreadCount'] as num?)?.toInt() ??
-            _items.where((i) => !i.isRead).length;
-      }
+      final prefs = await SharedPreferences.getInstance();
+      _seenIds.addAll(prefs.getStringList(_seenKey(scope)) ?? const []);
     } catch (e) {
-      _error = e.toString();
-      debugPrint('NotificationsFeedService refresh warning: $e');
-    } finally {
-      _isLoading = false;
-      notifyListeners();
+      debugPrint('NotificationsFeedService seen cache warning: $e');
     }
   }
 
-  Future<void> markRead({String? videoId, bool markAll = false}) async {
-    if (!_isAuthenticated) return;
-
-    if (videoId != null && videoId.isNotEmpty) {
-      var changed = false;
-      _items = _items.map((item) {
-        if (item.videoId == videoId && !item.isRead) {
-          changed = true;
-          return item.copyWith(isRead: true);
-        }
-        return item;
-      }).toList();
-      if (changed) {
-        _unreadCount = _items.where((i) => !i.isRead).length;
-        notifyListeners();
-      }
-    } else if (markAll) {
-      if (_items.any((i) => !i.isRead) || _unreadCount > 0) {
-        _items = _items.map((i) => i.copyWith(isRead: true)).toList();
-        _unreadCount = 0;
-        notifyListeners();
+  Future<void> _markLoadedItemsSeen(String scope) async {
+    var changed = false;
+    for (final item in _items.reversed) {
+      if (_seenIds.remove(item.videoId)) {
+        _seenIds.add(item.videoId);
+      } else {
+        _seenIds.add(item.videoId);
+        changed = true;
       }
     }
+    if (!changed) return;
+    while (_seenIds.length > _seenHistoryLimit) {
+      _seenIds.remove(_seenIds.first);
+    }
+    notifyListeners();
 
     try {
-      await _dio.post(
-        '/api/notifications/read',
-        data: {
-          if (videoId != null && videoId.isNotEmpty) 'videoId': videoId,
-          if (markAll) 'markAll': true,
-        },
-      );
+      final prefs = await SharedPreferences.getInstance();
+      await prefs.setStringList(_seenKey(scope), _seenIds.toList());
     } catch (e) {
-      debugPrint('NotificationsFeedService markRead warning: $e');
+      debugPrint('NotificationsFeedService seen cache warning: $e');
     }
+  }
+
+  Future<void> refresh({
+    int limit = 40,
+    bool Function()? markSeenIf,
+  }) {
+    final scope = _activeScope;
+    return _enqueue(() async {
+      if (scope != _activeScope) return;
+      await _loadScope(scope);
+      if (scope != _activeScope) return;
+      if (scope == null) {
+        notifyListeners();
+        return;
+      }
+
+      _isLoading = true;
+      _error = null;
+      notifyListeners();
+
+      try {
+        if (markSeenIf?.call() == true) {
+          await _markLoadedItemsSeen(scope);
+        }
+        if (scope != _activeScope) return;
+        final res = await _dio.get(
+          '/api/notifications',
+          queryParameters: {'limit': limit},
+        );
+        if (scope != _activeScope) return;
+        if (res.statusCode == 200 && res.data is Map) {
+          final data = Map<String, dynamic>.from(res.data as Map);
+          final rawItems = (data['items'] as List?) ?? const [];
+          _items = rawItems
+              .whereType<Map>()
+              .map((item) => UserNotificationItem.fromJson(
+                    Map<String, dynamic>.from(item),
+                  ))
+              .where((item) => item.videoId.isNotEmpty)
+              .toList();
+          if (markSeenIf?.call() == true) {
+            await _markLoadedItemsSeen(scope);
+          }
+        }
+      } catch (e) {
+        if (scope == _activeScope) _error = e.toString();
+        debugPrint('NotificationsFeedService refresh warning: $e');
+      } finally {
+        _isLoading = false;
+        notifyListeners();
+      }
+    });
+  }
+
+  Future<bool> markRead({String? videoId, bool markAll = false}) {
+    final scope = _activeScope;
+    final id = videoId?.trim();
+    if (scope == null || (!markAll && (id == null || id.isEmpty))) {
+      return Future.value(false);
+    }
+
+    return _enqueue(() async {
+      if (scope != _activeScope) return false;
+      try {
+        final res = await _dio.post(
+          '/api/notifications/read',
+          data: markAll ? {'markAll': true} : {'videoId': id},
+        );
+        if (scope != _activeScope) return false;
+        if ((res.statusCode ?? 0) < 200 || (res.statusCode ?? 0) >= 300 ||
+            res.data is! Map || res.data['status'] != 'ok') {
+          return false;
+        }
+        if (scope == _loadedScope) {
+          _items = _items
+              .map((item) => markAll || item.videoId == id
+                  ? item.copyWith(isRead: true)
+                  : item)
+              .toList();
+          notifyListeners();
+        }
+        return true;
+      } catch (e) {
+        debugPrint('NotificationsFeedService markRead warning: $e');
+        return false;
+      }
+    });
   }
 }
