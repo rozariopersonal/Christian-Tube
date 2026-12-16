@@ -522,8 +522,9 @@ class _ChristianAppState extends State<ChristianApp> {
             GoRoute(
               path: AskAiOptions.path,
               builder: (context, state) => AskAiSettingsPage(
-                initialTab: AskAiTarget.fromQuery(state.uri.queryParameters['tab']),
-                continueToAsk: state.uri.queryParameters['first'] == '1',
+                initialTab: AskAiTarget.fromQuery(
+                  state.uri.queryParameters['tab'],
+                ),
               ),
             ),
             GoRoute(
