@@ -1,6 +1,9 @@
+import 'dart:async';
+
 import 'package:dio/dio.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:mobile/core/models/user.dart';
 import 'package:mobile/features/auth/auth_service.dart';
 import 'package:mobile/features/notifications/screens/notifications_screen.dart';
 import 'package:mobile/features/notifications/services/notifications_feed_service.dart';
@@ -11,6 +14,31 @@ class _MockDio extends Mock implements Dio {}
 
 class _MockAuthService extends Mock implements AuthService {}
 
+const _reader = User(
+  id: 'reader',
+  email: 'reader@example.test',
+  displayName: 'Reader',
+);
+
+Response<dynamic> _feedResponse(Map<String, bool> readById) => Response(
+      requestOptions: RequestOptions(path: '/api/notifications'),
+      statusCode: 200,
+      data: {
+        'items': readById.entries
+            .map((entry) => {
+                  'videoId': entry.key,
+                  'isRead': entry.value,
+                })
+            .toList(),
+      },
+    );
+
+Response<dynamic> _readResponse() => Response(
+      requestOptions: RequestOptions(path: '/api/notifications/read'),
+      statusCode: 201,
+      data: {'status': 'ok'},
+    );
+
 void main() {
   setUp(() {
     SharedPreferences.setMockInitialValues({});
@@ -20,7 +48,8 @@ void main() {
       (tester) async {
     final mockDio = _MockDio();
     final mockAuth = _MockAuthService();
-    when(() => mockAuth.isAuthenticated).thenReturn(true);
+    when(() => mockAuth.currentUser).thenReturn(_reader);
+    var failWrites = false;
     when(
       () => mockDio.get(
         '/api/notifications',
@@ -72,11 +101,14 @@ void main() {
         data: any(named: 'data'),
       ),
     ).thenAnswer(
-      (_) async => Response(
-        requestOptions: RequestOptions(path: '/api/notifications/read'),
-        statusCode: 200,
-        data: {'status': 'ok'},
-      ),
+      (_) async {
+        if (failWrites) {
+          throw DioException(
+            requestOptions: RequestOptions(path: '/api/notifications/read'),
+          );
+        }
+        return _readResponse();
+      },
     );
 
     final service = NotificationsFeedService.forTesting(
@@ -105,6 +137,12 @@ void main() {
     expect(find.text('5m ago'), findsOneWidget);
     expect(find.text('2h ago'), findsOneWidget);
     expect(find.text('Mark all read'), findsOneWidget);
+    expect(service.unseenCount, 0);
+    expect(service.unreadCount, 2);
+    verifyNever(() => mockDio.post(
+          '/api/notifications/read',
+          data: any(named: 'data'),
+        ));
 
     await tester.tap(find.byType(PopupMenuButton<String>).first);
     await tester.pumpAndSettle();
@@ -119,6 +157,14 @@ void main() {
     expect(openedPlayNow, isTrue);
     expect(service.unreadCount, 1);
 
+    failWrites = true;
+    await tester.tap(find.text('Mark all read'));
+    await tester.pumpAndSettle();
+    expect(service.unreadCount, 1);
+    expect(find.text('Could not mark notifications as read. Try again.'),
+        findsOneWidget);
+
+    failWrites = false;
     await tester.tap(find.text('Mark all read'));
     await tester.pumpAndSettle();
     expect(service.unreadCount, 0);
@@ -128,7 +174,7 @@ void main() {
       (tester) async {
     final mockDio = _MockDio();
     final mockAuth = _MockAuthService();
-    when(() => mockAuth.isAuthenticated).thenReturn(false);
+    when(() => mockAuth.currentUser).thenReturn(null);
 
     final service = NotificationsFeedService.forTesting(
       dio: mockDio,
@@ -146,4 +192,107 @@ void main() {
     expect(service.items, isEmpty);
     await service.markRead(markAll: true);
   });
+
+  testWidgets('seen state survives reopening and is scoped to the account',
+      (tester) async {
+    final dio = _MockDio();
+    final auth = _MockAuthService();
+    var currentUser = _reader;
+    var read = {'old': false};
+    when(() => auth.currentUser).thenAnswer((_) => currentUser);
+    when(() => dio.get('/api/notifications',
+            queryParameters: any(named: 'queryParameters')))
+        .thenAnswer((_) async => _feedResponse(read));
+
+    await tester.runAsync(() async {
+      final first = NotificationsFeedService.forTesting(dio: dio, authService: auth);
+      await first.refresh();
+      expect(first.unseenCount, 1);
+      await first.refresh(markSeenIf: () => true);
+      expect(first.unseenCount, 0);
+      expect(first.unreadCount, 1);
+
+      final reopened = NotificationsFeedService.forTesting(dio: dio, authService: auth);
+      read = {'new': false, 'old': false};
+      await reopened.refresh();
+      expect(reopened.unseenCount, 1);
+      expect(reopened.unreadCount, 2);
+
+      currentUser = const User(
+        id: 'other-reader',
+        email: 'other@example.test',
+        displayName: 'Other Reader',
+      );
+      expect(reopened.items, isEmpty);
+      await reopened.refresh();
+      expect(reopened.unseenCount, 2);
+    });
+  });
+
+  testWidgets('failed or invalid acknowledgements leave read state intact',
+      (tester) async {
+    final dio = _MockDio();
+    final auth = _MockAuthService();
+    when(() => auth.currentUser).thenReturn(_reader);
+    when(() => dio.get('/api/notifications',
+            queryParameters: any(named: 'queryParameters')))
+        .thenAnswer((_) async => _feedResponse({'old': false}));
+    when(() => dio.post('/api/notifications/read', data: any(named: 'data')))
+        .thenAnswer((_) async => Response(
+              requestOptions: RequestOptions(path: '/api/notifications/read'),
+              statusCode: 200,
+              data: {'status': 'not_saved'},
+            ));
+
+    await tester.runAsync(() async {
+      final service = NotificationsFeedService.forTesting(dio: dio, authService: auth);
+      await service.refresh();
+      expect(await service.markRead(), isFalse);
+      expect(await service.markRead(markAll: true), isFalse);
+      expect(service.unreadCount, 1);
+      expect(service.unseenCount, 1);
+    });
+  });
+
+  testWidgets('a refresh cannot overwrite a confirmed mark-all response',
+      (tester) async {
+    final dio = _MockDio();
+    final auth = _MockAuthService();
+    final firstResponse = Completer<Response<dynamic>>();
+    final firstRequested = Completer<void>();
+    var requests = 0;
+    var serverRead = false;
+    when(() => auth.currentUser).thenReturn(_reader);
+    when(() => dio.get('/api/notifications',
+            queryParameters: any(named: 'queryParameters')))
+        .thenAnswer((_) async {
+      if (requests++ == 0) {
+        firstRequested.complete();
+        return firstResponse.future;
+      }
+      return _feedResponse({'old': serverRead, 'new': false});
+    });
+    when(() => dio.post('/api/notifications/read', data: any(named: 'data')))
+        .thenAnswer((_) async {
+      serverRead = true;
+      return _readResponse();
+    });
+
+    await tester.runAsync(() async {
+      final service = NotificationsFeedService.forTesting(dio: dio, authService: auth);
+      final oldRefresh = service.refresh();
+      await firstRequested.future;
+      final mark = service.markRead(markAll: true);
+      final freshRefresh = service.refresh();
+      firstResponse.complete(_feedResponse({'old': false}));
+
+      await oldRefresh;
+      expect(await mark, isTrue);
+      await freshRefresh;
+      expect(service.unreadCount, 1);
+      expect(service.unseenCount, 1);
+      expect(service.items.singleWhere((item) => item.videoId == 'old').isRead, isTrue);
+    });
+  });
+
 }
