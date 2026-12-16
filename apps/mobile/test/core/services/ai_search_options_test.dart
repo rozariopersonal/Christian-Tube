@@ -6,7 +6,7 @@ import 'package:mobile/core/theme/app_tokens.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 void main() {
-  testWidgets('first Ask AI opens the matching tab and remembers opt-in language and separate depth', (tester) async {
+  testWidgets('first Ask AI opens a context-only popup, allows cancel, and remembers the selected language', (tester) async {
     SharedPreferences.setMockInitialValues({});
     tester.view.physicalSize = const Size(320, 640);
     tester.view.devicePixelRatio = 1;
@@ -28,7 +28,6 @@ void main() {
       ))),
       GoRoute(path: AskAiOptions.path, builder: (context, state) => AskAiSettingsPage(
         initialTab: AskAiTarget.fromQuery(state.uri.queryParameters['tab']),
-        continueToAsk: state.uri.queryParameters['first'] == '1',
       )),
     ]);
     addTearDown(router.dispose);
@@ -39,24 +38,26 @@ void main() {
     await tester.tap(find.byKey(start));
     await tester.pumpAndSettle();
 
-    expect(find.text('Ask AI settings'), findsOneWidget);
-    final tabs = tester.widget<TabBar>(find.byType(TabBar));
-    expect(tabs.tabs.map((tab) => (tab as Tab).text), ['Verse', 'Videos', 'Moments']);
-    expect(tabs.controller?.index, AskAiTarget.video.index);
-    final saveAndAsk = find.widgetWithText(FilledButton, 'Save and ask');
-    expect(tester.widget<FilledButton>(saveAndAsk).onPressed, isNull);
+    expect(find.text('Ask AI · Videos'), findsOneWidget);
+    expect(find.byType(TabBar), findsNothing);
+    final askButton = find.widgetWithText(FilledButton, 'Ask AI');
+    expect(tester.widget<FilledButton>(askButton).onPressed, isNull);
+    await tester.tap(find.text('Cancel'));
+    await tester.pumpAndSettle();
+    expect(chosen, isNull);
+    expect((await AskAiOptions.load(AskAiTarget.bible)).languageCode, isNull);
 
+    await tester.tap(find.byKey(start));
+    await tester.pumpAndSettle();
     await tester.tap(find.byType(DropdownButtonFormField<String>));
     await tester.pumpAndSettle();
     await tester.tap(find.text('Tamil (தமிழ்)').last);
     await tester.pumpAndSettle();
-    await tester.tap(find.widgetWithText(FilterChip, 'Quick summary'));
-    await tester.pumpAndSettle();
-    await tester.tap(saveAndAsk);
+    await tester.tap(askButton);
     await tester.pumpAndSettle();
 
     expect(chosen?.responseLanguage, 'Tamil');
-    expect(chosen?.detail, AskAiDetail.quickSummary);
+    expect(chosen?.detail, AskAiDetail.detailed);
     final bible = await AskAiOptions.load(AskAiTarget.bible);
     expect(bible.responseLanguage, 'Tamil');
     expect(bible.detail, AskAiDetail.detailed);
@@ -65,7 +66,7 @@ void main() {
     await tester.tap(find.byKey(start));
     await tester.pumpAndSettle();
     expect(find.text('Ask AI settings'), findsNothing);
-    expect(chosen?.detail, AskAiDetail.quickSummary);
+    expect(chosen?.detail, AskAiDetail.detailed);
 
     await tester.tap(find.byKey(preferences));
     await tester.pumpAndSettle();

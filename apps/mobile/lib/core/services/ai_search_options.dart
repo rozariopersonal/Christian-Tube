@@ -1,9 +1,10 @@
 import 'package:flutter/material.dart';
-import 'package:go_router/go_router.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import '../../shared/ui/language_meta.dart';
+import '../../shared/ui/glass_dialog_frame.dart';
 import '../dimens.dart';
+import '../../shared/ui/glass_dialog_frame.dart';
 import '../layout/content_width.dart';
 import '../theme/app_tokens.dart';
 
@@ -70,22 +71,29 @@ class AskAiOptions {
     }
     if (!context.mounted) return null;
     if (current.languageCode != null) return current;
-    final selected = await context.push<AskAiOptions>(
-      '$path?tab=${target.name}&first=1',
+    final language = await showDialog<String>(
+      context: context,
+      builder: (_) => _AskAiLanguageDialog(target: target),
     );
-    return selected?.languageCode == null ? null : selected;
+    if (language == null) return null;
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      await prefs.setString(_languageKey, language);
+    } catch (_) {
+      // The current request can still use the selected language.
+    }
+    return AskAiOptions(languageCode: language, detail: current.detail);
   }
+
 }
 
 class AskAiSettingsPage extends StatefulWidget {
   const AskAiSettingsPage({
     super.key,
     this.initialTab = AskAiTarget.bible,
-    this.continueToAsk = false,
   });
 
   final AskAiTarget initialTab;
-  final bool continueToAsk;
 
   @override
   State<AskAiSettingsPage> createState() => _AskAiSettingsPageState();
@@ -144,11 +152,9 @@ class _AskAiSettingsPageState extends State<AskAiSettingsPage>
         throw StateError('Could not save Ask AI response language');
       }
       if (!mounted) return;
-      if (widget.continueToAsk) {
-        context.pop(AskAiOptions(languageCode: language, detail: _modes[widget.initialTab]!));
-      } else {
-        ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Ask AI settings saved')));
-      }
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('Ask AI settings saved')),
+      );
     } catch (_) {
       if (!mounted) return;
       ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Could not save Ask AI settings. Try again.')));
@@ -163,11 +169,6 @@ class _AskAiSettingsPageState extends State<AskAiSettingsPage>
     final theme = Theme.of(context);
     final scheme = theme.colorScheme;
     final type = theme.textTheme;
-    final outline = OutlineInputBorder(
-      borderSide: BorderSide(color: tokens.surfaceBorder),
-      borderRadius: BorderRadius.circular(AppDimens.radiusMd),
-    );
-
     return Scaffold(
       backgroundColor: tokens.background,
       appBar: AppBar(
@@ -201,26 +202,8 @@ class _AskAiSettingsPageState extends State<AskAiSettingsPage>
                         Text('Shared across Verse, Videos, and Moments.',
                             style: type.bodyMedium?.copyWith(color: tokens.onSurfaceMuted)),
                         const SizedBox(height: AppDimens.md),
-                        DropdownButtonFormField<String>(
-                          key: ValueKey(_language),
-                          initialValue: _language,
-                          isExpanded: true,
-                          decoration: InputDecoration(
-                            labelText: 'Choose a language',
-                            filled: true,
-                            fillColor: tokens.surfaceVariant,
-                            border: outline,
-                            enabledBorder: outline,
-                          ),
-                          items: [
-                            const DropdownMenuItem(value: AskAiOptions.sourceLanguage, child: Text('Match the source')),
-                            for (final entry in LanguageMeta.supportedLanguages.entries)
-                              if (entry.key != 'all')
-                                DropdownMenuItem(
-                                  value: entry.key,
-                                  child: Text(entry.value.displayName, maxLines: 1, overflow: TextOverflow.ellipsis),
-                                ),
-                          ],
+                        _ResponseLanguageField(
+                          language: _language,
                           onChanged: _saving ? null : (value) => setState(() => _language = value),
                         ),
                         const SizedBox(height: AppDimens.lg),
@@ -270,10 +253,95 @@ class _AskAiSettingsPageState extends State<AskAiSettingsPage>
               shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(AppDimens.radiusMd)),
             ),
             onPressed: _language == null || _saving ? null : _save,
-            child: Text(widget.continueToAsk ? 'Save and ask' : 'Save settings'),
+            child: const Text('Save settings'),
           )),
         ),
       ),
+    );
+  }
+}
+
+class _AskAiLanguageDialog extends StatefulWidget {
+  const _AskAiLanguageDialog({required this.target});
+  final AskAiTarget target;
+
+  @override
+  State<_AskAiLanguageDialog> createState() => _AskAiLanguageDialogState();
+}
+
+class _AskAiLanguageDialogState extends State<_AskAiLanguageDialog> {
+  String? _language;
+
+  @override
+  Widget build(BuildContext context) {
+    final tokens = context.tokens;
+    final type = Theme.of(context).textTheme;
+    return GlassDialogFrame(
+      child: SingleChildScrollView(
+        padding: const EdgeInsets.all(AppDimens.lg),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Text('Ask AI · ${widget.target.label}', style: type.titleLarge),
+            const SizedBox(height: AppDimens.xs),
+            Text('Choose the language you want AI to reply in.',
+                style: type.bodyMedium?.copyWith(color: tokens.onSurfaceMuted)),
+            const SizedBox(height: AppDimens.lg),
+            _ResponseLanguageField(
+              language: _language,
+              onChanged: (value) => setState(() => _language = value),
+            ),
+            const SizedBox(height: AppDimens.lg),
+            FilledButton(
+              onPressed: _language == null ? null : () => Navigator.of(context).pop(_language),
+              child: const Text('Ask AI'),
+            ),
+            TextButton(
+              onPressed: () => Navigator.of(context).pop(),
+              child: const Text('Cancel'),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+class _ResponseLanguageField extends StatelessWidget {
+  const _ResponseLanguageField({required this.language, required this.onChanged});
+
+  final String? language;
+  final ValueChanged<String?>? onChanged;
+
+  @override
+  Widget build(BuildContext context) {
+    final tokens = context.tokens;
+    final outline = OutlineInputBorder(
+      borderSide: BorderSide(color: tokens.surfaceBorder),
+      borderRadius: BorderRadius.circular(AppDimens.radiusMd),
+    );
+    return DropdownButtonFormField<String>(
+      key: ValueKey(language),
+      initialValue: language,
+      isExpanded: true,
+      decoration: InputDecoration(
+        labelText: 'Response language',
+        filled: true,
+        fillColor: tokens.surfaceVariant,
+        border: outline,
+        enabledBorder: outline,
+      ),
+      items: [
+        const DropdownMenuItem(value: AskAiOptions.sourceLanguage, child: Text('Match the source')),
+        for (final entry in LanguageMeta.supportedLanguages.entries)
+          if (entry.key != 'all')
+            DropdownMenuItem(
+              value: entry.key,
+              child: Text(entry.value.displayName, maxLines: 1, overflow: TextOverflow.ellipsis),
+            ),
+      ],
+      onChanged: onChanged,
     );
   }
 }
