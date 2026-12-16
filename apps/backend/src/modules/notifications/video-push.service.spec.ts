@@ -74,7 +74,9 @@ describe('VideoPushService', () => {
     expect(msg.notification.body).toBe('Sunday Sermon');
     expect(msg.data.type).toBe('new_video');
     expect(msg.data.route).toBe('/watch/vid123');
+    expect(msg.data.thumbnail).toBe('https://img.youtube.com/vi/vid123/hqdefault.jpg');
     expect(msg.android.notification.channelId).toBe('christian_tube_new_videos_channel');
+    expect(msg.android.notification.imageUrl).toBe('https://img.youtube.com/vi/vid123/hqdefault.jpg');
   });
 
   it('routes SHORT videos to /shorts', async () => {
