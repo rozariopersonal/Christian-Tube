@@ -615,7 +615,7 @@ void main() {
       await OnlineBibleService.fetchLiveChapter('NIV', 1, 3);
       expect(OnlineBibleService.unavailableLabel('NIV'), isNull);
 
-      OnlineBibleService.swapHttpClientAdapter(_HttpStatusFixtureAdapter(404));
+      OnlineBibleService.swapHttpClientAdapter(_HttpStatusFixtureAdapter(404, body: 'Chapter not found'));
       expect(await OnlineBibleService.fetchLiveChapter('NIV', 1, 3), isEmpty);
       expect(OnlineBibleService.isUnavailable('NIV'), isFalse);
       OnlineBibleService.swapHttpClientAdapter(_BackendProxyFixtureAdapter());
