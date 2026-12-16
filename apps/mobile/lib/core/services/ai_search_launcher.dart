@@ -12,6 +12,11 @@ class AiSearchLauncher {
   AiSearchLauncher._();
 
   static const int maxEncodedUrlLength = 1900;
+  static const _sourceGrounding =
+      'Answer from the supplied sources and identifiable books, articles, or other material. '
+      'Cite a title/link, Bible passage, or timestamp. Distinguish evidence from '
+      'interpretation. Say if a source is inaccessible or a claim unsupported. '
+      'Never invent facts, quotes, or citations.\n';
   static const MethodChannel _customTabsChannel =
       MethodChannel('org.rozario.christiantube/custom_tabs');
 
@@ -25,18 +30,18 @@ class AiSearchLauncher {
   }) {
     final videoUrl = 'https://youtu.be/$videoId';
     final cleanTitle = title?.trim();
-    final langLine = _responseLanguagePrefix(responseLanguage);
+    final prefix = _responseLanguagePrefix(responseLanguage) + _sourceGrounding;
 
     String buildPrompt(String? maybeTitle) {
       final header = (maybeTitle != null && maybeTitle.isNotEmpty)
           ? 'Analyze this Christian video "$maybeTitle": $videoUrl'
           : 'Analyze this Christian video: $videoUrl';
       if (detail == AskAiDetail.quickSummary) {
-        return '$langLine$header\n'
+        return '$prefix$header\n'
             'Summarize the main teaching in 3–5 concise bullet points. '
             'Skip announcements, singing and filler.';
       }
-      return '$langLine$header\n'
+      return '$prefix$header\n'
           'If it\'s a full meeting/service recording, skip singing, '
           'announcements, and filler—focus only on the core teaching/message '
           '(sermon, Q&A, family session, or skit lesson) meant for spiritual '
@@ -79,11 +84,11 @@ class AiSearchLauncher {
     String? responseLanguage,
     AskAiDetail detail = AskAiDetail.detailed,
   }) {
-    final langLine = _responseLanguagePrefix(responseLanguage);
-    final header = detail == AskAiDetail.quickSummary
-        ? '${langLine}Question: "${userQuery.trim()}"\n\n'
+    final prefix = _responseLanguagePrefix(responseLanguage) + _sourceGrounding;
+    String headerFor(String query) => detail == AskAiDetail.quickSummary
+        ? '${prefix}Question: "$query"\n\n'
             'Answer briefly in 3–5 bullet points using the timestamped excerpts. Cite the relevant moments.\n\nMoments:\n'
-        : '${langLine}Question: "${userQuery.trim()}"\n\n'
+        : '${prefix}Question: "$query"\n\n'
         'Analyze the entire matched sermon videos below—especially focusing '
         'on the timestamped moments—for this question (skip any unrelated '
         'filler) and answer thoroughly using this structure:\n'
@@ -98,23 +103,26 @@ class AiSearchLauncher {
         '\n'
         'Moments:\n';
 
-    final buffer = StringBuffer(header);
+    String sourceLine(({String videoId, int startSeconds}) m, int i) =>
+        '$i. https://youtu.be/${m.videoId}?t=${m.startSeconds}\n';
+    // Fit the question around at least the first ranked source, rather than
+    // trimming a timestamp off the end when the question itself is too long.
+    final question = userQuery.trim().runes.toList();
+    final firstSource = moments.isEmpty ? '' : sourceLine(moments.first, 1);
+    var prompt = headerFor(String.fromCharCodes(question));
+    while (question.isNotEmpty &&
+        !_fitsGoogleAiUrl('$prompt$firstSource'.trimRight())) {
+      question.length = (question.length * 0.85).floor();
+      prompt = headerFor(String.fromCharCodes(question));
+    }
     var count = 0;
-    for (final m in moments) {
-      final line =
-          '${count + 1}. https://youtu.be/${m.videoId}?t=${m.startSeconds}\n';
-      final candidate = Uri.https('www.google.com', '/search', {
-        'udm': '50',
-        'q': '$buffer$line'.trimRight(),
-      });
-      if (candidate.toString().length > maxEncodedUrlLength && count > 0) {
-        break;
-      }
-      buffer.write(line);
+    for (final moment in moments) {
+      final candidate = '$prompt${sourceLine(moment, count + 1)}';
+      if (!_fitsGoogleAiUrl(candidate.trimRight())) break;
+      prompt = candidate;
       count++;
     }
-
-    return _buildGoogleAiUri(buffer.toString().trimRight());
+    return _buildGoogleAiUri(prompt.trimRight());
   }
 
   static String _responseLanguagePrefix(String? responseLanguage) {
@@ -124,11 +132,14 @@ class AiSearchLauncher {
         : 'Respond in $language.\n';
   }
 
+  static Uri _encodeGoogleAiUri(String prompt) =>
+      Uri.https('www.google.com', '/search', {'udm': '50', 'q': prompt});
+
+  static bool _fitsGoogleAiUrl(String prompt) =>
+      _encodeGoogleAiUri(prompt).toString().length <= maxEncodedUrlLength;
+
   static Uri _buildGoogleAiUri(String prompt) {
-    final base = Uri.https('www.google.com', '/search', {
-      'udm': '50',
-      'q': prompt,
-    });
+    final base = _encodeGoogleAiUri(prompt);
     if (base.toString().length <= maxEncodedUrlLength) {
       return base;
     }
@@ -137,10 +148,7 @@ class AiSearchLauncher {
     var trimmed = prompt;
     while (trimmed.isNotEmpty) {
       trimmed = trimmed.substring(0, (trimmed.length * 0.85).floor());
-      final candidate = Uri.https('www.google.com', '/search', {
-        'udm': '50',
-        'q': trimmed,
-      });
+      final candidate = _encodeGoogleAiUri(trimmed);
       if (candidate.toString().length <= maxEncodedUrlLength) {
         return candidate;
       }
@@ -190,20 +198,16 @@ class AiSearchLauncher {
   /// Builds a Google AI Mode URL for a Bible study guide on [reference].
   static Uri buildBibleStudyUrl({
     required String reference,
-    String? verseText,
     String? responseLanguage,
     AskAiDetail detail = AskAiDetail.detailed,
   }) {
     final cleanRef = reference.trim();
-    final cleanText = verseText?.trim();
-    final quote =
-        (cleanText != null && cleanText.isNotEmpty) ? ' ("$cleanText")' : '';
-    final langLine = _responseLanguagePrefix(responseLanguage);
+    final prefix = _responseLanguagePrefix(responseLanguage) + _sourceGrounding;
 
-    String buildPrompt(String q) => detail == AskAiDetail.quickSummary
-        ? '${langLine}Summarize $cleanRef$q in 3–5 concise bullet points. '
+    final prompt = detail == AskAiDetail.quickSummary
+        ? '${prefix}Summarize $cleanRef in 3–5 concise bullet points. '
             'Include the main meaning and one practical takeaway.'
-        : '${langLine}Explain $cleanRef$q as a Bible study guide:\n'
+        : '${prefix}Explain $cleanRef as a Bible study guide:\n'
         '1. Zac Poonen\'s commentaries and teachings on this passage\n'
         '2. Chapter & surrounding-verses context, historical setting, and '
         'speaker/audience\n'
@@ -215,21 +219,13 @@ class AiSearchLauncher {
         '6. Practical New Covenant application and a one-line '
         'meditation/prayer takeaway';
 
-    final promptWithQuote = buildPrompt(quote);
-    final fullUri = _buildGoogleAiUri(promptWithQuote);
-    if (fullUri.queryParameters['q'] == promptWithQuote) {
-      return fullUri;
-    }
-    // If the quoted verse text was too long and got truncated, drop the quote
-    // so the reference, full study instructions, and response language stay intact.
-    return _buildGoogleAiUri(buildPrompt(''));
+    return _buildGoogleAiUri(prompt);
   }
 
   /// Launches Google AI Mode as a Bible study guide for [reference].
   static Future<void> launchBibleStudy(
     BuildContext context, {
     required String reference,
-    String? verseText,
   }) async {
     final options = await AskAiOptions.choose(context, AskAiTarget.bible);
     if (options == null || !context.mounted) return;
@@ -237,7 +233,6 @@ class AiSearchLauncher {
       context,
       buildBibleStudyUrl(
         reference: reference,
-        verseText: verseText,
         responseLanguage: options.responseLanguage,
         detail: options.detail,
       ),

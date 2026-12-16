@@ -874,16 +874,9 @@ BibleContent(
         book: book,
         chapter: chapter,
       ),
-      onAskAi: () {
-        final selectedText = _controller.state.verses
-            .where((v) => s.selectedVerses.contains(v.number))
-            .map((v) => v.text)
-            .join(' ');
-        AiSearchLauncher.launchBibleStudy(
-          context,
-          reference: refLabel,
-          verseText: selectedText,
-        );
-      },
+      onAskAi: () => AiSearchLauncher.launchBibleStudy(
+        context,
+        reference: refLabel,
+      ),
     );
   }}

@@ -3,6 +3,44 @@ import 'package:mobile/core/services/ai_search_launcher.dart';
 import 'package:mobile/core/services/ai_search_options.dart';
 
 void main() {
+  for (final detail in AskAiDetail.values) {
+    test('all $detail prompts start with language and require verifiable sources', () {
+      const reference = '1 Corinthians 13:4-7';
+      final sources = <(Uri, String)>[
+        (AiSearchLauncher.buildBibleStudyUrl(
+          reference: reference, responseLanguage: 'Tamil', detail: detail,
+        ), reference),
+        (AiSearchLauncher.buildVideoSummaryUrl(
+          videoId: 'abcdefghijk', responseLanguage: 'Tamil', detail: detail,
+        ), 'https://youtu.be/abcdefghijk'),
+        (AiSearchLauncher.buildMomentsSummaryUrl(
+          userQuery: 'அன்பு 🔎 ' * 500,
+          moments: const [(videoId: 'abcdefghijk', startSeconds: 123)],
+          responseLanguage: 'Tamil', detail: detail,
+        ), 'https://youtu.be/abcdefghijk?t=123'),
+      ];
+      for (final (uri, source) in sources) {
+        final prompt = uri.queryParameters['q']!;
+        expect(prompt, startsWith('Respond in Tamil.\n'));
+        expect(prompt, contains(source));
+        expect(prompt, contains('identifiable books, articles, or other material'));
+        expect(prompt, contains('Cite a title/link, Bible passage, or timestamp'));
+        expect(prompt, contains('Distinguish evidence from interpretation'));
+        expect(prompt, contains('a source is inaccessible or a claim unsupported'));
+        expect(prompt, contains('Never invent facts, quotes, or citations'));
+        expect(uri.toString().length, lessThanOrEqualTo(AiSearchLauncher.maxEncodedUrlLength));
+      }
+
+      // The reference-only signature rejects verse text even from a dynamic
+      // caller; it cannot get as far as the URL builder in either mode.
+      expect(() => Function.apply(AiSearchLauncher.buildBibleStudyUrl, [], {
+        #reference: reference,
+        #verseText: 'RUNAWAY_PRIVATE_VERSE ' * 400,
+        #detail: detail,
+      }), throwsA(isA<NoSuchMethodError>()));
+    });
+  }
+
   group('AiSearchLauncher.buildVideoSummaryUrl', () {
     test('builds Google AI Mode udm=50 URL with video link, title, and 8 study sections', () {
       final uri = AiSearchLauncher.buildVideoSummaryUrl(
@@ -44,45 +82,6 @@ void main() {
       final q = uri.queryParameters['q']!;
       expect(q, contains('https://youtu.be/abc123XYZ'));
       expect(q, contains('8. Recall Q&A'));
-      expect(
-        uri.toString().length,
-        lessThanOrEqualTo(AiSearchLauncher.maxEncodedUrlLength),
-      );
-    });
-  });
-
-  group('AiSearchLauncher.buildBibleStudyUrl', () {
-    test('includes reference, verseText, study sections, and responseLanguage', () {
-      final uri = AiSearchLauncher.buildBibleStudyUrl(
-        reference: 'Romans 8:1',
-        verseText: 'There is therefore now no condemnation.',
-        responseLanguage: 'Tamil',
-      );
-
-      final q = uri.queryParameters['q']!;
-      expect(uri.queryParameters['udm'], '50');
-      expect(q, contains('Romans 8:1'));
-      expect(q, contains('There is therefore now no condemnation.'));
-      expect(q, contains('6. Practical New Covenant application'));
-      expect(q, startsWith('Respond in Tamil.\n'));
-      expect(
-        uri.toString().length,
-        lessThanOrEqualTo(AiSearchLauncher.maxEncodedUrlLength),
-      );
-    });
-
-    test('preserves responseLanguage even when overly long verseText is dropped', () {
-      final longVerse = 'Word ' * 300;
-      final uri = AiSearchLauncher.buildBibleStudyUrl(
-        reference: '1 Corinthians 13:4-7',
-        verseText: longVerse,
-        responseLanguage: 'Tamil',
-      );
-
-      final q = uri.queryParameters['q']!;
-      expect(q, contains('1 Corinthians 13:4-7'));
-      expect(q, contains('6. Practical New Covenant application'));
-      expect(q, startsWith('Respond in Tamil.\n'));
       expect(
         uri.toString().length,
         lessThanOrEqualTo(AiSearchLauncher.maxEncodedUrlLength),

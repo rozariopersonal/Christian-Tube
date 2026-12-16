@@ -18,6 +18,11 @@ interface AskAiPreferences {
 }
 
 const PREFERENCES_KEY = 'ask-ai-preferences-v1';
+const SOURCE_GROUNDING =
+  'Answer from the supplied sources and identifiable books, articles, or other material. ' +
+  'Cite a title/link, Bible passage, or timestamp. Distinguish evidence from ' +
+  'interpretation. Say if a source is inaccessible or a claim unsupported. ' +
+  'Never invent facts, quotes, or citations.\n';
 
 function validLanguage(language: unknown): AskAiLanguage | null {
   return ASK_AI_LANGUAGES.find((option) => option.id === language)?.id ?? null;
@@ -112,7 +117,7 @@ export class AiSearchLauncherService {
   }): string {
     const url = `https://youtu.be/${options.videoId}`;
     const cleanTitle = options.title?.trim() ?? '';
-    const langLine = this.responseLanguagePrefix(options.responseLanguage);
+    const prefix = this.responseLanguagePrefix(options.responseLanguage) + SOURCE_GROUNDING;
 
     const buildPrompt = (maybeTitle: string) => {
       const header =
@@ -120,10 +125,10 @@ export class AiSearchLauncherService {
           ? `Analyze this Christian video "${maybeTitle}": ${url}`
           : `Analyze this Christian video: ${url}`;
       if (options.mode === 'quick') {
-        return `${langLine}${header}\nSummarize the core teaching in 2–3 sentences. List key Bible references and one practical takeaway. Skip unrelated filler. Do not invent quotes or references.`;
+        return `${prefix}${header}\nSummarize the core teaching in 2–3 sentences. List key Bible references and one practical takeaway. Skip unrelated filler.`;
       }
       return (
-        `${langLine}${header}\n` +
+        `${prefix}${header}\n` +
         `If it's a full meeting/service recording, skip singing, announcements, and filler—focus only on the core teaching/message (sermon, Q&A, family session, or skit lesson) meant for spiritual learning. Provide a complete study guide so a reader gets the full substance without watching:\n` +
         `1. Short Summary (2-3 sentences capturing the core message)\n` +
         `2. Detailed Breakdown (main points in order, key illustrations, and Q&A/lessons)\n` +
@@ -148,18 +153,15 @@ export class AiSearchLauncherService {
 
   buildBibleStudyUrl(options: {
     reference: string;
-    verseText?: string | null;
     responseLanguage?: string | null;
     mode?: AskAiMode;
   }): string {
     const cleanRef = options.reference.trim();
-    const cleanText = options.verseText?.trim() ?? '';
-    const quote = cleanText.length > 0 ? ` ("${cleanText}")` : '';
-    const langLine = this.responseLanguagePrefix(options.responseLanguage);
+    const prefix = this.responseLanguagePrefix(options.responseLanguage) + SOURCE_GROUNDING;
 
-    const buildPrompt = (q: string) => options.mode === 'quick'
-      ? `${langLine}Briefly explain ${cleanRef}${q}. Include the main meaning, essential context, and one practical takeaway.`
-      : `${langLine}Explain ${cleanRef}${q} as a Bible study guide:\n` +
+    const prompt = options.mode === 'quick'
+      ? `${prefix}Briefly explain ${cleanRef}. Include the main meaning, essential context, and one practical takeaway.`
+      : `${prefix}Explain ${cleanRef} as a Bible study guide:\n` +
       `1. Zac Poonen's commentaries and teachings on this passage\n` +
       `2. Chapter & surrounding-verses context, historical setting, and speaker/audience\n` +
       `3. Key words glossary (important words & Greek/Hebrew lexical meanings) and OT/NT connections\n` +
@@ -167,13 +169,7 @@ export class AiSearchLauncherService {
       `5. How The Living Bible (TLB), The Message (MSG), and other major translations render and clarify it\n` +
       `6. Practical New Covenant application and a one-line meditation/prayer takeaway`;
 
-    const promptWithQuote = buildPrompt(quote);
-    const fullUri = this.buildGoogleAiUrl(promptWithQuote);
-    const parsedQuery = new URL(fullUri).searchParams.get('q') ?? '';
-    if (parsedQuery === promptWithQuote) {
-      return fullUri;
-    }
-    return this.buildGoogleAiUrl(buildPrompt(''));
+    return this.buildGoogleAiUrl(prompt);
   }
 
   launchVideoSummary(options: {
@@ -187,7 +183,6 @@ export class AiSearchLauncherService {
 
   launchBibleStudy(options: {
     reference: string;
-    verseText?: string | null;
     responseLanguage?: string | null;
   }): void {
     this.launch('verse', (responseLanguage, mode) =>
@@ -200,12 +195,11 @@ export class AiSearchLauncherService {
     responseLanguage?: string | null;
     mode?: AskAiMode;
   }): string {
-    const cleanQuery = options.userQuery.trim();
-    const langLine = this.responseLanguagePrefix(options.responseLanguage);
+    const prefix = this.responseLanguagePrefix(options.responseLanguage) + SOURCE_GROUNDING;
 
-    const header = options.mode === 'quick'
-      ? `${langLine}Question: "${cleanQuery}"\n\nGive a short answer from the matched sermon moments with key Bible references and one practical takeaway.\n\nMoments:\n`
-      : `${langLine}Question: "${cleanQuery}"\n\n` +
+    const headerFor = (query: string) => options.mode === 'quick'
+      ? `${prefix}Question: "${query}"\n\nGive a short answer from the matched sermon moments with key Bible references and one practical takeaway.\n\nMoments:\n`
+      : `${prefix}Question: "${query}"\n\n` +
       'Analyze the entire matched sermon videos below—especially focusing on ' +
       'the timestamped moments—for this question (skip any unrelated filler) ' +
       'and answer thoroughly using this structure:\n' +
@@ -220,25 +214,24 @@ export class AiSearchLauncherService {
       '\n' +
       'Moments:\n';
 
-    let prompt = header;
+    const sourceLine = (moment: { videoId: string; startSeconds: number }, i: number) =>
+      `${i}. https://youtu.be/${moment.videoId}?t=${Math.max(0, moment.startSeconds)}\n`;
+    // Fit the question around at least the first ranked source, rather than
+    // truncating a timestamped source at the end of a long query.
+    const question = Array.from(options.userQuery.trim());
+    const firstSource = options.moments.length ? sourceLine(options.moments[0], 1) : '';
+    let prompt = headerFor(question.join(''));
+    while (question.length && !this.fitsGoogleAiUrl(`${prompt}${firstSource}`.trimEnd())) {
+      question.length = Math.floor(question.length * 0.85);
+      prompt = headerFor(question.join(''));
+    }
     let count = 0;
-    for (const m of options.moments) {
-      const t = Math.max(0, m.startSeconds);
-      const line = `${count + 1}. https://youtu.be/${m.videoId}?t=${t}\n`;
-      const candidate = `https://www.google.com/search?${new URLSearchParams({
-        udm: '50',
-        q: `${prompt}${line}`.trimEnd(),
-      }).toString()}`;
-      if (
-        candidate.length > AiSearchLauncherService.MAX_ENCODED_URL_LENGTH &&
-        count > 0
-      ) {
-        break;
-      }
-      prompt += line;
+    for (const moment of options.moments) {
+      const candidate = `${prompt}${sourceLine(moment, count + 1)}`;
+      if (!this.fitsGoogleAiUrl(candidate.trimEnd())) break;
+      prompt = candidate;
       count++;
     }
-
     return this.buildGoogleAiUrl(prompt.trimEnd());
   }
 
@@ -258,9 +251,16 @@ export class AiSearchLauncherService {
       : 'Respond in the language of the question or source material.\n';
   }
 
+  private encodeGoogleAiUrl(prompt: string): string {
+    return `https://www.google.com/search?${new URLSearchParams({ udm: '50', q: prompt }).toString()}`;
+  }
+
+  private fitsGoogleAiUrl(prompt: string): boolean {
+    return this.encodeGoogleAiUrl(prompt).length <= AiSearchLauncherService.MAX_ENCODED_URL_LENGTH;
+  }
+
   private buildGoogleAiUrl(prompt: string): string {
-    const params = new URLSearchParams({ udm: '50', q: prompt });
-    const full = `https://www.google.com/search?${params.toString()}`;
+    const full = this.encodeGoogleAiUrl(prompt);
     if (full.length <= AiSearchLauncherService.MAX_ENCODED_URL_LENGTH) {
       return full;
     }
@@ -268,10 +268,7 @@ export class AiSearchLauncherService {
     let trimmed = prompt;
     while (trimmed.length > 0) {
       trimmed = trimmed.slice(0, Math.floor(trimmed.length * 0.85));
-      const candidate = `https://www.google.com/search?${new URLSearchParams({
-        udm: '50',
-        q: trimmed,
-      }).toString()}`;
+      const candidate = this.encodeGoogleAiUrl(trimmed);
       if (candidate.length <= AiSearchLauncherService.MAX_ENCODED_URL_LENGTH) {
         return candidate;
       }

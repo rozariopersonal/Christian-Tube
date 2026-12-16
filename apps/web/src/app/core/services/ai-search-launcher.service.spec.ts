@@ -76,20 +76,36 @@ describe('AiSearchLauncherService', () => {
     );
   });
 
-  it('preserves responseLanguage when overly long verseText is dropped in buildBibleStudyUrl', () => {
-    const url = service.buildBibleStudyUrl({
+  it.each(['quick', 'detailed'] as const)('grounds all %s prompts and only sends the Bible reference', (mode) => {
+    const privateVerse = 'RUNAWAY_PRIVATE_VERSE '.repeat(400);
+    const verseSelection = {
       reference: '1 Corinthians 13:4-7',
-      verseText: 'Word '.repeat(300),
+      verseText: privateVerse, // Runtime callers may provide extra object fields.
       responseLanguage: 'Tamil',
-    });
-
-    const q = new URL(url).searchParams.get('q') ?? '';
-    expect(q).toContain('1 Corinthians 13:4-7');
-    expect(q).toContain('6. Practical New Covenant application');
-    expect(q.startsWith('Respond in Tamil.\n')).toBe(true);
-    expect(url.length).toBeLessThanOrEqual(
-      AiSearchLauncherService.MAX_ENCODED_URL_LENGTH,
-    );
+      mode,
+    };
+    const sources = [
+      [service.buildBibleStudyUrl(verseSelection), verseSelection.reference],
+      [service.buildVideoSummaryUrl({ videoId: 'abcdefghijk', responseLanguage: 'Tamil', mode }), 'https://youtu.be/abcdefghijk'],
+      [service.buildMomentsSummaryUrl({
+        userQuery: 'அன்பு 🔎 '.repeat(500),
+        moments: [{ videoId: 'abcdefghijk', startSeconds: 123 }],
+        responseLanguage: 'Tamil',
+        mode,
+      }), 'https://youtu.be/abcdefghijk?t=123'],
+    ] as const;
+    for (const [url, source] of sources) {
+      const prompt = new URL(url).searchParams.get('q') ?? '';
+      expect(prompt.startsWith('Respond in Tamil.\n')).toBe(true);
+      expect(prompt).toContain(source);
+      expect(prompt).not.toContain('RUNAWAY_PRIVATE_VERSE');
+      expect(prompt).toContain('identifiable books, articles, or other material');
+      expect(prompt).toContain('Cite a title/link, Bible passage, or timestamp');
+      expect(prompt).toContain('Distinguish evidence from interpretation');
+      expect(prompt).toContain('a source is inaccessible or a claim unsupported');
+      expect(prompt).toContain('Never invent facts, quotes, or citations');
+      expect(url.length).toBeLessThanOrEqual(AiSearchLauncherService.MAX_ENCODED_URL_LENGTH);
+    }
   });
   it('starts all three prompts with the source-language fallback when unspecified', () => {
     const urls = [
