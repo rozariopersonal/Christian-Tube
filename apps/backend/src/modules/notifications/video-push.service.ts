@@ -214,6 +214,7 @@ export class VideoPushService {
             channelId: video.channelId,
             mediaKind: isShort ? 'SHORT' : video.mediaKind || 'VIDEO',
             route,
+            ...(video.thumbnail ? { thumbnail: video.thumbnail } : {}),
           },
           android: {
             priority: 'high',
@@ -221,6 +222,7 @@ export class VideoPushService {
             notification: {
               channelId: channelIdAndroid,
               clickAction: 'FLUTTER_NOTIFICATION_CLICK',
+              ...(video.thumbnail ? { imageUrl: video.thumbnail } : {}),
             },
           },
         });
