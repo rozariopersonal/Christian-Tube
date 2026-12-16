@@ -19,6 +19,7 @@ export interface Video {
   groupIconName?: string;
   groupIconColor?: string;
   mediaKind?: string;
+  hasCaptions?: boolean;
 }
 
 export function normalizeVideo(raw: Record<string, unknown>): Video {
@@ -76,6 +77,7 @@ export function normalizeVideo(raw: Record<string, unknown>): Video {
       ? String(raw['groupIconColor'])
       : undefined,
     mediaKind: raw['mediaKind'] ? String(raw['mediaKind']) : undefined,
+    hasCaptions: typeof raw['hasCaptions'] === 'boolean' ? raw['hasCaptions'] : undefined,
   };
 }
 
