@@ -199,6 +199,25 @@ describe('VideoPushService', () => {
     expect(noTokens.sendEachForMulticast).not.toHaveBeenCalled();
   });
 
+  it('serves the device-local inbox without looking up server read state', async () => {
+    const { service, prisma } = makeVideoPushService();
+    prisma.video.findMany.mockResolvedValue([
+      {
+        id: 'local-inbox-video',
+        title: 'Test video',
+        publishedAt: new Date(),
+        channelId: 'UC123',
+        type: 'VIDEO',
+      },
+    ]);
+
+    const result = await service.getUserNotifications('u1', 40, false);
+
+    expect(result.items).toHaveLength(1);
+    expect(result.items[0].videoId).toBe('local-inbox-video');
+    expect(prisma.userNotificationRead.findMany).not.toHaveBeenCalled();
+  });
+
   it('returns recent followed-channel notifications with read state and marks them read', async () => {
     const { service, prisma } = makeVideoPushService();
     prisma.video.findMany.mockResolvedValue([

@@ -24,17 +24,22 @@ class _NotificationsScreenState extends State<NotificationsScreen> {
       widget.feedService ?? NotificationsFeedService.instance;
   bool _markingAll = false;
 
-  Future<void> _refreshInbox() => _service.refresh(markSeenIf: () => mounted);
+  late final bool Function() _isInboxVisible =
+      () => mounted && (ModalRoute.of(context)?.isCurrent ?? true);
+
+  Future<void> _refreshInbox() => _service.refresh();
 
   @override
   void initState() {
     super.initState();
     _service.addListener(_onChanged);
+    _service.observeInboxVisibility(_isInboxVisible);
     unawaited(_refreshInbox());
   }
 
   @override
   void dispose() {
+    _service.stopObservingInboxVisibility(_isInboxVisible);
     _service.removeListener(_onChanged);
     super.dispose();
   }
@@ -61,7 +66,7 @@ class _NotificationsScreenState extends State<NotificationsScreen> {
     setState(() => _markingAll = false);
     if (!saved) {
       ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('Could not mark notifications as read. Try again.')),
+        const SnackBar(content: Text('Could not save read status on this device. Try again.')),
       );
     }
   }
@@ -111,6 +116,15 @@ class _NotificationsScreenState extends State<NotificationsScreen> {
     return Scaffold(
       appBar: AppBar(
         title: const Text('Notifications'),
+        bottom: _service.error == null
+            ? null
+            : const PreferredSize(
+                preferredSize: Size.fromHeight(32),
+                child: Padding(
+                  padding: EdgeInsets.only(bottom: 8),
+                  child: Text('Could not refresh. Pull down to retry.'),
+                ),
+              ),
         actions: [
           if (hasUnread)
             TextButton(
