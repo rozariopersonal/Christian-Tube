@@ -76,10 +76,9 @@ describe('AiSearchLauncherService', () => {
     );
   });
 
-  it('preserves responseLanguage when overly long verseText is dropped in buildBibleStudyUrl', () => {
+  it('preserves response language for a Bible passage range', () => {
     const url = service.buildBibleStudyUrl({
       reference: '1 Corinthians 13:4-7',
-      verseText: 'Word '.repeat(300),
       responseLanguage: 'Tamil',
     });
 
@@ -91,6 +90,29 @@ describe('AiSearchLauncherService', () => {
       AiSearchLauncherService.MAX_ENCODED_URL_LENGTH,
     );
   });
+  it('grounds every mode and keeps a timestamp link under the URL limit', () => {
+    for (const mode of ['quick', 'detailed'] as const) {
+      const urls = [
+        service.buildBibleStudyUrl({ reference: 'John 3:16', mode }),
+        service.buildVideoSummaryUrl({ videoId: 'abc123XYZ', mode }),
+        service.buildMomentsSummaryUrl({
+          userQuery: 'A detailed question about faith '.repeat(300),
+          moments: [{ videoId: 'vid1', startSeconds: 40 }],
+          mode,
+        }),
+      ];
+      for (const url of urls) {
+        const query = new URL(url).searchParams.get('q');
+        expect(query).toMatch(/^Respond in /);
+        expect(query).toContain('Use verifiable books, articles');
+        expect(query).toContain('do not invent claims, quotes, or citations');
+        expect(url.length).toBeLessThanOrEqual(AiSearchLauncherService.MAX_ENCODED_URL_LENGTH);
+      }
+      expect(new URL(urls[0]).searchParams.get('q')).toContain('John 3:16');
+      expect(new URL(urls[2]).searchParams.get('q')).toContain('https://youtu.be/vid1?t=40');
+    }
+  });
+
   it('starts all three prompts with the source-language fallback when unspecified', () => {
     const urls = [
       service.buildVideoSummaryUrl({ videoId: 'vid' }),

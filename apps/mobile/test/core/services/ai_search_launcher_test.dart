@@ -3,6 +3,28 @@ import 'package:mobile/core/services/ai_search_launcher.dart';
 import 'package:mobile/core/services/ai_search_options.dart';
 
 void main() {
+  test('all prompt modes require verifiable sources and preserve the first moment', () {
+    for (final mode in AskAiDetail.values) {
+      final urls = [
+        AiSearchLauncher.buildBibleStudyUrl(reference: 'John 3:16', detail: mode),
+        AiSearchLauncher.buildVideoSummaryUrl(videoId: 'abc123XYZ', detail: mode),
+        AiSearchLauncher.buildMomentsSummaryUrl(
+          userQuery: 'A detailed question about faith ' * 300,
+          moments: const [(videoId: 'vid1', startSeconds: 40)],
+          detail: mode,
+        ),
+      ];
+      for (final url in urls) {
+        final prompt = url.queryParameters['q']!;
+        expect(prompt, startsWith('Respond in '));
+        expect(prompt, contains('Use verifiable books, articles'));
+        expect(prompt, contains('do not invent claims, quotes, or citations'));
+        expect(url.toString().length, lessThanOrEqualTo(AiSearchLauncher.maxEncodedUrlLength));
+      }
+      expect(urls.first.queryParameters['q'], contains('John 3:16'));
+      expect(urls.last.queryParameters['q'], contains('https://youtu.be/vid1?t=40'));
+    }
+  });
   group('AiSearchLauncher.buildVideoSummaryUrl', () {
     test('builds Google AI Mode udm=50 URL with video link, title, and 8 study sections', () {
       final uri = AiSearchLauncher.buildVideoSummaryUrl(
@@ -52,17 +74,16 @@ void main() {
   });
 
   group('AiSearchLauncher.buildBibleStudyUrl', () {
-    test('includes reference, verseText, study sections, and responseLanguage', () {
+    test('includes reference without verse text, study sections, and responseLanguage', () {
       final uri = AiSearchLauncher.buildBibleStudyUrl(
         reference: 'Romans 8:1',
-        verseText: 'There is therefore now no condemnation.',
         responseLanguage: 'Tamil',
       );
 
       final q = uri.queryParameters['q']!;
       expect(uri.queryParameters['udm'], '50');
       expect(q, contains('Romans 8:1'));
-      expect(q, contains('There is therefore now no condemnation.'));
+      expect(q, isNot(contains('There is therefore now no condemnation.')));
       expect(q, contains('6. Practical New Covenant application'));
       expect(q, startsWith('Respond in Tamil.\n'));
       expect(
@@ -71,11 +92,9 @@ void main() {
       );
     });
 
-    test('preserves responseLanguage even when overly long verseText is dropped', () {
-      final longVerse = 'Word ' * 300;
+    test('preserves response language for a Bible passage range', () {
       final uri = AiSearchLauncher.buildBibleStudyUrl(
         reference: '1 Corinthians 13:4-7',
-        verseText: longVerse,
         responseLanguage: 'Tamil',
       );
 

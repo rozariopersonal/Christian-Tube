@@ -43,6 +43,8 @@ function loadPreferences(): AskAiPreferences {
 @Injectable({ providedIn: 'root' })
 export class AiSearchLauncherService {
   static readonly MAX_ENCODED_URL_LENGTH = 1900;
+  private static readonly SOURCE_GROUNDING =
+    'Use verifiable books, articles, or other sources relevant to the material. Cite them; do not invent claims, quotes, or citations. Say when sources do not support an answer.\n';
 
   private readonly preferencesState = signal(loadPreferences());
   readonly preferences = this.preferencesState.asReadonly();
@@ -112,7 +114,8 @@ export class AiSearchLauncherService {
   }): string {
     const url = `https://youtu.be/${options.videoId}`;
     const cleanTitle = options.title?.trim() ?? '';
-    const langLine = this.responseLanguagePrefix(options.responseLanguage);
+    const langLine = this.responseLanguagePrefix(options.responseLanguage) +
+      AiSearchLauncherService.SOURCE_GROUNDING;
 
     const buildPrompt = (maybeTitle: string) => {
       const header =
@@ -148,18 +151,16 @@ export class AiSearchLauncherService {
 
   buildBibleStudyUrl(options: {
     reference: string;
-    verseText?: string | null;
     responseLanguage?: string | null;
     mode?: AskAiMode;
   }): string {
     const cleanRef = options.reference.trim();
-    const cleanText = options.verseText?.trim() ?? '';
-    const quote = cleanText.length > 0 ? ` ("${cleanText}")` : '';
-    const langLine = this.responseLanguagePrefix(options.responseLanguage);
+    const langLine = this.responseLanguagePrefix(options.responseLanguage) +
+      AiSearchLauncherService.SOURCE_GROUNDING;
 
-    const buildPrompt = (q: string) => options.mode === 'quick'
-      ? `${langLine}Briefly explain ${cleanRef}${q}. Include the main meaning, essential context, and one practical takeaway.`
-      : `${langLine}Explain ${cleanRef}${q} as a Bible study guide:\n` +
+    const prompt = options.mode === 'quick'
+      ? `${langLine}Briefly explain ${cleanRef}. Include the main meaning, essential context, and one practical takeaway.`
+      : `${langLine}Explain ${cleanRef} as a Bible study guide:\n` +
       `1. Zac Poonen's commentaries and teachings on this passage\n` +
       `2. Chapter & surrounding-verses context, historical setting, and speaker/audience\n` +
       `3. Key words glossary (important words & Greek/Hebrew lexical meanings) and OT/NT connections\n` +
@@ -167,13 +168,7 @@ export class AiSearchLauncherService {
       `5. How The Living Bible (TLB), The Message (MSG), and other major translations render and clarify it\n` +
       `6. Practical New Covenant application and a one-line meditation/prayer takeaway`;
 
-    const promptWithQuote = buildPrompt(quote);
-    const fullUri = this.buildGoogleAiUrl(promptWithQuote);
-    const parsedQuery = new URL(fullUri).searchParams.get('q') ?? '';
-    if (parsedQuery === promptWithQuote) {
-      return fullUri;
-    }
-    return this.buildGoogleAiUrl(buildPrompt(''));
+    return this.buildGoogleAiUrl(prompt);
   }
 
   launchVideoSummary(options: {
@@ -187,7 +182,6 @@ export class AiSearchLauncherService {
 
   launchBibleStudy(options: {
     reference: string;
-    verseText?: string | null;
     responseLanguage?: string | null;
   }): void {
     this.launch('verse', (responseLanguage, mode) =>
@@ -200,12 +194,13 @@ export class AiSearchLauncherService {
     responseLanguage?: string | null;
     mode?: AskAiMode;
   }): string {
-    const cleanQuery = options.userQuery.trim();
-    const langLine = this.responseLanguagePrefix(options.responseLanguage);
+    let cleanQuery = options.userQuery.trim();
+    const langLine = this.responseLanguagePrefix(options.responseLanguage) +
+      AiSearchLauncherService.SOURCE_GROUNDING;
 
-    const header = options.mode === 'quick'
-      ? `${langLine}Question: "${cleanQuery}"\n\nGive a short answer from the matched sermon moments with key Bible references and one practical takeaway.\n\nMoments:\n`
-      : `${langLine}Question: "${cleanQuery}"\n\n` +
+    const headerFor = (query: string) => options.mode === 'quick'
+      ? `${langLine}Question: "${query}"\n\nGive a short answer from the matched sermon moments with key Bible references and one practical takeaway.\n\nMoments:\n`
+      : `${langLine}Question: "${query}"\n\n` +
       'Analyze the entire matched sermon videos below—especially focusing on ' +
       'the timestamped moments—for this question (skip any unrelated filler) ' +
       'and answer thoroughly using this structure:\n' +
@@ -220,6 +215,17 @@ export class AiSearchLauncherService {
       '\n' +
       'Moments:\n';
 
+    let header = headerFor(cleanQuery);
+    const first = options.moments[0];
+    if (first) {
+      const firstLink = `1. https://youtu.be/${first.videoId}?t=${Math.max(0, first.startSeconds)}`;
+      while (cleanQuery && this.rawGoogleAiUrl(header + firstLink).length >
+          AiSearchLauncherService.MAX_ENCODED_URL_LENGTH) {
+        const chars = Array.from(cleanQuery);
+        cleanQuery = chars.slice(0, Math.floor(chars.length / 2)).join('');
+        header = headerFor(cleanQuery);
+      }
+    }
     let prompt = header;
     let count = 0;
     for (const m of options.moments) {
@@ -258,9 +264,12 @@ export class AiSearchLauncherService {
       : 'Respond in the language of the question or source material.\n';
   }
 
+  private rawGoogleAiUrl(prompt: string): string {
+    return `https://www.google.com/search?${new URLSearchParams({ udm: '50', q: prompt }).toString()}`;
+  }
+
   private buildGoogleAiUrl(prompt: string): string {
-    const params = new URLSearchParams({ udm: '50', q: prompt });
-    const full = `https://www.google.com/search?${params.toString()}`;
+    const full = this.rawGoogleAiUrl(prompt);
     if (full.length <= AiSearchLauncherService.MAX_ENCODED_URL_LENGTH) {
       return full;
     }

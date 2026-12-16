@@ -2416,10 +2416,7 @@ export class BibleReaderComponent implements OnInit, AfterViewInit {
 
   askAiForVerse(selected: { verse: number; text: string }): void {
     const reference = `${this.bible.currentBook().name} ${this.bible.chapter()}:${selected.verse}`;
-    this.aiSearch.launchBibleStudy({
-      reference,
-      verseText: selected.text,
-    });
+    this.aiSearch.launchBibleStudy({ reference });
   }
 
   sharePassage(verseNum?: number): void {
