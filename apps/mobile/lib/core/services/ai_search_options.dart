@@ -35,20 +35,80 @@ class AskAiOptions {
   static const path = '/profile/ask-ai';
   static const _languageKey = 'ask_ai_language_v1';
   static const sourceLanguage = 'source';
+  static const _askLanguagesKey = 'ask_ai_recent_languages_v1';
+  static const _customPrefix = 'name:';
+
+  static String? _languageLabel(String? code) {
+    if (code == null || code == sourceLanguage) return null;
+    if (code.startsWith(_customPrefix)) {
+      return normalizeReadingLanguage(code.substring(_customPrefix.length));
+    }
+    return LanguageMeta.supportedLanguages[code]?.englishName;
+  }
+
+  static String _languageCode(String label) {
+    if (label == sourceLanguage) return sourceLanguage;
+    for (final entry in LanguageMeta.supportedLanguages.entries) {
+      if (entry.key != 'all' && entry.value.englishName.toLowerCase() == label.toLowerCase()) {
+        return entry.key;
+      }
+    }
+    return '$_customPrefix$label';
+  }
+
+  static Future<void> _saveLanguage(SharedPreferences prefs, String code) async {
+    if (!await prefs.setString(_languageKey, code)) {
+      throw StateError('Could not save Ask AI response language');
+    }
+    final name = _languageLabel(code);
+    if (name != null) {
+      await prefs.setStringList(_askLanguagesKey, readingLanguageHistory([
+        name, ...?prefs.getStringList(_askLanguagesKey),
+      ]));
+    }
+  }
+
+  static Future<String?> _chooseResponseLanguage(
+    BuildContext context, {
+    required String title,
+    required String confirmLabel,
+    String? current,
+  }) async {
+    var history = <String>[];
+    final currentName = _languageLabel(current);
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      history = readingLanguageHistory([
+        if (currentName != null) currentName,
+        ...?prefs.getStringList(_askLanguagesKey),
+      ]);
+    } catch (_) {
+      // Search works even if local preferences are unavailable.
+    }
+    if (!context.mounted) return null;
+    final selected = await showDialog<String>(
+      context: context,
+      builder: (_) => _ReadingLanguageDialog(
+        history: history,
+        title: title,
+        confirmLabel: confirmLabel,
+        explanation: 'Choose the language you want AI to reply in.',
+        allowSource: true,
+        initialSelection: current == sourceLanguage ? sourceLanguage : currentName,
+      ),
+    );
+    return selected == null ? null : _languageCode(selected);
+  }
   static String _detailKey(AskAiTarget target) => 'ask_ai_detail_v1_${target.name}';
 
   final String? languageCode;
   final AskAiDetail detail;
-  String? get responseLanguage => languageCode == sourceLanguage || languageCode == null
-      ? null
-      : LanguageMeta.supportedLanguages[languageCode]?.englishName;
+  String? get responseLanguage => _languageLabel(languageCode);
 
   static String? _readLanguage(SharedPreferences prefs) {
     final stored = prefs.getString(_languageKey);
-    return stored == sourceLanguage ||
-            (stored != 'all' && LanguageMeta.supportedLanguages.containsKey(stored))
-        ? stored
-        : null;
+    return stored == sourceLanguage || (stored != 'all' && _languageLabel(stored) != null)
+        ? stored : null;
   }
 
   static AskAiDetail _readDetail(SharedPreferences prefs, AskAiTarget target) {
@@ -96,14 +156,13 @@ class AskAiOptions {
     }
     if (!context.mounted) return null;
     if (current.languageCode != null) return current;
-    final language = await showDialog<String>(
-      context: context,
-      builder: (_) => _AskAiLanguageDialog(target: target),
+    final language = await _chooseResponseLanguage(
+      context, title: 'Ask AI · ${target.label}', confirmLabel: 'Ask AI',
     );
     if (language == null) return null;
     try {
       final prefs = await SharedPreferences.getInstance();
-      await prefs.setString(_languageKey, language);
+      await _saveLanguage(prefs, language);
     } catch (_) {
       // The current request can still use the selected language.
     }
@@ -173,9 +232,7 @@ class _AskAiSettingsPageState extends State<AskAiSettingsPage>
           throw StateError('Could not save Ask AI response detail');
         }
       }
-      if (!await prefs.setString(AskAiOptions._languageKey, language)) {
-        throw StateError('Could not save Ask AI response language');
-      }
+      await AskAiOptions._saveLanguage(prefs, language);
       if (!mounted) return;
       ScaffoldMessenger.of(context).showSnackBar(
         const SnackBar(content: Text('Ask AI settings saved')),
@@ -227,9 +284,20 @@ class _AskAiSettingsPageState extends State<AskAiSettingsPage>
                         Text('Shared across Verse, Videos, and Moments.',
                             style: type.bodyMedium?.copyWith(color: tokens.onSurfaceMuted)),
                         const SizedBox(height: AppDimens.md),
-                        _ResponseLanguageField(
-                          language: _language,
-                          onChanged: _saving ? null : (value) => setState(() => _language = value),
+                        OutlinedButton.icon(
+                          icon: const Icon(Icons.language),
+                          label: Text(_language == AskAiOptions.sourceLanguage
+                              ? 'Match the source'
+                              : AskAiOptions._languageLabel(_language) ?? 'Choose a language'),
+                          onPressed: _saving ? null : () async {
+                            final code = await AskAiOptions._chooseResponseLanguage(
+                              context,
+                              title: 'Response language',
+                              confirmLabel: 'Use language',
+                              current: _language,
+                            );
+                            if (mounted && code != null) setState(() => _language = code);
+                          },
                         ),
                         const SizedBox(height: AppDimens.lg),
                         Text('Response detail', style: type.titleMedium),
@@ -288,102 +356,30 @@ class _AskAiSettingsPageState extends State<AskAiSettingsPage>
   }
 }
 
-class _AskAiLanguageDialog extends StatefulWidget {
-  const _AskAiLanguageDialog({required this.target});
-  final AskAiTarget target;
-
-  @override
-  State<_AskAiLanguageDialog> createState() => _AskAiLanguageDialogState();
-}
-
-class _AskAiLanguageDialogState extends State<_AskAiLanguageDialog> {
-  String? _language;
-
-  @override
-  Widget build(BuildContext context) {
-    final tokens = context.tokens;
-    final type = Theme.of(context).textTheme;
-    return GlassDialogFrame(
-      child: SingleChildScrollView(
-        padding: const EdgeInsets.all(AppDimens.lg),
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            Text('Ask AI · ${widget.target.label}', style: type.titleLarge),
-            const SizedBox(height: AppDimens.xs),
-            Text('Choose the language you want AI to reply in.',
-                style: type.bodyMedium?.copyWith(color: tokens.onSurfaceMuted)),
-            const SizedBox(height: AppDimens.lg),
-            _ResponseLanguageField(
-              language: _language,
-              onChanged: (value) => setState(() => _language = value),
-            ),
-            const SizedBox(height: AppDimens.lg),
-            FilledButton(
-              onPressed: _language == null ? null : () => Navigator.of(context).pop(_language),
-              child: const Text('Ask AI'),
-            ),
-            TextButton(
-              onPressed: () => Navigator.of(context).pop(),
-              child: const Text('Cancel'),
-            ),
-          ],
-        ),
-      ),
-    );
-  }
-}
-
-class _ResponseLanguageField extends StatelessWidget {
-  const _ResponseLanguageField({required this.language, required this.onChanged});
-
-  final String? language;
-  final ValueChanged<String?>? onChanged;
-
-  @override
-  Widget build(BuildContext context) {
-    final tokens = context.tokens;
-    final outline = OutlineInputBorder(
-      borderSide: BorderSide(color: tokens.surfaceBorder),
-      borderRadius: BorderRadius.circular(AppDimens.radiusMd),
-    );
-    return DropdownButtonFormField<String>(
-      key: ValueKey(language),
-      initialValue: language,
-      isExpanded: true,
-      decoration: InputDecoration(
-        labelText: 'Response language',
-        filled: true,
-        fillColor: tokens.surfaceVariant,
-        border: outline,
-        enabledBorder: outline,
-      ),
-      items: [
-        const DropdownMenuItem(value: AskAiOptions.sourceLanguage, child: Text('Match the source')),
-        for (final entry in LanguageMeta.supportedLanguages.entries)
-          if (entry.key != 'all')
-            DropdownMenuItem(
-              value: entry.key,
-              child: Text(entry.value.displayName, maxLines: 1, overflow: TextOverflow.ellipsis),
-            ),
-      ],
-      onChanged: onChanged,
-    );
-  }
-}
-
 class _ReadingLanguageDialog extends StatefulWidget {
-  const _ReadingLanguageDialog({required this.history});
+  const _ReadingLanguageDialog({
+    required this.history,
+    this.title = 'Read video',
+    this.explanation = 'Choose the language you want to read in.',
+    this.confirmLabel = 'Read',
+    this.allowSource = false,
+    this.initialSelection,
+  });
 
   final List<String> history;
+  final String title;
+  final String explanation;
+  final String confirmLabel;
+  final bool allowSource;
+  final String? initialSelection;
 
   @override
   State<_ReadingLanguageDialog> createState() => _ReadingLanguageDialogState();
 }
 
 class _ReadingLanguageDialogState extends State<_ReadingLanguageDialog> {
-  late String? _selected = widget.history.firstOrNull;
+  late String? _selected = widget.initialSelection ??
+      (widget.allowSource ? null : widget.history.firstOrNull);
   String _query = '';
 
   @override
@@ -411,12 +407,12 @@ class _ReadingLanguageDialogState extends State<_ReadingLanguageDialog> {
           mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            Text('Read video', style: Theme.of(context).textTheme.titleLarge),
+            Text(widget.title, style: Theme.of(context).textTheme.titleLarge),
             const SizedBox(height: AppDimens.xs),
-            const Text('Choose the language you want to read in.'),
+            Text(widget.explanation),
             const SizedBox(height: AppDimens.md),
             TextField(
-              key: const ValueKey('read-language-search'),
+              key: ValueKey(widget.allowSource ? 'ask-language-search' : 'read-language-search'),
               maxLength: 60,
               decoration: const InputDecoration(
                 labelText: 'Search or type a language',
@@ -435,6 +431,12 @@ class _ReadingLanguageDialogState extends State<_ReadingLanguageDialog> {
                     const Padding(
                       padding: EdgeInsets.symmetric(vertical: AppDimens.xs),
                       child: Text('Recent languages'),
+                    ),
+                  if (widget.allowSource && needle.isEmpty)
+                    ListTile(
+                      title: const Text('Match the source'),
+                      selected: _selected == AskAiOptions.sourceLanguage,
+                      onTap: () => setState(() => _selected = AskAiOptions.sourceLanguage),
                     ),
                   for (final language in matches)
                     ListTile(
@@ -459,7 +461,8 @@ class _ReadingLanguageDialogState extends State<_ReadingLanguageDialog> {
             const SizedBox(height: AppDimens.sm),
             FilledButton(
               onPressed: _selected == null ? null : () => Navigator.of(context).pop(_selected),
-              child: Text(_selected == null ? 'Read' : 'Read in $_selected'),
+              child: Text(widget.confirmLabel != 'Read' || _selected == null
+                  ? widget.confirmLabel : 'Read in $_selected'),
             ),
             TextButton(
               onPressed: () => Navigator.of(context).pop(),

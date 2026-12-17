@@ -3,36 +3,9 @@ import {
   computed, inject, input, output, signal, viewChild,
 } from '@angular/core';
 import {
-  ASK_AI_LANGUAGES, AiSearchLauncherService, AskAiContext,
+  AiSearchLauncherService, AskAiContext,
 } from '../../../core/services/ai-search-launcher.service';
 import { READING_LANGUAGES, normalizeReadingLanguage } from '../../../core/services/reading-languages';
-
-@Component({
-  selector: 'app-ask-ai-language-select',
-  standalone: true,
-  changeDetection: ChangeDetectionStrategy.OnPush,
-  template: `
-    <label>
-      Response language
-      <select [value]="selected()" (change)="selectedChange.emit($any($event.target).value)">
-        <option value="" disabled [selected]="!selected()">Choose a language</option>
-        @for (option of languages; track option.id) {
-          <option [value]="option.id" [selected]="option.id === selected()">{{ option.label }}</option>
-        }
-      </select>
-    </label>
-  `,
-  styles: [`
-    label { display: grid; gap: .45rem; font-weight: 600; }
-    select { width: 100%; min-height: 44px; padding: .65rem; font: inherit;
-      color: inherit; background: var(--surface-elevated); border: 1px solid var(--surface-border); border-radius: .6rem; }
-  `],
-})
-export class AskAiLanguageSelectComponent {
-  readonly selected = input('');
-  readonly selectedChange = output<string>();
-  readonly languages = ASK_AI_LANGUAGES;
-}
 
 @Component({
   selector: 'app-reading-language-picker',
@@ -44,7 +17,11 @@ export class AskAiLanguageSelectComponent {
         (keydown.enter)="$event.preventDefault()" />
     </label>
     <div class="results" aria-label="Reading languages">
-      @if (!query().trim() && launcher.recentReadingLanguages().length) {
+      @if (allowSource() && !query().trim()) {
+        <button type="button" [attr.aria-pressed]="selected() === 'source'"
+          (click)="selectedChange.emit('source')">Match the source</button>
+      }
+      @if (!query().trim() && history().length) {
         <p>Recent languages</p>
       }
       @for (language of matches(); track language[0]) {
@@ -74,12 +51,13 @@ export class AskAiLanguageSelectComponent {
   `],
 })
 export class ReadingLanguagePickerComponent {
-  readonly launcher = inject(AiSearchLauncherService);
   readonly selected = input('');
+  readonly history = input<string[]>([]);
+  readonly allowSource = input(false);
   readonly selectedChange = output<string>();
   readonly query = signal('');
   private readonly ordered = computed(() => {
-    const recent = this.launcher.recentReadingLanguages();
+    const recent = this.history();
     const byName = new Map(READING_LANGUAGES.map((row) => [row[0].toLowerCase(), row]));
     const keys = new Set(recent.map((name) => name.toLowerCase()));
     return [
@@ -103,18 +81,16 @@ export class ReadingLanguagePickerComponent {
   selector: 'app-ask-ai-first-language',
   standalone: true,
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [AskAiLanguageSelectComponent, ReadingLanguagePickerComponent],
+  imports: [ReadingLanguagePickerComponent],
   template: `
     <dialog #dialog aria-labelledby="ask-ai-dialog-title" (cancel)="launcher.cancelFirstLanguage()">
 
       <h2 id="ask-ai-dialog-title">{{ launcher.pendingRead() ? 'Read video' : 'Ask AI' }}</h2>
       <p>{{ launcher.pendingRead() ? 'Choose the language you want to read in.' : 'Choose the language you’d like the answer in. You can change this later in Ask AI settings.' }}</p>
       <form (submit)="confirm($event)">
-        @if (launcher.pendingRead()) {
-          <app-reading-language-picker [selected]="chosen()" (selectedChange)="chosen.set($event)" />
-        } @else {
-          <app-ask-ai-language-select [selected]="chosen()" (selectedChange)="chosen.set($event)" />
-        }
+        <app-reading-language-picker [selected]="chosen()" [allowSource]="!launcher.pendingRead()"
+          [history]="launcher.pendingRead() ? launcher.recentReadingLanguages() : launcher.recentAskLanguages()"
+          (selectedChange)="chosen.set($event)" />
         <footer>
           <button type="button" (click)="launcher.cancelFirstLanguage()">Cancel</button>
           <button class="primary" type="submit" [disabled]="!chosen()">{{ launcher.pendingRead() ? (chosen() ? 'Read in ' + chosen() : 'Read') : 'Continue' }}</button>
@@ -168,15 +144,21 @@ export class AskAiLanguageDialogComponent {
   selector: 'app-ask-ai-settings',
   standalone: true,
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [AskAiLanguageSelectComponent],
+  imports: [ReadingLanguagePickerComponent],
   template: `
     <main>
       <header>
         <h1>Ask AI settings</h1>
         <p>Choose a response language and level of detail. Changes save automatically on this browser.</p>
       </header>
-      <app-ask-ai-language-select [selected]="launcher.preferences().language ?? ''"
-        (selectedChange)="launcher.setLanguage($event)" />
+      <button type="button" [attr.aria-expanded]="showLanguagePicker()"
+        (click)="toggleLanguagePicker()">Response language:
+        {{ launcher.askLanguageSelection() === 'source' ? 'Match the source' : launcher.askLanguageSelection() || 'Choose a language' }}
+      </button>
+      @if (showLanguagePicker()) {
+        <app-reading-language-picker [selected]="launcher.askLanguageSelection()" [allowSource]="true"
+          [history]="launcher.recentAskLanguages()" (selectedChange)="setLanguage($event)" />
+      }
       <div role="tablist" aria-label="Ask AI contexts" class="contexts" (keydown)="onTabsKeydown($event)">
         @for (item of contexts; track item.id) {
           <button type="button" role="tab" [id]="'ask-ai-tab-' + item.id" aria-controls="ask-ai-depth-panel"
@@ -213,6 +195,15 @@ export class AskAiSettingsComponent {
     { id: 'verse', label: 'Verse' }, { id: 'video', label: 'Videos' }, { id: 'moments', label: 'Moments' },
   ];
   readonly activeContext = signal<AskAiContext>('verse');
+  readonly showLanguagePicker = signal(false);
+
+  toggleLanguagePicker(): void {
+    this.showLanguagePicker.update((open) => !open);
+  }
+
+  setLanguage(language: string): void {
+    if (this.launcher.setLanguage(language)) this.showLanguagePicker.set(false);
+  }
 
   onTabsKeydown(event: KeyboardEvent): void {
     const contexts = this.contexts;

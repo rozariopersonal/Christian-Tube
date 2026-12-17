@@ -20,10 +20,11 @@ interface AskAiPreferences {
 
 const PREFERENCES_KEY = 'ask-ai-preferences-v1';
 const READING_KEY = 'read-video-languages-v1';
+const ASK_LANGUAGES_KEY = 'ask-ai-recent-languages-v1';
 
-function loadRecentReadingLanguages(): string[] {
+function loadRecentLanguages(key: string): string[] {
   try {
-    const values: unknown = JSON.parse(localStorage.getItem(READING_KEY) ?? '[]');
+    const values: unknown = JSON.parse(localStorage.getItem(key) ?? '[]');
     return Array.isArray(values) ? readingLanguageHistory(values) : [];
   } catch {
     return [];
@@ -31,7 +32,26 @@ function loadRecentReadingLanguages(): string[] {
 }
 
 function validLanguage(language: unknown): AskAiLanguage | null {
-  return ASK_AI_LANGUAGES.find((option) => option.id === language)?.id ?? null;
+  const known = ASK_AI_LANGUAGES.find((option) => option.id === language)?.id;
+  if (known) return known;
+  if (typeof language !== 'string' || !language.startsWith('name:')) return null;
+  const label = normalizeReadingLanguage(language.slice(5));
+  return label ? `name:${label}` : null;
+}
+
+function languageChoice(input: string): AskAiLanguage | null {
+  const stored = validLanguage(input);
+  if (stored) return stored;
+  const label = normalizeReadingLanguage(input);
+  if (!label) return null;
+  return ASK_AI_LANGUAGES.find((option) => option.label.toLowerCase() === label.toLowerCase())?.id
+    ?? `name:${label}`;
+}
+
+function languageName(code: AskAiLanguage | null): string | null {
+  if (!code || code === 'source') return null;
+  if (code.startsWith('name:')) return normalizeReadingLanguage(code.slice(5));
+  return ASK_AI_LANGUAGES.find((option) => option.id === code)?.label ?? null;
 }
 
 function loadPreferences(): AskAiPreferences {
@@ -62,17 +82,34 @@ export class AiSearchLauncherService {
   private readonly pendingState = signal<AskAiContext | null>(null);
   readonly pendingContext = this.pendingState.asReadonly();
   private readonly readingState = signal(false);
-  private readonly readingLanguagesState = signal(loadRecentReadingLanguages());
+  private readonly readingLanguagesState = signal(loadRecentLanguages(READING_KEY));
+  private readonly askLanguagesState = signal(loadRecentLanguages(ASK_LANGUAGES_KEY));
+  readonly recentAskLanguages = this.askLanguagesState.asReadonly();
   readonly recentReadingLanguages = this.readingLanguagesState.asReadonly();
   private pendingReadVideo: string | null = null;
   readonly pendingRead = this.readingState.asReadonly();
   private pendingLaunch: ((language: AskAiLanguage) => void) | null = null;
 
   setLanguage(value: string): boolean {
-    const language = validLanguage(value);
+    const language = languageChoice(value);
     if (!language) return false;
     this.savePreferences({ ...this.preferences(), language });
+    const name = languageName(language);
+    if (name) {
+      const history = readingLanguageHistory([name, ...this.recentAskLanguages()]);
+      this.askLanguagesState.set(history);
+      try {
+        localStorage.setItem(ASK_LANGUAGES_KEY, JSON.stringify(history));
+      } catch {
+        // Keep the current browser session usable without persisted history.
+      }
+    }
     return true;
+  }
+
+  askLanguageSelection(): string {
+    const code = this.preferences().language;
+    return code === 'source' ? 'source' : languageName(code) ?? '';
   }
 
   setMode(context: AskAiContext, mode: AskAiMode): void {
@@ -82,7 +119,7 @@ export class AiSearchLauncherService {
 
   confirmFirstLanguage(value: string): void {
     const launch = this.pendingLaunch;
-    const language = validLanguage(value);
+    const language = languageChoice(value);
     if (!launch || !language || this.pendingRead()) return;
     this.setLanguage(language);
     this.cancelFirstLanguage();
@@ -110,10 +147,7 @@ export class AiSearchLauncherService {
     build: (language: string | null, mode: AskAiMode) => string,
   ): void {
     const perform = (language: AskAiLanguage) => {
-      const name = language === 'source'
-        ? null
-        : ASK_AI_LANGUAGES.find((option) => option.id === language)?.label ?? null;
-      this.openUrl(build(name, this.preferences().modes[context]));
+      this.openUrl(build(languageName(language), this.preferences().modes[context]));
     };
     const language = this.preferences().language;
     if (language) {

@@ -42,6 +42,7 @@ void main() {
     expect(find.byType(TabBar), findsNothing);
     final askButton = find.widgetWithText(FilledButton, 'Ask AI');
     expect(tester.widget<FilledButton>(askButton).onPressed, isNull);
+    await tester.ensureVisible(find.text('Cancel'));
     await tester.tap(find.text('Cancel'));
     await tester.pumpAndSettle();
     expect(chosen, isNull);
@@ -49,10 +50,11 @@ void main() {
 
     await tester.tap(find.byKey(start));
     await tester.pumpAndSettle();
-    await tester.tap(find.byType(DropdownButtonFormField<String>));
+    await tester.enterText(find.byKey(const ValueKey('ask-language-search')), 'தமிழ்');
     await tester.pumpAndSettle();
-    await tester.tap(find.text('Tamil (தமிழ்)').last);
+    await tester.tap(find.byKey(const ValueKey('read-language-Tamil')));
     await tester.pumpAndSettle();
+    await tester.ensureVisible(askButton);
     await tester.tap(askButton);
     await tester.pumpAndSettle();
 
@@ -71,6 +73,17 @@ void main() {
     await tester.tap(find.byKey(preferences));
     await tester.pumpAndSettle();
     expect(find.byType(AskAiSettingsPage), findsOneWidget);
+    await tester.tap(find.widgetWithText(OutlinedButton, 'Tamil'));
+    await tester.pumpAndSettle();
+    expect(find.text('Recent languages'), findsOneWidget);
+    await tester.enterText(find.byKey(const ValueKey('ask-language-search')), 'Lushootseed');
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Use “Lushootseed”'));
+    await tester.pumpAndSettle();
+    final useLanguage = find.widgetWithText(FilledButton, 'Use language');
+    await tester.ensureVisible(useLanguage);
+    await tester.tap(useLanguage);
+    await tester.pumpAndSettle();
     await tester.tap(find.widgetWithText(Tab, 'Moments'));
     await tester.pumpAndSettle();
     final momentsOptions = find.byKey(const ValueKey('ask-ai-options-moments'));
@@ -92,6 +105,8 @@ void main() {
     await tester.pumpAndSettle();
     expect((await AskAiOptions.load(AskAiTarget.moments)).detail, AskAiDetail.quickSummary);
     expect((await AskAiOptions.load(AskAiTarget.bible)).detail, AskAiDetail.detailed);
+    expect((await AskAiOptions.load(AskAiTarget.bible)).responseLanguage, 'Lushootseed');
+    expect((await SharedPreferences.getInstance()).getStringList('read_video_languages_v1'), isNull);
     expect(tester.takeException(), isNull);
   });
 }
