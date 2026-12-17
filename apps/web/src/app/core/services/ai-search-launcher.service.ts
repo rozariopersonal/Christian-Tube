@@ -321,10 +321,7 @@ export class AiSearchLauncherService {
     for (const m of options.moments) {
       const t = Math.max(0, m.startSeconds);
       const line = `${count + 1}. https://youtu.be/${m.videoId}?t=${t}\n`;
-      const candidate = `https://www.google.com/search?${new URLSearchParams({
-        udm: '50',
-        q: `${prompt}${line}`.trimEnd(),
-      }).toString()}`;
+      const candidate = this.rawGoogleAiUrl(`${prompt}${line}`.trimEnd());
       if (
         candidate.length > AiSearchLauncherService.MAX_ENCODED_URL_LENGTH &&
         count > 0
@@ -355,7 +352,13 @@ export class AiSearchLauncherService {
   }
 
   private rawGoogleAiUrl(prompt: string): string {
-    return `https://www.google.com/search?${new URLSearchParams({ udm: '50', q: prompt }).toString()}`;
+    // Match the native Dart Uri.https query encoding: spaces become "+", "~"
+    // remains literal, and "*" is percent-encoded. The browser still owns navigation.
+    const query = new URLSearchParams({ udm: '50', q: prompt })
+      .toString()
+      .replaceAll('*', '%2A')
+      .replaceAll('%7E', '~');
+    return `https://www.google.com/search?${query}`;
   }
 
   private buildGoogleAiUrl(prompt: string): string {
@@ -367,15 +370,12 @@ export class AiSearchLauncherService {
     let trimmed = prompt;
     while (trimmed.length > 0) {
       trimmed = trimmed.slice(0, Math.floor(trimmed.length * 0.85));
-      const candidate = `https://www.google.com/search?${new URLSearchParams({
-        udm: '50',
-        q: trimmed,
-      }).toString()}`;
+      const candidate = this.rawGoogleAiUrl(trimmed);
       if (candidate.length <= AiSearchLauncherService.MAX_ENCODED_URL_LENGTH) {
         return candidate;
       }
     }
-    return 'https://www.google.com/search?udm=50&q=';
+    return this.rawGoogleAiUrl('');
   }
 
   private openUrl(url: string): void {

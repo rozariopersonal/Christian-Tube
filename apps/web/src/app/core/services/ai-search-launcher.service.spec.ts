@@ -131,17 +131,31 @@ describe('AiSearchLauncherService', () => {
     try {
       service.launchVideoSummary({ videoId: 'video1' });
       expect(service.pendingContext()).toBe('video');
+      expect(open).not.toHaveBeenCalled();
       service.confirmVideoChoice('breakdown', '');
       expect(open).not.toHaveBeenCalled();
       service.confirmVideoChoice('breakdown', 'ta');
       expect(service.pendingContext()).toBeNull();
       service.launchBibleStudy({ reference: 'John 3:16' });
-      service.launchMomentsSummary({ userQuery: 'Faith', moments: [] });
+      service.launchMomentsSummary({
+        userQuery: 'Faith ~ * + & தமிழ்',
+        moments: [{ videoId: 'moment1', startSeconds: 42 }],
+      });
       expect(open).toHaveBeenCalledTimes(3);
-      for (const call of open.mock.calls) {
-        const query = new URL(call[0] as string).searchParams.get('q');
+      const expectedContext = ['https://youtu.be/video1', 'John 3:16', 'https://youtu.be/moment1?t=42'];
+      for (const [[url, target, features], context] of open.mock.calls.map((call, index) =>
+        [call, expectedContext[index]] as const)) {
+        const parsed = new URL(url as string);
+        expect(parsed.origin + parsed.pathname).toBe('https://www.google.com/search');
+        expect(parsed.searchParams.get('udm')).toBe('50');
+        expect(target).toBe('_blank');
+        expect(features).toBe('noopener,noreferrer');
+        const query = parsed.searchParams.get('q');
         expect(query?.startsWith('Respond in Tamil.\n')).toBe(true);
+        expect(query).toContain(context);
       }
+      expect(open.mock.calls[2][0]).toContain('Faith+~+%2A+%2B+%26+%E0%AE%A4');
+      expect(new URL(open.mock.calls[2][0] as string).searchParams.get('q')).toContain('Faith ~ * + & தமிழ்');
     } finally {
       open.mockRestore();
     }
