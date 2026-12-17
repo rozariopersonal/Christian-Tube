@@ -53,6 +53,11 @@ Video _makeVideo({
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
 
+  setUpAll(() {
+    // Initialize the singleton's async queue outside a widget test's fake clock.
+    expect(ChannelRevocations.instance.revision, 0);
+  });
+
   setUp(() {
     SharedPreferences.setMockInitialValues({});
   });
