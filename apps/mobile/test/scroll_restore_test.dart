@@ -7,10 +7,13 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:go_router/go_router.dart';
 import 'package:mobile/core/api/api_client.dart';
 import 'package:mobile/core/theme/app_tokens.dart';
+import 'package:mobile/core/models/user.dart';
 import 'package:mobile/features/auth/auth_service.dart';
 import 'package:mobile/features/channels/channel_service.dart';
 import 'package:mobile/features/feed/video_feed_screen.dart';
 import 'package:mobile/features/feed/video_service.dart';
+import 'package:mobile/features/notifications/services/notifications_feed_service.dart';
+import 'package:mobile/features/notifications/services/notification_inbox_store.dart';
 import 'package:mobile/features/shorts/services/community_shorts_controller.dart';
 import 'package:mobile/features/shorts/services/shorts_orchestrator_service.dart';
 import 'package:mobile/features/shorts/shorts_feed_screen.dart';
@@ -24,6 +27,13 @@ class _ScrollTestAdapter implements HttpClientAdapter {
     Stream<Uint8List>? requestStream,
     Future<void>? cancelFuture,
   ) async {
+    if (options.path == '/api/notifications') {
+      return ResponseBody.fromString(
+        jsonEncode({'items': [{'videoId': 'new-notification'}]}),
+        200,
+        headers: {Headers.contentTypeHeader: [Headers.jsonContentType]},
+      );
+    }
     if (options.path.contains('/videos')) {
       final isShort = options.queryParameters['type'] == 'SHORT';
       final items = List.generate(
@@ -62,6 +72,18 @@ class _ScrollTestAdapter implements HttpClientAdapter {
 
   @override
   void close({bool force = false}) {}
+}
+
+class _ScrollNotificationStore implements NotificationInboxStore {
+  final _snapshots = <String, String>{};
+
+  @override
+  Future<String?> read(String scope) async => _snapshots[scope];
+
+  @override
+  Future<void> write(String scope, String snapshot) async {
+    _snapshots[scope] = snapshot;
+  }
 }
 
 class _StubAuth extends AuthService {
@@ -194,6 +216,20 @@ void main() {
     final adapter = _ScrollTestAdapter();
     final videoDio = Dio()..httpClientAdapter = adapter;
     final channelDio = Dio()..httpClientAdapter = adapter;
+    final auth = AuthService(
+      registerAsShared: false,
+      skipInitialLoad: true,
+      initialUserForTesting: const User(
+        id: 'feed-owner', email: 'reader@example.test', displayName: 'Reader',
+      ),
+    );
+    final notificationFeed = NotificationsFeedService.forTesting(
+      dio: Dio()..httpClientAdapter = adapter,
+      authService: auth,
+      store: _ScrollNotificationStore(),
+    );
+    addTearDown(notificationFeed.dispose);
+    addTearDown(auth.dispose);
     final videoService = VideoService.forTesting(dio: videoDio);
     final channelService = ChannelService.forTesting(dio: channelDio);
     channelService.toggleSubscribe('ch1');
@@ -210,7 +246,8 @@ void main() {
         theme: _testTheme(),
         home: Scaffold(
           body: VideoFeedScreen(
-            authService: _StubAuth(),
+            authService: auth,
+            notificationsFeedService: notificationFeed,
             videoService: videoService,
             channelService: channelService,
           ),
@@ -223,6 +260,15 @@ void main() {
 
     expect(videoService.videos.length, 14);
     expect(find.text('Video 0'), findsOneWidget);
+    expect(notificationFeed.unseenCount, 0);
+    final refresh = tester.widget<RefreshIndicator>(find.byType(RefreshIndicator));
+    var refreshCompleted = false;
+    refresh.onRefresh().then((_) => refreshCompleted = true);
+    for (var i = 0; i < 10 && !refreshCompleted; i++) {
+      await tester.pump(const Duration(milliseconds: 100));
+    }
+    expect(refreshCompleted, isTrue);
+    expect(notificationFeed.unseenCount, 1);
 
     final listScrollable = find.byWidgetPredicate(
       (w) => w is Scrollable && w.axisDirection == AxisDirection.down,

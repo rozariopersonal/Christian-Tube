@@ -589,7 +589,10 @@ class _VideoFeedScreenState extends State<VideoFeedScreen> {
         await _channelService.loadSubscriptions();
         _videoService
             .updateSubscribedChannelIds(_channelService.subscribedChannelIds);
-        await _videoService.refreshVideos();
+        await Future.wait([
+          _videoService.refreshVideos(),
+          _notifications.refresh(),
+        ]);
       },
       child: ScreenClass.of(context).isCompact
           ? _buildFeedList(videos, isUnfiltered: isUnfiltered)
