@@ -4,13 +4,14 @@ const alpha = /^v?(\d+)\.(\d+)\.(\d+)-alpha[.-](\d+)$/i;
 const parse = (tag) => alpha.exec(tag)?.slice(1).map(Number);
 const compare = (a, b) => a.reduce((order, n, i) => order || n - b[i], 0);
 
-export function chooseAlpha(command, value, pages) {
-  if (!Array.isArray(pages) || !pages.length || !pages.every(Array.isArray)) {
-    throw new Error('Expected the release API to return paginated results');
-  }
-  const highest = pages.flat()
-    .filter((release) => !release.draft)
-    .map((release) => parse(release.tag_name))
+export function chooseAlpha(command, value, refs) {
+  const highest = refs.trim().split(/\r?\n/)
+    .map((line) => {
+      if (!line) return null;
+      const ref = /^[a-f0-9]{40,64}\trefs\/tags\/(\S+)$/i.exec(line);
+      if (!ref) throw new Error('Unexpected output while reading release tags');
+      return parse(ref[1]);
+    })
     .filter(Boolean)
     .reduce((best, version) => !best || compare(version, best) > 0 ? version : best, null);
 
@@ -30,5 +31,5 @@ export function chooseAlpha(command, value, pages) {
 }
 
 const [command, value] = process.argv.slice(2);
-const result = chooseAlpha(command, value, JSON.parse(readFileSync(0, 'utf8')));
+const result = chooseAlpha(command, value, readFileSync(0, 'utf8'));
 if (result) console.log(result);

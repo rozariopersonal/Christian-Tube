@@ -557,18 +557,16 @@ Every change to the Flutter mobile client is subject to a 3-tier quality gate lo
   5. **Local Web E2E (`apps/web/**` changes)**: Run `npm run e2e` in `apps/web` (or `E2E_LIVE=1 npm run e2e` against a local backend), generating Playwright's HTML report with screenshots and videos in `apps/web/playwright-report/`.
   6. **Visual Baseline Ownership**: Golden baselines (`apps/mobile/test/goldens/*.png`) and Playwright snapshots (`apps/web/e2e/*-snapshots/`) are committed in the repo. Agents **must not** blindly run `--update-goldens` or `--update-snapshots` to silence failures—fix unintended regressions, and only regenerate baselines for intentional UI changes after inspecting the diff and noting it in the PR.
   7. **GitHub Pages PR Preview**: Publish local E2E media (`.\scripts\publish-e2e-preview.ps1 -PreviewId pr-<num>` or `./scripts/publish-e2e-preview.sh pr-<num>`) and include the GitHub Pages URL + Goal-to-Test summary in the PR body. (`pr_e2e_cleanup.yml` cleans up `pr-<num>/` from `gh-pages` when the PR closes.)
-- **Conventional Commits & Release Notes**:
-  All commits by agents **must** use Conventional Commits so that automated release notes accurately describe the changes to users:
-  - `feat(<scope>): <user-facing description>` for new features (e.g. `feat(channels): add search and subscription filtering`).
-  - `fix(<scope>): <description of fix>` for bug fixes (e.g. `fix(bible): resolve note editor save error`).
-  - `perf(<scope>): <optimization>` for speed/rendering improvements.
-  - Vague commits like `wip`, `update`, `fix`, or `changes` **must not** be used.
-  - If a task involves complex multi-commit changes, the agent may include a root `RELEASE_NOTES.md` file summarizing highlights for the release notes generator.
+- **Commit Messages & Release Notes**:
+  - For PRs targeting `develop`, write plain, descriptive commit subjects and PR titles. Do not use `feat:`, `fix:`, `perf:`, scoped Conventional Commit prefixes, or breaking-change markers for Alpha work.
+  - When consolidating a release into `main`, review the actual diff and use Conventional Commits to describe the user-facing features, fixes, or breaking changes. Release version bumps belong to that promotion, not individual `develop` merges.
+  - Alpha builds advance their prerelease number without inferring a version bump from commit messages.
+  - Avoid vague messages like `wip`, `update`, or `changes`. Complex releases may include a root `RELEASE_NOTES.md` with user-facing highlights.
 - **Push, PR & Mandatory Auto-Merge Ownership**:
   - Once local verification passes, agents **push their branch** and **raise a Pull Request** targeting `develop`:
     ```bash
     git push -u origin agent/<short-task-name>
-    gh pr create --base develop --title "<type>(<scope>): <summary>" --body "<details>"
+    gh pr create --base develop --title "<plain description of the change>" --body "<details>"
     ```
   - **Ownership Until Auto-Merged (CRITICAL)**:
     An agent **must not** declare a task done merely by raising a PR. Agents have full end-to-end ownership of their PR:
