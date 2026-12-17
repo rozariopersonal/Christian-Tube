@@ -85,6 +85,63 @@ void main() {
       });
     }
 
+    testWidgets('Read requests only spoken words in the selected language',
+        (tester) async {
+      setSurfaceSize(tester, 600, 1000);
+      SharedPreferences.setMockInitialValues({'ask_ai_language_v1': 'en'});
+      const channel = MethodChannel('org.rozario.christiantube/custom_tabs');
+      MethodCall? launch;
+      tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(
+        channel,
+        (call) async {
+          launch = call;
+          return true;
+        },
+      );
+      addTearDown(() => tester.binding.defaultBinaryMessenger
+          .setMockMethodCallHandler(channel, null));
+
+      await tester.pumpWidget(createSubject());
+      await tester.pump(const Duration(milliseconds: 300));
+      final read = find.text('Read');
+      expect(find.text('Ask AI'), findsOneWidget);
+      await tester.ensureVisible(read);
+      await tester.tap(read);
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 350));
+      expect(find.text('Read video'), findsOneWidget);
+      final submit = find.widgetWithText(FilledButton, 'Read');
+      expect(tester.widget<FilledButton>(submit).onPressed, isNull);
+      await tester.tap(find.text('Cancel'));
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 350));
+      expect(launch, isNull);
+
+      await tester.tap(read);
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 350));
+      await tester.tap(find.byType(DropdownButtonFormField<String>));
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 350));
+      expect(find.text('Match the source'), findsNothing);
+      await tester.tap(find.text('Tamil (தமிழ்)').last);
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 350));
+      await tester.tap(submit);
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 350));
+
+      expect(launch?.method, 'launchFreshCustomTab');
+      final args = launch!.arguments as Map;
+      final prompt = Uri.parse(args['url'] as String).queryParameters['q']!;
+      expect(prompt, startsWith('Respond in Tamil.\n'));
+      expect(prompt, contains('https://youtu.be/${sampleVideo.id}'));
+      expect(prompt, contains('only the words spoken'));
+      expect(prompt, contains('instead of guessing'));
+      expect(prompt, isNot(contains('Recall Q&A')));
+      expect((await SharedPreferences.getInstance()).getString('ask_ai_language_v1'), 'en');
+    }, variant: const TargetPlatformVariant({TargetPlatform.android}));
+
     testWidgets('opens Ask AI for the playing video even when captions are false',
         (tester) async {
       setSurfaceSize(tester, 600, 1000);

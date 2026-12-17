@@ -4,7 +4,6 @@ import 'package:shared_preferences/shared_preferences.dart';
 import '../../shared/ui/language_meta.dart';
 import '../../shared/ui/glass_dialog_frame.dart';
 import '../dimens.dart';
-import '../../shared/ui/glass_dialog_frame.dart';
 import '../layout/content_width.dart';
 import '../theme/app_tokens.dart';
 
@@ -60,6 +59,17 @@ class AskAiOptions {
   static Future<AskAiOptions> load(AskAiTarget target) async {
     final prefs = await SharedPreferences.getInstance();
     return AskAiOptions(languageCode: _readLanguage(prefs), detail: _readDetail(prefs, target));
+  }
+
+  static Future<String?> chooseReadingLanguage(BuildContext context) async {
+    final language = await showDialog<String>(
+      context: context,
+      builder: (_) => const _AskAiLanguageDialog(
+        target: AskAiTarget.video,
+        reading: true,
+      ),
+    );
+    return LanguageMeta.supportedLanguages[language]?.englishName;
   }
 
   static Future<AskAiOptions?> choose(BuildContext context, AskAiTarget target) async {
@@ -264,8 +274,9 @@ class _AskAiSettingsPageState extends State<AskAiSettingsPage>
 }
 
 class _AskAiLanguageDialog extends StatefulWidget {
-  const _AskAiLanguageDialog({required this.target});
+  const _AskAiLanguageDialog({required this.target, this.reading = false});
   final AskAiTarget target;
+  final bool reading;
 
   @override
   State<_AskAiLanguageDialog> createState() => _AskAiLanguageDialogState();
@@ -285,19 +296,23 @@ class _AskAiLanguageDialogState extends State<_AskAiLanguageDialog> {
           mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            Text('Ask AI · ${widget.target.label}', style: type.titleLarge),
+            Text(widget.reading ? 'Read video' : 'Ask AI · ${widget.target.label}',
+                style: type.titleLarge),
             const SizedBox(height: AppDimens.xs),
-            Text('Choose the language you want AI to reply in.',
+            Text(widget.reading
+                ? 'Choose the language you want to read in.'
+                : 'Choose the language you want AI to reply in.',
                 style: type.bodyMedium?.copyWith(color: tokens.onSurfaceMuted)),
             const SizedBox(height: AppDimens.lg),
             _ResponseLanguageField(
               language: _language,
+              allowSource: !widget.reading,
               onChanged: (value) => setState(() => _language = value),
             ),
             const SizedBox(height: AppDimens.lg),
             FilledButton(
               onPressed: _language == null ? null : () => Navigator.of(context).pop(_language),
-              child: const Text('Ask AI'),
+              child: Text(widget.reading ? 'Read' : 'Ask AI'),
             ),
             TextButton(
               onPressed: () => Navigator.of(context).pop(),
@@ -311,7 +326,13 @@ class _AskAiLanguageDialogState extends State<_AskAiLanguageDialog> {
 }
 
 class _ResponseLanguageField extends StatelessWidget {
-  const _ResponseLanguageField({required this.language, required this.onChanged});
+  const _ResponseLanguageField({
+    required this.language,
+    required this.onChanged,
+    this.allowSource = true,
+  });
+
+  final bool allowSource;
 
   final String? language;
   final ValueChanged<String?>? onChanged;
@@ -328,14 +349,15 @@ class _ResponseLanguageField extends StatelessWidget {
       initialValue: language,
       isExpanded: true,
       decoration: InputDecoration(
-        labelText: 'Response language',
+        labelText: allowSource ? 'Response language' : 'Reading language',
         filled: true,
         fillColor: tokens.surfaceVariant,
         border: outline,
         enabledBorder: outline,
       ),
       items: [
-        const DropdownMenuItem(value: AskAiOptions.sourceLanguage, child: Text('Match the source')),
+        if (allowSource)
+          const DropdownMenuItem(value: AskAiOptions.sourceLanguage, child: Text('Match the source')),
         for (final entry in LanguageMeta.supportedLanguages.entries)
           if (entry.key != 'all')
             DropdownMenuItem(

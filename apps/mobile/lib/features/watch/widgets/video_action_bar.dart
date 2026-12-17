@@ -15,6 +15,7 @@ class VideoActionBar extends StatelessWidget {
   final bool hasNote;
   final VoidCallback onShare;
   final VoidCallback? onAskAi;
+  final VoidCallback? onRead;
   final String shareLabel;
   final VoidCallback onSave;
   final bool isSaved;
@@ -31,6 +32,7 @@ class VideoActionBar extends StatelessWidget {
     this.hasNote = false,
     required this.onShare,
     this.onAskAi,
+    this.onRead,
     this.shareLabel = 'Share',
     required this.onSave,
     this.isSaved = false,
@@ -66,6 +68,12 @@ class VideoActionBar extends StatelessWidget {
             label: 'Ask AI',
             highlighted: true,
             onTap: onAskAi!,
+          ),
+        if (onRead != null)
+          _ActionPill(
+            icon: Icons.auto_awesome,
+            label: 'Read',
+            onTap: onRead!,
           ),
         _ActionPill(
           icon: isSaved ? Icons.bookmark_rounded : Icons.bookmark_add_outlined,

@@ -50,6 +50,8 @@ export class AiSearchLauncherService {
   readonly preferences = this.preferencesState.asReadonly();
   private readonly pendingState = signal<AskAiContext | null>(null);
   readonly pendingContext = this.pendingState.asReadonly();
+  private readonly readingState = signal(false);
+  readonly pendingRead = this.readingState.asReadonly();
   private pendingLaunch: ((language: AskAiLanguage) => void) | null = null;
 
   setLanguage(value: string): boolean {
@@ -67,8 +69,9 @@ export class AiSearchLauncherService {
   confirmFirstLanguage(value: string): void {
     const launch = this.pendingLaunch;
     const language = validLanguage(value);
-    if (!launch || !language) return;
-    this.setLanguage(language);
+    const reading = this.pendingRead();
+    if (!launch || !language || (reading && language === 'source')) return;
+    if (!reading) this.setLanguage(language);
     this.cancelFirstLanguage();
     launch(language);
   }
@@ -76,6 +79,7 @@ export class AiSearchLauncherService {
   cancelFirstLanguage(): void {
     this.pendingLaunch = null;
     this.pendingState.set(null);
+    this.readingState.set(false);
   }
 
   private savePreferences(preferences: AskAiPreferences): void {
@@ -104,6 +108,21 @@ export class AiSearchLauncherService {
       this.pendingLaunch = perform;
       this.pendingState.set(context);
     }
+  }
+
+  buildReadVideoUrl(videoId: string, responseLanguage: string): string {
+    return this.buildGoogleAiUrl(this.responseLanguagePrefix(responseLanguage) +
+      `Video: https://youtu.be/${videoId}\n` +
+      'Provide only the words spoken in this video, translated faithfully into the chosen language when needed, in the original order. Keep the wording and meaning; do not summarize, paraphrase, analyze, or add study questions. Use short paragraphs and speaker labels or timestamps only when they can be verified. Use the video’s captions or audio as the source. If you cannot access the spoken words, say so clearly instead of guessing. If only part is available, say which part.');
+  }
+
+  launchReadVideo(videoId: string): void {
+    this.pendingLaunch = (language) => {
+      const name = ASK_AI_LANGUAGES.find((option) => option.id === language)?.label;
+      if (name) this.openUrl(this.buildReadVideoUrl(videoId, name));
+    };
+    this.readingState.set(true);
+    this.pendingState.set('video');
   }
 
   buildVideoSummaryUrl(options: {

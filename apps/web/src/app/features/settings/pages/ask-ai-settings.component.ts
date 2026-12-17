@@ -12,11 +12,13 @@ import {
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
     <label>
-      Response language
+      {{ allowSource() ? 'Response language' : 'Reading language' }}
       <select [value]="selected()" (change)="selectedChange.emit($any($event.target).value)">
         <option value="" disabled [selected]="!selected()">Choose a language</option>
         @for (option of languages; track option.id) {
-          <option [value]="option.id" [selected]="option.id === selected()">{{ option.label }}</option>
+          @if (allowSource() || option.id !== 'source') {
+            <option [value]="option.id" [selected]="option.id === selected()">{{ option.label }}</option>
+          }
         }
       </select>
     </label>
@@ -29,6 +31,7 @@ import {
 })
 export class AskAiLanguageSelectComponent {
   readonly selected = input('');
+  readonly allowSource = input(true);
   readonly selectedChange = output<string>();
   readonly languages = ASK_AI_LANGUAGES;
 }
@@ -40,13 +43,18 @@ export class AskAiLanguageSelectComponent {
   imports: [AskAiLanguageSelectComponent],
   template: `
     <dialog #dialog aria-labelledby="ask-ai-dialog-title" (cancel)="launcher.cancelFirstLanguage()">
-      <h2 id="ask-ai-dialog-title">Ask AI</h2>
-      <p>Choose the language you’d like the answer in. You can change this later in Ask AI settings.</p>
+      <h2 id="ask-ai-dialog-title">{{ launcher.pendingRead() ? 'Read video' : 'Ask AI' }}</h2>
+      @if (launcher.pendingRead()) {
+        <p>Choose the language you want to read in.</p>
+      } @else {
+        <p>Choose the language you’d like the answer in. You can change this later in Ask AI settings.</p>
+      }
       <form (submit)="confirm($event)">
-        <app-ask-ai-language-select [selected]="chosen()" (selectedChange)="chosen.set($event)" />
+        <app-ask-ai-language-select [selected]="chosen()" [allowSource]="!launcher.pendingRead()"
+          (selectedChange)="chosen.set($event)" />
         <footer>
           <button type="button" (click)="launcher.cancelFirstLanguage()">Cancel</button>
-          <button class="primary" type="submit" [disabled]="!chosen()">Continue</button>
+          <button class="primary" type="submit" [disabled]="!chosen()">{{ launcher.pendingRead() ? 'Read' : 'Continue' }}</button>
         </footer>
       </form>
     </dialog>

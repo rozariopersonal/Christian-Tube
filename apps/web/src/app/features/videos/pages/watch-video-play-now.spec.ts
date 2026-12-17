@@ -124,6 +124,9 @@ describe('WatchVideoComponent Play Now', () => {
     vi.spyOn(videoService, 'fetchVideoById').mockImplementation(async (id) =>
       [first, second, third].find((video) => video.id === id) ?? null);
     const launch = vi.spyOn(TestBed.inject(AiSearchLauncherService), 'launchVideoSummary');
+    const read = vi.spyOn(TestBed.inject(AiSearchLauncherService), 'launchReadVideo');
+    component.readVideo();
+    expect(read).not.toHaveBeenCalled();
     component.askAi();
     expect(launch).not.toHaveBeenCalled();
 
@@ -142,6 +145,9 @@ describe('WatchVideoComponent Play Now', () => {
     component.askAi();
     expect(launch).toHaveBeenLastCalledWith({ videoId: third.id, title: third.title });
     expect(launch).toHaveBeenCalledTimes(3);
+    component.readVideo();
+    expect(read).toHaveBeenCalledOnce();
+    expect(read).toHaveBeenCalledWith(third.id);
   });
 
 });

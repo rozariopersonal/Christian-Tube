@@ -123,6 +123,43 @@ describe('Ask AI settings and first-use dialog', () => {
     expect(launcher.preferences().language).toBe('ta');
   });
 
+  it('Read asks for an explicit language each time without changing Ask AI settings', () => {
+    const open = vi.spyOn(window, 'open').mockImplementation(() => null);
+    const fixture = TestBed.createComponent(AskAiLanguageDialogComponent);
+    const launcher = TestBed.inject(AiSearchLauncherService);
+    const root = fixture.nativeElement as HTMLElement;
+    launcher.setLanguage('en');
+    launcher.launchReadVideo('video1');
+    fixture.detectChanges();
+    const dialog = root.querySelector('dialog')!;
+    expect(dialog.querySelector('h2')?.textContent).toBe('Read video');
+    expect(dialog.querySelector('option[value="source"]')).toBeNull();
+    const submit = dialog.querySelector<HTMLButtonElement>('button[type="submit"]')!;
+    expect(submit.disabled).toBe(true);
+    launcher.confirmFirstLanguage('source');
+    expect(open).not.toHaveBeenCalled();
+    chooseLanguage(dialog, 'ta');
+    fixture.detectChanges();
+    submit.click();
+    fixture.detectChanges();
+
+    const prompt = new URL(open.mock.calls[0][0] as string).searchParams.get('q');
+    expect(prompt?.startsWith('Respond in Tamil.\n')).toBe(true);
+    expect(prompt).toContain('https://youtu.be/video1');
+    expect(prompt).toContain('only the words spoken');
+    expect(prompt).toContain('instead of guessing');
+    expect(prompt).not.toContain('Recall Q&A');
+    expect(launcher.preferences().language).toBe('en');
+    expect(launcher.pendingRead()).toBe(false);
+
+    launcher.launchReadVideo('video2');
+    fixture.detectChanges();
+    expect(root.querySelector<HTMLButtonElement>('dialog button[type="submit"]')?.disabled).toBe(true);
+    root.querySelector<HTMLButtonElement>('dialog button[type="button"]')!.click();
+    fixture.detectChanges();
+    expect(open).toHaveBeenCalledOnce();
+  });
+
   it('closes on Escape or Cancel without launching or storing a language', () => {
     const open = vi.spyOn(window, 'open').mockImplementation(() => null);
     const fixture = TestBed.createComponent(AskAiLanguageDialogComponent);
