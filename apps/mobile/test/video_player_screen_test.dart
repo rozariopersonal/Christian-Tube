@@ -2,7 +2,9 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:mobile/core/models/video.dart';
+import 'package:mobile/core/services/ai_search_options.dart';
 import 'package:mobile/core/theme/app_tokens.dart';
+import 'package:mobile/shared/ui/glass_dialog_frame.dart';
 import 'package:mobile/features/watch/video_player_screen.dart';
 import 'package:mobile/features/watch/widgets/video_action_bar.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -47,6 +49,52 @@ void main() {
       ),
     );
   }
+
+  testWidgets('video Ask AI controls fit a narrow dark dialog at large text',
+      (tester) async {
+    setSurfaceSize(tester, 320, 620);
+    VideoAskAiChoice? result;
+    await tester.pumpWidget(MaterialApp(
+      theme: ThemeData.dark().copyWith(extensions: const [AppTokens.dark]),
+      builder: (context, child) => MediaQuery(
+        data: MediaQuery.of(context).copyWith(textScaler: const TextScaler.linear(1.4)),
+        child: child!,
+      ),
+      home: Scaffold(
+        body: Builder(builder: (context) {
+          return TextButton(
+            onPressed: () async {
+              result = await AskAiOptions.chooseVideo(context);
+            },
+            child: const Text('Open video options'),
+          );
+        }),
+      ),
+    ));
+    await tester.tap(find.text('Open video options'));
+    await tester.pumpAndSettle();
+    expect(find.text('Read as an article'), findsOneWidget);
+    expect(find.text('Break it down for me'), findsOneWidget);
+    final dropdown = find.byKey(const ValueKey('video-ai-language-dropdown'));
+    expect(tester.getSize(dropdown).height, greaterThanOrEqualTo(48));
+    await tester.tap(dropdown);
+    await tester.pumpAndSettle();
+    final search = find.byKey(const ValueKey('ask-language-search'));
+    await tester.ensureVisible(search);
+    await tester.enterText(search, 'Tamil');
+    await tester.pumpAndSettle();
+    final tamil = find.byKey(const ValueKey('read-language-Tamil'));
+    await tester.ensureVisible(tamil);
+    await tester.tap(tamil);
+    await tester.pumpAndSettle();
+    final continueButton = find.widgetWithText(FilledButton, 'Continue');
+    await tester.ensureVisible(continueButton);
+    await tester.tap(continueButton);
+    await tester.pumpAndSettle();
+    expect(result?.language, 'Tamil');
+    expect(result?.article, isFalse);
+    expect(tester.takeException(), isNull);
+  });
 
   group('VideoPlayerScreen Responsive Layout (AGENTS.md)', () {
     for (final width in [320.0, 600.0, 840.0, 1400.0]) {
@@ -141,6 +189,15 @@ void main() {
       expect(context.findAncestorWidgetOfExactType<Material>()?.color,
           context.accent.withValues(alpha: 0.14));
       await open();
+      expect(find.byType(GlassDialogHeader), findsOneWidget);
+      expect(find.text('Response language'), findsOneWidget);
+      final selectedChip = tester.widget<FilterChip>(
+        find.widgetWithText(FilterChip, 'Break it down for me'),
+      );
+      expect(selectedChip.selected, isTrue);
+      expect(selectedChip.showCheckmark, isTrue);
+      expect(tester.getTopLeft(find.text('Cancel')).dx,
+          lessThan(tester.getTopLeft(submit).dx));
       expect(tester.getTopLeft(dropdown).dy, greaterThan(tester.getTopLeft(article).dy));
       expect(find.byType(TextField), findsNothing);
       await tester.tap(article);
@@ -166,13 +223,13 @@ void main() {
       expect((await SharedPreferences.getInstance()).getString('ask_ai_language_v1'), 'en');
 
       await open();
-      expect(find.text('Language: English'), findsOneWidget);
+      expect(find.text('English'), findsOneWidget);
       await tester.tap(article);
       await tester.pump();
-      expect(find.text('Language: Tamil'), findsOneWidget);
+      expect(find.text('Tamil'), findsOneWidget);
       await tester.tap(breakdown);
       await tester.pump();
-      expect(find.text('Language: English'), findsOneWidget);
+      expect(find.text('English'), findsOneWidget);
       await tester.tap(article);
       await tester.pump();
       await pick('Lushootseed', find.text('Use “Lushootseed”'));
