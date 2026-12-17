@@ -27,6 +27,7 @@ class VideoFeedScreen extends StatefulWidget {
   final VideoService? videoService;
   final ChannelService? channelService;
   final FeatureDiscoveryController? discoveryController;
+  final NotificationsFeedService? notificationsFeedService;
 
   const VideoFeedScreen({
     super.key,
@@ -34,6 +35,7 @@ class VideoFeedScreen extends StatefulWidget {
     this.videoService,
     this.channelService,
     this.discoveryController,
+    this.notificationsFeedService,
   });
 
   @override
@@ -50,6 +52,8 @@ class _VideoFeedScreenState extends State<VideoFeedScreen> {
       widget.channelService ?? ChannelService();
   late final AuthService _authService = widget.authService ?? AuthService();
   final VideoGroupsService _groupsService = VideoGroupsService();
+  late final NotificationsFeedService _notifications =
+      widget.notificationsFeedService ?? NotificationsFeedService.instance;
   late final FeatureDiscoveryController _discoveryController =
       widget.discoveryController ?? FeatureDiscoveryController();
   late final bool _ownsDiscoveryController =
@@ -160,6 +164,18 @@ class _VideoFeedScreenState extends State<VideoFeedScreen> {
         return raw;
     }
   }
+
+  Widget _notificationBadge(Widget icon) => ListenableBuilder(
+        listenable: _notifications,
+        builder: (context, _) {
+          final newCount = _notifications.unseenCount;
+          return Badge.count(
+            count: newCount,
+            isLabelVisible: newCount > 0,
+            child: icon,
+          );
+        },
+      );
 
   @override
   Widget build(BuildContext context) {
@@ -296,7 +312,9 @@ class _VideoFeedScreenState extends State<VideoFeedScreen> {
                     PopupMenuButton<String>(
                       key: TourTargetRegistry.instance
                           .keyFor(TourKeySlot.feedOverflowMenu),
-                      icon: const Icon(Icons.more_vert, size: _headerVisualSize),
+                      icon: _notificationBadge(
+                        const Icon(Icons.more_vert, size: _headerVisualSize),
+                      ),
                       tooltip: 'More',
                       onSelected: (value) {
                         switch (value) {
@@ -340,26 +358,18 @@ class _VideoFeedScreenState extends State<VideoFeedScreen> {
                     ),
                   ]
                 : [
-                    ListenableBuilder(
-                      listenable: NotificationsFeedService.instance,
-                      builder: (context, _) {
-                        final unseen = NotificationsFeedService.instance.unseenCount;
-                        return IconButton(
-                          iconSize: _headerVisualSize,
-                          constraints: _headerActionConstraints,
-                          visualDensity: VisualDensity.standard,
-                          icon: Badge.count(
-                            count: unseen,
-                            isLabelVisible: unseen > 0,
-                            child: const Icon(
-                              Icons.notifications_outlined,
-                              size: _headerVisualSize,
-                            ),
-                          ),
-                          tooltip: 'Notifications',
-                          onPressed: () => context.push('/notifications'),
-                        );
-                      },
+                    IconButton(
+                      iconSize: _headerVisualSize,
+                      constraints: _headerActionConstraints,
+                      visualDensity: VisualDensity.standard,
+                      icon: _notificationBadge(
+                        const Icon(
+                          Icons.notifications_outlined,
+                          size: _headerVisualSize,
+                        ),
+                      ),
+                      tooltip: 'Notifications',
+                      onPressed: () => context.push('/notifications'),
                     ),
                     IconButton(
                       key: TourTargetRegistry.instance

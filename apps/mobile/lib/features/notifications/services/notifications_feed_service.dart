@@ -3,6 +3,7 @@ import 'dart:convert';
 
 import 'package:dio/dio.dart';
 import 'package:flutter/foundation.dart';
+import 'package:flutter/widgets.dart' show AppLifecycleState, WidgetsBinding, WidgetsBindingObserver;
 import '../../../core/api/api_client.dart';
 import '../../../core/config/app_config.dart';
 import '../../auth/auth_service.dart';
@@ -95,7 +96,8 @@ class UserNotificationItem {
   }
 }
 
-class NotificationsFeedService extends ChangeNotifier {
+class NotificationsFeedService extends ChangeNotifier
+    with WidgetsBindingObserver {
   static final NotificationsFeedService instance =
       NotificationsFeedService._internal();
   factory NotificationsFeedService() => instance;
@@ -134,6 +136,8 @@ class NotificationsFeedService extends ChangeNotifier {
   String? _error;
   Future<void> _operations = Future.value();
   bool Function()? _inboxVisible;
+  bool _watching = false;
+  Timer? _foregroundRefresh;
 
   List<UserNotificationItem> get items => _activeScope == _scope
       ? List.unmodifiable(_feed.map(
@@ -152,6 +156,45 @@ class NotificationsFeedService extends ChangeNotifier {
     final id = _auth?.currentUser?.id;
     if (id == null || id.isEmpty) return null;
     return '${AppConfig.instanceId}:${Uri.encodeComponent(id)}';
+  }
+
+  /// Observe sign-in even when the app starts signed out, and catch up when
+  /// push is disabled or a background notification was missed.
+  void startWatching() {
+    if (_watching) return;
+    _watching = true;
+    final binding = WidgetsBinding.instance;
+    binding.addObserver(this);
+    _observeAccount();
+    didChangeAppLifecycleState(binding.lifecycleState ?? AppLifecycleState.resumed);
+  }
+
+  void stopWatching() {
+    if (!_watching) return;
+    _watching = false;
+    WidgetsBinding.instance.removeObserver(this);
+    _foregroundRefresh?.cancel();
+    _foregroundRefresh = null;
+    _observedAuth?.removeListener(_onAccountChange);
+    _observedAuth = null;
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (!_watching) return;
+    _foregroundRefresh?.cancel();
+    _foregroundRefresh = null;
+    if (state != AppLifecycleState.resumed) return;
+    _refreshWhileForeground();
+    _foregroundRefresh = Timer.periodic(
+      const Duration(minutes: 2),
+      (_) => _refreshWhileForeground(),
+    );
+  }
+
+  void _refreshWhileForeground() {
+    // A scheduled check must not supersede a pull-to-refresh or an open inbox.
+    if (_activeScope != null && !_isLoading) unawaited(refresh());
   }
 
   void _observeAccount() {
@@ -374,6 +417,7 @@ class NotificationsFeedService extends ChangeNotifier {
 
   @override
   void dispose() {
+    stopWatching();
     _observedAuth?.removeListener(_onAccountChange);
     _inboxVisible = null;
     _session++;

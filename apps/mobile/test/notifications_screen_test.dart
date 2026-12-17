@@ -4,6 +4,8 @@ import 'package:dio/dio.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:mobile/core/models/user.dart';
+import 'package:mobile/core/theme/app_tokens.dart';
+import 'package:mobile/features/feed/video_feed_screen.dart';
 import 'package:mobile/features/auth/auth_service.dart';
 import 'package:mobile/features/notifications/screens/notifications_screen.dart';
 import 'package:mobile/features/notifications/services/notifications_feed_service.dart';
@@ -14,6 +16,25 @@ import 'package:shared_preferences/shared_preferences.dart';
 class _MockDio extends Mock implements Dio {}
 
 class _MockAuthService extends Mock implements AuthService {}
+
+class _ObservableAuthService extends _MockAuthService {
+  @override
+  User? currentUser;
+  final _listeners = <VoidCallback>{};
+
+  @override
+  void addListener(VoidCallback listener) => _listeners.add(listener);
+
+  @override
+  void removeListener(VoidCallback listener) => _listeners.remove(listener);
+
+  void setUser(User? user) {
+    currentUser = user;
+    for (final listener in _listeners.toList()) {
+      listener();
+    }
+  }
+}
 
 class _MemoryInboxStore implements NotificationInboxStore {
   final rows = <String, String>{};
@@ -77,6 +98,7 @@ void main() {
 
   testWidgets('NotificationsScreen renders items, marks read, and opens route with playNow',
       (tester) async {
+    tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
     final mockDio = _MockDio();
     final mockAuth = _MockAuthService();
     when(() => mockAuth.currentUser).thenReturn(_reader);
@@ -233,6 +255,91 @@ void main() {
     expect(service.items, isEmpty);
     await service.markRead(markAll: true);
   });
+
+  testWidgets('signed-out startup catches sign-in and missed push without polling in background',
+      (tester) async {
+    tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
+    final dio = _MockDio();
+    final auth = _ObservableAuthService();
+    final service = NotificationsFeedService.forTesting(
+        dio: dio, authService: auth, store: _MemoryInboxStore());
+    addTearDown(service.dispose);
+    var requests = 0;
+    var items = ['first'];
+    _stubFeed(dio, () async {
+      requests++;
+      return _feedResponse(items);
+    });
+
+    service.startWatching();
+    service.startWatching();
+    await tester.pump();
+    expect(requests, 0);
+
+    auth.setUser(_reader);
+    await tester.pump();
+    expect(requests, 1);
+    expect(service.unseenCount, 1);
+
+    items = ['next', 'first'];
+    await tester.pump(const Duration(minutes: 2));
+    expect(requests, 2);
+    expect(service.unseenCount, 2);
+
+    tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.paused);
+    items = ['missed-in-background', 'next', 'first'];
+    await tester.pump(const Duration(minutes: 3));
+    expect(requests, 2);
+    tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
+    await tester.pump();
+    expect(requests, 3);
+    expect(service.unseenCount, 3);
+
+    auth.setUser(null);
+    expect(service.unseenCount, 0);
+    await tester.pump(const Duration(minutes: 2));
+    expect(requests, 3);
+    service.stopWatching();
+  });
+
+  for (final width in [320.0, 390.0]) {
+    testWidgets('feed header reflects new notifications at width $width',
+        (tester) async {
+      tester.view.physicalSize = Size(width, 700);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.reset);
+      final dio = _MockDio();
+      final auth = _MockAuthService();
+      when(() => auth.currentUser).thenReturn(_reader);
+      final service = NotificationsFeedService.forTesting(
+          dio: dio, authService: auth, store: _MemoryInboxStore());
+      addTearDown(service.dispose);
+      final headerIcon = width == 320
+          ? Icons.more_vert
+          : Icons.notifications_outlined;
+      final headerBadge = find.byWidgetPredicate((widget) =>
+          widget is Badge &&
+          widget.child is Icon &&
+          (widget.child as Icon).icon == headerIcon);
+      await tester.pumpWidget(MaterialApp(
+        theme: ThemeData(extensions: const [AppTokens.light]),
+        home: VideoFeedScreen(notificationsFeedService: service),
+      ));
+      await tester.pump(const Duration(milliseconds: 300));
+      expect(tester.widget<Badge>(headerBadge).isLabelVisible, isFalse);
+
+      _stubFeed(dio, () async => _feedResponse(['new']));
+      await service.refresh();
+      await tester.pump();
+      expect(tester.widget<Badge>(headerBadge).isLabelVisible, isTrue);
+
+      await service.refresh(markSeenIf: () => true);
+      await tester.pump();
+      expect(tester.widget<Badge>(headerBadge).isLabelVisible, isFalse);
+      expect(service.unreadCount, 1);
+      await tester.pumpWidget(const SizedBox.shrink());
+    });
+  }
 
   test('cached inbox and read state survive restart and work offline', () async {
     final dio = _MockDio();
