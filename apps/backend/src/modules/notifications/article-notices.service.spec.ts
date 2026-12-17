@@ -42,15 +42,23 @@ describe('Article notice ingestion', () => {
     };
     let head = a;
     let index = [oldArticle];
+    const comparisons = new Map<string, string>();
+    const snapshots = new Map<string, typeof index>();
     const fetchSpy = jest.spyOn(global, 'fetch').mockImplementation(async (request) => {
       const url = String(request);
       if (url.endsWith('/git/ref/heads/main')) return Response.json({ object: { type: 'commit', sha: head } });
-      if (url.includes('/compare/')) return Response.json({ status: 'ahead' });
-      if (url.endsWith('articles_index.json')) return Response.json(index);
+      if (url.includes('/compare/')) {
+        const pair = url.split('/compare/')[1].split('?')[0];
+        return Response.json({ status: comparisons.get(pair) ?? 'ahead' });
+      }
+      if (url.endsWith('articles_index.json')) {
+        const revision = url.split('/articles/')[0].split('/').pop()!;
+        return Response.json(snapshots.get(revision) ?? index);
+      }
       const article = url.includes('/wftw/') ? en : ta;
       return Response.json({ ...article, lines: [{ line: 1, text: article.title }, { line: 2, text: 'Body' }] });
     });
-    return { prisma, service: new ArticleNoticesService(prisma as any), fetchSpy,
+    return { prisma, service: new ArticleNoticesService(prisma as any), fetchSpy, comparisons, snapshots,
       release: (revision: string, rows: typeof index) => { head = revision; index = rows; } };
   }
 
@@ -110,6 +118,48 @@ describe('Article notice ingestion', () => {
     release(c, [oldArticle]);
     await expect(service.ingest(secret, { revision: c })).resolves.toEqual({ accepted: true });
     expect(prisma.contentNotice.createMany).not.toHaveBeenCalled();
+  });
+
+  it('requires current main at baseline, then accepts a trusted delayed article before an audio-only current head', async () => {
+    const { service, prisma, fetchSpy, release, snapshots } = setup();
+    release(b, [oldArticle, en]);
+    await expect(service.ingest(secret, { revision: a })).rejects.toMatchObject({ status: 409 });
+    expect(fetchSpy).toHaveBeenCalledTimes(1);
+    release(a, [oldArticle]);
+    await service.ingest(secret, { revision: a });
+
+    // The catalog is unchanged by the audio release, but the commit differs.
+    release(c, [oldArticle, en]);
+    snapshots.set(b, [oldArticle, en]);
+    await expect(service.ingest(secret, { revision: b })).resolves.toEqual({ accepted: true });
+    expect(fetchSpy).toHaveBeenCalledWith(expect.stringContaining('/compare/' + b + '...' + c),
+      expect.anything());
+    expect(fetchSpy).toHaveBeenCalledWith(expect.stringContaining('/' + b + '/articles/articles_index.json'),
+      expect.anything());
+    await service.ingest(secret, { revision: c });
+    expect(prisma.contentNotice.createMany).toHaveBeenCalledTimes(1);
+  });
+
+  it('acknowledges an unprocessed ancestor already covered by a newer checkpoint without rewinding or notifying', async () => {
+    const { service, prisma, fetchSpy, release, comparisons } = setup();
+    await service.ingest(secret, { revision: a });
+    release(c, [oldArticle, en]);
+    await service.ingest(secret, { revision: c });
+
+    comparisons.set(c + '...' + b, 'behind');
+    const before = fetchSpy.mock.calls.length;
+    await expect(service.ingest(secret, { revision: b })).resolves.toEqual({ accepted: true });
+    expect(fetchSpy.mock.calls.slice(before).map(([url]) => String(url))).toEqual([
+      expect.stringContaining('/git/ref/heads/main'),
+      expect.stringContaining('/compare/' + b + '...' + c),
+      expect.stringContaining('/compare/' + c + '...' + b),
+    ]);
+    expect(prisma.articleNoticeCheckpoint.updateMany).toHaveBeenCalledTimes(1);
+    expect(prisma.contentNotice.createMany).toHaveBeenCalledTimes(1);
+
+    comparisons.set(d + '...' + c, 'diverged');
+    await expect(service.ingest(secret, { revision: d })).rejects.toMatchObject({ status: 409 });
+    expect(prisma.articleNoticeCheckpoint.updateMany).toHaveBeenCalledTimes(1);
   });
 
   it('rejects invalid, duplicate and future rows or treats them as non-fresh', () => {

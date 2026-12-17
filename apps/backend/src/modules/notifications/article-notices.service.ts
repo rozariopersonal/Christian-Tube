@@ -50,6 +50,14 @@ async function readJson(url: string, max: number): Promise<unknown> {
   return JSON.parse(Buffer.concat(chunks).toString('utf8'));
 }
 
+// GitHub status describes the head (right side) relative to the base.
+async function compareRevisions(base: string, head: string): Promise<unknown> {
+  if (!validSha.test(base) || !validSha.test(head)) throw new Error('Invalid release comparison');
+  if (base === head) return 'identical';
+  const comparison = await readJson(api + '/compare/' + base + '...' + head + '?per_page=1', 6_000_000) as { status?: unknown };
+  return comparison.status;
+}
+
 export function parseArticleIndex(value: unknown): Article[] {
   if (!Array.isArray(value) || value.length === 0 || value.length > 35_000) {
     throw new Error('Invalid article index');
@@ -101,14 +109,23 @@ export class ArticleNoticesService {
     let candidates: Article[];
 
     try {
-      // Certify the immutable commit against the fixed release branch first.
+      // Baseline only current main. After baseline, a delayed callback may
+      // name an earlier immutable commit (e.g. an intervening audio publish).
+      // Certify its ancestry on the trusted branch before accepting it.
       const ref = await readJson(api + '/git/ref/heads/main', 8_192) as { object?: { type?: string; sha?: string } };
-      if (ref.object?.type !== 'commit' || ref.object.sha !== revision) {
-        throw new ConflictException('Revision is not the current release main');
+      const head = ref.object?.sha;
+      if (ref.object?.type !== 'commit' || typeof head !== 'string' || !validSha.test(head)) {
+        throw new Error('Release main reference is not available');
       }
-      if (previous && previous.revision !== revision) {
-        const comparison = await readJson(api + '/compare/' + previous.revision + '...' + revision + '?per_page=1', 6_000_000) as { status?: string };
-        if (comparison.status !== 'ahead') throw new ConflictException('Release main did not advance');
+      if (head !== revision) {
+        if (!previous || await compareRevisions(revision, head) !== 'ahead') {
+          throw new ConflictException('Revision is not on release main');
+        }
+      }
+      if (previous) {
+        const order = await compareRevisions(previous.revision, revision);
+        if (order === 'behind' || order === 'identical') return accepted;
+        if (order !== 'ahead') throw new ConflictException('Release main diverged from the checkpoint');
       }
 
       const articles = parseArticleIndex(await readJson(raw + '/' + revision + '/articles/articles_index.json', 8_000_000));
