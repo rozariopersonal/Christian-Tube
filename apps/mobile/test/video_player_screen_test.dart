@@ -104,7 +104,10 @@ void main() {
       await tester.pumpWidget(createSubject());
       await tester.pump(const Duration(milliseconds: 300));
       final read = find.text('Read');
-      expect(find.text('Ask AI'), findsOneWidget);
+      final ask = find.text('Ask AI');
+      expect(ask, findsOneWidget);
+      expect(tester.getTopLeft(read).dx, lessThan(tester.getTopLeft(ask).dx));
+      expect(tester.getTopLeft(read).dy, tester.getTopLeft(ask).dy);
       await tester.ensureVisible(read);
       await tester.tap(read);
       await tester.pump();

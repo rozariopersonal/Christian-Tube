@@ -208,6 +208,16 @@ function ensureYouTubeIframeApi(): Promise<void> {
                 }
 
                 <div class="bar-actions">
+                  <button type="button" class="pill-chip" (click)="readVideo()">
+                    <span class="material-symbols-rounded">auto_awesome</span>
+                    Read
+                  </button>
+
+                  <button type="button" class="pill-chip active" (click)="askAi()">
+                    <span class="material-symbols-rounded">auto_awesome</span>
+                    Ask AI
+                  </button>
+
                   <button type="button" class="pill-chip" [class.active]="isFavourite()" (click)="toggleFavourite()" [attr.aria-pressed]="isFavourite()">
                     <span class="material-symbols-rounded" [class.filled]="isFavourite()">favorite</span>
                     Favourite
@@ -263,16 +273,6 @@ function ensureYouTubeIframeApi(): Promise<void> {
                   >
                     <span class="material-symbols-rounded">share</span>
                     Share
-                  </button>
-
-                  <button type="button" class="pill-chip active" (click)="askAi()">
-                    <span class="material-symbols-rounded">auto_awesome</span>
-                    Ask AI
-                  </button>
-
-                  <button type="button" class="pill-chip" (click)="readVideo()">
-                    <span class="material-symbols-rounded">auto_awesome</span>
-                    Read
                   </button>
 
                   <button

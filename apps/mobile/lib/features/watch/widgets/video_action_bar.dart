@@ -46,6 +46,19 @@ class VideoActionBar extends StatelessWidget {
       spacing: 6,
       runSpacing: 8,
       children: [
+        if (onRead != null)
+          _ActionPill(
+            icon: Icons.auto_awesome,
+            label: 'Read',
+            onTap: onRead!,
+          ),
+        if (onAskAi != null)
+          _ActionPill(
+            icon: Icons.auto_awesome,
+            label: 'Ask AI',
+            highlighted: true,
+            onTap: onAskAi!,
+          ),
         if (matchedAudioTrack != null && onListenAudio != null)
           _ActionPill(
             icon: Icons.headphones,
@@ -62,19 +75,6 @@ class VideoActionBar extends StatelessWidget {
           label: shareLabel,
           onTap: onShare,
         ),
-        if (onAskAi != null)
-          _ActionPill(
-            icon: Icons.auto_awesome,
-            label: 'Ask AI',
-            highlighted: true,
-            onTap: onAskAi!,
-          ),
-        if (onRead != null)
-          _ActionPill(
-            icon: Icons.auto_awesome,
-            label: 'Read',
-            onTap: onRead!,
-          ),
         _ActionPill(
           icon: isSaved ? Icons.bookmark_rounded : Icons.bookmark_add_outlined,
           label: isSaved ? 'Saved' : 'Save',
