@@ -1,0 +1,208 @@
+import { Injectable, Logger } from '@nestjs/common';
+import { ConfigService } from '@nestjs/config';
+import { Interval } from '@nestjs/schedule';
+import type { ContentNotice, Prisma } from '@prisma/client';
+import type { Messaging } from 'firebase-admin/messaging';
+import { randomUUID } from 'crypto';
+import { PrismaService } from '../prisma/prisma.service';
+import { FirebaseAdminService } from './firebase-admin.service';
+
+const DAY = 86_400_000;
+const BELL_WINDOW = 30 * DAY;
+const BATCH = 500;
+const MAX_ATTEMPTS = 5;
+const TRANSIENT = new Set([
+  'messaging/server-unavailable',
+  'messaging/internal-error',
+  'messaging/quota-exceeded',
+  'messaging/message-rate-exceeded',
+  'messaging/device-message-rate-exceeded',
+]);
+
+const present = (notice: ContentNotice) => {
+  const added = notice.kind === 'channel_added';
+  return {
+    schemaVersion: 1 as const,
+    id: notice.id,
+    kind: added ? 'channel_added' as const : 'channel_removed' as const,
+    title: added ? 'New channel added' : 'Channel removed',
+    body: added ? `${notice.targetName} is now available.` : `${notice.targetName} is no longer available.`,
+    channelId: notice.targetId,
+    channelName: notice.targetName,
+    publishedAt: notice.publishedAt.toISOString(),
+  };
+};
+
+@Injectable()
+export class ChannelNoticesService {
+  private readonly logger = new Logger(ChannelNoticesService.name);
+  private running = false;
+
+  constructor(
+    private readonly prisma: PrismaService,
+    private readonly firebase: FirebaseAdminService,
+    private readonly config: ConfigService,
+  ) {}
+
+  async list(userId: string) {
+    return (await this.prisma.contentNotice.findMany({
+      where: {
+        publishedAt: { gte: new Date(Date.now() - BELL_WINDOW) },
+        OR: [{ kind: 'channel_added' }, { kind: 'channel_removed', followers: { has: userId } }],
+      },
+      orderBy: [{ publishedAt: 'desc' }, { id: 'desc' }],
+      take: 100,
+    })).map(present);
+  }
+
+  revocations() {
+    return this.prisma.channelRevocation.findMany({
+      select: { channelId: true, removedAt: true },
+      orderBy: { channelId: 'asc' },
+    });
+  }
+
+  private enqueue(
+    tx: Prisma.TransactionClient,
+    kind: 'channel_added' | 'channel_removed',
+    channel: { id: string; name: string },
+    followers: string[] = [],
+    now = new Date(),
+  ) {
+    return tx.contentNotice.create({
+      data: {
+        id: randomUUID(), kind, targetId: channel.id,
+        targetName: Array.from(channel.name).slice(0, 120).join(''),
+        publishedAt: now, followers, nextAttempt: now,
+        expiresAt: new Date(now.getTime() + DAY),
+      },
+    });
+  }
+
+  async recordRemoval(
+    tx: Prisma.TransactionClient,
+    channel: { id: string; name: string },
+    followers: string[],
+  ) {
+    const removedAt = new Date();
+    await tx.channelRevocation.upsert({
+      where: { channelId: channel.id },
+      create: { channelId: channel.id, removedAt },
+      update: { removedAt },
+    });
+    // Suppress undelivered or stale addition cards after deletion.
+    await tx.contentNotice.deleteMany({ where: { targetId: channel.id, kind: 'channel_added' } });
+    await this.enqueue(tx, 'channel_removed', channel, followers, removedAt);
+  }
+
+  async publishReady() {
+    // The normal sync machinery writes lastSyncedAt and verifies each video's
+    // public visibility. Older channels never get this new-lifecycle marker.
+    const ready = await this.prisma.channel.findMany({
+      where: {
+        noticePending: true, isActive: true, syncStatus: 'COMPLETED', lastSyncedAt: { not: null },
+        videos: { some: { publishedAt: { lte: new Date() }, duration: { notIn: ['', '0:00', '00:00', 'PT0S', 'PT0M0S'] } } },
+      },
+      select: { id: true, name: true, createdAt: true },
+      orderBy: { createdAt: 'asc' },
+      take: 20,
+    });
+    for (const channel of ready) {
+      await this.prisma.$transaction(async (tx) => {
+        const claimed = await tx.channel.updateMany({
+          where: { id: channel.id, createdAt: channel.createdAt, noticePending: true, isActive: true,
+            syncStatus: 'COMPLETED', lastSyncedAt: { not: null },
+            videos: { some: { publishedAt: { lte: new Date() }, duration: { notIn: ['', '0:00', '00:00', 'PT0S', 'PT0M0S'] } } },
+          },
+          data: { noticePending: false },
+        });
+        if (claimed.count === 1) await this.enqueue(tx, 'channel_added', channel);
+      });
+    }
+  }
+
+  @Interval(60_000)
+  async tick() {
+    if (this.running || process.env.CHANNEL_NOTICES_ENABLED === 'false') return;
+    this.running = true;
+    try {
+      await this.publishReady();
+      const now = new Date();
+      await this.prisma.contentNotice.deleteMany({
+        where: { publishedAt: { lt: new Date(now.getTime() - BELL_WINDOW) } },
+      });
+      const messaging: Messaging | undefined = this.firebase.getApp()?.messaging();
+      if (!messaging) return;
+      const due = await this.prisma.contentNotice.findMany({
+        where: { nextAttempt: { lte: now }, expiresAt: { gt: now } },
+        orderBy: { nextAttempt: 'asc' }, take: 5,
+      });
+      for (const notice of due) await this.deliver(notice, messaging);
+    } catch {
+      this.logger.warn('Channel notices worker failed; scheduled retry will reconcile');
+    } finally {
+      this.running = false;
+    }
+  }
+
+  private async deliver(notice: ContentNotice, messaging: Messaging) {
+    const lease = new Date(Date.now() + 5 * 60_000);
+    const claimed = await this.prisma.contentNotice.updateMany({
+      where: { id: notice.id, nextAttempt: notice.nextAttempt },
+      data: { nextAttempt: lease },
+    });
+    if (claimed.count !== 1) return;
+
+    const instanceId = this.config.get<string>('instanceId') || process.env.INSTANCE_ID || 'christian_tube';
+    const devices = await this.prisma.userDeviceToken.findMany({
+      where: {
+        platform: 'android', instanceId, user: { isBlocked: false },
+        id: notice.retryIds.length ? { in: notice.retryIds } : { gt: notice.cursor },
+        createdAt: { lte: notice.publishedAt },
+        ...(notice.kind === 'channel_removed' ? { userId: { in: notice.followers } } : {}),
+      },
+      select: { id: true, token: true }, orderBy: { id: 'asc' }, take: BATCH,
+    });
+
+    const batchEnd = notice.retryIds.length ? notice.batchEnd : devices[devices.length - 1]?.id ?? notice.cursor;
+    const batchFull = notice.retryIds.length ? notice.batchFull : devices.length === BATCH;
+    let retryIds: string[] = [];
+    let accepted = 0;
+    if (devices.length) {
+      const { id, schemaVersion, ...fields } = present(notice);
+      try {
+        const response = await messaging.sendEachForMulticast({
+          tokens: devices.map((device) => device.token),
+          data: { ...fields, noticeId: id, schemaVersion: String(schemaVersion), type: 'content_notice' },
+          android: { priority: 'high', ttl: DAY },
+        });
+        accepted = response.successCount;
+        retryIds = devices.filter((_, index) => {
+          const error = response.responses[index]?.error;
+          return error && TRANSIENT.has(error.code);
+        }).map(({ id }) => id);
+      } catch {
+        retryIds = devices.map(({ id }) => id);
+      }
+    }
+
+    const attempts = notice.attempts + 1;
+    const pause = retryIds.length > 0 && attempts < MAX_ATTEMPTS;
+    const updated = await this.prisma.contentNotice.updateMany({
+      where: { id: notice.id, nextAttempt: lease },
+      data: pause
+        ? { attempts, retryIds, batchEnd, batchFull, nextAttempt: new Date(Date.now() + 60_000 * 2 ** (attempts - 1)) }
+        : {
+            attempts: 0,
+            cursor: batchEnd,
+            retryIds: [], batchEnd: "", batchFull: false,
+            nextAttempt: batchFull ? new Date() : null,
+          },
+    });
+    if (updated.count === 1) {
+      this.logger.log(
+        `Channel notice ${notice.id}: Firebase accepted=${accepted} retrying=${pause ? retryIds.length : 0} dropped=${devices.length - accepted - (pause ? retryIds.length : 0)}`,
+      );
+    }
+  }
+}

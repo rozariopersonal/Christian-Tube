@@ -5,11 +5,13 @@ import 'package:shared_preferences/shared_preferences.dart';
 import '../../core/api/api_client.dart';
 import '../../core/models/video.dart';
 import '../../core/models/short.dart';
+import '../notifications/services/channel_revocations.dart';
 
 class VideoService extends ChangeNotifier {
   static final VideoService _instance = VideoService._internal();
   factory VideoService() => _instance;
   VideoService._internal({Dio? dio}) : _dio = dio ?? ApiClient().dio {
+    ChannelRevocations.instance.addListener(_invalidateChannel);
     _loadCachedFeed();
   }
 
@@ -38,9 +40,22 @@ class VideoService extends ChangeNotifier {
   Set<String> _subscribedChannelIds = {};
   bool _onlySubscribed = true;
 
+  void _invalidateChannel() {
+    final id = ChannelRevocations.instance.lastChannelId;
+    if (id == null) return;
+    _requestGeneration++;
+    _isLoading = false;
+    _offset = 0;
+    _hasMore = true;
+    _videos = _videos.where((video) => video.channelId != id).toList();
+    notifyListeners();
+  }
+
   Future<void> _loadCachedFeed() async {
+    final revision = ChannelRevocations.instance.revision;
     try {
       final prefs = await SharedPreferences.getInstance();
+      if (revision != ChannelRevocations.instance.revision) return;
       final cachedJson = prefs.getString('ct_cached_home_feed');
       if (cachedJson != null && _videos.isEmpty) {
         final List<dynamic> list = jsonDecode(cachedJson);
@@ -56,8 +71,10 @@ class VideoService extends ChangeNotifier {
   }
 
   Future<void> _saveCachedFeed(List<Video> videos) async {
+    final revision = ChannelRevocations.instance.revision;
     try {
       final prefs = await SharedPreferences.getInstance();
+      if (revision != ChannelRevocations.instance.revision) return;
       final jsonStr = jsonEncode(videos.take(25).map((v) => v.toJson()).toList());
       await prefs.setString('ct_cached_home_feed', jsonStr);
     } catch (_) {}

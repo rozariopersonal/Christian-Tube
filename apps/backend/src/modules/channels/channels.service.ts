@@ -15,6 +15,7 @@ import { PrismaService } from '../prisma/prisma.service';
 import { SyncService } from '../sync/sync.service';
 import { CacheService } from '../cache/cache.service';
 import { VideoVectorService } from '../video-vector/video-vector.service';
+import { ChannelNoticesService } from '../notifications/channel-notices.service';
 import { AdminPushService } from '../notifications/admin-push.service';
 
 @Injectable()
@@ -28,6 +29,7 @@ export class ChannelsService {
     @Optional() private readonly cache?: CacheService,
     @Optional() private readonly videoVector?: VideoVectorService,
     @Optional() private readonly push?: AdminPushService,
+    @Optional() private readonly notices?: ChannelNoticesService,
   ) {}
 
   isAdmin(email?: string): boolean {
@@ -446,6 +448,7 @@ export class ChannelsService {
       },
       create: {
         id: channelId,
+        noticePending: true,
         name: channelName,
         category: data.category || 'General',
         language: data.language || 'English',
@@ -523,37 +526,44 @@ export class ChannelsService {
 
   async removeChannel(id: string) {
     try {
-      // Preserve curated / group-organized videos by detaching their channelId
-      await this.prisma.video.updateMany({
-        where: {
-          channelId: id,
-          OR: [{ groupId: { not: null } }, { curatedAt: { not: null } }],
-        },
-        data: { channelId: null },
-      });
-
-      // Capture only non-curated channel video IDs for deletion & vector cleanup.
-      const existingVideos = await this.prisma.video.findMany({
-        where: { channelId: id },
-        select: { id: true },
-      });
-      const videoIds = existingVideos.map((v) => v.id);
-
-      if (videoIds.length > 0) {
-        await this.prisma.audioTrack.deleteMany({
-          where: { youtubeVideoId: { in: videoIds } },
+      const { deleted, videoIds } = await this.prisma.$transaction(async (tx) => {
+        // Preserve curated / group-organized videos by detaching their channelId
+        await tx.video.updateMany({
+          where: {
+            channelId: id,
+            OR: [{ groupId: { not: null } }, { curatedAt: { not: null } }],
+          },
+          data: { channelId: null },
         });
-      }
-      await this.prisma.audioSeries.deleteMany({
-        where: { channelId: id, groupId: null },
-      });
 
-      await this.prisma.video.deleteMany({
-        where: { channelId: id },
-      });
+        // Capture only non-curated channel video IDs for deletion & vector cleanup.
+        const existingVideos = await tx.video.findMany({
+          where: { channelId: id },
+          select: { id: true },
+        });
+        const videoIds = existingVideos.map((v) => v.id);
 
-      const deleted = await this.prisma.channel.delete({
-        where: { id },
+        if (videoIds.length > 0) {
+          await tx.audioTrack.deleteMany({
+            where: { youtubeVideoId: { in: videoIds } },
+          });
+        }
+        await tx.audioSeries.deleteMany({
+          where: { channelId: id, groupId: null },
+        });
+
+        await tx.video.deleteMany({
+          where: { channelId: id },
+        });
+
+        const followers = this.notices ? await tx.channelSubscription.findMany({
+          where: { channelId: id, isActive: true }, select: { userId: true },
+        }) : [];
+        const deleted = await tx.channel.delete({
+          where: { id },
+        });
+        await this.notices?.recordRemoval(tx, deleted, followers.map(({ userId }) => userId));
+        return { deleted, videoIds };
       });
 
       await this.cache?.invalidate('channels', 'videos', 'video-search', 'audio', 'groups');

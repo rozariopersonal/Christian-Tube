@@ -390,3 +390,35 @@ describe('ChannelsService channel requests & search', () => {
     });
   });
 });
+describe('channel notice lifecycle wiring', () => {
+  it('tombstones explicit removal in the same transaction and preserves curated videos', async () => {
+    const channel = { id: 'UC-one', name: 'One' };
+    const tx = {
+      video: {
+        updateMany: jest.fn(),
+        findMany: jest.fn().mockResolvedValue([{ id: 'non-curated' }]),
+        deleteMany: jest.fn(),
+      },
+      audioTrack: { deleteMany: jest.fn() },
+      audioSeries: { deleteMany: jest.fn() },
+      channelSubscription: { findMany: jest.fn().mockResolvedValue([{ userId: 'follower' }]) },
+      channel: { delete: jest.fn().mockResolvedValue(channel) },
+    };
+    const prisma = { $transaction: jest.fn(async (callback) => callback(tx)) };
+    const cache = { invalidate: jest.fn() };
+    const notices = { recordRemoval: jest.fn() };
+    const service = new ChannelsService(
+      prisma as any, {} as any, {} as any, cache as any, undefined, undefined, notices as any,
+    );
+
+    expect(await service.removeChannel(channel.id)).toEqual(expect.objectContaining({ channel }));
+    expect(tx.video.updateMany).toHaveBeenCalledWith({
+      where: { channelId: channel.id, OR: [{ groupId: { not: null } }, { curatedAt: { not: null } }] },
+      data: { channelId: null },
+    });
+    expect(tx.channelSubscription.findMany.mock.invocationCallOrder[0])
+      .toBeLessThan(tx.channel.delete.mock.invocationCallOrder[0]);
+    expect(notices.recordRemoval).toHaveBeenCalledWith(tx, channel, ['follower']);
+    expect(cache.invalidate).toHaveBeenCalledWith('channels', 'videos', 'video-search', 'audio', 'groups');
+  });
+});

@@ -201,6 +201,7 @@ model Channel {
   category        String?
   language        String?
   isActive        Boolean        @default(true)
+  noticePending   Boolean        @default(false)
   syncCursor      String?
   syncStatus      String         @default("IDLE")
   lastSyncedAt    DateTime?
@@ -759,4 +760,28 @@ model DiscoveryNudgeEvent {
 model WebSubPushPending {
   videoId   String @id
   channelId String
+}
+
+model ContentNotice {
+  id          String   @id
+  kind        String
+  targetId   String
+  targetName String
+  publishedAt DateTime @default(now())
+  followers   String[]
+  nextAttempt DateTime?
+  expiresAt   DateTime
+  cursor      String   @default("")
+  attempts    Int      @default(0)
+  retryIds    String[] @default([])
+  batchEnd    String   @default("")
+  batchFull   Boolean  @default(false)
+
+  @@index([publishedAt])
+  @@index([nextAttempt])
+}
+
+model ChannelRevocation {
+  channelId String   @id
+  removedAt DateTime
 }

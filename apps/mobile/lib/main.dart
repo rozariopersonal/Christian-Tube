@@ -35,6 +35,11 @@ import 'features/history/history_screen.dart';
 import 'features/micro_feed/micro_feed_screen.dart';
 import 'features/feed/video_service.dart';
 import 'features/notifications/screens/notifications_screen.dart';
+import 'features/notifications/services/content_notice.dart';
+import 'features/notifications/services/channel_revocations.dart';
+import 'features/notifications/services/pending_content_notices.dart';
+import 'features/auth/services/auth_token_store.dart';
+import 'features/channels/channel_detail_screen.dart';
 import 'features/notifications/services/notifications_feed_service.dart';
 import 'features/playlists/screens/playlist_detail_screen.dart';
 import 'features/playlists/screens/playlists_screen.dart';
@@ -288,6 +293,36 @@ class _ChristianAppState extends State<ChristianApp> {
                       : const SizedBox.shrink();
                 },
               ),
+            GoRoute(
+              path: '/channels/:channelId',
+              builder: (context, state) => ChannelDetailScreen(
+                channelId: state.pathParameters['channelId']!,
+                channelService: _channelService,
+              ),
+            ),
+            GoRoute(
+              path: '/notifications/notice',
+              builder: (context, state) {
+                final notice = state.extra;
+                if (notice is! ContentNotice) return const NotificationsScreen();
+                return Scaffold(
+                  appBar: AppBar(title: const Text('Notification')),
+                  body: Center(
+                    child: ConstrainedBox(
+                      constraints: const BoxConstraints(maxWidth: 640),
+                      child: ListView(
+                        padding: const EdgeInsets.all(24),
+                        children: [
+                          Text(notice.title, style: Theme.of(context).textTheme.headlineSmall),
+                          const SizedBox(height: 12),
+                          Text(notice.body),
+                        ],
+                      ),
+                    ),
+                  ),
+                );
+              },
+            ),
             GoRoute(
               path: '/channels',
               builder: (context, state) => ChannelsScreen(
@@ -561,6 +596,7 @@ class _ChristianAppState extends State<ChristianApp> {
             GoRoute(
               path: '/notifications',
               builder: (context, state) => NotificationsScreen(
+                onOpenNotice: _openContentNotice,
                 onOpenRoute: (route, {bool playNow = false}) {
                   unawaited(VideoService().refreshVideos());
                   if (route.startsWith('/watch/')) {
@@ -601,7 +637,9 @@ class _ChristianAppState extends State<ChristianApp> {
       onNavigate: (route) => _handleNotificationOpen(route),
       authService: _authService,
     );
-    NotificationsFeedService.instance.startWatching(authService: _authService);
+    NotificationsFeedService.instance
+      ..onChannelRemoved = ChannelRevocations.instance.apply
+      ..startWatching(authService: _authService);
     // Initialize admin FCM push & pending badge when signed in as Admin
     _wasAdmin = _authService.isAdmin;
     if (_wasAdmin) {
@@ -630,8 +668,55 @@ class _ChristianAppState extends State<ChristianApp> {
     });
   }
 
+  Future<void> _openContentNotice(ContentNotice notice) async {
+    final revocations = ChannelRevocations.instance;
+    try {
+      await revocations.load();
+    } catch (_) {
+      // A damaged local marker should not prevent opening the notice.
+    }
+    if (!mounted) return;
+    final id = notice.channelId;
+    if (notice.opensChannel && id != null &&
+        !revocations.invalidates(id, notice.publishedAt)) {
+      _router.push('/channels/${Uri.encodeComponent(id)}');
+    } else {
+      _router.push('/notifications/notice', extra: notice);
+    }
+  }
+
+  Future<void> _handleContentNotificationOpen(
+    Map<String, dynamic> data,
+  ) async {
+    final notice = ContentNotice.parse(data);
+    final owner = data['notificationOwner'];
+    if (notice == null || owner is! String || owner.isEmpty) return;
+    final active = _authService.currentUser?.id;
+    // A cold launch may tap before AuthService has restored the cached user.
+    final cached = active ?? (await AuthTokenStore.instance.readUser())?.id;
+    if (cached != owner) return;
+    try {
+      final scope = '${AppConfig.instanceId}:${Uri.encodeComponent(owner)}';
+      await PendingContentNotices.write(scope, notice, read: true);
+      if (active == owner) {
+        unawaited(NotificationsFeedService.instance.refresh());
+      }
+    } catch (e) {
+      debugPrint('Could not save opened content notice: $e');
+    }
+    final current = _authService.currentUser?.id;
+    if (current != null && current != owner) {
+      return;
+    }
+    await _openContentNotice(notice);
+  }
+
   void _handleNotificationOpen(String rawPayload) {
     final parsed = NotificationService.parsePayload(rawPayload);
+    if (parsed['type'] == 'content_notice') {
+      unawaited(_handleContentNotificationOpen(parsed));
+      return;
+    }
     final route = parsed['route']?.toString().trim() ?? rawPayload.trim();
     if (route.isEmpty) return;
 

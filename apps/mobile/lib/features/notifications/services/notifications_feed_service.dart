@@ -8,6 +8,8 @@ import '../../../core/api/api_client.dart';
 import '../../../core/config/app_config.dart';
 import '../../auth/auth_service.dart';
 import 'notification_inbox_store.dart';
+import 'content_notice.dart';
+import 'pending_content_notices.dart';
 
 class UserNotificationItem {
   final String videoId;
@@ -22,6 +24,21 @@ class UserNotificationItem {
   final String? channelThumbnail;
   final String route;
   final bool isRead;
+  final ContentNotice? notice;
+
+  factory UserNotificationItem.fromNotice(ContentNotice notice) =>
+      UserNotificationItem(
+        videoId: notice.inboxId,
+        title: notice.title,
+        publishedAt: notice.publishedAt,
+        type: 'NOTICE',
+        mediaKind: 'NOTICE',
+        channelId: notice.channelId,
+        channelName: notice.channelName ?? '',
+        route: '',
+        notice: notice,
+        isRead: false,
+      );
 
   const UserNotificationItem({
     required this.videoId,
@@ -36,6 +53,7 @@ class UserNotificationItem {
     this.channelThumbnail,
     required this.route,
     required this.isRead,
+    this.notice,
   });
 
   UserNotificationItem copyWith({bool? isRead}) {
@@ -52,6 +70,7 @@ class UserNotificationItem {
       channelThumbnail: channelThumbnail,
       route: route,
       isRead: isRead ?? this.isRead,
+      notice: notice,
     );
   }
 
@@ -67,9 +86,15 @@ class UserNotificationItem {
         'channelName': channelName,
         'channelThumbnail': channelThumbnail,
         'route': route,
+        if (notice != null) 'notice': notice!.toJson(),
       };
 
   factory UserNotificationItem.fromJson(Map<String, dynamic> json) {
+    final rawNotice = json['notice'];
+    if (rawNotice is Map<String, dynamic>) {
+      final notice = ContentNotice.parse(rawNotice);
+      if (notice != null) return UserNotificationItem.fromNotice(notice);
+    }
     final videoId = json['videoId']?.toString() ?? '';
     final type = json['type']?.toString() ?? 'VIDEO';
     final mediaKind = json['mediaKind']?.toString() ?? 'VIDEO';
@@ -135,6 +160,7 @@ class NotificationsFeedService extends ChangeNotifier
   bool _receivedFeed = false;
   bool _isLoading = false;
   String? _error;
+  Future<void> Function(String channelId, DateTime removedAt)? onChannelRemoved;
   Future<void> _operations = Future.value();
   bool Function()? _inboxVisible;
   bool _watching = false;
@@ -342,6 +368,7 @@ class NotificationsFeedService extends ChangeNotifier
 
     bool isCurrentFetch() => _isCurrent(scope, session) && request == _fetch;
 
+    Future<void>? pendingContent;
     try {
       await _enqueue(() async {
         if (!isCurrentFetch()) return;
@@ -358,6 +385,17 @@ class NotificationsFeedService extends ChangeNotifier
       });
       if (!isCurrentFetch()) return;
 
+      if (_watching) {
+        try {
+          await PendingContentNotices.drain(scope, (notice, read) async {
+            if (!isCurrentFetch()) return false;
+            return receiveNotice(notice, markRead: read);
+          });
+        } catch (e) {
+          debugPrint('Pending content notices warning: $e');
+        }
+      }
+      pendingContent = _refreshContent(scope, session, isCurrentFetch, markSeenIf);
       // Network stays out of the storage queue: local reads still work offline
       // or while an HTTP refresh is waiting. Old responses cannot win.
       final response = await _dio.get(
@@ -378,7 +416,7 @@ class NotificationsFeedService extends ChangeNotifier
         if (!isCurrentFetch()) return;
         final canSave = await _hydrate(scope, session);
         if (!isCurrentFetch()) return;
-        _feed = incoming;
+        _feed = _merge(incoming, _feed.where((item) => item.notice != null));
         _receivedFeed = true;
         if (_shouldMarkSeen(markSeenIf)) _markFeedSeen();
         if (canSave) await _persist(scope, _read);
@@ -389,11 +427,107 @@ class NotificationsFeedService extends ChangeNotifier
         debugPrint('NotificationsFeedService refresh warning: $e');
       }
     } finally {
+      await pendingContent;
       if (isCurrentFetch()) {
         _isLoading = false;
         notifyListeners();
       }
     }
+  }
+
+
+  List<UserNotificationItem> _merge(
+    Iterable<UserNotificationItem> first,
+    Iterable<UserNotificationItem> second,
+  ) {
+    final byId = {for (final item in second) item.videoId: item};
+    for (final item in first) {
+      byId[item.videoId] = item;
+    }
+    final merged = byId.values.toList()
+      ..sort((a, b) => b.publishedAt.compareTo(a.publishedAt));
+    return merged.take(_feedLimit).toList();
+  }
+
+  Future<void> _refreshContent(
+    String scope,
+    int session,
+    bool Function() isCurrentFetch,
+    bool Function()? markSeenIf,
+  ) async {
+    await Future.wait([
+      _refreshNotices(scope, session, isCurrentFetch, markSeenIf),
+      _refreshRevocations(isCurrentFetch),
+    ]);
+  }
+
+  Future<void> _refreshNotices(
+    String scope,
+    int session,
+    bool Function() isCurrentFetch,
+    bool Function()? markSeenIf,
+  ) async {
+    try {
+      final response = await _dio.get('/notifications/notices');
+      final data = response.data;
+      if (!isCurrentFetch() || response.statusCode != 200 || data is! List) return;
+      final notices = data.whereType<Map<String, dynamic>>()
+          .map(ContentNotice.parse).whereType<ContentNotice>().toList();
+      for (final notice in notices.where((notice) => notice.removesChannel)) {
+        if (!isCurrentFetch()) return;
+        await onChannelRemoved?.call(notice.channelId!, notice.publishedAt);
+      }
+      await _enqueue(() async {
+        if (!isCurrentFetch()) return;
+        final canSave = await _hydrate(scope, session);
+        if (!isCurrentFetch()) return;
+        _feed = _merge(notices.map(UserNotificationItem.fromNotice), _feed);
+        if (_shouldMarkSeen(markSeenIf)) _markFeedSeen();
+        if (canSave) await _persist(scope, _read);
+        if (isCurrentFetch()) notifyListeners();
+      });
+    } catch (e) {
+      debugPrint('Content notices refresh warning: $e');
+    }
+  }
+
+  Future<void> _refreshRevocations(bool Function() isCurrentFetch) async {
+    if (onChannelRemoved == null) return;
+    try {
+      final response = await _dio.get('/notifications/channel-revocations');
+      final data = response.data;
+      if (!isCurrentFetch() || response.statusCode != 200 || data is! List) return;
+      for (final item in data.whereType<Map<String, dynamic>>()) {
+        if (!isCurrentFetch()) return;
+        final id = ContentNotice.validChannelId(item['channelId']);
+        final date = DateTime.tryParse(item['removedAt']?.toString() ?? '');
+        if (id != null && date != null) await onChannelRemoved?.call(id, date);
+      }
+    } catch (e) {
+      debugPrint('Channel revocations refresh warning: $e');
+    }
+  }
+
+  Future<bool> receiveNotice(ContentNotice notice, {bool markRead = false}) {
+    _observeAccount();
+    final scope = _scope;
+    final session = _session;
+    if (scope == null) return Future.value(false);
+    return _enqueue(() async {
+      if (!_isCurrent(scope, session)) return false;
+      final canSave = await _hydrate(scope, session);
+      if (!_isCurrent(scope, session)) return false;
+      if (notice.removesChannel) {
+        await onChannelRemoved?.call(notice.channelId!, notice.publishedAt);
+      }
+      if (!_isCurrent(scope, session)) return false;
+      _feed = _merge([UserNotificationItem.fromNotice(notice)], _feed);
+      if (_shouldMarkSeen(null)) _markFeedSeen();
+      if (markRead) _read = _remember(_read, [notice.inboxId]);
+      final saved = canSave && await _persist(scope, _read);
+      if (_isCurrent(scope, session)) notifyListeners();
+      return saved;
+    });
   }
 
   Future<bool> markRead({String? videoId, bool markAll = false}) {

@@ -6,17 +6,20 @@ import '../../playlists/services/watch_later_service.dart';
 import '../../../core/services/notification_service.dart';
 import '../../auth/auth_service.dart';
 import '../services/notifications_feed_service.dart';
+import '../services/content_notice.dart';
 
 class NotificationsScreen extends StatefulWidget {
   final NotificationsFeedService? feedService;
   final void Function(String route, {bool playNow})? onOpenRoute;
   final Future<bool> Function(Video)? onSaveWatchLater;
+  final void Function(ContentNotice)? onOpenNotice;
 
   const NotificationsScreen({
     super.key,
     this.feedService,
     this.onOpenRoute,
     this.onSaveWatchLater,
+    this.onOpenNotice,
   });
 
   @override
@@ -201,6 +204,30 @@ class _NotificationsScreenState extends State<NotificationsScreen> {
                     itemCount: items.length,
                     itemBuilder: (context, index) {
                       final item = items[index];
+                      final notice = item.notice;
+                      if (notice != null) {
+                        final scheme = Theme.of(context).colorScheme;
+                        return ListTile(
+                          tileColor: item.isRead ? null : scheme.surfaceContainer,
+                          leading: Icon(notice.removesChannel
+                              ? Icons.remove_circle_outline
+                              : notice.opensChannel
+                                  ? Icons.add_circle_outline
+                                  : Icons.notifications_outlined),
+                          title: Text(notice.title),
+                          subtitle: Text(
+                            '${notice.body}\n${_formatRelativeTime(notice.publishedAt)}',
+                          ),
+                          trailing: item.isRead ? null : Icon(
+                            Icons.circle, size: 8, color: scheme.primary,
+                            semanticLabel: 'Unread',
+                          ),
+                          onTap: () {
+                            unawaited(_service.markRead(videoId: notice.inboxId));
+                            widget.onOpenNotice?.call(notice);
+                          },
+                        );
+                      }
                       return InkWell(
                         onTap: () => _openItem(item),
                         child: Container(
