@@ -270,6 +270,11 @@ export class ChannelNoticesService {
       select: { id: true, token: true }, orderBy: { id: 'asc' }, take: BATCH,
     });
 
+    // Public additions only. Never render follower-private notices outside the app.
+    const nativeTray = instanceId === 'christian_tube' &&
+      process.env.CACHE_PREFIX === 'ct:christian_tube_alpha' &&
+      notice.kind === 'channel_added' &&
+      process.env.ALPHA_NATIVE_TRAY_CHANNEL_ID === notice.targetId;
     const batchEnd = notice.retryIds.length ? notice.batchEnd : devices[devices.length - 1]?.id ?? notice.cursor;
     const batchFull = notice.retryIds.length ? notice.batchFull : devices.length === BATCH;
     let retryIds: string[] = [];
@@ -284,8 +289,16 @@ export class ChannelNoticesService {
             ...fields,
             ...(notice.kind === 'article_added' ? { body: 'Read the latest article in ChristianApp.' } : {}),
             noticeId: id, schemaVersion, type: 'content_notice',
+            ...(nativeTray ? { trayRenderer: 'android' } : {}),
           }).map(([name, value]) => [name, String(value)])),
-          android: { priority: 'high', ttl: DAY },
+          android: {
+            priority: 'high', ttl: DAY,
+            ...(nativeTray ? { notification: {
+              title: String(fields.title), body: String(fields.body),
+              channelId: 'christian_tube_main_channel',
+              icon: 'ic_stat_christianapp', tag: `channel-notice:${id}`,
+            } } : {}),
+          },
         });
         accepted = response.successCount;
         retryIds = devices.filter((_, index) => {
@@ -312,7 +325,7 @@ export class ChannelNoticesService {
     });
     if (updated.count === 1) {
       this.logger.log(
-        `Channel notice ${notice.id}: Firebase accepted=${accepted} retrying=${pause ? retryIds.length : 0} dropped=${devices.length - accepted - (pause ? retryIds.length : 0)}`,
+        `Channel notice ${notice.id}: tray=${nativeTray ? 'android' : 'app'} Firebase accepted=${accepted} retrying=${pause ? retryIds.length : 0} dropped=${devices.length - accepted - (pause ? retryIds.length : 0)}`,
       );
     }
   }

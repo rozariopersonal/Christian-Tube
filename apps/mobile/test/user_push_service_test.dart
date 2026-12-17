@@ -200,6 +200,29 @@ void main() {
     )).called(1);
   });
 
+  test('background Android-rendered channel notice is not posted again', () async {
+    final notifier = _MockNotificationService();
+    await UserPushService.instance.handleIncomingPushMessage(
+      const RemoteMessage(
+        notification: RemoteNotification(title: 'New channel added'),
+        data: {
+          'type': 'content_notice',
+          'schemaVersion': '1',
+          'noticeId': 'pilot-times-square-church',
+          'kind': 'channel_added',
+          'trayRenderer': 'android',
+          'channelId': 'UCo-7UxMxgj-WCbG1ExLcylg',
+          'title': 'New channel added',
+          'body': 'Times Square Church is now available.',
+          'publishedAt': '2026-12-17T00:00:00Z',
+        },
+      ),
+      isBackground: true,
+      notificationService: notifier,
+    );
+    verifyZeroInteractions(notifier);
+  });
+
   test('video notification IDs remain stable for redelivery', () {
     expect(UserPushService.notificationIdForVideo('vid99'), 112201457);
     expect(UserPushService.notificationIdForVideo('vid100'), isNot(112201457));

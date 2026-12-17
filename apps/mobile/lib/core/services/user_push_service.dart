@@ -273,6 +273,14 @@ class UserPushService with WidgetsBindingObserver {
     Dio? imageDio,
   }) async {
     if (message.data['type'] == 'content_notice') {
+      // Android already posts pilot messages in the background. The durable bell
+      // catches up independently; foreground and data-only messages stay local.
+      if (isBackground &&
+          message.notification != null &&
+          message.data['kind'] == 'channel_added' &&
+          message.data['trayRenderer'] == 'android') {
+        return;
+      }
       await _handleContentNotice(
         message, isBackground: isBackground, notificationService: notificationService,
         imageDio: imageDio,
