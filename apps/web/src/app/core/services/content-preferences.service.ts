@@ -1,4 +1,4 @@
-import { Injectable, effect, inject, signal, untracked } from '@angular/core';
+import { Injectable, Injector, effect, inject, signal, untracked } from '@angular/core';
 import { AuthService } from '../auth/auth.service';
 import { WebAnalyticsService } from '../analytics/web-analytics.service';
 import { APP_COLOR_THEMES, AppColorTheme, ThemeMode, ThemeService } from '../theme/theme.service';
@@ -50,7 +50,8 @@ export function resolveDefaultWebRoute(page: string | null | undefined): string 
 export class ContentPreferencesService {
   private readonly auth = inject(AuthService);
   private readonly theme = inject(ThemeService);
-  private readonly appearance = inject(ReaderAppearanceService);
+  // Language-only consumers must not start loading the Bible catalog.
+  private readonly injector = inject(Injector);
   private readonly userSync = inject(UserSyncService);
   private readonly analytics = inject(WebAnalyticsService);
 
@@ -88,7 +89,7 @@ export class ContentPreferencesService {
           }
         }
         if (!pending['pref:primaryBibleVersionId'] && remote.primaryBibleVersionId) {
-          this.appearance.setPrimaryBibleVersion(remote.primaryBibleVersionId, false);
+          this.injector.get(ReaderAppearanceService).setPrimaryBibleVersion(remote.primaryBibleVersionId, false);
         }
         if (
           !pending['pref:themeMode'] &&

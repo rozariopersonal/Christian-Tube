@@ -3,6 +3,7 @@ import '../../core/theme/app_tokens.dart';
 import '../../core/layout/content_width.dart';
 import '../../shared/ui/channel_follow_tile.dart';
 import '../channels/channel_detail_screen.dart';
+import '../channels/channel_ranking.dart';
 import '../channels/channel_service.dart';
 
 class SubscriptionsScreen extends StatelessWidget {
@@ -18,10 +19,12 @@ class SubscriptionsScreen extends StatelessWidget {
         automaticallyImplyLeading: false,
       ),
       body: AnimatedBuilder(
-        animation: channelService,
+        animation: Listenable.merge([channelService, ChannelRanking.changes]),
         builder: (context, _) {
           final subscribedIds = channelService.subscribedChannelIds;
-          final subs = channelService.channels.where((c) => subscribedIds.contains(c.id)).toList();
+          final subs = ChannelRanking.current().channels(
+            channelService.channels.where((c) => subscribedIds.contains(c.id)),
+          );
 
           if (subs.isEmpty) {
             return Center(

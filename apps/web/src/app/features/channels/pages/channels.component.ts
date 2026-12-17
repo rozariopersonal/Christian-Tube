@@ -703,7 +703,7 @@ export class ChannelsComponent implements OnInit {
     () => this.videoRequests().filter((r) => r.status === 'PENDING').length,
   );
   readonly search = signal<string>('');
-  readonly selectedLanguages = signal<string[]>(this.prefs.preferredLanguages());
+  readonly selectedLanguages = signal<string[]>(this.auth.isAdmin() ? this.prefs.preferredLanguages() : []);
   readonly statusFilter = signal<'all' | 'active' | 'suspended'>('all');
   readonly modalMode = signal<'request' | 'add' | null>(null);
   readonly modalInitialQuery = signal<string>('');
@@ -717,7 +717,8 @@ export class ChannelsComponent implements OnInit {
 
   constructor() {
     effect(() => {
-      this.selectedLanguages.set(this.prefs.preferredLanguages());
+      const isAdmin = this.auth.isAdmin();
+      this.selectedLanguages.set(isAdmin ? this.prefs.preferredLanguages() : []);
     });
 
     effect(() => {
@@ -804,7 +805,8 @@ export class ChannelsComponent implements OnInit {
     const allLangs = selLangs.length === 0 || selLangs.includes('All');
     const langSet = new Set(selLangs.map((l) => l.toLowerCase()));
     const st = this.statusFilter();
-    return this.channelService.channels().filter((c) => {
+    const list = this.auth.isAdmin() ? this.channelService.channels() : this.channelService.rankedChannels();
+    return list.filter((c) => {
       if (this.auth.isAdmin()) {
         if (st === 'active' && !c.isActive) return false;
         if (st === 'suspended' && c.isActive) return false;

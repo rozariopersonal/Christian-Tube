@@ -495,9 +495,7 @@ void main() {
       final service = NotificationsFeedService.forTesting(
           dio: dio, authService: auth, store: _MemoryInboxStore());
       addTearDown(service.dispose);
-      final headerIcon = width == 320
-          ? Icons.more_vert
-          : Icons.notifications_outlined;
+      const headerIcon = Icons.notifications_outlined;
       final headerBadge = find.byWidgetPredicate((widget) =>
           widget is Badge &&
           widget.child is Icon &&

@@ -990,7 +990,7 @@ export class MainShellComponent implements OnInit {
     const q = this.searchText().trim().toLowerCase();
     if (!q) return [];
     return this.channels
-      .channels()
+      .rankedChannels()
       .filter((c) => c.title.toLowerCase().includes(q))
       .slice(0, 4);
   });
