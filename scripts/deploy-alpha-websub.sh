@@ -4,8 +4,9 @@ set -euo pipefail
 : "${CLOUDFLARE_ACCOUNT_ID:?missing Cloudflare account ID}"
 : "${CLOUDFLARE_API_TOKEN:?missing Cloudflare Alpha environment secret}"
 : "${RENDER_API_KEY:?missing Render API secret}"
-: "${RENDER_ALPHA_SERVICE_ID:?missing Render Alpha service ID}"
-[[ "$RENDER_ALPHA_SERVICE_ID" =~ ^srv-[a-z0-9]+$ ]] || { echo "::error::Invalid Render service ID"; exit 1; }
+# Pin the owner-confirmed Alpha service; neither a rename nor a GitHub
+# environment secret can redirect this workflow to another service.
+readonly alpha_service_id=srv-dcgcn3mc6qcc73egf7s0
 
 mode=$RELAY_DEPLOY_MODE
 [[ "$mode" == verify || "$mode" == deploy ]] || exit 1
@@ -21,15 +22,16 @@ scratch=$(mktemp -d)
 trap 'rm -rf -- "$scratch"' EXIT
 
 cf="https://api.cloudflare.com/client/v4/accounts/$CLOUDFLARE_ACCOUNT_ID"
-render="https://api.render.com/v1/services/$RENDER_ALPHA_SERVICE_ID"
+render="https://api.render.com/v1/services/$alpha_service_id"
 cf_api() { curl -fsS --max-time 30 -H "Authorization: Bearer $CLOUDFLARE_API_TOKEN" "$@"; }
 render_api() { curl -fsS --max-time 30 -H "Authorization: Bearer $RENDER_API_KEY" "$@"; }
 
 # Use credentials only for the intended account and service. Never print either
 # API response; the Render environment endpoint can include secret values.
 service=$(render_api "$render")
-jq -e '.name == "christianapp-alpha"' <<< "$service" >/dev/null ||
-  { echo "::error::The Render service is not christianapp-alpha."; exit 1; }
+jq -e --arg id "$alpha_service_id" \
+  '.id == $id and .type == "web_service" and .branch == "develop"' <<< "$service" >/dev/null ||
+  { echo "::error::The pinned Render service is not a develop web service."; exit 1; }
 render_url=$(jq -er '.serviceDetails.url' <<< "$service")
 [[ "$render_url" =~ ^https://[a-z0-9-]+\.onrender\.com$ ]] ||
   { echo "::error::Invalid Alpha Render origin"; exit 1; }
@@ -95,7 +97,7 @@ if [ "$key_http" = 404 ]; then
 fi
 if ! probe_backend; then
   check_tip
-  bash "$root/scripts/deploy-render-commit.sh" alpha "$RENDER_ALPHA_SERVICE_ID" "$sha"
+  bash "$root/scripts/deploy-render-commit.sh" alpha "$alpha_service_id" "$sha"
   probe_backend || { echo "::error::Alpha app did not acknowledge the authenticated readiness probe."; exit 1; }
 fi
 code=$(curl -sS --max-time 20 -o /dev/null -w '%{http_code}' \
