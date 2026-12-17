@@ -196,7 +196,7 @@ jobs:
 
           if [ "$CHANNEL" = "alpha" ]; then
             set -o pipefail
-            ALPHA_BASE=$(node -e '
+            ALPHA_BASE=$(node <<'ALPHA_BASE_JS'
               const { execSync } = require("child_process");
               const pkgBase = require("./package.json").version.replace(/^v/i, "").split("-")[0];
               const parseBase = (v) => v.replace(/^v/i, "").split("-")[0].split(".").map((n) => parseInt(n, 10) || 0);
@@ -226,7 +226,8 @@ jobs:
               // Main's release tags set the base; develop only increments Alpha.
               const pkgParsed = parseBase(pkgBase);
               console.log((cmpBase(pkgParsed, latestBase) > 0 ? pkgParsed : latestBase).join("."));
-            ')
+          ALPHA_BASE_JS
+            )
             VERSION_NAME=$(git ls-remote --refs --tags 'https://github.com/rozariopersonal/Christian-Tube-Releases.git' | node scripts/alpha-version.mjs next "$ALPHA_BASE")
             TAG="v$VERSION_NAME"
             # Reusable workflow counters can restart. Use seconds since 2020
