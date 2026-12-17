@@ -21,7 +21,21 @@ const TRANSIENT = new Set([
   'messaging/device-message-rate-exceeded',
 ]);
 
-const present = (notice: ContentNotice): { id: string; schemaVersion: 1 } & Record<string, string | number> => {
+const channelLogo = (raw: string | null | undefined) => {
+  if (!raw || raw.length > 512) return undefined;
+  try {
+    const url = new URL(raw);
+    if (url.protocol === 'https:' && !url.username && !url.password && !url.port &&
+        ['yt3.ggpht.com', 'yt3.googleusercontent.com', 'i.ytimg.com'].includes(url.hostname)) {
+      return url.href;
+    }
+  } catch {
+    // An unavailable logo must not prevent a notification.
+  }
+  return undefined;
+};
+
+const present = (notice: ContentNotice, logo?: string): { id: string; schemaVersion: 1 } & Record<string, string | number> => {
   if (notice.kind === 'article_added') {
     return {
       schemaVersion: 1, id: notice.id, kind: 'article_added', title: 'New article available',
@@ -34,7 +48,8 @@ const present = (notice: ContentNotice): { id: string; schemaVersion: 1 } & Reco
     schemaVersion: 1 as const,
     id: notice.id,
     kind: added ? 'channel_added' as const : 'channel_removed' as const,
-    title: added ? 'New channel added' : 'Channel removed',
+    title: added ? '✨ New channel added' : 'Channel removed',
+    ...(added && logo ? { channelThumbnail: logo } : {}),
     body: added ? `${notice.targetName} is now available.` : `${notice.targetName} is no longer available.`,
     channelId: notice.targetId,
     channelName: notice.targetName,
@@ -61,7 +76,7 @@ export class ChannelNoticesService {
       where: { userId }, select: { languages: true },
     }) : null;
     const languages = preference?.languages ?? [];
-    return (await this.prisma.contentNotice.findMany({
+    const notices = await this.prisma.contentNotice.findMany({
       where: {
         publishedAt: { gte: new Date(Date.now() - BELL_WINDOW) },
         OR: [
@@ -72,7 +87,28 @@ export class ChannelNoticesService {
       },
       orderBy: [{ publishedAt: 'desc' }, { id: 'desc' }],
       take: 100,
-    })).map(present);
+    });
+    const logos = await this.lookupLogos(notices);
+    return notices.map((notice) => present(notice, logos.get(notice.targetId)));
+  }
+
+  private async lookupLogos(notices: ContentNotice[]): Promise<Map<string, string>> {
+    const ids = [...new Set(notices.filter(n => n.kind === 'channel_added').map(n => n.targetId))];
+    const logos = new Map<string, string>();
+    if (!ids.length) return logos;
+    try {
+      const channels = await this.prisma.channel.findMany({
+        where: { id: { in: ids } },
+        select: { id: true, thumbnail: true },
+      });
+      for (const channel of channels) {
+        const logo = channelLogo(channel.thumbnail);
+        if (logo) logos.set(channel.id, logo);
+      }
+    } catch {
+      // Logos are optional; keep the inbox and delivery available.
+    }
+    return logos;
   }
 
   revocations() {
@@ -239,7 +275,8 @@ export class ChannelNoticesService {
     let retryIds: string[] = [];
     let accepted = 0;
     if (devices.length) {
-      const { id, schemaVersion, ...fields } = present(notice);
+      const logos = await this.lookupLogos([notice]);
+      const { id, schemaVersion, ...fields } = present(notice, logos.get(notice.targetId));
       try {
         const response = await messaging.sendEachForMulticast({
           tokens: devices.map((device) => device.token),

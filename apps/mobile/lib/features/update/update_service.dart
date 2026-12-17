@@ -26,8 +26,9 @@ class UpdateService {
   static Future<void> _initNotifications() async {
     if (_notificationsInitialized) return;
     try {
-      const androidSettings = AndroidInitializationSettings('@mipmap/ic_launcher');
-      const initSettings = InitializationSettings(android: androidSettings);
+      final androidSettings =
+          AndroidInitializationSettings(AppConfig.androidNotificationIcon);
+      final initSettings = InitializationSettings(android: androidSettings);
       await _notifications.initialize(
         initSettings,
         onDidReceiveNotificationResponse: (response) async {

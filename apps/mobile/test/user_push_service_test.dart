@@ -137,6 +137,69 @@ void main() {
     },
   );
 
+  testWidgets('new channel tray logo is optional and URL is scoped to YouTube', (tester) async {
+    final prior = SharedPreferencesAsyncPlatform.instance;
+    SharedPreferencesAsyncPlatform.instance = InMemorySharedPreferencesAsync.empty();
+    addTearDown(() => SharedPreferencesAsyncPlatform.instance = prior);
+    SharedPreferences.setMockInitialValues({
+      AuthTokenStore.keyUser: jsonEncode({'id': 'reader', 'email': 'reader@example.test', 'displayName': 'Reader'}),
+    });
+    final notifier = _MockNotificationService();
+    final dio = _MockDio();
+    const url = 'https://yt3.googleusercontent.com/example';
+    final data = {
+      'type': 'content_notice',
+      'schemaVersion': '1',
+      'noticeId': 'brand:new',
+      'kind': 'channel_added',
+      'title': '✨ New channel added',
+      'body': 'Channel is now available.',
+      'channelId': 'UC_example',
+      'publishedAt': '2026-12-17T00:00:00Z',
+      'channelThumbnail': url,
+    };
+    final notice = ContentNotice.parse(data)!;
+    expect(ContentNotice.parse(notice.toJson())!.channelThumbnail, url);
+    expect(ContentNotice.parse({...data, 'channelThumbnail': 'http://yt3.googleusercontent.com/example'})!.channelThumbnail, isNull);
+    expect(ContentNotice.parse({...data, 'channelThumbnail': 'https://yt3.googleusercontent.com.example.test/example'})!.channelThumbnail, isNull);
+    expect(ContentNotice.parse({...data, 'kind': 'channel_removed'})!.channelThumbnail, isNull);
+    when(() => notifier.showNotification(
+      id: any(named: 'id'), title: any(named: 'title'), body: any(named: 'body'),
+      payload: any(named: 'payload'), avatarBytes: any(named: 'avatarBytes'),
+    )).thenAnswer((_) async {});
+    final recorder = ui.PictureRecorder();
+    ui.Canvas(recorder).drawColor(const ui.Color(0xff336699), ui.BlendMode.src);
+    final picture = recorder.endRecording();
+    final png = await tester.runAsync(() async {
+      final image = await picture.toImage(8, 8);
+      try {
+        return (await image.toByteData(format: ui.ImageByteFormat.png))!.buffer.asUint8List();
+      } finally {
+        image.dispose();
+      }
+    });
+    picture.dispose();
+    when(() => dio.get<List<int>>(
+      url, options: any(named: 'options'), cancelToken: any(named: 'cancelToken'),
+    )).thenAnswer((_) async => Response(data: png, requestOptions: RequestOptions(path: url)));
+    Future<void> deliver() => UserPushService.instance.handleIncomingPushMessage(
+      RemoteMessage(data: data), isBackground: true, notificationService: notifier, imageDio: dio,
+    );
+    await tester.runAsync(deliver);
+    verify(() => notifier.showNotification(
+      id: any(named: 'id'), title: '✨ New channel added', body: 'Channel is now available.',
+      payload: any(named: 'payload', that: contains(url)), avatarBytes: any(named: 'avatarBytes', that: isNotNull),
+    )).called(1);
+    when(() => dio.get<List<int>>(
+      url, options: any(named: 'options'), cancelToken: any(named: 'cancelToken'),
+    )).thenThrow(StateError('logo unavailable'));
+    await tester.runAsync(deliver);
+    verify(() => notifier.showNotification(
+      id: any(named: 'id'), title: '✨ New channel added', body: 'Channel is now available.',
+      payload: any(named: 'payload'), avatarBytes: null,
+    )).called(1);
+  });
+
   test('video notification IDs remain stable for redelivery', () {
     expect(UserPushService.notificationIdForVideo('vid99'), 112201457);
     expect(UserPushService.notificationIdForVideo('vid100'), isNot(112201457));
@@ -756,6 +819,12 @@ void main() {
         requestPermission: false,
       );
 
+      final initialization = verify(() => mockPlugin.initialize(
+        captureAny(),
+        onDidReceiveNotificationResponse: any(named: 'onDidReceiveNotificationResponse'),
+        onDidReceiveBackgroundNotificationResponse: any(named: 'onDidReceiveBackgroundNotificationResponse'),
+      )).captured.single as InitializationSettings;
+      expect(initialization.android!.defaultIcon, AppConfig.androidNotificationIcon);
       verifyNever(() => mockAndroid.requestNotificationsPermission());
       final channel = verify(
         () => mockAndroid.createNotificationChannel(captureAny()),

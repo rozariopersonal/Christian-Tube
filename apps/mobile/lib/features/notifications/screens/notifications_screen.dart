@@ -131,6 +131,29 @@ class _NotificationsScreenState extends State<NotificationsScreen> {
     ));
   }
 
+  Widget _noticeLeading(ContentNotice notice) {
+    final fallback = Icon(notice.removesChannel
+        ? Icons.remove_circle_outline
+        : notice.opensChannel
+            ? Icons.add_circle_outline
+            : notice.article != null
+                ? Icons.article_outlined
+                : Icons.notifications_outlined);
+    final logo = notice.channelThumbnail;
+    if (logo == null) return fallback;
+    return ClipOval(
+      child: Image.network(
+        logo,
+        width: 36,
+        height: 36,
+        fit: BoxFit.cover,
+        cacheWidth: 96,
+        excludeFromSemantics: true,
+        errorBuilder: (_, error, stackTrace) => fallback,
+      ),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     final items = _service.items;
@@ -209,13 +232,7 @@ class _NotificationsScreenState extends State<NotificationsScreen> {
                         final scheme = Theme.of(context).colorScheme;
                         return ListTile(
                           tileColor: item.isRead ? null : scheme.surfaceContainer,
-                          leading: Icon(notice.removesChannel
-                              ? Icons.remove_circle_outline
-                              : notice.opensChannel
-                                  ? Icons.add_circle_outline
-                                  : notice.article != null
-                                      ? Icons.article_outlined
-                                      : Icons.notifications_outlined),
+                          leading: _noticeLeading(notice),
                           title: Text(notice.title),
                           subtitle: Text(
                             '${notice.body}\n${_formatRelativeTime(notice.publishedAt)}',

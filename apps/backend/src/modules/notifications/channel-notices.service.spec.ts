@@ -79,6 +79,28 @@ describe('ChannelNoticesService', () => {
     });
   });
 
+  it('shares an optional trusted channel logo and special title across inbox and push', async () => {
+    const { prisma, service, messaging } = setup();
+    const added = { ...notice, kind: 'channel_added' };
+    const logo = 'https://yt3.googleusercontent.com/channel-logo';
+    prisma.contentNotice.findMany.mockResolvedValue([added]);
+    prisma.channel.findMany.mockResolvedValueOnce([{ id: added.targetId, thumbnail: logo }]);
+    expect(await service.list('reader')).toMatchObject([{
+      title: '✨ New channel added', channelThumbnail: logo,
+    }]);
+    prisma.channel.findMany.mockResolvedValueOnce([{ id: added.targetId, thumbnail: 'https://yt3.googleusercontent.com.example.org/logo' }]);
+    expect((await service.list('reader'))[0]).not.toHaveProperty('channelThumbnail');
+    prisma.channel.findMany.mockRejectedValueOnce(new Error('optional logo unavailable'));
+    expect((await service.list('reader'))[0]).toMatchObject({ title: '✨ New channel added' });
+    prisma.channel.findMany.mockResolvedValueOnce([]).mockResolvedValueOnce([{ id: added.targetId, thumbnail: logo }]);
+    prisma.userDeviceToken.findMany.mockResolvedValueOnce([{ id: 'device', token: 'test-token' }]);
+    messaging.sendEachForMulticast.mockResolvedValue({ successCount: 1, responses: [{ success: true }] });
+    await service.tick();
+    expect(messaging.sendEachForMulticast).toHaveBeenCalledWith(expect.objectContaining({
+      data: expect.objectContaining({ title: '✨ New channel added', channelThumbnail: logo }),
+    }));
+  });
+
   it('fan-outs only to instance followers and retries failed token IDs, not acknowledged devices', async () => {
     const { prisma, service, messaging } = setup();
     prisma.contentNotice.findMany.mockResolvedValueOnce([notice]);
