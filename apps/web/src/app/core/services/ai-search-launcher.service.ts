@@ -1,5 +1,6 @@
 import { Injectable, signal } from '@angular/core';
 import { SUPPORTED_LANGUAGES } from '../../shared/ui/language-meta';
+import { normalizeReadingLanguage, readingLanguageHistory } from './reading-languages';
 
 export const ASK_AI_LANGUAGES = [
   { id: 'source', label: 'Match the source' },
@@ -18,9 +19,39 @@ interface AskAiPreferences {
 }
 
 const PREFERENCES_KEY = 'ask-ai-preferences-v1';
+const READING_KEY = 'read-video-languages-v1';
+const ASK_LANGUAGES_KEY = 'ask-ai-recent-languages-v1';
+
+function loadRecentLanguages(key: string): string[] {
+  try {
+    const values: unknown = JSON.parse(localStorage.getItem(key) ?? '[]');
+    return Array.isArray(values) ? readingLanguageHistory(values) : [];
+  } catch {
+    return [];
+  }
+}
 
 function validLanguage(language: unknown): AskAiLanguage | null {
-  return ASK_AI_LANGUAGES.find((option) => option.id === language)?.id ?? null;
+  const known = ASK_AI_LANGUAGES.find((option) => option.id === language)?.id;
+  if (known) return known;
+  if (typeof language !== 'string' || !language.startsWith('name:')) return null;
+  const label = normalizeReadingLanguage(language.slice(5));
+  return label ? `name:${label}` : null;
+}
+
+function languageChoice(input: string): AskAiLanguage | null {
+  const stored = validLanguage(input);
+  if (stored) return stored;
+  const label = normalizeReadingLanguage(input);
+  if (!label) return null;
+  return ASK_AI_LANGUAGES.find((option) => option.label.toLowerCase() === label.toLowerCase())?.id
+    ?? `name:${label}`;
+}
+
+function languageName(code: AskAiLanguage | null): string | null {
+  if (!code || code === 'source') return null;
+  if (code.startsWith('name:')) return normalizeReadingLanguage(code.slice(5));
+  return ASK_AI_LANGUAGES.find((option) => option.id === code)?.label ?? null;
 }
 
 function loadPreferences(): AskAiPreferences {
@@ -50,13 +81,35 @@ export class AiSearchLauncherService {
   readonly preferences = this.preferencesState.asReadonly();
   private readonly pendingState = signal<AskAiContext | null>(null);
   readonly pendingContext = this.pendingState.asReadonly();
+  private readonly readingState = signal(false);
+  private readonly readingLanguagesState = signal(loadRecentLanguages(READING_KEY));
+  private readonly askLanguagesState = signal(loadRecentLanguages(ASK_LANGUAGES_KEY));
+  readonly recentAskLanguages = this.askLanguagesState.asReadonly();
+  readonly recentReadingLanguages = this.readingLanguagesState.asReadonly();
+  private pendingReadVideo: string | null = null;
+  readonly pendingRead = this.readingState.asReadonly();
   private pendingLaunch: ((language: AskAiLanguage) => void) | null = null;
 
   setLanguage(value: string): boolean {
-    const language = validLanguage(value);
+    const language = languageChoice(value);
     if (!language) return false;
     this.savePreferences({ ...this.preferences(), language });
+    const name = languageName(language);
+    if (name) {
+      const history = readingLanguageHistory([name, ...this.recentAskLanguages()]);
+      this.askLanguagesState.set(history);
+      try {
+        localStorage.setItem(ASK_LANGUAGES_KEY, JSON.stringify(history));
+      } catch {
+        // Keep the current browser session usable without persisted history.
+      }
+    }
     return true;
+  }
+
+  askLanguageSelection(): string {
+    const code = this.preferences().language;
+    return code === 'source' ? 'source' : languageName(code) ?? '';
   }
 
   setMode(context: AskAiContext, mode: AskAiMode): void {
@@ -66,8 +119,8 @@ export class AiSearchLauncherService {
 
   confirmFirstLanguage(value: string): void {
     const launch = this.pendingLaunch;
-    const language = validLanguage(value);
-    if (!launch || !language) return;
+    const language = languageChoice(value);
+    if (!launch || !language || this.pendingRead()) return;
     this.setLanguage(language);
     this.cancelFirstLanguage();
     launch(language);
@@ -76,6 +129,8 @@ export class AiSearchLauncherService {
   cancelFirstLanguage(): void {
     this.pendingLaunch = null;
     this.pendingState.set(null);
+    this.readingState.set(false);
+    this.pendingReadVideo = null;
   }
 
   private savePreferences(preferences: AskAiPreferences): void {
@@ -92,10 +147,7 @@ export class AiSearchLauncherService {
     build: (language: string | null, mode: AskAiMode) => string,
   ): void {
     const perform = (language: AskAiLanguage) => {
-      const name = language === 'source'
-        ? null
-        : ASK_AI_LANGUAGES.find((option) => option.id === language)?.label ?? null;
-      this.openUrl(build(name, this.preferences().modes[context]));
+      this.openUrl(build(languageName(language), this.preferences().modes[context]));
     };
     const language = this.preferences().language;
     if (language) {
@@ -104,6 +156,34 @@ export class AiSearchLauncherService {
       this.pendingLaunch = perform;
       this.pendingState.set(context);
     }
+  }
+
+  buildReadVideoUrl(videoId: string, responseLanguage: string): string {
+    return this.buildGoogleAiUrl(this.responseLanguagePrefix(responseLanguage) +
+      `Video: https://youtu.be/${videoId}\n` +
+      'Provide only the words spoken in this video, translated faithfully into the chosen language when needed, in the original order. Keep the wording and meaning; do not summarize, paraphrase, analyze, or add study questions. Use short paragraphs and speaker labels or timestamps only when they can be verified. Use the video’s captions or audio as the source. If you cannot access the spoken words, say so clearly instead of guessing. If only part is available, say which part.');
+  }
+
+  launchReadVideo(videoId: string): void {
+    this.pendingLaunch = null;
+    this.pendingReadVideo = videoId;
+    this.readingState.set(true);
+    this.pendingState.set('video');
+  }
+
+  confirmReadingLanguage(value: string): void {
+    const videoId = this.pendingReadVideo;
+    const language = normalizeReadingLanguage(value);
+    if (!videoId || !language) return;
+    const history = readingLanguageHistory([language, ...this.recentReadingLanguages()]);
+    this.readingLanguagesState.set(history);
+    try {
+      localStorage.setItem(READING_KEY, JSON.stringify(history));
+    } catch {
+      // The current browser session can still remember the choice.
+    }
+    this.cancelFirstLanguage();
+    this.openUrl(this.buildReadVideoUrl(videoId, language));
   }
 
   buildVideoSummaryUrl(options: {

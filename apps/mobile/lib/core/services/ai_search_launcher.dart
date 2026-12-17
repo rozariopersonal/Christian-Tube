@@ -17,6 +17,34 @@ class AiSearchLauncher {
   static const MethodChannel _customTabsChannel =
       MethodChannel('org.rozario.christiantube/custom_tabs');
 
+  static Uri buildReadVideoUrl({
+    required String videoId,
+    required String responseLanguage,
+  }) =>
+      _buildGoogleAiUri(
+        '${_responseLanguagePrefix(responseLanguage)}'
+        'Video: https://youtu.be/$videoId\n'
+        'Provide only the words spoken in this video, translated faithfully into '
+        'the chosen language when needed, in the original order. Keep the wording '
+        'and meaning; do not summarize, paraphrase, analyze, or add study '
+        'questions. Use short paragraphs and speaker labels or timestamps only '
+        'when they can be verified. Use the video’s captions or audio as the '
+        'source. If you cannot access the spoken words, say so clearly instead '
+        'of guessing. If only part is available, say which part.',
+      );
+
+  static Future<void> launchReadVideo(
+    BuildContext context, {
+    required String videoId,
+  }) async {
+    final language = await AskAiOptions.chooseReadingLanguage(context);
+    if (language == null || !context.mounted) return;
+    await _launchUri(context, buildReadVideoUrl(
+      videoId: videoId,
+      responseLanguage: language,
+    ));
+  }
+
   /// Builds a Google AI Mode (`udm=50`) URL preloaded with a comprehensive
   /// study-guide prompt for the given YouTube [videoId] and optional [title].
   static Uri buildVideoSummaryUrl({
