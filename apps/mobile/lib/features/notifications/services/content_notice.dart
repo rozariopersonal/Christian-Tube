@@ -1,3 +1,5 @@
+import '../../articles/models/article_notice_target.dart';
+
 /// Versioned, route-free content notice. Unknown kinds stay readable but
 /// never run catalog side effects or open a route supplied by the server.
 class ContentNotice {
@@ -9,6 +11,7 @@ class ContentNotice {
     required this.publishedAt,
     this.channelId,
     this.channelName,
+    this.article,
   });
 
   final String id;
@@ -18,6 +21,7 @@ class ContentNotice {
   final DateTime publishedAt;
   final String? channelId;
   final String? channelName;
+  final ArticleNoticeTarget? article;
 
   static String? validChannelId(Object? value) =>
       value is String && RegExp(r'^[A-Za-z0-9_-]{1,128}$').hasMatch(value)
@@ -47,6 +51,7 @@ class ContentNotice {
       body: body,
       publishedAt: date,
       channelId: validChannelId(data['channelId']),
+      article: kind == 'article_added' ? ArticleNoticeTarget.parse(data) : null,
       channelName: data['channelName'] is String ? data['channelName'] as String : null,
     );
   }
@@ -60,6 +65,11 @@ class ContentNotice {
     'body': body,
     'channelId': channelId,
     'channelName': channelName,
+    if (article case final target?) ...{
+      'articleId': target.id,
+      'language': target.language,
+      if (target.revision != null) 'revision': target.revision,
+    },
     'publishedAt': publishedAt.toUtc().toIso8601String(),
   };
 }

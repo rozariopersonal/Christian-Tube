@@ -1,4 +1,5 @@
 import { Module } from '@nestjs/common';
+import { ArticleNoticesService } from './article-notices.service';
 import { ChannelNoticesService } from './channel-notices.service';
 import { AuthModule } from '../auth/auth.module';
 import { AdminPushService } from './admin-push.service';
@@ -6,13 +7,14 @@ import { FirebaseAdminService } from './firebase-admin.service';
 import { VideoPushService } from './video-push.service';
 import {
   AdminNotificationsController,
+  ArticleNoticeIngestController,
   NotificationsController,
 } from './notifications.controller';
 
 @Module({
   imports: [AuthModule],
-  controllers: [NotificationsController, AdminNotificationsController],
-  providers: [FirebaseAdminService, VideoPushService, AdminPushService, ChannelNoticesService],
+  controllers: [NotificationsController, AdminNotificationsController, ArticleNoticeIngestController],
+  providers: [FirebaseAdminService, VideoPushService, AdminPushService, ChannelNoticesService, ArticleNoticesService],
   exports: [FirebaseAdminService, VideoPushService, AdminPushService, ChannelNoticesService],
 })
 export class NotificationsModule {}

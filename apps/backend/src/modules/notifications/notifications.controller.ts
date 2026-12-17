@@ -1,7 +1,8 @@
-import { Body, Controller, Delete, Get, Optional, Post, Query, UseGuards } from '@nestjs/common';
+import { Body, Controller, Delete, Get, Headers, HttpCode, Optional, Post, Query, UseGuards } from '@nestjs/common';
 import { AdminGuard } from '../../guards/admin.guard';
 import { AuthGuard } from '../../guards/auth.guard';
 import { CurrentUser, CurrentUser as CurrentUserType } from '../../guards/current-user.decorator';
+import { ArticleNoticesService } from './article-notices.service';
 import { ChannelNoticesService } from './channel-notices.service';
 import { AdminPushService } from './admin-push.service';
 import { VideoPushService } from './video-push.service';
@@ -78,5 +79,16 @@ export class AdminNotificationsController {
   async unregisterDeviceToken(@Body() body: { token: string }) {
     await this.adminPushService.unregisterToken(body?.token || '');
     return { status: 'ok' };
+  }
+}
+
+@Controller(['notifications/ingest', 'api/notifications/ingest'])
+export class ArticleNoticeIngestController {
+  constructor(private readonly articles: ArticleNoticesService) {}
+
+  @Post('articles')
+  @HttpCode(200)
+  ingest(@Headers('x-content-relay-secret') secret: string | undefined, @Body() body: unknown) {
+    return this.articles.ingest(secret, body);
   }
 }

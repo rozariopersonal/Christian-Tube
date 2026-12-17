@@ -1,0 +1,17 @@
+name = "christianapp-alpha-article-relay"
+main = "worker.mjs"
+compatibility_date = "2026-10-01"
+workers_dev = true
+preview_urls = false
+
+[[queues.producers]]
+binding = "ARTICLE_QUEUE"
+queue = "christianapp-alpha-articles"
+
+[[queues.consumers]]
+queue = "christianapp-alpha-articles"
+dead_letter_queue = "christianapp-alpha-articles-failed"
+max_batch_size = 1
+max_batch_timeout = 2
+max_retries = 8
+max_concurrency = 1

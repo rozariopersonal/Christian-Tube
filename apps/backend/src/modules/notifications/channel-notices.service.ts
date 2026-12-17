@@ -1,10 +1,12 @@
-import { Injectable, Logger } from '@nestjs/common';
+import { Injectable, Logger, Optional } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { Interval } from '@nestjs/schedule';
 import type { ContentNotice, Prisma } from '@prisma/client';
 import type { Messaging } from 'firebase-admin/messaging';
 import { randomUUID } from 'crypto';
 import { PrismaService } from '../prisma/prisma.service';
+import { CacheService } from '../cache/cache.service';
+import { articleNoticeScope } from './article-notices.service';
 import { FirebaseAdminService } from './firebase-admin.service';
 
 const DAY = 86_400_000;
@@ -19,7 +21,14 @@ const TRANSIENT = new Set([
   'messaging/device-message-rate-exceeded',
 ]);
 
-const present = (notice: ContentNotice) => {
+const present = (notice: ContentNotice): { id: string; schemaVersion: 1 } & Record<string, string | number> => {
+  if (notice.kind === 'article_added') {
+    return {
+      schemaVersion: 1, id: notice.id, kind: 'article_added', title: 'New article available',
+      body: notice.targetName, articleId: notice.targetId, language: notice.articleLanguage!,
+      revision: notice.releaseRevision!, publishedAt: notice.publishedAt.toISOString(),
+    };
+  }
   const added = notice.kind === 'channel_added';
   return {
     schemaVersion: 1 as const,
@@ -37,18 +46,29 @@ const present = (notice: ContentNotice) => {
 export class ChannelNoticesService {
   private readonly logger = new Logger(ChannelNoticesService.name);
   private running = false;
+  private articlesRunning = false;
 
   constructor(
     private readonly prisma: PrismaService,
     private readonly firebase: FirebaseAdminService,
     private readonly config: ConfigService,
+    @Optional() private readonly cache?: CacheService,
   ) {}
 
   async list(userId: string) {
+    const scope = articleNoticeScope();
+    const preference = scope ? await this.prisma.userPreference.findUnique({
+      where: { userId }, select: { languages: true },
+    }) : null;
+    const languages = preference?.languages ?? [];
     return (await this.prisma.contentNotice.findMany({
       where: {
         publishedAt: { gte: new Date(Date.now() - BELL_WINDOW) },
-        OR: [{ kind: 'channel_added' }, { kind: 'channel_removed', followers: { has: userId } }],
+        OR: [
+          { kind: 'channel_added' }, { kind: 'channel_removed', followers: { has: userId } },
+          ...(scope && languages.length ? [{ kind: 'article_added', articleScope: scope,
+            articleLanguage: { in: languages } }] : []),
+        ],
       },
       orderBy: [{ publishedAt: 'desc' }, { id: 'desc' }],
       take: 100,
@@ -134,7 +154,7 @@ export class ChannelNoticesService {
       const messaging: Messaging | undefined = this.firebase.getApp()?.messaging();
       if (!messaging) return;
       const due = await this.prisma.contentNotice.findMany({
-        where: { nextAttempt: { lte: now }, expiresAt: { gt: now } },
+        where: { kind: { in: ['channel_added', 'channel_removed'] }, nextAttempt: { lte: now }, expiresAt: { gt: now } },
         orderBy: { nextAttempt: 'asc' }, take: 5,
       });
       for (const notice of due) await this.deliver(notice, messaging);
@@ -142,6 +162,53 @@ export class ChannelNoticesService {
       this.logger.warn('Channel notices worker failed; scheduled retry will reconcile');
     } finally {
       this.running = false;
+    }
+  }
+
+  // Redis schedules attempts; the durable DB outbox is the source of truth.
+  // Reconcile due ids on every tick, including after eviction or outage.
+  @Interval(30_000)
+  async dispatchArticles() {
+    const scope = articleNoticeScope();
+    const cache = this.cache;
+    if (!scope || !cache || !cache.isEnabled() || this.articlesRunning) return;
+    this.articlesRunning = true;
+    try {
+      const messaging = this.firebase.getApp()?.messaging();
+      if (!messaging) return;
+      const now = new Date();
+      const due = await this.prisma.contentNotice.findMany({
+        where: { kind: 'article_added', articleScope: scope,
+          nextAttempt: { lte: now }, expiresAt: { gt: now } },
+        orderBy: { nextAttempt: 'asc' }, take: 10,
+      });
+      const queue = cache.getPrefix() + ':article-push:ready';
+      for (const notice of due) {
+        // The score also carries the lease. Only its owner can acknowledge.
+        const lease = Date.now() + 5 * 60_000;
+        const claimed = await cache.evalQueueScript<number>(`
+          redis.call('ZADD', KEYS[1], 'NX', ARGV[1], ARGV[2])
+          redis.call('PEXPIRE', KEYS[1], 86400000)
+          local score = redis.call('ZSCORE', KEYS[1], ARGV[2])
+          if tonumber(score) > tonumber(ARGV[1]) then return 0 end
+          redis.call('ZADD', KEYS[1], ARGV[3], ARGV[2])
+          redis.call('ZREMRANGEBYSCORE', KEYS[1], '-inf', tonumber(ARGV[1]) - 86400000)
+          return 1
+        `, [queue], [Date.now(), notice.id, lease]);
+        if (claimed !== 1) continue;
+        await this.deliver(notice, messaging);
+        await cache.evalQueueScript<number>(`
+          local score = redis.call('ZSCORE', KEYS[1], ARGV[1])
+          if score and tonumber(score) == tonumber(ARGV[2]) then
+            return redis.call('ZREM', KEYS[1], ARGV[1])
+          end
+          return 0
+        `, [queue], [notice.id, lease]);
+      }
+    } catch {
+      this.logger.warn('Article notices worker failed; durable outbox will be retried');
+    } finally {
+      this.articlesRunning = false;
     }
   }
 
@@ -160,6 +227,9 @@ export class ChannelNoticesService {
         id: notice.retryIds.length ? { in: notice.retryIds } : { gt: notice.cursor },
         createdAt: { lte: notice.publishedAt },
         ...(notice.kind === 'channel_removed' ? { userId: { in: notice.followers } } : {}),
+        ...(notice.kind === 'article_added' ? {
+          user: { isBlocked: false, preference: { is: { languages: { has: notice.articleLanguage! } } } },
+        } : {}),
       },
       select: { id: true, token: true }, orderBy: { id: 'asc' }, take: BATCH,
     });
@@ -173,7 +243,11 @@ export class ChannelNoticesService {
       try {
         const response = await messaging.sendEachForMulticast({
           tokens: devices.map((device) => device.token),
-          data: { ...fields, noticeId: id, schemaVersion: String(schemaVersion), type: 'content_notice' },
+          data: Object.fromEntries(Object.entries({
+            ...fields,
+            ...(notice.kind === 'article_added' ? { body: 'Read the latest article in ChristianApp.' } : {}),
+            noticeId: id, schemaVersion, type: 'content_notice',
+          }).map(([name, value]) => [name, String(value)])),
           android: { priority: 'high', ttl: DAY },
         });
         accepted = response.successCount;

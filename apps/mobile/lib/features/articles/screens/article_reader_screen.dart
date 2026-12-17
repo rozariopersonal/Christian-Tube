@@ -24,6 +24,7 @@ import 'package:share_plus/share_plus.dart';
 
 import '../controllers/article_reader_controller.dart';
 import '../models/article_data.dart';
+import '../models/article_notice_target.dart';
 import '../models/wftw_index_entry.dart';
 import '../services/article_sync_service.dart';
 
@@ -31,6 +32,7 @@ class ArticleReaderScreen extends StatefulWidget {
   final String articleId;
   final String lang;
   final String? initialTitle;
+  final ArticleNoticeTarget? noticeTarget;
   final ArticleSyncService? syncService;
 
   const ArticleReaderScreen({
@@ -38,6 +40,7 @@ class ArticleReaderScreen extends StatefulWidget {
     required this.articleId,
     this.lang = 'en',
     this.initialTitle,
+    this.noticeTarget,
     this.syncService,
   });
 
@@ -82,6 +85,7 @@ class _ArticleReaderScreenState extends State<ArticleReaderScreen> {
     final c = ArticleReaderController(
       widget.articleId,
       lang: widget.lang,
+      noticeTarget: widget.noticeTarget,
       syncService: widget.syncService,
     );
     c.appearance.addListener(_onAppearanceChanged);
@@ -92,7 +96,9 @@ class _ArticleReaderScreenState extends State<ArticleReaderScreen> {
   void didUpdateWidget(covariant ArticleReaderScreen oldWidget) {
     super.didUpdateWidget(oldWidget);
     if (oldWidget.articleId != widget.articleId ||
-        oldWidget.lang != widget.lang) {
+        oldWidget.lang != widget.lang ||
+        oldWidget.noticeTarget?.revision != widget.noticeTarget?.revision ||
+        (oldWidget.noticeTarget == null) != (widget.noticeTarget == null)) {
       _selectedRanges.clear();
       _tokenCache.clear();
       _tokenizedArticle = null;
@@ -423,6 +429,10 @@ class _ArticleReaderScreenState extends State<ArticleReaderScreen> {
                   fontWeight: FontWeight.w500,
                 ),
               ),
+              if (widget.noticeTarget != null) ...[
+                const SizedBox(height: 8),
+                const Text('Check your connection and try again.'),
+              ],
               const SizedBox(height: 20),
               ElevatedButton.icon(
                 onPressed: () {

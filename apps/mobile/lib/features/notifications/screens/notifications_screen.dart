@@ -213,7 +213,9 @@ class _NotificationsScreenState extends State<NotificationsScreen> {
                               ? Icons.remove_circle_outline
                               : notice.opensChannel
                                   ? Icons.add_circle_outline
-                                  : Icons.notifications_outlined),
+                                  : notice.article != null
+                                      ? Icons.article_outlined
+                                      : Icons.notifications_outlined),
                           title: Text(notice.title),
                           subtitle: Text(
                             '${notice.body}\n${_formatRelativeTime(notice.publishedAt)}',
