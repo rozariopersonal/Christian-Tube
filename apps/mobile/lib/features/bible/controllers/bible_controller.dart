@@ -864,21 +864,30 @@ class BibleController extends ChangeNotifier {
     });
   }
 
-  /// Guarantees that [bookNumber]/[chapter] is being buffered or loaded in
-  /// background as soon as any of its verses enter the viewport or builder.
+  final _queuedVisibleChapters = <int>{};
+
+  /// Buffers rows discovered by the scrolling list's item builder.
   void ensureChapterVisible(int bookNumber, int chapter) {
     final stream = _stream;
     if (stream == null || _disposed) return;
     final id = bibleChapterId(bookNumber, chapter);
-    if (!_state.loadedChapters.containsKey(id)) {
-      _fillChapterInBackground(bookNumber, chapter);
-    }
-    if (!_state.loadedCrossRefs.containsKey(id)) {
-      _loadCrossReferencesForChapter(bookNumber, chapter);
-    }
-    if (!_state.loadedBackgrounds.containsKey(id)) {
-      _loadBackgroundsForChapter(bookNumber, chapter);
-    }
+    if (!_queuedVisibleChapters.add(id)) return;
+
+    // Cross-reference loading may notify synchronously. Queue one request
+    // per chapter so a placeholder never rebuilds ancestors during layout.
+    scheduleMicrotask(() {
+      _queuedVisibleChapters.remove(id);
+      if (_disposed || !identical(_stream, stream)) return;
+      if (!_state.loadedChapters.containsKey(id)) {
+        _fillChapterInBackground(bookNumber, chapter);
+      }
+      if (!_state.loadedCrossRefs.containsKey(id)) {
+        _loadCrossReferencesForChapter(bookNumber, chapter);
+      }
+      if (!_state.loadedBackgrounds.containsKey(id)) {
+        _loadBackgroundsForChapter(bookNumber, chapter);
+      }
+    });
   }
 
   /// Live tracking of the chapter the user is currently scrolled into. Updates

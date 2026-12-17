@@ -5,7 +5,6 @@ import 'package:scrollable_positioned_list/scrollable_positioned_list.dart';
 import 'package:share_plus/share_plus.dart';
 import 'package:flutter/services.dart';
 import '../widgets/book_chapter_selector.dart';
-import '../../../shared/ui/highlight_color_picker.dart';
 import '../../../shared/ui/note_editor_sheet.dart';
 import '../../../core/analytics/analytics_service.dart';
 import '../../../core/services/ai_search_launcher.dart';
@@ -592,42 +591,6 @@ class _BibleScreenState extends State<BibleScreen> {
     }
   }
 
-  Future<void> _highlightSelectedVerses() async {
-    final s = _controller.state;
-    if (s.selection.isEmpty) return;
-
-    final label = s.selectionReference(_controller.displayBookName);
-
-    final result = await HighlightColorPicker.show(
-      context,
-      titles: [label],
-      currentColorIndex: s.highlightColorForSelection,
-      hasHighlight: s.selectionHasHighlight,
-      onColorSelected: (colorIndex) {
-        if (identical(_controller.state.selection, s.selection)) {
-          _controller.applyHighlight(colorIndex);
-        }
-      },
-      onHighlightRemoved: () {
-        if (identical(_controller.state.selection, s.selection)) {
-          _controller.removeHighlight();
-        }
-      },
-    );
-    if (!mounted || result == null) return;
-
-    switch (result) {
-      case HighlightPickerPicked(:final colorIndex):
-        if (identical(_controller.state.selection, s.selection)) {
-          await _controller.applyHighlight(colorIndex);
-        }
-      case HighlightPickerRemoved():
-        if (identical(_controller.state.selection, s.selection)) {
-          await _controller.removeHighlight();
-        }
-    }
-  }
-
   /// Single-verse notes are tied to the first selected verse in Bible order.
   Future<void> _openNoteEditor() async {
     final s = _controller.state;
@@ -797,7 +760,6 @@ BibleContent(
                 onCopy: _copySelectedVerses,
                 onShare: _shareSelectedVerses,
                 onBookmark: _bookmarkSelectedVerses,
-                onHighlight: _highlightSelectedVerses,
                 onNote: _openNoteEditor,
                 onClear: _controller.clearSelection,
                 onOpenStudyPage: _openVerseStudyScreen,
@@ -816,7 +778,6 @@ BibleContent(
                   onCopy: _copySelectedVerses,
                   onShare: _shareSelectedVerses,
                   onBookmark: _bookmarkSelectedVerses,
-                  onHighlight: _highlightSelectedVerses,
                   onNote: _openNoteEditor,
                   onClear: _controller.clearSelection,
                   onStudy: null,

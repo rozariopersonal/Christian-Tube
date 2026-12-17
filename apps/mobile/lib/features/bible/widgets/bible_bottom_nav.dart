@@ -11,7 +11,6 @@ class BibleBottomNav extends StatelessWidget {
     required this.onCopy,
     required this.onShare,
     required this.onBookmark,
-    required this.onHighlight,
     required this.onNote,
     required this.onClear,
     required this.onStudy,
@@ -22,7 +21,6 @@ class BibleBottomNav extends StatelessWidget {
   final VoidCallback onCopy;
   final VoidCallback onShare;
   final VoidCallback onBookmark;
-  final VoidCallback onHighlight;
   final VoidCallback onNote;
   final VoidCallback onClear;
   final VoidCallback? onStudy;

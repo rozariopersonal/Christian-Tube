@@ -24,7 +24,6 @@ class BibleContent extends StatelessWidget {
     required this.onCopy,
     required this.onShare,
     required this.onBookmark,
-    this.onHighlight,
     this.onNote,
     required this.onClear,
     required this.onOpenStudyPage,
@@ -41,7 +40,6 @@ class BibleContent extends StatelessWidget {
   final VoidCallback onCopy;
   final VoidCallback onShare;
   final VoidCallback onBookmark;
-  final VoidCallback? onHighlight;
   final VoidCallback? onNote;
   final VoidCallback onClear;
   final void Function(int verseNumber, {int initialTab, String? book, int? chapter}) onOpenStudyPage;
@@ -151,7 +149,6 @@ class BibleContent extends StatelessWidget {
                   onCopy: onCopy,
                   onShare: onShare,
                   onBookmark: onBookmark,
-                  onHighlight: onHighlight,
                   onNote: onNote,
                   onClear: onClear,
                   onOpenStudyPage: onOpenStudyPage,
@@ -256,7 +253,6 @@ class BibleContent extends StatelessWidget {
                 onCopy: onCopy,
                 onShare: onShare,
                 onBookmark: onBookmark,
-                onHighlight: onHighlight,
                 onNote: onNote,
                 onClear: onClear,
                 onOpenStudyPage: onOpenStudyPage,
@@ -320,7 +316,6 @@ class _VerseRow extends StatelessWidget {
     required this.onCopy,
     required this.onShare,
     required this.onBookmark,
-    this.onHighlight,
     this.onNote,
     required this.onClear,
     required this.onOpenStudyPage,
@@ -336,7 +331,6 @@ class _VerseRow extends StatelessWidget {
   final VoidCallback onCopy;
   final VoidCallback onShare;
   final VoidCallback onBookmark;
-  final VoidCallback? onHighlight;
   final VoidCallback? onNote;
   final VoidCallback onClear;
   final void Function(int verseNumber, {int initialTab, String? book, int? chapter}) onOpenStudyPage;
