@@ -110,7 +110,7 @@ describe('durable WebSub relay', () => {
     const secret = process.env.WEB_SUB_RELAY_SECRET;
     youtube.verifyVideosVisibility.mockResolvedValueOnce(new Map([[videoId, { status: 'unavailable' } as any]]));
     await expect(controller.handleRelayedWebSubPush(secret, xml)).rejects.toMatchObject({ status: 503 });
-    youtube.verifyVideosVisibility.mockResolvedValueOnce(new Map([[videoId, { status: 'eligible', item: { snippet: { channelId: 'other' }, contentDetails: {} } }]]));
+    youtube.verifyVideosVisibility.mockResolvedValueOnce(new Map([[videoId, { status: 'eligible', item: { snippet: { channelId: 'other' }, contentDetails: { duration: 'PT1M' } } }]]));
     await expect(controller.handleRelayedWebSubPush(secret, xml)).resolves.toEqual({ accepted: true });
     expect(prisma.video.upsert).not.toHaveBeenCalled();
   });
