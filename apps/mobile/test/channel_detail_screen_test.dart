@@ -155,13 +155,15 @@ void main() {
       await tester.pumpAndSettle();
       expect(find.text('Open Church'), findsWidgets);
 
-      await ChannelRevocations.instance.apply(
-        'different_channel',
-        DateTime.now(),
-      );
+      await tester.runAsync(() => ChannelRevocations.instance.apply(
+            'different_channel',
+            DateTime.now(),
+          ));
       await tester.pumpAndSettle();
       expect(find.text('Open Church'), findsWidgets);
-      await ChannelRevocations.instance.apply(channel, DateTime.now());
+      await tester.runAsync(
+        () => ChannelRevocations.instance.apply(channel, DateTime.now()),
+      );
       await tester.pumpAndSettle();
       expect(find.text('Open Church'), findsNothing);
       expect(find.text('Channel not found'), findsOneWidget);
