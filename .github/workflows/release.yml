@@ -223,42 +223,11 @@ jobs:
                 }
               }
 
-              // Determine bump level from commits on develop since latestTag (or origin/main)
-              let logRange = "origin/main..HEAD";
-              if (latestTag) {
-                try {
-                  execSync(`git merge-base --is-ancestor "${latestTag}" HEAD`, { stdio: "ignore" });
-                  logRange = `${latestTag}..HEAD`;
-                } catch (_) {}
-              }
-              let logText = "";
-              try {
-                logText = execSync(`git log ${logRange} --format="%s%n%b"`, { encoding: "utf8" });
-              } catch (_) {}
-
-              let bump = "patch";
-              if (/BREAKING CHANGE:/i.test(logText) || /^[a-z]+(\([^)]+\))?!:/m.test(logText)) {
-                bump = "major";
-              } else if (/^feat(\([^)]+\))?:/m.test(logText)) {
-                bump = "minor";
-              }
-
-              let [maj, min, pat] = latestBase;
-              if (bump === "major") {
-                maj += 1; min = 0; pat = 0;
-              } else if (bump === "minor") {
-                min += 1; pat = 0;
-              } else {
-                pat += 1;
-              }
-              const commitNext = [maj, min, pat];
+              // Main's release tags set the base; develop only increments Alpha.
               const pkgParsed = parseBase(pkgBase);
-              const targetBaseArr = cmpBase(pkgParsed, commitNext) > 0 ? pkgParsed : commitNext;
-              const targetBase = targetBaseArr.join(".");
-
-              console.log(targetBase);
+              console.log((cmpBase(pkgParsed, latestBase) > 0 ? pkgParsed : latestBase).join("."));
             ')
-            VERSION_NAME=$(gh api --paginate --slurp 'repos/rozariopersonal/Christian-Tube-Releases/releases?per_page=100' | node scripts/alpha-version.mjs next "$ALPHA_BASE")
+            VERSION_NAME=$(git ls-remote --refs --tags 'https://github.com/rozariopersonal/Christian-Tube-Releases.git' | node scripts/alpha-version.mjs next "$ALPHA_BASE")
             TAG="v$VERSION_NAME"
             # Reusable workflow counters can restart. Use seconds since 2020
             # instead of run_number, which is not shared with the old workflow.
@@ -676,7 +645,7 @@ jobs:
           DIR="staged-artifacts/mobile-build"
 
           if [ "$CHANNEL" = "alpha" ]; then
-            gh api --paginate --slurp "repos/$RELEASE_REPO/releases?per_page=100" | node scripts/alpha-version.mjs new "$TAG"
+            git ls-remote --refs --tags "https://github.com/$RELEASE_REPO.git" | node scripts/alpha-version.mjs new "$TAG"
           fi
 
           sudo apt-get update && sudo apt-get install -y qrencode
@@ -719,7 +688,7 @@ jobs:
           [ "$CHANNEL" = "beta" ] && ROLLING_TAG="beta-latest"
           [ "$CHANNEL" = "alpha" ] && ROLLING_TAG="alpha-latest"
           if [ "$CHANNEL" = "alpha" ]; then
-            gh api --paginate --slurp "repos/$RELEASE_REPO/releases?per_page=100" | node scripts/alpha-version.mjs roll "$TAG"
+            git ls-remote --refs --tags "https://github.com/$RELEASE_REPO.git" | node scripts/alpha-version.mjs roll "$TAG"
           fi
           if [ -n "$ROLLING_TAG" ]; then
             if gh release view "$ROLLING_TAG" --repo "$RELEASE_REPO" > /dev/null 2>&1; then
