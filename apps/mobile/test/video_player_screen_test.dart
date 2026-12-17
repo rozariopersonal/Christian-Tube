@@ -73,8 +73,8 @@ void main() {
     ));
     await tester.tap(find.text('Open video options'));
     await tester.pumpAndSettle();
-    expect(find.text('Read as an article'), findsOneWidget);
-    expect(find.text('Break it down for me'), findsOneWidget);
+    expect(find.text('Read as article'), findsOneWidget);
+    expect(find.text('Give me detailed analysis'), findsOneWidget);
     final dropdown = find.byKey(const ValueKey('video-ai-language-dropdown'));
     expect(tester.getSize(dropdown).height, greaterThanOrEqualTo(48));
     await tester.tap(dropdown);
@@ -87,7 +87,7 @@ void main() {
     await tester.ensureVisible(tamil);
     await tester.tap(tamil);
     await tester.pumpAndSettle();
-    final continueButton = find.widgetWithText(FilledButton, 'Continue');
+    final continueButton = find.widgetWithText(FilledButton, 'Give me detailed analysis');
     await tester.ensureVisible(continueButton);
     await tester.tap(continueButton);
     await tester.pumpAndSettle();
@@ -133,29 +133,28 @@ void main() {
       });
     }
 
-    testWidgets('one Ask AI action opens article or breakdown and remembers languages separately',
+    testWidgets('video Ask AI uses a separate picker and two direct actions',
         (tester) async {
       setSurfaceSize(tester, 600, 1000);
-      SharedPreferences.setMockInitialValues({'ask_ai_language_v1': 'en'});
+      SharedPreferences.setMockInitialValues({
+        'ask_ai_language_v1': 'en',
+        'ask_ai_detail_v1_video': 'quickSummary',
+        'library_languages': ['ta', 'en', 'ml'],
+      });
       const channel = MethodChannel('org.rozario.christiantube/custom_tabs');
       MethodCall? launch;
-      tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(
-        channel,
-        (call) async {
-          launch = call;
-          return true;
-        },
-      );
-      addTearDown(() => tester.binding.defaultBinaryMessenger
-          .setMockMethodCallHandler(channel, null));
-
+      final messenger = tester.binding.defaultBinaryMessenger;
+      messenger.setMockMethodCallHandler(channel, (call) async {
+        launch = call;
+        return true;
+      });
+      addTearDown(() => messenger.setMockMethodCallHandler(channel, null));
       await tester.pumpWidget(createSubject());
       await tester.pump(const Duration(milliseconds: 300));
       final ask = find.text('Ask AI');
-      final article = find.text('Read as an article');
-      final breakdown = find.text('Break it down for me');
       final dropdown = find.byKey(const ValueKey('video-ai-language-dropdown'));
-      final submit = find.widgetWithText(FilledButton, 'Continue');
+      final article = find.text('Read as article');
+      final analysis = find.text('Give me detailed analysis');
 
       Future<void> open() async {
         await tester.ensureVisible(ask);
@@ -166,76 +165,66 @@ void main() {
 
       Future<void> pick(String query, Finder option) async {
         await tester.tap(dropdown);
-        await tester.pump();
-        await tester.enterText(find.byKey(const ValueKey('read-language-search')), query);
+        await tester.pumpAndSettle();
+        await tester.enterText(find.byKey(const ValueKey('ask-language-search')), query);
         await tester.pump();
         await tester.tap(option);
-        await tester.pump();
+        await tester.pumpAndSettle();
       }
 
-      Future<String> confirm() async {
-        await tester.ensureVisible(submit);
-        await tester.tap(submit);
+      Future<String> run(Finder action) async {
+        await tester.tap(action);
         await tester.pump();
         await tester.pump(const Duration(milliseconds: 350));
         expect(launch?.method, 'launchFreshCustomTab');
-        final args = launch!.arguments as Map;
-        return Uri.parse(args['url'] as String).queryParameters['q']!;
+        return Uri.parse((launch!.arguments as Map)['url'] as String).queryParameters['q']!;
       }
 
       expect(ask, findsOneWidget);
       expect(find.text('Read'), findsNothing);
-      final context = tester.element(ask);
-      expect(context.findAncestorWidgetOfExactType<Material>()?.color,
-          context.accent.withValues(alpha: 0.14));
       await open();
       expect(find.byType(GlassDialogHeader), findsOneWidget);
-      expect(find.text('Response language'), findsOneWidget);
-      final selectedChip = tester.widget<FilterChip>(
-        find.widgetWithText(FilterChip, 'Break it down for me'),
-      );
-      expect(selectedChip.selected, isTrue);
-      expect(selectedChip.showCheckmark, isTrue);
-      expect(tester.getTopLeft(find.text('Cancel')).dx,
-          lessThan(tester.getTopLeft(submit).dx));
-      expect(tester.getTopLeft(dropdown).dy, greaterThan(tester.getTopLeft(article).dy));
+      expect(tester.getTopLeft(dropdown).dy, lessThan(tester.getTopLeft(article).dy));
       expect(find.byType(TextField), findsNothing);
-      await tester.tap(article);
-      await tester.pump();
-      expect(tester.widget<FilledButton>(submit).onPressed, isNull);
-      await tester.tap(find.text('Cancel'));
-      await tester.pump();
-      await tester.pump(const Duration(milliseconds: 350));
+      final position = tester.getTopLeft(article);
+      await tester.tap(dropdown);
+      await tester.pumpAndSettle();
+      final en = find.byKey(const ValueKey('read-language-English'));
+      final ta = find.byKey(const ValueKey('read-language-Tamil'));
+      final ml = find.byKey(const ValueKey('read-language-Malayalam'));
+      expect(en, findsOneWidget);
+      expect(tester.getTopLeft(en).dy, lessThan(tester.getTopLeft(ta).dy));
+      expect(tester.getTopLeft(ta).dy, lessThan(tester.getTopLeft(ml).dy));
+      await tester.tap(find.byTooltip('Back to Ask AI'));
+      await tester.pumpAndSettle();
+      expect(tester.getTopLeft(article), position);
+      await tester.tap(find.byTooltip('Close Ask AI'));
+      await tester.pumpAndSettle();
       expect(launch, isNull);
 
       await open();
-      await tester.tap(article);
-      await tester.pump();
-      await pick('தமிழ்', find.byKey(const ValueKey('read-language-Tamil')));
-      final prompt = await confirm();
+      await pick('தமிழ்', ta);
+      final prompt = await run(article);
       expect(prompt, startsWith('Respond in Tamil.\n'));
       expect(prompt, contains('https://youtu.be/${sampleVideo.id}'));
       expect(prompt, contains('Focus only on the sermon'));
-      expect(prompt, contains('If no sermon is identifiable or accessible, say so'));
       expect(prompt, contains('as a readable article'));
       expect(prompt, contains('Remove filler and repetition'));
       expect(prompt, isNot(contains('Recall Q&A')));
-      expect((await SharedPreferences.getInstance()).getString('ask_ai_language_v1'), 'en');
+      final prefs = await SharedPreferences.getInstance();
+      expect(prefs.getString('ask_ai_language_v1'), 'ta');
 
       await open();
-      expect(find.text('English'), findsOneWidget);
-      await tester.tap(article);
-      await tester.pump();
-      expect(find.text('Tamil'), findsOneWidget);
-      await tester.tap(breakdown);
-      await tester.pump();
-      expect(find.text('English'), findsOneWidget);
-      await tester.tap(article);
-      await tester.pump();
+      expect(find.descendant(of: dropdown, matching: find.text('Tamil')), findsOneWidget);
+      final detailed = await run(analysis);
+      expect(detailed, startsWith('Respond in Tamil.\n'));
+      expect(detailed, contains('Recall Q&A'));
+      expect(prefs.getString('ask_ai_detail_v1_video'), 'quickSummary');
+
+      await open();
       await pick('Lushootseed', find.text('Use “Lushootseed”'));
-      expect(await confirm(), startsWith('Respond in Lushootseed.\n'));
-      expect((await SharedPreferences.getInstance()).getStringList('read_video_languages_v1'),
-          ['Lushootseed', 'Tamil']);
+      expect(await run(article), startsWith('Respond in Lushootseed.\n'));
+      expect(prefs.getStringList('read_video_languages_v1'), ['Lushootseed', 'Tamil']);
     }, variant: const TargetPlatformVariant({TargetPlatform.android}));
 
     testWidgets('opens Ask AI for the playing video even when captions are false',
@@ -260,7 +249,7 @@ void main() {
       await tester.pump();
       await tester.pump(const Duration(milliseconds: 350));
       expect(launch, isNull);
-      await tester.tap(find.widgetWithText(FilledButton, 'Continue'));
+      await tester.tap(find.widgetWithText(FilledButton, 'Give me detailed analysis'));
       await tester.pump();
 
       expect(launch?.method, 'launchFreshCustomTab');

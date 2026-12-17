@@ -23,7 +23,7 @@ class AiSearchLauncher {
 
   static Uri buildReadVideoUrl({
     required String videoId,
-    required String responseLanguage,
+    required String? responseLanguage,
   }) =>
       _buildGoogleAiUri(
         '${_responseLanguagePrefix(responseLanguage)}'
@@ -187,7 +187,7 @@ class AiSearchLauncher {
     if (options.article) {
       await _launchUri(context, buildReadVideoUrl(
         videoId: videoId,
-        responseLanguage: options.language!,
+        responseLanguage: options.language,
       ));
       return;
     }

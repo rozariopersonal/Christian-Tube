@@ -5,6 +5,8 @@ import {
 import {
   AiSearchLauncherService, AskAiContext, VideoAskAiApproach,
 } from '../../../core/services/ai-search-launcher.service';
+import { ContentPreferencesService } from '../../../core/services/content-preferences.service';
+import { canonicalLanguageCode, SUPPORTED_LANGUAGES } from '../../../shared/ui/language-meta';
 import { READING_LANGUAGES, normalizeReadingLanguage } from '../../../core/services/reading-languages';
 
 @Component({
@@ -17,11 +19,11 @@ import { READING_LANGUAGES, normalizeReadingLanguage } from '../../../core/servi
         (keydown.enter)="$event.preventDefault()" />
     </label>
     <div class="results" aria-label="Reading languages">
-      @if (allowSource() && !query().trim()) {
+      @if (allowSource() && !sourceLast() && !query().trim()) {
         <button type="button" [attr.aria-pressed]="selected() === 'source'"
           (click)="selectedChange.emit('source')">Match the source</button>
       }
-      @if (!query().trim() && history().length) {
+      @if (!sourceLast() && !query().trim() && history().length) {
         <p>Recent languages</p>
       }
       @for (language of matches(); track language[0]) {
@@ -30,6 +32,10 @@ import { READING_LANGUAGES, normalizeReadingLanguage } from '../../../core/servi
           {{ language[0] }}
           @if (language[1]) { <span>{{ language[1] }}</span> }
         </button>
+      }
+      @if (allowSource() && sourceLast() && !query().trim()) {
+        <button type="button" [attr.aria-pressed]="selected() === 'source'"
+          (click)="selectedChange.emit('source')">Match the source</button>
       }
       @if (custom(); as value) {
         <button type="button" [attr.aria-pressed]="selected() === value" (click)="selectedChange.emit(value)">Use “{{ value }}”</button>
@@ -42,7 +48,7 @@ import { READING_LANGUAGES, normalizeReadingLanguage } from '../../../core/servi
     .search { display: grid; gap: .4rem; font-weight: 600; }
     input { min-height: 44px; padding: .55rem .7rem; color: inherit; font: inherit;
       background: var(--surface-variant); border: 1px solid var(--surface-border); border-radius: .65rem; }
-    .results { max-height: min(14rem, 35dvh); overflow-y: auto; margin-top: .5rem; }
+    .results { max-height: min(14rem, 35dvh); overflow-y: auto; overscroll-behavior: contain; margin-top: .5rem; }
     .results p { margin: .3rem .55rem; color: var(--on-surface-muted); }
     button { display: block; width: 100%; min-height: 44px; padding: .45rem .55rem; text-align: start;
       color: inherit; font: inherit; background: transparent; border: 0; border-radius: .55rem; cursor: pointer; }
@@ -54,6 +60,7 @@ export class ReadingLanguagePickerComponent {
   readonly selected = input('');
   readonly history = input<string[]>([]);
   readonly allowSource = input(false);
+  readonly sourceLast = input(false);
   readonly selectedChange = output<string>();
   readonly query = signal('');
   private readonly ordered = computed(() => {
@@ -84,29 +91,11 @@ export class ReadingLanguagePickerComponent {
   imports: [ReadingLanguagePickerComponent],
   template: `
     <dialog #dialog aria-labelledby="ask-ai-dialog-title" (cancel)="launcher.cancelFirstLanguage()">
-
       <h2 id="ask-ai-dialog-title">Ask AI</h2>
-      @if (isVideo()) {
-        <p>How would you like to explore this video?</p>
-      } @else {
-        <p>Choose the language you’d like the answer in. You can change this later in Ask AI settings.</p>
-      }
+      <p>Choose the language you’d like the answer in. You can change this later in Ask AI settings.</p>
       <form (submit)="confirm($event)">
-        @if (isVideo()) {
-          <div class="approaches" role="group" aria-label="What would you like?">
-            <button type="button" [attr.aria-pressed]="approach() === 'article'"
-              (click)="selectApproach('article')">Read as an article</button>
-            <button type="button" [attr.aria-pressed]="approach() === 'breakdown'"
-              (click)="selectApproach('breakdown')">Break it down for me</button>
-          </div>
-          <button type="button" class="language-dropdown" [attr.aria-expanded]="showLanguages()"
-            (click)="toggleLanguages()">Language: {{ chosen() === 'source' ? 'Match the source' : chosen() || 'Choose a language' }}</button>
-        }
-        @if (!isVideo() || showLanguages()) {
-          <app-reading-language-picker [selected]="chosen()" [allowSource]="approach() !== 'article'"
-            [history]="approach() === 'article' ? launcher.recentReadingLanguages() : launcher.recentAskLanguages()"
-            (selectedChange)="selectLanguage($event)" />
-        }
+        <app-reading-language-picker [selected]="chosen()" [allowSource]="true"
+          [history]="launcher.recentAskLanguages()" (selectedChange)="chosen.set($event)" />
         <footer>
           <button type="button" (click)="launcher.cancelFirstLanguage()">Cancel</button>
           <button class="primary" type="submit" [disabled]="!chosen()">Continue</button>
@@ -122,49 +111,127 @@ export class ReadingLanguagePickerComponent {
     footer { display: flex; justify-content: flex-end; flex-wrap: wrap; gap: .5rem; margin-top: 1.25rem; }
     button { min-height: 44px; padding: .5rem .85rem; border-radius: .65rem; border: 1px solid var(--surface-border);
       color: inherit; background: var(--surface-variant); font: inherit; cursor: pointer; }
-    .primary, .approaches button[aria-pressed="true"] { background: var(--primary); color: var(--on-primary); }
-    .approaches { display: flex; flex-wrap: wrap; gap: .5rem; margin-bottom: .85rem; }
-    .language-dropdown { width: 100%; text-align: start; margin-bottom: .5rem; }
-    .language-dropdown::after { content: '▾'; float: inline-end; }
+    .primary { background: var(--primary); color: var(--on-primary); }
     button:disabled { opacity: .55; cursor: default; }
   `],
 })
 export class AskAiFirstLanguageComponent implements AfterViewInit {
   readonly launcher = inject(AiSearchLauncherService);
   private readonly dialog = viewChild.required<ElementRef<HTMLDialogElement>>('dialog');
-  readonly isVideo = () => this.launcher.pendingContext() === 'video';
-  readonly approach = signal<VideoAskAiApproach>('breakdown');
-  readonly showLanguages = signal(false);
-  private readonly reading = signal(this.launcher.recentReadingLanguages()[0] ?? '');
-  private readonly breakdown = signal(this.isVideo() ? this.launcher.askLanguageSelection() : '');
-  readonly chosen = computed(() => this.approach() === 'article' ? this.reading() : this.breakdown());
+  readonly chosen = signal('');
 
-  selectApproach(approach: VideoAskAiApproach): void {
-    this.approach.set(approach);
-    this.showLanguages.set(false);
-  }
-
-  toggleLanguages(): void {
-    this.showLanguages.update((shown) => !shown);
-  }
-
-  selectLanguage(language: string): void {
-    if (this.approach() === 'article') this.reading.set(language);
-    else this.breakdown.set(language);
-    if (this.isVideo()) this.showLanguages.set(false);
-  }
-
-  ngAfterViewInit(): void {
-    this.dialog().nativeElement.showModal();
-  }
+  ngAfterViewInit(): void { this.dialog().nativeElement.showModal(); }
 
   confirm(event: Event): void {
     event.preventDefault();
-    if (this.isVideo()) {
-      this.launcher.confirmVideoChoice(this.approach(), this.chosen());
-    } else {
-      this.launcher.confirmFirstLanguage(this.chosen());
+    this.launcher.confirmFirstLanguage(this.chosen());
+  }
+}
+
+@Component({
+  selector: 'app-video-ask-ai-dialog',
+  standalone: true,
+  changeDetection: ChangeDetectionStrategy.OnPush,
+  imports: [ReadingLanguagePickerComponent],
+  template: `
+    <dialog #dialog aria-labelledby="video-ai-title" (cancel)="launcher.cancelFirstLanguage()">
+      <header>
+        <span class="material-symbols-rounded badge" aria-hidden="true">auto_awesome</span>
+        <h2 id="video-ai-title">Ask AI</h2>
+        <button type="button" class="icon-button" aria-label="Close Ask AI" (click)="launcher.cancelFirstLanguage()">×</button>
+      </header>
+      <p id="video-ai-language">Response language</p>
+      <button type="button" class="language-chip" aria-haspopup="dialog"
+        aria-labelledby="video-ai-language video-ai-selected" (click)="openPicker()">
+        <span class="material-symbols-rounded" aria-hidden="true">language</span>
+        <span id="video-ai-selected">{{ chosen() === 'source' ? 'Match the source' : chosen() || 'Choose a language' }}</span>
+        <span class="material-symbols-rounded" aria-hidden="true">expand_more</span>
+      </button>
+      <div class="actions">
+        <button type="button" [disabled]="!chosen()" (click)="launch('article')">Read as article</button>
+        <button type="button" [disabled]="!chosen()" (click)="launch('breakdown')">Give me detailed analysis</button>
+      </div>
+    </dialog>
+    <dialog #picker class="picker" aria-labelledby="video-ai-picker-title" (cancel)="dismissPicker($event)">
+      <header>
+        <button type="button" class="icon-button" aria-label="Back to Ask AI" (click)="closePicker()">‹</button>
+        <h2 id="video-ai-picker-title">Response language</h2>
+      </header>
+      @if (picking()) {
+        <app-reading-language-picker [selected]="chosen()" [allowSource]="true" [sourceLast]="true"
+          [history]="languages()" (selectedChange)="pickLanguage($event)" />
+      }
+    </dialog>
+  `,
+  styles: [`
+    dialog { box-sizing: border-box; width: min(27rem, calc(100vw - 2rem)); max-height: calc(100dvh - 2rem);
+      padding: 1.25rem; border: 1px solid var(--surface-border); border-radius: 1rem;
+      color: var(--on-surface); background: var(--surface-elevated); }
+    dialog::backdrop { background: rgb(0 0 0 / 55%); backdrop-filter: blur(4px); }
+    header { display: flex; align-items: center; gap: .65rem; }
+    h2 { flex: 1; margin: 0; font-size: 1.2rem; }
+    p { margin: 1rem 0 .45rem; color: var(--on-surface-muted); }
+    button { min-height: 44px; border: 0; border-radius: 2rem; font: inherit; cursor: pointer; }
+    .badge { padding: .55rem; border-radius: .8rem; color: var(--primary); background: var(--surface-variant); }
+    .icon-button { min-width: 44px; padding: 0; color: inherit; background: transparent; font-size: 1.6rem; }
+    .language-chip { display: flex; align-items: center; width: 100%; gap: .6rem; padding: .55rem .85rem;
+      color: var(--on-surface); background: var(--surface-variant); border: 1px solid var(--surface-border); text-align: start; }
+    .language-chip span:nth-child(2) { flex: 1; overflow-wrap: anywhere; }
+    .actions { display: grid; gap: .55rem; margin-top: 1rem; }
+    .actions button { min-height: 48px; padding: .55rem .85rem; background: var(--primary); color: var(--on-primary); }
+    button:disabled { opacity: .55; cursor: default; }
+    .picker { overflow: hidden; }
+    .picker[open] { display: flex; flex-direction: column; }
+    .picker header { margin-bottom: .5rem; }
+    .picker app-reading-language-picker { min-height: 0; display: flex; flex-direction: column; }
+  `],
+})
+export class VideoAskAiDialogComponent implements AfterViewInit {
+  readonly launcher = inject(AiSearchLauncherService);
+  private readonly preferences = inject(ContentPreferencesService, { optional: true });
+  private readonly dialog = viewChild.required<ElementRef<HTMLDialogElement>>('dialog');
+  private readonly picker = viewChild.required<ElementRef<HTMLDialogElement>>('picker');
+  readonly picking = signal(false);
+  private readonly preferred = computed(() => (this.preferences?.preferredLanguages() ?? [])
+    .map(canonicalLanguageCode)
+    .filter((code) => code.toLowerCase() !== 'all')
+    .map((code) => SUPPORTED_LANGUAGES[code]?.englishName ?? code));
+  readonly chosen = signal(this.launcher.askLanguageSelection() ||
+    this.launcher.recentReadingLanguages()[0] || this.preferred()[0] || '');
+  readonly languages = computed(() => {
+    const names = new Map<string, string>();
+    for (const name of ['English', ...this.preferred(), this.chosen(),
+      ...this.launcher.recentAskLanguages(), ...this.launcher.recentReadingLanguages()]) {
+      if (name && name !== 'source' && !names.has(name.toLowerCase())) names.set(name.toLowerCase(), name);
     }
+    return [...names.values()];
+  });
+
+  ngAfterViewInit(): void { this.dialog().nativeElement.showModal(); }
+
+  openPicker(): void {
+    if (this.picking()) return;
+    this.picking.set(true);
+    this.picker().nativeElement.showModal();
+  }
+
+  closePicker(): void {
+    this.picker().nativeElement.close();
+    this.picking.set(false);
+  }
+
+  dismissPicker(event: Event): void {
+    event.preventDefault();
+    this.closePicker();
+  }
+
+  pickLanguage(value: string): void {
+    this.chosen.set(value);
+    this.closePicker();
+  }
+
+  launch(approach: VideoAskAiApproach): void {
+    if (!this.picking() && this.chosen()) this.launcher.confirmVideoChoice(approach, this.chosen());
   }
 }
 
@@ -172,8 +239,11 @@ export class AskAiFirstLanguageComponent implements AfterViewInit {
   selector: 'app-ask-ai-language-dialog',
   standalone: true,
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [AskAiFirstLanguageComponent],
-  template: `@if (launcher.pendingContext()) { <app-ask-ai-first-language /> }`,
+  imports: [AskAiFirstLanguageComponent, VideoAskAiDialogComponent],
+  template: `
+    @if (launcher.pendingContext() === 'video') { <app-video-ask-ai-dialog /> }
+    @else if (launcher.pendingContext()) { <app-ask-ai-first-language /> }
+  `,
 })
 export class AskAiLanguageDialogComponent {
   readonly launcher = inject(AiSearchLauncherService);

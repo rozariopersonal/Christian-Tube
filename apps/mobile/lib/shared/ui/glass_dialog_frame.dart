@@ -88,8 +88,8 @@ class GlassDialogHeader extends StatelessWidget {
                     fontWeight: FontWeight.w700,
                   ),
                 ),
-                const SizedBox(height: 2),
-                Text(
+                if (subtitle.isNotEmpty) const SizedBox(height: 2),
+                if (subtitle.isNotEmpty) Text(
                   subtitle,
                   maxLines: subtitleMaxLines,
                   overflow: TextOverflow.ellipsis,
