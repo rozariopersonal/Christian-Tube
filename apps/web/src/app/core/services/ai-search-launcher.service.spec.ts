@@ -137,10 +137,17 @@ describe('AiSearchLauncherService', () => {
       service.confirmVideoChoice('breakdown', 'ta');
       expect(service.pendingContext()).toBeNull();
       service.launchBibleStudy({ reference: 'John 3:16' });
+      expect(service.pendingContext()).toBe('verse');
+      expect(service.askLanguageSelection()).toBe('Tamil');
+      expect(open).toHaveBeenCalledTimes(1);
+      service.confirmFirstLanguage('Tamil');
       service.launchMomentsSummary({
         userQuery: 'Faith ~ * + & தமிழ்',
         moments: [{ videoId: 'moment1', startSeconds: 42 }],
       });
+      expect(service.pendingContext()).toBe('moments');
+      expect(open).toHaveBeenCalledTimes(2);
+      service.confirmFirstLanguage('Tamil');
       expect(open).toHaveBeenCalledTimes(3);
       const expectedContext = ['https://youtu.be/video1', 'John 3:16', 'https://youtu.be/moment1?t=42'];
       for (const [[url, target, features], context] of open.mock.calls.map((call, index) =>
@@ -172,6 +179,7 @@ describe('AiSearchLauncherService', () => {
     const open = vi.spyOn(window, 'open').mockImplementation(() => null);
     try {
       restored.launchMomentsSummary({ userQuery: 'Faith', moments: [{ videoId: 'video1', startSeconds: 12 }] });
+      restored.confirmFirstLanguage('source');
       const prompt = new URL(open.mock.calls[0][0] as string).searchParams.get('q') ?? '';
       expect(prompt).toContain('Respond in the language of the question or source material.\n');
       expect(prompt).toContain('https://youtu.be/video1?t=12');

@@ -189,6 +189,8 @@ describe('TextSelectionPopoverComponent (Consolidated Inline Reader Toolbar)', (
     const el = fixture.nativeElement as HTMLElement;
     const strip = el.querySelector('.swatch-strip')!;
     const swatches = strip.querySelectorAll<HTMLButtonElement>('.strip-swatch');
+    expect(strip.firstElementChild?.matches('.swatch-edge[aria-hidden="true"]')).toBe(true);
+    expect(strip.lastElementChild?.matches('.swatch-edge[aria-hidden="true"]')).toBe(true);
     expect(swatches.length).toBe(HIGHLIGHT_PALETTE.length);
     expect(el.querySelector('.action-row .swatch-btn')).toBeNull();
     expect(el.querySelector('.expand-btn')).toBeNull();

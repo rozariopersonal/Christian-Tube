@@ -238,6 +238,32 @@ describe('Ask AI settings and first-use dialog', () => {
     expect(open).toHaveBeenCalledTimes(3);
   });
 
+  it('shows the saved language before verse and moment requests, and updates it on choice', () => {
+    const open = vi.spyOn(window, 'open').mockImplementation(() => null);
+    const fixture = TestBed.createComponent(AskAiLanguageDialogComponent);
+    const launcher = TestBed.inject(AiSearchLauncherService);
+    const root = fixture.nativeElement as HTMLElement;
+    const label = () => root.querySelector('.response-language strong')?.textContent?.trim();
+
+    launcher.setLanguage('ta');
+    launcher.launchBibleStudy({ reference: 'John 3:16' });
+    fixture.detectChanges();
+    expect(label()).toBe('Tamil');
+    expect(open).not.toHaveBeenCalled();
+    chooseLanguage(root, 'English', () => fixture.detectChanges());
+    expect(label()).toBe('English');
+    root.querySelector('form')!.dispatchEvent(new Event('submit', { cancelable: true }));
+    fixture.detectChanges();
+    expect(new URL(open.mock.calls[0][0] as string).searchParams.get('q'))
+      .toContain('Respond in English.');
+
+    launcher.setLanguage('source');
+    launcher.launchMomentsSummary({ userQuery: 'Hope', moments: [] });
+    fixture.detectChanges();
+    expect(label()).toBe('Match the source');
+    expect(open).toHaveBeenCalledTimes(1);
+  });
+
   it('closes on Escape or Cancel without launching or storing a language', () => {
     const open = vi.spyOn(window, 'open').mockImplementation(() => null);
     const fixture = TestBed.createComponent(AskAiLanguageDialogComponent);

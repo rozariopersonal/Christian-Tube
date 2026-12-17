@@ -102,7 +102,9 @@ export class ReadingLanguagePickerComponent {
   template: `
     <dialog #dialog aria-labelledby="ask-ai-dialog-title" (cancel)="launcher.cancelFirstLanguage()">
       <h2 id="ask-ai-dialog-title">Ask AI</h2>
-      <p>Choose the language you’d like the answer in. You can change this later in Ask AI settings.</p>
+      <p class="response-language" aria-live="polite">
+        Response language: <strong>{{ chosenLabel() }}</strong>
+      </p>
       <form (submit)="confirm($event)">
         <app-reading-language-picker [selected]="chosen()" [allowSource]="true"
           [history]="launcher.recentAskLanguages()" (selectedChange)="chosen.set($event)" />
@@ -128,7 +130,9 @@ export class ReadingLanguagePickerComponent {
 export class AskAiFirstLanguageComponent implements AfterViewInit {
   readonly launcher = inject(AiSearchLauncherService);
   private readonly dialog = viewChild.required<ElementRef<HTMLDialogElement>>('dialog');
-  readonly chosen = signal('');
+  readonly chosen = signal(this.launcher.askLanguageSelection());
+  readonly chosenLabel = computed(() =>
+    this.chosen() === 'source' ? 'Match the source' : this.chosen() || 'Choose a language');
 
   ngAfterViewInit(): void { this.dialog().nativeElement.showModal(); }
 

@@ -149,13 +149,9 @@ export class AiSearchLauncherService {
     const perform = (language: AskAiLanguage) => {
       this.openUrl(build(languageName(language), this.preferences().modes[context]));
     };
-    const language = this.preferences().language;
-    if (language) {
-      perform(language);
-    } else {
-      this.pendingLaunch = perform;
-      this.pendingState.set(context);
-    }
+    // The saved language preselects the dialog; it must not bypass it.
+    this.pendingLaunch = perform;
+    this.pendingState.set(context);
   }
 
   buildReadVideoUrl(videoId: string, responseLanguage: string | null): string {
