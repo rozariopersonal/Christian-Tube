@@ -15,10 +15,10 @@ import { READING_LANGUAGES, normalizeReadingLanguage } from '../../../core/servi
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
     <label class="search">Search or type a language
-      <input type="search" maxlength="60" (input)="query.set($any($event.target).value)"
+      <input type="search" maxlength="60" (input)="search($any($event.target).value)"
         (keydown.enter)="$event.preventDefault()" />
     </label>
-    <div class="results" aria-label="Reading languages">
+    <div #results class="results" aria-label="Reading languages">
       @if (allowSource() && !sourceLast() && !query().trim()) {
         <button type="button" [attr.aria-pressed]="selected() === 'source'"
           (click)="selectedChange.emit('source')">Match the source</button>
@@ -49,6 +49,9 @@ import { READING_LANGUAGES, normalizeReadingLanguage } from '../../../core/servi
     input { min-height: 44px; padding: .55rem .7rem; color: inherit; font: inherit;
       background: var(--surface-variant); border: 1px solid var(--surface-border); border-radius: .65rem; }
     .results { max-height: min(14rem, 35dvh); overflow-y: auto; overscroll-behavior: contain; margin-top: .5rem; }
+    :host(.picker-content) .results { flex: 1 1 auto; min-height: 0; max-height: none;
+      touch-action: pan-y; scrollbar-gutter: stable; }
+    :host(.picker-content) .search { flex-shrink: 0; }
     .results p { margin: .3rem .55rem; color: var(--on-surface-muted); }
     button { display: block; width: 100%; min-height: 44px; padding: .45rem .55rem; text-align: start;
       color: inherit; font: inherit; background: transparent; border: 0; border-radius: .55rem; cursor: pointer; }
@@ -63,6 +66,13 @@ export class ReadingLanguagePickerComponent {
   readonly sourceLast = input(false);
   readonly selectedChange = output<string>();
   readonly query = signal('');
+  private readonly results = viewChild<ElementRef<HTMLElement>>('results');
+
+  search(value: string): void {
+    this.query.set(value);
+    const list = this.results()?.nativeElement;
+    if (list) list.scrollTop = 0;
+  }
   private readonly ordered = computed(() => {
     const recent = this.history();
     const byName = new Map(READING_LANGUAGES.map((row) => [row[0].toLowerCase(), row]));
@@ -158,7 +168,7 @@ export class AskAiFirstLanguageComponent implements AfterViewInit {
         <h2 id="video-ai-picker-title">Response language</h2>
       </header>
       @if (picking()) {
-        <app-reading-language-picker [selected]="chosen()" [allowSource]="true" [sourceLast]="true"
+        <app-reading-language-picker class="picker-content" [selected]="chosen()" [allowSource]="true" [sourceLast]="true"
           [history]="languages()" (selectedChange)="pickLanguage($event)" />
       }
     </dialog>
@@ -180,10 +190,10 @@ export class AskAiFirstLanguageComponent implements AfterViewInit {
     .actions { display: grid; gap: .55rem; margin-top: 1rem; }
     .actions button { min-height: 48px; padding: .55rem .85rem; background: var(--primary); color: var(--on-primary); }
     button:disabled { opacity: .55; cursor: default; }
-    .picker { overflow: hidden; }
+    .picker { height: min(33rem, calc(100dvh - 2rem)); overflow: hidden; }
     .picker[open] { display: flex; flex-direction: column; }
     .picker header { margin-bottom: .5rem; }
-    .picker app-reading-language-picker { min-height: 0; display: flex; flex-direction: column; }
+    .picker app-reading-language-picker { flex: 1 1 auto; min-height: 0; display: flex; flex-direction: column; }
   `],
 })
 export class VideoAskAiDialogComponent implements AfterViewInit {

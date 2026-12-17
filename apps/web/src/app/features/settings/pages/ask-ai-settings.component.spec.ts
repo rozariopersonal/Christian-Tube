@@ -195,6 +195,13 @@ describe('Ask AI settings and first-use dialog', () => {
 
     chip().click();
     fixture.detectChanges();
+    const list = root.querySelector<HTMLElement>('.picker[open] .results')!;
+    list.scrollTop = 150;
+    const search = root.querySelector<HTMLInputElement>('.picker[open] input')!;
+    search.value = 'Tamil';
+    search.dispatchEvent(new Event('input', { bubbles: true }));
+    fixture.detectChanges();
+    expect(list.scrollTop).toBe(0);
     chooseLanguage(root, 'Tamil', () => fixture.detectChanges());
     expect(chip().textContent).toContain('Tamil');
     expect(root.querySelector('.picker[open]')).toBeNull();
@@ -204,7 +211,9 @@ describe('Ask AI settings and first-use dialog', () => {
     expect(article?.startsWith('Respond in Tamil.\n')).toBe(true);
     expect(article).toContain('https://youtu.be/video1');
     expect(article).toContain('as a readable article');
-    expect(article).toContain('Focus only on the sermon');
+    expect(article).toContain('Use only this video’s transcript');
+    expect(article).toContain('If the transcript is unavailable');
+    expect(article).not.toContain('Use verifiable books');
     expect(article).not.toContain('Recall Q&A');
     expect(launcher.preferences().language).toBe('ta');
 

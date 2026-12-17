@@ -563,6 +563,18 @@ class _ReadingLanguageDialog extends StatefulWidget {
 class _ReadingLanguageDialogState extends State<_ReadingLanguageDialog> {
   late String? _selected = widget.initialSelection;
   String _query = '';
+  final _languageScroll = ScrollController();
+
+  @override
+  void dispose() {
+    _languageScroll.dispose();
+    super.dispose();
+  }
+
+  void _search(String value) {
+    setState(() => _query = value);
+    if (_languageScroll.hasClients) _languageScroll.jumpTo(0);
+  }
 
   void _select(String value) {
     if (widget.selectImmediately) {
@@ -634,7 +646,7 @@ class _ReadingLanguageDialogState extends State<_ReadingLanguageDialog> {
                     borderSide: BorderSide(color: tokens.surfaceBorder),
                   ),
                 ),
-                onChanged: (value) => setState(() => _query = value),
+                onChanged: _search,
               ),
               const SizedBox(height: AppDimens.sm),
               if (!widget.selectImmediately && needle.isEmpty && history.isNotEmpty)
@@ -642,38 +654,45 @@ class _ReadingLanguageDialogState extends State<_ReadingLanguageDialog> {
               Flexible(
                 child: Material(
                   type: MaterialType.transparency,
-                  child: ListView.builder(
-                    keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
-                    primary: false,
-                    itemCount: matches.length + (needle.isEmpty && widget.allowSource ? 1 : 0)
-                        + (showCustom || matches.isEmpty ? 1 : 0),
-                    itemBuilder: (context, index) {
-                      final showSource = needle.isEmpty && widget.allowSource;
-                      final sourcePosition = widget.selectImmediately ? matches.length : 0;
-                      if (showSource && index == sourcePosition) {
+                  child: Scrollbar(
+                    controller: _languageScroll,
+                    thumbVisibility: widget.selectImmediately,
+                    child: ListView.builder(
+                      controller: _languageScroll,
+                      keyboardDismissBehavior: widget.selectImmediately
+                          ? ScrollViewKeyboardDismissBehavior.manual
+                          : ScrollViewKeyboardDismissBehavior.onDrag,
+                      primary: false,
+                      itemCount: matches.length + (needle.isEmpty && widget.allowSource ? 1 : 0)
+                          + (showCustom || matches.isEmpty ? 1 : 0),
+                      itemBuilder: (context, index) {
+                        final showSource = needle.isEmpty && widget.allowSource;
+                        final sourcePosition = widget.selectImmediately ? matches.length : 0;
+                        if (showSource && index == sourcePosition) {
+                          return ListTile(
+                            title: const Text('Match the source'),
+                            selected: _selected == AskAiOptions.sourceLanguage,
+                            onTap: () => _select(AskAiOptions.sourceLanguage),
+                          );
+                        }
+                        final matchIndex = showSource && index > sourcePosition ? index - 1 : index;
+                        if (matchIndex >= matches.length) {
+                          return custom != null && showCustom
+                              ? ListTile(title: Text('Use “$custom”'), onTap: () => _select(custom))
+                              : const ListTile(title: Text('No matching languages'));
+                        }
+                        final language = matches[matchIndex];
+                        final selected = _selected == language.name;
                         return ListTile(
-                          title: const Text('Match the source'),
-                          selected: _selected == AskAiOptions.sourceLanguage,
-                          onTap: () => _select(AskAiOptions.sourceLanguage),
+                          key: ValueKey('read-language-${language.name}'),
+                          title: Text(language.name),
+                          subtitle: language.nativeName.isEmpty ? null : Text(language.nativeName),
+                          selected: selected,
+                          trailing: selected ? const Icon(Icons.check_rounded) : null,
+                          onTap: () => _select(language.name),
                         );
-                      }
-                      final matchIndex = showSource && index > sourcePosition ? index - 1 : index;
-                      if (matchIndex >= matches.length) {
-                        return custom != null && showCustom
-                            ? ListTile(title: Text('Use “$custom”'), onTap: () => _select(custom))
-                            : const ListTile(title: Text('No matching languages'));
-                      }
-                      final language = matches[matchIndex];
-                      final selected = _selected == language.name;
-                      return ListTile(
-                        key: ValueKey('read-language-${language.name}'),
-                        title: Text(language.name),
-                        subtitle: language.nativeName.isEmpty ? null : Text(language.nativeName),
-                        selected: selected,
-                        trailing: selected ? const Icon(Icons.check_rounded) : null,
-                        onTap: () => _select(language.name),
-                      );
-                    },
+                      },
+                    ),
                   ),
                 ),
               ),
