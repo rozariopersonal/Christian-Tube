@@ -1,6 +1,6 @@
 import { provideHttpClient } from '@angular/common/http';
 import { provideHttpClientTesting } from '@angular/common/http/testing';
-import { TestBed } from '@angular/core/testing';
+import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { ActivatedRoute, convertToParamMap, provideRouter, Router } from '@angular/router';
 import { BehaviorSubject, of } from 'rxjs';
 import { vi } from 'vitest';
@@ -20,6 +20,7 @@ const next = { ...current, id: 'next', title: 'Next' };
 
 describe('WatchVideoComponent Play Now', () => {
   let params: BehaviorSubject<ReturnType<typeof convertToParamMap>>;
+  let fixture: ComponentFixture<WatchVideoComponent>;
   let component: WatchVideoComponent;
   let videoService: VideoService;
 
@@ -40,7 +41,8 @@ describe('WatchVideoComponent Play Now', () => {
     });
     vi.spyOn(TestBed.inject(ChannelService), 'loadSubscriptions').mockResolvedValue();
     videoService = TestBed.inject(VideoService);
-    component = TestBed.createComponent(WatchVideoComponent).componentInstance;
+    fixture = TestBed.createComponent(WatchVideoComponent);
+    component = fixture.componentInstance;
   });
 
   afterEach(() => {
@@ -116,6 +118,23 @@ describe('WatchVideoComponent Play Now', () => {
     expect(component.video()).toEqual(next);
     expect(component.library.queue()).toEqual([]);
   });
+  it('renders Read with the accent background and routes the button click', () => {
+    const video = { ...current, channelTitle: 'Example channel', description: '' };
+    vi.spyOn(videoService, 'fetchVideoById').mockResolvedValue(video);
+    const read = vi.spyOn(TestBed.inject(AiSearchLauncherService), 'launchReadVideo');
+    component.video.set(video);
+    component.loading.set(false);
+    fixture.detectChanges();
+
+    const buttons = (fixture.nativeElement as HTMLElement)
+      .querySelectorAll<HTMLButtonElement>('.bar-actions button');
+    expect(buttons[0].textContent).toContain('Read');
+    expect(buttons[0].classList.contains('active')).toBe(true);
+    expect(buttons[1].textContent).toContain('Ask AI');
+    buttons[0].click();
+    expect(read).toHaveBeenCalledWith(video.id);
+  });
+
   it('launches Ask AI for videos with false, missing, or confirmed caption metadata', async () => {
     const first = { ...current, id: 'aaaaaaaaaaa', hasCaptions: false };
     const second = { ...next, id: 'bbbbbbbbbbb' };
