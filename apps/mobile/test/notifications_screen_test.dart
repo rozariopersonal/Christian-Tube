@@ -200,6 +200,57 @@ void main() {
     service.dispose();
   });
 
+  testWidgets('new channel card uses its logo and keeps an icon fallback', (
+    tester,
+  ) async {
+    final dio = _MockDio();
+    final auth = _ObservableAuthService()..setUser(_reader);
+    final service = NotificationsFeedService.forTesting(
+      dio: dio,
+      authService: auth,
+      store: _MemoryInboxStore(),
+    );
+    const logo = 'https://yt3.googleusercontent.com/channel-logo';
+    final notice = ContentNotice(
+      id: 'new-channel-card',
+      kind: 'channel_added',
+      title: '✨ New channel added',
+      body: 'Channel is now available.',
+      publishedAt: DateTime.now(),
+      channelId: 'UC_new',
+      channelThumbnail: logo,
+    );
+    _stubFeed(dio, () async => _feedResponse([]));
+    when(() => dio.get('/notifications/notices')).thenAnswer(
+      (_) async => Response(
+        requestOptions: RequestOptions(path: '/notifications/notices'),
+        statusCode: 200,
+        data: [notice.toJson()],
+      ),
+    );
+    await tester.pumpWidget(
+      MaterialApp(home: NotificationsScreen(feedService: service)),
+    );
+    await tester.pumpAndSettle();
+
+    expect(find.text(notice.title), findsOneWidget);
+    final logoFinder = find.descendant(
+      of: find.byType(ClipOval),
+      matching: find.byType(Image),
+    );
+    expect(logoFinder, findsOneWidget);
+    final image = tester.widget<Image>(logoFinder);
+    expect(((image.image as ResizeImage).imageProvider as NetworkImage).url, logo);
+    final fallback = image.errorBuilder!(
+      tester.element(logoFinder),
+      StateError('logo unavailable'),
+      null,
+    );
+    expect((fallback as Icon).icon, Icons.add_circle_outline);
+    await tester.pumpWidget(const SizedBox());
+    service.dispose();
+  });
+
   test('content notice parser never routes unknown or unsafe channel kinds', () {
     final data = {
       'schemaVersion': '1',
