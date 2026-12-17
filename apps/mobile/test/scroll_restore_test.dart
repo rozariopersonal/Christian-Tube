@@ -262,8 +262,12 @@ void main() {
     expect(find.text('Video 0'), findsOneWidget);
     expect(notificationFeed.unseenCount, 0);
     final refresh = tester.widget<RefreshIndicator>(find.byType(RefreshIndicator));
-    await tester.runAsync(refresh.onRefresh);
-    await tester.pump();
+    var refreshCompleted = false;
+    refresh.onRefresh().then((_) => refreshCompleted = true);
+    for (var i = 0; i < 10 && !refreshCompleted; i++) {
+      await tester.pump(const Duration(milliseconds: 100));
+    }
+    expect(refreshCompleted, isTrue);
     expect(notificationFeed.unseenCount, 1);
 
     final listScrollable = find.byWidgetPredicate(
