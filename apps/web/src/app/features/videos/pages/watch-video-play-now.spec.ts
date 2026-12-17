@@ -130,8 +130,11 @@ describe('WatchVideoComponent Play Now', () => {
       .querySelectorAll<HTMLButtonElement>('.bar-actions button');
     expect(buttons[0].textContent).toContain('Ask AI');
     expect(buttons[0].classList.contains('active')).toBe(true);
-    expect([...buttons].filter((button) => button.textContent?.trim() === 'Ask AI')).toHaveLength(1);
-    expect([...buttons].some((button) => button.textContent?.trim() === 'Read')).toBe(false);
+    // Ignore the Material icon ligature when counting visible button labels.
+    const labels = [...buttons].map((button) => [...button.childNodes]
+      .filter((node) => node.nodeType === Node.TEXT_NODE).map((node) => node.textContent).join('').trim());
+    expect(labels.filter((label) => label === 'Ask AI')).toHaveLength(1);
+    expect(labels).not.toContain('Read');
     buttons[0].click();
     expect(ask).toHaveBeenCalledWith({ videoId: video.id, title: video.title });
   });
