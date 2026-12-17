@@ -56,9 +56,9 @@ void main() {
       );
 
       controller.selectVersion(version);
-      // Manually set selection on verse 3
       controller.toggleVerseSelection(3, book: 'Genesis', chapter: 1);
-      expect(controller.state.selectedVerses, contains(3));
+      controller.toggleVerseSelection(3, book: 'Genesis', chapter: 2);
+      expect(controller.state.selection, hasLength(2));
 
       // Trigger applyHighlight
       final future = controller.applyHighlight(2);
@@ -66,6 +66,8 @@ void main() {
       // Assert that state updated synchronously/optimistically!
       final key = BibleControllerState.verseHighlightKey('Genesis', 1, 3);
       expect(controller.state.verseHighlights[key], 2);
+      expect(controller.state.verseHighlights['Genesis:2:3'], 2);
+      expect(controller.state.verseHighlights['Genesis:2:5'], isNull);
       expect(controller.state.selectedVerses, isEmpty);
       expect(controller.state.selectionHasHighlight, isFalse);
 
@@ -92,18 +94,21 @@ void main() {
 
       // Pre-apply highlight
       controller.toggleVerseSelection(5, book: 'Genesis', chapter: 1);
+      controller.toggleVerseSelection(5, book: 'Genesis', chapter: 2);
       await controller.applyHighlight(4);
       final key = BibleControllerState.verseHighlightKey('Genesis', 1, 5);
       expect(controller.state.verseHighlights[key], 4);
 
       // Now select and remove
       controller.toggleVerseSelection(5, book: 'Genesis', chapter: 1);
-      expect(controller.state.selectedVerses, contains(5));
+      controller.toggleVerseSelection(5, book: 'Genesis', chapter: 2);
+      expect(controller.state.selection, hasLength(2));
 
       final future = controller.removeHighlight();
 
       // Assert that removal happened synchronously/optimistically!
       expect(controller.state.verseHighlights.containsKey(key), isFalse);
+      expect(controller.state.verseHighlights.containsKey('Genesis:2:5'), isFalse);
       expect(controller.state.selectedVerses, isEmpty);
 
       await future;

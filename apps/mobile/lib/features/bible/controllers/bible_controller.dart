@@ -31,6 +31,8 @@ import '../../../shared/models/note.dart';
 import '../../../core/theme/highlight_palette.dart';
 import 'package:uuid/uuid.dart';
 
+typedef SelectedBibleVerse = ({String book, int chapter, int number});
+
 /// Immutable snapshot of every field the Bible reader UI needs.
 ///
 /// The controller replaces the entire object on every state change and calls
@@ -45,9 +47,7 @@ class BibleControllerState {
     this.currentChapter = 1,
     this.isLoading = true,
     this.chapterEmpty = false,
-    this.selectedVerses = const {},
-    this.selectedBook,
-    this.selectedChapter,
+    this.selection = const {},
     this.settings = const BibleSettings(),
     this.settingsLoaded = false,
     this.highlightedVerse,
@@ -74,9 +74,45 @@ class BibleControllerState {
   final int currentChapter;
   final bool isLoading;
   final bool chapterEmpty;
-  final Set<int> selectedVerses;
-  final String? selectedBook;
-  final int? selectedChapter;
+  // Store the displayed row with its identity so copying still works if the
+  // stream evicts its chapter. Insertion order tracks the floating-bar anchor.
+  final Map<SelectedBibleVerse, BibleVerse?> selection;
+  SelectedBibleVerse? get selectionAnchor => selection.keys.lastOrNull;
+
+  // Legacy convenience for single-chapter callers; use selection for actions.
+  Set<int> get selectedVerses => {for (final target in selection.keys) target.number};
+  String? get selectedBook => selectionAnchor?.book;
+  int? get selectedChapter => selectionAnchor?.chapter;
+
+  List<SelectedBibleVerse> get orderedSelection => selection.keys.toList()
+    ..sort((a, b) {
+      final book = bookNumber(a.book).compareTo(bookNumber(b.book));
+      if (book != 0) return book;
+      final chapter = a.chapter.compareTo(b.chapter);
+      return chapter == 0 ? a.number.compareTo(b.number) : chapter;
+    });
+
+  Map<({String book, int chapter}), List<SelectedBibleVerse>>
+      get selectionByChapter {
+    final groups = <({String book, int chapter}), List<SelectedBibleVerse>>{};
+    for (final target in orderedSelection) {
+      (groups[(book: target.book, chapter: target.chapter)] ??= []).add(target);
+    }
+    return groups;
+  }
+
+  String selectionReference(String Function(String) formatBook) =>
+      selectionByChapter.entries.map((entry) {
+        final numbers = <int>{
+          for (final target in entry.value)
+            for (var number = target.number;
+                number <= (selection[target]?.endNumber ?? target.number);
+                number++)
+              number,
+        }.toList()..sort();
+        return '${formatBook(entry.key.book)} ${entry.key.chapter}:'
+            '${formatVerseNumbers(numbers)}';
+      }).join('; ');
   final BibleSettings settings;
   final bool settingsLoaded;
   final int? highlightedVerse;
@@ -151,15 +187,16 @@ class BibleControllerState {
   }
 
   String selectedText({String prefix = ''}) {
-    if (selectedVerses.isEmpty) return '';
-    final selBook = selectedBook ?? currentBook;
-    final selChapter = selectedChapter ?? currentChapter;
-    final chId = bibleChapterId(bookNumber(selBook), selChapter);
-    final chVerses = loadedChapters[chId] ?? verses;
-    return chVerses
-        .where((v) => selectedVerses.contains(v.number))
-        .map((v) => '$prefix[${v.verseDisplay}] ${v.text}')
-        .join('\n');
+    final multipleChapters = selectionByChapter.length > 1;
+    return orderedSelection
+      .where((target) => selection[target] != null)
+      .map((target) {
+        final row = selection[target]!;
+        final address = multipleChapters
+            ? '${target.book} ${target.chapter}:${row.verseDisplay}'
+            : row.verseDisplay;
+        return '$prefix[$address] ${row.text}';
+      }).join('\n');
   }
 
   /// Canonical map key for a verse's highlight lookup.
@@ -173,12 +210,10 @@ class BibleControllerState {
 
   /// True when every currently selected verse has an active bookmark.
   bool get selectionIsBookmarked {
-    if (selectedVerses.isEmpty || selectedVersion == null) return false;
-    final book = selectedBook ?? currentBook;
-    final chapter = selectedChapter ?? currentChapter;
-    final vId = selectedVersion!.shortname;
-    return selectedVerses.every((v) =>
-        bookmarkedVerses.contains(bookmarkKey(vId, book, chapter, v)));
+    if (selection.isEmpty || selectedVersion == null) return false;
+    final id = selectedVersion!.shortname;
+    return selection.keys.every((target) => bookmarkedVerses.contains(
+        bookmarkKey(id, target.book, target.chapter, target.number)));
   }
 }
 
@@ -192,11 +227,7 @@ extension _StateCopy on BibleControllerState {
     int? currentChapter,
     bool? isLoading,
     bool? chapterEmpty,
-    Set<int>? selectedVerses,
-    String? selectedBook,
-    bool clearSelectedBook = false,
-    int? selectedChapter,
-    bool clearSelectedChapter = false,
+    Map<SelectedBibleVerse, BibleVerse?>? selection,
     BibleSettings? settings,
     bool? settingsLoaded,
     int? highlightedVerse,
@@ -226,9 +257,7 @@ extension _StateCopy on BibleControllerState {
         currentChapter: currentChapter ?? this.currentChapter,
         isLoading: isLoading ?? this.isLoading,
         chapterEmpty: chapterEmpty ?? this.chapterEmpty,
-        selectedVerses: selectedVerses ?? this.selectedVerses,
-        selectedBook: clearSelectedBook ? null : (selectedBook ?? this.selectedBook),
-        selectedChapter: clearSelectedChapter ? null : (selectedChapter ?? this.selectedChapter),
+        selection: selection ?? this.selection,
         settings: settings ?? this.settings,
         settingsLoaded: settingsLoaded ?? this.settingsLoaded,
         highlightedVerse: clearHighlighted ? null : (highlightedVerse ?? this.highlightedVerse),
@@ -835,21 +864,30 @@ class BibleController extends ChangeNotifier {
     });
   }
 
-  /// Guarantees that [bookNumber]/[chapter] is being buffered or loaded in
-  /// background as soon as any of its verses enter the viewport or builder.
+  final _queuedVisibleChapters = <int>{};
+
+  /// Buffers rows discovered by the scrolling list's item builder.
   void ensureChapterVisible(int bookNumber, int chapter) {
     final stream = _stream;
     if (stream == null || _disposed) return;
     final id = bibleChapterId(bookNumber, chapter);
-    if (!_state.loadedChapters.containsKey(id)) {
-      _fillChapterInBackground(bookNumber, chapter);
-    }
-    if (!_state.loadedCrossRefs.containsKey(id)) {
-      _loadCrossReferencesForChapter(bookNumber, chapter);
-    }
-    if (!_state.loadedBackgrounds.containsKey(id)) {
-      _loadBackgroundsForChapter(bookNumber, chapter);
-    }
+    if (!_queuedVisibleChapters.add(id)) return;
+
+    // Cross-reference loading may notify synchronously. Queue one request
+    // per chapter so a placeholder never rebuilds ancestors during layout.
+    scheduleMicrotask(() {
+      _queuedVisibleChapters.remove(id);
+      if (_disposed || !identical(_stream, stream)) return;
+      if (!_state.loadedChapters.containsKey(id)) {
+        _fillChapterInBackground(bookNumber, chapter);
+      }
+      if (!_state.loadedCrossRefs.containsKey(id)) {
+        _loadCrossReferencesForChapter(bookNumber, chapter);
+      }
+      if (!_state.loadedBackgrounds.containsKey(id)) {
+        _loadBackgroundsForChapter(bookNumber, chapter);
+      }
+    });
   }
 
   /// Live tracking of the chapter the user is currently scrolled into. Updates
@@ -892,7 +930,7 @@ class BibleController extends ChangeNotifier {
     final id = bibleChapterId(bookNumber, chapter);
     if (_state.loadedChapters.containsKey(id)) return;
     final rows = await stream.ensureChapter(bookNumber, chapter);
-    if (_disposed) return;
+    if (_disposed || !identical(_stream, stream)) return;
     _fillChapterRows(rows, bookNumber, chapter);
   }
 
@@ -1049,6 +1087,9 @@ class BibleController extends ChangeNotifier {
     );
     _update((s) => s.copyWith(
           selectedVersion: version,
+          selection: const {},
+          clearHighlightColorForSelection: true,
+          selectionHasHighlight: false,
           isLoading: true,
         ));
     _syncAppearanceLanguage();
@@ -1118,6 +1159,7 @@ class BibleController extends ChangeNotifier {
   /// chapter only refreshes the current selection.
   Future<void> _navigateTo(String book, int chapter, {int? verse}) async {
     if (!bibleBooks.containsKey(book)) return;
+    if (book != _currentBook) clearSelection();
     final sameChapter = book == _currentBook && chapter == _currentChapter;
     final armVerse = verse ?? (sameChapter ? null : 1);
     final shouldHighlight = verse != null;
@@ -1167,169 +1209,111 @@ class BibleController extends ChangeNotifier {
   }
 
   void toggleVerseSelection(int verseNumber, {String? book, int? chapter}) {
-    if (verseNumber == 0) return;
-    final targetBook = book ?? _state.selectedBook ?? _currentBook;
-    final targetChapter = chapter ?? _state.selectedChapter ?? _currentChapter;
-
-    final sameTarget = (_state.selectedBook == null || _state.selectedBook == targetBook) &&
-        (_state.selectedChapter == null || _state.selectedChapter == targetChapter);
-
-    final newSelected = (sameTarget && _state.selectedVerses.isNotEmpty)
-        ? Set<int>.from(_state.selectedVerses)
-        : <int>{};
-
-    if (newSelected.contains(verseNumber)) {
-      newSelected.remove(verseNumber);
+    if (verseNumber <= 0) return;
+    final targetBook = book ?? _currentBook;
+    final targetChapter = chapter ?? _currentChapter;
+    final chapterId = bibleChapterId(bookNumber(targetBook), targetChapter);
+    final row = _state.loadedChapters[chapterId]?.where((verse) =>
+        verse.number <= verseNumber &&
+        verseNumber <= (verse.endNumber ?? verse.number)).firstOrNull;
+    final target = (
+      book: targetBook,
+      chapter: targetChapter,
+      number: row?.number ?? verseNumber,
+    );
+    final selected = Map<SelectedBibleVerse, BibleVerse?>.from(_state.selection);
+    if (selected.containsKey(target)) {
+      selected.remove(target);
     } else {
-      newSelected.add(verseNumber);
+      selected[target] = row;
     }
-
-    final hasSelection = newSelected.isNotEmpty;
-    final selBook = hasSelection ? targetBook : null;
-    final selChapter = hasSelection ? targetChapter : null;
-
     _update((s) {
-      final stateWithSel = s.copyWith(
-        selectedVerses: newSelected,
-        selectedBook: selBook,
-        selectedChapter: selChapter,
-        clearSelectedBook: !hasSelection,
-        clearSelectedChapter: !hasSelection,
-      );
-      return stateWithSel.copyWith(
-        highlightColorForSelection:
-            _selectionHighlightColor(stateWithSel, newSelected),
-        selectionHasHighlight:
-            _selectionHasHighlight(stateWithSel, newSelected),
-        clearHighlightColorForSelection: !hasSelection,
+      final colors = selected.keys.map((verse) =>
+          s.verseHighlights[verseHighlightLookup(verse)]).toSet();
+      return s.copyWith(
+        selection: Map.unmodifiable(selected),
+        highlightColorForSelection: colors.length == 1 ? colors.first : null,
+        selectionHasHighlight: colors.any((color) => color != null),
+        clearHighlightColorForSelection: colors.length != 1 || colors.first == null,
       );
     });
   }
 
+  static String verseHighlightLookup(SelectedBibleVerse target) =>
+      BibleControllerState.verseHighlightKey(target.book, target.chapter, target.number);
+
   void clearSelection() {
+    if (_state.selection.isEmpty) return;
     _update((s) => s.copyWith(
-          selectedVerses: {},
-          clearSelectedBook: true,
-          clearSelectedChapter: true,
+          selection: const {},
           clearHighlightColorForSelection: true,
           selectionHasHighlight: false,
         ));
   }
 
-  /// The common highlight color (if any) shared by all [selected] verses of the
-  /// selected chapter. Returns null when the selection is empty, has no
-  /// highlights, or mixes different colors.
-  int? _selectionHighlightColor(BibleControllerState s, Set<int> selected) {
-    if (selected.isEmpty) return null;
-    final selBook = s.selectedBook ?? currentBook;
-    final selChapter = s.selectedChapter ?? currentChapter;
-    final keyPrefix = '$selBook:$selChapter:';
-    final colors = <int>{};
-    for (final v in selected) {
-      final c = s.verseHighlights['$keyPrefix$v'];
-      if (c != null) colors.add(c);
-    }
-    return colors.length == 1 ? colors.first : null;
-  }
-
-  /// True when at least one of [selected] verses currently has a highlight.
-  bool _selectionHasHighlight(BibleControllerState s, Set<int> selected) {
-    if (selected.isEmpty) return false;
-    final selBook = s.selectedBook ?? currentBook;
-    final selChapter = s.selectedChapter ?? currentChapter;
-    final keyPrefix = '$selBook:$selChapter:';
-    return selected.any((v) => s.verseHighlights['$keyPrefix$v'] != null);
-  }
-
-  /// Applies [colorIndex] to every currently selected verse, persisting the
-  /// highlights and refreshing the selection marker. Clears the selection after.
   Future<void> applyHighlight(int colorIndex) async {
-    if (_state.selectedVerses.isEmpty || _state.selectedVersion == null) return;
-    final book = _state.selectedBook ?? _currentBook;
-    final chapter = _state.selectedChapter ?? _currentChapter;
-    final chId = bibleChapterId(bookNumber(book), chapter);
-    final chVerses = _state.loadedChapters[chId] ?? _state.verses;
-    final selected = chVerses
-        .where((v) => _state.selectedVerses.contains(v.number))
-        .toList();
-    final verses = selected.isNotEmpty
-        ? selected.map((v) => v.number).toList()
-        : _state.selectedVerses.toList();
-    if (verses.isEmpty) return;
     if (colorIndex < 0 || colorIndex >= HighlightPalette.count) return;
+    await _changeHighlights(colorIndex);
+  }
 
-    final text = selected.map((v) => v.text).join('\n');
-    final version = _state.selectedVersion!;
+  Future<void> removeHighlight() => _changeHighlights(null);
 
-    // 1. Instant optimistic update so UI reacts immediately (0ms)
-    final previousHighlights = _state.verseHighlights;
-    final merged = Map<String, int>.from(_state.verseHighlights);
-    for (final v in verses) {
-      merged[BibleControllerState.verseHighlightKey(book, chapter, v)] =
-          colorIndex;
-    }
-    _update((s) => s.copyWith(
-          verseHighlights: merged,
-          selectedVerses: {},
-          clearSelectedBook: true,
-          clearSelectedChapter: true,
-          clearHighlightColorForSelection: true,
-          selectionHasHighlight: false,
-        ));
-
-    // 2. Persist to SQLite in background
-    try {
-      await _highlightService.apply(
-        versionId: version.shortname,
-        book: book,
-        chapter: chapter,
-        verses: verses,
-        colorIndex: colorIndex,
-        text: text,
-      );
-    } catch (e) {
-      debugPrint('BibleController applyHighlight error: $e');
-      if (!_disposed) {
-        _update((s) => s.copyWith(verseHighlights: previousHighlights));
+  Future<void> _changeHighlights(int? colorIndex) async {
+    final snapshot = _state;
+    final versionId = snapshot.selectedVersion?.shortname;
+    if (snapshot.selection.isEmpty || versionId == null) return;
+    final merged = Map<String, int>.from(snapshot.verseHighlights);
+    for (final target in snapshot.selection.keys) {
+      final key = verseHighlightLookup(target);
+      if (colorIndex == null) {
+        merged.remove(key);
+      } else {
+        merged[key] = colorIndex;
       }
     }
-  }
-
-  /// Removes the highlight from every currently selected verse. Clears the
-  /// selection after.
-  Future<void> removeHighlight() async {
-    if (_state.selectedVerses.isEmpty) return;
-    final book = _state.selectedBook ?? _currentBook;
-    final chapter = _state.selectedChapter ?? _currentChapter;
-    final verses = _state.selectedVerses.toList();
-
-    // 1. Instant optimistic update so UI reacts immediately (0ms)
-    final previousHighlights = _state.verseHighlights;
-    final merged = Map<String, int>.from(_state.verseHighlights);
-    for (final v in verses) {
-      merged.remove(
-          BibleControllerState.verseHighlightKey(book, chapter, v));
-    }
     _update((s) => s.copyWith(
           verseHighlights: merged,
-          selectedVerses: {},
-          clearSelectedBook: true,
-          clearSelectedChapter: true,
+          selection: const {},
           clearHighlightColorForSelection: true,
           selectionHasHighlight: false,
         ));
 
-    // 2. Persist removal in background
-    try {
-      await _highlightService.remove(
-        book: book,
-        chapter: chapter,
-        verses: verses,
-      );
-    } catch (e) {
-      debugPrint('BibleController removeHighlight error: $e');
-      if (!_disposed) {
-        _update((s) => s.copyWith(verseHighlights: previousHighlights));
+    for (final entry in snapshot.selectionByChapter.entries) {
+      final group = entry.key;
+      final numbers = entry.value.map((target) => target.number).toList();
+      try {
+        if (colorIndex == null) {
+          await _highlightService.remove(
+            book: group.book, chapter: group.chapter, verses: numbers,
+          );
+        } else {
+          await _highlightService.apply(
+            versionId: versionId,
+            book: group.book,
+            chapter: group.chapter,
+            verses: numbers,
+            colorIndex: colorIndex,
+            text: entry.value.map((target) => snapshot.selection[target]?.text)
+                .whereType<String>().join('\n'),
+          );
+        }
+      } catch (error) {
+        debugPrint('BibleController changeHighlights error: $error');
+        if (_disposed || _state.selectedVersion?.shortname != versionId) continue;
+        _update((s) {
+          final restored = Map<String, int>.from(s.verseHighlights);
+          for (final target in entry.value) {
+            final key = verseHighlightLookup(target);
+            if (restored[key] != colorIndex) continue;
+            final previous = snapshot.verseHighlights[key];
+            if (previous == null) {
+              restored.remove(key);
+            } else {
+              restored[key] = previous;
+            }
+          }
+          return s.copyWith(verseHighlights: restored);
+        });
       }
     }
   }
@@ -1349,40 +1333,34 @@ class BibleController extends ChangeNotifier {
   }
 
   Future<void> toggleBookmarkSelected() async {
-    if (_state.selectedVerses.isEmpty || _state.selectedVersion == null) return;
-    final book = _state.selectedBook ?? _currentBook;
-    final chapter = _state.selectedChapter ?? _currentChapter;
-    final chId = bibleChapterId(bookNumber(book), chapter);
-    final chVerses = _state.loadedChapters[chId] ?? _state.verses;
-    final selected = chVerses
-        .where((v) => _state.selectedVerses.contains(v.number))
-        .toList();
-    if (selected.isEmpty) return;
-
+    final snapshot = _state;
+    final id = snapshot.selectedVersion?.shortname;
+    if (snapshot.selection.isEmpty || id == null) return;
+    clearSelection();
+    var added = 0;
+    var removed = 0;
     try {
-      var added = 0;
-      var removed = 0;
-      final updatedBookmarks = Set<String>.from(_state.bookmarkedVerses);
-      final vId = _state.selectedVersion!.shortname;
-      for (final v in selected) {
-        final key = BibleControllerState.bookmarkKey(vId, book, chapter, v.number);
+      for (final target in snapshot.orderedSelection) {
+        final key = BibleControllerState.bookmarkKey(
+            id, target.book, target.chapter, target.number);
         final isNowBookmarked = await _bookmarkService.toggle(
-          versionId: vId,
-          book: book,
-          chapter: chapter,
-          verse: v.number,
-          text: v.text,
+          versionId: id,
+          book: target.book,
+          chapter: target.chapter,
+          verse: target.number,
+          text: snapshot.selection[target]?.text ?? '',
         );
         if (isNowBookmarked) {
           added++;
-          updatedBookmarks.add(key);
         } else {
           removed++;
-          updatedBookmarks.remove(key);
         }
+        _update((s) {
+          final updated = Set<String>.from(s.bookmarkedVerses);
+          isNowBookmarked ? updated.add(key) : updated.remove(key);
+          return s.copyWith(bookmarkedVerses: updated);
+        });
       }
-      _update((s) => s.copyWith(bookmarkedVerses: updatedBookmarks));
-      clearSelection();
       _lastBookmarkMessage = added > removed
           ? '$added verse${added == 1 ? '' : 's'} bookmarked'
           : removed > added
@@ -1442,10 +1420,9 @@ class BibleController extends ChangeNotifier {
           (verseNumber >= v.number && verseNumber <= (v.endNumber ?? v.number))).firstOrNull;
       if (v != null) return v.text;
     }
-    final v = _state.verses.where((v) =>
-        v.number == verseNumber ||
-        (verseNumber >= v.number && verseNumber <= (v.endNumber ?? v.number))).firstOrNull;
-    return v?.text ?? '';
+    return _state.selection[(book: b, chapter: c, number: verseNumber)]
+            ?.text ??
+        '';
   }
 
   /// Saves the user note [text] for [verseNumber] in [book]/[chapter]
@@ -1457,6 +1434,7 @@ class BibleController extends ChangeNotifier {
     final b = book ?? _currentBook;
     final c = chapter ?? _currentChapter;
     final targetId = verseNoteTargetId(b, c, verseNumber);
+    final verseText = verseTextFor(verseNumber, book: b, chapter: c);
     final existing = await _noteService.getNoteForTarget(
       _bibleFeatureName,
       targetId,
@@ -1468,7 +1446,7 @@ class BibleController extends ChangeNotifier {
       feature: _bibleFeatureName,
       targetId: targetId,
       text: trimmed,
-      contextText: verseTextFor(verseNumber, book: b, chapter: c),
+      contextText: verseText,
       createdAt: existing?.createdAt ?? DateTime.now(),
       updatedAt: DateTime.now(),
     );

@@ -5,7 +5,6 @@ import 'package:scrollable_positioned_list/scrollable_positioned_list.dart';
 import 'package:share_plus/share_plus.dart';
 import 'package:flutter/services.dart';
 import '../widgets/book_chapter_selector.dart';
-import '../../../shared/ui/highlight_color_picker.dart';
 import '../../../shared/ui/note_editor_sheet.dart';
 import '../../../core/analytics/analytics_service.dart';
 import '../../../core/services/ai_search_launcher.dart';
@@ -181,13 +180,13 @@ class _BibleScreenState extends State<BibleScreen> {
     if (first == null) return;
     final ref = s.index!.rowToReference(first.index);
     _controller.updateVisibleChapter(ref.bookNumber, ref.chapter, verse: ref.verse);
-    if (s.selectedVerses.isNotEmpty) {
+    if (s.selection.isNotEmpty) {
       WidgetsBinding.instance.addPostFrameCallback((_) => _updateAnchorPlacement());
     }
   }
 
   void _updateAnchorPlacement() {
-    if (!mounted || _controller.state.selectedVerses.isEmpty) return;
+    if (!mounted || _controller.state.selection.isEmpty) return;
     final stackObj = _readerStackKey.currentContext?.findRenderObject();
     final anchorObj = _verseAnchorKey.currentContext?.findRenderObject();
     if (stackObj is! RenderBox ||
@@ -213,16 +212,16 @@ class _BibleScreenState extends State<BibleScreen> {
   }
 
   void _syncSelectionSheet(BibleControllerState s) {
-    if (s.selectedVerses.isNotEmpty && _selectionSheetController == null) {
+    if (s.selection.isNotEmpty && _selectionSheetController == null) {
       WidgetsBinding.instance.addPostFrameCallback((_) {
         if (!mounted || _selectionSheetController != null) return;
-        if (_controller.state.selectedVerses.isEmpty) return;
+        if (_controller.state.selection.isEmpty) return;
         final sheet = _scaffoldKey.currentState?.showBottomSheet(
           (ctx) => ListenableBuilder(
             listenable: _controller,
             builder: (ctx, _) {
               final state = _controller.state;
-              if (state.selectedVerses.isEmpty) {
+              if (state.selection.isEmpty) {
                 return const SizedBox.shrink();
               }
               return _buildSelectionBar(state);
@@ -233,15 +232,12 @@ class _BibleScreenState extends State<BibleScreen> {
         );
         _selectionSheetController = sheet;
         sheet?.closed.whenComplete(() {
-          if (_selectionSheetController == sheet) {
-            _selectionSheetController = null;
-          }
-          if (mounted && _controller.state.selectedVerses.isNotEmpty) {
-            _controller.clearSelection();
-          }
+          if (_selectionSheetController != sheet) return;
+          _selectionSheetController = null;
+          if (mounted) _controller.clearSelection();
         });
       });
-    } else if (s.selectedVerses.isEmpty && _selectionSheetController != null) {
+    } else if (s.selection.isEmpty && _selectionSheetController != null) {
       final sheet = _selectionSheetController;
       _selectionSheetController = null;
       sheet?.close();
@@ -253,7 +249,7 @@ class _BibleScreenState extends State<BibleScreen> {
     if (!mounted) return;
     setState(() {});
     final s = _controller.state;
-    if (s.selectedVerses.isNotEmpty) {
+    if (s.selection.isNotEmpty) {
       WidgetsBinding.instance.addPostFrameCallback((_) => _updateAnchorPlacement());
     }
     if (s.isLoading) return;
@@ -446,6 +442,7 @@ class _BibleScreenState extends State<BibleScreen> {
   /// target verse is loaded, scrolled to, and highlighted.
   void _moveToReference(BibleReference reference) {
     if (!mounted) return;
+    _controller.clearSelection();
     final s = _controller.state;
     if (reference.versionId != null &&
         s.selectedVersion?.shortname != reference.versionId) {
@@ -468,16 +465,15 @@ class _BibleScreenState extends State<BibleScreen> {
     int? chapter,
   }) {
     final s = _controller.state;
-    final targetBook = book ?? s.selectedBook ?? _controller.currentBook;
-    final targetChapter = chapter ?? s.selectedChapter ?? _controller.currentChapter;
+    final targetBook = book ?? _controller.currentBook;
+    final targetChapter = chapter ?? _controller.currentChapter;
     final bookNum = _controller.bookNumber(targetBook);
     final cid = bibleChapterId(bookNum, targetChapter);
-    final chVerses = s.loadedChapters[cid] ?? s.verses;
+    final chVerses = s.loadedChapters[cid] ?? const <BibleVerse>[];
     final verse = chVerses.firstWhere(
       (v) => v.number == verseNumber,
-      orElse: () => chVerses.isNotEmpty
-          ? chVerses.first
-          : BibleVerse(number: verseNumber, text: ''),
+      orElse: () => s.selection[(book: targetBook, chapter: targetChapter, number: verseNumber)] ??
+          BibleVerse(number: verseNumber, text: ''),
     );
     final verseLabel =
         '${_controller.displayBookName(targetBook)} '
@@ -490,8 +486,11 @@ class _BibleScreenState extends State<BibleScreen> {
         (targetBook == _controller.currentBook && targetChapter == _controller.currentChapter
             ? (s.chapterBackgrounds[verseNumber] ?? const [])
             : const []);
-    if (notes.isEmpty && s.chapterBackgrounds[0] != null) {
-      notes = s.chapterBackgrounds[0]!;
+    if (notes.isEmpty) {
+      notes = s.loadedBackgrounds[cid]?[0] ??
+          (targetBook == _controller.currentBook && targetChapter == _controller.currentChapter
+              ? (s.chapterBackgrounds[0] ?? const [])
+              : const []);
     }
     final bookCommentariesFuture = BookService.instance.getCommentariesForVerse(
       bookNum, targetChapter, verseNumber,
@@ -536,11 +535,13 @@ class _BibleScreenState extends State<BibleScreen> {
 
   void _copySelectedVerses() {
     final s = _controller.state;
-    if (s.selectedVerses.isEmpty) return;
-    final count = s.selectedVerses.length;
+    if (s.selection.isEmpty) return;
+    final count = s.selection.length;
     Clipboard.setData(ClipboardData(text: s.selectedText())).then((_) {
       if (mounted) {
-        _controller.clearSelection();
+        if (identical(_controller.state.selection, s.selection)) {
+          _controller.clearSelection();
+        }
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(
             content: Text(count == 1
@@ -556,20 +557,17 @@ class _BibleScreenState extends State<BibleScreen> {
 
   void _shareSelectedVerses() {
     final s = _controller.state;
-    if (s.selectedVerses.isEmpty) return;
-    final book = s.selectedBook ?? _controller.currentBook;
-    final chapter = s.selectedChapter ?? _controller.currentChapter;
-    final bookDisplay = _controller.displayBookName(book);
-    final header = _controller.selectedVersion != null
-        ? '$bookDisplay $chapter · ${_controller.selectedVersion!.shortname}'
-        : '$bookDisplay $chapter';
+    if (s.selection.isEmpty) return;
+    final first = s.orderedSelection.first;
+    final version = s.selectedVersion?.shortname;
+    final reference = s.selectionReference(_controller.displayBookName);
+    final header = version == null ? reference : '$reference · $version';
     final text = s.selectedText();
-    final firstVerse = s.selectedVerses.first;
     final link = DeepLinkService.bible(
-      version: _controller.selectedVersion?.shortname,
-      book: book,
-      chapter: chapter,
-      verse: firstVerse,
+      version: version,
+      book: first.book,
+      chapter: first.chapter,
+      verse: first.number,
     );
     final shareBody = text.isEmpty
         ? '$header\n\n$link'
@@ -593,61 +591,18 @@ class _BibleScreenState extends State<BibleScreen> {
     }
   }
 
-  Future<void> _highlightSelectedVerses() async {
+  /// Single-verse notes are tied to the first selected verse in Bible order.
+  Future<void> _openNoteEditor() async {
     final s = _controller.state;
-    if (s.selectedVerses.isEmpty) return;
-
-    final book = s.selectedBook ?? _controller.currentBook;
-    final chapter = s.selectedChapter ?? _controller.currentChapter;
-    final chId = bibleChapterId(_controller.bookNumber(book), chapter);
-    final chVerses = s.loadedChapters[chId] ?? s.verses;
-    final selected = chVerses
-        .where((v) => s.selectedVerses.contains(v.number))
-        .toList();
-    if (selected.isEmpty) return;
-
-    final selectedNumbers = selected.map((v) => v.number).toList()..sort();
-    final label = selected.length == 1
-        ? '${_controller.displayBookName(book)} $chapter:${selected.first.verseDisplay}'
-        : '${_controller.displayBookName(book)} $chapter:${formatVerseNumbers(selectedNumbers)}';
-
-    final result = await HighlightColorPicker.show(
-      context,
-      titles: [label],
-      currentColorIndex: s.highlightColorForSelection,
-      hasHighlight: s.selectionHasHighlight,
-      onColorSelected: (colorIndex) {
-        _controller.applyHighlight(colorIndex);
-      },
-      onHighlightRemoved: () {
-        _controller.removeHighlight();
-      },
-    );
-    if (!mounted || result == null) return;
-
-    switch (result) {
-      case HighlightPickerPicked(:final colorIndex):
-        if (_controller.state.selectedVerses.isNotEmpty) {
-          await _controller.applyHighlight(colorIndex);
-        }
-      case HighlightPickerRemoved():
-        if (_controller.state.selectedVerses.isNotEmpty) {
-          await _controller.removeHighlight();
-        }
-    }
-  }
-
-  /// Opens the note editor for the first verse of the current selection (or
-  /// [verseNumber] when provided) and persists the result through the
-  /// controller.
-  Future<void> _openNoteEditor([int? verseNumber]) async {
-    final s = _controller.state;
-    if (s.selectedVerses.isEmpty && verseNumber == null) return;
-    final targetVerse = verseNumber ?? s.selectedVerses.first;
-    final book = s.selectedBook ?? _controller.currentBook;
-    final chapter = s.selectedChapter ?? _controller.currentChapter;
+    if (s.selection.isEmpty) return;
+    final target = s.orderedSelection.first;
+    final targetVerse = target.number;
+    final book = target.book;
+    final chapter = target.chapter;
+    final versionId = s.selectedVersion?.shortname;
+    final verseText = _controller.verseTextFor(targetVerse, book: book, chapter: chapter);
     final existing = await _controller.getNoteForVerse(targetVerse, book: book, chapter: chapter);
-    if (!mounted) return;
+    if (!mounted || _controller.selectedVersion?.shortname != versionId) return;
 
     final verseLabel =
         '${_controller.displayBookName(book)} '
@@ -656,11 +611,12 @@ class _BibleScreenState extends State<BibleScreen> {
     final result = await NoteEditorSheet.show(
       context,
       initialText: existing?.text ?? '',
-      contextText: _controller.verseTextFor(targetVerse, book: book, chapter: chapter),
+      contextText: verseText,
       title: verseLabel,
       hasExistingNote: existing != null && existing.text.trim().isNotEmpty,
     );
-    if (!mounted || result == null) return;
+    if (!mounted || result == null ||
+        _controller.selectedVersion?.shortname != versionId) return;
 
     try {
       switch (result) {
@@ -701,7 +657,9 @@ class _BibleScreenState extends State<BibleScreen> {
         );
       }
     } finally {
-      _controller.clearSelection();
+      if (identical(_controller.state.selection, s.selection)) {
+        _controller.clearSelection();
+      }
     }
   }
 
@@ -724,12 +682,12 @@ class _BibleScreenState extends State<BibleScreen> {
       builder: (context, _) {
         final isNavHidden = BottomBarVisibilityService.instance.isBibleNavHidden;
         final hasInScreenInterception =
-            s.selectedVerses.isNotEmpty || isNavHidden;
+            s.selection.isNotEmpty || isNavHidden;
         return PopScope(
           canPop: !hasInScreenInterception,
           onPopInvokedWithResult: (didPop, _) {
             if (didPop) return;
-            if (s.selectedVerses.isNotEmpty) {
+            if (s.selection.isNotEmpty) {
               _controller.clearSelection();
               return;
             }
@@ -802,7 +760,6 @@ BibleContent(
                 onCopy: _copySelectedVerses,
                 onShare: _shareSelectedVerses,
                 onBookmark: _bookmarkSelectedVerses,
-                onHighlight: _highlightSelectedVerses,
                 onNote: _openNoteEditor,
                 onClear: _controller.clearSelection,
                 onOpenStudyPage: _openVerseStudyScreen,
@@ -821,7 +778,6 @@ BibleContent(
                   onCopy: _copySelectedVerses,
                   onShare: _shareSelectedVerses,
                   onBookmark: _bookmarkSelectedVerses,
-                  onHighlight: _highlightSelectedVerses,
                   onNote: _openNoteEditor,
                   onClear: _controller.clearSelection,
                   onStudy: null,
@@ -838,26 +794,26 @@ BibleContent(
 }
 
   Widget _buildSelectionBar(BibleControllerState s) {
-    final sorted = s.selectedVerses.toList()..sort();
-    final book = s.selectedBook ?? _controller.currentBook;
-    final chapter = s.selectedChapter ?? _controller.currentChapter;
-    final versePart = sorted.length == 1
-        ? '${sorted.first}'
-        : (sorted.last - sorted.first == sorted.length - 1
-            ? '${sorted.first}–${sorted.last}'
-            : sorted.join(', '));
-    final refLabel = '${_controller.displayBookName(book)} $chapter:$versePart';
+    final first = s.orderedSelection.first;
+    final book = first.book;
+    final chapter = first.chapter;
+    final refLabel = s.selectionReference(_controller.displayBookName);
 
     return VerseActionBar(
-      selectedCount: s.selectedVerses.length,
+      // An in-progress note must never move to a different selection target.
+      key: ValueKey((s.selectedVersion?.shortname, first)),
+      selectedCount: s.selection.length,
       verseReferenceLabel: refLabel,
       onCopy: _copySelectedVerses,
       onShare: _shareSelectedVerses,
       onBookmark: _bookmarkSelectedVerses,
       onNote: _openNoteEditor,
       onSaveNote: (text) {
+        final active = _controller.state;
+        if (active.selectedVersion?.shortname != s.selectedVersion?.shortname ||
+            active.orderedSelection.firstOrNull != first) return;
         _controller.saveNoteForVerse(
-          sorted.first,
+          first.number,
           text,
           book: book,
           chapter: chapter,
@@ -870,7 +826,7 @@ BibleContent(
       isBookmarked: s.selectionIsBookmarked,
       onClear: _controller.clearSelection,
       onStudy: () => _openVerseStudyScreen(
-        sorted.first,
+        first.number,
         book: book,
         chapter: chapter,
       ),

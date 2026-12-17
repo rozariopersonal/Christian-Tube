@@ -29,14 +29,15 @@ export const READER_HIGHLIGHT_SWATCHES = HIGHLIGHT_PALETTE.map((s) => s.hex);
       class="sel-popover"
       role="toolbar"
       aria-label="Reader actions"
+      [class.stacked]="stacked()"
       [class.below]="anchor().placement === 'below'"
       [class.expanded]="paletteExpanded()"
       [style.top.px]="anchor().top"
       [style.left.px]="anchor().left"
-      (mousedown)="$event.preventDefault()"
+      (mousedown)="!stacked() && $event.preventDefault()"
       (click)="$event.stopPropagation()"
     >
-      @if (paletteExpanded() && anchor().placement !== 'below') {
+      @if (!stacked() && paletteExpanded() && anchor().placement !== 'below') {
         <div class="palette-panel top" role="group" aria-label="All highlight colours">
           @for (row of paletteRows; track $index) {
             <div class="palette-row">
@@ -52,7 +53,9 @@ export const READER_HIGHLIGHT_SWATCHES = HIGHLIGHT_PALETTE.map((s) => s.hex);
                   (click)="pickSwatch(s)"
                 >
                   @if (isColorActive(s.hex)) {
-                    <span class="material-symbols-rounded swatch-check" aria-hidden="true">check</span>
+                    <span class="material-symbols-rounded swatch-check" aria-hidden="true"
+                      >check</span
+                    >
                   }
                 </button>
               }
@@ -61,37 +64,8 @@ export const READER_HIGHLIGHT_SWATCHES = HIGHLIGHT_PALETTE.map((s) => s.hex);
         </div>
       }
 
-      <div class="action-row">
-        <div class="pop-group">
-          @for (s of topSwatches(); track s.index) {
-            <button
-              type="button"
-              class="swatch-btn"
-              [class.active]="isColorActive(s.hex)"
-              [style.background-color]="s.hex"
-              [style.color]="contrastFor(s.hex)"
-              [attr.aria-label]="'Highlight ' + s.name"
-              [title]="s.name"
-              (click)="pickSwatch(s)"
-            >
-              @if (isColorActive(s.hex)) {
-                <span class="material-symbols-rounded swatch-check" aria-hidden="true">check</span>
-              }
-            </button>
-          }
-          <button
-            type="button"
-            class="pop-btn expand-btn"
-            [class.active]="paletteExpanded()"
-            [attr.aria-expanded]="paletteExpanded()"
-            [title]="paletteExpanded() ? 'Fewer colours' : 'More colours'"
-            [attr.aria-label]="paletteExpanded() ? 'Fewer colours' : 'More colours'"
-            (click)="paletteExpanded.set(!paletteExpanded())"
-          >
-            <span class="material-symbols-rounded">
-              {{ paletteExpanded() ? 'expand_less' : 'expand_more' }}
-            </span>
-          </button>
+      @if (stacked()) {
+        <div class="swatch-strip" role="group" aria-label="Highlight colours">
           <button
             type="button"
             class="pop-btn"
@@ -101,9 +75,78 @@ export const READER_HIGHLIGHT_SWATCHES = HIGHLIGHT_PALETTE.map((s) => s.hex);
           >
             <span class="material-symbols-rounded">format_color_reset</span>
           </button>
+          @for (s of allSwatches; track s.index) {
+            <button
+              type="button"
+              class="strip-swatch"
+              [attr.aria-pressed]="isColorActive(s.hex)"
+              [attr.aria-label]="'Highlight ' + s.name"
+              [title]="s.name"
+              (click)="pickSwatch(s)"
+            >
+              <span
+                class="swatch-btn"
+                [class.active]="isColorActive(s.hex)"
+                [style.background-color]="s.hex"
+                [style.color]="contrastFor(s.hex)"
+              >
+                @if (isColorActive(s.hex)) {
+                  <span class="material-symbols-rounded swatch-check" aria-hidden="true"
+                    >check</span
+                  >
+                }
+              </span>
+            </button>
+          }
         </div>
+      }
+      <div class="action-row">
+        @if (!stacked()) {
+          <div class="pop-group">
+            @for (s of topSwatches(); track s.index) {
+              <button
+                type="button"
+                class="swatch-btn"
+                [class.active]="isColorActive(s.hex)"
+                [style.background-color]="s.hex"
+                [style.color]="contrastFor(s.hex)"
+                [attr.aria-label]="'Highlight ' + s.name"
+                [title]="s.name"
+                (click)="pickSwatch(s)"
+              >
+                @if (isColorActive(s.hex)) {
+                  <span class="material-symbols-rounded swatch-check" aria-hidden="true"
+                    >check</span
+                  >
+                }
+              </button>
+            }
+            <button
+              type="button"
+              class="pop-btn expand-btn"
+              [class.active]="paletteExpanded()"
+              [attr.aria-expanded]="paletteExpanded()"
+              [title]="paletteExpanded() ? 'Fewer colours' : 'More colours'"
+              [attr.aria-label]="paletteExpanded() ? 'Fewer colours' : 'More colours'"
+              (click)="paletteExpanded.set(!paletteExpanded())"
+            >
+              <span class="material-symbols-rounded">
+                {{ paletteExpanded() ? 'expand_less' : 'expand_more' }}
+              </span>
+            </button>
+            <button
+              type="button"
+              class="pop-btn"
+              title="Clear highlight"
+              aria-label="Clear highlight"
+              (click)="onClear()"
+            >
+              <span class="material-symbols-rounded">format_color_reset</span>
+            </button>
+          </div>
 
-        <span class="pop-sep" aria-hidden="true"></span>
+          <span class="pop-sep" aria-hidden="true"></span>
+        }
 
         <div class="pop-group">
           @if (showAskAi()) {
@@ -174,6 +217,17 @@ export const READER_HIGHLIGHT_SWATCHES = HIGHLIGHT_PALETTE.map((s) => s.hex);
               <span class="material-symbols-rounded">share</span>
             </button>
           }
+          @if (showCrossRefs()) {
+            <button
+              type="button"
+              class="pop-btn"
+              title="Cross-References"
+              aria-label="Cross-References"
+              (click)="openCrossRefs.emit()"
+            >
+              <span class="material-symbols-rounded">alt_route</span>
+            </button>
+          }
           @if (crossRefCount() > 0) {
             <button
               type="button"
@@ -211,7 +265,7 @@ export const READER_HIGHLIGHT_SWATCHES = HIGHLIGHT_PALETTE.map((s) => s.hex);
         </div>
       </div>
 
-      @if (paletteExpanded() && anchor().placement === 'below') {
+      @if (!stacked() && paletteExpanded() && anchor().placement === 'below') {
         <div class="palette-panel bottom" role="group" aria-label="All highlight colours">
           @for (row of paletteRows; track $index) {
             <div class="palette-row">
@@ -227,7 +281,9 @@ export const READER_HIGHLIGHT_SWATCHES = HIGHLIGHT_PALETTE.map((s) => s.hex);
                   (click)="pickSwatch(s)"
                 >
                   @if (isColorActive(s.hex)) {
-                    <span class="material-symbols-rounded swatch-check" aria-hidden="true">check</span>
+                    <span class="material-symbols-rounded swatch-check" aria-hidden="true"
+                      >check</span
+                    >
                   }
                 </button>
               }
@@ -269,6 +325,53 @@ export const READER_HIGHLIGHT_SWATCHES = HIGHLIGHT_PALETTE.map((s) => s.hex);
         overflow-x: auto;
         scrollbar-width: none;
         padding: 6px 10px;
+      }
+
+      .stacked {
+        max-width: min(400px, calc(100vw - 16px));
+      }
+
+      .stacked .action-row,
+      .swatch-strip {
+        box-sizing: border-box;
+        min-width: 0;
+        justify-content: start;
+        padding: 4px;
+        scrollbar-width: thin;
+      }
+
+      .stacked .action-row::-webkit-scrollbar {
+        display: initial;
+      }
+
+      .swatch-strip {
+        display: flex;
+        width: 0;
+        min-width: 100%;
+        overflow-x: auto;
+        border-bottom: 1px solid var(--surface-border);
+      }
+
+      .stacked .pop-btn,
+      .stacked .pop-chip,
+      .strip-swatch {
+        min-width: 44px;
+        min-height: 44px;
+        flex: 0 0 auto;
+        display: grid;
+        place-items: center;
+        padding: 0;
+      }
+
+      .stacked .pop-chip {
+        grid-auto-flow: column;
+      }
+      .stacked .pop-btn .material-symbols-rounded {
+        font-size: 23px;
+      }
+      .stacked button:focus-visible {
+        outline: 2px solid var(--accent);
+        outline-offset: -2px;
       }
 
       .action-row::-webkit-scrollbar {
@@ -316,7 +419,9 @@ export const READER_HIGHLIGHT_SWATCHES = HIGHLIGHT_PALETTE.map((s) => s.hex);
         display: grid;
         place-items: center;
         flex-shrink: 0;
-        transition: transform 120ms ease, border-color 120ms ease;
+        transition:
+          transform 120ms ease,
+          border-color 120ms ease;
       }
 
       .swatch-btn:hover {
@@ -349,7 +454,9 @@ export const READER_HIGHLIGHT_SWATCHES = HIGHLIGHT_PALETTE.map((s) => s.hex);
         place-items: center;
         flex-shrink: 0;
         color: var(--on-surface);
-        transition: background-color 120ms ease, color 120ms ease;
+        transition:
+          background-color 120ms ease,
+          color 120ms ease;
       }
 
       .pop-btn:hover {
@@ -390,6 +497,9 @@ export class TextSelectionPopoverComponent {
   private readonly usage = inject(HighlightUsageService);
 
   readonly anchor = input.required<InlineToolbarAnchor>();
+  readonly stacked = input(false);
+  readonly showCrossRefs = input(false);
+  readonly allSwatches = HIGHLIGHT_PALETTE;
   readonly activeColor = input<string | null>(null);
   readonly showAskAi = input<boolean>(false);
   readonly showBookmark = input<boolean>(false);
@@ -420,8 +530,7 @@ export class TextSelectionPopoverComponent {
 
   readonly paletteRows: readonly (readonly HighlightSwatch[])[] = Array.from(
     { length: SHADES_PER_ACCENT },
-    (_, shade) =>
-      HIGHLIGHT_PALETTE.slice(shade * ACCENT_COUNT, (shade + 1) * ACCENT_COUNT),
+    (_, shade) => HIGHLIGHT_PALETTE.slice(shade * ACCENT_COUNT, (shade + 1) * ACCENT_COUNT),
   );
 
   contrastFor(hex: string): string {

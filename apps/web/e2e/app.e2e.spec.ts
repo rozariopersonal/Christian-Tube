@@ -216,9 +216,7 @@ async function mockBackendAndCdn(page: Page): Promise<void> {
           title: 'Walking in Humility',
           date: '2026-10-15',
           author: 'Zac Poonen',
-          lines: [
-            { line: 1, text: 'God gives grace to the humble.', isHeading: false },
-          ],
+          lines: [{ line: 1, text: 'God gives grace to the humble.', isHeading: false }],
         },
       });
     }
@@ -273,24 +271,18 @@ test.describe('ChristianApp Web E2E', () => {
     await page.goto('/channels');
     await expect(page.getByText('Grace Fellowship')).toBeVisible();
     await page.getByRole('button', { name: 'Follow', exact: true }).click();
-    await expect(
-      page.getByRole('button', { name: 'Following', exact: true }),
-    ).toBeVisible();
+    await expect(page.getByRole('button', { name: 'Following', exact: true })).toBeVisible();
 
     // 3. Bible Reader
     await page.goto('/bible');
     await expect(
       page.getByText('In the beginning God created the heavens and the earth.'),
     ).toBeVisible();
-    await page
-      .getByText('In the beginning God created the heavens and the earth.')
-      .click();
-    await expect(page.getByRole('button', { name: /Cross-Refs/ })).toBeVisible();
+    await page.getByText('In the beginning God created the heavens and the earth.').click();
+    await expect(page.getByRole('button', { name: /Cross-References/ })).toBeVisible();
     await page.locator('app-text-selection-popover').getByRole('button', { name: 'Close' }).click();
     await page.goto('/bible?version=kjv&book=GEN&chapter=2');
-    await expect(
-      page.getByText('Thus the heavens and the earth were completed.'),
-    ).toBeVisible();
+    await expect(page.getByText('Thus the heavens and the earth were completed.')).toBeVisible();
 
     // 4. Books Library & Reader
     await page.goto('/books');
@@ -318,9 +310,7 @@ test.describe('ChristianApp Web E2E', () => {
     await page.getByText('Foundations of Faith').click();
     await expect(page.getByText('Part 1: Repentance')).toBeVisible();
     await page.getByText('Part 1: Repentance').click();
-    await expect(page.locator('app-mini-player')).toContainText(
-      'Part 1: Repentance',
-    );
+    await expect(page.locator('app-mini-player')).toContainText('Part 1: Repentance');
 
     // 6. Settings: Dark + AMOLED + Royal Crimson (Google Sign-In only, no Guest Sign-In)
     await page.goto('/settings');
@@ -334,9 +324,7 @@ test.describe('ChristianApp Web E2E', () => {
 
     // 7. Single-Screen Quick Start Onboarding
     await page.goto('/onboarding');
-    await expect(
-      page.getByRole('heading', { name: 'Welcome to ChristianApp' }),
-    ).toBeVisible();
+    await expect(page.getByRole('heading', { name: 'Welcome to ChristianApp' })).toBeVisible();
     await expect(page.getByRole('button', { name: 'Sign in with Google' })).toBeVisible();
     await expect(page.getByRole('button', { name: 'Continue as Guest' })).toHaveCount(0);
     await page.getByRole('button', { name: /Tamil/ }).click();
@@ -354,7 +342,7 @@ test.describe('ChristianApp Web E2E', () => {
 
     // Bible deep link (matching DeepLinkService.bible)
     await page.goto('/bible?version=kjv&book=GEN&chapter=1&verse=2');
-    await expect(page.locator('#verse-2.selected')).toBeVisible();
+    await expect(page.locator('#verse-1-1-2.selected')).toBeVisible();
     await expect(
       page.locator('app-text-selection-popover').getByRole('button', { name: /Share/i }),
     ).toBeVisible();
@@ -366,9 +354,7 @@ test.describe('ChristianApp Web E2E', () => {
     // Video deep link with start timestamp (matching DeepLinkService.video)
     await page.goto('/watch/v1?start=45');
     await expect(page.locator('iframe.yt-host')).toBeVisible();
-    await expect(
-      page.getByRole('heading', { name: 'Walking in the Light' }),
-    ).toBeVisible();
+    await expect(page.getByRole('heading', { name: 'Walking in the Light' })).toBeVisible();
   });
 
   const viewportMatrix = [
@@ -394,9 +380,7 @@ test.describe('ChristianApp Web E2E', () => {
   ];
 
   for (const vp of viewportMatrix) {
-    test(`renders core routes without horizontal overflow at ${vp.name}`, async ({
-      page,
-    }) => {
+    test(`renders core routes without horizontal overflow at ${vp.name}`, async ({ page }) => {
       await mockBackendAndCdn(page);
       await page.setViewportSize({ width: vp.width, height: vp.height });
 
@@ -415,12 +399,8 @@ test.describe('ChristianApp Web E2E', () => {
           await expect(page.locator('.yt-topbar')).toBeHidden();
         }
 
-        const scrollWidth = await page.evaluate(
-          () => document.documentElement.scrollWidth,
-        );
-        expect(scrollWidth, `Overflow on ${route} at ${vp.name}`).toBeLessThanOrEqual(
-          vp.width,
-        );
+        const scrollWidth = await page.evaluate(() => document.documentElement.scrollWidth);
+        expect(scrollWidth, `Overflow on ${route} at ${vp.name}`).toBeLessThanOrEqual(vp.width);
       }
     });
   }
@@ -436,4 +416,61 @@ test.describe('ChristianApp Web E2E', () => {
       });
     });
   }
+});
+
+test.describe('Bible touch reading', () => {
+  test.use({ hasTouch: true, viewport: { width: 820, height: 1180 } });
+  test('selects paragraph verses by touch and keyboard across chapters', async ({ page }) => {
+    await mockBackendAndCdn(page);
+    await page.addInitScript(() => {
+      localStorage.setItem('bible_reading_layout', 'paragraph');
+      Object.defineProperty(navigator, 'clipboard', {
+        configurable: true,
+        value: {
+          writeText: (text: string) => {
+            document.body.dataset['copied'] = text;
+            return Promise.resolve();
+          },
+        },
+      });
+    });
+    await page.goto('/bible?version=kjv&book=GEN&chapter=1');
+    const first = page.locator('.verse-inline#verse-1-1-1');
+    const second = page.locator('.verse-inline#verse-1-1-2');
+    const toolbar = page.getByRole('toolbar', { name: 'Reader actions' });
+    const goToChapter = async (chapter: number) => {
+      await page.getByRole('button', { name: /Book and chapter selector:/ }).click();
+      await page.getByRole('button', { name: 'CHAPTERS', exact: true }).click();
+      await page.getByRole('button', { name: String(chapter), exact: true }).click();
+      await page.getByRole('button', { name: 'Read Chapter', exact: true }).click();
+    };
+    await first.tap();
+    await second.tap();
+    await expect(first).toHaveAttribute('aria-pressed', 'true');
+    await expect(second).toHaveAttribute('aria-pressed', 'true');
+    await expect(first.locator('span').first()).toHaveCSS('text-decoration-style', 'dotted');
+    await expect(toolbar.getByRole('button', { name: 'Compare' })).toHaveCount(0);
+    await second.press('Space');
+    await expect(second).toHaveAttribute('aria-pressed', 'false');
+    await goToChapter(2);
+    const third = page.locator('.verse-inline#verse-1-2-1');
+    await third.press('Enter');
+    await expect(third).toHaveAttribute('aria-pressed', 'true');
+    await third.press('F2');
+    await expect(toolbar.getByRole('button', { name: 'Ask AI' })).toBeFocused();
+    await toolbar.getByRole('button', { name: 'Copy', exact: true }).click();
+    await expect(page.locator('body')).toHaveAttribute(
+      'data-copied',
+      /Genesis 1:1; Genesis 2:1 \(KJV\)/,
+    );
+    await toolbar
+      .getByRole('button', { name: /^Highlight / })
+      .first()
+      .click();
+    await expect(third).not.toHaveCSS('background-color', 'rgba(0, 0, 0, 0)');
+    await goToChapter(1);
+    await expect(first).toHaveAttribute('aria-pressed', 'true');
+    await expect(first).not.toHaveCSS('background-color', 'rgba(0, 0, 0, 0)');
+    await expect(second).toHaveCSS('background-color', 'rgba(0, 0, 0, 0)');
+  });
 });

@@ -2,6 +2,7 @@ import 'dart:io';
 import 'dart:typed_data';
 import 'package:dio/dio.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:path/path.dart' as p;
 import 'package:shared_preferences/shared_preferences.dart';
@@ -16,6 +17,9 @@ import 'package:mobile/features/bible/widgets/verse_text.dart';
 import 'package:mobile/features/bible/widgets/book_chapter_selector.dart';
 import 'package:mobile/features/bible/models/verse_concept.dart';
 import 'package:mobile/features/bible/models/bible_verse.dart';
+import 'package:mobile/features/bible/services/bible_bookmark_service.dart';
+import 'package:mobile/shared/adapters/web_note_data_adapter.dart';
+import 'package:mobile/shared/services/note_service.dart';
 import 'package:mobile/shared/services/reader_appearance.dart';
 import 'package:mobile/features/engines/scripture/services/book_name_service.dart';
 import 'package:mobile/features/engines/scripture/services/local_bible_service.dart';
@@ -65,13 +69,14 @@ void main() {
       sizeDisplay: '1 MB',
     );
     await service.insertVerses('WEB', [
-      for (var v = 1; v <= 10; v++)
+      for (final chapter in [3, 4])
+        for (var v = 1; v <= 10; v++)
         {
           'bookNumber': 43,
           'bookName': 'John',
-          'chapter': 3,
+          'chapter': chapter,
           'verse': v,
-          'text': 'For God so loved the world in verse $v of John 3.',
+          'text': 'For God so loved the world in verse $v of John $chapter.',
         },
     ]);
   });
@@ -179,6 +184,147 @@ void main() {
     expect(find.byTooltip('Previous chapter'), findsOneWidget);
     await tester.pumpWidget(const SizedBox.shrink());
     controller.dispose();
+  });
+
+  testWidgets('Reader keeps the first chapter selected when tapping a verse in the next chapter',
+      (tester) async {
+    final controller = BibleController(
+      initialVersionId: 'WEB',
+      initialBook: 'John',
+      initialChapter: 3,
+      initialVerse: null,
+      saveProgress: false,
+    );
+    await tester.runAsync(controller.init);
+    await tester.pumpWidget(wrapWithApp(BibleScreen(controller: controller)));
+    await tester.pumpAndSettle();
+
+    Finder verseTwo(int chapter) => find.byWidgetPredicate(
+          (widget) => widget is VerseText &&
+              widget.chapter == chapter &&
+              widget.verse.number == 2,
+        ).hitTestable();
+
+    await tester.tap(verseTwo(3));
+    await tester.pumpAndSettle();
+    expect(tester.widget<VerseText>(verseTwo(3)).isSelected, isTrue);
+
+    await tester.runAsync(controller.fetchNextChapter);
+    await tester.pumpAndSettle();
+    expect(tester.widget<VerseText>(verseTwo(4)).isSelected, isFalse);
+    await tester.tap(verseTwo(4));
+    await tester.pumpAndSettle();
+
+    final bar = tester.widget<VerseActionBar>(find.byType(VerseActionBar));
+    expect(bar.selectedCount, 2);
+    expect(bar.verseReferenceLabel, 'John 3:2; John 4:2');
+    expect(tester.widget<VerseText>(verseTwo(4)).isSelected, isTrue);
+
+    await tester.runAsync(controller.fetchPrevChapter);
+    await tester.pumpAndSettle();
+    expect(tester.widget<VerseText>(verseTwo(3)).isSelected, isTrue);
+    await tester.pumpWidget(const SizedBox.shrink());
+    controller.dispose();
+  });
+
+  testWidgets('Cross-chapter actions keep the selected chapter and verse keys',
+      (tester) async {
+    SharedPreferences.setMockInitialValues({'ask_ai_language_v1': 'en'});
+    NoteService.overrideAdapter = WebNoteDataAdapter();
+    await tester.runAsync(NoteService.resetForTest);
+    addTearDown(() async {
+      NoteService.overrideAdapter = null;
+      await NoteService.resetForTest();
+      SharedPreferences.setMockInitialValues({});
+    });
+
+    final messenger = tester.binding.defaultBinaryMessenger;
+    const shareChannel = MethodChannel('dev.fluttercommunity.plus/share');
+    const aiChannel = MethodChannel('org.rozario.christiantube/custom_tabs');
+    String? copied;
+    String? shared;
+    String? prompt;
+    messenger.setMockMethodCallHandler(SystemChannels.platform, (call) async {
+      if (call.method == 'Clipboard.setData') {
+        copied = (call.arguments as Map)['text'] as String;
+      }
+      return null;
+    });
+    messenger.setMockMethodCallHandler(shareChannel, (call) async {
+      shared = (call.arguments as Map)['text'] as String;
+      return 'shared';
+    });
+    messenger.setMockMethodCallHandler(aiChannel, (call) async {
+      final url = (call.arguments as Map)['url'] as String;
+      prompt = Uri.parse(url).queryParameters['q'];
+      return true;
+    });
+    addTearDown(() {
+      messenger.setMockMethodCallHandler(SystemChannels.platform, null);
+      messenger.setMockMethodCallHandler(shareChannel, null);
+      messenger.setMockMethodCallHandler(aiChannel, null);
+    });
+
+    final controller = BibleController(
+      initialVersionId: 'WEB',
+      initialBook: 'John',
+      initialChapter: 3,
+      initialVerse: null,
+      saveProgress: false,
+    );
+    addTearDown(controller.dispose);
+    await tester.runAsync(controller.init);
+    await tester.runAsync(controller.fetchNextChapter);
+    await tester.pumpWidget(wrapWithApp(BibleScreen(controller: controller)));
+    await tester.pumpAndSettle();
+
+    Future<VerseActionBar> selectBoth() async {
+      controller.toggleVerseSelection(2, book: 'John', chapter: 4);
+      controller.toggleVerseSelection(2, book: 'John', chapter: 3);
+      await tester.pumpAndSettle();
+      return tester.widget<VerseActionBar>(find.byType(VerseActionBar));
+    }
+
+    var bar = await selectBoth();
+    bar.onAskAi!();
+    await tester.pumpAndSettle();
+    expect(prompt, contains('John 3:2; John 4:2'));
+    expect(prompt, isNot(contains('For God so loved')));
+
+    bar.onSaveNote!('Note about the first passage');
+    await tester.pumpAndSettle();
+    expect((await controller.getNoteForVerse(2, book: 'John', chapter: 3))?.text,
+        'Note about the first passage');
+    expect(await controller.getNoteForVerse(2, book: 'John', chapter: 4), isNull);
+
+    bar.onCopy();
+    await tester.pumpAndSettle();
+    expect(copied, allOf(contains('[John 3:2]'), contains('[John 4:2]')));
+    expect(controller.state.selection, isEmpty);
+
+    bar = await selectBoth();
+    bar.onShare();
+    await tester.pumpAndSettle();
+    expect(shared, allOf(contains('[John 3:2]'), contains('[John 4:2]')));
+    expect(controller.state.selection, isEmpty);
+
+    bar = await selectBoth();
+    bar.onBookmark();
+    await tester.pumpAndSettle();
+    final store = BibleBookmarkService();
+    expect(await store.isBookmarked('WEB', 'John', 3, 2), isTrue);
+    expect(await store.isBookmarked('WEB', 'John', 4, 2), isTrue);
+    expect(await store.isBookmarked('WEB', 'John', 4, 3), isFalse);
+
+    bar = await selectBoth();
+    expect(bar.isBookmarked, isTrue);
+    bar.onBookmark();
+    await tester.pumpAndSettle();
+    expect(await store.loadBookmarks(), isEmpty);
+    await tester.pumpWidget(const SizedBox.shrink());
+    // A scroll-triggered highlight load may still hold an sqflite lock.
+    await tester.runAsync(() => LocalBibleService().loadHighlights());
+    await tester.pumpAndSettle();
   });
 
   testWidgets('Study button opens the selected verse on its own route and Back preserves selection',
