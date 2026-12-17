@@ -66,6 +66,7 @@ export const READER_HIGHLIGHT_SWATCHES = HIGHLIGHT_PALETTE.map((s) => s.hex);
 
       @if (stacked()) {
         <div class="swatch-strip" role="group" aria-label="Highlight colours">
+          <span class="swatch-edge" aria-hidden="true"></span>
           <button
             type="button"
             class="pop-btn"
@@ -98,6 +99,7 @@ export const READER_HIGHLIGHT_SWATCHES = HIGHLIGHT_PALETTE.map((s) => s.hex);
               </span>
             </button>
           }
+          <span class="swatch-edge" aria-hidden="true"></span>
         </div>
       }
       <div class="action-row">
@@ -348,8 +350,14 @@ export const READER_HIGHLIGHT_SWATCHES = HIGHLIGHT_PALETTE.map((s) => s.hex);
         display: flex;
         width: 0;
         min-width: 100%;
+        padding-inline: 0;
         overflow-x: auto;
         border-bottom: 1px solid var(--surface-border);
+      }
+
+      /* Keep space after the last swatch inside the scrollable strip too. */
+      .swatch-edge {
+        flex: 0 0 12px;
       }
 
       .stacked .pop-btn,
