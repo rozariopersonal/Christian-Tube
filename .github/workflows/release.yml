@@ -195,7 +195,8 @@ jobs:
           SHOULD_PUSH_TAG="false"
 
           if [ "$CHANNEL" = "alpha" ]; then
-            VERSION_NAME=$(node -e '
+            set -o pipefail
+            ALPHA_BASE=$(node -e '
               const { execSync } = require("child_process");
               const pkgBase = require("./package.json").version.replace(/^v/i, "").split("-")[0];
               const parseBase = (v) => v.replace(/^v/i, "").split("-")[0].split(".").map((n) => parseInt(n, 10) || 0);
@@ -255,29 +256,13 @@ jobs:
               const targetBaseArr = cmpBase(pkgParsed, commitNext) > 0 ? pkgParsed : commitNext;
               const targetBase = targetBaseArr.join(".");
 
-              // Query Christian-Tube-Releases for existing -alpha-N / -alpha.N increments
-              let existingNums = [];
-              if (process.env.GH_TOKEN) {
-                try {
-                  const raw = execSync(
-                    "gh release list --repo rozariopersonal/Christian-Tube-Releases --limit 100 --json tagName",
-                    { encoding: "utf8" }
-                  );
-                  const releases = JSON.parse(raw);
-                  const escaped = targetBase.replace(/\./g, "\\.");
-                  const re = new RegExp(`^v?${escaped}-alpha[.-](\\d+)$`, "i");
-                  for (const r of releases) {
-                    const m = (r.tagName || "").match(re);
-                    if (m) existingNums.push(parseInt(m[1], 10));
-                  }
-                } catch (_) {}
-              }
-
-              const nextAlpha = existingNums.length ? Math.max(...existingNums) + 1 : 0;
-              console.log(`${targetBase}-alpha-${nextAlpha}`);
+              console.log(targetBase);
             ')
-            TAG="v${VERSION_NAME}"
-            BUILD_NUMBER="${{ github.run_number }}"
+            VERSION_NAME=$(gh api --paginate --slurp 'repos/rozariopersonal/Christian-Tube-Releases/releases?per_page=100' | node scripts/alpha-version.mjs next "$ALPHA_BASE")
+            TAG="v$VERSION_NAME"
+            # Reusable workflow counters can restart. Use seconds since 2020
+            # instead of run_number, which is not shared with the old workflow.
+            BUILD_NUMBER=$(( $(date +%s) - 1577836800 ))
             APK_NAME="christian-app-alpha.apk"
           else
             if [ "${{ github.event_name }}" = "workflow_dispatch" ] && [ -n "$REQUESTED_TAG" ]; then
@@ -640,8 +625,8 @@ jobs:
     continue-on-error: true
     runs-on: ubuntu-latest
     concurrency:
-      group: release-deploy-mobile-${{ github.ref }}
-      cancel-in-progress: ${{ github.ref == 'refs/heads/develop' }}
+      group: release-deploy-mobile-${{ needs.detect.outputs.channel == 'alpha' && 'alpha' || github.ref }}
+      cancel-in-progress: false
     timeout-minutes: 15
     steps:
       - uses: actions/checkout@v4
@@ -690,6 +675,10 @@ jobs:
           RELEASE_REPO="rozariopersonal/Christian-Tube-Releases"
           DIR="staged-artifacts/mobile-build"
 
+          if [ "$CHANNEL" = "alpha" ]; then
+            gh api --paginate --slurp "repos/$RELEASE_REPO/releases?per_page=100" | node scripts/alpha-version.mjs new "$TAG"
+          fi
+
           sudo apt-get update && sudo apt-get install -y qrencode
           DOWNLOAD_URL="https://github.com/$RELEASE_REPO/releases/download/$TAG/$APK_NAME"
           qrencode -o "$DIR/raw-qrcode.png" -s 10 -m 2 -l H "$DOWNLOAD_URL"
@@ -729,6 +718,9 @@ jobs:
           ROLLING_TAG=""
           [ "$CHANNEL" = "beta" ] && ROLLING_TAG="beta-latest"
           [ "$CHANNEL" = "alpha" ] && ROLLING_TAG="alpha-latest"
+          if [ "$CHANNEL" = "alpha" ]; then
+            gh api --paginate --slurp "repos/$RELEASE_REPO/releases?per_page=100" | node scripts/alpha-version.mjs roll "$TAG"
+          fi
           if [ -n "$ROLLING_TAG" ]; then
             if gh release view "$ROLLING_TAG" --repo "$RELEASE_REPO" > /dev/null 2>&1; then
               gh release upload "$ROLLING_TAG" --repo "$RELEASE_REPO" --clobber "$DIR/$APK_NAME" "$DIR/download-qrcode.png"
