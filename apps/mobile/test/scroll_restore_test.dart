@@ -74,6 +74,18 @@ class _ScrollTestAdapter implements HttpClientAdapter {
   void close({bool force = false}) {}
 }
 
+class _ScrollNotificationStore implements NotificationInboxStore {
+  final _snapshots = <String, String>{};
+
+  @override
+  Future<String?> read(String scope) async => _snapshots[scope];
+
+  @override
+  Future<void> write(String scope, String snapshot) async {
+    _snapshots[scope] = snapshot;
+  }
+}
+
 class _StubAuth extends AuthService {
   @override
   bool get isAuthenticated => false;
@@ -204,6 +216,20 @@ void main() {
     final adapter = _ScrollTestAdapter();
     final videoDio = Dio()..httpClientAdapter = adapter;
     final channelDio = Dio()..httpClientAdapter = adapter;
+    final auth = AuthService(
+      registerAsShared: false,
+      skipInitialLoad: true,
+      initialUserForTesting: const User(
+        id: 'feed-owner', email: 'reader@example.test', displayName: 'Reader',
+      ),
+    );
+    final notificationFeed = NotificationsFeedService.forTesting(
+      dio: Dio()..httpClientAdapter = adapter,
+      authService: auth,
+      store: _ScrollNotificationStore(),
+    );
+    addTearDown(notificationFeed.dispose);
+    addTearDown(auth.dispose);
     final videoService = VideoService.forTesting(dio: videoDio);
     final channelService = ChannelService.forTesting(dio: channelDio);
     channelService.toggleSubscribe('ch1');
