@@ -424,38 +424,41 @@ class _ReadingLanguageDialogState extends State<_ReadingLanguageDialog> {
             const SizedBox(height: AppDimens.sm),
             SizedBox(
               height: 192,
-              child: ListView(
-                primary: false,
-                children: [
-                  if (needle.isEmpty && widget.history.isNotEmpty)
-                    const Padding(
-                      padding: EdgeInsets.symmetric(vertical: AppDimens.xs),
-                      child: Text('Recent languages'),
-                    ),
-                  if (widget.allowSource && needle.isEmpty)
-                    ListTile(
-                      title: const Text('Match the source'),
-                      selected: _selected == AskAiOptions.sourceLanguage,
-                      onTap: () => setState(() => _selected = AskAiOptions.sourceLanguage),
-                    ),
-                  for (final language in matches)
-                    ListTile(
-                      key: ValueKey('read-language-${language.name}'),
-                      dense: true,
-                      title: Text(language.name),
-                      subtitle: language.nativeName.isEmpty ? null : Text(language.nativeName),
-                      selected: _selected == language.name,
-                      trailing: _selected == language.name ? const Icon(Icons.check) : null,
-                      onTap: () => setState(() => _selected = language.name),
-                    ),
-                  if (showCustom)
-                    ListTile(
-                      title: Text('Use “$custom”'),
-                      onTap: () => setState(() => _selected = custom),
-                    )
-                  else if (matches.isEmpty)
-                    const ListTile(title: Text('No matching languages')),
-                ],
+              child: Material(
+                type: MaterialType.transparency,
+                child: ListView(
+                  primary: false,
+                  children: [
+                    if (needle.isEmpty && widget.history.isNotEmpty)
+                      const Padding(
+                        padding: EdgeInsets.symmetric(vertical: AppDimens.xs),
+                        child: Text('Recent languages'),
+                      ),
+                    if (widget.allowSource && needle.isEmpty)
+                      ListTile(
+                        title: const Text('Match the source'),
+                        selected: _selected == AskAiOptions.sourceLanguage,
+                        onTap: () => setState(() => _selected = AskAiOptions.sourceLanguage),
+                      ),
+                    for (final language in matches)
+                      ListTile(
+                        key: ValueKey('read-language-${language.name}'),
+                        dense: true,
+                        title: Text(language.name),
+                        subtitle: language.nativeName.isEmpty ? null : Text(language.nativeName),
+                        selected: _selected == language.name,
+                        trailing: _selected == language.name ? const Icon(Icons.check) : null,
+                        onTap: () => setState(() => _selected = language.name),
+                      ),
+                    if (showCustom)
+                      ListTile(
+                        title: Text('Use “$custom”'),
+                        onTap: () => setState(() => _selected = custom),
+                      )
+                    else if (matches.isEmpty)
+                      const ListTile(title: Text('No matching languages')),
+                  ],
+                ),
               ),
             ),
             const SizedBox(height: AppDimens.sm),
