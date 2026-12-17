@@ -1,0 +1,61 @@
+name: Alpha YouTube webhook relay
+on:
+  workflow_run:
+    workflows: ["Full Alpha release from develop"]
+    types: [completed]
+    branches: [develop]
+  workflow_dispatch:
+    inputs:
+      mode:
+        description: "Verify credentials only, or deploy and subscribe the Braces test channel"
+        type: choice
+        options: [verify, deploy]
+        default: verify
+        required: true
+permissions:
+  contents: read
+concurrency:
+  group: christianapp-alpha-websub
+  cancel-in-progress: false
+jobs:
+  alpha:
+    if: |
+      github.repository == 'rozariopersonal/Christian-Tube' &&
+      ((github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/develop') ||
+       (github.event_name == 'workflow_run' && github.event.workflow_run.conclusion == 'success' &&
+        github.event.workflow_run.event == 'push' && github.event.workflow_run.head_branch == 'develop' &&
+        github.event.workflow_run.head_repository.full_name == github.repository))
+    runs-on: ubuntu-latest
+    timeout-minutes: 24
+    environment: Alpha
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.workflow_run.head_sha || github.sha }}
+          fetch-depth: 2
+          persist-credentials: false
+      - name: Select intentional relay changes
+        id: scope
+        env:
+          EVENT_KIND: ${{ github.event_name }}
+        run: |
+          if [ "$EVENT_KIND" = workflow_dispatch ] ||
+             [ -n "$(git diff --name-only HEAD^ HEAD -- services/websub-relay scripts/deploy-alpha-websub.sh .github/workflows/alpha-websub.yml)" ]; then
+            echo "run=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "No Alpha relay change in this deploy."
+          fi
+      - uses: actions/setup-node@v4
+        if: steps.scope.outputs.run == 'true'
+        with:
+          node-version: 24
+      - name: Verify access or deploy the Alpha relay
+        if: steps.scope.outputs.run == 'true'
+        env:
+          CLOUDFLARE_ACCOUNT_ID: 8aec15f9a0d3de0099a598421b355f30
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          RENDER_API_KEY: ${{ secrets.RENDER_API_KEY }}
+          RENDER_ALPHA_SERVICE_ID: ${{ secrets.RENDER_ALPHA_SERVICE_ID }}
+          RELAY_DEPLOY_MODE: ${{ github.event_name == 'workflow_run' && 'deploy' || inputs.mode }}
+          YOUTUBE_CHANNEL_IDS: UCSaJppP4zb2vivjxYfTqOKw
+        run: bash scripts/deploy-alpha-websub.sh

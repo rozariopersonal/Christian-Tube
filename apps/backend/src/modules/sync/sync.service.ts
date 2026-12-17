@@ -8,6 +8,8 @@ import { CacheService } from '../cache/cache.service';
 import { VideoVectorService } from '../video-vector/video-vector.service';
 import { extractVideoMetadata, isSongChannel } from './metadata-extractor';
 import { VideoPushService } from '../notifications/video-push.service';
+import { Prisma } from '@prisma/client';
+import { WebSubEntry, parseRelayedWebSubEntries } from './websub-relay';
 
 function isActiveOrUpcomingBroadcast(video: any): boolean {
   const broadcastState = video?.snippet?.liveBroadcastContent;
@@ -36,24 +38,25 @@ export class SyncService implements OnModuleInit {
   ) {
     if (!isNew || !this.videoPushService || !saved?.id) return;
     this.videoPushService
-      .notifyNewVideoIfEligible(
-        {
-          id: saved.id,
-          title: saved.title,
-          channelId: saved.channelId,
-          channelName: saved.channelName,
-          channelThumbnail: saved.channelThumbnail,
-          thumbnail: saved.thumbnail,
-          duration: saved.duration,
-          publishedAt: saved.publishedAt,
-          type: saved.type,
-          mediaKind: saved.mediaKind,
-        },
-        options,
-      )
+      .notifyNewVideoIfEligible(this.toVideoPushPayload(saved), options)
       .catch((e: any) => {
         this.logger.warn(`Video push notify warning for ${saved.id}: ${e?.message || e}`);
       });
+  }
+
+  private toVideoPushPayload(saved: any) {
+    return {
+      id: saved.id,
+      title: saved.title,
+      channelId: saved.channelId,
+      channelName: saved.channelName,
+      channelThumbnail: saved.channelThumbnail,
+      thumbnail: saved.thumbnail,
+      duration: saved.duration,
+      publishedAt: saved.publishedAt,
+      type: saved.type,
+      mediaKind: saved.mediaKind,
+    };
   }
 
   private parseCtMeta(description?: string | null): any {
@@ -946,121 +949,172 @@ export class SyncService implements OnModuleInit {
     if (!xmlBody || typeof xmlBody !== 'string') return;
 
     try {
-      const videoIdMatch = xmlBody.match(/<yt:videoId>([^<]+)<\/yt:videoId>/);
-      const channelIdMatch = xmlBody.match(/<yt:channelId>([^<]+)<\/yt:channelId>/);
-      const titleMatch = xmlBody.match(/<title>([^<]+)<\/title>/);
-      const publishedMatch = xmlBody.match(/<published>([^<]+)<\/published>/);
-
-      const videoId = videoIdMatch ? videoIdMatch[1].trim() : null;
-      const channelId = channelIdMatch ? channelIdMatch[1].trim() : null;
-      const title = titleMatch ? titleMatch[1].trim() : 'Video';
-      const publishedAt = publishedMatch ? new Date(publishedMatch[1].trim()) : new Date();
-
+      const videoId = xmlBody.match(/<yt:videoId>([^<]+)<\/yt:videoId>/)?.[1].trim();
+      const channelId = xmlBody.match(/<yt:channelId>([^<]+)<\/yt:channelId>/)?.[1].trim();
+      const title = xmlBody.match(/<title>([^<]+)<\/title>/)?.[1].trim() || 'Video';
+      const published = xmlBody.match(/<published>([^<]+)<\/published>/)?.[1].trim();
       if (!videoId || !channelId) return;
+      await this.processWebSubEntry({ videoId, channelId, title, publishedAt: published ? new Date(published) : new Date() }, false);
+    } catch (err: any) {
+      this.logger.error(`Error handling WebSub push notification payload: ${err.message}`);
+    }
+  }
 
-      this.logger.log(`⚡ Live WebSub video push event: ${videoId} on channel ${channelId}`);
+  async handleRelayedWebSubPush(xmlBody: string): Promise<void> {
+    const entries = parseRelayedWebSubEntries(xmlBody);
+    if (!this.isSyncEnabled()) throw new Error('YouTube sync is disabled');
+    for (const entry of entries) await this.processWebSubEntry(entry, true);
+  }
 
-      const channel = await this.prisma.channel.findUnique({ where: { id: channelId } });
-      const channelName = channel?.name || 'Channel';
-      const channelThumb = channel?.thumbnail || null;
-      const category = channel?.category || 'General';
+  private async processWebSubEntry(entry: WebSubEntry, relayed: boolean): Promise<void> {
+    const { videoId, channelId, title, publishedAt } = entry;
+    this.logger.log(`⚡ Live WebSub video push event: ${videoId} on channel ${channelId}`);
 
-      const visibilityMap = await this.youtubeService.verifyVideosVisibility([videoId], {
-        allowShortsOAuth: true,
-        expectedChannelId: channelId,
-      });
-      const visibility = visibilityMap.get(videoId);
+    const channel = await this.prisma.channel.findUnique({ where: { id: channelId } });
+    if (relayed && !channel?.isActive) return;
+    const channelName = channel?.name || 'Channel';
+    const channelThumb = channel?.thumbnail || null;
+    const category = channel?.category || 'General';
 
-      if (visibility?.status === 'private') {
+    const visibilityMap = await this.youtubeService.verifyVideosVisibility([videoId], {
+      allowShortsOAuth: true,
+      expectedChannelId: channelId,
+    });
+    const visibility = visibilityMap.get(videoId);
+
+    if (visibility?.status === 'private') {
+      if (!relayed) {
         await this.removeConfirmedPrivateVideo(videoId);
-        return;
+      } else {
+        const saved = await this.prisma.video.findUnique({
+          where: { id: videoId },
+          select: { channelId: true },
+        });
+        if (saved?.channelId === channelId) {
+          await this.removeConfirmedPrivateVideo(videoId);
+          await this.prisma.webSubPushPending.deleteMany({ where: { videoId, channelId } });
+        }
       }
+      return;
+    }
 
-      if (!visibility || visibility.status !== 'eligible' || !visibility.item) {
-        this.logger.warn(
-          `Skipping WebSub video ${videoId} (visibility: ${visibility?.status || 'unknown'})`,
-        );
-        return;
-      }
+    if (relayed && (!visibility || visibility.status === 'error' || visibility.status === 'unavailable' || !visibility.item)) {
+      // YouTube visibility can lag an upload. Let the relay retry instead of
+      // acknowledging an unverified event, including when the API is down.
+      throw new Error('YouTube visibility could not be confirmed');
+    }
 
-      const item = visibility.item;
-      if (isActiveOrUpcomingBroadcast(item)) {
-        this.logger.log(
-          `Skipping WebSub broadcast ${videoId}: ${item.snippet?.liveBroadcastContent}`,
-        );
-        return;
-      }
+    if (!visibility || visibility.status !== 'eligible' || !visibility.item) {
+      this.logger.warn(
+        `Skipping WebSub video ${videoId} (visibility: ${visibility?.status || 'unknown'})`,
+      );
+      return;
+    }
 
-      const snippet = item.snippet;
-      const contentDetails = item.contentDetails;
-      const stats = item.statistics;
+    const item = visibility.item;
+    if (relayed && item.snippet?.channelId !== channelId) return;
+    if (isActiveOrUpcomingBroadcast(item)) {
+      this.logger.log(
+        `Skipping WebSub broadcast ${videoId}: ${item.snippet?.liveBroadcastContent}`,
+      );
+      return;
+    }
 
-      const duration = this.youtubeService.parseIsoDuration(contentDetails?.duration || '');
-      const durationSeconds = this.youtubeService.parseIsoDurationSeconds(contentDetails?.duration || '');
-      const hasShortsTag = (snippet?.title || '').toLowerCase().includes('#short') ||
-                           (snippet?.description || '').toLowerCase().includes('#short');
-      const isSong = isSongChannel(channel?.name, channel?.category);
-      const isShort = isSong ? hasShortsTag : ((durationSeconds > 0 && durationSeconds <= 180) || hasShortsTag);
-      const videoType = isShort ? 'SHORT' : 'VIDEO';
-      const finalCategory = isSong ? 'Songs' : (channel?.category || 'General');
-      const thumb =
-        snippet?.thumbnails?.maxres?.url ||
-        snippet?.thumbnails?.high?.url ||
-        snippet?.thumbnails?.medium?.url ||
-        `https://img.youtube.com/vi/${videoId}/hqdefault.jpg`;
+    const snippet = item.snippet;
+    const contentDetails = item.contentDetails;
+    const stats = item.statistics;
 
-      const videoMetadata = extractVideoMetadata({
+    const duration = this.youtubeService.parseIsoDuration(contentDetails?.duration || '');
+    const durationSeconds = this.youtubeService.parseIsoDurationSeconds(contentDetails?.duration || '');
+    const hasShortsTag = (snippet?.title || '').toLowerCase().includes('#short') ||
+                         (snippet?.description || '').toLowerCase().includes('#short');
+    const isSong = isSongChannel(channel?.name, channel?.category);
+    const isShort = isSong ? hasShortsTag : ((durationSeconds > 0 && durationSeconds <= 180) || hasShortsTag);
+    const videoType = isShort ? 'SHORT' : 'VIDEO';
+    const finalCategory = isSong ? 'Songs' : (channel?.category || 'General');
+    const thumb =
+      snippet?.thumbnails?.maxres?.url ||
+      snippet?.thumbnails?.high?.url ||
+      snippet?.thumbnails?.medium?.url ||
+      `https://img.youtube.com/vi/${videoId}/hqdefault.jpg`;
+
+    const videoMetadata = extractVideoMetadata({
+      title: snippet?.title || title,
+      description: snippet?.description || '',
+      channelTitle: snippet?.channelTitle || channelName,
+    });
+
+    const upsert: Prisma.VideoUpsertArgs = {
+      where: { id: videoId },
+      update: {
+        type: videoType,
         title: snippet?.title || title,
         description: snippet?.description || '',
-        channelTitle: snippet?.channelTitle || channelName,
-      });
-
+        thumbnail: thumb,
+        publishedAt: snippet?.publishedAt ? new Date(snippet.publishedAt) : publishedAt,
+        duration,
+        hasCaptions: youtubeCaptionAvailability({ contentDetails }),
+        viewCount: stats?.viewCount ? parseInt(stats.viewCount, 10) : 0,
+        channelName: snippet?.channelTitle || channelName,
+        channelThumbnail: channelThumb,
+        category: finalCategory,
+        metadata: videoMetadata as any,
+      },
+      create: {
+        id: videoId,
+        type: videoType,
+        title: snippet?.title || title,
+        description: snippet?.description || '',
+        thumbnail: thumb,
+        channelId,
+        channelName: snippet?.channelTitle || channelName,
+        channelThumbnail: channelThumb,
+        publishedAt: snippet?.publishedAt ? new Date(snippet.publishedAt) : publishedAt,
+        duration,
+        hasCaptions: youtubeCaptionAvailability({ contentDetails }),
+        viewCount: stats?.viewCount ? parseInt(stats.viewCount, 10) : 0,
+        category,
+        metadata: videoMetadata as any,
+      },
+    };
+    if (relayed) {
+      const { saved, pushPending } = await this.prisma.$transaction(async (tx) => {
+        const existing = await tx.video.findUnique({
+          where: { id: videoId },
+          select: { id: true, channelId: true },
+        });
+        if (existing && existing.channelId !== channelId) return { saved: null, pushPending: false };
+        const saved = await tx.video.upsert(upsert);
+        // The video and its pending notification must commit together. A replay
+        // must not drop the push merely because the video already exists.
+        const pending = existing
+          ? await tx.webSubPushPending.findUnique({ where: { videoId } })
+          : await tx.webSubPushPending.create({ data: { videoId, channelId } });
+        return { saved, pushPending: pending?.channelId === channelId };
+      }, { isolationLevel: Prisma.TransactionIsolationLevel.Serializable });
+      if (!saved) return;
+      if (pushPending) {
+        if (!this.videoPushService) throw new Error('Durable video push service unavailable');
+        await this.videoPushService.notifyNewVideoIfEligible(
+          this.toVideoPushPayload(saved),
+          { requireDurableQueue: true },
+        );
+        // Redis deduplicates per video. If we crash after enqueue but before
+        // deleting the marker, the replay can safely confirm the handoff again.
+        await this.prisma.webSubPushPending.deleteMany({ where: { videoId, channelId } });
+      }
+      this.queueVectorUpsert([saved]);
+    } else {
       const existingVideo = await this.prisma.video.findUnique({
         where: { id: videoId },
         select: { id: true },
       });
-      const isNewVideo = existingVideo == null;
-
-      const saved = await this.prisma.video.upsert({
-        where: { id: videoId },
-        update: {
-          type: videoType,
-          title: snippet?.title || title,
-          description: snippet?.description || '',
-          thumbnail: thumb,
-          publishedAt: snippet?.publishedAt ? new Date(snippet.publishedAt) : publishedAt,
-          duration,
-          hasCaptions: youtubeCaptionAvailability({ contentDetails }),
-          viewCount: stats?.viewCount ? parseInt(stats.viewCount, 10) : 0,
-          channelName: snippet?.channelTitle || channelName,
-          channelThumbnail: channelThumb,
-          category: finalCategory,
-          metadata: videoMetadata as any,
-        },
-        create: {
-          id: videoId,
-          type: videoType,
-          title: snippet?.title || title,
-          description: snippet?.description || '',
-          thumbnail: thumb,
-          channelId,
-          channelName: snippet?.channelTitle || channelName,
-          channelThumbnail: channelThumb,
-          publishedAt: snippet?.publishedAt ? new Date(snippet.publishedAt) : publishedAt,
-          duration,
-          hasCaptions: youtubeCaptionAvailability({ contentDetails }),
-          viewCount: stats?.viewCount ? parseInt(stats.viewCount, 10) : 0,
-          category,
-          metadata: videoMetadata as any,
-        },
-      });
+      const saved = await this.prisma.video.upsert(upsert);
       this.queueVectorUpsert([saved]);
-      this.notifyIfNewVideo(isNewVideo, saved);
-      this.logger.log(`✅ Live synced new video ${videoId} via WebSub push`);
-      await this.cache?.invalidate('videos', 'channels', 'video-search');
-    } catch (err: any) {
-      this.logger.error(`Error handling WebSub push notification payload: ${err.message}`);
+      this.notifyIfNewVideo(existingVideo == null, saved);
     }
+    this.logger.log(`✅ Live synced new video ${videoId} via WebSub push`);
+    await this.cache?.invalidate('videos', 'channels', 'video-search');
   }
 
   /**
