@@ -85,7 +85,7 @@ void main() {
       });
     }
 
-    testWidgets('Read requests only spoken words in the selected language',
+    testWidgets('Read requests a faithful article in the selected language',
         (tester) async {
       setSurfaceSize(tester, 600, 1000);
       SharedPreferences.setMockInitialValues({'ask_ai_language_v1': 'en'});
@@ -108,6 +108,9 @@ void main() {
       expect(ask, findsOneWidget);
       expect(tester.getTopLeft(read).dx, lessThan(tester.getTopLeft(ask).dx));
       expect(tester.getTopLeft(read).dy, tester.getTopLeft(ask).dy);
+      final readContext = tester.element(read);
+      expect(readContext.findAncestorWidgetOfExactType<Material>()?.color,
+          readContext.accent.withValues(alpha: 0.14));
       await tester.ensureVisible(read);
       await tester.tap(read);
       await tester.pump();
@@ -138,8 +141,10 @@ void main() {
       final prompt = Uri.parse(args['url'] as String).queryParameters['q']!;
       expect(prompt, startsWith('Respond in Tamil.\n'));
       expect(prompt, contains('https://youtu.be/${sampleVideo.id}'));
-      expect(prompt, contains('only the words spoken'));
-      expect(prompt, contains('instead of guessing'));
+      expect(prompt, contains('as a readable article'));
+      expect(prompt, contains('Remove filler and repetition'));
+      expect(prompt, contains('Do not add facts or reduce it to a summary'));
+      expect(prompt, contains('If you cannot access the spoken content, say so'));
       expect(prompt, isNot(contains('Recall Q&A')));
       expect((await SharedPreferences.getInstance()).getString('ask_ai_language_v1'), 'en');
 

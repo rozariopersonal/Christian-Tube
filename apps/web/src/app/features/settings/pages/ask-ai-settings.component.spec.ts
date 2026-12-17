@@ -181,8 +181,10 @@ describe('Ask AI settings and first-use dialog', () => {
     const prompt = new URL(open.mock.calls[0][0] as string).searchParams.get('q');
     expect(prompt?.startsWith('Respond in Tamil.\n')).toBe(true);
     expect(prompt).toContain('https://youtu.be/video1');
-    expect(prompt).toContain('only the words spoken');
-    expect(prompt).toContain('instead of guessing');
+    expect(prompt).toContain('as a readable article');
+    expect(prompt).toContain('Remove filler and repetition');
+    expect(prompt).toContain('Do not add facts or reduce it to a summary');
+    expect(prompt).toContain('If you cannot access the spoken content, say so');
     expect(prompt).not.toContain('Recall Q&A');
     expect(launcher.preferences().language).toBe('en');
     expect(launcher.pendingRead()).toBe(false);

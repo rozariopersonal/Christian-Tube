@@ -208,7 +208,7 @@ function ensureYouTubeIframeApi(): Promise<void> {
                 }
 
                 <div class="bar-actions">
-                  <button type="button" class="pill-chip" (click)="readVideo()">
+                  <button type="button" class="pill-chip active" (click)="readVideo()">
                     <span class="material-symbols-rounded">auto_awesome</span>
                     Read
                   </button>

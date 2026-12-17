@@ -161,7 +161,9 @@ export class AiSearchLauncherService {
   buildReadVideoUrl(videoId: string, responseLanguage: string): string {
     return this.buildGoogleAiUrl(this.responseLanguagePrefix(responseLanguage) +
       `Video: https://youtu.be/${videoId}\n` +
-      'Provide only the words spoken in this video, translated faithfully into the chosen language when needed, in the original order. Keep the wording and meaning; do not summarize, paraphrase, analyze, or add study questions. Use short paragraphs and speaker labels or timestamps only when they can be verified. Use the video’s captions or audio as the source. If you cannot access the spoken words, say so clearly instead of guessing. If only part is available, say which part.');
+      'Rewrite the spoken content as a readable article with short paragraphs and helpful headings. ' +
+      'Remove filler and repetition, but keep the speaker’s meaning, details, and examples. ' +
+      'Do not add facts or reduce it to a summary. If you cannot access the spoken content, say so.');
   }
 
   launchReadVideo(videoId: string): void {

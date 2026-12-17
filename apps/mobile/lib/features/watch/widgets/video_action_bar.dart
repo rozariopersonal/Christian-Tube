@@ -50,6 +50,7 @@ class VideoActionBar extends StatelessWidget {
           _ActionPill(
             icon: Icons.auto_awesome,
             label: 'Read',
+            highlighted: true,
             onTap: onRead!,
           ),
         if (onAskAi != null)
