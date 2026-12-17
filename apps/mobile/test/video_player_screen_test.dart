@@ -123,14 +123,13 @@ void main() {
       await tester.tap(read);
       await tester.pump();
       await tester.pump(const Duration(milliseconds: 350));
-      await tester.tap(find.byType(DropdownButtonFormField<String>));
+      await tester.enterText(find.byKey(const ValueKey('read-language-search')), 'தமிழ்');
       await tester.pump();
-      await tester.pump(const Duration(milliseconds: 350));
-      expect(find.text('Match the source'), findsNothing);
-      await tester.tap(find.text('Tamil (தமிழ்)').last);
+      await tester.tap(find.byKey(const ValueKey('read-language-Tamil')));
       await tester.pump();
-      await tester.pump(const Duration(milliseconds: 350));
-      await tester.tap(submit);
+      final readTamil = find.widgetWithText(FilledButton, 'Read in Tamil');
+      await tester.ensureVisible(readTamil);
+      await tester.tap(readTamil);
       await tester.pump();
       await tester.pump(const Duration(milliseconds: 350));
 
@@ -143,6 +142,23 @@ void main() {
       expect(prompt, contains('instead of guessing'));
       expect(prompt, isNot(contains('Recall Q&A')));
       expect((await SharedPreferences.getInstance()).getString('ask_ai_language_v1'), 'en');
+
+      await tester.tap(read);
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 350));
+      expect(find.text('Recent languages'), findsOneWidget);
+      expect(find.widgetWithText(FilledButton, 'Read in Tamil'), findsOneWidget);
+      await tester.enterText(find.byKey(const ValueKey('read-language-search')), 'Lushootseed');
+      await tester.pump();
+      await tester.tap(find.text('Use “Lushootseed”'));
+      await tester.pump();
+      final readOther = find.widgetWithText(FilledButton, 'Read in Lushootseed');
+      await tester.ensureVisible(readOther);
+      await tester.tap(readOther);
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 350));
+      expect((await SharedPreferences.getInstance()).getStringList('read_video_languages_v1'),
+          ['Lushootseed', 'Tamil']);
     }, variant: const TargetPlatformVariant({TargetPlatform.android}));
 
     testWidgets('opens Ask AI for the playing video even when captions are false',

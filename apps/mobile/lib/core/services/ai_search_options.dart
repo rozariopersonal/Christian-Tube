@@ -6,6 +6,7 @@ import '../../shared/ui/glass_dialog_frame.dart';
 import '../dimens.dart';
 import '../layout/content_width.dart';
 import '../theme/app_tokens.dart';
+import 'reading_languages.dart';
 
 enum AskAiTarget {
   bible('Verse', Icons.menu_book_outlined),
@@ -61,15 +62,29 @@ class AskAiOptions {
     return AskAiOptions(languageCode: _readLanguage(prefs), detail: _readDetail(prefs, target));
   }
 
+  static const _readingLanguagesKey = 'read_video_languages_v1';
+
   static Future<String?> chooseReadingLanguage(BuildContext context) async {
+    SharedPreferences? prefs;
+    var history = <String>[];
+    try {
+      prefs = await SharedPreferences.getInstance();
+      history = readingLanguageHistory(prefs.getStringList(_readingLanguagesKey) ?? []);
+    } catch (_) {
+      // Storage is optional; users can still pick a language.
+    }
+    if (!context.mounted) return null;
     final language = await showDialog<String>(
       context: context,
-      builder: (_) => const _AskAiLanguageDialog(
-        target: AskAiTarget.video,
-        reading: true,
-      ),
+      builder: (_) => _ReadingLanguageDialog(history: history),
     );
-    return LanguageMeta.supportedLanguages[language]?.englishName;
+    if (language == null) return null;
+    try {
+      await prefs?.setStringList(_readingLanguagesKey, readingLanguageHistory([language, ...history]));
+    } catch (_) {
+      // Do not block Read if this device cannot save recent languages.
+    }
+    return language;
   }
 
   static Future<AskAiOptions?> choose(BuildContext context, AskAiTarget target) async {
@@ -274,9 +289,8 @@ class _AskAiSettingsPageState extends State<AskAiSettingsPage>
 }
 
 class _AskAiLanguageDialog extends StatefulWidget {
-  const _AskAiLanguageDialog({required this.target, this.reading = false});
+  const _AskAiLanguageDialog({required this.target});
   final AskAiTarget target;
-  final bool reading;
 
   @override
   State<_AskAiLanguageDialog> createState() => _AskAiLanguageDialogState();
@@ -296,23 +310,19 @@ class _AskAiLanguageDialogState extends State<_AskAiLanguageDialog> {
           mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            Text(widget.reading ? 'Read video' : 'Ask AI · ${widget.target.label}',
-                style: type.titleLarge),
+            Text('Ask AI · ${widget.target.label}', style: type.titleLarge),
             const SizedBox(height: AppDimens.xs),
-            Text(widget.reading
-                ? 'Choose the language you want to read in.'
-                : 'Choose the language you want AI to reply in.',
+            Text('Choose the language you want AI to reply in.',
                 style: type.bodyMedium?.copyWith(color: tokens.onSurfaceMuted)),
             const SizedBox(height: AppDimens.lg),
             _ResponseLanguageField(
               language: _language,
-              allowSource: !widget.reading,
               onChanged: (value) => setState(() => _language = value),
             ),
             const SizedBox(height: AppDimens.lg),
             FilledButton(
               onPressed: _language == null ? null : () => Navigator.of(context).pop(_language),
-              child: Text(widget.reading ? 'Read' : 'Ask AI'),
+              child: const Text('Ask AI'),
             ),
             TextButton(
               onPressed: () => Navigator.of(context).pop(),
@@ -326,13 +336,7 @@ class _AskAiLanguageDialogState extends State<_AskAiLanguageDialog> {
 }
 
 class _ResponseLanguageField extends StatelessWidget {
-  const _ResponseLanguageField({
-    required this.language,
-    required this.onChanged,
-    this.allowSource = true,
-  });
-
-  final bool allowSource;
+  const _ResponseLanguageField({required this.language, required this.onChanged});
 
   final String? language;
   final ValueChanged<String?>? onChanged;
@@ -349,15 +353,14 @@ class _ResponseLanguageField extends StatelessWidget {
       initialValue: language,
       isExpanded: true,
       decoration: InputDecoration(
-        labelText: allowSource ? 'Response language' : 'Reading language',
+        labelText: 'Response language',
         filled: true,
         fillColor: tokens.surfaceVariant,
         border: outline,
         enabledBorder: outline,
       ),
       items: [
-        if (allowSource)
-          const DropdownMenuItem(value: AskAiOptions.sourceLanguage, child: Text('Match the source')),
+        const DropdownMenuItem(value: AskAiOptions.sourceLanguage, child: Text('Match the source')),
         for (final entry in LanguageMeta.supportedLanguages.entries)
           if (entry.key != 'all')
             DropdownMenuItem(
@@ -366,6 +369,105 @@ class _ResponseLanguageField extends StatelessWidget {
             ),
       ],
       onChanged: onChanged,
+    );
+  }
+}
+
+class _ReadingLanguageDialog extends StatefulWidget {
+  const _ReadingLanguageDialog({required this.history});
+
+  final List<String> history;
+
+  @override
+  State<_ReadingLanguageDialog> createState() => _ReadingLanguageDialogState();
+}
+
+class _ReadingLanguageDialogState extends State<_ReadingLanguageDialog> {
+  late String? _selected = widget.history.firstOrNull;
+  String _query = '';
+
+  @override
+  Widget build(BuildContext context) {
+    final needle = _query.trim().toLowerCase();
+    final recentNames = widget.history.map((name) => name.toLowerCase()).toSet();
+    final catalog = {for (final language in readingLanguages) language.name.toLowerCase(): language};
+    final list = [
+      for (final name in widget.history)
+        catalog[name.toLowerCase()] ?? (name: name, nativeName: ''),
+      for (final language in readingLanguages)
+        if (!recentNames.contains(language.name.toLowerCase())) language,
+    ];
+    final matches = list.where((language) =>
+      language.name.toLowerCase().contains(needle) ||
+      language.nativeName.toLowerCase().contains(needle)).toList();
+    final custom = normalizeReadingLanguage(_query);
+    final showCustom = custom != null && !list.any((language) =>
+      language.name.toLowerCase() == needle ||
+      (language.nativeName.isNotEmpty && language.nativeName.toLowerCase() == needle));
+    return GlassDialogFrame(
+      child: SingleChildScrollView(
+        padding: const EdgeInsets.all(AppDimens.lg),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Text('Read video', style: Theme.of(context).textTheme.titleLarge),
+            const SizedBox(height: AppDimens.xs),
+            const Text('Choose the language you want to read in.'),
+            const SizedBox(height: AppDimens.md),
+            TextField(
+              key: const ValueKey('read-language-search'),
+              maxLength: 60,
+              decoration: const InputDecoration(
+                labelText: 'Search or type a language',
+                prefixIcon: Icon(Icons.search),
+                counterText: '',
+              ),
+              onChanged: (value) => setState(() => _query = value),
+            ),
+            const SizedBox(height: AppDimens.sm),
+            SizedBox(
+              height: 192,
+              child: ListView(
+                primary: false,
+                children: [
+                  if (needle.isEmpty && widget.history.isNotEmpty)
+                    const Padding(
+                      padding: EdgeInsets.symmetric(vertical: AppDimens.xs),
+                      child: Text('Recent languages'),
+                    ),
+                  for (final language in matches)
+                    ListTile(
+                      key: ValueKey('read-language-${language.name}'),
+                      dense: true,
+                      title: Text(language.name),
+                      subtitle: language.nativeName.isEmpty ? null : Text(language.nativeName),
+                      selected: _selected == language.name,
+                      trailing: _selected == language.name ? const Icon(Icons.check) : null,
+                      onTap: () => setState(() => _selected = language.name),
+                    ),
+                  if (showCustom)
+                    ListTile(
+                      title: Text('Use “$custom”'),
+                      onTap: () => setState(() => _selected = custom),
+                    )
+                  else if (matches.isEmpty)
+                    const ListTile(title: Text('No matching languages')),
+                ],
+              ),
+            ),
+            const SizedBox(height: AppDimens.sm),
+            FilledButton(
+              onPressed: _selected == null ? null : () => Navigator.of(context).pop(_selected),
+              child: Text(_selected == null ? 'Read' : 'Read in $_selected'),
+            ),
+            TextButton(
+              onPressed: () => Navigator.of(context).pop(),
+              child: const Text('Cancel'),
+            ),
+          ],
+        ),
+      ),
     );
   }
 }

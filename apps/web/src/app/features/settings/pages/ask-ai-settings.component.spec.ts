@@ -123,24 +123,33 @@ describe('Ask AI settings and first-use dialog', () => {
     expect(launcher.preferences().language).toBe('ta');
   });
 
-  it('Read asks for an explicit language each time without changing Ask AI settings', () => {
+  it('Read searches native names, remembers recent choices, and supports a custom language', () => {
     const open = vi.spyOn(window, 'open').mockImplementation(() => null);
     const fixture = TestBed.createComponent(AskAiLanguageDialogComponent);
     const launcher = TestBed.inject(AiSearchLauncherService);
     const root = fixture.nativeElement as HTMLElement;
+    const search = (value: string) => {
+      const input = root.querySelector<HTMLInputElement>('input[type="search"]')!;
+      input.value = value;
+      input.dispatchEvent(new Event('input', { bubbles: true }));
+      fixture.detectChanges();
+    };
+    const pick = (label: string) => {
+      const button = [...root.querySelectorAll<HTMLButtonElement>('.results button')]
+        .find((item) => item.textContent?.trim().startsWith(label))!;
+      button.click();
+      fixture.detectChanges();
+    };
+    const submit = () => root.querySelector<HTMLButtonElement>('dialog button[type="submit"]')!;
+
     launcher.setLanguage('en');
     launcher.launchReadVideo('video1');
     fixture.detectChanges();
-    const dialog = root.querySelector('dialog')!;
-    expect(dialog.querySelector('h2')?.textContent).toBe('Read video');
-    expect(dialog.querySelector('option[value="source"]')).toBeNull();
-    const submit = dialog.querySelector<HTMLButtonElement>('button[type="submit"]')!;
-    expect(submit.disabled).toBe(true);
-    launcher.confirmFirstLanguage('source');
-    expect(open).not.toHaveBeenCalled();
-    chooseLanguage(dialog, 'ta');
-    fixture.detectChanges();
-    submit.click();
+    expect(root.querySelector('dialog h2')?.textContent).toBe('Read video');
+    expect(submit().disabled).toBe(true);
+    search('தமிழ்');
+    pick('Tamil');
+    submit().click();
     fixture.detectChanges();
 
     const prompt = new URL(open.mock.calls[0][0] as string).searchParams.get('q');
@@ -154,10 +163,21 @@ describe('Ask AI settings and first-use dialog', () => {
 
     launcher.launchReadVideo('video2');
     fixture.detectChanges();
-    expect(root.querySelector<HTMLButtonElement>('dialog button[type="submit"]')?.disabled).toBe(true);
-    root.querySelector<HTMLButtonElement>('dialog button[type="button"]')!.click();
+    expect(submit().textContent?.trim()).toBe('Read in Tamil');
+    expect(root.querySelector('.results button')?.textContent).toContain('Tamil');
+    search('Lushootseed');
+    pick('Use “Lushootseed”');
+    submit().click();
     fixture.detectChanges();
-    expect(open).toHaveBeenCalledOnce();
+    expect(new AiSearchLauncherService().recentReadingLanguages()).toEqual(['Lushootseed', 'Tamil']);
+    expect(new URL(open.mock.calls[1][0] as string).searchParams.get('q'))
+      .toContain('Respond in Lushootseed.\n');
+
+    launcher.launchReadVideo('video3');
+    fixture.detectChanges();
+    root.querySelector<HTMLButtonElement>('dialog footer button[type="button"]')!.click();
+    fixture.detectChanges();
+    expect(open).toHaveBeenCalledTimes(2);
   });
 
   it('closes on Escape or Cancel without launching or storing a language', () => {

@@ -1,10 +1,11 @@
 import {
   AfterViewInit, ChangeDetectionStrategy, Component, ElementRef,
-  inject, input, output, signal, viewChild,
+  computed, inject, input, output, signal, viewChild,
 } from '@angular/core';
 import {
   ASK_AI_LANGUAGES, AiSearchLauncherService, AskAiContext,
 } from '../../../core/services/ai-search-launcher.service';
+import { READING_LANGUAGES, normalizeReadingLanguage } from '../../../core/services/reading-languages';
 
 @Component({
   selector: 'app-ask-ai-language-select',
@@ -12,13 +13,11 @@ import {
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
     <label>
-      {{ allowSource() ? 'Response language' : 'Reading language' }}
+      Response language
       <select [value]="selected()" (change)="selectedChange.emit($any($event.target).value)">
         <option value="" disabled [selected]="!selected()">Choose a language</option>
         @for (option of languages; track option.id) {
-          @if (allowSource() || option.id !== 'source') {
-            <option [value]="option.id" [selected]="option.id === selected()">{{ option.label }}</option>
-          }
+          <option [value]="option.id" [selected]="option.id === selected()">{{ option.label }}</option>
         }
       </select>
     </label>
@@ -31,30 +30,94 @@ import {
 })
 export class AskAiLanguageSelectComponent {
   readonly selected = input('');
-  readonly allowSource = input(true);
   readonly selectedChange = output<string>();
   readonly languages = ASK_AI_LANGUAGES;
+}
+
+@Component({
+  selector: 'app-reading-language-picker',
+  standalone: true,
+  changeDetection: ChangeDetectionStrategy.OnPush,
+  template: `
+    <label class="search">Search or type a language
+      <input type="search" maxlength="60" (input)="query.set($any($event.target).value)"
+        (keydown.enter)="$event.preventDefault()" />
+    </label>
+    <div class="results" aria-label="Reading languages">
+      @if (!query().trim() && launcher.recentReadingLanguages().length) {
+        <p>Recent languages</p>
+      }
+      @for (language of matches(); track language[0]) {
+        <button type="button" [attr.aria-pressed]="selected() === language[0]"
+          (click)="selectedChange.emit(language[0])">
+          {{ language[0] }}
+          @if (language[1]) { <span>{{ language[1] }}</span> }
+        </button>
+      }
+      @if (custom(); as value) {
+        <button type="button" [attr.aria-pressed]="selected() === value" (click)="selectedChange.emit(value)">Use “{{ value }}”</button>
+      } @else if (!matches().length) {
+        <p>No matching languages</p>
+      }
+    </div>
+  `,
+  styles: [`
+    .search { display: grid; gap: .4rem; font-weight: 600; }
+    input { min-height: 44px; padding: .55rem .7rem; color: inherit; font: inherit;
+      background: var(--surface-variant); border: 1px solid var(--surface-border); border-radius: .65rem; }
+    .results { max-height: min(14rem, 35dvh); overflow-y: auto; margin-top: .5rem; }
+    .results p { margin: .3rem .55rem; color: var(--on-surface-muted); }
+    button { display: block; width: 100%; min-height: 44px; padding: .45rem .55rem; text-align: start;
+      color: inherit; font: inherit; background: transparent; border: 0; border-radius: .55rem; cursor: pointer; }
+    button[aria-pressed="true"] { background: var(--primary); color: var(--on-primary); }
+    span { margin-inline-start: .45rem; }
+  `],
+})
+export class ReadingLanguagePickerComponent {
+  readonly launcher = inject(AiSearchLauncherService);
+  readonly selected = input('');
+  readonly selectedChange = output<string>();
+  readonly query = signal('');
+  private readonly ordered = computed(() => {
+    const recent = this.launcher.recentReadingLanguages();
+    const byName = new Map(READING_LANGUAGES.map((row) => [row[0].toLowerCase(), row]));
+    const keys = new Set(recent.map((name) => name.toLowerCase()));
+    return [
+      ...recent.map((name) => byName.get(name.toLowerCase()) ?? [name, ''] as const),
+      ...READING_LANGUAGES.filter(([name]) => !keys.has(name.toLowerCase())),
+    ];
+  });
+  readonly matches = computed(() => {
+    const needle = this.query().trim().toLowerCase();
+    return this.ordered().filter(([name, native]) =>
+      name.toLowerCase().includes(needle) || native.toLowerCase().includes(needle));
+  });
+  readonly custom = computed(() => {
+    const value = normalizeReadingLanguage(this.query());
+    return value && !this.ordered().some((row) =>
+      row.some((name) => name.toLowerCase() === value.toLowerCase())) ? value : null;
+  });
 }
 
 @Component({
   selector: 'app-ask-ai-first-language',
   standalone: true,
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [AskAiLanguageSelectComponent],
+  imports: [AskAiLanguageSelectComponent, ReadingLanguagePickerComponent],
   template: `
     <dialog #dialog aria-labelledby="ask-ai-dialog-title" (cancel)="launcher.cancelFirstLanguage()">
+
       <h2 id="ask-ai-dialog-title">{{ launcher.pendingRead() ? 'Read video' : 'Ask AI' }}</h2>
-      @if (launcher.pendingRead()) {
-        <p>Choose the language you want to read in.</p>
-      } @else {
-        <p>Choose the language you’d like the answer in. You can change this later in Ask AI settings.</p>
-      }
+      <p>{{ launcher.pendingRead() ? 'Choose the language you want to read in.' : 'Choose the language you’d like the answer in. You can change this later in Ask AI settings.' }}</p>
       <form (submit)="confirm($event)">
-        <app-ask-ai-language-select [selected]="chosen()" [allowSource]="!launcher.pendingRead()"
-          (selectedChange)="chosen.set($event)" />
+        @if (launcher.pendingRead()) {
+          <app-reading-language-picker [selected]="chosen()" (selectedChange)="chosen.set($event)" />
+        } @else {
+          <app-ask-ai-language-select [selected]="chosen()" (selectedChange)="chosen.set($event)" />
+        }
         <footer>
           <button type="button" (click)="launcher.cancelFirstLanguage()">Cancel</button>
-          <button class="primary" type="submit" [disabled]="!chosen()">{{ launcher.pendingRead() ? 'Read' : 'Continue' }}</button>
+          <button class="primary" type="submit" [disabled]="!chosen()">{{ launcher.pendingRead() ? (chosen() ? 'Read in ' + chosen() : 'Read') : 'Continue' }}</button>
         </footer>
       </form>
     </dialog>
@@ -74,7 +137,7 @@ export class AskAiLanguageSelectComponent {
 export class AskAiFirstLanguageComponent implements AfterViewInit {
   readonly launcher = inject(AiSearchLauncherService);
   private readonly dialog = viewChild.required<ElementRef<HTMLDialogElement>>('dialog');
-  readonly chosen = signal('');
+  readonly chosen = signal(this.launcher.pendingRead() ? this.launcher.recentReadingLanguages()[0] ?? '' : '');
 
   ngAfterViewInit(): void {
     this.dialog().nativeElement.showModal();
@@ -82,7 +145,11 @@ export class AskAiFirstLanguageComponent implements AfterViewInit {
 
   confirm(event: Event): void {
     event.preventDefault();
-    this.launcher.confirmFirstLanguage(this.chosen());
+    if (this.launcher.pendingRead()) {
+      this.launcher.confirmReadingLanguage(this.chosen());
+    } else {
+      this.launcher.confirmFirstLanguage(this.chosen());
+    }
   }
 }
 
