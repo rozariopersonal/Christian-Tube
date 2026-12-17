@@ -12,6 +12,13 @@ import 'package:mobile/core/services/user_push_service.dart';
 import 'package:mobile/features/auth/auth_service.dart';
 import 'package:mocktail/mocktail.dart';
 import 'package:shared_preferences/shared_preferences.dart';
+import 'dart:convert';
+import 'package:mobile/core/config/app_config.dart';
+import 'package:mobile/core/models/user.dart';
+import 'package:mobile/features/auth/services/auth_token_store.dart';
+import 'package:mobile/features/notifications/services/pending_content_notices.dart';
+import 'package:shared_preferences_platform_interface/shared_preferences_async_platform_interface.dart';
+import 'package:shared_preferences_platform_interface/in_memory_shared_preferences_async.dart';
 
 class _MockNotificationService extends Mock implements NotificationService {}
 
@@ -37,6 +44,97 @@ void main() {
   setUp(() {
     UserPushService.instance.resetForTest();
   });
+
+  test(
+    'background channel notice posts a generic tray card and replays once',
+    () async {
+      final prior = SharedPreferencesAsyncPlatform.instance;
+      SharedPreferencesAsyncPlatform.instance =
+          InMemorySharedPreferencesAsync.empty();
+      addTearDown(() => SharedPreferencesAsyncPlatform.instance = prior);
+      SharedPreferences.setMockInitialValues({
+        AuthTokenStore.keyUser: jsonEncode({
+          'id': 'push-reader',
+          'email': 'push@example.test',
+          'displayName': 'Reader',
+        }),
+      });
+      final notifier = _MockNotificationService();
+      when(
+        () => notifier.showNotification(
+          id: any(named: 'id'),
+          title: any(named: 'title'),
+          body: any(named: 'body'),
+          payload: any(named: 'payload'),
+        ),
+      ).thenAnswer((_) async {});
+      const message = RemoteMessage(
+        data: {
+          'type': 'content_notice',
+          'schemaVersion': '1',
+          'noticeId': 'offer:one',
+          'kind': 'channel_removed',
+          'title': 'Channel removed',
+          'body': 'This channel is no longer available.',
+          'channelId': 'UC_removed',
+          'publishedAt': '2026-12-17T00:00:00Z',
+          'route': '/watch/ignored',
+        },
+      );
+
+      for (var attempt = 0; attempt < 2; attempt++) {
+        await UserPushService.instance.handleIncomingPushMessage(
+          message,
+          isBackground: true,
+          notificationService: notifier,
+        );
+      }
+      final payloads = verify(
+        () => notifier.showNotification(
+          id: UserPushService.notificationIdForVideo('notice:offer:one'),
+          title: 'Channel removed',
+          body: 'This channel is no longer available.',
+          payload: captureAny(named: 'payload'),
+        ),
+      ).captured;
+      expect(payloads, hasLength(2));
+      final data = jsonDecode(payloads.first as String) as Map;
+      expect(data['notificationOwner'], 'push-reader');
+      expect(data['noticeId'], 'offer:one');
+      expect(data, isNot(contains('route')));
+
+      final scope = '${AppConfig.instanceId}:push-reader';
+      await PendingContentNotices.drain('wrong-account', (_, _) async {
+        fail('Another account must not consume the delivery');
+      });
+      await PendingContentNotices.drain(scope, (notice, read) async {
+        expect(notice.id, 'offer:one');
+        expect(read, isFalse);
+        await PendingContentNotices.write(scope, notice, read: true);
+        return true;
+      });
+      var readReplays = 0;
+      await PendingContentNotices.drain(scope, (notice, read) async {
+        expect(notice.channelId, 'UC_removed');
+        expect(read, isTrue);
+        readReplays++;
+        return true;
+      });
+      expect(readReplays, 1);
+      await PendingContentNotices.drain(scope, (_, _) async {
+        fail('Acknowledged deliveries must not replay');
+      });
+
+      await UserPushService.instance.handleIncomingPushMessage(
+        const RemoteMessage(
+          data: {'type': 'content_notice', 'schemaVersion': '2'},
+        ),
+        isBackground: true,
+        notificationService: notifier,
+      );
+      verifyNoMoreInteractions(notifier);
+    },
+  );
 
   test('video notification IDs remain stable for redelivery', () {
     expect(UserPushService.notificationIdForVideo('vid99'), 112201457);
@@ -388,6 +486,23 @@ void main() {
       final openedController = StreamController<RemoteMessage>();
       final foregroundController = StreamController<RemoteMessage>();
       final navigated = <String>[];
+      final auth = _MockAuthService();
+      when(() => auth.currentUser).thenReturn(const User(
+        id: 'tap-reader',
+        email: 'tap@example.test',
+        displayName: 'Tap reader',
+      ));
+      const contentMessage = RemoteMessage(data: {
+        'type': 'content_notice',
+        'schemaVersion': '1',
+        'noticeId': 'cold-open',
+        'kind': 'channel_added',
+        'title': 'New channel',
+        'body': 'A channel is available.',
+        'channelId': 'UC_new',
+        'publishedAt': '2026-12-17T00:00:00Z',
+        'route': '/watch/ignore',
+      });
 
       when(() => mockMessaging.requestPermission()).thenAnswer(
         (_) async => const NotificationSettings(
@@ -409,9 +524,7 @@ void main() {
       when(() => mockMessaging.onTokenRefresh)
           .thenAnswer((_) => refreshController.stream);
       when(() => mockMessaging.getInitialMessage()).thenAnswer(
-        (_) async => const RemoteMessage(
-          data: {'type': 'new_video', 'videoId': 'vInit', 'route': '/watch/vInit'},
-        ),
+        (_) async => contentMessage,
       );
       when(() => mockDio.post(any(), data: any(named: 'data'))).thenAnswer(
         (_) async => Response(
@@ -428,6 +541,7 @@ void main() {
         isAndroidOverride: true,
         skipFirebaseInit: true,
         attachAuthListener: false,
+        authService: auth,
         dio: mockDio,
         isAuthenticatedOverride: true,
       );
@@ -435,17 +549,22 @@ void main() {
       await tester.pumpWidget(const SizedBox());
       await tester.pump();
       expect(UserPushService.instance.registeredToken, 'tok-init');
-      expect(navigated, contains('/watch/vInit'));
+      final coldTap = jsonDecode(navigated.single) as Map;
+      expect(coldTap['notificationOwner'], 'tap-reader');
+      expect(coldTap['noticeId'], 'cold-open');
+      expect(coldTap, isNot(contains('route')));
 
       openedController.add(
         const RemoteMessage(
           data: {'type': 'new_video', 'videoId': 'vBg', 'route': '/watch/vBg'},
         ),
       );
+      openedController.add(contentMessage);
       refreshController.add('tok-refreshed');
       await tester.pump();
 
       expect(navigated, contains('/watch/vBg'));
+      expect(jsonDecode(navigated.last), coldTap);
       expect(UserPushService.instance.registeredToken, 'tok-refreshed');
 
       await refreshController.close();

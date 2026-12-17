@@ -145,6 +145,61 @@ void main() {
     offline.dispose();
   });
 
+  testWidgets('bell opens a generic removal card and marks it read', (
+    tester,
+  ) async {
+    final dio = _MockDio();
+    final auth = _ObservableAuthService()..setUser(_reader);
+    final store = _MemoryInboxStore();
+    final notice = ContentNotice(
+      id: 'removed-card',
+      kind: 'channel_removed',
+      title: 'Channel no longer available',
+      body: 'Read about the change here.',
+      publishedAt: DateTime.now(),
+      channelId: 'UC_removed',
+    );
+    final service = NotificationsFeedService.forTesting(
+      dio: dio,
+      authService: auth,
+      store: store,
+    );
+    _stubFeed(dio, () async => _feedResponse([]));
+    when(() => dio.get('/notifications/notices')).thenAnswer(
+      (_) async => Response(
+        requestOptions: RequestOptions(path: '/notifications/notices'),
+        statusCode: 200,
+        data: [notice.toJson()],
+      ),
+    );
+    ContentNotice? opened;
+    await tester.pumpWidget(
+      MaterialApp(
+        home: NotificationsScreen(
+          feedService: service,
+          onOpenNotice: (notice) => opened = notice,
+          onOpenRoute: (_, {bool playNow = false}) =>
+              fail('Notice must not open a video route'),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    expect(find.text(notice.title), findsOneWidget);
+    expect(find.textContaining(notice.body), findsOneWidget);
+    expect(find.byIcon(Icons.remove_circle_outline), findsOneWidget);
+    expect(find.byIcon(Icons.circle), findsOneWidget);
+    expect(find.text('Watch Later'), findsNothing);
+    await tester.tap(find.text(notice.title));
+    await tester.pumpAndSettle();
+
+    expect(opened?.id, notice.id);
+    expect(find.byIcon(Icons.circle), findsNothing);
+    expect(service.items.single.isRead, isTrue);
+    await tester.pumpWidget(const SizedBox());
+    service.dispose();
+  });
+
   test('content notice parser never routes unknown or unsafe channel kinds', () {
     final data = {
       'schemaVersion': '1',

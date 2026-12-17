@@ -10,6 +10,7 @@ import 'package:mobile/features/channels/channel_detail_screen.dart';
 import 'package:mobile/features/channels/channel_service.dart';
 import 'package:mobile/shared/ui/video_card.dart';
 import 'package:shared_preferences/shared_preferences.dart';
+import 'package:mobile/features/notifications/services/channel_revocations.dart';
 
 class _StubAdapter implements HttpClientAdapter {
   _StubAdapter(this.handler);
@@ -121,6 +122,49 @@ void main() {
       expect(find.text('Channel not found'), findsOneWidget);
       expect(find.text('Retry'), findsOneWidget);
       expect(tester.takeException(), isNull);
+    });
+
+    testWidgets('a removal invalidates an open channel detail immediately', (
+      tester,
+    ) async {
+      const channel = 'UC_currently_open';
+      final dio = buildDio(
+        (opts) => ResponseBody.fromString(
+          opts.path.contains('/videos')
+              ? '[]'
+              : jsonEncode({'id': channel, 'name': 'Open Church'}),
+          200,
+          headers: {
+            Headers.contentTypeHeader: [Headers.jsonContentType],
+          },
+        ),
+      );
+      final channelService = ChannelService.forTesting(dio: dio);
+      addTearDown(channelService.dispose);
+
+      await tester.pumpWidget(
+        wrap(
+          ChannelDetailScreen(
+            channelId: channel,
+            channelService: channelService,
+            dio: dio,
+          ),
+          const Size(360, 800),
+        ),
+      );
+      await tester.pumpAndSettle();
+      expect(find.text('Open Church'), findsWidgets);
+
+      await ChannelRevocations.instance.apply(
+        'different_channel',
+        DateTime.now(),
+      );
+      await tester.pumpAndSettle();
+      expect(find.text('Open Church'), findsWidgets);
+      await ChannelRevocations.instance.apply(channel, DateTime.now());
+      await tester.pumpAndSettle();
+      expect(find.text('Open Church'), findsNothing);
+      expect(find.text('Channel not found'), findsOneWidget);
     });
 
     for (final width in [320.0, 600.0, 840.0, 1400.0]) {
