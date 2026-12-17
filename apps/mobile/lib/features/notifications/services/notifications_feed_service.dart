@@ -107,7 +107,7 @@ class UserNotificationItem {
       duration: json['duration']?.toString(),
       publishedAt:
           DateTime.tryParse(json['publishedAt']?.toString() ?? '') ??
-          DateTime.now(),
+          DateTime.fromMillisecondsSinceEpoch(0, isUtc: true),
       type: type,
       mediaKind: mediaKind,
       channelId: json['channelId']?.toString(),
@@ -444,9 +444,14 @@ class NotificationsFeedService extends ChangeNotifier
     for (final item in first) {
       byId[item.videoId] = item;
     }
-    final merged = byId.values.toList()
-      ..sort((a, b) => b.publishedAt.compareTo(a.publishedAt));
-    return merged.take(_feedLimit).toList();
+    // Preserve API order when timestamps are missing or equal. Dart's sort
+    // is not stable, so use the input position as an explicit tie-breaker.
+    final byPosition = byId.values.indexed.toList()
+      ..sort((a, b) {
+        final recency = b.$2.publishedAt.compareTo(a.$2.publishedAt);
+        return recency != 0 ? recency : a.$1.compareTo(b.$1);
+      });
+    return byPosition.take(_feedLimit).map((entry) => entry.$2).toList();
   }
 
   Future<void> _refreshContent(
