@@ -111,7 +111,8 @@ describe('Ask AI settings and first-use dialog', () => {
     });
   });
 
-  it('asks for a language in place and launches the original request only on Continue', () => {
+  it('requires a language on first video use and launches the original request only on an action', () => {
+    TestBed.overrideProvider(ContentPreferencesService, { useValue: { preferredLanguages: () => [] } });
     const open = vi.spyOn(window, 'open').mockImplementation(() => null);
     const fixture = TestBed.createComponent(AskAiLanguageDialogComponent);
     const launcher = TestBed.inject(AiSearchLauncherService);
@@ -124,13 +125,13 @@ describe('Ask AI settings and first-use dialog', () => {
     const dialog = root.querySelector('dialog')!;
     expect(showModal).toHaveBeenCalledOnce();
     expect(dialog.open).toBe(true);
-    const submit = dialog.querySelector<HTMLButtonElement>('button[type="submit"]')!;
+    const submit = dialog.querySelectorAll<HTMLButtonElement>('.actions button')[1];
     expect(submit.disabled).toBe(true);
     expect(open).not.toHaveBeenCalled();
     expect(dialog.querySelector('input[type="search"]')).toBeNull();
-    dialog.querySelector<HTMLButtonElement>('.language-dropdown')!.click();
+    dialog.querySelector<HTMLButtonElement>('.language-chip')!.click();
     fixture.detectChanges();
-    chooseLanguage(dialog, 'Tamil', () => fixture.detectChanges());
+    chooseLanguage(root, 'Tamil', () => fixture.detectChanges());
     expect(submit.disabled).toBe(false);
     submit.click();
     fixture.detectChanges();
