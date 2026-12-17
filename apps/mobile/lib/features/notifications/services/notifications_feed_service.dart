@@ -89,7 +89,10 @@ class UserNotificationItem {
         if (notice != null) 'notice': notice!.toJson(),
       };
 
-  factory UserNotificationItem.fromJson(Map<String, dynamic> json) {
+  factory UserNotificationItem.fromJson(
+    Map<String, dynamic> json, {
+    DateTime? fallbackPublishedAt,
+  }) {
     final rawNotice = json['notice'];
     if (rawNotice is Map<String, dynamic>) {
       final notice = ContentNotice.parse(rawNotice);
@@ -107,7 +110,8 @@ class UserNotificationItem {
       duration: json['duration']?.toString(),
       publishedAt:
           DateTime.tryParse(json['publishedAt']?.toString() ?? '') ??
-          DateTime.fromMillisecondsSinceEpoch(0, isUtc: true),
+          fallbackPublishedAt ??
+          DateTime.now(),
       type: type,
       mediaKind: mediaKind,
       channelId: json['channelId']?.toString(),
@@ -286,11 +290,15 @@ class NotificationsFeedService extends ChangeNotifier
 
   List<UserNotificationItem> _decodeItems(Object? data) {
     if (data is! List) return [];
-    final cutoff = DateTime.now().subtract(const Duration(days: 30));
+    final receivedAt = DateTime.now();
+    final cutoff = receivedAt.subtract(const Duration(days: 30));
     final ids = <String>{};
     return data
         .whereType<Map<String, dynamic>>()
-        .map(UserNotificationItem.fromJson)
+        .map((json) => UserNotificationItem.fromJson(
+              json,
+              fallbackPublishedAt: receivedAt,
+            ))
         .where((item) => item.videoId.isNotEmpty &&
             !item.publishedAt.isBefore(cutoff) &&
             ids.add(item.videoId))
