@@ -85,7 +85,7 @@ void main() {
       });
     }
 
-    testWidgets('Read requests only spoken words in the selected language',
+    testWidgets('one Ask AI action opens article or breakdown and remembers languages separately',
         (tester) async {
       setSurfaceSize(tester, 600, 1000);
       SharedPreferences.setMockInitialValues({'ask_ai_language_v1': 'en'});
@@ -103,60 +103,80 @@ void main() {
 
       await tester.pumpWidget(createSubject());
       await tester.pump(const Duration(milliseconds: 300));
-      final read = find.text('Read');
       final ask = find.text('Ask AI');
+      final article = find.text('Read as an article');
+      final breakdown = find.text('Break it down for me');
+      final dropdown = find.byKey(const ValueKey('video-ai-language-dropdown'));
+      final submit = find.widgetWithText(FilledButton, 'Continue');
+
+      Future<void> open() async {
+        await tester.ensureVisible(ask);
+        await tester.tap(ask);
+        await tester.pump();
+        await tester.pump(const Duration(milliseconds: 350));
+      }
+
+      Future<void> pick(String query, Finder option) async {
+        await tester.tap(dropdown);
+        await tester.pump();
+        await tester.enterText(find.byKey(const ValueKey('read-language-search')), query);
+        await tester.pump();
+        await tester.tap(option);
+        await tester.pump();
+      }
+
+      Future<String> confirm() async {
+        await tester.ensureVisible(submit);
+        await tester.tap(submit);
+        await tester.pump();
+        await tester.pump(const Duration(milliseconds: 350));
+        expect(launch?.method, 'launchFreshCustomTab');
+        final args = launch!.arguments as Map;
+        return Uri.parse(args['url'] as String).queryParameters['q']!;
+      }
+
       expect(ask, findsOneWidget);
-      expect(tester.getTopLeft(read).dx, lessThan(tester.getTopLeft(ask).dx));
-      expect(tester.getTopLeft(read).dy, tester.getTopLeft(ask).dy);
-      await tester.ensureVisible(read);
-      await tester.tap(read);
+      expect(find.text('Read'), findsNothing);
+      final context = tester.element(ask);
+      expect(context.findAncestorWidgetOfExactType<Material>()?.color,
+          context.accent.withValues(alpha: 0.14));
+      await open();
+      expect(tester.getTopLeft(dropdown).dy, greaterThan(tester.getTopLeft(article).dy));
+      expect(find.byType(TextField), findsNothing);
+      await tester.tap(article);
       await tester.pump();
-      await tester.pump(const Duration(milliseconds: 350));
-      expect(find.text('Read video'), findsOneWidget);
-      final submit = find.widgetWithText(FilledButton, 'Read');
       expect(tester.widget<FilledButton>(submit).onPressed, isNull);
       await tester.tap(find.text('Cancel'));
       await tester.pump();
       await tester.pump(const Duration(milliseconds: 350));
       expect(launch, isNull);
 
-      await tester.tap(read);
+      await open();
+      await tester.tap(article);
       await tester.pump();
-      await tester.pump(const Duration(milliseconds: 350));
-      await tester.enterText(find.byKey(const ValueKey('read-language-search')), 'தமிழ்');
-      await tester.pump();
-      await tester.tap(find.byKey(const ValueKey('read-language-Tamil')));
-      await tester.pump();
-      final readTamil = find.widgetWithText(FilledButton, 'Read in Tamil');
-      await tester.ensureVisible(readTamil);
-      await tester.tap(readTamil);
-      await tester.pump();
-      await tester.pump(const Duration(milliseconds: 350));
-
-      expect(launch?.method, 'launchFreshCustomTab');
-      final args = launch!.arguments as Map;
-      final prompt = Uri.parse(args['url'] as String).queryParameters['q']!;
+      await pick('தமிழ்', find.byKey(const ValueKey('read-language-Tamil')));
+      final prompt = await confirm();
       expect(prompt, startsWith('Respond in Tamil.\n'));
       expect(prompt, contains('https://youtu.be/${sampleVideo.id}'));
-      expect(prompt, contains('only the words spoken'));
-      expect(prompt, contains('instead of guessing'));
+      expect(prompt, contains('Focus only on the sermon'));
+      expect(prompt, contains('If no sermon is identifiable or accessible, say so'));
+      expect(prompt, contains('as a readable article'));
+      expect(prompt, contains('Remove filler and repetition'));
       expect(prompt, isNot(contains('Recall Q&A')));
       expect((await SharedPreferences.getInstance()).getString('ask_ai_language_v1'), 'en');
 
-      await tester.tap(read);
+      await open();
+      expect(find.text('Language: English'), findsOneWidget);
+      await tester.tap(article);
       await tester.pump();
-      await tester.pump(const Duration(milliseconds: 350));
-      expect(find.text('Recent languages'), findsOneWidget);
-      expect(find.widgetWithText(FilledButton, 'Read in Tamil'), findsOneWidget);
-      await tester.enterText(find.byKey(const ValueKey('read-language-search')), 'Lushootseed');
+      expect(find.text('Language: Tamil'), findsOneWidget);
+      await tester.tap(breakdown);
       await tester.pump();
-      await tester.tap(find.text('Use “Lushootseed”'));
+      expect(find.text('Language: English'), findsOneWidget);
+      await tester.tap(article);
       await tester.pump();
-      final readOther = find.widgetWithText(FilledButton, 'Read in Lushootseed');
-      await tester.ensureVisible(readOther);
-      await tester.tap(readOther);
-      await tester.pump();
-      await tester.pump(const Duration(milliseconds: 350));
+      await pick('Lushootseed', find.text('Use “Lushootseed”'));
+      expect(await confirm(), startsWith('Respond in Lushootseed.\n'));
       expect((await SharedPreferences.getInstance()).getStringList('read_video_languages_v1'),
           ['Lushootseed', 'Tamil']);
     }, variant: const TargetPlatformVariant({TargetPlatform.android}));
@@ -181,11 +201,18 @@ void main() {
       await tester.ensureVisible(action);
       await tester.tap(action);
       await tester.pump();
+      await tester.pump(const Duration(milliseconds: 350));
+      expect(launch, isNull);
+      await tester.tap(find.widgetWithText(FilledButton, 'Continue'));
+      await tester.pump();
 
       expect(launch?.method, 'launchFreshCustomTab');
       final args = launch!.arguments as Map;
       final prompt = Uri.parse(args['url'] as String).queryParameters['q'];
       expect(prompt, contains('https://youtu.be/${sampleVideo.id}'));
+      expect(prompt, contains('Focus only on the sermon'));
+      expect(prompt, contains('Recall Q&A'));
+      expect(prompt, isNot(contains('as a readable article')));
     }, variant: const TargetPlatformVariant({TargetPlatform.android}));
 
     testWidgets('VideoActionBar toggles heart Favourite without counts or dislike',

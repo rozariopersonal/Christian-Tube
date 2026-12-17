@@ -12,6 +12,10 @@ class AiSearchLauncher {
   AiSearchLauncher._();
 
   static const int maxEncodedUrlLength = 1900;
+  static const _sermonOnly =
+      'Focus only on the sermon; skip singing, announcements, and filler. '
+      'Exclude skits and other non-sermon content. '
+      'If no sermon is identifiable or accessible, say so.\n';
   static const _sourceGrounding =
       'Use verifiable books, articles, or other sources relevant to the material. Cite them; do not invent claims, quotes, or citations. Say when sources do not support an answer.\n';
   static const MethodChannel _customTabsChannel =
@@ -23,27 +27,11 @@ class AiSearchLauncher {
   }) =>
       _buildGoogleAiUri(
         '${_responseLanguagePrefix(responseLanguage)}'
-        'Video: https://youtu.be/$videoId\n'
-        'Provide only the words spoken in this video, translated faithfully into '
-        'the chosen language when needed, in the original order. Keep the wording '
-        'and meaning; do not summarize, paraphrase, analyze, or add study '
-        'questions. Use short paragraphs and speaker labels or timestamps only '
-        'when they can be verified. Use the video’s captions or audio as the '
-        'source. If you cannot access the spoken words, say so clearly instead '
-        'of guessing. If only part is available, say which part.',
+        'Video: https://youtu.be/$videoId\n$_sermonOnly'
+        'Rewrite the spoken content as a readable article with short paragraphs and helpful headings. '
+        'Remove filler and repetition, but keep the speaker’s meaning, details, and examples. '
+        'Do not add facts or reduce it to a summary.',
       );
-
-  static Future<void> launchReadVideo(
-    BuildContext context, {
-    required String videoId,
-  }) async {
-    final language = await AskAiOptions.chooseReadingLanguage(context);
-    if (language == null || !context.mounted) return;
-    await _launchUri(context, buildReadVideoUrl(
-      videoId: videoId,
-      responseLanguage: language,
-    ));
-  }
 
   /// Builds a Google AI Mode (`udm=50`) URL preloaded with a comprehensive
   /// study-guide prompt for the given YouTube [videoId] and optional [title].
@@ -63,16 +51,11 @@ class AiSearchLauncher {
           ? 'Analyze this Christian video "$maybeTitle": $videoUrl'
           : 'Analyze this Christian video: $videoUrl';
       if (detail == AskAiDetail.quickSummary) {
-        return '$langLine$header\n'
-            'Summarize the main teaching in 3–5 concise bullet points. '
-            'Skip announcements, singing and filler.';
+        return '$langLine$header\n$_sermonOnly'
+            'Summarize the main teaching in 3–5 concise bullet points.';
       }
-      return '$langLine$header\n'
-          'If it\'s a full meeting/service recording, skip singing, '
-          'announcements, and filler—focus only on the core teaching/message '
-          '(sermon, Q&A, family session, or skit lesson) meant for spiritual '
-          'learning. Provide a complete study guide so a reader gets the full '
-          'substance without watching:\n'
+      return '$langLine$header\n$_sermonOnly'
+          'Break down the sermon using these sections:\n'
           '1. Short Summary (2-3 sentences capturing the core message)\n'
           '2. Detailed Breakdown (main points in order, key illustrations, and '
           'Q&A/lessons)\n'
@@ -199,14 +182,21 @@ class AiSearchLauncher {
     required String videoId,
     String? title,
   }) async {
-    final options = await AskAiOptions.choose(context, AskAiTarget.video);
+    final options = await AskAiOptions.chooseVideo(context);
     if (options == null || !context.mounted) return;
+    if (options.article) {
+      await _launchUri(context, buildReadVideoUrl(
+        videoId: videoId,
+        responseLanguage: options.language!,
+      ));
+      return;
+    }
     await _launchUri(
       context,
       buildVideoSummaryUrl(
         videoId: videoId,
         title: title,
-        responseLanguage: options.responseLanguage,
+        responseLanguage: options.language,
         detail: options.detail,
       ),
     );

@@ -118,6 +118,9 @@ describe('Ask AI settings and first-use dialog', () => {
     const submit = dialog.querySelector<HTMLButtonElement>('button[type="submit"]')!;
     expect(submit.disabled).toBe(true);
     expect(open).not.toHaveBeenCalled();
+    expect(dialog.querySelector('input[type="search"]')).toBeNull();
+    dialog.querySelector<HTMLButtonElement>('.language-dropdown')!.click();
+    fixture.detectChanges();
     chooseLanguage(dialog, 'Tamil', () => fixture.detectChanges());
     expect(submit.disabled).toBe(false);
     submit.click();
@@ -129,6 +132,8 @@ describe('Ask AI settings and first-use dialog', () => {
     const prompt = new URL(open.mock.calls[0][0] as string).searchParams.get('q');
     expect(prompt?.startsWith('Respond in Tamil.\n')).toBe(true);
     expect(prompt).toContain('https://youtu.be/video1');
+    expect(prompt).toContain('Focus only on the sermon');
+    expect(prompt).toContain('Recall Q&A');
     expect(launcher.preferences().language).toBe('ta');
   });
 
@@ -149,7 +154,7 @@ describe('Ask AI settings and first-use dialog', () => {
     expect(prompt?.startsWith('Respond in Lushootseed.\n')).toBe(true);
   });
 
-  it('Read searches native names, remembers recent choices, and supports a custom language', () => {
+  it('opens one video popup with article, breakdown, and a searchable language dropdown', () => {
     const open = vi.spyOn(window, 'open').mockImplementation(() => null);
     const fixture = TestBed.createComponent(AskAiLanguageDialogComponent);
     const launcher = TestBed.inject(AiSearchLauncherService);
@@ -167,29 +172,52 @@ describe('Ask AI settings and first-use dialog', () => {
       fixture.detectChanges();
     };
     const submit = () => root.querySelector<HTMLButtonElement>('dialog button[type="submit"]')!;
+    const dropdown = () => root.querySelector<HTMLButtonElement>('.language-dropdown')!;
+    const approach = (name: string) => {
+      [...root.querySelectorAll<HTMLButtonElement>('.approaches button')]
+        .find((button) => button.textContent?.trim() === name)!.click();
+      fixture.detectChanges();
+    };
+    const expand = () => {
+      dropdown().click();
+      fixture.detectChanges();
+    };
 
     launcher.setLanguage('en');
-    launcher.launchReadVideo('video1');
+    launcher.launchVideoSummary({ videoId: 'video1' });
     fixture.detectChanges();
-    expect(root.querySelector('dialog h2')?.textContent).toBe('Read video');
+    expect(root.querySelector('dialog h2')?.textContent).toBe('Ask AI');
+    expect(dropdown().textContent).toContain('English');
+    approach('Read as an article');
     expect(submit().disabled).toBe(true);
+    expand();
+    expect(root.querySelector('.results')?.textContent).not.toContain('Match the source');
     search('தமிழ்');
     pick('Tamil');
+    expect(root.querySelector('input[type="search"]')).toBeNull();
     submit().click();
     fixture.detectChanges();
 
     const prompt = new URL(open.mock.calls[0][0] as string).searchParams.get('q');
     expect(prompt?.startsWith('Respond in Tamil.\n')).toBe(true);
     expect(prompt).toContain('https://youtu.be/video1');
-    expect(prompt).toContain('only the words spoken');
-    expect(prompt).toContain('instead of guessing');
+    expect(prompt).toContain('as a readable article');
+    expect(prompt).toContain('Remove filler and repetition');
+    expect(prompt).toContain('Do not add facts or reduce it to a summary');
+    expect(prompt).toContain('Focus only on the sermon');
+    expect(prompt).toContain('If no sermon is identifiable or accessible, say so');
     expect(prompt).not.toContain('Recall Q&A');
     expect(launcher.preferences().language).toBe('en');
-    expect(launcher.pendingRead()).toBe(false);
+    expect(launcher.pendingContext()).toBeNull();
 
-    launcher.launchReadVideo('video2');
+    launcher.launchVideoSummary({ videoId: 'video2' });
     fixture.detectChanges();
-    expect(submit().textContent?.trim()).toBe('Read in Tamil');
+    approach('Read as an article');
+    expect(dropdown().textContent).toContain('Tamil');
+    approach('Break it down for me');
+    expect(dropdown().textContent).toContain('English');
+    approach('Read as an article');
+    expand();
     expect(root.querySelector('.results button')?.textContent).toContain('Tamil');
     search('Lushootseed');
     pick('Use “Lushootseed”');
@@ -199,7 +227,7 @@ describe('Ask AI settings and first-use dialog', () => {
     expect(new URL(open.mock.calls[1][0] as string).searchParams.get('q'))
       .toContain('Respond in Lushootseed.\n');
 
-    launcher.launchReadVideo('video3');
+    launcher.launchVideoSummary({ videoId: 'video3' });
     fixture.detectChanges();
     root.querySelector<HTMLButtonElement>('dialog footer button[type="button"]')!.click();
     fixture.detectChanges();

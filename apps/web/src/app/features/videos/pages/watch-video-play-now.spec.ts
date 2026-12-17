@@ -1,6 +1,6 @@
 import { provideHttpClient } from '@angular/common/http';
 import { provideHttpClientTesting } from '@angular/common/http/testing';
-import { TestBed } from '@angular/core/testing';
+import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { ActivatedRoute, convertToParamMap, provideRouter, Router } from '@angular/router';
 import { BehaviorSubject, of } from 'rxjs';
 import { vi } from 'vitest';
@@ -20,6 +20,7 @@ const next = { ...current, id: 'next', title: 'Next' };
 
 describe('WatchVideoComponent Play Now', () => {
   let params: BehaviorSubject<ReturnType<typeof convertToParamMap>>;
+  let fixture: ComponentFixture<WatchVideoComponent>;
   let component: WatchVideoComponent;
   let videoService: VideoService;
 
@@ -40,7 +41,8 @@ describe('WatchVideoComponent Play Now', () => {
     });
     vi.spyOn(TestBed.inject(ChannelService), 'loadSubscriptions').mockResolvedValue();
     videoService = TestBed.inject(VideoService);
-    component = TestBed.createComponent(WatchVideoComponent).componentInstance;
+    fixture = TestBed.createComponent(WatchVideoComponent);
+    component = fixture.componentInstance;
   });
 
   afterEach(() => {
@@ -116,6 +118,27 @@ describe('WatchVideoComponent Play Now', () => {
     expect(component.video()).toEqual(next);
     expect(component.library.queue()).toEqual([]);
   });
+  it('renders one accented Ask AI button and routes the button click', () => {
+    const video = { ...current, channelTitle: 'Example channel', description: '' };
+    vi.spyOn(videoService, 'fetchVideoById').mockResolvedValue(video);
+    const ask = vi.spyOn(TestBed.inject(AiSearchLauncherService), 'launchVideoSummary');
+    component.video.set(video);
+    component.loading.set(false);
+    fixture.detectChanges();
+
+    const buttons = (fixture.nativeElement as HTMLElement)
+      .querySelectorAll<HTMLButtonElement>('.bar-actions button');
+    expect(buttons[0].textContent).toContain('Ask AI');
+    expect(buttons[0].classList.contains('active')).toBe(true);
+    // Ignore the Material icon ligature when counting visible button labels.
+    const labels = [...buttons].map((button) => [...button.childNodes]
+      .filter((node) => node.nodeType === Node.TEXT_NODE).map((node) => node.textContent).join('').trim());
+    expect(labels.filter((label) => label === 'Ask AI')).toHaveLength(1);
+    expect(labels).not.toContain('Read');
+    buttons[0].click();
+    expect(ask).toHaveBeenCalledWith({ videoId: video.id, title: video.title });
+  });
+
   it('launches Ask AI for videos with false, missing, or confirmed caption metadata', async () => {
     const first = { ...current, id: 'aaaaaaaaaaa', hasCaptions: false };
     const second = { ...next, id: 'bbbbbbbbbbb' };
@@ -124,9 +147,6 @@ describe('WatchVideoComponent Play Now', () => {
     vi.spyOn(videoService, 'fetchVideoById').mockImplementation(async (id) =>
       [first, second, third].find((video) => video.id === id) ?? null);
     const launch = vi.spyOn(TestBed.inject(AiSearchLauncherService), 'launchVideoSummary');
-    const read = vi.spyOn(TestBed.inject(AiSearchLauncherService), 'launchReadVideo');
-    component.readVideo();
-    expect(read).not.toHaveBeenCalled();
     component.askAi();
     expect(launch).not.toHaveBeenCalled();
 
@@ -145,9 +165,6 @@ describe('WatchVideoComponent Play Now', () => {
     component.askAi();
     expect(launch).toHaveBeenLastCalledWith({ videoId: third.id, title: third.title });
     expect(launch).toHaveBeenCalledTimes(3);
-    component.readVideo();
-    expect(read).toHaveBeenCalledOnce();
-    expect(read).toHaveBeenCalledWith(third.id);
   });
 
 });

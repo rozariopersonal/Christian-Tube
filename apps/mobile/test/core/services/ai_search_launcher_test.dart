@@ -137,6 +137,8 @@ void main() {
       expect(prompt, contains('3–5'));
     }
     expect(video, contains('https://youtu.be/vid'));
+    expect(video, contains('Focus only on the sermon'));
+    expect(video, contains('If no sermon is identifiable or accessible, say so'));
     expect(video, isNot(contains('8. Recall Q&A')));
     expect(bible, contains('John 3:16'));
     expect(moments, contains('https://youtu.be/sermon?t=11'));
