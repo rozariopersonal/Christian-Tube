@@ -11,6 +11,7 @@ export const ASK_AI_LANGUAGES = [
 
 export type AskAiContext = 'verse' | 'video' | 'moments';
 export type AskAiMode = 'quick' | 'detailed';
+export type VideoAskAiApproach = 'article' | 'breakdown';
 type AskAiLanguage = typeof ASK_AI_LANGUAGES[number]['id'];
 
 interface AskAiPreferences {
@@ -74,6 +75,8 @@ function loadPreferences(): AskAiPreferences {
 @Injectable({ providedIn: 'root' })
 export class AiSearchLauncherService {
   static readonly MAX_ENCODED_URL_LENGTH = 1900;
+  private static readonly SERMON_ONLY =
+    'Focus only on the sermon; skip singing, announcements, and filler. Exclude skits and other non-sermon content. If no sermon is identifiable or accessible, say so.\n';
   private static readonly SOURCE_GROUNDING =
     'Use verifiable books, articles, or other sources relevant to the material. Cite them; do not invent claims, quotes, or citations. Say when sources do not support an answer.\n';
 
@@ -81,13 +84,11 @@ export class AiSearchLauncherService {
   readonly preferences = this.preferencesState.asReadonly();
   private readonly pendingState = signal<AskAiContext | null>(null);
   readonly pendingContext = this.pendingState.asReadonly();
-  private readonly readingState = signal(false);
   private readonly readingLanguagesState = signal(loadRecentLanguages(READING_KEY));
   private readonly askLanguagesState = signal(loadRecentLanguages(ASK_LANGUAGES_KEY));
   readonly recentAskLanguages = this.askLanguagesState.asReadonly();
   readonly recentReadingLanguages = this.readingLanguagesState.asReadonly();
-  private pendingReadVideo: string | null = null;
-  readonly pendingRead = this.readingState.asReadonly();
+  private pendingVideo: { videoId: string; title?: string | null } | null = null;
   private pendingLaunch: ((language: AskAiLanguage) => void) | null = null;
 
   setLanguage(value: string): boolean {
@@ -120,7 +121,7 @@ export class AiSearchLauncherService {
   confirmFirstLanguage(value: string): void {
     const launch = this.pendingLaunch;
     const language = languageChoice(value);
-    if (!launch || !language || this.pendingRead()) return;
+    if (!launch || !language) return;
     this.setLanguage(language);
     this.cancelFirstLanguage();
     launch(language);
@@ -129,8 +130,7 @@ export class AiSearchLauncherService {
   cancelFirstLanguage(): void {
     this.pendingLaunch = null;
     this.pendingState.set(null);
-    this.readingState.set(false);
-    this.pendingReadVideo = null;
+    this.pendingVideo = null;
   }
 
   private savePreferences(preferences: AskAiPreferences): void {
@@ -160,32 +160,36 @@ export class AiSearchLauncherService {
 
   buildReadVideoUrl(videoId: string, responseLanguage: string): string {
     return this.buildGoogleAiUrl(this.responseLanguagePrefix(responseLanguage) +
-      `Video: https://youtu.be/${videoId}\n` +
+      `Video: https://youtu.be/${videoId}\n` + AiSearchLauncherService.SERMON_ONLY +
       'Rewrite the spoken content as a readable article with short paragraphs and helpful headings. ' +
       'Remove filler and repetition, but keep the speaker’s meaning, details, and examples. ' +
-      'Do not add facts or reduce it to a summary. If you cannot access the spoken content, say so.');
+      'Do not add facts or reduce it to a summary.');
   }
 
-  launchReadVideo(videoId: string): void {
-    this.pendingLaunch = null;
-    this.pendingReadVideo = videoId;
-    this.readingState.set(true);
-    this.pendingState.set('video');
-  }
-
-  confirmReadingLanguage(value: string): void {
-    const videoId = this.pendingReadVideo;
-    const language = normalizeReadingLanguage(value);
-    if (!videoId || !language) return;
-    const history = readingLanguageHistory([language, ...this.recentReadingLanguages()]);
-    this.readingLanguagesState.set(history);
-    try {
-      localStorage.setItem(READING_KEY, JSON.stringify(history));
-    } catch {
-      // The current browser session can still remember the choice.
+  confirmVideoChoice(approach: VideoAskAiApproach, value: string): void {
+    const video = this.pendingVideo;
+    if (!video) return;
+    if (approach === 'article') {
+      const language = normalizeReadingLanguage(value);
+      if (!language || language === 'source') return;
+      const history = readingLanguageHistory([language, ...this.recentReadingLanguages()]);
+      this.readingLanguagesState.set(history);
+      try {
+        localStorage.setItem(READING_KEY, JSON.stringify(history));
+      } catch {
+        // The open page can still remember the choice.
+      }
+      this.cancelFirstLanguage();
+      this.openUrl(this.buildReadVideoUrl(video.videoId, language));
+      return;
     }
+    const language = languageChoice(value);
+    if (!language) return;
+    this.setLanguage(language);
     this.cancelFirstLanguage();
-    this.openUrl(this.buildReadVideoUrl(videoId, language));
+    this.openUrl(this.buildVideoSummaryUrl({
+      ...video, responseLanguage: languageName(language), mode: this.preferences().modes.video,
+    }));
   }
 
   buildVideoSummaryUrl(options: {
@@ -205,11 +209,12 @@ export class AiSearchLauncherService {
           ? `Analyze this Christian video "${maybeTitle}": ${url}`
           : `Analyze this Christian video: ${url}`;
       if (options.mode === 'quick') {
-        return `${langLine}${header}\nSummarize the core teaching in 2–3 sentences. List key Bible references and one practical takeaway. Skip unrelated filler. Do not invent quotes or references.`;
+        return `${langLine}${header}\n${AiSearchLauncherService.SERMON_ONLY}Summarize the core teaching in 2–3 sentences. List key Bible references and one practical takeaway.`;
       }
       return (
         `${langLine}${header}\n` +
-        `If it's a full meeting/service recording, skip singing, announcements, and filler—focus only on the core teaching/message (sermon, Q&A, family session, or skit lesson) meant for spiritual learning. Provide a complete study guide so a reader gets the full substance without watching:\n` +
+        AiSearchLauncherService.SERMON_ONLY +
+        `Break down the sermon using these sections:\n` +
         `1. Short Summary (2-3 sentences capturing the core message)\n` +
         `2. Detailed Breakdown (main points in order, key illustrations, and Q&A/lessons)\n` +
         `3. Scripture References (Bible verses cited or alluded to, with brief context)\n` +
@@ -258,8 +263,9 @@ export class AiSearchLauncherService {
     title?: string | null;
     responseLanguage?: string | null;
   }): void {
-    this.launch('video', (responseLanguage, mode) =>
-      this.buildVideoSummaryUrl({ ...options, responseLanguage, mode }));
+    this.pendingLaunch = null;
+    this.pendingVideo = options;
+    this.pendingState.set('video');
   }
 
   launchBibleStudy(options: {

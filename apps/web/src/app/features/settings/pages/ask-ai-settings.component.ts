@@ -3,7 +3,7 @@ import {
   computed, inject, input, output, signal, viewChild,
 } from '@angular/core';
 import {
-  AiSearchLauncherService, AskAiContext,
+  AiSearchLauncherService, AskAiContext, VideoAskAiApproach,
 } from '../../../core/services/ai-search-launcher.service';
 import { READING_LANGUAGES, normalizeReadingLanguage } from '../../../core/services/reading-languages';
 
@@ -85,15 +85,31 @@ export class ReadingLanguagePickerComponent {
   template: `
     <dialog #dialog aria-labelledby="ask-ai-dialog-title" (cancel)="launcher.cancelFirstLanguage()">
 
-      <h2 id="ask-ai-dialog-title">{{ launcher.pendingRead() ? 'Read video' : 'Ask AI' }}</h2>
-      <p>{{ launcher.pendingRead() ? 'Choose the language you want to read in.' : 'Choose the language you’d like the answer in. You can change this later in Ask AI settings.' }}</p>
+      <h2 id="ask-ai-dialog-title">Ask AI</h2>
+      @if (isVideo()) {
+        <p>How would you like to explore this video?</p>
+      } @else {
+        <p>Choose the language you’d like the answer in. You can change this later in Ask AI settings.</p>
+      }
       <form (submit)="confirm($event)">
-        <app-reading-language-picker [selected]="chosen()" [allowSource]="!launcher.pendingRead()"
-          [history]="launcher.pendingRead() ? launcher.recentReadingLanguages() : launcher.recentAskLanguages()"
-          (selectedChange)="chosen.set($event)" />
+        @if (isVideo()) {
+          <div class="approaches" role="group" aria-label="What would you like?">
+            <button type="button" [attr.aria-pressed]="approach() === 'article'"
+              (click)="selectApproach('article')">Read as an article</button>
+            <button type="button" [attr.aria-pressed]="approach() === 'breakdown'"
+              (click)="selectApproach('breakdown')">Break it down for me</button>
+          </div>
+          <button type="button" class="language-dropdown" [attr.aria-expanded]="showLanguages()"
+            (click)="toggleLanguages()">Language: {{ chosen() === 'source' ? 'Match the source' : chosen() || 'Choose a language' }}</button>
+        }
+        @if (!isVideo() || showLanguages()) {
+          <app-reading-language-picker [selected]="chosen()" [allowSource]="approach() !== 'article'"
+            [history]="approach() === 'article' ? launcher.recentReadingLanguages() : launcher.recentAskLanguages()"
+            (selectedChange)="selectLanguage($event)" />
+        }
         <footer>
           <button type="button" (click)="launcher.cancelFirstLanguage()">Cancel</button>
-          <button class="primary" type="submit" [disabled]="!chosen()">{{ launcher.pendingRead() ? (chosen() ? 'Read in ' + chosen() : 'Read') : 'Continue' }}</button>
+          <button class="primary" type="submit" [disabled]="!chosen()">Continue</button>
         </footer>
       </form>
     </dialog>
@@ -106,14 +122,37 @@ export class ReadingLanguagePickerComponent {
     footer { display: flex; justify-content: flex-end; flex-wrap: wrap; gap: .5rem; margin-top: 1.25rem; }
     button { min-height: 44px; padding: .5rem .85rem; border-radius: .65rem; border: 1px solid var(--surface-border);
       color: inherit; background: var(--surface-variant); font: inherit; cursor: pointer; }
-    .primary { background: var(--primary); color: var(--on-primary); }
+    .primary, .approaches button[aria-pressed="true"] { background: var(--primary); color: var(--on-primary); }
+    .approaches { display: flex; flex-wrap: wrap; gap: .5rem; margin-bottom: .85rem; }
+    .language-dropdown { width: 100%; text-align: start; margin-bottom: .5rem; }
+    .language-dropdown::after { content: '▾'; float: inline-end; }
     button:disabled { opacity: .55; cursor: default; }
   `],
 })
 export class AskAiFirstLanguageComponent implements AfterViewInit {
   readonly launcher = inject(AiSearchLauncherService);
   private readonly dialog = viewChild.required<ElementRef<HTMLDialogElement>>('dialog');
-  readonly chosen = signal(this.launcher.pendingRead() ? this.launcher.recentReadingLanguages()[0] ?? '' : '');
+  readonly isVideo = () => this.launcher.pendingContext() === 'video';
+  readonly approach = signal<VideoAskAiApproach>('breakdown');
+  readonly showLanguages = signal(false);
+  private readonly reading = signal(this.launcher.recentReadingLanguages()[0] ?? '');
+  private readonly breakdown = signal(this.isVideo() ? this.launcher.askLanguageSelection() : '');
+  readonly chosen = computed(() => this.approach() === 'article' ? this.reading() : this.breakdown());
+
+  selectApproach(approach: VideoAskAiApproach): void {
+    this.approach.set(approach);
+    this.showLanguages.set(false);
+  }
+
+  toggleLanguages(): void {
+    this.showLanguages.update((shown) => !shown);
+  }
+
+  selectLanguage(language: string): void {
+    if (this.approach() === 'article') this.reading.set(language);
+    else this.breakdown.set(language);
+    if (this.isVideo()) this.showLanguages.set(false);
+  }
 
   ngAfterViewInit(): void {
     this.dialog().nativeElement.showModal();
@@ -121,8 +160,8 @@ export class AskAiFirstLanguageComponent implements AfterViewInit {
 
   confirm(event: Event): void {
     event.preventDefault();
-    if (this.launcher.pendingRead()) {
-      this.launcher.confirmReadingLanguage(this.chosen());
+    if (this.isVideo()) {
+      this.launcher.confirmVideoChoice(this.approach(), this.chosen());
     } else {
       this.launcher.confirmFirstLanguage(this.chosen());
     }

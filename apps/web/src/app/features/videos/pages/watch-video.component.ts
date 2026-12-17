@@ -208,11 +208,6 @@ function ensureYouTubeIframeApi(): Promise<void> {
                 }
 
                 <div class="bar-actions">
-                  <button type="button" class="pill-chip active" (click)="readVideo()">
-                    <span class="material-symbols-rounded">auto_awesome</span>
-                    Read
-                  </button>
-
                   <button type="button" class="pill-chip active" (click)="askAi()">
                     <span class="material-symbols-rounded">auto_awesome</span>
                     Ask AI
@@ -1825,11 +1820,6 @@ export class WatchVideoComponent implements OnInit, OnDestroy {
     this.currentSecondsSnapshot.set(this.getCurrentSeconds());
     this.copied.set(false);
     this.shareOpen.set(true);
-  }
-
-  readVideo(): void {
-    const video = this.video();
-    if (video) this.aiSearch.launchReadVideo(video.id);
   }
 
   askAi(): void {

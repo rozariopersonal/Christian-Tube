@@ -118,21 +118,22 @@ describe('WatchVideoComponent Play Now', () => {
     expect(component.video()).toEqual(next);
     expect(component.library.queue()).toEqual([]);
   });
-  it('renders Read with the accent background and routes the button click', () => {
+  it('renders one accented Ask AI button and routes the button click', () => {
     const video = { ...current, channelTitle: 'Example channel', description: '' };
     vi.spyOn(videoService, 'fetchVideoById').mockResolvedValue(video);
-    const read = vi.spyOn(TestBed.inject(AiSearchLauncherService), 'launchReadVideo');
+    const ask = vi.spyOn(TestBed.inject(AiSearchLauncherService), 'launchVideoSummary');
     component.video.set(video);
     component.loading.set(false);
     fixture.detectChanges();
 
     const buttons = (fixture.nativeElement as HTMLElement)
       .querySelectorAll<HTMLButtonElement>('.bar-actions button');
-    expect(buttons[0].textContent).toContain('Read');
+    expect(buttons[0].textContent).toContain('Ask AI');
     expect(buttons[0].classList.contains('active')).toBe(true);
-    expect(buttons[1].textContent).toContain('Ask AI');
+    expect([...buttons].filter((button) => button.textContent?.trim() === 'Ask AI')).toHaveLength(1);
+    expect([...buttons].some((button) => button.textContent?.trim() === 'Read')).toBe(false);
     buttons[0].click();
-    expect(read).toHaveBeenCalledWith(video.id);
+    expect(ask).toHaveBeenCalledWith({ videoId: video.id, title: video.title });
   });
 
   it('launches Ask AI for videos with false, missing, or confirmed caption metadata', async () => {
@@ -143,9 +144,6 @@ describe('WatchVideoComponent Play Now', () => {
     vi.spyOn(videoService, 'fetchVideoById').mockImplementation(async (id) =>
       [first, second, third].find((video) => video.id === id) ?? null);
     const launch = vi.spyOn(TestBed.inject(AiSearchLauncherService), 'launchVideoSummary');
-    const read = vi.spyOn(TestBed.inject(AiSearchLauncherService), 'launchReadVideo');
-    component.readVideo();
-    expect(read).not.toHaveBeenCalled();
     component.askAi();
     expect(launch).not.toHaveBeenCalled();
 
@@ -164,9 +162,6 @@ describe('WatchVideoComponent Play Now', () => {
     component.askAi();
     expect(launch).toHaveBeenLastCalledWith({ videoId: third.id, title: third.title });
     expect(launch).toHaveBeenCalledTimes(3);
-    component.readVideo();
-    expect(read).toHaveBeenCalledOnce();
-    expect(read).toHaveBeenCalledWith(third.id);
   });
 
 });

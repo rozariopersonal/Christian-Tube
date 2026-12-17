@@ -24,6 +24,8 @@ describe('AiSearchLauncherService', () => {
     expect(q).toContain('Walking in Faith');
     expect(q).toContain('https://youtu.be/abc123XYZ');
     expect(q).toContain('skip singing, announcements, and filler');
+    expect(q).toContain('Focus only on the sermon');
+    expect(q).toContain('If no sermon is identifiable or accessible, say so');
     expect(q).toContain('1. Short Summary');
     expect(q).toContain('4. Spiritual Revelations');
     expect(q).toContain('6. Memorable Quotes & Counsel');
@@ -129,9 +131,9 @@ describe('AiSearchLauncherService', () => {
     try {
       service.launchVideoSummary({ videoId: 'video1' });
       expect(service.pendingContext()).toBe('video');
-      service.confirmFirstLanguage('');
+      service.confirmVideoChoice('breakdown', '');
       expect(open).not.toHaveBeenCalled();
-      service.confirmFirstLanguage('ta');
+      service.confirmVideoChoice('breakdown', 'ta');
       expect(service.pendingContext()).toBeNull();
       service.launchBibleStudy({ reference: 'John 3:16' });
       service.launchMomentsSummary({ userQuery: 'Faith', moments: [] });
@@ -160,8 +162,9 @@ describe('AiSearchLauncherService', () => {
       expect(prompt).toContain('Respond in the language of the question or source material.\n');
       expect(prompt).toContain('https://youtu.be/video1?t=12');
       expect(prompt).not.toContain('Step-by-Step Mental Model');
-      expect(new URL(restored.buildVideoSummaryUrl({ videoId: 'video1', mode: 'quick' })).searchParams.get('q'))
-        .not.toContain('Recall Q&A');
+      const quick = new URL(restored.buildVideoSummaryUrl({ videoId: 'video1', mode: 'quick' })).searchParams.get('q');
+      expect(quick).not.toContain('Recall Q&A');
+      expect(quick).toContain('Focus only on the sermon');
       expect(new URL(restored.buildBibleStudyUrl({ reference: 'John 3:16', mode: 'quick' })).searchParams.get('q'))
         .toContain('Briefly explain John 3:16');
     } finally {

@@ -1524,10 +1524,6 @@ class _VideoPlayerScreenState extends State<VideoPlayerScreen>
             videoId: _activeVideoId,
             title: _video?.title,
           ),
-          onRead: () => AiSearchLauncher.launchReadVideo(
-            context,
-            videoId: _activeVideoId,
-          ),
           shareLabel: _momentCtx != null
               ? 'Share at ${formatMomentTime(_momentCtx!.current.moment.startSeconds)}'
               : 'Share',
