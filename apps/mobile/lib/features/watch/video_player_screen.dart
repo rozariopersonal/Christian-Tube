@@ -14,7 +14,6 @@ import '../../core/link/deep_link_service.dart';
 import '../../core/theme/app_tokens.dart';
 import '../../core/api/api_client.dart';
 import '../../core/services/ai_search_launcher.dart';
-import '../../core/services/video_caption_status.dart';
 import '../../core/services/user_preference_service.dart';
 import '../../core/services/user_sync_service.dart';
 import '../../core/models/video.dart';
@@ -94,7 +93,6 @@ class _VideoPlayerScreenState extends State<VideoPlayerScreen>
   bool _hasMoreRelated = true;
   int _relatedGeneration = 0;
   int _videoDetailsGeneration = 0;
-  String? _liveCaptionConfirmedVideoId;
   int? _autoplayCountdown;
   Timer? _autoplayCountdownTimer;
   DateTime? _relatedCursorPublishedBefore;
@@ -359,7 +357,6 @@ class _VideoPlayerScreenState extends State<VideoPlayerScreen>
 
   Future<void> _checkAudioTrack() async {
     final requestedVideoId = _activeVideoId;
-    _liveCaptionConfirmedVideoId = null;
     try {
       final track = await AudioCatalogService().findTrackByYoutubeId(requestedVideoId);
       if (mounted && requestedVideoId == _activeVideoId) {
@@ -547,16 +544,6 @@ class _VideoPlayerScreenState extends State<VideoPlayerScreen>
           _video != null) {
         unawaited(_loadRelatedVideos(reset: true));
       }
-    }
-    if (!mounted || generation != _videoDetailsGeneration ||
-        requestedVideoId != _activeVideoId ||
-        canAskAiAboutVideo(requestedVideoId, _video, _liveCaptionConfirmedVideoId)) {
-      return;
-    }
-    final confirmed = await fetchVideoCaptionStatus(requestedVideoId);
-    if (confirmed && mounted && generation == _videoDetailsGeneration &&
-        requestedVideoId == _activeVideoId) {
-      setState(() => _liveCaptionConfirmedVideoId = requestedVideoId);
     }
   }
 
@@ -1532,13 +1519,11 @@ class _VideoPlayerScreenState extends State<VideoPlayerScreen>
           onNote: _openNoteEditor,
           hasNote: _hasNote,
           onShare: _shareVideo,
-          onAskAi: canAskAiAboutVideo(_activeVideoId, _video, _liveCaptionConfirmedVideoId)
-              ? () => AiSearchLauncher.launchVideoSummary(
-                    context,
-                    videoId: _activeVideoId,
-                    title: _video?.title,
-                  )
-              : null,
+          onAskAi: () => AiSearchLauncher.launchVideoSummary(
+            context,
+            videoId: _activeVideoId,
+            title: _video?.title,
+          ),
           shareLabel: _momentCtx != null
               ? 'Share at ${formatMomentTime(_momentCtx!.current.moment.startSeconds)}'
               : 'Share',

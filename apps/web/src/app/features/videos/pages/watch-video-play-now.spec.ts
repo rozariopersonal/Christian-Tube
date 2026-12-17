@@ -116,44 +116,32 @@ describe('WatchVideoComponent Play Now', () => {
     expect(component.video()).toEqual(next);
     expect(component.library.queue()).toEqual([]);
   });
-  it('only launches Ask AI once the current video has verified captions', async () => {
+  it('launches Ask AI for videos with false, missing, or confirmed caption metadata', async () => {
     const first = { ...current, id: 'aaaaaaaaaaa', hasCaptions: false };
     const second = { ...next, id: 'bbbbbbbbbbb' };
     const third = { ...current, id: 'ccccccccccc', hasCaptions: true };
     params.next(convertToParamMap({ id: first.id }));
     vi.spyOn(videoService, 'fetchVideoById').mockImplementation(async (id) =>
       [first, second, third].find((video) => video.id === id) ?? null);
-    let resolveFirst!: (available: boolean) => void;
-    let resolveSecond!: (available: boolean) => void;
-    const probe = vi.spyOn(videoService, 'fetchVideoCaptionStatus').mockImplementation((id) =>
-      new Promise((resolve) => {
-        if (id === first.id) resolveFirst = resolve;
-        else resolveSecond = resolve;
-      }));
     const launch = vi.spyOn(TestBed.inject(AiSearchLauncherService), 'launchVideoSummary');
-    component.ngOnInit();
-    await Promise.resolve();
-    expect(probe).toHaveBeenCalledWith(first.id);
-    expect(component.canAskAi()).toBe(false);
     component.askAi();
     expect(launch).not.toHaveBeenCalled();
 
+    component.ngOnInit();
+    await Promise.resolve();
+    component.askAi();
+    expect(launch).toHaveBeenLastCalledWith({ videoId: first.id, title: first.title });
+
     params.next(convertToParamMap({ id: second.id }));
     await Promise.resolve();
-    expect(probe).toHaveBeenCalledWith(second.id);
-    resolveFirst(true);
-    await Promise.resolve();
-    expect(component.canAskAi()).toBe(false);
-    resolveSecond(true);
-    await Promise.resolve();
-    expect(component.canAskAi()).toBe(true);
     component.askAi();
-    expect(launch).toHaveBeenCalledWith({ videoId: second.id, title: second.title });
+    expect(launch).toHaveBeenLastCalledWith({ videoId: second.id, title: second.title });
 
     params.next(convertToParamMap({ id: third.id }));
     await Promise.resolve();
-    expect(component.canAskAi()).toBe(true);
-    expect(probe).toHaveBeenCalledTimes(2);
+    component.askAi();
+    expect(launch).toHaveBeenLastCalledWith({ videoId: third.id, title: third.title });
+    expect(launch).toHaveBeenCalledTimes(3);
   });
 
 });

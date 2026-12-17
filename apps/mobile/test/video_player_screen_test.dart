@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:mobile/core/models/video.dart';
 import 'package:mobile/core/theme/app_tokens.dart';
@@ -25,7 +26,7 @@ void main() {
   });
 
   final sampleVideo = Video(
-    hasCaptions: true,
+    hasCaptions: false,
     id: 'test_video_1',
     title: 'Sunday Morning Sermon - Faith and Hope',
     description: 'A powerful sermon about enduring in faith and hope during trials.',
@@ -83,6 +84,33 @@ void main() {
         expect(find.text('Save'), findsOneWidget);
       });
     }
+
+    testWidgets('opens Ask AI for the playing video even when captions are false',
+        (tester) async {
+      setSurfaceSize(tester, 600, 1000);
+      SharedPreferences.setMockInitialValues({'ask_ai_language_v1': 'en'});
+      const channel = MethodChannel('org.rozario.christiantube/custom_tabs');
+      final messenger = TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
+      MethodCall? launch;
+      messenger.setMockMethodCallHandler(channel, (call) async {
+        launch = call;
+        return true;
+      });
+      addTearDown(() => messenger.setMockMethodCallHandler(channel, null));
+
+      await tester.pumpWidget(createSubject());
+      await tester.pump(const Duration(milliseconds: 300));
+      final action = find.text('Ask AI');
+      expect(action, findsOneWidget);
+      await tester.ensureVisible(action);
+      await tester.tap(action);
+      await tester.pump();
+
+      expect(launch?.method, 'launchFreshCustomTab');
+      final args = launch!.arguments as Map;
+      final prompt = Uri.parse(args['url'] as String).queryParameters['q'];
+      expect(prompt, contains('https://youtu.be/${sampleVideo.id}'));
+    }, variant: const TargetPlatformVariant({TargetPlatform.android}));
 
     testWidgets('VideoActionBar toggles heart Favourite without counts or dislike',
         (tester) async {

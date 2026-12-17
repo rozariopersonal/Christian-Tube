@@ -113,18 +113,6 @@ export class VideoService {
     }
   }
 
-  async fetchVideoCaptionStatus(id: string): Promise<boolean> {
-    if (!/^[A-Za-z0-9_-]{11}$/.test(id)) return false;
-    try {
-      const result = await firstValueFrom(this.api.post<{
-        captionsById?: Record<string, boolean | null>;
-      }>('/api/videos/caption-status', { videoIds: [id] }));
-      return result.captionsById?.[id] === true;
-    } catch {
-      return false;
-    }
-  }
-
   async fetchVideoById(id: string): Promise<Video | null> {
     const cached = this.videos().find((v) => v.id === id);
     try {
