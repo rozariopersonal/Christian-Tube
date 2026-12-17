@@ -67,7 +67,7 @@ class _UpdateDialogState extends State<UpdateDialog> {
               mainAxisSize: MainAxisSize.min,
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
-                _buildHeader(theme, tokens, colorScheme, state, version, size),
+                _buildHeader(colorScheme, state, version, size),
                 Padding(
                   padding: const EdgeInsets.fromLTRB(20, 0, 20, 20),
                   child: _buildBody(context, theme, tokens, colorScheme, state,
@@ -82,8 +82,6 @@ class _UpdateDialogState extends State<UpdateDialog> {
   }
 
   Widget _buildHeader(
-    ThemeData theme,
-    AppTokens tokens,
     ColorScheme colorScheme,
     UpdateDownloadState state,
     String version,
@@ -119,45 +117,12 @@ class _UpdateDialogState extends State<UpdateDialog> {
         : colorScheme.primary.withValues(alpha: 0.14);
     final badgeFg = isError ? colorScheme.error : colorScheme.primary;
 
-    return Padding(
-      padding: const EdgeInsets.fromLTRB(20, 20, 20, 16),
-      child: Row(
-        children: [
-          Container(
-            width: 44,
-            height: 44,
-            decoration: BoxDecoration(
-              color: badgeBg,
-              borderRadius: BorderRadius.circular(14),
-            ),
-            child: Icon(icon, color: badgeFg, size: 24),
-          ),
-          const SizedBox(width: 14),
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(
-                  title,
-                  style: theme.textTheme.titleMedium?.copyWith(
-                    color: tokens.onSurface,
-                    fontWeight: FontWeight.w700,
-                  ),
-                ),
-                const SizedBox(height: 2),
-                Text(
-                  subtitle,
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: theme.textTheme.bodySmall?.copyWith(
-                    color: tokens.onSurfaceMuted,
-                  ),
-                ),
-              ],
-            ),
-          ),
-        ],
-      ),
+    return GlassDialogHeader(
+      title: title,
+      subtitle: subtitle,
+      icon: icon,
+      iconColor: badgeFg,
+      badgeColor: badgeBg,
     );
   }
 
