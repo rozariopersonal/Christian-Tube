@@ -24,7 +24,7 @@ describe('ChannelNoticesService', () => {
     const messaging = { sendEachForMulticast: jest.fn() };
     const firebase = { getApp: jest.fn(() => ({ messaging: () => messaging })) };
     const config = { get: jest.fn(() => 'alpha') };
-    return { prisma, messaging, service: new ChannelNoticesService(prisma as any, firebase as any, config as any, cache) };
+    return { prisma, messaging, config, service: new ChannelNoticesService(prisma as any, firebase as any, config as any, cache) };
   }
 
   it('publishes only active lifecycles with recorded completed sync and usable persisted content', async () => {
@@ -100,6 +100,46 @@ describe('ChannelNoticesService', () => {
       data: expect.objectContaining({ title: '✨ New channel added', channelThumbnail: logo }),
     }));
   });
+
+  it.each([
+    ['channel_added', 'ct:christian_tube_alpha', 'christian_tube', true, true],
+    ['channel_added', 'ct:christian_tube_alpha', 'christian_tube', false, false],
+    ['channel_added', 'ct:christian_tube_beta', 'christian_tube', true, false],
+    ['channel_added', 'ct:christian_tube_alpha', 'centum', true, false],
+    ['channel_removed', 'ct:christian_tube_alpha', 'christian_tube', true, false],
+  ] as const)('uses Android tray only for a selected public Alpha channel: %s %s %s %s',
+    async (kind, prefix, instance, selected, native) => {
+      const prior = process.env;
+      const targetId = 'UCo-7UxMxgj-WCbG1ExLcylg';
+      process.env = { ...prior, CACHE_PREFIX: prefix,
+        ALPHA_NATIVE_TRAY_CHANNEL_ID: selected ? targetId : 'UC_not_selected' };
+      try {
+        const { prisma, service, messaging, config } = setup();
+        config.get.mockReturnValue(instance);
+        prisma.contentNotice.findMany.mockResolvedValueOnce([
+          { ...notice, kind, targetId, targetName: 'Times Square Church' },
+        ]);
+        prisma.userDeviceToken.findMany.mockResolvedValueOnce([{ id: 'device', token: 'test-token' }]);
+        messaging.sendEachForMulticast.mockResolvedValue({ successCount: 1, responses: [{ success: true }] });
+        await service.tick();
+        const request = messaging.sendEachForMulticast.mock.calls[0][0];
+        expect(request.data).toMatchObject({ type: 'content_notice', noticeId: notice.id, channelId: targetId });
+        if (native) {
+          expect(request.data.trayRenderer).toBe('android');
+          expect(request.android.notification).toEqual({
+            title: '✨ New channel added', body: 'Times Square Church is now available.',
+            channelId: 'christian_tube_main_channel', icon: 'ic_stat_christianapp',
+            tag: `channel-notice:${notice.id}`,
+          });
+        } else {
+          expect(request.data.trayRenderer).toBeUndefined();
+          expect(request.android.notification).toBeUndefined();
+        }
+      } finally {
+        process.env = prior;
+      }
+    },
+  );
 
   it('fan-outs only to instance followers and retries failed token IDs, not acknowledged devices', async () => {
     const { prisma, service, messaging } = setup();
