@@ -754,3 +754,9 @@ model DiscoveryNudgeEvent {
   @@index([cohort, status, shownAt])
   @@index([featureKey, status])
 }
+
+// Only pending notification handoffs are stored; settled rows are removed.
+model WebSubPushPending {
+  videoId   String @id
+  channelId String
+}

@@ -1,0 +1,24 @@
+name = "christianapp-alpha-websub-relay"
+main = "worker.mjs"
+compatibility_date = "2026-10-01"
+workers_dev = true
+preview_urls = false
+
+# Request invocation logs can include the unguessable callback URL.
+[observability]
+enabled = false
+
+[triggers]
+crons = ["17 2 * * *"]
+
+[[queues.producers]]
+binding = "WEB_SUB_QUEUE"
+queue = "christianapp-alpha-websub"
+
+[[queues.consumers]]
+queue = "christianapp-alpha-websub"
+dead_letter_queue = "christianapp-alpha-websub-failed"
+max_batch_size = 3
+max_batch_timeout = 2
+max_retries = 20
+max_concurrency = 2

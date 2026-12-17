@@ -425,7 +425,7 @@ export class VideoPushService {
 
   async notifyNewVideoIfEligible(
     video: NewVideoPushPayload,
-    options: { fullSync?: boolean } = {},
+    options: { fullSync?: boolean; requireDurableQueue?: boolean } = {},
   ): Promise<void> {
     if (!this.isEnabled()) return;
     if (options.fullSync) return;
@@ -438,7 +438,7 @@ export class VideoPushService {
 
     const queue = this.redisQueue();
     const app = this.firebaseAdmin.getApp();
-    if (!app && !queue) {
+    if (!app && !queue && !options.requireDurableQueue) {
       if (!this.loggedMissingFirebase) {
         this.loggedMissingFirebase = true;
         this.logger.warn(
@@ -454,13 +454,14 @@ export class VideoPushService {
     });
     if (!channel?.isActive) return;
 
-    if (queue) {
+    if (queue || options.requireDurableQueue) {
       const rows = await this.eligibleRecipients(video.channelId);
       const recipients = rows.filter((row) => row.token).map(({ id, userId }) => ({ id, userId }));
       if (recipients.length === 0) {
         this.logger.log(`Skipping video push for ${video.id}: no eligible Android devices`);
         return;
       }
+      if (!queue) throw new Error('Durable video push queue unavailable');
       const now = Date.now();
       const expiresAt = Math.min(now + QUEUE_LIFETIME_MS, pubDate.getTime() + FRESHNESS_WINDOW_MS);
       const payload = this.pushData(video, video.channelId, pubDate);
@@ -481,9 +482,13 @@ export class VideoPushService {
           this.logger.log(`Queued video push for ${video.id}: ${count} batch(es)`);
           void this.drainVideoPushQueue();
         } else if (count < 0) {
+          if (options.requireDurableQueue && count !== -2) {
+            throw new Error('Durable video push queue is full');
+          }
           this.logger.warn(`Video push skipped for ${video.id}: ${count === -2 ? 'channel burst cap' : 'queue capacity'}`);
         }
-      } catch (_) {
+      } catch (error) {
+        if (options.requireDurableQueue) throw error;
         // The write may have committed even if the response was lost. Do not
         // send directly and risk duplicating those queued notifications.
         this.logger.warn(`Could not confirm Redis video push enqueue for ${video.id}`);

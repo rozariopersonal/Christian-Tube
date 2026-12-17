@@ -96,6 +96,36 @@ describe('VideoPushService', () => {
     expect(msg.android.priority).toBe('high');
   });
 
+  it('requires the Redis queue for a relayed push instead of falling back to direct Firebase', async () => {
+    const { service, sendEachForMulticast } = makeVideoPushService();
+    await expect(service.notifyNewVideoIfEligible(baseVideo, { requireDurableQueue: true }))
+      .rejects.toThrow('Durable video push queue unavailable');
+    expect(sendEachForMulticast).not.toHaveBeenCalled();
+  });
+
+  it('does not require Redis when a relayed upload has no eligible devices', async () => {
+    const { service, sendEachForMulticast } = makeVideoPushService({ tokens: [] });
+    await expect(service.notifyNewVideoIfEligible(baseVideo, { requireDurableQueue: true }))
+      .resolves.toBeUndefined();
+    expect(sendEachForMulticast).not.toHaveBeenCalled();
+  });
+
+  it('surfaces queue-full and uncertain Redis outcomes to the relay and accepts a deduplicated result', async () => {
+    const { service, cache, sendEachForMulticast } = makeVideoPushService();
+    cache.isEnabled.mockReturnValue(true);
+    cache.evalQueueScript
+      .mockResolvedValueOnce(-1)
+      .mockRejectedValueOnce(new Error('uncertain queue write'))
+      .mockResolvedValueOnce(0);
+    await expect(service.notifyNewVideoIfEligible(baseVideo, { requireDurableQueue: true }))
+      .rejects.toThrow('Durable video push queue is full');
+    await expect(service.notifyNewVideoIfEligible(baseVideo, { requireDurableQueue: true }))
+      .rejects.toThrow('uncertain queue write');
+    await expect(service.notifyNewVideoIfEligible(baseVideo, { requireDurableQueue: true }))
+      .resolves.toBeUndefined();
+    expect(sendEachForMulticast).not.toHaveBeenCalled();
+  });
+
   it('routes SHORT videos to /shorts?id=<videoId>', async () => {
     const { service, sendEachForMulticast } = makeVideoPushService();
     await service.notifyNewVideoIfEligible({
