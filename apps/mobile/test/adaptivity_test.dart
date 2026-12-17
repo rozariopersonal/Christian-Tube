@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:go_router/go_router.dart';
 import 'package:mobile/core/layout/adaptivity.dart';
 import 'package:mobile/core/layout/content_width.dart';
 import 'package:mobile/core/theme/app_tokens.dart';
@@ -164,6 +165,19 @@ void main() {
     });
   });
 
+  testWidgets('Channels header action navigates on a compact phone', (tester) async {
+    setSurfaceSize(tester, 320, 640);
+    final router = GoRouter(routes: [
+      GoRoute(path: '/', builder: (_, __) => const VideoFeedScreen()),
+      GoRoute(path: '/channels', builder: (_, __) => const Scaffold(body: Text('Channel directory'))),
+    ]);
+    addTearDown(router.dispose);
+    await tester.pumpWidget(MaterialApp.router(theme: testTheme(), routerConfig: router));
+    await tester.tap(find.byTooltip('Channels'));
+    await tester.pumpAndSettle();
+    expect(find.text('Channel directory'), findsOneWidget);
+  });
+
   group('VideoFeedScreen size matrix', () {
     for (final width in [320.0, 390.0, 600.0, 840.0, 1400.0, 2560.0]) {
       testWidgets('renders without overflow at $width logical px',
@@ -180,10 +194,15 @@ void main() {
         if (ScreenClass.ofWidth(width).isCompact) {
           expect(tester.widget<SyncAvatarButton>(avatar).radius, 15);
         }
+        final bell = find.byTooltip('Notifications');
+        final channels = find.byTooltip('Channels');
+        expect(tester.getSize(channels).width, greaterThanOrEqualTo(48));
+        expect(tester.getSize(channels).height, greaterThanOrEqualTo(48));
+        expect(tester.getSize(bell).width, greaterThanOrEqualTo(48));
+        expect(tester.getRect(bell).right, tester.getRect(channels).left);
         if (needsCollapsedActions(width)) {
           expect(find.byTooltip('More'), findsOneWidget);
         } else {
-          final bell = find.byTooltip('Notifications');
           final search = find.byTooltip('Search videos & moments');
           expect(tester.getSize(bell).width, greaterThanOrEqualTo(48));
           expect(tester.getSize(search).width, greaterThanOrEqualTo(48));

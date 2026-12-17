@@ -8,8 +8,10 @@ import '../../../shared/ui/bible_version_native_names.dart';
 import '../../../shared/ui/channel_follow_tile.dart';
 import '../../../shared/ui/language_meta.dart';
 import '../../auth/auth_service.dart';
+import '../../channels/channel_ranking.dart';
 import '../../channels/channel_service.dart';
 import '../../engines/scripture/services/bible_download_manager.dart';
+import '../user_service.dart';
 
 /// Sub-sections inside the Content & Feeds settings tab.
 enum ContentSettingsSection {
@@ -60,6 +62,7 @@ class _SettingsContentTabState extends State<SettingsContentTab> {
     _channelService = widget.channelService ?? ChannelService();
     _currentPref = _preferenceService.preferences;
     _channelService.addListener(_onChannelsChanged);
+    UserService().addListener(_onChannelsChanged);
     if (widget.channelService == null) {
       _channelService.fetchChannels();
     }
@@ -77,6 +80,7 @@ class _SettingsContentTabState extends State<SettingsContentTab> {
   @override
   void dispose() {
     _channelService.removeListener(_onChannelsChanged);
+    UserService().removeListener(_onChannelsChanged);
     _preferenceService.removeListener(_onPrefChanged);
     super.dispose();
   }
@@ -286,7 +290,11 @@ class _SettingsContentTabState extends State<SettingsContentTab> {
 
   Widget _buildChannelsView(BuildContext context) {
     final tokens = context.tokens;
-    final channels = _channelService.channels;
+    final channels = ChannelRanking.current(
+      preferredLanguages: _preferenceService.hasSavedPreferences
+          ? _currentPref.languages
+          : const [],
+    ).channels(_channelService.channels);
     final followedIds = _channelService.subscribedChannelIds;
 
     if (_channelService.isLoading && channels.isEmpty) {

@@ -15,6 +15,7 @@ import '../../../shared/services/reader_appearance.dart';
 import '../../../shared/services/reader_fonts_service.dart';
 import '../../../shared/ui/language_meta.dart';
 import '../../auth/auth_service.dart';
+import '../../channels/channel_ranking.dart';
 import '../../channels/channel_service.dart';
 import '../../engines/scripture/models/bible_version_meta.dart';
 import '../../engines/scripture/models/scripture_theme_state.dart';
@@ -255,7 +256,11 @@ class OnboardingController extends ChangeNotifier {
           .toList(growable: false);
 
   /// Channels matching the currently selected languages.
-  List<Channel> get filteredChannels {
+  List<Channel> get filteredChannels => ChannelRanking.current(
+        preferredLanguages: _state.selectedLanguages,
+      ).channels(_matchingChannels);
+
+  List<Channel> get _matchingChannels {
     final selected = _state.selectedLanguages
         .map((c) => LanguageMeta.canonicalCode(c))
         .toSet();
@@ -405,7 +410,7 @@ class OnboardingController extends ChangeNotifier {
     if (_channelService.subscribedChannelIds.isNotEmpty) {
       return Set<String>.from(_channelService.subscribedChannelIds);
     }
-    final matching = filteredChannels;
+    final matching = _matchingChannels;
     if (matching.isEmpty) return currentSelected;
     return matching.take(_maxAutoFollowTotal).map((c) => c.id).toSet();
   }

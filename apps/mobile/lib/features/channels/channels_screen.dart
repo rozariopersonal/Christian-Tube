@@ -13,6 +13,7 @@ import '../auth/auth_service.dart';
 import '../curated/screens/curated_video_detail_page.dart';
 import '../curated/services/curated_videos_service.dart';
 import 'channel_detail_screen.dart';
+import 'channel_ranking.dart';
 import 'channel_service.dart';
 import 'widgets/add_channel_sheet.dart';
 import 'widgets/request_channel_sheet.dart';
@@ -132,9 +133,10 @@ class _ChannelsScreenState extends State<ChannelsScreen>
     final isAdmin = _authService.isAdmin;
 
     return AnimatedBuilder(
-      animation: _channelService,
+      animation: Listenable.merge([_channelService, ChannelRanking.changes]),
       builder: (context, _) {
-        final channels = _channelService.channels;
+        final catalog = _channelService.channels;
+        final channels = isAdmin ? catalog : ChannelRanking.current().channels(catalog);
         final requests = _channelService.channelRequests;
         final pendingRequests =
             requests.where((r) => r['status'] == 'PENDING').toList();

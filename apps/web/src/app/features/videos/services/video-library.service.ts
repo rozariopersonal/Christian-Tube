@@ -40,6 +40,12 @@ export class VideoLibraryService {
 
   readonly watchLaterIds = computed(() => new Set(this.watchLater().map((v) => v.id)));
 
+  // Don't expose the previous profile's history while the cache reload effect is pending.
+  private readonly historyOwner = signal<string | null>(null);
+  readonly currentProfileHistory = computed(() =>
+    this.historyOwner() === (this.auth.currentUser()?.id ?? null) ? this.history() : [],
+  );
+
   private syncedForUserId: string | null | undefined = undefined;
 
   constructor() {
@@ -63,6 +69,7 @@ export class VideoLibraryService {
 
   private reloadFromUserCache(): void {
     this.history.set(this.readUserJson(HISTORY_STORAGE_KEY, []));
+    this.historyOwner.set(this.auth.currentUser()?.id ?? null);
     this.watchLater.set(this.readUserJson(WATCH_LATER_STORAGE_KEY, []));
     this.favouriteIds.set(this.readUserJson(FAVOURITE_VIDEOS_STORAGE_KEY, []));
     this.playheads.set(this.readUserJson(PLAYHEADS_STORAGE_KEY, {}));

@@ -12,6 +12,7 @@ import '../../shared/ui/content_filter_sheet.dart';
 import '../../shared/ui/sync_avatar_button.dart';
 import '../../shared/ui/video_card.dart';
 import '../auth/auth_service.dart';
+import '../channels/channel_ranking.dart';
 import '../channels/channel_service.dart';
 import '../curated/services/video_groups_service.dart';
 import '../discovery/controllers/feature_discovery_controller.dart';
@@ -188,7 +189,7 @@ class _VideoFeedScreenState extends State<VideoFeedScreen> {
         _discoveryController,
         HelpTourController.instance,
         UserSyncService.instance,
-        UserService(),
+        ChannelRanking.changes,
       ]),
       builder: (context, _) {
         final videos = _videoService.videos;
@@ -224,18 +225,11 @@ class _VideoFeedScreenState extends State<VideoFeedScreen> {
                     .toList(growable: false))
             : videos;
         final displayVideos = _applyStatusFilter(baseVideos, watchStatus);
-        final channels = _channelService.channels;
         final subscribedIds = _channelService.subscribedChannelIds;
-        final subscribedChannels =
-            channels.where((c) => subscribedIds.contains(c.id)).toList();
+        final subscribedChannels = ChannelRanking.current().channels(
+          _channelService.channels.where((c) => subscribedIds.contains(c.id)),
+        );
 
-        final channelFreq = <String, int>{};
-        for (final hist in userService.history) {
-          if (hist.type?.toUpperCase() == 'SHORT') continue;
-          if (hist.channelId.isNotEmpty) {
-            channelFreq[hist.channelId] = (channelFreq[hist.channelId] ?? 0) + 1;
-          }
-        }
         final channelOptions = subscribedChannels
             .map(
               (c) => FilterChannelOption(
@@ -245,7 +239,7 @@ class _VideoFeedScreenState extends State<VideoFeedScreen> {
               ),
             )
             .toList(growable: false);
-        final topChannels = rankFrequentChannels(channelOptions, channelFreq);
+        final topChannels = channelOptions.take(3).toList(growable: false);
         final groupOptions = _groupsService.groups
             .where((g) => g.videoCount > 0)
             .map(
@@ -298,102 +292,74 @@ class _VideoFeedScreenState extends State<VideoFeedScreen> {
                 ),
               ],
             ),
-            actions: collapseActions
-                ? [
-                    if (ScreenClass.of(context).isCompact)
-                      KeyedSubtree(
-                        key: TourTargetRegistry.instance
-                            .keyFor(TourKeySlot.feedSyncAvatar),
-                        child: SyncAvatarButton(
-                          authService: widget.authService,
-                          radius: _headerVisualSize / 2,
-                        ),
-                      ),
-                    PopupMenuButton<String>(
-                      key: TourTargetRegistry.instance
-                          .keyFor(TourKeySlot.feedOverflowMenu),
-                      icon: _notificationBadge(
-                        const Icon(Icons.more_vert, size: _headerVisualSize),
-                      ),
-                      tooltip: 'More',
-                      onSelected: (value) {
-                        switch (value) {
-                          case 'notifications':
-                            context.push('/notifications');
-                            break;
-                          case 'search':
-                            context.push('/search');
-                            break;
-                          case 'profile':
-                            context.push('/profile');
-                            break;
-                        }
-                      },
-                      itemBuilder: (context) => [
-                        const PopupMenuItem(
-                          value: 'notifications',
-                          child: ListTile(
-                            leading: Icon(Icons.notifications_outlined),
-                            title: Text('Notifications'),
-                            contentPadding: EdgeInsets.zero,
-                          ),
-                        ),
-                        const PopupMenuItem(
-                          value: 'search',
-                          child: ListTile(
-                            leading: AiSearchIcon(),
-                            title: Text('Search'),
-                            contentPadding: EdgeInsets.zero,
-                          ),
-                        ),
-                        const PopupMenuItem(
-                          value: 'profile',
-                          child: ListTile(
-                            leading: Icon(Icons.account_circle),
-                            title: Text('Profile'),
-                            contentPadding: EdgeInsets.zero,
-                          ),
-                        ),
-                      ],
+            actions: [
+              IconButton(
+                iconSize: _headerVisualSize,
+                constraints: _headerActionConstraints,
+                visualDensity: VisualDensity.standard,
+                icon: _notificationBadge(
+                  const Icon(Icons.notifications_outlined, size: _headerVisualSize),
+                ),
+                tooltip: 'Notifications',
+                onPressed: () => context.push('/notifications'),
+              ),
+              IconButton(
+                iconSize: _headerVisualSize,
+                constraints: _headerActionConstraints,
+                visualDensity: VisualDensity.standard,
+                icon: const Icon(Icons.subscriptions_outlined),
+                tooltip: 'Channels',
+                onPressed: () => context.push('/channels'),
+              ),
+              if (!collapseActions)
+                IconButton(
+                  key: TourTargetRegistry.instance.keyFor(TourKeySlot.feedSearchBtn),
+                  iconSize: _headerVisualSize,
+                  constraints: _headerActionConstraints,
+                  visualDensity: VisualDensity.standard,
+                  icon: const AiSearchIcon(size: _headerVisualSize),
+                  tooltip: 'Search videos & moments',
+                  onPressed: () => context.push('/search'),
+                ),
+              if (ScreenClass.of(context).isCompact)
+                Padding(
+                  padding: collapseActions
+                      ? EdgeInsets.zero
+                      : const EdgeInsets.only(right: 8, left: 2),
+                  child: KeyedSubtree(
+                    key: TourTargetRegistry.instance.keyFor(TourKeySlot.feedSyncAvatar),
+                    child: SyncAvatarButton(
+                      authService: widget.authService,
+                      radius: _headerVisualSize / 2,
                     ),
-                  ]
-                : [
-                    IconButton(
-                      iconSize: _headerVisualSize,
-                      constraints: _headerActionConstraints,
-                      visualDensity: VisualDensity.standard,
-                      icon: _notificationBadge(
-                        const Icon(
-                          Icons.notifications_outlined,
-                          size: _headerVisualSize,
-                        ),
+                  ),
+                ),
+              if (collapseActions)
+                PopupMenuButton<String>(
+                  key: TourTargetRegistry.instance.keyFor(TourKeySlot.feedOverflowMenu),
+                  icon: const Icon(Icons.more_vert, size: _headerVisualSize),
+                  tooltip: 'More',
+                  onSelected: (value) => context.push('/$value'),
+                  itemBuilder: (context) => const [
+                    PopupMenuItem(
+                      value: 'search',
+                      child: ListTile(
+                        leading: AiSearchIcon(),
+                        title: Text('Search'),
+                        contentPadding: EdgeInsets.zero,
                       ),
-                      tooltip: 'Notifications',
-                      onPressed: () => context.push('/notifications'),
                     ),
-                    IconButton(
-                      key: TourTargetRegistry.instance
-                          .keyFor(TourKeySlot.feedSearchBtn),
-                      iconSize: _headerVisualSize,
-                      constraints: _headerActionConstraints,
-                      visualDensity: VisualDensity.standard,
-                      icon: const AiSearchIcon(size: _headerVisualSize),
-                      tooltip: 'Search videos & moments',
-                      onPressed: () => context.push('/search'),
-                    ),
-                    if (ScreenClass.of(context).isCompact)
-                      Padding(
-                        padding: const EdgeInsets.only(right: 8, left: 2),
-                        child: KeyedSubtree(
-                          key: TourTargetRegistry.instance
-                              .keyFor(TourKeySlot.feedSyncAvatar),
-                          child: SyncAvatarButton(
-                            authService: widget.authService,
-                            radius: _headerVisualSize / 2,
-                          ),
-                        ),
+                    PopupMenuItem(
+                      value: 'profile',
+                      child: ListTile(
+                        leading: Icon(Icons.account_circle),
+                        title: Text('Profile'),
+                        contentPadding: EdgeInsets.zero,
                       ),
+                    ),
                   ],
+                ),
+            ],
             bottom: PreferredSize(
               preferredSize: const Size.fromHeight(48),
               child: ContentFilterBar(

@@ -6,7 +6,9 @@ import { vi } from 'vitest';
 import { ApiService } from '../../../core/api/api.service';
 import { AuthService } from '../../../core/auth/auth.service';
 import { UserSyncService } from '../../../core/services/user-sync.service';
-import { normalizeChannelRequest } from '../models/channel.model';
+import { ContentPreferencesService } from '../../../core/services/content-preferences.service';
+import { VideoLibraryService } from '../../videos/services/video-library.service';
+import { normalizeChannel, normalizeChannelRequest } from '../models/channel.model';
 import { ChannelService } from './channel.service';
 
 describe('ChannelService (requests & YouTube search)', () => {
@@ -17,6 +19,8 @@ describe('ChannelService (requests & YouTube search)', () => {
     delete: ReturnType<typeof vi.fn>;
   };
   let isAdminSig: ReturnType<typeof signal<boolean>>;
+  let preferredLanguages: ReturnType<typeof signal<string[]>>;
+  let history: ReturnType<typeof signal<{ video: { id: string; channelId: string } }[]>>;
 
   beforeEach(() => {
     apiMock = {
@@ -25,10 +29,14 @@ describe('ChannelService (requests & YouTube search)', () => {
       delete: vi.fn().mockReturnValue(of({})),
     };
     isAdminSig = signal(false);
+    preferredLanguages = signal<string[]>([]);
+    history = signal<{ video: { id: string; channelId: string } }[]>([]);
 
     TestBed.configureTestingModule({
       providers: [
         ChannelService,
+        { provide: ContentPreferencesService, useValue: { preferredLanguages } },
+        { provide: VideoLibraryService, useValue: { currentProfileHistory: history } },
         { provide: ApiService, useValue: apiMock },
         {
           provide: AuthService,
@@ -54,6 +62,20 @@ describe('ChannelService (requests & YouTube search)', () => {
       ],
     });
     service = TestBed.inject(ChannelService);
+  });
+
+  it('reactively ranks public and followed channels without changing the admin source list', () => {
+    service.channels.set([
+      normalizeChannel({ id: 'fr', title: 'Alpha', language: 'fr' }),
+      normalizeChannel({ id: 'ta', title: 'Zeta', language: 'ta' }),
+      normalizeChannel({ id: 'hidden', title: 'Hidden', isActive: false }),
+    ]);
+    service.subscribedIds.set(['fr', 'ta', 'hidden']);
+    preferredLanguages.set(['ta']);
+    expect(service.rankedChannels().map(({ id }) => id)).toEqual(['ta', 'fr']);
+    history.set([{ video: { id: 'one', channelId: 'fr' } }]);
+    expect(service.subscribedChannels().map(({ id }) => id)).toEqual(['fr', 'ta']);
+    expect(service.channels().map(({ id }) => id)).toEqual(['fr', 'ta', 'hidden']);
   });
 
   it('normalizes legacy channel requests without channelName', () => {

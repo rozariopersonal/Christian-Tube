@@ -41,7 +41,7 @@ describe('Moments Ask AI', () => {
         { provide: ScreenClassService, useValue: { isCompact: () => false } },
         { provide: WebAnalyticsService, useValue: { trackFeatureAction: tracks } },
         { provide: ChannelService, useValue: {
-          channels: () => [], subscribedIds: () => [],
+          rankedChannels: () => [], subscribedIds: () => [],
           fetchChannels: vi.fn(), loadSubscriptions: vi.fn(),
         } },
         { provide: SermonRagService, useValue: { searchMoments: search } },

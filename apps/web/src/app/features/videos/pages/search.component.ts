@@ -596,7 +596,7 @@ export class SearchComponent implements OnInit, OnDestroy {
     const q = this.query().trim().toLowerCase();
     if (!q) return [];
     return this.channels
-      .channels()
+      .rankedChannels()
       .filter(
         (c) =>
           c.title.toLowerCase().includes(q) ||
