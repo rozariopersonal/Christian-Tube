@@ -1,6 +1,7 @@
 import 'package:flutter/foundation.dart';
 import 'package:mobile/shared/services/reader_appearance.dart';
 import '../models/article_data.dart';
+import '../models/article_notice_target.dart';
 import '../services/article_sync_service.dart';
 
 class ArticleReaderState {
@@ -30,6 +31,7 @@ class ArticleReaderState {
 class ArticleReaderController extends ChangeNotifier {
   final String articleId;
   final String lang;
+  final ArticleNoticeTarget? noticeTarget;
   final ArticleSyncService _syncService;
   final ReaderAppearance appearance = ReaderAppearance();
 
@@ -40,6 +42,7 @@ class ArticleReaderController extends ChangeNotifier {
   ArticleReaderController(
     this.articleId, {
     this.lang = 'en',
+    this.noticeTarget,
     ArticleSyncService? syncService,
   }) : _syncService = syncService ?? ArticleSyncService() {
     appearance.addListener(notifyListeners);
@@ -59,7 +62,12 @@ class ArticleReaderController extends ChangeNotifier {
     notifyListeners();
 
     try {
-      final data = await _syncService.getArticle(articleId, lang: lang);
+      final target = noticeTarget;
+      final data = target == null
+          ? await _syncService.getArticle(articleId, lang: lang)
+          : await _syncService.getArticle(
+              articleId, lang: lang, noticeTarget: target,
+            );
       if (_disposed) return;
       _state = _state.copyWith(isLoading: false, article: data);
     } catch (e) {

@@ -767,6 +767,9 @@ model ContentNotice {
   kind        String
   targetId   String
   targetName String
+  articleLanguage String?
+  releaseRevision String?
+  articleScope String?
   publishedAt DateTime @default(now())
   followers   String[]
   nextAttempt DateTime?
@@ -784,4 +787,17 @@ model ContentNotice {
 model ChannelRevocation {
   channelId String   @id
   removedAt DateTime
+}
+
+model ArticleNoticeCheckpoint {
+  scope    String @id
+  revision String
+  seen     Json
+}
+
+model ArticleNoticeReceipt {
+  scope    String
+  revision String
+
+  @@id([scope, revision])
 }

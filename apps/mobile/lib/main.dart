@@ -511,6 +511,8 @@ class _ChristianAppState extends State<ChristianApp> {
                 final articleId = state.pathParameters['id'] ?? '';
                 final extra = state.extra;
                 final extraMap = extra is Map<String, dynamic> ? extra : null;
+                final notice = extra is ContentNotice ? extra : null;
+                final target = notice?.article;
                 final lang = (state.uri.queryParameters['lang'] ??
                         extraMap?['lang'] as String?)
                     ?.trim();
@@ -518,8 +520,12 @@ class _ChristianAppState extends State<ChristianApp> {
                   key: state.pageKey,
                   child: ArticleReaderScreen(
                     articleId: articleId,
-                    initialTitle: extraMap?['title'] as String?,
+                    initialTitle: notice?.title ?? extraMap?['title'] as String?,
                     lang: (lang == null || lang.isEmpty) ? 'en' : lang,
+                    noticeTarget: target?.id == articleId &&
+                            target?.language == lang
+                        ? target
+                        : null,
                   ),
                 );
               },
@@ -669,6 +675,11 @@ class _ChristianAppState extends State<ChristianApp> {
   }
 
   Future<void> _openContentNotice(ContentNotice notice) async {
+    final article = notice.article;
+    if (article != null) {
+      if (mounted) _router.push(article.readerUri.toString(), extra: notice);
+      return;
+    }
     final revocations = ChannelRevocations.instance;
     try {
       await revocations.load();

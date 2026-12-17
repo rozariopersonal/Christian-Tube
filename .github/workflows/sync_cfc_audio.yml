@@ -11,10 +11,16 @@ on:
 permissions:
   contents: write
 
+concurrency:
+  group: christianapp-cfc-content-release
+  cancel-in-progress: false
+
 jobs:
   sync-content:
     name: Sync CFC Audio and Articles
     runs-on: ubuntu-latest
+    outputs:
+      article_revision: ${{ steps.publish.outputs.article_revision }}
 
     steps:
       - name: Checkout Repository with Submodules
@@ -36,16 +42,20 @@ jobs:
           git -C releases checkout -B main origin/main
 
       - name: Run Synchronizers
+        id: sync
         timeout-minutes: 30
         run: |
           set -e
           AUDIO_OK=true; ARTICLES_OK=true; LANGS_OK=true
           node tool/sync_cfc_audio.js  || { echo "::error::Audio sync failed"; AUDIO_OK=false; }
-          node tool/sync_cfc_articles.js || { echo "::error::English articles sync failed"; ARTICLES_OK=false; }
-          node tool/sync_cfc_articles.js --langs=all || { echo "::error::Language articles sync failed"; LANGS_OK=false; }
+          node tool/sync_cfc_articles.js --require-complete || { echo "::error::English articles sync failed"; ARTICLES_OK=false; }
+          node tool/sync_cfc_articles.js --langs=all --require-complete || { echo "::error::Language articles sync failed"; LANGS_OK=false; }
           if [ "$AUDIO_OK" = false ] && [ "$ARTICLES_OK" = false ] && [ "$LANGS_OK" = false ]; then
             echo "::error::All synchronizers failed"
             exit 1
+          fi
+          if [ "$ARTICLES_OK" = true ] && [ "$LANGS_OK" = true ]; then
+            echo "articles_complete=true" >> "$GITHUB_OUTPUT"
           fi
           if [ -n "$(git -C releases status --porcelain articles/)" ]; then
             echo "Article changes detected; rebuilding recent.json and offline SQLite packages..."
@@ -53,7 +63,9 @@ jobs:
           fi
 
       - name: Commit and Push Releases Updates
+        id: publish
         env:
+          ARTICLES_COMPLETE: ${{ steps.sync.outputs.articles_complete }}
           RELEASES_TOKEN: ${{ secrets.RELEASE_PAT || secrets.GITHUB_TOKEN }}
         run: |
           set -e
@@ -86,6 +98,7 @@ jobs:
               m.revision = new Date().toISOString().replace(/[-:TZ.]/g, "").slice(0, 14);
               fs.writeFileSync(p, JSON.stringify(m, null, 2) + "\n");
             '
+            before=$(git rev-parse HEAD)
             git add audio/ articles/ manifest.json
             git commit -m "chore(data): sync CFC India audio and articles [skip ci]"
             push_head "${RELEASES_TOKEN}" || {
@@ -93,6 +106,20 @@ jobs:
               exit 1
             }
 
+            revision=$(git rev-parse HEAD)
+            if [ "$ARTICLES_COMPLETE" = true ]; then
+              remote=$(git remote get-url origin)
+              remote_ref=$(git -c credential.helper= ls-remote "https://x-access-token:${RELEASES_TOKEN}@${remote#https://}" refs/heads/main)
+              published=${remote_ref%%$'\t'*}
+              if [ "$published" = "$revision" ]; then
+                candidate=$(node ../tool/article_publish_candidate.cjs . "$before" "$revision")
+                if [ "$candidate" = "$revision" ]; then
+                  echo "article_revision=$revision" >> "$GITHUB_OUTPUT"
+                fi
+              else
+                echo "::warning::Releases main moved after publication; not signaling an obsolete revision."
+              fi
+            fi
             cd ..
             # Do not commit the releases/ submodule pointer back to Christian-Tube main:
             # clients stream data live from Christian-Tube-Releases@main via CDN, and
@@ -113,3 +140,26 @@ jobs:
             echo "No data changes detected. Everything is up to date."
             echo "Data in releases/ is up to date. Zero changes." >> $GITHUB_STEP_SUMMARY
           fi
+
+  signal-alpha-articles:
+    if: |
+      github.repository == 'rozariopersonal/Christian-Tube' &&
+      github.ref == 'refs/heads/develop' && needs.sync-content.result == 'success' &&
+      needs.sync-content.outputs.article_revision != ''
+    needs: sync-content
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    environment: Alpha
+    steps:
+      - uses: actions/checkout@v4
+        if: vars.ARTICLE_ALPHA_AUTO_SIGNAL == 'true'
+        with:
+          persist-credentials: false
+      - name: Queue verified article revision
+        if: vars.ARTICLE_ALPHA_AUTO_SIGNAL == 'true'
+        env:
+          ARTICLE_PUBLISH_ORIGIN: ${{ vars.ARTICLE_ALPHA_PUBLISH_ORIGIN }}
+          ARTICLE_PUBLISH_SECRET: ${{ secrets.ARTICLE_ALPHA_PUBLISH_SECRET }}
+          ARTICLE_REVISION: ${{ needs.sync-content.outputs.article_revision }}
+        run: node tool/article_publish_signal.cjs

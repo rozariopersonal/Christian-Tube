@@ -10,21 +10,26 @@ import 'package:path_provider/path_provider.dart';
 import 'package:sqflite/sqflite.dart';
 import '../../../shared/ui/language_meta.dart';
 import '../models/article_data.dart';
+import '../models/article_notice_target.dart';
 
 class ArticleSyncService {
   static final ArticleSyncService _instance = ArticleSyncService._internal();
   factory ArticleSyncService() => _instance;
-  ArticleSyncService._internal();
-
-  final Map<String, ArticleData> _memoryCache = {};
-  final Map<String, Database> _openDbs = {};
-  final Map<String, Future<Database?>> _openingDbs = {};
-  final Dio _dio = Dio(
+  ArticleSyncService._internal({Dio? dio}) : _dio = dio ?? Dio(
     BaseOptions(
       connectTimeout: const Duration(seconds: 10),
       receiveTimeout: const Duration(seconds: 15),
     ),
   );
+
+  @visibleForTesting
+  factory ArticleSyncService.withClient(Dio dio) =>
+      ArticleSyncService._internal(dio: dio);
+
+  final Map<String, ArticleData> _memoryCache = {};
+  final Map<String, Database> _openDbs = {};
+  final Map<String, Future<Database?>> _openingDbs = {};
+  final Dio _dio;
 
   Future<String> _getCacheDirectory() async {
     final docs = await getApplicationDocumentsDirectory();
@@ -212,7 +217,14 @@ class ArticleSyncService {
       .replaceAll('%', '\\%')
       .replaceAll('_', '\\_');
 
-  Future<ArticleData?> getArticle(String articleId, {String? lang}) async {
+  Future<ArticleData?> getArticle(
+    String articleId, {
+    String? lang,
+    ArticleNoticeTarget? noticeTarget,
+  }) async {
+    if (noticeTarget != null) {
+      return _loadAnnouncedArticle(noticeTarget);
+    }
     final code = (lang == null || lang.trim().isEmpty)
         ? 'en'
         : lang.trim().toLowerCase();
@@ -297,6 +309,94 @@ class ArticleSyncService {
     }
 
     throw Exception('Failed to load article. Please check your internet connection.');
+  }
+
+  Future<ArticleData> _loadAnnouncedArticle(ArticleNoticeTarget target) async {
+    final code = target.language;
+    final id = target.id;
+    final revision = target.revision;
+    final key = '$code/notice/$id/${revision ?? ReleaseAssets.revision}';
+    bool usable(ArticleData? article) =>
+        article != null &&
+        article.id == id &&
+        article.lines.any((line) => line.text.trim().isNotEmpty);
+
+    final cached = _memoryCache[key];
+    if (usable(cached)) return cached!;
+
+    File? file;
+    if (!kIsWeb) {
+      try {
+        final cache = await _getCacheDirectory();
+        final dataset = (revision ?? ReleaseAssets.revision)
+            .replaceAll(RegExp(r'[^\w]'), '_');
+        file = File(p.join(cache, 'notices', code, id, '$dataset.json'));
+        final disk = await _readAnnouncementCache(file);
+        if (usable(disk)) return _memoryCache[key] = disk!;
+      } catch (e) {
+        debugPrint('Article announcement cache unavailable: $e');
+      }
+    }
+
+    final fallback = await _loadFromInstalledSqlite(code, id);
+    if (revision == null && usable(fallback)) return fallback!;
+
+    // Use only the configured repository and validated identity segments. A
+    // pinned lookup never substitutes content from the moving main branch.
+    final urls = GitHubDataService.languageArticleUrls(
+      code, id, releaseCommit: revision,
+    );
+    // Without a pin the CDN's main pointer can lag the source repository.
+    for (final url in revision == null ? urls.reversed : urls) {
+      try {
+        final response = await _dio.get<String>(
+          url,
+          options: Options(responseType: ResponseType.plain),
+        );
+        if (response.statusCode != 200 || response.data == null) continue;
+        final article = ArticleData.fromJson(
+          jsonDecode(response.data!) as Map<String, dynamic>,
+        );
+        if (!usable(article)) continue;
+        if (file != null) {
+          try {
+            await file.parent.create(recursive: true);
+            await file.writeAsString(response.data!, flush: true);
+          } catch (e) {
+            debugPrint('Could not cache article announcement: $e');
+          }
+        }
+        return _memoryCache[key] = article;
+      } catch (e) {
+        debugPrint('Article announcement body unavailable: $e');
+      }
+    }
+    if (usable(fallback)) return fallback!;
+
+    // An existing non-announcement download for the same edition/article is
+    // still readable offline, but isn't put into the pinned revision cache.
+    final dataset = ReleaseAssets.revision.trim().replaceAll(RegExp(r'[^\w]'), '_');
+    final suffix = dataset.isEmpty ? '' : '_$dataset';
+    final previous = _memoryCache['$code/$id$suffix'];
+    if (usable(previous)) return previous!;
+    if (!kIsWeb) {
+      try {
+        final disk = await _readAnnouncementCache(
+          File(p.join(await _getCacheDirectory(), '${code}_$id$suffix.json')),
+        );
+        if (usable(disk)) return disk!;
+      } catch (_) {
+        // Cache is best effort; the reader exposes a retry.
+      }
+    }
+    throw Exception('Article unavailable. Check your connection and retry.');
+  }
+
+  Future<ArticleData?> _readAnnouncementCache(File file) async {
+    if (!await file.exists()) return null;
+    return ArticleData.fromJson(
+      jsonDecode(await file.readAsString()) as Map<String, dynamic>,
+    );
   }
 
   /// Deletes disk-cache files for [articleId] under [code] that belong to a

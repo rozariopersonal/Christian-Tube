@@ -16,6 +16,7 @@ import 'dart:convert';
 import 'package:mobile/core/config/app_config.dart';
 import 'package:mobile/core/models/user.dart';
 import 'package:mobile/features/auth/services/auth_token_store.dart';
+import 'package:mobile/features/notifications/services/content_notice.dart';
 import 'package:mobile/features/notifications/services/pending_content_notices.dart';
 import 'package:shared_preferences_platform_interface/shared_preferences_async_platform_interface.dart';
 import 'package:shared_preferences_platform_interface/in_memory_shared_preferences_async.dart';
@@ -496,10 +497,12 @@ void main() {
         'type': 'content_notice',
         'schemaVersion': '1',
         'noticeId': 'cold-open',
-        'kind': 'channel_added',
-        'title': 'New channel',
-        'body': 'A channel is available.',
-        'channelId': 'UC_new',
+        'kind': 'article_added',
+        'title': 'New article',
+        'body': 'A Tamil article is available.',
+        'articleId': '2026_12_17',
+        'language': 'ta',
+        'revision': '0123456789abcdef0123456789abcdef01234567',
         'publishedAt': '2026-12-17T00:00:00Z',
         'route': '/watch/ignore',
       });
@@ -553,6 +556,11 @@ void main() {
       expect(coldTap['notificationOwner'], 'tap-reader');
       expect(coldTap['noticeId'], 'cold-open');
       expect(coldTap, isNot(contains('route')));
+      final article = ContentNotice.parse(
+        Map<String, dynamic>.from(coldTap),
+      )!.article!;
+      expect(article.readerUri.toString(), '/article/2026_12_17?lang=ta');
+      expect(article.revision, contentMessage.data['revision']);
 
       openedController.add(
         const RemoteMessage(

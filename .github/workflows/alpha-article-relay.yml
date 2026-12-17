@@ -1,0 +1,46 @@
+name: Alpha article relay
+on:
+  workflow_dispatch:
+    inputs:
+      baseline_only:
+        description: "Queue the current published revision for first-time baseline instead of deploying"
+        type: boolean
+        default: false
+        required: true
+permissions:
+  contents: read
+concurrency:
+  group: christianapp-alpha-article-relay
+  cancel-in-progress: false
+jobs:
+  deploy:
+    if: github.repository == 'rozariopersonal/Christian-Tube' && github.ref == 'refs/heads/develop'
+    runs-on: ubuntu-latest
+    environment: Alpha
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - name: Deploy isolated Alpha Worker and queues
+        if: ${{ !inputs.baseline_only }}
+        env:
+          CLOUDFLARE_ACCOUNT_ID: 8aec15f9a0d3de0099a598421b355f30
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          RENDER_API_KEY: ${{ secrets.RENDER_API_KEY }}
+          ARTICLE_PUBLISH_SECRET: ${{ secrets.ARTICLE_ALPHA_PUBLISH_SECRET }}
+        run: bash scripts/deploy-alpha-article-relay.sh
+
+      - name: Queue initial Alpha baseline
+        if: inputs.baseline_only && vars.ARTICLE_ALPHA_AUTO_SIGNAL != 'true'
+        env:
+          ARTICLE_PUBLISH_SECRET: ${{ secrets.ARTICLE_ALPHA_PUBLISH_SECRET }}
+          ARTICLE_PUBLISH_ORIGIN: ${{ vars.ARTICLE_ALPHA_PUBLISH_ORIGIN }}
+        run: |
+          set -euo pipefail
+          git ls-remote --exit-code https://github.com/rozariopersonal/Christian-Tube-Releases.git refs/heads/main |
+            cut -f1 > "$RUNNER_TEMP/article-baseline-sha"
+          ARTICLE_REVISION=$(cat "$RUNNER_TEMP/article-baseline-sha") node tool/article_publish_signal.cjs

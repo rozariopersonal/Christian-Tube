@@ -287,12 +287,18 @@ static List<String> wftwManifestUrls() =>
 
   /// Live article body for [articleId] in [lang]. English articles live flat
   /// under `articles/wftw/`, other languages under `articles/{lang}/`.
-  static List<String> languageArticleUrls(String lang, String articleId) {
-    if (lang.trim().isEmpty || lang == 'en') {
-      return wftwArticleUrls(articleId);
-    }
+  static List<String> languageArticleUrls(
+    String lang,
+    String articleId, {
+    String? releaseCommit,
+  }) {
+    final directory = lang.trim().isEmpty || lang == 'en'
+        ? 'wftw'
+        : lang.toLowerCase();
     return ReleaseAssets.urlsFor(
-        'articles/${lang.toLowerCase()}/$articleId.json');
+      'articles/$directory/$articleId.json',
+      releaseCommit: releaseCommit,
+    );
   }
 
   // ── Audio Sermons & Series ───────────────────────────────────────────────
