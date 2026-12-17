@@ -11,6 +11,7 @@ class ContentNotice {
     required this.publishedAt,
     this.channelId,
     this.channelName,
+    this.channelThumbnail,
     this.article,
   });
 
@@ -21,12 +22,25 @@ class ContentNotice {
   final DateTime publishedAt;
   final String? channelId;
   final String? channelName;
+  final String? channelThumbnail;
   final ArticleNoticeTarget? article;
 
   static String? validChannelId(Object? value) =>
       value is String && RegExp(r'^[A-Za-z0-9_-]{1,128}$').hasMatch(value)
           ? value
           : null;
+
+  static String? safeChannelThumbnail(Object? value) {
+    if (value is! String || value.length > 512) return null;
+    final uri = Uri.tryParse(value);
+    if (uri == null || uri.scheme != 'https' || uri.userInfo.isNotEmpty ||
+        (uri.hasPort && uri.port != 443) ||
+        !const {'yt3.ggpht.com', 'yt3.googleusercontent.com', 'i.ytimg.com'}
+            .contains(uri.host)) {
+      return null;
+    }
+    return uri.toString();
+  }
 
   bool get removesChannel => kind == 'channel_removed' && channelId != null;
   bool get opensChannel => kind == 'channel_added' && channelId != null;
@@ -52,6 +66,9 @@ class ContentNotice {
       publishedAt: date,
       channelId: validChannelId(data['channelId']),
       article: kind == 'article_added' ? ArticleNoticeTarget.parse(data) : null,
+      channelThumbnail: kind == 'channel_added'
+          ? safeChannelThumbnail(data['channelThumbnail'])
+          : null,
       channelName: data['channelName'] is String ? data['channelName'] as String : null,
     );
   }
@@ -65,6 +82,7 @@ class ContentNotice {
     'body': body,
     'channelId': channelId,
     'channelName': channelName,
+    if (channelThumbnail != null) 'channelThumbnail': channelThumbnail,
     if (article case final target?) ...{
       'articleId': target.id,
       'language': target.language,

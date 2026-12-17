@@ -107,10 +107,10 @@ class NotificationService {
     FlutterLocalNotificationsPlugin? pluginOverride,
     bool requestPermission = true,
   }) async {
-    const AndroidInitializationSettings initializationSettingsAndroid =
-        AndroidInitializationSettings('@mipmap/ic_launcher');
+    final initializationSettingsAndroid =
+        AndroidInitializationSettings(AppConfig.androidNotificationIcon);
 
-    const InitializationSettings initializationSettings = InitializationSettings(
+    final initializationSettings = InitializationSettings(
       android: initializationSettingsAndroid,
     );
 
@@ -177,6 +177,7 @@ class NotificationService {
     required String title,
     required String body,
     String? payload,
+    Uint8List? avatarBytes,
   }) async {
     final AndroidNotificationDetails androidDetails = AndroidNotificationDetails(
       '${AppConfig.instanceId}_main_channel',
@@ -184,6 +185,7 @@ class NotificationService {
       channelDescription: 'Notifications for new ${AppConfig.appName} videos and updates',
       importance: Importance.max,
       priority: Priority.high,
+      largeIcon: avatarBytes == null ? null : ByteArrayAndroidBitmap(avatarBytes),
       showWhen: true,
     );
 

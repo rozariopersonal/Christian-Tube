@@ -6,6 +6,8 @@ import 'package:package_info_plus/package_info_plus.dart';
 
 class AppConfig {
   static String instanceId = 'christian_tube';
+  static String get androidNotificationIcon =>
+      instanceId == 'christian_tube' ? 'ic_stat_christianapp' : '@mipmap/ic_launcher';
   static String appName = 'ChristianApp';
   static String applicationId = 'org.rozario.christiantube.mobile';
   static String version = '2.0.0';
