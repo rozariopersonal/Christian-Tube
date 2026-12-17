@@ -158,7 +158,7 @@ export class AiSearchLauncherService {
     }
   }
 
-  buildReadVideoUrl(videoId: string, responseLanguage: string): string {
+  buildReadVideoUrl(videoId: string, responseLanguage: string | null): string {
     return this.buildGoogleAiUrl(this.responseLanguagePrefix(responseLanguage) +
       `Video: https://youtu.be/${videoId}\n` + AiSearchLauncherService.SERMON_ONLY +
       'Rewrite the spoken content as a readable article with short paragraphs and helpful headings. ' +
@@ -169,26 +169,27 @@ export class AiSearchLauncherService {
   confirmVideoChoice(approach: VideoAskAiApproach, value: string): void {
     const video = this.pendingVideo;
     if (!video) return;
+    const code = languageChoice(value);
+    if (!code) return;
+    const language = languageName(code);
+    this.setLanguage(code);
     if (approach === 'article') {
-      const language = normalizeReadingLanguage(value);
-      if (!language || language === 'source') return;
-      const history = readingLanguageHistory([language, ...this.recentReadingLanguages()]);
-      this.readingLanguagesState.set(history);
-      try {
-        localStorage.setItem(READING_KEY, JSON.stringify(history));
-      } catch {
-        // The open page can still remember the choice.
+      if (language) {
+        const history = readingLanguageHistory([language, ...this.recentReadingLanguages()]);
+        this.readingLanguagesState.set(history);
+        try {
+          localStorage.setItem(READING_KEY, JSON.stringify(history));
+        } catch {
+          // The open page can still remember the choice.
+        }
       }
       this.cancelFirstLanguage();
       this.openUrl(this.buildReadVideoUrl(video.videoId, language));
       return;
     }
-    const language = languageChoice(value);
-    if (!language) return;
-    this.setLanguage(language);
     this.cancelFirstLanguage();
     this.openUrl(this.buildVideoSummaryUrl({
-      ...video, responseLanguage: languageName(language), mode: this.preferences().modes.video,
+      ...video, responseLanguage: language, mode: 'detailed',
     }));
   }
 

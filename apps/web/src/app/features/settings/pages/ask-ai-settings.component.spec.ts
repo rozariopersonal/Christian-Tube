@@ -1,5 +1,6 @@
 import { TestBed } from '@angular/core/testing';
 import { vi } from 'vitest';
+import { ContentPreferencesService } from '../../../core/services/content-preferences.service';
 import { AiSearchLauncherService } from '../../../core/services/ai-search-launcher.service';
 import {
   AskAiLanguageDialogComponent,
@@ -23,6 +24,7 @@ function chooseLanguage(root: HTMLElement, name: string, detectChanges: () => vo
 describe('Ask AI settings and first-use dialog', () => {
   const nativeShowModal = Object.getOwnPropertyDescriptor(HTMLDialogElement.prototype, 'showModal');
   const showModal = vi.fn(function (this: HTMLDialogElement) { this.open = true; });
+  const nativeClose = Object.getOwnPropertyDescriptor(HTMLDialogElement.prototype, 'close');
 
   beforeEach(() => {
     localStorage.clear();
@@ -32,8 +34,13 @@ describe('Ask AI settings and first-use dialog', () => {
     Object.defineProperty(HTMLDialogElement.prototype, 'showModal', {
       configurable: true, writable: true, value: showModal,
     });
+    Object.defineProperty(HTMLDialogElement.prototype, 'close', {
+      configurable: true, writable: true,
+      value: function (this: HTMLDialogElement) { this.open = false; },
+    });
     TestBed.configureTestingModule({
       imports: [AskAiSettingsComponent, AskAiLanguageDialogComponent],
+      providers: [{ provide: ContentPreferencesService, useValue: { preferredLanguages: () => ['ta', 'en', 'ml'] } }],
     });
   });
 
@@ -41,6 +48,8 @@ describe('Ask AI settings and first-use dialog', () => {
     TestBed.resetTestingModule();
     localStorage.clear();
     vi.restoreAllMocks();
+    if (nativeClose) Object.defineProperty(HTMLDialogElement.prototype, 'close', nativeClose);
+    else Reflect.deleteProperty(HTMLDialogElement.prototype, 'close');
     if (nativeShowModal) {
       Object.defineProperty(HTMLDialogElement.prototype, 'showModal', nativeShowModal);
     } else {
@@ -154,84 +163,69 @@ describe('Ask AI settings and first-use dialog', () => {
     expect(prompt?.startsWith('Respond in Lushootseed.\n')).toBe(true);
   });
 
-  it('opens one video popup with article, breakdown, and a searchable language dropdown', () => {
+  it('uses a separate language picker and runs the selected video action directly', () => {
     const open = vi.spyOn(window, 'open').mockImplementation(() => null);
     const fixture = TestBed.createComponent(AskAiLanguageDialogComponent);
     const launcher = TestBed.inject(AiSearchLauncherService);
     const root = fixture.nativeElement as HTMLElement;
-    const search = (value: string) => {
-      const input = root.querySelector<HTMLInputElement>('input[type="search"]')!;
-      input.value = value;
-      input.dispatchEvent(new Event('input', { bubbles: true }));
-      fixture.detectChanges();
-    };
-    const pick = (label: string) => {
-      const button = [...root.querySelectorAll<HTMLButtonElement>('.results button')]
-        .find((item) => item.textContent?.trim().startsWith(label))!;
-      button.click();
-      fixture.detectChanges();
-    };
-    const submit = () => root.querySelector<HTMLButtonElement>('dialog button[type="submit"]')!;
-    const dropdown = () => root.querySelector<HTMLButtonElement>('.language-dropdown')!;
-    const approach = (name: string) => {
-      [...root.querySelectorAll<HTMLButtonElement>('.approaches button')]
-        .find((button) => button.textContent?.trim() === name)!.click();
-      fixture.detectChanges();
-    };
-    const expand = () => {
-      dropdown().click();
-      fixture.detectChanges();
-    };
-
+    const chip = () => root.querySelector<HTMLButtonElement>('.language-chip')!;
+    const actions = () => [...root.querySelectorAll<HTMLButtonElement>('.actions button')];
     launcher.setLanguage('en');
+    launcher.setMode('video', 'quick');
     launcher.launchVideoSummary({ videoId: 'video1' });
     fixture.detectChanges();
-    expect(root.querySelector('dialog h2')?.textContent).toBe('Ask AI');
-    expect(dropdown().textContent).toContain('English');
-    approach('Read as an article');
-    expect(submit().disabled).toBe(true);
-    expand();
-    expect(root.querySelector('.results')?.textContent).not.toContain('Match the source');
-    search('தமிழ்');
-    pick('Tamil');
-    expect(root.querySelector('input[type="search"]')).toBeNull();
-    submit().click();
-    fixture.detectChanges();
+    expect(chip().textContent).toContain('English');
+    expect(actions().map((button) => button.textContent?.trim()))
+      .toEqual(['Read as article', 'Give me detailed analysis']);
+    expect(root.querySelector('.picker[open]')).toBeNull();
 
-    const prompt = new URL(open.mock.calls[0][0] as string).searchParams.get('q');
-    expect(prompt?.startsWith('Respond in Tamil.\n')).toBe(true);
-    expect(prompt).toContain('https://youtu.be/video1');
-    expect(prompt).toContain('as a readable article');
-    expect(prompt).toContain('Remove filler and repetition');
-    expect(prompt).toContain('Do not add facts or reduce it to a summary');
-    expect(prompt).toContain('Focus only on the sermon');
-    expect(prompt).toContain('If no sermon is identifiable or accessible, say so');
-    expect(prompt).not.toContain('Recall Q&A');
-    expect(launcher.preferences().language).toBe('en');
-    expect(launcher.pendingContext()).toBeNull();
+    const originalAction = actions()[0];
+    chip().click();
+    fixture.detectChanges();
+    const picker = root.querySelector<HTMLDialogElement>('.picker[open]')!;
+    expect(picker).not.toBeNull();
+    expect([...picker.querySelectorAll('.results button')].slice(0, 3).map((b) => b.textContent?.trim().split(/\s/)[0]))
+      .toEqual(['English', 'Tamil', 'Malayalam']);
+    picker.dispatchEvent(new Event('cancel', { cancelable: true }));
+    fixture.detectChanges();
+    expect(root.querySelector('.picker[open]')).toBeNull();
+    expect(actions()[0]).toBe(originalAction);
+    expect(open).not.toHaveBeenCalled();
+
+    chip().click();
+    fixture.detectChanges();
+    chooseLanguage(root, 'Tamil', () => fixture.detectChanges());
+    expect(chip().textContent).toContain('Tamil');
+    expect(root.querySelector('.picker[open]')).toBeNull();
+    actions()[0].click();
+    fixture.detectChanges();
+    const article = new URL(open.mock.calls[0][0] as string).searchParams.get('q');
+    expect(article?.startsWith('Respond in Tamil.\n')).toBe(true);
+    expect(article).toContain('https://youtu.be/video1');
+    expect(article).toContain('as a readable article');
+    expect(article).toContain('Focus only on the sermon');
+    expect(article).not.toContain('Recall Q&A');
+    expect(launcher.preferences().language).toBe('ta');
 
     launcher.launchVideoSummary({ videoId: 'video2' });
     fixture.detectChanges();
-    approach('Read as an article');
-    expect(dropdown().textContent).toContain('Tamil');
-    approach('Break it down for me');
-    expect(dropdown().textContent).toContain('English');
-    approach('Read as an article');
-    expand();
-    expect(root.querySelector('.results button')?.textContent).toContain('Tamil');
-    search('Lushootseed');
-    pick('Use “Lushootseed”');
-    submit().click();
+    expect(chip().textContent).toContain('Tamil');
+    actions()[1].click();
     fixture.detectChanges();
-    expect(new AiSearchLauncherService().recentReadingLanguages()).toEqual(['Lushootseed', 'Tamil']);
-    expect(new URL(open.mock.calls[1][0] as string).searchParams.get('q'))
-      .toContain('Respond in Lushootseed.\n');
+    const detail = new URL(open.mock.calls[1][0] as string).searchParams.get('q');
+    expect(detail?.startsWith('Respond in Tamil.\n')).toBe(true);
+    expect(detail).toContain('Recall Q&A');
+    expect(launcher.preferences().modes.video).toBe('quick');
 
     launcher.launchVideoSummary({ videoId: 'video3' });
     fixture.detectChanges();
-    root.querySelector<HTMLButtonElement>('dialog footer button[type="button"]')!.click();
+    chip().click();
     fixture.detectChanges();
-    expect(open).toHaveBeenCalledTimes(2);
+    chooseLanguage(root, 'Lushootseed', () => fixture.detectChanges());
+    actions()[0].click();
+    fixture.detectChanges();
+    expect(new AiSearchLauncherService().recentReadingLanguages()).toEqual(['Lushootseed', 'Tamil']);
+    expect(open).toHaveBeenCalledTimes(3);
   });
 
   it('closes on Escape or Cancel without launching or storing a language', () => {
