@@ -335,7 +335,7 @@ class _AskAiSettingsPageState extends State<AskAiSettingsPage>
                           children: [
                             for (final detail in AskAiDetail.values)
                               _AskAiChoiceChip(
-                                key: ValueKey('ask-ai-${target.name}-${detail.name}'),
+                                chipKey: ValueKey('ask-ai-${target.name}-${detail.name}'),
                                 label: detail.label,
                                 selected: detail == _modes[target],
                                 onSelected: _saving
@@ -380,12 +380,13 @@ class _AskAiSettingsPageState extends State<AskAiSettingsPage>
 // Same single-selection treatment on the settings page and in the popup.
 class _AskAiChoiceChip extends StatelessWidget {
   const _AskAiChoiceChip({
-    super.key,
+    this.chipKey,
     required this.label,
     required this.selected,
     required this.onSelected,
   });
 
+  final Key? chipKey;
   final String label;
   final bool selected;
   final VoidCallback? onSelected;
@@ -396,6 +397,7 @@ class _AskAiChoiceChip extends StatelessWidget {
     final scheme = theme.colorScheme;
     final tokens = context.tokens;
     return FilterChip(
+      key: chipKey,
       label: Text(label),
       labelStyle: theme.textTheme.bodyMedium?.copyWith(
         color: selected ? scheme.onPrimary : tokens.onSurface,
