@@ -3,7 +3,6 @@ name: CI/CD Release Pipeline (Alpha / Beta / Production)
 on:
   push:
     branches:
-      - develop
       - main
     tags:
       - 'v*'
@@ -24,6 +23,7 @@ on:
       - 'package.json'
       - 'vercel.json'
       - 'render.yaml'
+  workflow_call:
   workflow_dispatch:
     inputs:
       channel:
@@ -90,11 +90,7 @@ jobs:
           CHANNEL="prod"
 
           if [ "${{ github.event_name }}" = "push" ] && [ "${{ github.ref }}" = "refs/heads/develop" ]; then
-            git fetch origin main --depth=1
-            if [ "$(git rev-parse HEAD)" = "$(git rev-parse origin/main)" ]; then
-              echo "develop matches origin/main; skipping redundant alpha run."
-              SKIP_ALL="true"
-            fi
+            # The develop-only caller runs the full Alpha pipeline on every push.
             CHANNEL="alpha"
           elif [ "${{ github.event_name }}" = "push" ] && [ "${{ github.ref }}" = "refs/heads/main" ]; then
             CHANNEL="beta"
@@ -109,33 +105,15 @@ jobs:
             IS_PRERELEASE="true"
           fi
 
-          MOBILE="false"
-          WEB="false"
-          BACKEND="false"
-
-          if [ "$SKIP_ALL" = "true" ]; then
-            :
-          elif [ "${{ github.event_name }}" = "workflow_dispatch" ]; then
+          # Automatic releases build every surface. Manual runs still honor
+          # their independent deployment switches.
+          MOBILE="true"
+          WEB="true"
+          BACKEND="true"
+          if [ "${{ github.event_name }}" = "workflow_dispatch" ]; then
             MOBILE="${{ github.event.inputs.deploy_mobile }}"
             WEB="${{ github.event.inputs.deploy_web }}"
             BACKEND="${{ github.event.inputs.deploy_backend }}"
-          elif [ "$CHANNEL" != "alpha" ] || [[ "${{ github.ref }}" == refs/tags/v* ]]; then
-            MOBILE="true"; WEB="true"; BACKEND="true"
-          else
-            CHANGED=$(git diff --name-only HEAD~1 HEAD 2>/dev/null || echo "")
-            if [ -z "$CHANGED" ]; then
-              MOBILE="true"; WEB="true"; BACKEND="true"
-            else
-              if echo "$CHANGED" | grep -qE '^(apps/mobile/|instances/|releases|\.maestro/|scripts/prepare-instance\.js|scripts/generate-icons\.py|scripts/aggregate-whats-new\.mjs|scripts/generate-release-notes\.js|package\.json|\.github/workflows/release\.yml)'; then
-                MOBILE="true"
-              fi
-              if echo "$CHANGED" | grep -qE '^(apps/web/|instances/|serverless/|scripts/build-web\.sh|scripts/generate-icons\.py|vercel\.json|package\.json|\.github/workflows/release\.yml)'; then
-                WEB="true"
-              fi
-              if echo "$CHANGED" | grep -qE '^(apps/backend/|packages/|deployment/|render\.yaml|package\.json|\.github/workflows/release\.yml)'; then
-                BACKEND="true"
-              fi
-            fi
           fi
 
           echo "skip_all=$SKIP_ALL" >> $GITHUB_OUTPUT
@@ -527,6 +505,7 @@ jobs:
       - name: Deploy Backend to Render
         env:
           CHANNEL: ${{ needs.detect.outputs.channel }}
+          RELEASE_SHA: ${{ github.sha }}
           RENDER_API_KEY: ${{ secrets.RENDER_API_KEY }}
           RENDER_ALPHA_SERVICE_ID: ${{ secrets.RENDER_ALPHA_SERVICE_ID }}
           RENDER_BETA_SERVICE_ID: ${{ secrets.RENDER_BETA_SERVICE_ID }}
@@ -537,10 +516,44 @@ jobs:
 
           if [ -n "$RENDER_API_KEY" ] && [ -n "$RENDER_SERVICE_ID" ]; then
             echo "Triggering Render deploy for $CHANNEL ($RENDER_SERVICE_ID)..."
-            curl -fsS -X POST "https://api.render.com/v1/services/${RENDER_SERVICE_ID}/deploys" \
+            DEPLOY_URL="https://api.render.com/v1/services/${RENDER_SERVICE_ID}/deploys"
+            PAYLOAD='{"clearCache":"do_not_clear"}'
+            if [ "$CHANNEL" = "alpha" ]; then
+              # Deploy the commit that passed this pipeline, not a newer branch tip.
+              PAYLOAD=$(jq -cn --arg sha "$RELEASE_SHA" '{clearCache:"do_not_clear",commitId:$sha}')
+            fi
+            DEPLOY=$(curl -fsS --max-time 15 -X POST "$DEPLOY_URL" \
               -H "Authorization: Bearer ${RENDER_API_KEY}" \
               -H "Content-Type: application/json" \
-              -d '{"clearCache":"do_not_clear"}'
+              -d "$PAYLOAD")
+            if [ "$CHANNEL" != "alpha" ]; then
+              echo "$DEPLOY"
+              exit 0
+            fi
+
+            DEPLOY_ID=$(jq -er '.id | select(type == "string" and length > 0)' <<< "$DEPLOY")
+            for attempt in {1..24}; do
+              if STATUS_JSON=$(curl -fsS --max-time 10 "$DEPLOY_URL/$DEPLOY_ID" \
+                -H "Authorization: Bearer ${RENDER_API_KEY}"); then
+                STATUS=$(jq -er '.status' <<< "$STATUS_JSON")
+                echo "Render Alpha deploy $DEPLOY_ID: $STATUS"
+                case "$STATUS" in
+                  live)
+                    DEPLOYED_SHA=$(jq -er '.commit.id' <<< "$STATUS_JSON")
+                    if [ "$DEPLOYED_SHA" = "$RELEASE_SHA" ]; then exit 0; fi
+                    echo "::error::Render Alpha is live on an unexpected commit."
+                    exit 1
+                    ;;
+                  build_failed|update_failed|pre_deploy_failed|deactivated|canceled)
+                    echo "::error::Render Alpha deployment stopped: $STATUS."
+                    exit 1
+                    ;;
+                esac
+              fi
+              sleep 20
+            done
+            echo "::error::Render Alpha did not become live before the polling deadline."
+            exit 1
           else
             echo "::error::Render deploy requires RENDER_API_KEY and the selected channel service ID."
             exit 1

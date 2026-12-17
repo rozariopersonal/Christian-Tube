@@ -1,0 +1,16 @@
+name: Full Alpha release from develop
+
+on:
+  push:
+    branches:
+      - develop
+
+permissions:
+  contents: write
+  actions: read
+
+jobs:
+  alpha:
+    name: Build and publish all Alpha components
+    uses: ./.github/workflows/release.yml
+    secrets: inherit
