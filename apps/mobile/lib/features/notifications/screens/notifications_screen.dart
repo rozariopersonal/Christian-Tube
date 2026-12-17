@@ -28,8 +28,12 @@ class _NotificationsScreenState extends State<NotificationsScreen> {
       widget.feedService ?? NotificationsFeedService.instance;
   bool _markingAll = false;
 
-  late final bool Function() _isInboxVisible =
-      () => mounted && (ModalRoute.of(context)?.isCurrent ?? true);
+  late final bool Function() _isInboxVisible = () {
+    final lifecycle = WidgetsBinding.instance.lifecycleState;
+    return mounted &&
+        (lifecycle == null || lifecycle == AppLifecycleState.resumed) &&
+        (ModalRoute.of(context)?.isCurrent ?? true);
+  };
 
   Future<void> _refreshInbox() async {
     await NotificationService().replayPendingWatchLater();

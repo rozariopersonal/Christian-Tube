@@ -601,9 +601,7 @@ class _ChristianAppState extends State<ChristianApp> {
       onNavigate: (route) => _handleNotificationOpen(route),
       authService: _authService,
     );
-    if (_authService.isAuthenticated) {
-      unawaited(NotificationsFeedService.instance.refresh());
-    }
+    NotificationsFeedService.instance.startWatching();
     // Initialize admin FCM push & pending badge when signed in as Admin
     _wasAdmin = _authService.isAdmin;
     if (_wasAdmin) {
@@ -652,6 +650,7 @@ class _ChristianAppState extends State<ChristianApp> {
 
   @override
   void dispose() {
+    NotificationsFeedService.instance.stopWatching();
     _analyticsRouteObserver?.dispose();
     _historyCoordinator.dispose();
     _authService.removeListener(_onAdminAuthChanged);
