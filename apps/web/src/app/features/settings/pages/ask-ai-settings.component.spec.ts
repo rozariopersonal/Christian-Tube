@@ -160,6 +160,8 @@ describe('Ask AI settings and first-use dialog', () => {
     expect(service.recentReadingLanguages()).toEqual([]);
     const open = vi.spyOn(window, 'open').mockImplementation(() => null);
     service.launchBibleStudy({ reference: 'John 3:16' });
+    expect(open).not.toHaveBeenCalled();
+    service.confirmFirstLanguage(service.askLanguageSelection());
     const prompt = new URL(open.mock.calls[0][0] as string).searchParams.get('q');
     expect(prompt?.startsWith('Respond in Lushootseed.\n')).toBe(true);
   });
