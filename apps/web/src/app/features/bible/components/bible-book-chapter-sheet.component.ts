@@ -8,7 +8,6 @@ import {
   output,
   signal,
 } from '@angular/core';
-import { FormsModule } from '@angular/forms';
 import { ModalSheetComponent } from '../../../shared/ui/modal-sheet.component';
 import { BibleBook, BibleVerse } from '../models/bible.model';
 import { BibleReaderStateService } from '../services/bible-reader-state.service';
@@ -24,15 +23,16 @@ export interface BibleSelectionTarget {
 @Component({
   selector: 'app-bible-book-chapter-sheet',
   standalone: true,
-  imports: [FormsModule, ModalSheetComponent],
+  imports: [ModalSheetComponent],
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
-    <app-modal-sheet (closed)="closed.emit()">
+    <app-modal-sheet title="Go to passage" (closed)="closed.emit()">
       <div class="picker-tabs">
         <button
           type="button"
           class="picker-tab"
           [class.active]="pickerTab() === 'books'"
+          [attr.aria-pressed]="pickerTab() === 'books'"
           (click)="pickerTab.set('books')"
         >
           BOOKS
@@ -41,6 +41,7 @@ export interface BibleSelectionTarget {
           type="button"
           class="picker-tab"
           [class.active]="pickerTab() === 'chapters'"
+          [attr.aria-pressed]="pickerTab() === 'chapters'"
           (click)="pickerTab.set('chapters')"
         >
           CHAPTERS
@@ -49,6 +50,7 @@ export interface BibleSelectionTarget {
           type="button"
           class="picker-tab"
           [class.active]="pickerTab() === 'verses'"
+          [attr.aria-pressed]="pickerTab() === 'verses'"
           (click)="openVersesTab()"
         >
           VERSES
@@ -56,32 +58,8 @@ export interface BibleSelectionTarget {
       </div>
 
       @if (pickerTab() === 'books') {
-        <div class="book-filters">
-          <div class="sheet-search">
-            <span class="material-symbols-rounded">search</span>
-            <input
-              type="search"
-              placeholder="Search books..."
-              [ngModel]="bookSearch()"
-              (ngModelChange)="bookSearch.set($event)"
-            />
-          </div>
-          <div class="testament-chips">
-            @for (t of ['all', 'ot', 'nt']; track t) {
-              <button
-                type="button"
-                class="pill-chip"
-                [class.active]="testamentFilter() === t"
-                (click)="testamentFilter.set($any(t))"
-              >
-                {{ t === 'all' ? 'All' : t.toUpperCase() }}
-              </button>
-            }
-          </div>
-        </div>
-
         <div class="books-list">
-          @for (b of filteredBooks(); track b.bookNumber) {
+          @for (b of books(); track b.bookNumber) {
             <button
               type="button"
               class="book-row"
@@ -89,7 +67,6 @@ export interface BibleSelectionTarget {
               (click)="pickBook(b)"
             >
               <span>{{ b.name }}</span>
-              <span class="book-ch-count">{{ b.chapters }} ch</span>
             </button>
           }
         </div>
@@ -110,8 +87,7 @@ export interface BibleSelectionTarget {
               type="button"
               class="ch-cell"
               [class.active]="
-                draftBook().bookNumber === currentBook().bookNumber &&
-                ch === draftChapter()
+                draftBook().bookNumber === currentBook().bookNumber && ch === draftChapter()
               "
               (click)="pickChapter(ch)"
             >
@@ -131,7 +107,9 @@ export interface BibleSelectionTarget {
           </button>
         </div>
         @if (loadingVerses()) {
-          <p class="status-msg">Loading verses...</p>
+          <p class="status-msg" role="status">Loading verses...</p>
+        } @else if (pickerVerses().length === 0) {
+          <p class="status-msg" role="status">No verses found for this chapter.</p>
         } @else {
           <div class="chapters-grid">
             @for (v of pickerVerses(); track v.verse) {
@@ -157,6 +135,7 @@ export interface BibleSelectionTarget {
       }
 
       .picker-tab {
+        min-height: 44px;
         padding: 10px 6px;
         font-size: 12px;
         font-weight: 700;
@@ -170,37 +149,6 @@ export interface BibleSelectionTarget {
         border-bottom-color: var(--accent);
       }
 
-      .book-filters {
-        display: flex;
-        flex-direction: column;
-        gap: 10px;
-      }
-
-      .sheet-search {
-        display: flex;
-        align-items: center;
-        gap: 8px;
-        height: 40px;
-        padding: 0 12px;
-        border-radius: var(--radius-pill);
-        background-color: var(--surface-variant);
-        border: 1px solid var(--surface-border);
-      }
-
-      .sheet-search input {
-        flex: 1;
-        border: none;
-        outline: none;
-        background: transparent;
-        min-width: 0;
-      }
-
-      .testament-chips {
-        display: flex;
-        gap: 8px;
-        flex-wrap: wrap;
-      }
-
       .books-list {
         display: flex;
         flex-direction: column;
@@ -210,26 +158,27 @@ export interface BibleSelectionTarget {
       }
 
       .book-row {
-        display: flex;
-        align-items: center;
-        justify-content: space-between;
-        padding: 10px 12px;
+        width: 100%;
+        min-height: 48px;
+        padding: 10px 16px;
+        text-align: start;
         border-radius: var(--radius-sm);
-        background-color: var(--surface-variant);
-        border: 1px solid transparent;
-        font-size: 14px;
-        font-weight: 500;
+        font-size: 1rem;
       }
 
       .book-row.active {
-        background-color: var(--accent-soft);
-        border-color: var(--accent);
         color: var(--accent);
+        font-weight: 700;
       }
 
-      .book-ch-count {
-        font-size: 12px;
-        color: var(--on-surface-muted);
+      .book-row:hover,
+      .ch-cell:hover {
+        filter: brightness(1.08);
+      }
+
+      button:focus-visible {
+        outline: 2px solid var(--accent);
+        outline-offset: -2px;
       }
 
       .chapter-pick-head {
@@ -241,17 +190,21 @@ export interface BibleSelectionTarget {
 
       .chapters-grid {
         display: grid;
-        grid-template-columns: repeat(auto-fill, minmax(52px, 1fr));
-        gap: 8px;
+        grid-template-columns: repeat(auto-fill, minmax(44px, 64px));
+        gap: 10px;
+        padding: 16px 4px;
+        justify-content: center;
         max-height: 50dvh;
         overflow-y: auto;
       }
 
       .ch-cell {
-        height: 44px;
+        aspect-ratio: 1;
+        min-height: 44px;
         border-radius: var(--radius-sm);
         background-color: var(--surface-variant);
         border: 1px solid var(--surface-border);
+        font-size: 1.125rem;
         font-weight: 600;
       }
 
@@ -281,8 +234,7 @@ export class BibleBookChapterSheetComponent implements OnInit {
   readonly closed = output<void>();
 
   readonly pickerTab = signal<BiblePickerTab>('books');
-  readonly testamentFilter = signal<'all' | 'ot' | 'nt'>('all');
-  readonly bookSearch = signal<string>('');
+  private verseRequest = 0;
   readonly draftBook = signal<BibleBook>({
     bookNumber: 1,
     name: 'Genesis',
@@ -291,17 +243,6 @@ export class BibleBookChapterSheetComponent implements OnInit {
   readonly draftChapter = signal<number>(1);
   readonly pickerVerses = signal<BibleVerse[]>([]);
   readonly loadingVerses = signal<boolean>(false);
-
-  readonly filteredBooks = computed(() => {
-    const q = this.bookSearch().trim().toLowerCase();
-    const t = this.testamentFilter();
-    return this.books().filter((b) => {
-      if (t === 'ot' && b.bookNumber > 39) return false;
-      if (t === 'nt' && b.bookNumber < 40) return false;
-      if (q && !b.name.toLowerCase().includes(q)) return false;
-      return true;
-    });
-  });
 
   readonly chapterNumbers = computed(() =>
     Array.from({ length: this.draftBook().chapters }, (_, i) => i + 1),
@@ -318,7 +259,9 @@ export class BibleBookChapterSheetComponent implements OnInit {
 
   pickBook(b: BibleBook): void {
     this.draftBook.set(b);
-    this.draftChapter.set(1);
+    if (this.draftChapter() > b.chapters) this.draftChapter.set(1);
+    this.verseRequest++;
+    this.pickerVerses.set([]);
     this.pickerTab.set('chapters');
   }
 
@@ -337,11 +280,13 @@ export class BibleBookChapterSheetComponent implements OnInit {
   }
 
   private async loadVerses(): Promise<void> {
+    const request = ++this.verseRequest;
     this.loadingVerses.set(true);
     const verses = await this.readerState.loadVersesForChapter(
       this.draftBook().bookNumber,
       this.draftChapter(),
     );
+    if (request !== this.verseRequest) return;
     this.pickerVerses.set(verses);
     this.loadingVerses.set(false);
   }

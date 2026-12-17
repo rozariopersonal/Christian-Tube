@@ -65,13 +65,14 @@ void main() {
       sizeDisplay: '1 MB',
     );
     await service.insertVerses('WEB', [
-      for (var v = 1; v <= 10; v++)
+      for (final chapter in [3, 4])
+        for (var v = 1; v <= 10; v++)
         {
           'bookNumber': 43,
           'bookName': 'John',
-          'chapter': 3,
+          'chapter': chapter,
           'verse': v,
-          'text': 'For God so loved the world in verse $v of John 3.',
+          'text': 'For God so loved the world in verse $v of John $chapter.',
         },
     ]);
   });
@@ -177,6 +178,47 @@ void main() {
 
     expect(find.byType(VerseActionBar), findsNothing);
     expect(find.byTooltip('Previous chapter'), findsOneWidget);
+    await tester.pumpWidget(const SizedBox.shrink());
+    controller.dispose();
+  });
+
+  testWidgets('Reader keeps the first chapter selected when tapping a verse in the next chapter',
+      (tester) async {
+    final controller = BibleController(
+      initialVersionId: 'WEB',
+      initialBook: 'John',
+      initialChapter: 3,
+      initialVerse: null,
+      saveProgress: false,
+    );
+    await tester.runAsync(controller.init);
+    await tester.pumpWidget(wrapWithApp(BibleScreen(controller: controller)));
+    await tester.pumpAndSettle();
+
+    Finder verseTwo(int chapter) => find.byWidgetPredicate(
+          (widget) => widget is VerseText &&
+              widget.chapter == chapter &&
+              widget.verse.number == 2,
+        ).hitTestable();
+
+    await tester.tap(verseTwo(3));
+    await tester.pumpAndSettle();
+    expect(tester.widget<VerseText>(verseTwo(3)).isSelected, isTrue);
+
+    await tester.runAsync(controller.fetchNextChapter);
+    await tester.pumpAndSettle();
+    expect(tester.widget<VerseText>(verseTwo(4)).isSelected, isFalse);
+    await tester.tap(verseTwo(4));
+    await tester.pumpAndSettle();
+
+    final bar = tester.widget<VerseActionBar>(find.byType(VerseActionBar));
+    expect(bar.selectedCount, 2);
+    expect(bar.verseReferenceLabel, 'John 3:2; John 4:2');
+    expect(tester.widget<VerseText>(verseTwo(4)).isSelected, isTrue);
+
+    await tester.runAsync(controller.fetchPrevChapter);
+    await tester.pumpAndSettle();
+    expect(tester.widget<VerseText>(verseTwo(3)).isSelected, isTrue);
     await tester.pumpWidget(const SizedBox.shrink());
     controller.dispose();
   });

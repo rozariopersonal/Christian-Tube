@@ -103,7 +103,7 @@ class BibleContent extends StatelessWidget {
       child: GestureDetector(
         behavior: HitTestBehavior.translucent,
         onTap: () {
-          if (s.selectedVerses.isNotEmpty) {
+          if (s.selection.isNotEmpty) {
             onClear();
           }
         },
@@ -354,9 +354,6 @@ class _VerseRow extends StatelessWidget {
     );
     final isCurrentCh =
         book == controller.currentBook && chapter == controller.currentChapter;
-    final isSelectedCh = (s.selectedBook != null && s.selectedChapter != null)
-        ? (book == s.selectedBook && chapter == s.selectedChapter)
-        : (book == controller.currentBook && chapter == controller.currentChapter);
     final bn = controller.bookNumber(book);
     final cid = bibleChapterId(bn, chapter);
     final crossRefs = s.loadedCrossRefs[cid]?[verse.number] ??
@@ -364,10 +361,9 @@ class _VerseRow extends StatelessWidget {
     final backgrounds = s.loadedBackgrounds[cid]?[verse.number] ??
         (isCurrentCh ? (s.chapterBackgrounds[verse.number] ?? const []) : const []);
 
-    final isVerseSelected = isSelectedCh && s.selectedVerses.contains(verse.number);
-    final isActionAnchor = isVerseSelected &&
-        s.selectedVerses.isNotEmpty &&
-        s.selectedVerses.last == verse.number;
+    final target = (book: book, chapter: chapter, number: verse.number);
+    final isVerseSelected = s.selection.containsKey(target);
+    final isActionAnchor = target == s.selectionAnchor;
 
     final item = VerseItem(
       verse: verse,
@@ -380,7 +376,7 @@ class _VerseRow extends StatelessWidget {
       crossReferences: crossRefs,
       backgroundNotes: backgrounds,
       resolvedTexts: isCurrentCh ? s.crossRefTexts : const {},
-      selectedCount: isSelectedCh ? s.selectedVerses.length : 0,
+      selectedCount: s.selection.length,
       onCopy: onCopy,
       onShare: onShare,
       onBookmark: onBookmark,
@@ -725,4 +721,3 @@ class _ChapterCopyrightFooter extends StatelessWidget {
     );
   }
 }
-

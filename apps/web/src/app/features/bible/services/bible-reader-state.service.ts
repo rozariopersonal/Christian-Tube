@@ -1,14 +1,30 @@
+import {
+  SelectedBibleVerse,
+  toggleVerse,
+  verseSelectionKey,
+  verseSelectionText,
+} from '../models/bible-verse-selection';
 import { Injectable, computed, inject, signal } from '@angular/core';
-import { ReleaseDataService } from '../../../core/api/release-data.service';
 import { BIBLE_VERSIONS, BibleVerse } from '../models/bible.model';
 import { BibleService } from './bible.service';
 
 @Injectable()
 export class BibleReaderStateService {
   private readonly bible = inject(BibleService);
-  private readonly releases = inject(ReleaseDataService);
 
-  readonly selectedVerse = signal<BibleVerse | null>(null);
+  readonly selection = signal<readonly SelectedBibleVerse[]>([]);
+  readonly selectedKeys = computed(() => new Set(this.selection().map(verseSelectionKey)));
+  readonly selectedVerse = computed(() => this.selection().at(-1) ?? null);
+  readonly singleVerse = computed(() =>
+    this.selection().length === 1 ? this.selectedVerse() : null,
+  );
+
+  private readonly currentSingleVerse = computed(() => {
+    const v = this.singleVerse();
+    return v?.bookNumber === this.bible.bookNumber() && v.chapter === this.bible.chapter()
+      ? v
+      : null;
+  });
 
   readonly activeVersionInfo = computed(
     () =>
@@ -21,27 +37,15 @@ export class BibleReaderStateService {
   );
 
   readonly selectedCrossRefs = computed(() => {
-    const v = this.selectedVerse()?.verse;
+    const v = this.currentSingleVerse()?.verse;
     if (!v) return [];
     return this.bible.crossRefs().find((x) => x.v === v)?.refs ?? [];
   });
 
   readonly selectedStudyTerms = computed(() => {
-    const v = this.selectedVerse()?.verse;
+    const v = this.currentSingleVerse()?.verse;
     if (!v) return [];
-    return (
-      this.bible.study()?.terms?.filter((t) => t.reference?.verse === v) ?? []
-    );
-  });
-
-  readonly crossRefCountMap = computed(() => {
-    const map = new Map<number, number>();
-    for (const item of this.bible.crossRefs()) {
-      if (item.refs.length > 0) {
-        map.set(item.v, item.refs.length);
-      }
-    }
-    return map;
+    return this.bible.study()?.terms?.filter((t) => t.reference?.verse === v) ?? [];
   });
 
   readonly studyCountMap = computed(() => {
@@ -55,45 +59,37 @@ export class BibleReaderStateService {
     return map;
   });
 
-  toggleSelectVerse(v: BibleVerse): void {
-    this.selectedVerse.set(
-      this.selectedVerse()?.verse === v.verse ? null : v,
-    );
+  toggleSelectVerse(v: SelectedBibleVerse): void {
+    this.selection.update((selection) => toggleVerse(selection, v));
   }
 
   clearSelection(): void {
-    this.selectedVerse.set(null);
+    this.selection.set([]);
   }
 
-  highlightFor(verseNum: number): string {
-    const color = this.bible.highlights()[this.bible.verseKey(verseNum)];
+  highlightFor(verseNum: number, location = this.bible.verseLocation()): string {
+    const color =
+      this.bible.highlights()[
+        this.bible.verseKeyFor(location.bookNumber, location.chapter, verseNum)
+      ];
     return color ? `${color}55` : 'transparent';
   }
 
-  noteFor(verseNum: number): string | undefined {
-    return this.bible.notes()[this.bible.verseKey(verseNum)];
+  noteFor(verseNum: number, location = this.bible.verseLocation()): string | undefined {
+    return this.bible.notes()[
+      this.bible.verseKeyFor(location.bookNumber, location.chapter, verseNum)
+    ];
   }
 
   copySelected(): void {
-    const v = this.selectedVerse();
-    if (!v) return;
-    const text = `${this.bible.currentBook().name} ${this.bible.chapter()}:${v.verse} (${this.bible.version().toUpperCase()}) — ${v.text}`;
-    void navigator.clipboard?.writeText(text);
+    if (!this.selection().length) return;
+    void navigator.clipboard?.writeText(verseSelectionText(this.selection(), this.bible.version()));
   }
 
-  async loadVersesForChapter(
-    bookNum: number,
-    chapter: number,
-  ): Promise<BibleVerse[]> {
+  async loadVersesForChapter(bookNum: number, chapter: number): Promise<BibleVerse[]> {
     if (bookNum === this.bible.bookNumber() && chapter === this.bible.chapter()) {
       return this.bible.verses();
     }
-    try {
-      return await this.releases.getJson<BibleVerse[]>(
-        `bibles/${this.bible.version()}/${bookNum}/${chapter}.json`,
-      );
-    } catch {
-      return [];
-    }
+    return this.bible.fetchChapterVerses(this.bible.version(), bookNum, chapter);
   }
 }
