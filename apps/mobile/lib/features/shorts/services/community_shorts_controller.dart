@@ -5,6 +5,7 @@ import '../../../core/api/api_client.dart';
 import '../../../core/models/short.dart';
 import '../../../core/services/user_sync_service.dart';
 import '../../profile/user_service.dart';
+import '../../notifications/services/channel_revocations.dart';
 import 'shorts_subscription_filter.dart';
 
 class CommunityShortsController extends ChangeNotifier {
@@ -24,11 +25,20 @@ class CommunityShortsController extends ChangeNotifier {
   @override
   void dispose() {
     _disposed = true;
+    ChannelRevocations.instance.removeListener(_invalidateChannel);
     super.dispose();
   }
 
   void _safeNotify() {
     if (!_disposed) notifyListeners();
+  }
+
+  void _invalidateChannel() {
+    final id = ChannelRevocations.instance.lastChannelId;
+    if (id == null) return;
+    _shorts = _shorts.where((short) => short.channelId != id).toList();
+    _isLoading = false;
+    _safeNotify();
   }
 
   Set<String> _subscribedChannelIds = const {};
@@ -44,6 +54,7 @@ class CommunityShortsController extends ChangeNotifier {
     _candidateChannelIds = resolveSubscribedChannelIds(
       subscribedChannelIds: _subscribedChannelIds,
     );
+    ChannelRevocations.instance.addListener(_invalidateChannel);
     _loadCachedShorts();
   }
 
@@ -140,9 +151,10 @@ class CommunityShortsController extends ChangeNotifier {
   /// it in place (stale-while-revalidate).
   Future<void> _loadCachedShorts() async {
     final cacheKey = activeCacheKey;
+    final revision = ChannelRevocations.instance.revision;
     try {
       final prefs = await SharedPreferences.getInstance();
-      if (cacheKey != activeCacheKey) return;
+      if (cacheKey != activeCacheKey || revision != ChannelRevocations.instance.revision) return;
       final cachedJson = prefs.getString(cacheKey);
       if (cachedJson == null || cachedJson.isEmpty) return;
       final List<dynamic> list = jsonDecode(cachedJson);
@@ -160,8 +172,10 @@ class CommunityShortsController extends ChangeNotifier {
   }
 
   Future<void> _saveCachedShorts(List<Short> shorts, String cacheKey) async {
+    final revision = ChannelRevocations.instance.revision;
     try {
       final prefs = await SharedPreferences.getInstance();
+      if (revision != ChannelRevocations.instance.revision) return;
       await prefs.setString(
         cacheKey,
         jsonEncode(shorts.take(50).map((s) => s.toJson()).toList()),
@@ -314,6 +328,7 @@ class CommunityShortsController extends ChangeNotifier {
     _safeNotify();
 
     try {
+      final revision = ChannelRevocations.instance.revision;
       final response = await apiClient.dio.get(
         '/videos',
         queryParameters: {
@@ -327,6 +342,7 @@ class CommunityShortsController extends ChangeNotifier {
           if (includeGroups) 'includeGroups': 'true',
         },
       );
+      if (revision != ChannelRevocations.instance.revision) return;
       if (response.statusCode == 200 && response.data != null) {
         // Ignore a response that resolved under a now-stale filter mode.
         if (!_filtersEqual(filterSnapshot, _activeChannelIds) ||
@@ -385,6 +401,7 @@ class CommunityShortsController extends ChangeNotifier {
     try {
       final nextPage = _page + 1;
       final offset = (nextPage - 1) * 30;
+      final revision = ChannelRevocations.instance.revision;
       final response = await apiClient.dio.get(
         '/videos',
         queryParameters: {
@@ -398,6 +415,7 @@ class CommunityShortsController extends ChangeNotifier {
           if (includeGroups) 'includeGroups': 'true',
         },
       );
+      if (revision != ChannelRevocations.instance.revision) return;
       if (response.statusCode == 200 && response.data != null) {
         if (!_filtersEqual(filterSnapshot, _activeChannelIds) ||
             !_filtersEqual(groupSnapshot, _selectedGroupIds)) {

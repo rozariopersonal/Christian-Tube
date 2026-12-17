@@ -1,14 +1,28 @@
-import { Body, Controller, Delete, Get, Post, Query, UseGuards } from '@nestjs/common';
+import { Body, Controller, Delete, Get, Optional, Post, Query, UseGuards } from '@nestjs/common';
 import { AdminGuard } from '../../guards/admin.guard';
 import { AuthGuard } from '../../guards/auth.guard';
 import { CurrentUser, CurrentUser as CurrentUserType } from '../../guards/current-user.decorator';
+import { ChannelNoticesService } from './channel-notices.service';
 import { AdminPushService } from './admin-push.service';
 import { VideoPushService } from './video-push.service';
 
 @Controller(['notifications', 'api/notifications'])
 @UseGuards(AuthGuard)
 export class NotificationsController {
-  constructor(private readonly videoPushService: VideoPushService) {}
+  constructor(
+    private readonly videoPushService: VideoPushService,
+    @Optional() private readonly notices?: ChannelNoticesService,
+  ) {}
+
+  @Get('notices')
+  getNotices(@CurrentUser() user: CurrentUserType) {
+    return this.notices?.list(user.userId) ?? [];
+  }
+
+  @Get('channel-revocations')
+  getChannelRevocations() {
+    return this.notices?.revocations() ?? [];
+  }
 
   @Get()
   async getNotifications(

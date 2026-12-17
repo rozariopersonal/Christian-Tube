@@ -1,0 +1,118 @@
+import { ChannelNoticesService } from './channel-notices.service';
+
+describe('ChannelNoticesService', () => {
+  const publishedAt = new Date('2026-12-17T21:00:00Z');
+  const notice = {
+    id: 'notice-1', kind: 'channel_removed', targetId: 'UC-channel',
+    targetName: 'Channel', publishedAt, followers: ['follower'],
+    nextAttempt: publishedAt, cursor: '', attempts: 0, retryIds: [],
+    batchEnd: '', batchFull: false,
+  };
+
+  function setup() {
+    const prisma = {
+      channel: { findMany: jest.fn().mockResolvedValue([]), updateMany: jest.fn() },
+      contentNotice: {
+        findMany: jest.fn().mockResolvedValue([]),
+        create: jest.fn(), deleteMany: jest.fn(), updateMany: jest.fn().mockResolvedValue({ count: 1 }),
+      },
+      channelRevocation: { findMany: jest.fn().mockResolvedValue([]), upsert: jest.fn() },
+      userDeviceToken: { findMany: jest.fn().mockResolvedValue([]) },
+      $transaction: jest.fn((callback) => callback(prisma)),
+    };
+    const messaging = { sendEachForMulticast: jest.fn() };
+    const firebase = { getApp: jest.fn(() => ({ messaging: () => messaging })) };
+    const config = { get: jest.fn(() => 'alpha') };
+    return { prisma, messaging, service: new ChannelNoticesService(prisma as any, firebase as any, config as any) };
+  }
+
+  it('publishes only active lifecycles with recorded completed sync and usable persisted content', async () => {
+    const { prisma, service } = setup();
+    const ready = { id: 'UC-1', name: 'One', createdAt: publishedAt };
+    prisma.channel.findMany.mockResolvedValue([ready]);
+    prisma.channel.updateMany.mockResolvedValueOnce({ count: 1 }).mockResolvedValueOnce({ count: 0 });
+    await service.publishReady();
+    await service.publishReady();
+    const criteria = {
+      noticePending: true, isActive: true, syncStatus: 'COMPLETED',
+      lastSyncedAt: { not: null },
+      videos: { some: { publishedAt: { lte: expect.any(Date) }, duration: { notIn: expect.arrayContaining(['0:00']) } } },
+    };
+    expect(prisma.channel.findMany).toHaveBeenCalledWith(expect.objectContaining({ where: criteria }));
+    expect(prisma.channel.updateMany).toHaveBeenCalledWith({
+      where: { ...criteria, id: ready.id, createdAt: ready.createdAt },
+      data: { noticePending: false },
+    });
+    expect(prisma.contentNotice.create).toHaveBeenCalledTimes(1);
+    expect(prisma.contentNotice.create).toHaveBeenCalledWith({ data: expect.objectContaining({
+      kind: 'channel_added', followers: [], targetId: ready.id, id: expect.any(String),
+    }) });
+  });
+
+  it('persists a tombstone independently and scopes removal bell items to followers', async () => {
+    const { prisma, service } = setup();
+    await service.recordRemoval(prisma as any, { id: 'UC-channel', name: 'Channel' }, ['follower']);
+    expect(prisma.channelRevocation.upsert).toHaveBeenCalledWith({
+      where: { channelId: 'UC-channel' },
+      create: { channelId: 'UC-channel', removedAt: expect.any(Date) },
+      update: { removedAt: expect.any(Date) },
+    });
+    expect(prisma.contentNotice.deleteMany).toHaveBeenCalledWith({
+      where: { targetId: 'UC-channel', kind: 'channel_added' },
+    });
+    prisma.contentNotice.findMany.mockResolvedValueOnce([notice]);
+    expect(await service.list('follower')).toEqual([{
+      schemaVersion: 1, id: 'notice-1', kind: 'channel_removed',
+      title: 'Channel removed', body: 'Channel is no longer available.',
+      channelId: 'UC-channel', channelName: 'Channel', publishedAt: publishedAt.toISOString(),
+    }]);
+    expect(prisma.contentNotice.findMany).toHaveBeenCalledWith(expect.objectContaining({
+      where: expect.objectContaining({ OR: [
+        { kind: 'channel_added' },
+        { kind: 'channel_removed', followers: { has: 'follower' } },
+      ] }),
+    }));
+    await service.revocations();
+    expect(prisma.channelRevocation.findMany).toHaveBeenCalledWith({
+      select: { channelId: true, removedAt: true }, orderBy: { channelId: 'asc' },
+    });
+  });
+
+  it('fan-outs only to instance followers and retries failed token IDs, not acknowledged devices', async () => {
+    const { prisma, service, messaging } = setup();
+    prisma.contentNotice.findMany.mockResolvedValueOnce([notice]);
+    prisma.userDeviceToken.findMany.mockResolvedValueOnce([
+      { id: 'id-1', token: 'ok' }, { id: 'id-2', token: 'retry' }, { id: 'id-3', token: 'invalid' },
+    ]);
+    messaging.sendEachForMulticast.mockResolvedValueOnce({ successCount: 1, responses: [
+      { success: true }, { error: { code: 'messaging/server-unavailable' } },
+      { error: { code: 'messaging/registration-token-not-registered' } },
+    ] });
+    await service.tick();
+    expect(prisma.userDeviceToken.findMany).toHaveBeenCalledWith(expect.objectContaining({
+      where: expect.objectContaining({ instanceId: 'alpha', user: { isBlocked: false }, userId: { in: ['follower'] } }),
+    }));
+    expect(messaging.sendEachForMulticast).toHaveBeenCalledWith(expect.objectContaining({
+      data: expect.objectContaining({ type: 'content_notice', schemaVersion: '1', noticeId: notice.id }),
+    }));
+    expect(prisma.contentNotice.updateMany).toHaveBeenLastCalledWith({
+      where: { id: notice.id, nextAttempt: expect.any(Date) },
+      data: { attempts: 1, batchEnd: 'id-3', batchFull: false,
+        nextAttempt: expect.any(Date), retryIds: ['id-2'] },
+    });
+
+    prisma.contentNotice.findMany.mockResolvedValueOnce([{
+      ...notice, attempts: 1, batchEnd: 'id-3', retryIds: ['id-2'],
+    }]);
+    prisma.userDeviceToken.findMany.mockResolvedValueOnce([{ id: 'id-2', token: 'retry' }]);
+    messaging.sendEachForMulticast.mockResolvedValueOnce({ successCount: 1, responses: [{ success: true }] });
+    await service.tick();
+    expect(prisma.userDeviceToken.findMany).toHaveBeenLastCalledWith(expect.objectContaining({
+      where: expect.objectContaining({ id: { in: ['id-2'] } }),
+    }));
+    expect(prisma.contentNotice.updateMany).toHaveBeenLastCalledWith({
+      where: { id: notice.id, nextAttempt: expect.any(Date) },
+      data: { attempts: 0, cursor: 'id-3', retryIds: [], batchEnd: '', batchFull: false, nextAttempt: null },
+    });
+  });
+});
