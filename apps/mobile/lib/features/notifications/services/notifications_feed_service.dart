@@ -128,6 +128,7 @@ class NotificationsFeedService extends ChangeNotifier
   Set<String> _read = {};
   String? _scope;
   AuthService? _observedAuth;
+  AuthService? _appAuth;
   int _session = 0;
   int _fetch = 0;
   bool _hydrated = false;
@@ -150,7 +151,7 @@ class NotificationsFeedService extends ChangeNotifier
   String? get error => _error;
 
   Dio get _dio => _dioOverride ?? ApiClient().dio;
-  AuthService? get _auth => _authOverride ?? AuthService.shared;
+  AuthService? get _auth => _authOverride ?? _appAuth ?? AuthService.shared;
 
   String? get _activeScope {
     final id = _auth?.currentUser?.id;
@@ -160,8 +161,11 @@ class NotificationsFeedService extends ChangeNotifier
 
   /// Observe sign-in even when the app starts signed out, and catch up when
   /// push is disabled or a background notification was missed.
-  void startWatching() {
+  void startWatching({AuthService? authService}) {
     if (_watching) return;
+    // A feature can construct another AuthService and replace the legacy
+    // shared pointer. The inbox follows the root session for its lifetime.
+    _appAuth = authService;
     _watching = true;
     final binding = WidgetsBinding.instance;
     binding.addObserver(this);
@@ -177,6 +181,7 @@ class NotificationsFeedService extends ChangeNotifier
     _foregroundRefresh = null;
     _observedAuth?.removeListener(_onAccountChange);
     _observedAuth = null;
+    _appAuth = null;
   }
 
   @override

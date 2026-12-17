@@ -601,7 +601,7 @@ class _ChristianAppState extends State<ChristianApp> {
       onNavigate: (route) => _handleNotificationOpen(route),
       authService: _authService,
     );
-    NotificationsFeedService.instance.startWatching();
+    NotificationsFeedService.instance.startWatching(authService: _authService);
     // Initialize admin FCM push & pending badge when signed in as Admin
     _wasAdmin = _authService.isAdmin;
     if (_wasAdmin) {

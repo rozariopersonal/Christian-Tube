@@ -302,6 +302,44 @@ void main() {
     service.stopWatching();
   });
 
+  testWidgets('badge follows root auth even when a feature replaces shared auth',
+      (tester) async {
+    tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
+    final oldShared = AuthService.shared;
+    addTearDown(() => AuthService.shared = oldShared);
+    final dio = _MockDio();
+    final root = _ObservableAuthService();
+    final feature = _ObservableAuthService();
+    AuthService.shared = feature;
+    final service = NotificationsFeedService.forTesting(
+        dio: dio, store: _MemoryInboxStore());
+    addTearDown(service.dispose);
+    var requests = 0;
+    var ids = ['first'];
+    _stubFeed(dio, () async {
+      requests++;
+      return _feedResponse(ids);
+    });
+
+    service.startWatching(authService: root);
+    feature.setUser(_otherReader);
+    await tester.pump();
+    expect(requests, 0);
+    root.setUser(_reader);
+    await tester.pump();
+    expect(service.unseenCount, 1);
+
+    AuthService.shared = _ObservableAuthService();
+    ids = ['latest', 'first'];
+    await service.refresh();
+    expect(service.unseenCount, 2);
+    expect(requests, 2);
+
+    root.setUser(null);
+    expect(service.unseenCount, 0);
+    service.stopWatching();
+  });
+
   for (final width in [320.0, 390.0]) {
     testWidgets('feed header reflects new notifications at width $width',
         (tester) async {
