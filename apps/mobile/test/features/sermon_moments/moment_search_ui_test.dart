@@ -1,6 +1,3 @@
-import 'dart:async';
-
-import 'package:dio/dio.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:mobile/core/theme/app_tokens.dart';
@@ -39,100 +36,46 @@ Widget _wrap(Widget child, double width, {bool dark = false}) => MediaQuery(
     );
 
 void main() {
-  test('one caption batch keeps the next captioned moments in rank order', () async {
-    const no = 'aaaaaaaaaaa';
-    const unknown = 'bbbbbbbbbbb';
-    const yes = 'ccccccccccc';
-    const other = 'ddddddddddd';
-    final raw = [
-      _m(no, 15, 0.99),
-      _m(unknown, 30, 0.9),
-      _m(yes, 40, 0.8),
-      _m(yes, 140, 0.75),
-      _m(other, 80, 0.5),
-    ];
-    final ranked = const MomentRanker().rank(raw);
-    final dio = Dio();
-    addTearDown(dio.close);
-    var calls = 0;
-    dio.interceptors.add(InterceptorsWrapper(onRequest: (options, handler) {
-      calls++;
-      expect(options.path, '/api/videos/caption-status');
-      expect(options.data, {'videoIds': [no, unknown, yes, other]});
-      handler.resolve(Response<Map<String, dynamic>>(
-        requestOptions: options,
-        data: {'captionsById': {no: false, unknown: null, yes: true, other: true}},
-      ));
-    }));
-
-    expect(await fetchCaptionedMomentSources(ranked, dio: dio), [
-      (videoId: yes, startSeconds: 40),
-      (videoId: yes, startSeconds: 140),
-      (videoId: other, startSeconds: 80),
+  test('prompt sources keep ranked timestamps and skip invalid IDs', () {
+    final ranked = const MomentRanker().rank([
+      _m('aaaaaaaaaaa', 15, 0.99),
+      _m('invalid', 30, 0.9),
+      _m('bbbbbbbbbbb', 40, 0.8),
+      _m('bbbbbbbbbbb', 140, 0.75),
     ]);
-    expect(calls, 1);
+    expect(momentPromptSources(ranked), [
+      (videoId: 'aaaaaaaaaaa', startSeconds: 15),
+      (videoId: 'bbbbbbbbbbb', startSeconds: 40),
+      (videoId: 'bbbbbbbbbbb', startSeconds: 140),
+    ]);
   });
 
-  testWidgets('background checking leaves cards visible and ignores prior search', (tester) async {
-    final first = Completer<List<MomentPromptSource>>();
-    final second = Completer<List<MomentPromptSource>>();
-    final old = const MomentRanker().rank([_m('aaaaaaaaaaa', 30, 0.8)]);
-    final current = const MomentRanker().rank([_m('bbbbbbbbbbb', 50, 0.8)]);
+  testWidgets('Ask AI is immediate and uses the current search', (tester) async {
     final recorded = <(String, List<MomentPromptSource>)>[];
-    var requests = 0;
-    Widget view(String query, List<RankedMoment> moments) => _wrap(
+    Widget view(String query, String id, int start) => _wrap(
       MomentResultsView(
         query: query,
-        moments: moments,
+        moments: const MomentRanker().rank([_m(id, start, 0.8)]),
         summary: const MomentSummary(1, 1),
         onPlay: (_) {},
-        lookupSources: (_) => requests++ == 0 ? first.future : second.future,
         launchSummary: (context, {required userQuery, required moments}) async {
           recorded.add((userQuery, moments));
         },
       ),
       600,
     );
-    await tester.pumpWidget(view('old', old));
+
+    await tester.pumpWidget(view('old', 'aaaaaaaaaaa', 30));
     expect(find.byType(MomentResultCard), findsOneWidget);
-    expect(find.text('Checking captions for Ask AI…'), findsOneWidget);
-    expect(find.text('Ask AI'), findsNothing);
-
-    await tester.pumpWidget(view('current', current));
-    first.complete([(videoId: 'aaaaaaaaaaa', startSeconds: 30)]);
-    await tester.pump();
-    expect(find.text('Ask AI'), findsNothing);
-
-    second.complete([(videoId: 'bbbbbbbbbbb', startSeconds: 50)]);
-    await tester.pumpAndSettle();
+    expect(find.text('Ask AI'), findsOneWidget);
+    await tester.pumpWidget(view('current', 'bbbbbbbbbbb', 50));
     await tester.tap(find.text('Ask AI'));
-    expect(requests, 2);
     expect(recorded, hasLength(1));
     expect(recorded.single.$1, 'current');
     expect(recorded.single.$2, [(videoId: 'bbbbbbbbbbb', startSeconds: 50)]);
+    await tester.pumpWidget(view('invalid', 'invalid', 80));
+    expect(find.text('Ask AI'), findsNothing);
   });
-
-  for (final fails in [false, true]) {
-    testWidgets('caption check does not enable Ask AI when fails=$fails', (tester) async {
-      await tester.pumpWidget(_wrap(
-        MomentResultsView(
-          query: 'hope',
-          moments: const MomentRanker().rank([_m('aaaaaaaaaaa', 30, 0.8)]),
-          summary: const MomentSummary(1, 1),
-          onPlay: (_) {},
-          lookupSources: (_) async {
-            if (fails) throw StateError('network');
-            return [];
-          },
-        ),
-        600,
-      ));
-      await tester.pumpAndSettle();
-      expect(find.text('Ask AI'), findsNothing);
-      expect(find.text(fails ? 'Could not check captions for Ask AI.'
-          : 'No captioned matches for Ask AI.'), findsOneWidget);
-    });
-  }
 
   group('highlighter', () {
     test('marks stem matches', () {

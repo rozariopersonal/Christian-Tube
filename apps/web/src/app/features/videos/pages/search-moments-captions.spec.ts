@@ -23,14 +23,12 @@ const moment = {
   tier: 'best',
 } satisfies SermonMoment;
 
-describe('Moments Ask AI caption checks', () => {
-  const lookup = vi.fn<(moments: SermonMoment[]) => Promise<SermonMoment[]>>();
+describe('Moments Ask AI', () => {
   const search = vi.fn<(query: string) => Promise<SermonMoment[]>>();
   const launch = vi.fn();
   const tracks = vi.fn();
 
   beforeEach(() => {
-    lookup.mockReset();
     search.mockReset().mockResolvedValue([moment]);
     launch.mockReset();
     TestBed.configureTestingModule({
@@ -46,7 +44,7 @@ describe('Moments Ask AI caption checks', () => {
           channels: () => [], subscribedIds: () => [],
           fetchChannels: vi.fn(), loadSubscriptions: vi.fn(),
         } },
-        { provide: SermonRagService, useValue: { searchMoments: search, captionedMoments: lookup } },
+        { provide: SermonRagService, useValue: { searchMoments: search } },
         { provide: AiSearchLauncherService, useValue: { launchMomentsSummary: launch } },
       ],
     });
@@ -61,52 +59,38 @@ describe('Moments Ask AI caption checks', () => {
     return { fixture, component };
   }
 
-  it('prefetches without blocking cards and launches synchronously after confirmation', async () => {
-    let finish!: (moments: SermonMoment[]) => void;
-    lookup.mockImplementation(() => new Promise((resolve) => { finish = resolve; }));
+  it('offers Ask AI as soon as moments load, without a caption lookup', async () => {
     const { fixture, component } = setup();
     await component.loadMore(true);
     fixture.detectChanges();
     const root = fixture.nativeElement as HTMLElement;
     expect(root.querySelector('.moment-card')).not.toBeNull();
-    expect(root.textContent).toContain('Checking captions for Ask AI');
-    component.askAiMoments();
-    expect(launch).not.toHaveBeenCalled();
-    const next = { ...moment, videoId: 'bbbbbbbbbbb', startSeconds: 90 };
-    finish([next]);
-    await Promise.resolve();
-    fixture.detectChanges();
+    expect(root.textContent).not.toContain('Checking captions');
     root.querySelector<HTMLButtonElement>('.section-head button')!.click();
     expect(launch).toHaveBeenCalledWith({
-      userQuery: 'grace', moments: [{ videoId: next.videoId, startSeconds: 90 }],
+      userQuery: 'grace', moments: [{ videoId: moment.videoId, startSeconds: 15 }],
     });
-    expect(lookup).toHaveBeenCalledTimes(1);
   });
 
-  it('ignores earlier searches and shows empty and unavailable feedback', async () => {
-    let finish!: (moments: SermonMoment[]) => void;
-    lookup
-      .mockImplementationOnce(() => new Promise((resolve) => { finish = resolve; }))
-      .mockResolvedValueOnce([])
-      .mockRejectedValueOnce(new Error('offline'));
-    const { fixture, component } = setup();
+  it('does not send an earlier query’s moments or launch without sources', async () => {
+    const { component } = setup();
     await component.loadMore(true);
-
-    component.query.set('faith');
-    await component.loadMore(true);
-    finish([moment]);
-    await Promise.resolve();
-    expect(component.momentPrompt()).toEqual({ query: 'faith', status: 'empty' });
-    fixture.detectChanges();
-    expect(fixture.nativeElement.textContent).toContain('No captioned matches for Ask AI.');
+    component.query.set('hope');
     component.askAiMoments();
     expect(launch).not.toHaveBeenCalled();
 
-    component.query.set('hope');
+    search.mockResolvedValueOnce([]);
     await component.loadMore(true);
-    fixture.detectChanges();
-    expect(fixture.nativeElement.textContent).toContain('Could not check captions for Ask AI.');
+    component.askAiMoments();
+    expect(launch).not.toHaveBeenCalled();
+
+    search.mockResolvedValueOnce([{ ...moment, videoId: 'bbbbbbbbbbb' }]);
+    await component.loadMore(true);
+    component.askAiMoments();
+    expect(launch).toHaveBeenCalledWith({
+      userQuery: 'hope', moments: [{ videoId: 'bbbbbbbbbbb', startSeconds: 15 }],
+    });
     component.typeFilter.set('VIDEO');
-    expect(component.momentPrompt()).toBeNull();
+    expect(component.momentPrompt()).toEqual([]);
   });
 });

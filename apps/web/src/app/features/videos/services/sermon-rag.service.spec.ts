@@ -2,7 +2,7 @@ import { TestBed } from '@angular/core/testing';
 import { of, throwError } from 'rxjs';
 import { vi } from 'vitest';
 import { ApiService } from '../../../core/api/api.service';
-import { SermonMoment, SermonRagService } from './sermon-rag.service';
+import { rankMomentPromptSources, SermonMoment, SermonRagService } from './sermon-rag.service';
 
 describe('SermonRagService', () => {
   let service: SermonRagService;
@@ -27,7 +27,7 @@ describe('SermonRagService', () => {
     TestBed.resetTestingModule();
   });
 
-  it('checks ranked unique IDs in one batch and keeps strictly confirmed sources', async () => {
+  it('ranks timestamped links without caption metadata or a network request', () => {
     const base = {
       id: 'chunk', title: 'Sermon', speaker: 'Speaker', text: 'Grace',
       startSeconds: 15, endSeconds: 45, tier: 'related',
@@ -38,18 +38,11 @@ describe('SermonRagService', () => {
     const sameVideo = { ...yes, id: 'second', score: 0.61, startSeconds: 50 };
     const next = { ...base, videoId: 'ddddddddddd', score: 0.60 };
     const weak = { ...base, videoId: 'eeeeeeeeeee', score: 0.05 };
-    apiMock.post.mockReturnValue(of({
-      captionsById: { [no.videoId]: false, [unknown.videoId]: null, [yes.videoId]: true, [next.videoId]: true },
-    }));
-    expect(await service.captionedMoments([weak, next, unknown, yes, no, sameVideo]))
-      .toEqual([yes, sameVideo, next]);
-    expect(apiMock.post).toHaveBeenCalledExactlyOnceWith('/api/videos/caption-status', {
-      videoIds: [no.videoId, unknown.videoId, yes.videoId, next.videoId],
-    });
-    expect(await service.captionedMoments([])).toEqual([]);
-    expect(apiMock.post).toHaveBeenCalledTimes(1);
-    apiMock.post.mockReturnValue(of({ captionsById: [] }));
-    await expect(service.captionedMoments([yes])).rejects.toThrow('Invalid caption status');
+    const invalid = { ...base, videoId: 'invalid', score: 1 };
+    expect(rankMomentPromptSources([weak, next, unknown, yes, no, sameVideo, invalid]))
+      .toEqual([no, unknown, yes, sameVideo, next]);
+    expect(rankMomentPromptSources([])).toEqual([]);
+    expect(apiMock.post).not.toHaveBeenCalled();
   });
 
   it('returns empty array for blank query', async () => {
