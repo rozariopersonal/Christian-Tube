@@ -27,10 +27,11 @@ class AiSearchLauncher {
   }) =>
       _buildGoogleAiUri(
         '${_responseLanguagePrefix(responseLanguage)}'
-        'Video: https://youtu.be/$videoId\n$_sermonOnly'
-        'Rewrite the spoken content as a readable article with short paragraphs and helpful headings. '
+        'Video: https://youtu.be/$videoId\n'
+        'Use only this video’s transcript. Rewrite the sermon as a readable article with short paragraphs and helpful headings. '
         'Remove filler and repetition, but keep the speaker’s meaning, details, and examples. '
-        'Do not add facts or reduce it to a summary.',
+        'Do not add outside information or turn it into a summary. '
+        'If the transcript is unavailable or contains no sermon, say so.',
       );
 
   /// Builds a Google AI Mode (`udm=50`) URL preloaded with a comprehensive
