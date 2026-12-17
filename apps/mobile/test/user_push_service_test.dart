@@ -104,7 +104,7 @@ void main() {
       expect(data, isNot(contains('route')));
 
       final scope = '${AppConfig.instanceId}:push-reader';
-      await PendingContentNotices.drain('wrong-account', (_, _) async {
+      await PendingContentNotices.drain('wrong-account', (_notice, _isRead) async {
         fail('Another account must not consume the delivery');
       });
       await PendingContentNotices.drain(scope, (notice, read) async {
@@ -121,7 +121,7 @@ void main() {
         return true;
       });
       expect(readReplays, 1);
-      await PendingContentNotices.drain(scope, (_, _) async {
+      await PendingContentNotices.drain(scope, (_notice, _isRead) async {
         fail('Acknowledged deliveries must not replay');
       });
 
