@@ -1,6 +1,5 @@
 import 'dart:io';
 import 'dart:typed_data';
-
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -8,6 +7,158 @@ import 'package:mobile/core/theme/app_tokens.dart';
 import 'package:mobile/features/bible/screens/bible_search_screen.dart';
 import 'package:mobile/features/search/search_screen.dart';
 import 'package:shared_preferences/shared_preferences.dart';
+import 'package:dio/dio.dart';
+import 'package:mobile/features/bible/controllers/bible_search_controller.dart';
+import 'package:mobile/features/bible/models/bible_search_hit.dart';
+import 'package:mobile/features/bible/services/bible_search_service.dart';
+import 'package:mobile/core/layout/shell_back_handler.dart';
+import 'package:mobile/core/models/playlist.dart';
+import 'package:mobile/core/models/short.dart';
+import 'package:mobile/core/models/video.dart';
+import 'package:mobile/features/playlists/services/playlist_service.dart';
+import 'package:mobile/features/playlists/services/watch_later_service.dart';
+import 'package:mobile/features/search/controllers/video_search_controller.dart';
+import 'package:mobile/features/search/models/video_search_models.dart';
+import 'package:mobile/features/search/services/video_search_service.dart';
+import 'package:mobile/features/watch/controllers/video_queue_controller.dart';
+
+class _FakeBibleSearchService extends BibleSearchService {
+  final List<BibleSearchHit> stubHits;
+  int searchCalls = 0;
+  String? lastQuery;
+  String? lastLocalizedVersion;
+
+  _FakeBibleSearchService(this.stubHits) : super(dio: Dio());
+
+  @override
+  Future<List<BibleSearchHit>> search(
+    String query, {
+    String? versionId,
+    int limit = 30,
+  }) async {
+    searchCalls++;
+    lastQuery = query;
+    return stubHits;
+  }
+
+  @override
+  Future<List<BibleSearchHit>> localizeHits(
+    List<BibleSearchHit> hits, {
+    required String versionId,
+  }) async {
+    lastLocalizedVersion = versionId;
+    return hits
+        .map((h) => h)
+        .toList();
+  }
+}
+
+Video _video(String id, {String? title}) => Video(
+      id: id,
+      title: title ?? 'Saved by Grace Through Faith — Exposition $id',
+      thumbnailUrl: '',
+      channelId: 'ch1',
+      channelTitle: 'Desiring God',
+      viewCount: 48000,
+      publishedAt: DateTime(2025, 1, 1),
+      duration: '34:18',
+      type: 'VIDEO',
+    );
+
+Short _short(String id, {String? title}) => Short(
+      id: id,
+      title: title ?? 'What Grace Really Means $id',
+      videoUrl: 'https://www.youtube.com/shorts/$id',
+      thumbnailUrl: '',
+      channelId: 'ch1',
+      channelTitle: 'Desiring God',
+      viewCount: 18000,
+      publishedAt: DateTime(2025, 1, 1),
+      duration: '0:52',
+      durationSeconds: 52,
+    );
+
+class _FakeSearchService extends VideoSearchService {
+  List<Video> videos;
+  List<Short> shorts;
+  bool throwOnSearch = false;
+
+  _FakeSearchService({
+    this.videos = const [],
+    this.shorts = const [],
+  });
+
+  @override
+  Future<List<Video>> searchVideos({
+    required String query,
+    required VideoSearchSort sort,
+    int limit = 24,
+    int offset = 0,
+    cancelToken,
+  }) async {
+    if (throwOnSearch) throw Exception('network error');
+    return offset == 0 ? videos : const [];
+  }
+
+  @override
+  Future<List<Short>> searchShorts({
+    required String query,
+    required VideoSearchSort sort,
+    int limit = 24,
+    int offset = 0,
+    cancelToken,
+  }) async {
+    if (throwOnSearch) throw Exception('network error');
+    return offset == 0 ? shorts : const [];
+  }
+}
+
+class _FakeWatchLaterService extends WatchLaterService {
+  final Set<String> savedIds;
+  int toggleCalls = 0;
+
+  _FakeWatchLaterService({Set<String>? initial})
+      : savedIds = initial ?? <String>{},
+        super.forTesting();
+
+  @override
+  bool isWatchLater(String videoId) => savedIds.contains(videoId);
+
+  @override
+  Future<bool> toggleWatchLater(Video video) async {
+    toggleCalls++;
+    if (savedIds.contains(video.id)) {
+      savedIds.remove(video.id);
+      notifyListeners();
+      return false;
+    }
+    savedIds.add(video.id);
+    notifyListeners();
+    return true;
+  }
+}
+
+class _FakePlaylistService extends PlaylistService {
+  final List<(String, List<Video>)> created = [];
+
+  _FakePlaylistService() : super.forTesting();
+
+  @override
+  Future<Playlist> createPlaylistWithVideos(
+    String name, {
+    required List<Video> videos,
+    String? description,
+  }) async {
+    created.add((name, List<Video>.from(videos)));
+    return Playlist(
+      id: 'pl_${created.length}',
+      title: name,
+      videos: videos,
+      createdAt: DateTime(2025, 1, 1),
+      updatedAt: DateTime(2025, 1, 1),
+    );
+  }
+}
 
 void main() {
   const capture = ValueKey('search-polish-preview-surface');
@@ -50,32 +201,66 @@ void main() {
     await tester.pumpAndSettle();
   }
 
-  testWidgets('render Bible idle search with the actual route', (tester) async {
+
+  testWidgets('Bible submitted results render below a docked field', (tester) async {
     SharedPreferences.setMockInitialValues({});
-    await mount(tester, const BibleSearchScreen(
-      versionId: 'KJV',
-      currentBook: 'Genesis',
-    ));
-    expect(find.text('Search Bible'), findsOneWidget);
-    expect(find.text('Translation: King James Version'), findsOneWidget);
-    expect(find.textContaining('Type a phrase'), findsNothing);
-    await expectLater(
-      find.byKey(capture),
-      matchesGoldenFile('goldens/mobile-search-polish/bible-search-idle.png'),
-    );
+    final service = _FakeBibleSearchService(const [
+      BibleSearchHit(id: '49:2:8-9', score: .96, kind: 'passage',
+        bookNumber: 49, bookName: 'Ephesians', chapter: 2, verse: 8,
+        endVerse: 9, reference: 'Ephesians 2:8-9',
+        text: 'For by grace are ye saved through faith; and that not of yourselves: it is the gift of God: Not of works, lest any man should boast.'),
+      BibleSearchHit(id: '45:5:1', score: .9, kind: 'verse',
+        bookNumber: 45, bookName: 'Romans', chapter: 5, verse: 1,
+        reference: 'Romans 5:1',
+        text: 'Therefore being justified by faith, we have peace with God through our Lord Jesus Christ:'),
+      BibleSearchHit(id: '58:11:1', score: .85, kind: 'verse',
+        bookNumber: 58, bookName: 'Hebrews', chapter: 11, verse: 1,
+        reference: 'Hebrews 11:1',
+        text: 'Now faith is the substance of things hoped for, the evidence of things not seen.'),
+    ]);
+    final controller = BibleSearchController(service: service, versionId: 'KJV', currentBook: 'Genesis');
+    addTearDown(controller.dispose);
+    await mount(tester, BibleSearchScreen(controller: controller));
+    final field = find.byKey(const ValueKey('bible-search-field'));
+    final idle = tester.getTopLeft(field).dy;
+    await tester.enterText(find.byType(TextField), 'faith');
+    await tester.tap(find.byTooltip('Search'));
+    await tester.pumpAndSettle();
+    expect(service.lastQuery, 'faith');
+    expect(tester.getTopLeft(field).dy, lessThan(idle));
+    expect(find.textContaining('Ephesians 2:8'), findsWidgets);
+    expect(tester.takeException(), isNull);
+    await expectLater(find.byKey(capture), matchesGoldenFile('goldens/mobile-search-polish/bible-search-results.png'));
   });
 
-  testWidgets('render media idle search with sample recent queries', (tester) async {
-    SharedPreferences.setMockInitialValues({
-      'search_history_video': <String>['Faith', 'Forgiveness'],
-    });
-    await mount(tester, const SearchScreen());
-    expect(find.text('Recent searches'), findsOneWidget);
-    expect(find.text('Search videos & shorts'), findsNothing);
-    expect(find.text('Faith'), findsOneWidget);
-    await expectLater(
-      find.byKey(capture),
-      matchesGoldenFile('goldens/mobile-search-polish/media-search-history.png'),
-    );
+  testWidgets('Media submitted results render below a docked field', (tester) async {
+    SharedPreferences.setMockInitialValues({});
+    final controller = VideoSearchController(service: _FakeSearchService(
+      videos: [
+        _video('v1', title: 'Saved by Grace Through Faith'),
+        _video('v2', title: 'What It Means to Walk by Faith'),
+        _video('v3', title: 'Faith in the Middle of a Trial'),
+      ],
+      shorts: [_short('s1', title: 'Faith in Everyday Life')],
+    ));
+    addTearDown(controller.dispose);
+    addTearDown(ShellBackHandler.resetInterceptors);
+    await mount(tester, SearchScreen(controller: controller,
+      watchLaterService: _FakeWatchLaterService(),
+      playlistService: _FakePlaylistService(),
+      queueController: VideoQueueController(),
+    ));
+    final field = find.byKey(const ValueKey('media-search-field'));
+    final idle = tester.getTopLeft(field).dy;
+    await tester.ensureVisible(find.text('Videos'));
+    await tester.tap(find.text('Videos'));
+    await tester.pumpAndSettle();
+    await tester.enterText(find.byType(TextField), 'faith');
+    await tester.testTextInput.receiveAction(TextInputAction.search);
+    await tester.pumpAndSettle();
+    expect(tester.getTopLeft(field).dy, lessThan(idle));
+    expect(find.text('Saved by Grace Through Faith'), findsOneWidget);
+    expect(tester.takeException(), isNull);
+    await expectLater(find.byKey(capture), matchesGoldenFile('goldens/mobile-search-polish/media-search-results.png'));
   });
 }
