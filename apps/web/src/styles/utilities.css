@@ -148,10 +148,15 @@ a {
     border-color var(--dur-fast) var(--ease-standard);
 }
 
-.pill-chip.active {
+.pill-chip.active,
+.pill-chip[aria-pressed='true'] {
   background-color: var(--accent-soft);
   border-color: var(--accent);
   color: var(--accent);
+}
+
+.app-selection-control {
+  accent-color: var(--accent);
 }
 
 /* AGENTS.md Rule 6: Modals / sheets capped at 640px on medium+ */

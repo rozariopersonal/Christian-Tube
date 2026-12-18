@@ -199,6 +199,8 @@ const KEY_PREFERRED_LANGUAGES = 'preferred_languages';
           </div>
           <input
             type="checkbox"
+            role="switch"
+            class="app-selection-control"
             [ngModel]="library.autoplay()"
             (ngModelChange)="library.setAutoplay($event)"
           />

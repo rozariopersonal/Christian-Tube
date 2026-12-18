@@ -43,12 +43,12 @@ type SearchSort = 'relevance' | 'latest' | 'popular';
       }
 
       <div class="filter-bar">
-        <div class="filter-chips">
+        <div class="filter-chips" role="group" aria-label="Search result type">
           @for (f of typeFilters; track f.id) {
             <button
               type="button"
               class="pill-chip"
-              [class.active]="typeFilter() === f.id"
+              [attr.aria-pressed]="typeFilter() === f.id"
               (click)="selectType(f.id)"
             >
               {{ f.label }}
