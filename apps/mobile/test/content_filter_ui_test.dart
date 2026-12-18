@@ -57,7 +57,7 @@ void main() {
 
   group('ContentFilterBar', () {
     const channels = [
-      FilterChannelOption(id: 'c1', name: 'Very Long Channel Name That Truncates'),
+      FilterChannelOption(id: 'c1', name: 'A Very Long Channel Name That Stays Intact'),
       FilterChannelOption(id: 'c2', name: 'Second Channel Name'),
       FilterChannelOption(id: 'c3', name: 'Third Channel Name'),
     ];
@@ -98,6 +98,7 @@ void main() {
         expect(find.text('2'), findsOneWidget);
         expect(find.text('All'), findsOneWidget);
         expect(find.text('Favourite'), findsOneWidget);
+        expect(tester.getSize(find.text(channels.first.name)).width, greaterThan(140));
         expect(tester.takeException(), isNull);
       });
     }

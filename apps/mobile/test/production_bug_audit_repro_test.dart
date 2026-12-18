@@ -1257,7 +1257,7 @@ void main() {
     await tester.tap(find.text('Apply (1)'));
     await tester.pumpAndSettle();
 
-    await tester.tap(find.text('Favourite'));
+    await tester.tap(find.text('Favourites'));
     await tester.pump();
     VideoService().resetFiltersForTesting();
     await tester.pumpWidget(const SizedBox());

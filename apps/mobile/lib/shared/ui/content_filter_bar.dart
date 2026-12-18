@@ -302,7 +302,6 @@ class _ContentFilterBarState extends State<ContentFilterBar> {
                           i++) ...[
                         SearchChipButton(
                           label: widget.frequentChannels[i].name,
-                          maxWidth: 140,
                           leading: ChannelAvatar(
                             avatarUrl: widget.frequentChannels[i].avatarUrl,
                             channelTitle: widget.frequentChannels[i].name,

@@ -8,6 +8,8 @@ import 'package:go_router/go_router.dart';
 import 'package:mobile/core/api/api_client.dart';
 import 'package:mobile/core/theme/app_tokens.dart';
 import 'package:mobile/core/models/user.dart';
+import 'package:mobile/features/playlists/services/watch_later_service.dart';
+import 'package:mobile/features/profile/user_service.dart';
 import 'package:mobile/features/auth/auth_service.dart';
 import 'package:mobile/features/channels/channel_service.dart';
 import 'package:mobile/features/feed/video_feed_screen.dart';
@@ -208,6 +210,55 @@ void main() {
     final scrolledAfter =
         tester.state<ScrollableState>(restoredScrollable).position.pixels;
     expect(scrolledAfter, closeTo(scrolledBefore, 1.0));
+  });
+
+  testWidgets('video feed quick chips combine Watch Later and In Progress',
+      (tester) async {
+    SharedPreferences.setMockInitialValues({
+      'watch_later_v1_feed-filters': jsonEncode([
+        {...cachedVideos.first, 'id': 'feed-saved', 'title': 'Saved outside feed'},
+        {...cachedVideos.first, 'id': 'feed-finished', 'title': 'Finished outside feed'},
+      ]),
+    });
+    final adapter = _ScrollTestAdapter();
+    ApiClient().dio.httpClientAdapter = adapter;
+    final videos = VideoService.forTesting(dio: Dio()..httpClientAdapter = adapter);
+    final channels = ChannelService.forTesting(dio: Dio()..httpClientAdapter = adapter);
+    final watchLater = WatchLaterService.forTesting(userId: 'feed-filters');
+    final auth = AuthService(registerAsShared: false, skipInitialLoad: true);
+    addTearDown(auth.dispose);
+    addTearDown(watchLater.dispose);
+    await tester.runAsync(() async {
+      await watchLater.init();
+      await UserService().saveVideoPosition('feed-saved', 90, durationSeconds: 300);
+      await UserService().saveVideoPosition('feed-finished', 297, durationSeconds: 300);
+    });
+    await tester.pumpWidget(MaterialApp(
+      theme: _testTheme(),
+      home: VideoFeedScreen(authService: auth, videoService: videos,
+        channelService: channels, watchLaterService: watchLater),
+    ));
+    await tester.pump();
+    expect(find.text('Favourites'), findsOneWidget);
+    await tester.tap(find.text('Watch Later').first);
+    await tester.pump();
+    expect(find.text('Saved outside feed'), findsOneWidget);
+    expect(find.text('Finished outside feed'), findsOneWidget);
+
+    await tester.tap(find.text('In Progress').first);
+    await tester.pump();
+    expect(find.text('Saved outside feed'), findsOneWidget);
+    expect(find.text('Finished outside feed'), findsNothing);
+    expect(videos.watchStatus, 'in_progress');
+
+    await tester.tap(find.text('Favourites'));
+    await tester.pump();
+    expect(videos.watchLaterOnly, isFalse);
+    await tester.tap(find.text('All').first);
+    await tester.pump();
+    expect(videos.favouriteOnly, isFalse);
+    expect(videos.watchStatus, 'all');
+    await tester.pumpWidget(const SizedBox());
   });
 
   testWidgets(

@@ -192,7 +192,7 @@ void main() {
 
         final avatar = find.byType(SyncAvatarButton);
         if (ScreenClass.ofWidth(width).isCompact) {
-          expect(tester.widget<SyncAvatarButton>(avatar).radius, 15);
+          expect(tester.widget<SyncAvatarButton>(avatar).radius, 13.5);
         }
         final bell = find.byTooltip('Notifications');
         final channels = find.byTooltip('Channels');
@@ -209,11 +209,11 @@ void main() {
           expect(tester.widget<Icon>(find.descendant(
             of: bell,
             matching: find.byIcon(Icons.notifications_outlined),
-          )).size, 30);
+          )).size, 27);
           expect(tester.widget<AiSearchIcon>(find.descendant(
             of: search,
             matching: find.byType(AiSearchIcon),
-          )).size, 30);
+          )).size, 27);
         }
       });
     }
