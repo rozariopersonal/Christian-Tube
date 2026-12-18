@@ -47,7 +47,24 @@ void main() {
       await tester.pumpAndSettle();
       expect(calls, isEmpty);
       expect(find.byType(CircularProgressIndicator), findsNothing);
-      await tester.tap(find.text('Sans'));
+      Future<void> checkCategory(
+        String label,
+        String visibleFont,
+        String hiddenFont,
+      ) async {
+        final chip = find.text(label);
+        await tester.ensureVisible(chip);
+        await tester.tap(chip);
+        await tester.pumpAndSettle();
+        expect(find.byKey(ValueKey('typography-font-$visibleFont')), findsOneWidget);
+        expect(find.byKey(ValueKey('typography-font-$hiddenFont')), findsNothing);
+        expect(calls, isEmpty);
+      }
+
+      await checkCategory('Serif', 'Playfair', 'Outfit');
+      await checkCategory('Display', 'Cinzel', 'Outfit');
+      await checkCategory('Script', 'GreatVibes', 'Lora');
+      await checkCategory('Sans', 'Outfit', 'Playfair');
       await tester.pumpAndSettle();
       await tester.drag(find.byType(ListView), const Offset(0, -100));
       await tester.pumpAndSettle();
