@@ -119,7 +119,7 @@ void main() {
       expect(lang.state.selectedLanguages, {'en', 'ta'});
       expect(find.text('Tamil old devotion'), findsOneWidget);
       expect(find.text('Few Will Find the Narrow Way'), findsNothing);
-      await lang.selectLanguages({'en'});
+      await tester.runAsync(() => lang.selectLanguages({'en'}));
       await tester.pumpAndSettle();
       expect(tamilChip, findsNothing);
       expect(find.text('Few Will Find the Narrow Way'), findsOneWidget);

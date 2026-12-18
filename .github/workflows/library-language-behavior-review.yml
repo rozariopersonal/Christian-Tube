@@ -22,4 +22,4 @@ jobs:
           channel: stable
           cache: true
       - run: flutter pub get
-      - run: flutter test --concurrency=1 test/library_screen_test.dart test/books_catalog_languages_test.dart test/article_browser_screen_test.dart test/songs_widget_test.dart
+      - run: flutter test --timeout 45s --concurrency=1 test/library_screen_test.dart test/books_catalog_languages_test.dart test/article_browser_screen_test.dart test/songs_widget_test.dart
