@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import '../../shared/ui/pill_search_field.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import '../../shared/services/library_languages_controller.dart';
@@ -633,20 +634,10 @@ class _ReadingLanguageDialogState extends State<_ReadingLanguageDialog> {
                 Text(widget.explanation),
               ],
               const SizedBox(height: AppDimens.sm),
-              TextField(
-                key: const ValueKey('ask-language-search'),
+              PillSearchField(
+                textFieldKey: const ValueKey('ask-language-search'),
                 maxLength: 60,
-                decoration: InputDecoration(
-                  labelText: 'Search or type a language',
-                  prefixIcon: const Icon(Icons.search_rounded),
-                  counterText: '',
-                  filled: true,
-                  fillColor: tokens.surfaceVariant,
-                  border: OutlineInputBorder(
-                    borderRadius: BorderRadius.circular(AppDimens.radiusMd),
-                    borderSide: BorderSide(color: tokens.surfaceBorder),
-                  ),
-                ),
+                hintText: 'Search or type a language',
                 onChanged: _search,
               ),
               const SizedBox(height: AppDimens.sm),

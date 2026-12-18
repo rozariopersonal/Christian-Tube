@@ -226,7 +226,7 @@ void main() {
       expect(find.text('Song A'), findsNothing);
 
       // Clear via the suffix button restores the full grouped list.
-      await tester.tap(find.byIcon(Icons.clear));
+      await tester.tap(find.byTooltip('Clear text'));
       await tester.pumpAndSettle();
       expect(find.text('Song A'), findsOneWidget);
       expect(find.text('Song B'), findsOneWidget);

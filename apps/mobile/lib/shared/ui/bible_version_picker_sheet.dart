@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'pill_search_field.dart';
 import 'package:go_router/go_router.dart';
 import '../../core/layout/adaptive_sheet_frame.dart';
 import '../../core/layout/content_width.dart';
@@ -386,56 +387,9 @@ class _BibleVersionPickerSheetState extends State<BibleVersionPickerSheet> {
           ),
           const SizedBox(height: 12),
 
-          // Search Bar
-          Container(
-            height: 42,
-            decoration: BoxDecoration(
-              color: tokens.surfaceVariant,
-              borderRadius: BorderRadius.circular(12),
-              border: Border.all(color: tokens.surfaceBorder),
-            ),
-            padding: const EdgeInsets.symmetric(horizontal: 10),
-            child: Row(
-              children: [
-                Icon(Icons.search_rounded,
-                    color: tokens.onSurfaceMuted, size: 18),
-                const SizedBox(width: 8),
-                Expanded(
-                  child: TextField(
-                    controller: _searchController,
-                    style: TextStyle(
-                      color: tokens.onSurface,
-                      fontSize: 13.5,
-                    ),
-                    decoration: InputDecoration(
-                      hintText: 'Search translation, code, or language...',
-                      hintStyle: TextStyle(
-                        color: tokens.onSurfaceMuted,
-                        fontSize: 13,
-                      ),
-                      border: InputBorder.none,
-                      isDense: true,
-                      contentPadding: EdgeInsets.zero,
-                    ),
-                  ),
-                ),
-                if (_searchQuery.isNotEmpty)
-                  GestureDetector(
-                    onTap: () {
-                      _searchController.clear();
-                      setState(() => _searchQuery = '');
-                    },
-                    child: Padding(
-                      padding: const EdgeInsets.all(4.0),
-                      child: Icon(
-                        Icons.close_rounded,
-                        color: tokens.onSurfaceMuted,
-                        size: 16,
-                      ),
-                    ),
-                  ),
-              ],
-            ),
+          PillSearchField(
+            controller: _searchController,
+            hintText: 'Search translation, code, or language...',
           ),
           const SizedBox(height: 8),
 

@@ -376,7 +376,7 @@ void main() {
       await tester.tap(find.text('Grace Today'));
       await tester.enterText(find.byType(TextField), 'Hope');
       await tester.pump();
-      await tester.tap(find.byTooltip('Clear search'));
+      await tester.tap(find.byTooltip('Clear text'));
       await tester.pump();
 
       expect(find.text('Apply'), findsOneWidget);
