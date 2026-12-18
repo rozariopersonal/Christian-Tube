@@ -1098,7 +1098,9 @@ class BibleController extends ChangeNotifier {
     await _loadChapter(forceOnline: streamUntilInstalled, allowMissingChapterStream: true);
     if (_disposed || request != _versionSelectionRequest ||
         _state.selectedVersion?.shortname != version.shortname ||
-        _state.isLoading || _state.chapterEmpty || _state.verses.isEmpty) return;
+        _state.isLoading || _state.chapterEmpty || _state.verses.isEmpty) {
+      return;
+    }
     await BibleRecentVersionsService().recordRecentVersion(version.shortname);
     if (!_disposed && request == _versionSelectionRequest && saveProgress) {
       await _saveReaderSelection(version.shortname);
