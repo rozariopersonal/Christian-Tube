@@ -275,6 +275,10 @@ class OnboardingController extends ChangeNotifier {
     }).toList(growable: false);
   }
 
+  /// Full catalog for the shared picker, which retains the current version.
+  List<BibleVersionMeta> get bibleCatalog =>
+      BibleDownloadManager.availableVersions().toList(growable: false);
+
   /// All Bible translations matching the currently selected languages.
   List<BibleVersionMeta> get availableBibles =>
       OnboardingBibleVersionResolver.availableForLanguages(

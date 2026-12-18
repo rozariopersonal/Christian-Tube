@@ -406,9 +406,9 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
         );
       case 4:
         return OnboardingBibleVersionStep(
-          bibles: _controller.availableBibles,
+          bibles: _controller.bibleCatalog,
           selectedBibleId: state.primaryBibleVersionId,
-          languageNames: languageNames,
+          languages: state.selectedLanguages.toList(),
           onSelectBible: _controller.selectPrimaryBible,
         );
       case 5:
