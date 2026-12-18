@@ -46,9 +46,24 @@ done
 case "$url" in
   https://api.render.com/v1/services/srv-dcgcn3mc6qcc73egf7s0)
     echo service >> "$MOCK_LOG"
-    origin=christianapp-alpha
-    if [[ "$MOCK_CASE" == wrong_origin ]]; then origin=christianapp-beta; fi
-    printf '{"id":"srv-dcgcn3mc6qcc73egf7s0","name":"christianapp-alpha","type":"web_service","branch":"develop","serviceDetails":{"url":"https://%s.onrender.com"}}' "$origin";;
+    id=srv-dcgcn3mc6qcc73egf7s0
+    name=christianapp-alpha
+    origin=https://christianapp-alpha.onrender.com
+    type=web_service
+    branch=develop
+    case "$MOCK_CASE" in
+      renamed) name=alpha-renamed;;
+      changed_url) origin=https://alpha-renamed.onrender.com;;
+      wrong_origin) origin=https://christianapp-alpha.onrender.com.example.org;;
+      origin_path) origin=https://christianapp-alpha.onrender.com/path;;
+      wrong_id) id=srv-something-else;;
+      wrong_branch) branch=main;;
+      wrong_type) type=background_worker;;
+      service_error) exit 22;;
+      malformed_service) printf '<html>'; exit 0;;
+    esac
+    jq -cn --arg id "$id" --arg name "$name" --arg type "$type" --arg branch "$branch" --arg url "$origin" \
+      '{$id,$name,$type,$branch,serviceDetails:{url:$url}}';;
   'https://api.render.com/v1/services/srv-dcgcn3mc6qcc73egf7s0/deploys?status=live&limit=2')
     echo deploy >> "$MOCK_LOG"
     count=$(grep -xc deploy "$MOCK_LOG")
@@ -67,7 +82,12 @@ case "$url" in
     fi;;
   https://api.render.com/v1/services/srv-dcgcn3mc6qcc73egf7s0/env-vars/ARTICLE_NOTICE_RELAY_SECRET)
     echo secret >> "$MOCK_LOG"; printf '{"value":"%s"}' "$MOCK_SECRET";;
-  https://christianapp-alpha.onrender.com/notifications/ingest/articles/baseline)
+  https://christianapp-alpha.onrender.com/notifications/ingest/articles/baseline|https://alpha-renamed.onrender.com/notifications/ingest/articles/baseline)
+    if [[ "$MOCK_CASE" == changed_url ]]; then
+      [[ "$url" == https://alpha-renamed.onrender.com/notifications/ingest/articles/baseline ]]
+    else
+      [[ "$url" == https://christianapp-alpha.onrender.com/notifications/ingest/articles/baseline ]]
+    fi
     echo post >> "$MOCK_LOG"
     jq -e --arg r "$MOCK_RELEASE" '. == {revision:$r}' >/dev/null
     case "$MOCK_CASE" in
@@ -101,10 +121,19 @@ for mode in wrong_sha not_live ambiguous; do
   [[ $(grep -xc deploy "$MOCK_LOG") == 30 ]]
   if grep -qx secret "$MOCK_LOG"; then exit 1; fi
 done
-run wrong_origin fail 0
-if grep -qx secret "$MOCK_LOG"; then exit 1; fi
+run renamed ok 1
+run changed_url ok 1
+for mode in wrong_origin origin_path wrong_id wrong_branch wrong_type service_error malformed_service; do
+  run "$mode" fail 0
+  if grep -Eq '^(secret|deploy)$' "$MOCK_LOG"; then exit 1; fi
+  case "$mode" in
+    wrong_origin|origin_path) grep -Fq 'valid HTTPS onrender.com origin' "$tmp/result";;
+    service_error) grep -Fq 'Could not read the pinned Alpha Render service' "$tmp/result";;
+    *) grep -Fq 'expected Alpha identity' "$tmp/result";;
+  esac
+done
 run rollback fail 0
 run superseded fail 0
 run queue fail 1
 run wrong_result fail 1
-echo 'Passed 10 mocked Alpha baseline scenarios and protected workflow guard assertions.'
+echo 'Passed 18 mocked Alpha baseline scenarios and protected workflow guard assertions.'
