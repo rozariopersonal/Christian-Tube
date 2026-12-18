@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { isCoverageVmCrash, isolateTestBatches, mergeLineCoverage, partitionTests, runBatches } from './flutter-test-batches.mjs';
+import { isCoverageVmCrash, groupBatches, mergeLineCoverage, mergeShardReports, partitionTests, runBatches } from './flutter-test-batches.mjs';
 
 test('runs every discovered file exactly once with stable, non-empty partitions', () => {
   const files = ['test/z_test.dart', 'test/sub/d_test.dart', 'test/a_test.dart', 'test/c_test.dart'];
@@ -86,14 +86,26 @@ test('accepts only retry coverage, and never retries a second time', () => {
   assert.deepEqual(attempts, [1, 2]);
 });
 
-test('isolates the native-crash suspect while running all tests exactly once', () => {
-  const suspect = 'test/audio_track_list_tile_test.dart';
-  const normal = ['test/a_test.dart', 'test/b_test.dart', 'test/c_test.dart'];
-  const files = [...normal, suspect];
-  const batches = isolateTestBatches(files, 3, [suspect, suspect]);
-  assert.equal(batches.length, 3);
-  assert.deepEqual(batches.at(-1), [suspect]);
-  assert.deepEqual(batches.flat().sort(), [...files].sort());
-  assert.deepEqual(isolateTestBatches(normal, 3, [suspect]), partitionTests(normal, 3));
-  assert.throws(() => isolateTestBatches([...files, suspect], 3, [suspect]), /Duplicate paths/);
+test('parallel shards contain disjoint, reproducible batches and every test exactly once', () => {
+  const files = Array.from({ length: 25 }, (_, i) => `test/${i}_test.dart`);
+  const groups = groupBatches(files, 4, 3);
+  assert.equal(groups.length, 4);
+  assert.deepEqual(groups.map((g) => g.length), [3, 3, 3, 3]);
+  assert.deepEqual(groups.flat(2).sort(), [...files].sort());
+  assert.deepEqual(groups, groupBatches([...files].reverse(), 4, 3));
+  assert.throws(() => groupBatches(files, 4, 0), /Invalid Flutter shard layout/);
+});
+
+test('fan-in rejects missing or wrong inventory and retains complete coverage', () => {
+  const groups = [[['test/a_test.dart']], [['test/b_test.dart']]];
+  const success = (i) => ({ files: groups[i][0], report: i === 0 ? one : two });
+  assert.equal(mergeShardReports(groups, success), mergeLineCoverage([one, two]));
+  assert.throws(() => mergeShardReports(groups, (i) => i ? { files: [], report: two } : success(i)),
+    /incorrect test inventory/);
+  assert.throws(() => mergeShardReports(groups, (i) => {
+    if (i) throw new Error('missing artifact');
+    return success(i);
+  }), /missing artifact/);
+  assert.throws(() => mergeShardReports(groups, (i) => ({ ...success(i), report: i ? '' : one })),
+    /incomplete line coverage/);
 });

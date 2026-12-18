@@ -3,11 +3,8 @@ import { closeSync, mkdirSync, openSync, readFileSync, readdirSync, rmSync, writ
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
-const BATCHES = 6;
-// A confirmed flutter_tester native crash has repeatedly occurred while
-// finalizing this suite inside batch 4. Give it a fresh coverage runner of
-// its own; it is still required, counted once, and included in coverage.
-const ISOLATED_TESTS = ['test/audio_track_list_tile_test.dart'];
+const SHARDS = 4;
+const BATCHES_PER_SHARD = 3;
 const BATCH_TIMEOUT = '4m';
 const project = fileURLToPath(new URL('../apps/mobile/', import.meta.url));
 
@@ -29,13 +26,28 @@ export function partitionTests(files, count) {
   return batches;
 }
 
-export function isolateTestBatches(files, count, isolatedFiles) {
-  const available = new Set(files);
-  if (available.size !== files.length) throw new Error('Duplicate paths in test inventory');
-  const isolatedSet = new Set(isolatedFiles);
-  const isolated = [...isolatedSet].filter((file) => available.has(file)).sort();
-  const ordinary = files.filter((file) => !isolatedSet.has(file));
-  return [...partitionTests(ordinary, count - isolated.length), ...isolated.map((file) => [file])];
+export function groupBatches(files, shardCount, batchesPerShard) {
+  if (!Number.isInteger(shardCount) || shardCount < 1 ||
+      !Number.isInteger(batchesPerShard) || batchesPerShard < 1) {
+    throw new Error('Invalid Flutter shard layout');
+  }
+  const batches = partitionTests(files, shardCount * batchesPerShard);
+  return Array.from({ length: shardCount }, (_, i) =>
+    batches.slice(i * batchesPerShard, (i + 1) * batchesPerShard));
+}
+
+export function mergeShardReports(groups, read) {
+  const reports = [];
+  for (const [shard, batches] of groups.entries()) {
+    for (const [batch, expected] of batches.entries()) {
+      const { files, report } = read(shard, batch + 1);
+      if (!Array.isArray(files) || JSON.stringify(files) !== JSON.stringify(expected)) {
+        throw new Error(`Flutter shard ${shard}, batch ${batch + 1}: incorrect test inventory`);
+      }
+      reports.push(report);
+    }
+  }
+  return mergeLineCoverage(reports);
 }
 
 // Merge only LCOV line data (SF/DA), the data used by the diff coverage gate.
@@ -136,19 +148,17 @@ export function runBatches(batches, { run, read }) {
   return mergeLineCoverage(reports);
 }
 
-function main() {
-  const batches = isolateTestBatches(discoverTests(project), BATCHES, ISOLATED_TESTS);
-  const coverageDir = path.join(project, 'coverage');
-  const finalReport = path.join(coverageDir, 'lcov.info');
-  const batchDir = path.join(coverageDir, 'pr-batches');
+function runShard(groups, shard, coverageDir) {
+  const batches = groups[shard];
+  if (!batches) throw new Error(`Invalid Flutter shard: ${shard}`);
+  const batchDir = path.join(coverageDir, 'pr-shard');
   mkdirSync(coverageDir, { recursive: true });
-  rmSync(finalReport, { force: true });
   rmSync(batchDir, { force: true, recursive: true });
   mkdirSync(batchDir);
   const report = (i) => path.join(batchDir, `batch-${i}.info`);
-  const merged = runBatches(batches, {
+  runBatches(batches, {
     run(files, index, attempt) {
-      console.log(`Flutter test batch ${index}/${BATCHES}: ${files.length === 1 ? files[0] : `${files.length} files`} (attempt ${attempt})`);
+      console.log(`Flutter test batch ${index}/${batches.length} (shard ${shard}): ${files.length === 1 ? files[0] : `${files.length} files`} (attempt ${attempt})`);
       const output = path.join(batchDir, `batch-${index}-attempt-${attempt}.log`);
       const events = path.join(batchDir, `batch-${index}-attempt-${attempt}.json`);
       // A failed attempt's partial LCOV must never satisfy the retry.
@@ -181,11 +191,38 @@ function main() {
     },
     read(index) { return readFileSync(report(index), 'utf8'); },
   });
+  for (const [i, files] of batches.entries()) {
+    writeFileSync(path.join(batchDir, `batch-${i + 1}.json`), JSON.stringify(files));
+  }
+}
+
+function main(args) {
+  const groups = groupBatches(discoverTests(project), SHARDS, BATCHES_PER_SHARD);
+  const coverageDir = path.join(project, 'coverage');
+  if (args.length === 2 && args[0] === 'shard' && /^\d+$/.test(args[1])) {
+    runShard(groups, Number(args[1]), coverageDir);
+    return;
+  }
+  if (args.length !== 1 || args[0] !== 'aggregate') {
+    throw new Error('Usage: flutter-test-batches.mjs shard INDEX | aggregate');
+  }
+  const finalReport = path.join(coverageDir, 'lcov.info');
+  rmSync(finalReport, { force: true });
+  const artifactRoot = path.join(coverageDir, 'pr-artifacts');
+  const expected = groups.map((_, i) => `flutter-coverage-shard-${i}`).sort();
+  const received = readdirSync(artifactRoot).sort();
+  if (JSON.stringify(received) !== JSON.stringify(expected)) {
+    throw new Error('Flutter shard artifacts are incomplete or unexpected');
+  }
+  const merged = mergeShardReports(groups, (shard, index) => {
+    const source = path.join(artifactRoot, `flutter-coverage-shard-${shard}`, `batch-${index}`);
+    return { files: JSON.parse(readFileSync(`${source}.json`, 'utf8')), report: readFileSync(`${source}.info`, 'utf8') };
+  });
   writeFileSync(finalReport, merged);
 }
 
 if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
-  try { main(); } catch (error) {
+  try { main(process.argv.slice(2)); } catch (error) {
     console.error(error.message);
     process.exitCode = 1;
   }
