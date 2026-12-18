@@ -111,7 +111,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
       builder: (dialogContext) => AlertDialog(
         title: const Text('Sign out and clear this device?'),
         content: const Text(
-          'This removes this account’s cached data and offline downloads from this device. Your account and cloud data are not deleted.',
+          'This removes this accountâ€™s cached data and offline downloads from this device. Your account and cloud data are not deleted.',
         ),
         actions: [
           TextButton(
