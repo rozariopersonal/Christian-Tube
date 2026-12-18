@@ -11,7 +11,6 @@ import {
   AdminTimeMode,
   DaypartKey,
   UsageTrendsResponse,
-  UsageTrendsSummary,
 } from '../models/admin-analytics.model';
 import {
   TrendChartBar,
@@ -23,10 +22,10 @@ import {
   formatSignedPct,
   formatStat,
   formatTzOffsetLabel,
+  hasObservedTraffic,
   maintenanceRiskTone,
   pulseBadgeText,
   pulseComparisonText,
-  pulseHeadline,
   pulseTone,
 } from './usage-trends-chart.helper';
 
@@ -91,25 +90,25 @@ const PLATFORM_LABELS: Readonly<Record<string, string>> = {
           description="No time-series or release operations data could be loaded for this window."
         />
       } @else if (data(); as u) {
-        <!-- (b) Release & Maintenance Readiness -->
+        <!-- (b) Observed Traffic & Maintenance Windows -->
         <article
           class="ut-panel ut-readiness-panel"
           [class.is-updating]="updating()"
-          aria-label="Release and Maintenance Readiness"
+          aria-label="Observed Traffic and Maintenance Windows"
         >
           <div class="ut-panel-head">
             <div>
-              <h3 class="ut-panel-title">Release &amp; Maintenance Readiness</h3>
+              <h3 class="ut-panel-title">Observed Traffic &amp; Maintenance Windows</h3>
               <p class="ut-panel-sub">
-                Lowest-impact 2-hour deployment windows based on last {{ u.days }} days
+                Historical 2-hour traffic patterns over {{ u.days }} days. Not a deployment safety check.
               </p>
             </div>
             <span
               class="ut-pill"
-              [class.ut-pill-ok]="pulseTone(u.summary.livePulse.status) === 'ok'"
-              [class.ut-pill-info]="pulseTone(u.summary.livePulse.status) === 'info'"
-              [class.ut-pill-warn]="pulseTone(u.summary.livePulse.status) === 'warn'"
-              [class.ut-pill-err]="pulseTone(u.summary.livePulse.status) === 'err'"
+              [class.ut-pill-muted]="pulseTone(u.summary.livePulse) === 'muted'"
+              [class.ut-pill-info]="pulseTone(u.summary.livePulse) === 'info'"
+              [class.ut-pill-warn]="pulseTone(u.summary.livePulse) === 'warn'"
+              [class.ut-pill-err]="pulseTone(u.summary.livePulse) === 'err'"
               data-testid="live-pulse-badge"
             >
               {{ pulseBadgeText(u.summary.livePulse) }}
@@ -118,29 +117,29 @@ const PLATFORM_LABELS: Readonly<Record<string, string>> = {
 
           <div
             class="ut-pulse-banner"
-            [class.tone-ok]="pulseTone(u.summary.livePulse.status) === 'ok'"
-            [class.tone-info]="pulseTone(u.summary.livePulse.status) === 'info'"
-            [class.tone-warn]="pulseTone(u.summary.livePulse.status) === 'warn'"
-            [class.tone-err]="pulseTone(u.summary.livePulse.status) === 'err'"
+            [class.tone-info]="pulseTone(u.summary.livePulse) === 'info'"
+            [class.tone-warn]="pulseTone(u.summary.livePulse) === 'warn'"
+            [class.tone-err]="pulseTone(u.summary.livePulse) === 'err'"
           >
             <div class="ut-pulse-left">
               <span class="ut-pulse-dot" aria-hidden="true"></span>
               <div>
-                <div class="ut-pulse-title">
-                  Live Pulse: {{ pulseHeadline(u.summary.livePulse.status) }} ({{
-                    formatInt(u.summary.livePulse.activeActorsLast15m)
-                  }}
-                  active in last 15m)
-                </div>
-                <div class="ut-pulse-desc">
-                  Typical for this slot: {{ formatStat(u.summary.livePulse.typicalActorsForSlot) }}
-                  actors · ~{{ livePctOfDau(u.summary) }}% of avg DAU online right now.
-                </div>
+                @if (hasObservedTraffic(u.summary.livePulse)) {
+                  <div class="ut-pulse-title">
+                    {{ formatInt(u.summary.livePulse.activeActorsLast15m) }} active in the last 15 minutes
+                  </div>
+                  <div class="ut-pulse-desc">
+                    Typical for this 15-minute period:
+                    {{ formatStat(u.summary.livePulse.typicalActorsForSlot) }} active
+                  </div>
+                } @else {
+                  <div class="ut-pulse-desc">Recent Android traffic cannot be estimated reliably.</div>
+                }
               </div>
             </div>
-            <span class="ut-pill ut-pill-muted tabular-nums">
-              {{ pulseComparisonText(u.summary.livePulse) }}
-            </span>
+            @if (pulseComparisonText(u.summary.livePulse); as comparison) {
+              <span class="ut-pill ut-pill-muted tabular-nums">{{ comparison }}</span>
+            }
           </div>
 
           @if (u.maintenanceWindows.recommended.length === 0) {
@@ -159,7 +158,7 @@ const PLATFORM_LABELS: Readonly<Record<string, string>> = {
                       [class.ut-pill-warn]="riskTone(w.risk) === 'warn'"
                       [class.ut-pill-err]="riskTone(w.risk) === 'err'"
                     >
-                      {{ w.risk.toUpperCase() }}
+                      {{ w.risk === 'safe' ? 'Quietest' : w.risk === 'low' ? 'Lower traffic' : 'More traffic' }}
                     </span>
                   </div>
                   <div class="ut-maint-time tabular-nums">{{ w.localLabel }}</div>
@@ -195,7 +194,7 @@ const PLATFORM_LABELS: Readonly<Record<string, string>> = {
           <div class="ut-panel-head">
             <div>
               <h3 class="ut-panel-title">Daily Active Users &amp; Growth Trend</h3>
-              <p class="ut-panel-sub">New vs. returning actors with 7-day moving average</p>
+              <p class="ut-panel-sub">“New” means first seen in this report and not seen in the preceding 30 days.</p>
             </div>
             <span
               class="ut-pill tabular-nums"
@@ -376,7 +375,7 @@ const PLATFORM_LABELS: Readonly<Record<string, string>> = {
               </span>
               <span class="ut-legend-item">
                 <span class="ut-legend-swatch ut-legend-new" aria-hidden="true"></span>
-                New Users
+                Newly observed
               </span>
               <span class="ut-legend-item">
                 <span class="ut-legend-line" aria-hidden="true"></span>
@@ -498,11 +497,11 @@ const PLATFORM_LABELS: Readonly<Record<string, string>> = {
             <div class="ut-panel-head">
               <div>
                 <h3 class="ut-panel-title">App Version Adoption &amp; Rollout</h3>
-                <p class="ut-panel-sub">Android active users per release (safe API deprecation guide)</p>
+                <p class="ut-panel-sub">Latest version observed per active Android installation in this period.</p>
               </div>
               <span class="ut-pill ut-pill-muted tabular-nums">
                 {{ u.versionAdoption.length }}
-                {{ u.versionAdoption.length === 1 ? 'active release' : 'active releases' }}
+                {{ u.versionAdoption.length === 1 ? 'version shown' : 'versions shown' }}
               </span>
             </div>
 
@@ -518,7 +517,7 @@ const PLATFORM_LABELS: Readonly<Record<string, string>> = {
                         <span class="ut-pill ut-pill-muted">{{ platformLabel(ver.platform) }}</span>
                       </span>
                       <span class="ut-bar-stats tabular-nums">
-                        <strong>{{ ver.sharePct }}%</strong> ({{ formatInt(ver.activeActors) }}) ·
+                        <strong>{{ ver.sharePct }}%</strong> ({{ formatInt(ver.activeActors) }} installs) ·
                         <span
                           [class.ut-trend-pos]="ver.trend7dPct > 0"
                           [class.ut-trend-neg]="ver.trend7dPct < 0"
@@ -658,7 +657,7 @@ export class UsageTrendsPanelComponent {
   readonly formatSignedPct = formatSignedPct;
   readonly pulseTone = pulseTone;
   readonly pulseBadgeText = pulseBadgeText;
-  readonly pulseHeadline = pulseHeadline;
+  readonly hasObservedTraffic = hasObservedTraffic;
   readonly pulseComparisonText = pulseComparisonText;
   readonly riskTone = maintenanceRiskTone;
   readonly daypartLabel = (key: DaypartKey): string => daypartShortLabel(key);
@@ -671,11 +670,6 @@ export class UsageTrendsPanelComponent {
     if (pct >= 25) return 'Healthy';
     if (pct >= 10) return 'Growing';
     return 'Early';
-  }
-
-  livePctOfDau(summary: UsageTrendsSummary): string {
-    if (summary.avgDau <= 0) return '0';
-    return Math.min(100, (summary.livePulse.activeActorsLast15m / summary.avgDau) * 100).toFixed(1);
   }
 
   saturdayDeltaText(u: UsageTrendsResponse): string {

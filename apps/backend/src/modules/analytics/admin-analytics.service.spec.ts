@@ -288,7 +288,7 @@ describe('AdminAnalyticsService & AdminAnalyticsController', () => {
 
   describe('getActivityGrid', () => {
     it('always returns 168 UTC dow x hour cells with accurate event and uniqueActor counts', async () => {
-      jest.useFakeTimers().setSystemTime(new Date('2026-12-14T12:00:00.000Z'));
+      jest.useFakeTimers().setSystemTime(new Date('2026-12-14T16:00:00.000Z'));
 
       // 2026-12-13 is Sunday (dow = 0), 2026-12-14 is Monday (dow = 1)
       mockPrisma.analyticsEvent.findMany.mockResolvedValueOnce([
@@ -310,6 +310,29 @@ describe('AdminAnalyticsService & AdminAnalyticsController', () => {
       expect(sunday5am).toEqual({ dow: 0, hour: 5, events: 3, uniqueActors: 2 });
       expect(monday2pm).toEqual({ dow: 1, hour: 14, events: 1, uniqueActors: 1 });
       expect(tuesdayMidnight).toEqual({ dow: 2, hour: 0, events: 0, uniqueActors: 0 });
+    });
+
+    it('places delayed activity at its occurrence time, not receipt', async () => {
+      jest.useFakeTimers().setSystemTime(new Date('2026-12-14T18:00:00Z'));
+      mockPrisma.analyticsEvent.findMany.mockResolvedValueOnce([
+        {
+          actorId: 'actor-1',
+          featureKey: 'bible_reader',
+          metadata: { tzOffsetMinutes: 330, _analyticsOccurrenceSource: 'client' },
+          createdAt: new Date('2026-12-14T17:59:00Z'),
+          clientTimestamp: new Date('2026-12-13T03:05:00Z'),
+        },
+        {
+          actorId: 'outside-window',
+          featureKey: 'bible_reader',
+          metadata: {},
+          createdAt: new Date('2026-12-14T17:59:00Z'),
+          clientTimestamp: new Date('2026-11-13T03:05:00Z'),
+        },
+      ]);
+      const result = await service.getActivityGrid(7, 'android', 0, 'user_local');
+      expect(result.cells[8]).toMatchObject({ dow: 0, hour: 8, events: 1 });
+      expect(result.cells.filter((cell) => cell.events > 0)).toHaveLength(1);
     });
 
     it('supports ops tzOffsetMinutes, user_local metadata fallback, featureKey filter, and topFeatureKey', async () => {

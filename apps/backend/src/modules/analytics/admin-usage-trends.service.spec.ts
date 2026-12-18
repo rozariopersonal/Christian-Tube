@@ -29,6 +29,8 @@ function createMockPrisma(): MockPrisma {
 
 interface EventStub {
   actorId: string;
+  deviceId?: string;
+  clientTimestamp?: string | null;
   platform?: string;
   appVersion?: string | null;
   featureKey?: string;
@@ -38,17 +40,25 @@ interface EventStub {
   createdAt: Date | string;
 }
 
+let eventId = 0;
 function ev(stub: EventStub) {
+  const createdAt = stub.createdAt instanceof Date ? stub.createdAt : new Date(stub.createdAt);
   return {
+    id: `test-event-${eventId++}`,
+    deviceId: stub.deviceId ?? stub.actorId,
+    clientTimestamp: stub.clientTimestamp === null
+      ? null
+      : stub.clientTimestamp === undefined
+        ? createdAt
+        : new Date(stub.clientTimestamp),
     actorId: stub.actorId,
     platform: stub.platform ?? 'android',
     appVersion: stub.appVersion === undefined ? '2.4.0' : stub.appVersion,
     featureKey: stub.featureKey ?? 'bible_reader',
     durationMs: stub.durationMs ?? 60_000,
     sessionId: stub.sessionId === undefined ? null : stub.sessionId,
-    metadata: stub.metadata ?? null,
-    createdAt:
-      stub.createdAt instanceof Date ? stub.createdAt : new Date(stub.createdAt),
+    metadata: { _analyticsOccurrenceSource: 'client', ...(typeof stub.metadata === 'object' && stub.metadata ? stub.metadata : {}) },
+    createdAt,
   };
 }
 
@@ -123,45 +133,22 @@ describe('AdminUsageTrendsService & helpers', () => {
       expect(getDaypartKey(2)).toBe('night');
     });
 
-    it('classifies livePulse across quiet, normal, busy, peak, and cold-start cases', () => {
-      expect(classifyLivePulse(0, 10, 5, 20)).toEqual({
+    it('compares equal-duration slots and never implies safe deployment', () => {
+      expect(classifyLivePulse(0, 10, 5)).toEqual({
         activeActorsLast15m: 0,
         typicalActorsForSlot: 10,
-        status: 'quiet',
-        safeToDeployNow: true,
-      });
-
-      expect(classifyLivePulse(2, 10, 5, 40)).toMatchObject({
-        status: 'quiet',
-        safeToDeployNow: true,
-      });
-
-      // Off-peak steady low volume (<= 15% of daily peak)
-      expect(classifyLivePulse(2, 3, 5, 40)).toMatchObject({
-        status: 'quiet',
-        safeToDeployNow: true,
-      });
-
-      expect(classifyLivePulse(10, 10, 5, 20)).toMatchObject({
-        status: 'normal',
+        status: 'insufficient_data',
+        dataStatus: 'insufficient_data',
         safeToDeployNow: false,
       });
-
-      expect(classifyLivePulse(14, 10, 5, 20)).toMatchObject({
-        status: 'busy',
-        safeToDeployNow: false,
+      expect(classifyLivePulse(2, 10, 5)).toMatchObject({
+        status: 'quiet', dataStatus: 'observed', safeToDeployNow: false,
       });
-
-      expect(classifyLivePulse(20, 10, 5, 20)).toMatchObject({
-        status: 'peak',
-        safeToDeployNow: false,
-      });
-
-      // Cold-start (typicalActorsForSlot === 0)
-      expect(classifyLivePulse(1, 0, 4, 20).status).toBe('quiet');
-      expect(classifyLivePulse(3, 0, 4, 20).status).toBe('normal');
-      expect(classifyLivePulse(6, 0, 4, 20).status).toBe('busy');
-      expect(classifyLivePulse(10, 0, 4, 20).status).toBe('peak');
+      expect(classifyLivePulse(10, 10, 5).status).toBe('normal');
+      expect(classifyLivePulse(14, 10, 5).status).toBe('busy');
+      expect(classifyLivePulse(20, 10, 5).status).toBe('peak');
+      expect(classifyLivePulse(10, 0, 5).status).toBe('insufficient_data');
+      expect(classifyLivePulse(10, 5, 1).status).toBe('insufficient_data');
     });
 
     it('handles empty and zero-peak candidates in selectMaintenanceWindows', () => {
@@ -188,6 +175,83 @@ describe('AdminUsageTrendsService & helpers', () => {
         avoidPeaks: [],
       });
     });
+  });
+
+  it('keeps replays out of live and compares the same historical 15 minutes', async () => {
+    jest.useFakeTimers().setSystemTime(new Date('2026-12-14T18:02:00Z'));
+    const received = '2026-12-14T18:01:00Z';
+    const events = [
+      ev({ actorId: 'live', createdAt: received, clientTimestamp: '2026-12-14T17:57:00Z' }),
+      ev({ actorId: 'replay', createdAt: received, clientTimestamp: '2026-12-13T17:57:00Z' }),
+      ev({ actorId: 'unknown', createdAt: received, clientTimestamp: null }),
+      ev({ actorId: 'invalid', createdAt: received, clientTimestamp: 'invalid' }),
+      ev({ actorId: 'future', createdAt: received, clientTimestamp: '2026-12-15T12:00:00Z' }),
+      ev({ actorId: 'receipt-only', createdAt: received, metadata: { _analyticsOccurrenceSource: 'receipt' } }),
+      ev({ actorId: 'legacy-receipt', createdAt: received, metadata: { _analyticsOccurrenceSource: undefined } }),
+      ev({ actorId: 'legacy-valid', createdAt: '2026-12-13T18:01:00Z', clientTimestamp: '2026-12-13T17:57:00Z', metadata: { _analyticsOccurrenceSource: undefined } }),
+      ev({ actorId: 'bad-receipt', createdAt: 'bad-date' }),
+      ev({ actorId: 'late-receipt', createdAt: '2026-12-15T18:00:00Z' }),
+    ];
+    // These slots cross an hour boundary and only share the same trailing
+    // 15-minute interval; whole-hour actors must not enter the comparison.
+    for (const day of ['2026-12-07', '2026-11-30']) {
+      for (const actorId of ['a', 'b', 'c']) {
+        events.push(ev({ actorId, createdAt: `${day}T18:00:00Z` }));
+      }
+      events.push(ev({ actorId: 'outside', createdAt: `${day}T17:43:00Z` }));
+    }
+    mockPrisma.analyticsEvent.findMany.mockResolvedValueOnce(events);
+    const res = await service.getUsageTrends(7, 'android', 360, 'ops');
+    expect(res.summary.livePulse).toMatchObject({
+      activeActorsLast15m: 1,
+      typicalActorsForSlot: 3,
+      status: 'quiet',
+      dataStatus: 'observed',
+      safeToDeployNow: false,
+    });
+    expect(res.dailySeries.find((d) => d.date === '2026-12-13')).toMatchObject({ events: 2 });
+  });
+
+  it('assigns each Android installation to the latest version even when receipt is out of order', async () => {
+    jest.useFakeTimers().setSystemTime(new Date('2026-12-14T12:00:00Z'));
+    mockPrisma.analyticsEvent.findMany.mockResolvedValueOnce([
+      ev({ actorId: 'guest', deviceId: 'device-a', appVersion: '1.0', createdAt: '2026-12-14T11:59:00Z', clientTimestamp: '2026-12-12T09:30:00Z' }),
+      ev({ actorId: 'account', deviceId: 'device-a', appVersion: '2.0', createdAt: '2026-12-14T11:00:00Z' }),
+      ev({ actorId: 'account', deviceId: 'device-b', appVersion: '1.0', createdAt: '2026-12-14T11:00:00Z' }),
+      ev({ actorId: 'account', deviceId: 'device-a', appVersion: '1.0', createdAt: '2026-12-07T11:00:00Z' }),
+      ev({ actorId: 'account', deviceId: 'device-a', appVersion: '1.0', createdAt: '2026-12-14T11:00:00Z' }),
+      ev({ actorId: 'other', deviceId: '', appVersion: '3.0', createdAt: '2026-12-14T11:00:00Z' }),
+      ev({ actorId: 'other', deviceId: 'web', platform: 'web', appVersion: '3.0', createdAt: '2026-12-14T11:00:00Z' }),
+    ]);
+    const res = await service.getUsageTrends(14);
+    expect(res.versionAdoption).toEqual([
+      expect.objectContaining({ appVersion: '1.0', activeActors: 1, sharePct: 50, trend7dPct: 0 }),
+      expect.objectContaining({ appVersion: '2.0', activeActors: 1, sharePct: 50, trend7dPct: 100 }),
+    ]);
+  });
+
+  it('reads a 90-day comparison in fixed-size pages with a stable cursor and receipt fence', async () => {
+    jest.useFakeTimers().setSystemTime(new Date('2026-12-14T12:00:00Z'));
+    const firstPage = Array.from({ length: 2000 }, () => ev({
+      actorId: 'one', sessionId: 'one-session', createdAt: '2026-12-14T11:00:00Z',
+    }));
+    mockPrisma.analyticsEvent.findMany.mockResolvedValueOnce(firstPage).mockResolvedValueOnce([
+      ev({ actorId: 'two', sessionId: 'other-session', createdAt: '2026-12-14T11:00:00Z' }),
+    ]);
+    const res = await service.getUsageTrends(90);
+    const query = expect.objectContaining({
+      take: 2000,
+      orderBy: [{ createdAt: 'asc' }, { id: 'asc' }],
+      where: { platform: 'android', createdAt: {
+        gte: new Date(Date.now() - 182 * 86400000),
+        lte: new Date('2026-12-14T12:00:00Z'),
+      } },
+    });
+    expect(mockPrisma.analyticsEvent.findMany).toHaveBeenNthCalledWith(1, query);
+    expect(mockPrisma.analyticsEvent.findMany).toHaveBeenNthCalledWith(2,
+      expect.objectContaining({ cursor: { id: firstPage.at(-1)?.id }, skip: 1 }));
+    expect(res.dailySeries.at(-1)).toMatchObject({ dau: 2, events: 2001 });
+    expect(res.summary.totalSessions).toBe(2);
   });
 
   describe('empty database / zero events', () => {
@@ -221,8 +285,9 @@ describe('AdminUsageTrendsService & helpers', () => {
         livePulse: {
           activeActorsLast15m: 0,
           typicalActorsForSlot: 0,
-          status: 'quiet',
-          safeToDeployNow: true,
+          status: 'insufficient_data',
+          dataStatus: 'insufficient_data',
+          safeToDeployNow: false,
         },
       });
 
@@ -695,17 +760,8 @@ describe('AdminUsageTrendsService & helpers', () => {
       expect(res.featureTrends.some((f) => f.featureKey === 'other')).toBe(false);
 
       // Version adoption
-      expect(res.versionAdoption.length).toBeGreaterThanOrEqual(4);
-      const unknownDesktop = res.versionAdoption.find(
-        (v) => v.appVersion === 'unknown' && v.platform === 'desktop',
-      );
-      expect(unknownDesktop).toMatchObject({
-        activeActors: 2,
-        events: 2,
-        firstSeenDate: '2026-12-13',
-        lastSeenDate: '2026-12-13',
-        trend7dPct: 100,
-      });
+      expect(res.versionAdoption).toHaveLength(2);
+      expect(res.versionAdoption.every((row) => row.platform === 'android')).toBe(true);
       const android231 = res.versionAdoption.find(
         (v) => v.appVersion === '2.3.1' && v.platform === 'android',
       );
@@ -790,6 +846,7 @@ describe('AdminUsageTrendsService & helpers', () => {
         activeActorsLast15m: 8,
         typicalActorsForSlot: 4,
         status: 'peak',
+        dataStatus: 'observed',
         safeToDeployNow: false,
       });
     });

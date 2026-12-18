@@ -275,70 +275,29 @@ export function selectMaintenanceWindows(
   return { recommended, avoidPeaks };
 }
 
-/** Classifies current 15-minute traffic against typical slot traffic and overall peak traffic. */
+/** Compares observed live actors with matched historical 15-minute slots. */
 export function classifyLivePulse(
   activeActorsLast15m: number,
   typicalActorsForSlot: number,
-  overallAvgHourActors: number,
-  overallPeakHourActors: number,
+  matchedHistoricalSlots: number,
 ): LivePulseSummary {
-  const typicalRounded = round1(typicalActorsForSlot);
-  if (activeActorsLast15m <= 0) {
-    return {
-      activeActorsLast15m: 0,
-      typicalActorsForSlot: typicalRounded,
-      status: 'quiet',
-      safeToDeployNow: true,
-    };
-  }
-
-  let status: LivePulseStatus;
-  if (typicalActorsForSlot > 0) {
-    const ratio = activeActorsLast15m / typicalActorsForSlot;
-    const pctOfPeak =
-      overallPeakHourActors > 0
-        ? (activeActorsLast15m / overallPeakHourActors) * 100
-        : 100;
-
-    if (
-      ratio >= 1.75 ||
-      (overallPeakHourActors > 0 &&
-        activeActorsLast15m >= overallPeakHourActors * 0.85 &&
-        ratio >= 1.1)
-    ) {
-      status = 'peak';
-    } else if (ratio >= 1.25) {
-      status = 'busy';
-    } else if (
-      ratio < 0.5 ||
-      (overallPeakHourActors > 0 && pctOfPeak <= 15 && ratio < 0.85)
-    ) {
-      status = 'quiet';
-    } else {
-      status = 'normal';
-    }
-  } else {
-    const baseline = overallAvgHourActors > 0 ? overallAvgHourActors : 4;
-    const ratio = activeActorsLast15m / baseline;
-    if (
-      ratio >= 1.75 ||
-      (overallPeakHourActors > 0 &&
-        activeActorsLast15m >= overallPeakHourActors * 0.85)
-    ) {
-      status = 'peak';
-    } else if (ratio >= 1.25) {
-      status = 'busy';
-    } else if (ratio < 0.5) {
-      status = 'quiet';
-    } else {
-      status = 'normal';
-    }
-  }
-
+  const observed = activeActorsLast15m > 0 &&
+    typicalActorsForSlot > 0 && matchedHistoricalSlots >= 2;
+  const ratio = observed ? activeActorsLast15m / typicalActorsForSlot : 0;
+  const status: LivePulseStatus = !observed
+    ? 'insufficient_data'
+    : ratio >= 1.75
+      ? 'peak'
+      : ratio >= 1.25
+        ? 'busy'
+        : ratio < 0.5
+          ? 'quiet'
+          : 'normal';
   return {
     activeActorsLast15m,
-    typicalActorsForSlot: typicalRounded,
+    typicalActorsForSlot: round1(typicalActorsForSlot),
     status,
-    safeToDeployNow: status === 'quiet',
+    dataStatus: observed ? 'observed' : 'insufficient_data',
+    safeToDeployNow: false,
   };
 }

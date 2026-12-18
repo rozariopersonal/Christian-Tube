@@ -97,12 +97,13 @@ String formatUtcOffsetShort(int offsetMinutes) {
   return '$sign$hh:$mm';
 }
 
-/// Real-time 15-minute traffic pulse compared against typical slot levels.
+/// Observed 15-minute traffic and the historical comparison for that period.
 @immutable
 class LivePulseData {
   final int activeActorsLast15m;
   final double typicalActorsForSlot;
   final String status;
+  final String? dataStatus;
   final bool safeToDeployNow;
 
   const LivePulseData({
@@ -110,31 +111,38 @@ class LivePulseData {
     required this.typicalActorsForSlot,
     required this.status,
     required this.safeToDeployNow,
+    this.dataStatus,
   });
 
   const LivePulseData.empty()
       : activeActorsLast15m = 0,
         typicalActorsForSlot = 0,
-        status = 'quiet',
-        safeToDeployNow = true;
+        status = 'insufficient_data',
+        dataStatus = 'insufficient_data',
+        safeToDeployNow = false;
+
+  bool get hasObservedTraffic =>
+      dataStatus == 'observed' &&
+      (status == 'quiet' || status == 'normal' ||
+          status == 'busy' || status == 'peak');
 
   factory LivePulseData.fromJson(Map<String, dynamic> json) {
-    final rawStatus = _parseStr(json['status'], 'quiet');
+    final rawStatus = _parseStr(json['status'], 'insufficient_data');
     final status = switch (rawStatus) {
       'quiet' || 'normal' || 'busy' || 'peak' => rawStatus,
-      _ => 'quiet',
+      _ => 'insufficient_data',
     };
+    final rawDataStatus = json['dataStatus'];
     return LivePulseData(
       activeActorsLast15m: _parseInt(json['activeActorsLast15m']),
       typicalActorsForSlot: _parseDouble(json['typicalActorsForSlot']),
       status: status,
-      safeToDeployNow: json['safeToDeployNow'] == true ||
-          (json['safeToDeployNow'] == null && status == 'quiet'),
+      dataStatus: rawDataStatus is String ? rawDataStatus : null,
+      safeToDeployNow: json['safeToDeployNow'] == true,
     );
   }
 }
 
-/// High-level DAU/WAU/MAU, stickiness, session, and live pulse KPIs.
 @immutable
 class UsageTrendsSummary {
   final double avgDau;

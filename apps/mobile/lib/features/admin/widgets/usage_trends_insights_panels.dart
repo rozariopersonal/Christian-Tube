@@ -28,7 +28,7 @@ class UsageTrendsGrowthPanel extends StatelessWidget {
         children: [
           UsageTrendsPanelHeader(
             title: 'Daily Active Users & Growth Trend',
-            subtitle: 'New vs. returning actors with 7-day moving average',
+            subtitle: '“New” means first seen in this report and not seen in the preceding 30 days.',
             trailing: UsageTrendsPillBadge(
               label: '${formatSignedPct(summary.dauTrendDeltaPct)} vs prior ${data.days}d',
               tone: deltaTone,
@@ -560,7 +560,7 @@ class _FeatureMomentumRow extends StatelessWidget {
   }
 }
 
-/// App release adoption, active actors, share %, and 7d rollout velocity.
+/// Latest observed app version per active Android installation.
 class VersionAdoptionPanel extends StatelessWidget {
   final List<VersionAdoptionItem> versions;
 
@@ -577,9 +577,9 @@ class VersionAdoptionPanel extends StatelessWidget {
         children: [
           UsageTrendsPanelHeader(
             title: 'App Version Adoption & Rollout',
-            subtitle: 'Android active users per release (safe API deprecation guide)',
+            subtitle: 'Latest version observed per active Android installation in this period.',
             trailing: UsageTrendsPillBadge(
-              label: '${versions.length} active releases',
+              label: '${versions.length} versions shown',
               tone: UsageTrendsTone.neutral,
             ),
           ),
@@ -671,7 +671,7 @@ class _VersionRow extends StatelessWidget {
                   runSpacing: 4,
                   children: [
                     Text(
-                      '${item.sharePct.toStringAsFixed(1)}% (${formatTrendsGroupedInt(item.activeActors)})',
+                      '${item.sharePct.toStringAsFixed(1)}% (${formatTrendsGroupedInt(item.activeActors)} installs)',
                       style: TextStyle(
                         fontSize: 13,
                         fontWeight: FontWeight.w600,

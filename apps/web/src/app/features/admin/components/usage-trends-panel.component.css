@@ -172,11 +172,6 @@
   background-color: var(--surface-variant);
 }
 
-.ut-pulse-banner.tone-ok {
-  background-color: var(--success-soft);
-  border-color: color-mix(in srgb, var(--success) 65%, transparent);
-}
-
 .ut-pulse-banner.tone-info {
   background-color: var(--info-soft);
   border-color: color-mix(in srgb, var(--info) 65%, transparent);
@@ -205,8 +200,7 @@
   height: 10px;
   border-radius: var(--radius-pill);
   flex-shrink: 0;
-  background-color: var(--success);
-  box-shadow: 0 0 0 4px var(--success-soft);
+  background-color: var(--on-surface-muted);
 }
 
 .ut-pulse-banner.tone-info .ut-pulse-dot {
@@ -227,7 +221,7 @@
 .ut-pulse-title {
   font-size: var(--text-body-sm);
   font-weight: 700;
-  color: var(--success);
+  color: var(--on-surface);
 }
 
 .ut-pulse-banner.tone-info .ut-pulse-title {

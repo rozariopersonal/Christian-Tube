@@ -12,6 +12,7 @@ import 'package:mobile/features/admin/screens/admin_analytics_screen.dart';
 import 'package:mobile/features/admin/services/admin_analytics_route_guard.dart';
 import 'package:mobile/features/admin/services/admin_analytics_service.dart';
 import 'package:mobile/features/admin/widgets/analytics_heatmap_sections.dart';
+import 'package:mobile/features/admin/widgets/usage_trends_ops_panel.dart';
 import 'package:mobile/features/admin/widgets/usage_trends_section.dart';
 import 'package:mobile/shared/ui/app_choice_chip.dart';
 
@@ -644,5 +645,44 @@ void main() {
       expect(changes, [AdminTimeMode.utc]);
       expect(tester.takeException(), isNull);
     });
+    testWidgets('traffic panel labels confirmed low data but not legacy or lagged zero',
+        (tester) async {
+      _setSurfaceSize(tester, 320, 700);
+      for (final coverage in [null, 'insufficient_data', 'observed']) {
+        final observed = coverage == 'observed';
+        await tester.pumpWidget(
+          MaterialApp(
+            theme: _lightTheme(),
+            home: Scaffold(
+              body: MaintenanceReadinessPanel(
+                days: 30,
+                livePulse: LivePulseData(
+                  activeActorsLast15m: observed ? 3 : 0,
+                  typicalActorsForSlot: 12,
+                  status: 'quiet',
+                  dataStatus: coverage,
+                  safeToDeployNow: !observed,
+                ),
+                recommendedWindows: const [],
+                avoidPeaks: const [],
+              ),
+            ),
+          ),
+        );
+        await tester.pumpAndSettle();
+        expect(
+          find.text(observed ? 'Low observed traffic' : 'Insufficient data'),
+          findsOneWidget,
+        );
+        expect(
+          find.text('3 active in the last 15 minutes'),
+          observed ? findsOneWidget : findsNothing,
+        );
+        expect(find.text('0 active in the last 15 minutes'), findsNothing);
+        expect(find.textContaining('SAFE TO DEPLOY'), findsNothing);
+        expect(tester.takeException(), isNull);
+      }
+    });
+
   });
 }

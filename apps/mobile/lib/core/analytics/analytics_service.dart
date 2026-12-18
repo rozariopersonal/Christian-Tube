@@ -439,7 +439,10 @@ class AnalyticsService {
     return cloned;
   }
 
-  AnalyticsEvent _withEnrichedMetadata(AnalyticsEvent event) {
+  AnalyticsEvent _withEnrichedMetadata(
+    AnalyticsEvent event, {
+    String? captureAppVersion,
+  }) {
     return AnalyticsEvent(
       eventType: event.eventType,
       featureKey: event.featureKey,
@@ -452,13 +455,17 @@ class AnalyticsService {
       isDefaultValue: event.isDefaultValue,
       durationMs: event.durationMs,
       sessionId: event.sessionId,
+      appVersion: event.appVersion ?? captureAppVersion,
       metadata: _enrichMetadata(event.metadata),
       clientTimestamp: event.clientTimestamp,
     );
   }
 
   void _enqueueSafely(AnalyticsEvent event) {
-    final enriched = _withEnrichedMetadata(event);
+    final enriched = _withEnrichedMetadata(
+      event,
+      captureAppVersion: _resolveAppVersion(),
+    );
     unawaited(
       _queue.enqueue(enriched).catchError((Object e) {
         debugPrint('AnalyticsService enqueue error: $e');

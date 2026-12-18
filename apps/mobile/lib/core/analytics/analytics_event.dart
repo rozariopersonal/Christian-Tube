@@ -29,6 +29,9 @@ class AnalyticsEvent {
   final bool? isDefaultValue;
   final int? durationMs;
   final String? sessionId;
+
+  /// Version installed when captured; absent on events persisted by older builds.
+  final String? appVersion;
   final Map<String, dynamic>? metadata;
   final String clientTimestamp;
 
@@ -44,6 +47,7 @@ class AnalyticsEvent {
     this.isDefaultValue,
     this.durationMs,
     this.sessionId,
+    this.appVersion,
     this.metadata,
     required this.clientTimestamp,
   });
@@ -61,6 +65,7 @@ class AnalyticsEvent {
       if (isDefaultValue != null) 'isDefaultValue': isDefaultValue,
       if (durationMs != null) 'durationMs': durationMs,
       if (sessionId != null) 'sessionId': sessionId,
+      if (appVersion != null) 'appVersion': appVersion,
       if (metadata != null) 'metadata': metadata,
       'clientTimestamp': clientTimestamp,
     };
@@ -68,6 +73,7 @@ class AnalyticsEvent {
 
   factory AnalyticsEvent.fromJson(Map<String, dynamic> json) {
     final rawMeta = json['metadata'];
+    final rawVersion = json['appVersion'];
     return AnalyticsEvent(
       eventType: json['eventType']?.toString() ?? 'unknown',
       featureKey: json['featureKey'] as String?,
@@ -80,6 +86,9 @@ class AnalyticsEvent {
       isDefaultValue: json['isDefaultValue'] as bool?,
       durationMs: (json['durationMs'] as num?)?.toInt(),
       sessionId: json['sessionId'] as String?,
+      appVersion: rawVersion is String && rawVersion.trim().isNotEmpty
+          ? rawVersion.trim()
+          : null,
       metadata: rawMeta is Map
           ? Map<String, dynamic>.from(rawMeta)
           : null,

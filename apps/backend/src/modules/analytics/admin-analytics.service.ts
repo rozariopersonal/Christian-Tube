@@ -6,6 +6,7 @@ import {
   normalizeFeatureKey,
   SETTING_DEFAULTS,
 } from './analytics.catalog';
+import { occurrenceForAnalytics } from './analytics-event-time';
 import { formatUtcDate } from './analytics.service';
 import {
   AdminAnalyticsPlatform,
@@ -755,6 +756,7 @@ export class AdminAnalyticsService {
         actorId: true,
         featureKey: true,
         metadata: true,
+        clientTimestamp: true,
         createdAt: true,
       },
     });
@@ -772,10 +774,10 @@ export class AdminAnalyticsService {
     );
 
     for (const ev of events) {
-      const createdAt =
-        ev.createdAt instanceof Date ? ev.createdAt : new Date(ev.createdAt);
+      const time = occurrenceForAnalytics(ev, now);
+      if (!time || time.occurredAt < since) continue;
       const shifted = shiftEventTimestamp(
-        createdAt,
+        time.occurredAt,
         ev.metadata,
         safeTzOffset,
         safeBasis,

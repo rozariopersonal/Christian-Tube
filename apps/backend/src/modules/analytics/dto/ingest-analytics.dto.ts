@@ -83,6 +83,11 @@ export class IngestEventItemDto {
   metadata?: Record<string, unknown>;
 
   @IsOptional()
+  @IsString()
+  @MaxLength(64)
+  appVersion?: string;
+
+  @IsOptional()
   @IsISO8601()
   clientTimestamp?: string;
 }

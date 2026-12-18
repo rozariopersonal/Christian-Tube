@@ -138,7 +138,7 @@ class _UsageTrendsChartState extends State<UsageTrendsChart> {
             ),
             _LegendSwatchItem(
               color: colorScheme.secondary,
-              label: 'New Users',
+              label: 'Newly observed',
             ),
             _LegendLineItem(
               color: tokens.watchLater,
