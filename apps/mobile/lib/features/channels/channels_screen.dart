@@ -435,7 +435,6 @@ class _ChannelsScreenState extends State<ChannelsScreen>
         ? PopupMenuButton<String>(
             icon: const Icon(Icons.more_vert, size: 20),
             padding: EdgeInsets.zero,
-            constraints: const BoxConstraints(minWidth: 48, minHeight: 48),
             tooltip: 'Channel options',
             onSelected: (val) async {
               if (val == 'toggle_active') {
@@ -503,7 +502,9 @@ class _ChannelsScreenState extends State<ChannelsScreen>
       mode: ChannelRowMode.browse,
       favourite: favourites.ids(account).contains(ch.id),
       onFavourite: () => favourites.toggle(account, ch.id),
-      menu: adminMenu,
+      menu: adminMenu == null
+          ? null
+          : SizedBox(width: 48, height: 48, child: adminMenu),
       onFollow: () => _channelService.toggleFollow(ch.id),
       onTap: () {
         Navigator.push(

@@ -4,6 +4,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 import '../../core/models/channel.dart';
 import '../../core/theme/app_tokens.dart';
 import 'channel_avatar.dart';
+import 'channel_follow_tile.dart';
 import 'channel_selection_indicator.dart';
 import 'language_meta.dart';
 
@@ -231,20 +232,9 @@ class ChannelDirectoryRow extends StatelessWidget {
                     ),
                   )
                 else
-                  ElevatedButton(
-                    style: ElevatedButton.styleFrom(
-                      backgroundColor: channel.isSubscribed ? context.accent : tokens.surfaceVariant,
-                      foregroundColor: channel.isSubscribed ? tokens.onScrim : tokens.onSurface,
-                      elevation: 0,
-                      padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
-                      minimumSize: const Size(48, 36),
-                      tapTargetSize: MaterialTapTargetSize.padded,
-                      visualDensity: VisualDensity.standard,
-                      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
-                    ),
+                  ChannelFollowButton(
+                    isFollowed: channel.isSubscribed,
                     onPressed: onFollow,
-                    child: Text(channel.isSubscribed ? 'Following' : 'Follow',
-                      style: const TextStyle(fontSize: 12, fontWeight: FontWeight.bold)),
                   ),
                 if (menu != null) menu!,
               ],

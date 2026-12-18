@@ -2,10 +2,10 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
-import '../../../lib/core/models/channel.dart';
-import '../../../lib/features/onboarding/widgets/onboarding_channels_card.dart';
-import '../../../lib/shared/ui/channel_directory.dart';
-import '../../../lib/shared/ui/channel_selection_indicator.dart';
+import 'package:mobile/core/models/channel.dart';
+import 'package:mobile/features/onboarding/widgets/onboarding_channels_card.dart';
+import 'package:mobile/shared/ui/channel_directory.dart';
+import 'package:mobile/shared/ui/channel_selection_indicator.dart';
 
 Channel item(String id, String name, int count, List<String>? languages, {String? legacy}) =>
     Channel(id: id, title: name, avatarUrl: '', videoCount: count,
