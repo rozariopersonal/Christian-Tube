@@ -21,7 +21,7 @@ jobs:
           persist-credentials: false
       - uses: actions/checkout@v4
         with:
-          ref: 985df123d0caaf83870ec7dee55bb5098cf6849c
+          ref: f11938d00a495508f148a47c7e7b96d1bbc94f27
           path: app-source
           persist-credentials: false
       - name: Attach the fixture-only render harness
