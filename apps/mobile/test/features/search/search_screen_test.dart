@@ -261,24 +261,24 @@ void main() {
         await tester.pumpAndSettle();
         expect(find.text('Moments'), findsOneWidget);
         expect(find.text('Search videos & shorts'), findsNothing);
-        expect(find.byIcon(Icons.sort_rounded), findsOneWidget);
+        expect(find.byIcon(Icons.sort_rounded), findsNothing);
 
         await tester.ensureVisible(find.text('Moments'));
         await tester.tap(find.text('Moments'));
         await tester.pumpAndSettle();
         expect(find.byIcon(Icons.sort_rounded), findsNothing);
-        expect(find.text('Search sermon moments…'), findsOneWidget);
+        expect(find.text('Search videos, shorts, moments'), findsOneWidget);
         expect(find.text('Try asking'), findsNothing);
         final field = find.byKey(const ValueKey('media-search-field'));
-        final centeredTop = tester.getTopLeft(field).dy;
+        final idleTop = tester.getTopLeft(field).dy;
 
         await tester.enterText(find.byType(TextField), 'forgiveness');
         await tester.testTextInput.receiveAction(TextInputAction.search);
         await tester.pumpAndSettle();
         expect(tester.takeException(), isNull);
-        expect(tester.getTopLeft(field).dy, lessThan(centeredTop));
-        expect(find.textContaining('Play from 13:54'), findsOneWidget);
-        expect(find.text('1 moment · 1 sermon · ranked by relevance'),
+        expect(tester.getTopLeft(field).dy, idleTop);
+        expect(find.textContaining('13:54'), findsOneWidget);
+        expect(find.text('1 moment for “forgiveness”'),
             findsOneWidget);
       });
     }
@@ -348,7 +348,7 @@ void main() {
       await tester.testTextInput.receiveAction(TextInputAction.search);
       await tester.pumpAndSettle();
 
-      await tester.tap(find.textContaining('Play from 13:54'));
+      await tester.tap(find.text('Forgiveness: Letting Go'));
       await tester.pumpAndSettle();
 
       expect(find.text('Watch v1'), findsOneWidget);
@@ -372,6 +372,7 @@ void main() {
         _wrap(
           SearchScreen(
             controller: controller,
+            momentController: MomentSearchController(searcher: (_) async => []),
             watchLaterService: _FakeWatchLaterService(),
             playlistService: _FakePlaylistService(),
             queueController: VideoQueueController(),
@@ -386,15 +387,15 @@ void main() {
       expect(find.text('Worship'), findsNothing);
       final searchField = find.byKey(const ValueKey('media-search-field'));
       final idleTop = tester.getTopLeft(searchField).dy;
-      expect(idleTop, greaterThan(100));
+      expect(idleTop, lessThan(100));
       expect(tester.widget<TextField>(find.byType(TextField)).focusNode!.hasFocus,
-          isFalse);
+          isTrue);
       await tester.ensureVisible(find.text('Sermons'));
       await tester.tap(find.text('Sermons'));
       await tester.pumpAndSettle();
 
       expect(controller.state.submittedQuery, 'Sermons');
-      expect(tester.getTopLeft(searchField).dy, lessThan(idleTop));
+      expect(tester.getTopLeft(searchField).dy, idleTop);
       expect(find.byType(SearchVideoCard), findsOneWidget);
     });
 
@@ -593,9 +594,9 @@ void main() {
         await tester.pumpAndSettle();
 
         // Open Sort menu & select Newest
-        await tester.ensureVisible(find.text('Relevance'));
+        await tester.ensureVisible(find.byTooltip('Sort video and short results'));
         await tester.pumpAndSettle();
-        await tester.tap(find.text('Relevance'));
+        await tester.tap(find.byTooltip('Sort video and short results'));
         await tester.pumpAndSettle();
         await tester.tap(find.text('Newest'));
         await tester.pumpAndSettle();
@@ -652,7 +653,7 @@ void main() {
         );
         await tester.pumpAndSettle();
 
-        expect(find.text('Search shorts...'), findsOneWidget);
+        expect(find.text('Search videos, shorts, moments'), findsOneWidget);
         expect(find.text('Shorts'), findsOneWidget);
       },
     );
