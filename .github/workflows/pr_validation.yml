@@ -170,7 +170,8 @@ jobs:
   # ============================================================================
   pr_quality_check:
     name: 'PR Quality Gate (Flutter Analyze, Tests & Diff Coverage)'
-    runs-on: ubuntu-latest
+    # Pin the validation host while investigating flutter_tester teardown crashes.
+    runs-on: ubuntu-24.04
     timeout-minutes: 25
     needs: paths
     if: needs.paths.outputs.mobile == 'true'
