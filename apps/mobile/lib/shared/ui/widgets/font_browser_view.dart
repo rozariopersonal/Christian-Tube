@@ -7,6 +7,7 @@ import 'package:mobile/core/theme/app_tokens.dart';
 import 'package:mobile/features/engines/scripture/models/scripture_theme_state.dart';
 import 'package:mobile/shared/services/reader_appearance.dart';
 import 'package:mobile/shared/services/reader_fonts_service.dart';
+import '../app_choice_chip.dart';
 import 'font_specimen_card.dart';
 
 /// Level 2 Apple Books drill-down font browser with progressive auto-preview.
@@ -153,13 +154,12 @@ class _FontBrowserViewState extends State<FontBrowserView> {
             scrollDirection: Axis.horizontal,
             child: Row(
               children: [
-                _buildLanguageChip('All', 'all', tokens),
+                _buildLanguageChip('All', 'all'),
                 for (final lang in catalog.languages) ...[
                   const SizedBox(width: 6),
                   _buildLanguageChip(
                     lang.code == 'en' ? 'EN' : lang.nativeLabel,
                     lang.code,
-                    tokens,
                   ),
                 ],
               ],
@@ -173,15 +173,15 @@ class _FontBrowserViewState extends State<FontBrowserView> {
           scrollDirection: Axis.horizontal,
           child: Row(
             children: [
-              _buildFilterChip('All', 'all', tokens),
+              _buildFilterChip('All', 'all'),
               const SizedBox(width: 8),
-              _buildFilterChip('Serif', 'serif', tokens),
+              _buildFilterChip('Serif', 'serif'),
               const SizedBox(width: 8),
-              _buildFilterChip('Sans', 'sans', tokens),
+              _buildFilterChip('Sans', 'sans'),
               const SizedBox(width: 8),
-              _buildFilterChip('Display', 'display', tokens),
+              _buildFilterChip('Display', 'display'),
               const SizedBox(width: 8),
-              _buildFilterChip('Script', 'handwriting', tokens),
+              _buildFilterChip('Script', 'handwriting'),
             ],
           ),
         ),
@@ -226,11 +226,11 @@ class _FontBrowserViewState extends State<FontBrowserView> {
     );
   }
 
-  Widget _buildLanguageChip(String label, String langCode, AppTokens tokens) {
+  Widget _buildLanguageChip(String label, String langCode) {
     final normSelected = ReaderFontsService.instance.catalog?.normalizeLanguage(_selectedLanguage) ?? _selectedLanguage;
     final isSelected = normSelected == langCode;
-    return ChoiceChip(
-      label: Text(label),
+    return AppChoiceChip(
+      label: label,
       selected: isSelected,
       onSelected: (_) {
         setState(() => _selectedLanguage = langCode);
@@ -238,39 +238,15 @@ class _FontBrowserViewState extends State<FontBrowserView> {
           _prefetchActiveLanguageFonts();
         }
       },
-      selectedColor: tokens.accent.withValues(alpha: 0.22),
-      backgroundColor: tokens.surfaceVariant,
-      labelStyle: TextStyle(
-        color: isSelected ? tokens.accent : tokens.onSurface,
-        fontSize: 12,
-        fontWeight: isSelected ? FontWeight.bold : FontWeight.w500,
-      ),
-      side: BorderSide(
-        color: isSelected ? tokens.accent : tokens.surfaceBorder,
-        width: isSelected ? 1.2 : 0.8,
-      ),
-      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
     );
   }
 
-  Widget _buildFilterChip(String label, String categoryId, AppTokens tokens) {
+  Widget _buildFilterChip(String label, String categoryId) {
     final isSelected = _selectedCategory == categoryId;
-    return ChoiceChip(
-      label: Text(label),
+    return AppChoiceChip(
+      label: label,
       selected: isSelected,
       onSelected: (_) => setState(() => _selectedCategory = categoryId),
-      selectedColor: tokens.accent.withValues(alpha: 0.22),
-      backgroundColor: tokens.surfaceVariant,
-      labelStyle: TextStyle(
-        color: isSelected ? tokens.accent : tokens.onSurface,
-        fontSize: 12,
-        fontWeight: isSelected ? FontWeight.bold : FontWeight.w500,
-      ),
-      side: BorderSide(
-        color: isSelected ? tokens.accent : tokens.surfaceBorder,
-        width: isSelected ? 1.2 : 0.8,
-      ),
-      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
     );
   }
 
