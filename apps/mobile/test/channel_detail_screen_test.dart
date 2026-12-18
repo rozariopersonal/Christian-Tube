@@ -6,6 +6,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:mobile/core/models/video.dart';
 import 'package:mobile/core/theme/app_tokens.dart';
+import 'package:mobile/core/theme/theme_service.dart';
 import 'package:mobile/features/channels/channel_detail_screen.dart';
 import 'package:mobile/features/channels/channel_service.dart';
 import 'package:mobile/shared/ui/video_card.dart';
@@ -102,6 +103,71 @@ void main() {
             home: child,
           ),
         );
+
+    for (final mode in ['light', 'dark', 'amoled']) {
+      for (final width in [320.0, 600.0, 840.0, 1400.0]) {
+        testWidgets('follow contrast in $mode at ${width.toInt()}dp', (
+          tester,
+        ) async {
+          tester.view.physicalSize = Size(width, 900);
+          tester.view.devicePixelRatio = 1;
+          addTearDown(tester.view.resetPhysicalSize);
+          addTearDown(tester.view.resetDevicePixelRatio);
+          final themes = ThemeService();
+          await themes.setColorTheme(AppColorTheme.youtubeBlack);
+          await themes.setAmoled(mode == 'amoled');
+          final theme = mode == 'light' ? themes.lightTheme : themes.darkTheme;
+          final dio = buildDio(
+            (opts) => ResponseBody.fromString(
+              opts.path.contains('/videos')
+                  ? '[]'
+                  : jsonEncode({'id': 'UC1', 'name': 'Grace Church'}),
+              200,
+              headers: {
+                Headers.contentTypeHeader: [Headers.jsonContentType],
+              },
+            ),
+          );
+          final service = ChannelService.forTesting(dio: dio);
+          addTearDown(service.dispose);
+          await tester.pumpWidget(
+            MaterialApp(
+              theme: theme,
+              home: ChannelDetailScreen(
+                channelId: 'UC1',
+                channelService: service,
+                dio: dio,
+              ),
+            ),
+          );
+          await tester.pumpAndSettle();
+          var button = tester.widget<ElevatedButton>(
+            find.widgetWithText(ElevatedButton, 'Follow'),
+          );
+          expect(
+            button.style!.foregroundColor!.resolve({}),
+            theme.colorScheme.onPrimary,
+          );
+          expect(
+            button.style!.backgroundColor!.resolve({}),
+            theme.colorScheme.primary,
+          );
+          expect(theme.colorScheme.onPrimary, isNot(theme.colorScheme.primary));
+          service.seedSubscribedIds({'UC1'});
+          await tester.pumpAndSettle();
+          button = tester.widget<ElevatedButton>(
+            find.widgetWithText(ElevatedButton, 'Following'),
+          );
+          final tokens = theme.extension<AppTokens>()!;
+          expect(button.style!.foregroundColor!.resolve({}), tokens.onSurface);
+          expect(
+            button.style!.backgroundColor!.resolve({}),
+            tokens.surfaceVariant,
+          );
+          expect(tester.takeException(), isNull);
+        });
+      }
+    }
 
     testWidgets('shows Channel not found and Retry when fetch returns 404',
         (tester) async {
