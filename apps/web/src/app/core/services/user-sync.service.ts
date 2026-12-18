@@ -8,6 +8,7 @@ export type SyncWatchItemType =
   | 'watch_later'
   | 'video_history'
   | 'video_playhead'
+  | 'video_completion'
   | 'audio_playback'
   | 'favourite_video'
   | 'favourite_short';
@@ -67,6 +68,9 @@ export interface RemoteSyncState {
     string,
     { positionSeconds: number; durationSeconds?: number; updatedAt: number }
   >;
+  videoCompletedIds?: string[];
+  videoCompletionTimes?: Record<string, number>;
+  videoCompletionTombstones?: Record<string, number>;
   audioPlayback?: {
     trackId?: string;
     positionSeconds: number;
@@ -223,12 +227,13 @@ export class UserSyncService {
     durationSeconds?: number;
     payloadJson?: string | null;
     isDeleted?: boolean;
+    clientUpdatedAt?: number;
   }): void {
     const userId = this.auth.currentUser()?.id;
     if (!userId || !input.itemId) return;
     const key = `${input.itemType}:${input.itemId}`;
     const op: SyncOp = {
-      opId: `${key}:${Date.now()}`,
+      opId: `${key}:${Date.now()}:${this.operationSequence++}`,
       userId,
       kind: 'watch_item',
       itemType: input.itemType,
@@ -237,7 +242,7 @@ export class UserSyncService {
       durationSeconds: input.durationSeconds,
       payloadJson: input.payloadJson,
       isDeleted: Boolean(input.isDeleted),
-      clientUpdatedAt: this.nowServerAligned(),
+      clientUpdatedAt: input.clientUpdatedAt ?? this.nowServerAligned(),
     };
     this.saveOp(userId, key, op);
     void this.flushOutbox();
@@ -803,6 +808,25 @@ export class UserSyncService {
             updatedAt: ts,
           },
         };
+      } else if (op.itemType === 'video_completion') {
+        const ids = new Set(next.videoCompletedIds ?? []);
+        const completedAt = { ...(next.videoCompletionTimes ?? {}) };
+        const tombstones = { ...(next.videoCompletionTombstones ?? {}) };
+        const existingTime = Math.max(completedAt[op.itemId] ?? 0, tombstones[op.itemId] ?? 0);
+        if (ts >= existingTime) {
+          if (op.isDeleted) {
+            ids.delete(op.itemId);
+            delete completedAt[op.itemId];
+            tombstones[op.itemId] = ts;
+          } else {
+            ids.add(op.itemId);
+            delete tombstones[op.itemId];
+            completedAt[op.itemId] = ts;
+          }
+          next.videoCompletedIds = [...ids];
+          next.videoCompletionTimes = completedAt;
+          next.videoCompletionTombstones = tombstones;
+        }
       } else if (op.itemType === 'audio_playback') {
         next.audioPlayback = {
           trackId: op.itemId === 'audio' ? undefined : op.itemId,

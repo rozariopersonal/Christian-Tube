@@ -2,7 +2,7 @@ import { provideHttpClient } from '@angular/common/http';
 import { provideHttpClientTesting } from '@angular/common/http/testing';
 import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { ActivatedRoute, convertToParamMap, provideRouter, Router } from '@angular/router';
-import { BehaviorSubject, of } from 'rxjs';
+import { BehaviorSubject } from 'rxjs';
 import { vi } from 'vitest';
 import { AiSearchLauncherService } from '../../../core/services/ai-search-launcher.service';
 import { ChannelService } from '../../channels/services/channel.service';
@@ -13,13 +13,20 @@ import { WatchVideoComponent } from './watch-video.component';
 const current = {
   id: 'current',
   title: 'Current',
+  thumbnailUrl: '',
+  channelId: '',
+  channelTitle: 'Church',
+  viewCount: 0,
+  publishedAt: '',
+  isLive: false,
   duration: '00:30',
   streamUrl: 'data:video/mp4;base64,',
-} as Video;
+} satisfies Video;
 const next = { ...current, id: 'next', title: 'Next' };
 
 describe('WatchVideoComponent Play Now', () => {
   let params: BehaviorSubject<ReturnType<typeof convertToParamMap>>;
+  let query: BehaviorSubject<ReturnType<typeof convertToParamMap>>;
   let fixture: ComponentFixture<WatchVideoComponent>;
   let component: WatchVideoComponent;
   let videoService: VideoService;
@@ -27,6 +34,7 @@ describe('WatchVideoComponent Play Now', () => {
   beforeEach(() => {
     localStorage.clear();
     params = new BehaviorSubject(convertToParamMap({ id: current.id }));
+    query = new BehaviorSubject(convertToParamMap({}));
     TestBed.configureTestingModule({
       imports: [WatchVideoComponent],
       providers: [
@@ -35,7 +43,7 @@ describe('WatchVideoComponent Play Now', () => {
         provideHttpClientTesting(),
         {
           provide: ActivatedRoute,
-          useValue: { paramMap: params, queryParamMap: of(convertToParamMap({})) },
+          useValue: { paramMap: params, queryParamMap: query },
         },
       ],
     });
@@ -49,6 +57,39 @@ describe('WatchVideoComponent Play Now', () => {
     TestBed.resetTestingModule();
     vi.restoreAllMocks();
     localStorage.clear();
+  });
+
+  it('resumes a watched replay, honors explicit zero, and avoids writing on route load', async () => {
+    vi.spyOn(videoService, 'fetchVideoById').mockResolvedValue(current);
+    component.library.markWatched(current, 30);
+    component.library.recordProgress(current, 11, 30);
+    fixture.detectChanges();
+    await fixture.whenStable();
+    fixture.detectChanges();
+
+    const el = fixture.nativeElement.querySelector('video') as HTMLVideoElement;
+    Object.defineProperty(el, 'duration', { value: 30, configurable: true });
+    Object.defineProperty(el, 'readyState', { value: 1, configurable: true });
+    el.dispatchEvent(new Event('loadedmetadata'));
+    expect(el.currentTime).toBe(11);
+
+    const record = vi.spyOn(component.library, 'recordProgress');
+    query.next(convertToParamMap({ t: '0' }));
+    await fixture.whenStable();
+    fixture.detectChanges();
+
+    expect(el.currentTime).toBe(0);
+    // Saving the old mounted session is allowed. The new route itself must
+    // not store its requested seek time as watched playback.
+    expect(record.mock.calls.every(([, position]) => position === 11)).toBe(true);
+    expect(component.library.resumeSeconds(current.id)).toBe(11);
+    expect(component.library.isWatched(current.id)).toBe(true);
+
+    el.currentTime = 5;
+    el.dispatchEvent(new Event('timeupdate'));
+    expect(component.library.resumeSeconds(current.id)).toBe(5);
+    expect(component.library.isWatched(current.id)).toBe(true);
+    expect(component.library.isInProgress(current.id)).toBe(true);
   });
 
   it('cancels the current countdown when autoplay is disabled', () => {

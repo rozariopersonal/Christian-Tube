@@ -215,6 +215,36 @@ describe('UserSyncService', () => {
     });
   });
 
+  it('acknowledges completion separately from playback and keeps a newer reset over old evidence', async () => {
+    authService.currentUser.set({ id: 'watcher', email: 'u@example.com', displayName: 'Viewer' });
+    TestBed.flushEffects();
+    await Promise.resolve();
+    httpMock.expectOne((r) => r.url.endsWith('/api/user/state')).flush({
+      serverTime: Date.now(),
+      videoPlayheads: { v: { positionSeconds: 140, updatedAt: 100 } },
+    });
+    await Promise.resolve();
+
+    const send = async (clientUpdatedAt: number, isDeleted: boolean) => {
+      userSync.enqueueWatchItem({ itemType: 'video_completion', itemId: 'v', clientUpdatedAt, isDeleted });
+      const request = httpMock.expectOne((r) => r.url.endsWith('/api/user/watch-items/batch'));
+      expect(request.request.body.items[0]).toMatchObject({
+        itemType: 'video_completion', itemId: 'v', clientUpdatedAt, isDeleted,
+      });
+      request.flush({ results: [{ opId: request.request.body.items[0].opId, status: 'ok' }] });
+      await new Promise<void>((resolve) => setTimeout(resolve, 0));
+    };
+    await send(100, false);
+    expect(userSync.remoteState()?.videoCompletedIds).toEqual(['v']);
+    expect(userSync.remoteState()?.videoCompletionTimes?.['v']).toBe(100);
+    expect(userSync.remoteState()?.videoPlayheads?.['v'].positionSeconds).toBe(140);
+
+    await send(200, true);
+    await send(150, false);
+    expect(userSync.remoteState()?.videoCompletedIds).toEqual([]);
+    expect(userSync.remoteState()?.videoCompletionTombstones?.['v']).toBe(200);
+  });
+
   it('preserves pending ops on 401 and drops rejected ops on 404', async () => {
     authService.currentUser.set({
       id: 'user-1',
