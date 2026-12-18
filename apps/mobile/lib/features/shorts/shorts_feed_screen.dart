@@ -207,7 +207,6 @@ class _ShortsFeedScreenState extends State<ShortsFeedScreen> {
       initialChannelIds: _communityController.selectedChannelIds,
       groups: _groupOptions,
       initialGroupIds: _communityController.selectedGroupIds,
-      onManageChannels: () => context.push('/channels'),
     );
     if (result == null || !mounted) return;
     _resetScrollForUserFilter();
