@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import '../../../core/theme/app_tokens.dart';
+import '../../../shared/ui/app_choice_chip.dart';
 import '../../../core/theme/theme_service.dart';
 
 /// Appearance customization tab: accent color, theme mode, OLED black, and font.
@@ -61,46 +62,15 @@ class SettingsAppearanceTab extends StatelessWidget {
                       runSpacing: 12,
                       children: AppColorTheme.values.map((colTheme) {
                         final isSelected = currentColorTheme == colTheme;
-                        return InkWell(
-                          onTap: () => themeService.setColorTheme(colTheme),
-                          borderRadius: BorderRadius.circular(12),
-                          child: Container(
-                            padding: const EdgeInsets.symmetric(
-                              horizontal: 12,
-                              vertical: 8,
-                            ),
-                            decoration: BoxDecoration(
-                              color: isSelected
-                                  ? colTheme.color.withValues(alpha: 0.15)
-                                  : tokens.surfaceVariant,
-                              borderRadius: BorderRadius.circular(12),
-                              border: Border.all(
-                                color: isSelected
-                                    ? colTheme.color
-                                    : tokens.surfaceBorder,
-                                width: isSelected ? 2 : 1,
-                              ),
-                            ),
-                            child: Row(
-                              mainAxisSize: MainAxisSize.min,
-                              children: [
-                                CircleAvatar(
-                                  radius: 9,
-                                  backgroundColor: colTheme.color,
-                                ),
-                                const SizedBox(width: 8),
-                                Text(
-                                  colTheme.name,
-                                  style: TextStyle(
-                                    fontWeight: isSelected
-                                        ? FontWeight.bold
-                                        : FontWeight.normal,
-                                    fontSize: 13,
-                                    color: isSelected ? colTheme.color : null,
-                                  ),
-                                ),
-                              ],
-                            ),
+                        return AppChoiceChip(
+                          label: colTheme.name,
+                          selected: isSelected,
+                          onSelected: (_) =>
+                              themeService.setColorTheme(colTheme),
+                          showCheckmark: false,
+                          avatar: CircleAvatar(
+                            radius: 9,
+                            backgroundColor: colTheme.color,
                           ),
                         );
                       }).toList(),
@@ -186,11 +156,9 @@ class SettingsAppearanceTab extends StatelessWidget {
                       runSpacing: 8,
                       children: _fonts.map((font) {
                         final isSelected = currentFont == font;
-                        return ChoiceChip(
-                          label: Text(font),
+                        return AppChoiceChip(
+                          label: font,
                           selected: isSelected,
-                          selectedColor: theme.colorScheme.primary
-                              .withValues(alpha: 0.2),
                           onSelected: (_) => themeService.setFontFamily(font),
                         );
                       }).toList(),

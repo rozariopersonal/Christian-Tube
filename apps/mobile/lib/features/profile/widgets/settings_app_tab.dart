@@ -7,6 +7,7 @@ import '../../../core/services/lockscreen_screensaver_service.dart';
 import '../../../core/services/lockscreen_word_feed_service.dart';
 import '../../../core/services/user_preference_service.dart';
 import '../../../core/theme/app_tokens.dart';
+import '../../../shared/ui/app_choice_chip.dart';
 import '../../help/controllers/help_tour_controller.dart';
 import '../../help/l10n/help_strings.dart';
 import '../../help/l10n/help_strings_resolver.dart';
@@ -70,9 +71,7 @@ class _SettingsAppTabState extends State<SettingsAppTab>
       context: context,
       builder: (dialogContext) => AlertDialog(
         title: Text(strings.resetDialogTitle),
-        content: SingleChildScrollView(
-          child: Text(strings.resetDialogBody),
-        ),
+        content: SingleChildScrollView(child: Text(strings.resetDialogBody)),
         actions: [
           TextButton(
             onPressed: () => Navigator.of(dialogContext).pop(false),
@@ -117,7 +116,11 @@ class _SettingsAppTabState extends State<SettingsAppTab>
             final currentDefault = _prefService.preferences.defaultPage;
             final options = <({String id, String label, IconData icon})>[
               (id: 'feed', label: 'Videos', icon: Icons.home_rounded),
-              (id: 'shorts', label: 'Shorts', icon: Icons.smart_display_rounded),
+              (
+                id: 'shorts',
+                label: 'Shorts',
+                icon: Icons.smart_display_rounded,
+              ),
               (id: 'bible', label: 'Bible', icon: Icons.menu_book_rounded),
               (
                 id: 'library',
@@ -147,21 +150,16 @@ class _SettingsAppTabState extends State<SettingsAppTab>
                       spacing: 8,
                       runSpacing: 8,
                       children: options.map((opt) {
-                        final isSelected = currentDefault == opt.id ||
+                        final isSelected =
+                            currentDefault == opt.id ||
                             (opt.id == 'library' && currentDefault == 'books');
-                        return ChoiceChip(
-                          avatar: Icon(
-                            opt.icon,
-                            size: 18,
-                            color: isSelected
-                                ? theme.colorScheme.primary
-                                : tokens.onSurfaceMuted,
-                          ),
-                          label: Text(opt.label),
+                        return AppChoiceChip(
+                          icon: opt.icon,
+                          showCheckmark: false,
+                          label: opt.label,
                           selected: isSelected,
-                          selectedColor: theme.colorScheme.primary
-                              .withValues(alpha: 0.2),
-                          onSelected: (_) => _prefService.setDefaultPage(opt.id),
+                          onSelected: (_) =>
+                              _prefService.setDefaultPage(opt.id),
                         );
                       }).toList(),
                     ),
@@ -211,7 +209,8 @@ class _SettingsAppTabState extends State<SettingsAppTab>
                       value: screensaverService.isEnabled,
                       activeThumbColor: theme.colorScheme.primary,
                       onChanged: (val) async {
-                        if (val && !(await screensaverService.canDrawOverlays())) {
+                        if (val &&
+                            !(await screensaverService.canDrawOverlays())) {
                           _pendingOverlayEnable = true;
                           await screensaverService.requestOverlayPermission();
                           return;
@@ -247,8 +246,8 @@ class _SettingsAppTabState extends State<SettingsAppTab>
                     activeThumbColor: theme.colorScheme.primary,
                     onChanged: (val) async {
                       if (val) {
-                        final granted =
-                            await lockService.checkAndRequestPermission();
+                        final granted = await lockService
+                            .checkAndRequestPermission();
                         if (!granted) {
                           if (context.mounted) {
                             ScaffoldMessenger.of(context).showSnackBar(
@@ -295,32 +294,31 @@ class _SettingsAppTabState extends State<SettingsAppTab>
                       child: Wrap(
                         spacing: 8,
                         runSpacing: 8,
-                        children: [
-                          {'min': 15, 'label': '15m'},
-                          {'min': 30, 'label': '30m'},
-                          {'min': 60, 'label': '1 Hour'},
-                          {'min': 120, 'label': '2 Hours'},
-                          {'min': 240, 'label': '4 Hours'},
-                          {'min': 0, 'label': 'Manual Only'},
-                        ].map((opt) {
-                          final mins = opt['min'] as int;
-                          final label = opt['label'] as String;
-                          final isSelected = interval == mins;
-                          return ChoiceChip(
-                            label: Text(label),
-                            selected: isSelected,
-                            selectedColor: theme.colorScheme.primary
-                                .withValues(alpha: 0.2),
-                            onSelected: (_) async {
-                              await lockService.setIntervalMinutes(mins);
-                              await _prefService.savePreferences(
-                                _prefService.preferences.copyWith(
-                                  lockScreenRefreshIntervalMinutes: mins,
-                                ),
+                        children:
+                            [
+                              {'min': 15, 'label': '15m'},
+                              {'min': 30, 'label': '30m'},
+                              {'min': 60, 'label': '1 Hour'},
+                              {'min': 120, 'label': '2 Hours'},
+                              {'min': 240, 'label': '4 Hours'},
+                              {'min': 0, 'label': 'Manual Only'},
+                            ].map((opt) {
+                              final mins = opt['min'] as int;
+                              final label = opt['label'] as String;
+                              final isSelected = interval == mins;
+                              return AppChoiceChip(
+                                label: label,
+                                selected: isSelected,
+                                onSelected: (_) async {
+                                  await lockService.setIntervalMinutes(mins);
+                                  await _prefService.savePreferences(
+                                    _prefService.preferences.copyWith(
+                                      lockScreenRefreshIntervalMinutes: mins,
+                                    ),
+                                  );
+                                },
                               );
-                            },
-                          );
-                        }).toList(),
+                            }).toList(),
                       ),
                     ),
                     ListTile(
@@ -395,8 +393,9 @@ class _SettingsAppTabState extends State<SettingsAppTab>
                       color: theme.colorScheme.primary,
                     ),
                     title: const Text('Re-run Onboarding Setup'),
-                    subtitle:
-                        const Text('Launch guided initial configuration wizard'),
+                    subtitle: const Text(
+                      'Launch guided initial configuration wizard',
+                    ),
                     trailing: const Icon(Icons.chevron_right),
                     onTap: () => context.push('/onboarding'),
                   ),
@@ -432,8 +431,9 @@ class _SettingsAppTabState extends State<SettingsAppTab>
                       } else {
                         ScaffoldMessenger.of(context).showSnackBar(
                           SnackBar(
-                            content:
-                                const Text('You are on the latest version!'),
+                            content: const Text(
+                              'You are on the latest version!',
+                            ),
                             backgroundColor: theme.colorScheme.tertiary,
                           ),
                         );
