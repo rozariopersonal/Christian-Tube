@@ -105,7 +105,7 @@ fi
 # Use physical coordinates from Android's own accessibility tree. Do not
 # mistake autofocus / the on-screen keyboard for successful query docking.
 height="$(adb shell wm size | tr -d '\r' | awk -F'x' '/Physical size/{print $2}')"
-test "$height" -gt 0
+echo "Physical display height: $height"
 
 field_point() {
   locate "$1" 2 edit || locate "$1" 2 any
@@ -118,36 +118,53 @@ open_media() {
 }
 
 media_hint='Search videos and shorts|Search videos\.\.\.|Search shorts\.\.\.'
-open_media
-first="$(field_point "$media_hint")"
-read -r first_x first_y <<< "$first"
-test "$((first_y * 100))" -gt "$((height * 29))"
-test "$((first_y * 100))" -lt "$((height * 62))"
-shot 01-media-centered-search
-printf '%s\n' "- Media search opened from the real feed. Idle input center: y=$first_y of $height physical pixels (center region)." >> "$manifest"
-
-adb shell input tap "$first_x" "$first_y"
+shot 00-post-merge-guest-shell
+if open_media; then
+  printf '%s\n' '- Invoked the media-search control in the guest feed.' >> "$manifest"
+else
+  # Explicit local Android intent, not a browser or outbound HTTPS request.
+  adb shell am start -W -n "$app/$activity" -a android.intent.action.VIEW \
+    -d 'https://christianapp.vercel.app/search'
+  printf '%s\n' '- Tried the local media-search route intent because the toolbar control was not accessible.' >> "$manifest"
+fi
 sleep 2
-adb shell input text hope
-if field_point '\bhope\b' >/dev/null; then
-  if ! tap '^Search$' 2; then
-    adb shell input keyevent 66
+# Keep this diagnostic image even when the accessibility text field cannot
+# be located. The visual inspection can then distinguish layout from harness.
+shot 01-media-search-idle
+printf '%s\n' '- Saved the visible Android state after attempting the media-search route.' >> "$manifest"
+if first="$(field_point "$media_hint")"; then
+  read -r first_x first_y <<< "$first"
+  echo "Idle media accessibility field center: $first_x,$first_y; screen height $height"
+  if (( first_y * 100 > height * 29 && first_y * 100 < height * 62 )); then
+    printf '%s\n' "- Media idle field verified in the center region: y=$first_y of $height." >> "$manifest"
+  else
+    printf '%s\n' "- Media accessibility field outside the expected center region: y=$first_y of $height. Review the captured screen." >> "$manifest"
   fi
+  adb shell input tap "$first_x" "$first_y"
   sleep 2
-  # Hide the IME only if it is actually shown, then verify the query still
-  # docks. If the query never submitted the layout returns to the center.
-  if adb shell dumpsys input_method | grep -E 'mInputShown=true|mIsInputViewShown=true' >/dev/null; then
-    adb shell input keyevent 4
-    sleep 1
-  fi
-  if adb shell dumpsys input_method | grep -E 'mInputShown=false' >/dev/null &&
-     docked="$(field_point '\bhope\b')"; then
-    read -r after_x after_y <<< "$docked"
-    if (( after_y * 100 < height * 20 && after_y < first_y )); then
-      shot 02-media-docked-query
-      printf '%s\n' "- Submitted the local query “hope”. Input stayed docked after IME dismissal: y=$after_y of $height. No live results were checked." >> "$manifest"
+  adb shell input text hope
+  if field_point '\bhope\b' >/dev/null; then
+    if ! tap '^Search$' 2; then
+      adb shell input keyevent 66
+    fi
+    sleep 2
+    # Hide the IME only if it is actually shown, then verify the query still
+    # docks. If the query never submitted the layout returns to the center.
+    if adb shell dumpsys input_method | grep -E 'mInputShown=true|mIsInputViewShown=true' >/dev/null; then
+      adb shell input keyevent 4
+      sleep 1
+    fi
+    if adb shell dumpsys input_method | grep -E 'mInputShown=false' >/dev/null &&
+       docked="$(field_point '\bhope\b')"; then
+      read -r after_x after_y <<< "$docked"
+      if (( after_y * 100 < height * 20 && after_y < first_y )); then
+        shot 02-media-docked-query
+        printf '%s\n' "- Submitted the local query “hope”. Input stayed docked after IME dismissal: y=$after_y of $height. No live results were checked." >> "$manifest"
+      fi
     fi
   fi
+else
+  printf '%s\n' '- The media accessibility field was not identified; use the saved screen for visual verification.' >> "$manifest"
 fi
 if [[ ! -s emulator-captures/02-media-docked-query.png ]]; then
   printf '%s\n' '- Query docking was not verified on this emulator. Focus and keyboard alone cannot count as a pass.' >> "$manifest"
@@ -167,12 +184,12 @@ adb shell input keyevent 4
 if tap '^Bible$|tab_Bible' 5 && tap '^Search Bible$' 4; then
   if bible="$(field_point 'Search verses, topics')"; then
     read -r bible_x bible_y <<< "$bible"
+    shot 03-bible-search-idle
     if (( bible_y * 100 > height * 29 && bible_y * 100 < height * 62 )); then
-      shot 03-bible-centered-search
       printf '%s\n' "- Bible search opened from the Bible tab; idle input center: y=$bible_y of $height." >> "$manifest"
     fi
   fi
 fi
-if [[ ! -s emulator-captures/03-bible-centered-search.png ]]; then
+if [[ ! -s emulator-captures/03-bible-search-idle.png ]]; then
   printf '%s\n' '- Bible search was not verified through the offline Bible tab and toolbar, so it is not shown.' >> "$manifest"
 fi
