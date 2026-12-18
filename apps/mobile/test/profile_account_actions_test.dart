@@ -86,10 +86,10 @@ void main() {
     );
     await tester.pumpAndSettle();
 
-    expect(find.widgetWithText(TextButton, 'Switch account'), findsOneWidget);
-    expect(find.widgetWithText(TextButton, 'Sign out'), findsOneWidget);
+    expect(find.widgetWithText(FilledButton, 'Switch account'), findsOneWidget);
+    expect(find.widgetWithText(FilledButton, 'Sign out'), findsOneWidget);
 
-    await tester.tap(find.widgetWithText(TextButton, 'Switch account'));
+    await tester.tap(find.widgetWithText(FilledButton, 'Switch account'));
     await tester.pumpAndSettle();
     expect(find.text('Switch account?'), findsOneWidget);
     expect(
@@ -101,21 +101,21 @@ void main() {
     expect(authService.currentUser, user);
     expect(authService.signOutCount, 0);
 
-    await tester.tap(find.widgetWithText(TextButton, 'Switch account'));
+    await tester.tap(find.widgetWithText(FilledButton, 'Switch account'));
     await tester.pumpAndSettle();
     await tester.tap(find.text('Switch account').last);
     await tester.pumpAndSettle();
     expect(authService.currentUser?.id, 'next-user');
     expect(authService.signOutCount, 1);
 
-    await tester.tap(find.widgetWithText(TextButton, 'Sign out'));
+    await tester.tap(find.widgetWithText(FilledButton, 'Sign out'));
     await tester.pumpAndSettle();
     expect(find.text('Sign out and clear this device?'), findsOneWidget);
     await tester.tap(find.text('Cancel'));
     await tester.pumpAndSettle();
     expect(authService.currentUser?.id, 'next-user');
 
-    await tester.tap(find.widgetWithText(TextButton, 'Sign out'));
+    await tester.tap(find.widgetWithText(FilledButton, 'Sign out'));
     await tester.pumpAndSettle();
     await tester.tap(find.text('Sign out and clear data'));
     await tester.pumpAndSettle();
@@ -161,8 +161,8 @@ void main() {
     expect(find.text('User Management'), findsOneWidget);
     expect(find.text('Audio Processor Report'), findsNothing);
     expect(find.text('Promote to Production'), findsNothing);
-    expect(find.widgetWithText(TextButton, 'Switch account'), findsOneWidget);
-    expect(find.widgetWithText(TextButton, 'Sign out'), findsOneWidget);
+    expect(find.widgetWithText(FilledButton, 'Switch account'), findsOneWidget);
+    expect(find.widgetWithText(FilledButton, 'Sign out'), findsOneWidget);
     expect(tester.takeException(), isNull);
 
     await tester.pumpWidget(const SizedBox.shrink());
@@ -208,7 +208,7 @@ void main() {
     );
     await tester.pumpAndSettle();
 
-    await tester.tap(find.widgetWithText(TextButton, 'Sign out'));
+    await tester.tap(find.widgetWithText(FilledButton, 'Sign out'));
     await tester.pumpAndSettle();
     await tester.tap(find.text('Sign out and clear data'));
     await tester.pumpAndSettle();
