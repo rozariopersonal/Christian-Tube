@@ -1,10 +1,33 @@
+import 'dart:typed_data';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:mobile/core/theme/app_tokens.dart';
 import 'package:mobile/features/engines/scripture/models/scripture_theme_state.dart';
 import 'package:mobile/shared/ui/widgets/reader_font_card.dart';
 
+/// Allows small rasterization differences between Windows and Linux.
+class _ReaderCardGoldenComparator extends LocalFileComparator {
+  _ReaderCardGoldenComparator(super.testFile);
+
+  @override
+  Future<bool> compare(Uint8List imageBytes, Uri golden) async {
+    final result = await GoldenFileComparator.compareLists(
+      imageBytes,
+      await getGoldenBytes(golden),
+    );
+    if (result.passed || result.diffPercent <= 0.01) return true;
+    final error = await generateFailureOutput(result, golden, basedir);
+    throw FlutterError(error);
+  }
+}
+
 void main() {
+  setUpAll(() {
+    goldenFileComparator = _ReaderCardGoldenComparator(
+      Uri.parse('test/goldens/reader_font_cards_test.dart'),
+    );
+  });
   for (final entry
       in {'light': AppTokens.light, 'dark': AppTokens.dark}.entries) {
     testWidgets('Reader font cards in ${entry.key}', (tester) async {
