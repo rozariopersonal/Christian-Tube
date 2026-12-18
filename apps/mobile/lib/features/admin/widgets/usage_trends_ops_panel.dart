@@ -312,7 +312,7 @@ class MaintenanceReadinessPanel extends StatelessWidget {
     final tokens = context.tokens;
     final screenClass = ScreenClass.of(context);
     final pulseTone = _pulseTone(livePulse);
-    final badgeText = _readinessBadgeLabel(livePulse);
+    final badgeText = _pulseLabel(livePulse);
 
     return UsageTrendsPanelCard(
       child: Column(
@@ -320,9 +320,9 @@ class MaintenanceReadinessPanel extends StatelessWidget {
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           UsageTrendsPanelHeader(
-            title: 'Release & Maintenance Readiness',
+            title: 'Observed Traffic & Maintenance Windows',
             subtitle:
-                'Lowest-impact 2-hour deployment windows based on last $days days',
+                'Historical 2-hour traffic patterns over $days days. Not a deployment safety check.',
             trailing: UsageTrendsPillBadge(label: badgeText, tone: pulseTone),
           ),
           const SizedBox(height: 12),
@@ -357,35 +357,23 @@ class MaintenanceReadinessPanel extends StatelessWidget {
   }
 
   UsageTrendsTone _pulseTone(LivePulseData pulse) {
-    switch (pulse.status) {
-      case 'peak':
-        return UsageTrendsTone.error;
-      case 'busy':
-        return UsageTrendsTone.warn;
-      case 'normal':
-        return pulse.safeToDeployNow
-            ? UsageTrendsTone.ok
-            : UsageTrendsTone.primary;
-      case 'quiet':
-      default:
-        return UsageTrendsTone.ok;
-    }
+    if (!pulse.hasObservedTraffic) return UsageTrendsTone.neutral;
+    return switch (pulse.status) {
+      'peak' => UsageTrendsTone.error,
+      'busy' => UsageTrendsTone.warn,
+      _ => UsageTrendsTone.primary,
+    };
   }
+}
 
-  String _readinessBadgeLabel(LivePulseData pulse) {
-    if (pulse.safeToDeployNow || pulse.status == 'quiet') {
-      return 'SAFE TO DEPLOY NOW';
-    }
-    switch (pulse.status) {
-      case 'peak':
-        return 'PEAK TRAFFIC — HOLD RELEASE';
-      case 'busy':
-        return 'BUSY TRAFFIC — CAUTION';
-      case 'normal':
-      default:
-        return 'NORMAL TRAFFIC';
-    }
-  }
+String _pulseLabel(LivePulseData pulse) {
+  if (!pulse.hasObservedTraffic) return 'Insufficient data';
+  return switch (pulse.status) {
+    'quiet' => 'Low observed traffic',
+    'busy' => 'Busy traffic',
+    'peak' => 'Peak traffic',
+    _ => 'Typical traffic',
+  };
 }
 
 class _LivePulseBanner extends StatelessWidget {
@@ -400,23 +388,20 @@ class _LivePulseBanner extends StatelessWidget {
     final colorScheme = Theme.of(context).colorScheme;
     final fg = resolveTrendsToneColor(tone, tokens, colorScheme);
 
-    final statusHeading = switch (pulse.status) {
-      'peak' => 'Peak Traffic',
-      'busy' => 'Busy Window',
-      'normal' => 'Normal Traffic',
-      _ => 'Quiet Window',
-    };
-
+    final observed = pulse.hasObservedTraffic;
+    final heading = observed
+        ? '${formatTrendsGroupedInt(pulse.activeActorsLast15m)} active in the last 15 minutes'
+        : 'Recent Android traffic cannot be estimated reliably.';
     final typical = pulse.typicalActorsForSlot;
-    String comparisonLabel = 'Live 15m window';
-    if (typical > 0) {
+    String? comparisonLabel;
+    if (observed && typical > 0) {
       final diffPct = ((pulse.activeActorsLast15m - typical) / typical) * 100;
       if (diffPct.abs() < 1) {
-        comparisonLabel = 'On slot average';
+        comparisonLabel = 'Near the historical 15-minute average';
       } else if (diffPct < 0) {
-        comparisonLabel = '${diffPct.abs().round()}% below slot avg';
+        comparisonLabel = '${diffPct.abs().round()}% below the historical average';
       } else {
-        comparisonLabel = '${diffPct.round()}% above slot avg';
+        comparisonLabel = '${diffPct.round()}% above the historical average';
       }
     }
 
@@ -463,30 +448,33 @@ class _LivePulseBanner extends StatelessWidget {
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
                       Text(
-                        'Live Pulse: $statusHeading (${formatTrendsGroupedInt(pulse.activeActorsLast15m)} active in last 15m)',
+                        heading,
                         style: TextStyle(
                           fontSize: 13,
                           fontWeight: FontWeight.w700,
                           color: fg,
                         ),
                       ),
-                      const SizedBox(height: 2),
-                      Text(
-                        'Typical for this slot: ${formatTrendsCount(typical)} users',
-                        style: TextStyle(
-                          fontSize: 13,
-                          color: tokens.onSurface,
+                      if (observed) ...[
+                        const SizedBox(height: 2),
+                        Text(
+                          'Typical for this 15-minute period: ${formatTrendsCount(typical)} active',
+                          style: TextStyle(
+                            fontSize: 13,
+                            color: tokens.onSurface,
+                          ),
                         ),
-                      ),
+                      ],
                     ],
                   ),
                 ),
               ],
             ),
-            UsageTrendsPillBadge(
-              label: comparisonLabel,
-              tone: UsageTrendsTone.neutral,
-            ),
+            if (comparisonLabel != null)
+              UsageTrendsPillBadge(
+                label: comparisonLabel,
+                tone: UsageTrendsTone.neutral,
+              ),
           ],
         ),
       ),
@@ -571,7 +559,11 @@ class _MaintenanceWindowCard extends StatelessWidget {
                   ),
                 ),
                 UsageTrendsPillBadge(
-                  label: window.risk.toUpperCase(),
+                  label: switch (window.risk) {
+                    'safe' => 'Quietest',
+                    'low' => 'Lower traffic',
+                    _ => 'More traffic',
+                  },
                   tone: riskTone,
                 ),
               ],

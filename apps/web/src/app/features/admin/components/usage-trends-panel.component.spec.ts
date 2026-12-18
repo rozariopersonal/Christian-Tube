@@ -2,6 +2,7 @@ import { ComponentFixture, TestBed } from '@angular/core/testing';
 import {
   AdminTimeMode,
   DailyUsagePoint,
+  LivePulseSummary,
   UsageTrendsResponse,
 } from '../models/admin-analytics.model';
 import {
@@ -17,7 +18,6 @@ import {
   maintenanceRiskTone,
   pulseBadgeText,
   pulseComparisonText,
-  pulseHeadline,
   pulseTone,
 } from './usage-trends-chart.helper';
 import { UsageTrendsPanelComponent } from './usage-trends-panel.component';
@@ -66,7 +66,8 @@ function buildMockTrends(overrides: Partial<UsageTrendsResponse> = {}): UsageTre
         activeActorsLast15m: 14,
         typicalActorsForSlot: 28,
         status: 'quiet',
-        safeToDeployNow: true,
+        dataStatus: 'observed',
+        safeToDeployNow: false,
       },
     },
     dailySeries: buildDailySeries(14),
@@ -277,26 +278,30 @@ describe('usage-trends-chart.helper', () => {
     expect(daypartShortLabel('early_morning')).toBe('Early Morning');
     expect(daypartShortLabel('evening')).toBe('Evening');
 
-    expect(pulseTone('quiet')).toBe('ok');
-    expect(pulseTone('normal')).toBe('info');
-    expect(pulseTone('busy')).toBe('warn');
-    expect(pulseTone('peak')).toBe('err');
+    const observed: LivePulseSummary = {
+      activeActorsLast15m: 14,
+      typicalActorsForSlot: 28,
+      status: 'quiet',
+      dataStatus: 'observed',
+      safeToDeployNow: false,
+    };
+    expect(pulseTone(observed)).toBe('info');
+    expect(pulseTone({ ...observed, status: 'normal' })).toBe('info');
+    expect(pulseTone({ ...observed, status: 'busy' })).toBe('warn');
+    expect(pulseTone({ ...observed, status: 'peak' })).toBe('err');
+    expect(pulseTone({ ...observed, dataStatus: 'insufficient_data' })).toBe('muted');
 
-    expect(pulseBadgeText({ activeActorsLast15m: 5, typicalActorsForSlot: 20, status: 'quiet', safeToDeployNow: true })).toBe('SAFE TO DEPLOY NOW');
-    expect(pulseBadgeText({ activeActorsLast15m: 18, typicalActorsForSlot: 20, status: 'normal', safeToDeployNow: false })).toBe('NORMAL');
-    expect(pulseBadgeText({ activeActorsLast15m: 30, typicalActorsForSlot: 20, status: 'busy', safeToDeployNow: false })).toBe('BUSY');
-    expect(pulseBadgeText({ activeActorsLast15m: 60, typicalActorsForSlot: 20, status: 'peak', safeToDeployNow: false })).toBe('PEAK');
+    expect(pulseBadgeText(observed)).toBe('Low observed traffic');
+    expect(pulseBadgeText({ ...observed, status: 'normal' })).toBe('Typical traffic');
+    expect(pulseBadgeText({ ...observed, status: 'busy' })).toBe('Busy traffic');
+    expect(pulseBadgeText({ ...observed, status: 'peak' })).toBe('Peak traffic');
+    expect(pulseBadgeText({ ...observed, status: 'insufficient_data' })).toBe('Insufficient data');
 
-    expect(pulseHeadline('quiet')).toBe('Quiet Window');
-    expect(pulseHeadline('normal')).toBe('Normal Traffic');
-    expect(pulseHeadline('busy')).toBe('Busy Window');
-    expect(pulseHeadline('peak')).toContain('Peak Traffic');
-
-    expect(pulseComparisonText({ activeActorsLast15m: 14, typicalActorsForSlot: 28, status: 'quiet', safeToDeployNow: true })).toBe('50% below slot avg');
-    expect(pulseComparisonText({ activeActorsLast15m: 35, typicalActorsForSlot: 20, status: 'busy', safeToDeployNow: false })).toBe('+75% above slot avg');
-    expect(pulseComparisonText({ activeActorsLast15m: 20, typicalActorsForSlot: 20, status: 'normal', safeToDeployNow: false })).toBe('On slot avg');
-    expect(pulseComparisonText({ activeActorsLast15m: 0, typicalActorsForSlot: 0, status: 'quiet', safeToDeployNow: true })).toBe('No active traffic');
-    expect(pulseComparisonText({ activeActorsLast15m: 5, typicalActorsForSlot: 0, status: 'normal', safeToDeployNow: false })).toBe('Baseline building');
+    expect(pulseComparisonText(observed)).toBe('50% below the historical average');
+    expect(pulseComparisonText({ ...observed, activeActorsLast15m: 42 })).toBe('50% above the historical average');
+    expect(pulseComparisonText({ ...observed, activeActorsLast15m: 28 })).toBe('Near the historical 15-minute average');
+    expect(pulseComparisonText({ ...observed, dataStatus: 'insufficient_data' })).toBeNull();
+    expect(pulseComparisonText({ ...observed, typicalActorsForSlot: 0 })).toBeNull();
 
     expect(maintenanceRiskTone('safe')).toBe('ok');
     expect(maintenanceRiskTone('low')).toBe('warn');
@@ -368,9 +373,9 @@ describe('UsageTrendsPanelComponent', () => {
     const text = el.textContent ?? '';
 
     expect(text).toContain('Ops Time (UTC+05:30)');
-    expect(el.querySelector('[data-testid="live-pulse-badge"]')?.textContent?.trim()).toBe('SAFE TO DEPLOY NOW');
-    expect(text).toContain('Live Pulse: Quiet Window (14 active in last 15m)');
-    expect(text).toContain('50% below slot avg');
+    expect(el.querySelector('[data-testid="live-pulse-badge"]')?.textContent?.trim()).toBe('Low observed traffic');
+    expect(text).toContain('14 active in the last 15 minutes');
+    expect(text).toContain('50% below the historical average');
 
     expect(el.querySelectorAll('.ut-maint-card').length).toBe(3);
     expect(text).toContain('Wed 02:00–04:00 UTC+05:30');
@@ -415,6 +420,9 @@ describe('UsageTrendsPanelComponent', () => {
     expect(text).toContain('v2.4.0');
     expect(text).toContain('Android');
     expect(text).toContain('54.6%');
+    expect(text).toContain('1,180 installs');
+    expect(text).toContain('Latest version observed per active Android installation');
+    expect(text).toContain('not seen in the preceding 30 days');
     expect(text).toContain('+31% 7d');
 
     expect(el.querySelectorAll('.ut-duration-row').length).toBe(4);
@@ -467,6 +475,7 @@ describe('UsageTrendsPanelComponent', () => {
           activeActorsLast15m: 90,
           typicalActorsForSlot: 40,
           status: 'peak',
+          dataStatus: 'observed',
           safeToDeployNow: false,
         },
       },
@@ -490,7 +499,7 @@ describe('UsageTrendsPanelComponent', () => {
     fixture.detectChanges();
 
     const el = fixture.nativeElement as HTMLElement;
-    expect(el.querySelector('[data-testid="live-pulse-badge"]')?.textContent?.trim()).toBe('PEAK');
+    expect(el.querySelector('[data-testid="live-pulse-badge"]')?.textContent?.trim()).toBe('Peak traffic');
     expect(el.querySelector('.ut-pulse-banner.tone-err')).not.toBeNull();
     expect(el.textContent).toContain('No quiet maintenance windows identified yet');
     expect(el.textContent).toContain('No daily series points recorded in this window.');
@@ -513,13 +522,14 @@ describe('UsageTrendsPanelComponent', () => {
             activeActorsLast15m: 38,
             typicalActorsForSlot: 25,
             status: 'busy',
+            dataStatus: 'observed',
             safeToDeployNow: false,
           },
         },
       }),
     );
     fixture.detectChanges();
-    expect(el.querySelector('[data-testid="live-pulse-badge"]')?.textContent?.trim()).toBe('BUSY');
+    expect(el.querySelector('[data-testid="live-pulse-badge"]')?.textContent?.trim()).toBe('Busy traffic');
     expect(el.querySelector('.ut-pulse-banner.tone-warn')).not.toBeNull();
     expect(el.textContent).toContain('Growing');
 
@@ -532,13 +542,39 @@ describe('UsageTrendsPanelComponent', () => {
             activeActorsLast15m: 25,
             typicalActorsForSlot: 25,
             status: 'normal',
+            dataStatus: 'observed',
             safeToDeployNow: false,
           },
         },
       }),
     );
     fixture.detectChanges();
-    expect(el.querySelector('[data-testid="live-pulse-badge"]')?.textContent?.trim()).toBe('NORMAL');
+    expect(el.querySelector('[data-testid="live-pulse-badge"]')?.textContent?.trim()).toBe('Typical traffic');
     expect(el.querySelector('.ut-pulse-banner.tone-info')).not.toBeNull();
   });
+  it('does not treat missing or lagging telemetry as deployment advice', () => {
+    const data = buildMockTrends();
+    for (const dataStatus of [undefined, 'insufficient_data'] as const) {
+      fixture.componentRef.setInput('data', {
+        ...data,
+        summary: {
+          ...data.summary,
+          livePulse: {
+            activeActorsLast15m: 0,
+            typicalActorsForSlot: 12,
+            status: 'quiet',
+            safeToDeployNow: true,
+            dataStatus,
+          },
+        },
+      });
+      fixture.detectChanges();
+      const el = fixture.nativeElement as HTMLElement;
+      expect(el.querySelector('[data-testid="live-pulse-badge"]')?.textContent?.trim()).toBe('Insufficient data');
+      expect(el.textContent).toContain('Recent Android traffic cannot be estimated reliably.');
+      expect(el.textContent).not.toContain('0 active in the last 15 minutes');
+      expect(el.textContent).not.toContain('SAFE TO DEPLOY');
+    }
+  });
+
 });

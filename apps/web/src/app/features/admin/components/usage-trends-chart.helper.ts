@@ -1,7 +1,6 @@
 import {
   DailyUsagePoint,
   DaypartKey,
-  LivePulseStatus,
   LivePulseSummary,
   MaintenanceRisk,
 } from '../models/admin-analytics.model';
@@ -144,56 +143,36 @@ export function daypartShortLabel(key: DaypartKey): string {
   return DAYPART_SHORT_LABELS[key] ?? key;
 }
 
-export function pulseTone(status: LivePulseStatus): 'ok' | 'info' | 'warn' | 'err' {
-  switch (status) {
-    case 'quiet':
-      return 'ok';
-    case 'normal':
-      return 'info';
-    case 'busy':
-      return 'warn';
-    case 'peak':
-      return 'err';
-  }
+export function hasObservedTraffic(pulse: LivePulseSummary): boolean {
+  return pulse.dataStatus === 'observed' &&
+    (pulse.status === 'quiet' || pulse.status === 'normal' ||
+      pulse.status === 'busy' || pulse.status === 'peak');
+}
+
+export function pulseTone(pulse: LivePulseSummary): 'muted' | 'info' | 'warn' | 'err' {
+  if (!hasObservedTraffic(pulse)) return 'muted';
+  if (pulse.status === 'busy') return 'warn';
+  if (pulse.status === 'peak') return 'err';
+  return 'info';
 }
 
 export function pulseBadgeText(pulse: LivePulseSummary): string {
-  if (pulse.safeToDeployNow || pulse.status === 'quiet') {
-    return 'SAFE TO DEPLOY NOW';
-  }
-  if (pulse.status === 'normal') return 'NORMAL';
-  if (pulse.status === 'busy') return 'BUSY';
-  return 'PEAK';
+  if (!hasObservedTraffic(pulse)) return 'Insufficient data';
+  if (pulse.status === 'quiet') return 'Low observed traffic';
+  if (pulse.status === 'busy') return 'Busy traffic';
+  if (pulse.status === 'peak') return 'Peak traffic';
+  return 'Typical traffic';
 }
 
-export function pulseHeadline(status: LivePulseStatus): string {
-  switch (status) {
-    case 'quiet':
-      return 'Quiet Window';
-    case 'normal':
-      return 'Normal Traffic';
-    case 'busy':
-      return 'Busy Window';
-    case 'peak':
-      return 'Peak Traffic — Hold Release';
-  }
-}
-
-export function pulseComparisonText(pulse: LivePulseSummary): string {
-  if (pulse.typicalActorsForSlot > 0) {
-    const pct = Math.round(
-      ((pulse.activeActorsLast15m - pulse.typicalActorsForSlot) /
-        pulse.typicalActorsForSlot) *
-        100,
-    );
-    if (pct < 0) return `${Math.abs(pct)}% below slot avg`;
-    if (pct > 0) return `+${pct}% above slot avg`;
-    return 'On slot avg';
-  }
-  if (pulse.activeActorsLast15m <= 0) {
-    return 'No active traffic';
-  }
-  return 'Baseline building';
+export function pulseComparisonText(pulse: LivePulseSummary): string | null {
+  if (!hasObservedTraffic(pulse) || pulse.typicalActorsForSlot <= 0) return null;
+  const pct = Math.round(
+    ((pulse.activeActorsLast15m - pulse.typicalActorsForSlot) /
+      pulse.typicalActorsForSlot) * 100,
+  );
+  if (pct < 0) return `${Math.abs(pct)}% below the historical average`;
+  if (pct > 0) return `${pct}% above the historical average`;
+  return 'Near the historical 15-minute average';
 }
 
 export function maintenanceRiskTone(risk: MaintenanceRisk): 'ok' | 'warn' | 'err' {
