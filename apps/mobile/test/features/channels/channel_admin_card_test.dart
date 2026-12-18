@@ -67,6 +67,35 @@ void main() {
     expect(find.text('Beta'), findsOneWidget);
   });
 
+  testWidgets(
+      'favorite keeps its label and distinguishes selection with the heart',
+      (tester) async {
+    Future<void> mount(bool favorite) async {
+      await tester.pumpWidget(MaterialApp(
+        theme: ThemeData(extensions: [AppTokens.light]),
+        home: Scaffold(
+            body: ChannelAdminCard(
+          channel: channels[0],
+          favorite: favorite,
+          onTap: () {},
+          onFavorite: () {},
+          onFollow: () {},
+          onToggleActive: () {},
+          onRemove: () {},
+        )),
+      ));
+    }
+
+    await mount(false);
+    expect(find.text('Favorite'), findsOneWidget);
+    expect(find.byIcon(Icons.favorite_border), findsOneWidget);
+    await mount(true);
+    expect(find.text('Favorite'), findsOneWidget);
+    expect(find.text('Favorited'), findsNothing);
+    expect(find.byIcon(Icons.favorite), findsOneWidget);
+    expect(find.byIcon(Icons.favorite_border), findsNothing);
+  });
+
   testWidgets('suspended badge sits beside video count with error colors',
       (tester) async {
     final scheme = ThemeData.dark().colorScheme;
@@ -86,7 +115,8 @@ void main() {
     final count = find.text('0 videos');
     final badge = find.text('Suspended');
     expect(tester.getCenter(badge).dy, closeTo(tester.getCenter(count).dy, 1));
-    expect(tester.getRect(badge).left, greaterThan(tester.getRect(count).right));
+    expect(
+        tester.getRect(badge).left, greaterThan(tester.getRect(count).right));
     expect(tester.widget<Text>(badge).style?.color, scheme.onErrorContainer);
     final decoration = tester
         .widget<DecoratedBox>(
