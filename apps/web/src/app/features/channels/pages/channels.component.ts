@@ -21,10 +21,6 @@ import {
 } from '../components/channel-request-modal.component';
 import { Channel, ChannelRequest } from '../models/channel.model';
 import { ChannelService } from '../services/channel.service';
-import {
-  CuratedVideosService,
-  VideoRequestItem,
-} from '../../curated/services/curated-videos.service';
 
 @Component({
   selector: 'app-channels-page',
@@ -47,15 +43,7 @@ import {
           {{ auth.isAdmin() ? 'Channel Administration' : 'Channels' }}
         </h1>
         <div class="header-actions">
-          <a
-            class="pill-chip"
-            [routerLink]="auth.isAdmin() ? '/curated-videos' : '/submit-video'"
-            [attr.aria-label]="auth.isAdmin() ? 'Add' : 'New'"
-            [title]="auth.isAdmin() ? 'Add' : 'New'"
-          >
-            <span class="material-symbols-rounded btn-icon">add</span>
-          </a>
-          @if (auth.isAdmin()) {
+                    @if (auth.isAdmin()) {
             <button
               type="button"
               class="pill-chip active"
@@ -207,77 +195,6 @@ import {
         }
       } @else {
         <div class="requests-list">
-          <div class="tab-bar">
-            <button
-              type="button"
-              class="tab-btn"
-              [class.active]="requestsSegment() === 'channels'"
-              (click)="requestsSegment.set('channels')"
-            >
-              Channel Requests
-            </button>
-            <button
-              type="button"
-              class="tab-btn"
-              [class.active]="requestsSegment() === 'videos'"
-              (click)="requestsSegment.set('videos')"
-            >
-              Video Requests
-              <span class="tab-badge">{{ pendingVideoCount() }}</span>
-            </button>
-          </div>
-
-          @if (requestsSegment() === 'videos') {
-            @if (videoRequests().length === 0) {
-              <p class="empty-msg">No video submissions yet.</p>
-            } @else {
-              @for (vreq of videoRequests(); track vreq.id) {
-                <div class="request-row">
-                  <div class="req-details">
-                    <strong>{{ vreq.title || vreq.videoUrl }}</strong>
-                    <p class="req-url">{{ vreq.videoUrl }}</p>
-                    @if (vreq.requestedGroupName) {
-                      <p class="req-notes">Suggested Group: {{ vreq.requestedGroupName }}</p>
-                    }
-                    @if (vreq.notes) {
-                      <p class="req-notes">{{ vreq.notes }}</p>
-                    }
-                  </div>
-                  <div class="req-actions">
-                    <span class="status-badge">{{ vreq.requestedKind }} · {{ vreq.status }}</span>
-                    @if (vreq.status === 'PENDING') {
-                      @if (vreq.youtubeVideoId) {
-                        <a
-                          class="pill-chip"
-                          [routerLink]="['/curated-videos', vreq.youtubeVideoId]"
-                          [queryParams]="{ mode: 'request', requestId: vreq.id }"
-                          [state]="{ mode: 'request', requestItem: vreq }"
-                        >
-                          Play
-                        </a>
-                      }
-                      <button
-                        type="button"
-                        class="pill-chip active"
-                        [disabled]="isRequestBusy(vreq.id)"
-                        (click)="approveVideoRequest(vreq)"
-                      >
-                        Approve
-                      </button>
-                      <button
-                        type="button"
-                        class="pill-chip"
-                        [disabled]="isRequestBusy(vreq.id)"
-                        (click)="rejectVideoRequest(vreq)"
-                      >
-                        Reject
-                      </button>
-                    }
-                  </div>
-                </div>
-              }
-            }
-          } @else {
           @if (
             channelService.isLoadingRequests() &&
             channelService.channelRequests().length === 0
@@ -325,7 +242,6 @@ import {
                 </div>
               </div>
             }
-          }
           }
         </div>
       }
@@ -692,16 +608,10 @@ import {
 })
 export class ChannelsComponent implements OnInit {
   readonly channelService = inject(ChannelService);
-  readonly curatedService = inject(CuratedVideosService);
   readonly auth = inject(AuthService);
   private readonly prefs = inject(ContentPreferencesService);
 
   readonly activeTab = signal<'browse' | 'requests'>('browse');
-  readonly requestsSegment = signal<'channels' | 'videos'>('channels');
-  readonly videoRequests = signal<VideoRequestItem[]>([]);
-  readonly pendingVideoCount = computed(
-    () => this.videoRequests().filter((r) => r.status === 'PENDING').length,
-  );
   readonly search = signal<string>('');
   readonly selectedLanguages = signal<string[]>(this.auth.isAdmin() ? this.prefs.preferredLanguages() : []);
   readonly statusFilter = signal<'all' | 'active' | 'suspended'>('all');
@@ -727,7 +637,6 @@ export class ChannelsComponent implements OnInit {
         if (isAdmin) {
           void this.channelService.fetchAdminChannels();
           void this.channelService.fetchRequests();
-          void this.loadVideoRequests();
         } else {
           this.activeTab.set('browse');
           void this.channelService.fetchChannels();
@@ -742,123 +651,6 @@ export class ChannelsComponent implements OnInit {
         .channelRequests()
         .filter((r) => r.status === 'PENDING').length,
   );
-
-  async loadVideoRequests(): Promise<void> {
-    this.videoRequests.set(await this.curatedService.fetchVideoRequests('ALL'));
-  }
-
-  async approveVideoRequest(req: VideoRequestItem): Promise<void> {
-    this.busyRequestIds.update((s) => new Set(s).add(req.id));
-    try {
-      await this.curatedService.approveVideoRequest(req.id);
-      await Promise.all([
-        this.loadVideoRequests(),
-        this.channelService.refreshPendingRequestsSummary(),
-      ]);
-    } finally {
-      this.busyRequestIds.update((s) => {
-        const next = new Set(s);
-        next.delete(req.id);
-        return next;
-      });
-    }
-  }
-
-  async rejectVideoRequest(req: VideoRequestItem): Promise<void> {
-    this.busyRequestIds.update((s) => new Set(s).add(req.id));
-    try {
-      await this.curatedService.rejectVideoRequest(req.id);
-      await Promise.all([
-        this.loadVideoRequests(),
-        this.channelService.refreshPendingRequestsSummary(),
-      ]);
-    } finally {
-      this.busyRequestIds.update((s) => {
-        const next = new Set(s);
-        next.delete(req.id);
-        return next;
-      });
-    }
-  }
-
-  readonly languageCounts = computed(() => {
-    const counts: Record<string, number> = {
-      All: this.channelService.channels().length,
-    };
-    for (const c of this.channelService.channels()) {
-      const code = canonicalLanguageCode(c.language);
-      counts[code] = (counts[code] ?? 0) + 1;
-    }
-    return counts;
-  });
-
-  readonly languages = computed(() => {
-    const counts = this.languageCounts();
-    return Object.keys(counts)
-      .filter((k) => k !== 'All')
-      .sort((a, b) => (counts[b] ?? 0) - (counts[a] ?? 0));
-  });
-
-  readonly filteredChannels = computed(() => {
-    const q = this.search().trim().toLowerCase();
-    const selLangs = this.selectedLanguages();
-    const allLangs = selLangs.length === 0 || selLangs.includes('All');
-    const langSet = new Set(selLangs.map((l) => l.toLowerCase()));
-    const st = this.statusFilter();
-    const list = this.auth.isAdmin() ? this.channelService.channels() : this.channelService.rankedChannels();
-    return list.filter((c) => {
-      if (this.auth.isAdmin()) {
-        if (st === 'active' && !c.isActive) return false;
-        if (st === 'suspended' && c.isActive) return false;
-      }
-      if (
-        !allLangs &&
-        !langSet.has(canonicalLanguageCode(c.language).toLowerCase())
-      ) {
-        return false;
-      }
-      if (
-        q &&
-        !c.title.toLowerCase().includes(q) &&
-        !(c.description?.toLowerCase().includes(q) ?? false)
-      ) {
-        return false;
-      }
-      return true;
-    });
-  });
-
-  ngOnInit(): void {
-    void this.channelService.loadSubscriptions();
-  }
-
-  openModal(mode: 'request' | 'add', initialQuery = ''): void {
-    this.feedbackBanner.set(null);
-    this.modalInitialQuery.set(initialQuery);
-    this.modalMode.set(mode);
-  }
-
-  onEscapeKey(): void {
-    const req = this.requestToReject();
-    if (req) {
-      if (!this.isRequestBusy(req.id)) {
-        this.requestToReject.set(null);
-      }
-    } else if (this.channelToDelete()) {
-      this.channelToDelete.set(null);
-    }
-  }
-
-  onModalCompleted(ev: ChannelModalCompletedEvent): void {
-    this.modalMode.set(null);
-    this.feedbackBanner.set({
-      message:
-        ev.mode === 'add'
-          ? `Added "${ev.channelName}" and started video ingestion.`
-          : `Request submitted for "${ev.channelName}".`,
-      isError: false,
-    });
-  }
 
   isRequestBusy(id: string): boolean {
     return this.busyRequestIds().has(id);

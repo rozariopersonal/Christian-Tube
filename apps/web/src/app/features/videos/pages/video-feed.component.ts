@@ -4,7 +4,6 @@ import { Component, OnInit, computed, effect, inject, signal, untracked } from '
 import { RouterLink } from '@angular/router';
 import { AppConfig } from '../../../core/config/app-config';
 import { AccountAvatarMenuComponent } from '../../../core/auth/account-avatar-menu.component';
-import { AuthService } from '../../../core/auth/auth.service';
 import { WebAnalyticsService } from '../../../core/analytics/web-analytics.service';
 import { ScreenClassService } from '../../../core/layout/screen-class.service';
 import { InfiniteScrollTriggerDirective } from '../../../shared/ui/infinite-scroll-trigger.directive';
@@ -33,16 +32,7 @@ import { DiscoverFeatureCardComponent } from '../../discovery/components/discove
               <span class="brand-title font-display">{{ appName }}</span>
             </div>
             <div class="actions">
-              <a
-                class="icon-btn"
-                [routerLink]="auth.isAdmin() ? '/curated-videos' : '/submit-video'"
-                [queryParams]="{ kind: 'VIDEO' }"
-                [attr.aria-label]="auth.isAdmin() ? 'Add' : 'New'"
-                [title]="auth.isAdmin() ? 'Add' : 'New'"
-              >
-                <span class="material-symbols-rounded">add</span>
-              </a>
-              <a class="icon-btn" routerLink="/search" aria-label="Search" title="Search">
+                            <a class="icon-btn" routerLink="/search" aria-label="Search" title="Search">
                 <span class="material-symbols-rounded">search</span>
               </a>
               <a class="icon-btn" routerLink="/channels" aria-label="Channels" title="Channels">
@@ -128,17 +118,6 @@ import { DiscoverFeatureCardComponent } from '../../discovery/components/discove
           }
 
           <a class="pill-chip" routerLink="/channels">+ Explore Channels</a>
-          @if (!screen.isCompact()) {
-            <a
-              class="icon-btn"
-              [routerLink]="auth.isAdmin() ? '/curated-videos' : '/submit-video'"
-              [queryParams]="{ kind: 'VIDEO' }"
-              [attr.aria-label]="auth.isAdmin() ? 'Add' : 'New'"
-              [title]="auth.isAdmin() ? 'Add' : 'New'"
-            >
-              <span class="material-symbols-rounded">add</span>
-            </a>
-          }
         </div>
       </header>
 
@@ -491,7 +470,6 @@ export class VideoFeedComponent implements OnInit {
   readonly library = inject(VideoLibraryService);
   readonly channels = inject(ChannelService);
   readonly screen = inject(ScreenClassService);
-  readonly auth = inject(AuthService);
   readonly curated = inject(CuratedVideosService);
   readonly userSync = inject(UserSyncService);
   private readonly analytics = inject(WebAnalyticsService);

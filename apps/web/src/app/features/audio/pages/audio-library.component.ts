@@ -3,7 +3,6 @@ import { CaErrorStateComponent } from '../../../shared/ui/feedback/ca-error-stat
 import { Component, DestroyRef, OnInit, computed, effect, inject, signal } from '@angular/core';
 import { SearchInputComponent } from '../../../shared/ui/search-input.component';
 import { RouterLink } from '@angular/router';
-import { AuthService } from '../../../core/auth/auth.service';
 import { WebAnalyticsService } from '../../../core/analytics/web-analytics.service';
 import { ScreenClassService } from '../../../core/layout/screen-class.service';
 import { ContentPreferencesService } from '../../../core/services/content-preferences.service';
@@ -33,16 +32,7 @@ import { AudioPlayerService } from '../services/audio-player.service';
       <header class="page-head">
         <div class="head-title-row">
           <h1 class="font-display">Audio Library</h1>
-          <a
-            class="icon-btn action-target"
-            [routerLink]="auth.isAdmin() ? '/curated-videos' : '/submit-video'"
-            [queryParams]="{ kind: format() === 'songs' ? 'SONG' : 'VIDEO' }"
-            [attr.aria-label]="auth.isAdmin() ? 'Add' : 'New'"
-            [title]="auth.isAdmin() ? 'Add' : 'New'"
-          >
-            <span class="material-symbols-rounded" aria-hidden="true">add</span>
-          </a>
-          <ca-icon-button
+                    <ca-icon-button
             icon="refresh"
             label="Refresh Library"
             (clicked)="library.loadCatalog(true)"
@@ -335,7 +325,6 @@ import { AudioPlayerService } from '../services/audio-player.service';
   ],
 })
 export class AudioLibraryComponent implements OnInit {
-  readonly auth = inject(AuthService);
   readonly library = inject(AudioLibraryService);
   readonly player = inject(AudioPlayerService);
   readonly screen = inject(ScreenClassService);
