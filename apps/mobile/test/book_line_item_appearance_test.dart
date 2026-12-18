@@ -45,7 +45,7 @@ void main() {
                   tokens: tokens,
                   appearance: appearance,
                   highlightCache: const [],
-                  makeRecognizer: (_, _) => TapGestureRecognizer(),
+                  makeRecognizer: (_, __) => TapGestureRecognizer(),
                 ),
               ),
             ),
