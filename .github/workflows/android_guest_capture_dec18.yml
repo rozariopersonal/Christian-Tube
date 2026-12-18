@@ -59,7 +59,9 @@ jobs:
           test "$(git rev-parse HEAD)" = "fc5ef4deb4e238747aee481ad2212e9a02b97ab6"
           node scripts/prepare-instance.js christian_tube alpha
           rm -f apps/mobile/android/app/google-services.json
-          chmod +x apps/mobile/android/gradlew
+          if [ -f apps/mobile/android/gradlew ]; then
+            chmod +x apps/mobile/android/gradlew
+          fi
 
       - name: Build x86_64 APK signed with the runner's debug key
         working-directory: app-source/apps/mobile
