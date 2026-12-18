@@ -335,7 +335,7 @@ void main() {
       expect(en, findsOneWidget);
       expect(tester.getTopLeft(en).dy, lessThan(tester.getTopLeft(ta).dy));
       expect(tester.getTopLeft(ta).dy, lessThan(tester.getTopLeft(ml).dy));
-      await tester.tap(find.byTooltip('Back to Ask AI'));
+      await tester.tap(find.byTooltip('Close language picker'));
       await tester.pumpAndSettle();
       expect(tester.getTopLeft(article), position);
       await tester.tap(find.byTooltip('Close Ask AI'));
@@ -354,7 +354,8 @@ void main() {
       expect(prompt, contains('Remove filler and repetition'));
       expect(prompt, isNot(contains('Recall Q&A')));
       final prefs = await SharedPreferences.getInstance();
-      expect(prefs.getString('ask_ai_language_v1'), 'ta');
+      expect(prefs.getString('ask_ai_video_language_v1'), 'ta');
+      expect(prefs.getString('ask_ai_language_v1'), 'en');
 
       await open();
       expect(find.descendant(of: dropdown, matching: find.text('Tamil')), findsOneWidget);
