@@ -1,0 +1,25 @@
+name: Library language behavior review
+on:
+  push:
+    branches: [agent/android-local-library-language-review]
+permissions:
+  contents: read
+jobs:
+  library:
+    name: Test Library and catalog language controls
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    defaults:
+      run:
+        working-directory: apps/mobile
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: subosito/flutter-action@v2
+        with:
+          flutter-version: '3.47.5'
+          channel: stable
+          cache: true
+      - run: flutter pub get
+      - run: flutter test --concurrency=1 test/library_screen_test.dart test/books_catalog_languages_test.dart test/article_browser_screen_test.dart test/songs_widget_test.dart
