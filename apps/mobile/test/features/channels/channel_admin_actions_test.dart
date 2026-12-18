@@ -25,8 +25,8 @@ class _Admin extends ChangeNotifier implements AuthService {
 class _Channels extends ChangeNotifier implements ChannelService {
   @override
   final channels = <Channel>[
-    const Channel(id: 'one', title: 'Grace Community', avatarUrl: ''),
-    const Channel(id: 'two', title: 'Faith Community', avatarUrl: ''),
+    const Channel(id: 'one', title: 'Grace Community', avatarUrl: '', isSubscribed: true),
+    const Channel(id: 'two', title: 'Faith Community', avatarUrl: '', isSubscribed: true),
   ];
 
   final toggleRequests = <String, Completer<bool>>{};
@@ -111,7 +111,8 @@ Future<_Channels> _mount(WidgetTester tester, {double textScale = 1.0}) async {
 
 Future<void> _selectAction(WidgetTester tester, String id, String action) async {
   final menu = _action(id, 'Channel options');
-  await tester.ensureVisible(menu);
+  await Scrollable.ensureVisible(tester.element(menu), alignment: 0.5);
+  await tester.pumpAndSettle();
   await tester.tap(menu);
   await tester.pumpAndSettle();
   await tester.tap(find.text(action));
@@ -120,6 +121,18 @@ Future<void> _selectAction(WidgetTester tester, String id, String action) async 
 }
 
 void main() {
+  testWidgets('administration defaults to Following and switches filters', (tester) async {
+    final service = await _mount(tester);
+    service.channels[1] = service.channels[1].copyWith(isSubscribed: false);
+    service.notifyListeners();
+    await tester.pumpAndSettle();
+    expect(find.text('Grace Community'), findsOneWidget);
+    expect(find.text('Faith Community'), findsNothing);
+    await tester.tap(find.widgetWithText(FilterChip, 'All'));
+    await tester.pumpAndSettle();
+    expect(find.text('Faith Community'), findsOneWidget);
+  });
+
   testWidgets('suspend and restore show row progress and outcomes', (tester) async {
     final service = await _mount(tester, textScale: 2);
     final spinner = _inRow('one', find.byType(CircularProgressIndicator));

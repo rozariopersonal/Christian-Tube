@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 
+import '../../../core/dimens.dart';
 import '../../../core/models/channel.dart';
 import '../../../core/theme/app_tokens.dart';
 import '../../../shared/ui/channel_admin_actions.dart';
@@ -11,17 +12,16 @@ List<Channel> filterAdminChannels(
   Iterable<Channel> channels,
   ChannelAdminFilter filter,
   Set<String> favorites,
-) =>
-    channels
-        .where(
-          (channel) => switch (filter) {
-            ChannelAdminFilter.favorites => favorites.contains(channel.id),
-            ChannelAdminFilter.following => channel.isSubscribed,
-            ChannelAdminFilter.suspended => !channel.isActive,
-            ChannelAdminFilter.all => true,
-          },
-        )
-        .toList();
+) => channels
+    .where(
+      (channel) => switch (filter) {
+        ChannelAdminFilter.favorites => favorites.contains(channel.id),
+        ChannelAdminFilter.following => channel.isSubscribed,
+        ChannelAdminFilter.suspended => !channel.isActive,
+        ChannelAdminFilter.all => true,
+      },
+    )
+    .toList();
 
 class ChannelAdminFilters extends StatelessWidget {
   final ChannelAdminFilter selected;
@@ -39,7 +39,7 @@ class ChannelAdminFilters extends StatelessWidget {
       spacing: 8,
       children: [
         for (final filter in ChannelAdminFilter.values)
-          ChoiceChip(
+          FilterChip(
             label: Text(switch (filter) {
               ChannelAdminFilter.favorites => 'Favorites',
               ChannelAdminFilter.following => 'Following',
@@ -47,12 +47,22 @@ class ChannelAdminFilters extends StatelessWidget {
               ChannelAdminFilter.all => 'All',
             }),
             selected: selected == filter,
-            showCheckmark: false,
+            showCheckmark: true,
+            checkmarkColor: scheme.primary,
+            labelStyle: Theme.of(context).textTheme.bodyMedium?.copyWith(
+              fontWeight: FontWeight.w600,
+              color: selected == filter
+                  ? scheme.primary
+                  : context.tokens.onSurface,
+            ),
+            shape: RoundedRectangleBorder(
+              borderRadius: BorderRadius.circular(AppDimens.radiusPill),
+            ),
             side: selected == filter
                 ? BorderSide(color: scheme.primary)
-                : BorderSide.none,
+                : BorderSide(color: context.tokens.surfaceBorder),
             backgroundColor: context.tokens.surfaceVariant,
-            selectedColor: scheme.primaryContainer,
+            selectedColor: scheme.primaryContainer.withValues(alpha: .5),
             onSelected: (_) => onChanged(filter),
           ),
       ],
@@ -152,6 +162,42 @@ class ChannelAdminCard extends StatelessWidget {
                       ],
                     ),
                   ),
+                ],
+              ),
+              const SizedBox(height: 12),
+              Row(
+                children: [
+                  Expanded(
+                    child: Wrap(
+                      spacing: 8,
+                      runSpacing: 4,
+                      children: [
+                        Semantics(
+                          toggled: favorite,
+                          child: FilledButton.icon(
+                            onPressed: onFavorite,
+                            icon: Icon(
+                              favorite ? Icons.favorite : Icons.favorite_border,
+                            ),
+                            label: const Text('Favorite'),
+                          ),
+                        ),
+                        Semantics(
+                          toggled: channel.isSubscribed,
+                          child: FilledButton.tonalIcon(
+                            onPressed: onFollow,
+                            icon: Icon(
+                              channel.isSubscribed ? Icons.check : Icons.add,
+                            ),
+                            label: Text(
+                              channel.isSubscribed ? 'Following' : 'Follow',
+                            ),
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                  const SizedBox(width: 4),
                   PopupMenuButton<_MenuAction>(
                     tooltip: 'Channel options',
                     enabled: pending == null,
@@ -160,14 +206,16 @@ class ChannelAdminCard extends StatelessWidget {
                         : SizedBox.square(
                             dimension: 20,
                             child: CircularProgressIndicator(
-                            strokeWidth: 2,
-                            semanticsLabel: switch (pending) {
-                              ChannelAdminAction.suspend => 'Suspending channel',
-                              ChannelAdminAction.restore => 'Restoring channel',
-                              ChannelAdminAction.remove => 'Removing channel',
-                              null => null,
-                            },
-                          ),
+                              strokeWidth: 2,
+                              semanticsLabel: switch (pending) {
+                                ChannelAdminAction.suspend =>
+                                  'Suspending channel',
+                                ChannelAdminAction.restore =>
+                                  'Restoring channel',
+                                ChannelAdminAction.remove => 'Removing channel',
+                                null => null,
+                              },
+                            ),
                           ),
                     onSelected: (action) {
                       switch (action) {
@@ -187,35 +235,6 @@ class ChannelAdminCard extends StatelessWidget {
                         child: Text('Remove'),
                       ),
                     ],
-                  ),
-                ],
-              ),
-              const SizedBox(height: 12),
-              Wrap(
-                spacing: 8,
-                runSpacing: 4,
-                children: [
-                  Semantics(
-                    toggled: favorite,
-                    child: FilledButton.icon(
-                      onPressed: onFavorite,
-                      icon: Icon(
-                        favorite ? Icons.favorite : Icons.favorite_border,
-                      ),
-                      label: const Text('Favorite'),
-                    ),
-                  ),
-                  Semantics(
-                    toggled: channel.isSubscribed,
-                    child: FilledButton.tonalIcon(
-                      onPressed: onFollow,
-                      icon: Icon(
-                        channel.isSubscribed ? Icons.check : Icons.add,
-                      ),
-                      label: Text(
-                        channel.isSubscribed ? 'Following' : 'Follow',
-                      ),
-                    ),
                   ),
                 ],
               ),
