@@ -181,12 +181,12 @@ void main() {
       expect(hit.width, greaterThanOrEqualTo(48));
       expect(hit.height, greaterThanOrEqualTo(48));
     }
-    if (capture) {
-      final baseline = tester.getCenter(within(row, find.widgetWithText(ElevatedButton, 'Follow'))).dy;
-      for (final label in ['Favourite', 'Suspend', 'Remove']) {
-        expect(tester.getCenter(within(row, find.widgetWithText(TextButton, label))).dy,
-            closeTo(baseline, 2));
-      }
+    final baseline = tester.getCenter(within(row, find.widgetWithText(TextButton, 'Follow'))).dy;
+    final width = tester.getSize(within(row, find.widgetWithText(TextButton, 'Follow'))).width;
+    for (final label in ['Favourite', 'Suspend', 'Remove']) {
+      final button = within(row, find.widgetWithText(TextButton, label));
+      expect(tester.getCenter(button).dy, greaterThanOrEqualTo(baseline - 2));
+      expect(tester.getSize(button).width, closeTo(width, 1));
     }
     await save(tester, '01-channel-admin-390');
     await tester.tap(within(row, find.text('Follow')));
