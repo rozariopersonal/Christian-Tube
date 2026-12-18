@@ -610,7 +610,7 @@ class _SearchScreenState extends State<SearchScreen> {
       score: ranked.moment.score,
       videoId: ranked.moment.videoId,
     ),
-    launchSummary: widget.launchMomentSummary ?? AiSearchLauncher.launchMomentsSummary,
+    launchSummary: widget.launchMomentSummary ?? AiSearchLauncher.launchMatchedMomentsSummary,
   );
 
   List<Widget> _buildShortsShelfSlivers(VideoSearchState state) {
