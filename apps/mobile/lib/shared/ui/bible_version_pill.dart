@@ -30,6 +30,7 @@ class BibleVersionPill extends StatelessWidget {
 
   /// Expand the translation title on dedicated search screens.
   final bool showFullVersionName;
+  final bool showTranslationPrefix;
   final double fontSize;
   final EdgeInsetsGeometry padding;
   final double borderWidth;
@@ -46,6 +47,7 @@ class BibleVersionPill extends StatelessWidget {
     this.showDropdownChevron = true,
     this.showNativeScript = true,
     this.showFullVersionName = false,
+    this.showTranslationPrefix = true,
     this.fontSize = 12.5,
     this.padding = const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
     this.borderWidth = 1.2,
@@ -76,8 +78,9 @@ class BibleVersionPill extends StatelessWidget {
     final versionName = showFullVersionName
         ? BibleDownloadManager.getMeta(activeVersionId).name
         : activeVersionId;
-    final visibleTitle =
-        showFullVersionName ? 'Translation: $versionName' : activeVersionId;
+    final visibleTitle = showFullVersionName && showTranslationPrefix
+        ? 'Translation: $versionName'
+        : versionName;
 
     final pillFill = isFrosted
         ? (isDark
