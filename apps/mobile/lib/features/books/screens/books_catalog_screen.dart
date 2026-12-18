@@ -167,7 +167,7 @@ class _BooksCatalogScreenState extends State<BooksCatalogScreen> {
   }
 
   Future<void> _promptDownloadSingleBook(Book book) async {
-    final langState = _langController.state;
+    final langState = _pageLanguages.effective;
     final isAll = langState.isAllLanguages;
     final downloadAllLabel =
         (isAll || langState.selectedLanguages.length > 1)

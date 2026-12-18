@@ -62,6 +62,15 @@ void main() {
     expect(settings.state.selectedLanguages, {'en', 'ta'});
     expect(find.text('Family'), findsNothing);
     expect(find.text('Prayer'), findsOneWidget);
+    await tester.ensureVisible(find.text('Tamil Book').first);
+    await tester.pumpAndSettle();
+    await tester.longPress(find.text('Tamil Book').first);
+    await tester.pumpAndSettle();
+    await tester.tap(find.textContaining('Download Book ('));
+    await tester.pumpAndSettle();
+    expect(find.text('Download All Tamil Books'), findsOneWidget);
+    await tester.binding.handlePopRoute();
+    await tester.pumpAndSettle();
     await tester.tap(tamilChip);
     await tester.pumpAndSettle();
     expect(find.text('Family'), findsOneWidget);
