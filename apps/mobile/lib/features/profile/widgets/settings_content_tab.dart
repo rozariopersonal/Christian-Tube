@@ -6,6 +6,7 @@ import '../../../core/services/user_preference_service.dart';
 import '../../../core/theme/app_tokens.dart';
 import '../../../shared/ui/bible_version_native_names.dart';
 import '../../../shared/ui/channel_follow_tile.dart';
+import '../../../shared/ui/channel_selection_indicator.dart';
 import '../../../shared/ui/language_meta.dart';
 import '../../auth/auth_service.dart';
 import '../../channels/channel_ranking.dart';
@@ -235,49 +236,53 @@ class _SettingsContentTabState extends State<SettingsContentTab> {
                       width: isSelected ? 1.5 : 1.0,
                     ),
                   ),
-                  child: CheckboxListTile(
-                    value: isSelected,
-                    activeColor: context.primary,
-                    dense: true,
-                    title: Text(
-                      lang.englishName,
-                      style: TextStyle(
-                        fontWeight:
-                            isSelected ? FontWeight.bold : FontWeight.normal,
+                  child: MergeSemantics(
+                    child: Semantics(
+                      checked: isSelected,
+                      child: ListTile(
+                        trailing: ChannelSelectionIndicator(selected: isSelected),
+                        dense: true,
+                        title: Text(
+                          lang.englishName,
+                          style: TextStyle(
+                            fontWeight:
+                                isSelected ? FontWeight.bold : FontWeight.normal,
+                          ),
+                        ),
+                        subtitle: lang.nativeName.isNotEmpty &&
+                                lang.nativeName != lang.englishName
+                            ? Text(
+                                lang.nativeName,
+                                style: TextStyle(
+                                  fontSize: 13,
+                                  color: tokens.onSurfaceMuted,
+                                ),
+                              )
+                            : null,
+                        onTap: () {
+                          final newLangs = List<String>.from(_currentPref.languages);
+                          if (!isSelected) {
+                            if (!newLangs.contains(lang.code)) {
+                              newLangs.add(lang.code);
+                            }
+                          } else {
+                            if (newLangs.length > 1) {
+                              newLangs.remove(lang.code);
+                            } else {
+                              ScaffoldMessenger.of(context).showSnackBar(
+                                const SnackBar(
+                                  content: Text('At least one language is required'),
+                                ),
+                              );
+                              return;
+                            }
+                          }
+                          _updatePreferences(
+                            _currentPref.copyWith(languages: newLangs),
+                          );
+                        },
                       ),
                     ),
-                    subtitle: lang.nativeName.isNotEmpty &&
-                            lang.nativeName != lang.englishName
-                        ? Text(
-                            lang.nativeName,
-                            style: TextStyle(
-                              fontSize: 13,
-                              color: tokens.onSurfaceMuted,
-                            ),
-                          )
-                        : null,
-                    onChanged: (val) {
-                      final newLangs = List<String>.from(_currentPref.languages);
-                      if (val == true) {
-                        if (!newLangs.contains(lang.code)) {
-                          newLangs.add(lang.code);
-                        }
-                      } else {
-                        if (newLangs.length > 1) {
-                          newLangs.remove(lang.code);
-                        } else {
-                          ScaffoldMessenger.of(context).showSnackBar(
-                            const SnackBar(
-                              content: Text('At least one language is required'),
-                            ),
-                          );
-                          return;
-                        }
-                      }
-                      _updatePreferences(
-                        _currentPref.copyWith(languages: newLangs),
-                      );
-                    },
                   ),
                 );
               },

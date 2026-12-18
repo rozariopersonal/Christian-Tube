@@ -1,5 +1,7 @@
 import 'package:flutter/material.dart';
 
+import '../../../../shared/ui/channel_selection_indicator.dart';
+
 import '../../../../core/dimens.dart';
 import '../../../../core/layout/content_width.dart';
 import '../../../../core/theme/app_tokens.dart';
@@ -269,33 +271,37 @@ class _SmartStorageCleanupSheetState extends State<SmartStorageCleanupSheet> {
           ),
         ),
         clipBehavior: Clip.antiAlias,
-        child: CheckboxListTile(
-        value: value,
-        onChanged: _isCleaning ? null : onChanged,
-        activeColor: tokens.accent,
-        checkColor: tokens.background,
-        secondary: Container(
-          padding: const EdgeInsets.all(AppDimens.sm),
-          decoration: BoxDecoration(
-            color: tokens.surface,
-            borderRadius: BorderRadius.circular(AppDimens.radiusSm),
+        child: MergeSemantics(
+          child: Semantics(
+            checked: value,
+            child: ListTile(
+              enabled: !_isCleaning,
+              onTap: _isCleaning ? null : () => onChanged(!value),
+              trailing: ChannelSelectionIndicator(selected: value),
+              leading: Container(
+                padding: const EdgeInsets.all(AppDimens.sm),
+                decoration: BoxDecoration(
+                  color: tokens.surface,
+                  borderRadius: BorderRadius.circular(AppDimens.radiusSm),
+                ),
+                child: Icon(icon, size: 20, color: tokens.onSurface),
+              ),
+              title: Text(
+                title,
+                style: textTheme.bodyMedium?.copyWith(
+                  color: tokens.onSurface,
+                  fontWeight: FontWeight.bold,
+                ),
+              ),
+              subtitle: Text(
+                '$subtitle • $size',
+                style: textTheme.bodyMedium?.copyWith(
+                  color: tokens.onSurfaceMuted,
+                ),
+              ),
+            ),
           ),
-          child: Icon(icon, size: 20, color: tokens.onSurface),
         ),
-        title: Text(
-          title,
-          style: textTheme.bodyMedium?.copyWith(
-            color: tokens.onSurface,
-            fontWeight: FontWeight.bold,
-          ),
-        ),
-        subtitle: Text(
-          '$subtitle • $size',
-          style: textTheme.bodyMedium?.copyWith(
-            color: tokens.onSurfaceMuted,
-          ),
-        ),
-      ),
       ),
     );
   }
