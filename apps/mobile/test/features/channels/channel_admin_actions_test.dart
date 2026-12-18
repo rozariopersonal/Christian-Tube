@@ -84,7 +84,7 @@ Finder _action(String id, String name) => _inRow(id, find.byTooltip(name));
 
 Future<_Channels> _mount(WidgetTester tester, {double textScale = 1.0}) async {
   SharedPreferences.setMockInitialValues({});
-  tester.view.physicalSize = Size(textScale > 1 ? 320 : 400, 860);
+  tester.view.physicalSize = Size(textScale > 1 ? 320 : 400, textScale > 1 ? 1080 : 860);
   tester.view.devicePixelRatio = 1;
   addTearDown(tester.view.reset);
   final service = _Channels();
@@ -116,7 +116,9 @@ void main() {
     final remove = _action('one', 'Remove channel');
     expect(find.text('Suspended'), findsNothing);
     await tester.ensureVisible(suspend);
-    await tester.tap(suspend);
+    await tester.pump();
+    expect(suspend.hitTestable(), findsOneWidget);
+    await tester.tap(suspend.hitTestable());
     await tester.pump();
     expect(service.toggleCalls, ['one']);
     final rowSpinner = _inRow('one', find.byType(CircularProgressIndicator));
@@ -138,7 +140,9 @@ void main() {
 
     final restore = _action('one', 'Restore channel');
     await tester.ensureVisible(restore);
-    await tester.tap(restore);
+    await tester.pump();
+    expect(restore.hitTestable(), findsOneWidget);
+    await tester.tap(restore.hitTestable());
     await tester.pump();
     expect(tester.widget<CircularProgressIndicator>(rowSpinner).semanticsLabel,
         'Restoring channel');
