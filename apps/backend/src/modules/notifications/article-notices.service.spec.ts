@@ -30,7 +30,10 @@ describe('Article notice ingestion', () => {
       },
       articleNoticeCheckpoint: {
         findUnique: jest.fn(async () => checkpoint),
-        create: jest.fn(async ({ data }) => { checkpoint = data; }),
+        create: jest.fn(async ({ data }) => {
+          if (checkpoint) throw new Error('Duplicate checkpoint');
+          checkpoint = data;
+        }),
         updateMany: jest.fn(async ({ where, data }) => {
           if (checkpoint?.revision !== where.revision) return { count: 0 };
           checkpoint = data;
@@ -160,6 +163,48 @@ describe('Article notice ingestion', () => {
     comparisons.set(d + '...' + c, 'diverged');
     await expect(service.ingest(secret, { revision: d })).rejects.toMatchObject({ status: 409 });
     expect(prisma.articleNoticeCheckpoint.updateMany).toHaveBeenCalledTimes(1);
+  });
+
+  it('initializes silently with delivery disabled and never advances an existing checkpoint', async () => {
+    const { service, prisma, fetchSpy, release } = setup();
+    process.env.ARTICLE_NOTICES_ENABLED = 'false';
+    await expect(service.baseline(secret, { revision: b })).rejects.toMatchObject({ status: 409 });
+    expect(prisma.$transaction).not.toHaveBeenCalled();
+    await expect(service.baseline(secret, { revision: a })).resolves.toEqual({
+      accepted: true, mode: 'baseline', status: 'initialized', revision: a,
+    });
+    release(b, [oldArticle, en]);
+    const count = fetchSpy.mock.calls.length;
+    await expect(service.baseline(secret, { revision: b })).resolves.toEqual({
+      accepted: true, mode: 'baseline', status: 'already_initialized', revision: a,
+    });
+    expect(fetchSpy).toHaveBeenCalledTimes(count);
+    expect(prisma.articleNoticeCheckpoint.updateMany).not.toHaveBeenCalled();
+    expect(prisma.contentNotice.createMany).not.toHaveBeenCalled();
+
+    process.env.ARTICLE_NOTICES_ENABLED = 'true';
+    await service.ingest(secret, { revision: b });
+    expect(prisma.contentNotice.createMany).toHaveBeenCalledTimes(1);
+  });
+
+  it('handles simultaneous baseline operations by returning the committed winner without publishing', async () => {
+    const { service, prisma } = setup();
+    const [one, two] = await Promise.all([
+      service.baseline(secret, { revision: a }), service.baseline(secret, { revision: a }),
+    ]);
+    expect([one.status, two.status].sort()).toEqual(['already_initialized', 'initialized']);
+    expect(prisma.articleNoticeReceipt.create).toHaveBeenCalledTimes(1);
+    expect(prisma.contentNotice.createMany).not.toHaveBeenCalled();
+  });
+
+  it('rejects invalid baseline credentials, body, or deployment regardless of whether a checkpoint exists', async () => {
+    const { service, prisma, fetchSpy } = setup();
+    await expect(service.baseline('bad-secret', { revision: a })).rejects.toMatchObject({ status: 401 });
+    await expect(service.baseline(secret, { revision: a, mode: 'publish' })).rejects.toMatchObject({ status: 400 });
+    process.env.CACHE_PREFIX = 'ct:christian_tube';
+    await expect(service.baseline(secret, { revision: a })).rejects.toMatchObject({ status: 404 });
+    expect(fetchSpy).not.toHaveBeenCalled();
+    expect(prisma.$transaction).not.toHaveBeenCalled();
   });
 
   it('rejects invalid, duplicate and future rows or treats them as non-fresh', () => {

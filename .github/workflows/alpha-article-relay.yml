@@ -8,7 +8,7 @@ on:
   workflow_dispatch:
     inputs:
       baseline_only:
-        description: "Queue the current published revision for first-time baseline instead of deploying"
+        description: "Initialize the Alpha article checkpoint without publishing"
         type: boolean
         default: false
         required: true
@@ -42,13 +42,14 @@ jobs:
           ARTICLE_PUBLISH_SECRET: ${{ secrets.ARTICLE_ALPHA_PUBLISH_SECRET }}
         run: bash scripts/deploy-alpha-article-relay.sh
 
-      - name: Queue initial Alpha baseline
+      - name: Refuse baseline after automatic signaling is enabled
+        if: github.event_name == 'workflow_dispatch' && inputs.baseline_only && vars.ARTICLE_ALPHA_AUTO_SIGNAL == 'true'
+        run: |
+          echo '::error::Disable automatic article signaling before running the baseline operation.'
+          exit 1
+
+      - name: Initialize and verify the silent Alpha baseline
         if: github.event_name == 'workflow_dispatch' && inputs.baseline_only && vars.ARTICLE_ALPHA_AUTO_SIGNAL != 'true'
         env:
-          ARTICLE_PUBLISH_SECRET: ${{ secrets.ARTICLE_ALPHA_PUBLISH_SECRET }}
-          ARTICLE_PUBLISH_ORIGIN: ${{ vars.ARTICLE_ALPHA_PUBLISH_ORIGIN }}
-        run: |
-          set -euo pipefail
-          git ls-remote --exit-code https://github.com/rozariopersonal/Christian-Tube-Releases.git refs/heads/main |
-            cut -f1 > "$RUNNER_TEMP/article-baseline-sha"
-          ARTICLE_REVISION=$(cat "$RUNNER_TEMP/article-baseline-sha") node tool/article_publish_signal.cjs
+          RENDER_API_KEY: ${{ secrets.RENDER_API_KEY }}
+        run: bash scripts/baseline-alpha-articles.sh

@@ -16,16 +16,16 @@ regenerated indexes by themselves are not notifications.
 2. Run **Alpha article relay** on develop (leave baseline-only unchecked).
    The workflow provisions the Alpha Render-only credential without printing
    it or storing it in GitHub. Copy its public Worker origin to the Alpha
-   environment variable `ARTICLE_ALPHA_PUBLISH_ORIGIN`. Keep
-   `ARTICLE_ALPHA_AUTO_SIGNAL` off. Set Alpha Render
-   `ARTICLE_NOTICES_ENABLED=true` and deploy the article-enabled backend so
-   it loads the provisioned credential. The publisher value is never shared
-   with Render.
-3. Run **Alpha article relay** on develop with baseline-only checked. Verify
-   separately that Alpha recorded the current Releases SHA without creating
-   article notices and that the Worker cleared the message. GitHub's queue
-   acceptance is not proof that the backend completed ingestion.
-4. Enable `ARTICLE_ALPHA_AUTO_SIGNAL=true` only after verified baselining.
+   environment variable `ARTICLE_ALPHA_PUBLISH_ORIGIN`. Leave automatic
+   signaling and `ARTICLE_NOTICES_ENABLED` off. Deploy the backend with the
+   baseline route and ensure it loads the provisioned Alpha credential.
+3. Run **Alpha article relay** on develop with baseline-only checked. This
+   sends a direct authenticated request to the verified Alpha Render service.
+   A successful run displays the backend-confirmed checkpoint SHA and
+   `initialized` or `already_initialized`. An existing checkpoint is never
+   changed. No publish message is queued by this operation.
+4. Set Alpha Render `ARTICLE_NOTICES_ENABLED=true` and enable
+   `ARTICLE_ALPHA_AUTO_SIGNAL=true` only after verified baselining.
    Validate the next genuine fresh article publish on Alpha. Inspect the
    Alpha dead-letter queue if backend acceptance does not arrive. The backend
    owns durable deduplication; requests signed within five minutes may arrive
