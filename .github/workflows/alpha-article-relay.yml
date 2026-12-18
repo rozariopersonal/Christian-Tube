@@ -1,10 +1,12 @@
 name: Alpha article relay
 on:
-  # Provision from the trusted develop workflow when its definition changes.
+  # Provision when the trusted develop workflow or its baseline script changes.
   # Initialize only after this exact develop commit is live; never enable notices.
   push:
     branches: [develop]
-    paths: ['.github/workflows/alpha-article-relay.yml']
+    paths:
+      - '.github/workflows/alpha-article-relay.yml'
+      - 'scripts/baseline-alpha-articles.sh'
   workflow_dispatch:
     inputs:
       baseline_only:

@@ -164,7 +164,7 @@ class ChannelDirectoryRow extends StatelessWidget {
             child: InkWell(
               onTap: onTap,
               child: Padding(
-                padding: const EdgeInsets.symmetric(vertical: 8),
+                padding: const EdgeInsets.only(top: 8),
                 child: Row(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
@@ -176,7 +176,7 @@ class ChannelDirectoryRow extends StatelessWidget {
                         children: [
                           Text(title, maxLines: 2, overflow: TextOverflow.ellipsis,
                             style: theme.textTheme.titleSmall?.copyWith(fontWeight: FontWeight.w700)),
-                          const SizedBox(height: 6),
+                          const SizedBox(height: 4),
                           Wrap(
                             spacing: 10,
                             runSpacing: 4,
@@ -242,7 +242,12 @@ class ChannelDirectoryRow extends StatelessWidget {
               ],
             ),
           ),
-          Divider(indent: 56, height: 1, color: tokens.surfaceBorder),
+          Divider(
+            height: 1,
+            color: tokens.surfaceBorder.withValues(
+              alpha: tokens.surfaceBorder.a * 0.55,
+            ),
+          ),
         ],
       ),
     );
