@@ -26,7 +26,7 @@ jobs:
         uses: actions/checkout@v4
         with:
           path: app-source
-          ref: fc5ef4deb4e238747aee481ad2212e9a02b97ab6
+          ref: ae7596ce81f62538a5836b463192b0d72f893d4d
           persist-credentials: false
 
       - uses: actions/setup-java@v4
@@ -56,7 +56,7 @@ jobs:
         env:
           ALPHA_API_BASE_URL: http://127.0.0.1:9
         run: |
-          test "$(git rev-parse HEAD)" = "fc5ef4deb4e238747aee481ad2212e9a02b97ab6"
+          test "$(git rev-parse HEAD)" = "ae7596ce81f62538a5836b463192b0d72f893d4d"
           node scripts/prepare-instance.js christian_tube alpha
           rm -f apps/mobile/android/app/google-services.json
           if [ -f apps/mobile/android/gradlew ]; then
@@ -92,7 +92,7 @@ jobs:
         if: always()
         uses: actions/upload-artifact@v4
         with:
-          name: christianapp-android-emulator-screenshots
+          name: christianapp-centered-search-emulator-screenshots
           path: emulator-captures/
           if-no-files-found: warn
           retention-days: 7
