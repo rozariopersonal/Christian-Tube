@@ -9,20 +9,12 @@ import '../models/help_guide_models.dart';
 class HelpHubState {
   static const Object _unset = Object();
 
-  final String searchQuery;
   final HelpGuideId? expandedGuideId;
 
-  const HelpHubState({
-    this.searchQuery = '',
-    this.expandedGuideId = HelpGuideId.bibleStudy,
-  });
+  const HelpHubState({this.expandedGuideId = HelpGuideId.bibleStudy});
 
-  HelpHubState copyWith({
-    String? searchQuery,
-    Object? expandedGuideId = _unset,
-  }) {
+  HelpHubState copyWith({Object? expandedGuideId = _unset}) {
     return HelpHubState(
-      searchQuery: searchQuery ?? this.searchQuery,
       expandedGuideId: identical(expandedGuideId, _unset)
           ? this.expandedGuideId
           : expandedGuideId as HelpGuideId?,
@@ -32,16 +24,14 @@ class HelpHubState {
   @override
   bool operator ==(Object other) {
     if (identical(this, other)) return true;
-    return other is HelpHubState &&
-        other.searchQuery == searchQuery &&
-        other.expandedGuideId == expandedGuideId;
+    return other is HelpHubState && other.expandedGuideId == expandedGuideId;
   }
 
   @override
-  int get hashCode => Object.hash(searchQuery, expandedGuideId);
+  int get hashCode => expandedGuideId.hashCode;
 }
 
-/// Manages search filtering, accordion expansion, and guide analytics for the
+/// Manages accordion expansion, and guide analytics for the
 /// Help & Quick Guides Hub.
 class HelpHubController extends ChangeNotifier {
   final AnalyticsService _analytics;
@@ -52,13 +42,6 @@ class HelpHubController extends ChangeNotifier {
       : _analytics = analytics ?? AnalyticsService.instance;
 
   HelpHubState get state => _state;
-
-  /// Updates the live search query used to filter feature guides.
-  void setSearchQuery(String query) {
-    if (_state.searchQuery == query) return;
-    _state = _state.copyWith(searchQuery: query);
-    notifyListeners();
-  }
 
   /// Expands [id] if collapsed, or collapses it if currently expanded.
   void toggleGuide(HelpGuideId id) {
@@ -72,24 +55,6 @@ class HelpHubController extends ChangeNotifier {
         metadata: <String, dynamic>{'guide_id': id.name},
       );
     }
-  }
-
-  /// Returns the subset of [kHelpGuideSpecs] matching the current search query
-  /// across localized category, title, summary, and step copy.
-  List<HelpGuideSpec> filteredGuides(HelpStrings strings) {
-    final query = _state.searchQuery.trim().toLowerCase();
-    if (query.isEmpty) return kHelpGuideSpecs;
-
-    return kHelpGuideSpecs.where((spec) {
-      final copy = copyForGuide(strings, spec.id);
-      if (copy.category.toLowerCase().contains(query)) return true;
-      if (copy.title.toLowerCase().contains(query)) return true;
-      if (copy.summary.toLowerCase().contains(query)) return true;
-      for (final step in copy.steps) {
-        if (step.toLowerCase().contains(query)) return true;
-      }
-      return false;
-    }).toList(growable: false);
   }
 
   /// Resolves the localized [GuideCopy] from [strings] for [id].

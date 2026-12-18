@@ -1,3 +1,5 @@
+import 'package:mobile/features/help/l10n/help_strings_ta.dart';
+
 import 'dart:ui';
 
 import 'package:flutter_test/flutter_test.dart';
@@ -39,30 +41,32 @@ void main() {
       controller.dispose();
     });
 
-    test('initialize() loads persisted dismissed tips and language override',
-        () async {
-      await prefsService.setTipDismissed(ContextualTipId.bibleReader, true);
-      await prefsService.setTipDismissed(ContextualTipId.downloads, true);
-      await prefsService.setLangOverride('hi');
+    test(
+      'initialize() loads persisted dismissed tips and language override',
+      () async {
+        await prefsService.setTipDismissed(ContextualTipId.bibleReader, true);
+        await prefsService.setTipDismissed(ContextualTipId.downloads, true);
+        await prefsService.setLangOverride('hi');
 
-      expect(controller.state.isInitialized, isFalse);
-      expect(controller.isTipVisible(ContextualTipId.bookReader), isFalse);
+        expect(controller.state.isInitialized, isFalse);
+        expect(controller.isTipVisible(ContextualTipId.bookReader), isFalse);
 
-      await controller.initialize();
+        await controller.initialize();
 
-      expect(controller.state.isInitialized, isTrue);
-      expect(
-        controller.state.dismissedTips,
-        equals(<ContextualTipId>{
-          ContextualTipId.bibleReader,
-          ContextualTipId.downloads,
-        }),
-      );
-      expect(controller.state.langOverride, equals('hi'));
-      expect(controller.isTipVisible(ContextualTipId.bibleReader), isFalse);
-      expect(controller.isTipVisible(ContextualTipId.downloads), isFalse);
-      expect(controller.isTipVisible(ContextualTipId.bookReader), isTrue);
-    });
+        expect(controller.state.isInitialized, isTrue);
+        expect(
+          controller.state.dismissedTips,
+          equals(<ContextualTipId>{
+            ContextualTipId.bibleReader,
+            ContextualTipId.downloads,
+          }),
+        );
+        expect(controller.state.langOverride, equals('hi'));
+        expect(controller.isTipVisible(ContextualTipId.bibleReader), isFalse);
+        expect(controller.isTipVisible(ContextualTipId.downloads), isFalse);
+        expect(controller.isTipVisible(ContextualTipId.bookReader), isTrue);
+      },
+    );
 
     test(
         'first-run flow starts appOverview once and skips marking pending if already completed',
@@ -140,34 +144,35 @@ void main() {
     });
 
     test(
-        'dismissTip hides tip immediately and persists across re-initialization',
-        () async {
-      await controller.initialize();
-      expect(controller.isTipVisible(ContextualTipId.bibleReader), isTrue);
+      'dismissTip hides tip immediately and persists across re-initialization',
+      () async {
+        await controller.initialize();
+        expect(controller.isTipVisible(ContextualTipId.bibleReader), isTrue);
 
-      await controller.dismissTip(ContextualTipId.bibleReader);
-      expect(controller.isTipVisible(ContextualTipId.bibleReader), isFalse);
-      expect(
-        await prefsService.isTipDismissed(ContextualTipId.bibleReader),
-        isTrue,
-      );
+        await controller.dismissTip(ContextualTipId.bibleReader);
+        expect(controller.isTipVisible(ContextualTipId.bibleReader), isFalse);
+        expect(
+          await prefsService.isTipDismissed(ContextualTipId.bibleReader),
+          isTrue,
+        );
 
-      final freshController = HelpTourController(
-        preferences: prefsService,
-        analytics: createTestAnalytics(),
-      );
-      addTearDown(freshController.dispose);
+        final freshController = HelpTourController(
+          preferences: prefsService,
+          analytics: createTestAnalytics(),
+        );
+        addTearDown(freshController.dispose);
 
-      await freshController.initialize();
-      expect(
-        freshController.isTipVisible(ContextualTipId.bibleReader),
-        isFalse,
-      );
-      expect(
-        freshController.isTipVisible(ContextualTipId.bookReader),
-        isTrue,
-      );
-    });
+        await freshController.initialize();
+        expect(
+          freshController.isTipVisible(ContextualTipId.bibleReader),
+          isFalse,
+        );
+        expect(
+          freshController.isTipVisible(ContextualTipId.bookReader),
+          isTrue,
+        );
+      },
+    );
 
     test(
         'setLangOverride persists and resetAll clears tours and tips while preserving language override',
@@ -215,8 +220,10 @@ void main() {
     });
 
     test('default expandedGuideId is HelpGuideId.bibleStudy', () {
-      expect(hubController.state.expandedGuideId, equals(HelpGuideId.bibleStudy));
-      expect(hubController.state.searchQuery, isEmpty);
+      expect(
+        hubController.state.expandedGuideId,
+        equals(HelpGuideId.bibleStudy),
+      );
     });
 
     test('toggleGuide expands and collapses cleanly', () {
@@ -243,7 +250,9 @@ void main() {
       expect(hubController.state.expandedGuideId, isNull);
     });
 
-    test('kHelpGuideSpecs contains all 7 guides and copyForGuide maps every HelpGuideId', () {
+    test(
+        'kHelpGuideSpecs contains all 7 guides and copyForGuide maps every HelpGuideId',
+        () {
       expect(kHelpGuideSpecs.length, equals(7));
       expect(HelpGuideId.values.length, equals(7));
       expect(
@@ -260,77 +269,33 @@ void main() {
         expect(copy.steps.length, equals(4), reason: 'id=$id steps');
       }
     });
-
-    test(
-        'filteredGuides matches case-insensitively by category, title, summary, and step text',
-        () {
-      // Empty query returns all 7 guides.
-      expect(hubController.filteredGuides(strings).length, equals(7));
-
-      // Category match (case-insensitive).
-      hubController.setSearchQuery('DAILY HABIT');
-      final byCategory = hubController.filteredGuides(strings);
-      expect(
-        byCategory.map((g) => g.id).toList(),
-        equals(<HelpGuideId>[HelpGuideId.lockScreenWords]),
-      );
-
-      // Title match (case-insensitive).
-      hubController.setSearchQuery('themes, default start page & sync');
-      final byTitle = hubController.filteredGuides(strings);
-      expect(
-        byTitle.map((g) => g.id).toList(),
-        equals(<HelpGuideId>[HelpGuideId.themesAndSync]),
-      );
-
-      // Summary match (case-insensitive).
-      hubController.setSearchQuery('OPTIONALLY FOR AIRPLANE MODE');
-      final bySummary = hubController.filteredGuides(strings);
-      expect(
-        bySummary.map((g) => g.id).toList(),
-        equals(<HelpGuideId>[HelpGuideId.offlineDownloads]),
-      );
-
-      // Step text match (case-insensitive).
-      hubController.setSearchQuery('FONT FAMILY, TEXT SIZE');
-      final byStep = hubController.filteredGuides(strings);
-      expect(
-        byStep.map((g) => g.id).toList(),
-        equals(<HelpGuideId>[HelpGuideId.bookReaderSync]),
-      );
-
-      // New Audio Sermons guide match.
-      hubController.setSearchQuery('MINI-PLAYER');
-      final byAudio = hubController.filteredGuides(strings);
-      expect(
-        byAudio.map((g) => g.id).toList(),
-        equals(<HelpGuideId>[HelpGuideId.audioSermons]),
-      );
-
-      // New Videos, Shorts & Search guide match.
-      hubController.setSearchQuery('AI SEARCH');
-      final byVideos = hubController.filteredGuides(strings);
-      expect(
-        byVideos.map((g) => g.id).toList(),
-        equals(<HelpGuideId>[HelpGuideId.videosShortsSearch]),
-      );
-
-      // New Themes & Sync guide match.
-      hubController.setSearchQuery('DEFAULT START PAGE');
-      final byThemes = hubController.filteredGuides(strings);
-      expect(
-        byThemes.map((g) => g.id).toList(),
-        equals(<HelpGuideId>[HelpGuideId.themesAndSync]),
-      );
-
-      // Unmatched query returns empty list.
-      hubController.setSearchQuery('zzzz-no-such-feature-xyz');
-      expect(hubController.filteredGuides(strings), isEmpty);
-    });
   });
 
   group('HelpStringsResolver & 6-Language Completeness', () {
-    test('resolution precedence: override > non-English device locale > preferred content language > en fallback',
+    test(
+      'Profile uses only the first saved language with English fallback',
+      () {
+        expect(
+          HelpStringsResolver.forProfileLanguages(['en', 'ta']).helpTitle,
+          const HelpStringsEn().helpTitle,
+        );
+        expect(
+          HelpStringsResolver.forProfileLanguages(['ta-IN', 'en']).helpTitle,
+          const HelpStringsTa().helpTitle,
+        );
+        expect(
+          HelpStringsResolver.forProfileLanguages(['fr', 'ta']).helpTitle,
+          const HelpStringsEn().helpTitle,
+        );
+        expect(
+          HelpStringsResolver.forProfileLanguages([]).helpTitle,
+          const HelpStringsEn().helpTitle,
+        );
+      },
+    );
+
+    test(
+        'resolution precedence: override > non-English device locale > preferred content language > en fallback',
         () {
       // 1. Explicit override wins over everything (including explicit 'en').
       expect(
@@ -388,10 +353,7 @@ void main() {
         ),
         equals('en'),
       );
-      expect(
-        HelpStringsResolver.resolveLanguageCode(),
-        equals('en'),
-      );
+      expect(HelpStringsResolver.resolveLanguageCode(), equals('en'));
     });
 
     test('all 6 languages provide complete, non-empty HelpStrings bundles', () {
@@ -551,11 +513,7 @@ void main() {
             isNotEmpty,
             reason: '[$code] $name.category',
           );
-          expect(
-            guide.title.trim(),
-            isNotEmpty,
-            reason: '[$code] $name.title',
-          );
+          expect(guide.title.trim(), isNotEmpty, reason: '[$code] $name.title');
           expect(
             guide.summary.trim(),
             isNotEmpty,

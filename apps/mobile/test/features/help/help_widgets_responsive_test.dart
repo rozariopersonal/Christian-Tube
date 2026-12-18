@@ -1,3 +1,6 @@
+import 'package:mobile/features/help/models/help_guide_models.dart';
+import 'package:mobile/core/services/user_preference_service.dart';
+import 'package:mobile/core/models/user_preference.dart';
 import 'package:mobile/core/layout/shell_back_handler.dart';
 import 'package:mobile/core/theme/app_tokens.dart';
 import 'package:mobile/features/help/controllers/help_hub_controller.dart';
@@ -35,11 +38,7 @@ Widget _wrapApp({
   AppTokens tokens = AppTokens.light,
   Locale locale = const Locale('en'),
 }) {
-  return MaterialApp(
-    locale: locale,
-    theme: _buildTheme(tokens),
-    home: child,
-  );
+  return MaterialApp(locale: locale, theme: _buildTheme(tokens), home: child);
 }
 
 void _setViewport(WidgetTester tester, Size size) {
@@ -88,48 +87,95 @@ void main() {
     for (final entry in themeMatrix.entries) {
       for (final size in viewports) {
         testWidgets(
-          'renders without overflow or back arrow in ${entry.key} at '
-          '${size.width.toInt()}x${size.height.toInt()}',
-          (WidgetTester tester) async {
-            final errors = <FlutterErrorDetails>[];
-            final previousOnError = FlutterError.onError;
-            FlutterError.onError = errors.add;
-            addTearDown(() => FlutterError.onError = previousOnError);
+            'renders without overflow or back arrow in ${entry.key} at '
+            '${size.width.toInt()}x${size.height.toInt()}', (
+          WidgetTester tester,
+        ) async {
+          final errors = <FlutterErrorDetails>[];
+          final previousOnError = FlutterError.onError;
+          FlutterError.onError = errors.add;
+          addTearDown(() => FlutterError.onError = previousOnError);
 
-            _setViewport(tester, size);
+          _setViewport(tester, size);
 
-            final tourController = HelpTourController();
-            await tourController.initialize();
-            final hubController = HelpHubController();
-            addTearDown(() {
-              tourController.dispose();
-              hubController.dispose();
-            });
+          final tourController = HelpTourController();
+          await tourController.initialize();
+          final hubController = HelpHubController();
+          addTearDown(() {
+            tourController.dispose();
+            hubController.dispose();
+          });
 
-            await tester.pumpWidget(
-              _wrapApp(
-                tokens: entry.value,
-                child: HelpHubScreen(
-                  tourController: tourController,
-                  hubController: hubController,
-                ),
+          await tester.pumpWidget(
+            _wrapApp(
+              tokens: entry.value,
+              child: HelpHubScreen(
+                tourController: tourController,
+                hubController: hubController,
               ),
-            );
-            await tester.pumpAndSettle();
+            ),
+          );
+          await tester.pumpAndSettle();
 
-            expect(errors, isEmpty);
-            expect(tester.takeException(), isNull);
-            expect(find.text(en.helpTitle), findsOneWidget);
-            expect(find.byIcon(Icons.arrow_back), findsNothing);
-            expect(find.byIcon(Icons.arrow_back_ios), findsNothing);
-            expect(find.byIcon(Icons.arrow_back_ios_new), findsNothing);
-          },
-        );
+          expect(errors, isEmpty);
+          expect(tester.takeException(), isNull);
+          expect(find.text(en.helpTitle), findsOneWidget);
+          expect(find.byIcon(Icons.arrow_back), findsNothing);
+          expect(find.byIcon(Icons.arrow_back_ios), findsNothing);
+          expect(find.byIcon(Icons.arrow_back_ios_new), findsNothing);
+        });
       }
     }
 
+    testWidgets('Guides expand singly and Try It opens the destination',
+        (tester) async {
+      _setViewport(tester, const Size(320, 640));
+      final hub = HelpHubController();
+      addTearDown(hub.dispose);
+      String? route;
+      await tester.pumpWidget(_wrapApp(
+        child: HelpHubScreen(
+          hubController: hub,
+          preferenceService: UserPreferenceService.forTesting(
+            initial: const UserPreference(languages: ['en']),
+          ),
+          onNavigate: (value, {required usePush}) => route = value,
+        ),
+      ));
+      await tester.pumpAndSettle();
+      await tester.scrollUntilVisible(
+          find.text(en.audioSermonsGuide.title), 200,
+          scrollable: find.byType(Scrollable).first);
+      await tester.ensureVisible(find.text(en.audioSermonsGuide.title));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text(en.audioSermonsGuide.title));
+      await tester.pumpAndSettle();
+      expect(hub.state.expandedGuideId, HelpGuideId.audioSermons);
+      final action = find.text('${en.audioSermonsGuide.ctaLabel} →');
+      await tester.ensureVisible(action);
+      await tester.tap(action);
+      expect(route, '/audio');
+    });
+
+    testWidgets('Help supports increased text scale on compact screens',
+        (tester) async {
+      _setViewport(tester, const Size(320, 640));
+      await tester.pumpWidget(_wrapApp(
+        child: MediaQuery(
+          data: const MediaQueryData(
+              size: Size(320, 640), textScaler: TextScaler.linear(2)),
+          child: HelpHubScreen(
+              preferenceService: UserPreferenceService.forTesting(
+            initial: const UserPreference(languages: ['en']),
+          )),
+        ),
+      ));
+      await tester.pumpAndSettle();
+      expect(tester.takeException(), isNull);
+    });
+
     testWidgets(
-      'language chip translates immediately, search filters guides live, '
+      'Profile language changes rebuild guides without controls, '
       'and feedback button invokes callback',
       (WidgetTester tester) async {
         _setViewport(tester, const Size(600, 900));
@@ -143,12 +189,16 @@ void main() {
         });
 
         var feedbackOpened = false;
+        final preferences = UserPreferenceService.forTesting(
+          initial: const UserPreference(languages: ['en', 'ta']),
+        );
 
         await tester.pumpWidget(
           _wrapApp(
             child: HelpHubScreen(
               tourController: tourController,
               hubController: hubController,
+              preferenceService: preferences,
               onOpenFeedback: (_) => feedbackOpened = true,
             ),
           ),
@@ -158,27 +208,23 @@ void main() {
         expect(find.text(en.helpTitle), findsOneWidget);
         expect(find.text(en.overviewTourName), findsOneWidget);
 
-        // Tap Tamil language chip -> title & tour cards translate immediately.
-        await tester.tap(find.text('தமிழ்'));
+        expect(find.byType(ChoiceChip), findsNothing);
+        expect(find.byType(TextField), findsNothing);
+        await preferences.savePreferences(
+          const UserPreference(languages: ['ta', 'en']),
+          syncWithBackend: false,
+          applyRuntime: false,
+        );
         await tester.pumpAndSettle();
-
         expect(find.text(ta.helpTitle), findsOneWidget);
         expect(find.text(ta.overviewTourName), findsOneWidget);
-        expect(find.text(ta.bibleTourName), findsOneWidget);
-
-        // Switch back to English and test live search filtering.
-        await tester.tap(find.text('English'));
+        await preferences.savePreferences(
+          const UserPreference(languages: ['en', 'ta']),
+          syncWithBackend: false,
+          applyRuntime: false,
+        );
         await tester.pumpAndSettle();
-
-        expect(find.text(en.bibleStudyGuide.title), findsOneWidget);
-        expect(find.text(en.audioSermonsGuide.title), findsOneWidget);
-
-        await tester.enterText(find.byType(TextField), 'Offline');
-        await tester.pumpAndSettle();
-
-        expect(find.text(en.offlineDownloadsGuide.title), findsOneWidget);
-        expect(find.text(en.bibleStudyGuide.title), findsNothing);
-        expect(find.text(en.audioSermonsGuide.title), findsNothing);
+        expect(find.text(en.helpTitle), findsOneWidget);
 
         // Scroll to and tap Feedback button -> invokes onOpenFeedback.
         final feedbackFinder = find.text(en.feedbackButtonLabel);
@@ -199,58 +245,57 @@ void main() {
 
   group('TourSpotlightOverlay', () {
     testWidgets(
-      'mounted target renders step 1/4, advances to 2/4 on Next, '
-      'and dismisses on Skip',
-      (WidgetTester tester) async {
-        _setViewport(tester, const Size(400, 800));
+        'mounted target renders step 1/4, advances to 2/4 on Next, '
+        'and dismisses on Skip', (WidgetTester tester) async {
+      _setViewport(tester, const Size(400, 800));
 
-        final controller = HelpTourController();
-        await controller.initialize();
-        addTearDown(controller.dispose);
+      final controller = HelpTourController();
+      await controller.initialize();
+      addTearDown(controller.dispose);
 
-        final navBarKey =
-            TourTargetRegistry.instance.keyFor(TourKeySlot.navBottomBar);
+      final navBarKey = TourTargetRegistry.instance.keyFor(
+        TourKeySlot.navBottomBar,
+      );
 
-        await tester.pumpWidget(
-          _wrapApp(
-            child: TourSpotlightOverlay(
-              controller: controller,
-              child: Scaffold(
-                body: const Center(child: Text('Feed Body')),
-                bottomNavigationBar: SizedBox(
-                  key: navBarKey,
-                  height: 64,
-                  child: const Center(child: Text('Bottom Nav')),
-                ),
+      await tester.pumpWidget(
+        _wrapApp(
+          child: TourSpotlightOverlay(
+            controller: controller,
+            child: Scaffold(
+              body: const Center(child: Text('Feed Body')),
+              bottomNavigationBar: SizedBox(
+                key: navBarKey,
+                height: 64,
+                child: const Center(child: Text('Bottom Nav')),
               ),
             ),
           ),
-        );
-        await tester.pump();
+        ),
+      );
+      await tester.pump();
 
-        controller.startTour(TourId.appOverview);
-        await tester.pump();
-        await tester.pump(const Duration(milliseconds: 50));
+      controller.startTour(TourId.appOverview);
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 50));
 
-        expect(find.byType(TourTooltipCard), findsOneWidget);
-        expect(find.text('${en.overviewTourName} · 1 / 4'), findsOneWidget);
-        expect(find.text(en.appOverviewSteps[0].title), findsOneWidget);
+      expect(find.byType(TourTooltipCard), findsOneWidget);
+      expect(find.text('${en.overviewTourName} · 1 / 4'), findsOneWidget);
+      expect(find.text(en.appOverviewSteps[0].title), findsOneWidget);
 
-        await tester.tap(find.text(en.nextLabel));
-        await tester.pump();
-        await tester.pump(const Duration(milliseconds: 50));
+      await tester.tap(find.text(en.nextLabel));
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 50));
 
-        expect(find.text('${en.overviewTourName} · 2 / 4'), findsOneWidget);
-        expect(find.text(en.appOverviewSteps[1].title), findsOneWidget);
+      expect(find.text('${en.overviewTourName} · 2 / 4'), findsOneWidget);
+      expect(find.text(en.appOverviewSteps[1].title), findsOneWidget);
 
-        await tester.tap(find.text(en.skipLabel));
-        await tester.pump();
-        await tester.pump(const Duration(milliseconds: 50));
+      await tester.tap(find.text(en.skipLabel));
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 50));
 
-        expect(controller.state.isTourActive, isFalse);
-        expect(find.byType(TourTooltipCard), findsNothing);
-      },
-    );
+      expect(controller.state.isTourActive, isFalse);
+      expect(find.byType(TourTooltipCard), findsNothing);
+    });
 
     testWidgets(
       'unmounted target falls back to centered tooltip card with zero exceptions',
@@ -288,24 +333,90 @@ void main() {
       },
     );
 
-    testWidgets(
-      'ShellBackHandler back pop dismisses active tour cleanly',
-      (WidgetTester tester) async {
-        _setViewport(tester, const Size(400, 800));
+    testWidgets('ShellBackHandler back pop dismisses active tour cleanly', (
+      WidgetTester tester,
+    ) async {
+      _setViewport(tester, const Size(400, 800));
+
+      final controller = HelpTourController();
+      await controller.initialize();
+      addTearDown(controller.dispose);
+
+      await tester.pumpWidget(
+        _wrapApp(
+          child: ShellBackHandler(
+            path: '/feed',
+            child: TourSpotlightOverlay(
+              controller: controller,
+              child: const Scaffold(body: Center(child: Text('Shell Body'))),
+            ),
+          ),
+        ),
+      );
+      await tester.pump();
+
+      controller.startTour(TourId.appOverview);
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 50));
+
+      expect(controller.state.isTourActive, isTrue);
+      expect(find.byType(TourTooltipCard), findsOneWidget);
+
+      await tester.binding.handlePopRoute();
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 50));
+
+      expect(controller.state.isTourActive, isFalse);
+      expect(find.byType(TourTooltipCard), findsNothing);
+    });
+
+    for (final size in const <Size>[Size(320, 640), Size(840, 900)]) {
+      testWidgets(
+          'renders active tour without overflow at '
+          '${size.width.toInt()}x${size.height.toInt()}', (
+        WidgetTester tester,
+      ) async {
+        final errors = <FlutterErrorDetails>[];
+        final previousOnError = FlutterError.onError;
+        FlutterError.onError = errors.add;
+        addTearDown(() => FlutterError.onError = previousOnError);
+
+        _setViewport(tester, size);
 
         final controller = HelpTourController();
         await controller.initialize();
         addTearDown(controller.dispose);
 
+        final navKey = TourTargetRegistry.instance.keyFor(
+          size.width < 600 ? TourKeySlot.navBottomBar : TourKeySlot.navRail,
+        );
+
         await tester.pumpWidget(
           _wrapApp(
-            child: ShellBackHandler(
-              path: '/feed',
-              child: TourSpotlightOverlay(
-                controller: controller,
-                child: const Scaffold(
-                  body: Center(child: Text('Shell Body')),
-                ),
+            child: TourSpotlightOverlay(
+              controller: controller,
+              child: Scaffold(
+                body: size.width < 600
+                    ? const Center(child: Text('Compact Content'))
+                    : Row(
+                        children: <Widget>[
+                          SizedBox(
+                            key: navKey,
+                            width: 80,
+                            child: const Center(child: Text('Rail')),
+                          ),
+                          const Expanded(
+                            child: Center(child: Text('Expanded Content')),
+                          ),
+                        ],
+                      ),
+                bottomNavigationBar: size.width < 600
+                    ? SizedBox(
+                        key: navKey,
+                        height: 64,
+                        child: const Center(child: Text('Nav')),
+                      )
+                    : null,
               ),
             ),
           ),
@@ -316,79 +427,10 @@ void main() {
         await tester.pump();
         await tester.pump(const Duration(milliseconds: 50));
 
-        expect(controller.state.isTourActive, isTrue);
+        expect(errors, isEmpty);
+        expect(tester.takeException(), isNull);
         expect(find.byType(TourTooltipCard), findsOneWidget);
-
-        await tester.binding.handlePopRoute();
-        await tester.pump();
-        await tester.pump(const Duration(milliseconds: 50));
-
-        expect(controller.state.isTourActive, isFalse);
-        expect(find.byType(TourTooltipCard), findsNothing);
-      },
-    );
-
-    for (final size in const <Size>[Size(320, 640), Size(840, 900)]) {
-      testWidgets(
-        'renders active tour without overflow at '
-        '${size.width.toInt()}x${size.height.toInt()}',
-        (WidgetTester tester) async {
-          final errors = <FlutterErrorDetails>[];
-          final previousOnError = FlutterError.onError;
-          FlutterError.onError = errors.add;
-          addTearDown(() => FlutterError.onError = previousOnError);
-
-          _setViewport(tester, size);
-
-          final controller = HelpTourController();
-          await controller.initialize();
-          addTearDown(controller.dispose);
-
-          final navKey = TourTargetRegistry.instance.keyFor(
-            size.width < 600 ? TourKeySlot.navBottomBar : TourKeySlot.navRail,
-          );
-
-          await tester.pumpWidget(
-            _wrapApp(
-              child: TourSpotlightOverlay(
-                controller: controller,
-                child: Scaffold(
-                  body: size.width < 600
-                      ? const Center(child: Text('Compact Content'))
-                      : Row(
-                          children: <Widget>[
-                            SizedBox(
-                              key: navKey,
-                              width: 80,
-                              child: const Center(child: Text('Rail')),
-                            ),
-                            const Expanded(
-                              child: Center(child: Text('Expanded Content')),
-                            ),
-                          ],
-                        ),
-                  bottomNavigationBar: size.width < 600
-                      ? SizedBox(
-                          key: navKey,
-                          height: 64,
-                          child: const Center(child: Text('Nav')),
-                        )
-                      : null,
-                ),
-              ),
-            ),
-          );
-          await tester.pump();
-
-          controller.startTour(TourId.appOverview);
-          await tester.pump();
-          await tester.pump(const Duration(milliseconds: 50));
-
-          expect(errors, isEmpty);
-          expect(tester.takeException(), isNull);
-          expect(find.byType(TourTooltipCard), findsOneWidget);
-        },
-      );
+      });
     }
 
     testWidgets(
@@ -400,8 +442,9 @@ void main() {
         await controller.initialize();
         addTearDown(controller.dispose);
 
-        final biblePillKey =
-            TourTargetRegistry.instance.keyFor(TourKeySlot.bibleVersionPill);
+        final biblePillKey = TourTargetRegistry.instance.keyFor(
+          TourKeySlot.bibleVersionPill,
+        );
         final showTarget = ValueNotifier<bool>(false);
         addTearDown(showTarget.dispose);
 
@@ -544,9 +587,7 @@ void main() {
 
         await tester.pumpWidget(
           _wrapApp(
-            child: const Scaffold(
-              body: SettingsAppTab(version: '2.0.0'),
-            ),
+            child: const Scaffold(body: SettingsAppTab(version: '2.0.0')),
           ),
         );
         await tester.pumpAndSettle();
