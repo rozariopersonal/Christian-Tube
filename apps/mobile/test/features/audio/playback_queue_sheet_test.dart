@@ -325,7 +325,13 @@ void main() {
 
         expect(find.text('Playback Queue (3 Tracks)'), findsOneWidget);
         expect(find.text('Clear'), findsOneWidget);
-        expect(tester.getSize(find.byType(BottomSheet)).width, width <= 640 ? width : 640);
+        // BottomSheet can occupy the whole route; measure the painted surface.
+        final surface = tester
+            .element(find.text('Playback Queue (3 Tracks)'))
+            .findAncestorWidgetOfExactType<Material>()!;
+        final surfaceBounds = tester.getRect(find.byWidget(surface));
+        expect(surfaceBounds.width, width <= 640 ? width : 640);
+        expect(surfaceBounds.center.dx, closeTo(width / 2, 0.5));
         expect(tester.takeException(), isNull);
         controller.dispose();
       });

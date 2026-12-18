@@ -344,10 +344,13 @@ void main() {
         await tester.pumpAndSettle();
 
         expect(find.text('Play Now (3)'), findsOneWidget);
-        expect(
-          tester.getSize(find.byType(BottomSheet)).width,
-          width <= 640 ? width : 640,
-        );
+        // BottomSheet can occupy the whole route; measure the painted surface.
+        final surface = tester
+            .element(find.text('Play Now (3)'))
+            .findAncestorWidgetOfExactType<Material>()!;
+        final surfaceBounds = tester.getRect(find.byWidget(surface));
+        expect(surfaceBounds.width, width <= 640 ? width : 640);
+        expect(surfaceBounds.center.dx, closeTo(width / 2, 0.5));
         expect(find.text('Save as Playlist'), findsOneWidget);
         expect(find.text('Clear'), findsOneWidget);
         expect(tester.takeException(), isNull);
