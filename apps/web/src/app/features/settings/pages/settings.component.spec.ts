@@ -26,6 +26,12 @@ describe('SettingsComponent', () => {
     TestBed.resetTestingModule();
   });
 
+  it('uses the constrained settings content width', () => {
+    fixture.detectChanges();
+    const root = fixture.nativeElement as HTMLElement;
+    expect(root.querySelector('.settings-page.max-width-box.max-width-box--standard')).not.toBeNull();
+  });
+
   it('shows Google Sign-In as the sole sign-in option when signed out', () => {
     fixture.detectChanges();
 

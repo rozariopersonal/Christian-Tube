@@ -468,7 +468,7 @@ class _ArticleReaderScreenState extends State<ArticleReaderScreen> {
     return Center(
       key: ValueKey('article_reader_loaded_${article.id}_${widget.lang}'),
       child: MaxWidthBox(
-        maxWidth: kReadingMaxWidth,
+        maxWidth: kSingleColumnReadingMaxWidth,
         child: AnimatedDefaultTextStyle(
           duration: const Duration(milliseconds: 220),
           curve: Curves.easeInOutCubic,
@@ -740,7 +740,7 @@ class _ArticleReaderScreenState extends State<ArticleReaderScreen> {
     return Center(
       key: const ValueKey('article_reader_skeleton'),
       child: MaxWidthBox(
-        maxWidth: kReadingMaxWidth,
+        maxWidth: kSingleColumnReadingMaxWidth,
         child: ListView(
           padding: const EdgeInsets.fromLTRB(24, 24, 24, 48),
           children: [

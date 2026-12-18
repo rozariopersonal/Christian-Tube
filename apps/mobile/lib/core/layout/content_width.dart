@@ -22,6 +22,9 @@ const double kUltraWidthSlope = 0.5;
 /// where very long line lengths hurt readability.
 const double kReadingMaxWidth = 1080;
 
+/// Shared single-column article measure (keeps multi-column readers separate).
+const double kSingleColumnReadingMaxWidth = 720;
+
 /// Resolves an optional wide-fill content width for exempt surfaces
 /// (video players, shorts grids) that explicitly opt into filling wide/ultra-
 /// wide monitors instead of the [kContentMaxWidth] readable cap.

@@ -7,7 +7,8 @@ import { CaButtonComponent } from '../primitives/ca-button.component';
   imports: [CaButtonComponent],
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
-    <div class="ca-empty-state">
+    <div class="ca-empty-state" [class.is-error]="error()">
+      <div [attr.role]="error() ? 'alert' : 'status'">
       <div class="empty-circle" aria-hidden="true">
         <span class="material-symbols-rounded">{{ icon() }}</span>
       </div>
@@ -15,8 +16,15 @@ import { CaButtonComponent } from '../primitives/ca-button.component';
       @if (description()) {
         <p class="empty-desc">{{ description() }}</p>
       }
+      </div>
       @if (actionLabel()) {
-        <ca-button [label]="actionLabel()" (clicked)="actionClick.emit()" />
+        <ca-button
+          [variant]="error() ? 'tonal' : 'filled'"
+          [label]="actionLabel()"
+          [leadingIcon]="error() ? 'refresh' : undefined"
+          [loading]="actionLoading()"
+          (clicked)="actionClick.emit()"
+        />
       }
     </div>
   `,
@@ -41,7 +49,12 @@ import { CaButtonComponent } from '../primitives/ca-button.component';
         display: flex;
         align-items: center;
         justify-content: center;
-        margin-bottom: var(--space-4);
+        margin: 0 auto var(--space-4);
+      }
+
+      .is-error .empty-circle {
+        background-color: var(--error-soft);
+        color: var(--error);
       }
 
       .empty-circle .material-symbols-rounded {
@@ -65,6 +78,8 @@ import { CaButtonComponent } from '../primitives/ca-button.component';
 })
 export class CaEmptyStateComponent {
   readonly icon = input('inbox');
+  readonly error = input(false);
+  readonly actionLoading = input(false);
   readonly title = input.required<string>();
   readonly description = input<string | undefined>(undefined);
   readonly actionLabel = input<string | undefined>(undefined);

@@ -11,6 +11,7 @@ import {
   signal,
 } from '@angular/core';
 import { FormsModule } from '@angular/forms';
+import { SearchInputComponent } from '../../../shared/ui/search-input.component';
 import { ActivatedRoute, Router, RouterLink } from '@angular/router';
 import { ScreenClassService } from '../../../core/layout/screen-class.service';
 import { HeaderSearchService } from '../../../core/services/header-search.service';
@@ -39,7 +40,7 @@ type SearchScope = 'book' | 'ot' | 'nt' | 'all';
 @Component({
   selector: 'app-bible-search-page',
   standalone: true,
-  imports: [FormsModule, RouterLink, BibleVersionPickerComponent],
+  imports: [SearchInputComponent, FormsModule, RouterLink, BibleVersionPickerComponent],
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
     <ng-template #topbarRight>
@@ -60,13 +61,11 @@ type SearchScope = 'book' | 'ot' | 'nt' | 'all';
     <div class="bible-search-page max-width-box">
       @if (screen.isCompact()) {
         <form class="compact-search-form" (ngSubmit)="submitQuery()">
-          <span class="material-symbols-rounded">search</span>
-          <input
-            type="search"
+          <app-search-input
+            label="Search Bible"
             placeholder="Search Bible verses or ref (e.g. John 3:16)..."
-            [ngModel]="query()"
-            name="qc"
-            (ngModelChange)="query.set($event)"
+            [value]="query()"
+            (valueChange)="query.set($event)"
           />
           <button type="submit" class="pill-chip active">Go</button>
         </form>
@@ -149,6 +148,15 @@ type SearchScope = 'book' | 'ot' | 'nt' | 'all';
   `,
   styles: [
     `
+      .compact-search-form {
+        display: flex;
+        align-items: center;
+        gap: 8px;
+      }
+
+      .compact-search-form app-search-input {
+        flex: 1;
+      }
       .tb-bible-center {
         display: flex;
         align-items: center;
@@ -235,24 +243,6 @@ type SearchScope = 'book' | 'ot' | 'nt' | 'all';
         gap: 14px;
       }
 
-      .compact-search-form {
-        display: flex;
-        align-items: center;
-        gap: 8px;
-        padding: 6px 8px 6px 12px;
-        border-radius: var(--radius-pill);
-        background-color: var(--surface);
-        border: 1px solid var(--surface-border);
-      }
-
-      .compact-search-form input {
-        flex: 1;
-        min-width: 0;
-        border: none;
-        outline: none;
-        background: transparent;
-        font-size: 14px;
-      }
 
       .scope-row {
         display: flex;

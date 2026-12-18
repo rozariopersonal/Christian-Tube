@@ -1,5 +1,7 @@
 import 'package:flutter/material.dart';
 
+import '../../../shared/ui/app_feedback_state.dart';
+
 import '../../../core/theme/app_tokens.dart';
 import '../models/audio_series.dart';
 import 'audio_series_list_tile.dart';
@@ -72,47 +74,30 @@ class AudioSeriesListSection extends StatelessWidget {
           const SizedBox(height: 8),
           if (visibleSeries.isEmpty)
             emptyWidget ??
-                Center(
-                  child: Padding(
-                    padding: const EdgeInsets.all(32),
-                    child: Column(
-                      mainAxisSize: MainAxisSize.min,
-                      children: [
-                        Text(
-                          emptyMessage,
-                          textAlign: TextAlign.center,
-                          style: theme.textTheme.bodyMedium?.copyWith(
-                            color: tokens.onSurfaceMuted,
-                          ),
+                AppFeedbackState(
+                  icon: Icons.headphones_rounded,
+                  title: emptyMessage,
+                  action: onReset == null
+                      ? null
+                      : OutlinedButton(
+                          onPressed: onReset,
+                          child: Text(resetLabel),
                         ),
-                        if (onReset != null) ...[
-                          const SizedBox(height: 12),
-                          OutlinedButton(
-                            onPressed: onReset,
-                            child: Text(resetLabel),
-                          ),
-                        ],
-                      ],
-                    ),
-                  ),
                 )
           else
             ListView.separated(
               shrinkWrap: true,
               physics: const NeverScrollableScrollPhysics(),
               itemCount: visibleSeries.length,
-              separatorBuilder: (context, index) => Divider(
-                height: 1,
-                thickness: 1,
-                color: tokens.surfaceBorder,
-              ),
+              separatorBuilder: (context, index) =>
+                  Divider(height: 1, thickness: 1, color: tokens.surfaceBorder),
               itemBuilder: (context, index) {
                 final series = visibleSeries[index];
                 return AudioSeriesListTile(
                   series: series,
                   preferChannelThumbnail: preferChannelThumbnail,
-                  isActive: activeSeriesId != null &&
-                      activeSeriesId == series.id,
+                  isActive:
+                      activeSeriesId != null && activeSeriesId == series.id,
                   subtitleOverride: subtitleBuilder?.call(series),
                   onTap: () => onOpenSeries(series),
                 );

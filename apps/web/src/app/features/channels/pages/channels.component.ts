@@ -41,7 +41,7 @@ import {
     '(document:keydown.escape)': 'onEscapeKey()',
   },
   template: `
-    <div class="channels-page max-width-box">
+    <div class="channels-page max-width-box max-width-box--standard">
       <header class="header-row">
         <h1 class="font-display">
           {{ auth.isAdmin() ? 'Channel Administration' : 'Channels' }}

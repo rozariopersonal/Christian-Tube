@@ -8,7 +8,7 @@ import { VideoLibraryService } from '../services/video-library.service';
   standalone: true,
   imports: [RouterLink, VideoCardComponent],
   template: `
-    <div class="library-page max-width-box">
+    <div class="library-page max-width-box max-width-box--standard">
       <header class="page-head">
         <div>
           <h1 class="font-display">Watch Later</h1>

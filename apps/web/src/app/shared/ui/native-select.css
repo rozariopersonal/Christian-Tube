@@ -1,0 +1,18 @@
+.app-native-select {
+  min-block-size: 44px;
+  padding-inline: 12px;
+  border-radius: var(--radius-md);
+  border: 1px solid var(--surface-border);
+  background: var(--surface-variant);
+  color: var(--on-surface);
+  font: inherit;
+}
+
+.app-native-select:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+
+.app-native-select[aria-invalid='true'] {
+  border-color: var(--error);
+}

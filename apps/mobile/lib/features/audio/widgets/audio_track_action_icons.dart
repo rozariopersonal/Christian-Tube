@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
 import 'package:share_plus/share_plus.dart';
 
+import '../../../shared/ui/action_icon_button.dart';
 import '../../../core/link/deep_link_service.dart';
 import '../../../core/theme/app_tokens.dart';
 import '../controllers/audio_player_controller.dart';
@@ -60,7 +61,11 @@ String formatDurationClock(int totalSeconds) {
 }
 
 /// Opens the linked YouTube video for [track] at [positionSeconds] when > 5s.
-void openTrackVideo(BuildContext context, AudioTrack track, int positionSeconds) {
+void openTrackVideo(
+  BuildContext context,
+  AudioTrack track,
+  int positionSeconds,
+) {
   final videoId = track.youtubeVideoId;
   if (videoId == null || videoId.isEmpty) return;
   final startQuery = positionSeconds > 5 ? '?start=$positionSeconds' : '';
@@ -102,10 +107,7 @@ class AudioTrackActionIcons extends StatelessWidget {
     messenger
       ..hideCurrentSnackBar()
       ..showSnackBar(
-        SnackBar(
-          content: Text(message),
-          duration: const Duration(seconds: 2),
-        ),
+        SnackBar(content: Text(message), duration: const Duration(seconds: 2)),
       );
   }
 
@@ -152,11 +154,7 @@ class AudioTrackActionIcons extends StatelessWidget {
                 if (showQueueMenu) ...[
                   Padding(
                     padding: const EdgeInsets.symmetric(horizontal: 6),
-                    child: Container(
-                      width: 1,
-                      height: 16,
-                      color: dividerColor,
-                    ),
+                    child: Container(width: 1, height: 16, color: dividerColor),
                   ),
                   _GhostIconButton(
                     icon: Icons.bolt_rounded,
@@ -189,10 +187,7 @@ class AudioTrackActionIcons extends StatelessWidget {
             ),
           ),
         ),
-        if (trailing != null) ...[
-          const SizedBox(width: 8),
-          trailing!,
-        ],
+        if (trailing != null) ...[const SizedBox(width: 8), trailing!],
       ],
     );
   }
@@ -213,13 +208,10 @@ class _GhostIconButton extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return IconButton(
+    return ActionIconButton(
       icon: Icon(icon, size: 20, color: color),
       tooltip: tooltip,
       onPressed: onPressed,
-      constraints: const BoxConstraints(minWidth: 36, minHeight: 36),
-      padding: const EdgeInsets.all(6),
-      visualDensity: VisualDensity.compact,
     );
   }
 }
