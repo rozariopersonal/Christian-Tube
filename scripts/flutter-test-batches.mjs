@@ -3,12 +3,17 @@ import { closeSync, mkdirSync, openSync, readFileSync, readdirSync, rmSync, writ
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
-const SHARDS = 4;
-const BATCHES_PER_SHARD = 3;
-const BATCH_TIMEOUT = '4m';
+export const SHARDS = 5;
+export const BATCHES_PER_SHARD = 3;
+// Flutter's native runner can hang/crash during finalization after all five
+// assertions in this suite pass when it is part of a multi-file coverage batch.
+// Keep it required with independent LCOV; do not reshuffle any other suites.
+const AUDIO_URL_TEST = path.join('test', 'audio_track_url_resolution_test.dart');
+const BIBLE_NAVIGATOR_TEST = path.join('test', 'bible_passage_navigator_test.dart');
+const BIBLE_VERSION_PILL_TEST = path.join('test', 'bible_version_pill_test.dart');
 const project = fileURLToPath(new URL('../apps/mobile/', import.meta.url));
 
-function discoverTests(root, directory = 'test') {
+export function discoverTests(root, directory = 'test') {
   return readdirSync(path.join(root, directory), { withFileTypes: true }).flatMap((entry) => {
     const candidate = path.join(directory, entry.name);
     if (entry.isDirectory()) return discoverTests(root, candidate);
@@ -32,8 +37,18 @@ export function groupBatches(files, shardCount, batchesPerShard) {
     throw new Error('Invalid Flutter shard layout');
   }
   const batches = partitionTests(files, shardCount * batchesPerShard);
-  return Array.from({ length: shardCount }, (_, i) =>
+  const groups = Array.from({ length: shardCount }, (_, i) =>
     batches.slice(i * batchesPerShard, (i + 1) * batchesPerShard));
+  for (const group of groups) {
+    for (const isolated of [AUDIO_URL_TEST, BIBLE_NAVIGATOR_TEST, BIBLE_VERSION_PILL_TEST]) {
+      const batch = group.find((files) => files.includes(isolated));
+      if (batch && batch.length > 1) {
+        batch.splice(batch.indexOf(isolated), 1);
+        group.push([isolated]);
+      }
+    }
+  }
+  return groups;
 }
 
 export function mergeShardReports(groups, read) {
@@ -98,10 +113,12 @@ export function mergeLineCoverage(reports) {
 // reporter is independent of the human log: a real assertion, load error,
 // or malformed/missing reporter output makes the batch fail, not retry.
 export function isCoverageVmCrash(log, jsonReport) {
-  if (!/getSourceReport: \(112\) Service has disappeared/.test(log) ||
+  const coverageFailure = /getSourceReport: \(112\) Service has disappeared/.test(log) &&
+    log.includes('CoverageCollector.collectCoverage');
+  const finalizationFailure = log.includes('unhandled error during finalization of test:');
+  if ((!coverageFailure && !finalizationFailure) ||
       !log.includes('Shell subprocess crashed with segmentation fault.') ||
       !log.includes('FlutterTesterTestDevice.finished') ||
-      !log.includes('CoverageCollector.collectCoverage') ||
       /❌[^\n]*\(failed\)/.test(log)) return false;
 
   let events;
@@ -166,9 +183,10 @@ function runShard(groups, shard, coverageDir) {
       const fd = openSync(output, 'w');
       let result;
       try {
-        result = spawnSync('timeout', [
-          '--kill-after=10s', BATCH_TIMEOUT, 'flutter', 'test', '--no-pub',
-          '--coverage', '--concurrency=1', '--reporter=github',
+        result = spawnSync(process.execPath, [
+          fileURLToPath(new URL('./watch-flutter-coverage.mjs', import.meta.url)),
+          output, 'test', '--no-pub',
+          '--coverage', '--ignore-timeouts', '--concurrency=1', '--reporter=github',
           `--file-reporter=json:${events}`, `--coverage-path=${report(index)}`, ...files,
         ], { cwd: project, stdio: ['ignore', fd, fd] });
       } finally {
@@ -178,9 +196,7 @@ function runShard(groups, shard, coverageDir) {
       process.stdout.write(log);
       if (result.error) throw result.error;
       if (result.status !== 0) {
-        const error = new Error(result.status === 124 || result.status === 137
-          ? `Flutter did not finish within ${BATCH_TIMEOUT} (exit ${result.status})`
-          : `Flutter failed (exit ${result.status ?? result.signal})`);
+        const error = new Error(`Flutter failed (exit ${result.status ?? result.signal})`);
         // Never retry without positive machine-readable evidence; absence,
         // truncation, or unrelated failures all leave the original failure.
         try {

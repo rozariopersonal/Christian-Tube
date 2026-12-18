@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import '../../../core/theme/app_tokens.dart';
 import '../../../shared/ui/channel_selection_indicator.dart';
 import '../../../shared/ui/language_meta.dart';
+import '../../../shared/ui/pill_search_field.dart';
 import '../controllers/language_bible_controller.dart';
 
 class LanguageSettingsList extends StatelessWidget {
@@ -38,14 +39,7 @@ class LanguageSettingsList extends StatelessWidget {
                 style: text.bodyMedium?.copyWith(color: tokens.onSurfaceMuted),
               ),
               const SizedBox(height: 12),
-              TextField(
-                onChanged: onSearch,
-                decoration: const InputDecoration(
-                  hintText: 'Search languages...',
-                  prefixIcon: Icon(Icons.search_rounded),
-                  border: OutlineInputBorder(),
-                ),
-              ),
+              PillSearchField(hintText: 'Search languages...', onChanged: onSearch),
             ],
           ),
         ),

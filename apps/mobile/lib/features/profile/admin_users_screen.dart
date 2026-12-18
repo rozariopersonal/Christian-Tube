@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import '../../shared/ui/pill_search_field.dart';
 import 'package:google_fonts/google_fonts.dart';
 import 'package:intl/intl.dart';
 import '../../core/layout/content_width.dart';
@@ -55,31 +56,9 @@ class _AdminUsersScreenState extends State<AdminUsersScreen> {
                   color: context.tokens.surfaceVariant,
                   child: Column(
                     children: [
-                      TextField(
+                      PillSearchField(
                         controller: _searchController,
-                        decoration: InputDecoration(
-                          hintText: 'Search users by name or email...',
-                          prefixIcon: const Icon(Icons.search, size: 20),
-                          suffixIcon: _searchController.text.isNotEmpty
-                              ? IconButton(
-                                  icon: const Icon(Icons.clear, size: 18),
-                                  onPressed: () {
-                                    _searchController.clear();
-                                    _onSearch('');
-                                  },
-                                )
-                              : null,
-                          filled: true,
-                          fillColor: context.tokens.surface,
-                          contentPadding: const EdgeInsets.symmetric(
-                              horizontal: 16, vertical: 10),
-                          border: OutlineInputBorder(
-                            borderRadius: BorderRadius.circular(12),
-                            borderSide: BorderSide(
-                              color: context.tokens.surfaceBorder,
-                            ),
-                          ),
-                        ),
+                        hintText: 'Search users by name or email...',
                         onChanged: _onSearch,
                       ),
                       const SizedBox(height: 12),

@@ -1,6 +1,9 @@
 import assert from 'node:assert/strict';
+import path from 'node:path';
+import { readFileSync } from 'node:fs';
+import { fileURLToPath } from 'node:url';
 import test from 'node:test';
-import { isCoverageVmCrash, groupBatches, mergeLineCoverage, mergeShardReports, partitionTests, runBatches } from './flutter-test-batches.mjs';
+import { SHARDS, BATCHES_PER_SHARD, discoverTests, isCoverageVmCrash, groupBatches, mergeLineCoverage, mergeShardReports, partitionTests, runBatches } from './flutter-test-batches.mjs';
 
 test('runs every discovered file exactly once with stable, non-empty partitions', () => {
   const files = ['test/z_test.dart', 'test/sub/d_test.dart', 'test/a_test.dart', 'test/c_test.dart'];
@@ -53,6 +56,15 @@ test('requires a native coverage crash and rejects mixed and unclassified failur
   ];
   const json = (xs) => xs.map((x) => JSON.stringify(x)).join('\n');
   assert.ok(isCoverageVmCrash(log, json(events)));
+  const finalization = [
+    'unhandled error during finalization of test:',
+    'Shell subprocess crashed with segmentation fault.',
+    'FlutterTesterTestDevice.finished',
+  ].join('\n');
+  assert.ok(isCoverageVmCrash(finalization, json(events)));
+  assert.equal(isCoverageVmCrash(finalization, json([...events, {
+    type: 'error', testID: 3, error: 'Expected true; Actual false',
+  }])), false);
   assert.equal(isCoverageVmCrash('timed out', json(events)), false);
   assert.equal(isCoverageVmCrash(log, ''), false);
   assert.equal(isCoverageVmCrash(log, json(events) + '\n{'), false);
@@ -87,13 +99,35 @@ test('accepts only retry coverage, and never retries a second time', () => {
 });
 
 test('parallel shards contain disjoint, reproducible batches and every test exactly once', () => {
-  const files = Array.from({ length: 25 }, (_, i) => `test/${i}_test.dart`);
-  const groups = groupBatches(files, 4, 3);
-  assert.equal(groups.length, 4);
-  assert.deepEqual(groups.map((g) => g.length), [3, 3, 3, 3]);
+  const files = Array.from({ length: 40 }, (_, i) => `test/${i}_test.dart`);
+  const groups = groupBatches(files, SHARDS, BATCHES_PER_SHARD);
+  assert.equal(groups.length, 5);
+  assert.ok(groups.every((group) => group.length === BATCHES_PER_SHARD));
   assert.deepEqual(groups.flat(2).sort(), [...files].sort());
-  assert.deepEqual(groups, groupBatches([...files].reverse(), 4, 3));
+  assert.deepEqual(groups, groupBatches([...files].reverse(), SHARDS, BATCHES_PER_SHARD));
   assert.throws(() => groupBatches(files, 4, 0), /Invalid Flutter shard layout/);
+});
+
+test('the five CI shards cover the complete Flutter inventory and require every LCOV report', () => {
+  const root = fileURLToPath(new URL('../apps/mobile/', import.meta.url));
+  const files = discoverTests(root);
+  const groups = groupBatches(files, SHARDS, BATCHES_PER_SHARD);
+  const workflow = readFileSync(new URL('../.github/workflows/pr_validation.yml', import.meta.url), 'utf8');
+  const matrix = workflow.match(/shard: \[([\d, ]+)\]/)?.[1].split(',').map(Number);
+  assert.deepEqual(matrix, Array.from({ length: SHARDS }, (_, i) => i));
+  assert.deepEqual(groups.flat(2).sort(), [...files].sort());
+  assert.equal(new Set(groups.flat(2)).size, files.length);
+
+  const read = (shard, batch) => ({
+    files: groups[shard][batch - 1],
+    report: `SF:lib/shard-${shard}-batch-${batch}.dart\nDA:1,1\nend_of_record\n`,
+  });
+  const merged = mergeShardReports(groups, read);
+  assert.equal((merged.match(/^SF:/gm) ?? []).length,
+    groups.reduce((count, batches) => count + batches.length, 0));
+  assert.throws(() => mergeShardReports(groups, (shard, batch) =>
+    shard === SHARDS - 1 ? { ...read(shard, batch), report: '' } : read(shard, batch)),
+  /incomplete line coverage/);
 });
 
 test('fan-in rejects missing or wrong inventory and retains complete coverage', () => {
@@ -108,4 +142,40 @@ test('fan-in rejects missing or wrong inventory and retains complete coverage', 
   }), /missing artifact/);
   assert.throws(() => mergeShardReports(groups, (i) => ({ ...success(i), report: i ? '' : one })),
     /incomplete line coverage/);
+});
+
+
+test('isolates the native-teardown suite without changing other batches or making its coverage optional', () => {
+  const audio = path.join('test', 'audio_track_url_resolution_test.dart');
+  const files = [audio, ...Array.from({ length: 24 }, (_, i) => `test/${i}_test.dart`)];
+  const original = partitionTests(files, SHARDS * BATCHES_PER_SHARD);
+  const index = original.findIndex((batch) => batch.includes(audio));
+  const groups = groupBatches(files, SHARDS, BATCHES_PER_SHARD);
+  const shard = Math.floor(index / BATCHES_PER_SHARD);
+  assert.deepEqual(groups[shard].at(-1), [audio]);
+  assert.deepEqual(groups.flat().filter((batch) => !batch.includes(audio)),
+    original.map((batch) => batch.filter((file) => file !== audio)));
+  assert.deepEqual(groups.flat(2).sort(), [...files].sort());
+  const reportFor = (shard, batch) => ({
+    files: groups[shard][batch - 1],
+    report: groups[shard][batch - 1].includes(audio) ? two : one,
+  });
+  assert.match(mergeShardReports(groups, reportFor), /SF:lib\/b\.dart/);
+  assert.throws(() => mergeShardReports(groups, (shard, batch) => {
+    const r = reportFor(shard, batch);
+    return r.files.includes(audio) ? { ...r, report: '' } : r;
+  }), /Missing or incomplete line coverage/);
+});
+
+test('keeps native-crash Bible suites independently covered', () => {
+  const isolated = [
+    path.join('test', 'bible_passage_navigator_test.dart'),
+    path.join('test', 'bible_version_pill_test.dart'),
+  ];
+  const files = [...isolated, ...Array.from({ length: 40 }, (_, i) => `test/${i}_test.dart`)];
+  const groups = groupBatches(files, SHARDS, BATCHES_PER_SHARD);
+  for (const file of isolated) {
+    assert.deepEqual(groups.flat().filter((batch) => batch.includes(file)), [[file]]);
+  }
+  assert.deepEqual(groups.flat(2).sort(), [...files].sort());
 });
