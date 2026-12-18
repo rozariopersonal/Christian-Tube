@@ -13,15 +13,26 @@ assert_develop_tip() {
 }
 assert_develop_tip
 readonly service_id=srv-dcgcn3mc6qcc73egf7s0
-readonly origin=https://christianapp-alpha.onrender.com
 readonly render="https://api.render.com/v1/services/$service_id"
 
-# Check the full service identity before loading the scoped credential.
-service=$(curl -fsS --max-time 30 -H "Authorization: Bearer $RENDER_API_KEY" "$render")
-jq -e --arg id "$service_id" --arg url "$origin" '
-  .id == $id and .name == "christianapp-alpha" and .type == "web_service" and
-  .branch == "develop" and .serviceDetails.url == $url
-' <<< "$service" >/dev/null
+# Match the relay's pinned Render service check. Display names and Render
+# onrender.com subdomains can change independently of the service ID.
+if ! service=$(curl -fsS --max-time 30 -H "Authorization: Bearer $RENDER_API_KEY" "$render" 2>/dev/null); then
+  echo '::error::Could not read the pinned Alpha Render service.'
+  exit 1
+fi
+if ! jq -e --arg id "$service_id" '
+  .id == $id and .type == "web_service" and .branch == "develop"
+' <<< "$service" >/dev/null 2>&1; then
+  echo '::error::The pinned Render service did not report the expected Alpha identity (ID, branch, and type).'
+  exit 1
+fi
+if ! origin=$(jq -er '.serviceDetails.url | select(type == "string")' <<< "$service" 2>/dev/null) ||
+  [[ ! "$origin" =~ ^https://[a-z0-9-]+\.onrender\.com$ ]]; then
+  echo '::error::The pinned Alpha Render service did not report a valid HTTPS onrender.com origin.'
+  exit 1
+fi
+readonly origin
 # Render List deploys returns [{deploy:{status,commit:{id}},cursor}].
 # Restrict to live deployments; refuse ambiguous or mismatched results.
 live_is_checkout() {
