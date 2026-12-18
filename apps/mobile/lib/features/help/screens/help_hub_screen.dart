@@ -125,7 +125,7 @@ class _HelpHubScreenState extends State<HelpHubScreen> {
               .languages,
         );
         final hubState = _hubController.state;
-        final guides = kHelpGuideSpecs;
+        const guides = kHelpGuideSpecs;
 
         return Scaffold(
           backgroundColor: tokens.background,

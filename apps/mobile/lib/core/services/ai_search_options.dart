@@ -146,6 +146,7 @@ class AskAiOptions {
   }
 
   static const _readingLanguagesKey = 'read_video_languages_v1';
+  static const _videoLanguageKey = 'ask_ai_video_language_v1';
 
   static Future<VideoAskAiChoice?> chooseVideo(BuildContext context) async {
     SharedPreferences? prefs;
@@ -155,7 +156,11 @@ class AskAiOptions {
     var preferred = LibraryLanguagesController.instance.state.selectedLanguages;
     try {
       prefs = await SharedPreferences.getInstance();
-      final code = readLanguage(prefs);
+      final videoCode = prefs.getString(_videoLanguageKey);
+      final code =
+          videoCode == sourceLanguage || languageLabel(videoCode) != null
+              ? videoCode
+              : readLanguage(prefs);
       selected = code == sourceLanguage ? sourceLanguage : languageLabel(code);
       history = readingLanguageHistory(
         prefs.getStringList(_askLanguagesKey) ?? [],
@@ -199,8 +204,9 @@ class AskAiOptions {
     try {
       if (prefs != null) {
         final language = choice.language;
-        await saveLanguage(
-          prefs,
+        // Video choices are independent of the shared Verse/Moments setting.
+        await prefs.setString(
+          _videoLanguageKey,
           language == null ? sourceLanguage : _languageCode(language),
         );
         if (choice.article && language != null) {

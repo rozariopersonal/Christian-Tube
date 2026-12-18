@@ -37,13 +37,12 @@ void main() {
         expect(text.maxLines, 1);
         expect(text.softWrap, false);
         expect(text.overflow, TextOverflow.visible);
-        final fitted = tester.widget<FittedBox>(find.descendant(
-          of: find.byType(ProfileLinkTile),
-          matching: find.byType(FittedBox),
-        ));
-        expect(fitted.fit, BoxFit.scaleDown);
-        expect(
-            find.bySemanticsLabel(RegExp('Readable content languages')), findsWidgets);
+        // Extreme text scales may scroll, but retain readable text.
+        expect(text.textScaler, TextScaler.noScaling);
+        expect(text.style!.fontSize!, greaterThanOrEqualTo(13));
+        expect(text.style!.fontSize!, greaterThanOrEqualTo(22.4));
+        expect(find.bySemanticsLabel(RegExp('Readable content languages')),
+            findsWidgets);
         expect(tester.takeException(), isNull);
       }
     }

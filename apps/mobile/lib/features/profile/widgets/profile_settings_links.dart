@@ -171,7 +171,8 @@ class _ProfileUpdateActionState extends State<ProfileUpdateAction> {
       );
 }
 
-/// Scale down only when the available width cannot fit the full subtitle.
+/// Keep one line while limiting the reduction of the user's scaled text.
+/// At extreme sizes, scroll horizontally to keep the full text readable.
 class _FittedSubtitle extends StatelessWidget {
   final String text;
   const _FittedSubtitle(this.text);
@@ -181,14 +182,39 @@ class _FittedSubtitle extends StatelessWidget {
     final style = Theme.of(context).textTheme.bodyMedium!.copyWith(
           color: context.tokens.onSurfaceMuted,
         );
-    return FittedBox(
-      fit: BoxFit.scaleDown,
-      alignment: AlignmentDirectional.centerStart,
-      child: Text(text,
-          softWrap: false,
-          maxLines: 1,
-          overflow: TextOverflow.visible,
-          style: style),
-    );
+    final scaledSize = MediaQuery.textScalerOf(context).scale(style.fontSize!);
+    return LayoutBuilder(builder: (context, constraints) {
+      final painter = TextPainter(
+        text: TextSpan(text: text, style: style.copyWith(fontSize: scaledSize)),
+        textDirection: Directionality.of(context),
+        textScaler: TextScaler.noScaling,
+        maxLines: 1,
+      )..layout();
+      final width = painter.width;
+      painter.dispose();
+      final fitSize = width > constraints.maxWidth && width > 0
+          ? scaledSize * constraints.maxWidth / width
+          : scaledSize;
+      // Never shrink more than 20% or below the body text minimum.
+      final floor = scaledSize < 13
+          ? scaledSize
+          : (scaledSize * 0.8).clamp(13.0, scaledSize).toDouble();
+      final size = fitSize.clamp(floor, scaledSize).toDouble();
+      final label = Text(
+        text,
+        softWrap: false,
+        maxLines: 1,
+        overflow: TextOverflow.visible,
+        textScaler: TextScaler.noScaling,
+        style: style.copyWith(fontSize: size),
+      );
+      if (fitSize < size) {
+        return SingleChildScrollView(
+          scrollDirection: Axis.horizontal,
+          child: label,
+        );
+      }
+      return label;
+    });
   }
 }
