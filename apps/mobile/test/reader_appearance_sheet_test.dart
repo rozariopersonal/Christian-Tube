@@ -7,6 +7,7 @@ import 'package:mobile/shared/services/reader_appearance.dart';
 import 'package:mobile/shared/ui/reader_appearance_sheet.dart';
 import 'package:mobile/shared/ui/widgets/font_browser_view.dart';
 import 'package:mobile/shared/ui/widgets/font_specimen_card.dart';
+import 'package:mobile/shared/ui/widgets/reader_font_card.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 Widget wrapWithSheetTest(Widget child) {
@@ -22,90 +23,82 @@ void main() {
   });
 
   testWidgets(
-    'Typography loads only tapped fonts and ignores cancelled results',
-    (tester) async {
-      final appearance = ReaderAppearance();
-      final original = appearance.fontFamily;
-      final calls = <String>[];
-      final requests = <Completer<bool>>[];
-      await tester.pumpWidget(
-        wrapWithSheetTest(
-          Scaffold(
-            body: FontBrowserView(
-              appearance: appearance,
-              onBack: () {},
-              ensureFont: (id, _) {
-                calls.add(id);
-                final request = Completer<bool>();
-                requests.add(request);
-                return request.future;
-              },
-            ),
-          ),
-        ),
-      );
-      await tester.pumpAndSettle();
-      expect(calls, isEmpty);
-      expect(find.byType(CircularProgressIndicator), findsNothing);
-      Future<void> checkCategory(
-        String label,
-        String visibleFont,
-        String hiddenFont,
-      ) async {
-        final chip = find.text(label);
-        await tester.ensureVisible(chip);
-        await tester.tap(chip);
-        await tester.pumpAndSettle();
-        expect(find.byKey(ValueKey('typography-font-$visibleFont')), findsOneWidget);
-        expect(find.byKey(ValueKey('typography-font-$hiddenFont')), findsNothing);
-        expect(calls, isEmpty);
-      }
+      'Selecting a card highlights immediately and previews after download',
+      (tester) async {
+    final appearance = ReaderAppearance();
+    final requests = <Completer<bool>>[];
+    final calls = <String>[];
+    await tester.pumpWidget(wrapWithSheetTest(Scaffold(
+      body: FontBrowserView(
+        appearance: appearance,
+        onBack: () {},
+        selectedLanguages: const ['en', 'ta'],
+        isReady: (_) => false,
+        ensureFont: (id, _) {
+          calls.add(id);
+          final request = Completer<bool>();
+          requests.add(request);
+          return request.future;
+        },
+      ),
+    )));
+    await tester.pumpAndSettle();
+    expect(find.text('English'), findsOneWidget);
+    expect(find.text('Tamil'), findsOneWidget);
+    expect(calls, isEmpty);
+    final card = find.byKey(const ValueKey('typography-font-Outfit'));
+    await Scrollable.ensureVisible(tester.element(card), alignment: 0.5);
+    await tester.pump();
+    await tester.tap(card);
+    await tester.pump();
+    expect(calls, ['Outfit']);
+    expect(tester.widget<ReaderFontCard>(card).selected, isTrue);
+    expect(tester.widget<ReaderFontCard>(card).ready, isFalse);
+    expect(
+        find.descendant(
+            of: card, matching: find.byType(CircularProgressIndicator)),
+        findsOneWidget);
+    final preview = find.descendant(
+        of: card, matching: find.textContaining('The Lord is my light'));
+    expect(tester.widget<Text>(preview).maxLines, 1);
+    expect(tester.widget<Text>(preview).style?.fontFamily, isNot('Outfit'));
+    requests.single.complete(true);
+    await tester.pumpAndSettle();
+    expect(appearance.fontFamily, 'Outfit');
+    expect(tester.widget<Text>(preview).style?.fontFamily, 'Outfit');
+    expect(find.byType(CircularProgressIndicator), findsNothing);
+  });
 
-      await checkCategory('Serif', 'Playfair', 'Outfit');
-      await checkCategory('Display', 'Cinzel', 'Outfit');
-      await checkCategory('Script', 'GreatVibes', 'Lora');
-      await checkCategory('Sans', 'Outfit', 'Playfair');
-      await tester.pumpAndSettle();
-      await tester.drag(find.byType(ListView), const Offset(0, -100));
-      await tester.pumpAndSettle();
-      expect(calls, isEmpty);
-      final row = find
-          .byWidgetPredicate(
-            (widget) =>
-                widget is ListTile &&
-                widget.key is ValueKey<String> &&
-                (widget.key! as ValueKey<String>).value.startsWith(
-                  'typography-font-',
-                ),
-          )
-          .first;
-      final picked = (tester.widget<ListTile>(row).key! as ValueKey<String>)
-          .value
-          .substring('typography-font-'.length);
-      await tester.ensureVisible(row);
-      await tester.tap(row);
-      await tester.pump();
-      expect(calls, [picked]);
-      expect(appearance.fontFamily, original);
-      expect(find.byType(CircularProgressIndicator), findsOneWidget);
-      await tester.tap(find.text('Cancel'));
-      requests.first.complete(true);
-      await tester.pumpAndSettle();
-      expect(appearance.fontFamily, original);
-      expect(find.byType(CircularProgressIndicator), findsNothing);
-
-      await tester.tap(row);
-      requests[1].complete(false);
-      await tester.pumpAndSettle();
-      expect(find.text('Could not load. Tap to retry.'), findsOneWidget);
-      expect(appearance.fontFamily, original);
-      await tester.tap(row);
-      requests[2].complete(true);
-      await tester.pumpAndSettle();
-      expect(calls, [picked, picked, picked]);
-      expect(appearance.fontFamily, picked);
-    },
-  );
+  testWidgets(
+      'Failed and superseded downloads leave the last saved font intact',
+      (tester) async {
+    final appearance = ReaderAppearance();
+    final requests = <String, Completer<bool>>{};
+    await tester.pumpWidget(wrapWithSheetTest(Scaffold(
+      body: FontBrowserView(
+        appearance: appearance,
+        onBack: () {},
+        selectedLanguages: const ['en'],
+        isReady: (_) => false,
+        ensureFont: (id, _) => (requests[id] = Completer<bool>()).future,
+      ),
+    )));
+    await tester.pumpAndSettle();
+    final outfit = find.byKey(const ValueKey('typography-font-Outfit'));
+    final lora = find.byKey(const ValueKey('typography-font-Lora'));
+    await Scrollable.ensureVisible(tester.element(outfit), alignment: 0.5);
+    await tester.pump();
+    await tester.tap(outfit);
+    await Scrollable.ensureVisible(tester.element(lora), alignment: 0.5);
+    await tester.pump();
+    await tester.tap(lora);
+    requests['Outfit']!.complete(true);
+    requests['Lora']!.complete(false);
+    await tester.pumpAndSettle();
+    expect(appearance.fontFamily, 'Lora');
+    expect(find.text('Could not load. Tap to retry.'), findsOneWidget);
+    expect(find.byType(CircularProgressIndicator), findsNothing);
+  });
 
   testWidgets(
     'showReaderAppearanceSheet on compact screen hugs content and does not open full screen',

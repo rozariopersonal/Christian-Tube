@@ -5,6 +5,7 @@ import 'package:mobile/core/analytics/analytics_service.dart';
 import 'package:mobile/core/theme/app_tokens.dart';
 import 'package:mobile/core/theme/highlight_palette.dart';
 import 'package:mobile/features/engines/scripture/models/scripture_theme_state.dart';
+import 'package:mobile/shared/ui/language_meta.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 /// Persisted reading-appearance settings.
@@ -125,8 +126,47 @@ class ReaderAppearance extends ChangeNotifier {
     unawaited(_saveBool(prefIsUnderline, value));
   }
 
+  /// Reads the saved typeface for a language without changing the active reader.
+  Future<String> fontForLanguage(String language) async {
+    final normalized = preferenceLanguage(language);
+    if (normalized == preferenceLanguage(_languageCode)) {
+      return _fontFamily;
+    }
+    final prefs = await SharedPreferences.getInstance();
+    return prefs.getString(fontPrefKey(language)) ??
+        ScriptureThemeCatalog.getDefaultFontForLanguage(language);
+  }
+
+  /// Applies a registered font to the matching reader language and saves it.
+  Future<void> setFontForLanguage(String language, String family) async {
+    if (preferenceLanguage(language) == preferenceLanguage(_languageCode)) {
+      fontFamily = family;
+    } else {
+      await _saveString(fontPrefKey(language), family);
+    }
+  }
+
+  static String preferenceLanguage(String lang) {
+    final code = LanguageMeta.canonicalCode(lang);
+    const aliases = {
+      'en': 'en',
+      'eng': 'en',
+      'ta': 'tam',
+      'tam': 'tam',
+      'ml': 'mal',
+      'mal': 'mal',
+      'te': 'tel',
+      'tel': 'tel',
+      'hi': 'hin',
+      'hin': 'hin',
+      'kn': 'kan',
+      'kan': 'kan',
+    };
+    return aliases[code] ?? code;
+  }
+
   static String fontPrefKey(String lang) =>
-      'reader_font_family_${ScriptureThemeCatalog.normalizeLanguageCode(lang)}';
+      'reader_font_family_${preferenceLanguage(lang)}';
 
   Future<void> _saveFontFamily(String family) async {
     final key = fontPrefKey(_languageCode);
