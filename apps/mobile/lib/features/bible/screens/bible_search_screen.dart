@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 
 import '../../../core/layout/content_width.dart';
@@ -7,6 +9,8 @@ import '../../../shared/ui/bible_version_pill.dart';
 import '../../../shared/ui/pill_search_field.dart';
 import '../../../shared/ui/search_layout.dart';
 import '../../books/services/scripture_ref_parser.dart';
+import '../../sermon_moments/services/search_history_service.dart';
+import '../../sermon_moments/widgets/search_history_list.dart';
 import '../controllers/bible_search_controller.dart';
 import '../models/bible_book.dart';
 import '../models/bible_reference.dart';
@@ -41,7 +45,12 @@ class _BibleSearchScreenState extends State<BibleSearchScreen> {
   late final bool _ownsController;
   late final TextEditingController _textController;
   final FocusNode _focusNode = FocusNode();
-  late bool _openingPrefill;
+  static const _historyScope = SearchHistoryScope.bible;
+  static const _historyService = SearchHistoryService();
+  Future<void> _historyTail = Future<void>.value();
+  List<String> _recentQueries = const [];
+  late final bool _autofocus;
+  bool _editing = false;
 
   @override
   void initState() {
@@ -54,12 +63,12 @@ class _BibleSearchScreenState extends State<BibleSearchScreen> {
         );
     final seed = widget.initialQuery?.trim() ?? '';
     _textController = TextEditingController(text: seed);
-    _openingPrefill = seed.isNotEmpty;
+    _autofocus = seed.isEmpty;
+    _updateHistory(() => _historyService.load(_historyScope));
     _controller.addListener(_onStateChanged);
-    if (_openingPrefill) {
+    if (seed.isNotEmpty) {
       Future.microtask(() {
         if (!mounted) return;
-        _openingPrefill = false;
         _controller.search(seed);
       });
     }
@@ -78,15 +87,50 @@ class _BibleSearchScreenState extends State<BibleSearchScreen> {
     if (mounted) setState(() {});
   }
 
+  void _updateHistory(Future<List<String>> Function() operation) {
+    // Serialize reads and mutations so an initial load cannot overwrite a
+    // quick submit or clear. Storage must not block searching.
+    _historyTail = _historyTail.then((_) async {
+      try {
+        final items = await operation();
+        if (mounted) setState(() => _recentQueries = items);
+      } catch (error) {
+        debugPrint('Unable to update Bible search history: ${error.runtimeType}');
+      }
+    });
+  }
+
+  void _onQueryEdited(String _) => setState(() => _editing = true);
+
+  void _fillQuery(String query) {
+    _textController.value = TextEditingValue(
+      text: query,
+      selection: TextSelection.collapsed(offset: query.length),
+    );
+    _onQueryEdited(query);
+    _focusNode.requestFocus();
+  }
+
   void _submitSearch(String raw) {
+    final query = raw.trim();
+    if (query.isEmpty) return;
+    if (_textController.text != query) {
+      _textController.value = TextEditingValue(
+        text: query,
+        selection: TextSelection.collapsed(offset: query.length),
+      );
+    }
     _focusNode.unfocus();
-    _controller.search(raw);
+    setState(() => _editing = false);
+    _updateHistory(() => _historyService.add(_historyScope, query));
+    unawaited(_controller.search(query));
   }
 
   void _clearSearch() {
     _textController.clear();
-    _focusNode.unfocus();
+    _onQueryEdited('');
     _controller.clear();
+    _focusNode.requestFocus();
   }
 
   void _openReference(BibleReference ref) {
@@ -119,13 +163,14 @@ class _BibleSearchScreenState extends State<BibleSearchScreen> {
   Widget build(BuildContext context) {
     final tokens = context.tokens;
     final state = _controller.state;
+    final showResults = state.hasSearched && !_editing;
 
     return Scaffold(
       backgroundColor: tokens.background,
       body: SafeArea(
         bottom: false,
         child: SearchLayout(
-          docked: state.hasSearched || _openingPrefill,
+          docked: true,
           maxWidth: kContentMaxWidth,
           keyboardVisible: MediaQuery.viewInsetsOf(context).bottom > 0,
           field: PillSearchField(
@@ -133,20 +178,48 @@ class _BibleSearchScreenState extends State<BibleSearchScreen> {
             controller: _textController,
             focusNode: _focusNode,
             hintText: 'Search Bible',
+            inlineSubmit: true,
+            autofocus: _autofocus,
+            onChanged: _onQueryEdited,
             onSubmitted: _submitSearch,
             onClear: _clearSearch,
           ),
-          controls: _FilterBar(
+          controls: showResults ? _FilterBar(
             scopes: _controller.availableScopes,
             selectedScope: state.scope,
             activeVersionId: state.versionId,
             currentBookLabel: _controller.currentBookName,
             onSelectScope: _controller.setScope,
             onSelectVersion: _controller.setVersion,
-          ),
-          body: state.hasSearched ? _buildResultsBody(context, state) : null,
+          ) : null,
+          body: showResults
+              ? _buildResultsBody(context, state)
+              : _buildHistory(),
         ),
       ),
+    );
+  }
+
+  Widget? _buildHistory() {
+    final prefix = _textController.text.trim();
+    final matches = prefix.isEmpty
+        ? _recentQueries
+        : _recentQueries
+            .where((query) => query.toLowerCase().startsWith(prefix.toLowerCase()))
+            .toList();
+    if (matches.isEmpty) return null;
+    return SearchHistoryList(
+      title: 'Recent searches',
+      items: matches,
+      prefix: prefix,
+      onSelect: _submitSearch,
+      onFill: _fillQuery,
+      onRemove: (query) =>
+          _updateHistory(() => _historyService.remove(_historyScope, query)),
+      onClearAll: () => _updateHistory(() async {
+        await _historyService.clear(_historyScope);
+        return const <String>[];
+      }),
     );
   }
 
