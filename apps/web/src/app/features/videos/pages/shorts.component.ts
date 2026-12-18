@@ -198,7 +198,7 @@ import { normalizeVideo } from '../models/video.model';
       <div class="shorts-page max-width-box">
         <header class="page-head">
           <h1 class="font-display">Shorts</h1>
-                  </header>
+        </header>
 
         <div class="shorts-filter-strip" aria-label="Filter shorts by channel">
           <button type="button" class="pill-chip" [class.active]="statusFilter() === 'favourite'" (click)="selectShortStatus('favourite')">

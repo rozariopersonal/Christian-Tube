@@ -9,7 +9,6 @@ import {
   untracked,
 } from '@angular/core';
 import { FormsModule } from '@angular/forms';
-import { RouterLink } from '@angular/router';
 import { AuthService } from '../../../core/auth/auth.service';
 import { ContentPreferencesService } from '../../../core/services/content-preferences.service';
 import { LanguageDropdownComponent } from '../../../shared/ui/language-dropdown.component';
@@ -27,7 +26,6 @@ import { ChannelService } from '../services/channel.service';
   standalone: true,
   imports: [
     FormsModule,
-    RouterLink,
     LanguageDropdownComponent,
     ChannelCardComponent,
     ChannelRequestModalComponent,
@@ -43,7 +41,7 @@ import { ChannelService } from '../services/channel.service';
           {{ auth.isAdmin() ? 'Channel Administration' : 'Channels' }}
         </h1>
         <div class="header-actions">
-                    @if (auth.isAdmin()) {
+          @if (auth.isAdmin()) {
             <button
               type="button"
               class="pill-chip active"
@@ -651,6 +649,85 @@ export class ChannelsComponent implements OnInit {
         .channelRequests()
         .filter((r) => r.status === 'PENDING').length,
   );
+
+  readonly languageCounts = computed(() => {
+    const counts: Record<string, number> = {
+      All: this.channelService.channels().length,
+    };
+    for (const c of this.channelService.channels()) {
+      const code = canonicalLanguageCode(c.language);
+      counts[code] = (counts[code] ?? 0) + 1;
+    }
+    return counts;
+  });
+
+  readonly languages = computed(() => {
+    const counts = this.languageCounts();
+    return Object.keys(counts)
+      .filter((k) => k !== 'All')
+      .sort((a, b) => (counts[b] ?? 0) - (counts[a] ?? 0));
+  });
+
+  readonly filteredChannels = computed(() => {
+    const q = this.search().trim().toLowerCase();
+    const selLangs = this.selectedLanguages();
+    const allLangs = selLangs.length === 0 || selLangs.includes('All');
+    const langSet = new Set(selLangs.map((l) => l.toLowerCase()));
+    const st = this.statusFilter();
+    const list = this.auth.isAdmin() ? this.channelService.channels() : this.channelService.rankedChannels();
+    return list.filter((c) => {
+      if (this.auth.isAdmin()) {
+        if (st === 'active' && !c.isActive) return false;
+        if (st === 'suspended' && c.isActive) return false;
+      }
+      if (
+        !allLangs &&
+        !langSet.has(canonicalLanguageCode(c.language).toLowerCase())
+      ) {
+        return false;
+      }
+      if (
+        q &&
+        !c.title.toLowerCase().includes(q) &&
+        !(c.description?.toLowerCase().includes(q) ?? false)
+      ) {
+        return false;
+      }
+      return true;
+    });
+  });
+
+  ngOnInit(): void {
+    void this.channelService.loadSubscriptions();
+  }
+
+  openModal(mode: 'request' | 'add', initialQuery = ''): void {
+    this.feedbackBanner.set(null);
+    this.modalInitialQuery.set(initialQuery);
+    this.modalMode.set(mode);
+  }
+
+  onEscapeKey(): void {
+    const req = this.requestToReject();
+    if (req) {
+      if (!this.isRequestBusy(req.id)) {
+        this.requestToReject.set(null);
+      }
+    } else if (this.channelToDelete()) {
+      this.channelToDelete.set(null);
+    }
+  }
+
+  onModalCompleted(ev: ChannelModalCompletedEvent): void {
+    this.modalMode.set(null);
+    this.feedbackBanner.set({
+      message:
+        ev.mode === 'add'
+          ? `Added "${ev.channelName}" and started video ingestion.`
+          : `Request submitted for "${ev.channelName}".`,
+      isError: false,
+    });
+  }
 
   isRequestBusy(id: string): boolean {
     return this.busyRequestIds().has(id);

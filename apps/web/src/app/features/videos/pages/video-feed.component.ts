@@ -32,7 +32,7 @@ import { DiscoverFeatureCardComponent } from '../../discovery/components/discove
               <span class="brand-title font-display">{{ appName }}</span>
             </div>
             <div class="actions">
-                            <a class="icon-btn" routerLink="/search" aria-label="Search" title="Search">
+              <a class="icon-btn" routerLink="/search" aria-label="Search" title="Search">
                 <span class="material-symbols-rounded">search</span>
               </a>
               <a class="icon-btn" routerLink="/channels" aria-label="Channels" title="Channels">

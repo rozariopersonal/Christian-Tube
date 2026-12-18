@@ -32,7 +32,7 @@ import { AudioPlayerService } from '../services/audio-player.service';
       <header class="page-head">
         <div class="head-title-row">
           <h1 class="font-display">Audio Library</h1>
-                    <ca-icon-button
+          <ca-icon-button
             icon="refresh"
             label="Refresh Library"
             (clicked)="library.loadCatalog(true)"
