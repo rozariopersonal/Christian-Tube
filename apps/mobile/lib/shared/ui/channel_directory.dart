@@ -130,7 +130,8 @@ class ChannelDirectoryRow extends StatelessWidget {
   final VoidCallback onTap;
   final VoidCallback? onFollow;
   final VoidCallback? onFavourite;
-  final Widget? menu;
+  final VoidCallback? onToggleActive;
+  final VoidCallback? onRemove;
 
   const ChannelDirectoryRow({
     super.key,
@@ -141,12 +142,14 @@ class ChannelDirectoryRow extends StatelessWidget {
     this.favourite = false,
     this.onFollow,
     this.onFavourite,
-    this.menu,
+    this.onToggleActive,
+    this.onRemove,
   });
 
   @override
   Widget build(BuildContext context) {
     final onboarding = mode == ChannelRowMode.onboarding;
+    final hasAdminActions = !onboarding && (onToggleActive != null || onRemove != null);
     final tokens = context.tokens;
     final theme = Theme.of(context);
     final title = channel.isActive ? channel.title : '${channel.title} (Suspended)';
@@ -196,10 +199,10 @@ class ChannelDirectoryRow extends StatelessWidget {
             ),
           ),
           Padding(
-            padding: const EdgeInsetsDirectional.only(start: 56),
+            padding: EdgeInsetsDirectional.only(start: hasAdminActions ? 0 : 56),
             child: Wrap(
               alignment: WrapAlignment.spaceBetween,
-              spacing: 8,
+              spacing: hasAdminActions ? 4 : 8,
               runSpacing: 4,
               crossAxisAlignment: WrapCrossAlignment.center,
               children: [
@@ -238,7 +241,25 @@ class ChannelDirectoryRow extends StatelessWidget {
                     isFollowed: channel.isSubscribed,
                     onPressed: onFollow,
                   ),
-                if (menu != null) menu!,
+                if (hasAdminActions && onToggleActive != null)
+                  _ChannelAdminAction(
+                    icon: channel.isActive
+                        ? Icons.pause_circle_outline
+                        : Icons.play_circle_outline,
+                    label: channel.isActive ? 'Suspend' : 'Restore',
+                    tooltip: channel.isActive
+                        ? 'Suspend channel'
+                        : 'Restore channel',
+                    onPressed: onToggleActive!,
+                  ),
+                if (hasAdminActions && onRemove != null)
+                  _ChannelAdminAction(
+                    icon: Icons.delete_outline,
+                    label: 'Remove',
+                    tooltip: 'Remove channel',
+                    color: theme.colorScheme.error,
+                    onPressed: onRemove!,
+                  ),
               ],
             ),
           ),
@@ -252,4 +273,38 @@ class ChannelDirectoryRow extends StatelessWidget {
       ),
     );
   }
+}
+
+class _ChannelAdminAction extends StatelessWidget {
+  final IconData icon;
+  final String label;
+  final String tooltip;
+  final Color? color;
+  final VoidCallback onPressed;
+
+  const _ChannelAdminAction({
+    required this.icon,
+    required this.label,
+    required this.tooltip,
+    required this.onPressed,
+    this.color,
+  });
+
+  @override
+  Widget build(BuildContext context) => Tooltip(
+        message: tooltip,
+        excludeFromSemantics: true,
+        child: TextButton.icon(
+          onPressed: onPressed,
+          style: TextButton.styleFrom(
+            minimumSize: const Size(48, 48),
+            visualDensity: VisualDensity.standard,
+            tapTargetSize: MaterialTapTargetSize.padded,
+            padding: const EdgeInsets.symmetric(horizontal: 6),
+            foregroundColor: color ?? context.tokens.onSurface,
+          ),
+          icon: Icon(icon, size: 18),
+          label: Text(label, semanticsLabel: tooltip),
+        ),
+      );
 }
