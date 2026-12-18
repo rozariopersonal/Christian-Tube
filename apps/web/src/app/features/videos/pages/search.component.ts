@@ -36,7 +36,7 @@ type SearchSort = 'relevance' | 'latest' | 'popular';
     <app-search-layout
       class="search-page max-width-box"
       label="Search videos, Bible and channels"
-      placeholder="Search videos, Bible & channels..."
+      placeholder="Search media…"
       [value]="draftQuery()"
       [docked]="query().length > 0"
       (valueChange)="draftQuery.set($event)"

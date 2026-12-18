@@ -87,7 +87,8 @@ type SearchScope = 'book' | 'ot' | 'nt' | 'all';
         <p class="status-msg" role="status">No verses matched "{{ activeQuery() }}".</p>
       } @else if (results().length > 0) {
         <p class="results-count" role="status">
-          {{ results().length }}{{ results().length >= maxResults ? '+' : '' }} results for "{{ activeQuery() }}"
+          {{ results().length }}{{ results().length >= maxResults ? '+' : '' }}
+          {{ results().length === 1 ? 'result' : 'results' }} for "{{ activeQuery() }}"
         </p>
         <div class="results-list">
           @for (hit of results(); track $index) {

@@ -48,7 +48,7 @@ describe('Bible search page layout', () => {
   beforeEach(() => { search.mockReset(); });
 
   it('keeps prefilled references docked and preserves direct passage and scope controls', async () => {
-    search.mockResolvedValue({ results: [] });
+    search.mockResolvedValue({ results: [{ bookNumber: 43, chapter: 3, verse: 16, text: 'For God so loved the world.' }] });
     const fixture = setup({ q: 'John 3:16', scope: 'nt' });
     expect(fixture.nativeElement.querySelector('app-search-layout.is-docked')).not.toBeNull();
     await fixture.whenStable();
@@ -56,6 +56,7 @@ describe('Bible search page layout', () => {
     const root = fixture.nativeElement as HTMLElement;
     expect(root.querySelector('.ref-jump-card')?.getAttribute('href')).toBe('/bible/kjv/43/3/16');
     expect(root.querySelector('button[aria-pressed="true"]')?.textContent).toContain('New Testament');
+    expect(root.querySelector('.results-count')?.textContent?.replace(/\s+/g, ' ')).toContain('1 result for');
     expect(search).toHaveBeenCalledOnce();
   });
 
