@@ -140,6 +140,32 @@ describe('Moments Ask AI', () => {
     expect(saved).toHaveBeenCalledWith('peace');
   });
 
+  it('switches to Channels without accepting a late Moments response and resets an empty submission', async () => {
+    let resolve!: (moments: SermonMoment[]) => void;
+    search.mockImplementationOnce(() => new Promise((done) => { resolve = done; }));
+    params.next(convertToParamMap({ q: 'grace', type: 'MOMENTS' }));
+    vi.spyOn(TestBed.inject(Router), 'navigate').mockResolvedValue(true);
+
+    const fixture = TestBed.createComponent(SearchComponent);
+    fixture.detectChanges();
+    const component = fixture.componentInstance;
+    expect(component.loading()).toBe(true);
+    const root = fixture.nativeElement as HTMLElement;
+    const button = [...root.querySelectorAll<HTMLButtonElement>('.filter-chips button')]
+      .find((candidate) => candidate.textContent?.trim() === 'Channels')!;
+    button.click();
+    resolve([moment]);
+    await fixture.whenStable();
+    expect(component.typeFilter()).toBe('CHANNELS');
+    expect(component.momentResults()).toEqual([]);
+    expect(component.loading()).toBe(false);
+
+    component.submitSearch('  ');
+    fixture.detectChanges();
+    expect(component.query()).toBe('');
+    expect(root.querySelector('app-search-layout.is-docked')).toBeNull();
+  });
+
   it('offers Ask AI as soon as moments load, without a caption lookup', async () => {
     const { fixture, component } = setup();
     await component.loadMore(true);
