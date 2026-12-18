@@ -60,7 +60,8 @@ void main() {
     );
     expect(tester.widget<ChannelSelectionIndicator>(mark).selected, isFalse);
 
-    await tester.tap(find.text('Tamil'));
+    expect(tamil, findsOneWidget);
+    await tester.tap(tamil);
     await tester.pumpAndSettle();
     expect(tester.widget<ChannelSelectionIndicator>(mark).selected, isTrue);
 
