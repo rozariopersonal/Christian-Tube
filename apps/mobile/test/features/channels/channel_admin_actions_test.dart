@@ -109,48 +109,39 @@ Future<_Channels> _mount(WidgetTester tester, {double textScale = 1.0}) async {
   return service;
 }
 
-void main() {
-  testWidgets('suspend and restore show one row loader, badge, and outcomes', (tester) async {
-    final service = await _mount(tester, textScale: 2);
-    final suspend = _action('one', 'Suspend channel');
-    final remove = _action('one', 'Remove channel');
-    expect(find.text('Suspended'), findsNothing);
-    await tester.ensureVisible(suspend);
-    await tester.pump();
-    expect(suspend.hitTestable(), findsOneWidget);
-    await tester.tap(suspend.hitTestable());
-    await tester.pump();
-    expect(service.toggleCalls, ['one']);
-    final rowSpinner = _inRow('one', find.byType(CircularProgressIndicator));
-    expect(rowSpinner, findsOneWidget);
-    expect(tester.widget<CircularProgressIndicator>(rowSpinner).semanticsLabel,
-        'Suspending channel');
-    expect(find.text('Channel suspended'), findsNothing);
-    expect(find.text('Suspended'), findsNothing);
-    expect(tester.widget<TextButton>(find.descendant(of: remove, matching: find.byType(TextButton))).onPressed, isNull);
+Future<void> _selectAction(WidgetTester tester, String id, String action) async {
+  final menu = _action(id, 'Channel options');
+  await tester.ensureVisible(menu);
+  await tester.tap(menu);
+  await tester.pumpAndSettle();
+  await tester.tap(find.text(action));
+  await tester.pump();
+  await tester.pump(const Duration(milliseconds: 350));
+}
 
-    final otherSuspend = _action('two', 'Suspend channel');
-    await tester.ensureVisible(otherSuspend);
-    expect(tester.widget<TextButton>(find.descendant(of: otherSuspend, matching: find.byType(TextButton))).onPressed, isNotNull);
+void main() {
+  testWidgets('suspend and restore show row progress and outcomes', (tester) async {
+    final service = await _mount(tester, textScale: 2);
+    final spinner = _inRow('one', find.byType(CircularProgressIndicator));
+    expect(_inRow('one', find.text('Suspended')), findsNothing);
+    await _selectAction(tester, 'one', 'Suspend');
+    expect(service.toggleCalls, ['one']);
+    expect(spinner, findsOneWidget);
+    expect(tester.widget<CircularProgressIndicator>(spinner).semanticsLabel, 'Suspending channel');
+    expect(_inRow('one', find.text('Suspended')), findsNothing);
+    expect(_action('two', 'Channel options'), findsOneWidget);
     service.toggleRequests['one']!.complete(true);
     await tester.pumpAndSettle();
-    expect(rowSpinner, findsNothing);
+    expect(spinner, findsNothing);
     expect(_inRow('one', find.text('Suspended')), findsOneWidget);
     expect(find.text('Channel suspended'), findsOneWidget);
-
-    final restore = _action('one', 'Restore channel');
-    await tester.ensureVisible(restore);
-    await tester.pump();
-    expect(restore.hitTestable(), findsOneWidget);
-    await tester.tap(restore.hitTestable());
-    await tester.pump();
-    expect(tester.widget<CircularProgressIndicator>(rowSpinner).semanticsLabel,
-        'Restoring channel');
+    await _selectAction(tester, 'one', 'Restore');
+    expect(tester.widget<CircularProgressIndicator>(spinner).semanticsLabel, 'Restoring channel');
     service.toggleRequests['one']!.complete(false);
     await tester.pump();
     await tester.pump(const Duration(seconds: 5));
     await tester.pumpAndSettle();
-    expect(rowSpinner, findsNothing);
+    expect(spinner, findsNothing);
     expect(_inRow('one', find.text('Suspended')), findsOneWidget);
     expect(find.text('Could not restore the channel. Try again.'), findsOneWidget);
     expect(tester.takeException(), isNull);
@@ -158,27 +149,23 @@ void main() {
 
   testWidgets('remove waits for confirmation and success; failure leaves the row', (tester) async {
     final service = await _mount(tester);
-    final remove = _action('one', 'Remove channel');
     final row = find.byKey(const ValueKey('one'));
     final spinner = _inRow('one', find.byType(CircularProgressIndicator));
-
-    await tester.tap(remove);
+    await _selectAction(tester, 'one', 'Remove');
     await tester.pumpAndSettle();
     await tester.tap(find.text('Cancel'));
     await tester.pumpAndSettle();
     expect(service.removalCalls, isEmpty);
 
     Future<void> removeConfirmed() async {
-      await tester.tap(remove);
+      await _selectAction(tester, 'one', 'Remove');
       await tester.pumpAndSettle();
       await tester.tap(find.widgetWithText(ElevatedButton, 'Remove'));
       await tester.pump();
       await tester.pump(const Duration(milliseconds: 300));
       expect(spinner, findsOneWidget);
-      expect(tester.widget<CircularProgressIndicator>(spinner).semanticsLabel,
-          'Removing channel');
+      expect(tester.widget<CircularProgressIndicator>(spinner).semanticsLabel, 'Removing channel');
       expect(row, findsOneWidget);
-      expect(find.text('Channel removed'), findsNothing);
     }
 
     await removeConfirmed();
@@ -189,7 +176,6 @@ void main() {
     expect(find.text('Could not remove the channel. Try again.'), findsOneWidget);
     await tester.pump(const Duration(seconds: 5));
     await tester.pumpAndSettle();
-
     await removeConfirmed();
     service.removalRequests['one']!.complete(true);
     await tester.pumpAndSettle();

@@ -157,9 +157,17 @@ class ChannelAdminCard extends StatelessWidget {
                     enabled: pending == null,
                     icon: pending == null
                         ? const Icon(Icons.more_vert)
-                        : const SizedBox.square(
+                        : SizedBox.square(
                             dimension: 20,
-                            child: CircularProgressIndicator(strokeWidth: 2),
+                            child: CircularProgressIndicator(
+                            strokeWidth: 2,
+                            semanticsLabel: switch (pending) {
+                              ChannelAdminAction.suspend => 'Suspending channel',
+                              ChannelAdminAction.restore => 'Restoring channel',
+                              ChannelAdminAction.remove => 'Removing channel',
+                              null => null,
+                            },
+                          ),
                           ),
                     onSelected: (action) {
                       switch (action) {
