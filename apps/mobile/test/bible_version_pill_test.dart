@@ -129,8 +129,9 @@ void main() {
       // The sheet should appear with "Bible Translation" title
       expect(find.text('Bible Translation'), findsOneWidget);
 
-      // Tap on NASB tile ('New American Standard Bible (1995)')
-      final nasbFinder = find.widgetWithText(InkWell, 'New American Standard Bible (1995)');
+      await tester.enterText(find.byType(TextField), 'NASB');
+      await tester.pumpAndSettle();
+      final nasbFinder = find.textContaining('English \u00b7 NASB');
       expect(nasbFinder, findsOneWidget);
       await tester.tap(nasbFinder);
       await tester.pumpAndSettle();

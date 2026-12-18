@@ -121,6 +121,7 @@ class _BibleVersionPickerSheetState extends State<BibleVersionPickerSheet> {
               activeId: widget.activeVersionId,
               frequentIds: _frequent,
               enabled: (id) => !OnlineBibleService.isUnavailable(id),
+              disabledLabel: OnlineBibleService.unavailableLabel,
               onSelect: _select,
             ),
           ),

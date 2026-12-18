@@ -445,8 +445,10 @@ void main() {
       );
       await tester.pumpAndSettle();
 
+      await tester.enterText(find.byType(TextField), 'NASB');
+      await tester.pumpAndSettle();
       expect(find.text('Unavailable'), findsWidgets);
-      await tester.tap(find.text('NASB').last);
+      await tester.tap(find.textContaining('English \u00b7 NASB'));
       await tester.pumpAndSettle();
       expect(selected, isNull);
     });
@@ -474,11 +476,13 @@ void main() {
       );
       await tester.pumpAndSettle();
 
+      await tester.enterText(find.byType(TextField), 'MSG');
+      await tester.pumpAndSettle();
       OnlineBibleService.markUnavailableForTest('MSG');
       await tester.pump();
       expect(find.text('Temporarily unavailable'), findsOneWidget);
 
-      await tester.tap(find.text('MSG').last);
+      await tester.tap(find.textContaining('English \u00b7 MSG'));
       await tester.pumpAndSettle();
       expect(selected, isNull);
     });

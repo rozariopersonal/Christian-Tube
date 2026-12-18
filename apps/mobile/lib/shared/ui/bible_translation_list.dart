@@ -50,6 +50,7 @@ class BibleTranslationList extends StatefulWidget {
     required this.onSelect,
     this.frequentIds = const [],
     this.enabled,
+    this.disabledLabel,
   });
 
   final List<BibleVersionMeta> catalog;
@@ -58,6 +59,7 @@ class BibleTranslationList extends StatefulWidget {
   final ValueChanged<String> onSelect;
   final List<String> frequentIds;
   final bool Function(String)? enabled;
+  final String? Function(String)? disabledLabel;
 
   @override
   State<BibleTranslationList> createState() => _BibleTranslationListState();
@@ -182,6 +184,7 @@ class _BibleTranslationListState extends State<BibleTranslationList> {
                               version: v,
                               selected: _selected(v.id),
                               enabled: widget.enabled?.call(v.id) ?? true,
+                              disabledLabel: widget.disabledLabel?.call(v.id),
                               onTap: () => widget.onSelect(v.id),
                             ),
                       ],
@@ -202,11 +205,13 @@ class _VersionRow extends StatelessWidget {
     required this.version,
     required this.selected,
     required this.enabled,
+    this.disabledLabel,
     required this.onTap,
   });
   final BibleVersionMeta version;
   final bool selected;
   final bool enabled;
+  final String? disabledLabel;
   final VoidCallback onTap;
 
   @override
@@ -239,6 +244,10 @@ class _VersionRow extends StatelessWidget {
                         color: tokens.onSurfaceMuted,
                       ),
                     ),
+                    if (disabledLabel != null)
+                      Text(disabledLabel!, style: text.bodyMedium?.copyWith(
+                        color: tokens.onSurfaceMuted,
+                      )),
                   ],
                 ),
               ),
