@@ -76,42 +76,37 @@ void main() {
       );
       await tester.pumpAndSettle();
 
-      // Accent color selection.
+      Future<void> scrollToAndTap(String label) async {
+        final target = find.text(label);
+        if (target.evaluate().isEmpty) {
+          await tester.scrollUntilVisible(
+            target,
+            200,
+            scrollable: find.byType(Scrollable).last,
+          );
+        }
+        await tester.ensureVisible(target);
+        await tester.pumpAndSettle();
+        expect(target.hitTestable(), findsOneWidget);
+        await tester.tap(target);
+        await tester.pumpAndSettle();
+      }
+
       final targetColor = AppColorTheme.values.last;
-      await tester.tap(find.text(targetColor.name));
-      await tester.pumpAndSettle();
+      await scrollToAndTap(targetColor.name);
       expect(themeService.colorTheme, targetColor);
 
-      // Theme mode selection + Pure OLED Black.
-      await tester.scrollUntilVisible(
-        find.text('Pure OLED Black'),
-        200,
-        scrollable: find.byType(Scrollable).last,
-      );
-      await tester.tap(find.text('Dark Mode'));
-      await tester.pumpAndSettle();
+      await scrollToAndTap('Dark Mode');
       expect(themeService.themeMode, ThemeMode.dark);
-
-      await tester.tap(find.text('Light Mode'));
-      await tester.pumpAndSettle();
+      await scrollToAndTap('Light Mode');
       expect(themeService.themeMode, ThemeMode.light);
-
-      await tester.tap(find.text('System Default'));
-      await tester.pumpAndSettle();
+      await scrollToAndTap('System Default');
       expect(themeService.themeMode, ThemeMode.system);
 
-      await tester.tap(find.text('Pure OLED Black'));
-      await tester.pumpAndSettle();
+      await scrollToAndTap('Pure OLED Black');
       expect(themeService.isAmoled, isTrue);
 
-      // Font family selection.
-      await tester.scrollUntilVisible(
-        find.text('Outfit'),
-        200,
-        scrollable: find.byType(Scrollable).last,
-      );
-      await tester.tap(find.text('Outfit'));
-      await tester.pumpAndSettle();
+      await scrollToAndTap('Outfit');
       expect(themeService.fontFamily, 'Outfit');
       expect(tester.takeException(), isNull);
     });
