@@ -212,9 +212,6 @@ class ChannelDirectoryRow extends StatelessWidget {
                         padding: hasAdminActions
                             ? const EdgeInsets.symmetric(horizontal: 4)
                             : null,
-                        textStyle: hasAdminActions
-                            ? const TextStyle(fontSize: 13)
-                            : null,
                       ),
                       onPressed: onFavourite,
                       icon: Icon(
@@ -222,7 +219,14 @@ class ChannelDirectoryRow extends StatelessWidget {
                         color: Colors.red,
                         size: 18,
                       ),
-                      label: Text('Favourite', style: TextStyle(color: tokens.onSurface)),
+                      label: Text(
+                        'Favourite',
+                        style: hasAdminActions
+                            ? theme.textTheme.labelLarge?.copyWith(
+                                fontSize: 13, color: tokens.onSurface,
+                              )
+                            : TextStyle(color: tokens.onSurface),
+                      ),
                     ),
                   ),
                 if (onboarding)
@@ -271,7 +275,7 @@ class ChannelDirectoryRow extends StatelessWidget {
                     children: [
                       for (var i = 0; i < actions.length; i++)
                         Expanded(
-                          flex: i == 0 && onFavourite != null ? 6 : 5,
+                          flex: i < 2 ? 6 : 5,
                           child: Align(
                             alignment: AlignmentDirectional.centerStart,
                             child: actions[i],
@@ -326,10 +330,13 @@ class _ChannelAdminAction extends StatelessWidget {
             visualDensity: VisualDensity.standard,
             tapTargetSize: MaterialTapTargetSize.padded,
             padding: const EdgeInsets.symmetric(horizontal: 4),
-            textStyle: const TextStyle(fontSize: 13),
             foregroundColor: color ?? context.tokens.onSurface,
           ),
-          child: Text(label, semanticsLabel: tooltip),
+          child: Text(
+            label,
+            semanticsLabel: tooltip,
+            style: Theme.of(context).textTheme.labelLarge?.copyWith(fontSize: 13),
+          ),
         ),
       );
 }
