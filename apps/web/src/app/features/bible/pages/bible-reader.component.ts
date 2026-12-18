@@ -286,7 +286,7 @@ interface AppendedBibleChapter {
           />
         }
 
-        <div class="reader-body">
+        <div class="reader-body" [class.reader-content-measure]="!spreadMode()">
           @if (bible.loading()) {
             <p class="status-msg">
               Loading {{ bible.currentBook().name }} {{ bible.chapter() }}...

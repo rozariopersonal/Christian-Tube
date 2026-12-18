@@ -19,7 +19,7 @@ import { SongsService } from '../../songs/services/songs.service';
   imports: [RouterLink, BookCardComponent],
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
-    <div class="max-width-box library-page">
+    <div class="max-width-box library-page max-width-box--standard">
       <header class="page-head">
         <div>
           <h1 class="font-display">Library</h1>

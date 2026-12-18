@@ -203,6 +203,10 @@ void main() {
   testWidgets('new channel card uses its logo and keeps an icon fallback', (
     tester,
   ) async {
+    tester.view.physicalSize = const Size(1440, 900);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+
     final dio = _MockDio();
     final auth = _ObservableAuthService()..setUser(_reader);
     final service = NotificationsFeedService.forTesting(
@@ -233,6 +237,8 @@ void main() {
     );
     await tester.pumpAndSettle();
 
+    expect(tester.getSize(find.byType(RefreshIndicator)).width, 1080);
+    expect(tester.widget<AppBar>(find.byType(AppBar)).automaticallyImplyLeading, isFalse);
     expect(find.text(notice.title), findsOneWidget);
     final logoFinder = find.descendant(
       of: find.byType(ClipOval),

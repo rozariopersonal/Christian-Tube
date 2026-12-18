@@ -17,7 +17,7 @@ import { PlaylistService } from '../services/playlist.service';
   imports: [RouterLink, FormsModule, ModalSheetComponent],
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
-    <div class="playlists-page max-width-box">
+    <div class="playlists-page max-width-box max-width-box--standard">
       <header class="page-head">
         <div>
           <h1 class="font-display">Playlists</h1>

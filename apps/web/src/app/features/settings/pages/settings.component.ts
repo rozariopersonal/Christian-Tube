@@ -27,7 +27,7 @@ const KEY_PREFERRED_LANGUAGES = 'preferred_languages';
   standalone: true,
   imports: [FormsModule, RouterLink, GoogleSignInButtonComponent],
   template: `
-    <div class="settings-page max-width-box">
+    <div class="settings-page max-width-box max-width-box--standard">
       <header class="page-head">
         <h1 class="font-display">Settings</h1>
       </header>
