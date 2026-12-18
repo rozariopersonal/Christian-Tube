@@ -15,6 +15,7 @@ import 'package:mobile/features/audio/models/audio_track.dart';
 import 'package:mobile/features/audio/controllers/audio_library_controller.dart';
 import 'package:mobile/features/audio/screens/audio_library_screen.dart';
 import 'package:mobile/features/audio/screens/audio_series_screen.dart';
+import 'package:mobile/features/bible/screens/bible_search_screen.dart';
 import 'package:mobile/features/books/screens/books_catalog_screen.dart';
 import 'package:mobile/features/books/services/book_service.dart';
 import 'package:mobile/shared/services/library_languages_controller.dart';
@@ -25,7 +26,7 @@ import 'package:sqflite_common_ffi/sqflite_ffi.dart';
 final root = GlobalKey();
 const font = 'ReviewFont';
 
-Future<void> mount(WidgetTester tester, Widget child) async {
+Future<void> mount(WidgetTester tester, Widget child, {Color? primary}) async {
   tester.view.physicalSize = const Size(390, 844);
   tester.view.devicePixelRatio = 1;
   addTearDown(tester.view.reset);
@@ -34,7 +35,7 @@ Future<void> mount(WidgetTester tester, Widget child) async {
     child: MaterialApp(
       debugShowCheckedModeBanner: false,
       theme: ThemeData(
-        colorScheme: ColorScheme.fromSeed(seedColor: const Color(0xff3866ff)),
+        colorScheme: ColorScheme.fromSeed(seedColor: primary ?? const Color(0xff3866ff), primary: primary),
         extensions: const [AppTokens.light],
         fontFamily: font,
       ),
@@ -122,6 +123,20 @@ void main() {
     addTearDown(languages.dispose);
     await mount(tester, BooksCatalogScreen(langController: languages));
     await capture(tester, '03-books-library');
+  });
+  testWidgets('Dedicated Bible search shows the filled icon action', (tester) async {
+    await mount(
+      tester,
+      const BibleSearchScreen(versionId: 'NLT'),
+      primary: const Color(0xff8b5cf6),
+    );
+    final action = find.byKey(const ValueKey('inline-search-submit'));
+    await waitFor(tester, action);
+    expect(tester.getSize(action), const Size(48, 48));
+    expect(find.text('Search'), findsNothing);
+    await tester.enterText(find.byType(TextField), 'faith');
+    await tester.pump();
+    await capture(tester, '05-bible-search-submit');
   });
   testWidgets('Articles use shared search in the actual list', (tester) async {
     await mount(tester, ArticleBrowserScreen(loader: () async => const [
