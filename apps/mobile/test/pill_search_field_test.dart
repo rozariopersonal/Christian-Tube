@@ -107,4 +107,57 @@ void main() {
     expect(tester.getTopLeft(search).dx, lessThan(tester.getTopLeft(clear).dx));
     expect(tester.takeException(), isNull);
   });
+  for (final (width, scale) in [(390.0, 1.0), (320.0, 2.0)]) {
+    testWidgets('filled search insets are even at ${width}dp and ${scale}x', (
+      tester,
+    ) async {
+      await tester.binding.setSurfaceSize(Size(width, 700));
+      addTearDown(() => tester.binding.setSurfaceSize(null));
+      final controller = TextEditingController(text: 'faith');
+      final focus = FocusNode();
+      addTearDown(controller.dispose);
+      addTearDown(focus.dispose);
+      await tester.pumpWidget(
+        MaterialApp(
+          home: MediaQuery(
+            data: MediaQueryData(textScaler: TextScaler.linear(scale)),
+            child: Scaffold(
+              body: Padding(
+                padding: const EdgeInsets.all(16),
+                child: PillSearchField(
+                  controller: controller,
+                  focusNode: focus,
+                  inlineSubmit: true,
+                  hintText: 'Search Bible',
+                ),
+              ),
+            ),
+          ),
+        ),
+      );
+      final shell = find.descendant(
+        of: find.byType(PillSearchField),
+        matching: find.byWidgetPredicate(
+          (widget) => widget is Container &&
+              widget.decoration is BoxDecoration,
+        ),
+      );
+      final action = find.byKey(const ValueKey('inline-search-submit'));
+      void expectEven(double inset) {
+        final frame = tester.getRect(shell);
+        final button = tester.getRect(action);
+        expect(button.size, const Size(48, 48));
+        expect(button.top - frame.top, closeTo(inset, 0.01));
+        expect(frame.right - button.right, closeTo(inset, 0.01));
+        expect(frame.bottom - button.bottom, closeTo(inset, 0.01));
+      }
+
+      expectEven(5);
+      focus.requestFocus();
+      await tester.pump();
+      expectEven(6);
+      expect(tester.takeException(), isNull);
+    });
+  }
+
 }

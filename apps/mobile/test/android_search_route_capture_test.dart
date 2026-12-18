@@ -136,6 +136,16 @@ void main() {
     expect(find.text('Search'), findsNothing);
     await tester.enterText(find.byType(TextField), 'faith');
     await tester.pump();
+    final shell = find.descendant(
+      of: find.byType(PillSearchField),
+      matching: find.byWidgetPredicate(
+        (widget) => widget is Container && widget.decoration is BoxDecoration,
+      ),
+    );
+    final rect = tester.getRect(shell);
+    final box = tester.getRect(action);
+    expect(box.top - rect.top, closeTo(rect.right - box.right, 0.01));
+    expect(rect.bottom - box.bottom, closeTo(rect.right - box.right, 0.01));
     await capture(tester, '05-bible-search-submit');
   });
   testWidgets('Articles use shared search in the actual list', (tester) async {
