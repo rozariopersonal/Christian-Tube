@@ -199,23 +199,26 @@ void main() {
       );
 
       final field = find.byKey(const ValueKey('bible-search-field'));
+      await tester.pumpAndSettle();
       final idleTop = tester.getTopLeft(field).dy;
-      expect(idleTop, greaterThan(120));
+      expect(idleTop, lessThan(100));
       expect(find.textContaining('Type a phrase'), findsNothing);
       expect(find.text('Search Bible'), findsOneWidget);
       expect(tester.widget<TextField>(find.byType(TextField)).focusNode!.hasFocus,
-          isFalse);
+          isTrue);
 
       await tester.enterText(find.byType(TextField), 'jesus cried');
       await tester.pump(const Duration(milliseconds: 600));
       expect(service.searchCalls, 0);
 
       expect(tester.getTopLeft(field).dy, idleTop);
-      await tester.tap(find.byTooltip('Search'));
+      await tester.tap(find.text('Search'));
       await tester.pumpAndSettle();
       expect(service.searchCalls, 1);
       expect(service.lastQuery, 'jesus cried');
-      expect(tester.getTopLeft(field).dy, lessThan(idleTop));
+      expect(tester.getTopLeft(field).dy, idleTop);
+      expect(tester.widget<TextField>(find.byType(TextField)).focusNode!.hasFocus,
+          isFalse);
       expect(find.text('John 11:35'), findsOneWidget);
       expect(find.text('[WEB] Jesus wept.'), findsOneWidget);
 
@@ -224,6 +227,65 @@ void main() {
       expect(service.searchCalls, 1);
       expect(find.text('[WEB] Jesus wept.'), findsNothing);
       expect(tester.getTopLeft(field).dy, idleTop);
+    });
+
+    testWidgets('Bible recents filter during edits and return on clear',
+        (tester) async {
+      SharedPreferences.setMockInitialValues({
+        'search_history_bible': <String>['Faith', 'Prayer'],
+        'search_history_video': <String>['Different media query'],
+      });
+      final service = _FakeBibleSearchService(const []);
+      final controller = BibleSearchController(
+        service: service,
+        versionId: 'KJV',
+        currentBook: 'Genesis',
+      );
+      addTearDown(controller.dispose);
+      await tester.pumpWidget(_wrapWithSize(
+        BibleSearchScreen(controller: controller),
+        400,
+      ));
+      await tester.pumpAndSettle();
+      expect(find.text('Recent searches'), findsOneWidget);
+      expect(find.text('Faith'), findsOneWidget);
+      expect(find.text('Prayer'), findsOneWidget);
+      expect(find.text('Different media query'), findsNothing);
+      expect(find.text('Entire Bible'), findsNothing);
+      expect(find.textContaining('Translation:'), findsNothing);
+
+      await tester.enterText(find.byType(TextField), 'fa');
+      await tester.pumpAndSettle();
+      expect(find.text('Faith', findRichText: true), findsOneWidget);
+      expect(find.text('Prayer'), findsNothing);
+      expect(service.searchCalls, 0);
+      await tester.tap(find.text('Faith', findRichText: true));
+      await tester.pumpAndSettle();
+      expect(service.lastQuery, 'Faith');
+      expect(find.text('Recent searches'), findsNothing);
+      expect(find.text('Entire Bible'), findsOneWidget);
+      expect(find.text('Translation: King James Version'), findsOneWidget);
+
+      await tester.enterText(find.byType(TextField), 'pray');
+      await tester.pumpAndSettle();
+      expect(find.text('Prayer', findRichText: true), findsOneWidget);
+      expect(find.text('Entire Bible'), findsNothing);
+      expect(service.searchCalls, 1);
+
+      await tester.tap(find.byTooltip('Clear search'));
+      await tester.pumpAndSettle();
+      expect(find.text('Recent searches'), findsOneWidget);
+      expect(find.text('Prayer'), findsOneWidget);
+      expect(find.text('Faith'), findsOneWidget);
+      expect(service.searchCalls, 1);
+
+      await tester.tap(find.text('Clear all'));
+      await tester.pumpAndSettle();
+      expect(find.text('Recent searches'), findsNothing);
+      final prefs = await SharedPreferences.getInstance();
+      expect(prefs.getStringList('search_history_bible'), isNull);
+      expect(prefs.getStringList('search_history_video'),
+          ['Different media query']);
     });
 
     testWidgets('all scope chips fit with a named translation at 320dp and 2× text',
@@ -243,6 +305,7 @@ void main() {
           controller: controller,
           versionId: 'KJV',
           currentBook: 'Book 1',
+          initialQuery: 'grace',
         ),
         320,
         textScale: 2,
@@ -267,7 +330,7 @@ void main() {
       await tester.pumpAndSettle();
       expect(controller.state.scope, BibleSearchScope.ot);
       expect(tester.widget<AppChoiceChip>(oldTestament).selected, isTrue);
-      expect(service.searchCalls, 0);
+      expect(service.searchCalls, 1);
       expect(tester.takeException(), isNull);
     });
 
@@ -297,6 +360,8 @@ void main() {
       ));
       await tester.pumpAndSettle();
       expect(service.lastQuery, 'beginning');
+      expect(tester.widget<TextField>(find.byType(TextField)).focusNode!.hasFocus,
+          isFalse);
       expect(service.lastLocalizedVersion, 'WEB');
       expect(controller.state.scope, BibleSearchScope.all);
       expect(find.text('[WEB] Beginning'), findsOneWidget);
