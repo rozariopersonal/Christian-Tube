@@ -58,7 +58,7 @@ class VideoSearchController extends ChangeNotifier {
 
   /// Submits a search for [rawQuery]. Empty/whitespace queries are ignored.
   /// Re-submitting the same query refreshes results.
-  Future<void> search(String rawQuery) async {
+  Future<void> search(String rawQuery, {VideoSearchFilter? filter}) async {
     final trimmed = rawQuery.trim();
     if (trimmed.isEmpty) return;
 
@@ -70,6 +70,7 @@ class VideoSearchController extends ChangeNotifier {
     _resetCaches();
     _emit(
       _state.copyWith(
+        filter: filter,
         submittedQuery: trimmed,
         hasSearched: true,
         isLoading: true,
