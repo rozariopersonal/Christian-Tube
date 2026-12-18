@@ -194,14 +194,22 @@ void main() {
         ),
       );
 
+      final field = find.byKey(const ValueKey('bible-search-field'));
+      final idleTop = tester.getTopLeft(field).dy;
+      expect(idleTop, greaterThan(120));
+      expect(tester.widget<TextField>(find.byType(TextField)).focusNode!.hasFocus,
+          isFalse);
+
       await tester.enterText(find.byType(TextField), 'jesus cried');
       await tester.pump(const Duration(milliseconds: 600));
       expect(service.searchCalls, 0);
 
-      await tester.tap(find.byTooltip('Search Bible'));
+      expect(tester.getTopLeft(field).dy, idleTop);
+      await tester.tap(find.byTooltip('Search'));
       await tester.pumpAndSettle();
       expect(service.searchCalls, 1);
       expect(service.lastQuery, 'jesus cried');
+      expect(tester.getTopLeft(field).dy, lessThan(idleTop));
       expect(find.text('John 11:35'), findsOneWidget);
       expect(find.text('[WEB] Jesus wept.'), findsOneWidget);
 
@@ -209,6 +217,7 @@ void main() {
       await tester.pumpAndSettle();
       expect(service.searchCalls, 1);
       expect(find.text('[WEB] Jesus wept.'), findsNothing);
+      expect(tester.getTopLeft(field).dy, idleTop);
     });
 
     testWidgets('onboarding scope chips remain tappable on a narrow screen', (tester) async {
