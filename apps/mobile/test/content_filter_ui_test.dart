@@ -5,6 +5,7 @@ import 'package:mobile/shared/ui/channel_selection_indicator.dart';
 import 'package:mobile/shared/ui/content_filter_bar.dart';
 import 'package:mobile/shared/ui/content_filter_sheet.dart';
 import 'package:mobile/shared/ui/hub_dashboard_card.dart';
+import 'package:mobile/shared/ui/search_chip_button.dart';
 
 ThemeData _testTheme({bool dark = false}) {
   final tokens = dark ? AppTokens.dark : AppTokens.light;
@@ -99,6 +100,11 @@ void main() {
         expect(find.text('2'), findsOneWidget);
         expect(find.text('All'), findsOneWidget);
         expect(find.text('Favourite'), findsOneWidget);
+        final chips = tester.widgetList<SearchChipButton>(
+          find.descendant(of: find.byType(ContentFilterBar), matching: find.byType(SearchChipButton)),
+        );
+        expect(chips, isNotEmpty);
+        expect(chips.every((chip) => chip.useOnboardingStyle), isTrue);
         expect(tester.getSize(find.text(channels.first.name)).width, greaterThan(140));
         expect(tester.takeException(), isNull);
       });
@@ -188,6 +194,15 @@ void main() {
 
       await tester.tap(find.text('Open'));
       await tester.pumpAndSettle();
+
+      final chips = tester.widgetList<SearchChipButton>(
+        find.descendant(
+          of: find.byType(ContentFilterSheet),
+          matching: find.byType(SearchChipButton),
+        ),
+      );
+      expect(chips, isNotEmpty);
+      expect(chips.every((chip) => chip.useOnboardingStyle), isTrue);
 
       final selectedRow = find.byKey(const ValueKey('filter-channel-c1'));
       final secondRow = find.byKey(const ValueKey('filter-channel-c2'));
