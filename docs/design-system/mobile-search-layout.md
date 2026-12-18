@@ -1,8 +1,8 @@
 # Shared mobile search layout
 
-This prototype is intentionally not wired to a user-facing screen. It reuses
-the unchanged `PillSearchField` from the filter-sheet work (#587) and gives
-feature screens a bounded viewport with field, controls, and body slots.
+The Bible and media search adapters reuse the unchanged `PillSearchField`
+from the filter-sheet work (#587). The shared layout gives feature screens a
+bounded viewport with field, controls, and body slots.
 
 - **Empty:** the field and feature chip rows sit as a unit near the vertical
   center. The optional history or tips area remains scrollable below.
@@ -15,7 +15,7 @@ feature screens a bounded viewport with field, controls, and body slots.
   controls to a scrollable region, and does not apply the keyboard inset twice.
   Reduced-motion mode also updates without animation.
 
-## Route adapters after #587
+## Route adapters
 
 1. **Bible** (`BibleSearchScreen`): use the existing controller and one
    screen-owned `FocusNode`. Replace the current AppBar field and duplicate
@@ -40,6 +40,6 @@ feature screens a bounded viewport with field, controls, and body slots.
 
 Add route-level tests for Bible references and prefills, media history and
 quick topics, both modes' clear/reset behavior, tall chips, keyboard, and
-screen-reader labels before rollout. The prototype widget tests cover the
+screen-reader labels before rollout. The shared widget tests cover the
 same field and scroll identity through animation, reduced motion,
 and keyboard space at 320 dp with 2× text.
