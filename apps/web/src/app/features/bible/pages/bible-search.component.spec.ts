@@ -51,7 +51,7 @@ describe('Bible search page layout', () => {
     search.mockResolvedValue({ results: [{ bookNumber: 43, chapter: 3, verse: 16, text: 'For God so loved the world.' }] });
     const fixture = setup({ q: 'John 3:16', scope: 'nt' });
     expect(fixture.nativeElement.querySelector('app-search-layout.is-docked')).not.toBeNull();
-    await fixture.whenStable();
+    await vi.waitFor(() => expect(fixture.componentInstance.results()).toHaveLength(1));
     fixture.detectChanges();
     const root = fixture.nativeElement as HTMLElement;
     expect(root.querySelector('.ref-jump-card')?.getAttribute('href')).toBe('/bible/kjv/43/3/16');
