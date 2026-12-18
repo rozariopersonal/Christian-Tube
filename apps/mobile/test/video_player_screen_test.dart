@@ -88,6 +88,11 @@ void main() {
     await tester.pump();
     expect(find.byKey(waiting), findsNothing);
     expect(find.byKey(const ValueKey('video-playback-session-1')), findsOneWidget);
+
+    // Let the screen's existing metadata, note and channel requests settle.
+    await tester.pumpAndSettle();
+    await tester.pumpWidget(const SizedBox.shrink());
+    await tester.pumpAndSettle();
   });
 
   testWidgets('a slow lookup cannot mount the previous video after a switch',
@@ -139,6 +144,11 @@ void main() {
     expect(find.byKey(const ValueKey('video-playback-reading-position')),
         findsNothing);
     expect(find.byKey(const ValueKey('video-playback-session-2')), findsOneWidget);
+
+    // Let the screen's existing metadata, note and channel requests settle.
+    await tester.pumpAndSettle();
+    await tester.pumpWidget(const SizedBox.shrink());
+    await tester.pumpAndSettle();
   });
 
   testWidgets('an explicit zero timestamp bypasses the saved position lookup',
@@ -162,6 +172,11 @@ void main() {
     expect(find.byKey(const ValueKey('video-playback-reading-position')),
         findsNothing);
     expect(find.byKey(const ValueKey('video-playback-session-1')), findsOneWidget);
+
+    // Let the screen's existing metadata, note and channel requests settle.
+    await tester.pumpAndSettle();
+    await tester.pumpWidget(const SizedBox.shrink());
+    await tester.pumpAndSettle();
   });
 
   testWidgets('video Ask AI controls fit a narrow dark dialog at large text',
