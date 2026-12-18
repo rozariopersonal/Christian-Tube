@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import '../../../core/theme/app_tokens.dart';
+import '../../../core/color_utils.dart';
 import '../../../shared/ui/app_choice_chip.dart';
 import '../../../core/theme/theme_service.dart';
 
@@ -62,15 +63,31 @@ class SettingsAppearanceTab extends StatelessWidget {
                       runSpacing: 12,
                       children: AppColorTheme.values.map((colTheme) {
                         final isSelected = currentColorTheme == colTheme;
+                        final selectionColor =
+                            colTheme == AppColorTheme.youtubeBlack &&
+                                    tokens.isDark
+                                ? tokens.onSurface
+                                : colTheme.color;
                         return AppChoiceChip(
                           label: colTheme.name,
                           selected: isSelected,
+                          selectionColor: selectionColor,
+                          selectionBorderColor: accessibleSelectionOutline(
+                            selectionColor,
+                            surface: tokens.surface,
+                            foreground: tokens.onSurface,
+                          ),
                           onSelected: (_) =>
                               themeService.setColorTheme(colTheme),
                           showCheckmark: false,
-                          avatar: CircleAvatar(
-                            radius: 9,
-                            backgroundColor: colTheme.color,
+                          avatar: Container(
+                            width: 18,
+                            height: 18,
+                            decoration: BoxDecoration(
+                              shape: BoxShape.circle,
+                              color: colTheme.color,
+                              border: Border.all(color: tokens.onSurfaceMuted),
+                            ),
                           ),
                         );
                       }).toList(),

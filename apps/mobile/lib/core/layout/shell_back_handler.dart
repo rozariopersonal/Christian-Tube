@@ -120,6 +120,11 @@ class ShellBackHandler extends StatelessWidget {
       context.go('/profile');
       return;
     }
+    if (path.startsWith('/profile/settings/') || path == '/profile/ask-ai') {
+      context.go('/profile');
+      return;
+    }
+
     if (path.startsWith('/downloads') ||
         path.startsWith('/history') ||
         path.startsWith('/settings') ||

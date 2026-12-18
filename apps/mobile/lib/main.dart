@@ -49,7 +49,12 @@ import 'features/admin/services/admin_fcm_service.dart';
 import 'features/admin/services/admin_pending_requests_service.dart';
 import 'features/profile/profile_screen.dart';
 import 'core/services/ai_search_options.dart';
-import 'features/profile/settings_screen.dart';
+import 'features/profile/services/profile_settings_navigation.dart';
+import 'features/profile/widgets/profile_appearance_screen.dart';
+import 'features/profile/screens/language_settings_screen.dart';
+import 'features/profile/screens/bible_settings_screen.dart';
+import 'features/profile/screens/word_feed_settings_screen.dart';
+import 'features/profile/screens/app_settings_screen.dart';
 import 'features/profile/subscriptions_screen.dart';
 import 'features/profile/user_service.dart';
 import 'features/onboarding/screens/onboarding_screen.dart';
@@ -536,14 +541,29 @@ class _ChristianAppState extends State<ChristianApp> {
             ),
             GoRoute(
               path: '/settings',
-              builder: (context, state) => SettingsScreen(
-                themeService: _themeService,
-                authService: _authService,
-                channelService: _channelService,
-                initialTab: SettingsTab.fromQuery(
-                  state.uri.queryParameters['tab'],
-                ),
-              ),
+              redirect: (context, state) =>
+                  legacyProfileSettingsLocation(state.uri),
+            ),
+            GoRoute(
+              path: '/profile/settings/language',
+              builder: (context, state) => LanguageSettingsScreen(authService: _authService),
+            ),
+            GoRoute(
+              path: '/profile/settings/bible',
+              builder: (context, state) => BibleSettingsScreen(authService: _authService),
+            ),
+            GoRoute(
+              path: '/profile/settings/word-feed',
+              builder: (context, state) => const WordFeedSettingsScreen(),
+            ),
+            GoRoute(
+              path: '/profile/settings/appearance',
+              builder: (context, state) =>
+                  ProfileAppearanceScreen(themeService: _themeService),
+            ),
+            GoRoute(
+              path: '/profile/settings/app',
+              builder: (context, state) => const AppSettingsScreen(),
             ),
             GoRoute(
               path: AskAiOptions.path,

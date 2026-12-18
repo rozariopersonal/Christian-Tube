@@ -31,6 +31,10 @@ class HelpStringsResolver {
     'ml',
   };
 
+  /// Help follows the first saved Profile language, including English.
+  static HelpStrings forProfileLanguages(List<String> languages) =>
+      forCode(languages.isEmpty ? 'en' : languages.first);
+
   /// Returns the [HelpStrings] implementation for [code].
   ///
   /// Supports `en`, `hi`, `ta`, `te`, `kn`, and `ml`, falling back to

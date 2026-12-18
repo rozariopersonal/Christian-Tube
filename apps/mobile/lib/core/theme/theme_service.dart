@@ -11,7 +11,8 @@ enum AppColorTheme {
   purple(name: 'Violet Purple', color: Color(0xFF8B5CF6)),
   amber(name: 'Warm Amber', color: Color(0xFFF59E0B)),
   pink(name: 'Rose Pink', color: Color(0xFFEC4899)),
-  teal(name: 'Cyan Teal', color: Color(0xFF06B6D4));
+  teal(name: 'Cyan Teal', color: Color(0xFF06B6D4)),
+  youtubeBlack(name: 'YouTube Black', color: Color(0xFF000000));
 
   final String name;
   String get id => toString().split('.').last;
@@ -35,6 +36,12 @@ class ThemeService extends ChangeNotifier {
   AppColorTheme get colorTheme => _colorTheme;
   String get fontFamily => _fontFamily;
   bool get isAmoled => _isAmoled;
+
+  // Black needs a light foreground accent on dark surfaces. The swatch
+  // retains its original color in the picker.
+  Color _accentFor(AppTokens tokens) => _colorTheme == AppColorTheme.youtubeBlack && tokens.isDark
+      ? tokens.onSurface
+      : _colorTheme.color;
 
   ThemeService() {
     _loadPreferences();
@@ -132,7 +139,7 @@ class ThemeService extends ChangeNotifier {
   }
 
   ThemeData get lightTheme {
-    final primaryColor = _colorTheme.color;
+    final primaryColor = _accentFor(AppTokens.light);
 
     final AppTokens tokens = AppTokens.light.copyWith(accent: primaryColor);
 
@@ -143,6 +150,7 @@ class ThemeService extends ChangeNotifier {
         seedColor: primaryColor,
         brightness: Brightness.light,
         primary: primaryColor,
+        onPrimary: _colorTheme == AppColorTheme.youtubeBlack ? tokens.onScrim : null,
         surface: tokens.surface,
       ),
       scaffoldBackgroundColor: tokens.background,
@@ -178,7 +186,7 @@ class ThemeService extends ChangeNotifier {
   }
 
   ThemeData get darkTheme {
-    final primaryColor = _colorTheme.color;
+    final primaryColor = _accentFor(AppTokens.dark);
     final bgColor = _isAmoled ? Colors.black : const Color(0xFF0F172A);
     final cardColor = _isAmoled ? const Color(0xFF0A0A0A) : const Color(0xFF1E293B);
 
@@ -198,6 +206,7 @@ class ThemeService extends ChangeNotifier {
         seedColor: primaryColor,
         brightness: Brightness.dark,
         primary: primaryColor,
+        onPrimary: _colorTheme == AppColorTheme.youtubeBlack ? tokens.scrim : null,
         surface: cardColor,
       ),
       scaffoldBackgroundColor: bgColor,

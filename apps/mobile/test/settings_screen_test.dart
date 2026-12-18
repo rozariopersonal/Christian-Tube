@@ -1,17 +1,12 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:mobile/core/services/lockscreen_word_feed_service.dart';
 import 'package:mobile/core/services/user_preference_service.dart';
 import 'package:mobile/core/theme/theme_service.dart';
 import 'package:mobile/features/auth/auth_service.dart';
 import 'package:mobile/features/channels/channel_service.dart';
 import 'package:mobile/features/profile/settings_screen.dart';
 import 'package:mobile/features/profile/widgets/settings_content_tab.dart';
-import 'package:mocktail/mocktail.dart';
 import 'package:shared_preferences/shared_preferences.dart';
-
-class _MockLockScreenWordFeedService extends Mock
-    implements LockScreenWordFeedService {}
 
 Widget _buildApp(Widget child, ThemeService themeService) {
   return AnimatedBuilder(
@@ -151,7 +146,7 @@ void main() {
 
       await tester.tap(find.text('Content'));
       await tester.pumpAndSettle();
-      expect(find.text('Library & Audio Languages'), findsOneWidget);
+      expect(find.text('Readable content languages'), findsOneWidget);
 
       await tester.tap(find.text('App'));
       await tester.pumpAndSettle();
@@ -200,7 +195,7 @@ void main() {
 
       await tester.tap(find.text('Content & Feeds'));
       await tester.pumpAndSettle();
-      expect(find.text('Library & Audio Languages'), findsOneWidget);
+      expect(find.text('Readable content languages'), findsOneWidget);
 
       await tester.tap(find.text('Followed Channels'));
       await tester.pumpAndSettle();
@@ -212,7 +207,7 @@ void main() {
 
       await tester.tap(find.text('Languages'));
       await tester.pumpAndSettle();
-      expect(find.text('Library & Audio Languages'), findsOneWidget);
+      expect(find.text('Readable content languages'), findsOneWidget);
 
       await tester.tap(find.text('App & System'));
       await tester.pumpAndSettle();
@@ -224,7 +219,7 @@ void main() {
       expect(tester.takeException(), isNull);
     });
 
-    testWidgets('App & System updates default page and lock-screen frequency', (tester) async {
+    testWidgets('App & System updates default page', (tester) async {
       tester.view.physicalSize = const Size(1024 * 2, 800 * 2);
       tester.view.devicePixelRatio = 2.0;
       addTearDown(() {
@@ -242,19 +237,6 @@ void main() {
         authService.dispose();
         prefService.dispose();
         channelService.dispose();
-      });
-
-      final originalLockService = LockScreenWordFeedService.instance;
-      final lockService = _MockLockScreenWordFeedService();
-      var interval = 60;
-      when(() => lockService.isEnabled).thenReturn(true);
-      when(() => lockService.intervalMinutes).thenAnswer((_) => interval);
-      when(() => lockService.setIntervalMinutes(0)).thenAnswer((_) async {
-        interval = 0;
-      });
-      LockScreenWordFeedService.instanceForTesting = lockService;
-      addTearDown(() {
-        LockScreenWordFeedService.instanceForTesting = originalLockService;
       });
 
       await tester.pumpWidget(
@@ -275,23 +257,6 @@ void main() {
       await tester.tap(find.widgetWithText(ChoiceChip, 'Bible'));
       await tester.pumpAndSettle();
       expect(prefService.preferences.defaultPage, 'bible');
-
-      final hourly = find.widgetWithText(ChoiceChip, '1 Hour');
-      final manual = find.widgetWithText(ChoiceChip, 'Manual Only');
-      await tester.scrollUntilVisible(
-        manual,
-        160,
-        scrollable: find.byType(Scrollable).last,
-      );
-      await tester.pumpAndSettle();
-      expect(tester.widget<ChoiceChip>(hourly).selected, isTrue);
-      expect(tester.widget<ChoiceChip>(manual).selected, isFalse);
-      await tester.tap(manual.hitTestable());
-      await tester.pumpAndSettle();
-      verify(() => lockService.setIntervalMinutes(0)).called(1);
-      expect(prefService.preferences.lockScreenRefreshIntervalMinutes, 0);
-      expect(tester.widget<ChoiceChip>(manual).selected, isTrue);
-      expect(tester.widget<ChoiceChip>(hourly).selected, isFalse);
 
       // Re-pump with updated initialTab to exercise didUpdateWidget.
       await tester.pumpWidget(
@@ -319,7 +284,10 @@ void main() {
       await tester.pumpAndSettle();
       await tester.enterText(find.byType(TextField).first, 'Tamil');
       await tester.pumpAndSettle();
-      expect(find.widgetWithText(ListTile, 'Tamil'), findsOneWidget);
+      expect(
+          find.byWidgetPredicate(
+              (widget) => widget is Text && widget.data == 'Tamil'),
+          findsOneWidget);
 
       // Open QR Share dialog from AppBar action.
       await tester.tap(find.byIcon(Icons.qr_code_2_rounded));

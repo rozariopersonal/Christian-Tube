@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import '../../../core/dimens.dart';
+import '../../../core/color_utils.dart';
 import '../../../core/layout/adaptivity.dart';
 import '../../../core/theme/app_tokens.dart';
 import '../../../core/theme/theme_service.dart';
@@ -177,7 +178,9 @@ class _ThemeControlsCard extends StatelessWidget {
                         ? Icon(
                             Icons.check_rounded,
                             size: 18,
-                            color: colorScheme.onPrimary,
+                            color: contrastingForeground(
+                              theme.color, tokens.scrim, tokens.onScrim,
+                            ),
                           )
                         : null,
                   ),

@@ -1,5 +1,4 @@
 import 'package:flutter/material.dart';
-import '../../../shared/ui/pill_search_field.dart';
 import 'package:go_router/go_router.dart';
 
 import '../../../core/dimens.dart';
@@ -8,7 +7,9 @@ import '../../../core/layout/content_width.dart';
 import '../../../core/services/user_preference_service.dart';
 import '../../../core/theme/app_tokens.dart';
 import '../../feedback/widgets/voice_feedback_sheet.dart';
+
 import 'package:shared_preferences/shared_preferences.dart';
+
 import '../../whats_new/screens/whats_new_screen.dart';
 import '../../whats_new/services/whats_new_service.dart';
 import '../controllers/help_hub_controller.dart';
@@ -16,11 +17,11 @@ import '../controllers/help_tour_controller.dart';
 import '../l10n/help_strings.dart';
 import '../l10n/help_strings_resolver.dart';
 import '../models/tour_models.dart';
+import '../models/help_guide_models.dart';
 
-/// Layer 3 Help & Quick Guides Hub screen offering language switching, live
-/// guide search, interactive tour launchers, expandable feature guides, and
-/// feedback entry.
+/// Help hub with interactive tours, expandable guides, and feedback.
 class HelpHubScreen extends StatefulWidget {
+  final UserPreferenceService? preferenceService;
   final HelpTourController? tourController;
   final HelpHubController? hubController;
   final void Function(BuildContext context)? onOpenFeedback;
@@ -28,6 +29,7 @@ class HelpHubScreen extends StatefulWidget {
 
   const HelpHubScreen({
     super.key,
+    this.preferenceService,
     this.tourController,
     this.hubController,
     this.onOpenFeedback,
@@ -42,7 +44,6 @@ class _HelpHubScreenState extends State<HelpHubScreen> {
   late HelpTourController _tourController;
   late HelpHubController _hubController;
   late bool _ownsHubController;
-  late final TextEditingController _searchController;
 
   @override
   void initState() {
@@ -55,9 +56,6 @@ class _HelpHubScreenState extends State<HelpHubScreen> {
       _hubController = HelpHubController();
       _ownsHubController = true;
     }
-    _searchController = TextEditingController(
-      text: _hubController.state.searchQuery,
-    );
   }
 
   @override
@@ -77,13 +75,11 @@ class _HelpHubScreenState extends State<HelpHubScreen> {
         _hubController = HelpHubController();
         _ownsHubController = true;
       }
-      _searchController.text = _hubController.state.searchQuery;
     }
   }
 
   @override
   void dispose() {
-    _searchController.dispose();
     if (_ownsHubController) {
       _hubController.dispose();
     }
@@ -110,14 +106,6 @@ class _HelpHubScreenState extends State<HelpHubScreen> {
     });
   }
 
-  List<String>? _safePreferredLanguages() {
-    try {
-      return UserPreferenceService.instance.preferences.languages;
-    } catch (_) {
-      return null;
-    }
-  }
-
   @override
   Widget build(BuildContext context) {
     final tokens = context.tokens;
@@ -128,16 +116,16 @@ class _HelpHubScreenState extends State<HelpHubScreen> {
       listenable: Listenable.merge(<Listenable>[
         _tourController,
         _hubController,
+        widget.preferenceService ?? UserPreferenceService.instance,
       ]),
       builder: (context, _) {
-        final activeLangCode = HelpStringsResolver.resolveLanguageCode(
-          overrideLangCode: _tourController.state.langOverride,
-          deviceLocale: Localizations.maybeLocaleOf(context),
-          preferredContentLanguages: _safePreferredLanguages(),
+        final strings = HelpStringsResolver.forProfileLanguages(
+          (widget.preferenceService ?? UserPreferenceService.instance)
+              .preferences
+              .languages,
         );
-        final strings = HelpStringsResolver.forCode(activeLangCode);
         final hubState = _hubController.state;
-        final guides = _hubController.filteredGuides(strings);
+        const guides = kHelpGuideSpecs;
 
         return Scaffold(
           backgroundColor: tokens.background,
@@ -158,21 +146,6 @@ class _HelpHubScreenState extends State<HelpHubScreen> {
                 AppDimens.md + MediaQuery.paddingOf(context).bottom + 16,
               ),
               children: <Widget>[
-                _LanguagePillBar(
-                  activeCode: activeLangCode,
-                  onSelected: (code) => _tourController.setLangOverride(code),
-                ),
-                const SizedBox(height: AppDimens.md),
-                PillSearchField(
-                  controller: _searchController,
-                  hintText: strings.searchPlaceholder,
-                  onChanged: _hubController.setSearchQuery,
-                  onClear: () {
-                    _searchController.clear();
-                    _hubController.setSearchQuery('');
-                  },
-                ),
-                const SizedBox(height: AppDimens.xl),
                 _SectionHeading(text: strings.toursHeading),
                 const SizedBox(height: AppDimens.sm),
                 _GuidedToursSection(
@@ -182,29 +155,26 @@ class _HelpHubScreenState extends State<HelpHubScreen> {
                 const SizedBox(height: AppDimens.xl),
                 _SectionHeading(text: strings.guidesHeading),
                 const SizedBox(height: AppDimens.sm),
-                if (guides.isEmpty)
-                  _EmptySearchCard(message: strings.noSearchResults)
-                else
-                  ...guides.map((spec) {
-                    final copy = _hubController.copyForGuide(strings, spec.id);
-                    final isExpanded = hubState.expandedGuideId == spec.id;
-                    return Padding(
-                      padding: const EdgeInsets.only(bottom: AppDimens.md),
-                      child: _GuideAccordionCard(
-                        copy: copy,
-                        isExpanded: isExpanded,
-                        onToggle: () => _hubController.toggleGuide(spec.id),
-                        onTryIt: () {
-                          _hubController.trackGuideTryIt(spec.id);
-                          _navigate(
-                            context,
-                            spec.deepLinkRoute,
-                            usePush: spec.usePush,
-                          );
-                        },
-                      ),
-                    );
-                  }),
+                ...guides.map((spec) {
+                  final copy = _hubController.copyForGuide(strings, spec.id);
+                  final isExpanded = hubState.expandedGuideId == spec.id;
+                  return Padding(
+                    padding: const EdgeInsets.only(bottom: AppDimens.md),
+                    child: _GuideAccordionCard(
+                      copy: copy,
+                      isExpanded: isExpanded,
+                      onToggle: () => _hubController.toggleGuide(spec.id),
+                      onTryIt: () {
+                        _hubController.trackGuideTryIt(spec.id);
+                        _navigate(
+                          context,
+                          spec.deepLinkRoute,
+                          usePush: spec.usePush,
+                        );
+                      },
+                    ),
+                  );
+                }),
                 SizedBox(
                   height: screenClass.isCompact ? AppDimens.sm : AppDimens.md,
                 ),
@@ -272,54 +242,6 @@ class _SectionHeading extends StatelessWidget {
     );
   }
 }
-
-class _LanguagePillBar extends StatelessWidget {
-  final String activeCode;
-  final ValueChanged<String> onSelected;
-
-  const _LanguagePillBar({
-    required this.activeCode,
-    required this.onSelected,
-  });
-
-  @override
-  Widget build(BuildContext context) {
-    final tokens = context.tokens;
-    final colorScheme = Theme.of(context).colorScheme;
-    final accent = context.accent;
-
-    return SingleChildScrollView(
-      scrollDirection: Axis.horizontal,
-      child: Row(
-        children: <Widget>[
-          for (int i = 0; i < kHelpSupportedLanguages.length; i++) ...[
-            if (i > 0) const SizedBox(width: AppDimens.sm),
-            ChoiceChip(
-              label: Text(kHelpSupportedLanguages[i].nativeLabel),
-              selected: kHelpSupportedLanguages[i].code == activeCode,
-              showCheckmark: false,
-              selectedColor: accent,
-              backgroundColor: tokens.surface,
-              side: BorderSide(
-                color: kHelpSupportedLanguages[i].code == activeCode
-                    ? accent
-                    : tokens.surfaceBorder,
-              ),
-              labelStyle: Theme.of(context).textTheme.labelMedium?.copyWith(
-                    color: kHelpSupportedLanguages[i].code == activeCode
-                        ? colorScheme.onPrimary
-                        : tokens.onSurface,
-                    fontWeight: FontWeight.w600,
-                  ),
-              onSelected: (_) => onSelected(kHelpSupportedLanguages[i].code),
-            ),
-          ],
-        ],
-      ),
-    );
-  }
-}
-
 
 class _GuidedToursSection extends StatelessWidget {
   final HelpStrings strings;
@@ -589,35 +511,6 @@ class _GuideAccordionCard extends StatelessWidget {
             ),
           ],
         ],
-      ),
-    );
-  }
-}
-
-class _EmptySearchCard extends StatelessWidget {
-  final String message;
-
-  const _EmptySearchCard({required this.message});
-
-  @override
-  Widget build(BuildContext context) {
-    final tokens = context.tokens;
-    final theme = Theme.of(context);
-
-    return Container(
-      width: double.infinity,
-      padding: const EdgeInsets.all(AppDimens.xl),
-      decoration: BoxDecoration(
-        color: tokens.surface,
-        borderRadius: BorderRadius.circular(AppDimens.radiusLg),
-        border: Border.all(color: tokens.surfaceBorder),
-      ),
-      child: Text(
-        message,
-        textAlign: TextAlign.center,
-        style: theme.textTheme.bodyMedium?.copyWith(
-          color: tokens.onSurfaceMuted,
-        ),
       ),
     );
   }

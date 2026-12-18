@@ -9,6 +9,7 @@ import 'package:mobile/features/auth/auth_service.dart';
 import 'package:mobile/features/channels/channel_service.dart';
 import 'package:mobile/features/profile/settings_screen.dart';
 import 'package:mobile/features/profile/widgets/settings_content_tab.dart';
+import 'package:mobile/shared/ui/channel_selection_indicator.dart';
 
 Widget buildTestApp(Widget child, {ThemeService? themeService}) {
   final ts = themeService ?? ThemeService();
@@ -119,13 +120,13 @@ void main() {
       await tester.pumpAndSettle();
 
       // Unchecking the sole language shows a guard snackbar and keeps 'en'.
-      await tester.tap(find.widgetWithText(ListTile, 'English'));
+      await tester.tap(find.text('English').first);
       await tester.pumpAndSettle();
       expect(find.text('At least one language is required'), findsOneWidget);
       expect(prefService.preferences.languages, equals(['en']));
 
       // Selecting Tamil adds 'ta'.
-      await tester.tap(find.widgetWithText(ListTile, 'Tamil'));
+      await tester.tap(find.text('Tamil'));
       await tester.pump();
       await tester.pump(const Duration(milliseconds: 300));
       expect(prefService.preferences.languages, containsAll(['en', 'ta']));
@@ -244,7 +245,7 @@ void main() {
       await tester.pumpAndSettle();
 
       expect(find.text('Primary Bible Version'), findsOneWidget);
-      expect(find.text('PRIMARY'), findsOneWidget);
+      expect(find.byType(ChannelSelectionIndicator), findsWidgets);
       expect(find.byType(Checkbox), findsNothing);
       expect(find.text('NASB'), findsOneWidget);
 
@@ -258,11 +259,13 @@ void main() {
         200,
         scrollable: bibleListScrollable.first,
       );
+      await tester.ensureVisible(find.text('KJV'));
+      await tester.pumpAndSettle();
       await tester.tap(find.text('KJV'));
       await tester.pump();
       await tester.pump(const Duration(milliseconds: 300));
       expect(prefService.preferences.primaryBibleVersionId, equals('KJV'));
-      expect(find.text('PRIMARY'), findsOneWidget);
+      expect(find.byType(ChannelSelectionIndicator), findsWidgets);
       expect(tester.takeException(), isNull);
     });
   });

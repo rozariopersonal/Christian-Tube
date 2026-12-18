@@ -1,5 +1,5 @@
 import { spawn } from 'node:child_process';
-import { readFileSync } from 'node:fs';
+import { readFileSync, writeFileSync } from 'node:fs';
 
 // Flutter can hang after the native test shell crashes during finalization.
 // Stop the process group only after the characteristic diagnostic is present.
@@ -25,6 +25,7 @@ const monitor = setInterval(() => {
       !output.includes('FlutterTesterTestDevice.finished') ||
       !output.includes('unhandled error during finalization of test:')) return;
   stopped = true;
+  writeFileSync(`${log}.confirmed`, `FLUTTER_NATIVE_FINALIZATION_CRASH_CONFIRMED\n${output}`);
   // Give the JSON reporter time to flush its error and completed test events.
   stopTimer = setTimeout(() => {
     killGroup('SIGTERM');
