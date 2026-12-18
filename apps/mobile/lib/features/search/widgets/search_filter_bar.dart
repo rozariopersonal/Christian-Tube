@@ -1,7 +1,7 @@
 import 'package:flutter/material.dart';
 
 import '../../../core/theme/app_tokens.dart';
-import '../../../shared/ui/app_choice_chip.dart';
+import '../../../core/dimens.dart';
 import '../models/video_search_models.dart';
 
 /// Each source is independent. A blank selection searches all sources.
@@ -27,6 +27,31 @@ class SearchFilterBar extends StatelessWidget {
   final VideoSearchSort selectedSort;
   final ValueChanged<VideoSearchSort>? onSelectSort;
 
+  Widget _source(
+    BuildContext context, String label, bool selected, VoidCallback onTap,
+  ) {
+    final tokens = context.tokens;
+    final scheme = Theme.of(context).colorScheme;
+    return FilterChip(
+      label: Text(label),
+      selected: selected,
+      onSelected: (_) => onTap(),
+      showCheckmark: true,
+      checkmarkColor: scheme.primary,
+      labelStyle: Theme.of(context).textTheme.bodyMedium?.copyWith(
+        fontWeight: FontWeight.w600,
+        color: selected ? scheme.primary : tokens.onSurface,
+      ),
+      selectedColor: scheme.primaryContainer.withValues(alpha: .5),
+      backgroundColor: tokens.surfaceVariant,
+      side: BorderSide(color: selected ? scheme.primary : tokens.surfaceBorder),
+      shape: RoundedRectangleBorder(
+        borderRadius: BorderRadius.circular(AppDimens.radiusPill),
+      ),
+      materialTapTargetSize: MaterialTapTargetSize.padded,
+    );
+  }
+
   @override
   Widget build(BuildContext context) => Padding(
     padding: const EdgeInsets.fromLTRB(12, 2, 12, 4),
@@ -39,9 +64,9 @@ class SearchFilterBar extends StatelessWidget {
         runSpacing: 4,
         crossAxisAlignment: WrapCrossAlignment.center,
         children: [
-          AppChoiceChip(label: 'Videos', selected: videosSelected, onSelected: (_) => onToggleVideos()),
-          AppChoiceChip(label: 'Shorts', selected: shortsSelected, onSelected: (_) => onToggleShorts()),
-          AppChoiceChip(label: 'Moments', selected: momentsSelected, onSelected: (_) => onToggleMoments()),
+          _source(context, 'Videos', videosSelected, onToggleVideos),
+          _source(context, 'Shorts', shortsSelected, onToggleShorts),
+          _source(context, 'Moments', momentsSelected, onToggleMoments),
           if (onSelectSort != null)
             PopupMenuButton<VideoSearchSort>(
               initialValue: selectedSort,
