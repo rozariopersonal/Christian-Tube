@@ -4,6 +4,7 @@ import '../../../core/dimens.dart';
 import '../../../core/models/channel.dart';
 import '../../../core/theme/app_tokens.dart';
 import '../../../shared/ui/channel_directory.dart';
+import '../../../shared/ui/channel_card_surface.dart';
 
 class OnboardingChannelsCard extends StatefulWidget {
   final List<Channel> channels;
@@ -48,9 +49,11 @@ class _OnboardingChannelsCardState extends State<OnboardingChannelsCard> {
     builder: (context, _) {
       final tokens = context.tokens;
       final theme = Theme.of(context);
-      final bulkIds = widget.bulkChannelIds ?? widget.channels.map((c) => c.id).toSet();
+      final bulkIds =
+          widget.bulkChannelIds ?? widget.channels.map((c) => c.id).toSet();
       final selected = widget.selectedChannelIds;
-      final allSelected = bulkIds.isNotEmpty && bulkIds.every(selected.contains);
+      final allSelected =
+          bulkIds.isNotEmpty && bulkIds.every(selected.contains);
       final favouriteIds = favourites.ids(widget.account);
       final groups = groupChannelDirectory(
         widget.channels,
@@ -61,19 +64,28 @@ class _OnboardingChannelsCardState extends State<OnboardingChannelsCard> {
       return Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          Text('Channels in ${widget.languageNames}', style: theme.textTheme.titleMedium),
+          Text(
+            'Channels in ${widget.languageNames}',
+            style: theme.textTheme.titleMedium,
+          ),
           const SizedBox(height: AppDimens.xs),
           Text(
             'Choose channels to follow. You can change these later.',
-            style: theme.textTheme.bodyMedium?.copyWith(color: tokens.onSurfaceMuted),
+            style: theme.textTheme.bodyMedium?.copyWith(
+              color: tokens.onSurfaceMuted,
+            ),
           ),
           const SizedBox(height: AppDimens.sm),
           Wrap(
             spacing: AppDimens.sm,
             crossAxisAlignment: WrapCrossAlignment.center,
             children: [
-              Text('${selected.length} following',
-                style: theme.textTheme.labelMedium?.copyWith(color: context.primary)),
+              Text(
+                '${selected.length} following',
+                style: theme.textTheme.labelMedium?.copyWith(
+                  color: context.primary,
+                ),
+              ),
               if (bulkIds.isNotEmpty)
                 OutlinedButton(
                   onPressed: widget.onToggleAll,
@@ -99,18 +111,59 @@ class _OnboardingChannelsCardState extends State<OnboardingChannelsCard> {
             for (final group in groups) ...[
               ChannelDirectoryHeading(group.label),
               for (final channel in group.channels)
-                ChannelDirectoryRow(
+                ChannelCardSurface(
                   key: ValueKey(channel.id),
                   channel: channel,
-                  mode: ChannelRowMode.onboarding,
-                  selected: selected.contains(channel.id),
-                  favourite: favouriteIds.contains(channel.id),
-                  onFavourite: () => favourites.toggle(widget.account, channel.id),
                   onTap: () => widget.onToggleChannel(channel.id),
+                  actions: _OnboardingChannelActions(
+                    selected: selected.contains(channel.id),
+                    favourite: favouriteIds.contains(channel.id),
+                    onFollow: () => widget.onToggleChannel(channel.id),
+                    onFavourite: () =>
+                        favourites.toggle(widget.account, channel.id),
+                  ),
                 ),
             ],
         ],
       );
     },
+  );
+}
+
+class _OnboardingChannelActions extends StatelessWidget {
+  final bool selected;
+  final bool favourite;
+  final VoidCallback onFollow;
+  final VoidCallback onFavourite;
+
+  const _OnboardingChannelActions({
+    required this.selected,
+    required this.favourite,
+    required this.onFollow,
+    required this.onFavourite,
+  });
+
+  @override
+  Widget build(BuildContext context) => Wrap(
+    spacing: 8,
+    runSpacing: 4,
+    children: [
+      Semantics(
+        toggled: favourite,
+        child: FilledButton.icon(
+          onPressed: onFavourite,
+          icon: Icon(favourite ? Icons.favorite : Icons.favorite_border),
+          label: const Text('Favorite'),
+        ),
+      ),
+      Semantics(
+        toggled: selected,
+        child: FilledButton.tonalIcon(
+          onPressed: onFollow,
+          icon: Icon(selected ? Icons.check : Icons.add),
+          label: Text(selected ? 'Following' : 'Follow'),
+        ),
+      ),
+    ],
   );
 }

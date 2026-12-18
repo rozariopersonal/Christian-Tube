@@ -6,7 +6,7 @@ import 'package:mobile/core/models/channel.dart';
 import 'package:mobile/core/theme/app_tokens.dart';
 import 'package:mobile/features/onboarding/widgets/onboarding_channels_card.dart';
 import 'package:mobile/shared/ui/channel_directory.dart';
-import 'package:mobile/shared/ui/channel_selection_indicator.dart';
+import 'package:mobile/shared/ui/channel_card_surface.dart';
 
 Channel item(String id, String name, int count, List<String>? languages, {String? legacy}) =>
     Channel(id: id, title: name, avatarUrl: '', videoCount: count,
@@ -92,7 +92,7 @@ void main() {
     expect([opens, follows, favourites], [1, 1, 1]);
   });
 
-  testWidgets('onboarding shares the row and keeps favourite independent of selection', (tester) async {
+  testWidgets('onboarding cards keep favorite independent of selection', (tester) async {
     SharedPreferences.setMockInitialValues({});
     final alpha = item('a', 'Alpha', 5, ['ta']);
     final beta = item('b', 'Beta', 10, ['en']);
@@ -118,11 +118,11 @@ void main() {
       ),
     ));
     await tester.pumpAndSettle();
-    expect(find.byType(ChannelDirectoryRow), findsNWidgets(2));
+    expect(find.byType(ChannelCardSurface), findsNWidgets(2));
     expect(find.text('Recommended'), findsOneWidget);
     expect(find.text('Other channels'), findsOneWidget);
-    expect(find.byType(ChannelSelectionIndicator), findsNWidgets(2));
-    await tester.tap(find.text('Favourite').first);
+    expect(find.byType(PopupMenuButton), findsNothing);
+    await tester.tap(find.text('Favorite').first);
     await tester.pumpAndSettle();
     expect(selected, isEmpty);
     expect(find.text('Favourites'), findsOneWidget);
