@@ -53,11 +53,11 @@ void main() {
 
         final shareText = content.buildShareText(
           appName: 'ChristianApp',
-          version: '2.0.0',
+          version: 'v2.0.0',
           webAppUrl: 'https://christianapp.vercel.app',
           downloadUrl: 'https://example.com/christian-app.apk',
         );
-        expect(shareText, contains('v2.0.0'));
+        expect(shareText, contains('ChristianApp (v2.0.0)'));
         expect(shareText, contains('https://christianapp.vercel.app'));
         expect(shareText, contains('https://example.com/christian-app.apk'));
       }
@@ -93,7 +93,7 @@ void main() {
 
         await tester.pumpWidget(
           _wrapWithApp(
-            const AppShareDialog(customVersion: '2.0.0'),
+            const AppShareDialog(customVersion: 'v2.0.0'),
             theme: ThemeData.dark().copyWith(
               extensions: const [AppTokens.dark],
             ),
@@ -103,6 +103,8 @@ void main() {
 
         expect(tester.takeException(), isNull);
         expect(find.byType(AppPromoPoster), findsOneWidget);
+        expect(find.text('Promo poster, QR code & links (v2.0.0)'), findsOneWidget);
+        expect(find.textContaining('vv2.0.0'), findsNothing);
         expect(find.text('Share Promo Poster'), findsOneWidget);
       });
     }

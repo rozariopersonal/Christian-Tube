@@ -2,6 +2,15 @@ import 'package:intl/intl.dart';
 import 'package:timeago/timeago.dart' as timeago;
 
 class Formatters {
+  static final _versionPrefix = RegExp(r'^[vV]+(?=\d)');
+  static final _numericVersionStart = RegExp(r'^\d');
+
+  /// Formats a human-facing app version, without changing release identifiers.
+  static String formatAppVersion(String raw) {
+    final version = raw.trim().replaceFirst(_versionPrefix, '');
+    return _numericVersionStart.hasMatch(version) ? 'v$version' : version;
+  }
+
   static String formatViews(int views) {
     if (views >= 1000000) {
       return '${(views / 1000000).toStringAsFixed(1)}M';
