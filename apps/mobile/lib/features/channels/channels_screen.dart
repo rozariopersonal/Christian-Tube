@@ -1,5 +1,4 @@
 import 'package:flutter/material.dart';
-import 'package:google_fonts/google_fonts.dart';
 import '../../shared/ui/pill_search_field.dart';
 import '../../core/layout/content_width.dart';
 import '../../core/models/channel.dart';
@@ -29,12 +28,14 @@ class ChannelsScreen extends StatefulWidget {
   final String? initialTab;
   final String? initialRequestKind;
   final AuthService? authService;
+  final ChannelService? channelService;
 
   const ChannelsScreen({
     super.key,
     this.initialTab,
     this.initialRequestKind,
     this.authService,
+    this.channelService,
   });
 
   @override
@@ -43,7 +44,8 @@ class ChannelsScreen extends StatefulWidget {
 
 class _ChannelsScreenState extends State<ChannelsScreen>
     with SingleTickerProviderStateMixin {
-  final ChannelService _channelService = ChannelService();
+  late final ChannelService _channelService =
+      widget.channelService ?? ChannelService();
   late final AuthService _authService = widget.authService ?? AuthService();
   final TextEditingController _searchController = TextEditingController();
   final FocusNode _searchFocus = FocusNode();
@@ -110,6 +112,8 @@ class _ChannelsScreenState extends State<ChannelsScreen>
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final isAdmin = _authService.isAdmin;
+    final scrollAdminTabs = MediaQuery.sizeOf(context).width < 420 &&
+        MediaQuery.textScalerOf(context).scale(14) > 18;
 
     return AnimatedBuilder(
       animation: Listenable.merge([
@@ -133,7 +137,7 @@ class _ChannelsScreenState extends State<ChannelsScreen>
               child: Text(
                 isAdmin ? 'Channel Administration' : 'Channels',
                 maxLines: 1,
-                style: GoogleFonts.outfit(
+                style: const TextStyle(
                   fontWeight: FontWeight.bold,
                   fontSize: 20,
                 ),
@@ -154,9 +158,17 @@ class _ChannelsScreenState extends State<ChannelsScreen>
                 ? TabBar(
                     controller: _tabController,
                     indicatorColor: theme.colorScheme.primary,
+                    isScrollable: scrollAdminTabs,
+                    tabAlignment: scrollAdminTabs
+                        ? TabAlignment.start
+                        : TabAlignment.fill,
+                    labelPadding: scrollAdminTabs
+                        ? const EdgeInsets.symmetric(horizontal: 6)
+                        : null,
                     tabs: [
                       Tab(
                         child: Row(
+                          mainAxisSize: MainAxisSize.min,
                           mainAxisAlignment: MainAxisAlignment.center,
                           children: [
                             const Text('Channels'),
@@ -183,6 +195,7 @@ class _ChannelsScreenState extends State<ChannelsScreen>
                       ),
                       Tab(
                         child: Row(
+                          mainAxisSize: MainAxisSize.min,
                           mainAxisAlignment: MainAxisAlignment.center,
                           children: [
                             const Text('Requests'),
@@ -255,7 +268,7 @@ class _ChannelsScreenState extends State<ChannelsScreen>
               const SizedBox(height: 16),
               Text(
                 'No channels added yet',
-                style: GoogleFonts.outfit(
+                style: const TextStyle(
                   fontSize: 18,
                   fontWeight: FontWeight.bold,
                 ),
@@ -381,70 +394,6 @@ class _ChannelsScreenState extends State<ChannelsScreen>
   }
 
   Widget _buildChannelTile(BuildContext context, Channel ch, bool isAdmin) {
-    final bool isActive = ch.isActive;
-    final adminMenu = isAdmin
-        ? PopupMenuButton<String>(
-            icon: const Icon(Icons.more_vert, size: 20),
-            padding: EdgeInsets.zero,
-            tooltip: 'Channel options',
-            onSelected: (val) async {
-              if (val == 'toggle_active') {
-                final ok = await _channelService.toggleChannelActive(ch);
-                if (context.mounted) {
-                  ScaffoldMessenger.of(context).showSnackBar(
-                    SnackBar(
-                      content: Text(
-                        ok
-                            ? (isActive
-                                ? 'Channel suspended'
-                                : 'Channel activated')
-                            : 'Failed to update channel',
-                      ),
-                    ),
-                  );
-                }
-              } else if (val == 'delete') {
-                _confirmDeleteChannel(context, ch.id, ch.name);
-              }
-            },
-            itemBuilder: (ctx) => [
-              PopupMenuItem(
-                value: 'toggle_active',
-                child: Row(
-                  children: [
-                    Icon(
-                      isActive
-                          ? Icons.pause_circle_outline
-                          : Icons.play_circle_outline,
-                      size: 20,
-                    ),
-                    const SizedBox(width: 8),
-                    Text(isActive ? 'Suspend Channel' : 'Activate Channel'),
-                  ],
-                ),
-              ),
-              PopupMenuItem(
-                value: 'delete',
-                child: Row(
-                  children: [
-                    Icon(
-                      Icons.delete_outline,
-                      color: Theme.of(context).colorScheme.error,
-                      size: 20,
-                    ),
-                    const SizedBox(width: 8),
-                    Text(
-                      'Remove Channel',
-                      style:
-                          TextStyle(color: Theme.of(context).colorScheme.error),
-                    ),
-                  ],
-                ),
-              ),
-            ],
-          )
-        : null;
-
     final account = _authService.currentUser?.email;
     final favourites = ChannelDirectoryFavourite.instance;
     return ChannelDirectoryRow(
@@ -453,9 +402,10 @@ class _ChannelsScreenState extends State<ChannelsScreen>
       mode: ChannelRowMode.browse,
       favourite: favourites.ids(account).contains(ch.id),
       onFavourite: () => favourites.toggle(account, ch.id),
-      menu: adminMenu == null
-          ? null
-          : SizedBox(width: 48, height: 48, child: adminMenu),
+      onToggleActive: isAdmin ? () => _toggleChannelActive(context, ch) : null,
+      onRemove: isAdmin
+          ? () => _confirmDeleteChannel(context, ch.id, ch.name)
+          : null,
       onFollow: () => _channelService.toggleFollow(ch.id),
       onTap: () {
         Navigator.push(
@@ -465,6 +415,21 @@ class _ChannelsScreenState extends State<ChannelsScreen>
           ),
         );
       },
+    );
+  }
+
+  Future<void> _toggleChannelActive(BuildContext context, Channel channel) async {
+    if (!_authService.isAdmin) return;
+    final ok = await _channelService.toggleChannelActive(channel);
+    if (!context.mounted) return;
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(
+        content: Text(
+          ok
+              ? (channel.isActive ? 'Channel suspended' : 'Channel activated')
+              : 'Failed to update channel',
+        ),
+      ),
     );
   }
 
@@ -773,6 +738,7 @@ class _ChannelsScreenState extends State<ChannelsScreen>
     String channelId,
     String name,
   ) {
+    if (!_authService.isAdmin) return;
     showDialog(
       context: context,
       builder: (ctx) => AlertDialog(
@@ -792,7 +758,9 @@ class _ChannelsScreenState extends State<ChannelsScreen>
             ),
             onPressed: () async {
               Navigator.pop(ctx);
-              await _channelService.removeChannel(channelId);
+              if (_authService.isAdmin) {
+                await _channelService.removeChannel(channelId);
+              }
             },
             child: const Text('Remove'),
           ),
