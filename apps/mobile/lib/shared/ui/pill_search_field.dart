@@ -13,6 +13,7 @@ class PillSearchField extends StatelessWidget {
     required this.hintText,
     this.onChanged,
     this.autofocus = false,
+    this.inlineSubmit = false,
   });
 
   final TextEditingController controller;
@@ -23,22 +24,30 @@ class PillSearchField extends StatelessWidget {
   final ValueChanged<String>? onChanged;
   final bool autofocus;
 
+  /// Explicit search routes use a trailing text action instead of a leading
+  /// icon. Live filter callers retain the existing default presentation.
+  final bool inlineSubmit;
+
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final tokens = context.tokens;
-    return Container(
+    return ListenableBuilder(
+      listenable: focusNode,
+      builder: (context, _) => Container(
       constraints: const BoxConstraints(minHeight: 44),
       decoration: BoxDecoration(
-        color: tokens.surfaceVariant,
+        color: inlineSubmit ? tokens.surface : tokens.surfaceVariant,
         borderRadius: BorderRadius.circular(24),
         border: Border.all(
-          color: tokens.surfaceBorder,
-          width: 1,
+          color: inlineSubmit && focusNode.hasFocus ? tokens.accent : tokens.surfaceBorder,
+          width: inlineSubmit && focusNode.hasFocus ? 2 : 1,
         ),
       ),
       child: Row(
         children: [
+          if (inlineSubmit) const SizedBox(width: 16),
+          if (!inlineSubmit)
           IconButton(
             tooltip: 'Search',
             icon: Icon(
@@ -80,7 +89,7 @@ class PillSearchField extends StatelessWidget {
             valueListenable: controller,
             builder: (context, value, _) {
               if (value.text.isEmpty) {
-                return const SizedBox(width: 12);
+                 return SizedBox(width: inlineSubmit ? 0 : 12);
               }
               return IconButton(
                 tooltip: 'Clear search',
@@ -93,8 +102,22 @@ class PillSearchField extends StatelessWidget {
               );
             },
           ),
+          if (inlineSubmit)
+            Padding(
+              padding: const EdgeInsetsDirectional.only(end: 4),
+              child: ValueListenableBuilder<TextEditingValue>(
+                valueListenable: controller,
+                builder: (context, value, _) => FilledButton(
+                  key: const ValueKey('inline-search-submit'),
+                  onPressed: value.text.trim().isEmpty
+                      ? focusNode.requestFocus
+                      : () => onSubmitted(value.text),
+                  child: const Text('Search'),
+                ),
+              ),
+            ),
         ],
       ),
-    );
+    ));
   }
 }

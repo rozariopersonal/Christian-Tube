@@ -10,6 +10,7 @@ class MomentResultCard extends StatelessWidget {
   final String query;
   final VoidCallback onPlay;
   final VoidCallback onShare;
+  final bool compactSearch;
 
   const MomentResultCard({
     super.key,
@@ -17,6 +18,7 @@ class MomentResultCard extends StatelessWidget {
     required this.query,
     required this.onPlay,
     required this.onShare,
+    this.compactSearch = false,
   });
 
   @override
@@ -24,7 +26,7 @@ class MomentResultCard extends StatelessWidget {
     final tokens = context.tokens;
     final theme = Theme.of(context);
     final m = ranked.moment;
-    final width = MediaQuery.sizeOf(context).width < 340 ? 110.0 : 140.0;
+    final width = compactSearch ? 58.0 : MediaQuery.sizeOf(context).width < 340 ? 110.0 : 140.0;
 
     return Container(
       margin: const EdgeInsets.symmetric(vertical: 4),
@@ -46,7 +48,18 @@ class MomentResultCard extends StatelessWidget {
                 Row(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    MomentThumbnail(ranked: ranked, width: width),
+                    if (compactSearch)
+                      Container(
+                        width: width,
+                        height: 44,
+                        decoration: BoxDecoration(
+                          color: tokens.surfaceVariant,
+                          borderRadius: BorderRadius.circular(8),
+                        ),
+                        child: const Icon(Icons.play_arrow_rounded),
+                      )
+                    else
+                      MomentThumbnail(ranked: ranked, width: width),
                     const SizedBox(width: 12),
                     Expanded(
                       child: Column(
@@ -63,7 +76,7 @@ class MomentResultCard extends StatelessWidget {
                           ),
                           const SizedBox(height: 4),
                           Text(
-                            m.channelName,
+                            compactSearch ? '${m.channelName} · ${m.timestamp}' : m.channelName,
                             maxLines: 1,
                             overflow: TextOverflow.ellipsis,
                             style: theme.textTheme.bodySmall
@@ -72,12 +85,18 @@ class MomentResultCard extends StatelessWidget {
                         ],
                       ),
                     ),
+                    if (compactSearch)
+                      IconButton(
+                        tooltip: 'Share moment',
+                        onPressed: onShare,
+                        icon: const Icon(Icons.share_outlined, size: 16),
+                      ),
                   ],
                 ),
                 const SizedBox(height: 10),
                 MomentQuote(quote: m.quote),
-                const SizedBox(height: 10),
-                Row(
+                if (!compactSearch) const SizedBox(height: 10),
+                if (!compactSearch) Row(
                   children: [
                     Expanded(
                       child: FilledButton.icon(

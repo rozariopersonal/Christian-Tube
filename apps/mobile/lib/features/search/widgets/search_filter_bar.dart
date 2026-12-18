@@ -1,101 +1,94 @@
 import 'package:flutter/material.dart';
 
-import '../../../core/layout/content_width.dart';
 import '../../../core/theme/app_tokens.dart';
+import '../../../core/dimens.dart';
 import '../models/video_search_models.dart';
-import 'search_chip_button.dart';
 
-/// Horizontal scrollable filter (`All`, `Videos`, `Shorts`) + sort chip bar.
+/// Each source is independent. A blank selection searches all sources.
 class SearchFilterBar extends StatelessWidget {
-  final VideoSearchFilter selectedFilter;
-  final VideoSearchSort selectedSort;
-  final ValueChanged<VideoSearchFilter> onSelectFilter;
-  final ValueChanged<VideoSearchSort> onSelectSort;
-
-  /// Whether sermon-moment mode is active (hides sort, selects `Moments`).
-  final bool momentsSelected;
-  final VoidCallback? onToggleMoments;
-
   const SearchFilterBar({
     super.key,
-    required this.selectedFilter,
+    required this.videosSelected,
+    required this.shortsSelected,
+    required this.momentsSelected,
+    required this.onToggleVideos,
+    required this.onToggleShorts,
+    required this.onToggleMoments,
     required this.selectedSort,
-    required this.onSelectFilter,
-    required this.onSelectSort,
-    this.momentsSelected = false,
-    this.onToggleMoments,
+    this.onSelectSort,
   });
 
-  @override
-  Widget build(BuildContext context) {
-    final tokens = context.tokens;
+  final bool videosSelected;
+  final bool shortsSelected;
+  final bool momentsSelected;
+  final VoidCallback onToggleVideos;
+  final VoidCallback onToggleShorts;
+  final VoidCallback onToggleMoments;
+  final VideoSearchSort selectedSort;
+  final ValueChanged<VideoSearchSort>? onSelectSort;
 
-    return Container(
-      decoration: BoxDecoration(
-        border: Border(
-          bottom: BorderSide(color: tokens.surfaceBorder, width: 1),
-        ),
+  Widget _source(
+    BuildContext context, String label, bool selected, VoidCallback onTap,
+  ) {
+    final tokens = context.tokens;
+    final scheme = Theme.of(context).colorScheme;
+    return FilterChip(
+      label: Text(label),
+      selected: selected,
+      onSelected: (_) => onTap(),
+      showCheckmark: true,
+      checkmarkColor: scheme.primary,
+      labelStyle: Theme.of(context).textTheme.bodyMedium?.copyWith(
+        fontWeight: FontWeight.w600,
+        color: selected ? scheme.primary : tokens.onSurface,
       ),
-      child: MaxWidthBox(
-        heightFactor: 1.0,
-        padding: const EdgeInsets.fromLTRB(12, 4, 12, 10),
-        child: SingleChildScrollView(
-          scrollDirection: Axis.horizontal,
-          child: Row(
-            children: [
-              for (final filter in VideoSearchFilter.values) ...[
-                SearchChipButton(
-                  useOnboardingStyle: true,
-                  label: filter.label,
-                  selected: !momentsSelected && selectedFilter == filter,
-                  onTap: () => onSelectFilter(filter),
-                ),
-                const SizedBox(width: 8),
-              ],
-              if (onToggleMoments != null) ...[
-                SearchChipButton(
-                  useOnboardingStyle: true,
-                  label: 'Moments',
-                  icon: Icons.graphic_eq_rounded,
-                  selected: momentsSelected,
-                  accentSelected: true,
-                  onTap: onToggleMoments,
-                ),
-                const SizedBox(width: 8),
-              ],
-              if (!momentsSelected)
-                PopupMenuButton<VideoSearchSort>(
-                  initialValue: selectedSort,
-                  tooltip: 'Sort results',
-                  onSelected: onSelectSort,
-                  itemBuilder: (context) => [
-                    for (final sort in VideoSearchSort.values)
-                      PopupMenuItem<VideoSearchSort>(
-                        value: sort,
-                        child: Row(
-                          children: [
-                            Expanded(child: Text(sort.label)),
-                            if (sort == selectedSort)
-                              Icon(
-                                Icons.check_rounded,
-                                size: 16,
-                                color: context.accent,
-                              ),
-                          ],
-                        ),
-                      ),
-                  ],
-                  child: SearchChipButton(
-                    useOnboardingStyle: true,
-                    label: selectedSort.label,
-                    icon: Icons.sort_rounded,
-                    outlined: true,
-                  ),
-                ),
-            ],
-          ),
-        ),
+      selectedColor: scheme.primaryContainer.withValues(alpha: .5),
+      backgroundColor: tokens.surfaceVariant,
+      side: BorderSide(color: selected ? scheme.primary : tokens.surfaceBorder),
+      shape: RoundedRectangleBorder(
+        borderRadius: BorderRadius.circular(AppDimens.radiusPill),
       ),
+      materialTapTargetSize: MaterialTapTargetSize.padded,
     );
   }
+
+  @override
+  Widget build(BuildContext context) => Padding(
+    padding: const EdgeInsets.fromLTRB(12, 2, 12, 4),
+    child: Semantics(
+      container: true,
+      label: 'Search sources',
+      explicitChildNodes: true,
+      child: Wrap(
+        spacing: 8,
+        runSpacing: 4,
+        crossAxisAlignment: WrapCrossAlignment.center,
+        children: [
+          _source(context, 'Videos', videosSelected, onToggleVideos),
+          _source(context, 'Shorts', shortsSelected, onToggleShorts),
+          _source(context, 'Moments', momentsSelected, onToggleMoments),
+          if (onSelectSort != null)
+            PopupMenuButton<VideoSearchSort>(
+              initialValue: selectedSort,
+              tooltip: 'Sort video and short results',
+              onSelected: onSelectSort,
+              icon: const Icon(Icons.sort_rounded),
+              itemBuilder: (context) => [
+                for (final sort in VideoSearchSort.values)
+                  PopupMenuItem<VideoSearchSort>(
+                    value: sort,
+                    child: Row(
+                      children: [
+                        Expanded(child: Text(sort.label)),
+                        if (sort == selectedSort)
+                          Icon(Icons.check_rounded, size: 16, color: context.accent),
+                      ],
+                    ),
+                  ),
+              ],
+            ),
+        ],
+      ),
+    ),
+  );
 }

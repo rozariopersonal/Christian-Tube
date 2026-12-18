@@ -1,6 +1,7 @@
 import 'package:flutter/foundation.dart';
 import '../../books/services/scripture_ref_parser.dart';
 import '../../engines/scripture/services/bible_download_manager.dart';
+import '../../engines/scripture/services/book_name_service.dart';
 import '../models/bible_book.dart';
 import '../models/bible_search_hit.dart';
 import '../services/bible_search_service.dart';
@@ -89,16 +90,44 @@ class BibleSearchController extends ChangeNotifier {
         : BibleDownloadManager.defaultVersionId;
     _state = BibleSearchState(versionId: initialVersion);
 
-    if (currentBook != null && currentBook!.isNotEmpty) {
-      final idx = bibleBooks.keys.toList().indexOf(currentBook!);
-      _currentBookNumber = idx >= 0 ? idx + 1 : null;
-    } else {
-      _currentBookNumber = null;
-    }
+    _currentBookNumber = _resolveCurrentBookNumber(currentBook, initialVersion);
 
     if (versionId == null || versionId.trim().isEmpty) {
       _resolveDefaultActiveVersion();
     }
+  }
+
+  // Accept canonical route values as well as older generated labels such as
+  // "Book 1". Resolve the label and filtering key together.
+  static int? _resolveCurrentBookNumber(String? raw, String versionId) {
+    final value = raw?.trim();
+    if (value == null || value.isEmpty) return null;
+    final books = bibleBooks.keys.toList();
+    final match = RegExp(r'^(?:book\s+)?(\d+)$', caseSensitive: false)
+        .firstMatch(value);
+    final numeric = match == null ? null : int.tryParse(match.group(1)!);
+    if (numeric != null) {
+      return numeric >= 1 && numeric <= books.length ? numeric : null;
+    }
+
+    final needle = value.toLowerCase();
+    final index = books.indexWhere((name) => name.toLowerCase() == needle);
+    if (index >= 0) return index + 1;
+
+    final names = BookNameService();
+    for (var number = 1; number <= books.length; number++) {
+      if (names.nameFor(versionId, number).trim().toLowerCase() == needle) {
+        return number;
+      }
+    }
+    return null;
+  }
+
+  String? get currentBookName {
+    final number = _currentBookNumber;
+    return number == null
+        ? null
+        : BookNameService().nameFor(_state.versionId, number);
   }
 
   Future<void> _resolveDefaultActiveVersion() async {

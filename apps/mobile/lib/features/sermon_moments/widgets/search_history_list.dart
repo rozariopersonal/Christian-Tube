@@ -16,6 +16,7 @@ class SearchHistoryList extends StatelessWidget {
   final VoidCallback onClearAll;
   final List<String> tryAsking;
   final String? tip;
+  final bool boxed;
 
   const SearchHistoryList({
     super.key,
@@ -28,6 +29,7 @@ class SearchHistoryList extends StatelessWidget {
     required this.onClearAll,
     this.tryAsking = const [],
     this.tip,
+    this.boxed = false,
   });
 
   @override
@@ -63,15 +65,28 @@ class SearchHistoryList extends StatelessWidget {
                   ],
                 ),
               ),
-            for (final item in items)
-              _HistoryRow(
-                text: item,
-                prefix: typing ? prefix.trim() : '',
-                showDelete: !typing,
-                onTap: () => onSelect(item),
-                onFill: () => onFill(item),
-                onRemove: () => onRemove(item),
-              ),
+            if (boxed && items.isNotEmpty)
+              Material(
+                color: tokens.surfaceVariant,
+                shape: RoundedRectangleBorder(
+                  borderRadius: BorderRadius.circular(16),
+                  side: BorderSide(color: tokens.surfaceBorder),
+                ),
+                clipBehavior: Clip.antiAlias,
+                child: Padding(
+                  padding: const EdgeInsets.symmetric(horizontal: 8),
+                  child: Column(
+                    children: [
+                      for (var index = 0; index < items.length; index++) ...[
+                        if (index != 0) Divider(height: 1, color: tokens.surfaceBorder),
+                        _row(items[index], typing),
+                      ],
+                    ],
+                  ),
+                ),
+              )
+            else
+              for (final item in items) _row(item, typing),
             if (!typing && tryAsking.isNotEmpty) ...[
               Padding(
                 padding: const EdgeInsets.fromLTRB(4, 18, 4, 8),
@@ -105,6 +120,14 @@ class SearchHistoryList extends StatelessWidget {
       ),
     );
   }
+  Widget _row(String item, bool typing) => _HistoryRow(
+    text: item,
+    prefix: typing ? prefix.trim() : '',
+    showDelete: !typing,
+    onTap: () => onSelect(item),
+    onFill: () => onFill(item),
+    onRemove: () => onRemove(item),
+  );
 }
 
 class _HistoryRow extends StatelessWidget {

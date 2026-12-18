@@ -2,6 +2,7 @@ import 'dart:ui';
 import 'package:flutter/material.dart';
 
 import '../../core/theme/app_tokens.dart';
+import '../../features/engines/scripture/services/bible_download_manager.dart';
 import '../../features/engines/scripture/services/online_bible_service.dart';
 import 'bible_version_native_names.dart';
 import 'bible_version_picker_sheet.dart';
@@ -26,6 +27,10 @@ class BibleVersionPill extends StatelessWidget {
   final bool showLeadingIcon;
   final bool showDropdownChevron;
   final bool showNativeScript;
+
+  /// Expand the translation title on dedicated search screens.
+  final bool showFullVersionName;
+  final bool showTranslationPrefix;
   final double fontSize;
   final EdgeInsetsGeometry padding;
   final double borderWidth;
@@ -41,6 +46,8 @@ class BibleVersionPill extends StatelessWidget {
     this.showLeadingIcon = true,
     this.showDropdownChevron = true,
     this.showNativeScript = true,
+    this.showFullVersionName = false,
+    this.showTranslationPrefix = true,
     this.fontSize = 12.5,
     this.padding = const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
     this.borderWidth = 1.2,
@@ -67,6 +74,13 @@ class BibleVersionPill extends StatelessWidget {
     final nativeScript = showNativeScript
         ? BibleVersionNativeNames.getNativeScript(activeVersionId)
         : '';
+
+    final versionName = showFullVersionName
+        ? BibleDownloadManager.getMeta(activeVersionId).name
+        : activeVersionId;
+    final visibleTitle = showFullVersionName && showTranslationPrefix
+        ? 'Translation: $versionName'
+        : versionName;
 
     final pillFill = isFrosted
         ? (isDark
@@ -97,7 +111,7 @@ class BibleVersionPill extends StatelessWidget {
           ],
           Flexible(
             child: Text(
-              activeVersionId,
+              visibleTitle,
               style: TextStyle(
                 color: accent,
                 fontWeight: FontWeight.bold,
@@ -135,15 +149,20 @@ class BibleVersionPill extends StatelessWidget {
       ),
     );
 
+    final versionIdentity =
+        showFullVersionName && versionName != activeVersionId
+            ? '$versionName ($activeVersionId)'
+            : activeVersionId;
     final tooltipMsg = nativeScript.isNotEmpty
-        ? 'Bible Translation: $activeVersionId ($nativeScript)'
-        : 'Bible Translation: $activeVersionId';
+        ? 'Bible Translation: $versionIdentity ($nativeScript)'
+        : 'Bible Translation: $versionIdentity';
 
     return Semantics(
       button: true,
       label: tooltipMsg,
       child: Tooltip(
         message: tooltipMsg,
+        excludeFromSemantics: showFullVersionName,
         child: Material(
           color: Colors.transparent,
           borderRadius: BorderRadius.circular(20),
@@ -158,7 +177,14 @@ class BibleVersionPill extends StatelessWidget {
                       child: pillContent,
                     ),
                   )
-                : pillContent,
+                : showFullVersionName
+                    ? ConstrainedBox(
+                        constraints: const BoxConstraints(
+                          minHeight: kMinInteractiveDimension,
+                        ),
+                        child: ExcludeSemantics(child: pillContent),
+                      )
+                    : pillContent,
           ),
         ),
       ),
