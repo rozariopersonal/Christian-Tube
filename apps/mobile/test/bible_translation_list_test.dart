@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:mobile/features/engines/scripture/models/bible_version_meta.dart';
 import 'package:mobile/shared/ui/bible_translation_list.dart';
+import 'package:mobile/shared/ui/app_choice_chip.dart';
 
 const catalog = [
   BibleVersionMeta(
@@ -72,6 +73,36 @@ void main() {
     await tester.enterText(find.byType(TextField), 'KJV');
     await tester.pumpAndSettle();
     expect(expanded(), isTrue);
+  });
+
+  testWidgets('frequent versions scroll and respect availability',
+      (tester) async {
+    tester.view.devicePixelRatio = 1;
+    tester.view.physicalSize = const Size(320, 800);
+    addTearDown(tester.view.reset);
+    String? selected;
+    await tester.pumpWidget(MaterialApp(
+      home: Scaffold(
+        body: BibleTranslationList(
+          catalog: catalog,
+          languages: const ['en', 'ta'],
+          activeId: 'KJV',
+          frequentIds: const ['KJV', 'WEB', 'TA'],
+          enabled: (id) => id != 'WEB',
+          onSelect: (id) => selected = id,
+        ),
+      ),
+    ));
+    await tester.pumpAndSettle();
+    final kjv = find.widgetWithText(AppChoiceChip, 'KJV');
+    final web = find.widgetWithText(AppChoiceChip, 'WEB');
+    final ta = find.widgetWithText(AppChoiceChip, 'TA');
+    expect(tester.widget<AppChoiceChip>(kjv).selected, isTrue);
+    expect(tester.widget<AppChoiceChip>(web).onSelected, isNull);
+    await tester.ensureVisible(ta);
+    await tester.pumpAndSettle();
+    await tester.tap(ta);
+    expect(selected, 'TA');
   });
 
   test('filters languages, retains active, deduplicates and searches', () {
