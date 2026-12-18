@@ -10,7 +10,7 @@ import '../../../core/layout/content_width.dart';
 import '../../../core/theme/app_tokens.dart';
 import '../../../shared/services/library_languages_controller.dart';
 import '../../../shared/ui/app_staggered_entrance.dart';
-import '../../../shared/ui/language_dropdown.dart';
+import '../../../shared/ui/library_language_chips.dart';
 import '../controllers/article_browser_controller.dart';
 import '../models/wftw_index_entry.dart';
 import '../services/wftw_index_service.dart';
@@ -79,7 +79,7 @@ class _ArticleBrowserScreenState extends State<ArticleBrowserScreen> {
   Widget build(BuildContext context) {
     final tokens = context.tokens;
     return ListenableBuilder(
-      listenable: Listenable.merge([_controller, _controller.langController]),
+      listenable: _controller,
       builder: (context, _) {
         final state = _controller.state;
         return Scaffold(
@@ -157,7 +157,7 @@ class _ArticleBrowserScreenState extends State<ArticleBrowserScreen> {
       maxWidth: 1080,
       child: Column(
         children: [
-          _buildLanguageFilter(tokens),
+          LibraryLanguageChips(languages: _controller.pageLanguages),
           Padding(
             padding: const EdgeInsets.fromLTRB(16, 12, 16, 8),
             child: PillSearchField(
@@ -336,23 +336,6 @@ class _ArticleBrowserScreenState extends State<ArticleBrowserScreen> {
     );
   }
 
-  Widget _buildLanguageFilter(AppTokens tokens) {
-    final langState = _controller.langController.state;
-    if (langState.availableLanguages.length <= 1) {
-      return const SizedBox.shrink();
-    }
-    return Padding(
-      padding: const EdgeInsets.fromLTRB(16, 8, 16, 0),
-      child: LanguageDropdown(
-        selectedLanguages: langState.selectedLanguages,
-        availableLanguages: langState.availableLanguages,
-        itemCounts: _controller.languageCounts,
-        onLanguagesSelected: _controller.langController.selectLanguages,
-        itemNoun: 'articles',
-        headerTitle: 'Articles by Language',
-      ),
-    );
-  }
 }
 
 class _SkeletonArticleCard extends StatelessWidget {
