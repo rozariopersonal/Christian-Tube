@@ -3,6 +3,8 @@ import 'package:shared_preferences/shared_preferences.dart';
 
 import '../../core/models/channel.dart';
 import '../../core/theme/app_tokens.dart';
+import 'channel_admin_actions.dart';
+export 'channel_admin_actions.dart' show ChannelAdminAction;
 import 'channel_avatar.dart';
 import 'channel_follow_tile.dart';
 import 'channel_selection_indicator.dart';
@@ -122,6 +124,8 @@ class ChannelDirectoryHeading extends StatelessWidget {
       );
 }
 
+
+
 class ChannelDirectoryRow extends StatelessWidget {
   final Channel channel;
   final ChannelRowMode mode;
@@ -132,6 +136,7 @@ class ChannelDirectoryRow extends StatelessWidget {
   final VoidCallback? onFavourite;
   final VoidCallback? onToggleActive;
   final VoidCallback? onRemove;
+  final ChannelAdminAction? pendingAdminAction;
 
   const ChannelDirectoryRow({
     super.key,
@@ -144,6 +149,7 @@ class ChannelDirectoryRow extends StatelessWidget {
     this.onFavourite,
     this.onToggleActive,
     this.onRemove,
+    this.pendingAdminAction,
   });
 
   @override
@@ -152,7 +158,17 @@ class ChannelDirectoryRow extends StatelessWidget {
     final hasAdminActions = !onboarding && (onToggleActive != null || onRemove != null);
     final tokens = context.tokens;
     final theme = Theme.of(context);
-    final title = channel.isActive ? channel.title : '${channel.title} (Suspended)';
+    final suspendedBadge = hasAdminActions && !channel.isActive;
+    final pending = hasAdminActions ? pendingAdminAction : null;
+    final title = channel.isActive || suspendedBadge
+        ? channel.title
+        : '${channel.title} (Suspended)';
+    final titleText = Text(
+      title,
+      maxLines: 2,
+      overflow: TextOverflow.ellipsis,
+      style: theme.textTheme.titleSmall?.copyWith(fontWeight: FontWeight.w700),
+    );
     final count = channel.videoCount;
     final metadata = theme.textTheme.bodySmall?.copyWith(color: tokens.onSurfaceMuted);
 
@@ -177,8 +193,33 @@ class ChannelDirectoryRow extends StatelessWidget {
                       child: Column(
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
-                          Text(title, maxLines: 2, overflow: TextOverflow.ellipsis,
-                            style: theme.textTheme.titleSmall?.copyWith(fontWeight: FontWeight.w700)),
+                          if (suspendedBadge)
+                            Wrap(
+                              spacing: 8,
+                              runSpacing: 4,
+                              crossAxisAlignment: WrapCrossAlignment.center,
+                              children: [
+                                titleText,
+                                DecoratedBox(
+                                  decoration: BoxDecoration(
+                                    color: theme.colorScheme.errorContainer,
+                                    borderRadius: BorderRadius.circular(12),
+                                  ),
+                                  child: Padding(
+                                    padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+                                    child: Text(
+                                      'Suspended',
+                                      style: theme.textTheme.labelSmall?.copyWith(
+                                        color: theme.colorScheme.onErrorContainer,
+                                        fontWeight: FontWeight.w600,
+                                      ),
+                                    ),
+                                  ),
+                                ),
+                              ],
+                            )
+                          else
+                            titleText,
                           const SizedBox(height: 4),
                           Wrap(
                             spacing: 10,
@@ -200,99 +241,47 @@ class ChannelDirectoryRow extends StatelessWidget {
           ),
           Padding(
             padding: EdgeInsetsDirectional.only(start: hasAdminActions ? 0 : 56),
-            child: LayoutBuilder(
-              builder: (context, constraints) {
-                final actions = <Widget>[
-                if (onFavourite != null)
-                  Semantics(
-                    toggled: favourite,
-                    child: TextButton.icon(
-                      style: TextButton.styleFrom(
-                        minimumSize: const Size(48, 48),
-                        padding: hasAdminActions
-                            ? const EdgeInsets.symmetric(horizontal: 4)
-                            : null,
-                      ),
-                      onPressed: onFavourite,
-                      icon: Icon(
-                        favourite ? Icons.favorite : Icons.favorite_border,
-                        color: Colors.red,
-                        size: 18,
-                      ),
-                      label: Text(
-                        'Favourite',
-                        style: hasAdminActions
-                            ? theme.textTheme.labelLarge?.copyWith(
-                                fontSize: 13, color: tokens.onSurface,
-                              )
-                            : TextStyle(color: tokens.onSurface),
-                      ),
-                    ),
-                  ),
-                if (onboarding)
-                  Semantics(
-                    checked: selected,
-                    child: TextButton(
-                      style: TextButton.styleFrom(minimumSize: const Size(48, 48)),
-                      onPressed: onTap,
-                      child: Row(
-                        mainAxisSize: MainAxisSize.min,
-                        children: [
-                          ChannelSelectionIndicator(selected: selected),
-                          const SizedBox(width: 8),
-                          Flexible(child: Text(selected ? 'Following' : 'Follow')),
-                        ],
-                      ),
-                    ),
+            child: hasAdminActions
+                ? ChannelAdminActions(
+                    channel: channel,
+                    favourite: favourite,
+                    onFavourite: onFavourite,
+                    onFollow: onFollow,
+                    onToggleActive: onToggleActive,
+                    onRemove: onRemove,
+                    pending: pending,
                   )
-                else
-                  ChannelFollowButton(
-                    isFollowed: channel.isSubscribed,
-                    onPressed: onFollow,
-                  ),
-                if (hasAdminActions && onToggleActive != null)
-                  _ChannelAdminAction(
-                    label: channel.isActive ? 'Suspend' : 'Restore',
-                    tooltip: channel.isActive
-                        ? 'Suspend channel'
-                        : 'Restore channel',
-                    onPressed: onToggleActive!,
-                  ),
-                if (hasAdminActions && onRemove != null)
-                  _ChannelAdminAction(
-                    label: 'Remove',
-                    tooltip: 'Remove channel',
-                    color: theme.colorScheme.error,
-                    onPressed: onRemove!,
-                  ),
-                ];
-                final useSingleRow = hasAdminActions &&
-                    constraints.maxWidth >= 340 &&
-                    MediaQuery.textScalerOf(context).scale(14) <= 16;
-                if (useSingleRow) {
-                  return Row(
-                    spacing: 2,
+                : Wrap(
+                    spacing: 8,
+                    runSpacing: 4,
+                    crossAxisAlignment: WrapCrossAlignment.center,
                     children: [
-                      for (var i = 0; i < actions.length; i++)
-                        Expanded(
-                          flex: i < 2 ? 6 : 5,
-                          child: Align(
-                            alignment: AlignmentDirectional.centerStart,
-                            child: actions[i],
+                      if (onFavourite != null)
+                        Semantics(
+                          toggled: favourite,
+                          child: TextButton.icon(
+                            onPressed: onFavourite,
+                            icon: Icon(favourite ? Icons.favorite : Icons.favorite_border,
+                                color: context.tokens.favourite, size: 18),
+                            label: Text('Favourite', style: TextStyle(color: tokens.onSurface)),
                           ),
                         ),
+                      if (onboarding)
+                        Semantics(
+                          checked: selected,
+                          child: TextButton(
+                            onPressed: onTap,
+                            child: Row(mainAxisSize: MainAxisSize.min, children: [
+                              ChannelSelectionIndicator(selected: selected),
+                              const SizedBox(width: 8),
+                              Flexible(child: Text(selected ? 'Following' : 'Follow')),
+                            ]),
+                          ),
+                        )
+                      else
+                        ChannelFollowButton(isFollowed: channel.isSubscribed, onPressed: onFollow),
                     ],
-                  );
-                }
-                return Wrap(
-                  alignment: WrapAlignment.spaceBetween,
-                  spacing: hasAdminActions ? 2 : 8,
-                  runSpacing: 4,
-                  crossAxisAlignment: WrapCrossAlignment.center,
-                  children: actions,
-                );
-              },
-            ),
+                  ),
           ),
           Divider(
             height: 1,
@@ -306,40 +295,3 @@ class ChannelDirectoryRow extends StatelessWidget {
   }
 }
 
-class _ChannelAdminAction extends StatelessWidget {
-  final String label;
-  final String tooltip;
-  final Color? color;
-  final VoidCallback onPressed;
-
-  const _ChannelAdminAction({
-    required this.label,
-    required this.tooltip,
-    required this.onPressed,
-    this.color,
-  });
-
-  @override
-  Widget build(BuildContext context) => Tooltip(
-        message: tooltip,
-        excludeFromSemantics: true,
-        child: TextButton(
-          onPressed: onPressed,
-          style: TextButton.styleFrom(
-            minimumSize: const Size(48, 48),
-            visualDensity: VisualDensity.standard,
-            tapTargetSize: MaterialTapTargetSize.padded,
-            padding: const EdgeInsets.symmetric(horizontal: 4),
-            foregroundColor: color ?? context.tokens.onSurface,
-          ),
-          child: Text(
-            label,
-            semanticsLabel: tooltip,
-            style: Theme.of(context).textTheme.labelLarge?.copyWith(
-              fontSize: 13,
-              color: color,
-            ),
-          ),
-        ),
-      );
-}

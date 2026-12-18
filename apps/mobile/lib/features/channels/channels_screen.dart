@@ -4,7 +4,6 @@ import '../../core/layout/content_width.dart';
 import '../../core/models/channel.dart';
 import '../../core/models/channel_request.dart';
 import '../../core/services/user_preference_service.dart';
-import '../../core/models/video_group.dart';
 import '../../core/theme/app_tokens.dart';
 import '../../shared/ui/channel_card.dart';
 import '../../shared/ui/channel_directory.dart';
@@ -29,6 +28,8 @@ class ChannelsScreen extends StatefulWidget {
   final String? initialRequestKind;
   final AuthService? authService;
   final ChannelService? channelService;
+  @visibleForTesting
+  final Future<void> Function()? refreshPendingRequests;
 
   const ChannelsScreen({
     super.key,
@@ -36,6 +37,7 @@ class ChannelsScreen extends StatefulWidget {
     this.initialRequestKind,
     this.authService,
     this.channelService,
+    this.refreshPendingRequests,
   });
 
   @override
@@ -53,6 +55,8 @@ class _ChannelsScreenState extends State<ChannelsScreen>
   String _searchQuery = '';
   bool _wasAdmin = false;
   final Set<String> _busyRequestIds = {};
+  final Map<String, ChannelAdminAction> _channelActions = {};
+  final Set<String> _confirmingRemovalIds = {};
 
   @override
   void initState() {
@@ -66,7 +70,7 @@ class _ChannelsScreenState extends State<ChannelsScreen>
       _channelService.fetchAdminChannels();
       _channelService.fetchRequests();
 
-      AdminPendingRequestsService.instance.refresh();
+      (widget.refreshPendingRequests ?? AdminPendingRequestsService.instance.refresh)();
     } else {
       _channelService.fetchChannels();
     }
@@ -402,9 +406,10 @@ class _ChannelsScreenState extends State<ChannelsScreen>
       mode: ChannelRowMode.browse,
       favourite: favourites.ids(account).contains(ch.id),
       onFavourite: () => favourites.toggle(account, ch.id),
-      onToggleActive: isAdmin ? () => _toggleChannelActive(context, ch) : null,
+      pendingAdminAction: _channelActions[ch.id],
+      onToggleActive: isAdmin ? () => _toggleChannelActive(ch) : null,
       onRemove: isAdmin
-          ? () => _confirmDeleteChannel(context, ch.id, ch.name)
+          ? () => _confirmDeleteChannel(ch.id, ch.name)
           : null,
       onFollow: () => _channelService.toggleFollow(ch.id),
       onTap: () {
@@ -418,19 +423,36 @@ class _ChannelsScreenState extends State<ChannelsScreen>
     );
   }
 
-  Future<void> _toggleChannelActive(BuildContext context, Channel channel) async {
-    if (!_authService.isAdmin) return;
-    final ok = await _channelService.toggleChannelActive(channel);
-    if (!context.mounted) return;
-    ScaffoldMessenger.of(context).showSnackBar(
-      SnackBar(
-        content: Text(
-          ok
-              ? (channel.isActive ? 'Channel suspended' : 'Channel activated')
-              : 'Failed to update channel',
-        ),
-      ),
-    );
+  Future<void> _toggleChannelActive(Channel channel) => _runChannelAction(
+        channel.id,
+        channel.isActive ? ChannelAdminAction.suspend : ChannelAdminAction.restore,
+        () => _channelService.toggleChannelActive(channel),
+      );
+
+  Future<void> _runChannelAction(
+    String id,
+    ChannelAdminAction action,
+    Future<bool> Function() execute,
+  ) async {
+    if (!_authService.isAdmin || _channelActions.containsKey(id)) return;
+    setState(() => _channelActions[id] = action);
+    var ok = false;
+    try {
+      ok = await execute();
+    } catch (_) {
+      // A request failure must not be reported as success or change the row.
+    }
+    if (!mounted) return;
+    setState(() => _channelActions.remove(id));
+    final message = switch ((action, ok)) {
+      (ChannelAdminAction.remove, true) => 'Channel removed',
+      (ChannelAdminAction.suspend, true) => 'Channel suspended',
+      (ChannelAdminAction.restore, true) => 'Channel restored',
+      (ChannelAdminAction.remove, false) => 'Could not remove the channel. Try again.',
+      (ChannelAdminAction.suspend, false) => 'Could not suspend the channel. Try again.',
+      (ChannelAdminAction.restore, false) => 'Could not restore the channel. Try again.',
+    };
+    ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(message)));
   }
 
   Widget _buildChannelRequestsList(List<Map<String, dynamic>> requests) {
@@ -733,40 +755,45 @@ class _ChannelsScreenState extends State<ChannelsScreen>
     });
   }
 
-  void _confirmDeleteChannel(
-    BuildContext context,
-    String channelId,
-    String name,
-  ) {
-    if (!_authService.isAdmin) return;
-    showDialog(
-      context: context,
-      builder: (ctx) => AlertDialog(
-        title: const Text('Remove Channel?'),
-        content: Text(
-          'Are you sure you want to remove "$name"? All its videos will also be deleted.',
-        ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(ctx),
-            child: const Text('Cancel'),
+  Future<void> _confirmDeleteChannel(String channelId, String name) async {
+    if (!_authService.isAdmin ||
+        _channelActions.containsKey(channelId) ||
+        !_confirmingRemovalIds.add(channelId)) {
+      return;
+    }
+    try {
+      final confirmed = await showDialog<bool>(
+        context: context,
+        builder: (ctx) => AlertDialog(
+          title: const Text('Remove Channel?'),
+          content: Text(
+            'Are you sure you want to remove "$name"? All its videos will also be deleted.',
           ),
-          ElevatedButton(
-            style: ElevatedButton.styleFrom(
-              backgroundColor: Theme.of(context).colorScheme.error,
-              foregroundColor: Theme.of(context).colorScheme.onError,
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.pop(ctx, false),
+              child: const Text('Cancel'),
             ),
-            onPressed: () async {
-              Navigator.pop(ctx);
-              if (_authService.isAdmin) {
-                await _channelService.removeChannel(channelId);
-              }
-            },
-            child: const Text('Remove'),
-          ),
-        ],
-      ),
-    );
+            ElevatedButton(
+              style: ElevatedButton.styleFrom(
+                backgroundColor: Theme.of(ctx).colorScheme.error,
+                foregroundColor: Theme.of(ctx).colorScheme.onError,
+              ),
+              onPressed: () => Navigator.pop(ctx, true),
+              child: const Text('Remove'),
+            ),
+          ],
+        ),
+      );
+      if (!mounted || confirmed != true) return;
+      await _runChannelAction(
+        channelId,
+        ChannelAdminAction.remove,
+        () => _channelService.removeChannel(channelId),
+      );
+    } finally {
+      _confirmingRemovalIds.remove(channelId);
+    }
   }
 
   void _confirmRejectRequest(BuildContext context, String requestId) {
