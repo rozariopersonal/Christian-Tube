@@ -48,12 +48,12 @@ export interface BibleVersionSelectionEvent {
         [title]="maxSelections() > 1 ? 'Select up to ' + maxSelections() + ' Bible versions' : 'Select Bible version'"
         (click)="toggleOpen()"
       >
-        <span class="material-symbols-rounded pill-icon">translate</span>
+        <span class="material-symbols-rounded pill-icon" aria-hidden="true">translate</span>
         <span class="trigger-label">{{ triggerLabel() }}</span>
         @if (maxSelections() > 1 && selectedCount() > 1) {
           <span class="sel-count">{{ selectedCount() }}/{{ maxSelections() }}</span>
         }
-        <span class="material-symbols-rounded pill-caret">
+        <span class="material-symbols-rounded pill-caret" aria-hidden="true">
           {{ open() ? 'expand_less' : 'expand_more' }}
         </span>
       </button>
@@ -253,7 +253,7 @@ export interface BibleVersionSelectionEvent {
         display: inline-flex;
         align-items: center;
         gap: 6px;
-        height: 34px;
+        height: var(--search-control-height, 34px);
         max-width: 100%;
         min-width: 0;
         overflow: hidden;

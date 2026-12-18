@@ -1,14 +1,15 @@
 import { TestBed } from '@angular/core/testing';
-import { ActivatedRoute, convertToParamMap, provideRouter } from '@angular/router';
-import { of } from 'rxjs';
+import { ActivatedRoute, convertToParamMap, provideRouter, Router } from '@angular/router';
+import { BehaviorSubject } from 'rxjs';
 import { vi } from 'vitest';
 import { WebAnalyticsService } from '../../../core/analytics/web-analytics.service';
-import { ScreenClassService } from '../../../core/layout/screen-class.service';
 import { AiSearchLauncherService } from '../../../core/services/ai-search-launcher.service';
 import { BibleService } from '../../bible/services/bible.service';
 import { ChannelService } from '../../channels/services/channel.service';
 import { SermonMoment, SermonRagService } from '../services/sermon-rag.service';
 import { VideoService } from '../services/video.service';
+import { Video } from '../models/video.model';
+import { VideoLibraryService } from '../services/video-library.service';
 import { SearchComponent } from './search.component';
 
 const moment = {
@@ -26,21 +27,27 @@ const moment = {
 describe('Moments Ask AI', () => {
   const search = vi.fn<(query: string) => Promise<SermonMoment[]>>();
   const launch = vi.fn();
+  const searchVideos = vi.fn<VideoService['searchVideos']>();
   const tracks = vi.fn();
-  const isCompact = vi.fn(() => false);
+  const saved = vi.fn();
+  let params: BehaviorSubject<ReturnType<typeof convertToParamMap>>;
 
   beforeEach(() => {
     search.mockReset().mockResolvedValue([moment]);
     launch.mockReset();
-    isCompact.mockReturnValue(false);
+    searchVideos.mockReset().mockResolvedValue([]);
+    saved.mockReset();
+    params = new BehaviorSubject(convertToParamMap({}));
     TestBed.configureTestingModule({
       imports: [SearchComponent],
       providers: [
         provideRouter([]),
-        { provide: ActivatedRoute, useValue: { queryParamMap: of(convertToParamMap({})) } },
-        { provide: VideoService, useValue: {} },
+        { provide: ActivatedRoute, useValue: { queryParamMap: params } },
+        { provide: VideoService, useValue: { searchVideos } },
         { provide: BibleService, useValue: { books: () => [1] } },
-        { provide: ScreenClassService, useValue: { isCompact } },
+        { provide: VideoLibraryService, useValue: {
+          recentSearches: () => ['peace'], addRecentSearch: saved, removeRecentSearch: vi.fn(),
+        } },
         { provide: WebAnalyticsService, useValue: { trackFeatureAction: tracks } },
         { provide: ChannelService, useValue: {
           rankedChannels: () => [], subscribedIds: () => [],
@@ -57,6 +64,7 @@ describe('Moments Ask AI', () => {
     fixture.detectChanges();
     const component = fixture.componentInstance;
     component.query.set('grace');
+    component.draftQuery.set('grace');
     component.typeFilter.set('MOMENTS');
     return { fixture, component };
   }
@@ -64,7 +72,8 @@ describe('Moments Ask AI', () => {
   it('keeps idle, active, failed, and submitted-empty searches distinct', async () => {
     const { fixture, component } = setup();
     const root = fixture.nativeElement as HTMLElement;
-    expect(root.textContent).toContain('Type to search');
+    expect(root.textContent).toContain('Recent searches');
+    expect(root.textContent).not.toContain('Type to search');
     expect(root.querySelector('ca-empty-state')).toBeNull();
 
     search.mockRejectedValueOnce(new Error('Connection lost'));
@@ -85,29 +94,157 @@ describe('Moments Ask AI', () => {
       .toContain('No results for "grace".');
   });
 
-  it('submits the compact search explicitly and keeps sorting a native select', async () => {
-    isCompact.mockReturnValue(true);
+  it('submits the shared field explicitly and keeps sorting a native select', async () => {
     const fixture = TestBed.createComponent(SearchComponent);
     const component = fixture.componentInstance;
-    const submit = vi.spyOn(component, 'submitCompactSearch').mockImplementation(() => {});
+    const submit = vi.spyOn(component, 'submitSearch').mockImplementation(() => {});
     const sort = vi.spyOn(component, 'selectSort').mockImplementation(() => {});
     await fixture.whenStable();
 
     const root = fixture.nativeElement as HTMLElement;
-    const input = root.querySelector<HTMLInputElement>('input[aria-label="Search videos, Bible and channels"]')!;
+    const input = root.querySelector<HTMLInputElement>('input[aria-label="Search videos, shorts and moments"]')!;
     input.value = 'grace';
     input.dispatchEvent(new Event('input', { bubbles: true }));
     await fixture.whenStable();
-    expect(component.query()).toBe('grace');
+    expect(component.draftQuery()).toBe('grace');
+    expect(component.query()).toBe('');
     expect(submit).not.toHaveBeenCalled();
 
+    expect(root.querySelector('form app-search-input button[type="submit"]')).not.toBeNull();
+    expect(root.querySelector('form .search-ico')).toBeNull();
+    expect(root.querySelectorAll('.filter-chips button')).toHaveLength(3);
+    expect(root.querySelector('select')).toBeNull();
     root.querySelector('form')!.dispatchEvent(new Event('submit', { cancelable: true }));
     expect(submit).toHaveBeenCalledOnce();
 
+    component.filtersVisible.set(true);
+    fixture.detectChanges();
     const select = root.querySelector<HTMLSelectElement>('select[aria-label="Sort search results"]')!;
     select.value = 'latest';
     select.dispatchEvent(new Event('change', { bubbles: true }));
     expect(sort).toHaveBeenCalledWith('latest');
+  });
+
+  it('opens a prefilled Moments URL docked and uses the same field for history and reset', async () => {
+    params.next(convertToParamMap({ q: 'grace', type: 'MOMENTS' }));
+    vi.spyOn(TestBed.inject(Router), 'navigate').mockResolvedValue(true);
+    const fixture = TestBed.createComponent(SearchComponent);
+    fixture.detectChanges();
+    await fixture.whenStable();
+    fixture.detectChanges();
+    const root = fixture.nativeElement as HTMLElement;
+    const field = root.querySelector('input');
+    expect(root.querySelector('app-search-layout.is-docked')).not.toBeNull();
+    expect(search).toHaveBeenCalledWith('grace', 30);
+
+    root.querySelector<HTMLButtonElement>('[aria-label="Clear search"]')!.click();
+    fixture.detectChanges();
+    expect(root.querySelector('app-search-layout.is-docked')).toBeNull();
+
+    root.querySelector<HTMLButtonElement>('.recent-pick')!.click();
+    await fixture.whenStable();
+    fixture.detectChanges();
+    expect(root.querySelector('input')).toBe(field);
+    expect(root.querySelector('app-search-layout.is-docked')).not.toBeNull();
+    expect(search).toHaveBeenLastCalledWith('peace', 30);
+    expect(saved).toHaveBeenCalledWith('peace');
+  });
+
+  it('switches to Channels without accepting a late Moments response and resets an empty submission', async () => {
+    let resolve!: (moments: SermonMoment[]) => void;
+    search.mockImplementationOnce(() => new Promise((done) => { resolve = done; }));
+    params.next(convertToParamMap({ q: 'grace', type: 'MOMENTS' }));
+    vi.spyOn(TestBed.inject(Router), 'navigate').mockResolvedValue(true);
+
+    const fixture = TestBed.createComponent(SearchComponent);
+    fixture.detectChanges();
+    const component = fixture.componentInstance;
+    expect(component.loading()).toBe(true);
+    const root = fixture.nativeElement as HTMLElement;
+    expect(root.querySelectorAll('.filter-chips button')).toHaveLength(3);
+    params.next(convertToParamMap({ q: 'grace', type: 'CHANNELS' }));
+    resolve([moment]);
+    await fixture.whenStable();
+    expect(component.typeFilter()).toBe('CHANNELS');
+    expect(component.momentResults()).toEqual([]);
+    expect(component.loading()).toBe(false);
+
+    component.submitSearch('  ');
+    fixture.detectChanges();
+    expect(component.query()).toBe('');
+    expect(root.querySelector('app-search-layout.is-docked')).toBeNull();
+  });
+
+  it('allows idle filter selection without issuing a request or leaving matching recents', () => {
+    const nav = vi.spyOn(TestBed.inject(Router), 'navigate').mockResolvedValue(true);
+    const fixture = TestBed.createComponent(SearchComponent);
+    fixture.detectChanges();
+    const component = fixture.componentInstance;
+    const root = fixture.nativeElement as HTMLElement;
+    component.draftQuery.set('pea');
+    root.querySelectorAll<HTMLButtonElement>('.filter-chips button')[1].click();
+    fixture.detectChanges();
+    expect(component.selectedTypes()).toEqual(['SHORT']);
+    expect(root.querySelector('.recent-pick')?.textContent?.trim()).toBe('peace');
+    expect(nav).not.toHaveBeenCalled();
+    expect(searchVideos).not.toHaveBeenCalled();
+    expect(search).not.toHaveBeenCalled();
+  });
+
+  it('pairs server media types and Moments independently, and retains moment context on pagination', async () => {
+    const items = Array.from({ length: 24 }, (_, i) =>
+      ({ id: 'video-' + i, title: 'Grace', channelTitle: 'Church', viewCount: 0 } as Video));
+    searchVideos.mockResolvedValueOnce(items).mockResolvedValueOnce([]);
+    params.next(convertToParamMap({ q: 'grace' }));
+    vi.spyOn(TestBed.inject(Router), 'navigate').mockResolvedValue(true);
+    const fixture = TestBed.createComponent(SearchComponent);
+    fixture.detectChanges();
+    const component = fixture.componentInstance;
+    await vi.waitFor(() => expect(component.resultCount()).toBe(25));
+    fixture.detectChanges();
+    const root = fixture.nativeElement as HTMLElement;
+    expect(searchVideos).toHaveBeenCalledWith('grace', expect.objectContaining({ type: 'ALL', offset: 0 }));
+    expect(search).toHaveBeenCalledTimes(1);
+    expect([...root.querySelectorAll('.filter-chips button')].map((button) => button.textContent?.trim()))
+      .toEqual(['Videos', 'Shorts', 'Moments']);
+    expect(root.querySelector('.result-summary')?.textContent).toContain('25 results loaded');
+    expect(root.querySelectorAll('.result-summary button')).toHaveLength(1);
+
+    await component.loadMore(false);
+    expect(searchVideos).toHaveBeenLastCalledWith('grace', expect.objectContaining({ type: 'ALL', offset: 24 }));
+    expect(search).toHaveBeenCalledTimes(1);
+    expect(component.momentPrompt()).toHaveLength(1);
+
+    component.draftQuery.set('pea');
+    component.toggleMediaType('SHORT');
+    await vi.waitFor(() => expect(component.loading()).toBe(false));
+    expect(searchVideos).toHaveBeenLastCalledWith('grace', expect.objectContaining({ type: 'SHORT', offset: 0 }));
+    expect(search).toHaveBeenCalledTimes(1);
+    expect(component.momentPrompt()).toEqual([]);
+    expect(component.query()).toBe('grace');
+    expect(component.draftQuery()).toBe('pea');
+    expect(component.recentQueries()).toEqual(['peace']);
+
+    component.toggleMediaType('MOMENTS');
+    await vi.waitFor(() => expect(component.resultCount()).toBe(1));
+    expect(searchVideos).toHaveBeenLastCalledWith('grace', expect.objectContaining({ type: 'SHORT', offset: 0 }));
+    expect(search).toHaveBeenCalledTimes(2);
+  });
+
+  it('keeps matching Moments available if the video source fails', async () => {
+    searchVideos.mockRejectedValueOnce(new Error('Video connection lost'));
+    params.next(convertToParamMap({ q: 'grace' }));
+    const fixture = TestBed.createComponent(SearchComponent);
+    fixture.detectChanges();
+    const component = fixture.componentInstance;
+    await vi.waitFor(() => expect(component.loading()).toBe(false));
+    fixture.detectChanges();
+    const root = fixture.nativeElement as HTMLElement;
+    expect(component.resultCount()).toBe(1);
+    expect(component.hasMore()).toBe(false);
+    expect(component.momentPrompt()).toHaveLength(1);
+    expect(root.querySelector('ca-error-state [role="alert"]')?.textContent).toContain('Some results could not load');
+    expect(root.querySelector('.moment-card')).not.toBeNull();
   });
 
   it('offers Ask AI as soon as moments load, without a caption lookup', async () => {
