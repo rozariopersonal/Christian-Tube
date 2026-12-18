@@ -4,7 +4,6 @@ import '../../core/layout/content_width.dart';
 import '../../core/models/channel.dart';
 import '../../core/models/channel_request.dart';
 import '../../core/services/user_preference_service.dart';
-import '../../core/models/video_group.dart';
 import '../../core/theme/app_tokens.dart';
 import '../../shared/ui/channel_card.dart';
 import '../../shared/ui/channel_directory.dart';

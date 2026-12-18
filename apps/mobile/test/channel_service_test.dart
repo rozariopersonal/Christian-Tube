@@ -2,6 +2,7 @@ import 'dart:convert';
 import 'dart:typed_data';
 
 import 'package:dio/dio.dart';
+import 'package:mobile/core/models/channel.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:mobile/core/models/channel_request.dart';
 import 'package:mobile/core/services/user_sync_service.dart';
@@ -66,6 +67,33 @@ void main() {
     await Future<void>.delayed(const Duration(milliseconds: 150));
     await pumpEventQueue(times: 20);
   }
+
+  test('admin status changes only fall back for a missing endpoint', () async {
+    const channel = Channel(id: 'c1', title: 'Community', avatarUrl: '');
+    final adapter = StubAdapter(onFetch: (request) =>
+        ResponseBody.fromString('{}', 500));
+    final service = ChannelService.forTesting(dio: testDio(adapter))
+      ..setChannelsForTesting([channel]);
+    addTearDown(service.dispose);
+
+    expect(await service.toggleChannelActive(channel), isFalse);
+    expect(adapter.requests.map((r) => r.path), ['/api/channels/c1/suspend']);
+    expect(service.channels.single.isActive, isTrue);
+
+    adapter.requests.clear();
+    adapter.onFetch = (request) => ResponseBody.fromString(
+        '{}', request.path.startsWith('/api/') ? 404 : 200);
+    expect(await service.toggleChannelActive(channel), isTrue);
+    expect(adapter.requests.map((r) => r.path),
+        ['/api/channels/c1/suspend', '/channels/c1/suspend']);
+    expect(service.channels.single.isActive, isFalse);
+
+    adapter.requests.clear();
+    adapter.fail = true;
+    expect(await service.toggleChannelActive(service.channels.single), isFalse);
+    expect(adapter.requests.map((r) => r.path), ['/api/channels/c1/activate']);
+    expect(service.channels.single.isActive, isFalse);
+  });
 
   test('guest toggleSubscribe is device-local and makes no network calls', () async {
     final adapter = StubAdapter();

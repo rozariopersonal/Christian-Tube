@@ -480,12 +480,9 @@ class ChannelService extends ChangeNotifier {
   Future<bool> toggleChannelActive(Channel ch) async {
     final action = ch.isActive ? 'suspend' : 'activate';
     try {
-      dynamic response;
-      try {
-        response = await _dio.post('/api/channels/${ch.id}/$action');
-      } catch (_) {
-        response = await _dio.post('/channels/${ch.id}/$action');
-      }
+      final response = await _with404Fallback(
+        (prefix) => _dio.post('$prefix/channels/${ch.id}/$action'),
+      );
       if (response.statusCode == 200 || response.statusCode == 201) {
         final idx = _channels.indexWhere((c) => c.id == ch.id);
         if (idx != -1) {
