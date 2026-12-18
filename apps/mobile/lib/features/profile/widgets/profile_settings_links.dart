@@ -171,8 +171,7 @@ class _ProfileUpdateActionState extends State<ProfileUpdateAction> {
       );
 }
 
-/// Keep subtitles on one line down to 85% of the scaled body size.
-/// At extreme sizes the visible text can ellipsize; semantics retains it all.
+/// Scale down only when the available width cannot fit the full subtitle.
 class _FittedSubtitle extends StatelessWidget {
   final String text;
   const _FittedSubtitle(this.text);
@@ -182,23 +181,14 @@ class _FittedSubtitle extends StatelessWidget {
     final style = Theme.of(context).textTheme.bodyMedium!.copyWith(
           color: context.tokens.onSurfaceMuted,
         );
-    return LayoutBuilder(builder: (context, constraints) {
-      final scaler = MediaQuery.textScalerOf(context);
-      final painter = TextPainter(
-        text: TextSpan(text: text, style: style),
-        textDirection: Directionality.of(context),
-        textScaler: scaler,
-        maxLines: 1,
-      )..layout();
-      final factor = painter.width > constraints.maxWidth
-          ? (constraints.maxWidth / painter.width)
-              .clamp((13 / style.fontSize!).clamp(0.85, 1.0), 1.0)
-          : 1.0;
-      painter.dispose();
-      return Text(text,
+    return FittedBox(
+      fit: BoxFit.scaleDown,
+      alignment: AlignmentDirectional.centerStart,
+      child: Text(text,
+          softWrap: false,
           maxLines: 1,
-          overflow: TextOverflow.ellipsis,
-          style: style.copyWith(fontSize: style.fontSize! * factor));
-    });
+          overflow: TextOverflow.visible,
+          style: style),
+    );
   }
 }
