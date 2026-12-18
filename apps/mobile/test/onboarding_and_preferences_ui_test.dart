@@ -119,13 +119,13 @@ void main() {
       await tester.pumpAndSettle();
 
       // Unchecking the sole language shows a guard snackbar and keeps 'en'.
-      await tester.tap(find.widgetWithText(CheckboxListTile, 'English'));
+      await tester.tap(find.widgetWithText(ListTile, 'English'));
       await tester.pumpAndSettle();
       expect(find.text('At least one language is required'), findsOneWidget);
       expect(prefService.preferences.languages, equals(['en']));
 
       // Selecting Tamil adds 'ta'.
-      await tester.tap(find.widgetWithText(CheckboxListTile, 'Tamil'));
+      await tester.tap(find.widgetWithText(ListTile, 'Tamil'));
       await tester.pump();
       await tester.pump(const Duration(milliseconds: 300));
       expect(prefService.preferences.languages, containsAll(['en', 'ta']));

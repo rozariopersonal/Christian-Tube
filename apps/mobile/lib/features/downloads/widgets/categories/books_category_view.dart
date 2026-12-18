@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 
 import '../../../../core/dimens.dart';
 import '../../../../core/theme/app_tokens.dart';
+import '../../../../shared/ui/media_card_title.dart';
 import '../../../books/models/book.dart';
 import '../../controllers/downloads_controller.dart';
 import '../../models/download_category.dart';
@@ -289,10 +290,8 @@ class BookDownloadCard extends StatelessWidget {
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
-                        Text(
+                        MediaCardTitle(
                           book.title,
-                          maxLines: 2,
-                          overflow: TextOverflow.ellipsis,
                           style: textTheme.titleSmall?.copyWith(
                             color: tokens.onSurface,
                             fontWeight: FontWeight.w700,

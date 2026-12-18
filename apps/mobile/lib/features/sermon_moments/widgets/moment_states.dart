@@ -134,6 +134,7 @@ class _MomentMessage extends StatelessWidget {
             ),
             const SizedBox(height: 14),
             SearchChipButton(
+              useOnboardingStyle: true,
               label: actionLabel,
               selected: true,
               onTap: onAction,

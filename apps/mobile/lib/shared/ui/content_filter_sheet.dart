@@ -56,6 +56,7 @@ class ContentFilterSheetResult {
 /// Stages changes locally and commits only when `Apply` / `Show all <Noun>` is
 /// tapped; backdrop taps and swipe dismissals discard staged edits.
 class ContentFilterSheet extends StatefulWidget {
+  final bool useOnboardingChipStyle;
   final String itemNoun;
   final List<FilterStatusOption> statusOptions;
   final String initialStatus;
@@ -72,6 +73,7 @@ class ContentFilterSheet extends StatefulWidget {
 
   const ContentFilterSheet({
     super.key,
+    this.useOnboardingChipStyle = false,
     required this.itemNoun,
     required this.statusOptions,
     this.initialStatus = 'all',
@@ -87,6 +89,7 @@ class ContentFilterSheet extends StatefulWidget {
   static Future<ContentFilterSheetResult?> show(
     BuildContext context, {
     required String itemNoun,
+    bool useOnboardingChipStyle = false,
     required List<FilterStatusOption> statusOptions,
     String initialStatus = 'all',
     List<String> categories = const [],
@@ -109,6 +112,7 @@ class ContentFilterSheet extends StatefulWidget {
       constraints: isCompact ? null : const BoxConstraints(maxWidth: 640),
       builder: (_) => ContentFilterSheet(
         itemNoun: itemNoun,
+        useOnboardingChipStyle: useOnboardingChipStyle,
         statusOptions: statusOptions,
         initialStatus: initialStatus,
         categories: categories,
@@ -302,6 +306,8 @@ class _ContentFilterSheetState extends State<ContentFilterSheet> {
                               children: [
                                 for (final option in widget.statusOptions)
                                   SearchChipButton(
+                                    useOnboardingStyle:
+                                        widget.useOnboardingChipStyle,
                                     label: option.label,
                                     selected: _status == option.id,
                                     onTap: () =>
@@ -334,6 +340,8 @@ class _ContentFilterSheetState extends State<ContentFilterSheet> {
                               children: [
                                 for (final cat in widget.categories)
                                   SearchChipButton(
+                                    useOnboardingStyle:
+                                        widget.useOnboardingChipStyle,
                                     label: cat,
                                     selected: _category == cat,
                                     onTap: () =>
@@ -369,6 +377,8 @@ class _ContentFilterSheetState extends State<ContentFilterSheet> {
                               children: [
                                 for (final group in widget.groups!)
                                   SearchChipButton(
+                                    useOnboardingStyle:
+                                        widget.useOnboardingChipStyle,
                                     label: group.name,
                                     maxWidth: 180,
                                     leading: GroupAvatar(

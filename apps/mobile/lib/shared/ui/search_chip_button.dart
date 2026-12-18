@@ -1,8 +1,9 @@
 import 'package:flutter/material.dart';
 
+import '../../core/dimens.dart';
 import '../../core/theme/app_tokens.dart';
 
-/// Unified `8px`-radius chip-style button used across Search, Feed filter bars,
+/// Compact chip-style button used across Search, Feed filter bars,
 /// filter sheets, and mode toggles.
 class SearchChipButton extends StatelessWidget {
   final String label;
@@ -14,6 +15,7 @@ class SearchChipButton extends StatelessWidget {
   /// Paints the selected state in the accent color instead of inverse-surface.
   final bool accentSelected;
   final bool outlined;
+  final bool useOnboardingStyle;
   final bool enabled;
   final bool isLoading;
   final double? maxWidth;
@@ -30,6 +32,7 @@ class SearchChipButton extends StatelessWidget {
     this.selected = false,
     this.accentSelected = false,
     this.outlined = false,
+    this.useOnboardingStyle = false,
     this.enabled = true,
     this.isLoading = false,
     this.maxWidth,
@@ -41,14 +44,20 @@ class SearchChipButton extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final tokens = context.tokens;
-    final selBg = accentSelected ? context.accent : tokens.onSurface;
-    final selFg = accentSelected
-        ? Theme.of(context).colorScheme.onPrimary
+    final scheme = Theme.of(context).colorScheme;
+    final radius = BorderRadius.circular(
+      useOnboardingStyle ? AppDimens.radiusPill : 8,
+    );
+    final selBg = useOnboardingStyle
+        ? scheme.primary
+        : (accentSelected ? context.accent : tokens.onSurface);
+    final selFg = useOnboardingStyle || accentSelected
+        ? scheme.onPrimary
         : tokens.surface;
     final bgColor = selected ? selBg : tokens.surfaceVariant;
     final fgColor = selected ? selFg : tokens.onSurfaceMuted;
     final activeFg = selected ? selFg : tokens.onSurface;
-    final labelColor = outlined ? activeFg : fgColor;
+    final labelColor = outlined || useOnboardingStyle ? activeFg : fgColor;
 
     final inner = Container(
       constraints: const BoxConstraints(minHeight: 34),
@@ -80,15 +89,14 @@ class SearchChipButton extends StatelessWidget {
               overflow: TextOverflow.ellipsis,
               style: TextStyle(
                 fontSize: 13,
-                fontWeight: selected ? FontWeight.bold : FontWeight.w600,
+                fontWeight: useOnboardingStyle
+                    ? (selected ? FontWeight.w600 : FontWeight.w500)
+                    : (selected ? FontWeight.bold : FontWeight.w600),
                 color: labelColor,
               ),
             ),
           ),
-          if (trailing != null) ...[
-            const SizedBox(width: 6),
-            trailing!,
-          ],
+          if (trailing != null) ...[const SizedBox(width: 6), trailing!],
         ],
       ),
     );
@@ -100,24 +108,17 @@ class SearchChipButton extends StatelessWidget {
           )
         : inner;
 
-    final BorderSide side = outlined && !selected
-        ? BorderSide(color: tokens.surfaceBorder, width: 1)
+    final BorderSide side = useOnboardingStyle || (outlined && !selected)
+        ? BorderSide(color: selected ? selBg : tokens.surfaceBorder)
         : BorderSide.none;
 
     final Widget surface = Material(
       color: bgColor,
-      shape: RoundedRectangleBorder(
-        borderRadius: BorderRadius.circular(8),
-        side: side,
-      ),
+      shape: RoundedRectangleBorder(borderRadius: radius, side: side),
       clipBehavior: Clip.antiAlias,
       child: !enabled || onTap == null
           ? constrained
-          : InkWell(
-              onTap: onTap,
-              borderRadius: BorderRadius.circular(8),
-              child: constrained,
-            ),
+          : InkWell(onTap: onTap, borderRadius: radius, child: constrained),
     );
 
     return Semantics(

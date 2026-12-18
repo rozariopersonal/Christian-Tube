@@ -74,6 +74,7 @@ class SearchIdleState extends StatelessWidget {
                   children: [
                     for (final topic in topics)
                       SearchChipButton(
+                        useOnboardingStyle: true,
                         label: topic,
                         outlined: true,
                         onTap: () => onSelectTopic(topic),
@@ -117,8 +118,14 @@ class SearchNoResultsState extends StatelessWidget {
         runSpacing: 8,
         children: [
           if (showTryAll)
-            SearchChipButton(label: 'Try All', selected: true, onTap: onTryAll),
+            SearchChipButton(
+              useOnboardingStyle: true,
+              label: 'Try All',
+              selected: true,
+              onTap: onTryAll,
+            ),
           SearchChipButton(
+            useOnboardingStyle: true,
             label: 'Clear search',
             outlined: true,
             onTap: onClear,

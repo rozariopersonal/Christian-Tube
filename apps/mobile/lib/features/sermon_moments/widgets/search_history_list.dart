@@ -82,7 +82,11 @@ class SearchHistoryList extends StatelessWidget {
                 runSpacing: 8,
                 children: [
                   for (final s in tryAsking)
-                    SearchChipButton(label: s, onTap: () => onSelect(s)),
+                    SearchChipButton(
+                      useOnboardingStyle: true,
+                      label: s,
+                      onTap: () => onSelect(s),
+                    ),
                 ],
               ),
             ],

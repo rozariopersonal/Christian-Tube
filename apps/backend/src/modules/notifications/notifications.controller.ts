@@ -93,6 +93,12 @@ export class ArticleNoticeIngestController {
     return this.audio.ingest(secret, body);
   }
 
+  @Post('articles/baseline')
+  @HttpCode(200)
+  baseline(@Headers('x-content-relay-secret') secret: string | undefined, @Body() body: unknown) {
+    return this.articles.baseline(secret, body);
+  }
+
   @Post('articles')
   @HttpCode(200)
   ingest(@Headers('x-content-relay-secret') secret: string | undefined, @Body() body: unknown) {
