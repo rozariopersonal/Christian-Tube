@@ -1,0 +1,43 @@
+name: Isolated Android search widget review
+on:
+  push:
+    branches: [agent/android-search-widget-fixtures]
+permissions:
+  contents: read
+jobs:
+  review:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    defaults:
+      run:
+        working-directory: apps/mobile
+    steps:
+      - uses: actions/checkout@v4
+      - uses: subosito/flutter-action@v2
+        with:
+          flutter-version: '3.47.5'
+          channel: stable
+          cache: true
+      - run: flutter pub get
+      - name: Run focused search regression tests
+        run: >-
+          flutter test --reporter expanded --concurrency=1
+          test/pill_search_field_test.dart
+          test/audio_library_screen_test.dart
+          test/article_browser_screen_test.dart
+          test/content_filter_ui_test.dart
+          test/bible_search_screen_test.dart
+          test/core/services/ai_search_options_test.dart
+          test/downloads_manager_test.dart
+          test/features/search/search_screen_test.dart
+      - name: Capture actual Flutter route fixtures
+        if: always()
+        run: flutter test --reporter expanded --concurrency=1 test/android_search_route_capture_test.dart
+      - name: Save rendered captures
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: android-search-capture
+          path: apps/mobile/search-captures/*.png
+          if-no-files-found: error
+          retention-days: 7
