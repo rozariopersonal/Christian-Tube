@@ -4,7 +4,7 @@ async function mockBackendAndCdn(page: Page): Promise<void> {
   if (process.env['E2E_LIVE'] === '1') {
     return;
   }
-  await page.route('https://christianapp-zjdh.onrender.com/**', async (route) => {
+  await page.route(/^https?:\/\/(christianapp-zjdh\.onrender\.com|127\.0\.0\.1:3000|localhost:3000)\//, async (route) => {
     const url = route.request().url();
     if (url.includes('/api/videos/v1')) {
       return route.fulfill({
@@ -252,6 +252,72 @@ async function mockBackendAndCdn(page: Page): Promise<void> {
 }
 
 test.describe('ChristianApp Web E2E', () => {
+  for (const width of [320, 1024]) {
+    test(`playlist sheets contain focus and dismiss at ${width}px`, async ({ page }) => {
+      await page.setViewportSize({ width, height: 680 });
+      await mockBackendAndCdn(page);
+      await page.goto('/playlists');
+
+      const trigger = page.getByRole('button', { name: /New Playlist/ }).first();
+      await trigger.focus();
+      await page.keyboard.press('Enter');
+
+      const sheet = page.getByRole('dialog', { name: 'New Playlist' });
+      await expect(sheet).toBeVisible();
+      await expect(sheet.getByRole('button', { name: 'Close', exact: true })).toBeFocused();
+      await expect(page.locator('html')).toHaveCSS('overflow', 'hidden');
+      await page.keyboard.press('Shift+Tab');
+      expect(await sheet.evaluate(dialog => dialog.contains(document.activeElement))).toBe(true);
+      for (let i = 0; i < 8; i++) {
+        await page.keyboard.press('Tab');
+        expect(await sheet.evaluate(dialog =>
+          dialog.contains(document.activeElement),
+        )).toBe(true);
+      }
+
+      await page.keyboard.press('Escape');
+      await expect(sheet).toHaveCount(0);
+      await expect(trigger).toBeFocused();
+      await expect(page.locator('html')).not.toHaveCSS('overflow', 'hidden');
+
+      await page.keyboard.press('Enter');
+      await expect(sheet).toBeVisible();
+      const bounds = (await sheet.boundingBox())!;
+      if (width < 600) {
+        expect(Math.round(bounds.y + bounds.height)).toBe(680);
+      } else {
+        expect(bounds.width).toBeLessThanOrEqual(640);
+        expect(Math.round(bounds.y + bounds.height / 2)).toBe(340);
+      }
+      // Use coordinates outside the panel to exercise the real native backdrop.
+      await page.mouse.click(5, 5);
+      await expect(sheet).toHaveCount(0);
+      await expect(trigger).toBeFocused();
+    });
+  }
+
+  test('video actions hand keyboard focus to the save sheet and back', async ({ page }) => {
+    await mockBackendAndCdn(page);
+    await page.goto('/feed');
+    const actions = page.getByRole('button', { name: 'Video actions', exact: true }).first();
+    await actions.focus();
+    await page.keyboard.press('Enter');
+    await expect(actions).toHaveAttribute('aria-expanded', 'true');
+    await page.keyboard.press('Tab');
+    await expect(page.getByRole('button', { name: /Add to queue/ }).first()).toBeFocused();
+    await page.keyboard.press('Escape');
+    await expect(actions).toBeFocused();
+    await expect(actions).toHaveAttribute('aria-expanded', 'false');
+
+    await page.keyboard.press('Enter');
+    await page.getByRole('button', { name: /Save to playlist/ }).click();
+    const sheet = page.getByRole('dialog', { name: 'Save video to...' });
+    await expect(sheet).toBeVisible();
+    await sheet.getByRole('button', { name: 'Close', exact: true }).click();
+    await expect(sheet).toHaveCount(0);
+    await expect(actions).toBeFocused();
+  });
+
   test('navigates Videos, Watch, Channels, Bible, Books, Audio, Settings & Onboarding', async ({
     page,
   }) => {

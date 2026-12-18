@@ -650,12 +650,11 @@ class _ChapterCopyrightFooter extends StatelessWidget {
     String notice,
   ) {
     final tokens = context.tokens;
-    showModalBottomSheet<void>(
+    showAdaptiveBottomSheet<void>(
       context: context,
       isScrollControlled: true,
       useSafeArea: true,
       backgroundColor: tokens.surface,
-      constraints: const BoxConstraints(maxWidth: 640),
       shape: const RoundedRectangleBorder(
         borderRadius: BorderRadius.vertical(top: Radius.circular(20)),
       ),

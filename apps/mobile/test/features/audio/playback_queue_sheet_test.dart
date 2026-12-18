@@ -325,7 +325,7 @@ void main() {
 
         expect(find.text('Playback Queue (3 Tracks)'), findsOneWidget);
         expect(find.text('Clear'), findsOneWidget);
-        expect(tester.getSize(find.byType(BottomSheet)).width, width);
+        expect(tester.getSize(find.byType(BottomSheet)).width, width <= 640 ? width : 640);
         expect(tester.takeException(), isNull);
         controller.dispose();
       });

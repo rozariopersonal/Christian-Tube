@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import '../../../../core/layout/adaptivity.dart';
+import '../../../../core/layout/content_width.dart';
 import '../../../../core/theme/app_tokens.dart';
 import '../models/bible_version_meta.dart';
 
@@ -33,7 +34,7 @@ class BibleVersionInfoSheet extends StatelessWidget {
       );
     }
 
-    return showModalBottomSheet<void>(
+    return showAdaptiveBottomSheet<void>(
       context: context,
       isScrollControlled: true,
       backgroundColor: Colors.transparent,
