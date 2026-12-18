@@ -1,53 +1,33 @@
-name: Isolated Android search widget review
+name: Isolated Flutter shard teardown verification
 on:
   push:
     branches: [agent/android-search-widget-fixtures]
 permissions:
   contents: read
 jobs:
-  review:
+  verify:
     runs-on: ubuntu-24.04
-    timeout-minutes: 20
-    defaults:
-      run:
-        working-directory: apps/mobile
+    timeout-minutes: 15
     steps:
       - uses: actions/checkout@v4
+      - run: node --test scripts/flutter-test-batches.test.mjs
       - uses: subosito/flutter-action@v2
         with:
           flutter-version: '3.47.5'
           channel: stable
           cache: true
       - run: flutter pub get
-      - name: Run focused search regression tests
-        run: >-
-          flutter test --reporter expanded --concurrency=1
-          test/pill_search_field_test.dart
-          test/audio_library_screen_test.dart
-          test/article_browser_screen_test.dart
-          test/content_filter_ui_test.dart
-          test/bible_search_screen_test.dart
-          test/core/services/ai_search_options_test.dart
-          test/downloads_manager_test.dart
-          test/features/search/search_screen_test.dart
-          test/features/search/moments_thumbnail_preview_test.dart
-          test/channels_admin_inline_test.dart
-          test/onboarding_search_chips_test.dart
-          test/bible_version_picker_modal_test.dart
-          test/language_picker_checkbox_test.dart
-          test/double_tap_dictionary_test.dart
-          test/songs_widget_test.dart
-      - name: Capture actual Flutter route fixtures
-        if: always()
+        working-directory: apps/mobile
+      - name: Verify previously failed shard with mandatory coverage
+        run: node scripts/flutter-test-batches.mjs shard 1
+      - name: Verify expected isolated suite LCOV and all manifests
         run: |
-          FLUTTER_REVIEW_SDK="$(dirname "$(dirname "$(realpath "$(command -v flutter)")")")"
-          export REVIEW_MATERIAL_FONT="$FLUTTER_REVIEW_SDK/bin/cache/artifacts/material_fonts/MaterialIcons-Regular.otf"
-          flutter test --reporter expanded --concurrency=1 test/android_search_route_capture_test.dart
-      - name: Save rendered captures
-        if: always()
-        uses: actions/upload-artifact@v4
-        with:
-          name: android-search-capture
-          path: apps/mobile/search-captures/*.png
-          if-no-files-found: error
-          retention-days: 7
+          node --input-type=module -e '
+            import fs from "node:fs";
+            const dir = "apps/mobile/coverage/pr-shard";
+            const files = [1, 2, 3, 4].map(i => JSON.parse(fs.readFileSync(`${dir}/batch-${i}.json`)));
+            if (JSON.stringify(files.at(-1)) !== "[\"test/audio_track_url_resolution_test.dart\"]") process.exit(1);
+            if (new Set(files.flat()).size !== files.flat().length) process.exit(1);
+            const lcov=fs.readFileSync(`${dir}/batch-4.info`, "utf-8");
+            if (!lcov.includes("lib/features/audio/models/audio_track.dart") || !lcov.includes("end_of_record")) process.exit(1);
+          '

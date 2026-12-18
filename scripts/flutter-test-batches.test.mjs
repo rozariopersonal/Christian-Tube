@@ -109,3 +109,26 @@ test('fan-in rejects missing or wrong inventory and retains complete coverage', 
   assert.throws(() => mergeShardReports(groups, (i) => ({ ...success(i), report: i ? '' : one })),
     /incomplete line coverage/);
 });
+
+
+test('isolates the native-teardown suite without changing other batches or making its coverage optional', () => {
+  const audio = 'test/audio_track_url_resolution_test.dart';
+  const files = [audio, ...Array.from({ length: 24 }, (_, i) => `test/${i}_test.dart`)];
+  const original = partitionTests(files, 12);
+  const index = original.findIndex((batch) => batch.includes(audio));
+  const groups = groupBatches(files, 4, 3);
+  const shard = Math.floor(index / 3);
+  assert.deepEqual(groups[shard].at(-1), [audio]);
+  assert.deepEqual(groups.flat().filter((batch) => !batch.includes(audio)),
+    original.map((batch) => batch.filter((file) => file !== audio)));
+  assert.deepEqual(groups.flat(2).sort(), [...files].sort());
+  const reportFor = (shard, batch) => ({
+    files: groups[shard][batch - 1],
+    report: groups[shard][batch - 1].includes(audio) ? two : one,
+  });
+  assert.match(mergeShardReports(groups, reportFor), /SF:lib\/b\.dart/);
+  assert.throws(() => mergeShardReports(groups, (shard, batch) => {
+    const r = reportFor(shard, batch);
+    return r.files.includes(audio) ? { ...r, report: '' } : r;
+  }), /Missing or incomplete line coverage/);
+});
