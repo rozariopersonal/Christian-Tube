@@ -258,7 +258,10 @@ void main() {
     await tester.pump();
     expect(videos.favouriteOnly, isFalse);
     expect(videos.watchStatus, 'all');
+    await tester.pumpAndSettle();
     await tester.pumpWidget(const SizedBox());
+    // Drain the mocked initial feed request and its final zero-delay Dio task.
+    await tester.pump(const Duration(milliseconds: 100));
   });
 
   testWidgets(
