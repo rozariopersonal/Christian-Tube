@@ -232,21 +232,6 @@ class _SearchScreenState extends State<SearchScreen> {
     );
   }
 
-  void _selectTopic(String topic) {
-    AnalyticsService.instance.trackFeatureAction(
-      'video_search',
-      'search_query',
-      metadata: {'filter': _controller.state.filter.name, 'topic': topic},
-    );
-    _textController.value = TextEditingValue(
-      text: topic,
-      selection: TextSelection.collapsed(offset: topic.length),
-    );
-    FocusScope.of(context).unfocus();
-    _scrollToTop();
-    _controller.search(topic);
-  }
-
   void _clearSearch() {
     _textController.clear();
     _controller.clear();
@@ -486,7 +471,7 @@ class _SearchScreenState extends State<SearchScreen> {
     );
   }
 
-  Widget _buildBody(BuildContext context, VideoSearchState state) {
+  Widget? _buildBody(BuildContext context, VideoSearchState state) {
     if (state.isLoading && !state.hasResultsForActiveTab) {
       return Semantics(
         liveRegion: true,
@@ -509,14 +494,8 @@ class _SearchScreenState extends State<SearchScreen> {
 
     if (!state.hasSearched) {
       final items = _history.suggestions(_textController.text);
-      if (items.isEmpty) return SearchIdleState(onSelectTopic: _selectTopic);
-      return _historyList(
-        title: 'Recent searches',
-        items: items,
-        tip: _textController.text.trim().isEmpty
-            ? 'Tip: turn on Moments to find the exact minute a topic is preached.'
-            : null,
-      );
+      if (items.isEmpty) return null;
+      return _historyList(title: 'Recent searches', items: items);
     }
 
     if (!state.hasResultsForActiveTab) {
@@ -563,24 +542,14 @@ class _SearchScreenState extends State<SearchScreen> {
     );
   }
 
-  static const List<String> _momentIdeas = [
-    'Why do Christians suffer?',
-    'Walking in the Spirit',
-    'Fear of death',
-  ];
-
   Widget _historyList({
     required String title,
     required List<String> items,
-    List<String> tryAsking = const [],
-    String? tip,
   }) {
     return SearchHistoryList(
       title: title,
       items: items,
       prefix: _textController.text,
-      tryAsking: tryAsking,
-      tip: tip,
       onSelect: _selectHistory,
       onFill: _fillText,
       onRemove: _history.remove,
@@ -588,14 +557,12 @@ class _SearchScreenState extends State<SearchScreen> {
     );
   }
 
-  Widget _buildMomentBody() {
+  Widget? _buildMomentBody() {
     final st = _moments.state;
     if (st.status == MomentSearchStatus.idle) {
-      return _historyList(
-        title: 'Recent moment searches',
-        items: _history.suggestions(_textController.text),
-        tryAsking: _momentIdeas,
-      );
+      final items = _history.suggestions(_textController.text);
+      if (items.isEmpty) return null;
+      return _historyList(title: 'Recent moment searches', items: items);
     }
     return MomentSearchBody(
       state: st,

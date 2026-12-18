@@ -1,7 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:go_router/go_router.dart';
-import 'package:mobile/core/config/app_config.dart';
 import 'package:mobile/core/layout/shell_back_handler.dart';
 import 'package:mobile/core/models/playlist.dart';
 import 'package:mobile/core/models/short.dart';
@@ -261,6 +260,7 @@ void main() {
         );
         await tester.pumpAndSettle();
         expect(find.text('Moments'), findsOneWidget);
+        expect(find.text('Search videos & shorts'), findsNothing);
         expect(find.byIcon(Icons.sort_rounded), findsOneWidget);
 
         await tester.ensureVisible(find.text('Moments'));
@@ -268,6 +268,7 @@ void main() {
         await tester.pumpAndSettle();
         expect(find.byIcon(Icons.sort_rounded), findsNothing);
         expect(find.text('Search sermon moments…'), findsOneWidget);
+        expect(find.text('Try asking'), findsNothing);
         final field = find.byKey(const ValueKey('media-search-field'));
         final centeredTop = tester.getTopLeft(field).dy;
 
@@ -357,11 +358,11 @@ void main() {
       expect(tester.takeException(), isNull);
     });
 
-    testWidgets('idle topic chip triggers search and updates text field',
+    testWidgets('real recent query stays below the pill and can be rerun',
         (tester) async {
-      final originalCategories = AppConfig.defaultCategories;
-      AppConfig.defaultCategories = const ['All', 'Sermons', 'Worship'];
-      addTearDown(() => AppConfig.defaultCategories = originalCategories);
+      SharedPreferences.setMockInitialValues({
+        'search_history_video': <String>['Sermons'],
+      });
 
       final service = _FakeSearchService(videos: [_video('v1')]);
       final controller = VideoSearchController(service: service);
@@ -380,7 +381,9 @@ void main() {
       );
       await tester.pumpAndSettle();
 
-      expect(find.text('Search videos & shorts'), findsOneWidget);
+      expect(find.text('Search videos & shorts'), findsNothing);
+      expect(find.text('Recent searches'), findsOneWidget);
+      expect(find.text('Worship'), findsNothing);
       final searchField = find.byKey(const ValueKey('media-search-field'));
       final idleTop = tester.getTopLeft(searchField).dy;
       expect(idleTop, greaterThan(100));

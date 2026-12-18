@@ -132,7 +132,7 @@ class _BibleSearchScreenState extends State<BibleSearchScreen> {
             key: const ValueKey('bible-search-field'),
             controller: _textController,
             focusNode: _focusNode,
-            hintText: 'Search verses, topics, or John 3:16...',
+            hintText: 'Search Bible',
             onSubmitted: _submitSearch,
             onClear: _clearSearch,
           ),
@@ -140,11 +140,11 @@ class _BibleSearchScreenState extends State<BibleSearchScreen> {
             scopes: _controller.availableScopes,
             selectedScope: state.scope,
             activeVersionId: state.versionId,
-            currentBookLabel: widget.currentBook,
+            currentBookLabel: _controller.currentBookName,
             onSelectScope: _controller.setScope,
             onSelectVersion: _controller.setVersion,
           ),
-          body: _buildResultsBody(context, state),
+          body: state.hasSearched ? _buildResultsBody(context, state) : null,
         ),
       ),
     );
@@ -156,7 +156,7 @@ class _BibleSearchScreenState extends State<BibleSearchScreen> {
 
     final hits = state.filteredResults;
     final directRef = state.directRef;
-    final noResults = state.hasSearched && hits.isEmpty && directRef == null;
+    final noResults = hits.isEmpty && directRef == null;
 
     return CustomScrollView(
       slivers: [
@@ -186,7 +186,7 @@ class _BibleSearchScreenState extends State<BibleSearchScreen> {
               ),
             ),
           )
-        else if (!state.hasSearched || noResults)
+        else if (noResults)
           SliverFillRemaining(
             hasScrollBody: false,
             child: Center(
@@ -196,16 +196,13 @@ class _BibleSearchScreenState extends State<BibleSearchScreen> {
                   mainAxisSize: MainAxisSize.min,
                   children: [
                     Icon(
-                      noResults ? Icons.search_off : Icons.menu_book_outlined,
+                      Icons.search_off,
                       size: 48,
                       color: tokens.onSurfaceDisabled,
                     ),
                     const SizedBox(height: 12),
                     Text(
-                      noResults
-                          ? 'No matching verses found for "${state.query}"'
-                          : 'Type a phrase, story, or reference and tap Search\n'
-                              '(e.g. "jesus wept", "dry bones", "John 3:16")',
+                      'No matching verses found for "${state.query}"',
                       style: theme.textTheme.bodyMedium?.copyWith(
                         color: tokens.onSurfaceMuted,
                       ),
@@ -284,30 +281,46 @@ class _FilterBar extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return SingleChildScrollView(
-      scrollDirection: Axis.horizontal,
-      primary: false,
-      child: Row(
-        children: [
-          BibleVersionPill(
-            activeVersionId: activeVersionId,
-            onSelectVersion: onSelectVersion,
+    // The current book is contextual. Keep all scope labels visible instead
+    // of clipping a horizontal strip at narrow widths or large text sizes.
+    final order = [
+      if (scopes.contains(BibleSearchScope.book)) BibleSearchScope.book,
+      if (scopes.contains(BibleSearchScope.ot)) BibleSearchScope.ot,
+      if (scopes.contains(BibleSearchScope.nt)) BibleSearchScope.nt,
+      if (scopes.contains(BibleSearchScope.all)) BibleSearchScope.all,
+    ];
+
+    return Column(
+      mainAxisSize: MainAxisSize.min,
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Semantics(
+          label: 'Bible search scope',
+          container: true,
+          explicitChildNodes: true,
+          child: Wrap(
+            spacing: 8,
+            runSpacing: 6,
+            children: [
+              for (final scope in order)
+                AppChoiceChip(
+                  label: scope == BibleSearchScope.book
+                      ? currentBookLabel ?? scope.label
+                      : scope.label,
+                  selected: scope == selectedScope,
+                  onSelected: (_) => onSelectScope(scope),
+                ),
+            ],
           ),
-          const SizedBox(width: 8),
-          for (final scope in scopes) ...[
-            AppChoiceChip(
-              label: scope == BibleSearchScope.book &&
-                      currentBookLabel != null &&
-                      currentBookLabel!.isNotEmpty
-                  ? currentBookLabel!
-                  : scope.label,
-              selected: scope == selectedScope,
-              onSelected: (_) => onSelectScope(scope),
-            ),
-            const SizedBox(width: 8),
-          ],
-        ],
-      ),
+        ),
+        const SizedBox(height: 6),
+        BibleVersionPill(
+          activeVersionId: activeVersionId,
+          onSelectVersion: onSelectVersion,
+          showFullVersionName: true,
+          showNativeScript: false,
+        ),
+      ],
     );
   }
 }

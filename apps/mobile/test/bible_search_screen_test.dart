@@ -40,13 +40,17 @@ class _FakeBibleSearchService extends BibleSearchService {
   }
 }
 
-Widget _wrapWithSize(Widget child, double width) {
-  return MediaQuery(
-    data: MediaQueryData(size: Size(width, 800)),
-    child: MaterialApp(
-      theme: ThemeData.dark().copyWith(extensions: const [AppTokens.dark]),
-      home: child,
+Widget _wrapWithSize(Widget child, double width, {double textScale = 1}) {
+  return MaterialApp(
+    theme: ThemeData.dark().copyWith(extensions: const [AppTokens.dark]),
+    builder: (context, screen) => MediaQuery(
+      data: MediaQuery.of(context).copyWith(
+        size: Size(width, 800),
+        textScaler: TextScaler.linear(textScale),
+      ),
+      child: screen!,
     ),
+    home: child,
   );
 }
 
@@ -197,6 +201,8 @@ void main() {
       final field = find.byKey(const ValueKey('bible-search-field'));
       final idleTop = tester.getTopLeft(field).dy;
       expect(idleTop, greaterThan(120));
+      expect(find.textContaining('Type a phrase'), findsNothing);
+      expect(find.text('Search Bible'), findsOneWidget);
       expect(tester.widget<TextField>(find.byType(TextField)).focusNode!.hasFocus,
           isFalse);
 
@@ -220,44 +226,90 @@ void main() {
       expect(tester.getTopLeft(field).dy, idleTop);
     });
 
-    testWidgets('onboarding scope chips remain tappable on a narrow screen', (tester) async {
+    testWidgets('all scope chips fit with a named translation at 320dp and 2× text',
+        (tester) async {
       tester.view.physicalSize = const Size(320, 900);
       tester.view.devicePixelRatio = 1;
       addTearDown(tester.view.reset);
       final service = _FakeBibleSearchService(const []);
-      final controller = BibleSearchController(service: service, versionId: 'WEB', currentBook: 'John');
+      final controller = BibleSearchController(
+        service: service,
+        versionId: 'KJV',
+        currentBook: 'Book 1',
+      );
       addTearDown(controller.dispose);
-      await tester.pumpWidget(_wrapWithSize(BibleSearchScreen(
-        controller: controller, versionId: 'WEB', currentBook: 'John',
-      ), 320));
+      await tester.pumpWidget(_wrapWithSize(
+        BibleSearchScreen(
+          controller: controller,
+          versionId: 'KJV',
+          currentBook: 'Book 1',
+        ),
+        320,
+        textScale: 2,
+      ));
       await tester.pumpAndSettle();
 
-      final options = find.byType(AppChoiceChip);
-      final entire = find.ancestor(of: find.text('Entire Bible'), matching: options);
-      final oldTestament = find.ancestor(of: find.text('Old Testament'), matching: options);
-      expect(tester.widget<AppChoiceChip>(entire).selected, isTrue);
-      final scopeStrip = find.ancestor(
-        of: entire,
-        matching: find.byWidgetPredicate(
-          (widget) =>
-              widget is Scrollable &&
-              widget.axisDirection == AxisDirection.right,
-        ),
+      expect(find.text('Book 1'), findsNothing);
+      expect(find.text('Reader'), findsNothing);
+      expect(find.text('Translation: King James Version'), findsOneWidget);
+      expect(find.byTooltip('Bible Translation: King James Version (KJV)'),
+          findsOneWidget);
+      for (final label in ['Genesis', 'Old Testament', 'New Testament', 'Entire Bible']) {
+        expect(find.text(label).hitTestable(), findsOneWidget, reason: label);
+      }
+
+      final oldTestament = find.ancestor(
+        of: find.text('Old Testament'),
+        matching: find.byType(AppChoiceChip),
       );
-      expect(scopeStrip, findsOneWidget);
-      await tester.scrollUntilVisible(
-        oldTestament,
-        96,
-        scrollable: scopeStrip,
-      );
-      await tester.pumpAndSettle();
-      expect(oldTestament.hitTestable(), findsOneWidget);
+      expect(controller.state.scope, BibleSearchScope.all);
       await tester.tap(oldTestament.hitTestable());
       await tester.pumpAndSettle();
       expect(controller.state.scope, BibleSearchScope.ot);
       expect(tester.widget<AppChoiceChip>(oldTestament).selected, isTrue);
       expect(service.searchCalls, 0);
       expect(tester.takeException(), isNull);
+    });
+
+    testWidgets('prefilled legacy book opens docked without silently filtering',
+        (tester) async {
+      final service = _FakeBibleSearchService(const [
+        BibleSearchHit(
+          id: '1:1:1', score: 1, kind: 'verse', bookNumber: 1,
+          bookName: 'Genesis', chapter: 1, verse: 1,
+          reference: 'Genesis 1:1', text: 'Beginning',
+        ),
+        BibleSearchHit(
+          id: '43:1:1', score: .9, kind: 'verse', bookNumber: 43,
+          bookName: 'John', chapter: 1, verse: 1,
+          reference: 'John 1:1', text: 'The Word',
+        ),
+      ]);
+      final controller = BibleSearchController(
+        service: service,
+        versionId: 'WEB',
+        currentBook: '1',
+      );
+      addTearDown(controller.dispose);
+      await tester.pumpWidget(_wrapWithSize(
+        BibleSearchScreen(controller: controller, initialQuery: 'beginning'),
+        400,
+      ));
+      await tester.pumpAndSettle();
+      expect(service.lastQuery, 'beginning');
+      expect(service.lastLocalizedVersion, 'WEB');
+      expect(controller.state.scope, BibleSearchScope.all);
+      expect(find.text('[WEB] Beginning'), findsOneWidget);
+      expect(find.text('[WEB] The Word'), findsOneWidget);
+      expect(tester.getTopLeft(find.byKey(const ValueKey('bible-search-field'))).dy,
+          lessThan(100));
+
+      await tester.tap(find.text('Genesis').hitTestable());
+      await tester.pumpAndSettle();
+      expect(controller.state.scope, BibleSearchScope.book);
+      expect(service.searchCalls, 1);
+      expect(find.text('[WEB] Beginning'), findsOneWidget);
+      expect(find.text('[WEB] The Word'), findsNothing);
     });
 
     for (final width in [320.0, 600.0, 840.0, 1400.0]) {
