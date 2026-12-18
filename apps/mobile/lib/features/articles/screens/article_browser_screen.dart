@@ -1,6 +1,10 @@
 import 'package:flutter/material.dart';
+
+import '../../../shared/ui/app_feedback_state.dart';
+
 import 'package:go_router/go_router.dart';
 
+import '../../../shared/ui/app_search_field.dart';
 import '../../../core/layout/adaptivity.dart';
 import '../../../core/layout/content_width.dart';
 import '../../../core/theme/app_tokens.dart';
@@ -55,8 +59,10 @@ class _ArticleBrowserScreenState extends State<ArticleBrowserScreen> {
   void _openArticle(WftwIndexEntry entry) {
     final lang = entry.lang == 'en' ? null : entry.lang;
     final uri = lang != null
-        ? Uri(path: '/article/${entry.id}', queryParameters: {'lang': lang})
-            .toString()
+        ? Uri(
+            path: '/article/${entry.id}',
+            queryParameters: {'lang': lang},
+          ).toString()
         : '/article/${entry.id}';
     context.push(
       uri,
@@ -92,13 +98,20 @@ class _ArticleBrowserScreenState extends State<ArticleBrowserScreen> {
                 if (state.entries.isNotEmpty)
                   Text(
                     _controller.countLabel,
-                    style: TextStyle(color: tokens.onSurfaceMuted, fontSize: 12),
+                    style: TextStyle(
+                      color: tokens.onSurfaceMuted,
+                      fontSize: 12,
+                    ),
                   ),
               ],
             ),
             actions: [
               IconButton(
-                icon: Icon(Icons.refresh, color: tokens.onSurfaceMuted, size: 21),
+                icon: Icon(
+                  Icons.refresh,
+                  color: tokens.onSurfaceMuted,
+                  size: 21,
+                ),
                 tooltip: 'Refresh articles',
                 onPressed: () => _controller.loadEntries(forceRefresh: true),
               ),
@@ -118,39 +131,21 @@ class _ArticleBrowserScreenState extends State<ArticleBrowserScreen> {
     AppTokens tokens,
   ) {
     if (state.isLoading && state.entries.isEmpty) {
-      return _buildSkeletonBody(context, tokens);
+      return Semantics(
+        liveRegion: true,
+        excludeSemantics: true,
+        label: 'Loading articles',
+        child: _buildSkeletonBody(context, tokens),
+      );
     }
 
     if (state.error != null && state.entries.isEmpty) {
-      return Center(
+      return AppFeedbackState(
         key: const ValueKey('articles_error'),
-        child: Padding(
-          padding: const EdgeInsets.all(24),
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              Icon(
-                Icons.cloud_off_rounded,
-                color: tokens.onSurfaceMuted,
-                size: 40,
-              ),
-              const SizedBox(height: 12),
-              Text(
-                'Could not load articles.',
-                textAlign: TextAlign.center,
-                style: TextStyle(color: tokens.onSurfaceMuted),
-              ),
-              const SizedBox(height: 16),
-              FilledButton.tonal(
-                onPressed: () => _controller.loadEntries(forceRefresh: true),
-                style: FilledButton.styleFrom(
-                  backgroundColor: tokens.surfaceVariant,
-                  foregroundColor: tokens.onSurface,
-                ),
-                child: const Text('Retry'),
-              ),
-            ],
-          ),
+        kind: AppFeedbackKind.error,
+        title: 'Could not load articles.',
+        action: AppFeedbackRetry(
+          onPressed: () => _controller.loadEntries(forceRefresh: true),
         ),
       );
     }
@@ -165,38 +160,25 @@ class _ArticleBrowserScreenState extends State<ArticleBrowserScreen> {
           _buildLanguageFilter(tokens),
           Padding(
             padding: const EdgeInsets.fromLTRB(16, 12, 16, 8),
-            child: TextField(
+            child: AppSearchField(
               controller: _searchController,
+              label: 'Search articles',
+              hintText: 'Search articles & offline content...',
               onChanged: _controller.setSearchQuery,
-              decoration: InputDecoration(
-                hintText: 'Search articles & offline content...',
-                prefixIcon: const Icon(Icons.search_rounded),
-                suffixIcon: _searchController.text.isEmpty
-                    ? null
-                    : IconButton(
-                        icon: const Icon(Icons.clear_rounded),
-                        onPressed: _clearSearch,
-                      ),
-                filled: true,
-                fillColor: tokens.surfaceVariant,
-                border: OutlineInputBorder(
-                  borderRadius: BorderRadius.circular(14),
-                  borderSide: BorderSide(color: tokens.surfaceBorder),
-                ),
-                contentPadding: const EdgeInsets.symmetric(vertical: 12),
-              ),
+              onClear: _clearSearch,
             ),
           ),
           if (state.isSearching)
             LinearProgressIndicator(
               minHeight: 2,
+              semanticsLabel: 'Searching articles',
               color: tokens.accent,
               backgroundColor: tokens.surfaceVariant,
             ),
           Expanded(
             child: AppContentSwitcher(
               child: byYear.isEmpty
-                  ? _buildEmptyState(state, tokens)
+                  ? _buildEmptyState(state)
                   : _buildResultsScrollView(context, byYear, tokens),
             ),
           ),
@@ -205,42 +187,20 @@ class _ArticleBrowserScreenState extends State<ArticleBrowserScreen> {
     );
   }
 
-  Widget _buildEmptyState(ArticleBrowserState state, AppTokens tokens) {
-    final hasQuery = state.query.trim().isNotEmpty;
-    return Center(
+  Widget _buildEmptyState(ArticleBrowserState state) {
+    final query = state.query.trim();
+    return AppFeedbackState(
       key: const ValueKey('articles_empty'),
-      child: Padding(
-        padding: const EdgeInsets.all(24),
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            Icon(
-              Icons.article_outlined,
-              color: tokens.onSurfaceMuted,
-              size: 40,
+      icon: query.isEmpty ? Icons.article_outlined : Icons.search_off_rounded,
+      title: query.isEmpty
+          ? 'No articles available.'
+          : 'No articles match "$query".',
+      action: query.isEmpty
+          ? null
+          : FilledButton.tonal(
+              onPressed: _clearSearch,
+              child: const Text('Clear search'),
             ),
-            const SizedBox(height: 12),
-            Text(
-              hasQuery
-                  ? 'No articles match "${state.query.trim()}".'
-                  : 'No articles available.',
-              textAlign: TextAlign.center,
-              style: TextStyle(color: tokens.onSurfaceMuted, fontSize: 14),
-            ),
-            if (hasQuery) ...[
-              const SizedBox(height: 14),
-              FilledButton.tonal(
-                onPressed: _clearSearch,
-                style: FilledButton.styleFrom(
-                  backgroundColor: tokens.surfaceVariant,
-                  foregroundColor: tokens.onSurface,
-                ),
-                child: const Text('Clear search'),
-              ),
-            ],
-          ],
-        ),
-      ),
     );
   }
 
@@ -251,8 +211,9 @@ class _ArticleBrowserScreenState extends State<ArticleBrowserScreen> {
   ) {
     final screenClass = ScreenClass.of(context);
     final useGrid = screenClass != ScreenClass.compact;
-    final textScale =
-        MediaQuery.textScalerOf(context).scale(1.0).clamp(1.0, 2.5);
+    final textScale = MediaQuery.textScalerOf(context)
+        .scale(1.0)
+        .clamp(1.0, 2.5);
     final gridExtent = 92.0 + (textScale - 1.0).clamp(0.0, 1.5) * 64.0;
 
     return RefreshIndicator(
@@ -309,39 +270,33 @@ class _ArticleBrowserScreenState extends State<ArticleBrowserScreen> {
                     mainAxisSpacing: 10,
                     crossAxisSpacing: 12,
                   ),
-                  delegate: SliverChildBuilderDelegate(
-                    (context, index) {
-                      final entry = yearGroup.value[index];
-                      final card = ArticleRow(
-                        entry: entry,
-                        compactGridPadding: true,
-                        isBodyMatch: _controller.isOfflineBodyMatch(entry),
-                        onTap: () => _openArticle(entry),
-                      );
-                      return index < 8
-                          ? AppStaggeredEntrance(index: index, child: card)
-                          : card;
-                    },
-                    childCount: yearGroup.value.length,
-                  ),
-                ),
-              )
-            else
-              SliverList(
-                delegate: SliverChildBuilderDelegate(
-                  (context, index) {
+                  delegate: SliverChildBuilderDelegate((context, index) {
                     final entry = yearGroup.value[index];
-                    final row = ArticleRow(
+                    final card = ArticleRow(
                       entry: entry,
+                      compactGridPadding: true,
                       isBodyMatch: _controller.isOfflineBodyMatch(entry),
                       onTap: () => _openArticle(entry),
                     );
                     return index < 8
-                        ? AppStaggeredEntrance(index: index, child: row)
-                        : row;
-                  },
-                  childCount: yearGroup.value.length,
+                        ? AppStaggeredEntrance(index: index, child: card)
+                        : card;
+                  }, childCount: yearGroup.value.length),
                 ),
+              )
+            else
+              SliverList(
+                delegate: SliverChildBuilderDelegate((context, index) {
+                  final entry = yearGroup.value[index];
+                  final row = ArticleRow(
+                    entry: entry,
+                    isBodyMatch: _controller.isOfflineBodyMatch(entry),
+                    onTap: () => _openArticle(entry),
+                  );
+                  return index < 8
+                      ? AppStaggeredEntrance(index: index, child: row)
+                      : row;
+                }, childCount: yearGroup.value.length),
               ),
           ],
           SliverToBoxAdapter(

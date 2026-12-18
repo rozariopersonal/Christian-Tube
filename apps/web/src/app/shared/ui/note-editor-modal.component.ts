@@ -1,28 +1,25 @@
 import {
   ChangeDetectionStrategy,
   Component,
-  HostListener,
   OnInit,
   input,
   output,
   signal,
 } from '@angular/core';
 import { FormsModule } from '@angular/forms';
+import { NativeModalDirective } from './native-modal.directive';
 
 @Component({
   selector: 'app-note-editor-modal',
   standalone: true,
-  imports: [FormsModule],
+  imports: [FormsModule, NativeModalDirective],
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
-    <div
-      class="note-backdrop"
-      role="dialog"
-      aria-modal="true"
-      aria-label="Personal note"
-      (click)="closeModal.emit()"
+    <dialog appNativeModal
+      class="note-dialog"
+      [attr.aria-label]="title() || 'Personal note'"
+      (modalDismiss)="closeModal.emit()"
     >
-      <div class="note-dialog" (click)="$event.stopPropagation()">
         <header class="note-header">
           <div class="note-title-wrap">
             <span class="material-symbols-rounded note-icon">sticky_note_2</span>
@@ -40,6 +37,7 @@ import { FormsModule } from '@angular/forms';
           class="note-textarea"
           rows="6"
           placeholder="Write your personal note..."
+          aria-label="Personal note"
           [ngModel]="draft()"
           (ngModelChange)="draft.set($event)"
           autofocus
@@ -72,24 +70,20 @@ import { FormsModule } from '@angular/forms';
             Save
           </button>
         </footer>
-      </div>
-    </div>
+    </dialog>
   `,
   styles: [
     `
-      .note-backdrop {
-        position: fixed;
-        inset: 0;
-        z-index: 1200;
-        background: rgba(0, 0, 0, 0.58);
-        display: flex;
-        align-items: center;
-        justify-content: center;
-        padding: 16px;
-      }
+      dialog:not([open]) { display: none; }
+      dialog::backdrop { background: var(--barrier); }
 
       .note-dialog {
-        width: min(100%, 540px);
+        position: fixed;
+        inset: 0;
+        margin: auto;
+        width: min(calc(100% - 2 * var(--space-4)), 540px);
+        height: fit-content;
+        overscroll-behavior: contain;
         max-height: 85vh;
         overflow-y: auto;
         background: var(--surface);
@@ -230,10 +224,5 @@ export class NoteEditorModalComponent implements OnInit {
 
   ngOnInit(): void {
     this.draft.set(this.initialText());
-  }
-
-  @HostListener('document:keydown.escape')
-  onEscape(): void {
-    this.closeModal.emit();
   }
 }

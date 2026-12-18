@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:qr_flutter/qr_flutter.dart';
 import '../../../core/theme/app_tokens.dart';
+import '../../../core/utils/formatters.dart';
 import '../models/app_promo_content.dart';
 
 /// Fixed-width promotional flyer widget matching the branded crimson-and-gold
@@ -154,7 +155,7 @@ class AppPromoPoster extends StatelessWidget {
         ),
         const SizedBox(height: 12),
         Text(
-          'v$version • $targetLabel',
+          '${Formatters.formatAppVersion(version)} • $targetLabel',
           textAlign: TextAlign.center,
           style: const TextStyle(
             fontSize: 15,

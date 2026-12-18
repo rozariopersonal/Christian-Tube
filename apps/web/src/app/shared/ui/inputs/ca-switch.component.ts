@@ -76,12 +76,12 @@ import { ChangeDetectionStrategy, Component, input, output } from '@angular/core
         border-radius: 50%;
         background-color: var(--on-surface-muted);
         transition:
-          transform var(--dur-fast) var(--ease-standard),
+          inset-inline-start var(--dur-fast) var(--ease-standard),
           background-color var(--dur-fast) var(--ease-standard);
       }
 
       .switch-track.is-checked .switch-thumb {
-        transform: translateX(20px);
+        inset-inline-start: 22px;
         background-color: var(--on-accent);
       }
 

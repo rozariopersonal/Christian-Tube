@@ -415,6 +415,8 @@ function ensureYouTubeIframeApi(): Promise<void> {
                 <span>Autoplay</span>
                 <input
                   type="checkbox"
+                  role="switch"
+                  class="app-selection-control"
                   [ngModel]="library.autoplay()"
                   (ngModelChange)="setAutoplay($event)"
                 />
@@ -526,6 +528,7 @@ function ensureYouTubeIframeApi(): Promise<void> {
             <label class="share-start-check">
               <input
                 type="checkbox"
+                class="app-selection-control"
                 [ngModel]="shareAtCurrent()"
                 (ngModelChange)="shareAtCurrent.set($event)"
               />

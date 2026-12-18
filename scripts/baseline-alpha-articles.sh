@@ -3,7 +3,15 @@ set -euo pipefail
 : "${RENDER_API_KEY:?missing protected Alpha Render API secret}"
 
 sha=$(git rev-parse HEAD)
-[[ $(git ls-remote --exit-code --heads origin refs/heads/develop | cut -f1) == "$sha" ]]
+assert_develop_tip() {
+  local tip
+  tip=$(git ls-remote --exit-code --heads origin refs/heads/develop | cut -f1)
+  if [[ ! "$sha" =~ ^[0-9a-f]{40}$ || "$tip" != "$sha" ]]; then
+    echo '::error::The Alpha baseline requires the current develop checkout.'
+    exit 1
+  fi
+}
+assert_develop_tip
 readonly service_id=srv-dcgcn3mc6qcc73egf7s0
 readonly origin=https://christianapp-alpha.onrender.com
 readonly render="https://api.render.com/v1/services/$service_id"
@@ -14,6 +22,28 @@ jq -e --arg id "$service_id" --arg url "$origin" '
   .id == $id and .name == "christianapp-alpha" and .type == "web_service" and
   .branch == "develop" and .serviceDetails.url == $url
 ' <<< "$service" >/dev/null
+# Render List deploys returns [{deploy:{status,commit:{id}},cursor}].
+# Restrict to live deployments; refuse ambiguous or mismatched results.
+live_is_checkout() {
+  local deployments
+  deployments=$(curl -fsS --max-time 10 -H "Authorization: Bearer $RENDER_API_KEY" "$render/deploys?status=live&limit=2") || return 1
+  jq -e --arg sha "$sha" '
+    type == "array" and length == 1 and
+    .[0].deploy.status == "live" and .[0].deploy.commit.id == $sha
+  ' <<< "$deployments" >/dev/null
+}
+ready=false
+for ((attempt=1; attempt<=30; attempt++)); do
+  if live_is_checkout; then
+    ready=true
+    break
+  fi
+  if (( attempt < 30 )); then sleep 10; fi
+done
+if [[ "$ready" != true ]]; then
+  echo '::error::Render did not report this exact develop SHA as the unique live Alpha deploy within the poll budget.'
+  exit 1
+fi
 relay_secret=$(curl -fsS --max-time 30 -H "Authorization: Bearer $RENDER_API_KEY" \
   "$render/env-vars/ARTICLE_NOTICE_RELAY_SECRET" |
   jq -er '(.envVar.value // .value) | select(type == "string" and test("^[a-f0-9]{64}$"))')
@@ -24,6 +54,12 @@ revision=$(git ls-remote --exit-code https://github.com/rozariopersonal/Christia
 umask 077
 scratch=$(mktemp -d)
 trap 'rm -rf -- "$scratch"' EXIT
+# Protect the POST against a superseded runner or a last-minute rollback.
+if ! live_is_checkout; then
+  echo '::error::The exact Alpha deploy is no longer live.'
+  exit 1
+fi
+assert_develop_tip
 code=$(jq -cn --arg revision "$revision" '{revision:$revision}' |
   curl -sS --max-time 90 -o "$scratch/response" -w '%{http_code}' -X POST \
     -H 'Content-Type: application/json' -H "x-content-relay-secret: $relay_secret" \

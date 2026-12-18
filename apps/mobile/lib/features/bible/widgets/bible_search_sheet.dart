@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
 
+import '../../../shared/ui/app_search_field.dart';
 import '../../../core/theme/app_tokens.dart';
 import '../../../shared/ui/bible_version_pill.dart';
 import '../controllers/bible_search_controller.dart';
@@ -144,28 +145,13 @@ class _BibleSearchSheetState extends State<BibleSearchSheet> {
                   child: Row(
                     children: [
                       Expanded(
-                        child: TextField(
+                        child: AppSearchField(
                           controller: _textController,
                           autofocus: true,
-                          textInputAction: TextInputAction.search,
-                          onChanged: (_) => setState(() {}),
+                          label: 'Search Bible',
+                          hintText: 'Search verses, topics, or John 3:16…',
                           onSubmitted: _submit,
-                          decoration: InputDecoration(
-                            hintText: 'Search verses, topics, or John 3:16…',
-                            prefixIcon: const Icon(Icons.search),
-                            suffixIcon: _textController.text.isNotEmpty
-                                ? IconButton(
-                                    icon: const Icon(Icons.clear),
-                                    onPressed: () {
-                                      _textController.clear();
-                                      _searchController.clear();
-                                    },
-                                  )
-                                : null,
-                            border: OutlineInputBorder(
-                              borderRadius: BorderRadius.circular(12),
-                            ),
-                          ),
+                          onClear: _searchController.clear,
                         ),
                       ),
                       const SizedBox(width: 8),

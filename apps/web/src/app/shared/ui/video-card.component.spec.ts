@@ -153,6 +153,36 @@ describe('VideoLibraryService & VideoCardComponent watched badge/status', () => 
     expect(library.isWatched(video.id)).toBe(false);
   });
 
+  it('keeps keyboard focus in the disclosure until Escape or departure', () => {
+    fixture.componentRef.setInput('video', makeVideo());
+    fixture.detectChanges();
+    const host = fixture.nativeElement as HTMLElement;
+    const card = host.querySelector<HTMLElement>('.video-card')!;
+    const trigger = host.querySelector<HTMLButtonElement>('.more-btn')!;
+    const link = host.querySelector<HTMLAnchorElement>('a')!;
+
+    trigger.focus();
+    trigger.click();
+    fixture.detectChanges();
+    expect(trigger.getAttribute('aria-expanded')).toBe('true');
+    const action = host.querySelector<HTMLButtonElement>('.card-menu-item')!;
+    action.focus();
+    card.dispatchEvent(new MouseEvent('mouseleave'));
+    expect(fixture.componentInstance.menuOpen()).toBe(true);
+
+    action.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
+    fixture.detectChanges();
+    expect(trigger.getAttribute('aria-expanded')).toBe('false');
+    expect(document.activeElement).toBe(trigger);
+
+    trigger.click();
+    fixture.detectChanges();
+    host.querySelector<HTMLButtonElement>('.card-menu-item')!.focus();
+    link.focus();
+    fixture.detectChanges();
+    expect(trigger.getAttribute('aria-expanded')).toBe('false');
+  });
+
   it('opens Save to playlist modal and shows toast on Watch Later toggle', () => {
     const saveModal = TestBed.inject(SaveToPlaylistModalService);
     const toast = TestBed.inject(ToastService);

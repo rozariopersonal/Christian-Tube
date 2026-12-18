@@ -1,3 +1,5 @@
+import { CaEmptyStateComponent } from '../../../shared/ui/feedback/ca-empty-state.component';
+import { CaErrorStateComponent } from '../../../shared/ui/feedback/ca-error-state.component';
 import {
   ChangeDetectionStrategy,
   Component,
@@ -25,7 +27,7 @@ import { formatArticleDate } from '../models/article.model';
 @Component({
   selector: 'app-articles-browser',
   standalone: true,
-  imports: [
+  imports: [CaEmptyStateComponent, CaErrorStateComponent,
     FormsModule,
     RouterLink,
     LanguageDropdownComponent,
@@ -96,7 +98,8 @@ import { formatArticleDate } from '../models/article.model';
       </div>
 
       @if (articlesService.loading() && articlesService.entries().length === 0) {
-        <div class="articles-grid" aria-label="Loading articles">
+        <span class="sr-only" role="status">Loading articles</span>
+        <div class="articles-grid" aria-busy="true" aria-hidden="true">
           @for (_ of skeletons; track $index) {
             <div class="article-card skeleton-card" aria-hidden="true">
               <div class="card-top">
@@ -109,18 +112,9 @@ import { formatArticleDate } from '../models/article.model';
           }
         </div>
       } @else if (articlesService.error()) {
-        <div class="status-msg ca-text-swap">
-          <p>{{ articlesService.error() }}</p>
-          <button
-            type="button"
-            class="pill-chip active"
-            (click)="articlesService.loadIndex()"
-          >
-            Retry
-          </button>
-        </div>
+        <ca-error-state title="Could not load articles" [message]="articlesService.error() ?? ''" (retry)="articlesService.loadIndex()" />
       } @else if (filteredArticles().length === 0) {
-        <p class="status-msg ca-text-swap">No articles match your filter.</p>
+        <ca-empty-state icon="article" [title]="articlesService.entries().length === 0 ? 'No articles available.' : 'No articles match your filter.'" />
       } @else {
         <div class="articles-grid">
           @for (item of visibleArticles(); track item.id + ':' + item.lang) {

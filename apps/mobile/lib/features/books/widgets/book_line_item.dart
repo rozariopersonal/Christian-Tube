@@ -1,6 +1,7 @@
 import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
 import 'package:mobile/core/api/github_data_service.dart';
+import 'package:mobile/core/theme/app_motion.dart';
 import 'package:mobile/core/theme/app_tokens.dart';
 import 'package:mobile/features/books/models/book_highlight.dart';
 import 'package:mobile/features/books/models/book_line.dart';
@@ -63,8 +64,8 @@ class BookLineItem extends StatelessWidget {
     return ListenableBuilder(
       listenable: Listenable.merge([appearance, ReaderFontsService.instance]),
       builder: (context, _) => AnimatedDefaultTextStyle(
-        duration: const Duration(milliseconds: 220),
-        curve: Curves.easeInOutCubic,
+        duration: AppMotion.resolve(context, AppMotion.normal),
+        curve: AppMotion.standard,
         style: TextStyle(
           color: textColor,
           fontFamily: ScriptureThemeCatalog.resolveFontFamily(
@@ -191,9 +192,10 @@ class BookLineItem extends StatelessWidget {
                 .surfaceVariant(tokens)
                 .withValues(alpha: 0.7),
             borderRadius:
-                const BorderRadius.horizontal(right: Radius.circular(8)),
-            border: Border(
-              left: BorderSide(color: tokens.accent, width: 3.5),
+                const BorderRadiusDirectional.only(
+                  topEnd: Radius.circular(8), bottomEnd: Radius.circular(8)),
+            border: BorderDirectional(
+              start: BorderSide(color: tokens.accent, width: 3.5),
             ),
           ),
           child: Text.rich(
@@ -224,7 +226,7 @@ class BookLineItem extends StatelessWidget {
           padding: EdgeInsets.only(bottom: paragraphBreakAfter ? 14 : 4),
           child: Text.rich(
             TextSpan(children: _format(block.text)),
-            textAlign: TextAlign.left,
+            textAlign: TextAlign.start,
           ),
         );
     }

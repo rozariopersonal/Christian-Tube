@@ -2,7 +2,9 @@ import 'dart:async';
 
 import 'package:flutter/material.dart';
 
+import '../../../core/dimens.dart';
 import '../../../core/layout/content_width.dart';
+import '../../../shared/ui/action_icon_button.dart';
 import '../controllers/audio_player_controller.dart';
 import '../models/playback_state.dart';
 import 'audio_track_action_icons.dart';
@@ -20,10 +22,7 @@ const double kMiniAudioPlayerHeight = 122.0;
 class MiniAudioPlayer extends StatelessWidget {
   final AudioPlayerState state;
 
-  const MiniAudioPlayer({
-    super.key,
-    required this.state,
-  });
+  const MiniAudioPlayer({super.key, required this.state});
 
   @override
   Widget build(BuildContext context) {
@@ -40,8 +39,7 @@ class MiniAudioPlayer extends StatelessWidget {
     final totalSeconds = state.duration.inSeconds > 0
         ? state.duration.inSeconds
         : track.durationSeconds;
-    final totalText =
-        totalSeconds > 0 ? formatDurationClock(totalSeconds) : '';
+    final totalText = totalSeconds > 0 ? formatDurationClock(totalSeconds) : '';
     final timeText =
         totalText.isNotEmpty ? '$elapsedText / $totalText' : elapsedText;
     final metaText = dateText.isNotEmpty ? '$dateText · $timeText' : timeText;
@@ -93,7 +91,7 @@ class MiniAudioPlayer extends StatelessWidget {
                     child: InkWell(
                       onTap: () => FullAudioPlayerSheet.show(context),
                       child: Padding(
-                        padding: const EdgeInsets.fromLTRB(12, 5, 10, 6),
+                        padding: const EdgeInsets.fromLTRB(12, 2, 10, 2),
                         child: Column(
                           mainAxisSize: MainAxisSize.min,
                           children: [
@@ -108,7 +106,7 @@ class MiniAudioPlayer extends StatelessWidget {
                                 ),
                               ),
                             ),
-                            const SizedBox(height: 5),
+                            const SizedBox(height: 2),
 
                             // Top Row: Equalizer + Marquee Title + Date/Time | Play/Pause + Close
                             Row(
@@ -151,16 +149,14 @@ class MiniAudioPlayer extends StatelessWidget {
                                         metaText,
                                         maxLines: 1,
                                         overflow: TextOverflow.ellipsis,
-                                        style:
-                                            theme.textTheme.bodySmall?.copyWith(
-                                          color: onAccentMuted,
-                                        ),
+                                        style: theme.textTheme.bodySmall
+                                            ?.copyWith(color: onAccentMuted),
                                       ),
                                     ],
                                   ),
                                 ),
                                 const SizedBox(width: 8),
-                                IconButton(
+                                ActionIconButton(
                                   icon: Badge.count(
                                     count: state.queue.length,
                                     isLabelVisible: state.queue.isNotEmpty,
@@ -171,20 +167,14 @@ class MiniAudioPlayer extends StatelessWidget {
                                     ),
                                   ),
                                   tooltip: 'Playback Queue',
-                                  visualDensity: VisualDensity.compact,
-                                  padding: const EdgeInsets.all(4),
-                                  constraints: const BoxConstraints(
-                                    minWidth: 30,
-                                    minHeight: 30,
-                                  ),
                                   onPressed: () =>
                                       showPlaybackQueueSheet(context, state),
                                 ),
                                 const SizedBox(width: 2),
                                 if (state.isLoading)
                                   SizedBox(
-                                    width: 34,
-                                    height: 34,
+                                    width: AppDimens.minTouchTarget,
+                                    height: AppDimens.minTouchTarget,
                                     child: Center(
                                       child: SizedBox(
                                         width: 18,
@@ -197,45 +187,36 @@ class MiniAudioPlayer extends StatelessWidget {
                                     ),
                                   )
                                 else
-                                  Material(
-                                    color: onAccent,
-                                    shape: const CircleBorder(),
-                                    clipBehavior: Clip.antiAlias,
-                                    child: IconButton(
-                                      icon: Icon(
-                                        state.isPlaying
-                                            ? Icons.pause_rounded
-                                            : Icons.play_arrow_rounded,
-                                        size: 19,
-                                        color: accentBg,
+                                  ActionIconButton(
+                                    tooltip: state.isPlaying ? 'Pause' : 'Play',
+                                    onPressed: () => AudioPlayerController
+                                        .instance
+                                        .togglePlayPause(),
+                                    icon: SizedBox.square(
+                                      dimension: 34,
+                                      child: DecoratedBox(
+                                        decoration: ShapeDecoration(
+                                          color: onAccent,
+                                          shape: const CircleBorder(),
+                                        ),
+                                        child: Icon(
+                                          state.isPlaying
+                                              ? Icons.pause_rounded
+                                              : Icons.play_arrow_rounded,
+                                          size: 19,
+                                          color: accentBg,
+                                        ),
                                       ),
-                                      tooltip:
-                                          state.isPlaying ? 'Pause' : 'Play',
-                                      visualDensity: VisualDensity.compact,
-                                      padding: EdgeInsets.zero,
-                                      constraints: const BoxConstraints(
-                                        minWidth: 34,
-                                        minHeight: 34,
-                                      ),
-                                      onPressed: () => AudioPlayerController
-                                          .instance
-                                          .togglePlayPause(),
                                     ),
                                   ),
                                 const SizedBox(width: 2),
-                                IconButton(
+                                ActionIconButton(
                                   icon: Icon(
                                     Icons.close_rounded,
                                     size: 18,
                                     color: onAccentMuted,
                                   ),
                                   tooltip: 'Close player',
-                                  visualDensity: VisualDensity.compact,
-                                  padding: const EdgeInsets.all(4),
-                                  constraints: const BoxConstraints(
-                                    minWidth: 28,
-                                    minHeight: 28,
-                                  ),
                                   onPressed: () {
                                     if (state.isPlaying) {
                                       AudioPlayerController.instance
@@ -247,7 +228,7 @@ class MiniAudioPlayer extends StatelessWidget {
                                 ),
                               ],
                             ),
-                            const SizedBox(height: 6),
+                            const SizedBox(height: 2),
 
                             // Full-width hairline progress bar
                             ClipRRect(
@@ -255,13 +236,15 @@ class MiniAudioPlayer extends StatelessWidget {
                               child: LinearProgressIndicator(
                                 value: state.progress,
                                 minHeight: 2.5,
-                                backgroundColor:
-                                    onAccent.withValues(alpha: 0.25),
-                                valueColor:
-                                    AlwaysStoppedAnimation<Color>(onAccent),
+                                backgroundColor: onAccent.withValues(
+                                  alpha: 0.25,
+                                ),
+                                valueColor: AlwaysStoppedAnimation<Color>(
+                                  onAccent,
+                                ),
                               ),
                             ),
-                            const SizedBox(height: 4),
+                            const SizedBox(height: 2),
 
                             // Bottom Row: Unboxed action icons + Series name
                             AudioTrackActionIcons(
@@ -300,10 +283,7 @@ class _MarqueeText extends StatefulWidget {
   final String text;
   final TextStyle style;
 
-  const _MarqueeText({
-    required this.text,
-    required this.style,
-  });
+  const _MarqueeText({required this.text, required this.style});
 
   @override
   State<_MarqueeText> createState() => _MarqueeTextState();
@@ -318,16 +298,15 @@ class _MarqueeTextState extends State<_MarqueeText>
   @override
   void initState() {
     super.initState();
-    _controller = AnimationController(
-      vsync: this,
-      duration: const Duration(seconds: 6),
-    )..addStatusListener((status) {
-        if (status == AnimationStatus.completed) {
-          _scheduleReverseOrReset();
-        } else if (status == AnimationStatus.dismissed && _shouldScroll) {
-          _scheduleForward();
-        }
-      });
+    _controller =
+        AnimationController(vsync: this, duration: const Duration(seconds: 6))
+          ..addStatusListener((status) {
+            if (status == AnimationStatus.completed) {
+              _scheduleReverseOrReset();
+            } else if (status == AnimationStatus.dismissed && _shouldScroll) {
+              _scheduleForward();
+            }
+          });
   }
 
   @override
@@ -398,10 +377,7 @@ class _MarqueeTextState extends State<_MarqueeText>
               animation: _controller,
               builder: (context, child) {
                 final dx = -_controller.value * overflowAmount;
-                return Transform.translate(
-                  offset: Offset(dx, 0),
-                  child: child,
-                );
+                return Transform.translate(offset: Offset(dx, 0), child: child);
               },
               child: OverflowBox(
                 alignment: Alignment.centerLeft,

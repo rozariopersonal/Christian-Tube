@@ -3,12 +3,13 @@ import 'package:cached_network_image/cached_network_image.dart';
 import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
 import 'package:shared_preferences/shared_preferences.dart';
-import '../../../../core/api/github_data_service.dart';
-import '../../../../core/layout/adaptivity.dart';
-import '../../../../core/layout/content_width.dart';
-import '../../../../core/theme/app_tokens.dart';
-import '../../../../shared/services/library_languages_controller.dart';
-import '../../../../shared/ui/language_dropdown.dart';
+import '../../../shared/ui/app_search_field.dart';
+import '../../../core/api/github_data_service.dart';
+import '../../../core/layout/adaptivity.dart';
+import '../../../core/layout/content_width.dart';
+import '../../../core/theme/app_tokens.dart';
+import '../../../shared/services/library_languages_controller.dart';
+import '../../../shared/ui/language_dropdown.dart';
 import '../models/book.dart';
 import '../models/book_language_meta.dart';
 import '../models/user_reading_progress.dart';
@@ -426,40 +427,20 @@ class _BooksCatalogScreenState extends State<BooksCatalogScreen> {
     );
   }
 
-  Widget _buildSearchBar(AppTokens tokens) {
-    return Container(
-      height: 44,
-      margin: const EdgeInsets.fromLTRB(16, 4, 16, 8),
-      decoration: BoxDecoration(
-        color: tokens.surfaceVariant,
-        borderRadius: BorderRadius.circular(12),
-        border: Border.all(color: tokens.surfaceBorder),
-      ),
-      child: TextField(
+  Widget _buildSearchBar() {
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(16, 4, 16, 8),
+      child: AppSearchField(
         controller: _searchController,
-        style: TextStyle(color: tokens.onSurface, fontSize: 13.5),
-        decoration: InputDecoration(
-          hintText: _totalBooksCount > 0
-              ? 'Search $_totalBooksCount books by title, author, or subject...'
-              : 'Search books by title, author, or subject...',
-          hintStyle: TextStyle(color: tokens.onSurfaceMuted, fontSize: 13),
-          prefixIcon:
-              Icon(Icons.search, color: tokens.onSurfaceMuted, size: 19),
-          suffixIcon: _searchQuery.isNotEmpty
-              ? IconButton(
-                  icon:
-                      Icon(Icons.clear, color: tokens.onSurfaceMuted, size: 17),
-                  onPressed: () {
-                    _searchDebounceTimer?.cancel();
-                    _searchController.clear();
-                    setState(() => _searchQuery = '');
-                    _applyFilters();
-                  },
-                )
-              : null,
-          border: InputBorder.none,
-          contentPadding: const EdgeInsets.symmetric(vertical: 11),
-        ),
+        label: 'Search books',
+        hintText: _totalBooksCount > 0
+            ? 'Search $_totalBooksCount books by title, author, or subject...'
+            : 'Search by title, author, or subject...',
+        onClear: () {
+          _searchDebounceTimer?.cancel();
+          setState(() => _searchQuery = '');
+          _applyFilters();
+        },
         onChanged: (val) {
           _searchDebounceTimer?.cancel();
           _searchDebounceTimer = Timer(const Duration(milliseconds: 250), () {
@@ -818,7 +799,7 @@ class _BooksCatalogScreenState extends State<BooksCatalogScreen> {
                   physics: const AlwaysScrollableScrollPhysics(),
                   slivers: [
                     SliverToBoxAdapter(
-                      child: _buildSearchBar(tokens),
+                      child: _buildSearchBar(),
                     ),
                     SliverToBoxAdapter(
                       child: _buildLanguageDropdown(tokens),

@@ -590,6 +590,7 @@ interface ImageSpread {
 
         <div
           class="reader-content"
+          [class.reader-content-measure]="!isPaginated() && !isImageBook() && appearance.bookColumns() !== 2"
           [attr.data-margin]="appearance.bookMargin()"
           [class.two-col]="appearance.bookColumns() === 2"
         >

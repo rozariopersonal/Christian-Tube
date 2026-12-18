@@ -171,7 +171,7 @@ jobs:
   pr_quality_check:
     name: 'PR Quality Gate (Flutter Analyze, Tests & Diff Coverage)'
     runs-on: ubuntu-latest
-    timeout-minutes: 15
+    timeout-minutes: 25
     needs: paths
     if: needs.paths.outputs.mobile == 'true'
     steps:
@@ -200,7 +200,8 @@ jobs:
       - name: Flutter Unit & Widget Tests (with Coverage)
         run: |
           cd apps/mobile
-          flutter test --no-pub --coverage -j $(nproc)
+          # Keep coverage collection below the hosted runner’s parallel memory peak.
+          flutter test --no-pub --coverage --concurrency=2
 
       - name: Mobile Diff Coverage (>= 80%)
         run: node scripts/check-diff-coverage.mjs --lcov apps/mobile/coverage/lcov.info --prefix apps/mobile/ --min 80 --base "origin/${{ github.base_ref }}"
