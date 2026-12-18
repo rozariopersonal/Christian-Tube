@@ -21,7 +21,7 @@ jobs:
           persist-credentials: false
       - uses: actions/checkout@v4
         with:
-          ref: cbcbae22521402b55bbe5a59a2cff488cbcdcc62
+          ref: 452e7864a0922987db38f3b3504e69c04616be3e
           path: app-source
           persist-credentials: false
       - uses: subosito/flutter-action@v2
