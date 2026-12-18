@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import '../../shared/services/library_languages_controller.dart';
+import '../../shared/ui/channel_selection_indicator.dart';
 import '../../shared/ui/language_meta.dart';
 import '../../shared/ui/glass_dialog_frame.dart';
 import '../dimens.dart';
@@ -672,6 +673,9 @@ class _ReadingLanguageDialogState extends State<_ReadingLanguageDialog> {
                           return ListTile(
                             title: const Text('Match the source'),
                             selected: _selected == AskAiOptions.sourceLanguage,
+                            trailing: ChannelSelectionIndicator(
+                              selected: _selected == AskAiOptions.sourceLanguage,
+                            ),
                             onTap: () => _select(AskAiOptions.sourceLanguage),
                           );
                         }
@@ -688,7 +692,7 @@ class _ReadingLanguageDialogState extends State<_ReadingLanguageDialog> {
                           title: Text(language.name),
                           subtitle: language.nativeName.isEmpty ? null : Text(language.nativeName),
                           selected: selected,
-                          trailing: selected ? const Icon(Icons.check_rounded) : null,
+                          trailing: ChannelSelectionIndicator(selected: selected),
                           onTap: () => _select(language.name),
                         );
                       },
