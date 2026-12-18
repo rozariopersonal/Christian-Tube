@@ -913,6 +913,23 @@ class UserSyncService extends ChangeNotifier {
           next[itemsKey] = rows;
           next[tombstonesKey] = tombstones;
           break;
+        case 'video_completion':
+          final completed =
+              (next['videoCompletedIds'] as List?)?.whereType<String>().toSet() ??
+                  <String>{};
+          final completionTombstones = Map<String, dynamic>.from(
+            (next['videoCompletionTombstones'] as Map?) ?? const {},
+          );
+          if (op.isDeleted == true) {
+            completed.remove(op.itemId);
+            completionTombstones[op.itemId] = op.clientUpdatedAt;
+          } else {
+            completed.add(op.itemId);
+            completionTombstones.remove(op.itemId);
+          }
+          next['videoCompletedIds'] = completed.toList();
+          next['videoCompletionTombstones'] = completionTombstones;
+          break;
         case 'video_playhead':
           final playheads = Map<String, dynamic>.from(
             (next['videoPlayheads'] as Map?) ?? const {},

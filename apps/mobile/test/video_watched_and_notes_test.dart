@@ -57,7 +57,7 @@ void main() {
     SharedPreferences.setMockInitialValues({});
   });
 
-  group('UserService watched threshold & re-watch reset', () {
+  group('UserService watched completion and independent replay', () {
     test('parseDurationSeconds parses MM:SS and HH:MM:SS', () {
       expect(UserService.parseDurationSeconds('0:45'), 45);
       expect(UserService.parseDurationSeconds('12:34'), 754);
@@ -66,7 +66,7 @@ void main() {
       expect(UserService.parseDurationSeconds(null), 0);
     });
 
-    test('marks watched in last 10s and resets on re-watch', () async {
+    test('keeps completion while a replay has its own progress', () async {
       final svc = UserService();
       const id = 'vid_test_1';
 
@@ -78,13 +78,15 @@ void main() {
       await svc.saveVideoPosition(id, 90, durationSeconds: 100);
       expect(svc.isWatched(id, durationSeconds: 100), isTrue);
 
-      // Re-watch from start -> resets back to progress (not watched)
+      expect(svc.isVideoInProgress(id), isFalse);
       await svc.saveVideoPosition(id, 0, durationSeconds: 100);
-      expect(svc.isWatched(id, durationSeconds: 100), isFalse);
-      expect(svc.progressFraction(id, durationSeconds: 100), 0.0);
+      expect(svc.isWatched(id), isTrue);
+      expect(svc.isVideoInProgress(id), isFalse);
 
       await svc.saveVideoPosition(id, 25, durationSeconds: 100);
-      expect(svc.isWatched(id, durationSeconds: 100), isFalse);
+      expect(svc.isWatched(id), isTrue);
+      expect(svc.isVideoInProgress(id), isTrue);
+      expect(await svc.getVideoPosition(id), 25);
       expect(svc.progressFraction(id, durationSeconds: 100), closeTo(0.25, 0.01));
     });
   });

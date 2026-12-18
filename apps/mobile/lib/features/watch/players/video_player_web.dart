@@ -155,10 +155,14 @@ class _WebVideoPlayerWrapperState extends State<_WebVideoPlayerWrapper> {
               final pos = Duration(milliseconds: (sec * 1000).toInt());
               widget.onPositionChanged?.call(pos);
             }
-          } else if (data is Map &&
-              data['event'] == 'onStateChange' &&
-              data['info'] == 0) {
-            widget.onEnded?.call();
+          } else if (data is Map && data['event'] == 'onStateChange') {
+            final state = data['info'];
+            if (state == 1) {
+              widget.onPlaybackStateChanged?.call(true);
+            } else if (state == 2 || state == 0 || state == 5) {
+              widget.onPlaybackStateChanged?.call(false);
+            }
+            if (state == 0) widget.onEnded?.call();
           }
         }
       } catch (_) {}

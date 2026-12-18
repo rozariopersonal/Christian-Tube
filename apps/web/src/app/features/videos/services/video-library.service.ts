@@ -15,6 +15,8 @@ export interface WatchHistoryEntry {
 const HISTORY_STORAGE_KEY = 'ct_web_watch_history_v1';
 const WATCH_LATER_STORAGE_KEY = 'ct_web_watch_later_v1';
 const PLAYHEADS_STORAGE_KEY = 'ct_web_video_playheads_v1';
+const COMPLETION_STORAGE_KEY = 'ct_web_video_completion_v1';
+type CompletionEntry = { updatedAt: number; isDeleted: boolean };
 const FAVOURITE_VIDEOS_STORAGE_KEY = 'ct_web_favourite_videos_v1';
 const AUTOPLAY_STORAGE_KEY = 'ct_web_autoplay_v1';
 const RECENT_SEARCHES_KEY = 'ct_web_recent_searches_v1';
@@ -34,6 +36,7 @@ export class VideoLibraryService {
   readonly watchLater = signal<Video[]>([]);
   readonly favouriteIds = signal<string[]>([]);
   readonly playheads = signal<Record<string, VideoPlayheadEntry>>({});
+  private readonly completion = signal<Record<string, CompletionEntry>>({});
   readonly queue = signal<Video[]>([]);
   readonly autoplay = signal<boolean>(this.readBool(AUTOPLAY_STORAGE_KEY, true));
   readonly recentSearches = signal<string[]>(this.readJson(RECENT_SEARCHES_KEY, []));
@@ -73,6 +76,8 @@ export class VideoLibraryService {
     this.watchLater.set(this.readUserJson(WATCH_LATER_STORAGE_KEY, []));
     this.favouriteIds.set(this.readUserJson(FAVOURITE_VIDEOS_STORAGE_KEY, []));
     this.playheads.set(this.readUserJson(PLAYHEADS_STORAGE_KEY, {}));
+    this.completion.set(this.readUserJson(COMPLETION_STORAGE_KEY, {}));
+    this.seedLegacyCompletions(this.history(), this.playheads());
     this.recentSearches.set(this.readJson(RECENT_SEARCHES_KEY, []));
     if (!this.auth.isAuthenticated()) {
       this.queue.set([]);
@@ -98,7 +103,10 @@ export class VideoLibraryService {
   }
 
   isInProgress(videoId: string): boolean {
-    return this.progressFraction(videoId) > 0 && !this.isWatched(videoId);
+    const metrics = this.resolveMetrics(videoId);
+    return !!metrics &&
+      this.progressFraction(videoId) > 0 &&
+      !this.reachesCompletion(metrics.progressSeconds, metrics.durationSeconds);
   }
 
   toggleWatchLater(video: Video): boolean {
@@ -129,13 +137,11 @@ export class VideoLibraryService {
 
   recordProgress(video: Video, progressSeconds: number, durationSeconds: number): void {
     const existing = this.history().find((e) => e.video.id === video.id);
-    const inputPos = Math.max(0, Math.floor(progressSeconds));
-    const cleanPos =
-      inputPos === 0 && existing && existing.progressSeconds > 0
-        ? existing.progressSeconds
-        : inputPos;
+    const inputPos = Number.isFinite(progressSeconds) ? Math.max(0, Math.floor(progressSeconds)) : 0;
+    // An uninitialized player isn't an intentional reset.
+    const cleanPos = inputPos === 0 ? this.resolveMetrics(video.id)?.progressSeconds ?? 0 : inputPos;
     const cleanDur =
-      durationSeconds > 0
+      Number.isFinite(durationSeconds) && durationSeconds > 0
         ? Math.floor(durationSeconds)
         : existing && existing.durationSeconds > 0
           ? existing.durationSeconds
@@ -165,7 +171,7 @@ export class VideoLibraryService {
     const existing = this.history().find((e) => e.video.id === video.id);
     const parsedDur = parseDurationSeconds(video.duration);
     const resolvedDur =
-      durationSeconds && durationSeconds > 0
+      durationSeconds && Number.isFinite(durationSeconds) && durationSeconds > 0
         ? Math.floor(durationSeconds)
         : existing && existing.durationSeconds > 0
           ? existing.durationSeconds
@@ -173,6 +179,7 @@ export class VideoLibraryService {
             ? parsedDur
             : 1;
     this.recordProgress(video, resolvedDur, resolvedDur);
+    this.setCompletion(video.id, false);
   }
 
   markUnwatched(videoId: string): void {
@@ -183,12 +190,8 @@ export class VideoLibraryService {
     const next = this.history().filter((e) => e.video.id !== videoId);
     this.history.set(next);
     this.writeUserJson(HISTORY_STORAGE_KEY, next);
-    if (this.playheads()[videoId]) {
-      const nextPh = { ...this.playheads() };
-      delete nextPh[videoId];
-      this.playheads.set(nextPh);
-      this.writeUserJson(PLAYHEADS_STORAGE_KEY, nextPh);
-    }
+    this.setCompletion(videoId, true);
+    this.saveVideoPosition(videoId, 0);
     this.userSync.enqueueWatchItem({
       itemType: 'video_history',
       itemId: videoId,
@@ -197,50 +200,86 @@ export class VideoLibraryService {
   }
 
   clearHistory(): void {
-    const currentIds = this.history().map((e) => e.video.id);
-    this.history.set([]);
-    this.writeUserJson(HISTORY_STORAGE_KEY, []);
-    this.playheads.set({});
-    this.writeUserJson(PLAYHEADS_STORAGE_KEY, {});
-    for (const id of currentIds) {
-      this.userSync.enqueueWatchItem({
-        itemType: 'video_history',
-        itemId: id,
-        isDeleted: true,
-      });
+    const ids = new Set([
+      ...this.history().map((e) => e.video.id),
+      ...Object.keys(this.playheads()),
+      ...Object.keys(this.completion()).filter((id) => !this.completion()[id].isDeleted),
+    ]);
+    for (const id of ids) this.removeFromHistory(id);
+  }
+
+  private reachesCompletion(position: number, duration: number): boolean {
+    return position > 0 && duration > 0 &&
+      (position / duration >= 0.9 || (duration >= 60 && position >= duration - 10));
+  }
+
+  private setCompletion(
+    videoId: string,
+    isDeleted: boolean,
+    options: { evidenceAt?: number; newCompletion?: boolean } = {},
+  ): void {
+    const existing = this.completion()[videoId];
+    if (!videoId || (!options.newCompletion && existing?.isDeleted === isDeleted)) return;
+    const updatedAt = options.evidenceAt ??
+      Math.max(this.userSync.nowServerAligned(), (existing?.updatedAt ?? 0) + 1);
+    if ((existing?.updatedAt ?? 0) > updatedAt) return;
+    this.completion.update((items) => ({ ...items, [videoId]: { updatedAt, isDeleted } }));
+    this.writeUserJson(COMPLETION_STORAGE_KEY, this.completion());
+    this.userSync.enqueueWatchItem({
+      itemType: 'video_completion', itemId: videoId, isDeleted, clientUpdatedAt: updatedAt,
+    });
+  }
+
+  private seedLegacyCompletions(
+    history: WatchHistoryEntry[],
+    playheads: Record<string, VideoPlayheadEntry>,
+  ): void {
+    const historyById = new Map(history.map((entry) => [entry.video.id, entry]));
+    const ids = new Set([...historyById.keys(), ...Object.keys(playheads)]);
+    for (const id of ids) {
+      if (this.completion()[id]) continue;
+      const entry = historyById.get(id);
+      const playhead = playheads[id];
+      const historyDuration = entry?.durationSeconds || parseDurationSeconds(entry?.video.duration);
+      const playbackDuration = playhead?.durationSeconds || historyDuration;
+      const historyEvidenceAt = this.reachesCompletion(entry?.progressSeconds ?? 0, historyDuration)
+        ? entry?.watchedAt ?? 0 : 0;
+      const playheadEvidenceAt = this.reachesCompletion(playhead?.positionSeconds ?? 0, playbackDuration)
+        ? playhead?.updatedAt ?? 0 : 0;
+      const evidenceAt = Math.max(historyEvidenceAt, playheadEvidenceAt);
+      // Use the original timestamp so migration can't beat an explicit reset
+      // made on another device after this watch.
+      if (evidenceAt > 0) this.setCompletion(id, false, { evidenceAt });
     }
   }
 
   private resolveMetrics(
     videoId: string,
   ): { progressSeconds: number; durationSeconds: number } | null {
+    if (this.historyOwner() !== (this.auth.currentUser()?.id ?? null)) return null;
     const entry = this.history().find((e) => e.video.id === videoId);
-    if (!entry) return null;
-    const durationSeconds =
-      entry.durationSeconds > 0
-        ? entry.durationSeconds
-        : parseDurationSeconds(entry.video.duration);
-    const playheadPos = this.playheads()[videoId]?.positionSeconds ?? 0;
-    const progressSeconds = Math.max(entry.progressSeconds, playheadPos);
-    return { progressSeconds, durationSeconds };
+    const playhead = this.playheads()[videoId];
+    if (!entry && !playhead) return null;
+    // History updates can be newer without reflecting actual playback, e.g.
+    // when an older client opens an item. A real playhead, including 0, wins.
+    const completion = this.completion()[videoId];
+    const positionAt = playhead?.updatedAt ?? entry?.watchedAt ?? 0;
+    const superseded = completion?.isDeleted && completion.updatedAt >= positionAt;
+    return {
+      progressSeconds: superseded ? 0 : playhead?.positionSeconds ?? entry?.progressSeconds ?? 0,
+      durationSeconds: playhead?.durationSeconds || entry?.durationSeconds ||
+        parseDurationSeconds(entry?.video.duration),
+    };
   }
 
   watchStatus(videoId: string): WatchStatus {
-    const metrics = this.resolveMetrics(videoId);
-    if (!metrics || metrics.durationSeconds <= 0) return 'unwatched';
-    const { progressSeconds, durationSeconds } = metrics;
-    const ratio = progressSeconds / durationSeconds;
-    if (ratio >= 0.9 || (durationSeconds >= 60 && progressSeconds >= durationSeconds - 10)) {
-      return 'watched';
-    }
-    if (ratio >= 0.03) {
-      return 'in_progress';
-    }
-    return 'unwatched';
+    if (this.isWatched(videoId)) return 'watched';
+    return this.isInProgress(videoId) ? 'in_progress' : 'unwatched';
   }
 
   isWatched(videoId: string): boolean {
-    return this.watchStatus(videoId) === 'watched';
+    return this.historyOwner() === (this.auth.currentUser()?.id ?? null) &&
+      this.completion()[videoId]?.isDeleted === false;
   }
 
   progressFraction(videoId: string): number {
@@ -251,13 +290,11 @@ export class VideoLibraryService {
     return Math.min(1, ratio);
   }
 
-  resumeSeconds(videoId: string): number {
+  resumeSeconds(videoId: string, knownDurationSeconds = 0): number {
     const metrics = this.resolveMetrics(videoId);
     if (!metrics) return 0;
-    if (this.watchStatus(videoId) === 'watched') {
-      return 0;
-    }
-    return metrics.progressSeconds;
+    const duration = metrics.durationSeconds || knownDurationSeconds;
+    return this.reachesCompletion(metrics.progressSeconds, duration) ? 0 : metrics.progressSeconds;
   }
 
   addToQueue(video: Video): void {
@@ -305,12 +342,21 @@ export class VideoLibraryService {
 
   saveVideoPosition(videoId: string, positionSeconds: number, durationSeconds = 0): void {
     if (!videoId) return;
+    if (!Number.isFinite(positionSeconds)) return;
     const cleanPos = Math.max(0, Math.round(positionSeconds));
+    const previous = this.playheads()[videoId];
+    const duration = (Number.isFinite(durationSeconds) && durationSeconds > 0)
+      ? Math.floor(durationSeconds)
+      : previous?.durationSeconds ?? 0;
+    if (this.reachesCompletion(cleanPos, duration)) {
+      const newCompletion = !this.reachesCompletion(previous?.positionSeconds ?? 0, duration);
+      this.setCompletion(videoId, false, { newCompletion });
+    }
     const next = {
       ...this.playheads(),
       [videoId]: {
         positionSeconds: cleanPos,
-        ...(durationSeconds > 0 ? { durationSeconds } : {}),
+        ...(duration > 0 ? { durationSeconds: duration } : {}),
         updatedAt: this.userSync.nowServerAligned(),
       },
     };
@@ -321,7 +367,7 @@ export class VideoLibraryService {
       itemType: 'video_playhead',
       itemId: videoId,
       positionSeconds: cleanPos,
-      durationSeconds,
+      durationSeconds: duration,
       isDeleted: false,
     });
   }
@@ -364,6 +410,7 @@ export class VideoLibraryService {
     }
 
     // 2. Video History (respect pending ops + tombstones)
+    let legacyRemoteHistory: WatchHistoryEntry[] = [];
     if (Array.isArray(remote.videoHistory)) {
       const tombstones = remote.videoHistoryTombstones ?? {};
       const remoteEntries: WatchHistoryEntry[] = remote.videoHistory.map((h) => ({
@@ -372,6 +419,7 @@ export class VideoLibraryService {
         durationSeconds: h.durationSeconds,
         watchedAt: h.watchedAt,
       }));
+      legacyRemoteHistory = remoteEntries;
       const localFiltered = this.history().filter((e) => {
         const op = pending[`video_history:${e.video.id}`];
         if (op?.isDeleted) return false;
@@ -389,12 +437,38 @@ export class VideoLibraryService {
       this.writeUserJson(HISTORY_STORAGE_KEY, mergedHist);
     }
 
-    // 3. Video Playheads
+    // 3. Completed videos (distinct from the current playhead).
+    const completion = { ...this.completion() };
+    const merge = (id: string, entry: CompletionEntry) => {
+      if (!id) return;
+      const current = completion[id];
+      if (!current || entry.updatedAt > current.updatedAt ||
+          (entry.updatedAt === current.updatedAt && entry.isDeleted)) {
+        completion[id] = entry;
+      }
+    };
+    for (const id of remote.videoCompletedIds ?? []) {
+      merge(id, { updatedAt: remote.videoCompletionTimes?.[id] ?? 0, isDeleted: false });
+    }
+    for (const [id, updatedAt] of Object.entries(remote.videoCompletionTombstones ?? {})) {
+      merge(id, { updatedAt, isDeleted: true });
+    }
+    for (const op of Object.values(pending)) {
+      if (op.itemType === 'video_completion') {
+        merge(op.itemId, { updatedAt: op.clientUpdatedAt, isDeleted: !!op.isDeleted });
+      }
+    }
+    this.completion.set(completion);
+    this.writeUserJson(COMPLETION_STORAGE_KEY, completion);
+
+    // 4. Video Playheads
     if (remote.videoPlayheads) {
       const mergedPh = this.mergePlayheads(this.playheads(), remote.videoPlayheads);
       this.playheads.set(mergedPh);
       this.writeUserJson(PLAYHEADS_STORAGE_KEY, mergedPh);
     }
+    this.seedLegacyCompletions(legacyRemoteHistory, remote.videoPlayheads ?? {});
+    this.seedLegacyCompletions(this.history(), this.playheads());
   }
 
   private mergePlayheads(
@@ -406,6 +480,8 @@ export class VideoLibraryService {
       const prev = merged[id];
       if (!prev || entry.updatedAt > prev.updatedAt) {
         merged[id] = entry;
+      } else if (!prev.durationSeconds && entry.durationSeconds) {
+        merged[id] = { ...prev, durationSeconds: entry.durationSeconds };
       }
     }
     return this.capPlayheads(merged);

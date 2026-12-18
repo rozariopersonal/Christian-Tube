@@ -60,6 +60,11 @@ class VideoWatchedOverlays extends StatelessWidget {
           duration: duration,
           durationSeconds: durationSeconds,
         );
+        final inProgress = userService.isVideoInProgress(
+          videoId,
+          duration: duration,
+          durationSeconds: durationSeconds,
+        );
         final isWatchLater =
             showWatchLaterBadge && watchLater.isWatchLater(videoId);
         final playlists = playlistSvc.playlistsContainingVideo(videoId);
@@ -80,8 +85,8 @@ class VideoWatchedOverlays extends StatelessWidget {
               compact: compact,
               iconColor: context.accent,
               tokens: tokens,
-            )
-          else if (showWatchStatusBadges && progress > 0)
+            ),
+          if (showWatchStatusBadges && inProgress)
             _ThumbnailBadge(
               icon: Icons.timelapse_rounded,
               label: '${(progress * 100).round().clamp(1, 99)}% · In progress',

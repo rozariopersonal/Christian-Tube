@@ -136,6 +136,24 @@ describe('VideoLibraryService & VideoCardComponent watched badge/status', () => 
     expect(el.querySelector('.progress-track')).not.toBeNull();
   });
 
+  it('keeps the Watched badge and shows the latest replay progress together', () => {
+    const video = makeVideo();
+    library.recordProgress(video, 595, 600);
+    expect(library.resumeSeconds(video.id)).toBe(0);
+    expect(library.isInProgress(video.id)).toBe(false);
+
+    library.recordProgress(video, 180, 600);
+    fixture.componentRef.setInput('video', video);
+    fixture.detectChanges();
+
+    const el = fixture.nativeElement as HTMLElement;
+    expect(library.isWatched(video.id)).toBe(true);
+    expect(library.isInProgress(video.id)).toBe(true);
+    expect(library.resumeSeconds(video.id)).toBe(180);
+    expect(el.querySelector('.watched-badge')?.textContent).toContain('Watched');
+    expect(el.querySelector('.progress-status')?.textContent?.trim()).toBe('30% watched');
+  });
+
   it('clears watched badge and status when marked unwatched', () => {
     const video = makeVideo({ duration: '5:00' });
     library.markWatched(video);

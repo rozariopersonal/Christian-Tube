@@ -132,7 +132,7 @@ function ensureYouTubeIframeApi(): Promise<void> {
                   (loadedmetadata)="onVideoLoaded($event)"
                   (timeupdate)="onNativeTimeUpdate($event)"
                   (pause)="saveCurrentProgress()"
-                  (ended)="markCurrentVideoCompleted(); onPlaybackEnded()"
+                  (ended)="onNativeEnded($event)"
                 ></video>
               } @else {
                 <div #ytHost class="yt-host"></div>
@@ -1154,6 +1154,8 @@ export class WatchVideoComponent implements OnInit, OnDestroy {
   private countdownTimer: ReturnType<typeof setInterval> | null = null;
   private pendingQueueVideoId: string | null = null;
   private initialStartSeconds = 0;
+  private nativePlaybackVideoId: string | null = null;
+  private sessionProgressStarted = false;
   readonly recommendationsHasMore = signal<boolean>(false);
   private recommendationsInitialLoadComplete = false;
   private recommendationsCursor?: Video;
@@ -1296,8 +1298,9 @@ export class WatchVideoComponent implements OnInit, OnDestroy {
         const id = params.get('id');
         this.activePlaylistId.set(qp.get('playlist'));
         if (!id) return;
-        const tParam = Number(qp.get('t') || '0');
-        await this.loadVideo(id, Number.isFinite(tParam) ? tParam : 0);
+        const timestamp = qp.get('t');
+        const seconds = timestamp?.trim() ? Number(timestamp) : NaN;
+        await this.loadVideo(id, Number.isFinite(seconds) && seconds >= 0 ? seconds : null);
       },
     );
   }
@@ -1349,7 +1352,7 @@ export class WatchVideoComponent implements OnInit, OnDestroy {
     }
   }
 
-  private async loadVideo(id: string, queryStartSeconds: number): Promise<void> {
+  private async loadVideo(id: string, queryStartSeconds: number | null): Promise<void> {
     const generation = ++this.recommendationsGeneration;
     this.saveCurrentProgress();
     this.cancelCountdown();
@@ -1383,13 +1386,17 @@ export class WatchVideoComponent implements OnInit, OnDestroy {
       this.library.removeFromQueue(v.id);
     }
     this.pendingQueueVideoId = null;
+    // Save the old session before changing video identity, then reject late
+    // callbacks from its player so they cannot overwrite the new video's mark.
+    this.saveCurrentProgress();
+    const previousUrl = this.video()?.streamUrl;
+    this.teardownPlayers();
+    this.nativePlaybackVideoId = null;
+    this.sessionProgressStarted = false;
     this.video.set(v);
     this.loading.set(false);
 
-    if (!v) {
-      this.teardownPlayers();
-      return;
-    }
+    if (!v) return;
 
     this.analytics.trackFeatureAction('video_player', 'video_play', {
       videoId: v.id,
@@ -1397,24 +1404,16 @@ export class WatchVideoComponent implements OnInit, OnDestroy {
     });
 
     this.initialStartSeconds =
-      queryStartSeconds > 0 ? queryStartSeconds : this.library.resumeSeconds(v.id);
-
-    this.library.recordProgress(
-      v,
-      this.initialStartSeconds,
-      parseDurationSeconds(v.duration),
-    );
-
+      queryStartSeconds ?? this.library.resumeSeconds(v.id, parseDurationSeconds(v.duration));
     this.previousCursor = v;
     this.recommendationsCursor = v;
-    if (v.streamUrl) {
-      this.teardownPlayers();
-    } else if (this.ytPlayer && this.ytPlayerReady) {
-      this.ytPlayer.loadVideoById({
-        videoId: v.id,
-        startSeconds: this.initialStartSeconds > 0 ? this.initialStartSeconds : 0,
-      });
-      this.startProgressPolling();
+    // The host remains mounted when moving between YouTube videos. For a new
+    // host (initial load or native transition), the ViewChild setter mounts it.
+    if (!v.streamUrl && this.ytHostRef?.nativeElement) {
+      void this.mountYouTubePlayer(this.ytHostRef.nativeElement);
+    } else if (v.streamUrl && v.streamUrl === previousUrl && this.nativeVideoRef?.nativeElement) {
+      const element = this.nativeVideoRef.nativeElement;
+      if (element.readyState >= 1) this.applyNativeStart(element, v.id);
     }
     if (v.channelId) void this.loadChannelPageCounts(v, generation);
   }
@@ -1442,7 +1441,7 @@ export class WatchVideoComponent implements OnInit, OnDestroy {
       },
       events: {
         onReady: (event) => {
-          if (mountGeneration !== this.ytMountGeneration) return;
+          if (mountGeneration !== this.ytMountGeneration || this.video()?.id !== ytId) return;
           this.ytPlayerReady = true;
           const current = this.video();
           if (current && !current.streamUrl) {
@@ -1454,6 +1453,7 @@ export class WatchVideoComponent implements OnInit, OnDestroy {
           this.startProgressPolling();
         },
         onStateChange: (ev) => {
+          if (mountGeneration !== this.ytMountGeneration || this.video()?.id !== ytId) return;
           const state = window.YT?.PlayerState;
           if (ev.data === state?.PLAYING && !this.progressTimer) {
             this.startProgressPolling();
@@ -1488,15 +1488,15 @@ export class WatchVideoComponent implements OnInit, OnDestroy {
   private saveCurrentProgress(): void {
     const v = this.video();
     if (!v) return;
-    if (this.ytPlayer) {
+    if (this.ytPlayer && this.ytPlayerReady) {
       const pos = this.ytPlayer.getCurrentTime?.() ?? 0;
       const dur = this.ytPlayer.getDuration?.() ?? 0;
-      if (pos > 0) {
+      if (this.isSessionProgress(pos)) {
         this.library.recordProgress(v, pos, dur);
       }
-    } else if (this.nativeVideoRef?.nativeElement) {
+    } else if (this.nativePlaybackVideoId === v.id && this.nativeVideoRef?.nativeElement) {
       const el = this.nativeVideoRef.nativeElement;
-      if (el.currentTime > 0) {
+      if (this.isSessionProgress(el.currentTime)) {
         this.library.recordProgress(v, el.currentTime, el.duration || 0);
       }
     }
@@ -1522,7 +1522,13 @@ export class WatchVideoComponent implements OnInit, OnDestroy {
 
   onVideoLoaded(event: Event): void {
     const el = event.target as HTMLVideoElement | null;
-    if (!el || this.initialStartSeconds <= 0) return;
+    const video = this.video();
+    if (!el || !video?.streamUrl || el !== this.nativeVideoRef?.nativeElement) return;
+    this.applyNativeStart(el, video.id);
+  }
+
+  private applyNativeStart(el: HTMLVideoElement, videoId: string): void {
+    this.nativePlaybackVideoId = videoId;
     if (Number.isFinite(el.duration) && this.initialStartSeconds < el.duration) {
       el.currentTime = this.initialStartSeconds;
     }
@@ -1531,10 +1537,26 @@ export class WatchVideoComponent implements OnInit, OnDestroy {
   onNativeTimeUpdate(event: Event): void {
     const el = event.target as HTMLVideoElement | null;
     const v = this.video();
-    if (!el || !v) return;
-    if (Math.floor(el.currentTime) % 5 === 0 && el.currentTime > 0) {
+    if (!el || !v || this.nativePlaybackVideoId !== v.id ||
+        el !== this.nativeVideoRef?.nativeElement) return;
+    if (Math.floor(el.currentTime) % 5 === 0 && this.isSessionProgress(el.currentTime)) {
       this.library.recordProgress(v, el.currentTime, el.duration || 0);
     }
+  }
+
+  private isSessionProgress(position: number): boolean {
+    if (!Number.isFinite(position) || position <= 0) return false;
+    // Seeking to the route's initial position can emit a time update before
+    // playback. Do not mistake that seek for user progress.
+    if (Math.abs(position - this.initialStartSeconds) >= 1) this.sessionProgressStarted = true;
+    return this.sessionProgressStarted;
+  }
+
+  onNativeEnded(event: Event): void {
+    if (event.target !== this.nativeVideoRef?.nativeElement ||
+        this.nativePlaybackVideoId !== this.video()?.id) return;
+    this.markCurrentVideoCompleted();
+    this.onPlaybackEnded();
   }
 
   onPlaybackEnded(): void {

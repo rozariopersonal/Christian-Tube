@@ -167,8 +167,7 @@ class _VideoFeedScreenState extends State<VideoFeedScreen> {
       case 'in_progress':
         return raw
             .where((v) =>
-                userService.progressFraction(v.id, duration: v.duration) > 0 &&
-                !userService.isWatched(v.id, duration: v.duration))
+                userService.isVideoInProgress(v.id, duration: v.duration))
             .toList();
       default:
         return raw;

@@ -16,6 +16,7 @@ export type WatchItemType =
   | 'watch_later'
   | 'video_history'
   | 'video_playhead'
+  | 'video_completion'
   | 'audio_playback'
   | 'favourite_video'
   | 'favourite_short';
@@ -35,6 +36,7 @@ const VALID_WATCH_ITEM_TYPES = new Set<string>([
   'watch_later',
   'video_history',
   'video_playhead',
+  'video_completion',
   'audio_playback',
   'favourite_video',
   'favourite_short',
@@ -391,6 +393,10 @@ export class UsersService {
         await this.upsertWatchItemAtomic(userId, {
           ...item,
           itemId,
+          // Completion is membership, not another playback snapshot.
+          ...(item.itemType === 'video_completion' ? {
+            positionSeconds: 0, durationSeconds: 0, payloadJson: null,
+          } : {}),
         });
         results.push({ opId, status: 'ok' });
       } catch (err: any) {
@@ -491,6 +497,7 @@ export class UsersService {
       favouriteVideoRows,
       favouriteShortRows,
       playheadRows,
+      completionRows,
       audioRow,
     ] = await Promise.all([
       this.getPreferencesUncached(userId, userEmail),
@@ -533,6 +540,13 @@ export class UsersService {
             where: { userId, itemType: 'video_playhead', isDeleted: false },
             orderBy: { clientUpdatedAt: 'desc' },
             take: 200,
+          })
+        : Promise.resolve([]),
+      watchItemModel?.findMany
+        ? watchItemModel.findMany({
+            where: { userId, itemType: 'video_completion' },
+            select: { itemId: true, isDeleted: true, clientUpdatedAt: true },
+            orderBy: { itemId: 'asc' },
           })
         : Promise.resolve([]),
       watchItemModel?.findFirst
@@ -647,10 +661,27 @@ export class UsersService {
       if (video) favouriteShorts.push({ video, favouriteAt: ts });
     }
 
-    const videoPlayheads: Record<string, { positionSeconds: number; updatedAt: number }> = {};
+    const videoCompletedIds: string[] = [];
+    const videoCompletionTimes: Record<string, number> = Object.create(null);
+    const videoCompletionTombstones: Record<string, number> = Object.create(null);
+    for (const row of completionRows ?? []) {
+      const completedAt = new Date(row.clientUpdatedAt).getTime();
+      if (row.isDeleted) {
+        videoCompletionTombstones[row.itemId] = completedAt;
+      } else {
+        videoCompletedIds.push(row.itemId);
+        videoCompletionTimes[row.itemId] = completedAt;
+      }
+    }
+    const videoPlayheads: Record<string, {
+      positionSeconds: number;
+      durationSeconds?: number;
+      updatedAt: number;
+    }> = {};
     for (const row of playheadRows || []) {
       videoPlayheads[row.itemId] = {
         positionSeconds: row.positionSeconds || 0,
+        ...(row.durationSeconds > 0 ? { durationSeconds: row.durationSeconds } : {}),
         updatedAt: new Date(row.clientUpdatedAt).getTime(),
       };
     }
@@ -699,6 +730,9 @@ export class UsersService {
       favouriteShorts,
       favouriteShortTombstones,
       videoPlayheads,
+      videoCompletedIds,
+      videoCompletionTimes,
+      videoCompletionTombstones,
       audioPlayback,
     };
   }
