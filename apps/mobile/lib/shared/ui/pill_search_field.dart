@@ -71,7 +71,9 @@ class _PillSearchFieldState extends State<PillSearchField> {
       style: theme.textTheme.bodyMedium?.copyWith(color: tokens.onSurface),
       decoration: InputDecoration(
         isDense: true,
-        contentPadding: const EdgeInsets.symmetric(vertical: 10),
+        contentPadding: EdgeInsets.symmetric(
+          vertical: widget.inlineSubmit ? 4 : 10,
+        ),
         border: InputBorder.none,
         hintText: widget.hintText,
         hintStyle: theme.textTheme.bodyMedium?.copyWith(
@@ -88,7 +90,7 @@ class _PillSearchFieldState extends State<PillSearchField> {
         constraints: const BoxConstraints(minHeight: kMinInteractiveDimension),
         decoration: BoxDecoration(
           color: widget.inlineSubmit ? tokens.surface : tokens.surfaceVariant,
-          borderRadius: BorderRadius.circular(24),
+          borderRadius: BorderRadius.circular(widget.inlineSubmit ? 999 : 24),
           border: Border.all(
             color: focus.hasFocus ? tokens.accent : tokens.surfaceBorder,
             width: focus.hasFocus ? 2 : 1,
@@ -97,7 +99,9 @@ class _PillSearchFieldState extends State<PillSearchField> {
         child: Padding(
           padding: EdgeInsetsDirectional.only(
             start: 16,
+            top: widget.inlineSubmit ? 4 : 0,
             end: widget.inlineSubmit ? 4 : 0,
+            bottom: widget.inlineSubmit ? 4 : 0,
           ),
           child: Row(
             children: [
