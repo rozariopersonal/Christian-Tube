@@ -546,7 +546,14 @@ class _SearchScreenState extends State<SearchScreen> {
                     horizontalPadding: 12,
                   ),
                 if (momentsLoading)
-                  const SliverToBoxAdapter(child: MomentShimmer()),
+                  SliverToBoxAdapter(
+                    child: showMedia
+                        ? const Padding(
+                            padding: EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+                            child: LinearProgressIndicator(semanticsLabel: 'Searching sermon moments'),
+                          )
+                        : const MomentShimmer(),
+                  ),
                 if (momentsFailed)
                   SliverToBoxAdapter(
                     child: ListTile(title: const Text('Could not search sermon moments.'), trailing: TextButton(onPressed: _moments.retry, child: const Text('Retry'))),
@@ -591,6 +598,7 @@ class _SearchScreenState extends State<SearchScreen> {
   }) {
     return SearchHistoryList(
       title: title,
+      boxed: true,
       items: items,
       prefix: _textController.text,
       onSelect: _selectHistory,
