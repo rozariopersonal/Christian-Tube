@@ -26,6 +26,8 @@ class _Books extends ChangeNotifier implements BookService {
   @override
   bool get isDownloading => false;
   @override
+  bool isBookDownloading(String bookId) => false;
+  @override
   dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
 }
 
@@ -64,7 +66,7 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.text('Family'), findsOneWidget);
 
-    await settings.selectLanguages({'All'});
+    await tester.runAsync(() => settings.selectLanguages({'All'}));
     await tester.pumpAndSettle();
     expect(find.byKey(const ValueKey('library-language-de')), findsOneWidget);
     expect(find.text('Teaching'), findsOneWidget);
