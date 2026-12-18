@@ -15,6 +15,7 @@ import 'package:mobile/features/search/services/video_search_service.dart';
 import 'package:mobile/features/watch/controllers/video_queue_controller.dart';
 import 'package:mobile/features/sermon_moments/controllers/moment_search_controller.dart';
 import 'package:mobile/features/sermon_moments/models/sermon_rag_models.dart';
+import 'package:mobile/features/sermon_moments/services/moment_prompt_sources.dart';
 import 'package:mobile/features/search/widgets/search_empty_states.dart';
 import 'package:mobile/features/search/widgets/search_shimmer_loading.dart';
 import 'package:mobile/shared/ui/search_video_card.dart';
@@ -50,6 +51,8 @@ class _FakeSearchService extends VideoSearchService {
   List<Video> videos;
   List<Short> shorts;
   bool throwOnSearch = false;
+  final videoQueries = <String>[];
+  final shortQueries = <String>[];
 
   _FakeSearchService({
     this.videos = const [],
@@ -65,6 +68,7 @@ class _FakeSearchService extends VideoSearchService {
     cancelToken,
   }) async {
     if (throwOnSearch) throw Exception('network error');
+    videoQueries.add(query);
     return offset == 0 ? videos : const [];
   }
 
@@ -77,6 +81,7 @@ class _FakeSearchService extends VideoSearchService {
     cancelToken,
   }) async {
     if (throwOnSearch) throw Exception('network error');
+    shortQueries.add(query);
     return offset == 0 ? shorts : const [];
   }
 }
@@ -356,6 +361,77 @@ void main() {
       expect(extra?['startAt'], 834);
       expect(extra?['momentContext'], isNotNull);
       expect(tester.takeException(), isNull);
+    });
+
+    testWidgets('independent source chips fetch matching sources and Ask AI uses moments',
+        (tester) async {
+      final service = _FakeSearchService();
+      final controller = VideoSearchController(service: service);
+      final momentQueries = <String>[];
+      const moment = SermonMoment(
+        chunkId: 'fixture', videoId: 'testSermon1', title: 'Grace for the weary',
+        channelName: 'Sample church', quote: 'Grace meets us in our weakness.',
+        startSeconds: 768, endSeconds: 790, score: .9,
+      );
+      final moments = MomentSearchController(searcher: (query) async {
+        momentQueries.add(query);
+        return [moment];
+      });
+      final aiCalls = <String>[];
+      List<MomentPromptSource>? aiSources;
+      addTearDown(controller.dispose);
+      addTearDown(moments.dispose);
+      SharedPreferences.setMockInitialValues({
+        'search_history_video': <String>['Grace', 'Sermons'],
+      });
+      await tester.pumpWidget(_wrap(
+        SearchScreen(
+          controller: controller,
+          momentController: moments,
+          launchMomentSummary: (_, {required userQuery, required moments}) async {
+            aiCalls.add(userQuery);
+            aiSources = moments;
+          },
+        ),
+        width: 400,
+      ));
+      await tester.pumpAndSettle();
+      expect(find.text('All'), findsNothing);
+      await tester.tap(find.text('Videos'));
+      await tester.tap(find.text('Moments'));
+      await tester.pumpAndSettle();
+      await tester.enterText(find.byType(TextField), 'gra');
+      await tester.pumpAndSettle();
+      expect(find.text('Grace'), findsOneWidget);
+      expect(find.text('Sermons'), findsNothing);
+      expect(service.videoQueries, isEmpty);
+      expect(momentQueries, isEmpty);
+
+      await tester.tap(find.byKey(const ValueKey('inline-search-submit')));
+      await tester.pumpAndSettle();
+      expect(service.videoQueries, ['gra']);
+      expect(service.shortQueries, isEmpty);
+      expect(momentQueries, ['gra']);
+      expect(find.text('Recent searches'), findsNothing);
+      final ask = find.text('Ask AI about these moments');
+      expect(ask, findsOneWidget);
+      expect(tester.getTopLeft(ask).dy,
+          lessThan(tester.getTopLeft(find.text('Grace for the weary')).dy));
+      await tester.tap(ask);
+      await tester.pumpAndSettle();
+      expect(aiCalls, ['gra']);
+      expect(aiSources, hasLength(1));
+
+      await tester.tap(find.text('Videos'));
+      await tester.pumpAndSettle();
+      expect(service.videoQueries, ['gra']);
+      expect(service.shortQueries, isEmpty);
+      await tester.tap(find.text('Moments'));
+      await tester.pumpAndSettle();
+      // No chips means all three sources are queried, not a local filter.
+      expect(service.videoQueries, ['gra', 'gra']);
+      expect(service.shortQueries, ['gra']);
+      expect(momentQueries, ['gra', 'gra', 'gra']);
     });
 
     testWidgets('real recent query stays below the pill and can be rerun',
