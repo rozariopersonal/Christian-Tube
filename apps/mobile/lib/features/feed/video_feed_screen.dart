@@ -719,7 +719,7 @@ class _VideoFeedScreenState extends State<VideoFeedScreen> {
                 maxCrossAxisExtent: GridExtents.feed * 1.15,
                 crossAxisSpacing: 12,
                 mainAxisSpacing: 16,
-                childAspectRatio: 1.1,
+                childAspectRatio: 1.0,
               ),
               delegate: SliverChildBuilderDelegate(
                 (context, index) {
