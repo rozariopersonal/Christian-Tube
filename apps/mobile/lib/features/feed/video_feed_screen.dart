@@ -19,6 +19,7 @@ import '../discovery/controllers/feature_discovery_controller.dart';
 import '../discovery/widgets/discover_feature_card.dart';
 import '../help/controllers/help_tour_controller.dart';
 import '../help/services/tour_target_registry.dart';
+import '../playlists/services/watch_later_service.dart';
 import '../profile/user_service.dart';
 import '../../features/notifications/services/notifications_feed_service.dart';
 import 'video_service.dart';
@@ -27,6 +28,7 @@ class VideoFeedScreen extends StatefulWidget {
   final AuthService? authService;
   final VideoService? videoService;
   final ChannelService? channelService;
+  final WatchLaterService? watchLaterService;
   final FeatureDiscoveryController? discoveryController;
   final NotificationsFeedService? notificationsFeedService;
 
@@ -35,6 +37,7 @@ class VideoFeedScreen extends StatefulWidget {
     this.authService,
     this.videoService,
     this.channelService,
+    this.watchLaterService,
     this.discoveryController,
     this.notificationsFeedService,
   });
@@ -46,12 +49,17 @@ class VideoFeedScreen extends StatefulWidget {
 class _VideoFeedScreenState extends State<VideoFeedScreen> {
   static double _savedScrollOffset = 0.0;
   static const double _headerVisualSize = 30.0;
+  static const double _headerIconSize = 27.0;
   static const _headerActionConstraints = BoxConstraints(minWidth: kMinInteractiveDimension, minHeight: kMinInteractiveDimension);
 
   late final VideoService _videoService = widget.videoService ?? VideoService();
   late final ChannelService _channelService =
       widget.channelService ?? ChannelService();
   late final AuthService _authService = widget.authService ?? AuthService();
+  late final WatchLaterService _watchLater =
+      widget.watchLaterService ?? WatchLaterService.instance;
+  bool get _showingSavedVideos =>
+      _videoService.favouriteOnly || _videoService.watchLaterOnly;
   final VideoGroupsService _groupsService = VideoGroupsService();
   late final NotificationsFeedService _notifications =
       widget.notificationsFeedService ?? NotificationsFeedService.instance;
@@ -96,7 +104,7 @@ class _VideoFeedScreenState extends State<VideoFeedScreen> {
     if (_scrollController.hasClients) {
       _savedScrollOffset = _scrollController.offset;
     }
-    if (_videoService.favouriteOnly) return;
+    if (_showingSavedVideos) return;
     if (_scrollController.position.pixels >=
         _scrollController.position.maxScrollExtent - 400) {
       _videoService.fetchVideos();
@@ -183,6 +191,8 @@ class _VideoFeedScreenState extends State<VideoFeedScreen> {
     return AnimatedBuilder(
       animation: Listenable.merge([
         _videoService,
+        _watchLater,
+        UserService(),
         _channelService,
         _groupsService,
         _authService,
@@ -194,6 +204,7 @@ class _VideoFeedScreenState extends State<VideoFeedScreen> {
       builder: (context, _) {
         final videos = _videoService.videos;
         final favouriteOnly = _videoService.favouriteOnly;
+        final watchLaterOnly = _videoService.watchLaterOnly;
         final watchStatus = _videoService.watchStatus;
         final selectedChannelIds = _videoService.selectedChannelIds;
         final selectedGroupIds = _videoService.selectedGroupIds;
@@ -212,17 +223,22 @@ class _VideoFeedScreenState extends State<VideoFeedScreen> {
             favouriteById[video.id] = video;
           }
         }
-        final baseVideos = favouriteOnly
-            ? ((selectedChannelIds.isEmpty && selectedGroupIds.isEmpty)
-                ? favouriteById.values.toList(growable: false)
-                : favouriteById.values
-                    .where((v) =>
-                        (selectedChannelIds.isNotEmpty &&
-                            selectedChannelIds.contains(v.channelId)) ||
-                        (selectedGroupIds.isNotEmpty &&
-                            v.groupId != null &&
-                            selectedGroupIds.contains(v.groupId)))
-                    .toList(growable: false))
+        final Iterable<Video> candidates = switch ((favouriteOnly, watchLaterOnly, watchStatus)) {
+          (true, _, _) => favouriteById.values,
+          (_, true, _) => _watchLater.videos,
+          (_, _, 'in_progress') => <String, Video>{
+              for (final video in userService.history) video.id: video,
+              for (final video in videos) video.id: video,
+            }.values,
+          _ => videos,
+        };
+        final baseVideos = _showingSavedVideos || watchStatus == 'in_progress'
+            ? candidates.where((v) =>
+                    v.type != 'SHORT' &&
+                    ((selectedChannelIds.isEmpty && selectedGroupIds.isEmpty) ||
+                        selectedChannelIds.contains(v.channelId) ||
+                        selectedGroupIds.contains(v.groupId)))
+                .toList(growable: false)
             : videos;
         final displayVideos = _applyStatusFilter(baseVideos, watchStatus);
         final subscribedIds = _channelService.subscribedChannelIds;
@@ -262,7 +278,7 @@ class _VideoFeedScreenState extends State<VideoFeedScreen> {
           appBar: AppBar(
             automaticallyImplyLeading: false,
             elevation: 0,
-            titleSpacing: 16,
+            titleSpacing: 12,
             title: Row(
               mainAxisSize: MainAxisSize.min,
               children: [
@@ -277,7 +293,7 @@ class _VideoFeedScreenState extends State<VideoFeedScreen> {
                     color: context.primary,
                   ),
                 ),
-                const SizedBox(width: 10),
+                const SizedBox(width: 8),
                 Flexible(
                   child: Text(
                     AppConfig.appName,
@@ -294,17 +310,21 @@ class _VideoFeedScreenState extends State<VideoFeedScreen> {
             ),
             actions: [
               IconButton(
-                iconSize: _headerVisualSize,
+                iconSize: _headerIconSize,
                 constraints: _headerActionConstraints,
                 visualDensity: VisualDensity.standard,
-                icon: _notificationBadge(
-                  const Icon(Icons.notifications_outlined, size: _headerVisualSize),
+                icon: Transform.translate(
+                  offset: const Offset(4, 0),
+                  transformHitTests: false,
+                  child: _notificationBadge(
+                    const Icon(Icons.notifications_outlined, size: _headerIconSize),
+                  ),
                 ),
                 tooltip: 'Notifications',
                 onPressed: () => context.push('/notifications'),
               ),
               IconButton(
-                iconSize: _headerVisualSize,
+                iconSize: _headerIconSize,
                 constraints: _headerActionConstraints,
                 visualDensity: VisualDensity.standard,
                 icon: const Icon(Icons.subscriptions_outlined),
@@ -314,10 +334,14 @@ class _VideoFeedScreenState extends State<VideoFeedScreen> {
               if (!collapseActions)
                 IconButton(
                   key: TourTargetRegistry.instance.keyFor(TourKeySlot.feedSearchBtn),
-                  iconSize: _headerVisualSize,
+                  iconSize: _headerIconSize,
                   constraints: _headerActionConstraints,
                   visualDensity: VisualDensity.standard,
-                  icon: const AiSearchIcon(size: _headerVisualSize),
+                  icon: Transform.translate(
+                    offset: const Offset(-4, 0),
+                    transformHitTests: false,
+                    child: const AiSearchIcon(size: _headerIconSize),
+                  ),
                   tooltip: 'Search videos & moments',
                   onPressed: () => context.push('/search'),
                 ),
@@ -325,7 +349,7 @@ class _VideoFeedScreenState extends State<VideoFeedScreen> {
                 Padding(
                   padding: collapseActions
                       ? EdgeInsets.zero
-                      : const EdgeInsets.only(right: 8, left: 2),
+                      : const EdgeInsets.only(right: 4),
                   child: KeyedSubtree(
                     key: TourTargetRegistry.instance.keyFor(TourKeySlot.feedSyncAvatar),
                     child: SyncAvatarButton(
@@ -337,7 +361,7 @@ class _VideoFeedScreenState extends State<VideoFeedScreen> {
               if (collapseActions)
                 PopupMenuButton<String>(
                   key: TourTargetRegistry.instance.keyFor(TourKeySlot.feedOverflowMenu),
-                  icon: const Icon(Icons.more_vert, size: _headerVisualSize),
+                  icon: const Icon(Icons.more_vert, size: _headerIconSize),
                   tooltip: 'More',
                   onSelected: (value) => context.push('/$value'),
                   itemBuilder: (context) => const [
@@ -366,7 +390,7 @@ class _VideoFeedScreenState extends State<VideoFeedScreen> {
                 activeFilterCount: activeFilterCount,
                 onOpenFilters: () =>
                     _openFilterSheet(channelOptions, groupOptions),
-                isAllSelected: !favouriteOnly && activeFilterCount == 0,
+                isAllSelected: !_showingSavedVideos && activeFilterCount == 0,
                 onSelectAll: () {
                   _resetScrollForUserFilter();
                   _videoService.resetAllFilters();
@@ -374,7 +398,7 @@ class _VideoFeedScreenState extends State<VideoFeedScreen> {
                 quickChips: [
                   FilterQuickChip(
                     id: 'favourite',
-                    label: 'Favourite',
+                    label: 'Favourites',
                     icon: favouriteOnly
                         ? Icons.favorite_rounded
                         : Icons.favorite_border_rounded,
@@ -383,6 +407,28 @@ class _VideoFeedScreenState extends State<VideoFeedScreen> {
                       _resetScrollForUserFilter();
                       _videoService.setViewFilters(
                         favouriteOnly: !favouriteOnly,
+                      );
+                    },
+                  ),
+                  FilterQuickChip(
+                    id: 'watch_later',
+                    label: 'Watch Later',
+                    icon: Icons.watch_later_outlined,
+                    selected: watchLaterOnly,
+                    onTap: () {
+                      _resetScrollForUserFilter();
+                      _videoService.setWatchLaterOnly(!watchLaterOnly);
+                    },
+                  ),
+                  FilterQuickChip(
+                    id: 'in_progress',
+                    label: 'In Progress',
+                    icon: Icons.timelapse_rounded,
+                    selected: watchStatus == 'in_progress',
+                    onTap: () {
+                      _resetScrollForUserFilter();
+                      _videoService.setViewFilters(
+                        watchStatus: watchStatus == 'in_progress' ? 'all' : 'in_progress',
                       );
                     },
                   ),
@@ -413,7 +459,8 @@ class _VideoFeedScreenState extends State<VideoFeedScreen> {
           body: _buildBody(
             displayVideos,
             subscribedIds.isEmpty &&
-                !favouriteOnly &&
+                !_showingSavedVideos &&
+                watchStatus == 'all' &&
                 displayVideos.isEmpty &&
                 !_videoService.isLoading &&
                 selectedGroupIds.isEmpty,
@@ -426,12 +473,13 @@ class _VideoFeedScreenState extends State<VideoFeedScreen> {
   Widget _buildBody(List<Video> videos, bool hasNoSubscriptions) {
     final favouriteOnly = _videoService.favouriteOnly;
     final watchStatus = _videoService.watchStatus;
-    final isUnfiltered = !favouriteOnly &&
+    final watchLaterOnly = _videoService.watchLaterOnly;
+    final isUnfiltered = !_showingSavedVideos &&
         watchStatus == 'all' &&
         _videoService.selectedChannelIds.isEmpty &&
         _videoService.selectedGroupIds.isEmpty;
 
-    if (_videoService.isLoading && videos.isEmpty && !favouriteOnly) {
+    if (_videoService.isLoading && videos.isEmpty && !_showingSavedVideos) {
       return Center(child: CircularProgressIndicator(color: context.primary));
     }
 
@@ -496,7 +544,7 @@ class _VideoFeedScreenState extends State<VideoFeedScreen> {
 
     if (videos.isEmpty) {
       final canLoadMoreFiltered =
-          !favouriteOnly && watchStatus != 'all' && _videoService.hasMore;
+          !_showingSavedVideos && watchStatus != 'all' && _videoService.hasMore;
       return Center(
         child: Padding(
           padding: const EdgeInsets.all(32),
@@ -506,7 +554,9 @@ class _VideoFeedScreenState extends State<VideoFeedScreen> {
               Icon(
                 favouriteOnly
                     ? Icons.favorite_border_rounded
-                    : Icons.video_library_outlined,
+                    : watchLaterOnly
+                        ? Icons.watch_later_outlined
+                        : Icons.video_library_outlined,
                 size: 56,
                 color: context.tokens.onSurfaceMuted,
               ),
@@ -514,9 +564,11 @@ class _VideoFeedScreenState extends State<VideoFeedScreen> {
               Text(
                 favouriteOnly
                     ? 'No favourite videos yet.'
-                    : (canLoadMoreFiltered
-                        ? 'No matching videos in loaded batch'
-                        : 'No videos found for selected filter'),
+                    : watchLaterOnly
+                        ? 'No saved videos match these filters.'
+                        : (canLoadMoreFiltered
+                            ? 'No matching videos in loaded batch'
+                            : 'No videos found for selected filter'),
                 textAlign: TextAlign.center,
                 style:
                     const TextStyle(fontWeight: FontWeight.bold, fontSize: 16),
@@ -585,10 +637,9 @@ class _VideoFeedScreenState extends State<VideoFeedScreen> {
   }
 
   Widget _buildFeedList(List<Video> videos, {required bool isUnfiltered}) {
-    final favouriteOnly = _videoService.favouriteOnly;
     final hasCard = _hasDiscoveryCard;
     final headerCount = hasCard ? 1 : 0;
-    final footerCount = !favouriteOnly ? 1 : 0;
+    final footerCount = !_showingSavedVideos ? 1 : 0;
     return MaxWidthBox(
       child: ListView.separated(
         controller: _scrollController,
@@ -607,7 +658,7 @@ class _VideoFeedScreenState extends State<VideoFeedScreen> {
           if (videoIndex == videos.length) {
             if (_videoService.hasMore &&
                 _videoService.isLoading &&
-                !favouriteOnly) {
+                !_showingSavedVideos) {
               return const Padding(
                 padding: EdgeInsets.symmetric(vertical: 24),
                 child: Center(child: CircularProgressIndicator()),
@@ -645,10 +696,9 @@ class _VideoFeedScreenState extends State<VideoFeedScreen> {
   }
 
   Widget _buildFeedGrid(List<Video> videos) {
-    final favouriteOnly = _videoService.favouriteOnly;
     final hasCard = _hasDiscoveryCard;
     final showLoadingFooter =
-        !favouriteOnly && _videoService.hasMore && _videoService.isLoading;
+        !_showingSavedVideos && _videoService.hasMore && _videoService.isLoading;
     return MaxWidthBox(
       child: CustomScrollView(
         controller: _scrollController,
@@ -669,7 +719,7 @@ class _VideoFeedScreenState extends State<VideoFeedScreen> {
                 maxCrossAxisExtent: GridExtents.feed * 1.15,
                 crossAxisSpacing: 12,
                 mainAxisSpacing: 16,
-                childAspectRatio: 1.1,
+                childAspectRatio: 1.0,
               ),
               delegate: SliverChildBuilderDelegate(
                 (context, index) {

@@ -209,11 +209,11 @@ void main() {
           expect(tester.widget<Icon>(find.descendant(
             of: bell,
             matching: find.byIcon(Icons.notifications_outlined),
-          )).size, 30);
+          )).size, 27);
           expect(tester.widget<AiSearchIcon>(find.descendant(
             of: search,
             matching: find.byType(AiSearchIcon),
-          )).size, 30);
+          )).size, 27);
         }
       });
     }
