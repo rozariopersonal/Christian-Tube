@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import '../../../shared/ui/pill_search_field.dart';
 
 import '../../../core/layout/adaptivity.dart';
 import '../../../core/models/user_preference.dart';
@@ -202,15 +203,8 @@ class _SettingsContentTabState extends State<SettingsContentTab> {
             style: TextStyle(fontSize: 13, color: tokens.onSurfaceMuted),
           ),
           const SizedBox(height: 12),
-          TextField(
-            decoration: InputDecoration(
-              hintText: 'Search languages...',
-              prefixIcon: const Icon(Icons.search, size: 18),
-              isDense: true,
-              border: OutlineInputBorder(borderRadius: BorderRadius.circular(12)),
-              filled: true,
-              fillColor: tokens.surfaceVariant,
-            ),
+          PillSearchField(
+            hintText: 'Search languages...',
             onChanged: (val) => setState(() => _languageSearch = val),
           ),
           const SizedBox(height: 10),
@@ -341,17 +335,8 @@ class _SettingsContentTabState extends State<SettingsContentTab> {
           Row(
             children: [
               Expanded(
-                child: TextField(
-                  decoration: InputDecoration(
-                    hintText: 'Search channels...',
-                    prefixIcon: const Icon(Icons.search, size: 18),
-                    isDense: true,
-                    border: OutlineInputBorder(
-                      borderRadius: BorderRadius.circular(12),
-                    ),
-                    filled: true,
-                    fillColor: tokens.surfaceVariant,
-                  ),
+                child: PillSearchField(
+                  hintText: 'Search channels...',
                   onChanged: (val) => setState(() => _channelSearch = val),
                 ),
               ),

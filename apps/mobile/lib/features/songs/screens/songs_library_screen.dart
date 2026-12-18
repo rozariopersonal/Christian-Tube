@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
+import '../../../shared/ui/pill_search_field.dart';
 import 'package:go_router/go_router.dart';
 
 import '../../../core/analytics/analytics_service.dart';
@@ -293,7 +294,7 @@ class _SongsLibraryScreenState extends State<SongsLibraryScreen> {
                           SliverToBoxAdapter(
                             child: MaxWidthBox(
                               maxWidth: 1080,
-                              child: _buildSearchField(tokens),
+                              child: _buildSearchField(),
                             ),
                           ),
                           if (availableLangs.length > 1)
@@ -339,58 +340,22 @@ class _SongsLibraryScreenState extends State<SongsLibraryScreen> {
     );
   }
 
-  Widget _buildSearchField(AppTokens tokens) {
-    final theme = Theme.of(context);
+  Widget _buildSearchField() {
     return Padding(
       padding: const EdgeInsets.fromLTRB(16, 12, 16, 8),
-      child: TextField(
+      child: PillSearchField(
         controller: _searchController,
+        hintText: 'Search songs, lyrics, authors…',
         onChanged: (val) {
           _searchDebounceTimer?.cancel();
           _searchDebounceTimer = Timer(const Duration(milliseconds: 220), () {
-            if (mounted) {
-              _controller.setSearchQuery(val);
-            }
+            if (mounted) _controller.setSearchQuery(val);
           });
         },
-        textInputAction: TextInputAction.search,
-        decoration: InputDecoration(
-          hintText: 'Search songs, lyrics, authors…',
-          hintStyle: theme.textTheme.bodyMedium?.copyWith(
-            color: tokens.onSurfaceMuted,
-          ),
-          prefixIcon: Icon(Icons.search, color: tokens.onSurfaceMuted),
-          suffixIcon: ValueListenableBuilder<TextEditingValue>(
-            valueListenable: _searchController,
-            builder: (context, value, _) {
-              if (value.text.isEmpty) return const SizedBox.shrink();
-              return IconButton(
-                icon: Icon(Icons.clear, color: tokens.onSurfaceMuted),
-                tooltip: 'Clear search',
-                onPressed: () {
-                  _searchDebounceTimer?.cancel();
-                  _searchController.clear();
-                  _controller.setSearchQuery('');
-                },
-              );
-            },
-          ),
-          filled: true,
-          fillColor: tokens.surfaceVariant,
-          contentPadding: const EdgeInsets.symmetric(vertical: 10),
-          enabledBorder: OutlineInputBorder(
-            borderRadius: BorderRadius.circular(9999),
-            borderSide: BorderSide(color: tokens.surfaceBorder, width: 1),
-          ),
-          focusedBorder: OutlineInputBorder(
-            borderRadius: BorderRadius.circular(9999),
-            borderSide: BorderSide(color: tokens.accent, width: 1.5),
-          ),
-          border: OutlineInputBorder(
-            borderRadius: BorderRadius.circular(9999),
-            borderSide: BorderSide(color: tokens.surfaceBorder, width: 1),
-          ),
-        ),
+        onClear: () {
+          _searchDebounceTimer?.cancel();
+          _controller.setSearchQuery('');
+        },
       ),
     );
   }

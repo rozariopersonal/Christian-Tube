@@ -3,7 +3,7 @@ import 'package:cached_network_image/cached_network_image.dart';
 import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
 import 'package:shared_preferences/shared_preferences.dart';
-import '../../../shared/ui/app_search_field.dart';
+import '../../../shared/ui/pill_search_field.dart';
 import '../../../core/api/github_data_service.dart';
 import '../../../core/layout/adaptivity.dart';
 import '../../../core/layout/content_width.dart';
@@ -430,7 +430,7 @@ class _BooksCatalogScreenState extends State<BooksCatalogScreen> {
   Widget _buildSearchBar() {
     return Padding(
       padding: const EdgeInsets.fromLTRB(16, 4, 16, 8),
-      child: AppSearchField(
+      child: PillSearchField(
         controller: _searchController,
         label: 'Search books',
         hintText: _totalBooksCount > 0

@@ -11,7 +11,7 @@ import '../controllers/audio_library_controller.dart';
 import '../controllers/audio_player_controller.dart';
 import '../models/audio_series.dart';
 import '../widgets/audio_channel_grid.dart';
-import '../widgets/audio_search_delegate.dart';
+import '../widgets/audio_search_screen.dart';
 import '../widgets/audio_series_grid.dart';
 import '../widgets/audio_series_list_section.dart';
 import '../widgets/playback_queue_sheet.dart';
@@ -130,10 +130,7 @@ class _AudioSectionScreenState extends State<AudioSectionScreen> {
   }
 
   Future<void> _openSearch(AudioLibraryViewState state) async {
-    final selected = await showSearch<AudioSeries?>(
-      context: context,
-      delegate: AudioSearchDelegate(state.eligibleSearchSeries),
-    );
+    final selected = await AudioSearchScreen.show(context, state.eligibleSearchSeries);
     if (selected == null || !mounted) return;
     await _openSeries(selected);
   }

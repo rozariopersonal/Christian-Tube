@@ -231,7 +231,7 @@ void main() {
       expect(find.text('[WEB] Jesus wept.'), findsOneWidget);
       expect(find.text('1 result for “jesus cried”'), findsOneWidget);
 
-      await tester.tap(find.byTooltip('Clear search'));
+      await tester.tap(find.byTooltip('Clear text'));
       await tester.pumpAndSettle();
       expect(service.searchCalls, 1);
       expect(find.text('[WEB] Jesus wept.'), findsNothing);
@@ -281,7 +281,7 @@ void main() {
       expect(find.text('Entire Bible'), findsNothing);
       expect(service.searchCalls, 1);
 
-      await tester.tap(find.byTooltip('Clear search'));
+      await tester.tap(find.byTooltip('Clear text'));
       await tester.pumpAndSettle();
       expect(find.text('Recent searches'), findsOneWidget);
       expect(find.text('Prayer'), findsOneWidget);
