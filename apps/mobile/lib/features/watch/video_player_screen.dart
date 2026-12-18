@@ -326,11 +326,17 @@ class _VideoPlayerScreenState extends State<VideoPlayerScreen>
       return;
     }
 
+    final session = _playbackSession;
     final completion =
         await AudioPlayerController.instance.completeVideoBackgroundHandoff(
       expectedVideoId: _activeVideoId,
     );
-    if (completion == null || !mounted) return;
+    if (completion == null ||
+        !mounted ||
+        session != _playbackSession ||
+        _waitingForStartPosition) {
+      return;
+    }
 
     if (completion.trackChangedDuringBackground) {
       _isVideoActivelyPlaying = false;
