@@ -1,4 +1,6 @@
 import 'dart:io';
+import 'package:mobile/features/sermon_moments/controllers/moment_search_controller.dart';
+import 'package:mobile/features/sermon_moments/models/sermon_rag_models.dart';
 import 'dart:typed_data';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
@@ -245,21 +247,32 @@ void main() {
     ));
     addTearDown(controller.dispose);
     addTearDown(ShellBackHandler.resetInterceptors);
-    await mount(tester, SearchScreen(controller: controller,
+    final moments = MomentSearchController(searcher: (_) async => const [
+      SermonMoment(chunkId: 'fixture1', videoId: 'preview1',
+        title: 'Forgiveness: Letting Go', channelName: 'Sample sermon channel',
+        quote: 'When you refuse to forgive someone, the bitterness can stay with you. Forgiveness lets you begin again.',
+        startSeconds: 834, endSeconds: 870, score: .90),
+      SermonMoment(chunkId: 'fixture2', videoId: 'preview2',
+        title: 'Learning to Forgive', channelName: 'Sample sermon channel',
+        quote: 'Think of the grace we have received before we respond to those who have hurt us.',
+        startSeconds: 105, endSeconds: 135, score: .85),
+    ]);
+    addTearDown(moments.dispose);
+    await mount(tester, SearchScreen(controller: controller, momentController: moments,
       watchLaterService: _FakeWatchLaterService(),
       playlistService: _FakePlaylistService(),
       queueController: VideoQueueController(),
     ));
     final field = find.byKey(const ValueKey('media-search-field'));
     final idle = tester.getTopLeft(field).dy;
-    await tester.ensureVisible(find.text('Videos'));
-    await tester.tap(find.text('Videos'));
+    await tester.ensureVisible(find.text('Moments'));
+    await tester.tap(find.text('Moments'));
     await tester.pumpAndSettle();
-    await tester.enterText(find.byType(TextField), 'faith');
+    await tester.enterText(find.byType(TextField), 'forgiveness');
     await tester.testTextInput.receiveAction(TextInputAction.search);
     await tester.pumpAndSettle();
     expect(tester.getTopLeft(field).dy, lessThan(idle));
-    expect(find.text('Saved by Grace Through Faith'), findsOneWidget);
+    expect(find.textContaining('Play from 13:54'), findsOneWidget);
     expect(tester.takeException(), isNull);
     await expectLater(find.byKey(capture), matchesGoldenFile('goldens/mobile-search-polish/media-search-results.png'));
   });
