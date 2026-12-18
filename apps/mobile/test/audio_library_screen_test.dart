@@ -336,6 +336,8 @@ void main() {
       expect(find.text('Most Tracks'), findsOneWidget);
       await tester.tap(find.text('Newest'));
       await tester.pump();
+      await tester.ensureVisible(find.text('A–Z'));
+      await tester.pump();
       await tester.tap(find.text('A–Z'));
       await tester.pump();
 
