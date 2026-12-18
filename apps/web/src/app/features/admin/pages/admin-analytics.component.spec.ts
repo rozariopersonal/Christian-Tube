@@ -609,7 +609,7 @@ describe('AdminAnalyticsComponent', () => {
     expect(aiPanel.textContent).toContain('No LLM model calls recorded.');
   });
 
-  it('re-fetches all 5 endpoints with days=7 and platform=android when filter pills are clicked', () => {
+  it('re-fetches all 5 endpoints with days=7 and platform=android when the time window changes', () => {
     fixture.detectChanges();
     flushAllFive(httpMock, 30, 'android');
     fixture.detectChanges();
@@ -620,10 +620,10 @@ describe('AdminAnalyticsComponent', () => {
     flushAllFive(httpMock, 7, 'android');
     fixture.detectChanges();
 
-    const btnAndroid = el.querySelector('button[data-platform="android"]') as HTMLButtonElement;
-    btnAndroid.click();
-    flushAllFive(httpMock, 7, 'android');
-    fixture.detectChanges();
+    expect(el.querySelector('button[data-platform]')).toBeNull();
+    expect(el.querySelector('h1')?.textContent).toBe('Android Analytics');
+    expect(btn7d.getAttribute('aria-pressed')).toBe('true');
+    expect(el.querySelector('button[data-days="30"]')?.getAttribute('aria-pressed')).toBe('false');
 
     expect(fixture.componentInstance.analytics.days()).toBe(7);
     expect(fixture.componentInstance.analytics.platform()).toBe('android');
@@ -678,4 +678,36 @@ describe('AdminAnalyticsComponent', () => {
     expect(readout).toContain('42 events');
     expect(readout).toContain('12 actors');
   });
+  it('uses one tab stop in the activity grid and supports keyboard and touch inspection', () => {
+    fixture.detectChanges();
+    flushAllFive(httpMock, 30, 'android');
+    fixture.detectChanges();
+
+    const el = fixture.nativeElement as HTMLElement;
+    const cells = el.querySelectorAll<HTMLButtonElement>('.activity-cell');
+    expect(el.querySelectorAll('.activity-cell[tabindex="0"]').length).toBe(1);
+    cells[0].focus();
+    const press = (cell: HTMLButtonElement, key: string) => {
+      cell.dispatchEvent(new KeyboardEvent('keydown', { key, bubbles: true, cancelable: true }));
+      fixture.detectChanges();
+    };
+    press(cells[0], 'ArrowLeft');
+    expect(document.activeElement).toBe(cells[0]);
+    press(cells[0], 'ArrowRight');
+    expect(document.activeElement).toBe(cells[1]);
+    press(cells[1], 'ArrowDown');
+    expect(document.activeElement).toBe(cells[25]);
+    press(cells[25], 'End');
+    expect(document.activeElement).toBe(cells[47]);
+    press(cells[47], 'Home');
+    expect(document.activeElement).toBe(cells[24]);
+    press(cells[24], 'ArrowUp');
+    expect(document.activeElement).toBe(cells[0]);
+
+    cells[38].click();
+    fixture.detectChanges();
+    expect(cells[38].tabIndex).toBe(0);
+    expect(el.querySelector('.hover-readout')?.textContent).toContain('42 events');
+  });
+
 });

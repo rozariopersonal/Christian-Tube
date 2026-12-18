@@ -6,6 +6,7 @@ import {
   output,
   signal,
 } from '@angular/core';
+import { CaEmptyStateComponent } from '../../../shared/ui/feedback/ca-empty-state.component';
 import {
   AdminTimeMode,
   DaypartKey,
@@ -43,6 +44,7 @@ const PLATFORM_LABELS: Readonly<Record<string, string>> = {
 @Component({
   selector: 'app-usage-trends-panel',
   standalone: true,
+  imports: [CaEmptyStateComponent],
   changeDetection: ChangeDetectionStrategy.OnPush,
   styleUrl: './usage-trends-panel.component.css',
   template: `
@@ -58,7 +60,8 @@ const PLATFORM_LABELS: Readonly<Record<string, string>> = {
           @for (mode of timeModes; track mode.value) {
             <button
               type="button"
-              class="ut-chip"
+              class="pill-chip"
+              [disabled]="loading() || updating()"
               [class.active]="timeMode() === mode.value"
               [attr.data-time-mode]="mode.value"
               [attr.aria-pressed]="timeMode() === mode.value"
@@ -71,7 +74,7 @@ const PLATFORM_LABELS: Readonly<Record<string, string>> = {
       </header>
 
       @if (loading() && !data()) {
-        <div class="ut-state-card" aria-busy="true">
+        <div class="ut-state-card" role="status">
           <span class="material-symbols-rounded ut-state-icon" aria-hidden="true">
             hourglass_top
           </span>
@@ -81,15 +84,12 @@ const PLATFORM_LABELS: Readonly<Record<string, string>> = {
           </div>
         </div>
       } @else if (!data()) {
-        <div class="ut-state-card ut-empty-card">
-          <span class="material-symbols-rounded ut-state-icon" aria-hidden="true">
-            schedule
-          </span>
-          <div class="ut-state-copy">
-            <strong>Usage trends unavailable</strong>
-            <p>No time-series or release operations data could be loaded for this window.</p>
-          </div>
-        </div>
+        <ca-empty-state
+          class="ut-empty-card"
+          icon="schedule"
+          title="Usage trends unavailable"
+          description="No time-series or release operations data could be loaded for this window."
+        />
       } @else if (data(); as u) {
         <!-- (b) Release & Maintenance Readiness -->
         <article

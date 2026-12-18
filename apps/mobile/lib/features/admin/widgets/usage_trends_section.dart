@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import '../../../core/layout/adaptivity.dart';
 import '../../../core/theme/app_tokens.dart';
+import '../../../shared/ui/app_choice_chip.dart';
 import '../models/usage_trends_models.dart';
 import 'usage_trends_insights_panels.dart';
 import 'usage_trends_ops_panel.dart';
@@ -27,7 +28,6 @@ class UsageTrendsSection extends StatelessWidget {
     final screenClass = ScreenClass.of(context);
     final tokens = context.tokens;
     final theme = Theme.of(context);
-    final colorScheme = theme.colorScheme;
 
     final subtitle = switch (timeMode) {
       AdminTimeMode.ops =>
@@ -73,30 +73,14 @@ class UsageTrendsSection extends StatelessWidget {
                 runSpacing: 6,
                 children: [
                   for (final mode in AdminTimeMode.values)
-                    ChoiceChip(
-                      label: Text(
-                        mode.shortLabel,
-                        style: const TextStyle(fontSize: 13),
-                      ),
+                    AppChoiceChip(
+                      label: mode.shortLabel,
                       selected: timeMode == mode,
-                      onSelected:
-                          enabled ? (_) => onTimeModeChanged(mode) : null,
-                      selectedColor: colorScheme.primaryContainer,
-                      backgroundColor: tokens.surfaceVariant,
-                      side: BorderSide(
-                        color: timeMode == mode
-                            ? colorScheme.primary
-                            : tokens.surfaceBorder,
-                      ),
-                      labelStyle: TextStyle(
-                        fontSize: 13,
-                        fontWeight: timeMode == mode
-                            ? FontWeight.w600
-                            : FontWeight.normal,
-                        color: timeMode == mode
-                            ? colorScheme.onPrimaryContainer
-                            : tokens.onSurface,
-                      ),
+                      onSelected: enabled
+                          ? (selected) {
+                              if (selected) onTimeModeChanged(mode);
+                            }
+                          : null,
                     ),
                 ],
               ),

@@ -8,10 +8,10 @@ import {
 } from '@angular/core';
 import {
   ActivityGridCell,
-  AdminAnalyticsPlatform,
   AdminTimeMode,
   FeatureHeatmapRow,
 } from '../models/admin-analytics.model';
+import { CaButtonComponent } from '../../../shared/ui/primitives/ca-button.component';
 import { UsageTrendsPanelComponent } from '../components/usage-trends-panel.component';
 import {
   featureDisplayLabel,
@@ -35,7 +35,7 @@ const HOURS = Array.from({ length: 24 }, (_, i) => i);
 @Component({
   selector: 'app-admin-analytics',
   standalone: true,
-  imports: [UsageTrendsPanelComponent],
+  imports: [CaButtonComponent, UsageTrendsPanelComponent],
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
     <div class="analytics-page max-width-box">
@@ -45,31 +45,27 @@ const HOURS = Array.from({ length: 24 }, (_, i) => i);
             <span class="material-symbols-rounded">analytics</span>
             <span>Admin Insights</span>
           </div>
-          <h1 class="font-display">Android Analytics Heatmap</h1>
+          <h1 class="font-display">Android Analytics</h1>
           <p class="subtitle">
             Android feature adoption, release readiness, usage trends &amp; 7×24 activity
           </p>
         </div>
 
         <div class="actions-bar">
-          <button
-            type="button"
-            class="pill-chip"
+          <ca-button
+            label="Refresh"
+            leadingIcon="refresh"
+            variant="tonal"
             [disabled]="analytics.isLoading() || analytics.isRollingUp()"
-            (click)="analytics.loadAll()"
-          >
-            <span class="material-symbols-rounded btn-icon">refresh</span>
-            <span>Refresh</span>
-          </button>
-          <button
-            type="button"
-            class="pill-chip primary-btn"
-            [disabled]="analytics.isLoading() || analytics.isRollingUp()"
-            (click)="analytics.runRollup()"
-          >
-            <span class="material-symbols-rounded btn-icon">bolt</span>
-            <span>{{ analytics.isRollingUp() ? 'Rolling Up...' : 'Run Rollup' }}</span>
-          </button>
+            (clicked)="analytics.loadAll()"
+          />
+          <ca-button
+            label="Run Rollup"
+            leadingIcon="bolt"
+            [disabled]="analytics.isLoading()"
+            [loading]="analytics.isRollingUp()"
+            (clicked)="analytics.runRollup()"
+          />
         </div>
       </header>
 
@@ -82,6 +78,7 @@ const HOURS = Array.from({ length: 24 }, (_, i) => i);
               class="pill-chip"
               [class.active]="analytics.days() === d"
               [attr.data-days]="d"
+              [attr.aria-pressed]="analytics.days() === d"
               (click)="selectDays(d)"
             >
               {{ d }}d
@@ -89,20 +86,6 @@ const HOURS = Array.from({ length: 24 }, (_, i) => i);
           }
         </div>
 
-        <div class="filter-group" role="group" aria-label="Platform">
-          <span class="filter-label">Platform</span>
-          @for (p of platformOptions; track p.value) {
-            <button
-              type="button"
-              class="pill-chip"
-              [class.active]="analytics.platform() === p.value"
-              [attr.data-platform]="p.value"
-              (click)="selectPlatform(p.value)"
-            >
-              {{ p.label }}
-            </button>
-          }
-        </div>
       </section>
 
       @if (analytics.error(); as errMsg) {
@@ -458,7 +441,10 @@ const HOURS = Array.from({ length: 24 }, (_, i) => i);
             <div>
               <h2>7×24 Weekly Activity Heatmap ({{ gridTzLabel() }})</h2>
               <p class="panel-sub">
-                Hourly event density · Dashed emerald outline marks recommended maintenance windows
+                Hourly event density
+                @if (recommendedCellSet().size > 0) {
+                  · Dashed outline marks recommended maintenance windows
+                }
               </p>
             </div>
             <div class="grid-controls">
@@ -487,14 +473,14 @@ const HOURS = Array.from({ length: 24 }, (_, i) => i);
                     }
                   </span>
                 } @else {
-                  <span>Hover a cell to inspect Day, Hour, Events, Actors &amp; Top Feature</span>
+                  <span>Tap, hover, or use arrow keys to inspect an hour.</span>
                 }
               </div>
             </div>
           </div>
 
           <div class="activity-scroll" [class.grid-updating]="analytics.isUpdatingGrid()">
-            <div class="activity-grid">
+            <div class="activity-grid" #activityGrid>
               <div class="grid-corner">{{ gridTzShortLabel() }}</div>
               @for (h of hours; track h) {
                 <div class="hour-head tabular-nums">{{ formatHourShort(h) }}</div>
@@ -508,11 +494,14 @@ const HOURS = Array.from({ length: 24 }, (_, i) => i);
                     class="activity-cell"
                     [class.maint-cell]="isRecommendedMaintCell(cell.dow, cell.hour)"
                     [style.background]="activityColor(cell.events)"
+                    [attr.tabindex]="activityFocusIndex() === row.dow * 24 + cell.hour ? 0 : -1"
                     [attr.title]="cellTooltip(row.label, cell)"
                     [attr.aria-label]="cellTooltip(row.label, cell)"
                     (mouseenter)="hoveredCell.set(cell)"
-                    (focus)="hoveredCell.set(cell)"
-                    (mouseleave)="hoveredCell.set(null)"
+                    (focus)="focusActivityCell(cell)"
+                    (click)="focusActivityCell(cell)"
+                    (keydown)="navigateActivityGrid($event, activityGrid, row.dow, cell.hour)"
+                    (mouseleave)="leaveActivityCell($event)"
                     (blur)="hoveredCell.set(null)"
                   ></button>
                 }
@@ -835,22 +824,6 @@ const HOURS = Array.from({ length: 24 }, (_, i) => i);
         align-items: center;
         gap: var(--space-2);
         flex-wrap: wrap;
-      }
-
-      .btn-icon {
-        font-size: var(--icon-sm);
-      }
-
-      .primary-btn {
-        background-color: var(--accent);
-        border-color: var(--accent);
-        color: var(--on-accent);
-      }
-
-      .primary-btn:disabled,
-      .pill-chip:disabled {
-        opacity: var(--opacity-disabled-fg);
-        cursor: not-allowed;
       }
 
       .filter-bar {
@@ -1403,9 +1376,22 @@ const HOURS = Array.from({ length: 24 }, (_, i) => i);
         outline-offset: -1px;
       }
 
-      .activity-cell:hover,
-      .activity-cell:focus-visible {
+      .activity-cell:hover {
         border-color: var(--accent);
+      }
+
+      .activity-cell:focus-visible {
+        outline: var(--border-focus) solid var(--accent);
+        outline-offset: 1px;
+        position: relative;
+        z-index: 1;
+      }
+
+      @media (pointer: coarse) {
+        .filter-bar .pill-chip,
+        .grid-select {
+          min-height: 44px;
+        }
       }
 
       .ai-title-row,
@@ -1655,9 +1641,6 @@ export class AdminAnalyticsComponent implements OnInit {
   readonly analytics = inject(AdminAnalyticsService);
 
   readonly dayOptions = [7, 14, 30, 90] as const;
-  readonly platformOptions: readonly { value: AdminAnalyticsPlatform; label: string }[] = [
-    { value: 'android', label: 'Android' },
-  ];
   readonly activityFeatureOptions: readonly { value: string; label: string }[] = [
     { value: 'all', label: 'All Features' },
     { value: 'bible_reader', label: 'Bible Reader' },
@@ -1683,6 +1666,7 @@ export class AdminAnalyticsComponent implements OnInit {
   readonly sortCol = signal<SortColumn>('adoptionPct');
   readonly sortDir = signal<'asc' | 'desc'>('desc');
   readonly hoveredCell = signal<ActivityGridCell | null>(null);
+  readonly activityFocusIndex = signal(0);
 
   readonly isEmpty = computed(() => {
     const hm = this.analytics.heatmap();
@@ -1749,6 +1733,7 @@ export class AdminAnalyticsComponent implements OnInit {
 
   readonly recommendedCellSet = computed<Set<string>>(() => {
     const set = new Set<string>();
+    if (this.analytics.timeMode() === 'user_local') return set;
     const windows = this.analytics.usageTrends()?.maintenanceWindows.recommended ?? [];
     for (const w of windows) {
       set.add(`${w.dow}-${w.startHour}`);
@@ -1781,12 +1766,48 @@ export class AdminAnalyticsComponent implements OnInit {
     this.analytics.loadAll(days, undefined);
   }
 
-  selectPlatform(platform: AdminAnalyticsPlatform): void {
-    this.analytics.loadAll(undefined, platform);
-  }
-
   selectTimeMode(mode: AdminTimeMode): void {
     this.analytics.setTimeMode(mode);
+  }
+
+  focusActivityCell(cell: ActivityGridCell): void {
+    this.activityFocusIndex.set(cell.dow * 24 + cell.hour);
+    this.hoveredCell.set(cell);
+  }
+
+  leaveActivityCell(event: MouseEvent): void {
+    if (!(event.currentTarget as HTMLButtonElement).matches(':focus')) {
+      this.hoveredCell.set(null);
+    }
+  }
+
+  navigateActivityGrid(event: KeyboardEvent, grid: HTMLElement, day: number, hour: number): void {
+    let nextDay = day;
+    let nextHour = hour;
+    switch (event.key) {
+      case 'ArrowLeft':
+        nextHour = Math.max(0, hour - 1);
+        break;
+      case 'ArrowRight':
+        nextHour = Math.min(23, hour + 1);
+        break;
+      case 'ArrowUp':
+        nextDay = Math.max(0, day - 1);
+        break;
+      case 'ArrowDown':
+        nextDay = Math.min(6, day + 1);
+        break;
+      case 'Home':
+        nextHour = 0;
+        break;
+      case 'End':
+        nextHour = 23;
+        break;
+      default:
+        return;
+    }
+    event.preventDefault();
+    grid.querySelectorAll<HTMLButtonElement>('.activity-cell')[nextDay * 24 + nextHour]?.focus();
   }
 
   onActivityFeatureSelect(event: Event): void {
@@ -1889,8 +1910,7 @@ export class AdminAnalyticsComponent implements OnInit {
   }
 
   platformLabel(platform: string): string {
-    const match = this.platformOptions.find((p) => p.value === platform);
-    if (match) return match.label;
+    if (platform === 'android') return 'Android';
     if (platform === 'backend') return 'Backend';
     if (platform === 'desktop') return 'Desktop';
     return platform;

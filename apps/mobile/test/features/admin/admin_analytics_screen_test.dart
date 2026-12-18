@@ -11,6 +11,9 @@ import 'package:mobile/features/admin/models/usage_trends_models.dart';
 import 'package:mobile/features/admin/screens/admin_analytics_screen.dart';
 import 'package:mobile/features/admin/services/admin_analytics_route_guard.dart';
 import 'package:mobile/features/admin/services/admin_analytics_service.dart';
+import 'package:mobile/features/admin/widgets/analytics_heatmap_sections.dart';
+import 'package:mobile/features/admin/widgets/usage_trends_section.dart';
+import 'package:mobile/shared/ui/app_choice_chip.dart';
 
 void _setSurfaceSize(WidgetTester tester, double width, double height) {
   tester.view.physicalSize = Size(width, height);
@@ -559,11 +562,87 @@ void main() {
       );
       await tester.pumpAndSettle();
 
+      final chips = tester.widgetList<AppChoiceChip>(
+        find.byType(AppChoiceChip),
+      );
+      expect(
+        chips.map((chip) => chip.label),
+        orderedEquals(['7d', '14d', '30d', '90d']),
+      );
+      expect(chips.singleWhere((chip) => chip.selected).label, '30d');
+
       await tester.tap(find.text('7d'));
       await tester.pumpAndSettle();
 
       expect(controller.setDaysCalls, [7]);
       expect(controller.state.days, 7);
+    });
+
+
+    testWidgets('activity feature choice has a full touch target at phone width',
+        (tester) async {
+      _setSurfaceSize(tester, 320, 700);
+      final changes = <String?>[];
+      await tester.pumpWidget(
+        MaterialApp(
+          theme: _lightTheme(),
+          home: Scaffold(
+            body: ActivityGridSection(
+              report: _sampleActivityGrid(),
+              onFeatureChanged: changes.add,
+            ),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      expect(find.text('Activity feature'), findsOneWidget);
+      final dropdown = find.byWidgetPredicate(
+        (widget) => widget is DropdownButton<String>,
+      );
+      expect(tester.getSize(dropdown).height, greaterThanOrEqualTo(48));
+      await tester.tap(dropdown);
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Shorts').last);
+      await tester.pumpAndSettle();
+
+      expect(changes, ['shorts']);
+      expect(tester.takeException(), isNull);
+    });
+
+    testWidgets('uses shared time-basis chips without repeating the selected action',
+        (tester) async {
+      _setSurfaceSize(tester, 320, 700);
+      final changes = <AdminTimeMode>[];
+      await tester.pumpWidget(
+        MaterialApp(
+          theme: _lightTheme(),
+          home: Scaffold(
+            body: UsageTrendsSection(
+              data: null,
+              timeMode: AdminTimeMode.ops,
+              localTzOffsetMinutes: 330,
+              enabled: true,
+              onTimeModeChanged: changes.add,
+            ),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      final chips = tester.widgetList<AppChoiceChip>(
+        find.byType(AppChoiceChip),
+      );
+      expect(chips.length, 3);
+      expect(
+        chips.singleWhere((chip) => chip.selected).label,
+        AdminTimeMode.ops.shortLabel,
+      );
+      await tester.tap(find.text(AdminTimeMode.ops.shortLabel));
+      expect(changes, isEmpty);
+      await tester.tap(find.text(AdminTimeMode.utc.shortLabel));
+      expect(changes, [AdminTimeMode.utc]);
+      expect(tester.takeException(), isNull);
     });
   });
 }

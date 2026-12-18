@@ -1,5 +1,5 @@
 import 'package:flutter/material.dart';
-import 'package:google_fonts/google_fonts.dart';
+import '../../../core/dimens.dart';
 import '../../../core/layout/content_width.dart';
 import '../../../core/theme/app_tokens.dart';
 import '../controllers/admin_analytics_controller.dart';
@@ -66,13 +66,7 @@ class _AdminAnalyticsScreenState extends State<AdminAnalyticsScreen> {
           backgroundColor: tokens.background,
           appBar: AppBar(
             automaticallyImplyLeading: false,
-            title: Text(
-              'Android Analytics',
-              style: GoogleFonts.outfit(
-                fontWeight: FontWeight.bold,
-                fontSize: 19,
-              ),
-            ),
+            title: const Text('Android Analytics'),
             actions: [
               IconButton(
                 icon: const Icon(Icons.refresh),
@@ -116,15 +110,13 @@ class _AdminAnalyticsScreenState extends State<AdminAnalyticsScreen> {
             child: RefreshIndicator(
               onRefresh: _controller.load,
               child: ListView(
-                padding: const EdgeInsets.all(16),
+                padding: const EdgeInsets.all(AppDimens.lg),
                 physics: const AlwaysScrollableScrollPhysics(),
                 children: [
                   AnalyticsFilterBar(
                     selectedDays: state.days,
-                    selectedPlatform: state.platform,
                     enabled: !state.isLoading && !state.isRollingUp,
                     onDaysChanged: _controller.setDays,
-                    onPlatformChanged: _controller.setPlatform,
                   ),
                   if (state.isLoading && state.heatmap != null) ...[
                     const SizedBox(height: 10),
