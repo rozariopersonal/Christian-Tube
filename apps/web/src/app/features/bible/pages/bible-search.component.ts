@@ -9,6 +9,7 @@ import {
 } from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { SearchLayoutComponent } from '../../../shared/ui/search-layout.component';
+import { SearchRecentsComponent } from '../../../shared/ui/search-recents.component';
 import { ActivatedRoute, Router, RouterLink } from '@angular/router';
 import { ScriptureRefParserService, canonicalBookName } from '../../books/services/scripture-ref-parser.service';
 import {
@@ -29,11 +30,12 @@ interface BibleSearchHit {
 }
 
 type SearchScope = 'book' | 'ot' | 'nt' | 'all';
+const BIBLE_RECENTS_KEY = 'ct_web_bible_search_recents_v1';
 
 @Component({
   selector: 'app-bible-search-page',
   standalone: true,
-  imports: [SearchLayoutComponent, RouterLink, BibleVersionPickerComponent],
+  imports: [SearchLayoutComponent, SearchRecentsComponent, RouterLink, BibleVersionPickerComponent],
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
     <app-search-layout
@@ -46,68 +48,78 @@ type SearchScope = 'book' | 'ot' | 'nt' | 'all';
       (submitted)="submitQuery()"
       (cleared)="clearSearch()"
     >
-      <div search-controls class="scope-row" role="group" aria-label="Bible search scope">
-        @for (s of scopes; track s.id) {
-          <button
-            type="button"
-            class="pill-chip"
-            [attr.aria-pressed]="scope() === s.id"
-            [attr.aria-label]="s.id === 'book' ? 'Current book: ' + currentBookName() : s.label"
-            (click)="selectScope(s.id)"
-          >
-            {{ s.id === 'book' ? currentBookName() : s.label }}
-          </button>
+      <div search-controls>
+        @if (filtersVisible()) {
+          <div class="scope-row" role="group" aria-label="Bible search scope">
+            @for (s of scopes; track s.id) {
+              <button
+                type="button"
+                class="pill-chip"
+                [attr.aria-pressed]="scope() === s.id"
+                [attr.aria-label]="s.id === 'book' ? 'Current book: ' + currentBookName() : s.label"
+                (click)="selectScope(s.id)"
+              >
+                {{ s.id === 'book' ? currentBookName() : s.label }}
+              </button>
+            }
+            <app-bible-version-picker
+              contextKey="bible-search"
+              [maxSelections]="1"
+              (selectionChanged)="onVersionChange($event.primary)"
+            />
+          </div>
+
         }
-        <app-bible-version-picker
-          contextKey="bible-search"
-          [maxSelections]="1"
-          (selectionChanged)="onVersionChange($event.primary)"
-        />
       </div>
 
-      @if (directRef(); as ref) {
-        <a
-          class="ref-jump-card"
-          [routerLink]="['/bible', bible.version(), ref.bookNumber, ref.chapter, ref.startVerse]"
-        >
-          <span class="material-symbols-rounded">menu_book</span>
-          <div>
-            <strong>Go to {{ refLabel(ref.bookNumber, ref.chapter, ref.startVerse) }}</strong>
-            <p class="muted">Open passage directly in {{ versionLabel(bible.version()) }}</p>
-          </div>
-          <span class="material-symbols-rounded arrow">arrow_forward</span>
-        </a>
-      }
+      @if (showsRecents()) {
+        <app-search-recents [terms]="matchingRecents()" (picked)="submitRecent($event)"
+          (removed)="removeRecent($event)" />
+      } @else {
+        @if (directRef(); as ref) {
+          <a
+            class="ref-jump-card"
+            [routerLink]="['/bible', bible.version(), ref.bookNumber, ref.chapter, ref.startVerse]"
+          >
+            <span class="material-symbols-rounded">menu_book</span>
+            <div>
+              <strong>Go to {{ refLabel(ref.bookNumber, ref.chapter, ref.startVerse) }}</strong>
+              <p class="muted">Open passage directly in {{ versionLabel(bible.version()) }}</p>
+            </div>
+            <span class="material-symbols-rounded arrow">arrow_forward</span>
+          </a>
+        }
 
-      @if (searching()) {
-        <p class="status-msg" role="status">
-          Searching {{ scope() === 'book' ? currentBookName() : 'Bible' }}...
-        </p>
-      } @else if (searched() && results().length === 0 && !directRef()) {
-        <p class="status-msg" role="status">No verses matched "{{ activeQuery() }}".</p>
-      } @else if (results().length > 0) {
-        <p class="results-count" role="status">
-          {{ results().length }}{{ results().length >= maxResults ? '+' : '' }}
-          {{ results().length === 1 ? 'result' : 'results' }} for "{{ activeQuery() }}"
-        </p>
-        <div class="results-list">
-          @for (hit of results(); track $index) {
-            <a
-              class="result-row"
-              [routerLink]="['/bible', bible.version(), hit.bookNumber, hit.chapter, hit.verse]"
-            >
-              <div class="res-head">
-                <span class="res-ref">
-                  {{ hit.reference || (hit.bookName + ' ' + hit.chapter + ':' + hit.verse) }}
-                </span>
-                @if (hit.kind === 'passage') {
-                  <span class="res-kind-pill">Passage</span>
-                }
-              </div>
-              <p class="res-text">{{ hit.text }}</p>
-            </a>
-          }
-        </div>
+        @if (searching()) {
+          <p class="status-msg" role="status">
+            Searching {{ scope() === 'book' ? currentBookName() : 'Bible' }}...
+          </p>
+        } @else if (searched() && results().length === 0 && !directRef()) {
+          <p class="status-msg" role="status">No verses matched "{{ activeQuery() }}".</p>
+        } @else if (results().length > 0) {
+          <p class="results-count" role="status">
+            {{ results().length }}{{ results().length >= maxResults ? '+' : '' }}
+            {{ results().length === 1 ? 'result' : 'results' }} for "{{ activeQuery() }}"
+          </p>
+          <div class="results-list">
+            @for (hit of results(); track $index) {
+              <a
+                class="result-row"
+                [routerLink]="['/bible', bible.version(), hit.bookNumber, hit.chapter, hit.verse]"
+              >
+                <div class="res-head">
+                  <span class="res-ref">
+                    {{ hit.reference || (hit.bookName + ' ' + hit.chapter + ':' + hit.verse) }}
+                  </span>
+                  @if (hit.kind === 'passage') {
+                    <span class="res-kind-pill">Passage</span>
+                  }
+                </div>
+                <p class="res-text">{{ hit.text }}</p>
+              </a>
+            }
+          </div>
+        }
       }
     </app-search-layout>
   `,
@@ -234,14 +246,24 @@ export class BibleSearchPageComponent implements OnInit {
   });
 
   readonly scopes: readonly { id: SearchScope; label: string }[] = [
-    { id: 'book', label: 'Current Book' },
+    { id: 'all', label: 'Entire Bible' },
     { id: 'ot', label: 'Old Testament' },
     { id: 'nt', label: 'New Testament' },
-    { id: 'all', label: 'Entire Bible' },
+    { id: 'book', label: 'Current Book' },
   ];
 
   readonly query = signal<string>('');
   readonly activeQuery = signal<string>('');
+  private readonly recents = signal<string[]>(this.readRecents());
+  readonly matchingRecents = computed(() => {
+    const term = this.query().trim().toLowerCase();
+    return this.recents().filter((recent) => !term || recent.toLowerCase().includes(term));
+  });
+  readonly showsRecents = computed(() =>
+    !this.activeQuery() || (this.query().trim() !== this.activeQuery() && this.matchingRecents().length > 0),
+  );
+  readonly filtersVisible = signal(false);
+
   readonly scope = signal<SearchScope>('all');
   readonly searching = signal<boolean>(false);
   readonly searched = signal<boolean>(false);
@@ -292,8 +314,37 @@ export class BibleSearchPageComponent implements OnInit {
       return;
     }
     this.query.set(q);
+    this.writeRecents([q, ...this.recents().filter((term) => term.toLowerCase() !== q.toLowerCase())]);
     this.applySearch(q, this.scope());
     this.updateSearchUrl(q, this.scope());
+  }
+
+  submitRecent(term: string): void {
+    this.query.set(term);
+    this.submitQuery();
+  }
+
+  removeRecent(term: string): void {
+    this.writeRecents(this.recents().filter((recent) => recent !== term));
+  }
+
+  private readRecents(): string[] {
+    try {
+      const stored: unknown = JSON.parse(localStorage.getItem(BIBLE_RECENTS_KEY) ?? '[]');
+      return Array.isArray(stored)
+        ? stored.filter((term): term is string => typeof term === 'string' && !!term.trim()).slice(0, 8)
+        : [];
+    } catch {
+      return [];
+    }
+  }
+
+  private writeRecents(terms: string[]): void {
+    const next = terms.slice(0, 8);
+    this.recents.set(next);
+    try { localStorage.setItem(BIBLE_RECENTS_KEY, JSON.stringify(next)); } catch {
+      // Searches remain available for this page even when storage is disabled.
+    }
   }
 
   clearSearch(): void {
@@ -326,6 +377,7 @@ export class BibleSearchPageComponent implements OnInit {
     this.directRef.set(null);
     this.searched.set(!!q);
     this.searching.set(!!q);
+    if (!q) this.filtersVisible.set(false);
     if (q) {
       void this.booksReady.then(() => {
         if (requestId === this.searchRunId) void this.executeSearch(q, scope);
@@ -363,6 +415,11 @@ export class BibleSearchPageComponent implements OnInit {
       this.bible.books().find((b) => b.bookNumber === bookNum)?.name ??
       canonicalBookName(bookNum) ?? `Book ${bookNum}`;
     return `${name} ${ch}:${verse}`;
+  }
+
+  private finishSearch(): void {
+    this.searching.set(false);
+    this.filtersVisible.set(true);
   }
 
   private async executeSearch(raw: string, scope: SearchScope): Promise<void> {
@@ -426,14 +483,14 @@ export class BibleSearchPageComponent implements OnInit {
         );
         if (runId !== this.searchRunId) return;
         this.results.set(localized);
-        this.searching.set(false);
+        this.finishSearch();
         return;
       }
 
       // If semantic search succeeded with 0 relevant hits above threshold for broad scopes,
       // don't download hundreds of chapters for client-side substring scanning.
       if (remoteSucceeded && scope !== 'book') {
-        this.searching.set(false);
+        this.finishSearch();
         return;
       }
     } catch {
@@ -494,7 +551,7 @@ export class BibleSearchPageComponent implements OnInit {
 
     if (runId === this.searchRunId) {
       this.results.set(hits);
-      this.searching.set(false);
+      this.finishSearch();
     }
   }
 

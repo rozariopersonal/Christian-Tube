@@ -8,10 +8,13 @@ import { FormsModule } from '@angular/forms';
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
     <div class="search-input-box">
-      <span class="material-symbols-rounded search-ico" aria-hidden="true">search</span>
+      @if (!submitButton()) {
+        <span class="material-symbols-rounded search-ico" aria-hidden="true">search</span>
+      }
       <input
         #searchField
         type="search"
+        [attr.enterkeyhint]="submitButton() ? 'search' : null"
         [attr.aria-label]="label() || placeholder()"
         [placeholder]="placeholder()"
         [ngModel]="value()"
@@ -27,6 +30,9 @@ import { FormsModule } from '@angular/forms';
         >
           <span class="material-symbols-rounded" aria-hidden="true">close</span>
         </button>
+      }
+      @if (submitButton()) {
+        <button type="submit" class="inline-submit">Search</button>
       }
     </div>
   `,
@@ -48,6 +54,17 @@ import { FormsModule } from '@angular/forms';
         border: 1px solid var(--surface-border);
         color: var(--on-surface);
       }
+
+      .inline-submit {
+        flex: none;
+        min-block-size: 44px;
+        padding-inline: 8px;
+        border-radius: var(--radius-pill);
+        color: var(--accent);
+        font-weight: 700;
+      }
+
+      .inline-submit:focus-visible { outline: 2px solid var(--accent); }
 
       .search-input-box:focus-within {
         border-color: var(--accent);
@@ -109,6 +126,7 @@ export class SearchInputComponent {
   readonly value = input<string>('');
   readonly placeholder = input<string>('Search...');
   readonly label = input<string>('');
+  readonly submitButton = input(false);
   readonly valueChange = output<string>();
   readonly cleared = output<void>();
   clear(field: HTMLInputElement): void {

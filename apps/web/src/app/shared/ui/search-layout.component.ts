@@ -1,4 +1,4 @@
-import { ChangeDetectionStrategy, Component, DestroyRef, afterNextRender, inject, input, output, signal } from '@angular/core';
+import { ChangeDetectionStrategy, Component, DestroyRef, ElementRef, afterNextRender, inject, input, output, signal } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { SearchInputComponent } from './search-input.component';
 
@@ -17,11 +17,11 @@ import { SearchInputComponent } from './search-input.component';
         <app-search-input
           [label]="label()"
           [placeholder]="placeholder()"
+          [submitButton]="true"
           [value]="value()"
           (valueChange)="valueChange.emit($event)"
           (cleared)="cleared.emit()"
         />
-        <button type="submit" class="pill-chip active">Search</button>
       </form>
       <ng-content select="[search-controls]" />
     </div>
@@ -60,13 +60,12 @@ import { SearchInputComponent } from './search-input.component';
     }
     form { display: flex; align-items: center; gap: 8px; min-inline-size: 0; }
     app-search-input { flex: 1; }
-    form button { min-block-size: var(--search-control-height); flex: none; }
 
-    @media (max-height: 560px), (prefers-reduced-motion: reduce) {
+    @media (max-width: 599px), (max-height: 560px), (prefers-reduced-motion: reduce) {
       .search-spacing { transition: none; }
     }
 
-    @media (max-height: 560px) {
+    @media (max-width: 599px), (max-height: 560px) {
       .search-spacing { block-size: 0; }
     }
 
@@ -87,7 +86,13 @@ export class SearchLayoutComponent {
 
   constructor() {
     const destroyRef = inject(DestroyRef);
+    const host = inject<ElementRef<HTMLElement>>(ElementRef);
     afterNextRender(() => {
+      if (!this.docked() && window.matchMedia?.('(max-width: 599px)').matches &&
+          !host.nativeElement.contains(document.activeElement)) {
+        host.nativeElement.querySelector<HTMLInputElement>('input[type="search"]')
+          ?.focus({ preventScroll: true });
+      }
       const viewport = window.visualViewport;
       if (!viewport) return;
       const onResize = () => this.keyboardOpen.set(

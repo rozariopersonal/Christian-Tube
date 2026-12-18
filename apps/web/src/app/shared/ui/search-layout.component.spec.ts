@@ -1,5 +1,6 @@
 import { Component, signal } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
+import { vi } from 'vitest';
 import { SearchLayoutComponent } from './search-layout.component';
 
 @Component({
@@ -51,6 +52,23 @@ describe('SearchLayoutComponent', () => {
     expect(layout.classList.contains('is-docked')).toBe(false);
     expect(root.querySelector('input')).toBe(input);
     expect(document.activeElement).toBe(input);
+  });
+
+  it('focuses the idle field on compact screens without adding a separate Search button', async () => {
+    vi.stubGlobal('matchMedia', vi.fn().mockReturnValue({ matches: true }));
+    const fixture = TestBed.createComponent(SearchLayoutHost);
+    try {
+      fixture.detectChanges();
+      await fixture.whenStable();
+      const root = fixture.nativeElement as HTMLElement;
+      const input = root.querySelector('input');
+      expect(document.activeElement).toBe(input);
+      expect(root.querySelector('form app-search-input button[type="submit"]')).not.toBeNull();
+      expect(root.querySelector('form .search-ico')).toBeNull();
+    } finally {
+      fixture.destroy();
+      vi.unstubAllGlobals();
+    }
   });
 
   it('docks temporarily when the touch keyboard shrinks the visual viewport', async () => {

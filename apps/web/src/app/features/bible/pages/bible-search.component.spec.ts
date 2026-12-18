@@ -45,7 +45,7 @@ describe('Bible search page layout', () => {
     return fixture;
   }
 
-  beforeEach(() => { search.mockReset(); });
+  beforeEach(() => { search.mockReset(); localStorage.clear(); });
 
   it('keeps prefilled references docked and preserves direct passage and scope controls', async () => {
     search.mockResolvedValue({ results: [{ bookNumber: 43, chapter: 3, verse: 16, text: 'For God so loved the world.' }] });
@@ -60,9 +60,15 @@ describe('Bible search page layout', () => {
     expect(search).toHaveBeenCalledOnce();
   });
 
-  it('uses a canonical book name before version metadata arrives and omits idle helper UI', () => {
+  it('keeps the canonical current book name and omits idle controls and helper UI', async () => {
     const fixture = setup({}, 1);
     const root = fixture.nativeElement as HTMLElement;
+    expect(root.querySelector('.scope-row')).toBeNull();
+    expect(fixture.componentInstance.currentBookName()).toBe('Genesis');
+    search.mockResolvedValue({ results: [] });
+    fixture.componentInstance.submitRecent('faith');
+    await vi.waitFor(() => expect(fixture.componentInstance.filtersVisible()).toBe(true));
+    fixture.detectChanges();
     expect(root.querySelector('button[aria-label="Current book: Genesis"]')?.textContent).toContain('Genesis');
     expect(root.querySelector('.empty-card')).toBeNull();
     expect(root.textContent).not.toContain('Search by verse quote');
@@ -88,7 +94,8 @@ describe('Bible search page layout', () => {
   it('keeps the accepted query and field when switching Bible scope', async () => {
     search.mockResolvedValue({ results: [] });
     const fixture = setup({ q: 'grace', scope: 'all' });
-    await vi.waitFor(() => expect(search).toHaveBeenCalledOnce());
+    await vi.waitFor(() => expect(fixture.componentInstance.filtersVisible()).toBe(true));
+    fixture.detectChanges();
     const root = fixture.nativeElement as HTMLElement;
     const field = root.querySelector('input');
     root.querySelector<HTMLButtonElement>('button[aria-label="Old Testament"]')!.click();
@@ -98,6 +105,26 @@ describe('Bible search page layout', () => {
     expect(fixture.componentInstance.scope()).toBe('ot');
     expect(root.querySelector('input')).toBe(field);
     expect(root.querySelector('app-search-layout.is-docked')).not.toBeNull();
+  });
+
+  it('filters recent terms while typing and replaces them with verse results on selection', async () => {
+    localStorage.setItem('ct_web_bible_search_recents_v1', JSON.stringify(['Grace', 'Peace']));
+    search.mockResolvedValue({ results: [{ bookNumber: 43, chapter: 3, verse: 16, text: 'Found' }] });
+    const fixture = setup({});
+    const root = fixture.nativeElement as HTMLElement;
+    const field = root.querySelector('input')!;
+    expect(root.querySelectorAll('.recent-pick')).toHaveLength(2);
+    field.value = 'gra';
+    field.dispatchEvent(new Event('input', { bubbles: true }));
+    fixture.detectChanges();
+    expect(root.querySelectorAll('.recent-pick')).toHaveLength(1);
+    expect(search).not.toHaveBeenCalled();
+    root.querySelector<HTMLButtonElement>('.recent-pick')!.click();
+    await vi.waitFor(() => expect(fixture.componentInstance.results()).toHaveLength(1));
+    fixture.detectChanges();
+    expect(root.querySelector('.recent-pick')).toBeNull();
+    expect(root.querySelector('input')).toBe(field);
+    expect(root.querySelector('.result-row')?.textContent).toContain('Found');
   });
 
   it('keeps typing idle, docks on valid submission, and clears an in-flight search safely', async () => {

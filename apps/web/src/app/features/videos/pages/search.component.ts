@@ -2,6 +2,7 @@ import { CaEmptyStateComponent } from '../../../shared/ui/feedback/ca-empty-stat
 import { CaErrorStateComponent } from '../../../shared/ui/feedback/ca-error-state.component';
 import { Component, DestroyRef, OnDestroy, OnInit, computed, inject, signal } from '@angular/core';
 import { SearchLayoutComponent } from '../../../shared/ui/search-layout.component';
+import { SearchRecentsComponent } from '../../../shared/ui/search-recents.component';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { FormsModule } from '@angular/forms';
 import { ActivatedRoute, Router, RouterLink } from '@angular/router';
@@ -17,7 +18,9 @@ import { SermonMoment, SermonRagService, rankMomentPromptSources } from '../serv
 import { VideoService } from '../services/video.service';
 import { VideoLibraryService } from '../services/video-library.service';
 
-type SearchTypeFilter = 'ALL' | 'VIDEO' | 'SHORT' | 'CHANNELS' | 'BIBLE' | 'MOMENTS';
+type MediaType = 'VIDEO' | 'SHORT' | 'MOMENTS';
+type SearchTypeFilter = 'ALL' | 'CHANNELS' | 'BIBLE' | MediaType;
+const MEDIA_TYPES: readonly MediaType[] = ['VIDEO', 'SHORT', 'MOMENTS'];
 type SearchSort = 'relevance' | 'latest' | 'popular';
 
 @Component({
@@ -25,6 +28,7 @@ type SearchSort = 'relevance' | 'latest' | 'popular';
   standalone: true,
   imports: [
     SearchLayoutComponent,
+    SearchRecentsComponent,
     CaEmptyStateComponent,
     CaErrorStateComponent,
     FormsModule,
@@ -35,7 +39,7 @@ type SearchSort = 'relevance' | 'latest' | 'popular';
   template: `
     <app-search-layout
       class="search-page max-width-box"
-      label="Search videos, Bible and channels"
+      label="Search videos, shorts and moments"
       placeholder="Search media…"
       [value]="draftQuery()"
       [docked]="query().length > 0"
@@ -43,77 +47,53 @@ type SearchSort = 'relevance' | 'latest' | 'popular';
       (submitted)="submitSearch()"
       (cleared)="clearSearch()"
     >
-      <div search-controls class="filter-bar">
-        <div class="filter-chips" role="group" aria-label="Search result type">
-          @for (f of typeFilters; track f.id) {
-            <button
-              type="button"
-              class="pill-chip"
-              [attr.aria-pressed]="typeFilter() === f.id"
-              (click)="selectType(f.id)"
-            >
-              {{ f.label }}
-            </button>
-          }
-        </div>
-
-        @if (typeFilter() !== 'CHANNELS' && typeFilter() !== 'BIBLE' && typeFilter() !== 'MOMENTS') {
-          <select
-            class="app-native-select sort-select"
-            aria-label="Sort search results"
-            [ngModel]="sort()"
-            (ngModelChange)="selectSort($event)"
-          >
-            <option value="relevance">Relevance</option>
-            <option value="latest">Newest</option>
-            <option value="popular">Most viewed</option>
-          </select>
+      <div search-controls>
+        @if (!legacyFilter()) {
+          <div class="filter-bar">
+            <div class="filter-chips" role="group" aria-label="Search result type">
+              @for (f of typeFilters; track f.id) {
+                <button type="button" class="pill-chip" [attr.aria-pressed]="isSelected(f.id)"
+                  (click)="toggleMediaType(f.id)">{{ f.label }}</button>
+              }
+            </div>
+            @if (filtersVisible() && searchesVideos()) {
+              <select class="app-native-select sort-select" aria-label="Sort search results"
+                [ngModel]="sort()" (ngModelChange)="selectSort($event)">
+                <option value="relevance">Relevance</option>
+                <option value="latest">Newest</option>
+                <option value="popular">Most viewed</option>
+              </select>
+            }
+          </div>
         }
       </div>
 
-      @if (loading() && results().length === 0 && bibleResults().length === 0 && momentResults().length === 0) {
+      @if (showsRecents()) {
+        <app-search-recents [terms]="recentQueries()" (picked)="submitSearch($event)"
+          (removed)="library.removeRecentSearch($event)" />
+      } @else if (loading() && resultCount() === 0) {
         <p class="hint" role="status">Searching...</p>
-      } @else if (errorMessage()) {
+      } @else if (errorMessage() && resultCount() === 0) {
         <ca-error-state title="Could not search" [message]="errorMessage() ?? ''" (retry)="loadMore(true)" />
-      } @else if (query().trim().length === 0) {
-        @if (recentQueries().length > 0) {
-          <section class="recent-searches" aria-label="Recent searches">
-            <h2>Recent searches</h2>
-            <div class="filter-chips">
-              @for (term of recentQueries(); track term) {
-                <div class="recent-search">
-                  <button type="button" class="pill-chip" (click)="submitSearch(term)">{{ term }}</button>
-                  <button
-                    type="button"
-                    class="pill-chip"
-                    [attr.aria-label]="'Remove search: ' + term"
-                    (click)="library.removeRecentSearch(term)"
-                  >
-                    <span class="material-symbols-rounded" aria-hidden="true">close</span>
-                  </button>
-                </div>
-              }
-            </div>
-          </section>
-        }
-      } @else if (filteredResults().length === 0 && matchedChannels().length === 0 && visibleBibleResults().length === 0 && momentResults().length === 0) {
+      } @else if (resultCount() === 0) {
         <ca-empty-state icon="search_off" title="No results for &quot;{{ query() }}&quot;." />
       } @else {
-        @if (typeFilter() === 'MOMENTS' && momentResults().length > 0) {
+        <div class="section-head result-summary">
+          <span role="status">{{ resultCount() }} {{ resultCount() === 1 ? 'result' : 'results' }} loaded</span>
+          @if (momentPrompt().length > 0) {
+            <button type="button" class="pill-chip active" (click)="askAiMoments()">
+              <span class="material-symbols-rounded" aria-hidden="true">auto_awesome</span>
+              Ask AI about these moments
+            </button>
+          }
+        </div>
+        @if (errorMessage()) {
+          <ca-error-state title="Some results could not load" [message]="errorMessage() ?? ''"
+            (retry)="loadMore(true)" />
+        }
+        @if (momentResults().length > 0) {
           <section class="section">
-            <div class="section-head">
-              <h2 class="section-title">Sermon Moments ({{ momentResults().length }})</h2>
-              @if (momentPrompt().length > 0) {
-                <button
-                  type="button"
-                  class="pill-chip active"
-                  (click)="askAiMoments()"
-                >
-                  <span class="material-symbols-rounded">auto_awesome</span>
-                  Ask AI
-                </button>
-              }
-            </div>
+            <h2 class="section-title">Moments ({{ momentResults().length }})</h2>
             <div class="moments-list">
               @for (m of momentResults(); track m.id) {
                 <a
@@ -181,7 +161,7 @@ type SearchSort = 'relevance' | 'latest' | 'popular';
           </section>
         }
 
-        @if (matchedChannels().length > 0 && (typeFilter() === 'ALL' || typeFilter() === 'CHANNELS')) {
+        @if (matchedChannels().length > 0 && typeFilter() === 'CHANNELS') {
           <section class="section">
             <h2 class="section-title">Channels</h2>
             <div class="channel-rows">
@@ -301,27 +281,50 @@ type SearchSort = 'relevance' | 'latest' | 'popular';
       .filter-chips > .pill-chip,
       .sort-select { min-block-size: var(--search-control-height); }
 
-      .recent-searches h2 { font-size: 14px; }
-
-      .recent-search {
-        display: flex;
-        gap: 4px;
-        min-inline-size: 0;
-        max-inline-size: 100%;
+      .moments-list {
+        display: grid;
+        gap: 10px;
       }
 
-      .recent-search .pill-chip {
-        min-block-size: 44px;
-        height: auto;
-        white-space: normal;
+      .moment-card {
+        display: grid;
+        gap: 6px;
+        min-inline-size: 0;
+        padding: 12px 14px;
+        border: 1px solid var(--surface-border);
+        border-radius: var(--radius-md);
+        background-color: var(--surface);
         overflow-wrap: anywhere;
       }
 
-      .recent-search .pill-chip:last-child {
-        min-inline-size: 44px;
-        flex: none;
-        justify-content: center;
+      .moment-card:hover { border-color: var(--accent); }
+      .moment-card:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+
+      .moment-top {
+        display: flex;
+        flex-wrap: wrap;
+        align-items: center;
+        gap: 8px;
       }
+
+      .moment-badge, .moment-time {
+        padding: 3px 8px;
+        border-radius: var(--radius-pill);
+        background-color: var(--surface-variant);
+        font-size: 12px;
+      }
+
+      .moment-badge.best, .moment-badge.strong {
+        background-color: var(--accent-soft);
+        color: var(--accent);
+      }
+
+      .moment-title { margin: 0; font-size: 16px; font-weight: 700; }
+      .moment-speaker { color: var(--on-surface-muted); font-size: 13px; }
+      .moment-text { margin: 0; line-height: 1.45; }
+
+      .result-summary { flex-wrap: wrap; }
+      .result-summary button { min-block-size: 44px; white-space: normal; }
 
       .hint,
       .hint-inline {
@@ -578,13 +581,10 @@ export class SearchComponent implements OnInit, OnDestroy {
   private readonly sermonRag = inject(SermonRagService);
   private readonly aiSearch = inject(AiSearchLauncherService);
 
-  readonly typeFilters: readonly { id: SearchTypeFilter; label: string }[] = [
-    { id: 'ALL', label: 'All' },
+  readonly typeFilters: readonly { id: MediaType; label: string }[] = [
     { id: 'VIDEO', label: 'Videos' },
     { id: 'SHORT', label: 'Shorts' },
     { id: 'MOMENTS', label: 'Moments' },
-    { id: 'CHANNELS', label: 'Channels' },
-    { id: 'BIBLE', label: 'Bible' },
   ];
 
   readonly query = signal<string>('');
@@ -596,13 +596,34 @@ export class SearchComponent implements OnInit, OnDestroy {
     ).slice(0, 8);
   });
   readonly typeFilter = signal<SearchTypeFilter>('ALL');
+  readonly selectedTypes = signal<readonly MediaType[]>([]);
+  readonly legacyFilter = computed(() =>
+    this.typeFilter() === 'CHANNELS' || this.typeFilter() === 'BIBLE',
+  );
+  private readonly selectedOrLegacyTypes = computed(() => {
+    const f = this.typeFilter();
+    if (f === 'VIDEO' || f === 'SHORT' || f === 'MOMENTS') return [f];
+    return this.selectedTypes();
+  });
+  private readonly effectiveTypes = computed(() => {
+    const selected = this.selectedOrLegacyTypes();
+    return selected.length ? selected : MEDIA_TYPES;
+  });
+  readonly searchesVideos = computed(() => !this.legacyFilter() &&
+    this.effectiveTypes().some((f) => f !== 'MOMENTS'));
+  readonly filtersVisible = signal(false);
+  readonly showsRecents = computed(() =>
+    !this.query() || (this.draftQuery().trim() !== this.query() && this.recentQueries().length > 0),
+  );
+
   readonly sort = signal<SearchSort>('relevance');
   readonly results = signal<Video[]>([]);
   readonly bibleResults = signal<BibleSemanticHit[]>([]);
   readonly momentResults = signal<SermonMoment[]>([]);
   private readonly loadedMomentQuery = signal<string | null>(null);
   readonly momentPrompt = computed(() =>
-    this.typeFilter() === 'MOMENTS' && this.loadedMomentQuery() === this.query().trim()
+    !this.legacyFilter() && this.effectiveTypes().includes('MOMENTS') &&
+      this.loadedMomentQuery() === this.query().trim()
       ? rankMomentPromptSources(this.momentResults())
       : [],
   );
@@ -617,7 +638,7 @@ export class SearchComponent implements OnInit, OnDestroy {
 
   readonly matchedChannels = computed(() => {
     const q = this.query().trim().toLowerCase();
-    if (!q) return [];
+    if (!q || this.typeFilter() !== 'CHANNELS') return [];
     return this.channels
       .rankedChannels()
       .filter(
@@ -634,12 +655,13 @@ export class SearchComponent implements OnInit, OnDestroy {
     return this.results();
   });
 
-  readonly visibleBibleResults = computed(() => {
-    const f = this.typeFilter();
-    if (f !== 'ALL' && f !== 'BIBLE') return [];
-    const hits = this.bibleResults();
-    return f === 'ALL' ? hits.slice(0, 3) : hits;
-  });
+  readonly visibleBibleResults = computed(() =>
+    this.typeFilter() === 'BIBLE' ? this.bibleResults() : [],
+  );
+  readonly resultCount = computed(() =>
+    this.filteredResults().length + this.visibleBibleResults().length +
+    this.matchedChannels().length + this.momentResults().length,
+  );
 
   ngOnInit(): void {
     void this.channels.fetchChannels();
@@ -654,6 +676,8 @@ export class SearchComponent implements OnInit, OnDestroy {
       const q = (qp.get('q') ?? '').trim();
       const rawType = qp.get('type') as SearchTypeFilter | null;
       const rawSort = qp.get('sort') as SearchSort | null;
+      const requested = (qp.get('types') ?? '').split(',');
+      const nextSelection = MEDIA_TYPES.filter((type) => requested.includes(type));
       const nextType: SearchTypeFilter =
         rawType && ['ALL', 'VIDEO', 'SHORT', 'CHANNELS', 'BIBLE', 'MOMENTS'].includes(rawType)
           ? rawType
@@ -666,6 +690,7 @@ export class SearchComponent implements OnInit, OnDestroy {
       const changed =
         q !== this.query() ||
         nextType !== this.typeFilter() ||
+        nextSelection.join(',') !== this.selectedTypes().join(',') ||
         nextSort !== this.sort();
       if (changed) {
         if (q !== this.query()) {
@@ -674,6 +699,7 @@ export class SearchComponent implements OnInit, OnDestroy {
         }
         this.query.set(q);
         this.typeFilter.set(nextType);
+        this.selectedTypes.set(nextSelection);
         this.sort.set(nextSort);
         void this.loadMore(true);
       }
@@ -707,6 +733,7 @@ export class SearchComponent implements OnInit, OnDestroy {
       queryParams: {
         q: q || null,
         type: this.typeFilter() === 'ALL' ? null : this.typeFilter(),
+        types: this.selectedTypes().join(',') || null,
         sort: this.sort() === 'relevance' ? null : this.sort(),
       },
       queryParamsHandling: 'merge',
@@ -729,11 +756,31 @@ export class SearchComponent implements OnInit, OnDestroy {
     }
   }
 
+  isSelected(type: MediaType): boolean {
+    return this.selectedOrLegacyTypes().includes(type);
+  }
+
+  toggleMediaType(type: MediaType): void {
+    const current = this.selectedOrLegacyTypes();
+    this.selectedTypes.set(MEDIA_TYPES.filter((candidate) =>
+      candidate === type ? !current.includes(type) : current.includes(candidate),
+    ));
+    this.typeFilter.set('ALL');
+    if (!this.query()) return;
+    void this.router.navigate([], {
+      relativeTo: this.route,
+      queryParams: { type: null, types: this.selectedTypes().join(',') || null },
+      queryParamsHandling: 'merge',
+    });
+    void this.loadMore(true);
+  }
+
   selectType(f: SearchTypeFilter): void {
+    this.selectedTypes.set([]);
     this.typeFilter.set(f);
     void this.router.navigate([], {
       relativeTo: this.route,
-      queryParams: { type: f === 'ALL' ? null : f },
+      queryParams: { type: f === 'ALL' ? null : f, types: null },
       queryParamsHandling: 'merge',
     });
     void this.loadMore(true);
@@ -760,6 +807,7 @@ export class SearchComponent implements OnInit, OnDestroy {
     const q = this.query().trim();
     if (!q) {
       this.requestId++;
+      this.filtersVisible.set(false);
       this.clearResultSets();
       this.loadedMomentQuery.set(null);
       this.errorMessage.set(null);
@@ -781,12 +829,13 @@ export class SearchComponent implements OnInit, OnDestroy {
     const reqId = ++this.requestId;
     if (refresh) {
       this.offset = 0;
+      this.clearResultSets();
       this.loadedMomentQuery.set(null);
       this.hasMore.set(true);
       this.errorMessage.set(null);
       this.analytics.trackFeatureAction('video_search', 'search_query', {
         query: q,
-        type: this.typeFilter(),
+        type: this.selectedTypes().join(',') || this.typeFilter(),
         sort: this.sort(),
       });
     }
@@ -794,14 +843,6 @@ export class SearchComponent implements OnInit, OnDestroy {
     this.loading.set(true);
     try {
       const f = this.typeFilter();
-      if (f === 'MOMENTS') {
-        this.hasMore.set(false);
-        const moments = await this.sermonRag.searchMoments(q, 30);
-        if (reqId !== this.requestId) return;
-        this.momentResults.set(moments);
-        this.loadedMomentQuery.set(q);
-        return;
-      }
       if (f === 'BIBLE') {
         this.hasMore.set(false);
         const res = await this.bibleService.searchSemantic(q, 40).catch(() => ({
@@ -824,50 +865,34 @@ export class SearchComponent implements OnInit, OnDestroy {
         return;
       }
 
-      if (refresh && f === 'ALL') {
-        void this.bibleService
-          .searchSemantic(q, 12)
-          .then(async (res) => {
-            if (reqId !== this.requestId) return;
-            const filtered = (res.results || []).filter(
-              (h) => h.bookNumber != null && h.chapter != null && h.verse != null,
-            );
-            this.rawBibleResults = filtered;
-            const localized = await this.bibleService.resolveSearchHitsInVersion(
-              filtered,
-              this.bibleService.version(),
-            );
-            if (reqId === this.requestId) {
-              this.bibleResults.set(localized);
-            }
-          })
-          .catch(() => {
-            if (reqId === this.requestId) {
-              this.rawBibleResults = [];
-              this.bibleResults.set([]);
-            }
-          });
+      const requested = this.effectiveTypes();
+      const type = requested.includes('SHORT') && requested.includes('VIDEO')
+        ? 'ALL' : requested.includes('SHORT') ? 'SHORT' : 'VIDEO';
+      const [videos, moments] = await Promise.allSettled([
+        this.searchesVideos() ? this.videoService.searchVideos(q, {
+          type, sort: this.sort(), limit: this.limit, offset: this.offset,
+        }) : Promise.resolve([] as Video[]),
+        refresh && requested.includes('MOMENTS') ? this.sermonRag.searchMoments(q, 30) : Promise.resolve(null),
+      ]);
+      if (reqId !== this.requestId) return;
+
+      if (videos.status === 'fulfilled') {
+        const batch = videos.value;
+        const seen = new Set(this.results().map((v) => v.id));
+        this.results.update((current) => [...current, ...batch.filter((v) => !seen.has(v.id))]);
+        this.offset += batch.length;
+        this.hasMore.set(this.searchesVideos() && batch.length >= this.limit);
+      } else {
+        this.hasMore.set(false);
       }
 
-      const type = f === 'SHORT' ? 'SHORT' : f === 'VIDEO' ? 'VIDEO' : 'ALL';
-      const batch = await this.videoService.searchVideos(q, {
-        type,
-        sort: this.sort(),
-        limit: this.limit,
-        offset: this.offset,
-      });
-      if (reqId !== this.requestId) return;
-      if (refresh) {
-        this.results.set(batch);
-      } else {
-        const seen = new Set(this.results().map((v) => v.id));
-        this.results.set([
-          ...this.results(),
-          ...batch.filter((v) => !seen.has(v.id)),
-        ]);
+      if (moments.status === 'fulfilled' && moments.value) {
+        this.momentResults.set(moments.value);
+        this.loadedMomentQuery.set(q);
       }
-      this.offset += batch.length;
-      this.hasMore.set(batch.length >= this.limit);
+      if (videos.status === 'rejected' || moments.status === 'rejected') {
+        this.errorMessage.set('Search failed. Please check your connection and try again.');
+      }
     } catch {
       if (reqId === this.requestId) {
         this.errorMessage.set('Search failed. Please check your connection and try again.');
@@ -875,6 +900,7 @@ export class SearchComponent implements OnInit, OnDestroy {
       }
     } finally {
       if (reqId === this.requestId) {
+        this.filtersVisible.set(true);
         this.loading.set(false);
       }
     }
