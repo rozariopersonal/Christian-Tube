@@ -3,8 +3,8 @@ import { closeSync, mkdirSync, openSync, readFileSync, readdirSync, rmSync, writ
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
-const SHARDS = 4;
-const BATCHES_PER_SHARD = 3;
+export const SHARDS = 5;
+export const BATCHES_PER_SHARD = 3;
 // Flutter's native runner can hang/crash during finalization after all five
 // assertions in this suite pass when it is part of a multi-file coverage batch.
 // Keep it required with independent LCOV; do not reshuffle any other suites.
@@ -13,7 +13,7 @@ const BIBLE_NAVIGATOR_TEST = path.join('test', 'bible_passage_navigator_test.dar
 const BIBLE_VERSION_PILL_TEST = path.join('test', 'bible_version_pill_test.dart');
 const project = fileURLToPath(new URL('../apps/mobile/', import.meta.url));
 
-function discoverTests(root, directory = 'test') {
+export function discoverTests(root, directory = 'test') {
   return readdirSync(path.join(root, directory), { withFileTypes: true }).flatMap((entry) => {
     const candidate = path.join(directory, entry.name);
     if (entry.isDirectory()) return discoverTests(root, candidate);
