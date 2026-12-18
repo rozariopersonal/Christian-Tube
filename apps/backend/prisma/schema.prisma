@@ -200,6 +200,7 @@ model Channel {
   subscriberCount String?
   category        String?
   language        String?
+  languages       String[]       @default([])
   isActive        Boolean        @default(true)
   noticePending   Boolean        @default(false)
   syncCursor      String?

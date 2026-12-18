@@ -1,4 +1,4 @@
-import { Body, Controller, Delete, Get, Param, Post, Query, UseGuards } from '@nestjs/common';
+import { Body, Controller, Delete, Get, Param, Patch, Post, Query, UseGuards } from '@nestjs/common';
 import { AdminGuard } from '../../guards/admin.guard';
 import { AuthGuard } from '../../guards/auth.guard';
 import { OptionalAuthGuard } from '../../guards/optional-auth.guard';
@@ -77,9 +77,21 @@ export class ChannelsController {
   @UseGuards(AdminGuard)
   @Post()
   async addChannel(
-    @Body() body: { channelUrl: string; name?: string; category?: string; language?: string },
+    @Body() body: {
+      channelUrl: string;
+      name?: string;
+      category?: string;
+      language?: string;
+      languages?: string[];
+    },
   ) {
     return this.channelsService.addChannel(body);
+  }
+
+  @UseGuards(AdminGuard)
+  @Patch(':id/languages')
+  async setChannelLanguages(@Param('id') id: string, @Body() body?: { languages?: string[] }) {
+    return this.channelsService.setChannelLanguages(id, body?.languages);
   }
 
   @UseGuards(AdminGuard)

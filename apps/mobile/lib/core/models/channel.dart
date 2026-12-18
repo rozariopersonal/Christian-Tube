@@ -8,6 +8,9 @@ class Channel {
   final int videoCount;
   final bool isSubscribed;
   final String? language;
+  final List<String>? languages;
+
+  List<String> get languageCodes => languages ?? [if (language != null) language!];
   final bool hasShorts;
   final bool isActive;
 
@@ -25,6 +28,7 @@ class Channel {
     this.videoCount = 0,
     this.isSubscribed = false,
     this.language,
+    this.languages,
     this.hasShorts = false,
     this.isActive = true,
   });
@@ -40,6 +44,7 @@ class Channel {
     bool? isSubscribed,
     bool? isFollowed,
     String? language,
+    List<String>? languages,
     bool? hasShorts,
     bool? isActive,
   }) {
@@ -53,6 +58,7 @@ class Channel {
       videoCount: videoCount ?? this.videoCount,
       isSubscribed: isFollowed ?? isSubscribed ?? this.isSubscribed,
       language: language ?? this.language,
+      languages: languages ?? this.languages,
       hasShorts: hasShorts ?? this.hasShorts,
       isActive: isActive ?? this.isActive,
     );
@@ -95,6 +101,10 @@ class Channel {
       videoCount: parsedVideos,
       isSubscribed: json['isSubscribed'] ?? json['is_subscribed'] ?? false,
       language: json['language'],
+      languages: switch (json['languages']) {
+        final List<dynamic> values => List<String>.unmodifiable(values.whereType<String>()),
+        _ => null,
+      },
       hasShorts: hasShorts,
       isActive: json['isActive'] != false && json['is_active'] != false,
     );
@@ -111,6 +121,7 @@ class Channel {
       'videoCount': videoCount,
       'isSubscribed': isSubscribed,
       'language': language,
+      if (languages != null) 'languages': languages,
       'hasShorts': hasShorts,
       'isActive': isActive,
     };
