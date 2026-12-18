@@ -117,46 +117,50 @@ void main() {
     addTearDown(tester.view.reset);
     final art = (await tester.runAsync(_illustratedFixture))!;
     final client = _ImageClient(art);
+    final previousClientProvider = debugNetworkImageHttpClientProvider;
     debugNetworkImageHttpClientProvider = () => client;
-    addTearDown(() => debugNetworkImageHttpClientProvider = null);
-    final response = Completer<List<SermonMoment>>();
-    final moments = MomentSearchController(searcher: (_) => response.future);
-    addTearDown(moments.dispose);
-    await tester.pumpWidget(RepaintBoundary(
-      key: _surface,
-      child: MaterialApp(
-        debugShowCheckedModeBanner: false,
-        theme: ThemeData(
-          colorScheme: ColorScheme.fromSeed(seedColor: AppTokens.light.accent),
-          extensions: const [AppTokens.light],
-          fontFamily: _capture ? 'Preview Sans' : null,
+    try {
+      final response = Completer<List<SermonMoment>>();
+      final moments = MomentSearchController(searcher: (_) => response.future);
+      addTearDown(moments.dispose);
+      await tester.pumpWidget(RepaintBoundary(
+        key: _surface,
+        child: MaterialApp(
+          debugShowCheckedModeBanner: false,
+          theme: ThemeData(
+            colorScheme: ColorScheme.fromSeed(seedColor: AppTokens.light.accent),
+            extensions: const [AppTokens.light],
+            fontFamily: _capture ? 'Preview Sans' : null,
+          ),
+          home: SearchScreen(momentController: moments),
         ),
-        home: SearchScreen(momentController: moments),
-      ),
-    ));
-    await tester.pumpAndSettle();
-    await tester.tap(find.text('Moments'));
-    await tester.pumpAndSettle();
-    await tester.enterText(find.byType(TextField), 'overcoming sin');
-    await tester.testTextInput.receiveAction(TextInputAction.search);
-    await tester.pump(const Duration(milliseconds: 200));
-    expect(find.byType(CircularProgressIndicator), findsOneWidget);
-    expect(find.byKey(_loading), findsOneWidget);
-    expect(find.byType(LinearProgressIndicator), findsNothing);
-    if (_capture) await expectLater(find.byKey(_surface), matchesGoldenFile('goldens/moments-search/loading.png'));
-    response.complete(_pictures);
-    await tester.pump();
-    final hasImage = find.byWidgetPredicate((widget) => widget is RawImage && widget.image != null);
-    for (var i = 0; i < 30 && hasImage.evaluate().length < 2; i++) {
-      await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 20)));
-      await tester.pump(const Duration(milliseconds: 20));
+      ));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Moments'));
+      await tester.pumpAndSettle();
+      await tester.enterText(find.byType(TextField), 'overcoming sin');
+      await tester.testTextInput.receiveAction(TextInputAction.search);
+      await tester.pump(const Duration(milliseconds: 200));
+      expect(find.byType(CircularProgressIndicator), findsOneWidget);
+      expect(find.byKey(_loading), findsOneWidget);
+      expect(find.byType(LinearProgressIndicator), findsNothing);
+      if (_capture) await expectLater(find.byKey(_surface), matchesGoldenFile('goldens/moments-search/loading.png'));
+      response.complete(_pictures);
+      await tester.pump();
+      final hasImage = find.byWidgetPredicate((widget) => widget is RawImage && widget.image != null);
+      for (var i = 0; i < 30 && hasImage.evaluate().length < 2; i++) {
+        await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 20)));
+        await tester.pump(const Duration(milliseconds: 20));
+      }
+      expect(hasImage, findsNWidgets(2));
+      expect(client.seen, unorderedEquals(['fixture0001', 'fixture0002', 'fixture0003']));
+      expect(find.byKey(_fallback), findsNWidgets(2));
+      expect(find.byKey(_loading), findsNothing);
+      expect(find.text('Ask AI about these moments'), findsOneWidget);
+      expect(tester.takeException(), isNull);
+      if (_capture) await expectLater(find.byKey(_surface), matchesGoldenFile('goldens/moments-search/results.png'));
+    } finally {
+      debugNetworkImageHttpClientProvider = previousClientProvider;
     }
-    expect(hasImage, findsNWidgets(2));
-    expect(client.seen, unorderedEquals(['fixture0001', 'fixture0002', 'fixture0003']));
-    expect(find.byKey(_fallback), findsNWidgets(2));
-    expect(find.byKey(_loading), findsNothing);
-    expect(find.text('Ask AI about these moments'), findsOneWidget);
-    expect(tester.takeException(), isNull);
-    if (_capture) await expectLater(find.byKey(_surface), matchesGoldenFile('goldens/moments-search/results.png'));
   });
 }

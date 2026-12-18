@@ -486,12 +486,13 @@ void main() {
       await tester.testTextInput.receiveAction(TextInputAction.search);
       await tester.pump();
       final loader = find.byKey(const ValueKey('initial-media-search-loader'));
-      final bottomOfControls = tester.getBottomLeft(find.byType(FilterChip).first).dy + 12;
+      final resultsArea = find.ancestor(of: loader, matching: find.byType(Center)).last;
       void expectOneCenteredLoader() {
         expect(find.byType(CircularProgressIndicator), findsOneWidget);
         expect(find.byType(LinearProgressIndicator), findsNothing);
         expect(tester.getCenter(loader).dx, closeTo(200, 1));
-        expect(tester.getCenter(loader).dy, closeTo((bottomOfControls + 820) / 2, 12));
+        expect(tester.getSize(resultsArea).height, greaterThan(300));
+        expect(tester.getCenter(loader), tester.getCenter(resultsArea));
       }
       expectOneCenteredLoader();
       service.videos.complete([]);
