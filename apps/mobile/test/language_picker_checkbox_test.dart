@@ -7,7 +7,10 @@ import 'package:mobile/shared/ui/language_picker_sheet.dart';
 void main() {
   testWidgets('language search keeps independent selections and applies them',
       (tester) async {
-    const languages = {'en', 'ta', 'hi', 'kn', 'te', 'ml'};
+    const languages = {
+      'en', 'ta', 'hi', 'kn', 'te', 'ml', 'es', 'fr', 'de', 'ro',
+      'pt', 'it', 'mr', 'bn', 'gu', 'pa', 'or', 'ur', 'ja', 'ko',
+    };
     Set<String>? applied;
     await tester.pumpWidget(
       MaterialApp(
@@ -34,7 +37,19 @@ void main() {
 
     await tester.tap(find.text('Open language picker'));
     await tester.pumpAndSettle();
-    expect(find.byType(Scrollable), isNotEmpty);
+    final list = find.byType(ListView);
+    expect(list, findsOneWidget);
+    final scrollable = find.descendant(
+      of: list,
+      matching: find.byType(Scrollable),
+    );
+    final position = tester.state<ScrollableState>(scrollable).position;
+    expect(position.maxScrollExtent, greaterThan(0.0));
+    await tester.drag(list, const Offset(0, -160));
+    await tester.pumpAndSettle();
+    expect(position.pixels, greaterThan(0.0));
+    position.jumpTo(0.0);
+    await tester.pumpAndSettle();
 
     await tester.enterText(find.byType(TextField), 'Tamil');
     await tester.pumpAndSettle();
