@@ -5,6 +5,7 @@ import '../../features/engines/scripture/models/bible_version_meta.dart';
 import 'bible_version_native_names.dart';
 import '../services/bible_language_codes.dart';
 import 'pill_search_field.dart';
+import 'app_choice_chip.dart';
 
 /// Filters the catalog to global language preferences, retaining the active version.
 class BibleTranslationCatalog {
@@ -113,18 +114,23 @@ class _BibleTranslationListState extends State<BibleTranslationList> {
                   'Frequently used',
                   style: Theme.of(context).textTheme.titleMedium,
                 ),
-                Wrap(
-                  spacing: 8,
-                  children: [
-                    for (final v in frequent)
-                      ChoiceChip(
-                        label: Text(v.id),
-                        selected: _selected(v.id),
-                        onSelected: widget.enabled?.call(v.id) == false
-                            ? null
-                            : (_) => widget.onSelect(v.id),
-                      ),
-                  ],
+                SingleChildScrollView(
+                  scrollDirection: Axis.horizontal,
+                  child: Row(
+                    children: [
+                      for (final v in frequent) ...[
+                        AppChoiceChip(
+                          label: v.id,
+                          selected: _selected(v.id),
+                          showCheckmark: false,
+                          onSelected: widget.enabled?.call(v.id) == false
+                              ? null
+                              : (_) => widget.onSelect(v.id),
+                        ),
+                        const SizedBox(width: 8),
+                      ],
+                    ],
+                  ),
                 ),
               ],
               if (matches.isEmpty)
@@ -132,9 +138,7 @@ class _BibleTranslationListState extends State<BibleTranslationList> {
                   padding: const EdgeInsets.all(24),
                   child: Text(
                     'No matching translations',
-                    style: Theme.of(context)
-                        .textTheme
-                        .bodyMedium
+                    style: Theme.of(context).textTheme.bodyMedium
                         ?.copyWith(color: tokens.onSurfaceMuted),
                   ),
                 ),
@@ -142,7 +146,8 @@ class _BibleTranslationListState extends State<BibleTranslationList> {
                 Builder(
                   builder: (context) {
                     final versions = groups[language]!;
-                    final expanded = _expanded[language] ??
+                    final expanded =
+                        _expanded[language] ??
                         (_query.isNotEmpty ||
                             versions.any((v) => _selected(v.id)));
                     return Column(
@@ -245,9 +250,12 @@ class _VersionRow extends StatelessWidget {
                       ),
                     ),
                     if (disabledLabel != null)
-                      Text(disabledLabel!, style: text.bodyMedium?.copyWith(
-                        color: tokens.onSurfaceMuted,
-                      )),
+                      Text(
+                        disabledLabel!,
+                        style: text.bodyMedium?.copyWith(
+                          color: tokens.onSurfaceMuted,
+                        ),
+                      ),
                   ],
                 ),
               ),
