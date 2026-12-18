@@ -95,7 +95,10 @@ class _PillSearchFieldState extends State<PillSearchField> {
           ),
         ),
         child: Padding(
-          padding: const EdgeInsetsDirectional.only(start: 16),
+          padding: EdgeInsetsDirectional.only(
+            start: 16,
+            end: widget.inlineSubmit ? 4 : 0,
+          ),
           child: Row(
             children: [
               Expanded(
@@ -130,9 +133,8 @@ class _PillSearchFieldState extends State<PillSearchField> {
                     : null,
                 tooltip: strings.searchFieldLabel,
                 icon: Icons.search_rounded,
-                color: widget.inlineSubmit
-                    ? tokens.accent
-                    : tokens.onSurfaceMuted,
+                color: tokens.onSurfaceMuted,
+                filled: widget.inlineSubmit,
                 onPressed: !widget.enabled
                     ? null
                     : () {
@@ -157,19 +159,28 @@ class _PillSearchFieldState extends State<PillSearchField> {
     required String tooltip,
     required IconData icon,
     required Color color,
+    bool filled = false,
     required VoidCallback? onPressed,
   }) => SizedBox.square(
     dimension: kMinInteractiveDimension,
-    child: IconButton(
-      key: key,
-      constraints: const BoxConstraints.tightFor(
-        width: kMinInteractiveDimension,
-        height: kMinInteractiveDimension,
-      ),
-      visualDensity: VisualDensity.standard,
-      tooltip: tooltip,
-      onPressed: onPressed,
-      icon: Icon(icon, size: 20, color: onPressed == null ? null : color),
-    ),
+    child: filled
+        ? IconButton.filled(
+            key: key,
+            tooltip: tooltip,
+            onPressed: onPressed,
+            visualDensity: VisualDensity.standard,
+            icon: Icon(icon, size: 20),
+          )
+        : IconButton(
+            key: key,
+            constraints: const BoxConstraints.tightFor(
+              width: kMinInteractiveDimension,
+              height: kMinInteractiveDimension,
+            ),
+            visualDensity: VisualDensity.standard,
+            tooltip: tooltip,
+            onPressed: onPressed,
+            icon: Icon(icon, size: 20, color: onPressed == null ? null : color),
+          ),
   );
 }
