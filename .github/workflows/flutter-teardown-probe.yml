@@ -1,0 +1,88 @@
+name: Flutter teardown diagnostic (branch only)
+on:
+  push:
+    branches: [agent/flutter-coverage-teardown-probe]
+    paths: [".github/workflows/flutter-teardown-probe.yml"]
+permissions:
+  contents: read
+jobs:
+  probe:
+    name: Probe ${{ matrix.case.name }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 12
+    strategy:
+      fail-fast: false
+      matrix:
+        case:
+          - name: sdk5-ffi-coverage
+            version: '3.47.5'
+            coverage: 'yes'
+            no_isolate: 'no'
+          - name: sdk5-ffi-no-coverage
+            version: '3.47.5'
+            coverage: 'no'
+            no_isolate: 'no'
+          - name: sdk6-ffi-coverage
+            version: '3.47.6'
+            coverage: 'yes'
+            no_isolate: 'no'
+          - name: sdk5-same-isolate-coverage
+            version: '3.47.5'
+            coverage: 'yes'
+            no_isolate: 'yes'
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: subosito/flutter-action@v2
+        with:
+          flutter-version: ${{ matrix.case.version }}
+          channel: stable
+          cache: true
+      - name: Record SDK and install unchanged dependencies
+        working-directory: apps/mobile
+        run: |
+          flutter --version
+          flutter pub get --enforce-lockfile
+          git diff --exit-code -- pubspec.lock
+      - name: Run exact suspect suites
+        working-directory: apps/mobile
+        env:
+          WITH_COVERAGE: ${{ matrix.case.coverage }}
+          SQFLITE_NO_ISOLATE: ${{ matrix.case.no_isolate }}
+        run: |
+          mkdir -p probe
+          if [[ "$SQFLITE_NO_ISOLATE" == yes ]]; then
+            python3 - <<'PY'
+          from pathlib import Path
+          for name in ('audio_feature_test.dart', 'book_highlight_integration_test.dart'):
+              file = Path('test') / name
+              data = file.read_bytes()
+              old = b'databaseFactory = databaseFactoryFfi;'
+              assert data.count(old) == 1, name
+              file.write_bytes(data.replace(old, b'databaseFactory = databaseFactoryFfiNoIsolate;'))
+          PY
+          fi
+          flags=()
+          if [[ "$WITH_COVERAGE" == yes ]]; then
+            flags+=(--coverage --coverage-path=probe/lcov.info)
+          fi
+          set +e
+          timeout --kill-after=10s 3m flutter test --no-pub --concurrency=1 --reporter=github --file-reporter=json:probe/events.json \
+            "${flags[@]}" test/audio_feature_test.dart test/book_highlight_integration_test.dart 2>&1 | tee probe/runner.log
+          status=${PIPESTATUS[0]}
+          set -e
+          echo "Flutter probe exit=$status"
+          if [[ "$WITH_COVERAGE" == yes && "$status" == 0 && ! -s probe/lcov.info ]]; then
+            echo 'Coverage-enabled probe did not produce an LCOV report'
+            status=1
+          fi
+          node -e "const fs=require('node:fs'); try { const events=fs.readFileSync('probe/events.json','utf8').trim().split(/\\r?\\n/).filter(Boolean).map(JSON.parse); for(const result of ['success','failure','error']) console.log(result,events.filter(e=>e.type==='testDone' && e.result===result && !e.hidden && !e.skipped).length); } catch(e) { console.log('No complete JSON reporter file:',e.message); }"
+          exit "$status"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: flutter-teardown-${{ matrix.case.name }}
+          path: apps/mobile/probe/
+          if-no-files-found: warn
+          retention-days: 7
