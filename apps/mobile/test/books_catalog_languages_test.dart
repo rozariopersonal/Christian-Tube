@@ -4,11 +4,25 @@ import 'package:mobile/features/books/models/book.dart';
 import 'package:mobile/features/books/models/user_reading_progress.dart';
 import 'package:mobile/features/books/screens/books_catalog_screen.dart';
 import 'package:mobile/features/books/services/book_service.dart';
+import 'package:mobile/features/books/widgets/book_card.dart';
 import 'package:mobile/shared/services/library_languages_controller.dart';
 import 'package:mobile/shared/ui/app_choice_chip.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 class _Books extends ChangeNotifier implements BookService {
+  String? downloadedLanguage;
+  bool downloadRequested = false;
+
+  @override
+  String? get lastError => null;
+
+  @override
+  Future<bool> downloadAndInstall({String? language}) async {
+    downloadRequested = true;
+    downloadedLanguage = language;
+    return false;
+  }
+
   final entries = [
     Book.fromMap({'id': 'en', 'title': 'English Book', 'language': 'en', 'subject': 'Family'}),
     Book.fromMap({'id': 'ta', 'title': 'Tamil Book', 'language': 'ta', 'subject': 'Prayer'}),
@@ -62,15 +76,17 @@ void main() {
     expect(settings.state.selectedLanguages, {'en', 'ta'});
     expect(find.text('Family'), findsNothing);
     expect(find.text('Prayer'), findsOneWidget);
-    await tester.ensureVisible(find.text('Tamil Book').first);
+    await tester.ensureVisible(find.byType(BookCard).first);
     await tester.pumpAndSettle();
-    await tester.longPress(find.text('Tamil Book').first);
+    await tester.longPress(find.byType(BookCard).first);
     await tester.pumpAndSettle();
     await tester.tap(find.textContaining('Download Book ('));
     await tester.pumpAndSettle();
     expect(find.text('Download All Tamil Books'), findsOneWidget);
-    await tester.binding.handlePopRoute();
+    await tester.tap(find.text('Download All Tamil Books'));
     await tester.pumpAndSettle();
+    expect(books.downloadRequested, isTrue);
+    expect(books.downloadedLanguage, 'ta');
     await tester.tap(tamilChip);
     await tester.pumpAndSettle();
     expect(find.text('Family'), findsOneWidget);
