@@ -3,7 +3,8 @@ set -euo pipefail
 root=$(cd "$(dirname "$0")/.." && pwd)
 workflow="$root/.github/workflows/alpha-article-relay.yml"
 grep -Fq "branches: [develop]" "$workflow"
-grep -Fq "paths: ['.github/workflows/alpha-article-relay.yml']" "$workflow"
+grep -Fq -- "- '.github/workflows/alpha-article-relay.yml'" "$workflow"
+grep -Fq -- "- 'scripts/baseline-alpha-articles.sh'" "$workflow"
 grep -Fq "github.repository == 'rozariopersonal/Christian-Tube' &&" "$workflow"
 grep -Fq "github.ref == 'refs/heads/develop' &&" "$workflow"
 grep -Fq "environment: Alpha" "$workflow"
