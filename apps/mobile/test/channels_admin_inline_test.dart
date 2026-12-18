@@ -177,9 +177,9 @@ void main() {
       expect(hit.height, greaterThanOrEqualTo(48));
     }
     if (capture) {
-      final baseline = tester.getCenter(within(row, find.text('Follow'))).dy;
+      final baseline = tester.getCenter(within(row, find.widgetWithText(ElevatedButton, 'Follow'))).dy;
       for (final label in ['Favourite', 'Suspend', 'Remove']) {
-        expect(tester.getCenter(within(row, find.text(label))).dy,
+        expect(tester.getCenter(within(row, find.widgetWithText(TextButton, label))).dy,
             closeTo(baseline, 2));
       }
     }

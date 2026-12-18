@@ -200,12 +200,9 @@ class ChannelDirectoryRow extends StatelessWidget {
           ),
           Padding(
             padding: EdgeInsetsDirectional.only(start: hasAdminActions ? 0 : 56),
-            child: Wrap(
-              alignment: WrapAlignment.spaceBetween,
-              spacing: hasAdminActions ? 2 : 8,
-              runSpacing: 4,
-              crossAxisAlignment: WrapCrossAlignment.center,
-              children: [
+            child: LayoutBuilder(
+              builder: (context, constraints) {
+                final actions = <Widget>[
                 if (onFavourite != null)
                   Semantics(
                     toggled: favourite,
@@ -264,7 +261,33 @@ class ChannelDirectoryRow extends StatelessWidget {
                     color: theme.colorScheme.error,
                     onPressed: onRemove!,
                   ),
-              ],
+                ];
+                final useSingleRow = hasAdminActions &&
+                    constraints.maxWidth >= 340 &&
+                    MediaQuery.textScalerOf(context).scale(14) <= 16;
+                if (useSingleRow) {
+                  return Row(
+                    spacing: 2,
+                    children: [
+                      for (var i = 0; i < actions.length; i++)
+                        Expanded(
+                          flex: i == 0 && onFavourite != null ? 6 : 5,
+                          child: Align(
+                            alignment: AlignmentDirectional.centerStart,
+                            child: actions[i],
+                          ),
+                        ),
+                    ],
+                  );
+                }
+                return Wrap(
+                  alignment: WrapAlignment.spaceBetween,
+                  spacing: hasAdminActions ? 2 : 8,
+                  runSpacing: 4,
+                  crossAxisAlignment: WrapCrossAlignment.center,
+                  children: actions,
+                );
+              },
             ),
           ),
           Divider(
