@@ -29,6 +29,8 @@ class ChannelsScreen extends StatefulWidget {
   final String? initialRequestKind;
   final AuthService? authService;
   final ChannelService? channelService;
+  @visibleForTesting
+  final Future<void> Function()? refreshPendingRequests;
 
   const ChannelsScreen({
     super.key,
@@ -36,6 +38,7 @@ class ChannelsScreen extends StatefulWidget {
     this.initialRequestKind,
     this.authService,
     this.channelService,
+    this.refreshPendingRequests,
   });
 
   @override
@@ -68,7 +71,7 @@ class _ChannelsScreenState extends State<ChannelsScreen>
       _channelService.fetchAdminChannels();
       _channelService.fetchRequests();
 
-      AdminPendingRequestsService.instance.refresh();
+      (widget.refreshPendingRequests ?? AdminPendingRequestsService.instance.refresh)();
     } else {
       _channelService.fetchChannels();
     }
