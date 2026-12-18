@@ -10,6 +10,8 @@ import '../../core/layout/shell_back_handler.dart';
 import '../../core/models/short.dart';
 import '../../core/models/video.dart';
 import '../../core/theme/app_tokens.dart';
+import '../../shared/ui/pill_search_field.dart';
+import '../../shared/ui/search_layout.dart';
 import '../../shared/ui/search_video_card.dart';
 import '../../shared/ui/video_card.dart';
 import '../playlists/services/playlist_service.dart';
@@ -27,7 +29,6 @@ import 'models/video_search_models.dart';
 import 'widgets/search_chip_button.dart';
 import 'widgets/search_empty_states.dart';
 import 'widgets/search_filter_bar.dart';
-import 'widgets/search_header_bar.dart';
 import 'widgets/search_selection_bar.dart';
 import 'widgets/search_shimmer_loading.dart';
 import 'widgets/search_short_card.dart';
@@ -418,55 +419,69 @@ class _SearchScreenState extends State<SearchScreen> {
               onCreatePlaylist: _handleBulkCreatePlaylist,
             )
           : null,
-      body: Column(
-        children: [
-          SearchHeaderBar(
-            controller: _textController,
-            focusNode: _focusNode,
-            onSubmitted: _submitSearch,
-            onClear: _clearSearch,
-            hintText: _momentMode
-                ? 'Search sermon moments…'
-                : switch (state.filter) {
-                    VideoSearchFilter.shorts => 'Search shorts...',
-                    VideoSearchFilter.videos => 'Search videos...',
-                    VideoSearchFilter.all => 'Search videos and shorts...',
-                  },
-          ),
-          SearchFilterBar(
-            selectedFilter: state.filter,
-            selectedSort: state.sort,
-            onSelectFilter: _selectFilter,
-            onSelectSort: _selectSort,
-            momentsSelected: _momentMode,
-            onToggleMoments: () => _setMomentMode(!_momentMode),
-          ),
-          Align(
-            alignment: Alignment.centerLeft,
-            child: TextButton.icon(
-              onPressed: () => context.push('/sermon-moments'),
-              icon: const Icon(Icons.graphic_eq_rounded, size: 18),
-              label: const Text('Search sermon moments'),
+      body: SafeArea(
+        bottom: false,
+        child: SearchLayout(
+          docked: _momentMode
+              ? _moments.state.status != MomentSearchStatus.idle
+              : state.hasSearched,
+          keyboardVisible: MediaQuery.viewInsetsOf(context).bottom > 0,
+          maxWidth: kContentMaxWidth,
+          padding: const EdgeInsets.only(top: 10, bottom: 8),
+          field: Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 12),
+            child: PillSearchField(
+              key: const ValueKey('media-search-field'),
+              controller: _textController,
+              focusNode: _focusNode,
+              onSubmitted: _submitSearch,
+              onClear: _clearSearch,
+              hintText: _momentMode
+                  ? 'Search sermon moments…'
+                  : switch (state.filter) {
+                      VideoSearchFilter.shorts => 'Search shorts...',
+                      VideoSearchFilter.videos => 'Search videos...',
+                      VideoSearchFilter.all => 'Search videos and shorts...',
+                    },
             ),
           ),
-          if (state.isRefreshing)
-            LinearProgressIndicator(
-              minHeight: 2,
-              color: context.accent,
-              backgroundColor: tokens.surfaceVariant,
-            ),
-          if (showSelectionBar)
-            SearchSelectionHeader(
-              selectedCount: state.selectedVideoIds.length,
-              allSelected: state.allVideosSelected,
-              onToggleSelectAll: _controller.toggleSelectAllVideos,
-              onCancel: _controller.exitSelectionMode,
-            ),
-          Expanded(
-            child:
-                _momentMode ? _buildMomentBody() : _buildBody(context, state),
+          controls: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              SearchFilterBar(
+                selectedFilter: state.filter,
+                selectedSort: state.sort,
+                onSelectFilter: _selectFilter,
+                onSelectSort: _selectSort,
+                momentsSelected: _momentMode,
+                onToggleMoments: () => _setMomentMode(!_momentMode),
+              ),
+              Align(
+                alignment: Alignment.centerLeft,
+                child: TextButton.icon(
+                  onPressed: () => context.push('/sermon-moments'),
+                  icon: const Icon(Icons.graphic_eq_rounded, size: 18),
+                  label: const Text('Search sermon moments'),
+                ),
+              ),
+              if (state.isRefreshing)
+                LinearProgressIndicator(
+                  minHeight: 2,
+                  color: context.accent,
+                  backgroundColor: tokens.surfaceVariant,
+                ),
+              if (showSelectionBar)
+                SearchSelectionHeader(
+                  selectedCount: state.selectedVideoIds.length,
+                  allSelected: state.allVideosSelected,
+                  onToggleSelectAll: _controller.toggleSelectAllVideos,
+                  onCancel: _controller.exitSelectionMode,
+                ),
+            ],
           ),
-        ],
+          body: _momentMode ? _buildMomentBody() : _buildBody(context, state),
+        ),
       ),
     );
   }

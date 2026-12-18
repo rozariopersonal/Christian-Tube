@@ -255,7 +255,7 @@ describe('VideoFeedComponent', () => {
     );
   });
 
-  it('renders public group chips, filters via selectGroup, and shows + New/Add in compact mode', () => {
+  it('keeps compact Search, Channels, and group filtering without curation actions', () => {
     const screen = (fixture.componentInstance as any).screen;
     vi.spyOn(screen, 'isCompact').mockReturnValue(true);
     const curated = (fixture.componentInstance as any).curated;
@@ -273,10 +273,17 @@ describe('VideoFeedComponent', () => {
     const spy = vi.spyOn(videos, 'setFilter');
     fixture.detectChanges();
 
-    const addBtn = (fixture.nativeElement as HTMLElement).querySelector(
-      '.compact-bar .icon-btn',
-    );
-    expect(addBtn?.getAttribute('aria-label')).toBe('New');
+    const feed = fixture.nativeElement as HTMLElement;
+    const compactActions = Array.from(feed.querySelectorAll('.compact-bar a.icon-btn'));
+    expect(compactActions.map((link) => link.getAttribute('aria-label'))).toEqual([
+      'Search',
+      'Channels',
+    ]);
+    expect(compactActions.map((link) => link.getAttribute('href'))).toEqual([
+      '/search',
+      '/channels',
+    ]);
+    expect(feed.querySelector('a[href^="/curated-videos"], a[href^="/submit-video"]')).toBeNull();
 
     const groupChip = Array.from(
       (fixture.nativeElement as HTMLElement).querySelectorAll('.pill-chip'),

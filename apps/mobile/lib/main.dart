@@ -22,10 +22,6 @@ import 'core/web/url_strategy.dart'
 import 'features/auth/auth_service.dart';
 import 'features/channels/channel_service.dart';
 import 'features/channels/channels_screen.dart';
-import 'features/curated/screens/curated_video_detail_page.dart';
-import 'features/curated/screens/curated_videos_page.dart';
-import 'features/curated/screens/group_editor_page.dart';
-import 'features/curated/screens/submit_video_page.dart';
 import 'features/engines/scripture/screens/saved_scriptures_screen.dart';
 import 'features/engines/scripture/screens/scripture_screensaver_app.dart';
 import 'features/feed/video_feed_screen.dart';
@@ -332,37 +328,23 @@ class _ChristianAppState extends State<ChristianApp> {
             ),
             GoRoute(
               path: '/curated-videos',
-              builder: (context, state) => CuratedVideosPage(
-                initialKind: state.uri.queryParameters['kind'],
-              ),
+              redirect: (context, state) => '/feed',
             ),
             GoRoute(
               path: '/curated-videos/:id',
-              builder: (context, state) => CuratedVideoDetailPage(
-                videoId: state.pathParameters['id'] ?? '',
-                initialVideo: state.extra is Video ? state.extra as Video : null,
-                args: state.extra is CuratedVideoDetailArgs
-                    ? state.extra as CuratedVideoDetailArgs
-                    : null,
-              ),
+              redirect: (context, state) => '/watch/${state.pathParameters['id']}',
             ),
             GoRoute(
               path: '/submit-video',
-              builder: (context, state) => SubmitVideoPage(
-                initialKind: state.uri.queryParameters['kind'],
-              ),
+              redirect: (context, state) => '/feed',
             ),
             GoRoute(
               path: '/request-video',
-              builder: (context, state) => SubmitVideoPage(
-                initialKind: state.uri.queryParameters['kind'],
-              ),
+              redirect: (context, state) => '/feed',
             ),
             GoRoute(
               path: '/video-groups/edit',
-              builder: (context, state) => GroupEditorPage(
-                initialGroupId: state.uri.queryParameters['id'],
-              ),
+              redirect: (context, state) => '/feed',
             ),
             GoRoute(
               path: '/library',
