@@ -36,6 +36,7 @@ class VideoService extends ChangeNotifier {
   Set<String> _selectedChannelIds = {};
   Set<String> _selectedGroupIds = {};
   bool _favouriteOnly = false;
+  bool _watchLaterOnly = false;
   String _watchStatus = 'all';
   Set<String> _subscribedChannelIds = {};
   bool _onlySubscribed = true;
@@ -90,6 +91,13 @@ class VideoService extends ChangeNotifier {
   Set<String> get selectedChannelIds => Set.unmodifiable(_selectedChannelIds);
   Set<String> get selectedGroupIds => Set.unmodifiable(_selectedGroupIds);
   bool get favouriteOnly => _favouriteOnly;
+  bool get watchLaterOnly => _watchLaterOnly;
+
+  void setWatchLaterOnly(bool value) {
+    _watchLaterOnly = value;
+    if (value) _favouriteOnly = false;
+    notifyListeners();
+  }
   String get watchStatus => _watchStatus;
   bool get onlySubscribed => _onlySubscribed;
 
@@ -100,6 +108,7 @@ class VideoService extends ChangeNotifier {
     _selectedChannelIds = {};
     _selectedGroupIds = {};
     _favouriteOnly = false;
+    _watchLaterOnly = false;
     _watchStatus = 'all';
     _onlySubscribed = true;
     notifyListeners();
@@ -164,6 +173,7 @@ class VideoService extends ChangeNotifier {
     }
     if (favouriteOnly != null) {
       _favouriteOnly = favouriteOnly;
+      if (favouriteOnly) _watchLaterOnly = false;
     }
     if (watchStatus != null) {
       _watchStatus = watchStatus;
@@ -179,7 +189,10 @@ class VideoService extends ChangeNotifier {
   }) {
     final prevChannels = _selectedChannelIds;
     final prevGroups = _selectedGroupIds;
-    if (favouriteOnly != null) _favouriteOnly = favouriteOnly;
+    if (favouriteOnly != null) {
+      _favouriteOnly = favouriteOnly;
+      if (favouriteOnly) _watchLaterOnly = false;
+    }
     if (watchStatus != null) _watchStatus = watchStatus;
     if (channelIds != null) {
       _selectedChannelIds = Set.of(channelIds);
@@ -202,6 +215,7 @@ class VideoService extends ChangeNotifier {
     _selectedChannelIds = {};
     _selectedGroupIds = {};
     _favouriteOnly = false;
+    _watchLaterOnly = false;
     _watchStatus = 'all';
     _onlySubscribed = true;
     if (hadSourceFilter) {

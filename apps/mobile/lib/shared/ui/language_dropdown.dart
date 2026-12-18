@@ -1,7 +1,7 @@
 import 'package:flutter/material.dart';
 
-import '../../../core/layout/content_width.dart';
-import '../../../core/theme/app_tokens.dart';
+import '../../core/layout/content_width.dart';
+import '../../core/theme/app_tokens.dart';
 import 'language_meta.dart';
 import 'language_picker_sheet.dart';
 

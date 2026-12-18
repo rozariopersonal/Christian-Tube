@@ -109,7 +109,7 @@ void main() {
     );
     await tester.pump(const Duration(milliseconds: 200));
 
-    await tester.tap(find.text('Favourite'));
+    await tester.tap(find.text('Favourites'));
     await tester.pump(const Duration(milliseconds: 200));
 
     expect(find.text(sampleVideo.title), findsOneWidget);

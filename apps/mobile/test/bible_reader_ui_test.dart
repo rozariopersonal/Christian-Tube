@@ -21,6 +21,7 @@ import 'package:mobile/features/bible/services/bible_bookmark_service.dart';
 import 'package:mobile/shared/adapters/web_note_data_adapter.dart';
 import 'package:mobile/shared/services/note_service.dart';
 import 'package:mobile/shared/services/reader_appearance.dart';
+import 'package:mobile/shared/services/reader_fonts_service.dart';
 import 'package:mobile/features/engines/scripture/services/book_name_service.dart';
 import 'package:mobile/features/engines/scripture/services/local_bible_service.dart';
 import 'package:mobile/features/engines/scripture/services/online_bible_service.dart';
@@ -570,7 +571,7 @@ void main() {
         reason: 'font did NOT live-update (before=$before after=$after)');
   });
 
-  testWidgets('tapping a font chip in the appearance sheet live-updates verses',
+  testWidgets('selecting a cached Typography font live-updates verses',
       (tester) async {
     tester.view.physicalSize = const Size(360 * 2, 900 * 2);
     tester.view.devicePixelRatio = 2.0;
@@ -578,6 +579,30 @@ void main() {
       tester.view.resetPhysicalSize();
       tester.view.resetDevicePixelRatio();
     });
+
+    // Seed a real local font cache instead of depending on a CDN. The test
+    // checks family selection and repainting, not the font file's glyphs.
+    const pathProvider = MethodChannel('plugins.flutter.io/path_provider');
+    final messenger =
+        TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
+    messenger.setMockMethodCallHandler(
+      pathProvider,
+      (call) async => call.method == 'getApplicationSupportDirectory'
+          ? tempDir.path
+          : null,
+    );
+    addTearDown(() => messenger.setMockMethodCallHandler(pathProvider, null));
+    final fonts = ReaderFontsService.instance;
+    await tester.runAsync(() async {
+      final asset = await rootBundle.load('fonts/MaterialIcons-Regular.otf');
+      final cacheFile = File(p.join(tempDir.path, 'reader_fonts', 'Outfit.ttf'));
+      await cacheFile.create(recursive: true);
+      await cacheFile.writeAsBytes(
+        asset.buffer.asUint8List(asset.offsetInBytes, asset.lengthInBytes),
+      );
+      expect(await fonts.ensureResolved('Outfit', 'en'), isTrue);
+    });
+    addTearDown(() => fonts.deleteFont('Outfit'));
 
     final controller = BibleController(
       initialVersionId: 'WEB',
@@ -612,14 +637,19 @@ void main() {
     );
     await tester.pumpAndSettle();
     expect(find.text('Outfit'), findsWidgets,
-        reason: 'Outfit chip not found in the sheet');
+        reason: 'Outfit font not found in the sheet');
 
-    await tester.tap(find.text('Outfit').first);
-    await tester.pump(const Duration(milliseconds: 50));
+    expect(firstVerseFontFamily(tester), isNot('Outfit'));
+    final outfitRow = find.byKey(const ValueKey('typography-font-Outfit'));
+    await tester.ensureVisible(outfitRow);
+    await tester.pumpAndSettle();
+    expect(outfitRow.hitTestable(), findsOneWidget);
+    await tester.tap(outfitRow);
+    await tester.pumpAndSettle();
 
     final after = firstVerseFontFamily(tester);
     expect(after, 'Outfit',
-        reason: 'tapping the Outfit chip did NOT live-update the verses');
+        reason: 'tapping the Outfit row did NOT live-update the verses');
   });
 
   testWidgets('VerseText displays combined verseSpan like 9-11 without highlight box when not highlighted', (tester) async {

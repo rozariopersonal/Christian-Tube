@@ -50,3 +50,32 @@ test('cold or malformed backend responses retry; only precise acceptance acknowl
   });
   assert.deepEqual(outcomes, [300, 300, 300, 30, 'ack']);
 });
+
+test('audio uses an independent enable flag, signature domain and backend secret', async () => {
+  const current = now / 1000;
+  const published = [];
+  const audio = (domain) => new Request('https://test.local/audio/publish', {
+    method: 'POST',
+    headers: {
+      'x-article-timestamp': String(current),
+      'x-article-revision': revision,
+      'x-article-signature': createHmac('sha256', key).update(`${domain}-release-v1\n${current}\n${revision}`).digest('hex'),
+    },
+  });
+  const env = { AUDIO_PUBLISH_SECRET: key, ARTICLE_QUEUE: { send: async (item) => published.push(item) } };
+  assert.equal((await ingress(audio('audio'), env, now)).status, 404);
+  env.AUDIO_PUBLISH_ENABLED = 'true';
+  assert.equal((await ingress(audio('article'), env, now)).status, 401);
+  assert.equal((await ingress(audio('audio'), env, now)).status, 202);
+  assert.deepEqual(published, [{ revision, kind: 'audio' }]);
+  let acked = false;
+  const queued = { body: published[0], attempts: 1, ack() { acked = true; }, retry() {} };
+  await consume({ messages: [queued] }, {
+    RENDER_ARTICLE_ORIGIN: 'https://alpha.onrender.com', CONTENT_RELAY_SECRET: 'article', AUDIO_RELAY_SECRET: 'audio',
+  }, async (url, options) => {
+    assert.equal(url, 'https://alpha.onrender.com/notifications/ingest/audio');
+    assert.equal(options.headers['x-content-relay-secret'], 'audio');
+    return Response.json({ accepted: true });
+  });
+  assert.equal(acked, true);
+});

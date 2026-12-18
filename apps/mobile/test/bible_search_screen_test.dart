@@ -222,9 +222,18 @@ void main() {
       final entire = find.ancestor(of: find.text('Entire Bible'), matching: options);
       final oldTestament = find.ancestor(of: find.text('Old Testament'), matching: options);
       expect(tester.widget<AppChoiceChip>(entire).selected, isTrue);
-      await tester.ensureVisible(oldTestament);
+      final scopeStrip = find.byWidgetPredicate(
+        (widget) => widget is Scrollable && widget.axisDirection == AxisDirection.right,
+      );
+      expect(scopeStrip, findsOneWidget);
+      await tester.scrollUntilVisible(
+        oldTestament,
+        96,
+        scrollable: scopeStrip,
+      );
       await tester.pumpAndSettle();
-      await tester.tap(oldTestament);
+      expect(oldTestament.hitTestable(), findsOneWidget);
+      await tester.tap(oldTestament.hitTestable());
       await tester.pumpAndSettle();
       expect(controller.state.scope, BibleSearchScope.ot);
       expect(tester.widget<AppChoiceChip>(oldTestament).selected, isTrue);

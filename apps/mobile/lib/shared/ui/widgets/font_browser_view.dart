@@ -1,26 +1,27 @@
 import 'dart:async';
-import 'dart:io';
-import 'package:flutter/foundation.dart';
+
 import 'package:flutter/material.dart';
 import 'package:mobile/core/layout/adaptivity.dart';
 import 'package:mobile/core/theme/app_tokens.dart';
 import 'package:mobile/features/engines/scripture/models/scripture_theme_state.dart';
 import 'package:mobile/shared/services/reader_appearance.dart';
 import 'package:mobile/shared/services/reader_fonts_service.dart';
-import '../app_choice_chip.dart';
-import 'font_specimen_card.dart';
 
-/// Level 2 Apple Books drill-down font browser with progressive auto-preview.
+import '../app_choice_chip.dart';
+
+/// Reader font picker. Only a deliberate tap resolves or downloads a font.
 class FontBrowserView extends StatefulWidget {
   final ReaderAppearance appearance;
   final VoidCallback onBack;
   final VoidCallback? onFontSelected;
+  final Future<bool> Function(String fontId, String languageCode)? ensureFont;
 
   const FontBrowserView({
     super.key,
     required this.appearance,
     required this.onBack,
     this.onFontSelected,
+    this.ensureFont,
   });
 
   @override
@@ -28,46 +29,71 @@ class FontBrowserView extends StatefulWidget {
 }
 
 class _FontBrowserViewState extends State<FontBrowserView> {
-  String _selectedCategory = 'all'; // 'all', 'serif', 'sans', 'display', 'handwriting', 'mono'
+  String _selectedCategory =
+      'all'; // 'all', 'serif', 'sans', 'display', 'handwriting', 'mono'
   late String _selectedLanguage;
+
+  String? _pendingFont;
+  String? _failedFont;
+  int _selectionRequest = 0;
 
   @override
   void initState() {
     super.initState();
     _selectedLanguage = widget.appearance.languageCode;
-    // Progressive Auto-Preview: load remote catalog & stream active language fonts
-    if (!_isTestEnvironment) {
-      unawaited(ReaderFontsService.instance.loadCatalog().then((_) {
-        if (mounted) {
-          _prefetchActiveLanguageFonts();
-          setState(() {});
-        }
-      }));
-      _prefetchActiveLanguageFonts();
-    }
+    // Catalog metadata does not resolve or download any font files.
+    unawaited(
+      ReaderFontsService.instance.loadCatalog().then((_) {
+        if (mounted) setState(() {});
+      }),
+    );
   }
 
-  bool get _isTestEnvironment {
-    if (kIsWeb) return false;
+  void _cancelSelection() {
+    setState(() {
+      _selectionRequest++;
+      _pendingFont = null;
+    });
+  }
+
+  Future<void> _selectFont(ScriptureFontOption font, String language) async {
+    if (_pendingFont == font.id) return;
+    final request = ++_selectionRequest;
+    final service = ReaderFontsService.instance;
+    final family = ScriptureThemeCatalog.resolveFontFamily(font.id, language);
+    if (family == null || service.isReady(family)) {
+      setState(() {
+        _pendingFont = null;
+        _failedFont = null;
+        widget.appearance.fontFamily = font.id;
+      });
+      widget.onFontSelected?.call();
+      return;
+    }
+
+    setState(() {
+      _pendingFont = font.id;
+      _failedFont = null;
+    });
+    var ready = false;
     try {
-      return Platform.environment.containsKey('FLUTTER_TEST');
-    } catch (_) {
-      return false;
-    }
-  }
-
-  void _prefetchActiveLanguageFonts() {
-    final lang = _selectedLanguage;
-    final fonts = ScriptureThemeCatalog.getFontsForLanguage(lang).take(8);
-    for (final font in fonts) {
-      final family = ScriptureThemeCatalog.resolveFontFamily(
+      ready = await (widget.ensureFont ?? service.ensureResolved)(
         font.id,
-        font.languageCode ?? lang,
+        language,
       );
-      if (family != null) {
-        unawaited(ReaderFontsService.instance.ensureResolved(font.id, font.languageCode ?? lang));
-      }
+    } catch (_) {
+      // An unsuccessful load can be retried without changing the reader.
     }
+    if (!mounted || request != _selectionRequest) return;
+    setState(() {
+      _pendingFont = null;
+      if (ready) {
+        widget.appearance.fontFamily = font.id;
+      } else {
+        _failedFont = font.id;
+      }
+    });
+    if (ready) widget.onFontSelected?.call();
   }
 
   @override
@@ -139,7 +165,11 @@ class _FontBrowserViewState extends State<FontBrowserView> {
             if (!screen.isCompact) ...[
               const SizedBox(width: 8),
               IconButton(
-                icon: Icon(Icons.close, size: 20, color: widget.appearance.mutedTextColor(tokens)),
+                icon: Icon(
+                  Icons.close,
+                  size: 20,
+                  color: widget.appearance.mutedTextColor(tokens),
+                ),
                 onPressed: () => Navigator.of(context).pop(),
               ),
             ],
@@ -188,38 +218,55 @@ class _FontBrowserViewState extends State<FontBrowserView> {
 
         const SizedBox(height: 12),
 
-        // Specimen List with instant reactive selection
         Expanded(
           child: ListenableBuilder(
             listenable: widget.appearance,
-            builder: (context, _) {
-              return ListView.separated(
-                itemCount: filteredFonts.length,
-                padding: const EdgeInsets.only(top: 4, bottom: 20),
-                physics: const BouncingScrollPhysics(),
-                separatorBuilder: (_, __) => const SizedBox(height: 10),
-                itemBuilder: (context, index) {
-                  final font = filteredFonts[index];
-                  final isSelected = font.id == widget.appearance.fontFamily;
-
-                  return FontSpecimenCard(
-                    fontOption: font,
-                    languageCode: font.languageCode ?? _selectedLanguage,
-                    isSelected: isSelected,
-                    appearance: widget.appearance,
-                    onSelect: () {
-                      widget.appearance.fontFamily = font.id;
-                      unawaited(ReaderFontsService.instance.ensureResolved(
-                        font.id,
-                        font.languageCode ?? _selectedLanguage,
-                      ));
-                      setState(() {});
-                      widget.onFontSelected?.call();
-                    },
-                  );
-                },
-              );
-            },
+            builder: (context, _) => ListView.builder(
+              itemCount: filteredFonts.length,
+              padding: const EdgeInsets.only(top: 4, bottom: 20),
+              itemBuilder: (context, index) {
+                final font = filteredFonts[index];
+                final isSelected = font.id == widget.appearance.fontFamily;
+                final isPending = font.id == _pendingFont;
+                final failed = font.id == _failedFont;
+                return ListTile(
+                  key: ValueKey('typography-font-${font.id}'),
+                  title: Text(font.name),
+                  subtitle: Text(
+                    failed
+                        ? 'Could not load. Tap to retry.'
+                        : isPending
+                        ? 'Loading font…'
+                        : font.subtitle,
+                  ),
+                  selected: isSelected,
+                  onTap: isPending
+                      ? null
+                      : () => _selectFont(
+                          font,
+                          font.languageCode ?? _selectedLanguage,
+                        ),
+                  trailing: isPending
+                      ? Row(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            const SizedBox.square(
+                              dimension: 16,
+                              child: CircularProgressIndicator(
+                                strokeWidth: 2,
+                                semanticsLabel: 'Loading font',
+                              ),
+                            ),
+                            TextButton(
+                              onPressed: _cancelSelection,
+                              child: const Text('Cancel'),
+                            ),
+                          ],
+                        )
+                      : null,
+                );
+              },
+            ),
           ),
         ),
       ],
@@ -227,17 +274,16 @@ class _FontBrowserViewState extends State<FontBrowserView> {
   }
 
   Widget _buildLanguageChip(String label, String langCode) {
-    final normSelected = ReaderFontsService.instance.catalog?.normalizeLanguage(_selectedLanguage) ?? _selectedLanguage;
+    final normSelected =
+        ReaderFontsService.instance.catalog?.normalizeLanguage(
+          _selectedLanguage,
+        ) ??
+        _selectedLanguage;
     final isSelected = normSelected == langCode;
     return AppChoiceChip(
       label: label,
       selected: isSelected,
-      onSelected: (_) {
-        setState(() => _selectedLanguage = langCode);
-        if (!_isTestEnvironment) {
-          _prefetchActiveLanguageFonts();
-        }
-      },
+      onSelected: (_) => setState(() => _selectedLanguage = langCode),
     );
   }
 
@@ -259,13 +305,24 @@ class _FontBrowserViewState extends State<FontBrowserView> {
       final sub = f.subtitle.toLowerCase();
       switch (_selectedCategory) {
         case 'serif':
-          return sub.contains('serif') || sub.contains('literature') || sub.contains('editorial');
+          return sub.contains('serif') ||
+              sub.contains('literature') ||
+              sub.contains('editorial');
         case 'sans':
-          return sub.contains('sans') || sub.contains('clean') || sub.contains('contemporary') || sub.contains('modern');
+          return sub.contains('sans') ||
+              sub.contains('clean') ||
+              sub.contains('contemporary') ||
+              sub.contains('modern');
         case 'display':
-          return sub.contains('display') || sub.contains('roman') || sub.contains('monumental') || sub.contains('rounded');
+          return sub.contains('display') ||
+              sub.contains('roman') ||
+              sub.contains('monumental') ||
+              sub.contains('rounded');
         case 'handwriting':
-          return sub.contains('script') || sub.contains('handwritten') || sub.contains('calligraphy') || sub.contains('devotional');
+          return sub.contains('script') ||
+              sub.contains('handwritten') ||
+              sub.contains('calligraphy') ||
+              sub.contains('devotional');
         default:
           return true;
       }
