@@ -9,6 +9,8 @@ const BATCHES_PER_SHARD = 3;
 // assertions in this suite pass when it is part of a multi-file coverage batch.
 // Keep it required with independent LCOV; do not reshuffle any other suites.
 const AUDIO_URL_TEST = path.join('test', 'audio_track_url_resolution_test.dart');
+const BIBLE_NAVIGATOR_TEST = path.join('test', 'bible_passage_navigator_test.dart');
+const BIBLE_VERSION_PILL_TEST = path.join('test', 'bible_version_pill_test.dart');
 const project = fileURLToPath(new URL('../apps/mobile/', import.meta.url));
 
 function discoverTests(root, directory = 'test') {
@@ -38,7 +40,7 @@ export function groupBatches(files, shardCount, batchesPerShard) {
   const groups = Array.from({ length: shardCount }, (_, i) =>
     batches.slice(i * batchesPerShard, (i + 1) * batchesPerShard));
   for (const group of groups) {
-    for (const isolated of [AUDIO_URL_TEST]) {
+    for (const isolated of [AUDIO_URL_TEST, BIBLE_NAVIGATOR_TEST, BIBLE_VERSION_PILL_TEST]) {
       const batch = group.find((files) => files.includes(isolated));
       if (batch && batch.length > 1) {
         batch.splice(batch.indexOf(isolated), 1);

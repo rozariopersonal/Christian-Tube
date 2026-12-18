@@ -142,3 +142,16 @@ test('isolates the native-teardown suite without changing other batches or makin
     return r.files.includes(audio) ? { ...r, report: '' } : r;
   }), /Missing or incomplete line coverage/);
 });
+
+test('keeps native-crash Bible suites independently covered', () => {
+  const isolated = [
+    path.join('test', 'bible_passage_navigator_test.dart'),
+    path.join('test', 'bible_version_pill_test.dart'),
+  ];
+  const files = [...isolated, ...Array.from({ length: 40 }, (_, i) => `test/${i}_test.dart`)];
+  const groups = groupBatches(files, 4, 3);
+  for (const file of isolated) {
+    assert.deepEqual(groups.flat().filter((batch) => batch.includes(file)), [[file]]);
+  }
+  assert.deepEqual(groups.flat(2).sort(), [...files].sort());
+});
