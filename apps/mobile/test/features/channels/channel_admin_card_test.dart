@@ -67,6 +67,35 @@ void main() {
     expect(find.text('Beta'), findsOneWidget);
   });
 
+  testWidgets('suspended badge sits beside video count with error colors',
+      (tester) async {
+    final scheme = ThemeData.dark().colorScheme;
+    await tester.pumpWidget(MaterialApp(
+      theme: ThemeData(colorScheme: scheme, extensions: [AppTokens.dark]),
+      home: Scaffold(
+          body: ChannelAdminCard(
+        channel: channels[1],
+        favorite: false,
+        onTap: () {},
+        onFavorite: () {},
+        onFollow: () {},
+        onToggleActive: () {},
+        onRemove: () {},
+      )),
+    ));
+    final count = find.text('0 videos');
+    final badge = find.text('Suspended');
+    expect(tester.getCenter(badge).dy, closeTo(tester.getCenter(count).dy, 1));
+    expect(tester.getRect(badge).left, greaterThan(tester.getRect(count).right));
+    expect(tester.widget<Text>(badge).style?.color, scheme.onErrorContainer);
+    final decoration = tester
+        .widget<DecoratedBox>(
+          find.ancestor(of: badge, matching: find.byType(DecoratedBox)).first,
+        )
+        .decoration as BoxDecoration;
+    expect(decoration.color, scheme.errorContainer);
+  });
+
   testWidgets('pending moderation disables menu', (tester) async {
     await tester.pumpWidget(MaterialApp(
       theme: ThemeData(extensions: [AppTokens.dark]),

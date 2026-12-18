@@ -11,16 +11,17 @@ List<Channel> filterAdminChannels(
   Iterable<Channel> channels,
   ChannelAdminFilter filter,
   Set<String> favorites,
-) => channels
-    .where(
-      (channel) => switch (filter) {
-        ChannelAdminFilter.favorites => favorites.contains(channel.id),
-        ChannelAdminFilter.following => channel.isSubscribed,
-        ChannelAdminFilter.suspended => !channel.isActive,
-        ChannelAdminFilter.all => true,
-      },
-    )
-    .toList();
+) =>
+    channels
+        .where(
+          (channel) => switch (filter) {
+            ChannelAdminFilter.favorites => favorites.contains(channel.id),
+            ChannelAdminFilter.following => channel.isSubscribed,
+            ChannelAdminFilter.suspended => !channel.isActive,
+            ChannelAdminFilter.all => true,
+          },
+        )
+        .toList();
 
 class ChannelAdminFilters extends StatelessWidget {
   final ChannelAdminFilter selected;
@@ -116,19 +117,38 @@ class ChannelAdminCard extends StatelessWidget {
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
                         Text(channel.title, style: theme.textTheme.titleMedium),
-                        Text(
-                          '${channel.videoCount} videos',
-                          style: theme.textTheme.bodyMedium?.copyWith(
-                            color: tokens.onSurfaceMuted,
-                          ),
-                        ),
-                        if (!channel.isActive)
-                          Text(
-                            'Suspended',
-                            style: theme.textTheme.labelLarge?.copyWith(
-                              color: theme.colorScheme.error,
+                        Wrap(
+                          spacing: 8,
+                          runSpacing: 4,
+                          crossAxisAlignment: WrapCrossAlignment.center,
+                          children: [
+                            Text(
+                              '${channel.videoCount} videos',
+                              style: theme.textTheme.bodyMedium?.copyWith(
+                                color: tokens.onSurfaceMuted,
+                              ),
                             ),
-                          ),
+                            if (!channel.isActive)
+                              DecoratedBox(
+                                decoration: BoxDecoration(
+                                  color: theme.colorScheme.errorContainer,
+                                  borderRadius: BorderRadius.circular(12),
+                                ),
+                                child: Padding(
+                                  padding: const EdgeInsets.symmetric(
+                                    horizontal: 8,
+                                    vertical: 3,
+                                  ),
+                                  child: Text(
+                                    'Suspended',
+                                    style: theme.textTheme.labelLarge?.copyWith(
+                                      color: theme.colorScheme.onErrorContainer,
+                                    ),
+                                  ),
+                                ),
+                              ),
+                          ],
+                        ),
                       ],
                     ),
                   ),
