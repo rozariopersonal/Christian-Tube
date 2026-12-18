@@ -10,7 +10,7 @@ import 'package:mobile/core/theme/app_tokens.dart';
 import 'package:mobile/features/auth/auth_service.dart';
 import 'package:mobile/features/audio/models/audio_series.dart';
 import 'package:mobile/features/audio/services/audio_subscription_filter.dart';
-import 'package:mobile/features/audio/widgets/audio_search_delegate.dart';
+import 'package:mobile/features/audio/widgets/audio_search_screen.dart';
 import 'package:mobile/features/audio/widgets/audio_series_header.dart';
 import 'package:mobile/features/audio/widgets/audio_series_list_tile.dart';
 import 'package:mobile/features/channels/channels_screen.dart';
@@ -1294,8 +1294,8 @@ void main() {
       expect(find.textContaining('Added'), findsOneWidget);
     });
 
-    testWidgets('AudioSearchDelegate renders GroupAvatar for curated series without coverUrl', (tester) async {
-      final delegate = AudioSearchDelegate(const [
+    testWidgets('AudioSearchScreen renders GroupAvatar for curated series without coverUrl', (tester) async {
+      final screen = AudioSearchScreen(allSeries: const [
           AudioSeries(
             id: 'grp-1',
             title: 'Gospel Hymns',
@@ -1318,14 +1318,9 @@ void main() {
             coverUrl: 'https://img/s2.jpg',
           ),
         ],
-      )..query = 'Gospel';
+      );
       await tester.pumpWidget(
-        _wrapAtWidth(
-          600,
-          Builder(
-            builder: (ctx) => Scaffold(body: delegate.buildSuggestions(ctx)),
-          ),
-        ),
+        _wrapAtWidth(600, screen),
       );
       await tester.pumpAndSettle();
       expect(find.text('Gospel Hymns'), findsOneWidget);

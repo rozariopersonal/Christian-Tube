@@ -1,78 +1,61 @@
 import 'package:cached_network_image/cached_network_image.dart';
 import 'package:flutter/material.dart';
+
 import '../../../core/layout/content_width.dart';
 import '../../../core/theme/app_tokens.dart';
 import '../../../shared/ui/group_avatar.dart';
 import '../models/audio_series.dart';
 
-/// Search delegate for finding audio series across the catalog.
-class AudioSearchDelegate extends SearchDelegate<AudioSeries?> {
+import '../../../shared/ui/pill_search_field.dart';
+
+/// Fullscreen audio catalog search. Choosing a series returns it to the caller.
+class AudioSearchScreen extends StatefulWidget {
+  const AudioSearchScreen({super.key, required this.allSeries});
+
   final List<AudioSeries> allSeries;
 
-  AudioSearchDelegate(this.allSeries);
+  static Future<AudioSeries?> show(
+    BuildContext context,
+    List<AudioSeries> allSeries,
+  ) => Navigator.of(context).push<AudioSeries>(
+    MaterialPageRoute(builder: (_) => AudioSearchScreen(allSeries: allSeries)),
+  );
 
   @override
-  String get searchFieldLabel => 'Search sermons, series, topics...';
+  State<AudioSearchScreen> createState() => _AudioSearchScreenState();
+}
+
+class _AudioSearchScreenState extends State<AudioSearchScreen> {
+  String query = '';
 
   @override
-  ThemeData appBarTheme(BuildContext context) {
-    final theme = Theme.of(context);
-    final tokens = theme.extension<AppTokens>() ??
-        (theme.brightness == Brightness.dark
-            ? AppTokens.dark
-            : AppTokens.light);
-
-    return theme.copyWith(
-      appBarTheme: AppBarTheme(
+  Widget build(BuildContext context) {
+    final tokens = context.tokens;
+    return Scaffold(
+      backgroundColor: tokens.background,
+      appBar: AppBar(
         backgroundColor: tokens.background,
-        elevation: 0,
-        iconTheme: IconThemeData(color: tokens.onSurface),
-      ),
-      inputDecorationTheme: InputDecorationTheme(
-        hintStyle: theme.textTheme.bodyMedium?.copyWith(
-          color: tokens.onSurfaceMuted,
+        toolbarHeight: 64,
+        titleSpacing: 0,
+        title: MaxWidthBox(
+          child: Padding(
+            padding: const EdgeInsetsDirectional.only(end: 16),
+            child: PillSearchField(
+              autofocus: true,
+              hintText: 'Search sermons, series, topics...',
+              onChanged: (value) => setState(() => query = value),
+            ),
+          ),
         ),
-        border: InputBorder.none,
       ),
-      textTheme: theme.textTheme.copyWith(
-        titleLarge: theme.textTheme.bodyLarge?.copyWith(
-          color: tokens.onSurface,
-        ),
-      ),
+      body: _buildList(context),
     );
-  }
-
-  @override
-  List<Widget>? buildActions(BuildContext context) {
-    return [
-      if (query.isNotEmpty)
-        IconButton(
-          icon: const Icon(Icons.clear),
-          onPressed: () => query = '',
-        ),
-    ];
-  }
-
-  @override
-  Widget? buildLeading(BuildContext context) => null;
-
-  @override
-  Widget buildResults(BuildContext context) {
-    return _buildList(context);
-  }
-
-  @override
-  Widget buildSuggestions(BuildContext context) {
-    return _buildList(context);
   }
 
   Widget _buildList(BuildContext context) {
     final theme = Theme.of(context);
-    final tokens = theme.extension<AppTokens>() ??
-        (theme.brightness == Brightness.dark
-            ? AppTokens.dark
-            : AppTokens.light);
-
+    final tokens = context.tokens;
+    final allSeries = widget.allSeries;
     final clean = query.trim().toLowerCase();
     final results = clean.isEmpty
         ? allSeries.take(15).toList()
@@ -107,14 +90,13 @@ class AudioSearchDelegate extends SearchDelegate<AudioSeries?> {
         child: ListView.separated(
           padding: const EdgeInsets.symmetric(vertical: 8),
           itemCount: results.length,
-          separatorBuilder: (_, __) => Divider(
-            color: tokens.surfaceBorder,
-            height: 1,
-          ),
+          separatorBuilder: (_, __) =>
+              Divider(color: tokens.surfaceBorder, height: 1),
           itemBuilder: (context, index) {
             final s = results[index];
             return ListTile(
-              leading: (s.coverUrl == null || s.coverUrl!.isEmpty) &&
+              leading:
+                  (s.coverUrl == null || s.coverUrl!.isEmpty) &&
                       s.groupIconName != null
                   ? GroupAvatar(
                       iconName: s.groupIconName,
@@ -163,7 +145,7 @@ class AudioSearchDelegate extends SearchDelegate<AudioSeries?> {
                   color: tokens.onSurfaceMuted,
                 ),
               ),
-              onTap: () => close(context, s),
+              onTap: () => Navigator.of(context).pop(s),
             );
           },
         ),

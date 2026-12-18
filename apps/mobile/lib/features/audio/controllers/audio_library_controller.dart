@@ -163,7 +163,7 @@ class AudioLibraryViewState {
   }
 
   /// Series matching the active format without applying search queries; used by
-  /// [AudioSearchDelegate] so unsubscribed YouTube channels never leak.
+  /// `AudioSearchScreen` so unsubscribed YouTube channels never leak.
   List<AudioSeries> get eligibleSearchSeries {
     return seriesList.where((s) {
       final isYouTube = s.category.toLowerCase() == 'youtube';
