@@ -15,7 +15,9 @@ import '../models/book.dart';
 import '../models/book_language_meta.dart';
 import '../models/user_reading_progress.dart';
 import '../services/book_service.dart';
+import '../services/book_subject_groups.dart';
 import '../widgets/book_card.dart';
+import '../widgets/book_subject_header.dart';
 import '../widgets/book_download_single_sheet.dart';
 import '../widgets/book_options_sheet.dart';
 
@@ -147,12 +149,7 @@ class _BooksCatalogScreenState extends State<BooksCatalogScreen> {
       return true;
     }).toList();
 
-    // Group language-filtered books by subject
-    final map = <String, List<Book>>{};
-    for (final b in langFilteredBooks) {
-      final s = b.subject.isNotEmpty ? b.subject : 'Christian Living';
-      map.putIfAbsent(s, () => []).add(b);
-    }
+    final map = groupBooksBySubject(books);
 
     if (mounted) {
       setState(() {
@@ -471,38 +468,7 @@ class _BooksCatalogScreenState extends State<BooksCatalogScreen> {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        Padding(
-          padding: const EdgeInsets.fromLTRB(16, 12, 16, 8),
-          child: Row(
-            children: [
-              Text(
-                subject,
-                style: TextStyle(
-                  color: tokens.onSurface,
-                  fontWeight: FontWeight.bold,
-                  fontSize: 15,
-                ),
-              ),
-              const SizedBox(width: 6),
-              Container(
-                padding:
-                    const EdgeInsets.symmetric(horizontal: 6, vertical: 1.5),
-                decoration: BoxDecoration(
-                  color: tokens.accent.withValues(alpha: 0.12),
-                  borderRadius: BorderRadius.circular(10),
-                ),
-                child: Text(
-                  '${books.length}',
-                  style: TextStyle(
-                    color: tokens.accent,
-                    fontSize: 12,
-                    fontWeight: FontWeight.bold,
-                  ),
-                ),
-              ),
-            ],
-          ),
-        ),
+        BookSubjectHeader(subject: subject, count: books.length),
         SizedBox(
           height: 255.0 +
               (MediaQuery.textScalerOf(context).scale(1.0).clamp(1.0, 2.0) - 1.0) *
@@ -644,7 +610,7 @@ class _BooksCatalogScreenState extends State<BooksCatalogScreen> {
                     size: 21,
                   ),
                   tooltip:
-                      _viewBySubjects ? 'Show flat grid' : 'Group by subjects',
+                      _viewBySubjects ? 'Show subject grid' : 'Show subject shelves',
                   onPressed: () {
                     final newVal = !_viewBySubjects;
                     setState(() => _viewBySubjects = newVal);
@@ -735,47 +701,58 @@ class _BooksCatalogScreenState extends State<BooksCatalogScreen> {
                         ),
                       ),
                     ] else ...[
-                      // Filtered or Flat Grid view
-                      SliverPadding(
-                        padding: EdgeInsets.fromLTRB(
-                          16,
-                          8,
-                          16,
-                          MediaQuery.paddingOf(context).bottom + 24,
-                        ),
-                        sliver: SliverGrid(
-                          gridDelegate:
-                              SliverGridDelegateWithMaxCrossAxisExtent(
-                            maxCrossAxisExtent: 170,
-                            mainAxisSpacing: 16,
-                            crossAxisSpacing: 14,
-                            childAspectRatio: 0.58 /
-                                MediaQuery.textScalerOf(context)
-                                    .scale(1.0)
-                                    .clamp(1.0, 1.8),
+                      // Search results and grid browsing retain subject sections.
+                      for (final entry in _booksBySubject.entries) ...[
+                        SliverToBoxAdapter(
+                          child: BookSubjectHeader(
+                            subject: entry.key,
+                            count: entry.value.length,
                           ),
-                          delegate: SliverChildBuilderDelegate(
-                            (context, index) {
-                              final book = _books[index];
-                              final isInstalled =
-                                  _installedBookIds.contains(book.id);
-                              final isDownloading =
-                                  _bookService.isBookDownloading(book.id);
+                        ),
+                        SliverPadding(
+                          padding: const EdgeInsets.fromLTRB(
+                            16,
+                            8,
+                            16,
+                            16,
+                          ),
+                          sliver: SliverGrid(
+                            gridDelegate:
+                                SliverGridDelegateWithMaxCrossAxisExtent(
+                              maxCrossAxisExtent: 170,
+                              mainAxisSpacing: 16,
+                              crossAxisSpacing: 14,
+                              childAspectRatio: 0.58 /
+                                  MediaQuery.textScalerOf(context)
+                                      .scale(1.0)
+                                      .clamp(1.0, 1.8),
+                            ),
+                            delegate: SliverChildBuilderDelegate(
+                              (context, index) {
+                                final book = entry.value[index];
+                                final isInstalled =
+                                    _installedBookIds.contains(book.id);
+                                final isDownloading =
+                                    _bookService.isBookDownloading(book.id);
 
-                              return GestureDetector(
-                                onLongPress: () => _showBookOptions(book),
-                                child: BookCard(
-                                  book: book,
-                                  progress: _progressMap[book.id],
-                                  isInstalled: isInstalled,
-                                  isDownloading: isDownloading,
-                                  onTap: () => _openReader(book),
-                                ),
-                              );
-                            },
-                            childCount: _books.length,
+                                return GestureDetector(
+                                  onLongPress: () => _showBookOptions(book),
+                                  child: BookCard(
+                                    book: book,
+                                    progress: _progressMap[book.id],
+                                    isInstalled: isInstalled,
+                                    isDownloading: isDownloading,
+                                    onTap: () => _openReader(book),
+                                  ),
+                                );
+                              },
+                              childCount: entry.value.length,
+                            ),
                           ),
                         ),
+                      ],
+                      SliverToBoxAdapter(
+                        child: SizedBox(height: MediaQuery.paddingOf(context).bottom + 8),
                       ),
                     ],
                   ],
