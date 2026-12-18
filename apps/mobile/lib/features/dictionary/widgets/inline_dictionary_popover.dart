@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import '../../../shared/ui/pill_search_field.dart';
 import 'package:go_router/go_router.dart';
 import '../../../../core/layout/adaptivity.dart';
 import '../../../../core/theme/app_tokens.dart';
@@ -168,32 +169,11 @@ class _InlineDictionaryPopoverState extends State<InlineDictionaryPopover> {
               child: Row(
                 children: [
                   Expanded(
-                    child: TextField(
+                    child: PillSearchField(
                       controller: _searchCtrl,
                       autofocus: cleanWord.isEmpty,
-                      textInputAction: TextInputAction.search,
-                      onSubmitted: (val) => _lookup(val),
-                      style: TextStyle(
-                        color: tokens.onSurface,
-                        fontSize: 16,
-                        fontWeight: FontWeight.w600,
-                      ),
-                      decoration: InputDecoration(
-                        hintText: 'Type a word to define…',
-                        hintStyle: TextStyle(color: tokens.onSurfaceMuted, fontSize: 14),
-                        prefixIcon: Icon(Icons.search, color: tokens.accent, size: 20),
-                        isDense: true,
-                        filled: true,
-                        fillColor: tokens.surfaceVariant,
-                        border: OutlineInputBorder(
-                          borderRadius: BorderRadius.circular(12),
-                          borderSide: BorderSide(color: tokens.surfaceBorder),
-                        ),
-                        enabledBorder: OutlineInputBorder(
-                          borderRadius: BorderRadius.circular(12),
-                          borderSide: BorderSide(color: tokens.surfaceBorder),
-                        ),
-                      ),
+                      hintText: 'Type a word to define…',
+                      onSubmitted: _lookup,
                     ),
                   ),
                   const SizedBox(width: 8),

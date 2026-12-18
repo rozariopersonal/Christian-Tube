@@ -4,7 +4,7 @@ import '../../../shared/ui/app_feedback_state.dart';
 
 import 'package:go_router/go_router.dart';
 
-import '../../../shared/ui/app_search_field.dart';
+import '../../../shared/ui/pill_search_field.dart';
 import '../../../core/layout/adaptivity.dart';
 import '../../../core/layout/content_width.dart';
 import '../../../core/theme/app_tokens.dart';
@@ -160,7 +160,7 @@ class _ArticleBrowserScreenState extends State<ArticleBrowserScreen> {
           _buildLanguageFilter(tokens),
           Padding(
             padding: const EdgeInsets.fromLTRB(16, 12, 16, 8),
-            child: AppSearchField(
+            child: PillSearchField(
               controller: _searchController,
               label: 'Search articles',
               hintText: 'Search articles & offline content...',

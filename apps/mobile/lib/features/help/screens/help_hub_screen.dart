@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import '../../../shared/ui/pill_search_field.dart';
 import 'package:go_router/go_router.dart';
 
 import '../../../core/dimens.dart';
@@ -162,10 +163,9 @@ class _HelpHubScreenState extends State<HelpHubScreen> {
                   onSelected: (code) => _tourController.setLangOverride(code),
                 ),
                 const SizedBox(height: AppDimens.md),
-                _SearchField(
+                PillSearchField(
                   controller: _searchController,
                   hintText: strings.searchPlaceholder,
-                  hasQuery: hubState.searchQuery.isNotEmpty,
                   onChanged: _hubController.setSearchQuery,
                   onClear: () {
                     _searchController.clear();
@@ -320,69 +320,6 @@ class _LanguagePillBar extends StatelessWidget {
   }
 }
 
-class _SearchField extends StatelessWidget {
-  final TextEditingController controller;
-  final String hintText;
-  final bool hasQuery;
-  final ValueChanged<String> onChanged;
-  final VoidCallback onClear;
-
-  const _SearchField({
-    required this.controller,
-    required this.hintText,
-    required this.hasQuery,
-    required this.onChanged,
-    required this.onClear,
-  });
-
-  @override
-  Widget build(BuildContext context) {
-    final tokens = context.tokens;
-    final theme = Theme.of(context);
-
-    final border = OutlineInputBorder(
-      borderRadius: BorderRadius.circular(AppDimens.radiusMd),
-      borderSide: BorderSide(color: tokens.surfaceBorder),
-    );
-
-    return TextField(
-      controller: controller,
-      onChanged: onChanged,
-      style: theme.textTheme.bodyMedium?.copyWith(color: tokens.onSurface),
-      decoration: InputDecoration(
-        filled: true,
-        fillColor: tokens.surface,
-        hintText: hintText,
-        hintStyle: theme.textTheme.bodyMedium?.copyWith(
-          color: tokens.onSurfaceMuted,
-        ),
-        prefixIcon: Icon(
-          Icons.search_rounded,
-          color: tokens.onSurfaceMuted,
-        ),
-        suffixIcon: hasQuery
-            ? IconButton(
-                icon: Icon(
-                  Icons.close_rounded,
-                  color: tokens.onSurfaceMuted,
-                ),
-                onPressed: onClear,
-              )
-            : null,
-        border: border,
-        enabledBorder: border,
-        focusedBorder: OutlineInputBorder(
-          borderRadius: BorderRadius.circular(AppDimens.radiusMd),
-          borderSide: BorderSide(color: context.accent),
-        ),
-        contentPadding: const EdgeInsets.symmetric(
-          horizontal: AppDimens.md,
-          vertical: AppDimens.md,
-        ),
-      ),
-    );
-  }
-}
 
 class _GuidedToursSection extends StatelessWidget {
   final HelpStrings strings;

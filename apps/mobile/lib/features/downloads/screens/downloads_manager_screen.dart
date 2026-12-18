@@ -1,5 +1,6 @@
 import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:flutter/material.dart';
+import '../../../shared/ui/pill_search_field.dart';
 
 import '../../../core/dimens.dart';
 import '../../../core/layout/adaptivity.dart';
@@ -171,50 +172,17 @@ class _DownloadsManagerScreenState extends State<DownloadsManagerScreen> {
     return 'Offline Library';
   }
 
-  Widget _buildSearchField(BuildContext context, {bool compact = false}) {
-    final tokens = context.tokens;
-    final textTheme = Theme.of(context).textTheme;
-    return TextField(
-      key: const ValueKey('downloads_global_search'),
+  Widget _buildSearchField() {
+    return PillSearchField(
+      textFieldKey: const ValueKey('downloads_global_search'),
       controller: _searchController,
       focusNode: _searchFocusNode,
+      hintText: 'Search Bibles, books, fonts, audio…',
       onChanged: (value) {
         _controller?.setGlobalSearch(value);
         setState(() {});
       },
-      style: textTheme.bodyMedium?.copyWith(color: tokens.onSurface),
-      textInputAction: TextInputAction.search,
-      decoration: InputDecoration(
-        hintText: 'Search Bibles, books, fonts, audio…',
-        hintStyle: textTheme.bodyMedium?.copyWith(color: tokens.onSurfaceMuted),
-        prefixIcon: Icon(Icons.search_rounded, color: tokens.onSurfaceMuted),
-        suffixIcon: _searchController.text.isNotEmpty
-            ? IconButton(
-                icon: Icon(Icons.close_rounded, color: tokens.onSurfaceMuted),
-                tooltip: 'Clear search',
-                onPressed: _clearSearch,
-              )
-            : null,
-        isDense: true,
-        filled: true,
-        fillColor: tokens.surfaceVariant,
-        contentPadding: EdgeInsets.symmetric(
-          horizontal: AppDimens.md,
-          vertical: compact ? AppDimens.md : AppDimens.sm,
-        ),
-        border: OutlineInputBorder(
-          borderRadius: BorderRadius.circular(AppDimens.radiusPill),
-          borderSide: BorderSide(color: tokens.surfaceBorder),
-        ),
-        enabledBorder: OutlineInputBorder(
-          borderRadius: BorderRadius.circular(AppDimens.radiusPill),
-          borderSide: BorderSide(color: tokens.surfaceBorder),
-        ),
-        focusedBorder: OutlineInputBorder(
-          borderRadius: BorderRadius.circular(AppDimens.radiusPill),
-          borderSide: BorderSide(color: tokens.accent),
-        ),
-      ),
+      onClear: _clearSearch,
     );
   }
 
@@ -433,7 +401,7 @@ class _DownloadsManagerScreenState extends State<DownloadsManagerScreen> {
                         constraints: BoxConstraints(
                           maxWidth: screenClass == ScreenClass.medium ? 240 : 320,
                         ),
-                        child: _buildSearchField(context),
+                        child: _buildSearchField(),
                       ),
                     ),
                   ],
@@ -454,7 +422,7 @@ class _DownloadsManagerScreenState extends State<DownloadsManagerScreen> {
                 if (screenClass.isCompact)
                   Padding(
                     padding: const EdgeInsets.fromLTRB(AppDimens.lg, AppDimens.xs, AppDimens.lg, AppDimens.xs),
-                    child: _buildSearchField(context, compact: true),
+                    child: _buildSearchField(),
                   ),
                 const MaxWidthBox(
                   maxWidth: 1080,

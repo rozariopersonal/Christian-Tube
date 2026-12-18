@@ -1,7 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
 
-import '../../../shared/ui/app_search_field.dart';
+import '../../../shared/ui/pill_search_field.dart';
 import '../../../core/theme/app_tokens.dart';
 import '../../../shared/ui/bible_version_pill.dart';
 import '../controllers/bible_search_controller.dart';
@@ -142,24 +142,14 @@ class _BibleSearchSheetState extends State<BibleSearchSheet> {
                 ),
                 Padding(
                   padding: const EdgeInsets.symmetric(horizontal: 16),
-                  child: Row(
-                    children: [
-                      Expanded(
-                        child: AppSearchField(
-                          controller: _textController,
-                          autofocus: true,
-                          label: 'Search Bible',
-                          hintText: 'Search verses, topics, or John 3:16…',
-                          onSubmitted: _submit,
-                          onClear: _searchController.clear,
-                        ),
-                      ),
-                      const SizedBox(width: 8),
-                      FilledButton(
-                        onPressed: _submit,
-                        child: const Text('Go'),
-                      ),
-                    ],
+                  child: PillSearchField(
+                    controller: _textController,
+                    autofocus: true,
+                    inlineSubmit: true,
+                    label: 'Search Bible',
+                    hintText: 'Search verses, topics, or John 3:16…',
+                    onSubmitted: _submit,
+                    onClear: _searchController.clear,
                   ),
                 ),
                 const SizedBox(height: 12),

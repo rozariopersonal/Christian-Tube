@@ -1,6 +1,6 @@
 import 'package:flutter/material.dart';
 
-import '../../../shared/ui/app_search_field.dart';
+import '../../../shared/ui/pill_search_field.dart';
 
 /// Inline real-time search bar for the Audio Library.
 class AudioSearchBar extends StatelessWidget {
@@ -19,7 +19,7 @@ class AudioSearchBar extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return AppSearchField(
+    return PillSearchField(
       controller: controller,
       label: 'Search audio',
       hintText: hintText,
