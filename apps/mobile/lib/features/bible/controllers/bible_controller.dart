@@ -318,7 +318,9 @@ class BibleController extends ChangeNotifier {
     required this.initialVerse,
     required this.saveProgress,
     BibleDownloadManager? downloads,
+    LocalBibleService? localBibleService,
   })  : _downloadManager = downloads ?? BibleDownloadManager(),
+        _localBibleService = localBibleService ?? LocalBibleService(),
         _scrollTarget = (initialVerse != null && initialBook != null)
             ? BibleScrollTarget(
                 book: initialBook,
@@ -345,7 +347,7 @@ class BibleController extends ChangeNotifier {
 
   // ── Services ───────────────────────────────────────────────────────────
 
-  final LocalBibleService _localBibleService = LocalBibleService();
+  final LocalBibleService _localBibleService;
   final BibleSettingsService _settingsService = BibleSettingsService();
   final BibleBookmarkService _bookmarkService = BibleBookmarkService();
   final BibleHighlightService _highlightService = BibleHighlightService();
@@ -1094,10 +1096,15 @@ class BibleController extends ChangeNotifier {
         ));
     _syncAppearanceLanguage();
     await _loadChapter(forceOnline: streamUntilInstalled, allowMissingChapterStream: true);
-    if (_disposed || request != _versionSelectionRequest || _state.chapterEmpty ||
-        _state.verses.isEmpty) return;
-    if (saveProgress) await _saveReaderSelection(version.shortname);
-    unawaited(BibleRecentVersionsService().recordRecentVersion(version.shortname));
+    if (_disposed || request != _versionSelectionRequest ||
+        _state.selectedVersion?.shortname != version.shortname ||
+        _state.isLoading || _state.chapterEmpty || _state.verses.isEmpty) {
+      return;
+    }
+    await BibleRecentVersionsService().recordRecentVersion(version.shortname);
+    if (!_disposed && request == _versionSelectionRequest && saveProgress) {
+      await _saveReaderSelection(version.shortname);
+    }
   }
 
   Future<void> _saveReaderSelection(String id) async {

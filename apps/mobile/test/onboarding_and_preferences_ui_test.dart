@@ -9,7 +9,6 @@ import 'package:mobile/features/auth/auth_service.dart';
 import 'package:mobile/features/channels/channel_service.dart';
 import 'package:mobile/features/profile/settings_screen.dart';
 import 'package:mobile/features/profile/widgets/settings_content_tab.dart';
-import 'package:mobile/shared/ui/channel_selection_indicator.dart';
 
 Widget buildTestApp(Widget child, {ThemeService? themeService}) {
   final ts = themeService ?? ThemeService();
@@ -245,27 +244,19 @@ void main() {
       await tester.pumpAndSettle();
 
       expect(find.text('Primary Bible Version'), findsOneWidget);
-      expect(find.byType(ChannelSelectionIndicator), findsWidgets);
+      expect(find.byIcon(Icons.check_circle_rounded), findsOneWidget);
       expect(find.byType(Checkbox), findsNothing);
-      expect(find.text('NASB'), findsOneWidget);
+      expect(find.textContaining('English · NASB'), findsOneWidget);
 
-      // Selecting KJV updates primaryBibleVersionId to KJV.
-      final bibleListScrollable = find.descendant(
-        of: find.byType(SettingsContentTab),
-        matching: find.byType(Scrollable),
-      );
-      await tester.scrollUntilVisible(
-        find.text('KJV'),
-        200,
-        scrollable: bibleListScrollable.first,
-      );
-      await tester.ensureVisible(find.text('KJV'));
+      // Search for a translation and select its row.
+      await tester.enterText(find.byType(TextField), 'KJV');
       await tester.pumpAndSettle();
-      await tester.tap(find.text('KJV'));
+      final kjv = find.textContaining('English \u00b7 KJV');
+      await tester.tap(kjv);
       await tester.pump();
       await tester.pump(const Duration(milliseconds: 300));
       expect(prefService.preferences.primaryBibleVersionId, equals('KJV'));
-      expect(find.byType(ChannelSelectionIndicator), findsWidgets);
+      expect(find.byIcon(Icons.check_circle_rounded), findsOneWidget);
       expect(tester.takeException(), isNull);
     });
   });

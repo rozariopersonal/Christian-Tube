@@ -1,37 +1,13 @@
 import 'package:flutter/foundation.dart';
 
+import '../../../shared/services/bible_language_codes.dart';
+export '../../../shared/services/bible_language_codes.dart';
+
 import '../../../core/models/user_preference.dart';
 import '../../../core/services/user_preference_service.dart';
 import '../../../shared/ui/language_meta.dart';
 import '../../auth/auth_service.dart';
 import '../../engines/scripture/models/bible_version_meta.dart';
-
-/// Normalizes the ISO aliases used by the Bible catalog and saved preferences.
-String canonicalBibleLanguage(String raw) {
-  final code = LanguageMeta.canonicalCode(raw);
-  const aliases = {
-    'tam': 'ta',
-    'mal': 'ml',
-    'tel': 'te',
-    'kan': 'kn',
-    'hin': 'hi',
-    'eng': 'en',
-    'ben': 'bn',
-    'guj': 'gu',
-    'mar': 'mr',
-    'pan': 'pa',
-    'urd': 'ur',
-    'deu': 'de',
-    'ger': 'de',
-    'spa': 'es',
-    'fra': 'fr',
-    'fre': 'fr',
-    'ita': 'it',
-    'jpn': 'ja',
-    'kor': 'ko',
-  };
-  return aliases[code] ?? code;
-}
 
 /// Keeps catalog order within each enabled language.
 Map<String, List<BibleVersionMeta>> groupBibleVersions(
