@@ -36,11 +36,12 @@ adb shell am start -W -n "$app/$activity"
 locate() {
   local pattern="$1"
   local attempts="${2:-6}"
+  local role="${3:-any}"
   local point
   for (( n=1; n<=attempts; n++ )); do
-    adb shell uiautomator dump /sdcard/guest-capture-ui.xml >/dev/null || continue
+    timeout 15s adb shell uiautomator dump /sdcard/guest-capture-ui.xml >/dev/null || continue
     adb exec-out cat /sdcard/guest-capture-ui.xml > "$state"
-    if point="$(python - "$state" "$pattern" "$app" <<'PY'
+    if point="$(python - "$state" "$pattern" "$app" "$role" <<'PY'
 import re
 import sys
 import xml.etree.ElementTree as ET
@@ -52,6 +53,8 @@ except ET.ParseError:
 for node in root.iter("node"):
     attrs = node.attrib
     if attrs.get("package") != sys.argv[3]:
+        continue
+    if sys.argv[4] == "edit" and not attrs.get("class", "").endswith("EditText"):
         continue
     labels = [attrs.get(key, "") for key in ("text", "content-desc", "resource-id")]
     if not any(re.search(sys.argv[2], label, re.I) for label in labels):
@@ -75,7 +78,7 @@ PY
 
 tap() {
   local point
-  point="$(locate "$1" "${2:-6}")" || return 1
+  point="$(locate "$1" "${2:-6}" "${3:-any}")" || return 1
   read -r x y <<< "$point"
   adb shell input tap "$x" "$y"
 }
@@ -99,22 +102,77 @@ if ! locate 'ChristianApp|tab_Videos|Search videos & moments' 10 >/dev/null; the
   printf '%s\n' '- Failed to verify guest shell by accessibility. No screen is labeled as verified.' >> "$manifest"
   exit 1
 fi
-shot 01-guest-feed
-printf '%s\n' '- Feed shell verified by Android accessibility (app title, Videos tab, or search control).' >> "$manifest"
+# Use physical coordinates from Android's own accessibility tree. Do not
+# mistake autofocus / the on-screen keyboard for successful query docking.
+height="$(adb shell wm size | tr -d '\r' | awk -F'x' '/Physical size/{print $2}')"
+test "$height" -gt 0
 
-if tap 'Search videos & moments|Search videos and moments' 5 &&
-   locate 'Search videos|Search sermon moments|Recent searches' 5 >/dev/null; then
-  shot 02-media-search
-  printf '%s\n' '- Media search opened from the feed; search UI verified by Android accessibility.' >> "$manifest"
-  if tap 'Search videos|Search sermon moments' 4; then
-    adb shell input text hope
+field_point() {
+  locate "$1" 2 edit || locate "$1" 2 any
+}
+
+open_media() {
+  if ! tap 'Search videos & moments|Search videos and moments' 4; then
+    tap '^More$' 2 && tap '^Search$' 3 || return 1
+  fi
+}
+
+media_hint='Search videos and shorts|Search videos\.\.\.|Search shorts\.\.\.'
+open_media
+first="$(field_point "$media_hint")"
+read -r first_x first_y <<< "$first"
+test "$((first_y * 100))" -gt "$((height * 29))"
+test "$((first_y * 100))" -lt "$((height * 62))"
+shot 01-media-centered-search
+printf '%s\n' "- Media search opened from the real feed. Idle input center: y=$first_y of $height physical pixels (center region)." >> "$manifest"
+
+adb shell input tap "$first_x" "$first_y"
+sleep 2
+adb shell input text hope
+if field_point '\bhope\b' >/dev/null; then
+  if ! tap '^Search$' 2; then
     adb shell input keyevent 66
-    sleep 2
-    if locate '^hope$|[“"]hope[”"]' 3 >/dev/null; then
-      shot 03-media-search-query
-      printf '%s\n' '- Confirmed the local query text “hope” in search. Live results are not checked offline.' >> "$manifest"
+  fi
+  sleep 2
+  # Hide the IME only if it is actually shown, then verify the query still
+  # docks. If the query never submitted the layout returns to the center.
+  if adb shell dumpsys input_method | grep -E 'mInputShown=true|mIsInputViewShown=true' >/dev/null; then
+    adb shell input keyevent 4
+    sleep 1
+  fi
+  if adb shell dumpsys input_method | grep -E 'mInputShown=false' >/dev/null &&
+     docked="$(field_point '\bhope\b')"; then
+    read -r after_x after_y <<< "$docked"
+    if (( after_y * 100 < height * 20 && after_y < first_y )); then
+      shot 02-media-docked-query
+      printf '%s\n' "- Submitted the local query “hope”. Input stayed docked after IME dismissal: y=$after_y of $height. No live results were checked." >> "$manifest"
     fi
   fi
-else
-  printf '%s\n' '- Media search could not be verified; only the verified feed screenshot is included.' >> "$manifest"
+fi
+if [[ ! -s emulator-captures/02-media-docked-query.png ]]; then
+  printf '%s\n' '- Query docking was not verified on this emulator. Focus and keyboard alone cannot count as a pass.' >> "$manifest"
+fi
+
+if tap '^Shorts$' 3 && field_point 'Search shorts' >/dev/null; then
+  printf '%s\n' '- Shorts scope selected on the same search route, and its input hint updated.' >> "$manifest"
+  # Return media to its empty state before navigating to Bible.
+  if tap '^Clear search$' 1; then
+    if adb shell dumpsys input_method | grep -E 'mInputShown=true|mIsInputViewShown=true' >/dev/null; then
+      adb shell input keyevent 4
+    fi
+  fi
+fi
+
+adb shell input keyevent 4
+if tap '^Bible$|tab_Bible' 5 && tap '^Search Bible$' 4; then
+  if bible="$(field_point 'Search verses, topics')"; then
+    read -r bible_x bible_y <<< "$bible"
+    if (( bible_y * 100 > height * 29 && bible_y * 100 < height * 62 )); then
+      shot 03-bible-centered-search
+      printf '%s\n' "- Bible search opened from the Bible tab; idle input center: y=$bible_y of $height." >> "$manifest"
+    fi
+  fi
+fi
+if [[ ! -s emulator-captures/03-bible-centered-search.png ]]; then
+  printf '%s\n' '- Bible search was not verified through the offline Bible tab and toolbar, so it is not shown.' >> "$manifest"
 fi
