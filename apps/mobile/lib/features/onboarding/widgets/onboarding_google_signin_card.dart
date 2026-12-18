@@ -1,5 +1,6 @@
 import 'package:cached_network_image/cached_network_image.dart';
 import 'package:flutter/material.dart';
+import '../../../shared/ui/widgets/rounded_action_button.dart';
 
 import '../../../core/dimens.dart';
 import '../../../core/models/user.dart';
@@ -26,7 +27,6 @@ class OnboardingGoogleSignInCard extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final tokens = context.tokens;
-    final colorScheme = Theme.of(context).colorScheme;
     final textTheme = Theme.of(context).textTheme;
 
     return Container(
@@ -59,54 +59,18 @@ class OnboardingGoogleSignInCard extends StatelessWidget {
                 const SizedBox(height: AppDimens.md),
                 SizedBox(
                   width: double.infinity,
-                  child: OutlinedButton(
-                    style: OutlinedButton.styleFrom(
-                      minimumSize: const Size(0, AppDimens.minTouchTarget),
-                      backgroundColor: tokens.surfaceVariant,
-                      foregroundColor: tokens.onSurface,
-                      side: BorderSide(color: tokens.surfaceBorder),
-                      shape: RoundedRectangleBorder(
-                        borderRadius: BorderRadius.circular(AppDimens.radiusMd),
-                      ),
-                      padding: const EdgeInsets.symmetric(
-                        horizontal: AppDimens.lg,
-                        vertical: AppDimens.md,
-                      ),
+                  child: RoundedActionButton(
+                    variant: RoundedActionVariant.secondary,
+                    loading: isLoading || isCheckingReturningUser,
+                    onPressed: onSignInPressed,
+                    child: const Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        Icon(Icons.g_mobiledata_rounded, size: 24),
+                        SizedBox(width: AppDimens.xs),
+                        Flexible(child: Text('Sign in with Google')),
+                      ],
                     ),
-                    onPressed: (isLoading || isCheckingReturningUser)
-                        ? null
-                        : onSignInPressed,
-                    child: (isLoading || isCheckingReturningUser)
-                        ? SizedBox(
-                            width: 20,
-                            height: 20,
-                            child: CircularProgressIndicator(
-                              strokeWidth: 2,
-                              color: colorScheme.primary,
-                            ),
-                          )
-                        : Row(
-                            mainAxisAlignment: MainAxisAlignment.center,
-                            mainAxisSize: MainAxisSize.min,
-                            children: [
-                              Icon(
-                                Icons.g_mobiledata_rounded,
-                                size: 24,
-                                color: context.primary,
-                              ),
-                              const SizedBox(width: AppDimens.xs),
-                              Flexible(
-                                child: Text(
-                                  'Sign in with Google',
-                                  overflow: TextOverflow.ellipsis,
-                                  style: textTheme.labelLarge?.copyWith(
-                                    fontWeight: FontWeight.w600,
-                                    color: tokens.onSurface,
-                                  ),
-                                ),
-                              ),
-                            ],
-                          ),
                   ),
                 ),
               ],
@@ -189,12 +153,8 @@ class _SignedInSummary extends StatelessWidget {
                 ),
               )
             else if (onSignOutPressed != null)
-              OutlinedButton(
-                style: OutlinedButton.styleFrom(
-                  visualDensity: VisualDensity.compact,
-                  foregroundColor: tokens.onSurfaceMuted,
-                  side: BorderSide(color: tokens.surfaceBorder),
-                ),
+              RoundedActionButton(
+                variant: RoundedActionVariant.secondary,
                 onPressed: onSignOutPressed,
                 child: const Text('Sign out'),
               ),

@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import '../../../shared/ui/widgets/rounded_action_button.dart';
 
 import '../../../core/dimens.dart';
 import '../../../core/layout/adaptivity.dart';
@@ -110,18 +111,10 @@ class OnboardingReaderFontsStep extends StatelessWidget {
                     ),
                   ),
                   const SizedBox(width: AppDimens.sm),
-                  OutlinedButton(
-                    style: OutlinedButton.styleFrom(
-                      minimumSize: const Size(32, 32),
-                      tapTargetSize: MaterialTapTargetSize.shrinkWrap,
-                      padding: EdgeInsets.zero,
-                      backgroundColor: tokens.surfaceVariant,
-                      foregroundColor: tokens.onSurface,
-                      side: BorderSide(color: tokens.surfaceBorder),
-                    ),
+                  RoundedActionButton(
+                    variant: RoundedActionVariant.secondary,
                     onPressed: fontSize > 14.0
-                        ? () => onFontSizeChanged(fontSize - 1.0)
-                        : null,
+                        ? () => onFontSizeChanged(fontSize - 1.0) : null,
                     child: const Text('A-'),
                   ),
                   SizedBox(
@@ -135,18 +128,10 @@ class OnboardingReaderFontsStep extends StatelessWidget {
                       ),
                     ),
                   ),
-                  OutlinedButton(
-                    style: OutlinedButton.styleFrom(
-                      minimumSize: const Size(32, 32),
-                      tapTargetSize: MaterialTapTargetSize.shrinkWrap,
-                      padding: EdgeInsets.zero,
-                      backgroundColor: tokens.surfaceVariant,
-                      foregroundColor: tokens.onSurface,
-                      side: BorderSide(color: tokens.surfaceBorder),
-                    ),
+                  RoundedActionButton(
+                    variant: RoundedActionVariant.secondary,
                     onPressed: fontSize < 26.0
-                        ? () => onFontSizeChanged(fontSize + 1.0)
-                        : null,
+                        ? () => onFontSizeChanged(fontSize + 1.0) : null,
                     child: const Text('A+'),
                   ),
                 ],
