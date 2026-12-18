@@ -169,6 +169,11 @@ void main() {
     expect(within(row, find.text('Follow')), findsOneWidget);
     expect(within(row, find.byTooltip('Suspend channel')), findsOneWidget);
     expect(find.byTooltip('Restore channel'), findsOneWidget);
+    final removeLabel = within(row, find.text('Remove'));
+    expect(
+      tester.widget<Text>(removeLabel).style?.color,
+      Theme.of(tester.element(removeLabel)).colorScheme.error,
+    );
     expect(tester.getRect(within(row, find.widgetWithText(TextButton, 'Favourite'))).left,
         tester.getRect(within(row, find.byType(ChannelAvatar))).left);
     for (final label in ['Favourite', 'Suspend', 'Remove']) {
