@@ -5,6 +5,7 @@ import 'package:flutter/material.dart';
 import '../../../core/layout/content_width.dart';
 import '../../../core/theme/app_tokens.dart';
 import '../../../shared/ui/bible_version_pill.dart';
+import '../../../shared/ui/app_choice_chip.dart';
 import '../../../shared/ui/pill_search_field.dart';
 import '../../../shared/ui/search_layout.dart';
 import '../../books/services/scripture_ref_parser.dart';
@@ -94,7 +95,9 @@ class _BibleSearchScreenState extends State<BibleSearchScreen> {
         final items = await operation();
         if (mounted) setState(() => _recentQueries = items);
       } catch (error) {
-        debugPrint('Unable to update Bible search history: ${error.runtimeType}');
+        debugPrint(
+          'Unable to update Bible search history: ${error.runtimeType}',
+        );
       }
     });
   }
@@ -183,17 +186,18 @@ class _BibleSearchScreenState extends State<BibleSearchScreen> {
             onSubmitted: _submitSearch,
             onClear: _clearSearch,
           ),
-          controls: showResults ? _FilterBar(
-            scopes: _controller.availableScopes,
-            selectedScope: state.scope,
-            activeVersionId: state.versionId,
-            currentBookLabel: _controller.currentBookName,
-            onSelectScope: _controller.setScope,
-            onSelectVersion: _controller.setVersion,
-          ) : null,
-          body: showResults
-              ? _buildResultsBody(context, state)
-              : _buildHistory(),
+          controls: showResults
+              ? _FilterBar(
+                  scopes: _controller.availableScopes,
+                  selectedScope: state.scope,
+                  activeVersionId: state.versionId,
+                  currentBookLabel: _controller.currentBookName,
+                  onSelectScope: _controller.setScope,
+                  onSelectVersion: _controller.setVersion,
+                )
+              : null,
+          body:
+              showResults ? _buildResultsBody(context, state) : _buildHistory(),
         ),
       ),
     );
@@ -204,7 +208,9 @@ class _BibleSearchScreenState extends State<BibleSearchScreen> {
     final matches = prefix.isEmpty
         ? _recentQueries
         : _recentQueries
-            .where((query) => query.toLowerCase().startsWith(prefix.toLowerCase()))
+            .where(
+              (query) => query.toLowerCase().startsWith(prefix.toLowerCase()),
+            )
             .toList();
     if (matches.isEmpty) return null;
     return SearchHistoryList(
@@ -353,59 +359,28 @@ class _FilterBar extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final tokens = context.tokens;
     final options = [
       BibleSearchScope.all,
       if (scopes.contains(BibleSearchScope.book)) BibleSearchScope.book,
       if (scopes.contains(BibleSearchScope.ot)) BibleSearchScope.ot,
       if (scopes.contains(BibleSearchScope.nt)) BibleSearchScope.nt,
     ];
-    String labelFor(BibleSearchScope scope) => scope == BibleSearchScope.book
-        ? currentBookLabel ?? scope.label
-        : scope.label;
-    final scopeLabel = labelFor(selectedScope);
-
-    return Row(
-      children: [
-        Flexible(
-          flex: 5,
-          child: PopupMenuButton<BibleSearchScope>(
-            tooltip: 'Bible search scope: $scopeLabel',
-            position: PopupMenuPosition.under,
-            offset: const Offset(0, 4),
-            color: tokens.surface,
-            surfaceTintColor: Colors.transparent,
-            shape: RoundedRectangleBorder(
-              borderRadius: BorderRadius.circular(16),
-              side: BorderSide(color: tokens.surfaceBorder),
+    return SingleChildScrollView(
+      scrollDirection: Axis.horizontal,
+      child: Row(
+        children: [
+          for (final scope in options) ...[
+            AppChoiceChip(
+              label: scope == BibleSearchScope.book
+                  ? currentBookLabel ?? scope.label
+                  : scope.label,
+              selected: scope == selectedScope,
+              showCheckmark: false,
+              onSelected: (_) => onSelectScope(scope),
             ),
-            initialValue: selectedScope,
-            onSelected: onSelectScope,
-            itemBuilder: (_) => [
-              for (final scope in options)
-                CheckedPopupMenuItem(
-                  value: scope,
-                  checked: scope == selectedScope,
-                  labelTextStyle: WidgetStateProperty.resolveWith(
-                    (states) => Theme.of(context).textTheme.bodyMedium?.copyWith(
-                      color: states.contains(WidgetState.selected)
-                          ? tokens.accent
-                          : tokens.onSurface,
-                    ),
-                  ),
-                  child: Text(labelFor(scope)),
-                ),
-            ],
-            child: ConstrainedBox(
-              constraints: const BoxConstraints(minHeight: kMinInteractiveDimension),
-              child: BibleDropdownChip(label: scopeLabel),
-            ),
-          ),
-        ),
-        const SizedBox(width: 8),
-        Flexible(
-          flex: 7,
-          child: BibleVersionPill(
+            const SizedBox(width: 8),
+          ],
+          BibleVersionPill(
             activeVersionId: activeVersionId,
             onSelectVersion: onSelectVersion,
             showFullVersionName: true,
@@ -413,8 +388,8 @@ class _FilterBar extends StatelessWidget {
             showLeadingIcon: false,
             showNativeScript: false,
           ),
-        ),
-      ],
+        ],
+      ),
     );
   }
 }
@@ -423,10 +398,7 @@ class _DirectRefCard extends StatelessWidget {
   final ParsedScriptureRef directRef;
   final VoidCallback onTap;
 
-  const _DirectRefCard({
-    required this.directRef,
-    required this.onTap,
-  });
+  const _DirectRefCard({required this.directRef, required this.onTap});
 
   @override
   Widget build(BuildContext context) {
@@ -489,10 +461,7 @@ class _SearchResultTile extends StatelessWidget {
   final BibleSearchHit hit;
   final VoidCallback onTap;
 
-  const _SearchResultTile({
-    required this.hit,
-    required this.onTap,
-  });
+  const _SearchResultTile({required this.hit, required this.onTap});
 
   @override
   Widget build(BuildContext context) {
@@ -535,8 +504,9 @@ class _SearchResultTile extends StatelessWidget {
                         vertical: 2,
                       ),
                       decoration: BoxDecoration(
-                        color: theme.colorScheme.primaryContainer
-                            .withValues(alpha: 0.55),
+                        color: theme.colorScheme.primaryContainer.withValues(
+                          alpha: 0.55,
+                        ),
                         borderRadius: BorderRadius.circular(999),
                       ),
                       child: Text(
