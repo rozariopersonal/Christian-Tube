@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -49,6 +51,67 @@ void main() {
       ),
     );
   }
+
+  test('resume uses current offset rather than assuming a completed replay', () {
+    expect(VideoPlayerScreen.resumeOffset(90, 600), 90);
+    expect(VideoPlayerScreen.resumeOffset(590, 600), isNull);
+    expect(VideoPlayerScreen.resumeOffset(7, 8), isNull);
+    expect(VideoPlayerScreen.resumeOffset(5, 600), isNull);
+    expect(VideoPlayerScreen.resumeOffset(90, 0), 90);
+    expect(VideoPlayerScreen.resumeOffset(double.nan, 600), isNull);
+  });
+
+  testWidgets('player waits for the latest position before mounting',
+      (tester) async {
+    setSurfaceSize(tester, 390, 844);
+    final saved = Completer<double>();
+    final requested = <String>[];
+    await tester.pumpWidget(MaterialApp(
+      theme: testTheme(),
+      home: VideoPlayerScreen(
+        videoId: sampleVideo.id,
+        initialVideo: sampleVideo,
+        initialRelatedVideos: const [],
+        readSavedPosition: (id) {
+          requested.add(id);
+          return saved.future;
+        },
+      ),
+    ));
+
+    const waiting = ValueKey('video-playback-reading-position');
+    expect(requested, [sampleVideo.id]);
+    expect(find.byKey(waiting), findsOneWidget);
+    expect(find.byKey(const ValueKey('video-playback-session-1')), findsNothing);
+
+    saved.complete(90);
+    await tester.pump();
+    expect(find.byKey(waiting), findsNothing);
+    expect(find.byKey(const ValueKey('video-playback-session-1')), findsOneWidget);
+  });
+
+  testWidgets('an explicit zero timestamp bypasses the saved position lookup',
+      (tester) async {
+    setSurfaceSize(tester, 390, 844);
+    var reads = 0;
+    await tester.pumpWidget(MaterialApp(
+      theme: testTheme(),
+      home: VideoPlayerScreen(
+        videoId: sampleVideo.id,
+        initialVideo: sampleVideo,
+        initialRelatedVideos: const [],
+        startSeconds: 0,
+        readSavedPosition: (_) async {
+          reads++;
+          return 90;
+        },
+      ),
+    ));
+    expect(reads, 0);
+    expect(find.byKey(const ValueKey('video-playback-reading-position')),
+        findsNothing);
+    expect(find.byKey(const ValueKey('video-playback-session-1')), findsOneWidget);
+  });
 
   testWidgets('video Ask AI controls fit a narrow dark dialog at large text',
       (tester) async {
