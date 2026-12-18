@@ -7,31 +7,49 @@ import '../services/moment_ranker.dart';
 class MomentThumbnail extends StatelessWidget {
   final RankedMoment ranked;
   final double width;
+  final bool compact;
 
-  const MomentThumbnail({super.key, required this.ranked, required this.width});
+  const MomentThumbnail({
+    super.key,
+    required this.ranked,
+    required this.width,
+    this.compact = false,
+  });
+
+  static final _youtubeVideoId = RegExp(r'^[A-Za-z0-9_-]{11}$');
 
   @override
   Widget build(BuildContext context) {
     final tokens = context.tokens;
     final badgeBg = tokens.scrim.withValues(alpha: 0.8);
+    final videoId = ranked.moment.videoId;
+    const compactFallback = Center(
+      key: ValueKey('compact-moment-thumbnail-fallback'),
+      child: Icon(Icons.play_arrow_rounded),
+    );
+    final fallback = compact ? compactFallback : const SizedBox.shrink();
+    final thumbnail = (!_youtubeVideoId.hasMatch(videoId) && compact)
+        ? fallback
+        : Image.network(
+            'https://img.youtube.com/vi/$videoId/hqdefault.jpg',
+            fit: BoxFit.cover,
+            excludeFromSemantics: true,
+            errorBuilder: (_, __, ___) => fallback,
+          );
     return ClipRRect(
       borderRadius: BorderRadius.circular(8),
       child: SizedBox(
         width: width,
         child: AspectRatio(
-          aspectRatio: 16 / 9,
+          aspectRatio: compact ? width / 44 : 16 / 9,
           child: Stack(
             fit: StackFit.expand,
             children: [
               ColoredBox(
                 color: tokens.surfaceVariant,
-                child: Image.network(
-                  'https://img.youtube.com/vi/${ranked.moment.videoId}/hqdefault.jpg',
-                  fit: BoxFit.cover,
-                  errorBuilder: (_, __, ___) => const SizedBox.shrink(),
-                ),
+                child: thumbnail,
               ),
-              Positioned(
+              if (!compact) Positioned(
                 right: 4,
                 bottom: 4,
                 child: Container(

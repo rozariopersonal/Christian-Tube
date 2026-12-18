@@ -32,6 +32,7 @@ Future<void> mount(WidgetTester tester, Widget child) async {
   await tester.pumpWidget(RepaintBoundary(
     key: root,
     child: MaterialApp(
+      debugShowCheckedModeBanner: false,
       theme: ThemeData(
         colorScheme: ColorScheme.fromSeed(seedColor: const Color(0xff3866ff)),
         extensions: const [AppTokens.light],
@@ -72,6 +73,8 @@ void main() {
   setUpAll(() async {
     final bytes = await File('/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf').readAsBytes();
     await (FontLoader(font)..addFont(Future.value(ByteData.sublistView(bytes)))).load();
+    final iconBytes = await File(Platform.environment['REVIEW_MATERIAL_FONT']!).readAsBytes();
+    await (FontLoader('MaterialIcons')..addFont(Future.value(ByteData.sublistView(iconBytes)))).load();
     SharedPreferences.setMockInitialValues({});
     sqfliteFfiInit();
     databaseFactory = databaseFactoryFfi;

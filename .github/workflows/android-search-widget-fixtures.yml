@@ -30,9 +30,19 @@ jobs:
           test/core/services/ai_search_options_test.dart
           test/downloads_manager_test.dart
           test/features/search/search_screen_test.dart
+          test/features/search/moments_thumbnail_preview_test.dart
+          test/channels_admin_inline_test.dart
+          test/onboarding_search_chips_test.dart
+          test/bible_version_picker_modal_test.dart
+          test/language_picker_checkbox_test.dart
+          test/double_tap_dictionary_test.dart
+          test/songs_widget_test.dart
       - name: Capture actual Flutter route fixtures
         if: always()
-        run: flutter test --reporter expanded --concurrency=1 test/android_search_route_capture_test.dart
+        run: |
+          FLUTTER_REVIEW_SDK="$(dirname "$(dirname "$(realpath "$(command -v flutter)")")")"
+          export REVIEW_MATERIAL_FONT="$FLUTTER_REVIEW_SDK/bin/cache/artifacts/material_fonts/MaterialIcons-Regular.otf"
+          flutter test --reporter expanded --concurrency=1 test/android_search_route_capture_test.dart
       - name: Save rendered captures
         if: always()
         uses: actions/upload-artifact@v4

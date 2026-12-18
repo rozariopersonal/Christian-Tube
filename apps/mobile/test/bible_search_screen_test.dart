@@ -2,6 +2,7 @@ import 'package:dio/dio.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:mobile/core/theme/app_tokens.dart';
+import 'package:mobile/shared/ui/bible_version_pill.dart';
 import 'package:mobile/features/bible/controllers/bible_search_controller.dart';
 import 'package:mobile/features/bible/models/bible_search_hit.dart';
 import 'package:mobile/features/bible/screens/bible_search_screen.dart';
@@ -329,6 +330,16 @@ void main() {
       final scope = find.byTooltip('Bible search scope: Entire Bible');
       final translation = find.byTooltip('Bible Translation: King James Version (KJV)');
       expect(scope.hitTestable(), findsOneWidget);
+      final popup = find.byWidgetPredicate(
+        (widget) => widget is PopupMenuButton<BibleSearchScope>,
+      );
+      expect(popup, findsOneWidget);
+      expect(find.byType(BibleDropdownChip), findsNWidgets(2));
+      expect(
+        tester.widget<PopupMenuButton<BibleSearchScope>>(popup).position,
+        PopupMenuPosition.under,
+      );
+
       expect(tester.getCenter(scope).dy, closeTo(tester.getCenter(translation).dy, 10));
       expect(find.text('Genesis'), findsNothing);
       expect(controller.state.scope, BibleSearchScope.all);

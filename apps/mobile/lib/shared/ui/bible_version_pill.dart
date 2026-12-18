@@ -67,10 +67,6 @@ class BibleVersionPill extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     OnlineBibleService.ensureAvailabilityChecked();
-    final tokens = context.tokens;
-    final isDark = context.isDark;
-    final accent = tokens.accent;
-
     final nativeScript = showNativeScript
         ? BibleVersionNativeNames.getNativeScript(activeVersionId)
         : '';
@@ -82,71 +78,15 @@ class BibleVersionPill extends StatelessWidget {
         ? 'Translation: $versionName'
         : versionName;
 
-    final pillFill = isFrosted
-        ? (isDark
-            ? tokens.scrim.withValues(alpha: 0.50)
-            : tokens.surface.withValues(alpha: 0.85))
-        : accent.withValues(alpha: isDark ? 0.14 : 0.08);
-
-    final Widget pillContent = Container(
+    final pillContent = BibleDropdownChip(
+      label: visibleTitle,
+      nativeScript: nativeScript,
+      isFrosted: isFrosted,
+      showLeadingIcon: showLeadingIcon,
+      showDropdownChevron: showDropdownChevron,
+      fontSize: fontSize,
       padding: padding,
-      decoration: BoxDecoration(
-        color: pillFill,
-        borderRadius: BorderRadius.circular(20),
-        border: Border.all(
-          color: accent,
-          width: borderWidth,
-        ),
-      ),
-      child: Row(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          if (showLeadingIcon) ...[
-            Icon(
-              Icons.menu_book_rounded,
-              size: 14,
-              color: accent,
-            ),
-            const SizedBox(width: 5),
-          ],
-          Flexible(
-            child: Text(
-              visibleTitle,
-              style: TextStyle(
-                color: accent,
-                fontWeight: FontWeight.bold,
-                fontSize: fontSize,
-                letterSpacing: 0.2,
-              ),
-              maxLines: 1,
-              overflow: TextOverflow.ellipsis,
-            ),
-          ),
-          if (nativeScript.isNotEmpty) ...[
-            const SizedBox(width: 4),
-            Flexible(
-              child: Text(
-                nativeScript,
-                style: TextStyle(
-                  color: accent.withValues(alpha: 0.85),
-                  fontSize: (fontSize - 1.5).clamp(9.5, 12.0),
-                  fontWeight: FontWeight.w500,
-                ),
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
-              ),
-            ),
-          ],
-          if (showDropdownChevron) ...[
-            const SizedBox(width: 3),
-            Icon(
-              Icons.keyboard_arrow_down_rounded,
-              size: 16,
-              color: accent,
-            ),
-          ],
-        ],
-      ),
+      borderWidth: borderWidth,
     );
 
     final versionIdentity =
@@ -187,6 +127,103 @@ class BibleVersionPill extends StatelessWidget {
                     : pillContent,
           ),
         ),
+      ),
+    );
+  }
+}
+
+/// Shared visual surface for Bible search dropdown triggers.
+class BibleDropdownChip extends StatelessWidget {
+  const BibleDropdownChip({
+    super.key,
+    required this.label,
+    this.nativeScript = '',
+    this.isFrosted = false,
+    this.showLeadingIcon = false,
+    this.showDropdownChevron = true,
+    this.fontSize = 12.5,
+    this.padding = const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
+    this.borderWidth = 1.2,
+  });
+
+  final String label;
+  final String nativeScript;
+  final bool isFrosted;
+  final bool showLeadingIcon;
+  final bool showDropdownChevron;
+  final double fontSize;
+  final EdgeInsetsGeometry padding;
+  final double borderWidth;
+
+  @override
+  Widget build(BuildContext context) {
+    final tokens = context.tokens;
+    final isDark = context.isDark;
+    final accent = tokens.accent;
+    final pillFill = isFrosted
+        ? (isDark
+            ? tokens.scrim.withValues(alpha: 0.50)
+            : tokens.surface.withValues(alpha: 0.85))
+        : accent.withValues(alpha: isDark ? 0.14 : 0.08);
+
+    return Container(
+      padding: padding,
+      decoration: BoxDecoration(
+        color: pillFill,
+        borderRadius: BorderRadius.circular(20),
+        border: Border.all(
+          color: accent,
+          width: borderWidth,
+        ),
+      ),
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          if (showLeadingIcon) ...[
+            Icon(
+              Icons.menu_book_rounded,
+              size: 14,
+              color: accent,
+            ),
+            const SizedBox(width: 5),
+          ],
+          Flexible(
+            child: Text(
+              label,
+              style: TextStyle(
+                color: accent,
+                fontWeight: FontWeight.bold,
+                fontSize: fontSize,
+                letterSpacing: 0.2,
+              ),
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+            ),
+          ),
+          if (nativeScript.isNotEmpty) ...[
+            const SizedBox(width: 4),
+            Flexible(
+              child: Text(
+                nativeScript,
+                style: TextStyle(
+                  color: accent.withValues(alpha: 0.85),
+                  fontSize: (fontSize - 1.5).clamp(9.5, 12.0),
+                  fontWeight: FontWeight.w500,
+                ),
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+              ),
+            ),
+          ],
+          if (showDropdownChevron) ...[
+            const SizedBox(width: 3),
+            Icon(
+              Icons.keyboard_arrow_down_rounded,
+              size: 16,
+              color: accent,
+            ),
+          ],
+        ],
       ),
     );
   }

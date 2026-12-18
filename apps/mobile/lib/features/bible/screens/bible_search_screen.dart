@@ -371,6 +371,14 @@ class _FilterBar extends StatelessWidget {
           flex: 5,
           child: PopupMenuButton<BibleSearchScope>(
             tooltip: 'Bible search scope: $scopeLabel',
+            position: PopupMenuPosition.under,
+            offset: const Offset(0, 4),
+            color: tokens.surface,
+            surfaceTintColor: Colors.transparent,
+            shape: RoundedRectangleBorder(
+              borderRadius: BorderRadius.circular(16),
+              side: BorderSide(color: tokens.surfaceBorder),
+            ),
             initialValue: selectedScope,
             onSelected: onSelectScope,
             itemBuilder: (_) => [
@@ -378,36 +386,19 @@ class _FilterBar extends StatelessWidget {
                 CheckedPopupMenuItem(
                   value: scope,
                   checked: scope == selectedScope,
+                  labelTextStyle: WidgetStateProperty.resolveWith(
+                    (states) => Theme.of(context).textTheme.bodyMedium?.copyWith(
+                      color: states.contains(WidgetState.selected)
+                          ? tokens.accent
+                          : tokens.onSurface,
+                    ),
+                  ),
                   child: Text(labelFor(scope)),
                 ),
             ],
-            child: Container(
+            child: ConstrainedBox(
               constraints: const BoxConstraints(minHeight: kMinInteractiveDimension),
-              padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
-              decoration: BoxDecoration(
-                color: tokens.surfaceVariant,
-                border: Border.all(color: tokens.surfaceBorder),
-                borderRadius: BorderRadius.circular(24),
-              ),
-              child: Row(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  Flexible(
-                    child: Text(
-                      scopeLabel,
-                      maxLines: 2,
-                      overflow: TextOverflow.ellipsis,
-                      style: Theme.of(context).textTheme.labelLarge,
-                    ),
-                  ),
-                  const SizedBox(width: 4),
-                  Icon(
-                    Icons.keyboard_arrow_down_rounded,
-                    size: 16,
-                    color: tokens.onSurfaceMuted,
-                  ),
-                ],
-              ),
+              child: BibleDropdownChip(label: scopeLabel),
             ),
           ),
         ),
