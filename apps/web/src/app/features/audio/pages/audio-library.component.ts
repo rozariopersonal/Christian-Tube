@@ -1,5 +1,5 @@
 import { Component, DestroyRef, OnInit, computed, effect, inject, signal } from '@angular/core';
-import { FormsModule } from '@angular/forms';
+import { SearchInputComponent } from '../../../shared/ui/search-input.component';
 import { RouterLink } from '@angular/router';
 import { AuthService } from '../../../core/auth/auth.service';
 import { WebAnalyticsService } from '../../../core/analytics/web-analytics.service';
@@ -17,7 +17,7 @@ import { AudioPlayerService } from '../services/audio-player.service';
 @Component({
   selector: 'app-audio-library',
   standalone: true,
-  imports: [FormsModule, RouterLink, LanguageDropdownComponent],
+  imports: [SearchInputComponent, RouterLink, LanguageDropdownComponent],
   template: `
     <div class="audio-page max-width-box">
       <header class="page-head">
@@ -44,15 +44,13 @@ import { AudioPlayerService } from '../services/audio-player.service';
 
         <div class="header-filters">
           @if (screen.isCompact()) {
-            <div class="search-box">
-              <span class="material-symbols-rounded">search</span>
-              <input
-                type="search"
-                placeholder="Search series or speakers..."
-                [ngModel]="search()"
-                (ngModelChange)="search.set($event)"
-              />
-            </div>
+            <app-search-input
+              class="search-box"
+              label="Search audio"
+              placeholder="Search series or speakers..."
+              [value]="search()"
+              (valueChange)="search.set($event)"
+            />
           }
           <div class="lang-strip">
             <button
@@ -146,6 +144,9 @@ import { AudioPlayerService } from '../services/audio-player.service';
   `,
   styles: [
     `
+      .search-box {
+        flex: 1 1 100%;
+      }
       .audio-page {
         padding-top: 16px;
         padding-bottom: 84px;
@@ -194,25 +195,6 @@ import { AudioPlayerService } from '../services/audio-player.service';
         display: none;
       }
 
-      .search-box {
-        flex: 1;
-        min-width: 200px;
-        display: flex;
-        align-items: center;
-        gap: 8px;
-        height: 42px;
-        padding: 0 12px;
-        background-color: var(--surface);
-        border: 1px solid var(--surface-border);
-        border-radius: var(--radius-md);
-      }
-
-      .search-box input {
-        flex: 1;
-        border: none;
-        outline: none;
-        background: transparent;
-      }
 
       .lang-select {
         height: 42px;

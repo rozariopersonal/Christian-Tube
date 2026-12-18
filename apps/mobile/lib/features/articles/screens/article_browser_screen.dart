@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
 
+import '../../../shared/ui/app_search_field.dart';
 import '../../../core/layout/adaptivity.dart';
 import '../../../core/layout/content_width.dart';
 import '../../../core/theme/app_tokens.dart';
@@ -165,26 +166,12 @@ class _ArticleBrowserScreenState extends State<ArticleBrowserScreen> {
           _buildLanguageFilter(tokens),
           Padding(
             padding: const EdgeInsets.fromLTRB(16, 12, 16, 8),
-            child: TextField(
+            child: AppSearchField(
               controller: _searchController,
+              label: 'Search articles',
+              hintText: 'Search articles & offline content...',
               onChanged: _controller.setSearchQuery,
-              decoration: InputDecoration(
-                hintText: 'Search articles & offline content...',
-                prefixIcon: const Icon(Icons.search_rounded),
-                suffixIcon: _searchController.text.isEmpty
-                    ? null
-                    : IconButton(
-                        icon: const Icon(Icons.clear_rounded),
-                        onPressed: _clearSearch,
-                      ),
-                filled: true,
-                fillColor: tokens.surfaceVariant,
-                border: OutlineInputBorder(
-                  borderRadius: BorderRadius.circular(14),
-                  borderSide: BorderSide(color: tokens.surfaceBorder),
-                ),
-                contentPadding: const EdgeInsets.symmetric(vertical: 12),
-              ),
+              onClear: _clearSearch,
             ),
           ),
           if (state.isSearching)

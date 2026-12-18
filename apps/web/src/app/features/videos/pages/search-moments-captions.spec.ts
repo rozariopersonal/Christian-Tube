@@ -27,10 +27,12 @@ describe('Moments Ask AI', () => {
   const search = vi.fn<(query: string) => Promise<SermonMoment[]>>();
   const launch = vi.fn();
   const tracks = vi.fn();
+  const isCompact = vi.fn(() => false);
 
   beforeEach(() => {
     search.mockReset().mockResolvedValue([moment]);
     launch.mockReset();
+    isCompact.mockReturnValue(false);
     TestBed.configureTestingModule({
       imports: [SearchComponent],
       providers: [
@@ -38,7 +40,7 @@ describe('Moments Ask AI', () => {
         { provide: ActivatedRoute, useValue: { queryParamMap: of(convertToParamMap({})) } },
         { provide: VideoService, useValue: {} },
         { provide: BibleService, useValue: { books: () => [1] } },
-        { provide: ScreenClassService, useValue: { isCompact: () => false } },
+        { provide: ScreenClassService, useValue: { isCompact } },
         { provide: WebAnalyticsService, useValue: { trackFeatureAction: tracks } },
         { provide: ChannelService, useValue: {
           rankedChannels: () => [], subscribedIds: () => [],
@@ -58,6 +60,31 @@ describe('Moments Ask AI', () => {
     component.typeFilter.set('MOMENTS');
     return { fixture, component };
   }
+
+  it('submits the compact search explicitly and keeps sorting a native select', async () => {
+    isCompact.mockReturnValue(true);
+    const fixture = TestBed.createComponent(SearchComponent);
+    const component = fixture.componentInstance;
+    const submit = vi.spyOn(component, 'submitCompactSearch').mockImplementation(() => {});
+    const sort = vi.spyOn(component, 'selectSort').mockImplementation(() => {});
+    await fixture.whenStable();
+
+    const root = fixture.nativeElement as HTMLElement;
+    const input = root.querySelector<HTMLInputElement>('input[aria-label="Search videos, Bible and channels"]')!;
+    input.value = 'grace';
+    input.dispatchEvent(new Event('input', { bubbles: true }));
+    await fixture.whenStable();
+    expect(component.query()).toBe('grace');
+    expect(submit).not.toHaveBeenCalled();
+
+    root.querySelector('form')!.dispatchEvent(new Event('submit', { cancelable: true }));
+    expect(submit).toHaveBeenCalledOnce();
+
+    const select = root.querySelector<HTMLSelectElement>('select[aria-label="Sort search results"]')!;
+    select.value = 'latest';
+    select.dispatchEvent(new Event('change', { bubbles: true }));
+    expect(sort).toHaveBeenCalledWith('latest');
+  });
 
   it('offers Ask AI as soon as moments load, without a caption lookup', async () => {
     const { fixture, component } = setup();

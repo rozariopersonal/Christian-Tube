@@ -170,7 +170,7 @@ const KEY_PREFERRED_LANGUAGES = 'preferred_languages';
           <label class="label" for="primary-bible">Primary Bible Version</label>
           <select
             id="primary-bible"
-            class="select-input"
+            class="app-native-select select-input"
             [ngModel]="appearance.primaryBibleVersion().toLowerCase()"
             (ngModelChange)="appearance.setPrimaryBibleVersion($event)"
           >
@@ -377,8 +377,13 @@ const KEY_PREFERRED_LANGUAGES = 'preferred_languages';
       }
     </div>
   `,
+  styleUrls: ['../../../shared/ui/native-select.css'],
   styles: [
     `
+      .select-input {
+        inline-size: 100%;
+        max-inline-size: 280px;
+      }
       .settings-page {
         padding-top: 16px;
         padding-bottom: 90px;
@@ -504,16 +509,6 @@ const KEY_PREFERRED_LANGUAGES = 'preferred_languages';
       .preview-box {
         padding: 14px;
         border-radius: var(--radius-md);
-        background-color: var(--bg);
-        border: 1px solid var(--surface-border);
-      }
-
-      .select-input {
-        width: 100%;
-        max-width: 280px;
-        height: 40px;
-        padding: 0 12px;
-        border-radius: var(--radius-sm);
         background-color: var(--bg);
         border: 1px solid var(--surface-border);
       }

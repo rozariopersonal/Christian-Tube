@@ -203,6 +203,11 @@ void main() {
       expect(service.lastQuery, 'jesus cried');
       expect(find.text('John 11:35'), findsOneWidget);
       expect(find.text('[WEB] Jesus wept.'), findsOneWidget);
+
+      await tester.tap(find.byTooltip('Clear search'));
+      await tester.pumpAndSettle();
+      expect(service.searchCalls, 1);
+      expect(find.text('[WEB] Jesus wept.'), findsNothing);
     });
 
     for (final width in [320.0, 600.0, 840.0, 1400.0]) {

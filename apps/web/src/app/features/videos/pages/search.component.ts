@@ -1,4 +1,5 @@
 import { Component, OnDestroy, OnInit, computed, inject, signal } from '@angular/core';
+import { SearchInputComponent } from '../../../shared/ui/search-input.component';
 import { FormsModule } from '@angular/forms';
 import { ActivatedRoute, Router, RouterLink } from '@angular/router';
 import { ScreenClassService } from '../../../core/layout/screen-class.service';
@@ -20,6 +21,7 @@ type SearchSort = 'relevance' | 'latest' | 'popular';
   selector: 'app-search-page',
   standalone: true,
   imports: [
+    SearchInputComponent,
     FormsModule,
     RouterLink,
     InfiniteScrollTriggerDirective,
@@ -29,14 +31,11 @@ type SearchSort = 'relevance' | 'latest' | 'popular';
     <div class="search-page max-width-box">
       @if (screen.isCompact()) {
         <form class="search-bar" (ngSubmit)="submitCompactSearch()">
-          <span class="material-symbols-rounded search-icon">search</span>
-          <input
-            type="search"
-            class="search-input"
+          <app-search-input
+            label="Search videos, Bible and channels"
             placeholder="Search videos, Bible & channels..."
-            [ngModel]="query()"
-            name="qCompact"
-            (ngModelChange)="query.set($event)"
+            [value]="query()"
+            (valueChange)="query.set($event)"
           />
           <button type="submit" class="pill-chip active">Go</button>
         </form>
@@ -58,7 +57,7 @@ type SearchSort = 'relevance' | 'latest' | 'popular';
 
         @if (typeFilter() !== 'CHANNELS' && typeFilter() !== 'BIBLE' && typeFilter() !== 'MOMENTS') {
           <select
-            class="sort-select"
+            class="app-native-select sort-select"
             aria-label="Sort search results"
             [ngModel]="sort()"
             (ngModelChange)="selectSort($event)"
@@ -252,36 +251,28 @@ type SearchSort = 'relevance' | 'latest' | 'popular';
       }
     </div>
   `,
+  styleUrls: ['../../../shared/ui/native-select.css'],
   styles: [
     `
+      .sort-select {
+        max-inline-size: 100%;
+      }
+      .search-bar {
+        display: flex;
+        align-items: center;
+        gap: 8px;
+        margin-bottom: 14px;
+      }
+
+      .search-bar app-search-input {
+        flex: 1;
+      }
       .search-page {
         padding-top: 16px;
         padding-bottom: 40px;
       }
 
-      .search-bar {
-        display: flex;
-        align-items: center;
-        gap: 10px;
-        height: 44px;
-        padding: 0 14px;
-        background-color: var(--surface);
-        border: 1px solid var(--surface-border);
-        border-radius: var(--radius-pill);
-        margin-bottom: 14px;
-      }
 
-      .search-icon {
-        color: var(--on-surface-muted);
-      }
-
-      .search-input {
-        flex: 1;
-        border: none;
-        outline: none;
-        background: transparent;
-        font-size: 15px;
-      }
 
       .filter-bar {
         display: flex;
@@ -297,15 +288,6 @@ type SearchSort = 'relevance' | 'latest' | 'popular';
         align-items: center;
         gap: 8px;
         flex-wrap: wrap;
-      }
-
-      .sort-select {
-        height: 34px;
-        padding: 0 10px;
-        border-radius: var(--radius-pill);
-        border: 1px solid var(--surface-border);
-        background-color: var(--surface);
-        font-size: 13px;
       }
 
       .hint,
