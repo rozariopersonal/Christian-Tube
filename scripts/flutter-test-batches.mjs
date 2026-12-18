@@ -5,7 +5,8 @@ import { fileURLToPath } from 'node:url';
 
 const SHARDS = 4;
 const BATCHES_PER_SHARD = 3;
-const BATCH_TIMEOUT = '4m';
+// Coverage batches can take more than four minutes on a hosted runner.
+const BATCH_TIMEOUT = '8m';
 // Flutter's native runner can hang/crash during finalization after all five
 // assertions in this suite pass when it is part of a multi-file coverage batch.
 // Keep it required with independent LCOV; do not reshuffle any other suites.
