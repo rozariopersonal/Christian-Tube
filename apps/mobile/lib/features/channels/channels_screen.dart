@@ -2,19 +2,19 @@ import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
 import 'package:google_fonts/google_fonts.dart';
 import '../../shared/ui/app_search_field.dart';
-import '../../core/layout/adaptivity.dart';
 import '../../core/layout/content_width.dart';
+import '../../core/models/channel.dart';
 import '../../core/models/channel_request.dart';
+import '../../core/services/user_preference_service.dart';
 import '../../core/models/video_group.dart';
 import '../../core/theme/app_tokens.dart';
 import '../../shared/ui/channel_card.dart';
-import '../../shared/ui/channel_follow_tile.dart';
+import '../../shared/ui/channel_directory.dart';
 import '../admin/services/admin_pending_requests_service.dart';
 import '../auth/auth_service.dart';
 import '../curated/screens/curated_video_detail_page.dart';
 import '../curated/services/curated_videos_service.dart';
 import 'channel_detail_screen.dart';
-import 'channel_ranking.dart';
 import 'channel_service.dart';
 import 'widgets/add_channel_sheet.dart';
 import 'widgets/request_channel_sheet.dart';
@@ -60,6 +60,7 @@ class _ChannelsScreenState extends State<ChannelsScreen>
     _tabController = TabController(length: 2, vsync: this);
     _wasAdmin = _authService.isAdmin;
     _applyInitialRouteSelection();
+    ChannelDirectoryFavourite.instance.load();
     _channelService.loadSubscriptions();
     if (_wasAdmin) {
       _channelService.fetchAdminChannels();
@@ -134,10 +135,13 @@ class _ChannelsScreenState extends State<ChannelsScreen>
     final isAdmin = _authService.isAdmin;
 
     return AnimatedBuilder(
-      animation: Listenable.merge([_channelService, ChannelRanking.changes]),
+      animation: Listenable.merge([
+        _channelService,
+        UserPreferenceService.instance,
+        ChannelDirectoryFavourite.instance,
+      ]),
       builder: (context, _) {
-        final catalog = _channelService.channels;
-        final channels = isAdmin ? catalog : ChannelRanking.current().channels(catalog);
+        final channels = _channelService.channels;
         final requests = _channelService.channelRequests;
         final pendingRequests =
             requests.where((r) => r['status'] == 'PENDING').toList();
@@ -269,7 +273,7 @@ class _ChannelsScreenState extends State<ChannelsScreen>
     );
   }
 
-  Widget _buildChannelsList(List<dynamic> channels, {required bool isAdmin}) {
+  Widget _buildChannelsList(List<Channel> channels, {required bool isAdmin}) {
     if (_channelService.isLoading && channels.isEmpty) {
       return const Center(child: CircularProgressIndicator());
     }
@@ -319,17 +323,17 @@ class _ChannelsScreenState extends State<ChannelsScreen>
       );
     }
 
-    final query = _searchQuery.trim().toLowerCase();
-    final filtered = query.isEmpty
-        ? channels
-        : channels.where((c) {
-            final name = (c.name ?? '').toString().toLowerCase();
-            final desc = (c.description ?? '').toString().toLowerCase();
-            return name.contains(query) || desc.contains(query);
-          }).toList();
-
-    final screenClass = ScreenClass.of(context);
-    final isCompact = screenClass == ScreenClass.compact;
+    final preferences = UserPreferenceService.instance;
+    final groups = groupChannelDirectory(
+      channels,
+      preferredLanguages: preferences.hasSavedPreferences
+          ? preferences.preferences.languages
+          : const [],
+      favourites: ChannelDirectoryFavourite.instance.ids(
+        _authService.currentUser?.email,
+      ),
+      search: _searchQuery,
+    );
 
     return RefreshIndicator(
       onRefresh: () async {
@@ -352,7 +356,7 @@ class _ChannelsScreenState extends State<ChannelsScreen>
               ),
             ),
             Expanded(
-              child: filtered.isEmpty
+              child: groups.isEmpty
                   ? Center(
                       child: Padding(
                         padding: const EdgeInsets.all(24),
@@ -392,38 +396,16 @@ class _ChannelsScreenState extends State<ChannelsScreen>
                         ),
                       ),
                     )
-                  : (isCompact
-                      ? ListView.separated(
-                          padding: const EdgeInsets.fromLTRB(16, 16, 16, 88),
-                          itemCount: filtered.length,
-                          separatorBuilder: (_, __) =>
-                              const SizedBox(height: 8),
-                          itemBuilder: (context, index) {
-                            return _buildChannelTile(
-                              context,
-                              filtered[index],
-                              isAdmin,
-                            );
-                          },
-                        )
-                      : GridView.builder(
-                          padding: const EdgeInsets.fromLTRB(16, 16, 16, 88),
-                          gridDelegate:
-                              const SliverGridDelegateWithMaxCrossAxisExtent(
-                            maxCrossAxisExtent: 380,
-                            crossAxisSpacing: 12,
-                            mainAxisSpacing: 12,
-                            mainAxisExtent: 84,
-                          ),
-                          itemCount: filtered.length,
-                          itemBuilder: (context, index) {
-                            return _buildChannelTile(
-                              context,
-                              filtered[index],
-                              isAdmin,
-                            );
-                          },
-                        )),
+                  : ListView(
+                      padding: const EdgeInsets.fromLTRB(16, 4, 16, 88),
+                      children: [
+                        for (final group in groups) ...[
+                          ChannelDirectoryHeading(group.label),
+                          for (final channel in group.channels)
+                            _buildChannelTile(context, channel, isAdmin),
+                        ],
+                      ],
+                    ),
             ),
           ],
         ),
@@ -431,13 +413,13 @@ class _ChannelsScreenState extends State<ChannelsScreen>
     );
   }
 
-  Widget _buildChannelTile(BuildContext context, dynamic ch, bool isAdmin) {
-    final bool isActive = ch.isActive as bool? ?? true;
+  Widget _buildChannelTile(BuildContext context, Channel ch, bool isAdmin) {
+    final bool isActive = ch.isActive;
     final adminMenu = isAdmin
         ? PopupMenuButton<String>(
             icon: const Icon(Icons.more_vert, size: 20),
             padding: EdgeInsets.zero,
-            constraints: const BoxConstraints(),
+            tooltip: 'Channel options',
             onSelected: (val) async {
               if (val == 'toggle_active') {
                 final ok = await _channelService.toggleChannelActive(ch);
@@ -496,15 +478,18 @@ class _ChannelsScreenState extends State<ChannelsScreen>
           )
         : null;
 
-    return ChannelFollowTile(
-      channelId: ch.id,
-      title: isActive ? ch.name : '${ch.name} (Suspended)',
-      avatarUrl: ch.avatarUrl,
-      subscriberCount: ch.subscriberCount,
-      videoCount: ch.videoCount,
-      isFollowed: ch.isSubscribed,
-      trailingMenu: adminMenu,
-      onToggleFollow: () => _channelService.toggleFollow(ch.id),
+    final account = _authService.currentUser?.email;
+    final favourites = ChannelDirectoryFavourite.instance;
+    return ChannelDirectoryRow(
+      key: ValueKey(ch.id),
+      channel: ch,
+      mode: ChannelRowMode.browse,
+      favourite: favourites.ids(account).contains(ch.id),
+      onFavourite: () => favourites.toggle(account, ch.id),
+      menu: adminMenu == null
+          ? null
+          : SizedBox(width: 48, height: 48, child: adminMenu),
+      onFollow: () => _channelService.toggleFollow(ch.id),
       onTap: () {
         Navigator.push(
           context,

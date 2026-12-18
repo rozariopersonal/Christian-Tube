@@ -13,6 +13,7 @@ import '../../../core/services/user_preference_service.dart';
 import '../../../core/theme/theme_service.dart';
 import '../../../shared/services/reader_appearance.dart';
 import '../../../shared/services/reader_fonts_service.dart';
+import '../../../shared/ui/channel_directory.dart';
 import '../../../shared/ui/language_meta.dart';
 import '../../auth/auth_service.dart';
 import '../../channels/channel_ranking.dart';
@@ -255,6 +256,8 @@ class OnboardingController extends ChangeNotifier {
           .where((l) => l.code.toLowerCase() != 'all')
           .toList(growable: false);
 
+  List<Channel> get allChannels => _channelService.channels;
+
   /// Channels matching the currently selected languages.
   List<Channel> get filteredChannels => ChannelRanking.current(
         preferredLanguages: _state.selectedLanguages,
@@ -265,12 +268,10 @@ class OnboardingController extends ChangeNotifier {
         .map((c) => LanguageMeta.canonicalCode(c))
         .toSet();
     return _channelService.channels.where((channel) {
-      final rawLang = channel.language?.trim().toLowerCase() ?? '';
-      if (rawLang.isEmpty) {
-        return selected.contains('en');
-      }
-      final canonical = LanguageMeta.canonicalCode(rawLang);
-      return selected.contains(canonical);
+      final keys = channelLanguageKeys(channel.languageCodes);
+      return keys.isEmpty && channel.languages == null
+          ? selected.contains('en')
+          : keys.any(selected.contains);
     }).toList(growable: false);
   }
 
@@ -460,10 +461,10 @@ class OnboardingController extends ChangeNotifier {
     final canonicalSet =
         current.map((c) => LanguageMeta.canonicalCode(c)).toSet();
     final validChannels = _channelService.channels.where((channel) {
-      final rawLang = channel.language?.trim().toLowerCase() ?? '';
-      final canonical =
-          rawLang.isEmpty ? 'en' : LanguageMeta.canonicalCode(rawLang);
-      return canonicalSet.contains(canonical);
+      final keys = channelLanguageKeys(channel.languageCodes);
+      return keys.isEmpty && channel.languages == null
+          ? canonicalSet.contains('en')
+          : keys.any(canonicalSet.contains);
     }).toList(growable: false);
     final validIds = validChannels.map((c) => c.id).toSet();
     final nextChannels = _state.selectedChannelIds
@@ -473,8 +474,10 @@ class OnboardingController extends ChangeNotifier {
       final addedCanonical = LanguageMeta.canonicalCode(normalized);
       final langMatches = validChannels
           .where((c) {
-            final raw = c.language?.trim().toLowerCase() ?? 'en';
-            return LanguageMeta.canonicalCode(raw) == addedCanonical;
+            final keys = channelLanguageKeys(c.languageCodes);
+            return keys.isEmpty && c.languages == null
+                ? addedCanonical == 'en'
+                : keys.contains(addedCanonical);
           })
           .take(_maxAutoFollowPerLanguage)
           .map((c) => c.id);

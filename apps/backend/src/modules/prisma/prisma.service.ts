@@ -60,6 +60,7 @@ export class PrismaService extends PrismaClient implements OnModuleInit, OnModul
           "subscriberCount" TEXT,
           "category" TEXT,
           "language" TEXT,
+          "languages" TEXT[] NOT NULL DEFAULT ARRAY[]::TEXT[],
           "isActive" BOOLEAN NOT NULL DEFAULT true,
           "syncCursor" TEXT,
           "syncStatus" TEXT DEFAULT 'IDLE',
@@ -67,6 +68,10 @@ export class PrismaService extends PrismaClient implements OnModuleInit, OnModul
           "createdAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
           "updatedAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP
         )`,
+      ],
+      [
+        'Channel languages column',
+        `ALTER TABLE "Channel" ADD COLUMN IF NOT EXISTS "languages" TEXT[] NOT NULL DEFAULT ARRAY[]::TEXT[]`,
       ],
       [
         'Channel syncCursor column',
