@@ -1,6 +1,6 @@
 import { AdminTimeBasis } from './dto/admin-analytics.dto';
 
-export type LivePulseStatus = 'quiet' | 'normal' | 'busy' | 'peak';
+export type LivePulseStatus = 'quiet' | 'normal' | 'busy' | 'peak' | 'insufficient_data';
 
 export type MaintenanceRisk = 'safe' | 'low' | 'moderate';
 
@@ -27,6 +27,8 @@ export interface LivePulseSummary {
   activeActorsLast15m: number;
   typicalActorsForSlot: number;
   status: LivePulseStatus;
+  dataStatus?: 'observed' | 'insufficient_data';
+  /** Retained only for older client compatibility; never grants release approval. */
   safeToDeployNow: boolean;
 }
 

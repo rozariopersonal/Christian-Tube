@@ -1,6 +1,7 @@
 import { Injectable } from '@nestjs/common';
 import { PrismaService } from '../prisma/prisma.service';
 import { normalizeFeatureKey } from './analytics.catalog';
+import { occurrenceForAnalytics } from './analytics-event-time';
 import { formatUtcDate } from './analytics.service';
 import {
   AdminAnalyticsPlatform,
@@ -47,7 +48,14 @@ export * from './usage-trends.types';
 const SESSION_IDLE_GAP_MS = 30 * 60 * 1000;
 const LIVE_PULSE_WINDOW_MS = 15 * 60 * 1000;
 
+const EVENT_PAGE_SIZE = 2000;
+const MS_PER_WEEK = 7 * MS_PER_DAY;
+const HISTORICAL_PULSE_WEEKS = 4;
+
 interface RawEventRow {
+  id: string;
+  deviceId: string;
+  clientTimestamp: Date;
   actorId: string;
   platform: string;
   appVersion: string | null;
@@ -58,9 +66,66 @@ interface RawEventRow {
   createdAt: Date;
 }
 
+interface VersionObservation {
+  version: string;
+  timestamp: number;
+  id: string;
+}
+
+function recordVersion(
+  observations: Map<string, VersionObservation>,
+  deviceId: string,
+  version: string,
+  timestamp: number,
+  id: string,
+): void {
+  const previous = observations.get(deviceId);
+  if (!previous || timestamp > previous.timestamp ||
+      (timestamp === previous.timestamp &&
+        (version.localeCompare(previous.version) > 0 ||
+          (version === previous.version && id > previous.id)))) {
+    observations.set(deviceId, { version, timestamp, id });
+  }
+}
+
 @Injectable()
 export class AdminUsageTrendsService {
   constructor(private readonly prisma: PrismaService) {}
+
+  private async *readReceivedEvents(
+    since: Date,
+    now: Date,
+    platformFilter: { platform?: string },
+  ): AsyncGenerator<RawEventRow> {
+    // The existing (platform, createdAt) and createdAt indexes bound the
+    // receipt scan. Since a valid event can predate receipt, do not filter
+    // incoming late events by client time until assigning them to buckets.
+    let cursor: string | undefined;
+    for (;;) {
+      const events = await this.prisma.analyticsEvent.findMany({
+        where: { createdAt: { gte: since, lte: now }, ...platformFilter },
+        orderBy: [{ createdAt: 'asc' }, { id: 'asc' }],
+        ...(cursor ? { cursor: { id: cursor }, skip: 1 } : {}),
+        take: EVENT_PAGE_SIZE,
+        select: {
+          id: true,
+          deviceId: true,
+          actorId: true,
+          platform: true,
+          appVersion: true,
+          featureKey: true,
+          durationMs: true,
+          sessionId: true,
+          metadata: true,
+          clientTimestamp: true,
+          createdAt: true,
+        },
+      });
+      yield* events;
+      if (events.length < EVENT_PAGE_SIZE) return;
+      cursor = events[events.length - 1].id;
+    }
+  }
 
   /** Computes operational usage timing, release readiness, trends, and session depth analytics. */
   async getUsageTrends(
@@ -83,7 +148,6 @@ export class AdminUsageTrendsService {
 
     const shiftedNow = shiftDateByMinutes(now, safeTzOffset);
     const todayOpsStart = startOfUtcDay(shiftedNow);
-    const nowOpsDow = shiftedNow.getUTCDay();
     const nowOpsHour = shiftedNow.getUTCHours();
 
     const currentDates: string[] = [];
@@ -138,51 +202,31 @@ export class AdminUsageTrendsService {
     const lookbackDays = Math.max(safeDays + 30, 2 * safeDays, 30, 14) + 2;
     const queryStart = new Date(nowMs - lookbackDays * MS_PER_DAY);
 
-    const rawEvents = (await this.prisma.analyticsEvent.findMany({
-      where: {
-        createdAt: { gte: queryStart, lte: now },
-        ...platformFilter,
-      },
-      select: {
-        actorId: true,
-        platform: true,
-        appVersion: true,
-        featureKey: true,
-        durationMs: true,
-        sessionId: true,
-        metadata: true,
-        createdAt: true,
-      },
-    })) as RawEventRow[];
-
-    const sortedEvents = [...rawEvents].sort((a, b) => {
-      const ta =
-        a.createdAt instanceof Date
-          ? a.createdAt.getTime()
-          : new Date(a.createdAt).getTime();
-      const tb =
-        b.createdAt instanceof Date
-          ? b.createdAt.getTime()
-          : new Date(b.createdAt).getTime();
-      return ta - tb;
-    });
-
     const last15mCutoffMs = nowMs - LIVE_PULSE_WINDOW_MS;
     const last15mActors = new Set<string>();
+    const historicalPulse = Array.from(
+      { length: HISTORICAL_PULSE_WEEKS },
+      (_, index) => {
+        const end = nowMs - MS_PER_WEEK * (index + 1);
+        return { start: end - LIVE_PULSE_WINDOW_MS, end, actors: new Set<string>() };
+      },
+    );
     const prior30Actors = new Set<string>();
     const wauActors = new Set<string>();
     const mauActors = new Set<string>();
-    const allCurrentActors = new Set<string>();
     const prevDayActors = new Map<string, Set<string>>();
     const opsActorsByDayHour = new Map<string, Set<string>>();
     const cadenceActorDays = new Map<string, Set<string>>();
     const sessions = new Map<string, SessionAcc>();
-    const nullSessionState = new Map<
+    const sessionless = new Map<
       string,
-      { lastTs: number; lastDate: string; seq: number }
+      { ts: number; date: string; durationMs: number }[]
     >();
     const featureMap = new Map<string, FeatureAcc>();
     const versionMap = new Map<string, VersionAcc>();
+    const currentVersions = new Map<string, VersionObservation>();
+    const trailingVersions = new Map<string, VersionObservation>();
+    const priorVersions = new Map<string, VersionObservation>();
 
     const daypartMap = new Map<DaypartKey, DaypartAcc>();
     for (const def of DAYPART_DEFINITIONS) {
@@ -196,17 +240,20 @@ export class AdminUsageTrendsService {
     let totalCurrentEvents = 0;
     let prevWindowEvents = 0;
 
-    for (const ev of sortedEvents) {
-      const createdAt =
-        ev.createdAt instanceof Date ? ev.createdAt : new Date(ev.createdAt);
-      const ts = createdAt.getTime();
-      if (!Number.isFinite(ts) || ts > nowMs) continue;
+    for await (const ev of this.readReceivedEvents(queryStart, now, platformFilter)) {
+      const time = occurrenceForAnalytics(ev, now);
+      if (!time) continue;
+      const { occurredAt, verified } = time;
+      const ts = occurredAt.getTime();
 
-      if (ts >= last15mCutoffMs) {
-        last15mActors.add(ev.actorId);
+      if (verified) {
+        if (ts >= last15mCutoffMs) last15mActors.add(ev.actorId);
+        for (const slot of historicalPulse) {
+          if (ts >= slot.start && ts <= slot.end) slot.actors.add(ev.actorId);
+        }
       }
 
-      const opsShifted = shiftDateByMinutes(createdAt, safeTzOffset);
+      const opsShifted = shiftDateByMinutes(occurredAt, safeTzOffset);
       const opsDate = formatUtcDate(opsShifted);
       const opsHour = opsShifted.getUTCHours();
       if (dayBucketMap.has(opsDate)) {
@@ -222,7 +269,7 @@ export class AdminUsageTrendsService {
       const basisShifted =
         safeBasis === 'user_local'
           ? shiftEventTimestamp(
-              createdAt,
+              occurredAt,
               ev.metadata,
               safeTzOffset,
               'user_local',
@@ -272,14 +319,11 @@ export class AdminUsageTrendsService {
           ? ev.platform.trim()
           : 'unknown';
 
-      if (trailing7Set.has(effectiveDate)) {
-        getOrCreateVersionAcc(versionMap, appVersion, evPlatform).last7Actors.add(
-          ev.actorId,
-        );
-      } else if (prior7Set.has(effectiveDate)) {
-        getOrCreateVersionAcc(versionMap, appVersion, evPlatform).prev7Actors.add(
-          ev.actorId,
-        );
+      const installation = evPlatform === 'android' ? ev.deviceId?.trim() : '';
+      if (installation && trailing7Set.has(effectiveDate)) {
+        recordVersion(trailingVersions, installation, appVersion, ts, ev.id);
+      } else if (installation && prior7Set.has(effectiveDate)) {
+        recordVersion(priorVersions, installation, appVersion, ts, ev.id);
       }
 
       const normalizedFeature = normalizeFeatureKey(ev.featureKey ?? '');
@@ -313,7 +357,6 @@ export class AdminUsageTrendsService {
       if (!inCurrentWindow) continue;
 
       totalCurrentEvents += 1;
-      allCurrentActors.add(ev.actorId);
 
       const dayBucket = dayBucketMap.get(seriesDate)!;
       dayBucket.events += 1;
@@ -342,41 +385,34 @@ export class AdminUsageTrendsService {
         );
       }
 
-      const verAcc = getOrCreateVersionAcc(versionMap, appVersion, evPlatform);
-      verAcc.actors.add(ev.actorId);
-      verAcc.events += 1;
-      if (!verAcc.firstSeenDate || seriesDate < verAcc.firstSeenDate) {
-        verAcc.firstSeenDate = seriesDate;
-      }
-      if (!verAcc.lastSeenDate || seriesDate > verAcc.lastSeenDate) {
-        verAcc.lastSeenDate = seriesDate;
-      }
-
-      const trimmedSessionId =
-        typeof ev.sessionId === 'string' ? ev.sessionId.trim() : '';
-      let sessionKey: string;
-      if (trimmedSessionId.length > 0) {
-        sessionKey = `${ev.actorId}::sid::${trimmedSessionId}`;
-      } else {
-        const prevNull = nullSessionState.get(ev.actorId);
-        const seq =
-          !prevNull ||
-          ts - prevNull.lastTs > SESSION_IDLE_GAP_MS ||
-          seriesDate !== prevNull.lastDate
-            ? (prevNull?.seq ?? 0) + 1
-            : prevNull.seq;
-        nullSessionState.set(ev.actorId, {
-          lastTs: ts,
-          lastDate: seriesDate,
-          seq,
-        });
-        sessionKey = `${ev.actorId}::auto::${seq}`;
+      if (installation) {
+        recordVersion(currentVersions, installation, appVersion, ts, ev.id);
+        const verAcc = getOrCreateVersionAcc(versionMap, appVersion, 'android');
+        verAcc.events += 1;
+        if (!verAcc.firstSeenDate || seriesDate < verAcc.firstSeenDate) {
+          verAcc.firstSeenDate = seriesDate;
+        }
+        if (!verAcc.lastSeenDate || seriesDate > verAcc.lastSeenDate) {
+          verAcc.lastSeenDate = seriesDate;
+        }
       }
 
+      const trimmedSessionId = ev.sessionId?.trim() ?? '';
       const safeDurationMs =
         typeof ev.durationMs === 'number' && Number.isFinite(ev.durationMs)
           ? Math.max(0, ev.durationMs)
           : 0;
+      if (!trimmedSessionId) {
+        let events = sessionless.get(ev.actorId);
+        if (!events) {
+          events = [];
+          sessionless.set(ev.actorId, events);
+        }
+        events.push({ ts, date: seriesDate, durationMs: safeDurationMs });
+        continue;
+      }
+
+      const sessionKey = `${ev.actorId}::sid::${trimmedSessionId}`;
       const existingSession = sessions.get(sessionKey);
       if (!existingSession) {
         sessions.set(sessionKey, {
@@ -387,9 +423,43 @@ export class AdminUsageTrendsService {
         });
       } else {
         existingSession.durationMsSum += safeDurationMs;
-        if (ts < existingSession.minTs) existingSession.minTs = ts;
+        if (ts < existingSession.minTs) {
+          existingSession.minTs = ts;
+          existingSession.date = seriesDate;
+        }
         if (ts > existingSession.maxTs) existingSession.maxTs = ts;
       }
+    }
+
+    // Only legacy events without a session ID need occurrence-order sorting.
+    for (const [actorId, events] of sessionless) {
+      events.sort((a, b) => a.ts - b.ts || a.date.localeCompare(b.date));
+      let sequence = 0;
+      let current: SessionAcc | undefined;
+      for (const event of events) {
+        if (!current || event.date !== current.date ||
+            event.ts - current.maxTs > SESSION_IDLE_GAP_MS) {
+          current = {
+            date: event.date,
+            durationMsSum: event.durationMs,
+            minTs: event.ts,
+            maxTs: event.ts,
+          };
+          sessions.set(`${actorId}::auto::${++sequence}`, current);
+        } else {
+          current.durationMsSum += event.durationMs;
+          current.maxTs = event.ts;
+        }
+      }
+    }
+    for (const [device, item] of currentVersions) {
+      getOrCreateVersionAcc(versionMap, item.version, 'android').actors.add(device);
+    }
+    for (const [device, item] of trailingVersions) {
+      getOrCreateVersionAcc(versionMap, item.version, 'android').last7Actors.add(device);
+    }
+    for (const [device, item] of priorVersions) {
+      getOrCreateVersionAcc(versionMap, item.version, 'android').prev7Actors.add(device);
     }
 
     const { sessionsByDate, durationBucketCounts, totalSessionDurationMs } =
@@ -416,12 +486,11 @@ export class AdminUsageTrendsService {
     const { livePulse, maintenanceWindows } = computeOpsWindowsAndPulse({
       currentDates,
       currentDateDows,
-      lastCurrentDate,
-      nowOpsDow,
       nowOpsHour,
       safeTzOffset,
       opsActorsByDayHour,
       activeActorsLast15m: last15mActors.size,
+      matchedHistoricalSlots: historicalPulse.map((slot) => slot.actors),
       hasTraffic: totalCurrentEvents > 0,
     });
 
@@ -458,7 +527,7 @@ export class AdminUsageTrendsService {
       daypartBreakdown: buildDaypartBreakdown(daypartMap, totalCurrentEvents),
       weekdayVsWeekend: computeWeekdayVsWeekend(dailySeries, currentDateDows),
       featureTrends: buildFeatureTrends(featureMap),
-      versionAdoption: buildVersionAdoption(versionMap, allCurrentActors.size),
+      versionAdoption: buildVersionAdoption(versionMap, currentVersions.size),
       sessionDepth: {
         durationBuckets: buildDurationBuckets(
           durationBucketCounts,

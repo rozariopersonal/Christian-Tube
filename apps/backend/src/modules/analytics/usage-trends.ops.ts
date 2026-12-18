@@ -10,12 +10,11 @@ import { UsageTrendsResponse } from './usage-trends.types';
 export function computeOpsWindowsAndPulse(params: {
   currentDates: string[];
   currentDateDows: number[];
-  lastCurrentDate: string;
-  nowOpsDow: number;
   nowOpsHour: number;
   safeTzOffset: number;
   opsActorsByDayHour: Map<string, Set<string>>;
   activeActorsLast15m: number;
+  matchedHistoricalSlots: Set<string>[];
   hasTraffic: boolean;
 }): {
   livePulse: UsageTrendsResponse['summary']['livePulse'];
@@ -24,19 +23,16 @@ export function computeOpsWindowsAndPulse(params: {
   const {
     currentDates,
     currentDateDows,
-    lastCurrentDate,
-    nowOpsDow,
     nowOpsHour,
     safeTzOffset,
     opsActorsByDayHour,
     activeActorsLast15m,
+    matchedHistoricalSlots,
     hasTraffic,
   } = params;
 
   const slotTotals2h = new Array<number>(168).fill(0);
   const slotCounts2h = new Array<number>(168).fill(0);
-  const slotTotals1h = new Array<number>(168).fill(0);
-  const slotCounts1h = new Array<number>(168).fill(0);
 
   for (let dIdx = 0; dIdx < currentDates.length; dIdx += 1) {
     const dateStr = currentDates[dIdx];
@@ -49,8 +45,6 @@ export function computeOpsWindowsAndPulse(params: {
       }
       const linearIdx = dow * 24 + hour;
       const firstSet = opsActorsByDayHour.get(`${dateStr}|${hour}`);
-      slotTotals1h[linearIdx] += firstSet?.size ?? 0;
-      slotCounts1h[linearIdx] += 1;
 
       if (isToday && hour >= nowOpsHour) {
         continue;
@@ -96,39 +90,15 @@ export function computeOpsWindowsAndPulse(params: {
     hasTraffic,
   );
 
-  let overallPeakHourActors = 0;
-  let activeHourSum = 0;
-  let activeHourCount = 0;
-  for (let i = 0; i < 168; i += 1) {
-    if (slotCounts1h[i] <= 0) continue;
-    const avg1h = slotTotals1h[i] / slotCounts1h[i];
-    if (avg1h > overallPeakHourActors) overallPeakHourActors = avg1h;
-    if (avg1h > 0) {
-      activeHourSum += avg1h;
-      activeHourCount += 1;
-    }
-  }
-  const overallAvgHourActors =
-    activeHourCount > 0 ? activeHourSum / activeHourCount : 0;
-
-  let priorDowSum = 0;
-  let priorDowCount = 0;
-  for (let dIdx = 0; dIdx < currentDates.length; dIdx += 1) {
-    if (currentDateDows[dIdx] !== nowOpsDow) continue;
-    if (currentDates[dIdx] === lastCurrentDate) continue;
-    priorDowSum +=
-      opsActorsByDayHour.get(`${currentDates[dIdx]}|${nowOpsHour}`)?.size ?? 0;
-    priorDowCount += 1;
-  }
-
-  const typicalActorsForSlot =
-    priorDowCount > 0 ? priorDowSum / priorDowCount : 0;
-
+  // A missing historical slot is not evidence of zero traffic.
+  const observedSlots = matchedHistoricalSlots.filter((slot) => slot.size > 0);
+  const typicalActorsForSlot = observedSlots.length > 0
+    ? observedSlots.reduce((sum, slot) => sum + slot.size, 0) / observedSlots.length
+    : 0;
   const livePulse = classifyLivePulse(
     activeActorsLast15m,
     typicalActorsForSlot,
-    overallAvgHourActors,
-    overallPeakHourActors,
+    observedSlots.length,
   );
 
   return { livePulse, maintenanceWindows };
