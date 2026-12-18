@@ -39,6 +39,15 @@ class _FakeBibleSearchService extends BibleSearchService {
   }
 }
 
+// CheckedPopupMenuItem wraps its visual label in IgnorePointer. Test the
+// actual interactive row, not the non-interactive paragraph nested within it.
+Finder _scopeMenuItem(String label) => find.ancestor(
+      of: find.text(label),
+      matching: find.byWidgetPredicate(
+        (widget) => widget is CheckedPopupMenuItem<BibleSearchScope>,
+      ),
+    );
+
 Widget _wrapWithSize(Widget child, double width, {double textScale = 1}) {
   return MaterialApp(
     theme: ThemeData.dark().copyWith(extensions: const [AppTokens.dark]),
@@ -288,7 +297,7 @@ void main() {
           ['Different media query']);
     });
 
-    testWidgets('all scope chips fit with a named translation at 320dp and 2× text',
+    testWidgets('scope and translation dropdowns are tappable at 320dp and 2× text',
         (tester) async {
       tester.view.physicalSize = const Size(320, 900);
       tester.view.devicePixelRatio = 1;
@@ -326,9 +335,16 @@ void main() {
       await tester.tap(scope);
       await tester.pumpAndSettle();
       for (final label in ['Genesis', 'Old Testament', 'New Testament']) {
-        expect(find.text(label).hitTestable(), findsOneWidget, reason: label);
+        final item = _scopeMenuItem(label);
+        expect(item, findsOneWidget);
+        await tester.ensureVisible(item);
+        await tester.pumpAndSettle();
+        expect(item.hitTestable(), findsOneWidget, reason: label);
       }
-      await tester.tap(find.text('Old Testament').hitTestable());
+      final oldTestament = _scopeMenuItem('Old Testament');
+      await tester.ensureVisible(oldTestament);
+      await tester.pumpAndSettle();
+      await tester.tap(oldTestament.hitTestable());
       await tester.pumpAndSettle();
       expect(controller.state.scope, BibleSearchScope.ot);
       expect(find.byTooltip('Bible search scope: Old Testament'), findsOneWidget);
@@ -373,7 +389,10 @@ void main() {
 
       await tester.tap(find.byTooltip('Bible search scope: Entire Bible'));
       await tester.pumpAndSettle();
-      await tester.tap(find.text('Genesis').hitTestable());
+      final genesis = _scopeMenuItem('Genesis');
+      await tester.ensureVisible(genesis);
+      await tester.pumpAndSettle();
+      await tester.tap(genesis.hitTestable());
       await tester.pumpAndSettle();
       expect(controller.state.scope, BibleSearchScope.book);
       expect(service.searchCalls, 1);
