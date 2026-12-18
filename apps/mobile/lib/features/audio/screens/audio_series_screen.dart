@@ -6,7 +6,9 @@ import '../../../core/link/deep_link_service.dart';
 import '../../../core/theme/app_tokens.dart';
 import '../controllers/audio_player_controller.dart';
 import '../controllers/audio_series_controller.dart';
+import '../models/audio_notice_target.dart';
 import '../models/audio_series.dart';
+import '../models/audio_track.dart';
 import '../widgets/audio_search_bar.dart';
 import '../widgets/audio_series_header.dart';
 import '../widgets/audio_track_list_tile.dart';
@@ -19,11 +21,13 @@ import '../widgets/playback_queue_sheet.dart';
 class AudioSeriesScreen extends StatefulWidget {
   final String seriesId;
   final AudioSeries? initialSeries;
+  final AudioNoticeTarget? noticeTarget;
 
   const AudioSeriesScreen({
     super.key,
     required this.seriesId,
     this.initialSeries,
+    this.noticeTarget,
   });
 
   @override
@@ -32,12 +36,14 @@ class AudioSeriesScreen extends StatefulWidget {
 
 class _AudioSeriesScreenState extends State<AudioSeriesScreen> {
   late final AudioSeriesController _controller;
+  Future<AudioTrack?>? _noticeTrack;
   final TextEditingController _searchController = TextEditingController();
   final ScrollController _scrollController = ScrollController();
 
   @override
   void initState() {
     super.initState();
+    _noticeTrack = widget.noticeTarget?.loadTrack();
     _controller = AudioSeriesController(
       seriesId: widget.seriesId,
       initialSeries: widget.initialSeries,
@@ -78,6 +84,37 @@ class _AudioSeriesScreenState extends State<AudioSeriesScreen> {
 
         return Scaffold(
           backgroundColor: tokens.background,
+          bottomNavigationBar: _noticeTrack == null
+              ? null
+              : SafeArea(
+                  child: FutureBuilder<AudioTrack?>(
+                    future: _noticeTrack,
+                    builder: (context, snapshot) {
+                      final track = snapshot.data;
+                      if (track != null) {
+                        return MaxWidthBox(
+                          child: AudioTrackListTile(
+                            track: track,
+                            index: 0,
+                            savedPositionSeconds:
+                                state.savedPositions[track.id] ?? 0,
+                            queue: [track],
+                            onPlay: () => _controller.playTrack(track),
+                          ),
+                        );
+                      }
+                      if (snapshot.connectionState != ConnectionState.done) {
+                        return const LinearProgressIndicator();
+                      }
+                      return const Padding(
+                        padding: EdgeInsets.all(12),
+                        child: Text(
+                          'The notified audio is unavailable. You can still browse the series.',
+                        ),
+                      );
+                    },
+                  ),
+                ),
           appBar: AppBar(
             automaticallyImplyLeading: false,
             backgroundColor: tokens.background,

@@ -409,10 +409,13 @@ class _ChristianAppState extends State<ChristianApp> {
               path: '/audio/series/:id',
               builder: (context, state) {
                 final seriesId = state.pathParameters['id'] ?? '';
-                final series = state.extra as AudioSeries?;
+                final extra = state.extra;
+                final series = extra is AudioSeries ? extra : null;
+                final audio = extra is ContentNotice ? extra.audio : null;
                 return AudioSeriesScreen(
                   seriesId: seriesId,
                   initialSeries: series,
+                  noticeTarget: audio?.seriesId == seriesId ? audio : null,
                 );
               },
             ),
@@ -675,6 +678,11 @@ class _ChristianAppState extends State<ChristianApp> {
   }
 
   Future<void> _openContentNotice(ContentNotice notice) async {
+    final audio = notice.audio;
+    if (audio != null) {
+      if (mounted) _router.push(audio.seriesUri.toString(), extra: notice);
+      return;
+    }
     final article = notice.article;
     if (article != null) {
       if (mounted) _router.push(article.readerUri.toString(), extra: notice);
