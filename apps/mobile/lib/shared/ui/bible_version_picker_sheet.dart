@@ -55,7 +55,6 @@ class BibleVersionPickerSheet extends StatefulWidget {
 
 class _BibleVersionPickerSheetState extends State<BibleVersionPickerSheet> {
   List<String> _frequent = const [];
-  bool _selecting = false;
 
   @override
   void initState() {
@@ -82,15 +81,9 @@ class _BibleVersionPickerSheetState extends State<BibleVersionPickerSheet> {
     super.dispose();
   }
 
-  Future<void> _select(String id) async {
-    if (_selecting || OnlineBibleService.isUnavailable(id)) return;
-    _selecting = true;
-    await BibleRecentVersionsService().recordRecentVersion(id);
-    if (!mounted) return;
-    if (OnlineBibleService.isUnavailable(id)) {
-      _selecting = false;
-      return;
-    }
+  void _select(String id) {
+    if (OnlineBibleService.isUnavailable(id)) return;
+    // The reader records usage after the requested chapter loads successfully.
     widget.onSelectVersion(id);
     Navigator.of(context).pop(id);
   }
@@ -115,7 +108,9 @@ class _BibleVersionPickerSheetState extends State<BibleVersionPickerSheet> {
         children: [
           Text(
             'Bible Translation',
-            style: Theme.of(context).textTheme.titleLarge
+            style: Theme.of(context)
+                .textTheme
+                .titleLarge
                 ?.copyWith(color: context.tokens.onSurface),
           ),
           const SizedBox(height: 12),

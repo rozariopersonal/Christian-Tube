@@ -35,6 +35,45 @@ const catalog = [
 ];
 
 void main() {
+  testWidgets('search groups expose and toggle expansion semantics',
+      (tester) async {
+    await tester.pumpWidget(MaterialApp(
+        home: Scaffold(
+      body: BibleTranslationList(
+          catalog: catalog,
+          languages: const ['en'],
+          activeId: 'KJV',
+          onSelect: (_) {}),
+    )));
+    await tester.enterText(find.byType(TextField), 'English');
+    await tester.pumpAndSettle();
+    bool expanded() => tester
+        .widget<Semantics>(find
+            .ancestor(
+              of: find
+                  .byWidgetPredicate((w) => w is Text && w.data == 'English'),
+              matching: find.byWidgetPredicate(
+                  (w) => w is Semantics && w.properties.expanded != null),
+            )
+            .first)
+        .properties
+        .expanded!;
+    expect(expanded(), isTrue);
+    await tester
+        .tap(find.byWidgetPredicate((w) => w is Text && w.data == 'English'));
+    await tester.pumpAndSettle();
+    expect(expanded(), isFalse);
+    expect(find.text('King James Version'), findsNothing);
+    await tester
+        .tap(find.byWidgetPredicate((w) => w is Text && w.data == 'English'));
+    await tester.pumpAndSettle();
+    expect(expanded(), isTrue);
+    expect(find.text('King James Version'), findsOneWidget);
+    await tester.enterText(find.byType(TextField), 'KJV');
+    await tester.pumpAndSettle();
+    expect(expanded(), isTrue);
+  });
+
   test('filters languages, retains active, deduplicates and searches', () {
     final visible = BibleTranslationCatalog.visible(
         [...catalog, catalog.first], ['eng'], 'ta');

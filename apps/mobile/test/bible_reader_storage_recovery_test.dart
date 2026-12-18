@@ -3,6 +3,7 @@ import 'dart:convert';
 import 'dart:io';
 
 import 'package:dio/dio.dart';
+import 'package:mobile/features/engines/scripture/services/bible_recent_versions_service.dart';
 import 'package:mobile/features/bible/controllers/bible_controller.dart';
 import 'package:mobile/features/engines/scripture/services/bible_download_manager.dart';
 import 'package:mobile/features/engines/scripture/services/local_bible_service.dart';
@@ -10,6 +11,14 @@ import 'package:shared_preferences/shared_preferences.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:mobile/features/engines/scripture/adapters/sqlite_bible_data_adapter.dart';
 import 'package:sqflite_common_ffi/sqflite_ffi.dart';
+
+class _UnavailableChapterService extends Fake implements LocalBibleService {
+  @override
+  Future<List<Map<String, dynamic>>> getChapter(
+    String versionId, String bookName, int chapter, {
+    bool allowMissingChapterStream = false,
+  }) async => [];
+}
 
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
@@ -45,7 +54,8 @@ void main() {
     expect(requests.single.path, endsWith('/bibles/web/43/3.json'));
   });
 
-  test('reader keeps the visible passage until an undownloaded translation is ready', () async {
+  for (final succeeds in [true, false]) {
+  test('reader records only a loaded translation (success: $succeeds)', () async {
     SharedPreferences.setMockInitialValues({});
     final folder = await Directory.systemTemp.createTemp('bible_download_switch_');
     LocalBibleService.overrideDbPath = '${folder.path}/reader.db';
@@ -78,6 +88,7 @@ void main() {
     final reader = BibleController(
       initialVersionId: 'WEB', initialBook: 'John', initialChapter: 2,
       initialVerse: null, saveProgress: true, downloads: downloads,
+      localBibleService: succeeds ? null : _UnavailableChapterService(),
     );
     addTearDown(reader.dispose);
     await reader.init();
@@ -86,11 +97,18 @@ void main() {
     expect(reader.state.verses.single.text, 'Original chapter');
 
     final switching = reader.selectVersion(reader.versions.firstWhere((v) => v.shortname == 'KJV'));
-    await requested.future.timeout(const Duration(seconds: 5));
+    await requested.future;
+    expect(await BibleRecentVersionsService().getFrequencyMap(), isEmpty);
     expect(reader.state.selectedVersion?.shortname, 'WEB');
     expect(reader.state.verses.single.text, 'Original chapter');
     response.complete(utf8.encode('{"books":[{"b":43,"n":"John","ch":[[],["New translation"]]}]}'));
     await switching;
+    if (!succeeds) {
+      expect(reader.state.selectedVersion?.shortname, 'WEB');
+      expect(reader.state.verses.single.text, 'Original chapter');
+      expect(await BibleRecentVersionsService().getFrequencyMap(), isEmpty);
+      return;
+    }
     expect(reader.state.selectedVersion?.shortname, 'KJV');
     expect(reader.state.currentBook, 'John');
     expect(reader.state.currentChapter, 2);
@@ -98,6 +116,8 @@ void main() {
     final prefs = await SharedPreferences.getInstance();
     final selections = prefs.getKeys().where((key) => key.startsWith('bible_reader_selection_'));
     expect(selections.map(prefs.getString), contains('KJV'));
+    expect(await BibleRecentVersionsService().getFrequencyMap(), {'KJV': 1});
   });
+  }
 
 }

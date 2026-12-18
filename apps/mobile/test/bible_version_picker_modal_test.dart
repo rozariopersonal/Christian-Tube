@@ -8,17 +8,21 @@ void main() {
   setUp(() => SharedPreferences.setMockInitialValues({}));
 
   for (final width in [320.0, 600.0, 840.0, 1400.0]) {
-    testWidgets('reader sheet selects and records at $width', (tester) async {
+    testWidgets('reader sheet delegates selection without recording at $width',
+        (tester) async {
       tester.view.physicalSize = Size(width, 900);
       tester.view.devicePixelRatio = 1;
       addTearDown(tester.view.reset);
       String? selected;
-      await tester.pumpWidget(MaterialApp(home: Scaffold(
-        body: Builder(builder: (context) => ElevatedButton(
-          onPressed: () => BibleVersionPickerSheet.show(context,
-            activeVersionId: 'NIV', onSelectVersion: (id) => selected = id),
-          child: const Text('Open'),
-        )),
+      await tester.pumpWidget(MaterialApp(
+          home: Scaffold(
+        body: Builder(
+            builder: (context) => ElevatedButton(
+                  onPressed: () => BibleVersionPickerSheet.show(context,
+                      activeVersionId: 'NIV',
+                      onSelectVersion: (id) => selected = id),
+                  child: const Text('Open'),
+                )),
       )));
       await tester.tap(find.text('Open'));
       await tester.pumpAndSettle();
@@ -29,7 +33,8 @@ void main() {
       await tester.tap(find.textContaining('English \u00b7 NIV'));
       await tester.pumpAndSettle();
       expect(selected, 'NIV');
-      expect((await BibleRecentVersionsService().getRecentVersions()).first, 'NIV');
+      expect(await BibleRecentVersionsService().getRecentVersions(), isEmpty);
+      expect(await BibleRecentVersionsService().getFrequencyMap(), isEmpty);
       expect(tester.takeException(), isNull);
     });
   }

@@ -140,32 +140,37 @@ class _BibleTranslationListState extends State<BibleTranslationList> {
                 Builder(
                   builder: (context) {
                     final versions = groups[language]!;
-                    final expanded = _query.isNotEmpty ||
-                        (_expanded[language] ??
+                    final expanded = _expanded[language] ??
+                        (_query.isNotEmpty ||
                             versions.any((v) => _selected(v.id)));
                     return Column(
                       children: [
-                        InkWell(
-                          onTap: () =>
-                              setState(() => _expanded[language] = !expanded),
-                          child: Padding(
-                            padding: const EdgeInsets.symmetric(vertical: 12),
-                            child: Row(
-                              children: [
-                                Expanded(
-                                  child: Text(
-                                    language,
-                                    style:
-                                        Theme.of(context).textTheme.titleMedium,
+                        Semantics(
+                          button: true,
+                          expanded: expanded,
+                          child: InkWell(
+                            onTap: () =>
+                                setState(() => _expanded[language] = !expanded),
+                            child: Padding(
+                              padding: const EdgeInsets.symmetric(vertical: 12),
+                              child: Row(
+                                children: [
+                                  Expanded(
+                                    child: Text(
+                                      language,
+                                      style: Theme.of(context)
+                                          .textTheme
+                                          .titleMedium,
+                                    ),
                                   ),
-                                ),
-                                Icon(
-                                  expanded
-                                      ? Icons.expand_less
-                                      : Icons.expand_more,
-                                  color: tokens.onSurfaceMuted,
-                                ),
-                              ],
+                                  Icon(
+                                    expanded
+                                        ? Icons.expand_less
+                                        : Icons.expand_more,
+                                    color: tokens.onSurfaceMuted,
+                                  ),
+                                ],
+                              ),
                             ),
                           ),
                         ),
