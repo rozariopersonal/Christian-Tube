@@ -59,9 +59,17 @@ void main() {
         expect(animated.duration, rtl ? Duration.zero : AppMotion.normal);
         expect(animated.style.color, tokens.onSurface);
 
-        final paragraph = find.text(text, findRichText: true);
+        final paragraph = find.byWidgetPredicate(
+          (widget) => widget is RichText && widget.text.toPlainText() == text,
+        );
         expect(paragraph, findsOneWidget);
-        expect(tester.widget<Text>(paragraph).textAlign, TextAlign.start);
+        final rendered = tester.widget<RichText>(paragraph);
+        expect(rendered.textAlign, TextAlign.start);
+        expect(
+          rendered.textDirection,
+          rtl ? TextDirection.rtl : TextDirection.ltr,
+        );
+        expect(rendered.textScaler.scale(10), 20);
         expect(tester.takeException(), isNull);
       },
     );
