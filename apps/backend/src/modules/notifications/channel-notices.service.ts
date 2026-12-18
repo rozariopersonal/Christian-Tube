@@ -6,6 +6,7 @@ import type { Messaging } from 'firebase-admin/messaging';
 import { randomUUID } from 'crypto';
 import { PrismaService } from '../prisma/prisma.service';
 import { CacheService } from '../cache/cache.service';
+import { audioNoticeScope } from './audio-notices.service';
 import { articleNoticeScope } from './article-notices.service';
 import { FirebaseAdminService } from './firebase-admin.service';
 
@@ -43,6 +44,12 @@ const present = (notice: ContentNotice, logo?: string): { id: string; schemaVers
       revision: notice.releaseRevision!, publishedAt: notice.publishedAt.toISOString(),
     };
   }
+  if (notice.kind === 'audio_added') {
+    const [seriesId, trackId] = notice.targetId.split(':');
+    return { schemaVersion: 1, id: notice.id, kind: 'audio_added', title: 'New audio available',
+      body: notice.targetName, seriesId, trackId, language: notice.articleLanguage!,
+      revision: notice.releaseRevision!, publishedAt: notice.publishedAt.toISOString() };
+  }
   const added = notice.kind === 'channel_added';
   return {
     schemaVersion: 1 as const,
@@ -72,7 +79,8 @@ export class ChannelNoticesService {
 
   async list(userId: string) {
     const scope = articleNoticeScope();
-    const preference = scope ? await this.prisma.userPreference.findUnique({
+    const audioScope = audioNoticeScope();
+    const preference = scope || audioScope ? await this.prisma.userPreference.findUnique({
       where: { userId }, select: { languages: true },
     }) : null;
     const languages = preference?.languages ?? [];
@@ -82,6 +90,8 @@ export class ChannelNoticesService {
         OR: [
           { kind: 'channel_added' }, { kind: 'channel_removed', followers: { has: userId } },
           ...(scope && languages.length ? [{ kind: 'article_added', articleScope: scope,
+            articleLanguage: { in: languages } }] : []),
+          ...(audioScope && languages.length ? [{ kind: 'audio_added', articleScope: audioScope,
             articleLanguage: { in: languages } }] : []),
         ],
       },
@@ -206,20 +216,23 @@ export class ChannelNoticesService {
   @Interval(30_000)
   async dispatchArticles() {
     const scope = articleNoticeScope();
+    const audioScope = audioNoticeScope();
     const cache = this.cache;
-    if (!scope || !cache || !cache.isEnabled() || this.articlesRunning) return;
+    if ((!scope && !audioScope) || !cache || !cache.isEnabled() || this.articlesRunning) return;
     this.articlesRunning = true;
     try {
       const messaging = this.firebase.getApp()?.messaging();
       if (!messaging) return;
       const now = new Date();
       const due = await this.prisma.contentNotice.findMany({
-        where: { kind: 'article_added', articleScope: scope,
-          nextAttempt: { lte: now }, expiresAt: { gt: now } },
+        where: { OR: [
+          ...(scope ? [{ kind: 'article_added', articleScope: scope }] : []),
+          ...(audioScope ? [{ kind: 'audio_added', articleScope: audioScope }] : []),
+        ], nextAttempt: { lte: now }, expiresAt: { gt: now } },
         orderBy: { nextAttempt: 'asc' }, take: 10,
       });
-      const queue = cache.getPrefix() + ':article-push:ready';
       for (const notice of due) {
+        const queue = cache.getPrefix() + (notice.kind === 'audio_added' ? ':audio-push:ready' : ':article-push:ready');
         // The score also carries the lease. Only its owner can acknowledge.
         const lease = Date.now() + 5 * 60_000;
         const claimed = await cache.evalQueueScript<number>(`
@@ -263,7 +276,7 @@ export class ChannelNoticesService {
         id: notice.retryIds.length ? { in: notice.retryIds } : { gt: notice.cursor },
         createdAt: { lte: notice.publishedAt },
         ...(notice.kind === 'channel_removed' ? { userId: { in: notice.followers } } : {}),
-        ...(notice.kind === 'article_added' ? {
+        ...(notice.kind === 'article_added' || notice.kind === 'audio_added' ? {
           user: { isBlocked: false, preference: { is: { languages: { has: notice.articleLanguage! } } } },
         } : {}),
       },

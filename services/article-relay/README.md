@@ -34,3 +34,27 @@ regenerated indexes by themselves are not notifications.
 Main/Beta/Production do not deploy or signal this Worker. If these stages are
 approved later, provision separate workers, queues, origins, and credentials
 per environment. Never point Alpha at another stage or reuse these secrets.
+
+## Audio publication contract (Alpha, disabled by default)
+
+Use a manually curated, append-only `audio/publications.json` on Releases
+`main`; the crawler does not write or infer it. Each object records a stable
+`sourceId` (lowercase letters, digits, underscores or hyphens), verified original
+publication time `publishedAt` (ISO UTC with milliseconds), exact `seriesId` and
+`trackId` from the committed series JSON, and canonical app `language` (e.g. `ta`).
+Only record a newly released, verified CFC audio track; do not annotate old
+catalog entries as new. The backend verifies the release and its audio response,
+matches account languages, and atomically commits its seen ledger and inbox/push
+outbox. First ingestion baselines silently. A batch above ten new records stays
+silent. Old, future and seen identities are not alerted.
+
+The existing Alpha Worker and queue are reused, but the audio HMAC and backend
+secret are separate. To enable later: configure the Worker with
+`AUDIO_PUBLISH_ENABLED=true`, `AUDIO_PUBLISH_SECRET`, and `AUDIO_RELAY_SECRET`;
+configure the Alpha backend with `AUDIO_NOTICES_ENABLED=true` and matching
+`AUDIO_NOTICE_RELAY_SECRET`; configure the GitHub Alpha environment with
+`AUDIO_ALPHA_SIGNAL_ENABLED=true`, the existing Worker origin as
+`AUDIO_ALPHA_PUBLISH_ORIGIN`, and matching `AUDIO_ALPHA_PUBLISH_SECRET`.
+Run **Signal verified Alpha audio publications** from `develop` once for the
+baseline, then after an explicit publication. Neither article signaling nor the
+scheduled sync enables or invokes this path.

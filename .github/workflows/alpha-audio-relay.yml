@@ -1,0 +1,38 @@
+name: Signal verified Alpha audio publications
+on:
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: christianapp-alpha-audio-signal
+  cancel-in-progress: false
+jobs:
+  signal:
+    if: github.repository == 'rozariopersonal/Christian-Tube' && github.ref == 'refs/heads/develop'
+    environment: Alpha
+    runs-on: ubuntu-latest
+    steps:
+      - name: Signal only the current Releases main
+        if: vars.AUDIO_ALPHA_SIGNAL_ENABLED == 'true'
+        env:
+          AUDIO_ORIGIN: ${{ vars.AUDIO_ALPHA_PUBLISH_ORIGIN }}
+          AUDIO_SECRET: ${{ secrets.AUDIO_ALPHA_PUBLISH_SECRET }}
+        run: |
+          set -euo pipefail
+          revision=$(git ls-remote --exit-code https://github.com/rozariopersonal/Christian-Tube-Releases.git refs/heads/main | cut -f1)
+          AUDIO_REVISION="$revision" node <<'JS'
+          const { createHmac } = require('node:crypto');
+          (async () => {
+            const { AUDIO_REVISION: revision, AUDIO_ORIGIN: origin, AUDIO_SECRET: secret } = process.env;
+            if (!/^[a-f0-9]{40}$/.test(revision) ||
+                !/^https:\/\/christianapp-alpha-article-relay\.[a-z0-9-]+\.workers\.dev$/.test(origin) ||
+                !secret || secret.length < 32) throw new Error('Audio relay configuration missing');
+            const timestamp = String(Math.floor(Date.now() / 1000));
+            const signature = createHmac('sha256', secret).update(`audio-release-v1\n${timestamp}\n${revision}`).digest('hex');
+            const res = await fetch(origin + '/audio/publish', {
+              method: 'POST', redirect: 'error', signal: AbortSignal.timeout(20000),
+              headers: { 'x-article-timestamp': timestamp, 'x-article-revision': revision, 'x-article-signature': signature },
+            });
+            if (res.status !== 202 || (await res.json())?.accepted !== true) throw new Error('Audio relay did not accept the revision');
+          })().catch((err) => { console.error(err.message); process.exitCode = 1; });
+          JS

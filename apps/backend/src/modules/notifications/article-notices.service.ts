@@ -25,7 +25,7 @@ type Article = { id: string; lang: string; title: string; date: string };
 const key = (article: Article) => article.lang + ':' + article.id;
 const digest = (value: string) => createHash('sha256').update(value).digest();
 
-async function readJson(url: string, max: number): Promise<unknown> {
+export async function readJson(url: string, max: number): Promise<unknown> {
   const response = await fetch(url, {
     redirect: 'error',
     cache: 'no-store',
@@ -51,7 +51,7 @@ async function readJson(url: string, max: number): Promise<unknown> {
 }
 
 // GitHub status describes the head (right side) relative to the base.
-async function compareRevisions(base: string, head: string): Promise<unknown> {
+export async function compareRevisions(base: string, head: string): Promise<unknown> {
   if (!validSha.test(base) || !validSha.test(head)) throw new Error('Invalid release comparison');
   if (base === head) return 'identical';
   const comparison = await readJson(api + '/compare/' + base + '...' + head + '?per_page=1', 6_000_000) as { status?: unknown };

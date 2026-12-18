@@ -2,6 +2,7 @@ import { Body, Controller, Delete, Get, Headers, HttpCode, Optional, Post, Query
 import { AdminGuard } from '../../guards/admin.guard';
 import { AuthGuard } from '../../guards/auth.guard';
 import { CurrentUser, CurrentUser as CurrentUserType } from '../../guards/current-user.decorator';
+import { AudioNoticesService } from './audio-notices.service';
 import { ArticleNoticesService } from './article-notices.service';
 import { ChannelNoticesService } from './channel-notices.service';
 import { AdminPushService } from './admin-push.service';
@@ -84,7 +85,13 @@ export class AdminNotificationsController {
 
 @Controller(['notifications/ingest', 'api/notifications/ingest'])
 export class ArticleNoticeIngestController {
-  constructor(private readonly articles: ArticleNoticesService) {}
+  constructor(private readonly articles: ArticleNoticesService, private readonly audio: AudioNoticesService) {}
+
+  @Post('audio')
+  @HttpCode(200)
+  ingestAudio(@Headers('x-content-relay-secret') secret: string | undefined, @Body() body: unknown) {
+    return this.audio.ingest(secret, body);
+  }
 
   @Post('articles')
   @HttpCode(200)

@@ -1,3 +1,4 @@
+import '../../audio/models/audio_notice_target.dart';
 import '../../articles/models/article_notice_target.dart';
 
 /// Versioned, route-free content notice. Unknown kinds stay readable but
@@ -13,6 +14,7 @@ class ContentNotice {
     this.channelName,
     this.channelThumbnail,
     this.article,
+    this.audio,
   });
 
   final String id;
@@ -24,6 +26,7 @@ class ContentNotice {
   final String? channelName;
   final String? channelThumbnail;
   final ArticleNoticeTarget? article;
+  final AudioNoticeTarget? audio;
 
   static String? validChannelId(Object? value) =>
       value is String && RegExp(r'^[A-Za-z0-9_-]{1,128}$').hasMatch(value)
@@ -65,6 +68,7 @@ class ContentNotice {
       body: body,
       publishedAt: date,
       channelId: validChannelId(data['channelId']),
+      audio: kind == 'audio_added' ? AudioNoticeTarget.parse(data) : null,
       article: kind == 'article_added' ? ArticleNoticeTarget.parse(data) : null,
       channelThumbnail: kind == 'channel_added'
           ? safeChannelThumbnail(data['channelThumbnail'])
@@ -87,6 +91,11 @@ class ContentNotice {
       'articleId': target.id,
       'language': target.language,
       if (target.revision != null) 'revision': target.revision,
+    },
+    if (audio case final target?) ...{
+      'seriesId': target.seriesId,
+      'trackId': target.trackId,
+      'revision': target.revision,
     },
     'publishedAt': publishedAt.toUtc().toIso8601String(),
   };

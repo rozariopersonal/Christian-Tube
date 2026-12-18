@@ -215,4 +215,40 @@ describe('ChannelNoticesService', () => {
       process.env = old;
     }
   });
+  it('reconciles the Alpha audio outbox through Redis and scopes bell/push to audio language', async () => {
+    const old = process.env;
+    process.env = { ...old, ARTICLE_NOTICES_ENABLED: 'false', AUDIO_NOTICES_ENABLED: 'true', CACHE_PREFIX: 'ct:christian_tube_alpha', INSTANCE_ID: 'christian_tube' };
+    const redis = { isEnabled: () => true, getPrefix: () => 'ct:christian_tube_alpha',
+      evalQueueScript: jest.fn().mockResolvedValue(1) };
+    try {
+      const { prisma, service, messaging } = setup(redis);
+      const audio = { ...notice, kind: 'audio_added', targetName: 'Audio title', targetId: 'series:track',
+        articleLanguage: 'ta', articleScope: 'ct:christian_tube_alpha:audio', releaseRevision: 'a'.repeat(40) };
+      prisma.userPreference.findUnique.mockResolvedValue({ languages: ['ta'] });
+      prisma.contentNotice.findMany.mockResolvedValue([audio]);
+      expect(await service.list('reader')).toMatchObject([{
+        kind: 'audio_added', body: 'Audio title', seriesId: 'series', trackId: 'track', language: 'ta',
+      }]);
+      expect(prisma.contentNotice.findMany).toHaveBeenCalledWith(expect.objectContaining({
+        where: expect.objectContaining({ OR: expect.arrayContaining([
+          { kind: 'audio_added', articleScope: 'ct:christian_tube_alpha:audio', articleLanguage: { in: ['ta'] } },
+        ]) }),
+      }));
+      prisma.userDeviceToken.findMany.mockResolvedValue([{ id: 'device', token: 'test-token' }]);
+      messaging.sendEachForMulticast.mockResolvedValue({ successCount: 1, responses: [{ success: true }] });
+      await service.dispatchArticles();
+      expect(redis.evalQueueScript).toHaveBeenCalledTimes(2);
+      expect(prisma.userDeviceToken.findMany).toHaveBeenCalledWith(expect.objectContaining({
+        where: expect.objectContaining({
+          user: { isBlocked: false, preference: { is: { languages: { has: 'ta' } } } },
+        }),
+      }));
+      expect(messaging.sendEachForMulticast).toHaveBeenCalledWith(expect.objectContaining({
+        data: expect.objectContaining({ kind: 'audio_added', body: 'Audio title',
+          noticeId: audio.id, schemaVersion: '1', seriesId: 'series', trackId: 'track', revision: audio.releaseRevision }),
+      }));
+    } finally {
+      process.env = old;
+    }
+  });
 });
