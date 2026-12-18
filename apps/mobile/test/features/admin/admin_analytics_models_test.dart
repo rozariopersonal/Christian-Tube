@@ -1,7 +1,30 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:mobile/features/admin/models/admin_analytics_models.dart';
 
+import 'package:mobile/features/admin/models/usage_trends_models.dart';
+
 void main() {
+  test('pulse requires confirmed observation and treats unknown status as unavailable', () {
+    final legacy = LivePulseData.fromJson({
+      'status': 'quiet',
+      'activeActorsLast15m': 0,
+      'safeToDeployNow': true,
+    });
+    expect(legacy.hasObservedTraffic, isFalse);
+    expect(const LivePulseData.empty().hasObservedTraffic, isFalse);
+    expect(const LivePulseData.empty().safeToDeployNow, isFalse);
+    expect(
+      LivePulseData.fromJson({'status': 'new_server_status', 'dataStatus': 'observed'})
+          .hasObservedTraffic,
+      isFalse,
+    );
+    expect(
+      LivePulseData.fromJson({'status': 'quiet', 'dataStatus': 'observed'})
+          .hasObservedTraffic,
+      isTrue,
+    );
+  });
+
   group('AdminAnalyticsModels.fromJson', () {
     test('parses HeatmapReport with features and nudgeSummary', () {
       final report = HeatmapReport.fromJson({
@@ -202,7 +225,7 @@ void main() {
       final missingSubObjects = AiSearchQualityReport.fromJson(const {});
       expect(missingSubObjects.isEmpty, isTrue);
       expect(missingSubObjects.days, 0);
-      expect(missingSubObjects.platform, 'all');
+      expect(missingSubObjects.platform, 'android');
       expect(missingSubObjects.vectorSearch.bySource, isEmpty);
       expect(missingSubObjects.llmCalls.byModel, isEmpty);
     });

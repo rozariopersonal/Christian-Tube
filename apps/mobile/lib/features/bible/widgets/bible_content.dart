@@ -173,7 +173,7 @@ class BibleContent extends StatelessWidget {
                       ),
                     verseWidget,
                     if (isChapterEnd && versionId != null)
-                      _ChapterCopyrightFooter(
+                      ChapterCopyrightFooter(
                         versionId: versionId,
                         appearance: controller.appearance,
                       ),
@@ -278,7 +278,7 @@ class BibleContent extends StatelessWidget {
                     ),
                   verseWidget,
                   if (isChapterEnd && versionId != null)
-                    _ChapterCopyrightFooter(
+                    ChapterCopyrightFooter(
                       versionId: versionId,
                       appearance: controller.appearance,
                     ),
@@ -574,8 +574,10 @@ class _ChapterHeader extends StatelessWidget {
   }
 }
 
-class _ChapterCopyrightFooter extends StatelessWidget {
-  const _ChapterCopyrightFooter({
+/// Opens the attribution for the current translation from the chapter footer.
+class ChapterCopyrightFooter extends StatelessWidget {
+  const ChapterCopyrightFooter({
+    super.key,
     required this.versionId,
     required this.appearance,
   });
@@ -650,12 +652,11 @@ class _ChapterCopyrightFooter extends StatelessWidget {
     String notice,
   ) {
     final tokens = context.tokens;
-    showModalBottomSheet<void>(
+    showAdaptiveBottomSheet<void>(
       context: context,
       isScrollControlled: true,
       useSafeArea: true,
       backgroundColor: tokens.surface,
-      constraints: const BoxConstraints(maxWidth: 640),
       shape: const RoundedRectangleBorder(
         borderRadius: BorderRadius.vertical(top: Radius.circular(20)),
       ),

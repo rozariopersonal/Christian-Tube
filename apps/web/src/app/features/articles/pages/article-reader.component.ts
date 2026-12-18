@@ -197,6 +197,7 @@ import { ArticlesService } from '../services/articles.service';
 
       <div
         class="reader-content"
+        [class.reader-content-measure]="!isPaginated()"
         [attr.data-margin]="appearance.bookMargin()"
       >
         @if (loading()) {

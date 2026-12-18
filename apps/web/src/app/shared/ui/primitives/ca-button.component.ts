@@ -125,6 +125,13 @@ export type CaButtonSize = 'sm' | 'md' | 'lg';
       }
 
       /* Variants */
+      @media (pointer: coarse) {
+        .ca-btn {
+          min-height: var(--touch-min);
+          min-width: var(--touch-min);
+        }
+      }
+
       .variant-filled {
         background-color: var(--accent);
         color: var(--on-accent);

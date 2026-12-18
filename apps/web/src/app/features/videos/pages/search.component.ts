@@ -1,4 +1,7 @@
+import { CaEmptyStateComponent } from '../../../shared/ui/feedback/ca-empty-state.component';
+import { CaErrorStateComponent } from '../../../shared/ui/feedback/ca-error-state.component';
 import { Component, OnDestroy, OnInit, computed, inject, signal } from '@angular/core';
+import { SearchInputComponent } from '../../../shared/ui/search-input.component';
 import { FormsModule } from '@angular/forms';
 import { ActivatedRoute, Router, RouterLink } from '@angular/router';
 import { ScreenClassService } from '../../../core/layout/screen-class.service';
@@ -20,6 +23,9 @@ type SearchSort = 'relevance' | 'latest' | 'popular';
   selector: 'app-search-page',
   standalone: true,
   imports: [
+    SearchInputComponent,
+    CaEmptyStateComponent,
+    CaErrorStateComponent,
     FormsModule,
     RouterLink,
     InfiniteScrollTriggerDirective,
@@ -29,26 +35,23 @@ type SearchSort = 'relevance' | 'latest' | 'popular';
     <div class="search-page max-width-box">
       @if (screen.isCompact()) {
         <form class="search-bar" (ngSubmit)="submitCompactSearch()">
-          <span class="material-symbols-rounded search-icon">search</span>
-          <input
-            type="search"
-            class="search-input"
+          <app-search-input
+            label="Search videos, Bible and channels"
             placeholder="Search videos, Bible & channels..."
-            [ngModel]="query()"
-            name="qCompact"
-            (ngModelChange)="query.set($event)"
+            [value]="query()"
+            (valueChange)="query.set($event)"
           />
           <button type="submit" class="pill-chip active">Go</button>
         </form>
       }
 
       <div class="filter-bar">
-        <div class="filter-chips">
+        <div class="filter-chips" role="group" aria-label="Search result type">
           @for (f of typeFilters; track f.id) {
             <button
               type="button"
               class="pill-chip"
-              [class.active]="typeFilter() === f.id"
+              [attr.aria-pressed]="typeFilter() === f.id"
               (click)="selectType(f.id)"
             >
               {{ f.label }}
@@ -58,7 +61,7 @@ type SearchSort = 'relevance' | 'latest' | 'popular';
 
         @if (typeFilter() !== 'CHANNELS' && typeFilter() !== 'BIBLE' && typeFilter() !== 'MOMENTS') {
           <select
-            class="sort-select"
+            class="app-native-select sort-select"
             aria-label="Sort search results"
             [ngModel]="sort()"
             (ngModelChange)="selectSort($event)"
@@ -71,16 +74,13 @@ type SearchSort = 'relevance' | 'latest' | 'popular';
       </div>
 
       @if (loading() && results().length === 0 && bibleResults().length === 0 && momentResults().length === 0) {
-        <p class="hint">Searching...</p>
+        <p class="hint" role="status">Searching...</p>
       } @else if (errorMessage()) {
-        <div class="hint">
-          <p>{{ errorMessage() }}</p>
-          <button type="button" class="pill-chip active" (click)="loadMore(true)">Retry</button>
-        </div>
+        <ca-error-state title="Could not search" [message]="errorMessage() ?? ''" (retry)="loadMore(true)" />
       } @else if (query().trim().length === 0) {
         <p class="hint">Type to search sermons, worship, Bible verses, and channels.</p>
       } @else if (filteredResults().length === 0 && matchedChannels().length === 0 && visibleBibleResults().length === 0 && momentResults().length === 0) {
-        <p class="hint">No results for "{{ query() }}".</p>
+        <ca-empty-state icon="search_off" title="No results for &quot;{{ query() }}&quot;." />
       } @else {
         @if (typeFilter() === 'MOMENTS' && momentResults().length > 0) {
           <section class="section">
@@ -243,7 +243,7 @@ type SearchSort = 'relevance' | 'latest' | 'popular';
                 (triggered)="loadMore(false)"
               >
                 @if (loading()) {
-                  <span class="hint-inline">Loading more results...</span>
+                  <span class="hint-inline" role="status">Loading more results...</span>
                 }
               </div>
             }
@@ -252,36 +252,28 @@ type SearchSort = 'relevance' | 'latest' | 'popular';
       }
     </div>
   `,
+  styleUrls: ['../../../shared/ui/native-select.css'],
   styles: [
     `
+      .sort-select {
+        max-inline-size: 100%;
+      }
+      .search-bar {
+        display: flex;
+        align-items: center;
+        gap: 8px;
+        margin-bottom: 14px;
+      }
+
+      .search-bar app-search-input {
+        flex: 1;
+      }
       .search-page {
         padding-top: 16px;
         padding-bottom: 40px;
       }
 
-      .search-bar {
-        display: flex;
-        align-items: center;
-        gap: 10px;
-        height: 44px;
-        padding: 0 14px;
-        background-color: var(--surface);
-        border: 1px solid var(--surface-border);
-        border-radius: var(--radius-pill);
-        margin-bottom: 14px;
-      }
 
-      .search-icon {
-        color: var(--on-surface-muted);
-      }
-
-      .search-input {
-        flex: 1;
-        border: none;
-        outline: none;
-        background: transparent;
-        font-size: 15px;
-      }
 
       .filter-bar {
         display: flex;
@@ -297,15 +289,6 @@ type SearchSort = 'relevance' | 'latest' | 'popular';
         align-items: center;
         gap: 8px;
         flex-wrap: wrap;
-      }
-
-      .sort-select {
-        height: 34px;
-        padding: 0 10px;
-        border-radius: var(--radius-pill);
-        border: 1px solid var(--surface-border);
-        background-color: var(--surface);
-        font-size: 13px;
       }
 
       .hint,
