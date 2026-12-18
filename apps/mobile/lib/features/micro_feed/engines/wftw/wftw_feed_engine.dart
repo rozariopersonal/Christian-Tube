@@ -1,3 +1,4 @@
+import 'package:mobile/shared/ui/appearance_panel.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:go_router/go_router.dart';
@@ -287,10 +288,8 @@ class WftwFeedEngine implements BaseFeedEngine<WftwCard, WftwFilterState> {
         icon: Icons.palette_outlined,
         label: 'Style',
         onTap: () {
-          showAdaptiveBottomSheet(
-            context: context,
-            backgroundColor: Colors.transparent,
-            isScrollControlled: true,
+          showAppearancePanel(
+          context: context,
             builder: (_) => WftwStyleSheet(
               card: item,
               filterState: filterState,
