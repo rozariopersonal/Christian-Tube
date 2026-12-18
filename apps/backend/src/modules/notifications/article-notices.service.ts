@@ -15,10 +15,13 @@ const validSha = /^[0-9a-f]{40}$/;
 const validLang = /^[a-z]{2,3}(?:-[a-z0-9]{2,8})*$/;
 const validDate = /^\d{4}-\d{2}-\d{2}$/;
 
-export function articleNoticeScope() {
-  return process.env.ARTICLE_NOTICES_ENABLED === 'true' &&
-    process.env.INSTANCE_ID === 'christian_tube' &&
+function alphaArticleScope() {
+  return process.env.INSTANCE_ID === 'christian_tube' &&
     process.env.CACHE_PREFIX === alphaScope ? alphaScope : null;
+}
+
+export function articleNoticeScope() {
+  return process.env.ARTICLE_NOTICES_ENABLED === 'true' ? alphaArticleScope() : null;
 }
 
 type Article = { id: string; lang: string; title: string; date: string };
@@ -89,8 +92,7 @@ export class ArticleNoticesService {
   private readonly logger = new Logger(ArticleNoticesService.name);
   constructor(private readonly prisma: PrismaService) {}
 
-  async ingest(secret: string | undefined, body: unknown) {
-    const scope = articleNoticeScope();
+  private authenticate(scope: string | null, secret: string | undefined, body: unknown) {
     const configured = process.env.ARTICLE_NOTICE_RELAY_SECRET;
     if (!scope || !configured || configured.length < 32) throw new NotFoundException();
     if (typeof secret !== 'string' || secret.length > 512 || !timingSafeEqual(digest(secret), digest(configured))) {
@@ -101,6 +103,48 @@ export class ArticleNoticesService {
       typeof revision !== 'string' || !validSha.test(revision)) {
       throw new BadRequestException('Expected a full lowercase release revision SHA');
     }
+    return revision;
+  }
+
+  async baseline(secret: string | undefined, body: unknown) {
+    // Baseline is allowed before delivery is enabled, only in Alpha.
+    // This method never touches the content-notice outbox.
+    const scope = alphaArticleScope();
+    const revision = this.authenticate(scope, secret, body);
+    const where = { scope };
+    const result = (status: 'initialized' | 'already_initialized', storedRevision: string) =>
+      ({ accepted: true, mode: 'baseline', status, revision: storedRevision } as const);
+    const previous = await this.prisma.articleNoticeCheckpoint.findUnique({ where });
+    if (previous) return result('already_initialized', previous.revision);
+
+    let seen: string[];
+    try {
+      const ref = await readJson(api + '/git/ref/heads/main', 8_192) as { object?: { type?: string; sha?: string } };
+      if (ref.object?.type !== 'commit' || ref.object.sha !== revision) {
+        throw new ConflictException('Baseline revision is not current release main');
+      }
+      seen = parseArticleIndex(await readJson(raw + '/' + revision + '/articles/articles_index.json', 8_000_000)).map(key);
+    } catch (error) {
+      if (error instanceof ConflictException) throw error;
+      throw new ServiceUnavailableException('Release baseline could not be verified');
+    }
+
+    try {
+      await this.prisma.$transaction(async (tx) => {
+        await tx.articleNoticeCheckpoint.create({ data: { scope, revision, seen } });
+        await tx.articleNoticeReceipt.create({ data: { scope, revision } });
+      });
+    } catch (error) {
+      const winner = await this.prisma.articleNoticeCheckpoint.findUnique({ where });
+      if (winner) return result('already_initialized', winner.revision);
+      throw error;
+    }
+    return result('initialized', revision);
+  }
+
+  async ingest(secret: string | undefined, body: unknown) {
+    const scope = articleNoticeScope();
+    const revision = this.authenticate(scope, secret, body);
     const receiptKey = { scope_revision: { scope, revision } };
     if (await this.prisma.articleNoticeReceipt.findUnique({ where: receiptKey })) return accepted;
     const previous = await this.prisma.articleNoticeCheckpoint.findUnique({ where: { scope } });
