@@ -1,0 +1,36 @@
+name: Channel Administration capture
+on:
+  push:
+    branches: [agent/channel-admin-inline-review]
+permissions:
+  contents: read
+jobs:
+  fixture:
+    name: Validate and capture the Channel Administration screen
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    defaults:
+      run:
+        working-directory: apps/mobile
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: subosito/flutter-action@v2
+        with:
+          flutter-version: '3.47.5'
+          channel: stable
+          cache: true
+      - run: flutter pub get
+      - run: flutter test --concurrency=1 --dart-define=CHANNEL_ADMIN_SCREENSHOTS=true test/channels_admin_inline_test.dart test/shared/ui/channel_directory_test.dart
+      - name: Verify all four screenshots are nonempty
+        run: |
+          shopt -s nullglob
+          files=(channel-admin-captures/*.png)
+          test "${#files[@]}" = 4
+          for png in "${files[@]}"; do test -s "$png"; file "$png"; done
+      - uses: actions/upload-artifact@v4
+        with:
+          name: channel-administration-fixture
+          path: apps/mobile/channel-admin-captures/*.png
+          if-no-files-found: error
