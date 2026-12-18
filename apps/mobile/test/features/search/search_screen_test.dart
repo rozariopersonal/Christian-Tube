@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:go_router/go_router.dart';
@@ -84,6 +86,23 @@ class _FakeSearchService extends VideoSearchService {
     shortQueries.add(query);
     return offset == 0 ? shorts : const [];
   }
+}
+
+class _PendingSearchService extends VideoSearchService {
+  final videos = Completer<List<Video>>();
+  final shorts = Completer<List<Short>>();
+
+  @override
+  Future<List<Video>> searchVideos({
+    required String query, required VideoSearchSort sort,
+    int limit = 24, int offset = 0, cancelToken,
+  }) => videos.future;
+
+  @override
+  Future<List<Short>> searchShorts({
+    required String query, required VideoSearchSort sort,
+    int limit = 24, int offset = 0, cancelToken,
+  }) => shorts.future;
 }
 
 class _FakeWatchLaterService extends WatchLaterService {
@@ -363,7 +382,7 @@ void main() {
       expect(tester.takeException(), isNull);
     });
 
-    testWidgets('independent source chips fetch matching sources and Ask AI uses moments',
+    testWidgets('exclusive Moments fetches only semantic matches and Ask AI uses them',
         (tester) async {
       final service = _FakeSearchService();
       final controller = VideoSearchController(service: service);
@@ -400,6 +419,12 @@ void main() {
       await tester.tap(find.text('Videos'));
       await tester.tap(find.text('Moments'));
       await tester.pumpAndSettle();
+      bool selected(String label) => tester.widget<FilterChip>(
+        find.widgetWithText(FilterChip, label),
+      ).selected;
+      expect(selected('Moments'), isTrue);
+      expect(selected('Videos'), isFalse);
+      expect(selected('Shorts'), isFalse);
       await tester.enterText(find.byType(TextField), 'gra');
       await tester.pumpAndSettle();
       expect(find.text('Grace'), findsOneWidget);
@@ -409,7 +434,7 @@ void main() {
 
       await tester.tap(find.byKey(const ValueKey('inline-search-submit')));
       await tester.pumpAndSettle();
-      expect(service.videoQueries, ['gra']);
+      expect(service.videoQueries, isEmpty);
       expect(service.shortQueries, isEmpty);
       expect(momentQueries, ['gra']);
       expect(find.text('Recent searches'), findsNothing);
@@ -424,14 +449,60 @@ void main() {
 
       await tester.tap(find.text('Videos'));
       await tester.pumpAndSettle();
+      expect(selected('Moments'), isFalse);
+      expect(selected('Videos'), isTrue);
       expect(service.videoQueries, ['gra']);
       expect(service.shortQueries, isEmpty);
-      await tester.tap(find.text('Moments'));
+      expect(momentQueries, ['gra']);
+
+      await tester.tap(find.text('Shorts'));
       await tester.pumpAndSettle();
-      // No chips means all three sources are queried, not a local filter.
+      expect(selected('Videos'), isTrue);
+      expect(selected('Shorts'), isTrue);
+      expect(selected('Moments'), isFalse);
       expect(service.videoQueries, ['gra', 'gra']);
       expect(service.shortQueries, ['gra']);
-      expect(momentQueries, ['gra', 'gra', 'gra']);
+      expect(momentQueries, ['gra']);
+      expect(find.byIcon(Icons.sort_rounded), findsNothing);
+    });
+
+    testWidgets('blank source selection centers one loader until all sources settle',
+        (tester) async {
+      tester.view.physicalSize = const Size(400, 820);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.reset);
+      final service = _PendingSearchService();
+      final controller = VideoSearchController(service: service);
+      final semantic = Completer<List<SermonMoment>>();
+      final moments = MomentSearchController(searcher: (_) => semantic.future);
+      addTearDown(controller.dispose);
+      addTearDown(moments.dispose);
+      await tester.pumpWidget(_wrap(
+        SearchScreen(controller: controller, momentController: moments),
+        width: 400,
+      ));
+      await tester.pumpAndSettle();
+      await tester.enterText(find.byType(TextField), 'grace');
+      await tester.testTextInput.receiveAction(TextInputAction.search);
+      await tester.pump();
+      final loader = find.byKey(const ValueKey('initial-media-search-loader'));
+      final bottomOfControls = tester.getBottomLeft(find.byType(FilterChip).first).dy + 12;
+      void expectOneCenteredLoader() {
+        expect(find.byType(CircularProgressIndicator), findsOneWidget);
+        expect(find.byType(LinearProgressIndicator), findsNothing);
+        expect(tester.getCenter(loader).dx, closeTo(200, 1));
+        expect(tester.getCenter(loader).dy, closeTo((bottomOfControls + 820) / 2, 12));
+      }
+      expectOneCenteredLoader();
+      service.videos.complete([]);
+      service.shorts.complete([]);
+      await tester.pump();
+      expect(controller.state.isLoading, isFalse);
+      expectOneCenteredLoader();
+      semantic.complete([]);
+      await tester.pumpAndSettle();
+      expect(loader, findsNothing);
+      expect(find.text('No results for "grace"'), findsOneWidget);
     });
 
     testWidgets('real recent query stays below the pill and can be rerun',
@@ -603,7 +674,7 @@ void main() {
     });
 
     testWidgets(
-      'shimmer loading, error state retry, sort menu, shorts grid, and compact playlist sheet',
+      'shimmer loading, error state retry, shorts grid, and compact playlist sheet',
       (tester) async {
         tester.view.physicalSize = const Size(400, 900);
         tester.view.devicePixelRatio = 1.0;
@@ -669,14 +740,8 @@ void main() {
         );
         await tester.pumpAndSettle();
 
-        // Open Sort menu & select Newest
-        await tester.ensureVisible(find.byTooltip('Sort video and short results'));
-        await tester.pumpAndSettle();
-        await tester.tap(find.byTooltip('Sort video and short results'));
-        await tester.pumpAndSettle();
-        await tester.tap(find.text('Newest'));
-        await tester.pumpAndSettle();
-        expect(controller.state.sort, VideoSearchSort.latest);
+        expect(find.byTooltip('Sort video and short results'), findsNothing);
+        expect(controller.state.sort, VideoSearchSort.relevance);
 
         // Tap See all on Shorts shelf -> switches to Shorts grid
         await tester.tap(find.text('See all'));
@@ -687,6 +752,7 @@ void main() {
         await tester.ensureVisible(find.text('Videos'));
         await tester.pumpAndSettle();
         await tester.tap(find.text('Videos'));
+        await tester.tap(find.text('Shorts'));
         await tester.pumpAndSettle();
         await tester.tap(find.text('Select'));
         await tester.pumpAndSettle();

@@ -3,7 +3,7 @@ import 'package:flutter/material.dart';
 import '../../../core/theme/app_tokens.dart';
 import '../../../core/dimens.dart';
 
-/// Each source is independent. A blank selection searches all sources.
+/// Source chips for media search. A blank selection searches all sources.
 class SearchFilterBar extends StatelessWidget {
   const SearchFilterBar({
     super.key,
@@ -62,7 +62,6 @@ class SearchFilterBar extends StatelessWidget {
           _source(context, 'Videos', videosSelected, onToggleVideos),
           _source(context, 'Shorts', shortsSelected, onToggleShorts),
           _source(context, 'Moments', momentsSelected, onToggleMoments),
-
         ],
       ),
     ),
