@@ -14,6 +14,7 @@ import 'package:mobile/features/audio/widgets/audio_search_delegate.dart';
 import 'package:mobile/features/audio/widgets/audio_series_header.dart';
 import 'package:mobile/features/audio/widgets/audio_series_list_tile.dart';
 import 'package:mobile/features/channels/channels_screen.dart';
+import 'package:mobile/features/channels/widgets/request_channel_sheet.dart';
 import 'package:mobile/features/curated/controllers/curated_videos_controller.dart';
 import 'package:mobile/features/curated/screens/curated_video_detail_page.dart';
 import 'package:mobile/features/curated/screens/curated_videos_page.dart';
@@ -1089,34 +1090,32 @@ void main() {
       expect(find.byIcon(Icons.music_note_rounded), findsNWidgets(3));
     });
 
-    testWidgets('ChannelsScreen renders New (+) action and navigates to /submit-video', (tester) async {
-      final router = GoRouter(
-        routes: [
-          GoRoute(
-            path: '/',
-            builder: (_, __) => const ChannelsScreen(),
-          ),
-          GoRoute(
-            path: '/submit-video',
-            builder: (_, __) => const Scaffold(body: Text('SubmitRoute')),
-          ),
-          GoRoute(
-            path: '/curated-videos',
-            builder: (_, __) => const Scaffold(body: Text('CuratedRoute')),
-          ),
-        ],
+    for (final width in [320.0, 600.0, 840.0, 1400.0]) {
+      testWidgets(
+        'Channels keeps channel requests and hides video submissions at ${width.toInt()}px',
+        (tester) async {
+          await tester.binding.setSurfaceSize(Size(width, 900));
+          addTearDown(() => tester.binding.setSurfaceSize(null));
+          await tester.pumpWidget(_wrapAtWidth(width, const ChannelsScreen()));
+          await tester.pumpAndSettle();
+
+          expect(find.byTooltip('New'), findsNothing);
+          expect(find.byIcon(Icons.add_rounded), findsNothing);
+          expect(tester.takeException(), isNull);
+
+          final requestChannel = find.descendant(
+            of: find.byType(FloatingActionButton),
+            matching: find.text('Request Channel'),
+          );
+          expect(requestChannel, findsOneWidget);
+          await tester.tap(requestChannel);
+          await tester.pumpAndSettle();
+
+          expect(find.byType(RequestChannelBottomSheet), findsOneWidget);
+          expect(tester.takeException(), isNull);
+        },
       );
-      await tester.pumpWidget(
-        MaterialApp.router(
-          theme: ThemeData.dark().copyWith(extensions: const [AppTokens.dark]),
-          routerConfig: router,
-        ),
-      );
-      await tester.pumpAndSettle();
-      await tester.tap(find.byIcon(Icons.add_rounded));
-      await tester.pumpAndSettle();
-      expect(find.text('SubmitRoute'), findsOneWidget);
-    });
+    }
 
     testWidgets('ContentFilterSheet toggles group chips inside sheet', (tester) async {
       const groups = [
