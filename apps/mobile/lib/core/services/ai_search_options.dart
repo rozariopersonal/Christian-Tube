@@ -8,7 +8,6 @@ import '../../shared/ui/language_meta.dart';
 import '../../shared/ui/glass_dialog_frame.dart';
 import '../dimens.dart';
 export '../../features/profile/widgets/ask_ai_settings_page.dart';
-import '../theme/app_tokens.dart';
 import 'reading_languages.dart';
 
 enum AskAiTarget {
@@ -431,7 +430,6 @@ class _ReadingLanguageDialogState extends State<_ReadingLanguageDialog> {
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
-    final tokens = context.tokens;
     final needle = _query.trim().toLowerCase();
     final history = widget.history;
     final recentNames = history.map((name) => name.toLowerCase()).toSet();
