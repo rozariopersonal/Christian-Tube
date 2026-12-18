@@ -112,6 +112,8 @@ class _ChannelsScreenState extends State<ChannelsScreen>
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final isAdmin = _authService.isAdmin;
+    final scrollAdminTabs = MediaQuery.sizeOf(context).width < 420 &&
+        MediaQuery.textScalerOf(context).scale(14) > 18;
 
     return AnimatedBuilder(
       animation: Listenable.merge([
@@ -156,9 +158,17 @@ class _ChannelsScreenState extends State<ChannelsScreen>
                 ? TabBar(
                     controller: _tabController,
                     indicatorColor: theme.colorScheme.primary,
+                    isScrollable: scrollAdminTabs,
+                    tabAlignment: scrollAdminTabs
+                        ? TabAlignment.start
+                        : TabAlignment.fill,
+                    labelPadding: scrollAdminTabs
+                        ? const EdgeInsets.symmetric(horizontal: 6)
+                        : null,
                     tabs: [
                       Tab(
                         child: Row(
+                          mainAxisSize: MainAxisSize.min,
                           mainAxisAlignment: MainAxisAlignment.center,
                           children: [
                             const Text('Channels'),
@@ -185,6 +195,7 @@ class _ChannelsScreenState extends State<ChannelsScreen>
                       ),
                       Tab(
                         child: Row(
+                          mainAxisSize: MainAxisSize.min,
                           mainAxisAlignment: MainAxisAlignment.center,
                           children: [
                             const Text('Requests'),

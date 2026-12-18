@@ -210,7 +210,12 @@ class ChannelDirectoryRow extends StatelessWidget {
                   Semantics(
                     toggled: favourite,
                     child: TextButton.icon(
-                      style: TextButton.styleFrom(minimumSize: const Size(48, 48)),
+                      style: TextButton.styleFrom(
+                        minimumSize: const Size(48, 48),
+                        padding: hasAdminActions
+                            ? const EdgeInsets.symmetric(horizontal: 6)
+                            : null,
+                      ),
                       onPressed: onFavourite,
                       icon: Icon(
                         favourite ? Icons.favorite : Icons.favorite_border,
