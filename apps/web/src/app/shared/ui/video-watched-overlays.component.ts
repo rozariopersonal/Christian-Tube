@@ -8,7 +8,7 @@ import { VideoLibraryService } from '../../features/videos/services/video-librar
   template: `
     @if (watched()) {
       <span class="watched-badge">
-        <span class="material-symbols-rounded watched-icon">check_circle</span>
+        <span class="material-symbols-rounded watched-icon" aria-hidden="true">check_circle</span>
         Watched
       </span>
     }
@@ -28,15 +28,15 @@ import { VideoLibraryService } from '../../features/videos/services/video-librar
 
       .watched-badge {
         position: absolute;
-        top: 8px;
-        left: 8px;
+        inset-block-start: 8px;
+        inset-inline-start: 8px;
         display: inline-flex;
         align-items: center;
         gap: 4px;
         padding: 2px 7px;
         border-radius: 6px;
         background-color: rgba(0, 0, 0, 0.82);
-        color: #ffffff;
+        color: var(--on-scrim);
         font-size: 11px;
         font-weight: 700;
         line-height: 1.3;

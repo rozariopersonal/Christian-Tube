@@ -1,4 +1,4 @@
-import { ChangeDetectionStrategy, Component, computed, input, output, signal } from '@angular/core';
+import { ChangeDetectionStrategy, Component, computed, input, linkedSignal, output } from '@angular/core';
 
 export type CaAvatarSize = 'xs' | 'sm' | 'card' | 'md' | 'lg' | 'xl';
 export type CaAvatarRing = 'none' | 'accent' | 'live';
@@ -18,9 +18,9 @@ export type CaAvatarRing = 'none' | 'accent' | 'live';
       (click)="onClick($event)"
       (keydown.enter)="onClick($event)"
     >
-      @if (imageUrl() && !errored()) {
+      @if (source() && !errored()) {
         <img
-          [src]="imageUrl()"
+          [src]="source()"
           [alt]="name()"
           class="avatar-img"
           loading="lazy"
@@ -116,7 +116,11 @@ export class CaAvatarComponent {
 
   readonly clicked = output<Event>();
 
-  protected readonly errored = signal(false);
+  protected readonly source = computed(() => this.imageUrl()?.trim() ?? '');
+  protected readonly errored = linkedSignal<boolean>(() => {
+    this.source();
+    return false;
+  });
 
   protected readonly initial = computed(() => {
     const trimmed = this.name().trim();
