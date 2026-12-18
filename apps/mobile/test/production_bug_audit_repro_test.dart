@@ -1247,14 +1247,14 @@ void main() {
     await tester.pumpAndSettle();
     await tester.tap(find.text('Watched'));
     await tester.pump();
-    await tester.tap(find.text('Apply (1)'));
+    await tester.tap(find.text('Apply'));
     await tester.pumpAndSettle();
 
     await tester.tap(find.bySemanticsLabel('Filters'));
     await tester.pumpAndSettle();
     await tester.tap(find.text('Unwatched'));
     await tester.pump();
-    await tester.tap(find.text('Apply (1)'));
+    await tester.tap(find.text('Apply'));
     await tester.pumpAndSettle();
 
     await tester.tap(find.text('Favourites'));
