@@ -1,5 +1,10 @@
 name: Alpha article relay
 on:
+  # Provision from the trusted develop workflow when its definition changes.
+  # Until baseline is confirmed, this neither queues nor enables notices.
+  push:
+    branches: [develop]
+    paths: ['.github/workflows/alpha-article-relay.yml']
   workflow_dispatch:
     inputs:
       baseline_only:
@@ -14,7 +19,10 @@ concurrency:
   cancel-in-progress: false
 jobs:
   deploy:
-    if: github.repository == 'rozariopersonal/Christian-Tube' && github.ref == 'refs/heads/develop'
+    if: >-
+      github.repository == 'rozariopersonal/Christian-Tube' &&
+      github.ref == 'refs/heads/develop' &&
+      (github.event_name == 'workflow_dispatch' || vars.ARTICLE_ALPHA_AUTO_SIGNAL != 'true')
     runs-on: ubuntu-latest
     environment: Alpha
     timeout-minutes: 15
@@ -35,7 +43,7 @@ jobs:
         run: bash scripts/deploy-alpha-article-relay.sh
 
       - name: Queue initial Alpha baseline
-        if: inputs.baseline_only && vars.ARTICLE_ALPHA_AUTO_SIGNAL != 'true'
+        if: github.event_name == 'workflow_dispatch' && inputs.baseline_only && vars.ARTICLE_ALPHA_AUTO_SIGNAL != 'true'
         env:
           ARTICLE_PUBLISH_SECRET: ${{ secrets.ARTICLE_ALPHA_PUBLISH_SECRET }}
           ARTICLE_PUBLISH_ORIGIN: ${{ vars.ARTICLE_ALPHA_PUBLISH_ORIGIN }}
