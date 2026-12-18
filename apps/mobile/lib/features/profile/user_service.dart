@@ -21,11 +21,13 @@ class UserService extends ChangeNotifier {
   static const String _historyStorageKey = 'user_watch_history_v1';
   static const String _playheadsStorageKey = 'video_playheads_map_v1';
   static const String _completedVideosKey = 'video_completed_ids_v1';
+  static const String _completionTombstonesKey = 'video_completion_resets_v1';
 
   List<Playlist> _playlists = [];
   List<Video> _history = [];
   Map<String, Map<String, dynamic>> _playheads = {};
   final Set<String> _completedVideoIds = {};
+  final Map<String, int> _videoCompletionResets = {};
   List<Map<String, dynamic>> _registeredUsers = [];
   bool _isLoadingUsers = false;
   int _localDataGeneration = 0;
@@ -42,6 +44,16 @@ class UserService extends ChangeNotifier {
       final prefs = await SharedPreferences.getInstance();
       if (generation != _localDataGeneration) return;
       _completedVideoIds.addAll(prefs.getStringList(_completedVideosKey) ?? []);
+      final rawResets = prefs.getString(_completionTombstonesKey);
+      if (rawResets != null) {
+        final decoded = jsonDecode(rawResets);
+        if (decoded is Map<String, dynamic>) {
+          _videoCompletionResets.addAll({
+            for (final entry in decoded.entries)
+              if (entry.value is int) entry.key: entry.value as int,
+          });
+        }
+      }
       final raw = prefs.getString(_historyStorageKey);
       if (raw != null && raw.isNotEmpty) {
         final List<dynamic> list = jsonDecode(raw);
@@ -77,11 +89,18 @@ class UserService extends ChangeNotifier {
     _history = [];
     _playheads = {};
     _completedVideoIds.clear();
+    _videoCompletionResets.clear();
     try {
       final prefs = await SharedPreferences.getInstance();
       await prefs.remove(_historyStorageKey);
       await prefs.remove(_playheadsStorageKey);
       await prefs.remove(_completedVideosKey);
+      await prefs.remove(_completionTombstonesKey);
+      for (final key in prefs.getKeys().where(
+        (key) => key.startsWith(_videoPositionPrefix),
+      )) {
+        await prefs.remove(key);
+      }
     } catch (_) {}
     notifyListeners();
   }
@@ -166,6 +185,7 @@ class UserService extends ChangeNotifier {
       _history = [];
       _playheads = {};
       _completedVideoIds.clear();
+      _videoCompletionResets.clear();
       _favouriteVideoIds = {};
       _favouriteVideoSnapshots = {};
       _favouriteLoaded = true;
@@ -175,6 +195,7 @@ class UserService extends ChangeNotifier {
       try {
         final prefs = await SharedPreferences.getInstance();
         await prefs.remove(_completedVideosKey);
+        await prefs.remove(_completionTombstonesKey);
         await prefs.remove(_favouriteVideosStorageKey);
         await prefs.remove(_favouriteVideoSnapshotsStorageKey);
       } catch (_) {}
@@ -257,14 +278,25 @@ class UserService extends ChangeNotifier {
     final completionTombstones = remote['videoCompletionTombstones'];
     if (completionTombstones is Map) {
       for (final id in completionTombstones.keys.whereType<String>()) {
-        if (!pending.containsKey('video_completion:$id')) {
-          completionChanged = _completedVideoIds.remove(id) || completionChanged;
+        final resetAt = (completionTombstones[id] as num?)?.toInt() ?? 0;
+        final pendingCompletion = pending['video_completion:$id'];
+        if (resetAt > (_videoCompletionResets[id] ?? 0) &&
+            (pendingCompletion?.clientUpdatedAt ?? 0) <= resetAt) {
+          _videoCompletionResets[id] = resetAt;
+          _completedVideoIds.remove(id);
+          completionChanged = true;
         }
       }
     }
     if (remoteCompleted is List) {
       for (final id in remoteCompleted.whereType<String>()) {
-        if (pending['video_completion:$id']?.isDeleted != true) {
+        final completionTimes = remote['videoCompletionTimes'];
+        final completedAt = completionTimes is Map
+            ? (completionTimes[id] as num?)?.toInt() ?? 0
+            : 0;
+        if (pending['video_completion:$id']?.isDeleted != true &&
+            (!_videoCompletionResets.containsKey(id) ||
+                completedAt > _videoCompletionResets[id]!)) {
           completionChanged = _completedVideoIds.add(id) || completionChanged;
         }
       }
@@ -275,6 +307,10 @@ class UserService extends ChangeNotifier {
         await prefs.setStringList(
           _completedVideosKey,
           _completedVideoIds.toList(),
+        );
+        await prefs.setString(
+          _completionTombstonesKey,
+          jsonEncode(_videoCompletionResets),
         );
       } catch (_) {}
     }
@@ -669,13 +705,20 @@ class UserService extends ChangeNotifier {
     return 0;
   }
 
+  bool _playheadClearedByReset(String videoId) {
+    final reset = _videoCompletionResets[videoId] ?? 0;
+    final updated =
+        (_playheads[videoId]?['updatedAt'] as num?)?.toInt() ?? 0;
+    return reset > 0 && updated <= reset;
+  }
+
   /// Fraction watched in `[0.0, 1.0]`, returning `0.0` below 3% or without duration.
   double progressFraction(
     String videoId, {
     String? duration,
     int? durationSeconds,
   }) {
-    if (videoId.isEmpty) return 0.0;
+    if (videoId.isEmpty || _playheadClearedByReset(videoId)) return 0.0;
     final entry = _playheads[videoId];
     final pos = (entry?['positionSeconds'] as num?)?.toDouble() ?? 0.0;
     final dur = (durationSeconds != null && durationSeconds > 0)
@@ -709,10 +752,11 @@ class UserService extends ChangeNotifier {
             ?.toDouble() ??
         0.0;
     return _completedVideoIds.contains(videoId) ||
-        _reachedVideoEnd(
-          position,
-          _effectiveVideoDuration(videoId, duration, durationSeconds),
-        );
+        (!_playheadClearedByReset(videoId) &&
+            _reachedVideoEnd(
+              position,
+              _effectiveVideoDuration(videoId, duration, durationSeconds),
+            ));
   }
 
   /// Current partial playback is independent of historical completion.
@@ -724,7 +768,8 @@ class UserService extends ChangeNotifier {
     final position = (_playheads[videoId]?['positionSeconds'] as num?)
             ?.toDouble() ??
         0.0;
-    return position > 5 &&
+    return !_playheadClearedByReset(videoId) &&
+        position > 5 &&
         !_reachedVideoEnd(
           position,
           _effectiveVideoDuration(videoId, duration, durationSeconds),
@@ -788,7 +833,7 @@ class UserService extends ChangeNotifier {
       _playheads[videoId] = {
         'positionSeconds': position.round(),
         if (resolvedDur > 0) 'durationSeconds': resolvedDur,
-        'updatedAt': DateTime.now().millisecondsSinceEpoch,
+        'updatedAt': UserSyncService.instance.nowServerAligned(),
       };
       if (_playheads.length > 200) {
         final sorted = _playheads.entries.toList()
@@ -813,7 +858,7 @@ class UserService extends ChangeNotifier {
 
   /// Gets the last known playback position in seconds for [videoId], defaulting to 0.0.
   Future<double> getVideoPosition(String videoId) async {
-    if (videoId.isEmpty) return 0.0;
+    if (videoId.isEmpty || _playheadClearedByReset(videoId)) return 0.0;
     try {
       final synced =
           (_playheads[videoId]?['positionSeconds'] as num?)?.toDouble();
