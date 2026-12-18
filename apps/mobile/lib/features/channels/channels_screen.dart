@@ -14,6 +14,7 @@ import '../auth/auth_service.dart';
 import 'channel_detail_screen.dart';
 import 'channel_service.dart';
 import 'widgets/add_channel_sheet.dart';
+import 'widgets/channel_admin_card.dart';
 import 'widgets/request_channel_sheet.dart';
 
 /// Fixed tile height for the channels grid.
@@ -53,6 +54,7 @@ class _ChannelsScreenState extends State<ChannelsScreen>
   final FocusNode _searchFocus = FocusNode();
   late TabController _tabController;
   String _searchQuery = '';
+  ChannelAdminFilter _adminFilter = ChannelAdminFilter.all;
   bool _wasAdmin = false;
   final Set<String> _busyRequestIds = {};
   final Map<String, ChannelAdminAction> _channelActions = {};
@@ -302,6 +304,8 @@ class _ChannelsScreenState extends State<ChannelsScreen>
       );
     }
 
+    if (isAdmin) return _buildAdminChannels(channels);
+
     final preferences = UserPreferenceService.instance;
     final groups = groupChannelDirectory(
       channels,
@@ -390,6 +394,84 @@ class _ChannelsScreenState extends State<ChannelsScreen>
                         ],
                       ],
                     ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Widget _buildAdminChannels(List<Channel> channels) {
+    final account = _authService.currentUser?.email;
+    final favourites = ChannelDirectoryFavourite.instance;
+    final ids = favourites.ids(account);
+    final matches = groupChannelDirectory(
+      channels,
+      preferredLanguages: const [],
+      search: _searchQuery,
+    ).expand((group) => group.channels);
+    final visible = filterAdminChannels(matches, _adminFilter, ids);
+    return RefreshIndicator(
+      onRefresh: _channelService.fetchAdminChannels,
+      child: MaxWidthBox(
+        child: Column(
+          children: [
+            Padding(
+              padding: const EdgeInsets.fromLTRB(16, 12, 16, 8),
+              child: PillSearchField(
+                controller: _searchController,
+                focusNode: _searchFocus,
+                hintText: 'Search channels',
+                onChanged: (value) => setState(() => _searchQuery = value),
+                onSubmitted: (value) => setState(() => _searchQuery = value),
+                onClear: () {
+                  _searchController.clear();
+                  setState(() => _searchQuery = '');
+                },
+              ),
+            ),
+            Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 16),
+              child: ChannelAdminFilters(
+                selected: _adminFilter,
+                onChanged: (value) => setState(() => _adminFilter = value),
+              ),
+            ),
+            Expanded(
+              child: ListView(
+                physics: const AlwaysScrollableScrollPhysics(),
+                padding: const EdgeInsets.fromLTRB(16, 12, 16, 88),
+                children: [
+                  if (_channelService.isLoading && channels.isEmpty)
+                    const Center(child: CircularProgressIndicator())
+                  else if (visible.isEmpty)
+                    const Padding(
+                      padding: EdgeInsets.all(24),
+                      child: Center(child: Text('No matching channels found')),
+                    )
+                  else
+                    for (final channel in visible)
+                      ChannelAdminCard(
+                        key: ValueKey(channel.id),
+                        channel: channel,
+                        favorite: ids.contains(channel.id),
+                        pending: _channelActions[channel.id],
+                        onFavorite: () =>
+                            favourites.toggle(account, channel.id),
+                        onFollow: () =>
+                            _channelService.toggleFollow(channel.id),
+                        onToggleActive: () => _toggleChannelActive(channel),
+                        onRemove: () =>
+                            _confirmDeleteChannel(channel.id, channel.name),
+                        onTap: () => Navigator.of(context).push(
+                          MaterialPageRoute<void>(
+                            builder: (_) =>
+                                ChannelDetailScreen(channelId: channel.id),
+                          ),
+                        ),
+                      ),
+                ],
+              ),
             ),
           ],
         ),

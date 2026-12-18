@@ -11,7 +11,6 @@ import 'package:mobile/core/theme/app_tokens.dart';
 import 'package:mobile/features/auth/auth_service.dart';
 import 'package:mobile/features/channels/channel_service.dart';
 import 'package:mobile/features/channels/channels_screen.dart';
-import 'package:mobile/shared/ui/channel_avatar.dart';
 import 'package:mobile/shared/ui/channel_directory.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
@@ -122,7 +121,7 @@ Future<_Channels> open(
           data: MediaQuery.of(context).copyWith(textScaler: TextScaler.linear(scale)),
           child: child!,
         ),
-        home: ChannelsScreen(authService: auth, channelService: channels),
+        home: ChannelsScreen(authService: auth, channelService: channels, refreshPendingRequests: () async {}),
       ),
     ),
   );
@@ -159,95 +158,71 @@ void main() {
     await iconLoader.load();
   });
 
-  testWidgets('actual admin screen exposes independent inline actions and confirms removal',
-      (tester) async {
+  testWidgets('admin filters, independent actions and removal confirmation', (tester) async {
     final channels = await open(tester);
     final row = firstRow();
     expect(find.text('Channel Administration'), findsOneWidget);
-    expect(find.byTooltip('Channel options'), findsNothing);
-    expect(within(row, find.text('Favourite')), findsOneWidget);
-    expect(within(row, find.text('Follow')), findsOneWidget);
-    expect(within(row, find.byTooltip('Suspend channel')), findsOneWidget);
-    expect(find.byTooltip('Restore channel'), findsOneWidget);
-    final removeLabel = within(row, find.text('Remove'));
-    expect(
-      tester.widget<Text>(removeLabel).style?.color,
-      Theme.of(tester.element(removeLabel)).colorScheme.error,
-    );
-    expect(tester.getRect(within(row, find.widgetWithText(TextButton, 'Favourite'))).left,
-        tester.getRect(within(row, find.byType(ChannelAvatar))).left);
-    for (final label in ['Favourite', 'Suspend', 'Remove']) {
-      final hit = tester.getSize(within(row, find.widgetWithText(TextButton, label)));
-      expect(hit.width, greaterThanOrEqualTo(48));
-      expect(hit.height, greaterThanOrEqualTo(48));
-    }
-    final baseline = tester.getCenter(within(row, find.widgetWithText(TextButton, 'Follow'))).dy;
-    final width = tester.getSize(within(row, find.widgetWithText(TextButton, 'Follow'))).width;
-    for (final label in ['Favourite', 'Suspend', 'Remove']) {
-      final button = within(row, find.widgetWithText(TextButton, label));
-      expect(tester.getCenter(button).dy, greaterThanOrEqualTo(baseline - 2));
-      expect(tester.getSize(button).width, closeTo(width, 1));
-    }
-    await save(tester, '01-channel-admin-390');
+    await tester.tap(within(row, find.text('Favorite')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Favorites'));
+    await tester.pumpAndSettle();
+    expect(row, findsOneWidget);
+    expect(find.text('Morning Light Church'), findsNothing);
     await tester.tap(within(row, find.text('Follow')));
     await tester.pumpAndSettle();
-    expect(within(row, find.text('Following')), findsOneWidget);
-    await tester.tap(within(row, find.text('Suspend')));
+    await tester.tap(find.text('Following').first);
+    await tester.pumpAndSettle();
+    expect(row, findsOneWidget);
+    await tester.tap(within(row, find.byTooltip('Channel options')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Suspend'));
     await tester.pumpAndSettle();
     expect(channels.changes, ['follow:active', 'suspend:active']);
-    expect(within(row, find.text('Restore')), findsOneWidget);
-    await tester.tap(within(row, find.text('Restore')));
+    await tester.tap(find.text('Suspended').first);
+    await tester.pumpAndSettle();
+    expect(row, findsOneWidget);
+    await tester.tap(within(row, find.byTooltip('Channel options')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Restore'));
     await tester.pumpAndSettle();
     expect(channels.changes.last, 'restore:active');
-    if (capture) {
-      for (var i = 0; i < 2; i++) {
-        await tester.pump(const Duration(seconds: 5));
-        await tester.pumpAndSettle();
-      }
-    }
-    await tester.tap(within(row, find.text('Remove')));
+    await tester.tap(find.text('All'));
+    await tester.pumpAndSettle();
+    await tester.tap(within(row, find.byTooltip('Channel options')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Remove'));
     await tester.pumpAndSettle();
     expect(find.text('Remove Channel?'), findsOneWidget);
-    expect(channels.changes, hasLength(3));
-    await save(tester, '04-channel-remove-confirmation');
     await tester.tap(find.text('Cancel'));
     await tester.pumpAndSettle();
     expect(channels.changes, hasLength(3));
-    await tester.tap(within(row, find.text('Remove')));
+    await tester.tap(within(row, find.byTooltip('Channel options')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Remove'));
     await tester.pumpAndSettle();
     await tester.tap(find.descendant(of: find.byType(AlertDialog), matching: find.text('Remove')));
     await tester.pumpAndSettle();
     expect(channels.changes.last, 'remove:active');
-    expect(find.text('Grace Fellowship'), findsNothing);
+    expect(row, findsNothing);
   });
 
-  testWidgets('320dp and 200 percent text wrap actions without overflow', (tester) async {
-    await open(tester, size: const Size(320, 900), scale: 2);
-    final row = firstRow();
-    for (final label in ['Favourite', 'Follow', 'Suspend', 'Remove']) {
-      final action = within(row, find.text(label));
-      expect(action, findsOneWidget);
-      expect(tester.getRect(action).right, lessThanOrEqualTo(320));
+  for (final width in [320.0, 600.0, 840.0, 1400.0]) {
+    for (final brightness in Brightness.values) {
+      testWidgets('admin adapts at $width $brightness', (tester) async {
+        await open(tester, size: Size(width, 900), scale: 2, brightness: brightness);
+        expect(find.text('Search channels'), findsOneWidget);
+        await tester.enterText(find.byType(TextField), 'Morning');
+        await tester.pumpAndSettle();
+        expect(find.text('Morning Light Church'), findsOneWidget);
+        expect(find.text('Grace Fellowship'), findsNothing);
+        expect(tester.takeException(), isNull);
+      });
     }
-    expect(tester.takeException(), isNull);
-    await save(tester, '02-channel-admin-320-large-text');
-  });
+  }
 
-  testWidgets('admin dark theme keeps both action states visible', (tester) async {
-    await open(tester, brightness: Brightness.dark);
-    expect(find.byTooltip('Suspend channel'), findsWidgets);
-    expect(find.byTooltip('Restore channel'), findsOneWidget);
-    await save(tester, '03-channel-admin-390-dark');
-  });
-
-  testWidgets('ordinary channel screen never renders moderation controls', (tester) async {
+  testWidgets('ordinary users have no moderation menu', (tester) async {
     await open(tester, isAdmin: false);
-    expect(find.text('Channels'), findsWidgets);
+    expect(find.byTooltip('Channel options'), findsNothing);
     expect(find.byType(ChannelDirectoryRow), findsWidgets);
-    expect(find.byTooltip('Suspend channel'), findsNothing);
-    expect(find.byTooltip('Restore channel'), findsNothing);
-    expect(find.byTooltip('Remove channel'), findsNothing);
-    expect(find.text('Favourite'), findsWidgets);
-    expect(find.text('Follow'), findsWidgets);
   });
 }
