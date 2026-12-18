@@ -362,6 +362,7 @@ void main() {
         'nudgeId': 'nudge-1',
         'cohort': 'video_heavy',
         'triggerReason': 'post_watch',
+        'tzOffsetMinutes': 330,
       });
     });
   });
@@ -478,6 +479,7 @@ void main() {
         'degraded': false,
         'isExpandedQuery': true,
         'isReformulation': true,
+        'tzOffsetMinutes': 330,
       });
 
       final empty = events.last;
@@ -568,6 +570,7 @@ void main() {
         'outputLength': 64,
         'changedQuery': true,
         'queryChanged': true,
+        'tzOffsetMinutes': 330,
       });
 
       final cache = events[1]['metadata'] as Map<String, dynamic>;

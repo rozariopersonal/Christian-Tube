@@ -4,6 +4,7 @@ import { AdminGuard } from '../../guards/admin.guard';
 import { PrismaService } from '../prisma/prisma.service';
 import { AdminAnalyticsController } from './admin-analytics.controller';
 import { AdminAnalyticsService } from './admin-analytics.service';
+import { AdminUsageTrendsService } from './admin-usage-trends.service';
 import { AnalyticsRollupService } from './analytics-rollup.service';
 import { AdminAnalyticsQueryDto, AdminRollupBodyDto } from './dto/admin-analytics.dto';
 
@@ -30,6 +31,7 @@ function createMockPrisma(): MockPrisma {
 describe('AdminAnalyticsService & AdminAnalyticsController', () => {
   let mockPrisma: MockPrisma;
   let service: AdminAnalyticsService;
+  let usageTrendsService: AdminUsageTrendsService;
   let rollupService: { runRollup: jest.Mock };
   let controller: AdminAnalyticsController;
 
@@ -37,12 +39,16 @@ describe('AdminAnalyticsService & AdminAnalyticsController', () => {
     jest.clearAllMocks();
     mockPrisma = createMockPrisma();
     service = new AdminAnalyticsService(mockPrisma as unknown as PrismaService);
+    usageTrendsService = new AdminUsageTrendsService(
+      mockPrisma as unknown as PrismaService,
+    );
     rollupService = {
       runRollup: jest.fn().mockResolvedValue({ daysProcessed: 7, rowsUpserted: 12 }),
     };
     controller = new AdminAnalyticsController(
       service,
       rollupService as unknown as AnalyticsRollupService,
+      usageTrendsService,
     );
   });
 
@@ -304,6 +310,108 @@ describe('AdminAnalyticsService & AdminAnalyticsController', () => {
       expect(sunday5am).toEqual({ dow: 0, hour: 5, events: 3, uniqueActors: 2 });
       expect(monday2pm).toEqual({ dow: 1, hour: 14, events: 1, uniqueActors: 1 });
       expect(tuesdayMidnight).toEqual({ dow: 2, hour: 0, events: 0, uniqueActors: 0 });
+    });
+
+    it('supports ops tzOffsetMinutes, user_local metadata fallback, featureKey filter, and topFeatureKey', async () => {
+      jest.useFakeTimers().setSystemTime(new Date('2026-12-14T12:00:00.000Z'));
+
+      // 2026-12-13T21:00:00Z + 330m (IST) = 2026-12-14 (Mon, dow=1) 02:30 -> hour 2
+      mockPrisma.analyticsEvent.findMany.mockResolvedValueOnce([
+        {
+          actorId: 'u:1',
+          featureKey: 'bible_reader',
+          metadata: { tzOffsetMinutes: 330 },
+          createdAt: new Date('2026-12-13T21:00:00.000Z'),
+        },
+        {
+          actorId: 'u:2',
+          featureKey: 'bible_reader',
+          metadata: {},
+          createdAt: new Date('2026-12-13T21:10:00.000Z'),
+        },
+        {
+          actorId: 'u:3',
+          featureKey: 'shorts',
+          metadata: { tzOffsetMinutes: -300 }, // 16:00 local Sun (dow=0, hour=16)
+          createdAt: new Date('2026-12-13T21:05:00.000Z'),
+        },
+        {
+          actorId: 'u:4',
+          featureKey: 'articles',
+          metadata: { tzOffsetMinutes: -300 }, // tie 1 vs 1 on Sun 16:00 -> alphabetical 'articles' wins
+          createdAt: new Date('2026-12-13T21:06:00.000Z'),
+        },
+      ]);
+
+      // user_local with fallback 330: u:1 -> Mon 02:00, u:2 -> Mon 02:00 (fallback 330), u:3/u:4 -> Sun 16:00
+      const userLocalGrid = await service.getActivityGrid(
+        30,
+        'all',
+        330,
+        'user_local',
+      );
+      expect(userLocalGrid.tzOffsetMinutes).toBe(330);
+      expect(userLocalGrid.timeBasis).toBe('user_local');
+
+      const mon2am = userLocalGrid.cells.find((c) => c.dow === 1 && c.hour === 2);
+      expect(mon2am).toEqual({
+        dow: 1,
+        hour: 2,
+        events: 2,
+        uniqueActors: 2,
+        topFeatureKey: 'bible_reader',
+      });
+
+      const sun4pm = userLocalGrid.cells.find((c) => c.dow === 0 && c.hour === 16);
+      expect(sun4pm).toEqual({
+        dow: 0,
+        hour: 16,
+        events: 2,
+        uniqueActors: 2,
+        topFeatureKey: 'articles',
+      });
+
+      // featureKey filter passes directly into Prisma where clause
+      mockPrisma.analyticsEvent.findMany.mockResolvedValueOnce([
+        {
+          actorId: 'u:1',
+          featureKey: 'bible_reader',
+          metadata: {},
+          createdAt: new Date('2026-12-14T00:00:00.000Z'),
+        },
+        {
+          actorId: 'u:2',
+          featureKey: 'bible_reader',
+          metadata: {},
+          createdAt: new Date('2026-12-14T00:10:00.000Z'),
+        },
+      ]);
+
+      const filteredGrid = await service.getActivityGrid(
+        14,
+        'android',
+        0,
+        'ops',
+        '  bible_reader  ',
+      );
+      expect(mockPrisma.analyticsEvent.findMany).toHaveBeenLastCalledWith(
+        expect.objectContaining({
+          where: expect.objectContaining({
+            platform: 'android',
+            featureKey: 'bible_reader',
+          }),
+        }),
+      );
+      expect(filteredGrid.featureKey).toBe('bible_reader');
+      expect(
+        filteredGrid.cells.find((c) => c.dow === 1 && c.hour === 0),
+      ).toEqual({
+        dow: 1,
+        hour: 0,
+        events: 2,
+        uniqueActors: 2,
+        topFeatureKey: 'bible_reader',
+      });
     });
   });
 
@@ -802,7 +910,7 @@ describe('AdminAnalyticsService & AdminAnalyticsController', () => {
       expect(getSettingsSpy).toHaveBeenCalledWith(30, 'all');
 
       await controller.getActivityGrid({ days: 7, platform: 'web' });
-      expect(getGridSpy).toHaveBeenCalledWith(7, 'web');
+      expect(getGridSpy).toHaveBeenCalledWith(7, 'web', 0, 'ops', undefined);
 
       await controller.getHiddenGems({ days: 30, platform: 'ios' });
       expect(getGemsSpy).toHaveBeenCalledWith(30, 'ios');

@@ -9,6 +9,7 @@ import {
   HeatmapResponse,
   HiddenGemsResponse,
   SettingsHeatmapResponse,
+  UsageTrendsResponse,
 } from '../models/admin-analytics.model';
 import { AdminAnalyticsComponent } from './admin-analytics.component';
 
@@ -70,6 +71,45 @@ const MOCK_HEATMAP: HeatmapResponse = {
     holdoutConversionPct: 9.4,
     liftPct: 4.7,
   },
+};
+
+const MOCK_USAGE_TRENDS: UsageTrendsResponse = {
+  days: 30,
+  platform: 'all',
+  tzOffsetMinutes: 330,
+  timeBasis: 'ops',
+  generatedAt: '2026-12-14T00:00:00.000Z',
+  summary: {
+    avgDau: 120,
+    wau: 420,
+    mau: 980,
+    stickinessPct: 12.2,
+    totalSessions: 2400,
+    avgSessionSec: 420,
+    sessionsPerUserPerDay: 1.4,
+    dauTrendDeltaPct: 4.7,
+    eventsTrendDeltaPct: 6.1,
+    livePulse: {
+      activeActorsLast15m: 3,
+      typicalActorsForSlot: 5,
+      status: 'normal',
+      safeToDeployNow: true,
+    },
+  },
+  dailySeries: [],
+  maintenanceWindows: { recommended: [], avoidPeaks: [] },
+  daypartBreakdown: [],
+  weekdayVsWeekend: {
+    weekdayAvgDau: 120,
+    saturdayAvgDau: 130,
+    sundayAvgDau: 140,
+    sundayLiftPct: 16.7,
+    weekdayAvgEvents: 400,
+    weekendAvgEvents: 450,
+  },
+  featureTrends: [],
+  versionAdoption: [],
+  sessionDepth: { durationBuckets: [], returnCadence: [] },
 };
 
 const MOCK_SETTINGS: SettingsHeatmapResponse = {
@@ -222,6 +262,13 @@ function flushAllFive(
     ai?: AiSearchQualityResponse | 'error';
   },
 ): void {
+  const usageTrendsReq = httpMock.expectOne(
+    (req) =>
+      req.method === 'GET' &&
+      req.url.endsWith('/api/admin/analytics/usage-trends') &&
+      req.params.get('days') === String(expectedDays) &&
+      req.params.get('platform') === expectedPlatform,
+  );
   const heatmapReq = httpMock.expectOne(
     (req) =>
       req.method === 'GET' &&
@@ -259,6 +306,7 @@ function flushAllFive(
   );
 
   const heatmapPayload = options?.heatmap ?? MOCK_HEATMAP;
+  usageTrendsReq.flush({ ...MOCK_USAGE_TRENDS, days: expectedDays, platform: expectedPlatform });
   heatmapReq.flush({ ...heatmapPayload, days: expectedDays, platform: expectedPlatform });
   settingsReq.flush({ ...MOCK_SETTINGS, days: expectedDays, platform: expectedPlatform });
   gridReq.flush({ ...MOCK_GRID, days: expectedDays, platform: expectedPlatform });

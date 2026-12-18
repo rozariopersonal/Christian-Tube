@@ -1,5 +1,7 @@
 import 'package:flutter/foundation.dart';
 
+export 'usage_trends_models.dart';
+
 int _toInt(dynamic value) => (value as num?)?.toInt() ?? 0;
 
 double _toDouble(dynamic value) => (value as num?)?.toDouble() ?? 0.0;
@@ -249,27 +251,33 @@ class SettingsHeatmapReport {
   }
 }
 
-/// Single UTC day-of-week x hour bucket in the 7x24 activity grid.
+/// Single day-of-week x hour bucket in the 7x24 activity grid.
 @immutable
 class ActivityGridCell {
   final int dow;
   final int hour;
   final int events;
   final int uniqueActors;
+  final String? topFeatureKey;
 
   const ActivityGridCell({
     required this.dow,
     required this.hour,
     required this.events,
     required this.uniqueActors,
+    this.topFeatureKey,
   });
 
   factory ActivityGridCell.fromJson(Map<String, dynamic> json) {
+    final rawTop = json['topFeatureKey'];
+    final topFeature =
+        rawTop is String && rawTop.trim().isNotEmpty ? rawTop.trim() : null;
     return ActivityGridCell(
       dow: _toInt(json['dow']),
       hour: _toInt(json['hour']),
       events: _toInt(json['events']),
       uniqueActors: _toInt(json['uniqueActors']),
+      topFeatureKey: topFeature,
     );
   }
 }
@@ -279,6 +287,9 @@ class ActivityGridCell {
 class ActivityGridReport {
   final int days;
   final String platform;
+  final int? tzOffsetMinutes;
+  final String? timeBasis;
+  final String? featureKey;
   final String generatedAt;
   final int maxEvents;
   final List<ActivityGridCell> cells;
@@ -286,6 +297,9 @@ class ActivityGridReport {
   const ActivityGridReport({
     required this.days,
     required this.platform,
+    this.tzOffsetMinutes,
+    this.timeBasis,
+    this.featureKey,
     required this.generatedAt,
     required this.maxEvents,
     required this.cells,
@@ -299,10 +313,17 @@ class ActivityGridReport {
             .map((e) => ActivityGridCell.fromJson(Map<String, dynamic>.from(e)))
             .toList(growable: false)
         : const <ActivityGridCell>[];
+    final rawFeature = json['featureKey'];
+    final featureKey = rawFeature is String && rawFeature.trim().isNotEmpty
+        ? rawFeature.trim()
+        : null;
 
     return ActivityGridReport(
       days: _toInt(json['days']),
       platform: _toStr(json['platform'], 'all'),
+      tzOffsetMinutes: (json['tzOffsetMinutes'] as num?)?.toInt(),
+      timeBasis: json['timeBasis'] is String ? json['timeBasis'] as String : null,
+      featureKey: featureKey,
       generatedAt: _toStr(json['generatedAt']),
       maxEvents: _toInt(json['maxEvents']),
       cells: cells,

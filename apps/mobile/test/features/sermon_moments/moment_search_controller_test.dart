@@ -154,6 +154,7 @@ void main() {
       'score': 0.88,
       'videoId': 'vid-1',
       'latencySinceSearchMs': 2500,
+      'tzOffsetMinutes': 330,
     });
   });
 

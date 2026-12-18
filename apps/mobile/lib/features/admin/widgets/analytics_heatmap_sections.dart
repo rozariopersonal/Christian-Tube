@@ -765,11 +765,26 @@ class NudgeFunnelSection extends StatelessWidget {
   }
 }
 
-/// Horizontally scrollable 7x24 UTC day-of-week x hour activity heatmap grid.
+/// Horizontally scrollable 7x24 day-of-week x hour activity heatmap grid.
 class ActivityGridSection extends StatelessWidget {
   final ActivityGridReport report;
+  final String? selectedFeatureKey;
+  final ValueChanged<String?>? onFeatureChanged;
+  final List<MaintenanceWindowItem> recommendedWindows;
+  final AdminTimeMode timeMode;
+  final int localTzOffsetMinutes;
+  final bool enabled;
 
-  const ActivityGridSection({super.key, required this.report});
+  const ActivityGridSection({
+    super.key,
+    required this.report,
+    this.selectedFeatureKey,
+    this.onFeatureChanged,
+    this.recommendedWindows = const <MaintenanceWindowItem>[],
+    this.timeMode = AdminTimeMode.ops,
+    this.localTzOffsetMinutes = 0,
+    this.enabled = true,
+  });
 
   static const List<String> _dayLabels = [
     'Sun',
@@ -781,6 +796,52 @@ class ActivityGridSection extends StatelessWidget {
     'Sat',
   ];
 
+  static const List<(String, String)> _featureFilterOptions = [
+    ('all', 'All Features'),
+    ('bible_reader', 'Bible Reader'),
+    ('video_player', 'Video Player'),
+    ('video_feed', 'Video Feed'),
+    ('shorts', 'Shorts'),
+    ('audio_sermons', 'Audio Sermons'),
+    ('books', 'Books'),
+    ('songs', 'Worship Songs'),
+    ('bible_study', 'Bible Study'),
+    ('words_feed', 'Daily Words'),
+    ('sermon_rag', 'Ask Sermons AI'),
+  ];
+
+  static String _featureLabel(String key) {
+    for (final option in _featureFilterOptions) {
+      if (option.$1 == key) return option.$2;
+    }
+    return key;
+  }
+
+  String _resolveTzLabel() {
+    if (report.timeBasis == 'user_local' ||
+        timeMode == AdminTimeMode.userLocal) {
+      return 'Local Time';
+    }
+    final offset = report.tzOffsetMinutes ??
+        timeMode.resolveOffsetMinutes(localTzOffsetMinutes);
+    return formatUtcOffset(offset);
+  }
+
+  Set<(int, int)> _buildMaintCellSet() {
+    final result = <(int, int)>{};
+    for (final w in recommendedWindows) {
+      final dow = ((w.dow % 7) + 7) % 7;
+      final h1 = ((w.startHour % 24) + 24) % 24;
+      result.add((dow, h1));
+      if (h1 < 23) {
+        result.add((dow, h1 + 1));
+      } else {
+        result.add(((dow + 1) % 7, 0));
+      }
+    }
+    return result;
+  }
+
   @override
   Widget build(BuildContext context) {
     final tokens = context.tokens;
@@ -788,16 +849,69 @@ class ActivityGridSection extends StatelessWidget {
     final cellLookup = <(int, int), ActivityGridCell>{
       for (final cell in report.cells) (cell.dow, cell.hour): cell,
     };
+    final maintCells = _buildMaintCellSet();
+    final tzLabel = _resolveTzLabel();
+    final effectiveSelected = (selectedFeatureKey == null ||
+            selectedFeatureKey!.trim().isEmpty)
+        ? 'all'
+        : selectedFeatureKey!.trim();
+
+    final filterOptions = <(String, String)>[
+      ..._featureFilterOptions,
+      if (!_featureFilterOptions.any((o) => o.$1 == effectiveSelected))
+        (effectiveSelected, effectiveSelected),
+    ];
+
+    final subtitle = maintCells.isNotEmpty
+        ? 'Green-outlined cells mark recommended maintenance windows · $tzLabel'
+        : 'Tap or hover any hour cell for events, actors & top feature · $tzLabel';
 
     return _SectionCard(
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          const _SectionHeader(
+          _SectionHeader(
             icon: Icons.grid_on_rounded,
-            title: '7×24 UTC Activity Grid',
-            subtitle: 'Tap or hover any hour cell for event and actor counts',
+            title: '7×24 Activity Grid',
+            subtitle: subtitle,
           ),
+          if (onFeatureChanged != null) ...[
+            const SizedBox(height: 10),
+            Container(
+              padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 2),
+              decoration: BoxDecoration(
+                color: tokens.surfaceVariant,
+                borderRadius: BorderRadius.circular(10),
+                border: Border.all(color: tokens.surfaceBorder),
+              ),
+              child: DropdownButtonHideUnderline(
+                child: DropdownButton<String>(
+                  value: effectiveSelected,
+                  isDense: true,
+                  dropdownColor: tokens.surface,
+                  style: TextStyle(
+                    fontSize: 13,
+                    fontWeight: FontWeight.w600,
+                    color: tokens.onSurface,
+                  ),
+                  iconEnabledColor: tokens.onSurfaceMuted,
+                  onChanged: enabled
+                      ? (val) {
+                          if (val == null) return;
+                          onFeatureChanged!(val == 'all' ? null : val);
+                        }
+                      : null,
+                  items: [
+                    for (final opt in filterOptions)
+                      DropdownMenuItem<String>(
+                        value: opt.$1,
+                        child: Text(opt.$2),
+                      ),
+                  ],
+                ),
+              ),
+            ),
+          ],
           const SizedBox(height: 12),
           SingleChildScrollView(
             scrollDirection: Axis.horizontal,
@@ -840,9 +954,13 @@ class ActivityGridSection extends StatelessWidget {
                         _ActivityCellBox(
                           dayLabel: _dayLabels[dow],
                           hour: hour,
+                          tzLabel: tzLabel,
                           cell: cellLookup[(dow, hour)],
                           maxEvents: report.maxEvents,
+                          isRecommendedMaint: maintCells.contains((dow, hour)),
+                          featureLabelResolver: _featureLabel,
                           primaryColor: colorScheme.primary,
+                          maintColor: colorScheme.tertiary,
                           emptyColor: tokens.surfaceVariant,
                           borderColor: tokens.surfaceBorder,
                         ),
@@ -882,6 +1000,23 @@ class ActivityGridSection extends StatelessWidget {
                 'High (peak ${report.maxEvents})',
                 style: TextStyle(fontSize: 13, color: tokens.onSurfaceMuted),
               ),
+              if (maintCells.isNotEmpty) ...[
+                const SizedBox(width: 12),
+                Container(
+                  width: 14,
+                  height: 14,
+                  margin: const EdgeInsets.only(right: 5),
+                  decoration: BoxDecoration(
+                    color: tokens.surfaceVariant,
+                    borderRadius: BorderRadius.circular(3),
+                    border: Border.all(color: colorScheme.tertiary, width: 1.8),
+                  ),
+                ),
+                Text(
+                  'Maint. window',
+                  style: TextStyle(fontSize: 13, color: tokens.onSurfaceMuted),
+                ),
+              ],
             ],
           ),
         ],
@@ -893,18 +1028,26 @@ class ActivityGridSection extends StatelessWidget {
 class _ActivityCellBox extends StatelessWidget {
   final String dayLabel;
   final int hour;
+  final String tzLabel;
   final ActivityGridCell? cell;
   final int maxEvents;
+  final bool isRecommendedMaint;
+  final String Function(String key) featureLabelResolver;
   final Color primaryColor;
+  final Color maintColor;
   final Color emptyColor;
   final Color borderColor;
 
   const _ActivityCellBox({
     required this.dayLabel,
     required this.hour,
+    required this.tzLabel,
     required this.cell,
     required this.maxEvents,
+    required this.isRecommendedMaint,
+    required this.featureLabelResolver,
     required this.primaryColor,
+    required this.maintColor,
     required this.emptyColor,
     required this.borderColor,
   });
@@ -913,29 +1056,46 @@ class _ActivityCellBox extends StatelessWidget {
   Widget build(BuildContext context) {
     final events = cell?.events ?? 0;
     final actors = cell?.uniqueActors ?? 0;
+    final topKey = cell?.topFeatureKey;
+    final topLabel = topKey != null ? featureLabelResolver(topKey) : null;
     final ratio = maxEvents > 0 ? (events / maxEvents).clamp(0.0, 1.0) : 0.0;
     final fillColor = events == 0
         ? emptyColor
         : primaryColor.withValues(alpha: 0.18 + (0.82 * ratio));
-    final message =
-        '$dayLabel ${hour.toString().padLeft(2, '0')}:00 UTC · $events events · $actors actors';
 
-    return Tooltip(
-      message: message,
-      child: GestureDetector(
-        onTap: () {
-          ScaffoldMessenger.of(context)
-            ..hideCurrentSnackBar()
-            ..showSnackBar(SnackBar(content: Text(message)));
-        },
-        child: Container(
-          width: 21,
-          height: 21,
-          margin: const EdgeInsets.symmetric(horizontal: 1.5),
-          decoration: BoxDecoration(
-            color: fillColor,
-            borderRadius: BorderRadius.circular(4),
-            border: Border.all(color: borderColor, width: 0.5),
+    final parts = <String>[
+      '$dayLabel ${hour.toString().padLeft(2, '0')}:00 $tzLabel',
+      '$events events',
+      '$actors actors',
+      if (topKey != null && topLabel != null)
+        topLabel == topKey ? 'Top: $topKey' : 'Top: $topLabel ($topKey)',
+      if (isRecommendedMaint) 'Recommended maintenance window',
+    ];
+    final message = parts.join(' · ');
+
+    return Semantics(
+      label: message,
+      button: true,
+      child: Tooltip(
+        message: message,
+        child: GestureDetector(
+          onTap: () {
+            ScaffoldMessenger.of(context)
+              ..hideCurrentSnackBar()
+              ..showSnackBar(SnackBar(content: Text(message)));
+          },
+          child: Container(
+            width: 21,
+            height: 21,
+            margin: const EdgeInsets.symmetric(horizontal: 1.5),
+            decoration: BoxDecoration(
+              color: fillColor,
+              borderRadius: BorderRadius.circular(4),
+              border: Border.all(
+                color: isRecommendedMaint ? maintColor : borderColor,
+                width: isRecommendedMaint ? 1.8 : 0.5,
+              ),
+            ),
           ),
         ),
       ),

@@ -7,6 +7,7 @@ import 'package:mobile/core/api/api_client.dart';
 import 'package:mobile/core/theme/app_tokens.dart';
 import 'package:mobile/features/admin/controllers/admin_analytics_controller.dart';
 import 'package:mobile/features/admin/models/admin_analytics_models.dart';
+import 'package:mobile/features/admin/models/usage_trends_models.dart';
 import 'package:mobile/features/admin/screens/admin_analytics_screen.dart';
 import 'package:mobile/features/admin/services/admin_analytics_route_guard.dart';
 import 'package:mobile/features/admin/services/admin_analytics_service.dart';
@@ -104,6 +105,9 @@ class _FakeAdminAnalyticsService extends AdminAnalyticsService {
   Future<ActivityGridReport> getActivityGrid({
     int days = 30,
     String platform = 'all',
+    int tzOffsetMinutes = 0,
+    String timeBasis = 'ops',
+    String? featureKey,
   }) async {
     return _sampleActivityGrid(days: days, platform: platform);
   }
@@ -126,6 +130,16 @@ class _FakeAdminAnalyticsService extends AdminAnalyticsService {
       throw Exception('AI search quality endpoint unavailable');
     }
     return _sampleAiSearchQuality(days: days, platform: platform);
+  }
+
+  @override
+  Future<UsageTrendsData> fetchUsageTrends({
+    int days = 30,
+    String platform = 'all',
+    int tzOffsetMinutes = 0,
+    String timeBasis = 'ops',
+  }) async {
+    return const UsageTrendsData.empty();
   }
 
   @override
