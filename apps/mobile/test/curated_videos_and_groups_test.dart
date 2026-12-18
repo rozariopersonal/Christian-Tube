@@ -1117,6 +1117,25 @@ void main() {
       );
     }
 
+    testWidgets('admin Requests tab shows only channel requests', (tester) async {
+      await tester.pumpWidget(
+        _wrapAtWidth(
+          600,
+          ChannelsScreen(authService: _FakeAuthService(isAdmin: true)),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      expect(find.byTooltip('Add Channel Directly'), findsOneWidget);
+      await tester.tap(find.text('Requests'));
+      await tester.pumpAndSettle();
+
+      expect(find.text('No channel requests'), findsOneWidget);
+      expect(find.text('Video Requests'), findsNothing);
+      expect(find.textContaining('Videos ('), findsNothing);
+      expect(tester.takeException(), isNull);
+    });
+
     testWidgets('ContentFilterSheet toggles group chips inside sheet', (tester) async {
       const groups = [
         FilterGroupOption(

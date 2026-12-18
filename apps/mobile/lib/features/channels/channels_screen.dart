@@ -28,11 +28,13 @@ const double kChannelCardGridExtent = 300;
 class ChannelsScreen extends StatefulWidget {
   final String? initialTab;
   final String? initialRequestKind;
+  final AuthService? authService;
 
   const ChannelsScreen({
     super.key,
     this.initialTab,
     this.initialRequestKind,
+    this.authService,
   });
 
   @override
@@ -42,7 +44,7 @@ class ChannelsScreen extends StatefulWidget {
 class _ChannelsScreenState extends State<ChannelsScreen>
     with SingleTickerProviderStateMixin {
   final ChannelService _channelService = ChannelService();
-  final AuthService _authService = AuthService();
+  late final AuthService _authService = widget.authService ?? AuthService();
   final TextEditingController _searchController = TextEditingController();
   late TabController _tabController;
   String _searchQuery = '';
