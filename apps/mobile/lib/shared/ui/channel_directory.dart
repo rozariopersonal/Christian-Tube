@@ -251,9 +251,6 @@ class ChannelDirectoryRow extends StatelessWidget {
                   ),
                 if (hasAdminActions && onToggleActive != null)
                   _ChannelAdminAction(
-                    icon: channel.isActive
-                        ? Icons.pause_circle_outline
-                        : Icons.play_circle_outline,
                     label: channel.isActive ? 'Suspend' : 'Restore',
                     tooltip: channel.isActive
                         ? 'Suspend channel'
@@ -262,7 +259,6 @@ class ChannelDirectoryRow extends StatelessWidget {
                   ),
                 if (hasAdminActions && onRemove != null)
                   _ChannelAdminAction(
-                    icon: Icons.delete_outline,
                     label: 'Remove',
                     tooltip: 'Remove channel',
                     color: theme.colorScheme.error,
@@ -284,14 +280,12 @@ class ChannelDirectoryRow extends StatelessWidget {
 }
 
 class _ChannelAdminAction extends StatelessWidget {
-  final IconData icon;
   final String label;
   final String tooltip;
   final Color? color;
   final VoidCallback onPressed;
 
   const _ChannelAdminAction({
-    required this.icon,
     required this.label,
     required this.tooltip,
     required this.onPressed,
@@ -312,14 +306,7 @@ class _ChannelAdminAction extends StatelessWidget {
             textStyle: const TextStyle(fontSize: 13),
             foregroundColor: color ?? context.tokens.onSurface,
           ),
-          child: Row(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              Icon(icon, size: 18),
-              const SizedBox(width: 4),
-              Flexible(child: Text(label, semanticsLabel: tooltip)),
-            ],
-          ),
+          child: Text(label, semanticsLabel: tooltip),
         ),
       );
 }
