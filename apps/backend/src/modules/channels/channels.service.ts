@@ -17,6 +17,7 @@ import { CacheService } from '../cache/cache.service';
 import { VideoVectorService } from '../video-vector/video-vector.service';
 import { ChannelNoticesService } from '../notifications/channel-notices.service';
 import { AdminPushService } from '../notifications/admin-push.service';
+import { channelWithLanguages, explicitChannelLanguages, legacyChannelLanguage } from './channel-languages';
 
 @Injectable()
 export class ChannelsService {
@@ -40,7 +41,7 @@ export class ChannelsService {
 
   async findAll(type?: 'VIDEO' | 'SHORT' | 'ALL') {
     if (this.cache) {
-      return this.cache.getOrSet('channels', `list:${type || 'ALL'}`, 86400, () =>
+      return this.cache.getOrSet('channels', `list:v2:${type || 'ALL'}`, 86400, () =>
         this.findAllUncached(type),
       );
     }
@@ -64,7 +65,7 @@ export class ChannelsService {
     });
 
     const mapped = channels.map((c: any) => ({
-      ...c,
+      ...channelWithLanguages(c),
       videoCount: c._count?.videos ?? 0,
       hasShorts: Array.isArray(c.videos) && c.videos.length > 0,
     }));
@@ -94,7 +95,7 @@ export class ChannelsService {
     });
 
     return channels.map((c: any) => ({
-      ...c,
+      ...channelWithLanguages(c),
       videoCount: c._count?.videos ?? 0,
       hasShorts: Array.isArray(c.videos) && c.videos.length > 0,
     }));
@@ -102,7 +103,7 @@ export class ChannelsService {
 
   async findOne(id: string) {
     if (this.cache) {
-      return this.cache.getOrSet('channels', `detail:${id}`, 86400, () =>
+      return this.cache.getOrSet('channels', `detail:v2:${id}`, 86400, () =>
         this.findOneUncached(id),
       );
     }
@@ -124,7 +125,7 @@ export class ChannelsService {
     }
 
     return {
-      ...channel,
+      ...channelWithLanguages(channel),
       videoCount: channel._count.videos,
     };
   }
@@ -421,6 +422,7 @@ export class ChannelsService {
     name?: string;
     category?: string;
     language?: string;
+    languages?: unknown;
     adminEmail?: string;
   }) {
     const rawUrl = (data.channelUrl || '').trim();
@@ -428,6 +430,11 @@ export class ChannelsService {
       throw new BadRequestException('Channel URL or ID is required');
     }
 
+    const classification = data.languages !== undefined
+      ? explicitChannelLanguages(data.languages)
+      : typeof data.language === 'string'
+        ? legacyChannelLanguage(data.language)
+        : {};
     const resolved = await this.resolveChannelInfo(rawUrl);
     const channelId = resolved?.id || rawUrl;
     const channelName = data.name || resolved?.name || channelId;
@@ -440,7 +447,7 @@ export class ChannelsService {
       update: {
         name: channelName,
         category: data.category || 'General',
-        language: data.language || 'English',
+        ...classification,
         thumbnail: thumbnail,
         description: description,
         subscriberCount: subscriberCount,
@@ -451,7 +458,7 @@ export class ChannelsService {
         noticePending: true,
         name: channelName,
         category: data.category || 'General',
-        language: data.language || 'English',
+        ...classification,
         thumbnail: thumbnail,
         description: description,
         subscriberCount: subscriberCount,
@@ -474,8 +481,23 @@ export class ChannelsService {
     return {
       status: 'success',
       message: 'Channel successfully added and video ingestion started',
-      channel,
+      channel: channelWithLanguages(channel),
     };
+  }
+
+  async setChannelLanguages(id: string, languages: unknown) {
+    const classification = explicitChannelLanguages(languages);
+    const channel = await this.prisma.channel.update({
+      where: { id },
+      data: classification,
+    }).catch((error: unknown) => {
+      if (error instanceof Prisma.PrismaClientKnownRequestError && error.code === 'P2025') {
+        throw new NotFoundException('Channel not found');
+      }
+      throw error;
+    });
+    await this.cache?.invalidate('channels');
+    return { status: 'success', channel: channelWithLanguages(channel) };
   }
 
   async syncChannel(id: string) {
@@ -663,7 +685,7 @@ export class ChannelsService {
     return {
       channelIds: rows.map((r) => r.channelId),
       channels: rows.map((r) => ({
-        ...r.channel,
+        ...channelWithLanguages(r.channel),
         videoCount: r.channel._count.videos,
         isSubscribed: true,
       })),
