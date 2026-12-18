@@ -59,6 +59,30 @@ describe('Moments Ask AI', () => {
     return { fixture, component };
   }
 
+  it('keeps idle, active, failed, and submitted-empty searches distinct', async () => {
+    const { fixture, component } = setup();
+    const root = fixture.nativeElement as HTMLElement;
+    expect(root.textContent).toContain('Type to search');
+    expect(root.querySelector('ca-empty-state')).toBeNull();
+
+    search.mockRejectedValueOnce(new Error('Connection lost'));
+    const pending = component.loadMore(true);
+    fixture.detectChanges();
+    expect(root.querySelector('[role=status]')?.textContent).toContain('Searching');
+    await pending;
+    fixture.detectChanges();
+    expect(root.querySelector('[role=alert]')?.textContent).toContain('Search failed');
+
+    search.mockResolvedValueOnce([]);
+    root.querySelector<HTMLButtonElement>('ca-error-state button')!.click();
+    await fixture.whenStable();
+    fixture.detectChanges();
+    expect(search).toHaveBeenCalledTimes(2);
+    expect(root.querySelector('[role=alert]')).toBeNull();
+    expect(root.querySelector('ca-empty-state [role=status]')?.textContent)
+      .toContain('No results for "grace".');
+  });
+
   it('offers Ask AI as soon as moments load, without a caption lookup', async () => {
     const { fixture, component } = setup();
     await component.loadMore(true);
