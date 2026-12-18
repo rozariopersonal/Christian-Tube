@@ -52,6 +52,7 @@ class BibleTranslationList extends StatefulWidget {
     this.frequentIds = const [],
     this.enabled,
     this.disabledLabel,
+    this.embedded = false,
   });
 
   final List<BibleVersionMeta> catalog;
@@ -61,6 +62,9 @@ class BibleTranslationList extends StatefulWidget {
   final List<String> frequentIds;
   final bool Function(String)? enabled;
   final String? Function(String)? disabledLabel;
+
+  /// Allow the parent scroll view to handle scrolling in a page.
+  final bool embedded;
 
   @override
   State<BibleTranslationList> createState() => _BibleTranslationListState();
@@ -96,110 +100,108 @@ class _BibleTranslationListState extends State<BibleTranslationList> {
       final key = id.toUpperCase();
       if (byId.containsKey(key) && seen.add(key)) frequent.add(byId[key]!);
     }
-    return Column(
+    final search = PillSearchField(
+      hintText: 'Search translation, code, or language...',
+      onChanged: (value) => setState(() {
+        _query = value.trim();
+        _expanded.clear();
+      }),
+    );
+    final results = ListView(
+      primary: false,
+      shrinkWrap: widget.embedded,
+      physics: widget.embedded ? const NeverScrollableScrollPhysics() : null,
       children: [
-        PillSearchField(
-          hintText: 'Search translation, code, or language...',
-          onChanged: (value) => setState(() {
-            _query = value.trim();
-            _expanded.clear();
-          }),
-        ),
-        const SizedBox(height: 8),
-        Expanded(
-          child: ListView(
-            children: [
-              if (_query.isEmpty && frequent.isNotEmpty) ...[
-                Text(
-                  'Frequently used',
-                  style: Theme.of(context).textTheme.titleMedium,
-                ),
-                SingleChildScrollView(
-                  scrollDirection: Axis.horizontal,
-                  child: Row(
-                    children: [
-                      for (final v in frequent) ...[
-                        AppChoiceChip(
-                          label: v.id,
-                          selected: _selected(v.id),
-                          showCheckmark: false,
-                          onSelected: widget.enabled?.call(v.id) == false
-                              ? null
-                              : (_) => widget.onSelect(v.id),
-                        ),
-                        const SizedBox(width: 8),
-                      ],
-                    ],
+        if (_query.isEmpty && frequent.isNotEmpty) ...[
+          Text(
+            'Frequently used',
+            style: Theme.of(context).textTheme.titleMedium,
+          ),
+          SingleChildScrollView(
+            scrollDirection: Axis.horizontal,
+            child: Row(
+              children: [
+                for (final v in frequent) ...[
+                  AppChoiceChip(
+                    label: v.id,
+                    selected: _selected(v.id),
+                    showCheckmark: false,
+                    onSelected: widget.enabled?.call(v.id) == false
+                        ? null
+                        : (_) => widget.onSelect(v.id),
                   ),
-                ),
+                  const SizedBox(width: 8),
+                ],
               ],
-              if (matches.isEmpty)
-                Padding(
-                  padding: const EdgeInsets.all(24),
-                  child: Text(
-                    'No matching translations',
-                    style: Theme.of(context).textTheme.bodyMedium
-                        ?.copyWith(color: tokens.onSurfaceMuted),
-                  ),
-                ),
-              for (final language in languages) ...[
-                Builder(
-                  builder: (context) {
-                    final versions = groups[language]!;
-                    final expanded =
-                        _expanded[language] ??
-                        (_query.isNotEmpty ||
-                            versions.any((v) => _selected(v.id)));
-                    return Column(
-                      children: [
-                        Semantics(
-                          button: true,
-                          expanded: expanded,
-                          child: InkWell(
-                            onTap: () =>
-                                setState(() => _expanded[language] = !expanded),
-                            child: Padding(
-                              padding: const EdgeInsets.symmetric(vertical: 12),
-                              child: Row(
-                                children: [
-                                  Expanded(
-                                    child: Text(
-                                      language,
-                                      style: Theme.of(context)
-                                          .textTheme
-                                          .titleMedium,
-                                    ),
-                                  ),
-                                  Icon(
-                                    expanded
-                                        ? Icons.expand_less
-                                        : Icons.expand_more,
-                                    color: tokens.onSurfaceMuted,
-                                  ),
-                                ],
+            ),
+          ),
+        ],
+        if (matches.isEmpty)
+          Padding(
+            padding: const EdgeInsets.all(24),
+            child: Text(
+              'No matching translations',
+              style: Theme.of(context)
+                  .textTheme
+                  .bodyMedium
+                  ?.copyWith(color: tokens.onSurfaceMuted),
+            ),
+          ),
+        for (final language in languages) ...[
+          Builder(
+            builder: (context) {
+              final versions = groups[language]!;
+              final expanded = _expanded[language] ??
+                  (_query.isNotEmpty || versions.any((v) => _selected(v.id)));
+              return Column(
+                children: [
+                  Semantics(
+                    button: true,
+                    expanded: expanded,
+                    child: InkWell(
+                      onTap: () =>
+                          setState(() => _expanded[language] = !expanded),
+                      child: Padding(
+                        padding: const EdgeInsets.symmetric(vertical: 12),
+                        child: Row(
+                          children: [
+                            Expanded(
+                              child: Text(
+                                language,
+                                style: Theme.of(context).textTheme.titleMedium,
                               ),
                             ),
-                          ),
-                        ),
-                        if (expanded)
-                          for (final v
-                              in (versions
-                                ..sort((a, b) => a.name.compareTo(b.name))))
-                            _VersionRow(
-                              version: v,
-                              selected: _selected(v.id),
-                              enabled: widget.enabled?.call(v.id) ?? true,
-                              disabledLabel: widget.disabledLabel?.call(v.id),
-                              onTap: () => widget.onSelect(v.id),
+                            Icon(
+                              expanded ? Icons.expand_less : Icons.expand_more,
+                              color: tokens.onSurfaceMuted,
                             ),
-                      ],
-                    );
-                  },
-                ),
-              ],
-            ],
+                          ],
+                        ),
+                      ),
+                    ),
+                  ),
+                  if (expanded)
+                    for (final v
+                        in (versions..sort((a, b) => a.name.compareTo(b.name))))
+                      _VersionRow(
+                        version: v,
+                        selected: _selected(v.id),
+                        enabled: widget.enabled?.call(v.id) ?? true,
+                        disabledLabel: widget.disabledLabel?.call(v.id),
+                        onTap: () => widget.onSelect(v.id),
+                      ),
+                ],
+              );
+            },
           ),
-        ),
+        ],
+      ],
+    );
+    return Column(
+      children: [
+        search,
+        const SizedBox(height: 8),
+        if (widget.embedded) results else Expanded(child: results),
       ],
     );
   }
