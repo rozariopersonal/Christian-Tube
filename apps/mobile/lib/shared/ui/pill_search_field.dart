@@ -93,7 +93,6 @@ class _PillSearchFieldState extends State<PillSearchField> {
           borderRadius: BorderRadius.circular(widget.inlineSubmit ? 999 : 24),
           border: Border.all(
             color: focus.hasFocus ? tokens.accent : tokens.surfaceBorder,
-            width: focus.hasFocus ? 2 : 1,
           ),
         ),
         child: Padding(

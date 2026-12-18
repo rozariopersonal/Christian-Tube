@@ -155,7 +155,7 @@ void main() {
       expectEven(5);
       focus.requestFocus();
       await tester.pump();
-      expectEven(6);
+      expectEven(5);
       expect(tester.takeException(), isNull);
     });
   }
