@@ -122,6 +122,8 @@ class ChannelDirectoryHeading extends StatelessWidget {
       );
 }
 
+enum ChannelAdminAction { remove, suspend, restore }
+
 class ChannelDirectoryRow extends StatelessWidget {
   final Channel channel;
   final ChannelRowMode mode;
@@ -132,6 +134,7 @@ class ChannelDirectoryRow extends StatelessWidget {
   final VoidCallback? onFavourite;
   final VoidCallback? onToggleActive;
   final VoidCallback? onRemove;
+  final ChannelAdminAction? pendingAdminAction;
 
   const ChannelDirectoryRow({
     super.key,
@@ -144,6 +147,7 @@ class ChannelDirectoryRow extends StatelessWidget {
     this.onFavourite,
     this.onToggleActive,
     this.onRemove,
+    this.pendingAdminAction,
   });
 
   @override
@@ -152,7 +156,17 @@ class ChannelDirectoryRow extends StatelessWidget {
     final hasAdminActions = !onboarding && (onToggleActive != null || onRemove != null);
     final tokens = context.tokens;
     final theme = Theme.of(context);
-    final title = channel.isActive ? channel.title : '${channel.title} (Suspended)';
+    final suspendedBadge = hasAdminActions && !channel.isActive;
+    final pending = hasAdminActions ? pendingAdminAction : null;
+    final title = channel.isActive || suspendedBadge
+        ? channel.title
+        : '${channel.title} (Suspended)';
+    final titleText = Text(
+      title,
+      maxLines: 2,
+      overflow: TextOverflow.ellipsis,
+      style: theme.textTheme.titleSmall?.copyWith(fontWeight: FontWeight.w700),
+    );
     final count = channel.videoCount;
     final metadata = theme.textTheme.bodySmall?.copyWith(color: tokens.onSurfaceMuted);
 
@@ -177,8 +191,33 @@ class ChannelDirectoryRow extends StatelessWidget {
                       child: Column(
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
-                          Text(title, maxLines: 2, overflow: TextOverflow.ellipsis,
-                            style: theme.textTheme.titleSmall?.copyWith(fontWeight: FontWeight.w700)),
+                          if (suspendedBadge)
+                            Wrap(
+                              spacing: 8,
+                              runSpacing: 4,
+                              crossAxisAlignment: WrapCrossAlignment.center,
+                              children: [
+                                titleText,
+                                DecoratedBox(
+                                  decoration: BoxDecoration(
+                                    color: theme.colorScheme.errorContainer,
+                                    borderRadius: BorderRadius.circular(12),
+                                  ),
+                                  child: Padding(
+                                    padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+                                    child: Text(
+                                      'Suspended',
+                                      style: theme.textTheme.labelSmall?.copyWith(
+                                        color: theme.colorScheme.onErrorContainer,
+                                        fontWeight: FontWeight.w600,
+                                      ),
+                                    ),
+                                  ),
+                                ),
+                              ],
+                            )
+                          else
+                            titleText,
                           const SizedBox(height: 4),
                           Wrap(
                             spacing: 10,
@@ -256,14 +295,20 @@ class ChannelDirectoryRow extends StatelessWidget {
                     tooltip: channel.isActive
                         ? 'Suspend channel'
                         : 'Restore channel',
-                    onPressed: onToggleActive!,
+                    onPressed: pending == null ? onToggleActive : null,
+                    progressLabel: switch (pending) {
+                      ChannelAdminAction.suspend => 'Suspending channel',
+                      ChannelAdminAction.restore => 'Restoring channel',
+                      _ => null,
+                    },
                   ),
                 if (hasAdminActions && onRemove != null)
                   _ChannelAdminAction(
                     label: 'Remove',
                     tooltip: 'Remove channel',
                     color: theme.colorScheme.error,
-                    onPressed: onRemove!,
+                    onPressed: pending == null ? onRemove : null,
+                    progressLabel: pending == ChannelAdminAction.remove ? 'Removing channel' : null,
                   ),
                 ];
                 final useSingleRow = hasAdminActions &&
@@ -310,13 +355,15 @@ class _ChannelAdminAction extends StatelessWidget {
   final String label;
   final String tooltip;
   final Color? color;
-  final VoidCallback onPressed;
+  final VoidCallback? onPressed;
+  final String? progressLabel;
 
   const _ChannelAdminAction({
     required this.label,
     required this.tooltip,
     required this.onPressed,
     this.color,
+    this.progressLabel,
   });
 
   @override
@@ -332,7 +379,16 @@ class _ChannelAdminAction extends StatelessWidget {
             padding: const EdgeInsets.symmetric(horizontal: 4),
             foregroundColor: color ?? context.tokens.onSurface,
           ),
-          child: Text(
+          child: progressLabel != null
+              ? SizedBox(
+                  height: 18,
+                  width: 18,
+                  child: CircularProgressIndicator(
+                    strokeWidth: 2,
+                    semanticsLabel: progressLabel,
+                  ),
+                )
+              : Text(
             label,
             semanticsLabel: tooltip,
             style: Theme.of(context).textTheme.labelLarge?.copyWith(
