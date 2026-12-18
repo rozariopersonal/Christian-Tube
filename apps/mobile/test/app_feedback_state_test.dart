@@ -8,8 +8,6 @@ void main() {
   testWidgets('feedback distinctions remain readable and announced', (
     tester,
   ) async {
-    final semantics = tester.ensureSemantics();
-    addTearDown(semantics.dispose);
     await tester.binding.setSurfaceSize(const Size(320, 250));
     addTearDown(() => tester.binding.setSurfaceSize(null));
 
