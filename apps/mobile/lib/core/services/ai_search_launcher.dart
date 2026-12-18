@@ -93,10 +93,16 @@ class AiSearchLauncher {
     required List<({String videoId, int startSeconds})> moments,
     String? responseLanguage,
     AskAiDetail detail = AskAiDetail.detailed,
+    bool matchedExcerptsOnly = false,
   }) {
     final langLine =
         '${_responseLanguagePrefix(responseLanguage)}$_sourceGrounding';
-    String headerFor(String query) => detail == AskAiDetail.quickSummary
+    String headerFor(String query) => matchedExcerptsOnly
+        ? '${_responseLanguagePrefix(responseLanguage)}Question: "$query"\n\n'
+            'Answer using only the matched sermon excerpts at the timestamps below. '
+            'Cite the timestamps you use. If the excerpts do not answer the question, say so. '
+            '${detail == AskAiDetail.quickSummary ? 'Use 3–5 concise bullet points.' : 'Explain the main points and practical takeaways.'}\n\nMoments:\n'
+        : detail == AskAiDetail.quickSummary
         ? '${langLine}Question: "$query"\n\n'
             'Answer briefly in 3–5 bullet points using the timestamped excerpts. Cite the relevant moments.\n\nMoments:\n'
         : '${langLine}Question: "$query"\n\n'
@@ -218,6 +224,27 @@ class AiSearchLauncher {
         moments: moments,
         responseLanguage: options.responseLanguage,
         detail: options.detail,
+      ),
+    );
+  }
+
+  /// Search's shared action is about the matched timestamped excerpts,
+  /// not an analysis of every full sermon returned by the search engine.
+  static Future<void> launchMatchedMomentsSummary(
+    BuildContext context, {
+    required String userQuery,
+    required List<({String videoId, int startSeconds})> moments,
+  }) async {
+    final options = await AskAiOptions.choose(context, AskAiTarget.moments);
+    if (options == null || !context.mounted) return;
+    await _launchUri(
+      context,
+      buildMomentsSummaryUrl(
+        userQuery: userQuery,
+        moments: moments,
+        responseLanguage: options.responseLanguage,
+        detail: options.detail,
+        matchedExcerptsOnly: true,
       ),
     );
   }
