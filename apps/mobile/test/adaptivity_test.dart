@@ -192,7 +192,7 @@ void main() {
 
         final avatar = find.byType(SyncAvatarButton);
         if (ScreenClass.ofWidth(width).isCompact) {
-          expect(tester.widget<SyncAvatarButton>(avatar).radius, 13.5);
+          expect(tester.widget<SyncAvatarButton>(avatar).radius, 15);
         }
         final bell = find.byTooltip('Notifications');
         final channels = find.byTooltip('Channels');

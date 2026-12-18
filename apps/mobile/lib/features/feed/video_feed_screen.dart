@@ -354,7 +354,7 @@ class _VideoFeedScreenState extends State<VideoFeedScreen> {
                     key: TourTargetRegistry.instance.keyFor(TourKeySlot.feedSyncAvatar),
                     child: SyncAvatarButton(
                       authService: widget.authService,
-                      radius: _headerIconSize / 2,
+                      radius: _headerVisualSize / 2,
                     ),
                   ),
                 ),
