@@ -80,12 +80,15 @@ jobs:
 
       - name: Detect Channel & Changed Surfaces
         id: info
+        env:
+          RELEASE_PUSH_BEFORE: ${{ github.event.before }}
+          RELEASE_PUSH_HEAD: ${{ github.sha }}
         run: |
           SKIP_ALL="false"
           CHANNEL=""
 
           if [ "${{ github.event_name }}" = "push" ] && [ "${{ github.ref }}" = "refs/heads/develop" ]; then
-            # The develop-only caller runs the full Alpha pipeline on every push.
+            # Develop pushes default to a full Alpha release.
             CHANNEL="alpha"
           elif [ "${{ github.event_name }}" = "push" ] && [ "${{ github.ref }}" = "refs/heads/main" ]; then
             CHANNEL="beta"
@@ -102,8 +105,8 @@ jobs:
             IS_PRERELEASE="true"
           fi
 
-          # Automatic releases build every surface. Manual runs still honor
-          # their independent deployment switches.
+          # Full release by default; a new develop commit can explicitly opt in
+          # to an Android-only Alpha release.
           MOBILE="true"
           WEB="true"
           BACKEND="true"
@@ -111,6 +114,23 @@ jobs:
             MOBILE="${{ github.event.inputs.deploy_mobile }}"
             WEB="${{ github.event.inputs.deploy_web }}"
             BACKEND="${{ github.event.inputs.deploy_backend }}"
+          elif [ "$CHANNEL" = "alpha" ]; then
+            if ! [[ "$RELEASE_PUSH_BEFORE" =~ ^[0-9a-f]{40}$ && "$RELEASE_PUSH_HEAD" =~ ^[0-9a-f]{40}$ ]] ||
+               [ "$(git rev-parse --is-shallow-repository)" != "false" ] ||
+               [ "$(git rev-parse HEAD)" != "$RELEASE_PUSH_HEAD" ] ||
+               ! git merge-base --is-ancestor "$RELEASE_PUSH_BEFORE" "$RELEASE_PUSH_HEAD"; then
+              echo "::error::Cannot verify the develop push range; refusing to release."
+              exit 1
+            fi
+            if ! SUBJECTS=$(git log --format=%s "$RELEASE_PUSH_BEFORE..$RELEASE_PUSH_HEAD"); then
+              echo "::error::Cannot read the verified develop push range."
+              exit 1
+            fi
+            if grep -Fxq '[alpha android only]' <<< "$SUBJECTS"; then
+              echo "Android-only Alpha release explicitly requested by a new commit."
+              WEB="false"
+              BACKEND="false"
+            fi
           fi
 
           echo "skip_all=$SKIP_ALL" >> $GITHUB_OUTPUT
