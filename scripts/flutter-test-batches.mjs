@@ -11,8 +11,6 @@ const BATCH_TIMEOUT = '8m';
 // assertions in this suite pass when it is part of a multi-file coverage batch.
 // Keep it required with independent LCOV; do not reshuffle any other suites.
 const AUDIO_URL_TEST = path.join('test', 'audio_track_url_resolution_test.dart');
-const BIBLE_NAVIGATOR_TEST = path.join('test', 'bible_passage_navigator_test.dart');
-const BIBLE_VERSION_PILL_TEST = path.join('test', 'bible_version_pill_test.dart');
 const project = fileURLToPath(new URL('../apps/mobile/', import.meta.url));
 
 function discoverTests(root, directory = 'test') {
@@ -42,7 +40,7 @@ export function groupBatches(files, shardCount, batchesPerShard) {
   const groups = Array.from({ length: shardCount }, (_, i) =>
     batches.slice(i * batchesPerShard, (i + 1) * batchesPerShard));
   for (const group of groups) {
-    for (const isolated of [AUDIO_URL_TEST, BIBLE_NAVIGATOR_TEST, BIBLE_VERSION_PILL_TEST]) {
+    for (const isolated of [AUDIO_URL_TEST]) {
       const batch = group.find((files) => files.includes(isolated));
       if (batch && batch.length > 1) {
         batch.splice(batch.indexOf(isolated), 1);
@@ -115,10 +113,12 @@ export function mergeLineCoverage(reports) {
 // reporter is independent of the human log: a real assertion, load error,
 // or malformed/missing reporter output makes the batch fail, not retry.
 export function isCoverageVmCrash(log, jsonReport) {
-  if (!/getSourceReport: \(112\) Service has disappeared/.test(log) ||
+  const coverageFailure = /getSourceReport: \(112\) Service has disappeared/.test(log) &&
+    log.includes('CoverageCollector.collectCoverage');
+  const finalizationFailure = log.includes('unhandled error during finalization of test:');
+  if ((!coverageFailure && !finalizationFailure) ||
       !log.includes('Shell subprocess crashed with segmentation fault.') ||
       !log.includes('FlutterTesterTestDevice.finished') ||
-      !log.includes('CoverageCollector.collectCoverage') ||
       /❌[^\n]*\(failed\)/.test(log)) return false;
 
   let events;
@@ -184,7 +184,9 @@ function runShard(groups, shard, coverageDir) {
       let result;
       try {
         result = spawnSync('timeout', [
-          '--kill-after=10s', BATCH_TIMEOUT, 'flutter', 'test', '--no-pub',
+          '--kill-after=10s', BATCH_TIMEOUT, process.execPath,
+          fileURLToPath(new URL('./watch-flutter-coverage.mjs', import.meta.url)),
+          output, 'test', '--no-pub',
           '--coverage', '--concurrency=1', '--reporter=github',
           `--file-reporter=json:${events}`, `--coverage-path=${report(index)}`, ...files,
         ], { cwd: project, stdio: ['ignore', fd, fd] });

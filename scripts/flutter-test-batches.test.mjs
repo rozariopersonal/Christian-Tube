@@ -54,6 +54,15 @@ test('requires a native coverage crash and rejects mixed and unclassified failur
   ];
   const json = (xs) => xs.map((x) => JSON.stringify(x)).join('\n');
   assert.ok(isCoverageVmCrash(log, json(events)));
+  const finalization = [
+    'unhandled error during finalization of test:',
+    'Shell subprocess crashed with segmentation fault.',
+    'FlutterTesterTestDevice.finished',
+  ].join('\n');
+  assert.ok(isCoverageVmCrash(finalization, json(events)));
+  assert.equal(isCoverageVmCrash(finalization, json([...events, {
+    type: 'error', testID: 3, error: 'Expected true; Actual false',
+  }])), false);
   assert.equal(isCoverageVmCrash('timed out', json(events)), false);
   assert.equal(isCoverageVmCrash(log, ''), false);
   assert.equal(isCoverageVmCrash(log, json(events) + '\n{'), false);
@@ -132,21 +141,4 @@ test('isolates the native-teardown suite without changing other batches or makin
     const r = reportFor(shard, batch);
     return r.files.includes(audio) ? { ...r, report: '' } : r;
   }), /Missing or incomplete line coverage/);
-});
-
-test('isolates Bible coverage without dropping any suite', () => {
-  const bible = path.join('test', 'bible_passage_navigator_test.dart');
-  const pill = path.join('test', 'bible_version_pill_test.dart');
-  const audio = path.join('test', 'audio_track_url_resolution_test.dart');
-  const files = [bible, pill, audio, ...Array.from({ length: 40 }, (_, i) => `test/${i}_test.dart`)];
-  const groups = groupBatches(files, 4, 3);
-  for (const isolated of [bible, pill, audio]) {
-    const batches = groups.flat().filter((batch) => batch.includes(isolated));
-    assert.deepEqual(batches, [[isolated]]);
-  }
-  assert.deepEqual(groups.flat(2).sort(), [...files].sort());
-  assert.throws(() => mergeShardReports(groups, (shard, batch) => ({
-    files: groups[shard][batch - 1],
-    report: groups[shard][batch - 1].includes(bible) ? '' : one,
-  })), /incomplete line coverage/);
 });
