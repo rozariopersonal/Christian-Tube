@@ -195,6 +195,34 @@ describe('AnalyticsService & AnalyticsRollupService', () => {
   });
 
   describe('ingestBatch', () => {
+    it('records server-controlled time provenance for old, missing, and future events', async () => {
+      const now = new Date('2026-12-14T12:00:00Z');
+      jest.useFakeTimers().setSystemTime(now);
+      await service.ingestBatch({
+        deviceId: 'timestamp-device',
+        platform: 'android',
+        appVersion: '2.0',
+        events: [
+          { eventType: 'screen_view', featureKey: 'bible_reader', metadata: { keep: 'me', _analyticsOccurrenceSource: 'client' } },
+          { eventType: 'screen_view', featureKey: 'bible_reader', clientTimestamp: 'invalid' },
+          { eventType: 'screen_view', featureKey: 'bible_reader', clientTimestamp: '2026-12-14T13:00:00Z' },
+          { eventType: 'screen_view', featureKey: 'bible_reader', clientTimestamp: '2026-12-13T10:00:00Z', appVersion: '1.0',
+            metadata: { _analyticsOccurrenceSource: 'receipt' } },
+        ],
+      });
+      const [{ data }] = mockPrisma.analyticsEvent.createMany.mock.calls[0];
+      expect(data.map((row: { clientTimestamp: Date }) => row.clientTimestamp))
+        .toEqual([now, now, now, new Date('2026-12-13T10:00:00Z')]);
+      expect(data.map((row: { appVersion: string }) => row.appVersion))
+        .toEqual(['2.0', '2.0', '2.0', '1.0']);
+      expect(data.map((row: { metadata: unknown }) => row.metadata)).toEqual([
+        { keep: 'me', _analyticsOccurrenceSource: 'receipt' },
+        { _analyticsOccurrenceSource: 'receipt' },
+        { _analyticsOccurrenceSource: 'receipt' },
+        { _analyticsOccurrenceSource: 'client' },
+      ]);
+    });
+
     it('ingests guest batch with d:<deviceId> and computes setting isDefaultValue', async () => {
       const dto: IngestAnalyticsBatchDto = {
         deviceId: 'device-abc-123',

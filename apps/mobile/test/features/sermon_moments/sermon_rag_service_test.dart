@@ -41,6 +41,8 @@ Dio _configDio({
 }
 
 void main() {
+  final expectedTzOffsetMinutes = DateTime.now().timeZoneOffset.inMinutes;
+
   TestWidgetsFlutterBinding.ensureInitialized();
 
   test('caches config and force refreshes when requested', () async {
@@ -265,6 +267,7 @@ void main() {
         'degraded': false,
         'isExpandedQuery': false,
         'isReformulation': true,
+        'tzOffsetMinutes': expectedTzOffsetMinutes,
       });
 
       final expEv = telemetry.events[1];
