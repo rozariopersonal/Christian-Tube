@@ -6,6 +6,7 @@ import 'package:mobile/features/bible/controllers/bible_search_controller.dart';
 import 'package:mobile/features/bible/models/bible_search_hit.dart';
 import 'package:mobile/features/bible/screens/bible_search_screen.dart';
 import 'package:mobile/features/bible/services/bible_search_service.dart';
+import 'package:mobile/shared/ui/app_choice_chip.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 class _FakeBibleSearchService extends BibleSearchService {
@@ -203,6 +204,46 @@ void main() {
       expect(service.lastQuery, 'jesus cried');
       expect(find.text('John 11:35'), findsOneWidget);
       expect(find.text('[WEB] Jesus wept.'), findsOneWidget);
+    });
+
+    testWidgets('onboarding scope chips remain tappable on a narrow screen', (tester) async {
+      tester.view.physicalSize = const Size(320, 900);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.reset);
+      final service = _FakeBibleSearchService(const []);
+      final controller = BibleSearchController(service: service, versionId: 'WEB', currentBook: 'John');
+      addTearDown(controller.dispose);
+      await tester.pumpWidget(_wrapWithSize(BibleSearchScreen(
+        controller: controller, versionId: 'WEB', currentBook: 'John',
+      ), 320));
+      await tester.pumpAndSettle();
+
+      final options = find.byType(AppChoiceChip);
+      final entire = find.ancestor(of: find.text('Entire Bible'), matching: options);
+      final oldTestament = find.ancestor(of: find.text('Old Testament'), matching: options);
+      expect(tester.widget<AppChoiceChip>(entire).selected, isTrue);
+      final scopeStrip = find.ancestor(
+        of: entire,
+        matching: find.byWidgetPredicate(
+          (widget) =>
+              widget is Scrollable &&
+              widget.axisDirection == AxisDirection.right,
+        ),
+      );
+      expect(scopeStrip, findsOneWidget);
+      await tester.scrollUntilVisible(
+        oldTestament,
+        96,
+        scrollable: scopeStrip,
+      );
+      await tester.pumpAndSettle();
+      expect(oldTestament.hitTestable(), findsOneWidget);
+      await tester.tap(oldTestament.hitTestable());
+      await tester.pumpAndSettle();
+      expect(controller.state.scope, BibleSearchScope.ot);
+      expect(tester.widget<AppChoiceChip>(oldTestament).selected, isTrue);
+      expect(service.searchCalls, 0);
+      expect(tester.takeException(), isNull);
     });
 
     for (final width in [320.0, 600.0, 840.0, 1400.0]) {
