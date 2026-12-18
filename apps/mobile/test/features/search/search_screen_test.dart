@@ -268,11 +268,14 @@ void main() {
         await tester.pumpAndSettle();
         expect(find.byIcon(Icons.sort_rounded), findsNothing);
         expect(find.text('Search sermon moments…'), findsOneWidget);
+        final field = find.byKey(const ValueKey('media-search-field'));
+        final centeredTop = tester.getTopLeft(field).dy;
 
         await tester.enterText(find.byType(TextField), 'forgiveness');
         await tester.testTextInput.receiveAction(TextInputAction.search);
         await tester.pumpAndSettle();
         expect(tester.takeException(), isNull);
+        expect(tester.getTopLeft(field).dy, lessThan(centeredTop));
         expect(find.textContaining('Play from 13:54'), findsOneWidget);
         expect(find.text('1 moment · 1 sermon · ranked by relevance'),
             findsOneWidget);
@@ -378,10 +381,17 @@ void main() {
       await tester.pumpAndSettle();
 
       expect(find.text('Search videos & shorts'), findsOneWidget);
+      final searchField = find.byKey(const ValueKey('media-search-field'));
+      final idleTop = tester.getTopLeft(searchField).dy;
+      expect(idleTop, greaterThan(100));
+      expect(tester.widget<TextField>(find.byType(TextField)).focusNode!.hasFocus,
+          isFalse);
+      await tester.ensureVisible(find.text('Sermons'));
       await tester.tap(find.text('Sermons'));
       await tester.pumpAndSettle();
 
       expect(controller.state.submittedQuery, 'Sermons');
+      expect(tester.getTopLeft(searchField).dy, lessThan(idleTop));
       expect(find.byType(SearchVideoCard), findsOneWidget);
     });
 
