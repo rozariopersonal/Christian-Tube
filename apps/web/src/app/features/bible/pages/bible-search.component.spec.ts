@@ -19,7 +19,7 @@ describe('Bible search page layout', () => {
   const john = { name: 'John', bookNumber: 43, chapterCount: 21 };
   const search = vi.fn();
 
-  function setup(url: Record<string, string>, bookNumber = 43) {
+  function setup(url: Record<string, string>, bookNumber = 43, booksReady = true) {
     TestBed.configureTestingModule({
       imports: [BibleSearchPageComponent],
       providers: [
@@ -29,7 +29,8 @@ describe('Bible search page layout', () => {
         } },
         { provide: ScreenClassService, useValue: { isMediumOrExpanded: () => false } },
         { provide: BibleService, useValue: {
-          books: () => [john], currentBook: () => john, bookNumber: () => bookNumber,
+          books: () => booksReady ? [john] : [], currentBook: () => john, bookNumber: () => bookNumber,
+          loadChapter: async () => { throw new Error('Version metadata unavailable'); },
           version: () => 'kjv', chapter: () => 1, searchSemantic: search,
           resolveSearchHitsInVersion: async (hits: unknown[]) => hits,
         } },
@@ -125,6 +126,33 @@ describe('Bible search page layout', () => {
     expect(root.querySelector('.recent-pick')).toBeNull();
     expect(root.querySelector('input')).toBe(field);
     expect(root.querySelector('.result-row')?.textContent).toContain('Found');
+  });
+
+  it('recovers from corrupt recent storage, resets on an empty submission, and removes a saved term', async () => {
+    localStorage.setItem('ct_web_bible_search_recents_v1', '{broken');
+    search.mockResolvedValue({ results: [] });
+    const fixture = setup({});
+    const root = fixture.nativeElement as HTMLElement;
+    expect(root.querySelector('.recent-pick')).toBeNull();
+    fixture.componentInstance.submitRecent('grace');
+    await vi.waitFor(() => expect(fixture.componentInstance.filtersVisible()).toBe(true));
+    fixture.componentInstance.query.set('');
+    fixture.componentInstance.submitQuery();
+    fixture.detectChanges();
+    expect(fixture.componentInstance.activeQuery()).toBe('');
+    root.querySelector<HTMLButtonElement>('button[aria-label="Remove search: grace"]')!.click();
+    fixture.detectChanges();
+    expect(root.querySelector('.recent-pick')).toBeNull();
+    expect(localStorage.getItem('ct_web_bible_search_recents_v1')).toBe('[]');
+  });
+
+  it('still searches a deep link when book metadata could not initialize', async () => {
+    search.mockResolvedValue({ results: [{ bookNumber: 43, chapter: 3, verse: 16, text: 'Found' }] });
+    const fixture = setup({ q: 'grace', scope: 'nt' }, 43, false);
+    await vi.waitFor(() => expect(fixture.componentInstance.results()).toHaveLength(1));
+    fixture.detectChanges();
+    expect(fixture.nativeElement.querySelector('.result-row')?.textContent).toContain('Found');
+    expect(fixture.componentInstance.currentBookName()).toBe('John');
   });
 
   it('keeps typing idle, docks on valid submission, and clears an in-flight search safely', async () => {

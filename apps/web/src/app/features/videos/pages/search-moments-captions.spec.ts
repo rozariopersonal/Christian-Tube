@@ -231,6 +231,22 @@ describe('Moments Ask AI', () => {
     expect(search).toHaveBeenCalledTimes(2);
   });
 
+  it('keeps matching Moments available if the video source fails', async () => {
+    searchVideos.mockRejectedValueOnce(new Error('Video connection lost'));
+    params.next(convertToParamMap({ q: 'grace' }));
+    const fixture = TestBed.createComponent(SearchComponent);
+    fixture.detectChanges();
+    const component = fixture.componentInstance;
+    await vi.waitFor(() => expect(component.loading()).toBe(false));
+    fixture.detectChanges();
+    const root = fixture.nativeElement as HTMLElement;
+    expect(component.resultCount()).toBe(1);
+    expect(component.hasMore()).toBe(false);
+    expect(component.momentPrompt()).toHaveLength(1);
+    expect(root.querySelector('ca-error-state [role="alert"]')?.textContent).toContain('Some results could not load');
+    expect(root.querySelector('.moment-card')).not.toBeNull();
+  });
+
   it('offers Ask AI as soon as moments load, without a caption lookup', async () => {
     const { fixture, component } = setup();
     await component.loadMore(true);
