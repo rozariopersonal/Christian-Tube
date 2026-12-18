@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 import 'package:go_router/go_router.dart';
 import 'package:mobile/core/theme/app_tokens.dart';
 import 'package:mobile/features/articles/models/wftw_index_entry.dart';
@@ -100,6 +101,7 @@ void main() {
 
     testWidgets('local article chips do not change external language preferences',
         (tester) async {
+      SharedPreferences.setMockInitialValues({});
       setSurfaceSize(tester, 400, 800);
       final lang = LibraryLanguagesController({'en', 'ta'});
       addTearDown(lang.dispose);
@@ -117,9 +119,11 @@ void main() {
       await tester.tap(tamilChip);
       await tester.pumpAndSettle();
       expect(lang.state.selectedLanguages, {'en', 'ta'});
+      final preferences = await tester.runAsync(SharedPreferences.getInstance);
+      expect(preferences?.getStringList('library_languages'), isNull);
       expect(find.text('Tamil old devotion'), findsOneWidget);
       expect(find.text('Few Will Find the Narrow Way'), findsNothing);
-      await lang.selectLanguages({'en'});
+      await tester.runAsync(() => lang.selectLanguages({'en'}));
       await tester.pumpAndSettle();
       expect(tamilChip, findsNothing);
       expect(find.text('Few Will Find the Narrow Way'), findsOneWidget);
