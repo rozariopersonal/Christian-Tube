@@ -155,28 +155,31 @@ class _MomentsAskAiPill extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final cs = Theme.of(context).colorScheme;
+    final expanded = label != 'Ask AI';
+    final title = Text(
+      label,
+      style: TextStyle(
+        fontSize: expanded ? 14 : 12,
+        fontWeight: FontWeight.w600,
+        color: cs.primary,
+      ),
+    );
     return Material(
       color: cs.primaryContainer.withValues(alpha: 0.45),
-      borderRadius: BorderRadius.circular(20),
+      borderRadius: BorderRadius.circular(expanded ? 12 : 20),
       child: InkWell(
-        borderRadius: BorderRadius.circular(20),
+        borderRadius: BorderRadius.circular(expanded ? 12 : 20),
         onTap: onTap,
-        child: Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 7),
+        child: Container(
+          constraints: BoxConstraints(minHeight: expanded ? 48 : 0),
+          padding: EdgeInsets.symmetric(horizontal: 12, vertical: expanded ? 8 : 7),
           child: Row(
-            mainAxisSize: MainAxisSize.min,
+            mainAxisSize: expanded ? MainAxisSize.max : MainAxisSize.min,
             children: [
               Icon(Icons.auto_awesome, size: 16, color: cs.primary),
-              const SizedBox(width: 5),
-              Flexible(child: Text(
-                label,
-                style: TextStyle(
-                  fontSize: 12,
-                  fontWeight: FontWeight.w600,
-                  color: cs.primary,
-                ),
-              )),
-              if (label != 'Ask AI') const Icon(Icons.chevron_right, size: 20),
+              const SizedBox(width: 8),
+              if (expanded) Expanded(child: title) else title,
+              if (expanded) Icon(Icons.chevron_right, size: 20, color: cs.primary),
             ],
           ),
         ),
