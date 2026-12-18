@@ -48,18 +48,11 @@ class MomentResultCard extends StatelessWidget {
                 Row(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    if (compactSearch)
-                      Container(
-                        width: width,
-                        height: 44,
-                        decoration: BoxDecoration(
-                          color: tokens.surfaceVariant,
-                          borderRadius: BorderRadius.circular(8),
-                        ),
-                        child: const Icon(Icons.play_arrow_rounded),
-                      )
-                    else
-                      MomentThumbnail(ranked: ranked, width: width),
+                    MomentThumbnail(
+                      ranked: ranked,
+                      width: width,
+                      compact: compactSearch,
+                    ),
                     const SizedBox(width: 12),
                     Expanded(
                       child: Column(
