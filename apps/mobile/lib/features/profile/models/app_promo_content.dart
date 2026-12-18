@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import '../../../core/config/app_config.dart';
+import '../../../core/utils/formatters.dart';
 import '../../../shared/ui/language_meta.dart';
 
 /// A single highlighted capability row on the promotional share poster.
@@ -54,7 +55,7 @@ class AppPromoContent {
     required String webAppUrl,
     required String downloadUrl,
   }) {
-    return '$appName (v$version) — $shareHeadline\n\n'
+    return '$appName (${Formatters.formatAppVersion(version)}) — $shareHeadline\n\n'
         '🌐 $webLinkLabel:\n$webAppUrl\n\n'
         '📱 $androidLinkLabel:\n$downloadUrl';
   }

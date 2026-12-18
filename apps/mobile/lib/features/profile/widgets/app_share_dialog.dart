@@ -6,6 +6,7 @@ import 'package:url_launcher/url_launcher.dart';
 import '../../../core/config/app_config.dart';
 import '../../../core/layout/content_width.dart';
 import '../../../core/theme/app_tokens.dart';
+import '../../../core/utils/formatters.dart';
 import '../../../shared/ui/app_choice_chip.dart';
 import '../models/app_promo_content.dart';
 import '../services/app_share_exporter.dart';
@@ -281,7 +282,7 @@ class _AppShareDialogState extends State<AppShareDialog> {
                       ),
                     ),
                     Text(
-                      'Promo poster, QR code & links (v$_appVersion)',
+                      'Promo poster, QR code & links (${Formatters.formatAppVersion(_appVersion)})',
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
                       style: TextStyle(
