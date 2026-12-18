@@ -54,7 +54,7 @@ class _ChannelsScreenState extends State<ChannelsScreen>
   final FocusNode _searchFocus = FocusNode();
   late TabController _tabController;
   String _searchQuery = '';
-  ChannelAdminFilter _adminFilter = ChannelAdminFilter.all;
+  ChannelAdminFilter _adminFilter = ChannelAdminFilter.following;
   bool _wasAdmin = false;
   final Set<String> _busyRequestIds = {};
   final Map<String, ChannelAdminAction> _channelActions = {};
