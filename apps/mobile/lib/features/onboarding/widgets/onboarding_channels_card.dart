@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import '../../../shared/ui/widgets/rounded_action_button.dart';
 
 import '../../../core/dimens.dart';
 import '../../../core/models/channel.dart';
@@ -75,7 +76,8 @@ class _OnboardingChannelsCardState extends State<OnboardingChannelsCard> {
               Text('${selected.length} following',
                 style: theme.textTheme.labelMedium?.copyWith(color: context.primary)),
               if (bulkIds.isNotEmpty)
-                OutlinedButton(
+                RoundedActionButton(
+                  variant: RoundedActionVariant.secondary,
                   onPressed: widget.onToggleAll,
                   child: Text(allSelected ? 'Clear all' : 'Follow all'),
                 ),
