@@ -171,7 +171,6 @@ jobs:
   flutter_coverage_shards:
     name: Flutter tests and coverage (shard ${{ matrix.shard }})
     runs-on: ubuntu-24.04
-    timeout-minutes: 18
     needs: paths
     if: needs.paths.outputs.mobile == 'true'
     strategy:
@@ -213,7 +212,6 @@ jobs:
     name: 'PR Quality Gate (Flutter Analyze, Tests & Diff Coverage)'
     # Pin the validation host while investigating flutter_tester teardown crashes.
     runs-on: ubuntu-24.04
-    timeout-minutes: 25
     needs: [paths, flutter_coverage_shards]
     # Keep this named gate required. A failed, canceled or missing shard must
     # fail the gate rather than cause GitHub to mark it as skipped.

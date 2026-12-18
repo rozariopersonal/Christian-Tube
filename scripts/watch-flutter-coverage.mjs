@@ -16,7 +16,7 @@ function killGroup(signal) {
 }
 process.on('SIGTERM', () => {
   killGroup('SIGKILL');
-  process.exit(124);
+  process.exit(1);
 });
 const monitor = setInterval(() => {
   let output;

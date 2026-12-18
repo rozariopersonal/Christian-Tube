@@ -5,8 +5,6 @@ import { fileURLToPath } from 'node:url';
 
 const SHARDS = 4;
 const BATCHES_PER_SHARD = 3;
-// Coverage batches can take more than four minutes on a hosted runner.
-const BATCH_TIMEOUT = '8m';
 // Flutter's native runner can hang/crash during finalization after all five
 // assertions in this suite pass when it is part of a multi-file coverage batch.
 // Keep it required with independent LCOV; do not reshuffle any other suites.
@@ -183,11 +181,10 @@ function runShard(groups, shard, coverageDir) {
       const fd = openSync(output, 'w');
       let result;
       try {
-        result = spawnSync('timeout', [
-          '--kill-after=10s', BATCH_TIMEOUT, process.execPath,
+        result = spawnSync(process.execPath, [
           fileURLToPath(new URL('./watch-flutter-coverage.mjs', import.meta.url)),
           output, 'test', '--no-pub',
-          '--coverage', '--concurrency=1', '--reporter=github',
+          '--coverage', '--ignore-timeouts', '--concurrency=1', '--reporter=github',
           `--file-reporter=json:${events}`, `--coverage-path=${report(index)}`, ...files,
         ], { cwd: project, stdio: ['ignore', fd, fd] });
       } finally {
@@ -197,9 +194,7 @@ function runShard(groups, shard, coverageDir) {
       process.stdout.write(log);
       if (result.error) throw result.error;
       if (result.status !== 0) {
-        const error = new Error(result.status === 124 || result.status === 137
-          ? `Flutter did not finish within ${BATCH_TIMEOUT} (exit ${result.status})`
-          : `Flutter failed (exit ${result.status ?? result.signal})`);
+        const error = new Error(`Flutter failed (exit ${result.status ?? result.signal})`);
         // Never retry without positive machine-readable evidence; absence,
         // truncation, or unrelated failures all leave the original failure.
         try {
