@@ -376,7 +376,7 @@ describe('UsersService', () => {
       );
     });
 
-    it('accepts completion independently of history and rejects completion tombstones', async () => {
+    it('persists completion and explicit completion tombstones independently from history', async () => {
       const response = await service.upsertWatchItemsBatch('u1', 'u1@example.com', [
         { opId: 'finish', itemType: 'video_completion', itemId: ' vid-1 ', positionSeconds: 120 },
         { opId: 'unset', itemType: 'video_completion', itemId: 'vid-1', isDeleted: true },
@@ -385,10 +385,10 @@ describe('UsersService', () => {
 
       expect(response.results).toEqual([
         { opId: 'finish', status: 'ok' },
-        { opId: 'unset', status: 'rejected' },
+        { opId: 'unset', status: 'ok' },
         { opId: 'remove-history', status: 'ok' },
       ]);
-      expect(prisma.userWatchItem.createMany).toHaveBeenCalledTimes(2);
+      expect(prisma.userWatchItem.createMany).toHaveBeenCalledTimes(3);
       expect(prisma.userWatchItem.createMany).toHaveBeenNthCalledWith(1, {
         data: [expect.objectContaining({
           userId: 'u1',
@@ -402,6 +402,10 @@ describe('UsersService', () => {
         skipDuplicates: true,
       });
       expect(prisma.userWatchItem.createMany).toHaveBeenNthCalledWith(2, {
+        data: [expect.objectContaining({ itemType: 'video_completion', isDeleted: true })],
+        skipDuplicates: true,
+      });
+      expect(prisma.userWatchItem.createMany).toHaveBeenNthCalledWith(3, {
         data: [expect.objectContaining({ itemType: 'video_history', isDeleted: true })],
         skipDuplicates: true,
       });
@@ -424,7 +428,11 @@ describe('UsersService', () => {
           { itemId: 's-wl', isDeleted: false, clientUpdatedAt: new Date(7000) },
         ]) // favourite_short
         .mockResolvedValueOnce([{ itemId: 'v-wl', positionSeconds: 12, durationSeconds: 120, isDeleted: false, clientUpdatedAt: new Date(4000) }]) // video_playhead
-        .mockResolvedValueOnce([{ itemId: 'v-wl' }, { itemId: 'v-old' }]); // video_completion
+        .mockResolvedValueOnce([
+          { itemId: 'v-wl', isDeleted: false, clientUpdatedAt: new Date(8000) },
+          { itemId: 'v-old', isDeleted: false, clientUpdatedAt: new Date(9000) },
+          { itemId: 'v-reset', isDeleted: true, clientUpdatedAt: new Date(10000) },
+        ]); // video_completion
       prisma.userWatchItem.findFirst.mockResolvedValue(null);
       prisma.video.findMany.mockResolvedValue([
         { id: 'v-wl', title: 'Test Video' },
@@ -442,9 +450,11 @@ describe('UsersService', () => {
       expect(state.favouriteShorts[0].video.type).toBe('SHORT');
       expect(state.videoPlayheads['v-wl']).toEqual({ positionSeconds: 12, durationSeconds: 120, updatedAt: 4000 });
       expect(state.videoCompletedIds).toEqual(['v-wl', 'v-old']);
+      expect(state.videoCompletionTimes).toEqual({ 'v-wl': 8000, 'v-old': 9000 });
+      expect(state.videoCompletionTombstones).toEqual({ 'v-reset': 10000 });
       expect(prisma.userWatchItem.findMany).toHaveBeenCalledWith({
-        where: { userId: 'u1', itemType: 'video_completion', isDeleted: false },
-        select: { itemId: true },
+        where: { userId: 'u1', itemType: 'video_completion' },
+        select: { itemId: true, isDeleted: true, clientUpdatedAt: true },
         orderBy: { itemId: 'asc' },
       });
       expect(state.playlists).toEqual([]);

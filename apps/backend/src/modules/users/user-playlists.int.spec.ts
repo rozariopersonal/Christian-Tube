@@ -211,6 +211,7 @@ describe('UserPlaylistsService & UsersService (Postgres integration)', () => {
       0,
     );
   });
+
   it('syncs completed video IDs independently from old-client resume updates', async () => {
     const now = Date.now() - 10_000;
     const results = await usersService.upsertWatchItemsBatch(ownerUserId, ownerEmail, [
@@ -219,14 +220,14 @@ describe('UserPlaylistsService & UsersService (Postgres integration)', () => {
       { opId: 'duplicate-finish', itemType: 'video_completion', itemId: videoCId, clientUpdatedAt: now },
       { opId: 'old-device-rewind', itemType: 'video_playhead', itemId: videoCId, positionSeconds: 8, durationSeconds: 660, clientUpdatedAt: now + 4_000 },
       { opId: 'remove-history', itemType: 'video_history', itemId: videoCId, isDeleted: true, clientUpdatedAt: now + 5_000 },
-      { opId: 'unset-completion', itemType: 'video_completion', itemId: videoCId, isDeleted: true, clientUpdatedAt: now + 6_000 },
     ]);
     expect(results.results.map((result) => result.status)).toEqual([
-      'ok', 'ok', 'ok', 'ok', 'ok', 'rejected',
+      'ok', 'ok', 'ok', 'ok', 'ok',
     ]);
 
     const state = await usersService.getSyncState(ownerUserId, ownerEmail);
     expect(state.videoCompletedIds.filter((id) => id === videoCId)).toHaveLength(1);
+    expect(state.videoCompletionTimes[videoCId]).toBe(now);
     expect(state.videoPlayheads[videoCId]).toEqual({
       positionSeconds: 8,
       durationSeconds: 660,
@@ -237,5 +238,16 @@ describe('UserPlaylistsService & UsersService (Postgres integration)', () => {
     const otherState = await usersService.getSyncState(otherUserId);
     expect(otherState.videoCompletedIds).not.toContain(videoCId);
     expect(otherState.videoPlayheads[videoCId]).toBeUndefined();
+
+    const reset = await usersService.upsertWatchItemsBatch(ownerUserId, ownerEmail, [
+      { opId: 'unset-completion', itemType: 'video_completion', itemId: videoCId, isDeleted: true, clientUpdatedAt: now + 6_000 },
+      { opId: 'older-completion', itemType: 'video_completion', itemId: videoCId, clientUpdatedAt: now + 1_000 },
+    ]);
+    expect(reset.results.map((result) => result.status)).toEqual(['ok', 'ok']);
+    const afterReset = await usersService.getSyncState(ownerUserId, ownerEmail);
+    expect(afterReset.videoCompletedIds).not.toContain(videoCId);
+    expect(afterReset.videoCompletionTimes[videoCId]).toBeUndefined();
+    expect(afterReset.videoCompletionTombstones[videoCId]).toBe(now + 6_000);
+    expect(afterReset.videoPlayheads[videoCId]?.positionSeconds).toBe(8);
   });
 });

@@ -384,10 +384,7 @@ export class UsersService {
       const item = items[i];
       const opId = item?.opId || String(i);
       const itemId = (item?.itemId || '').trim();
-      if (
-        !item || !VALID_WATCH_ITEM_TYPES.has(item.itemType) || !itemId ||
-        (item.itemType === 'video_completion' && item.isDeleted)
-      ) {
+      if (!item || !VALID_WATCH_ITEM_TYPES.has(item.itemType) || !itemId) {
         results.push({ opId, status: 'rejected' });
         continue;
       }
@@ -547,8 +544,8 @@ export class UsersService {
         : Promise.resolve([]),
       watchItemModel?.findMany
         ? watchItemModel.findMany({
-            where: { userId, itemType: 'video_completion', isDeleted: false },
-            select: { itemId: true },
+            where: { userId, itemType: 'video_completion' },
+            select: { itemId: true, isDeleted: true, clientUpdatedAt: true },
             orderBy: { itemId: 'asc' },
           })
         : Promise.resolve([]),
@@ -664,7 +661,18 @@ export class UsersService {
       if (video) favouriteShorts.push({ video, favouriteAt: ts });
     }
 
-    const videoCompletedIds: string[] = (completionRows ?? []).map((row: { itemId: string }) => row.itemId);
+    const videoCompletedIds: string[] = [];
+    const videoCompletionTimes: Record<string, number> = Object.create(null);
+    const videoCompletionTombstones: Record<string, number> = Object.create(null);
+    for (const row of completionRows ?? []) {
+      const completedAt = new Date(row.clientUpdatedAt).getTime();
+      if (row.isDeleted) {
+        videoCompletionTombstones[row.itemId] = completedAt;
+      } else {
+        videoCompletedIds.push(row.itemId);
+        videoCompletionTimes[row.itemId] = completedAt;
+      }
+    }
     const videoPlayheads: Record<string, {
       positionSeconds: number;
       durationSeconds?: number;
@@ -723,6 +731,8 @@ export class UsersService {
       favouriteShortTombstones,
       videoPlayheads,
       videoCompletedIds,
+      videoCompletionTimes,
+      videoCompletionTombstones,
       audioPlayback,
     };
   }
