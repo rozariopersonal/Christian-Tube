@@ -153,6 +153,10 @@ void main() {
     final loader = FontLoader('PreviewSans')
       ..addFont(font.readAsBytes().then(ByteData.sublistView));
     await loader.load();
+    final materialIcons = File(Platform.environment['CHANNEL_ADMIN_MATERIAL_FONT']!);
+    final iconLoader = FontLoader('MaterialIcons')
+      ..addFont(materialIcons.readAsBytes().then(ByteData.sublistView));
+    await iconLoader.load();
   });
 
   testWidgets('actual admin screen exposes independent inline actions and confirms removal',
@@ -172,6 +176,13 @@ void main() {
       expect(hit.width, greaterThanOrEqualTo(48));
       expect(hit.height, greaterThanOrEqualTo(48));
     }
+    if (capture) {
+      final baseline = tester.getCenter(within(row, find.text('Follow'))).dy;
+      for (final label in ['Favourite', 'Suspend', 'Remove']) {
+        expect(tester.getCenter(within(row, find.text(label))).dy,
+            closeTo(baseline, 2));
+      }
+    }
     await save(tester, '01-channel-admin-390');
     await tester.tap(within(row, find.text('Follow')));
     await tester.pumpAndSettle();
@@ -183,6 +194,12 @@ void main() {
     await tester.tap(within(row, find.text('Restore')));
     await tester.pumpAndSettle();
     expect(channels.changes.last, 'restore:active');
+    if (capture) {
+      for (var i = 0; i < 2; i++) {
+        await tester.pump(const Duration(seconds: 5));
+        await tester.pumpAndSettle();
+      }
+    }
     await tester.tap(within(row, find.text('Remove')));
     await tester.pumpAndSettle();
     expect(find.text('Remove Channel?'), findsOneWidget);

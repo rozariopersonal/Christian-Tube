@@ -22,7 +22,12 @@ jobs:
           channel: stable
           cache: true
       - run: flutter pub get
-      - run: flutter test --concurrency=1 --dart-define=CHANNEL_ADMIN_SCREENSHOTS=true test/channels_admin_inline_test.dart test/shared/ui/channel_directory_test.dart
+      - name: Exercise and capture the admin and non-admin screens
+        run: |
+          flutter_bin=$(dirname "$(readlink -f "$(command -v flutter)")")
+          export CHANNEL_ADMIN_MATERIAL_FONT="$flutter_bin/cache/artifacts/material_fonts/MaterialIcons-Regular.otf"
+          test -s "$CHANNEL_ADMIN_MATERIAL_FONT"
+          flutter test --concurrency=1 --dart-define=CHANNEL_ADMIN_SCREENSHOTS=true test/channels_admin_inline_test.dart test/shared/ui/channel_directory_test.dart
       - name: Verify all four screenshots are nonempty
         run: |
           shopt -s nullglob

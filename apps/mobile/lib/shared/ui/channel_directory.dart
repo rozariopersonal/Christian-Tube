@@ -202,7 +202,7 @@ class ChannelDirectoryRow extends StatelessWidget {
             padding: EdgeInsetsDirectional.only(start: hasAdminActions ? 0 : 56),
             child: Wrap(
               alignment: WrapAlignment.spaceBetween,
-              spacing: hasAdminActions ? 4 : 8,
+              spacing: hasAdminActions ? 2 : 8,
               runSpacing: 4,
               crossAxisAlignment: WrapCrossAlignment.center,
               children: [
@@ -213,7 +213,10 @@ class ChannelDirectoryRow extends StatelessWidget {
                       style: TextButton.styleFrom(
                         minimumSize: const Size(48, 48),
                         padding: hasAdminActions
-                            ? const EdgeInsets.symmetric(horizontal: 6)
+                            ? const EdgeInsets.symmetric(horizontal: 4)
+                            : null,
+                        textStyle: hasAdminActions
+                            ? const TextStyle(fontSize: 13)
                             : null,
                       ),
                       onPressed: onFavourite,
@@ -299,17 +302,24 @@ class _ChannelAdminAction extends StatelessWidget {
   Widget build(BuildContext context) => Tooltip(
         message: tooltip,
         excludeFromSemantics: true,
-        child: TextButton.icon(
+        child: TextButton(
           onPressed: onPressed,
           style: TextButton.styleFrom(
             minimumSize: const Size(48, 48),
             visualDensity: VisualDensity.standard,
             tapTargetSize: MaterialTapTargetSize.padded,
-            padding: const EdgeInsets.symmetric(horizontal: 6),
+            padding: const EdgeInsets.symmetric(horizontal: 4),
+            textStyle: const TextStyle(fontSize: 13),
             foregroundColor: color ?? context.tokens.onSurface,
           ),
-          icon: Icon(icon, size: 18),
-          label: Text(label, semanticsLabel: tooltip),
+          child: Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Icon(icon, size: 18),
+              const SizedBox(width: 4),
+              Flexible(child: Text(label, semanticsLabel: tooltip)),
+            ],
+          ),
         ),
       );
 }
