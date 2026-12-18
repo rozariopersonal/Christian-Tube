@@ -2,9 +2,11 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:share_plus/share_plus.dart';
 import 'package:url_launcher/url_launcher.dart';
+
 import '../../../core/config/app_config.dart';
 import '../../../core/layout/content_width.dart';
 import '../../../core/theme/app_tokens.dart';
+import '../../../shared/ui/app_choice_chip.dart';
 import '../models/app_promo_content.dart';
 import '../services/app_share_exporter.dart';
 import 'app_promo_poster.dart';
@@ -64,11 +66,14 @@ class _AppShareDialogState extends State<AppShareDialog> {
       _initializedLocale = true;
       if (widget.initialLanguageCode == null) {
         final activeCode = Localizations.maybeLocaleOf(context)?.languageCode;
-        _selectedLanguageCode =
-            AppPromoCatalog.normalizeLanguageCode(activeCode);
+        _selectedLanguageCode = AppPromoCatalog.normalizeLanguageCode(
+          activeCode,
+        );
       }
-      precacheImage(const AssetImage('assets/logo.png'), context)
-          .catchError((_) {});
+      precacheImage(
+        const AssetImage('assets/logo.png'),
+        context,
+      ).catchError((_) {});
     }
   }
 
@@ -77,8 +82,12 @@ class _AppShareDialogState extends State<AppShareDialog> {
   String get _webAppUrl => AppConfig.shareBaseUrl;
 
   String get _rollingTag {
-    if (AppConfig.channel == 'alpha' || AppConfig.channel == 'dev') return 'alpha-latest';
-    if (AppConfig.channel == 'beta' || AppConfig.channel == 'staging' || AppConfig.isBeta) return 'beta-latest';
+    if (AppConfig.channel == 'alpha' || AppConfig.channel == 'dev')
+      return 'alpha-latest';
+    if (AppConfig.channel == 'beta' ||
+        AppConfig.channel == 'staging' ||
+        AppConfig.isBeta)
+      return 'beta-latest';
     return '';
   }
 
@@ -115,11 +124,11 @@ class _AppShareDialogState extends State<AppShareDialog> {
       : _promoContent.targetAndroidLabel;
 
   String get _shareText => _promoContent.buildShareText(
-        appName: AppConfig.appName,
-        version: _appVersion,
-        webAppUrl: _webAppUrl,
-        downloadUrl: _downloadUrl,
-      );
+    appName: AppConfig.appName,
+    version: _appVersion,
+    webAppUrl: _webAppUrl,
+    downloadUrl: _downloadUrl,
+  );
 
   String get _shareSubject =>
       '${AppConfig.appName} - Web App & Android Download';
@@ -149,7 +158,9 @@ class _AppShareDialogState extends State<AppShareDialog> {
                 isWeb
                     ? 'Web app link copied to clipboard!'
                     : 'Android download link copied to clipboard!',
-                style: TextStyle(color: Theme.of(context).colorScheme.onPrimary),
+                style: TextStyle(
+                  color: Theme.of(context).colorScheme.onPrimary,
+                ),
               ),
             ),
           ],
@@ -307,19 +318,21 @@ class _AppShareDialogState extends State<AppShareDialog> {
                       alignment: WrapAlignment.center,
                       spacing: 4,
                       children: [
-                        _buildTargetPill(
-                          context: context,
-                          title: 'Web App',
+                        AppChoiceChip(
+                          label: 'Web App',
                           icon: Icons.language_rounded,
-                          isSelected: _selectedTargetIndex == 0,
-                          onTap: () => setState(() => _selectedTargetIndex = 0),
+                          selected: _selectedTargetIndex == 0,
+                          showCheckmark: false,
+                          onSelected: (_) =>
+                              setState(() => _selectedTargetIndex = 0),
                         ),
-                        _buildTargetPill(
-                          context: context,
-                          title: 'Android APK',
+                        AppChoiceChip(
+                          label: 'Android APK',
                           icon: Icons.android_rounded,
-                          isSelected: _selectedTargetIndex == 1,
-                          onTap: () => setState(() => _selectedTargetIndex = 1),
+                          selected: _selectedTargetIndex == 1,
+                          showCheckmark: false,
+                          onSelected: (_) =>
+                              setState(() => _selectedTargetIndex = 1),
                         ),
                       ],
                     ),
@@ -327,7 +340,7 @@ class _AppShareDialogState extends State<AppShareDialog> {
                   const SizedBox(height: 10),
 
                   // Poster Language Toggle Strip (all 6 supported app languages)
-                  _buildLanguageSelector(context),
+                  _buildLanguageSelector(),
                   const SizedBox(height: 12),
 
                   // Scaled Full Promotional Poster Preview (high-res RepaintBoundary inside)
@@ -371,10 +384,7 @@ class _AppShareDialogState extends State<AppShareDialog> {
                     decoration: BoxDecoration(
                       color: tokens.surfaceVariant,
                       borderRadius: BorderRadius.circular(16),
-                      border: Border.all(
-                        color: tokens.surfaceBorder,
-                        width: 1,
-                      ),
+                      border: Border.all(color: tokens.surfaceBorder, width: 1),
                     ),
                     child: Column(
                       children: [
@@ -500,103 +510,19 @@ class _AppShareDialogState extends State<AppShareDialog> {
     );
   }
 
-  Widget _buildLanguageSelector(BuildContext context) {
-    final theme = Theme.of(context);
-    final tokens = context.tokens;
-
+  Widget _buildLanguageSelector() {
     return Wrap(
       alignment: WrapAlignment.center,
       spacing: 6,
       runSpacing: 6,
       children: [
         for (final code in AppPromoCatalog.supportedLanguageCodes)
-          Builder(
-            builder: (context) {
-              final isSelected = _selectedLanguageCode == code;
-              final label = AppPromoCatalog.languageDisplayLabel(code);
-              return GestureDetector(
-                onTap: () => setState(() => _selectedLanguageCode = code),
-                child: AnimatedContainer(
-                  duration: const Duration(milliseconds: 160),
-                  padding: const EdgeInsets.symmetric(
-                    horizontal: 12,
-                    vertical: 6,
-                  ),
-                  decoration: BoxDecoration(
-                    color: isSelected
-                        ? theme.colorScheme.primary
-                        : tokens.surfaceVariant,
-                    borderRadius: BorderRadius.circular(999),
-                    border: Border.all(
-                      color: isSelected
-                          ? theme.colorScheme.primary
-                          : tokens.surfaceBorder,
-                      width: 1,
-                    ),
-                  ),
-                  child: Text(
-                    label,
-                    style: TextStyle(
-                      fontSize: 12,
-                      fontWeight:
-                          isSelected ? FontWeight.bold : FontWeight.w500,
-                      color: isSelected
-                          ? theme.colorScheme.onPrimary
-                          : tokens.onSurface,
-                    ),
-                  ),
-                ),
-              );
-            },
+          AppChoiceChip(
+            label: AppPromoCatalog.languageDisplayLabel(code),
+            selected: _selectedLanguageCode == code,
+            onSelected: (_) => setState(() => _selectedLanguageCode = code),
           ),
       ],
-    );
-  }
-
-  Widget _buildTargetPill({
-    required BuildContext context,
-    required String title,
-    required IconData icon,
-    required bool isSelected,
-    required VoidCallback onTap,
-  }) {
-    final theme = Theme.of(context);
-    final tokens = context.tokens;
-    return GestureDetector(
-      onTap: onTap,
-      child: AnimatedContainer(
-        duration: const Duration(milliseconds: 180),
-        padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 6),
-        decoration: BoxDecoration(
-          color: isSelected
-              ? theme.colorScheme.primary
-              : tokens.surfaceVariant.withValues(alpha: 0),
-          borderRadius: BorderRadius.circular(9),
-        ),
-        child: Row(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            Icon(
-              icon,
-              size: 14,
-              color: isSelected
-                  ? theme.colorScheme.onPrimary
-                  : tokens.onSurfaceMuted,
-            ),
-            const SizedBox(width: 6),
-            Text(
-              title,
-              style: TextStyle(
-                fontSize: 12,
-                fontWeight: isSelected ? FontWeight.bold : FontWeight.w500,
-                color: isSelected
-                    ? theme.colorScheme.onPrimary
-                    : tokens.onSurfaceMuted,
-              ),
-            ),
-          ],
-        ),
-      ),
     );
   }
 
@@ -620,10 +546,7 @@ class _AppShareDialogState extends State<AppShareDialog> {
             width: 74,
             child: Text(
               label,
-              style: const TextStyle(
-                fontSize: 11,
-                fontWeight: FontWeight.bold,
-              ),
+              style: const TextStyle(fontSize: 11, fontWeight: FontWeight.bold),
             ),
           ),
           Expanded(
