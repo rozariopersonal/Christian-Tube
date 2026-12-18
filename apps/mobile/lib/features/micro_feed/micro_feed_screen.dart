@@ -1,7 +1,11 @@
+import 'engines/wftw/models/wftw_filter_state.dart';
+
 import 'dart:async';
+
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
+
 import '../../core/analytics/analytics_service.dart';
 import '../../core/engines/base_feed_engine.dart';
 import '../../core/services/bottom_bar_visibility_service.dart';
@@ -14,10 +18,7 @@ import '../engines/scripture/services/offline_feed_database.dart';
 class MicroFeedScreen<T, F extends BaseFeedFilterState> extends StatefulWidget {
   final BaseFeedEngine<T, F> engine;
 
-  const MicroFeedScreen({
-    super.key,
-    required this.engine,
-  });
+  const MicroFeedScreen({super.key, required this.engine});
 
   @override
   State<MicroFeedScreen<T, F>> createState() => _MicroFeedScreenState<T, F>();
@@ -45,14 +46,16 @@ class _MicroFeedScreenState<T, F extends BaseFeedFilterState>
     super.initState();
     _filterState = widget.engine.initialFilterState;
     _initializeAndLoad();
-    _resetSubscription =
-        BottomBarVisibilityService.instance.onWordsResetRequested.listen((_) {
-      // Reset brings a brand-new random session: return all seen cards to the pool
-      if (widget.engine is ScriptureEngine) {
-        (widget.engine as ScriptureEngine).resetRandomDeck();
-      }
-      _initializeAndLoad();
-    });
+    _resetSubscription = BottomBarVisibilityService
+        .instance
+        .onWordsResetRequested
+        .listen((_) {
+          // Reset brings a brand-new random session: return all seen cards to the pool
+          if (widget.engine is ScriptureEngine) {
+            (widget.engine as ScriptureEngine).resetRandomDeck();
+          }
+          _initializeAndLoad();
+        });
   }
 
   Future<void> _initializeAndLoad() async {
@@ -131,6 +134,13 @@ class _MicroFeedScreenState<T, F extends BaseFeedFilterState>
       _filterState = newFilterState;
     });
 
+    // Article-card appearance changes keep the current page and loaded items.
+    if (oldFilterState is WftwFilterState &&
+        newFilterState is WftwFilterState &&
+        oldFilterState.hasSameFeedQuery(newFilterState)) {
+      return;
+    }
+
     if (widget.engine is ScriptureEngine) {
       final scriptureEngine = widget.engine as ScriptureEngine;
       final oldScriptureState = oldFilterState as ScriptureFilterState;
@@ -139,10 +149,17 @@ class _MicroFeedScreenState<T, F extends BaseFeedFilterState>
       // If structural feed filters changed, we must clear and reload the feed
       final structuralChanged =
           oldScriptureState.bookFilter != newScriptureState.bookFilter ||
-          oldScriptureState.testamentFilter != newScriptureState.testamentFilter ||
+          oldScriptureState.testamentFilter !=
+              newScriptureState.testamentFilter ||
           oldScriptureState.readingOrder != newScriptureState.readingOrder ||
-          !listEquals(oldScriptureState.selectedCategories, newScriptureState.selectedCategories) ||
-          !listEquals(oldScriptureState.selectedTags, newScriptureState.selectedTags);
+          !listEquals(
+            oldScriptureState.selectedCategories,
+            newScriptureState.selectedCategories,
+          ) ||
+          !listEquals(
+            oldScriptureState.selectedTags,
+            newScriptureState.selectedTags,
+          );
 
       if (structuralChanged) {
         if (_pageController.hasClients) {
@@ -158,7 +175,8 @@ class _MicroFeedScreenState<T, F extends BaseFeedFilterState>
       // Otherwise, it's a cosmetic/version change, so update in place
       final newVersionId = newScriptureState.activeVersionId;
       final activeChanged = oldScriptureState.activeVersionId != newVersionId;
-      final comparisonChanged = oldScriptureState.comparisonVersionId !=
+      final comparisonChanged =
+          oldScriptureState.comparisonVersionId !=
           newScriptureState.comparisonVersionId;
       if (activeChanged) {
         final total = _items.length;
@@ -200,12 +218,14 @@ class _MicroFeedScreenState<T, F extends BaseFeedFilterState>
           if (item is ScriptureCard) {
             scriptureEngine
                 .resolveCardComparison(
-                    item, newScriptureState.comparisonVersionId)
+                  item,
+                  newScriptureState.comparisonVersionId,
+                )
                 .then((_) {
-              if (mounted) {
-                setState(() {});
-              }
-            });
+                  if (mounted) {
+                    setState(() {});
+                  }
+                });
           }
         }
       }
@@ -295,8 +315,8 @@ class _MicroFeedScreenState<T, F extends BaseFeedFilterState>
                     Text(
                       OfflineFeedDatabase().isInitializing
                           ? (progress > 0 && progress < 1.0
-                              ? 'Downloading offline database... ${(progress * 100).toInt()}%'
-                              : 'Setting up offline engine...')
+                                ? 'Downloading offline database... ${(progress * 100).toInt()}%'
+                                : 'Setting up offline engine...')
                           : 'Loading feed...',
                       style: TextStyle(
                         color: context.tokens.onSurfaceMuted,
@@ -310,7 +330,9 @@ class _MicroFeedScreenState<T, F extends BaseFeedFilterState>
                         progress < 1.0)
                       Padding(
                         padding: const EdgeInsets.symmetric(
-                            horizontal: 48, vertical: 12),
+                          horizontal: 48,
+                          vertical: 12,
+                        ),
                         child: LinearProgressIndicator(
                           value: progress,
                           backgroundColor: context.tokens.surfaceBorder,
@@ -355,7 +377,9 @@ class _MicroFeedScreenState<T, F extends BaseFeedFilterState>
                 Text(
                   _errorMessage!,
                   style: TextStyle(
-                      color: context.tokens.onSurfaceMuted, fontSize: 16),
+                    color: context.tokens.onSurfaceMuted,
+                    fontSize: 16,
+                  ),
                   textAlign: TextAlign.center,
                 ),
                 const SizedBox(height: 20),
@@ -395,7 +419,9 @@ class _MicroFeedScreenState<T, F extends BaseFeedFilterState>
                     Text(
                       'No verses matched your filters yet.',
                       style: TextStyle(
-                          color: context.tokens.onSurfaceMuted, fontSize: 16),
+                        color: context.tokens.onSurfaceMuted,
+                        fontSize: 16,
+                      ),
                       textAlign: TextAlign.center,
                     ),
                     const SizedBox(height: 20),
@@ -420,9 +446,12 @@ class _MicroFeedScreenState<T, F extends BaseFeedFilterState>
               right: 0,
               child: SafeArea(
                 child: Padding(
-                  padding:
-                      const EdgeInsets.symmetric(horizontal: 16.0, vertical: 8.0),
-                  child: widget.engine.buildTopControls(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 16.0,
+                    vertical: 8.0,
+                  ),
+                  child:
+                      widget.engine.buildTopControls(
                         context,
                         _filterState,
                         _onFilterChanged,
@@ -440,8 +469,9 @@ class _MicroFeedScreenState<T, F extends BaseFeedFilterState>
     final hasValidCurrentItem =
         _items.isNotEmpty && _currentPage >= 0 && _currentPage < _items.length;
     final currentItem = hasValidCurrentItem ? _items[_currentPage] : null;
-    final currentBoundaryKey =
-        hasValidCurrentItem ? _getKeyForIndex(_currentPage) : null;
+    final currentBoundaryKey = hasValidCurrentItem
+        ? _getKeyForIndex(_currentPage)
+        : null;
 
     final sideActions = (currentItem != null && currentBoundaryKey != null)
         ? widget.engine.buildSideActions(
@@ -508,9 +538,12 @@ class _MicroFeedScreenState<T, F extends BaseFeedFilterState>
             right: 0,
             child: SafeArea(
               child: Padding(
-                padding:
-                    const EdgeInsets.symmetric(horizontal: 16.0, vertical: 8.0),
-                child: widget.engine.buildTopControls(
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 16.0,
+                  vertical: 8.0,
+                ),
+                child:
+                    widget.engine.buildTopControls(
                       context,
                       _filterState,
                       _onFilterChanged,
@@ -546,9 +579,7 @@ class _MicroFeedScreenState<T, F extends BaseFeedFilterState>
               left: 16,
               right: 16,
               bottom: 24,
-              child: SafeArea(
-                child: bottomBar,
-              ),
+              child: SafeArea(child: bottomBar),
             ),
         ],
       ),

@@ -29,6 +29,12 @@ class WftwFilterState extends BaseFeedFilterState {
     this.comparisonVersionId,
   });
 
+  bool hasSameFeedQuery(WftwFilterState other) =>
+      activeVersionId == other.activeVersionId &&
+      yearFilter == other.yearFilter &&
+      bookFilter == other.bookFilter &&
+      sortBy == other.sortBy;
+
   WftwFilterState copyWith({
     String? activeVersionId,
     double? fontSizeScale,

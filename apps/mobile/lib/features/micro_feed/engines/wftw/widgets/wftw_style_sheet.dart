@@ -1,6 +1,8 @@
+import 'package:mobile/shared/ui/widgets/appearance_section_label.dart';
 import 'package:flutter/material.dart';
 import 'package:mobile/core/theme/app_tokens.dart';
 import 'package:mobile/features/engines/scripture/models/scripture_theme_state.dart';
+
 import '../models/wftw_card.dart';
 import '../models/wftw_filter_state.dart';
 
@@ -93,19 +95,15 @@ class _WftwStyleSheetState extends State<WftwStyleSheet> {
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
                   // Font Size Scale
-                  Text(
-                    'FONT SIZE',
-                    style: TextStyle(
-                      color: tokens.onSurfaceMuted,
-                      fontSize: 12,
-                      fontWeight: FontWeight.w600,
-                      letterSpacing: 0.5,
-                    ),
-                  ),
+                  const AppearanceSectionLabel('FONT SIZE'),
                   const SizedBox(height: 8),
                   Row(
                     children: [
-                      Icon(Icons.text_fields_rounded, size: 16, color: tokens.onSurfaceMuted),
+                      Icon(
+                        Icons.text_fields_rounded,
+                        size: 16,
+                        color: tokens.onSurfaceMuted,
+                      ),
                       Expanded(
                         child: Slider(
                           value: _fontSizeScale,
@@ -120,27 +118,32 @@ class _WftwStyleSheetState extends State<WftwStyleSheet> {
                           },
                         ),
                       ),
-                      Icon(Icons.text_fields_rounded, size: 24, color: tokens.onSurface),
+                      Icon(
+                        Icons.text_fields_rounded,
+                        size: 24,
+                        color: tokens.onSurface,
+                      ),
                     ],
                   ),
                   const SizedBox(height: 20),
 
                   // Text Alignment
-                  Text(
-                    'ALIGNMENT',
-                    style: TextStyle(
-                      color: tokens.onSurfaceMuted,
-                      fontSize: 12,
-                      fontWeight: FontWeight.w600,
-                      letterSpacing: 0.5,
-                    ),
-                  ),
+                  const AppearanceSectionLabel('ALIGNMENT'),
                   const SizedBox(height: 8),
                   SegmentedButton<String>(
                     segments: const [
-                      ButtonSegment(value: 'left', icon: Icon(Icons.format_align_left_rounded)),
-                      ButtonSegment(value: 'center', icon: Icon(Icons.format_align_center_rounded)),
-                      ButtonSegment(value: 'right', icon: Icon(Icons.format_align_right_rounded)),
+                      ButtonSegment(
+                        value: 'left',
+                        icon: Icon(Icons.format_align_left_rounded),
+                      ),
+                      ButtonSegment(
+                        value: 'center',
+                        icon: Icon(Icons.format_align_center_rounded),
+                      ),
+                      ButtonSegment(
+                        value: 'right',
+                        icon: Icon(Icons.format_align_right_rounded),
+                      ),
                     ],
                     selected: {_textAlign},
                     onSelectionChanged: (set) {
@@ -151,15 +154,7 @@ class _WftwStyleSheetState extends State<WftwStyleSheet> {
                   const SizedBox(height: 20),
 
                   // Background Preset
-                  Text(
-                    'BACKGROUND THEME',
-                    style: TextStyle(
-                      color: tokens.onSurfaceMuted,
-                      fontSize: 12,
-                      fontWeight: FontWeight.w600,
-                      letterSpacing: 0.5,
-                    ),
-                  ),
+                  const AppearanceSectionLabel('BACKGROUND THEME'),
                   const SizedBox(height: 8),
                   SizedBox(
                     height: 90,
@@ -183,7 +178,9 @@ class _WftwStyleSheetState extends State<WftwStyleSheet> {
                             decoration: BoxDecoration(
                               borderRadius: BorderRadius.circular(12),
                               border: Border.all(
-                                color: isSelected ? tokens.accent : tokens.surfaceBorder,
+                                color: isSelected
+                                    ? tokens.accent
+                                    : tokens.surfaceBorder,
                                 width: isSelected ? 2.5 : 1,
                               ),
                             ),
@@ -205,7 +202,9 @@ class _WftwStyleSheetState extends State<WftwStyleSheet> {
                                   Container(
                                     color: colors.isNotEmpty
                                         ? colors.first
-                                        : (isDark ? tokens.scrim : tokens.background),
+                                        : (isDark
+                                              ? tokens.scrim
+                                              : tokens.background),
                                   ),
                                 Container(
                                   decoration: BoxDecoration(
@@ -214,8 +213,12 @@ class _WftwStyleSheetState extends State<WftwStyleSheet> {
                                       end: Alignment.bottomCenter,
                                       colors: [
                                         Colors.transparent,
-                                        (isDark ? tokens.scrim : tokens.onSurface)
-                                            .withValues(alpha: isDark ? 0.80 : 0.60),
+                                        (isDark
+                                                ? tokens.scrim
+                                                : tokens.onSurface)
+                                            .withValues(
+                                              alpha: isDark ? 0.80 : 0.60,
+                                            ),
                                       ],
                                     ),
                                   ),
@@ -227,7 +230,11 @@ class _WftwStyleSheetState extends State<WftwStyleSheet> {
                                     child: CircleAvatar(
                                       radius: 8,
                                       backgroundColor: tokens.accent,
-                                      child: Icon(Icons.check, size: 11, color: tokens.scrim),
+                                      child: Icon(
+                                        Icons.check,
+                                        size: 11,
+                                        color: tokens.scrim,
+                                      ),
                                     ),
                                   ),
                                 Positioned(

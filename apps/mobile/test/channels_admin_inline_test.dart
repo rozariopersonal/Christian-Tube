@@ -160,6 +160,8 @@ void main() {
 
   testWidgets('admin filters, independent actions and removal confirmation', (tester) async {
     final channels = await open(tester);
+    await tester.tap(find.text('All'));
+    await tester.pumpAndSettle();
     final row = firstRow();
     expect(find.text('Channel Administration'), findsOneWidget);
     await tester.tap(within(row, find.text('Favorite')));
@@ -210,6 +212,8 @@ void main() {
     for (final brightness in Brightness.values) {
       testWidgets('admin adapts at $width $brightness', (tester) async {
         await open(tester, size: Size(width, 900), scale: 2, brightness: brightness);
+        await tester.tap(find.text('All'));
+        await tester.pumpAndSettle();
         expect(find.text('Search channels'), findsOneWidget);
         await tester.enterText(find.byType(TextField), 'Morning');
         await tester.pumpAndSettle();

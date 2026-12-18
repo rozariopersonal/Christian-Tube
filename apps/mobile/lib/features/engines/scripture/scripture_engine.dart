@@ -1,12 +1,17 @@
+import 'package:mobile/shared/ui/appearance_panel.dart';
 import 'dart:async';
 import 'dart:ui';
+
 import 'package:flutter/material.dart';
 import 'package:mobile/core/engines/base_feed_engine.dart';
 import 'package:mobile/features/bible/models/bible_reference.dart';
 import 'package:mobile/features/bible/services/bible_passage_navigator.dart';
+
 import '../../../core/theme/app_tokens.dart';
 import '../../../core/layout/content_width.dart';
+
 import 'package:shared_preferences/shared_preferences.dart';
+
 import 'models/scripture_card.dart';
 import 'models/scripture_filter_state.dart';
 import 'models/scripture_theme_state.dart';
@@ -30,8 +35,9 @@ class ScriptureEngine
   ScriptureEngine._internal();
 
   final ScriptureService _service = ScriptureService();
-  static ScriptureFilterState _cachedFilterState =
-      const ScriptureFilterState(activeVersionId: 'NLT');
+  static ScriptureFilterState _cachedFilterState = const ScriptureFilterState(
+    activeVersionId: 'NLT',
+  );
   static bool _hasLoadedPrefs = false;
 
   @override
@@ -57,7 +63,8 @@ class ScriptureEngine
       final prefs = await SharedPreferences.getInstance();
       final userPrefVersion =
           UserPreferenceService.instance.preferences.primaryBibleVersionId;
-      final savedVersion = prefs.getString('pref_bible_version') ??
+      final savedVersion =
+          prefs.getString('pref_bible_version') ??
           (userPrefVersion.isNotEmpty ? userPrefVersion : null);
 
       // Check downloaded bibles that contain verse text
@@ -92,33 +99,38 @@ class ScriptureEngine
       final meta = BibleDownloadManager.getMeta(versionId);
       final lang = meta.languageCode;
 
-      final defaultFont =
-          ScriptureThemeCatalog.getDefaultFontForLanguage(lang);
+      final defaultFont = ScriptureThemeCatalog.getDefaultFontForLanguage(lang);
 
-      final savedScale = prefs.getDouble('pref_bible_${lang}_font_scale') ??
+      final savedScale =
+          prefs.getDouble('pref_bible_${lang}_font_scale') ??
           prefs.getDouble('pref_bible_font_scale') ??
           (baseState?.fontSizeScale ?? _cachedFilterState.fontSizeScale);
-      final savedFont = prefs.getString('pref_bible_${lang}_font_family') ??
-          (lang == 'en'
-              ? prefs.getString('pref_bible_font_family')
-              : null) ??
+      final savedFont =
+          prefs.getString('pref_bible_${lang}_font_family') ??
+          (lang == 'en' ? prefs.getString('pref_bible_font_family') : null) ??
           defaultFont;
-      final savedColor = prefs.getString('pref_bible_${lang}_text_color') ??
+      final savedColor =
+          prefs.getString('pref_bible_${lang}_text_color') ??
           prefs.getString('pref_bible_text_color') ??
           (baseState?.textColorHex ?? _cachedFilterState.textColorHex);
-      final savedBold = prefs.getBool('pref_bible_${lang}_is_bold') ??
+      final savedBold =
+          prefs.getBool('pref_bible_${lang}_is_bold') ??
           prefs.getBool('pref_bible_is_bold') ??
           (baseState?.isBold ?? _cachedFilterState.isBold);
-      final savedItalic = prefs.getBool('pref_bible_${lang}_is_italic') ??
+      final savedItalic =
+          prefs.getBool('pref_bible_${lang}_is_italic') ??
           prefs.getBool('pref_bible_is_italic') ??
           (baseState?.isItalic ?? _cachedFilterState.isItalic);
-      final savedAlign = prefs.getString('pref_bible_${lang}_text_align') ??
+      final savedAlign =
+          prefs.getString('pref_bible_${lang}_text_align') ??
           prefs.getString('pref_bible_text_align') ??
           (baseState?.textAlign ?? _cachedFilterState.textAlign);
-      final savedBg = prefs.getString('pref_bible_${lang}_bg_preset') ??
+      final savedBg =
+          prefs.getString('pref_bible_${lang}_bg_preset') ??
           prefs.getString('pref_bible_bg_preset') ??
           (baseState?.backgroundPreset ?? _cachedFilterState.backgroundPreset);
-      final savedComparison = prefs.getString('pref_bible_comparison_version') ??
+      final savedComparison =
+          prefs.getString('pref_bible_comparison_version') ??
           baseState?.comparisonVersionId;
 
       return (baseState ?? _cachedFilterState).copyWith(
@@ -133,12 +145,21 @@ class ScriptureEngine
         comparisonVersionId: savedComparison,
       );
     } catch (_) {
-      return (baseState ?? _cachedFilterState).copyWith(activeVersionId: versionId);
+      return (baseState ?? _cachedFilterState).copyWith(
+        activeVersionId: versionId,
+      );
     }
   }
 
-  Future<void> _savePreferences(ScriptureFilterState state) async {
+  Future<void> _pendingSave = Future<void>.value();
+
+  Future<void> _savePreferences(ScriptureFilterState state) {
     _cachedFilterState = state;
+    _pendingSave = _pendingSave.then((_) => _persistPreferences(state));
+    return _pendingSave;
+  }
+
+  Future<void> _persistPreferences(ScriptureFilterState state) async {
     try {
       final prefs = await SharedPreferences.getInstance();
       final meta = BibleDownloadManager.getMeta(state.activeVersionId);
@@ -150,19 +171,33 @@ class ScriptureEngine
       // 1b. Save Comparison Version
       if (state.comparisonVersionId != null) {
         await prefs.setString(
-            'pref_bible_comparison_version', state.comparisonVersionId!);
+          'pref_bible_comparison_version',
+          state.comparisonVersionId!,
+        );
       } else {
         await prefs.remove('pref_bible_comparison_version');
       }
 
       // 2. Save Per-Language Styles
-      await prefs.setDouble('pref_bible_${lang}_font_scale', state.fontSizeScale);
-      await prefs.setString('pref_bible_${lang}_font_family', state.activeFontFamily);
-      await prefs.setString('pref_bible_${lang}_text_color', state.textColorHex);
+      await prefs.setDouble(
+        'pref_bible_${lang}_font_scale',
+        state.fontSizeScale,
+      );
+      await prefs.setString(
+        'pref_bible_${lang}_font_family',
+        state.activeFontFamily,
+      );
+      await prefs.setString(
+        'pref_bible_${lang}_text_color',
+        state.textColorHex,
+      );
       await prefs.setBool('pref_bible_${lang}_is_bold', state.isBold);
       await prefs.setBool('pref_bible_${lang}_is_italic', state.isItalic);
       await prefs.setString('pref_bible_${lang}_text_align', state.textAlign);
-      await prefs.setString('pref_bible_${lang}_bg_preset', state.backgroundPreset);
+      await prefs.setString(
+        'pref_bible_${lang}_bg_preset',
+        state.backgroundPreset,
+      );
 
       // 3. Fallback Global Persistence
       await prefs.setString('pref_bible_text_color', state.textColorHex);
@@ -205,7 +240,9 @@ class ScriptureEngine
     if (comparisonId != null && comparisonId != filterState.activeVersionId) {
       final eagerCount = cards.length > 3 ? 3 : cards.length;
       await Future.wait(
-        cards.take(eagerCount).map((c) => _service.resolveCardComparisonText(c, comparisonId)),
+        cards
+            .take(eagerCount)
+            .map((c) => _service.resolveCardComparisonText(c, comparisonId)),
       );
       for (final c in cards.skip(eagerCount)) {
         unawaited(_service.resolveCardComparisonText(c, comparisonId));
@@ -220,7 +257,8 @@ class ScriptureEngine
     String? comparisonVersionId,
   }) async {
     await _service.resolveCardText(card, versionId);
-    final comparison = comparisonVersionId ?? _cachedFilterState.comparisonVersionId;
+    final comparison =
+        comparisonVersionId ?? _cachedFilterState.comparisonVersionId;
     if (comparison != null && comparison != versionId) {
       await _service.resolveCardComparisonText(card, comparison);
     } else {
@@ -295,14 +333,12 @@ class ScriptureEngine
                   decoration: BoxDecoration(
                     color: pillBg,
                     borderRadius: BorderRadius.circular(20),
-                    border: Border.all(
-                      color: tokens.surfaceBorder,
-                      width: 1.0,
-                    ),
+                    border: Border.all(color: tokens.surfaceBorder, width: 1.0),
                     boxShadow: [
                       BoxShadow(
-                        color: context.shortsChromeShadow
-                            .withValues(alpha: isDark ? 0.3 : 0.08),
+                        color: context.shortsChromeShadow.withValues(
+                          alpha: isDark ? 0.3 : 0.08,
+                        ),
                         blurRadius: 6,
                       ),
                     ],
@@ -314,19 +350,28 @@ class ScriptureEngine
                       InkWell(
                         onTap: filterState.fontSizeScale > 0.8
                             ? () {
-                                final newScale = (filterState.fontSizeScale - 0.1)
-                                    .clamp(0.8, 1.5);
+                                final newScale =
+                                    (filterState.fontSizeScale - 0.1).clamp(
+                                      0.8,
+                                      1.5,
+                                    );
                                 final newState = filterState.copyWith(
-                                    fontSizeScale: double.parse(
-                                        newScale.toStringAsFixed(1)));
+                                  fontSizeScale: double.parse(
+                                    newScale.toStringAsFixed(1),
+                                  ),
+                                );
                                 _savePreferences(newState);
                                 onFilterChanged(newState);
                               }
                             : null,
                         borderRadius: const BorderRadius.horizontal(
-                            left: Radius.circular(20)),
+                          left: Radius.circular(20),
+                        ),
                         child: Padding(
-                          padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 6),
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 9,
+                            vertical: 6,
+                          ),
                           child: Text(
                             'A-',
                             style: TextStyle(
@@ -348,14 +393,18 @@ class ScriptureEngine
                       InkWell(
                         onTap: () {
                           if (filterState.fontSizeScale != 1.0) {
-                            final newState =
-                                filterState.copyWith(fontSizeScale: 1.0);
+                            final newState = filterState.copyWith(
+                              fontSizeScale: 1.0,
+                            );
                             _savePreferences(newState);
                             onFilterChanged(newState);
                           }
                         },
                         child: Padding(
-                          padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 6),
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 7,
+                            vertical: 6,
+                          ),
                           child: Text(
                             '$fontScalePct%',
                             style: TextStyle(
@@ -377,19 +426,28 @@ class ScriptureEngine
                       InkWell(
                         onTap: filterState.fontSizeScale < 1.5
                             ? () {
-                                final newScale = (filterState.fontSizeScale + 0.1)
-                                    .clamp(0.8, 1.5);
+                                final newScale =
+                                    (filterState.fontSizeScale + 0.1).clamp(
+                                      0.8,
+                                      1.5,
+                                    );
                                 final newState = filterState.copyWith(
-                                    fontSizeScale: double.parse(
-                                        newScale.toStringAsFixed(1)));
+                                  fontSizeScale: double.parse(
+                                    newScale.toStringAsFixed(1),
+                                  ),
+                                );
                                 _savePreferences(newState);
                                 onFilterChanged(newState);
                               }
                             : null,
                         borderRadius: const BorderRadius.horizontal(
-                            right: Radius.circular(20)),
+                          right: Radius.circular(20),
+                        ),
                         child: Padding(
-                          padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 6),
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 9,
+                            vertical: 6,
+                          ),
                           child: Text(
                             'A+',
                             style: TextStyle(
@@ -438,7 +496,8 @@ class ScriptureEngine
                         decoration: BoxDecoration(
                           color: hasActiveFilter
                               ? tokens.accent.withValues(
-                                  alpha: isDark ? 0.25 : 0.18)
+                                  alpha: isDark ? 0.25 : 0.18,
+                                )
                               : pillBg,
                           shape: BoxShape.circle,
                           border: Border.all(
@@ -451,8 +510,9 @@ class ScriptureEngine
                             BoxShadow(
                               color: hasActiveFilter
                                   ? tokens.accent.withValues(alpha: 0.25)
-                                  : context.shortsChromeShadow
-                                      .withValues(alpha: isDark ? 0.3 : 0.08),
+                                  : context.shortsChromeShadow.withValues(
+                                      alpha: isDark ? 0.3 : 0.08,
+                                    ),
                               blurRadius: 6,
                             ),
                           ],
@@ -522,19 +582,18 @@ class ScriptureEngine
     ValueChanged<ScriptureFilterState>? onFilterChanged,
     VoidCallback? onRefreshCard,
   }) {
+    final effective = item.effectiveAppearance(filterState);
     return ScriptureCardView(
       key: ValueKey(
-          '${item.id}_${filterState.activeVersionId}_${filterState.textColorHex}_${filterState.activeFontFamily}_${filterState.fontSizeScale}_${filterState.isBold}_${filterState.isItalic}_${filterState.textAlign}_${item.activeBackground}'),
+        '${item.id}_${effective.activeVersionId}_${effective.textColorHex}_${effective.activeFontFamily}_${effective.fontSizeScale}_${effective.isBold}_${effective.isItalic}_${effective.textAlign}_${effective.backgroundPreset}',
+      ),
       card: item,
-      filterState: filterState,
+      filterState: effective,
       isActive: isActive,
       onEdgePageShift: onEdgePageShift,
       onCardTap: () {
-        showAdaptiveBottomSheet(
+        showAppearancePanel(
           context: context,
-          backgroundColor: Colors.transparent,
-          barrierColor: context.tokens.scrim.withValues(alpha: 0.25),
-          isScrollControlled: true,
           builder: (ctx) => VerseActionAppearanceSheet(
             card: item,
             filterState: filterState,

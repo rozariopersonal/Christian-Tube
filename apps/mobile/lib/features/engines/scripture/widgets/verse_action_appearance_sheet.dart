@@ -1,5 +1,8 @@
+import '../../../../shared/ui/widgets/appearance_section_label.dart';
+
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
+
 import '../../../../core/layout/adaptive_sheet_frame.dart';
 import '../../../../core/layout/content_width.dart';
 import '../../../../core/link/deep_link_service.dart';
@@ -35,7 +38,8 @@ class VerseActionAppearanceSheet extends StatefulWidget {
       _VerseActionAppearanceSheetState();
 }
 
-class _VerseActionAppearanceSheetState extends State<VerseActionAppearanceSheet> {
+class _VerseActionAppearanceSheetState
+    extends State<VerseActionAppearanceSheet> {
   late double _fontSizeScale;
   late String _fontFamily;
   late String _textColorHex;
@@ -49,35 +53,62 @@ class _VerseActionAppearanceSheetState extends State<VerseActionAppearanceSheet>
   @override
   void initState() {
     super.initState();
-    _fontSizeScale = widget.filterState.fontSizeScale;
-    _fontFamily = widget.filterState.activeFontFamily;
-    _textColorHex = widget.filterState.textColorHex;
-    _isBold = widget.filterState.isBold;
-    _isItalic = widget.filterState.isItalic;
-    _textAlign = widget.filterState.textAlign;
-    _backgroundPresetId = widget.card.activeBackground;
+    _defaults = widget.filterState;
+    final effective = widget.card.effectiveAppearance(_defaults);
+    _fontSizeScale = effective.fontSizeScale;
+    _fontFamily = effective.activeFontFamily;
+    _textColorHex = effective.textColorHex;
+    _isBold = effective.isBold;
+    _isItalic = effective.isItalic;
+    _textAlign = effective.textAlign;
+    _backgroundPresetId = effective.backgroundPreset;
     _isSaved = widget.card.isSaved;
   }
 
-  void _applyLiveChange() {
-    widget.card.customBackgroundPreset =
-        _applyToAll ? null : _backgroundPresetId;
-    widget.card.customFontFamily = _applyToAll ? null : _fontFamily;
+  late ScriptureFilterState _defaults;
 
-    final newState = widget.filterState.copyWith(
-      fontSizeScale: _fontSizeScale,
-      activeFontFamily: _fontFamily,
-      textColorHex: _textColorHex,
-      isBold: _isBold,
-      isItalic: _isItalic,
-      textAlign: _textAlign,
-      backgroundPreset: _applyToAll
-          ? _backgroundPresetId
-          : widget.filterState.backgroundPreset,
-    );
-
-    widget.onFilterChanged(newState);
+  void _applyLiveChange(String field) {
+    final values = <String, Object>{
+      'size': _fontSizeScale,
+      'font': _fontFamily,
+      'color': _textColorHex,
+      'bold': _isBold,
+      'italic': _isItalic,
+      'align': _textAlign,
+      'background': _backgroundPresetId,
+    };
+    if (_applyToAll) {
+      widget.card.appearanceOverrides.remove(field);
+      if (field == 'font') widget.card.customFontFamily = null;
+      if (field == 'background') widget.card.customBackgroundPreset = null;
+      _defaults = _defaults.copyWith(
+        fontSizeScale: field == 'size' ? _fontSizeScale : null,
+        activeFontFamily: field == 'font' ? _fontFamily : null,
+        textColorHex: field == 'color' ? _textColorHex : null,
+        isBold: field == 'bold' ? _isBold : null,
+        isItalic: field == 'italic' ? _isItalic : null,
+        textAlign: field == 'align' ? _textAlign : null,
+        backgroundPreset: field == 'background' ? _backgroundPresetId : null,
+      );
+      widget.onFilterChanged(_defaults);
+    } else {
+      widget.card.appearanceOverrides[field] = values[field]!;
+    }
     widget.onRefreshCard();
+  }
+
+  void _setScope(bool all) {
+    final state = all ? _defaults : widget.card.effectiveAppearance(_defaults);
+    setState(() {
+      _applyToAll = all;
+      _fontSizeScale = state.fontSizeScale;
+      _fontFamily = state.activeFontFamily;
+      _textColorHex = state.textColorHex;
+      _isBold = state.isBold;
+      _isItalic = state.isItalic;
+      _textAlign = state.textAlign;
+      _backgroundPresetId = state.backgroundPreset;
+    });
   }
 
   Future<void> _shareStory() async {
@@ -173,7 +204,8 @@ class _VerseActionAppearanceSheetState extends State<VerseActionAppearanceSheet>
   }
 
   void _openInReader() {
-    final versionId = widget.card.resolvedVersion ?? widget.filterState.activeVersionId;
+    final versionId =
+        widget.card.resolvedVersion ?? widget.filterState.activeVersionId;
     int bookNumber = widget.card.bookNumber;
     int chapter = widget.card.chapter;
     int verse = widget.card.startVerse;
@@ -203,7 +235,8 @@ class _VerseActionAppearanceSheetState extends State<VerseActionAppearanceSheet>
   Widget build(BuildContext context) {
     final tokens = context.tokens;
     final versionMeta = BibleDownloadManager.getMeta(
-        widget.card.resolvedVersion ?? widget.filterState.activeVersionId);
+      widget.card.resolvedVersion ?? widget.filterState.activeVersionId,
+    );
     final activePreset = ScriptureThemeCatalog.getPreset(_backgroundPresetId);
 
     return AdaptiveSheetFrame(
@@ -219,364 +252,368 @@ class _VerseActionAppearanceSheetState extends State<VerseActionAppearanceSheet>
             child: Container(
               width: 38,
               height: 4,
-                        decoration: BoxDecoration(
-                          color: tokens.onSurfaceDisabled.withValues(alpha: 0.4),
-                          borderRadius: BorderRadius.circular(2),
-                        ),
-                      ),
-                    ),
-                    const SizedBox(height: 12),
+              decoration: BoxDecoration(
+                color: tokens.onSurfaceDisabled.withValues(alpha: 0.4),
+                borderRadius: BorderRadius.circular(2),
+              ),
+            ),
+          ),
+          const SizedBox(height: 12),
 
-                    // 2. Header Row: Reference & Close
-                    Row(
+          // 2. Header Row: Reference & Close
+          Row(
+            children: [
+              Icon(Icons.auto_awesome_rounded, color: tokens.accent, size: 20),
+              const SizedBox(width: 8),
+              Expanded(
+                child: InkWell(
+                  onTap: _openInReader,
+                  borderRadius: BorderRadius.circular(8),
+                  child: Padding(
+                    padding: const EdgeInsets.symmetric(vertical: 2.0),
+                    child: Row(
+                      mainAxisSize: MainAxisSize.min,
                       children: [
-                        Icon(Icons.auto_awesome_rounded,
-                            color: tokens.accent, size: 20),
-                        const SizedBox(width: 8),
-                        Expanded(
-                          child: InkWell(
-                            onTap: _openInReader,
-                            borderRadius: BorderRadius.circular(8),
-                            child: Padding(
-                              padding: const EdgeInsets.symmetric(vertical: 2.0),
-                              child: Row(
-                                mainAxisSize: MainAxisSize.min,
-                                children: [
-                                  Flexible(
-                                    child: Text(
-                                      '${widget.card.referenceLabel} • ${widget.card.resolvedVersion ?? widget.filterState.activeVersionId}',
-                                      style: TextStyle(
-                                        color: tokens.onSurface,
-                                        fontWeight: FontWeight.bold,
-                                        fontSize: 16,
-                                      ),
-                                      maxLines: 1,
-                                      overflow: TextOverflow.ellipsis,
-                                    ),
-                                  ),
-                                  const SizedBox(width: 4),
-                                  Icon(
-                                    Icons.chevron_right_rounded,
-                                    size: 18,
-                                    color: tokens.onSurfaceMuted,
-                                  ),
-                                ],
-                              ),
+                        Flexible(
+                          child: Text(
+                            '${widget.card.referenceLabel} • ${widget.card.resolvedVersion ?? widget.filterState.activeVersionId}',
+                            style: TextStyle(
+                              color: tokens.onSurface,
+                              fontWeight: FontWeight.bold,
+                              fontSize: 16,
                             ),
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
                           ),
                         ),
-                        IconButton(
-                          icon: Icon(Icons.close_rounded,
-                              size: 20, color: tokens.onSurfaceMuted),
-                          tooltip: 'Close',
-                          onPressed: () => Navigator.pop(context),
+                        const SizedBox(width: 4),
+                        Icon(
+                          Icons.chevron_right_rounded,
+                          size: 18,
+                          color: tokens.onSurfaceMuted,
                         ),
                       ],
                     ),
-                    const SizedBox(height: 8),
+                  ),
+                ),
+              ),
+              IconButton(
+                icon: Icon(
+                  Icons.close_rounded,
+                  size: 20,
+                  color: tokens.onSurfaceMuted,
+                ),
+                tooltip: 'Close',
+                onPressed: () => Navigator.pop(context),
+              ),
+            ],
+          ),
+          const SizedBox(height: 8),
 
-                    // 3. Row 1: Primary Action Items (Share, Copy, Bookmark, Compare, Read)
-                    Container(
-                      padding: const EdgeInsets.symmetric(vertical: 8),
-                      decoration: BoxDecoration(
-                        color: tokens.surfaceVariant.withValues(alpha: 0.5),
-                        borderRadius: BorderRadius.circular(16),
-                        border: Border.all(color: tokens.surfaceBorder),
-                      ),
-                      child: Row(
-                        mainAxisAlignment: MainAxisAlignment.spaceEvenly,
-                        children: [
-                          _ActionItem(
-                            icon: Icons.ios_share_rounded,
-                            label: 'Share Story',
-                            onTap: _shareStory,
-                            tokens: tokens,
-                          ),
-                          _ActionItem(
-                            icon: Icons.copy_rounded,
-                            label: 'Copy Text',
-                            onTap: _copyText,
-                            tokens: tokens,
-                          ),
-                          _ActionItem(
-                            icon: _isSaved
-                                ? Icons.bookmark_rounded
-                                : Icons.bookmark_border_rounded,
-                            label: _isSaved ? 'Saved' : 'Bookmark',
-                            iconColor: _isSaved ? tokens.accent : null,
-                            onTap: _toggleBookmark,
-                            tokens: tokens,
-                          ),
-                          _ActionItem(
-                            icon: Icons.compare_arrows_rounded,
-                            label: widget.filterState.comparisonVersionId ?? 'Compare',
-                            iconColor: widget.filterState.comparisonVersionId != null
-                                ? tokens.accent
-                                : null,
-                            onTap: _openCompare,
-                            tokens: tokens,
-                          ),
-                          _ActionItem(
-                            icon: Icons.menu_book_rounded,
-                            label: 'Read Chapter',
-                            onTap: _openInReader,
-                            tokens: tokens,
-                          ),
-                        ],
-                      ),
+          // 3. Row 1: Primary Action Items (Share, Copy, Bookmark, Compare, Read)
+          Container(
+            padding: const EdgeInsets.symmetric(vertical: 8),
+            decoration: BoxDecoration(
+              color: tokens.surfaceVariant.withValues(alpha: 0.5),
+              borderRadius: BorderRadius.circular(16),
+              border: Border.all(color: tokens.surfaceBorder),
+            ),
+            child: Wrap(
+              alignment: WrapAlignment.spaceEvenly,
+              children: [
+                _ActionItem(
+                  icon: Icons.ios_share_rounded,
+                  label: 'Share Story',
+                  onTap: _shareStory,
+                  tokens: tokens,
+                ),
+                _ActionItem(
+                  icon: Icons.copy_rounded,
+                  label: 'Copy Text',
+                  onTap: _copyText,
+                  tokens: tokens,
+                ),
+                _ActionItem(
+                  icon: _isSaved
+                      ? Icons.bookmark_rounded
+                      : Icons.bookmark_border_rounded,
+                  label: _isSaved ? 'Saved' : 'Bookmark',
+                  iconColor: _isSaved ? tokens.accent : null,
+                  onTap: _toggleBookmark,
+                  tokens: tokens,
+                ),
+                _ActionItem(
+                  icon: Icons.compare_arrows_rounded,
+                  label: widget.filterState.comparisonVersionId ?? 'Compare',
+                  iconColor: widget.filterState.comparisonVersionId != null
+                      ? tokens.accent
+                      : null,
+                  onTap: _openCompare,
+                  tokens: tokens,
+                ),
+                _ActionItem(
+                  icon: Icons.menu_book_rounded,
+                  label: 'Read Chapter',
+                  onTap: _openInReader,
+                  tokens: tokens,
+                ),
+              ],
+            ),
+          ),
+          const SizedBox(height: 12),
+          Divider(color: tokens.surfaceBorder, height: 1),
+          const SizedBox(height: 10),
+
+          // 4. Scrollable Card Appearance & Styling Studio
+          Flexible(
+            child: SingleChildScrollView(
+              physics: const BouncingScrollPhysics(),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  // 🎨 Live Mini Preview
+                  _buildLivePreviewCard(activePreset, versionMeta, tokens),
+                  const SizedBox(height: 16),
+
+                  // A. Wallpapers Carousel
+                  _buildSectionLabel('BACKGROUND THEME', tokens),
+                  const SizedBox(height: 8),
+                  SizedBox(
+                    height: 76,
+                    child: ListView.separated(
+                      scrollDirection: Axis.horizontal,
+                      physics: const BouncingScrollPhysics(),
+                      itemCount: ScriptureThemeCatalog.presets.length,
+                      separatorBuilder: (_, __) => const SizedBox(width: 8),
+                      itemBuilder: (context, index) {
+                        final p = ScriptureThemeCatalog.presets[index];
+                        final isSelected = p.id == _backgroundPresetId;
+                        return _buildWallpaperThumbnail(p, isSelected, tokens);
+                      },
                     ),
-                    const SizedBox(height: 12),
-                    Divider(color: tokens.surfaceBorder, height: 1),
-                    const SizedBox(height: 10),
+                  ),
+                  const SizedBox(height: 16),
 
-                    // 4. Scrollable Card Appearance & Styling Studio
-                    Flexible(
-                      child: SingleChildScrollView(
-                        physics: const BouncingScrollPhysics(),
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            // 🎨 Live Mini Preview
-                            _buildLivePreviewCard(activePreset, versionMeta, tokens),
-                            const SizedBox(height: 16),
+                  // B. Font Family Selector
+                  _buildSectionLabel(
+                    'FONT FAMILY (${versionMeta.language.toUpperCase()})',
+                    tokens,
+                  ),
+                  const SizedBox(height: 8),
+                  SizedBox(
+                    height: 48,
+                    child: ListView.separated(
+                      scrollDirection: Axis.horizontal,
+                      physics: const BouncingScrollPhysics(),
+                      itemCount: ScriptureThemeCatalog.getFontsForLanguage(
+                        versionMeta.languageCode,
+                      ).length,
+                      separatorBuilder: (_, __) => const SizedBox(width: 8),
+                      itemBuilder: (context, index) {
+                        final fonts = ScriptureThemeCatalog.getFontsForLanguage(
+                          versionMeta.languageCode,
+                        );
+                        final font = fonts[index];
+                        final isSelected = font.id == _fontFamily;
+                        return _buildFontChip(
+                          font,
+                          isSelected,
+                          versionMeta.languageCode,
+                          tokens,
+                        );
+                      },
+                    ),
+                  ),
+                  const SizedBox(height: 16),
 
-                            // A. Wallpapers Carousel
-                            _buildSectionLabel('BACKGROUND THEME', tokens),
-                            const SizedBox(height: 8),
-                            SizedBox(
-                              height: 76,
-                              child: ListView.separated(
-                                scrollDirection: Axis.horizontal,
-                                physics: const BouncingScrollPhysics(),
-                                itemCount: ScriptureThemeCatalog.presets.length,
-                                separatorBuilder: (_, __) =>
-                                    const SizedBox(width: 8),
-                                itemBuilder: (context, index) {
-                                  final p = ScriptureThemeCatalog.presets[index];
-                                  final isSelected = p.id == _backgroundPresetId;
-                                  return _buildWallpaperThumbnail(
-                                      p, isSelected, tokens);
-                                },
+                  // C. Text Color Swatches
+                  _buildSectionLabel('TEXT COLOR', tokens),
+                  const SizedBox(height: 8),
+                  SizedBox(
+                    height: 40,
+                    child: ListView.separated(
+                      scrollDirection: Axis.horizontal,
+                      physics: const BouncingScrollPhysics(),
+                      itemCount: ScriptureThemeCatalog.colorPalette.length,
+                      separatorBuilder: (_, __) => const SizedBox(width: 10),
+                      itemBuilder: (context, index) {
+                        final c = ScriptureThemeCatalog.colorPalette[index];
+                        final isSelected = c.hex == _textColorHex;
+                        return _buildColorDot(c, isSelected, tokens);
+                      },
+                    ),
+                  ),
+                  const SizedBox(height: 16),
+
+                  // D. Text Format & Alignment
+                  _buildSectionLabel('FORMAT & ALIGNMENT', tokens),
+                  const SizedBox(height: 8),
+                  Row(
+                    children: [
+                      _buildFormatToggle(
+                        label: 'B',
+                        isBold: true,
+                        isActive: _isBold,
+                        onTap: () {
+                          setState(() => _isBold = !_isBold);
+                          _applyLiveChange('bold');
+                        },
+                        tokens: tokens,
+                      ),
+                      const SizedBox(width: 8),
+                      _buildFormatToggle(
+                        label: 'I',
+                        isItalic: true,
+                        isActive: _isItalic,
+                        onTap: () {
+                          setState(() => _isItalic = !_isItalic);
+                          _applyLiveChange('italic');
+                        },
+                        tokens: tokens,
+                      ),
+                      const SizedBox(width: 14),
+                      Expanded(
+                        child: Container(
+                          padding: const EdgeInsets.all(3),
+                          decoration: BoxDecoration(
+                            color: tokens.surfaceVariant,
+                            borderRadius: BorderRadius.circular(12),
+                            border: Border.all(color: tokens.surfaceBorder),
+                          ),
+                          child: Row(
+                            mainAxisAlignment: MainAxisAlignment.spaceEvenly,
+                            children: [
+                              _buildAlignBtn(
+                                Icons.format_align_left_rounded,
+                                'left',
+                                tokens,
                               ),
-                            ),
-                            const SizedBox(height: 16),
-
-                            // B. Font Family Selector
-                            _buildSectionLabel(
-                                'FONT FAMILY (${versionMeta.language.toUpperCase()})',
-                                tokens),
-                            const SizedBox(height: 8),
-                            SizedBox(
-                              height: 48,
-                              child: ListView.separated(
-                                scrollDirection: Axis.horizontal,
-                                physics: const BouncingScrollPhysics(),
-                                itemCount: ScriptureThemeCatalog
-                                    .getFontsForLanguage(versionMeta.languageCode)
-                                    .length,
-                                separatorBuilder: (_, __) =>
-                                    const SizedBox(width: 8),
-                                itemBuilder: (context, index) {
-                                  final fonts =
-                                      ScriptureThemeCatalog.getFontsForLanguage(
-                                          versionMeta.languageCode);
-                                  final font = fonts[index];
-                                  final isSelected = font.id == _fontFamily;
-                                  return _buildFontChip(
-                                      font, isSelected, versionMeta.languageCode, tokens);
-                                },
+                              _buildAlignBtn(
+                                Icons.format_align_center_rounded,
+                                'center',
+                                tokens,
                               ),
-                            ),
-                            const SizedBox(height: 16),
-
-                            // C. Text Color Swatches
-                            _buildSectionLabel('TEXT COLOR', tokens),
-                            const SizedBox(height: 8),
-                            SizedBox(
-                              height: 40,
-                              child: ListView.separated(
-                                scrollDirection: Axis.horizontal,
-                                physics: const BouncingScrollPhysics(),
-                                itemCount: ScriptureThemeCatalog.colorPalette.length,
-                                separatorBuilder: (_, __) =>
-                                    const SizedBox(width: 10),
-                                itemBuilder: (context, index) {
-                                  final c =
-                                      ScriptureThemeCatalog.colorPalette[index];
-                                  final isSelected = c.hex == _textColorHex;
-                                  return _buildColorDot(c, isSelected, tokens);
-                                },
+                              _buildAlignBtn(
+                                Icons.format_align_right_rounded,
+                                'right',
+                                tokens,
                               ),
-                            ),
-                            const SizedBox(height: 16),
-
-                            // D. Text Format & Alignment
-                            _buildSectionLabel('FORMAT & ALIGNMENT', tokens),
-                            const SizedBox(height: 8),
-                            Row(
-                              children: [
-                                _buildFormatToggle(
-                                  label: 'B',
-                                  isBold: true,
-                                  isActive: _isBold,
-                                  onTap: () {
-                                    setState(() => _isBold = !_isBold);
-                                    _applyLiveChange();
-                                  },
-                                  tokens: tokens,
-                                ),
-                                const SizedBox(width: 8),
-                                _buildFormatToggle(
-                                  label: 'I',
-                                  isItalic: true,
-                                  isActive: _isItalic,
-                                  onTap: () {
-                                    setState(() => _isItalic = !_isItalic);
-                                    _applyLiveChange();
-                                  },
-                                  tokens: tokens,
-                                ),
-                                const SizedBox(width: 14),
-                                Expanded(
-                                  child: Container(
-                                    padding: const EdgeInsets.all(3),
-                                    decoration: BoxDecoration(
-                                      color: tokens.surfaceVariant,
-                                      borderRadius: BorderRadius.circular(12),
-                                      border: Border.all(color: tokens.surfaceBorder),
-                                    ),
-                                    child: Row(
-                                      mainAxisAlignment:
-                                          MainAxisAlignment.spaceEvenly,
-                                      children: [
-                                        _buildAlignBtn(
-                                            Icons.format_align_left_rounded,
-                                            'left',
-                                            tokens),
-                                        _buildAlignBtn(
-                                            Icons.format_align_center_rounded,
-                                            'center',
-                                            tokens),
-                                        _buildAlignBtn(
-                                            Icons.format_align_right_rounded,
-                                            'right',
-                                            tokens),
-                                      ],
-                                    ),
-                                  ),
-                                ),
-                              ],
-                            ),
-                            const SizedBox(height: 16),
-
-                            // E. Font Size Scale Slider
-                            Row(
-                              mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                              children: [
-                                _buildSectionLabel('TEXT SIZE SCALE', tokens),
-                                Text(
-                                  '${(_fontSizeScale * 100).toInt()}%',
-                                  style: TextStyle(
-                                    color: tokens.accent,
-                                    fontSize: 12.5,
-                                    fontWeight: FontWeight.bold,
-                                  ),
-                                ),
-                              ],
-                            ),
-                            Row(
-                              children: [
-                                Text('A',
-                                    style: TextStyle(
-                                        color: tokens.onSurfaceMuted,
-                                        fontSize: 13,
-                                        fontWeight: FontWeight.bold)),
-                                Expanded(
-                                  child: SliderTheme(
-                                    data: SliderTheme.of(context).copyWith(
-                                      activeTrackColor: tokens.accent,
-                                      inactiveTrackColor: tokens.surfaceBorder,
-                                      thumbColor: tokens.accent,
-                                      trackHeight: 3.5,
-                                    ),
-                                    child: Slider(
-                                      value: _fontSizeScale,
-                                      min: 0.80,
-                                      max: 1.35,
-                                      divisions: 11,
-                                      onChanged: (val) {
-                                        setState(() => _fontSizeScale = val);
-                                        _applyLiveChange();
-                                      },
-                                    ),
-                                  ),
-                                ),
-                                Text('A',
-                                    style: TextStyle(
-                                        color: tokens.onSurface,
-                                        fontSize: 18,
-                                        fontWeight: FontWeight.bold)),
-                              ],
-                            ),
-                            const SizedBox(height: 16),
-
-                            // F. Scope Control Toggle
-                            Container(
-                              padding: const EdgeInsets.all(4),
-                              decoration: BoxDecoration(
-                                color: tokens.surfaceVariant,
-                                borderRadius: BorderRadius.circular(14),
-                                border: Border.all(color: tokens.surfaceBorder),
-                              ),
-                              child: Row(
-                                children: [
-                                  Expanded(
-                                    child: _buildScopeOption(
-                                      title: 'This Verse Only',
-                                      isSelected: !_applyToAll,
-                                      onTap: () =>
-                                          setState(() => _applyToAll = false),
-                                      tokens: tokens,
-                                    ),
-                                  ),
-                                  Expanded(
-                                    child: _buildScopeOption(
-                                      title: 'Default for All Verses',
-                                      isSelected: _applyToAll,
-                                      onTap: () {
-                                        setState(() => _applyToAll = true);
-                                        _applyLiveChange();
-                                      },
-                                      tokens: tokens,
-                                    ),
-                                  ),
-                                ],
-                              ),
-                            ),
-                          ],
+                            ],
+                          ),
                         ),
                       ),
-                    ),
-          ],
-        ),
-    );
-  }
+                    ],
+                  ),
+                  const SizedBox(height: 16),
 
-  Widget _buildSectionLabel(String label, AppTokens tokens) {
-    return Text(
-      label,
-      style: TextStyle(
-        color: tokens.onSurfaceMuted,
-        fontSize: 11.5,
-        fontWeight: FontWeight.w700,
-        letterSpacing: 0.6,
+                  // E. Font Size Scale Slider
+                  Row(
+                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                    children: [
+                      _buildSectionLabel('TEXT SIZE SCALE', tokens),
+                      Text(
+                        '${(_fontSizeScale * 100).toInt()}%',
+                        style: TextStyle(
+                          color: tokens.accent,
+                          fontSize: 12.5,
+                          fontWeight: FontWeight.bold,
+                        ),
+                      ),
+                    ],
+                  ),
+                  Row(
+                    children: [
+                      Text(
+                        'A',
+                        style: TextStyle(
+                          color: tokens.onSurfaceMuted,
+                          fontSize: 13,
+                          fontWeight: FontWeight.bold,
+                        ),
+                      ),
+                      Expanded(
+                        child: SliderTheme(
+                          data: SliderTheme.of(context).copyWith(
+                            activeTrackColor: tokens.accent,
+                            inactiveTrackColor: tokens.surfaceBorder,
+                            thumbColor: tokens.accent,
+                            trackHeight: 3.5,
+                          ),
+                          child: Slider(
+                            value: _fontSizeScale,
+                            min: 0.80,
+                            max: 1.35,
+                            divisions: 11,
+                            onChanged: (val) {
+                              setState(() => _fontSizeScale = val);
+                              _applyLiveChange('size');
+                            },
+                          ),
+                        ),
+                      ),
+                      Text(
+                        'A',
+                        style: TextStyle(
+                          color: tokens.onSurface,
+                          fontSize: 18,
+                          fontWeight: FontWeight.bold,
+                        ),
+                      ),
+                    ],
+                  ),
+                  const SizedBox(height: 16),
+
+                  // F. Scope Control Toggle
+                  Container(
+                    padding: const EdgeInsets.all(4),
+                    decoration: BoxDecoration(
+                      color: tokens.surfaceVariant,
+                      borderRadius: BorderRadius.circular(14),
+                      border: Border.all(color: tokens.surfaceBorder),
+                    ),
+                    child: Row(
+                      children: [
+                        Expanded(
+                          child: _buildScopeOption(
+                            title: 'This Verse Only',
+                            isSelected: !_applyToAll,
+                            onTap: () => _setScope(false),
+                            tokens: tokens,
+                          ),
+                        ),
+                        Expanded(
+                          child: _buildScopeOption(
+                            title: 'Default for All Verses',
+                            isSelected: _applyToAll,
+                            onTap: () {
+                              _setScope(true);
+                            },
+                            tokens: tokens,
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ),
+        ],
       ),
     );
   }
 
+  Widget _buildSectionLabel(String label, AppTokens tokens) {
+    return AppearanceSectionLabel(label);
+  }
+
   Widget _buildLivePreviewCard(
-      BackgroundPreset preset, dynamic versionMeta, AppTokens tokens) {
-    final previewText = widget.card.resolvedText ??
+    BackgroundPreset preset,
+    dynamic versionMeta,
+    AppTokens tokens,
+  ) {
+    final previewText =
+        widget.card.resolvedText ??
         '“Peace I leave with you; my peace I give you.”';
     Color textColor = ScriptureThemeCatalog.parseColor(_textColorHex);
     if (!context.isDark && _textColorHex == '#FFFFFF') {
@@ -619,7 +656,8 @@ class _VerseActionAppearanceSheetState extends State<VerseActionAppearanceSheet>
                     ),
                   )
                 : Container(
-                    color: colors.isNotEmpty ? colors.first : tokens.surface),
+                    color: colors.isNotEmpty ? colors.first : tokens.surface,
+                  ),
             Center(
               child: Padding(
                 padding: const EdgeInsets.symmetric(horizontal: 20),
@@ -629,8 +667,8 @@ class _VerseActionAppearanceSheetState extends State<VerseActionAppearanceSheet>
                   textAlign: _textAlign == 'left'
                       ? TextAlign.left
                       : (_textAlign == 'right'
-                          ? TextAlign.right
-                          : TextAlign.center),
+                            ? TextAlign.right
+                            : TextAlign.center),
                   maxLines: 3,
                   overflow: TextOverflow.ellipsis,
                 ),
@@ -643,12 +681,15 @@ class _VerseActionAppearanceSheetState extends State<VerseActionAppearanceSheet>
   }
 
   Widget _buildWallpaperThumbnail(
-      BackgroundPreset preset, bool isSelected, AppTokens tokens) {
+    BackgroundPreset preset,
+    bool isSelected,
+    AppTokens tokens,
+  ) {
     final colors = preset.resolveColors(context);
     return GestureDetector(
       onTap: () {
         setState(() => _backgroundPresetId = preset.id);
-        _applyLiveChange();
+        _applyLiveChange('background');
       },
       child: Container(
         width: 68,
@@ -685,7 +726,8 @@ class _VerseActionAppearanceSheetState extends State<VerseActionAppearanceSheet>
                     : Container(
                         color: colors.isNotEmpty
                             ? colors.first
-                            : tokens.surfaceVariant),
+                            : tokens.surfaceVariant,
+                      ),
               ),
               Container(
                 height: 20,
@@ -711,14 +753,18 @@ class _VerseActionAppearanceSheetState extends State<VerseActionAppearanceSheet>
     );
   }
 
-  Widget _buildFontChip(ScriptureFontOption font, bool isSelected,
-      String languageCode, AppTokens tokens) {
+  Widget _buildFontChip(
+    ScriptureFontOption font,
+    bool isSelected,
+    String languageCode,
+    AppTokens tokens,
+  ) {
     return Material(
       color: Colors.transparent,
       child: InkWell(
         onTap: () {
           setState(() => _fontFamily = font.id);
-          _applyLiveChange();
+          _applyLiveChange('font');
         },
         borderRadius: BorderRadius.circular(12),
         child: Container(
@@ -749,11 +795,14 @@ class _VerseActionAppearanceSheetState extends State<VerseActionAppearanceSheet>
   }
 
   Widget _buildColorDot(
-      ScriptureColorOption colorOption, bool isSelected, AppTokens tokens) {
+    ScriptureColorOption colorOption,
+    bool isSelected,
+    AppTokens tokens,
+  ) {
     return GestureDetector(
       onTap: () {
         setState(() => _textColorHex = colorOption.hex);
-        _applyLiveChange();
+        _applyLiveChange('color');
       },
       child: Container(
         width: 32,
@@ -829,7 +878,7 @@ class _VerseActionAppearanceSheetState extends State<VerseActionAppearanceSheet>
     return GestureDetector(
       onTap: () {
         setState(() => _textAlign = align);
-        _applyLiveChange();
+        _applyLiveChange('align');
       },
       child: Container(
         padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 6),

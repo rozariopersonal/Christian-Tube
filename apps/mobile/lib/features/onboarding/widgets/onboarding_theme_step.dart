@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 
 import '../../../core/dimens.dart';
 import '../../../core/color_utils.dart';
+import '../../../shared/ui/app_choice_chip.dart';
 import '../../../core/layout/adaptivity.dart';
 import '../../../core/theme/app_tokens.dart';
 import '../../../core/theme/theme_service.dart';
@@ -91,7 +92,6 @@ class _ThemeControlsCard extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final tokens = context.tokens;
-    final colorScheme = Theme.of(context).colorScheme;
     final textTheme = Theme.of(context).textTheme;
 
     return Container(
@@ -128,22 +128,20 @@ class _ThemeControlsCard extends StatelessWidget {
             ),
           ),
           const SizedBox(height: AppDimens.sm),
-          Row(
+          Wrap(
+            spacing: AppDimens.sm,
+            runSpacing: AppDimens.sm,
             children: [
               for (final entry in const [
                 ('light', 'Light'),
                 ('dark', 'Dark'),
                 ('amoled', 'AMOLED'),
-              ]) ...[
-                Expanded(
-                  child: _ModeButton(
-                    label: entry.$2,
-                    isSelected: themeMode == entry.$1,
-                    onTap: () => onThemeModeChanged(entry.$1),
-                  ),
+              ])
+                AppChoiceChip(
+                  label: entry.$2,
+                  selected: themeMode == entry.$1,
+                  onSelected: (_) => onThemeModeChanged(entry.$1),
                 ),
-                if (entry.$1 != 'amoled') const SizedBox(width: AppDimens.sm),
-              ],
             ],
           ),
           const SizedBox(height: AppDimens.lg),
@@ -158,35 +156,35 @@ class _ThemeControlsCard extends StatelessWidget {
           Wrap(
             spacing: AppDimens.sm + 2,
             runSpacing: AppDimens.sm,
-            children: AppColorTheme.values.map((theme) {
-              final isSelected = theme == accentColor;
-              return GestureDetector(
-                onTap: () => onAccentChanged(theme),
-                child: Tooltip(
-                  message: theme.name,
-                  child: Container(
-                    width: 34,
-                    height: 34,
-                    decoration: BoxDecoration(
-                      shape: BoxShape.circle,
-                      color: theme.color,
-                      border: isSelected
-                          ? Border.all(color: tokens.onSurface, width: 2.5)
-                          : null,
+            children: AppColorTheme.values
+                .map((theme) {
+                  final selectionColor =
+                      theme == AppColorTheme.youtubeBlack && context.isDark
+                      ? tokens.onSurface
+                      : theme.color;
+                  return AppChoiceChip(
+                    label: theme.name,
+                    selected: theme == accentColor,
+                    selectionColor: selectionColor,
+                    selectionBorderColor: accessibleSelectionOutline(
+                      selectionColor,
+                      surface: tokens.surface,
+                      foreground: tokens.onSurface,
                     ),
-                    child: isSelected
-                        ? Icon(
-                            Icons.check_rounded,
-                            size: 18,
-                            color: contrastingForeground(
-                              theme.color, tokens.scrim, tokens.onScrim,
-                            ),
-                          )
-                        : null,
-                  ),
-                ),
-              );
-            }).toList(growable: false),
+                    showCheckmark: false,
+                    avatar: Container(
+                      width: 18,
+                      height: 18,
+                      decoration: BoxDecoration(
+                        shape: BoxShape.circle,
+                        color: theme.color,
+                        border: Border.all(color: tokens.onSurfaceMuted),
+                      ),
+                    ),
+                    onSelected: (_) => onAccentChanged(theme),
+                  );
+                })
+                .toList(growable: false),
           ),
           const SizedBox(height: AppDimens.lg),
           Text(
@@ -200,78 +198,20 @@ class _ThemeControlsCard extends StatelessWidget {
           Wrap(
             spacing: AppDimens.sm,
             runSpacing: AppDimens.sm,
-            children: OnboardingThemeStep._startTabs.map((tab) {
-              final isSelected = defaultPage == tab.id;
-              return ChoiceChip(
-                selected: isSelected,
-                showCheckmark: false,
-                selectedColor: context.primary,
-                backgroundColor: tokens.surfaceVariant,
-                side: BorderSide(
-                  color: isSelected ? context.primary : tokens.surfaceBorder,
-                ),
-                avatar: Icon(
-                  tab.icon,
-                  size: 16,
-                  color: isSelected ? colorScheme.onPrimary : context.primary,
-                ),
-                label: Text(
-                  tab.label,
-                  style: textTheme.labelLarge?.copyWith(
-                    color:
-                        isSelected ? colorScheme.onPrimary : tokens.onSurface,
-                  ),
-                ),
-                onSelected: (_) => onDefaultPageChanged(tab.id),
-              );
-            }).toList(growable: false),
+            children: OnboardingThemeStep._startTabs
+                .map((tab) {
+                  final isSelected = defaultPage == tab.id;
+                  return AppChoiceChip(
+                    label: tab.label,
+                    icon: tab.icon,
+                    selected: isSelected,
+                    showCheckmark: false,
+                    onSelected: (_) => onDefaultPageChanged(tab.id),
+                  );
+                })
+                .toList(growable: false),
           ),
         ],
-      ),
-    );
-  }
-}
-
-class _ModeButton extends StatelessWidget {
-  final String label;
-  final bool isSelected;
-  final VoidCallback onTap;
-
-  const _ModeButton({
-    required this.label,
-    required this.isSelected,
-    required this.onTap,
-  });
-
-  @override
-  Widget build(BuildContext context) {
-    final tokens = context.tokens;
-    final colorScheme = Theme.of(context).colorScheme;
-    final textTheme = Theme.of(context).textTheme;
-
-    return InkWell(
-      borderRadius: BorderRadius.circular(AppDimens.radiusMd),
-      onTap: onTap,
-      child: Container(
-        height: 40,
-        alignment: Alignment.center,
-        decoration: BoxDecoration(
-          color: isSelected ? context.primary : tokens.surfaceVariant,
-          borderRadius: BorderRadius.circular(AppDimens.radiusMd),
-          border: Border.all(
-            color: isSelected ? context.primary : tokens.surfaceBorder,
-          ),
-        ),
-        child: FittedBox(
-          fit: BoxFit.scaleDown,
-          child: Text(
-            label,
-            style: textTheme.labelLarge?.copyWith(
-              fontWeight: FontWeight.w700,
-              color: isSelected ? colorScheme.onPrimary : tokens.onSurface,
-            ),
-          ),
-        ),
       ),
     );
   }
@@ -302,10 +242,7 @@ class _LiveThemePreviewCard extends StatelessWidget {
       padding: const EdgeInsets.all(AppDimens.lg),
       decoration: BoxDecoration(
         gradient: LinearGradient(
-          colors: [
-            context.primary.withValues(alpha: 0.14),
-            tokens.surface,
-          ],
+          colors: [context.primary.withValues(alpha: 0.14), tokens.surface],
         ),
         borderRadius: BorderRadius.circular(AppDimens.radiusLg),
         border: Border.all(color: context.primary.withValues(alpha: 0.35)),
@@ -361,10 +298,7 @@ class _LiveThemePreviewCard extends StatelessWidget {
                     color: context.primary,
                     borderRadius: BorderRadius.circular(AppDimens.radiusMd),
                   ),
-                  child: Icon(
-                    activeTab.icon,
-                    color: colorScheme.onPrimary,
-                  ),
+                  child: Icon(activeTab.icon, color: colorScheme.onPrimary),
                 ),
                 const SizedBox(width: AppDimens.md),
                 Expanded(

@@ -1,6 +1,7 @@
 import 'dart:async';
 
 import 'package:flutter/material.dart';
+import '../../../shared/ui/widgets/rounded_action_button.dart';
 import 'package:go_router/go_router.dart';
 
 import '../../../core/config/app_config.dart';
@@ -181,27 +182,10 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
                       const SizedBox(width: AppDimens.xs),
                       Padding(
                         padding: const EdgeInsets.only(right: AppDimens.sm),
-                        child: TextButton(
-                          style: TextButton.styleFrom(
-                            minimumSize: Size.zero,
-                            tapTargetSize: MaterialTapTargetSize.shrinkWrap,
-                            backgroundColor:
-                                context.primary.withValues(alpha: 0.10),
-                            foregroundColor: context.primary,
-                            padding: const EdgeInsets.symmetric(
-                              horizontal: AppDimens.md,
-                              vertical: AppDimens.xs + 2,
-                            ),
-                            shape: RoundedRectangleBorder(
-                              borderRadius: BorderRadius.circular(
-                                AppDimens.radiusPill,
-                              ),
-                            ),
-                          ),
-                          onPressed:
-                              (state.isSaving || state.isCheckingReturningUser)
-                                  ? null
-                                  : _controller.startExploring,
+                        child: RoundedActionButton(
+                          variant: RoundedActionVariant.text,
+                          onPressed: (state.isSaving || state.isCheckingReturningUser)
+                              ? null : _controller.startExploring,
                           child: const Text('Skip'),
                         ),
                       ),
@@ -343,15 +327,11 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
                     child: Row(
                       children: [
                         Flexible(
-                          child: TextButton(
-                            onPressed: (state.isSaving ||
-                                    state.isCheckingReturningUser)
-                                ? null
-                                : _controller.startExploring,
-                            child: const Text(
-                              'Skip with defaults',
-                              overflow: TextOverflow.ellipsis,
-                            ),
+                          child: RoundedActionButton(
+                            variant: RoundedActionVariant.text,
+                            onPressed: (state.isSaving || state.isCheckingReturningUser)
+                                ? null : _controller.startExploring,
+                            child: const Text('Skip with defaults'),
                           ),
                         ),
                         const SizedBox(width: AppDimens.md),
@@ -426,9 +406,9 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
         );
       case 4:
         return OnboardingBibleVersionStep(
-          bibles: _controller.availableBibles,
+          bibles: _controller.bibleCatalog,
           selectedBibleId: state.primaryBibleVersionId,
-          languageNames: languageNames,
+          languages: state.selectedLanguages.toList(),
           onSelectBible: _controller.selectPrimaryBible,
         );
       case 5:
@@ -495,14 +475,11 @@ class _ErrorBanner extends StatelessWidget {
               ),
             ),
           ),
-          IconButton(
-            visualDensity: VisualDensity.compact,
-            icon: Icon(
-              Icons.close_rounded,
-              size: 18,
-              color: colorScheme.onErrorContainer,
-            ),
+          RoundedActionButton(
+            variant: RoundedActionVariant.icon,
+            tooltip: 'Dismiss error',
             onPressed: onDismiss,
+            child: const Icon(Icons.close_rounded),
           ),
         ],
       ),

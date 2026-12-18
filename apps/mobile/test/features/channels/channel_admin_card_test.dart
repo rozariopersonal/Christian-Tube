@@ -23,6 +23,62 @@ void main() {
         isEmpty);
   });
 
+  for (final width in [320.0, 600.0, 840.0, 1400.0]) {
+    for (final tokens in [AppTokens.light, AppTokens.dark]) {
+      testWidgets('filters and actions fit at $width dark=${tokens.isDark}',
+          (tester) async {
+        tester.view.devicePixelRatio = 1;
+        tester.view.physicalSize = Size(width, 900);
+        addTearDown(tester.view.reset);
+        var selected = ChannelAdminFilter.following;
+        await tester.pumpWidget(MaterialApp(
+          theme: ThemeData(
+            brightness: tokens.isDark ? Brightness.dark : Brightness.light,
+            extensions: [tokens],
+          ),
+          home: Scaffold(body: StatefulBuilder(builder: (context, update) {
+            return SingleChildScrollView(
+                child: Column(children: [
+              ChannelAdminFilters(
+                  selected: selected,
+                  onChanged: (value) {
+                    update(() => selected = value);
+                  }),
+              ChannelAdminCard(
+                channel: channels[0].copyWith(
+                    title:
+                        'A long channel name that needs room to wrap across lines'),
+                favorite: false,
+                onTap: () {},
+                onFavorite: () {},
+                onFollow: () {},
+                onToggleActive: () {},
+                onRemove: () {},
+              ),
+            ]));
+          })),
+        ));
+        expect(
+            tester
+                .widget<FilterChip>(
+                    find.widgetWithText(FilterChip, 'Following'))
+                .selected,
+            isTrue);
+        await tester.tap(find.widgetWithText(FilterChip, 'Favorites'));
+        await tester.pumpAndSettle();
+        expect(selected, ChannelAdminFilter.favorites);
+        final menu = find.byTooltip('Channel options');
+        expect(
+            tester.getCenter(menu).dy,
+            greaterThan(tester
+                .getCenter(find.text(
+                    'A long channel name that needs room to wrap across lines'))
+                .dy));
+        expect(tester.takeException(), isNull);
+      });
+    }
+  }
+
   testWidgets('actions stay on card while tapping content pushes a page',
       (tester) async {
     var favorites = 0;
