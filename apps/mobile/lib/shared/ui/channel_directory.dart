@@ -335,7 +335,10 @@ class _ChannelAdminAction extends StatelessWidget {
           child: Text(
             label,
             semanticsLabel: tooltip,
-            style: Theme.of(context).textTheme.labelLarge?.copyWith(fontSize: 13),
+            style: Theme.of(context).textTheme.labelLarge?.copyWith(
+              fontSize: 13,
+              color: color,
+            ),
           ),
         ),
       );
