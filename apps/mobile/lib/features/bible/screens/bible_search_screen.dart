@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 
 import '../../../core/layout/content_width.dart';
 import '../../../core/theme/app_tokens.dart';
+import '../../../shared/ui/app_choice_chip.dart';
 import '../../../shared/ui/bible_version_pill.dart';
 import '../../books/services/scripture_ref_parser.dart';
 import '../controllers/bible_search_controller.dart';
@@ -293,7 +294,7 @@ class _FilterBar extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return SizedBox(
-      height: 46,
+      height: kMinInteractiveDimension,
       child: ListView(
         scrollDirection: Axis.horizontal,
         children: [
@@ -305,14 +306,12 @@ class _FilterBar extends StatelessWidget {
           ),
           const SizedBox(width: 8),
           for (final scope in scopes) ...[
-            ChoiceChip(
-              label: Text(
-                scope == BibleSearchScope.book &&
-                        currentBookLabel != null &&
-                        currentBookLabel!.isNotEmpty
-                    ? currentBookLabel!
-                    : scope.label,
-              ),
+            AppChoiceChip(
+              label: scope == BibleSearchScope.book &&
+                      currentBookLabel != null &&
+                      currentBookLabel!.isNotEmpty
+                  ? currentBookLabel!
+                  : scope.label,
               selected: scope == selectedScope,
               onSelected: (_) => onSelectScope(scope),
             ),
