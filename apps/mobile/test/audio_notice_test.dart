@@ -19,6 +19,18 @@ const payload = <String, dynamic>{
   'route': 'https://example.test/ignored',
 };
 
+class _TrackedClient extends MockClient {
+  _TrackedClient(super.handler);
+
+  bool closed = false;
+
+  @override
+  void close() {
+    closed = true;
+    super.close();
+  }
+}
+
 void main() {
   test(
     'tray payload survives persistence and restores the exact series route',
@@ -83,4 +95,22 @@ void main() {
       expect(await target.loadTrack(client: client), isNull);
     },
   );
+
+  test('default transport closes after both immutable origins fail', () async {
+    final target = ContentNotice.parse(payload)!.audio!;
+    final origins = <String>[];
+    final client = _TrackedClient((request) async {
+      origins.add(request.url.host);
+      if (origins.length == 1) {
+        throw http.ClientException('Temporary error', request.url);
+      }
+      return http.Response('Not a track list', 200);
+    });
+
+    final track = await http.runWithClient(target.loadTrack, () => client);
+
+    expect(track, isNull);
+    expect(origins, ['cdn.jsdelivr.net', 'raw.githubusercontent.com']);
+    expect(client.closed, isTrue);
+  });
 }
