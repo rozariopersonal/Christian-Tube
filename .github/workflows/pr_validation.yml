@@ -199,9 +199,8 @@ jobs:
 
       - name: Flutter Unit & Widget Tests (with Coverage)
         run: |
-          cd apps/mobile
-          # Keep coverage collection below the hosted runner’s parallel memory peak.
-          flutter test --no-pub --coverage --concurrency=2
+          node --test scripts/flutter-test-batches.test.mjs
+          node scripts/flutter-test-batches.mjs
 
       - name: Mobile Diff Coverage (>= 80%)
         run: node scripts/check-diff-coverage.mjs --lcov apps/mobile/coverage/lcov.info --prefix apps/mobile/ --min 80 --base "origin/${{ github.base_ref }}"
