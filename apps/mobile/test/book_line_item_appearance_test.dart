@@ -1,5 +1,6 @@
 import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/rendering.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:mobile/core/theme/app_motion.dart';
 import 'package:mobile/core/theme/app_tokens.dart';
@@ -63,7 +64,7 @@ void main() {
           (widget) => widget is RichText && widget.text.toPlainText() == text,
         );
         expect(paragraph, findsOneWidget);
-        final rendered = tester.widget<RichText>(paragraph);
+        final rendered = tester.renderObject<RenderParagraph>(paragraph);
         expect(rendered.textAlign, TextAlign.start);
         expect(
           rendered.textDirection,
