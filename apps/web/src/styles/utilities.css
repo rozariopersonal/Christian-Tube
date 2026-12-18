@@ -129,6 +129,14 @@ a {
   background-color: var(--surface-hover);
 }
 
+/* Opt-in for link actions outside fixed-height toolbars and media docks. */
+@media (pointer: coarse) {
+  .icon-btn.action-target {
+    width: var(--touch-min);
+    height: var(--touch-min);
+  }
+}
+
 .pill-chip {
   display: inline-flex;
   align-items: center;

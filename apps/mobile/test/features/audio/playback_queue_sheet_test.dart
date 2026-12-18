@@ -109,7 +109,8 @@ void _setSurfaceSize(WidgetTester tester, double width, double height) {
   addTearDown(tester.view.reset);
 }
 
-AudioTrack _makeTrack(String id, String title, {String speaker = 'Zac Poonen'}) {
+AudioTrack _makeTrack(String id, String title,
+    {String speaker = 'Zac Poonen'}) {
   return AudioTrack(
     id: id,
     title: title,
@@ -281,7 +282,11 @@ void main() {
       expect(controller.reorderCalls, isNotEmpty);
 
       // Remove an item in-place without closing
-      await tester.tap(find.byTooltip('Remove from queue').first);
+      final removeButton = find.byTooltip('Remove from queue').first;
+      final removeRect = tester.getRect(removeButton);
+      expect(removeRect.size, const Size(48, 48));
+      // The outer part of the target works, not just the close glyph.
+      await tester.tapAt(removeRect.centerLeft + const Offset(4, 0));
       await tester.pumpAndSettle();
       expect(controller.removeCalls, [0]);
       expect(find.text('Playback Queue (2 Tracks)'), findsOneWidget);
@@ -385,7 +390,8 @@ void main() {
 
   group('MiniAudioPlayer Queue Entry Point', () {
     for (final width in [320.0, 600.0, 840.0, 1400.0]) {
-      testWidgets('renders Queue button with count badge without overflow at ${width.toInt()}px',
+      testWidgets(
+          'renders Queue button with count badge without overflow at ${width.toInt()}px',
           (tester) async {
         _setSurfaceSize(tester, width, 800);
         final state = AudioPlayerState(
@@ -411,13 +417,16 @@ void main() {
         );
         await tester.pump();
 
-        expect(find.byTooltip('Playback Queue'), findsOneWidget);
+        for (final label in ['Playback Queue', 'Pause', 'Close player']) {
+          expect(tester.getSize(find.byTooltip(label)), const Size(48, 48));
+        }
         expect(find.text('3'), findsOneWidget);
         expect(tester.takeException(), isNull);
       });
     }
 
-    testWidgets('tapping Queue button on MiniAudioPlayer opens full-width PlaybackQueueSheet',
+    testWidgets(
+        'tapping Queue button on MiniAudioPlayer opens full-width PlaybackQueueSheet',
         (tester) async {
       _setSurfaceSize(tester, 840, 800);
       final state = AudioPlayerState(

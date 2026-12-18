@@ -1,6 +1,7 @@
 import 'package:cached_network_image/cached_network_image.dart';
 import 'package:flutter/material.dart';
 
+import '../../../shared/ui/action_icon_button.dart';
 import '../../../core/theme/app_tokens.dart';
 import '../controllers/audio_player_controller.dart';
 import '../models/audio_track.dart';
@@ -81,9 +82,8 @@ class _PlaybackQueueSheetBodyState extends State<_PlaybackQueueSheetBody> {
     return ListenableBuilder(
       listenable: widget.controller,
       builder: (context, _) {
-        final liveState = _useInitialFallback
-            ? widget.initialState
-            : widget.controller.state;
+        final liveState =
+            _useInitialFallback ? widget.initialState : widget.controller.state;
         final queue = liveState.queue;
         final controller = widget.controller;
 
@@ -94,124 +94,124 @@ class _PlaybackQueueSheetBodyState extends State<_PlaybackQueueSheetBody> {
               maxHeight: MediaQuery.sizeOf(context).height * 0.7,
             ),
             child: Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              const SizedBox(height: 12),
-              Center(
-                child: Container(
-                  width: 36,
-                  height: 4,
-                  decoration: BoxDecoration(
-                    color: tokens.surfaceBorder,
-                    borderRadius: BorderRadius.circular(2),
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                const SizedBox(height: 12),
+                Center(
+                  child: Container(
+                    width: 36,
+                    height: 4,
+                    decoration: BoxDecoration(
+                      color: tokens.surfaceBorder,
+                      borderRadius: BorderRadius.circular(2),
+                    ),
                   ),
                 ),
-              ),
-              Padding(
-                padding: const EdgeInsets.fromLTRB(16, 10, 12, 8),
-                child: Row(
-                  children: [
-                    Icon(Icons.queue_music, color: primary, size: 22),
-                    const SizedBox(width: 10),
-                    Expanded(
-                      child: Text(
-                        'Playback Queue (${queue.length} ${queue.length == 1 ? 'Track' : 'Tracks'})',
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        style: theme.textTheme.titleMedium?.copyWith(
-                          fontWeight: FontWeight.bold,
-                          color: tokens.onSurface,
-                        ),
-                      ),
-                    ),
-                    TextButton(
-                      onPressed: queue.isEmpty ? null : controller.clearQueue,
-                      child: Text(
-                        'Clear',
-                        style: TextStyle(
-                          color: queue.isEmpty
-                              ? tokens.onSurfaceDisabled
-                              : primary,
-                          fontWeight: FontWeight.w600,
-                        ),
-                      ),
-                    ),
-                  ],
-                ),
-              ),
-              Divider(color: tokens.surfaceBorder, height: 1),
-              if (queue.isEmpty)
-                Flexible(
-                  child: SingleChildScrollView(
-                    padding: const EdgeInsets.symmetric(
-                      horizontal: 24,
-                      vertical: 32,
-                    ),
-                    child: Column(
-                      mainAxisSize: MainAxisSize.min,
-                      children: [
-                        Icon(
-                          Icons.queue_music_rounded,
-                          size: 40,
-                          color: tokens.onSurfaceMuted,
-                        ),
-                        const SizedBox(height: 12),
-                        Text(
-                          'Your Play Now queue is empty',
-                          textAlign: TextAlign.center,
-                          style: theme.textTheme.bodyMedium?.copyWith(
-                            fontWeight: FontWeight.w600,
+                Padding(
+                  padding: const EdgeInsets.fromLTRB(16, 10, 12, 8),
+                  child: Row(
+                    children: [
+                      Icon(Icons.queue_music, color: primary, size: 22),
+                      const SizedBox(width: 10),
+                      Expanded(
+                        child: Text(
+                          'Playback Queue (${queue.length} ${queue.length == 1 ? 'Track' : 'Tracks'})',
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: theme.textTheme.titleMedium?.copyWith(
+                            fontWeight: FontWeight.bold,
                             color: tokens.onSurface,
                           ),
                         ),
-                        const SizedBox(height: 4),
-                        Text(
-                          'Use a track menu to add sermons to Play Next or Queue.',
-                          textAlign: TextAlign.center,
-                          style: theme.textTheme.bodySmall?.copyWith(
-                            color: tokens.onSurfaceMuted,
+                      ),
+                      TextButton(
+                        onPressed: queue.isEmpty ? null : controller.clearQueue,
+                        child: Text(
+                          'Clear',
+                          style: TextStyle(
+                            color: queue.isEmpty
+                                ? tokens.onSurfaceDisabled
+                                : primary,
+                            fontWeight: FontWeight.w600,
                           ),
                         ),
-                      ],
-                    ),
-                  ),
-                )
-              else
-                Flexible(
-                  child: ReorderableListView.builder(
-                    shrinkWrap: true,
-                    buildDefaultDragHandles: false,
-                    padding: const EdgeInsets.only(top: 8, bottom: 12),
-                    itemCount: queue.length,
-                    onReorderItem: (oldIndex, newIndex) =>
-                        controller.reorderQueue(
-                      oldIndex,
-                      newIndex > oldIndex ? newIndex + 1 : newIndex,
-                    ),
-                    itemBuilder: (context, index) {
-                      final item = queue[index];
-                      final isCurrent = item.id == liveState.currentTrack?.id;
-                      return _QueueTrackRow(
-                        key: ValueKey(item.id),
-                        index: index,
-                        track: item,
-                        isCurrent: isCurrent,
-                        isPlaying: isCurrent && liveState.isPlaying,
-                        onTap: () {
-                          if (isCurrent) {
-                            controller.togglePlayPause();
-                          } else {
-                            controller.playTrack(item, queue: queue);
-                          }
-                        },
-                        onRemove: () => controller.removeFromQueue(index),
-                      );
-                    },
+                      ),
+                    ],
                   ),
                 ),
-            ],
+                Divider(color: tokens.surfaceBorder, height: 1),
+                if (queue.isEmpty)
+                  Flexible(
+                    child: SingleChildScrollView(
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 24,
+                        vertical: 32,
+                      ),
+                      child: Column(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          Icon(
+                            Icons.queue_music_rounded,
+                            size: 40,
+                            color: tokens.onSurfaceMuted,
+                          ),
+                          const SizedBox(height: 12),
+                          Text(
+                            'Your Play Now queue is empty',
+                            textAlign: TextAlign.center,
+                            style: theme.textTheme.bodyMedium?.copyWith(
+                              fontWeight: FontWeight.w600,
+                              color: tokens.onSurface,
+                            ),
+                          ),
+                          const SizedBox(height: 4),
+                          Text(
+                            'Use a track menu to add sermons to Play Next or Queue.',
+                            textAlign: TextAlign.center,
+                            style: theme.textTheme.bodySmall?.copyWith(
+                              color: tokens.onSurfaceMuted,
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                  )
+                else
+                  Flexible(
+                    child: ReorderableListView.builder(
+                      shrinkWrap: true,
+                      buildDefaultDragHandles: false,
+                      padding: const EdgeInsets.only(top: 8, bottom: 12),
+                      itemCount: queue.length,
+                      onReorderItem: (oldIndex, newIndex) =>
+                          controller.reorderQueue(
+                        oldIndex,
+                        newIndex > oldIndex ? newIndex + 1 : newIndex,
+                      ),
+                      itemBuilder: (context, index) {
+                        final item = queue[index];
+                        final isCurrent = item.id == liveState.currentTrack?.id;
+                        return _QueueTrackRow(
+                          key: ValueKey(item.id),
+                          index: index,
+                          track: item,
+                          isCurrent: isCurrent,
+                          isPlaying: isCurrent && liveState.isPlaying,
+                          onTap: () {
+                            if (isCurrent) {
+                              controller.togglePlayPause();
+                            } else {
+                              controller.playTrack(item, queue: queue);
+                            }
+                          },
+                          onRemove: () => controller.removeFromQueue(index),
+                        );
+                      },
+                    ),
+                  ),
+              ],
+            ),
           ),
-        ),
         );
       },
     );
@@ -241,7 +241,8 @@ class _QueueTrackRow extends StatelessWidget {
     final tokens = context.tokens;
     final primary = context.primary;
     final theme = Theme.of(context);
-    final creator = track.speaker.isNotEmpty ? track.speaker : track.seriesTitle;
+    final creator =
+        track.speaker.isNotEmpty ? track.speaker : track.seriesTitle;
     final hasDuration = track.durationSeconds > 0;
     final subtitleText = [
       if (creator.isNotEmpty) creator,
@@ -249,9 +250,8 @@ class _QueueTrackRow extends StatelessWidget {
     ].join(' · ');
 
     return Material(
-      color: isCurrent
-          ? primary.withValues(alpha: 0.08)
-          : tokens.surfaceElevated,
+      color:
+          isCurrent ? primary.withValues(alpha: 0.08) : tokens.surfaceElevated,
       child: InkWell(
         onTap: onTap,
         child: Padding(
@@ -294,22 +294,22 @@ class _QueueTrackRow extends StatelessWidget {
                 ),
               ),
               const SizedBox(width: 4),
-              IconButton(
+              ActionIconButton(
                 icon: Icon(
                   Icons.close_rounded,
                   size: 18,
-                  color: tokens.onSurfaceMuted,
+                  color: theme.colorScheme.error,
                 ),
                 tooltip: 'Remove from queue',
                 onPressed: onRemove,
-                constraints: const BoxConstraints(minWidth: 32, minHeight: 32),
-                padding: EdgeInsets.zero,
-                visualDensity: VisualDensity.compact,
               ),
               ReorderableDragStartListener(
                 index: index,
                 child: Padding(
-                  padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 6),
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 4,
+                    vertical: 6,
+                  ),
                   child: Icon(
                     Icons.drag_handle_rounded,
                     size: 20,
@@ -388,10 +388,7 @@ class _QueueIndexBadge extends StatelessWidget {
   final int index;
   final bool isCurrent;
 
-  const _QueueIndexBadge({
-    required this.index,
-    required this.isCurrent,
-  });
+  const _QueueIndexBadge({required this.index, required this.isCurrent});
 
   @override
   Widget build(BuildContext context) {
@@ -403,9 +400,8 @@ class _QueueIndexBadge extends StatelessWidget {
       height: 28,
       alignment: Alignment.center,
       decoration: BoxDecoration(
-        color: isCurrent
-            ? primary.withValues(alpha: 0.15)
-            : tokens.surfaceVariant,
+        color:
+            isCurrent ? primary.withValues(alpha: 0.15) : tokens.surfaceVariant,
         shape: BoxShape.circle,
       ),
       child: isCurrent

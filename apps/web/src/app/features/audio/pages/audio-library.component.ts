@@ -11,35 +11,33 @@ import {
   canonicalLanguageCode,
   languageMetaFromCode,
 } from '../../../shared/ui/language-meta';
+import { CaIconButtonComponent } from '../../../shared/ui/primitives/ca-icon-button.component';
 import { AudioLibraryService } from '../services/audio-library.service';
 import { AudioPlayerService } from '../services/audio-player.service';
 
 @Component({
   selector: 'app-audio-library',
   standalone: true,
-  imports: [FormsModule, RouterLink, LanguageDropdownComponent],
+  imports: [FormsModule, RouterLink, LanguageDropdownComponent, CaIconButtonComponent],
   template: `
     <div class="audio-page max-width-box">
       <header class="page-head">
         <div class="head-title-row">
           <h1 class="font-display">Audio Library</h1>
           <a
-            class="icon-btn"
+            class="icon-btn action-target"
             [routerLink]="auth.isAdmin() ? '/curated-videos' : '/submit-video'"
             [queryParams]="{ kind: format() === 'songs' ? 'SONG' : 'VIDEO' }"
             [attr.aria-label]="auth.isAdmin() ? 'Add' : 'New'"
             [title]="auth.isAdmin() ? 'Add' : 'New'"
           >
-            <span class="material-symbols-rounded">add</span>
+            <span class="material-symbols-rounded" aria-hidden="true">add</span>
           </a>
-          <button
-            type="button"
-            class="icon-btn"
-            title="Refresh Library"
-            (click)="library.loadCatalog(true)"
-          >
-            <span class="material-symbols-rounded">refresh</span>
-          </button>
+          <ca-icon-button
+            icon="refresh"
+            label="Refresh Library"
+            (clicked)="library.loadCatalog(true)"
+          />
         </div>
 
         <div class="header-filters">
@@ -162,6 +160,7 @@ import { AudioPlayerService } from '../services/audio-player.service';
 
       .head-title-row {
         display: flex;
+        flex-wrap: wrap;
         align-items: center;
         gap: 8px;
       }
