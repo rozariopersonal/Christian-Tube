@@ -14,11 +14,21 @@ jobs:
     timeout-minutes: 22
     defaults:
       run:
-        working-directory: apps/mobile
+        working-directory: app-source/apps/mobile
     steps:
       - uses: actions/checkout@v4
         with:
           persist-credentials: false
+      - uses: actions/checkout@v4
+        with:
+          ref: 985df123d0caaf83870ec7dee55bb5098cf6849c
+          path: app-source
+          persist-credentials: false
+      - name: Attach the fixture-only render harness
+        run: |
+          cp ../../../apps/mobile/test/phone_search_preview_test.dart test/phone_search_preview_test.dart
+          # Let the fixture rebuild the button after enterText before tapping it.
+          sed -i '/await tester.tap(find.byKey(const ValueKey.*inline-search-submit/i\    await tester.pump();' test/phone_search_preview_test.dart
       - uses: subosito/flutter-action@v2
         with:
           flutter-version: '3.47.5'
@@ -30,6 +40,9 @@ jobs:
       - name: Run existing search route and layout tests
         run: |
           flutter test --concurrency=1 \
+            test/core/services/ai_search_launcher_test.dart \
+            test/features/sermon_moments/moment_search_ui_test.dart \
+            test/onboarding_search_chips_test.dart \
             test/bible_search_screen_test.dart \
             test/features/search/search_screen_test.dart \
             test/shared/ui/search_layout_test.dart
@@ -43,6 +56,6 @@ jobs:
         uses: actions/upload-artifact@v4
         with:
           name: phone-search-widget-previews
-          path: apps/mobile/test/goldens/phone-search/*.png
+          path: app-source/apps/mobile/test/goldens/phone-search/*.png
           if-no-files-found: warn
           retention-days: 7
