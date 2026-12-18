@@ -444,13 +444,13 @@ void main() {
       await controller.setPlatform('android');
       expect(controller.state.platform, 'android');
       expect(service.lastPlatform, 'android');
-      expect(service.heatmapCalls, 3);
+      expect(service.heatmapCalls, 2);
       expect(controller.state.aiSearchQuality?.platform, 'android');
 
       final rollup = await controller.runRollup();
       expect(rollup?.rowsUpserted, 42);
       expect(service.rollupCalls, 1);
-      expect(service.heatmapCalls, 4);
+      expect(service.heatmapCalls, 3);
     });
 
     test('falls back aiSearchQuality to null when fetchAiSearchQuality fails without failing load', () async {
@@ -497,7 +497,7 @@ void main() {
           expect(tester.takeException(), isNull,
               reason: 'Unexpected exception/overflow at $width ($themeLabel)');
           expect(find.byIcon(Icons.arrow_back), findsNothing);
-          expect(find.text('Analytics Heatmap'), findsOneWidget);
+          expect(find.text('Android Analytics'), findsOneWidget);
 
           // KPI values
           expect(find.text('124'), findsOneWidget);

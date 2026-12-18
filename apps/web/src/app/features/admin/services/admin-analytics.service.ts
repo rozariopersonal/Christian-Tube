@@ -36,7 +36,7 @@ export class AdminAnalyticsService {
   readonly isRollingUp = signal<boolean>(false);
   readonly error = signal<string | null>(null);
   readonly days = signal<number>(30);
-  readonly platform = signal<AdminAnalyticsPlatform>('all');
+  readonly platform = signal<AdminAnalyticsPlatform>('android');
   readonly timeMode = signal<AdminTimeMode>('ops');
   readonly activityFeatureKey = signal<string>('all');
 

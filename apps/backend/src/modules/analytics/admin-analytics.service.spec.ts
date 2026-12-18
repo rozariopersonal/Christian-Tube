@@ -907,19 +907,19 @@ describe('AdminAnalyticsService & AdminAnalyticsController', () => {
       expect(getHeatmapSpy).toHaveBeenCalledWith(14, 'android');
 
       await controller.getSettings({});
-      expect(getSettingsSpy).toHaveBeenCalledWith(30, 'all');
+      expect(getSettingsSpy).toHaveBeenCalledWith(30, 'android');
 
-      await controller.getActivityGrid({ days: 7, platform: 'web' });
-      expect(getGridSpy).toHaveBeenCalledWith(7, 'web', 0, 'ops', undefined);
+      await controller.getActivityGrid({ days: 7, platform: 'android' });
+      expect(getGridSpy).toHaveBeenCalledWith(7, 'android', 0, 'ops', undefined);
 
-      await controller.getHiddenGems({ days: 30, platform: 'ios' });
-      expect(getGemsSpy).toHaveBeenCalledWith(30, 'ios');
+      await controller.getHiddenGems({ days: 30, platform: 'android' });
+      expect(getGemsSpy).toHaveBeenCalledWith(30, 'android');
 
-      await controller.getAiSearchQuality({ days: 7, platform: 'backend' });
-      expect(getAiQualitySpy).toHaveBeenCalledWith(7, 'backend');
+      await controller.getAiSearchQuality({ days: 7, platform: 'android' });
+      expect(getAiQualitySpy).toHaveBeenCalledWith(7, 'android');
 
       await controller.getAiSearchQuality({});
-      expect(getAiQualitySpy).toHaveBeenCalledWith(30, 'all');
+      expect(getAiQualitySpy).toHaveBeenCalledWith(30, 'android');
 
       const rollupRes = await controller.triggerRollup({ days: 5 });
       expect(rollupService.runRollup).toHaveBeenCalledWith(5);
@@ -938,15 +938,9 @@ describe('AdminAnalyticsService & AdminAnalyticsController', () => {
       );
       expect(query).toEqual({ days: 14, platform: 'android' });
 
-      const backendQuery = await pipe.transform(
-        { days: '30', platform: 'backend' },
-        { type: 'query', metatype: AdminAnalyticsQueryDto },
-      );
-      expect(backendQuery).toEqual({ days: 30, platform: 'backend' });
-
       await expect(
         pipe.transform(
-          { days: '91', platform: 'all' },
+          { days: '91', platform: 'android' },
           { type: 'query', metatype: AdminAnalyticsQueryDto },
         ),
       ).rejects.toThrow(BadRequestException);

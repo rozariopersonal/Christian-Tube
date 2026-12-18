@@ -10,12 +10,7 @@ import {
 } from 'class-validator';
 
 export const ADMIN_ANALYTICS_PLATFORMS = [
-  'all',
   'android',
-  'ios',
-  'web',
-  'desktop',
-  'backend',
 ] as const;
 
 export type AdminAnalyticsPlatform = (typeof ADMIN_ANALYTICS_PLATFORMS)[number];
@@ -34,7 +29,7 @@ export class AdminAnalyticsQueryDto {
 
   @IsOptional()
   @IsIn(ADMIN_ANALYTICS_PLATFORMS)
-  platform?: AdminAnalyticsPlatform = 'all';
+  platform?: AdminAnalyticsPlatform = 'android';
 }
 
 export class AdminUsageTrendsQueryDto extends AdminAnalyticsQueryDto {

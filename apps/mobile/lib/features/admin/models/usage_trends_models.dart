@@ -547,7 +547,7 @@ class UsageTrendsData {
 
   const UsageTrendsData.empty({
     this.days = 30,
-    this.platform = 'all',
+    this.platform = 'android',
     this.tzOffsetMinutes = 0,
     this.timeBasis = 'ops',
     this.generatedAt = '',
@@ -580,7 +580,7 @@ class UsageTrendsData {
 
     return UsageTrendsData(
       days: _parseInt(json['days']),
-      platform: _parseStr(json['platform'], 'all'),
+      platform: _parseStr(json['platform'], 'android'),
       tzOffsetMinutes: _parseInt(json['tzOffsetMinutes']),
       timeBasis: _parseStr(json['timeBasis'], 'ops'),
       generatedAt: _parseStr(json['generatedAt']),

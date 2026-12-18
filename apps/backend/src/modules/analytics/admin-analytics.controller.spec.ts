@@ -57,7 +57,7 @@ describe('AdminAnalyticsController & Usage Trends DTOs', () => {
     const spy = jest.spyOn(usageTrendsService, 'getUsageTrends');
 
     const defaultRes = await controller.getUsageTrends({});
-    expect(spy).toHaveBeenCalledWith(30, 'all', 0, 'ops');
+    expect(spy).toHaveBeenCalledWith(30, 'android', 0, 'ops');
     expect(defaultRes.days).toBe(30);
     expect(defaultRes.tzOffsetMinutes).toBe(0);
     expect(defaultRes.timeBasis).toBe('ops');
@@ -75,16 +75,16 @@ describe('AdminAnalyticsController & Usage Trends DTOs', () => {
     const spy = jest.spyOn(adminAnalyticsService, 'getActivityGrid');
 
     await controller.getActivityGrid({});
-    expect(spy).toHaveBeenCalledWith(30, 'all', 0, 'ops', undefined);
+    expect(spy).toHaveBeenCalledWith(30, 'android', 0, 'ops', undefined);
 
     await controller.getActivityGrid({
       days: 7,
-      platform: 'web',
+      platform: 'android',
       tzOffsetMinutes: -300,
       timeBasis: 'user_local',
       featureKey: 'bible_reader',
     });
-    expect(spy).toHaveBeenCalledWith(7, 'web', -300, 'user_local', 'bible_reader');
+    expect(spy).toHaveBeenCalledWith(7, 'android', -300, 'user_local', 'bible_reader');
   });
 
   it('delegates heatmap, settings, hidden-gems, ai-search-quality, and rollup', async () => {
@@ -94,16 +94,16 @@ describe('AdminAnalyticsController & Usage Trends DTOs', () => {
     const aiSpy = jest.spyOn(adminAnalyticsService, 'getAiSearchQuality');
 
     await controller.getHeatmap({});
-    expect(heatmapSpy).toHaveBeenCalledWith(30, 'all');
+    expect(heatmapSpy).toHaveBeenCalledWith(30, 'android');
 
-    await controller.getSettings({ days: 7, platform: 'ios' });
-    expect(settingsSpy).toHaveBeenCalledWith(7, 'ios');
+    await controller.getSettings({ days: 7, platform: 'android' });
+    expect(settingsSpy).toHaveBeenCalledWith(7, 'android');
 
     await controller.getHiddenGems({});
-    expect(gemsSpy).toHaveBeenCalledWith(30, 'all');
+    expect(gemsSpy).toHaveBeenCalledWith(30, 'android');
 
     await controller.getAiSearchQuality({});
-    expect(aiSpy).toHaveBeenCalledWith(30, 'all');
+    expect(aiSpy).toHaveBeenCalledWith(30, 'android');
 
     await controller.triggerRollup({ days: 14 });
     expect(rollupService.runRollup).toHaveBeenCalledWith(14);
@@ -115,7 +115,7 @@ describe('AdminAnalyticsController & Usage Trends DTOs', () => {
     const validTrends = await pipe.transform(
       {
         days: '30',
-        platform: 'ios',
+        platform: 'android',
         tzOffsetMinutes: '330',
         timeBasis: 'user_local',
       },
@@ -123,7 +123,7 @@ describe('AdminAnalyticsController & Usage Trends DTOs', () => {
     );
     expect(validTrends).toEqual({
       days: 30,
-      platform: 'ios',
+      platform: 'android',
       tzOffsetMinutes: 330,
       timeBasis: 'user_local',
     });
@@ -134,7 +134,7 @@ describe('AdminAnalyticsController & Usage Trends DTOs', () => {
     );
     expect(minOffsetTrends).toEqual({
       days: 30,
-      platform: 'all',
+      platform: 'android',
       tzOffsetMinutes: -720,
       timeBasis: 'ops',
     });
@@ -176,7 +176,7 @@ describe('AdminAnalyticsController & Usage Trends DTOs', () => {
     const validGrid = await pipe.transform(
       {
         days: '14',
-        platform: 'web',
+        platform: 'android',
         tzOffsetMinutes: '-300',
         timeBasis: 'ops',
         featureKey: 'shorts',
@@ -185,7 +185,7 @@ describe('AdminAnalyticsController & Usage Trends DTOs', () => {
     );
     expect(validGrid).toEqual({
       days: 14,
-      platform: 'web',
+      platform: 'android',
       tzOffsetMinutes: -300,
       timeBasis: 'ops',
       featureKey: 'shorts',
@@ -202,7 +202,7 @@ describe('AdminAnalyticsController & Usage Trends DTOs', () => {
       {},
       { type: 'query', metatype: AdminAnalyticsQueryDto },
     );
-    expect(base).toEqual({ days: 30, platform: 'all' });
+    expect(base).toEqual({ days: 30, platform: 'android' });
 
     const rollup = await pipe.transform(
       {},

@@ -76,9 +76,9 @@ class _GrowthKpiGrid extends StatelessWidget {
         subtext: 'Daily active actors',
       ),
       _GrowthKpiItem(
-        label: 'WAU / MAU',
+        label: 'Active Users',
         value: formatTrendsGroupedInt(summary.wau),
-        subtext: 'MAU: ${formatTrendsGroupedInt(summary.mau)}',
+        subtext: '7d · 30d: ${formatTrendsGroupedInt(summary.mau)}',
       ),
       _GrowthKpiItem(
         label: 'Stickiness',
@@ -577,7 +577,7 @@ class VersionAdoptionPanel extends StatelessWidget {
         children: [
           UsageTrendsPanelHeader(
             title: 'App Version Adoption & Rollout',
-            subtitle: 'Active users per release (safe API deprecation guide)',
+            subtitle: 'Android active users per release (safe API deprecation guide)',
             trailing: UsageTrendsPillBadge(
               label: '${versions.length} active releases',
               tone: UsageTrendsTone.neutral,

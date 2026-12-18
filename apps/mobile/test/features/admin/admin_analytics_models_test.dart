@@ -202,7 +202,7 @@ void main() {
       final missingSubObjects = AiSearchQualityReport.fromJson(const {});
       expect(missingSubObjects.isEmpty, isTrue);
       expect(missingSubObjects.days, 0);
-      expect(missingSubObjects.platform, 'all');
+      expect(missingSubObjects.platform, 'android');
       expect(missingSubObjects.vectorSearch.bySource, isEmpty);
       expect(missingSubObjects.llmCalls.byModel, isEmpty);
     });

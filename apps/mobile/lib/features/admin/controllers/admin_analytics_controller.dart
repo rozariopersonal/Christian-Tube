@@ -24,7 +24,7 @@ class AdminAnalyticsState {
     this.isRollingUp = false,
     this.errorMessage,
     this.days = 30,
-    this.platform = 'all',
+    this.platform = 'android',
     this.timeMode = AdminTimeMode.ops,
     this.activityFeatureKey,
     this.heatmap,
@@ -212,10 +212,10 @@ class AdminAnalyticsController extends ChangeNotifier {
     await load();
   }
 
-  /// Updates the platform filter (`all`, `android`, `ios`, `web`) and reloads data.
+  /// Keeps the analytics scope pinned to the Android app.
   Future<void> setPlatform(String platform) async {
-    if (_state.platform == platform) return;
-    _emit(_state.copyWith(platform: platform, clearError: true));
+    if (platform != 'android' || _state.platform == 'android') return;
+    _emit(_state.copyWith(platform: 'android', clearError: true));
     await load();
   }
 

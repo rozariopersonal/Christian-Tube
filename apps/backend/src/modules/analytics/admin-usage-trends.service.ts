@@ -65,7 +65,7 @@ export class AdminUsageTrendsService {
   /** Computes operational usage timing, release readiness, trends, and session depth analytics. */
   async getUsageTrends(
     days = 30,
-    platform: AdminAnalyticsPlatform | string = 'all',
+    platform: AdminAnalyticsPlatform | string = 'android',
     tzOffsetMinutes = 0,
     timeBasis: AdminTimeBasis = 'ops',
   ): Promise<UsageTrendsResponse> {

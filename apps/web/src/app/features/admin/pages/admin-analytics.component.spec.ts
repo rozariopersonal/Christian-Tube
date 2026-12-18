@@ -30,7 +30,7 @@ function buildGridCells(): ActivityGridCell[] {
 
 const MOCK_HEATMAP: HeatmapResponse = {
   days: 30,
-  platform: 'all',
+  platform: 'android',
   generatedAt: '2026-12-14T00:00:00.000Z',
   totalActiveActors: 248,
   totalEvents: 5420,
@@ -75,7 +75,7 @@ const MOCK_HEATMAP: HeatmapResponse = {
 
 const MOCK_USAGE_TRENDS: UsageTrendsResponse = {
   days: 30,
-  platform: 'all',
+  platform: 'android',
   tzOffsetMinutes: 330,
   timeBasis: 'ops',
   generatedAt: '2026-12-14T00:00:00.000Z',
@@ -114,7 +114,7 @@ const MOCK_USAGE_TRENDS: UsageTrendsResponse = {
 
 const MOCK_SETTINGS: SettingsHeatmapResponse = {
   days: 30,
-  platform: 'all',
+  platform: 'android',
   generatedAt: '2026-12-14T00:00:00.000Z',
   settings: [
     {
@@ -135,7 +135,7 @@ const MOCK_SETTINGS: SettingsHeatmapResponse = {
 
 const MOCK_GRID: ActivityGridResponse = {
   days: 30,
-  platform: 'all',
+  platform: 'android',
   generatedAt: '2026-12-14T00:00:00.000Z',
   maxEvents: 42,
   cells: buildGridCells(),
@@ -143,7 +143,7 @@ const MOCK_GRID: ActivityGridResponse = {
 
 const MOCK_GEMS: HiddenGemsResponse = {
   days: 30,
-  platform: 'all',
+  platform: 'android',
   generatedAt: '2026-12-14T00:00:00.000Z',
   totalActiveActors: 248,
   gems: [MOCK_HEATMAP.features[1]],
@@ -151,7 +151,7 @@ const MOCK_GEMS: HiddenGemsResponse = {
 
 const MOCK_AI_SEARCH_QUALITY: AiSearchQualityResponse = {
   days: 30,
-  platform: 'all',
+  platform: 'android',
   generatedAt: '2026-12-14T00:00:00.000Z',
   vectorSearch: {
     totalSearches: 14820,
@@ -339,9 +339,9 @@ describe('AdminAnalyticsComponent', () => {
     TestBed.resetTestingModule();
   });
 
-  it('loads all 5 endpoints with days=30&platform=all and renders KPIs, table, gems, settings, 168 activity cells, and AI & Search Quality', () => {
+  it('loads all 6 endpoints with days=30&platform=android and renders KPIs, trends, table, gems, settings, 168 activity cells, and AI & Search Quality', () => {
     fixture.detectChanges();
-    flushAllFive(httpMock, 30, 'all');
+    flushAllFive(httpMock, 30, 'android');
     fixture.detectChanges();
 
     const el = fixture.nativeElement as HTMLElement;
@@ -370,7 +370,7 @@ describe('AdminAnalyticsComponent', () => {
     expect(aiPanel).not.toBeNull();
     const aiText = aiPanel.textContent ?? '';
     expect(aiText).toContain('AI & Search Quality');
-    expect(aiPanel.querySelector('.ai-window-pill')?.textContent?.trim()).toBe('30d · All');
+    expect(aiPanel.querySelector('.ai-window-pill')?.textContent?.trim()).toBe('30d · Android');
     expect(aiText).toContain('112ms / 340ms');
     expect(aiText).toContain('34.6%');
 
@@ -493,7 +493,7 @@ describe('AdminAnalyticsComponent', () => {
     };
 
     fixture.detectChanges();
-    flushAllFive(httpMock, 30, 'all', { ai: alertAi });
+    flushAllFive(httpMock, 30, 'android', { ai: alertAi });
     fixture.detectChanges();
 
     const aiPanel = fixture.nativeElement.querySelector('.ai-quality-panel') as HTMLElement;
@@ -544,7 +544,7 @@ describe('AdminAnalyticsComponent', () => {
     };
 
     fixture.detectChanges();
-    flushAllFive(httpMock, 30, 'all', { ai: emptyAi });
+    flushAllFive(httpMock, 30, 'android', { ai: emptyAi });
     fixture.detectChanges();
 
     const aiPanel = fixture.nativeElement.querySelector('.ai-quality-panel') as HTMLElement;
@@ -558,7 +558,7 @@ describe('AdminAnalyticsComponent', () => {
 
   it('degrades aiSearchQuality to null gracefully when /api/admin/analytics/ai-search-quality fails', () => {
     fixture.detectChanges();
-    flushAllFive(httpMock, 30, 'all', { ai: 'error' });
+    flushAllFive(httpMock, 30, 'android', { ai: 'error' });
     fixture.detectChanges();
 
     const comp = fixture.componentInstance;
@@ -592,7 +592,7 @@ describe('AdminAnalyticsComponent', () => {
     };
 
     fixture.detectChanges();
-    flushAllFive(httpMock, 30, 'all', { heatmap: emptyHeatmap, ai: partialAi });
+    flushAllFive(httpMock, 30, 'android', { heatmap: emptyHeatmap, ai: partialAi });
     fixture.detectChanges();
 
     const comp = fixture.componentInstance;
@@ -611,13 +611,13 @@ describe('AdminAnalyticsComponent', () => {
 
   it('re-fetches all 5 endpoints with days=7 and platform=android when filter pills are clicked', () => {
     fixture.detectChanges();
-    flushAllFive(httpMock, 30, 'all');
+    flushAllFive(httpMock, 30, 'android');
     fixture.detectChanges();
 
     const el = fixture.nativeElement as HTMLElement;
     const btn7d = el.querySelector('button[data-days="7"]') as HTMLButtonElement;
     btn7d.click();
-    flushAllFive(httpMock, 7, 'all');
+    flushAllFive(httpMock, 7, 'android');
     fixture.detectChanges();
 
     const btnAndroid = el.querySelector('button[data-platform="android"]') as HTMLButtonElement;
@@ -631,7 +631,7 @@ describe('AdminAnalyticsComponent', () => {
 
   it('calls POST /api/admin/analytics/rollup and reloads all 5 endpoints when Run Rollup is clicked', () => {
     fixture.detectChanges();
-    flushAllFive(httpMock, 30, 'all');
+    flushAllFive(httpMock, 30, 'android');
     fixture.detectChanges();
 
     const el = fixture.nativeElement as HTMLElement;
@@ -646,7 +646,7 @@ describe('AdminAnalyticsComponent', () => {
     expect(postReq.request.body).toEqual({ days: 30 });
     postReq.flush({ daysProcessed: 30, rowsUpserted: 12 });
 
-    flushAllFive(httpMock, 30, 'all');
+    flushAllFive(httpMock, 30, 'android');
     fixture.detectChanges();
 
     expect(fixture.componentInstance.analytics.isRollingUp()).toBe(false);
@@ -654,7 +654,7 @@ describe('AdminAnalyticsComponent', () => {
 
   it('sorts feature rows when clicking column headers and updates hover readout on activity cells', () => {
     fixture.detectChanges();
-    flushAllFive(httpMock, 30, 'all');
+    flushAllFive(httpMock, 30, 'android');
     fixture.detectChanges();
 
     const el = fixture.nativeElement as HTMLElement;

@@ -10,7 +10,7 @@ class AdminAnalyticsService {
 
   Future<HeatmapReport> getHeatmap({
     int days = 30,
-    String platform = 'all',
+    String platform = 'android',
   }) async {
     final encodedPlatform = Uri.encodeQueryComponent(platform);
     final response = await _apiClient.dio.get(
@@ -21,7 +21,7 @@ class AdminAnalyticsService {
 
   Future<SettingsHeatmapReport> getSettings({
     int days = 30,
-    String platform = 'all',
+    String platform = 'android',
   }) async {
     final encodedPlatform = Uri.encodeQueryComponent(platform);
     final response = await _apiClient.dio.get(
@@ -32,7 +32,7 @@ class AdminAnalyticsService {
 
   Future<ActivityGridReport> getActivityGrid({
     int days = 30,
-    String platform = 'all',
+    String platform = 'android',
     int tzOffsetMinutes = 0,
     String timeBasis = 'ops',
     String? featureKey,
@@ -59,7 +59,7 @@ class AdminAnalyticsService {
   /// Alias for [getActivityGrid] accepting timezone, time-basis, and feature filters.
   Future<ActivityGridReport> fetchActivityGrid({
     int days = 30,
-    String platform = 'all',
+    String platform = 'android',
     int tzOffsetMinutes = 0,
     String timeBasis = 'ops',
     String? featureKey,
@@ -75,7 +75,7 @@ class AdminAnalyticsService {
   /// Fetches usage timing, maintenance windows, trends, versions, and session depth.
   Future<UsageTrendsData> fetchUsageTrends({
     int days = 30,
-    String platform = 'all',
+    String platform = 'android',
     int tzOffsetMinutes = 0,
     String timeBasis = 'ops',
   }) async {
@@ -94,7 +94,7 @@ class AdminAnalyticsService {
 
   Future<HiddenGemsReport> getHiddenGems({
     int days = 30,
-    String platform = 'all',
+    String platform = 'android',
   }) async {
     final encodedPlatform = Uri.encodeQueryComponent(platform);
     final response = await _apiClient.dio.get(

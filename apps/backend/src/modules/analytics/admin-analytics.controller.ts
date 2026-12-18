@@ -33,7 +33,7 @@ export class AdminAnalyticsController {
   async getHeatmap(@Query() query: AdminAnalyticsQueryDto): Promise<HeatmapResponse> {
     return this.adminAnalyticsService.getHeatmap(
       query.days ?? 30,
-      query.platform ?? 'all',
+      query.platform ?? 'android',
     );
   }
 
@@ -43,7 +43,7 @@ export class AdminAnalyticsController {
   ): Promise<SettingsHeatmapResponse> {
     return this.adminAnalyticsService.getSettingsHeatmap(
       query.days ?? 30,
-      query.platform ?? 'all',
+      query.platform ?? 'android',
     );
   }
 
@@ -53,7 +53,7 @@ export class AdminAnalyticsController {
   ): Promise<ActivityGridResponse> {
     return this.adminAnalyticsService.getActivityGrid(
       query.days ?? 30,
-      query.platform ?? 'all',
+      query.platform ?? 'android',
       query.tzOffsetMinutes ?? 0,
       query.timeBasis ?? 'ops',
       query.featureKey,
@@ -66,7 +66,7 @@ export class AdminAnalyticsController {
   ): Promise<UsageTrendsResponse> {
     return this.usageTrendsService.getUsageTrends(
       query.days ?? 30,
-      query.platform ?? 'all',
+      query.platform ?? 'android',
       query.tzOffsetMinutes ?? 0,
       query.timeBasis ?? 'ops',
     );
@@ -78,7 +78,7 @@ export class AdminAnalyticsController {
   ): Promise<HiddenGemsResponse> {
     return this.adminAnalyticsService.getHiddenGems(
       query.days ?? 30,
-      query.platform ?? 'all',
+      query.platform ?? 'android',
     );
   }
 
@@ -88,7 +88,7 @@ export class AdminAnalyticsController {
   ): Promise<AiSearchQualityResponse> {
     return this.adminAnalyticsService.getAiSearchQuality(
       query.days ?? 30,
-      query.platform ?? 'all',
+      query.platform ?? 'android',
     );
   }
 

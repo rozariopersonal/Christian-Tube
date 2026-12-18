@@ -45,9 +45,9 @@ const HOURS = Array.from({ length: 24 }, (_, i) => i);
             <span class="material-symbols-rounded">analytics</span>
             <span>Admin Insights</span>
           </div>
-          <h1 class="font-display">Analytics Heatmap</h1>
+          <h1 class="font-display">Android Analytics Heatmap</h1>
           <p class="subtitle">
-            Feature adoption, release readiness, usage trends &amp; 7×24 activity
+            Android feature adoption, release readiness, usage trends &amp; 7×24 activity
           </p>
         </div>
 
@@ -130,7 +130,7 @@ const HOURS = Array.from({ length: 24 }, (_, i) => i);
           <div class="state-copy">
             <strong>No analytics recorded yet</strong>
             <p>
-              Try widening the window, switching platform to All, or running a rollup.
+              Try widening the window or running a rollup.
             </p>
           </div>
           <button type="button" class="pill-chip active" (click)="analytics.runRollup()">
@@ -1656,10 +1656,7 @@ export class AdminAnalyticsComponent implements OnInit {
 
   readonly dayOptions = [7, 14, 30, 90] as const;
   readonly platformOptions: readonly { value: AdminAnalyticsPlatform; label: string }[] = [
-    { value: 'all', label: 'All' },
     { value: 'android', label: 'Android' },
-    { value: 'ios', label: 'iOS' },
-    { value: 'web', label: 'Web' },
   ];
   readonly activityFeatureOptions: readonly { value: string; label: string }[] = [
     { value: 'all', label: 'All Features' },

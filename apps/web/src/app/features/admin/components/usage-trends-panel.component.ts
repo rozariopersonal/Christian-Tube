@@ -37,9 +37,6 @@ const TIME_MODES: readonly { value: AdminTimeMode; label: string }[] = [
 
 const PLATFORM_LABELS: Readonly<Record<string, string>> = {
   android: 'Android',
-  ios: 'iOS',
-  web: 'Web',
-  desktop: 'Desktop',
   backend: 'Backend',
 };
 
@@ -228,11 +225,11 @@ const PLATFORM_LABELS: Readonly<Record<string, string>> = {
             </div>
 
             <div class="ut-kpi-card">
-              <span class="ut-kpi-label">WAU / MAU</span>
+              <span class="ut-kpi-label">Active Users</span>
               <div class="ut-kpi-val-row">
                 <span class="ut-kpi-val tabular-nums">{{ formatInt(u.summary.wau) }}</span>
               </div>
-              <span class="ut-kpi-sub tabular-nums">MAU: {{ formatInt(u.summary.mau) }}</span>
+              <span class="ut-kpi-sub tabular-nums">7d · 30d: {{ formatInt(u.summary.mau) }}</span>
             </div>
 
             <div class="ut-kpi-card">
@@ -501,7 +498,7 @@ const PLATFORM_LABELS: Readonly<Record<string, string>> = {
             <div class="ut-panel-head">
               <div>
                 <h3 class="ut-panel-title">App Version Adoption &amp; Rollout</h3>
-                <p class="ut-panel-sub">Active users per release (safe API deprecation guide)</p>
+                <p class="ut-panel-sub">Android active users per release (safe API deprecation guide)</p>
               </div>
               <span class="ut-pill ut-pill-muted tabular-nums">
                 {{ u.versionAdoption.length }}

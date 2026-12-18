@@ -125,10 +125,7 @@ class AnalyticsFilterBar extends StatelessWidget {
 
   static const List<int> _dayOptions = [7, 30, 90];
   static const List<(String, String)> _platformOptions = [
-    ('all', 'All'),
     ('android', 'Android'),
-    ('ios', 'iOS'),
-    ('web', 'Web'),
   ];
 
   @override

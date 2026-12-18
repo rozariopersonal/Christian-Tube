@@ -360,7 +360,7 @@ export class AdminAnalyticsService {
   /** Computes the feature adoption, dwell, repeat usage, hidden-gem, and nudge heatmap. */
   async getHeatmap(
     days = 30,
-    platform: AdminAnalyticsPlatform | string = 'all',
+    platform: AdminAnalyticsPlatform | string = 'android',
   ): Promise<HeatmapResponse> {
     const now = new Date();
     const currentStart = new Date(now.getTime() - days * MS_PER_DAY);
@@ -558,7 +558,7 @@ export class AdminAnalyticsService {
   /** Returns top under-adopted features (`adoptionPct < 30`) ranked by `hiddenGemScore`. */
   async getHiddenGems(
     days = 30,
-    platform: AdminAnalyticsPlatform | string = 'all',
+    platform: AdminAnalyticsPlatform | string = 'android',
   ): Promise<HiddenGemsResponse> {
     const heatmap = await this.getHeatmap(days, platform);
     const gems = heatmap.features
@@ -585,7 +585,7 @@ export class AdminAnalyticsService {
   /** Aggregates setting value distribution, non-default adoption, and toggle churn. */
   async getSettingsHeatmap(
     days = 30,
-    platform: AdminAnalyticsPlatform | string = 'all',
+    platform: AdminAnalyticsPlatform | string = 'android',
   ): Promise<SettingsHeatmapResponse> {
     const now = new Date();
     const since = new Date(now.getTime() - days * MS_PER_DAY);
@@ -723,7 +723,7 @@ export class AdminAnalyticsService {
   /** Aggregates events into a complete 7×24 day-of-week by hour activity grid. */
   async getActivityGrid(
     days = 30,
-    platform: AdminAnalyticsPlatform | string = 'all',
+    platform: AdminAnalyticsPlatform | string = 'android',
     tzOffsetMinutes = 0,
     timeBasis: AdminTimeBasis = 'ops',
     featureKey?: string,
@@ -845,7 +845,7 @@ export class AdminAnalyticsService {
   /** Aggregates vector search quality, CTR, reformulation, and LLM call telemetry. */
   async getAiSearchQuality(
     days = 30,
-    platform: AdminAnalyticsPlatform | string = 'all',
+    platform: AdminAnalyticsPlatform | string = 'android',
   ): Promise<AiSearchQualityResponse> {
     const now = new Date();
     const since = new Date(now.getTime() - days * MS_PER_DAY);

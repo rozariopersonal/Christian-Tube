@@ -67,7 +67,7 @@ class _AdminAnalyticsScreenState extends State<AdminAnalyticsScreen> {
           appBar: AppBar(
             automaticallyImplyLeading: false,
             title: Text(
-              'Analytics Heatmap',
+              'Android Analytics',
               style: GoogleFonts.outfit(
                 fontWeight: FontWeight.bold,
                 fontSize: 19,

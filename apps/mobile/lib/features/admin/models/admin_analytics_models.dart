@@ -139,7 +139,7 @@ class HeatmapReport {
 
     return HeatmapReport(
       days: _toInt(json['days']),
-      platform: _toStr(json['platform'], 'all'),
+      platform: _toStr(json['platform'], 'android'),
       generatedAt: _toStr(json['generatedAt']),
       totalActiveActors: _toInt(json['totalActiveActors']),
       totalEvents: _toInt(json['totalEvents']),
@@ -244,7 +244,7 @@ class SettingsHeatmapReport {
 
     return SettingsHeatmapReport(
       days: _toInt(json['days']),
-      platform: _toStr(json['platform'], 'all'),
+      platform: _toStr(json['platform'], 'android'),
       generatedAt: _toStr(json['generatedAt']),
       settings: settings,
     );
@@ -320,7 +320,7 @@ class ActivityGridReport {
 
     return ActivityGridReport(
       days: _toInt(json['days']),
-      platform: _toStr(json['platform'], 'all'),
+      platform: _toStr(json['platform'], 'android'),
       tzOffsetMinutes: (json['tzOffsetMinutes'] as num?)?.toInt(),
       timeBasis: json['timeBasis'] is String ? json['timeBasis'] as String : null,
       featureKey: featureKey,
@@ -359,7 +359,7 @@ class HiddenGemsReport {
 
     return HiddenGemsReport(
       days: _toInt(json['days']),
-      platform: _toStr(json['platform'], 'all'),
+      platform: _toStr(json['platform'], 'android'),
       generatedAt: _toStr(json['generatedAt']),
       totalActiveActors: _toInt(json['totalActiveActors']),
       gems: gems,
@@ -660,7 +660,7 @@ class AiSearchQualityReport {
 
     return AiSearchQualityReport(
       days: _toInt(json['days']),
-      platform: _toStr(json['platform'], 'all'),
+      platform: _toStr(json['platform'], 'android'),
       generatedAt: _toStr(json['generatedAt']),
       vectorSearch: vectorSearch,
       llmCalls: llmCalls,

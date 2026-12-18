@@ -48,7 +48,7 @@ function buildDailySeries(count = 14): DailyUsagePoint[] {
 function buildMockTrends(overrides: Partial<UsageTrendsResponse> = {}): UsageTrendsResponse {
   return {
     days: 30,
-    platform: 'all',
+    platform: 'android',
     tzOffsetMinutes: 330,
     timeBasis: 'ops',
     generatedAt: '2026-12-14T12:00:00.000Z',
@@ -380,7 +380,7 @@ describe('UsageTrendsPanelComponent', () => {
     expect(el.querySelectorAll('.ut-kpi-card').length).toBe(4);
     expect(text).toContain('738');
     expect(text).toContain('1,640');
-    expect(text).toContain('MAU: 2,160');
+    expect(text).toContain('7d · 30d: 2,160');
     expect(text).toContain('34.2%');
     expect(text).toContain('8m 42s');
     expect(text).toContain('2.4 sessions / user / day');

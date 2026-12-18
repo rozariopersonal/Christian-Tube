@@ -21,7 +21,7 @@ import {
 export const SPARKLINE_DAYS = 14;
 const MAX_FEATURE_TRENDS = 6;
 const MAX_VERSION_ROWS = 8;
-const BASE_PLATFORMS = ['android', 'ios', 'web', 'desktop'] as const;
+const BASE_PLATFORMS = ['android'] as const;
 
 export interface DayBucket {
   date: string;
