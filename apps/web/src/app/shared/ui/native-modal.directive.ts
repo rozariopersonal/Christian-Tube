@@ -34,7 +34,7 @@ function lockPageScroll(document: Document): () => void {
     '(cancel)': 'cancel($event)',
     '(pointerdown)': 'rememberPointer($event)',
     '(click)': 'dismissBackdrop($event)',
-    '(keydown.tab)': 'cycleTab($event)',
+    '(keydown)': 'cycleTab($event)',
   },
 })
 export class NativeModalDirective {
@@ -87,15 +87,17 @@ export class NativeModalDirective {
     if (dismiss && this.modalDismissible()) this.modalDismiss.emit();
   }
 
-  protected cycleTab(event: Event): void {
-    if (!(event instanceof KeyboardEvent) || event.defaultPrevented || (event.target as Element).closest('dialog') !== this.dialog) {
+  protected cycleTab(event: KeyboardEvent): void {
+    if (event.key !== 'Tab' || event.defaultPrevented
+      || !(event.target instanceof Element) || event.target.closest('dialog') !== this.dialog) {
       return;
     }
 
     const tabbable = Array.from(this.dialog.querySelectorAll<HTMLElement>(
       'a[href], button, input, select, textarea, summary, [contenteditable], [tabindex]',
     )).filter(element =>
-      element.tabIndex >= 0
+      element.closest('dialog') === this.dialog
+      && element.tabIndex >= 0
       && !element.matches(':disabled')
       && !element.closest('[inert]')
       && element.getClientRects().length > 0

@@ -1,6 +1,6 @@
 import { Component, signal } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
-import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { NativeModalDirective } from './native-modal.directive';
 
 @Component({
@@ -10,6 +10,7 @@ import { NativeModalDirective } from './native-modal.directive';
     @if (outer()) {
       <dialog appNativeModal aria-label="Settings" (modalDismiss)="outer.set(false)">
         <button class="inner-trigger" autofocus (click)="inner.set(true)">Open picker</button>
+        <button class="last">Apply</button>
         @if (inner()) {
           <dialog appNativeModal aria-label="Picker" [modalDismissible]="dismissible()"
             (modalDismiss)="inner.set(false)">
@@ -42,6 +43,7 @@ describe('NativeModalDirective', () => {
 
   afterEach(() => {
     TestBed.resetTestingModule();
+    vi.restoreAllMocks();
     Reflect.deleteProperty(HTMLDialogElement.prototype, 'showModal');
     Reflect.deleteProperty(HTMLDialogElement.prototype, 'close');
     document.documentElement.style.removeProperty('overflow');
@@ -92,4 +94,40 @@ describe('NativeModalDirective', () => {
     expect(document.activeElement).toBe(trigger);
     expect(document.documentElement.style.overflow).toBe('scroll');
   });
+
+  it('wraps Tab in both directions and only dismisses on a complete backdrop click', async () => {
+    const fixture = TestBed.createComponent(Harness);
+    fixture.detectChanges();
+    fixture.componentInstance.outer.set(true);
+    fixture.detectChanges();
+    await fixture.whenStable();
+
+    const host = fixture.nativeElement as HTMLElement;
+    const dialog = host.querySelector('dialog')!;
+    const first = dialog.querySelector<HTMLButtonElement>('.inner-trigger')!;
+    const last = dialog.querySelector<HTMLButtonElement>('.last')!;
+    const panel = new DOMRect(10, 10, 200, 200);
+    vi.spyOn(dialog, 'getBoundingClientRect').mockReturnValue(panel);
+    for (const button of [first, last]) {
+      vi.spyOn(button, 'getClientRects').mockReturnValue([panel] as unknown as DOMRectList);
+    }
+
+    first.focus();
+    first.dispatchEvent(new KeyboardEvent('keydown', {
+      key: 'Tab', shiftKey: true, bubbles: true, cancelable: true,
+    }));
+    expect(document.activeElement).toBe(last);
+    last.dispatchEvent(new KeyboardEvent('keydown', {
+      key: 'Tab', bubbles: true, cancelable: true,
+    }));
+    expect(document.activeElement).toBe(first);
+
+    dialog.dispatchEvent(new MouseEvent('pointerdown', { clientX: 12, clientY: 12 }));
+    dialog.dispatchEvent(new MouseEvent('click', { clientX: 1, clientY: 1 }));
+    expect(fixture.componentInstance.outer()).toBe(true);
+    dialog.dispatchEvent(new MouseEvent('pointerdown', { clientX: 1, clientY: 1 }));
+    dialog.dispatchEvent(new MouseEvent('click', { clientX: 1, clientY: 1 }));
+    expect(fixture.componentInstance.outer()).toBe(false);
+  });
+
 });
