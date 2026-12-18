@@ -220,7 +220,7 @@ void main() {
       expect(service.searchCalls, 0);
 
       expect(tester.getTopLeft(field).dy, idleTop);
-      await tester.tap(find.text('Search'));
+      await tester.tap(find.byKey(const ValueKey('inline-search-submit')));
       await tester.pumpAndSettle();
       expect(service.searchCalls, 1);
       expect(service.lastQuery, 'jesus cried');
