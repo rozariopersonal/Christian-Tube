@@ -68,6 +68,22 @@ describe('Bible search page layout', () => {
     expect(root.textContent).not.toContain('Reader');
   });
 
+  it('announces a pending query, then shows one plain no-results notice', async () => {
+    let resolve!: (value: unknown) => void;
+    search.mockImplementation(() => new Promise((done) => { resolve = done; }));
+    const fixture = setup({ q: 'missing words', scope: 'nt' });
+    const root = fixture.nativeElement as HTMLElement;
+    await Promise.resolve();
+    fixture.detectChanges();
+    expect(root.querySelector('[role="status"]')?.textContent).toContain('Searching Bible');
+
+    resolve({ results: [] });
+    await fixture.whenStable();
+    fixture.detectChanges();
+    expect(root.querySelector('[role="status"]')?.textContent).toContain('No verses matched "missing words"');
+    expect(root.querySelector('.empty-card')).toBeNull();
+  });
+
   it('keeps typing idle, docks on valid submission, and clears an in-flight search safely', async () => {
     let resolve!: (value: unknown) => void;
     search.mockImplementation(() => new Promise((done) => { resolve = done; }));
