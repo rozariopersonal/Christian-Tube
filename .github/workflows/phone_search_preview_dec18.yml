@@ -43,6 +43,8 @@ jobs:
         if: always() && steps.install.outcome == 'success'
         run: |
           mkdir -p test/features/search/goldens/moments-search
+          # Capture a visible arc instead of the spinner's first frame.
+          sed -i '/await tester.pump(const Duration(milliseconds: 200));/a\      await tester.pump(const Duration(milliseconds: 250));' test/features/search/moments_thumbnail_preview_test.dart
           flutter test --update-goldens --concurrency=1 --dart-define=MOMENTS_CAPTURE=true test/features/search/moments_thumbnail_preview_test.dart
       - name: Upload search preview PNGs
         if: always()
