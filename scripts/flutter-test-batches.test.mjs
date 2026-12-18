@@ -134,12 +134,13 @@ test('isolates the native-teardown suite without changing other batches or makin
   }), /Missing or incomplete line coverage/);
 });
 
-test('isolates Bible navigation coverage without dropping any suite', () => {
+test('isolates Bible coverage without dropping any suite', () => {
   const bible = path.join('test', 'bible_passage_navigator_test.dart');
+  const pill = path.join('test', 'bible_version_pill_test.dart');
   const audio = path.join('test', 'audio_track_url_resolution_test.dart');
-  const files = [bible, audio, ...Array.from({ length: 40 }, (_, i) => `test/${i}_test.dart`)];
+  const files = [bible, pill, audio, ...Array.from({ length: 40 }, (_, i) => `test/${i}_test.dart`)];
   const groups = groupBatches(files, 4, 3);
-  for (const isolated of [bible, audio]) {
+  for (const isolated of [bible, pill, audio]) {
     const batches = groups.flat().filter((batch) => batch.includes(isolated));
     assert.deepEqual(batches, [[isolated]]);
   }
