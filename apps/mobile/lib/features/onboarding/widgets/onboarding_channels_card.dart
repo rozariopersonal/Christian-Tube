@@ -5,6 +5,7 @@ import '../../../core/dimens.dart';
 import '../../../core/layout/adaptivity.dart';
 import '../../../core/models/channel.dart';
 import '../../../core/theme/app_tokens.dart';
+import '../../../shared/ui/channel_selection_indicator.dart';
 
 /// Step 3: Language-filtered visual channel cards (no raw language code badges).
 class OnboardingChannelsCard extends StatelessWidget {
@@ -276,24 +277,7 @@ class _ChannelTile extends StatelessWidget {
               ),
             ),
             const SizedBox(width: AppDimens.sm),
-            Container(
-              width: 24,
-              height: 24,
-              decoration: BoxDecoration(
-                shape: BoxShape.circle,
-                color: isFollowed ? context.primary : null,
-                border: Border.all(
-                  color: isFollowed ? context.primary : tokens.surfaceBorder,
-                ),
-              ),
-              child: isFollowed
-                  ? Icon(
-                      Icons.check_rounded,
-                      size: 15,
-                      color: colorScheme.onPrimary,
-                    )
-                  : null,
-            ),
+            ChannelSelectionIndicator(selected: isFollowed),
           ],
         ),
       ),

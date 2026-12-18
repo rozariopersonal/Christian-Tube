@@ -4,6 +4,7 @@ import '../../core/layout/adaptivity.dart';
 import '../../core/layout/content_width.dart';
 import '../../core/theme/app_tokens.dart';
 import 'channel_avatar.dart';
+import 'channel_selection_indicator.dart';
 import 'content_filter_bar.dart';
 import 'group_avatar.dart';
 import 'search_chip_button.dart';
@@ -534,51 +535,54 @@ class _ContentFilterSheetState extends State<ContentFilterSheet> {
                             final isSelected =
                                 _selectedChannelIds.contains(channel.id);
                             return Padding(
-                              padding: const EdgeInsets.symmetric(vertical: 2),
-                              child: Material(
-                                color: isSelected
-                                    ? tokens.surfaceVariant
-                                    : tokens.surface,
-                                borderRadius: BorderRadius.circular(10),
-                                clipBehavior: Clip.antiAlias,
-                                child: InkWell(
-                                  onTap: () => _toggleChannel(channel.id),
-                                  child: Padding(
-                                    padding: const EdgeInsets.symmetric(
-                                      horizontal: 10,
-                                      vertical: 8,
-                                    ),
-                                    child: Row(
-                                      children: [
-                                        ChannelAvatar(
-                                          avatarUrl: channel.avatarUrl,
-                                          channelTitle: channel.name,
-                                          radius: 16,
-                                        ),
-                                        const SizedBox(width: 12),
-                                        Expanded(
-                                          child: Text(
-                                            channel.name,
-                                            maxLines: 1,
-                                            overflow: TextOverflow.ellipsis,
-                                            style: theme.textTheme.bodyMedium
-                                                ?.copyWith(
-                                              color: tokens.onSurface,
-                                              fontWeight: isSelected
-                                                  ? FontWeight.w600
-                                                  : FontWeight.normal,
+                              padding: const EdgeInsets.symmetric(vertical: 1),
+                              child: Semantics(
+                                key: ValueKey('filter-channel-${channel.id}'),
+                                checked: isSelected,
+                                child: Material(
+                                  color: isSelected
+                                      ? tokens.surfaceVariant
+                                      : tokens.surface,
+                                  borderRadius: BorderRadius.circular(10),
+                                  clipBehavior: Clip.antiAlias,
+                                  child: InkWell(
+                                    onTap: () => _toggleChannel(channel.id),
+                                    child: Container(
+                                      constraints: const BoxConstraints(
+                                        minHeight: kMinInteractiveDimension,
+                                      ),
+                                      padding: const EdgeInsets.symmetric(
+                                        horizontal: 10,
+                                        vertical: 4,
+                                      ),
+                                      child: Row(
+                                        children: [
+                                          ChannelAvatar(
+                                            avatarUrl: channel.avatarUrl,
+                                            channelTitle: channel.name,
+                                            radius: 16,
+                                          ),
+                                          const SizedBox(width: 12),
+                                          Expanded(
+                                            child: Text(
+                                              channel.name,
+                                              maxLines: 1,
+                                              overflow: TextOverflow.ellipsis,
+                                              style: theme.textTheme.bodyMedium
+                                                  ?.copyWith(
+                                                color: tokens.onSurface,
+                                                fontWeight: isSelected
+                                                    ? FontWeight.w600
+                                                    : FontWeight.normal,
+                                              ),
                                             ),
                                           ),
-                                        ),
-                                        Checkbox(
-                                          value: isSelected,
-                                          activeColor: tokens.accent,
-                                          checkColor:
-                                              theme.colorScheme.onPrimary,
-                                          onChanged: (_) =>
-                                              _toggleChannel(channel.id),
-                                        ),
-                                      ],
+                                          const SizedBox(width: 8),
+                                          ChannelSelectionIndicator(
+                                            selected: isSelected,
+                                          ),
+                                        ],
+                                      ),
                                     ),
                                   ),
                                 ),

@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:mobile/core/theme/app_tokens.dart';
+import 'package:mobile/shared/ui/channel_selection_indicator.dart';
 import 'package:mobile/shared/ui/content_filter_bar.dart';
 import 'package:mobile/shared/ui/content_filter_sheet.dart';
 import 'package:mobile/shared/ui/hub_dashboard_card.dart';
@@ -188,9 +189,26 @@ void main() {
       await tester.tap(find.text('Open'));
       await tester.pumpAndSettle();
 
+      final selectedRow = find.byKey(const ValueKey('filter-channel-c1'));
+      final secondRow = find.byKey(const ValueKey('filter-channel-c2'));
+      final selectionMark = find.descendant(
+        of: secondRow,
+        matching: find.byType(ChannelSelectionIndicator),
+      );
+      expect(tester.getSize(selectedRow).height, kMinInteractiveDimension);
+      expect(tester.widget<Semantics>(selectedRow).properties.checked, isTrue);
+      expect(tester.widget<Semantics>(secondRow).properties.checked, isFalse);
+      expect(find.descendant(
+        of: selectedRow,
+        matching: find.byIcon(Icons.check_rounded),
+      ), findsOneWidget);
+      expect(find.byType(Checkbox), findsNothing);
+
       await tester.tap(find.text('Watched'));
-      await tester.tap(find.text('Bible Minutes'));
+      await tester.tap(selectionMark);
       await tester.pump();
+      expect(tester.widget<ChannelSelectionIndicator>(selectionMark).selected, isTrue);
+      expect(tester.widget<Semantics>(secondRow).properties.checked, isTrue);
 
       expect(find.text('Apply (3)'), findsOneWidget);
       await tester.tap(find.text('Apply (3)'));
