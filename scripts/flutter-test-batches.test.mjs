@@ -108,6 +108,26 @@ test('parallel shards contain disjoint, reproducible batches and every test exac
   assert.throws(() => groupBatches(files, 4, 0), /Invalid Flutter shard layout/);
 });
 
+test('isolates the cross-chapter selection suite while retaining its required coverage', () => {
+  const root = fileURLToPath(new URL('../apps/mobile/', import.meta.url));
+  const files = discoverTests(root);
+  const target = path.join('test', 'bible_cross_chapter_selection_test.dart');
+  const original = partitionTests(files, SHARDS * BATCHES_PER_SHARD);
+  const index = original.findIndex((batch) => batch.includes(target));
+  const groups = groupBatches(files, SHARDS, BATCHES_PER_SHARD);
+  assert.deepEqual(groups[Math.floor(index / BATCHES_PER_SHARD)].at(-1), [target]);
+  assert.deepEqual(groups.flat(2).sort(), [...files].sort());
+  assert.equal(groups.flat(2).filter((file) => file === target).length, 1);
+  const reports = (shard, batch) => ({
+    files: groups[shard][batch - 1],
+    report: 'SF:lib/test.dart\nDA:1,1\nend_of_record\n',
+  });
+  const shard = Math.floor(index / BATCHES_PER_SHARD);
+  assert.throws(() => mergeShardReports(groups, (s, b) =>
+    s === shard && b === groups[shard].length
+      ? { ...reports(s, b), report: '' } : reports(s, b)), /incomplete line coverage/);
+});
+
 test('the five CI shards cover the complete Flutter inventory and require every LCOV report', () => {
   const root = fileURLToPath(new URL('../apps/mobile/', import.meta.url));
   const files = discoverTests(root);
