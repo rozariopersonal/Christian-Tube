@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { mergeLineCoverage, partitionTests, runBatches } from './flutter-test-batches.mjs';
+import { isCoverageVmCrash, mergeLineCoverage, partitionTests, runBatches } from './flutter-test-batches.mjs';
 
 test('runs every discovered file exactly once with stable, non-empty partitions', () => {
   const files = ['test/z_test.dart', 'test/sub/d_test.dart', 'test/a_test.dart', 'test/c_test.dart'];
@@ -36,4 +36,52 @@ test('attempts all batches but refuses partial results after a failed or missing
     },
   }), /Batch 1: native runner failure\nBatch 2: report missing/);
   assert.deepEqual(seen, ['a', 'b', 'c']);
+});
+
+test('requires a native coverage crash and rejects mixed and unclassified failures', () => {
+  const log = [
+    'getSourceReport: (112) Service has disappeared',
+    'Shell subprocess crashed with segmentation fault.',
+    'FlutterTesterTestDevice.finished',
+    'CoverageCollector.collectCoverage',
+  ].join('\n');
+  const events = [
+    { type: 'start' },
+    { type: 'testDone', testID: 1, result: 'success' },
+    { type: 'error', testID: 2, error: 'Shell subprocess crashed with segmentation fault.' },
+    { type: 'testDone', testID: 2, result: 'error' },
+  ];
+  const json = (xs) => xs.map((x) => JSON.stringify(x)).join('\n');
+  assert.ok(isCoverageVmCrash(log, json(events)));
+  assert.equal(isCoverageVmCrash('timed out', json(events)), false);
+  assert.equal(isCoverageVmCrash(log, ''), false);
+  assert.equal(isCoverageVmCrash(log, json(events) + '\n{'), false);
+  assert.equal(isCoverageVmCrash(log, json([...events, {
+    type: 'error', testID: 3, error: 'Expected true; Actual false',
+  }])), false);
+  assert.equal(isCoverageVmCrash(log, json([...events, {
+    type: 'testDone', testID: 3, result: 'failure',
+  }])), false);
+});
+
+test('accepts only retry coverage, and never retries a second time', () => {
+  const crash = Object.assign(new Error('native crash'), { retryableCoverageCrash: true });
+  const attempts = [];
+  let coverage;
+  const merged = runBatches([['a']], {
+    run(_files, _index, attempt) {
+      attempts.push(attempt);
+      coverage = attempt === 1 ? one : two;
+      if (attempt === 1) throw crash;
+    },
+    read() { return coverage; },
+  });
+  assert.deepEqual(attempts, [1, 2]);
+  assert.equal(merged, mergeLineCoverage([two]));
+  attempts.length = 0;
+  assert.throws(() => runBatches([['a']], {
+    run(_files, _index, attempt) { attempts.push(attempt); throw crash; },
+    read() { throw new Error('partial report should not be read'); },
+  }), /native crash/);
+  assert.deepEqual(attempts, [1, 2]);
 });

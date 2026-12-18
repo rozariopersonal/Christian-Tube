@@ -1,5 +1,5 @@
 import { spawnSync } from 'node:child_process';
-import { mkdirSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
+import { closeSync, mkdirSync, openSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
@@ -69,12 +69,49 @@ export function mergeLineCoverage(reports) {
   }).join('\n') + '\n';
 }
 
+// Only retry an explicitly reported native coverage-VM crash. The JSON
+// reporter is independent of the human log: a real assertion, load error,
+// or malformed/missing reporter output makes the batch fail, not retry.
+export function isCoverageVmCrash(log, jsonReport) {
+  if (!/getSourceReport: \(112\) Service has disappeared/.test(log) ||
+      !log.includes('Shell subprocess crashed with segmentation fault.') ||
+      !log.includes('FlutterTesterTestDevice.finished') ||
+      !log.includes('CoverageCollector.collectCoverage') ||
+      /❌[^\n]*\(failed\)/.test(log)) return false;
+
+  let events;
+  try {
+    events = jsonReport.trim().split(/\r?\n/).filter(Boolean).map((line) => JSON.parse(line));
+  } catch {
+    return false;
+  }
+  if (!events.some(({ type }) => type === 'start') ||
+      !events.some(({ type, result }) => type === 'testDone' && result === 'success')) return false;
+
+  const errors = events.filter(({ type }) => type === 'error');
+  const nativeCrash = (message) =>
+    /(?:^|TestDeviceException\()Shell subprocess crashed with segmentation fault\.(?:$|\))/.test(message) ||
+    /^getSourceReport: \(112\) Service has disappeared$/.test(message);
+  if (!errors.length || errors.some(({ error, testID }) =>
+    !Number.isInteger(testID) || typeof error !== 'string' || !nativeCrash(error.trim()))) return false;
+
+  const nativeIds = new Set(errors.map(({ testID }) => testID));
+  return !events.some(({ type, result, testID }) =>
+    type === 'testDone' && result !== 'success' && !nativeIds.has(testID));
+}
+
 export function runBatches(batches, { run, read }) {
   const reports = [];
   const failures = [];
   for (const [i, batch] of batches.entries()) {
     try {
-      run(batch, i + 1);
+      try {
+        run(batch, i + 1, 1);
+      } catch (error) {
+        if (error.retryableCoverageCrash !== true) throw error;
+        console.warn(`Batch ${i + 1}: verified native coverage VM crash; retrying once`);
+        run(batch, i + 1, 2);
+      }
       reports.push(read(i + 1));
     } catch (error) {
       failures.push(`Batch ${i + 1}: ${error.message}`);
@@ -97,18 +134,36 @@ function main() {
   mkdirSync(batchDir);
   const report = (i) => path.join(batchDir, `batch-${i}.info`);
   const merged = runBatches(batches, {
-    run(files, index) {
-      console.log(`Flutter test batch ${index}/${BATCHES}: ${files.length} files`);
-      const result = spawnSync('timeout', [
-        '--kill-after=10s', BATCH_TIMEOUT, 'flutter', 'test', '--no-pub',
-        '--coverage', '--concurrency=1', `--coverage-path=${report(index)}`, ...files,
-      ], { cwd: project, stdio: 'inherit' });
-      if (result.error) throw result.error;
-      if (result.status === 124 || result.status === 137) {
-        throw new Error(`Flutter did not finish within ${BATCH_TIMEOUT} (exit ${result.status})`);
+    run(files, index, attempt) {
+      console.log(`Flutter test batch ${index}/${BATCHES}: ${files.length} files (attempt ${attempt})`);
+      const output = path.join(batchDir, `batch-${index}-attempt-${attempt}.log`);
+      const events = path.join(batchDir, `batch-${index}-attempt-${attempt}.json`);
+      // A failed attempt's partial LCOV must never satisfy the retry.
+      rmSync(report(index), { force: true });
+      const fd = openSync(output, 'w');
+      let result;
+      try {
+        result = spawnSync('timeout', [
+          '--kill-after=10s', BATCH_TIMEOUT, 'flutter', 'test', '--no-pub',
+          '--coverage', '--concurrency=1', '--reporter=github',
+          `--file-reporter=json:${events}`, `--coverage-path=${report(index)}`, ...files,
+        ], { cwd: project, stdio: ['ignore', fd, fd] });
+      } finally {
+        closeSync(fd);
       }
+      const log = readFileSync(output, 'utf8');
+      process.stdout.write(log);
+      if (result.error) throw result.error;
       if (result.status !== 0) {
-        throw new Error(`Flutter failed (exit ${result.status ?? result.signal})`);
+        const error = new Error(result.status === 124 || result.status === 137
+          ? `Flutter did not finish within ${BATCH_TIMEOUT} (exit ${result.status})`
+          : `Flutter failed (exit ${result.status ?? result.signal})`);
+        // Never retry without positive machine-readable evidence; absence,
+        // truncation, or unrelated failures all leave the original failure.
+        try {
+          error.retryableCoverageCrash = isCoverageVmCrash(log, readFileSync(events, 'utf8'));
+        } catch {}
+        throw error;
       }
     },
     read(index) { return readFileSync(report(index), 'utf8'); },
