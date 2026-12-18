@@ -1,0 +1,86 @@
+import { Component, input, output } from '@angular/core';
+import { TestBed } from '@angular/core/testing';
+import { ActivatedRoute, Router, convertToParamMap, provideRouter } from '@angular/router';
+import { BehaviorSubject } from 'rxjs';
+import { vi } from 'vitest';
+import { ScreenClassService } from '../../../core/layout/screen-class.service';
+import { BibleVersionPickerComponent } from '../../../shared/ui/bible-version-picker.component';
+import { BibleService } from '../services/bible.service';
+import { BibleSearchPageComponent } from './bible-search.component';
+
+@Component({ selector: 'app-bible-version-picker', template: '' })
+class VersionPickerStub {
+  readonly contextKey = input('');
+  readonly maxSelections = input(1);
+  readonly selectionChanged = output<{ primary: string }>();
+}
+
+describe('Bible search page layout', () => {
+  const john = { name: 'John', bookNumber: 43, chapterCount: 21 };
+  const search = vi.fn();
+
+  function setup(url: Record<string, string>) {
+    TestBed.configureTestingModule({
+      imports: [BibleSearchPageComponent],
+      providers: [
+        provideRouter([]),
+        { provide: ActivatedRoute, useValue: {
+          queryParamMap: new BehaviorSubject(convertToParamMap(url)),
+        } },
+        { provide: ScreenClassService, useValue: { isMediumOrExpanded: () => false } },
+        { provide: BibleService, useValue: {
+          books: () => [john], currentBook: () => john, bookNumber: () => 43,
+          version: () => 'kjv', chapter: () => 1, searchSemantic: search,
+          resolveSearchHitsInVersion: async (hits: unknown[]) => hits,
+        } },
+      ],
+    });
+    TestBed.overrideComponent(BibleSearchPageComponent, {
+      remove: { imports: [BibleVersionPickerComponent] },
+      add: { imports: [VersionPickerStub] },
+    });
+    vi.spyOn(TestBed.inject(Router), 'navigate').mockResolvedValue(true);
+    const fixture = TestBed.createComponent(BibleSearchPageComponent);
+    fixture.detectChanges();
+    return fixture;
+  }
+
+  beforeEach(() => { search.mockReset(); });
+
+  it('keeps prefilled references docked and preserves direct passage and scope controls', async () => {
+    search.mockResolvedValue({ results: [] });
+    const fixture = setup({ q: 'John 3:16', scope: 'nt' });
+    expect(fixture.nativeElement.querySelector('app-search-layout.is-docked')).not.toBeNull();
+    await fixture.whenStable();
+    fixture.detectChanges();
+    const root = fixture.nativeElement as HTMLElement;
+    expect(root.querySelector('.ref-jump-card')?.getAttribute('href')).toBe('/bible/kjv/43/3/16');
+    expect(root.querySelector('button[aria-pressed="true"]')?.textContent).toContain('New Testament');
+    expect(search).toHaveBeenCalledOnce();
+  });
+
+  it('keeps typing idle, docks on valid submission, and clears an in-flight search safely', async () => {
+    let resolve!: (value: unknown) => void;
+    search.mockImplementation(() => new Promise((done) => { resolve = done; }));
+    const fixture = setup({});
+    const root = fixture.nativeElement as HTMLElement;
+    const field = root.querySelector('input')!;
+    field.value = 'grace';
+    field.dispatchEvent(new Event('input', { bubbles: true }));
+    fixture.detectChanges();
+    expect(root.querySelector('app-search-layout.is-docked')).toBeNull();
+    root.querySelector('form')!.dispatchEvent(new Event('submit', { cancelable: true }));
+    await Promise.resolve();
+    fixture.detectChanges();
+    expect(root.querySelector('app-search-layout.is-docked')).not.toBeNull();
+
+    root.querySelector<HTMLButtonElement>('[aria-label="Clear search"]')!.click();
+    resolve({ results: [{ bookNumber: 43, chapter: 3, verse: 16, text: 'Old response' }] });
+    await fixture.whenStable();
+    fixture.detectChanges();
+    expect(root.querySelector('input')).toBe(field);
+    expect(root.querySelector('app-search-layout.is-docked')).toBeNull();
+    expect(root.textContent).not.toContain('Old response');
+    expect(fixture.componentInstance.searching()).toBe(false);
+  });
+});

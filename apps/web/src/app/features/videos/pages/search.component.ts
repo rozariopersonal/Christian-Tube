@@ -1,10 +1,10 @@
 import { CaEmptyStateComponent } from '../../../shared/ui/feedback/ca-empty-state.component';
 import { CaErrorStateComponent } from '../../../shared/ui/feedback/ca-error-state.component';
-import { Component, OnDestroy, OnInit, computed, inject, signal } from '@angular/core';
-import { SearchInputComponent } from '../../../shared/ui/search-input.component';
+import { Component, DestroyRef, OnDestroy, OnInit, computed, inject, signal } from '@angular/core';
+import { SearchLayoutComponent } from '../../../shared/ui/search-layout.component';
+import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { FormsModule } from '@angular/forms';
 import { ActivatedRoute, Router, RouterLink } from '@angular/router';
-import { ScreenClassService } from '../../../core/layout/screen-class.service';
 import { WebAnalyticsService } from '../../../core/analytics/web-analytics.service';
 import { AiSearchLauncherService } from '../../../core/services/ai-search-launcher.service';
 import { InfiniteScrollTriggerDirective } from '../../../shared/ui/infinite-scroll-trigger.directive';
@@ -15,6 +15,7 @@ import { ChannelService } from '../../channels/services/channel.service';
 import { Video, formatTimeAgo, formatViewCount } from '../models/video.model';
 import { SermonMoment, SermonRagService, rankMomentPromptSources } from '../services/sermon-rag.service';
 import { VideoService } from '../services/video.service';
+import { VideoLibraryService } from '../services/video-library.service';
 
 type SearchTypeFilter = 'ALL' | 'VIDEO' | 'SHORT' | 'CHANNELS' | 'BIBLE' | 'MOMENTS';
 type SearchSort = 'relevance' | 'latest' | 'popular';
@@ -23,7 +24,7 @@ type SearchSort = 'relevance' | 'latest' | 'popular';
   selector: 'app-search-page',
   standalone: true,
   imports: [
-    SearchInputComponent,
+    SearchLayoutComponent,
     CaEmptyStateComponent,
     CaErrorStateComponent,
     FormsModule,
@@ -32,20 +33,17 @@ type SearchSort = 'relevance' | 'latest' | 'popular';
     BibleVersionPickerComponent,
   ],
   template: `
-    <div class="search-page max-width-box">
-      @if (screen.isCompact()) {
-        <form class="search-bar" (ngSubmit)="submitCompactSearch()">
-          <app-search-input
-            label="Search videos, Bible and channels"
-            placeholder="Search videos, Bible & channels..."
-            [value]="query()"
-            (valueChange)="query.set($event)"
-          />
-          <button type="submit" class="pill-chip active">Go</button>
-        </form>
-      }
-
-      <div class="filter-bar">
+    <app-search-layout
+      class="search-page max-width-box"
+      label="Search videos, Bible and channels"
+      placeholder="Search videos, Bible & channels..."
+      [value]="draftQuery()"
+      [docked]="query().length > 0"
+      (valueChange)="draftQuery.set($event)"
+      (submitted)="submitSearch()"
+      (cleared)="clearSearch()"
+    >
+      <div search-controls class="filter-bar">
         <div class="filter-chips" role="group" aria-label="Search result type">
           @for (f of typeFilters; track f.id) {
             <button
@@ -79,6 +77,26 @@ type SearchSort = 'relevance' | 'latest' | 'popular';
         <ca-error-state title="Could not search" [message]="errorMessage() ?? ''" (retry)="loadMore(true)" />
       } @else if (query().trim().length === 0) {
         <p class="hint">Type to search sermons, worship, Bible verses, and channels.</p>
+        @if (recentQueries().length > 0) {
+          <section class="recent-searches" aria-label="Recent searches">
+            <h2>Recent searches</h2>
+            <div class="filter-chips">
+              @for (term of recentQueries(); track term) {
+                <div class="recent-search">
+                  <button type="button" class="pill-chip" (click)="submitSearch(term)">{{ term }}</button>
+                  <button
+                    type="button"
+                    class="pill-chip"
+                    [attr.aria-label]="'Remove search: ' + term"
+                    (click)="library.removeRecentSearch(term)"
+                  >
+                    <span class="material-symbols-rounded" aria-hidden="true">close</span>
+                  </button>
+                </div>
+              }
+            </div>
+          </section>
+        }
       } @else if (filteredResults().length === 0 && matchedChannels().length === 0 && visibleBibleResults().length === 0 && momentResults().length === 0) {
         <ca-empty-state icon="search_off" title="No results for &quot;{{ query() }}&quot;." />
       } @else {
@@ -250,23 +268,13 @@ type SearchSort = 'relevance' | 'latest' | 'popular';
           </section>
         }
       }
-    </div>
+    </app-search-layout>
   `,
   styleUrls: ['../../../shared/ui/native-select.css'],
   styles: [
     `
       .sort-select {
         max-inline-size: 100%;
-      }
-      .search-bar {
-        display: flex;
-        align-items: center;
-        gap: 8px;
-        margin-bottom: 14px;
-      }
-
-      .search-bar app-search-input {
-        flex: 1;
       }
       .search-page {
         padding-top: 16px;
@@ -281,7 +289,6 @@ type SearchSort = 'relevance' | 'latest' | 'popular';
         justify-content: space-between;
         gap: 12px;
         flex-wrap: wrap;
-        margin-bottom: 18px;
       }
 
       .filter-chips {
@@ -289,6 +296,36 @@ type SearchSort = 'relevance' | 'latest' | 'popular';
         align-items: center;
         gap: 8px;
         flex-wrap: wrap;
+      }
+
+      .filter-chips > .pill-chip,
+      .sort-select { min-block-size: 44px; }
+
+      .recent-searches {
+        max-inline-size: 48rem;
+        margin-inline: auto;
+      }
+
+      .recent-searches h2 { font-size: 14px; }
+
+      .recent-search {
+        display: flex;
+        gap: 4px;
+        min-inline-size: 0;
+        max-inline-size: 100%;
+      }
+
+      .recent-search .pill-chip {
+        min-block-size: 44px;
+        height: auto;
+        white-space: normal;
+        overflow-wrap: anywhere;
+      }
+
+      .recent-search .pill-chip:last-child {
+        min-inline-size: 44px;
+        flex: none;
+        justify-content: center;
       }
 
       .hint,
@@ -540,7 +577,8 @@ export class SearchComponent implements OnInit, OnDestroy {
   private readonly videoService = inject(VideoService);
   readonly bibleService = inject(BibleService);
   readonly channels = inject(ChannelService);
-  readonly screen = inject(ScreenClassService);
+  private readonly destroyRef = inject(DestroyRef);
+  readonly library = inject(VideoLibraryService);
   private readonly analytics = inject(WebAnalyticsService);
   private readonly sermonRag = inject(SermonRagService);
   private readonly aiSearch = inject(AiSearchLauncherService);
@@ -555,6 +593,13 @@ export class SearchComponent implements OnInit, OnDestroy {
   ];
 
   readonly query = signal<string>('');
+  readonly draftQuery = signal<string>('');
+  readonly recentQueries = computed(() => {
+    const draft = this.draftQuery().trim().toLowerCase();
+    return this.library.recentSearches().filter((term) =>
+      !draft || term.toLowerCase().includes(draft),
+    ).slice(0, 8);
+  });
   readonly typeFilter = signal<SearchTypeFilter>('ALL');
   readonly sort = signal<SearchSort>('relevance');
   readonly results = signal<Video[]>([]);
@@ -610,8 +655,8 @@ export class SearchComponent implements OnInit, OnDestroy {
         this.bibleService.chapter(),
       );
     }
-    this.route.queryParamMap.subscribe((qp) => {
-      const q = qp.get('q') ?? '';
+    this.route.queryParamMap.pipe(takeUntilDestroyed(this.destroyRef)).subscribe((qp) => {
+      const q = (qp.get('q') ?? '').trim();
       const rawType = qp.get('type') as SearchTypeFilter | null;
       const rawSort = qp.get('sort') as SearchSort | null;
       const nextType: SearchTypeFilter =
@@ -628,6 +673,10 @@ export class SearchComponent implements OnInit, OnDestroy {
         nextType !== this.typeFilter() ||
         nextSort !== this.sort();
       if (changed) {
+        if (q !== this.query()) {
+          this.draftQuery.set(q);
+          this.clearResultSets();
+        }
         this.query.set(q);
         this.typeFilter.set(nextType);
         this.sort.set(nextSort);
@@ -640,8 +689,24 @@ export class SearchComponent implements OnInit, OnDestroy {
     this.requestId++;
   }
 
-  submitCompactSearch(): void {
-    const q = this.query().trim();
+  submitSearch(value = this.draftQuery()): void {
+    const q = value.trim();
+    if (!q) {
+      if (this.query()) this.clearSearch();
+      return;
+    }
+    this.library.addRecentSearch(q);
+    this.updateSearch(q);
+  }
+
+  clearSearch(): void {
+    this.updateSearch('');
+  }
+
+  private updateSearch(q: string): void {
+    if (q !== this.query()) this.clearResultSets();
+    this.query.set(q);
+    this.draftQuery.set(q);
     void this.router.navigate([], {
       relativeTo: this.route,
       queryParams: {
@@ -676,11 +741,7 @@ export class SearchComponent implements OnInit, OnDestroy {
       queryParams: { type: f === 'ALL' ? null : f },
       queryParamsHandling: 'merge',
     });
-    if (f !== 'CHANNELS') {
-      void this.loadMore(true);
-    } else {
-      this.loadedMomentQuery.set(null);
-    }
+    void this.loadMore(true);
   }
 
   selectSort(nextSort: SearchSort): void {
@@ -693,13 +754,26 @@ export class SearchComponent implements OnInit, OnDestroy {
     void this.loadMore(true);
   }
 
+  private clearResultSets(): void {
+    this.results.set([]);
+    this.rawBibleResults = [];
+    this.bibleResults.set([]);
+    this.momentResults.set([]);
+  }
+
   async loadMore(refresh: boolean): Promise<void> {
     const q = this.query().trim();
     if (!q) {
       this.requestId++;
-      this.results.set([]);
-      this.rawBibleResults = [];
-      this.bibleResults.set([]);
+      this.clearResultSets();
+      this.loadedMomentQuery.set(null);
+      this.errorMessage.set(null);
+      this.hasMore.set(false);
+      this.loading.set(false);
+      return;
+    }
+    if (this.typeFilter() === 'CHANNELS') {
+      this.requestId++;
       this.momentResults.set([]);
       this.loadedMomentQuery.set(null);
       this.errorMessage.set(null);
@@ -707,7 +781,6 @@ export class SearchComponent implements OnInit, OnDestroy {
       this.loading.set(false);
       return;
     }
-    if (this.typeFilter() === 'CHANNELS') return;
     if (!refresh && (this.loading() || !this.hasMore())) return;
 
     const reqId = ++this.requestId;

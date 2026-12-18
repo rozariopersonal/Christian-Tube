@@ -1,14 +1,14 @@
 import { TestBed } from '@angular/core/testing';
-import { ActivatedRoute, convertToParamMap, provideRouter } from '@angular/router';
-import { of } from 'rxjs';
+import { ActivatedRoute, convertToParamMap, provideRouter, Router } from '@angular/router';
+import { BehaviorSubject } from 'rxjs';
 import { vi } from 'vitest';
 import { WebAnalyticsService } from '../../../core/analytics/web-analytics.service';
-import { ScreenClassService } from '../../../core/layout/screen-class.service';
 import { AiSearchLauncherService } from '../../../core/services/ai-search-launcher.service';
 import { BibleService } from '../../bible/services/bible.service';
 import { ChannelService } from '../../channels/services/channel.service';
 import { SermonMoment, SermonRagService } from '../services/sermon-rag.service';
 import { VideoService } from '../services/video.service';
+import { VideoLibraryService } from '../services/video-library.service';
 import { SearchComponent } from './search.component';
 
 const moment = {
@@ -27,20 +27,24 @@ describe('Moments Ask AI', () => {
   const search = vi.fn<(query: string) => Promise<SermonMoment[]>>();
   const launch = vi.fn();
   const tracks = vi.fn();
-  const isCompact = vi.fn(() => false);
+  const saved = vi.fn();
+  let params: BehaviorSubject<ReturnType<typeof convertToParamMap>>;
 
   beforeEach(() => {
     search.mockReset().mockResolvedValue([moment]);
     launch.mockReset();
-    isCompact.mockReturnValue(false);
+    saved.mockReset();
+    params = new BehaviorSubject(convertToParamMap({}));
     TestBed.configureTestingModule({
       imports: [SearchComponent],
       providers: [
         provideRouter([]),
-        { provide: ActivatedRoute, useValue: { queryParamMap: of(convertToParamMap({})) } },
+        { provide: ActivatedRoute, useValue: { queryParamMap: params } },
         { provide: VideoService, useValue: {} },
         { provide: BibleService, useValue: { books: () => [1] } },
-        { provide: ScreenClassService, useValue: { isCompact } },
+        { provide: VideoLibraryService, useValue: {
+          recentSearches: () => ['peace'], addRecentSearch: saved, removeRecentSearch: vi.fn(),
+        } },
         { provide: WebAnalyticsService, useValue: { trackFeatureAction: tracks } },
         { provide: ChannelService, useValue: {
           rankedChannels: () => [], subscribedIds: () => [],
@@ -85,11 +89,10 @@ describe('Moments Ask AI', () => {
       .toContain('No results for "grace".');
   });
 
-  it('submits the compact search explicitly and keeps sorting a native select', async () => {
-    isCompact.mockReturnValue(true);
+  it('submits the shared field explicitly and keeps sorting a native select', async () => {
     const fixture = TestBed.createComponent(SearchComponent);
     const component = fixture.componentInstance;
-    const submit = vi.spyOn(component, 'submitCompactSearch').mockImplementation(() => {});
+    const submit = vi.spyOn(component, 'submitSearch').mockImplementation(() => {});
     const sort = vi.spyOn(component, 'selectSort').mockImplementation(() => {});
     await fixture.whenStable();
 
@@ -98,7 +101,8 @@ describe('Moments Ask AI', () => {
     input.value = 'grace';
     input.dispatchEvent(new Event('input', { bubbles: true }));
     await fixture.whenStable();
-    expect(component.query()).toBe('grace');
+    expect(component.draftQuery()).toBe('grace');
+    expect(component.query()).toBe('');
     expect(submit).not.toHaveBeenCalled();
 
     root.querySelector('form')!.dispatchEvent(new Event('submit', { cancelable: true }));
@@ -108,6 +112,31 @@ describe('Moments Ask AI', () => {
     select.value = 'latest';
     select.dispatchEvent(new Event('change', { bubbles: true }));
     expect(sort).toHaveBeenCalledWith('latest');
+  });
+
+  it('opens a prefilled Moments URL docked and uses the same field for history and reset', async () => {
+    params.next(convertToParamMap({ q: 'grace', type: 'MOMENTS' }));
+    vi.spyOn(TestBed.inject(Router), 'navigate').mockResolvedValue(true);
+    const fixture = TestBed.createComponent(SearchComponent);
+    fixture.detectChanges();
+    await fixture.whenStable();
+    fixture.detectChanges();
+    const root = fixture.nativeElement as HTMLElement;
+    const field = root.querySelector('input');
+    expect(root.querySelector('app-search-layout.is-docked')).not.toBeNull();
+    expect(search).toHaveBeenCalledWith('grace', 30);
+
+    root.querySelector<HTMLButtonElement>('[aria-label="Clear search"]')!.click();
+    fixture.detectChanges();
+    expect(root.querySelector('app-search-layout.is-docked')).toBeNull();
+
+    root.querySelector<HTMLButtonElement>('.recent-search button')!.click();
+    await fixture.whenStable();
+    fixture.detectChanges();
+    expect(root.querySelector('input')).toBe(field);
+    expect(root.querySelector('app-search-layout.is-docked')).not.toBeNull();
+    expect(search).toHaveBeenLastCalledWith('peace', 30);
+    expect(saved).toHaveBeenCalledWith('peace');
   });
 
   it('offers Ask AI as soon as moments load, without a caption lookup', async () => {

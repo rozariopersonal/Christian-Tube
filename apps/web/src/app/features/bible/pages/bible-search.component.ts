@@ -10,17 +10,15 @@ import {
   inject,
   signal,
 } from '@angular/core';
-import { FormsModule } from '@angular/forms';
-import { SearchInputComponent } from '../../../shared/ui/search-input.component';
+import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
+import { SearchLayoutComponent } from '../../../shared/ui/search-layout.component';
 import { ActivatedRoute, Router, RouterLink } from '@angular/router';
 import { ScreenClassService } from '../../../core/layout/screen-class.service';
-import { HeaderSearchService } from '../../../core/services/header-search.service';
 import { HeaderSlotService } from '../../../core/services/header-slot.service';
 import { ScriptureRefParserService } from '../../books/services/scripture-ref-parser.service';
 import {
   BibleVersionPickerComponent,
 } from '../../../shared/ui/bible-version-picker.component';
-import { BibleVersionSelectionService } from '../../../core/services/bible-version-selection.service';
 import { BIBLE_VERSIONS, BibleBook } from '../models/bible.model';
 import { BibleService } from '../services/bible.service';
 
@@ -40,16 +38,10 @@ type SearchScope = 'book' | 'ot' | 'nt' | 'all';
 @Component({
   selector: 'app-bible-search-page',
   standalone: true,
-  imports: [SearchInputComponent, FormsModule, RouterLink, BibleVersionPickerComponent],
+  imports: [SearchLayoutComponent, RouterLink, BibleVersionPickerComponent],
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
     <ng-template #topbarRight>
-      <app-bible-version-picker
-        contextKey="bible-search"
-        [maxSelections]="1"
-        [alignRight]="true"
-        (selectionChanged)="onVersionChange($event.primary)"
-      />
       <a
         class="pill-chip"
         [routerLink]="['/bible', bible.version(), bible.bookNumber(), bible.chapter()]"
@@ -58,39 +50,33 @@ type SearchScope = 'book' | 'ot' | 'nt' | 'all';
       </a>
     </ng-template>
 
-    <div class="bible-search-page max-width-box">
-      @if (screen.isCompact()) {
-        <form class="compact-search-form" (ngSubmit)="submitQuery()">
-          <app-search-input
-            label="Search Bible"
-            placeholder="Search Bible verses or ref (e.g. John 3:16)..."
-            [value]="query()"
-            (valueChange)="query.set($event)"
-          />
-          <button type="submit" class="pill-chip active">Go</button>
-        </form>
-      }
-
-      <div class="scope-row">
+    <app-search-layout
+      class="bible-search-page max-width-box"
+      label="Search Bible"
+      placeholder="Verse, topic, or reference..."
+      [value]="query()"
+      [docked]="activeQuery().length > 0"
+      (valueChange)="query.set($event)"
+      (submitted)="submitQuery()"
+      (cleared)="clearSearch()"
+    >
+      <div search-controls class="scope-row" role="group" aria-label="Bible search scope">
         <span class="scope-label">Scope:</span>
         @for (s of scopes; track s.id) {
           <button
             type="button"
             class="pill-chip"
-            [class.active]="scope() === s.id"
+            [attr.aria-pressed]="scope() === s.id"
             (click)="selectScope(s.id)"
           >
             {{ s.id === 'book' ? bible.currentBook().name : s.label }}
           </button>
         }
-        @if (screen.isCompact()) {
-          <app-bible-version-picker
-            contextKey="bible-search"
-            [maxSelections]="1"
-            [alignRight]="true"
-            (selectionChanged)="onVersionChange($event.primary)"
-          />
-        }
+        <app-bible-version-picker
+          contextKey="bible-search"
+          [maxSelections]="1"
+          (selectionChanged)="onVersionChange($event.primary)"
+        />
       </div>
 
       @if (directRef(); as ref) {
@@ -108,7 +94,7 @@ type SearchScope = 'book' | 'ot' | 'nt' | 'all';
       }
 
       @if (searching()) {
-        <p class="status-msg">
+        <p class="status-msg" role="status">
           Searching {{ scope() === 'book' ? bible.currentBook().name : 'Bible' }}...
         </p>
       } @else if (!searched() && !directRef()) {
@@ -122,7 +108,7 @@ type SearchScope = 'book' | 'ot' | 'nt' | 'all';
           <p class="muted">No verses matched "{{ activeQuery() }}".</p>
         </div>
       } @else if (results().length > 0) {
-        <p class="results-count">
+        <p class="results-count" role="status">
           {{ results().length }}{{ results().length >= maxResults ? '+' : '' }} results for "{{ activeQuery() }}"
         </p>
         <div class="results-list">
@@ -144,19 +130,10 @@ type SearchScope = 'book' | 'ot' | 'nt' | 'all';
           }
         </div>
       }
-    </div>
+    </app-search-layout>
   `,
   styles: [
     `
-      .compact-search-form {
-        display: flex;
-        align-items: center;
-        gap: 8px;
-      }
-
-      .compact-search-form app-search-input {
-        flex: 1;
-      }
       .tb-bible-center {
         display: flex;
         align-items: center;
@@ -238,17 +215,23 @@ type SearchScope = 'book' | 'ot' | 'nt' | 'all';
       .bible-search-page {
         padding-top: 18px;
         padding-bottom: 48px;
-        display: flex;
-        flex-direction: column;
-        gap: 14px;
       }
 
+      .ref-jump-card + * { margin-block-start: 14px; }
 
       .scope-row {
         display: flex;
         align-items: center;
         gap: 8px;
         flex-wrap: wrap;
+      }
+
+      .scope-row .pill-chip {
+        min-block-size: 44px;
+        max-inline-size: 100%;
+        height: auto;
+        overflow-wrap: anywhere;
+        white-space: normal;
       }
 
       .scope-label {
@@ -362,7 +345,6 @@ export class BibleSearchPageComponent implements OnInit, AfterViewInit {
   private readonly router = inject(Router);
   private readonly parser = inject(ScriptureRefParserService);
   private readonly headerSlot = inject(HeaderSlotService);
-  private readonly headerSearch = inject(HeaderSearchService);
   private readonly destroyRef = inject(DestroyRef);
 
   @ViewChild('topbarRight') topbarRightRef?: TemplateRef<unknown>;
@@ -391,18 +373,13 @@ export class BibleSearchPageComponent implements OnInit, AfterViewInit {
 
   private searchRunId = 0;
   private rawResults: BibleSearchHit[] = [];
+  private booksReady: Promise<unknown> = Promise.resolve();
 
   constructor() {
-    this.destroyRef.onDestroy(() => this.headerSlot.clear());
-    const unregisterSearch = this.headerSearch.register({
-      placeholder: 'Search Bible verses or ref (e.g. John 3:16)...',
-      onChange: (q) => this.query.set(q),
-      onSubmit: (q) => {
-        this.query.set(q);
-        this.submitQuery();
-      },
+    this.destroyRef.onDestroy(() => {
+      this.searchRunId++;
+      this.headerSlot.clear();
     });
-    this.destroyRef.onDestroy(unregisterSearch);
 
     effect(() => {
       if (!this.viewInitialized()) return;
@@ -414,31 +391,25 @@ export class BibleSearchPageComponent implements OnInit, AfterViewInit {
     });
   }
 
-  async ngOnInit(): Promise<void> {
+  ngOnInit(): void {
     if (this.bible.books().length === 0) {
-      await this.bible.loadChapter(
+      this.booksReady = this.bible.loadChapter(
         this.bible.bookNumber(),
         this.bible.chapter(),
-      );
+      ).catch(() => undefined);
     }
 
-    this.route.queryParamMap.subscribe((qp) => {
-      const q = qp.get('q') ?? '';
+    let initialized = false;
+    this.route.queryParamMap.pipe(takeUntilDestroyed(this.destroyRef)).subscribe((qp) => {
+      const raw = (qp.get('q') ?? '').trim();
+      const q = raw.length >= 2 ? raw : '';
       const rawScope = qp.get('scope');
-      const sc: SearchScope =
-        rawScope === 'book' || rawScope === 'ot' || rawScope === 'nt' || rawScope === 'all'
-          ? rawScope
-          : 'all';
-      this.query.set(q);
-      this.headerSearch.pageQuery.set(q);
-      this.scope.set(sc);
-      if (q.trim().length >= 2) {
-        void this.executeSearch(q, sc);
-      } else {
-        this.results.set([]);
-        this.directRef.set(null);
-        this.searched.set(false);
-      }
+      const scope: SearchScope =
+        rawScope === 'book' || rawScope === 'ot' || rawScope === 'nt' ? rawScope : 'all';
+      const previous = this.activeQuery();
+      if (!initialized || q !== previous) this.query.set(raw);
+      initialized = true;
+      if (q !== previous || scope !== this.scope()) this.applySearch(q, scope);
     });
   }
 
@@ -448,15 +419,50 @@ export class BibleSearchPageComponent implements OnInit, AfterViewInit {
 
   submitQuery(): void {
     const q = this.query().trim();
-    void this.router.navigate(['/bible/search'], {
-      queryParams: { q: q || null, scope: this.scope() },
+    if (q.length === 1) return;
+    if (!q) {
+      if (this.activeQuery()) this.clearSearch();
+      return;
+    }
+    this.query.set(q);
+    this.applySearch(q, this.scope());
+    this.updateSearchUrl(q, this.scope());
+  }
+
+  clearSearch(): void {
+    this.query.set('');
+    this.applySearch('', this.scope());
+    this.updateSearchUrl('', this.scope());
+  }
+
+  selectScope(scope: SearchScope): void {
+    if (scope === this.scope()) return;
+    const q = this.activeQuery();
+    this.applySearch(q, scope);
+    if (q) this.updateSearchUrl(q, scope);
+  }
+
+  private updateSearchUrl(q: string, scope: SearchScope): void {
+    void this.router.navigate([], {
+      relativeTo: this.route,
+      queryParams: { q: q || null, scope },
+      queryParamsHandling: 'merge',
     });
   }
 
-  selectScope(sc: SearchScope): void {
-    this.scope.set(sc);
-    if (this.query().trim().length >= 2) {
-      this.submitQuery();
+  private applySearch(q: string, scope: SearchScope): void {
+    const requestId = ++this.searchRunId;
+    this.scope.set(scope);
+    this.activeQuery.set(q);
+    this.rawResults = [];
+    this.results.set([]);
+    this.directRef.set(null);
+    this.searched.set(!!q);
+    this.searching.set(!!q);
+    if (q) {
+      void this.booksReady.then(() => {
+        if (requestId === this.searchRunId) void this.executeSearch(q, scope);
+      });
     }
   }
 
@@ -468,11 +474,12 @@ export class BibleSearchPageComponent implements OnInit, AfterViewInit {
       this.bible.chapter(),
     );
     if (this.rawResults.length > 0) {
+      const runId = this.searchRunId;
       const resolved = await this.bible.resolveSearchHitsInVersion(
         this.rawResults,
         this.bible.version(),
       );
-      this.results.set(resolved);
+      if (runId === this.searchRunId) this.results.set(resolved);
     } else if (this.activeQuery().length >= 2) {
       void this.executeSearch(this.activeQuery(), this.scope());
     }

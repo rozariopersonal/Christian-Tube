@@ -15,6 +15,7 @@ import { FormsModule } from '@angular/forms';
         [attr.aria-label]="label() || placeholder()"
         [placeholder]="placeholder()"
         [ngModel]="value()"
+        [ngModelOptions]="{ standalone: true }"
         (ngModelChange)="valueChange.emit($event)"
       />
       @if (value()) {
@@ -67,7 +68,7 @@ import { FormsModule } from '@angular/forms';
         outline: none;
         background: transparent;
         color: var(--on-surface);
-        font-size: 13px;
+        font-size: var(--search-input-font-size, 13px);
         line-height: normal;
       }
 
@@ -80,8 +81,8 @@ import { FormsModule } from '@angular/forms';
       }
 
       .clear-btn {
-        width: 36px;
-        height: 36px;
+        width: var(--search-input-clear-target, 36px);
+        height: var(--search-input-clear-target, 36px);
         border-radius: 999px;
         display: grid;
         place-items: center;
@@ -109,8 +110,10 @@ export class SearchInputComponent {
   readonly placeholder = input<string>('Search...');
   readonly label = input<string>('');
   readonly valueChange = output<string>();
+  readonly cleared = output<void>();
   clear(field: HTMLInputElement): void {
     this.valueChange.emit('');
+    this.cleared.emit();
     field.focus();
   }
 }
