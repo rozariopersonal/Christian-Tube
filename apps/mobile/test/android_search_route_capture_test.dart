@@ -10,7 +10,8 @@ import 'package:mobile/core/theme/app_tokens.dart';
 import 'package:mobile/features/articles/models/wftw_index_entry.dart';
 import 'package:mobile/features/articles/screens/article_browser_screen.dart';
 import 'package:mobile/features/audio/adapters/remote_audio_catalog_adapter.dart';
-import 'package:mobile/features/audio/adapters/seed_audio_catalog.dart';
+import 'package:mobile/features/audio/models/audio_series.dart';
+import 'package:mobile/features/audio/models/audio_track.dart';
 import 'package:mobile/features/audio/controllers/audio_library_controller.dart';
 import 'package:mobile/features/audio/screens/audio_library_screen.dart';
 import 'package:mobile/features/audio/screens/audio_series_screen.dart';
@@ -79,19 +80,37 @@ void main() {
     await books.getBooks();
   });
 
+  setUp(() {
+    TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
+        .setMockMethodCallHandler(
+          const MethodChannel('plugins.flutter.io/path_provider'),
+          (_) async => Directory.systemTemp.path,
+        );
+  });
+
   testWidgets('Audio hub opens real interactive search', (tester) async {
     AudioLibraryController.resetSharedForTesting();
-    RemoteAudioCatalogAdapter.seedCacheForTesting();
+    RemoteAudioCatalogAdapter.seedCacheForTesting([
+      const AudioSeries(id: 'romans', title: 'Romans Exposition', description: 'A study in Romans', speaker: 'Zac Poonen', trackCount: 24, category: 'Verse By Verse', language: 'en'),
+      const AudioSeries(id: 'hebrews', title: 'Hebrews Exposition', description: 'A study in Hebrews', speaker: 'Zac Poonen', trackCount: 13, category: 'Verse By Verse', language: 'en'),
+    ]);
     final languages = LibraryLanguagesController({'All'});
     addTearDown(languages.dispose);
     await mount(tester, AudioLibraryScreen(langController: languages));
+    await tester.pump(const Duration(seconds: 2));
     await waitFor(tester, find.byIcon(Icons.search_rounded));
     await tester.tap(find.byIcon(Icons.search_rounded));
     await tester.pumpAndSettle();
     await capture(tester, '01-audio-search');
   });
   testWidgets('Audio series keeps its real track search', (tester) async {
-    final series = SeedAudioCatalog.catalog.first;
+    const series = AudioSeries(
+      id: 'fixture-audio-tracks', title: 'Romans Exposition', description: 'A chapter-by-chapter series', speaker: 'Zac Poonen', category: 'Verse By Verse', language: 'en', trackCount: 2,
+      tracks: [
+        AudioTrack(id: 'r1', title: 'The Gospel of God', seriesId: 'fixture-audio-tracks', seriesTitle: 'Romans Exposition', speaker: 'Zac Poonen', durationSeconds: 420, audioUrl: 'https://example.test/r1.mp3'),
+        AudioTrack(id: 'r2', title: 'Living by Faith', seriesId: 'fixture-audio-tracks', seriesTitle: 'Romans Exposition', speaker: 'Zac Poonen', durationSeconds: 360, audioUrl: 'https://example.test/r2.mp3'),
+      ],
+    );
     await mount(tester, AudioSeriesScreen(seriesId: series.id, initialSeries: series));
     await capture(tester, '02-audio-tracks');
   });
