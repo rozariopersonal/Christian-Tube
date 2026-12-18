@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import path from 'node:path';
 import test from 'node:test';
 import { isCoverageVmCrash, groupBatches, mergeLineCoverage, mergeShardReports, partitionTests, runBatches } from './flutter-test-batches.mjs';
 
@@ -112,7 +113,7 @@ test('fan-in rejects missing or wrong inventory and retains complete coverage', 
 
 
 test('isolates the native-teardown suite without changing other batches or making its coverage optional', () => {
-  const audio = 'test/audio_track_url_resolution_test.dart';
+  const audio = path.join('test', 'audio_track_url_resolution_test.dart');
   const files = [audio, ...Array.from({ length: 24 }, (_, i) => `test/${i}_test.dart`)];
   const original = partitionTests(files, 12);
   const index = original.findIndex((batch) => batch.includes(audio));
@@ -131,4 +132,20 @@ test('isolates the native-teardown suite without changing other batches or makin
     const r = reportFor(shard, batch);
     return r.files.includes(audio) ? { ...r, report: '' } : r;
   }), /Missing or incomplete line coverage/);
+});
+
+test('isolates Bible navigation coverage without dropping any suite', () => {
+  const bible = path.join('test', 'bible_passage_navigator_test.dart');
+  const audio = path.join('test', 'audio_track_url_resolution_test.dart');
+  const files = [bible, audio, ...Array.from({ length: 40 }, (_, i) => `test/${i}_test.dart`)];
+  const groups = groupBatches(files, 4, 3);
+  for (const isolated of [bible, audio]) {
+    const batches = groups.flat().filter((batch) => batch.includes(isolated));
+    assert.deepEqual(batches, [[isolated]]);
+  }
+  assert.deepEqual(groups.flat(2).sort(), [...files].sort());
+  assert.throws(() => mergeShardReports(groups, (shard, batch) => ({
+    files: groups[shard][batch - 1],
+    report: groups[shard][batch - 1].includes(bible) ? '' : one,
+  })), /incomplete line coverage/);
 });
