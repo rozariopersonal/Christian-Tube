@@ -143,7 +143,6 @@ class _VideoFeedScreenState extends State<VideoFeedScreen> {
       initialChannelIds: _videoService.selectedChannelIds,
       groups: groups,
       initialGroupIds: _videoService.selectedGroupIds,
-      onManageChannels: () => context.push('/channels'),
     );
     if (result == null || !mounted) return;
     _resetScrollForUserFilter();

@@ -3,6 +3,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import 'package:mobile/core/models/channel.dart';
+import 'package:mobile/core/theme/app_tokens.dart';
 import 'package:mobile/features/onboarding/widgets/onboarding_channels_card.dart';
 import 'package:mobile/shared/ui/channel_directory.dart';
 import 'package:mobile/shared/ui/channel_selection_indicator.dart';
@@ -74,6 +75,15 @@ void main() {
     expect(tester.takeException(), isNull);
     expect(tester.widget<Text>(find.text(channel.title)).maxLines, 2);
     expect(find.text('1 video'), findsOneWidget);
+    final dividerFinder = find.byType(Divider);
+    final divider = tester.widget<Divider>(dividerFinder);
+    final row = find.byType(ChannelDirectoryRow);
+    expect(divider.indent ?? 0, 0);
+    expect(tester.getSize(dividerFinder).width, tester.getSize(row).width);
+    final border = tester.element(row).tokens.surfaceBorder;
+    expect(divider.color!.a, lessThan(border.a));
+    expect(tester.getSize(find.widgetWithText(TextButton, 'Favourite')).height,
+        greaterThanOrEqualTo(48));
     expect(find.text('தமிழ்'), findsOneWidget);
     expect(find.text('हिन्दी'), findsOneWidget);
     await tester.tap(find.text('Favourite'));

@@ -200,7 +200,6 @@ class _ShortsFeedScreenState extends State<ShortsFeedScreen> {
   Future<void> _openShortsFilterSheet() async {
     final result = await ContentFilterSheet.show(
       context,
-      useOnboardingChipStyle: true,
       itemNoun: 'Shorts',
       statusOptions: FilterStatusOption.videoAndShortDefaults,
       initialStatus: _communityController.watchStatusFilter,
@@ -208,7 +207,6 @@ class _ShortsFeedScreenState extends State<ShortsFeedScreen> {
       initialChannelIds: _communityController.selectedChannelIds,
       groups: _groupOptions,
       initialGroupIds: _communityController.selectedGroupIds,
-      onManageChannels: () => context.push('/channels'),
     );
     if (result == null || !mounted) return;
     _resetScrollForUserFilter();
@@ -713,7 +711,6 @@ class _ShortsFeedScreenState extends State<ShortsFeedScreen> {
             (watchStatus != 'all' ? 1 : 0);
 
         return ContentFilterBar(
-          useOnboardingChipStyle: true,
           activeFilterCount: activeFilterCount,
           onOpenFilters: _openShortsFilterSheet,
           isAllSelected: !favouriteOnly && activeFilterCount == 0,
