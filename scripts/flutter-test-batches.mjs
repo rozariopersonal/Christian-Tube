@@ -6,6 +6,10 @@ import { fileURLToPath } from 'node:url';
 const SHARDS = 4;
 const BATCHES_PER_SHARD = 3;
 const BATCH_TIMEOUT = '4m';
+// Flutter's native runner can hang/crash during finalization after all five
+// assertions in this suite pass when it is part of a multi-file coverage batch.
+// Keep it required with independent LCOV; do not reshuffle any other suites.
+const AUDIO_URL_TEST = path.join('test', 'audio_track_url_resolution_test.dart');
 const project = fileURLToPath(new URL('../apps/mobile/', import.meta.url));
 
 function discoverTests(root, directory = 'test') {
@@ -32,8 +36,16 @@ export function groupBatches(files, shardCount, batchesPerShard) {
     throw new Error('Invalid Flutter shard layout');
   }
   const batches = partitionTests(files, shardCount * batchesPerShard);
-  return Array.from({ length: shardCount }, (_, i) =>
+  const groups = Array.from({ length: shardCount }, (_, i) =>
     batches.slice(i * batchesPerShard, (i + 1) * batchesPerShard));
+  for (const group of groups) {
+    const batch = group.find((files) => files.includes(AUDIO_URL_TEST));
+    if (batch && batch.length > 1) {
+      batch.splice(batch.indexOf(AUDIO_URL_TEST), 1);
+      group.push([AUDIO_URL_TEST]);
+    }
+  }
+  return groups;
 }
 
 export function mergeShardReports(groups, read) {
