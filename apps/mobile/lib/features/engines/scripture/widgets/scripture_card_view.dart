@@ -1,8 +1,10 @@
 import 'dart:ui';
+
 import 'package:flutter/material.dart';
 import 'package:mobile/core/theme/app_tokens.dart';
 import 'package:mobile/features/micro_feed/widgets/card_scrim_overlay.dart';
 import 'package:mobile/core/widgets/animated_fluid_gradient.dart';
+
 import '../models/scripture_card.dart';
 import '../models/scripture_filter_state.dart';
 import '../models/scripture_theme_state.dart';
@@ -75,29 +77,25 @@ class _ScriptureCardViewState extends State<ScriptureCardView>
       parent: _entranceController,
       curve: const Interval(0.12, 0.85, curve: Curves.easeOut),
     );
-    _textSlide = Tween<Offset>(
-      begin: const Offset(0.0, 0.05),
-      end: Offset.zero,
-    ).animate(
-      CurvedAnimation(
-        parent: _entranceController,
-        curve: const Interval(0.12, 0.90, curve: Curves.easeOutCubic),
-      ),
-    );
+    _textSlide = Tween<Offset>(begin: const Offset(0.0, 0.05), end: Offset.zero)
+        .animate(
+          CurvedAnimation(
+            parent: _entranceController,
+            curve: const Interval(0.12, 0.90, curve: Curves.easeOutCubic),
+          ),
+        );
 
     _badgeFade = CurvedAnimation(
       parent: _entranceController,
       curve: const Interval(0.30, 1.0, curve: Curves.easeOut),
     );
-    _badgeSlide = Tween<Offset>(
-      begin: const Offset(0.0, 0.06),
-      end: Offset.zero,
-    ).animate(
-      CurvedAnimation(
-        parent: _entranceController,
-        curve: const Interval(0.30, 1.0, curve: Curves.easeOutCubic),
-      ),
-    );
+    _badgeSlide =
+        Tween<Offset>(begin: const Offset(0.0, 0.06), end: Offset.zero).animate(
+          CurvedAnimation(
+            parent: _entranceController,
+            curve: const Interval(0.30, 1.0, curve: Curves.easeOutCubic),
+          ),
+        );
 
     if (widget.isActive) {
       _entranceController.forward();
@@ -181,7 +179,9 @@ class _ScriptureCardViewState extends State<ScriptureCardView>
     if (_isResolving) return;
     final targetVersion = widget.filterState.activeVersionId;
     if (_displayedVersion == targetVersion && _displayedText != null) return;
-    if (_lastAttemptedVersion == targetVersion && widget.card.resolvedVersion == targetVersion) return;
+    if (_lastAttemptedVersion == targetVersion &&
+        widget.card.resolvedVersion == targetVersion)
+      return;
 
     _lastAttemptedVersion = targetVersion;
     _isResolving = true;
@@ -201,7 +201,8 @@ class _ScriptureCardViewState extends State<ScriptureCardView>
 
       await _service.resolveCardText(widget.card, targetVersion);
       if (mounted) {
-        if (widget.card.resolvedVersion == targetVersion && widget.card.resolvedText != null) {
+        if (widget.card.resolvedVersion == targetVersion &&
+            widget.card.resolvedText != null) {
           setState(() {
             _displayedText = widget.card.resolvedText;
             _displayedVersion = targetVersion;
@@ -218,14 +219,13 @@ class _ScriptureCardViewState extends State<ScriptureCardView>
     }
   }
 
-
   @override
   Widget build(BuildContext context) {
     final tokens = context.tokens;
-    final activeBg = widget.card.customBackgroundPreset ??
-        (widget.filterState.backgroundPreset.isNotEmpty
-            ? widget.filterState.backgroundPreset
-            : widget.card.backgroundPreset);
+    final activeBg = widget.filterState.backgroundPreset.isNotEmpty
+        ? widget.filterState.backgroundPreset
+        : widget.card.activeBackground;
+
     final preset = ScriptureThemeCatalog.getPreset(activeBg);
     final targetVersion = widget.filterState.activeVersionId;
 
@@ -236,7 +236,8 @@ class _ScriptureCardViewState extends State<ScriptureCardView>
     if (_displayedVersion == targetVersion && _displayedText != null) {
       primaryText = _displayedText!;
       primaryVersionId = targetVersion;
-    } else if (widget.card.resolvedVersion == targetVersion && widget.card.resolvedText != null) {
+    } else if (widget.card.resolvedVersion == targetVersion &&
+        widget.card.resolvedText != null) {
       primaryText = widget.card.resolvedText!;
       primaryVersionId = targetVersion;
     } else {
@@ -267,8 +268,10 @@ class _ScriptureCardViewState extends State<ScriptureCardView>
         text = widget.card.comparisonText;
         version = desiredComparison;
       } else {
-        final syncText =
-            _service.resolvePassageSync(widget.card, desiredComparison);
+        final syncText = _service.resolvePassageSync(
+          widget.card,
+          desiredComparison,
+        );
         if (syncText != null) {
           text = syncText;
           version = desiredComparison;
@@ -296,23 +299,28 @@ class _ScriptureCardViewState extends State<ScriptureCardView>
     final heightFactor = (screenHeight / 800.0).clamp(0.75, 1.15);
 
     final double effectiveFontSize =
-        _dynamicFontSize(primaryText, heightFactor) * widget.filterState.fontSizeScale;
+        _dynamicFontSize(primaryText, heightFactor) *
+        widget.filterState.fontSizeScale;
 
     final comparisonFontSize = comparisonText != null
-        ? _dynamicFontSize(comparisonText, heightFactor) * 0.75 * widget.filterState.fontSizeScale
+        ? _dynamicFontSize(comparisonText, heightFactor) *
+              0.75 *
+              widget.filterState.fontSizeScale
         : 0.0;
 
-    final activeFontFamily =
-        widget.card.customFontFamily ?? widget.filterState.activeFontFamily;
-    Color textColor =
-        ScriptureThemeCatalog.parseColor(widget.filterState.textColorHex);
+    final activeFontFamily = widget.filterState.activeFontFamily;
+    Color textColor = ScriptureThemeCatalog.parseColor(
+      widget.filterState.textColorHex,
+    );
     if (!context.isDark && widget.filterState.textColorHex == '#FFFFFF') {
       textColor = preset.resolveTextColor(context);
     }
-    final fontWeight =
-        widget.filterState.isBold ? FontWeight.w700 : FontWeight.w400;
-    final fontStyle =
-        widget.filterState.isItalic ? FontStyle.italic : FontStyle.normal;
+    final fontWeight = widget.filterState.isBold
+        ? FontWeight.w700
+        : FontWeight.w400;
+    final fontStyle = widget.filterState.isItalic
+        ? FontStyle.italic
+        : FontStyle.normal;
 
     final TextAlign textAlign;
     switch (widget.filterState.textAlign) {
@@ -352,7 +360,6 @@ class _ScriptureCardViewState extends State<ScriptureCardView>
       fontStyle: fontStyle,
     );
 
-
     final double scrimOpacity = context.isDark
         ? (preset.isGradient ? 0.20 : 0.0)
         : 0.0;
@@ -372,14 +379,12 @@ class _ScriptureCardViewState extends State<ScriptureCardView>
               child: Container(
                 decoration: BoxDecoration(
                   borderRadius: BorderRadius.circular(24),
-                  border: Border.all(
-                    color: tokens.surfaceBorder,
-                    width: 1.0,
-                  ),
+                  border: Border.all(color: tokens.surfaceBorder, width: 1.0),
                   boxShadow: [
                     BoxShadow(
-                      color: tokens.scrim
-                          .withValues(alpha: context.isDark ? 0.35 : 0.08),
+                      color: tokens.scrim.withValues(
+                        alpha: context.isDark ? 0.35 : 0.08,
+                      ),
                       blurRadius: 20,
                       offset: const Offset(0, 8),
                     ),
@@ -402,7 +407,8 @@ class _ScriptureCardViewState extends State<ScriptureCardView>
                       ),
 
                       // B. Readability Gradient Scrim
-                      if (scrimOpacity > 0.0) CardScrimOverlay(opacity: scrimOpacity),
+                      if (scrimOpacity > 0.0)
+                        CardScrimOverlay(opacity: scrimOpacity),
 
                       // C. Typographic Content Canvas
                       GestureDetector(
@@ -411,9 +417,12 @@ class _ScriptureCardViewState extends State<ScriptureCardView>
                         child: Center(
                           child: NotificationListener<ScrollMetricsNotification>(
                             onNotification: (notification) {
-                              final canScroll = notification.metrics.maxScrollExtent > 4.0;
+                              final canScroll =
+                                  notification.metrics.maxScrollExtent > 4.0;
                               if (canScroll != _hasScrollableText) {
-                                WidgetsBinding.instance.addPostFrameCallback((_) {
+                                WidgetsBinding.instance.addPostFrameCallback((
+                                  _,
+                                ) {
                                   if (mounted) {
                                     setState(() {
                                       _hasScrollableText = canScroll;
@@ -450,11 +459,16 @@ class _ScriptureCardViewState extends State<ScriptureCardView>
                                           fontSize: 48,
                                           height: 0.8,
                                           fontFamily: 'serif',
-                                          color: context.accent.withValues(alpha: 0.9),
+                                          color: context.accent.withValues(
+                                            alpha: 0.9,
+                                          ),
                                           shadows: context.isDark
                                               ? [
                                                   Shadow(
-                                                    color: tokens.scrim.withValues(alpha: 0.87),
+                                                    color: tokens.scrim
+                                                        .withValues(
+                                                          alpha: 0.87,
+                                                        ),
                                                     blurRadius: 12,
                                                     offset: const Offset(0, 2),
                                                   ),
@@ -472,7 +486,9 @@ class _ScriptureCardViewState extends State<ScriptureCardView>
                                     child: SlideTransition(
                                       position: _textSlide,
                                       child: AnimatedSwitcher(
-                                        duration: const Duration(milliseconds: 250),
+                                        duration: const Duration(
+                                          milliseconds: 250,
+                                        ),
                                         transitionBuilder: (child, animation) {
                                           return FadeTransition(
                                             opacity: animation,
@@ -488,7 +504,8 @@ class _ScriptureCardViewState extends State<ScriptureCardView>
                                         child: Text(
                                           primaryText,
                                           key: ValueKey(
-                                              '${primaryVersionId}_${primaryText.hashCode}_${widget.filterState.textColorHex}_${activeFontFamily}_${widget.filterState.fontSizeScale}_${widget.filterState.isBold}_${widget.filterState.isItalic}_${widget.filterState.textAlign}'),
+                                            '${primaryVersionId}_${primaryText.hashCode}_${widget.filterState.textColorHex}_${activeFontFamily}_${widget.filterState.fontSizeScale}_${widget.filterState.isBold}_${widget.filterState.isItalic}_${widget.filterState.textAlign}',
+                                          ),
                                           textAlign: textAlign,
                                           softWrap: true,
                                           textWidthBasis: TextWidthBasis.parent,
@@ -504,7 +521,8 @@ class _ScriptureCardViewState extends State<ScriptureCardView>
                                       comparisonVersionId != null) ...[
                                     const SizedBox(height: 18),
                                     Divider(
-                                      color: context.tokens.onSurfaceDisabled.withValues(alpha: 0.3),
+                                      color: context.tokens.onSurfaceDisabled
+                                          .withValues(alpha: 0.3),
                                       height: 1,
                                       indent: 40,
                                       endIndent: 40,
@@ -521,17 +539,22 @@ class _ScriptureCardViewState extends State<ScriptureCardView>
                                           textAlign: textAlign,
                                           softWrap: true,
                                           textWidthBasis: TextWidthBasis.parent,
-                                          style: ScriptureThemeCatalog.getTextStyle(
-                                            fontFamily: activeFontFamily,
-                                            languageCode:
-                                                comparisonMeta?.languageCode ?? 'en',
-                                            baseSize: comparisonFontSize,
-                                            color: context.isDark
-                                                ? tokens.onScrim.withValues(alpha: 0.88)
-                                                : tokens.onSurfaceMuted,
-                                            fontWeight: FontWeight.w400,
-                                            fontStyle: FontStyle.italic,
-                                          ).copyWith(shadows: textShadows),
+                                          style:
+                                              ScriptureThemeCatalog.getTextStyle(
+                                                fontFamily: activeFontFamily,
+                                                languageCode:
+                                                    comparisonMeta
+                                                        ?.languageCode ??
+                                                    'en',
+                                                baseSize: comparisonFontSize,
+                                                color: context.isDark
+                                                    ? tokens.onScrim.withValues(
+                                                        alpha: 0.88,
+                                                      )
+                                                    : tokens.onSurfaceMuted,
+                                                fontWeight: FontWeight.w400,
+                                                fontStyle: FontStyle.italic,
+                                              ).copyWith(shadows: textShadows),
                                         ),
                                       ),
                                     ),
@@ -557,7 +580,8 @@ class _ScriptureCardViewState extends State<ScriptureCardView>
                                 reference: '— ${widget.card.referenceLabel}',
                                 versionId: primaryVersionId,
                                 comparisonVersionId: comparisonVersionId,
-                                onTap: widget.onReferenceTap ?? widget.onCardTap,
+                                onTap:
+                                    widget.onReferenceTap ?? widget.onCardTap,
                               ),
                             ),
                           ),
@@ -695,19 +719,19 @@ class _ReferenceBadge extends StatelessWidget {
     final borderColor = onTap != null
         ? context.accent.withValues(alpha: isDark ? 0.6 : 0.45)
         : (isDark
-            ? context.accent.withValues(alpha: 0.4)
-            : context.accent.withValues(alpha: 0.4));
+              ? context.accent.withValues(alpha: 0.4)
+              : context.accent.withValues(alpha: 0.4));
 
     final accent = context.tokens.accent;
     final accentBg = context.accent.withValues(alpha: isDark ? 0.25 : 0.15);
 
     final pillBg = isDark
         ? (onTap != null
-            ? tokens.scrim.withValues(alpha: 0.60)
-            : tokens.scrim.withValues(alpha: 0.45))
+              ? tokens.scrim.withValues(alpha: 0.60)
+              : tokens.scrim.withValues(alpha: 0.45))
         : (onTap != null
-            ? tokens.surface.withValues(alpha: 0.95)
-            : tokens.surface.withValues(alpha: 0.85));
+              ? tokens.surface.withValues(alpha: 0.95)
+              : tokens.surface.withValues(alpha: 0.85));
 
     final pillTextColor = isDark ? tokens.onScrim : tokens.onSurface;
 
@@ -748,8 +772,10 @@ class _ReferenceBadge extends StatelessWidget {
                 ),
                 const SizedBox(width: 7),
                 Container(
-                  padding:
-                      const EdgeInsets.symmetric(horizontal: 6, vertical: 1.5),
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 6,
+                    vertical: 1.5,
+                  ),
                   decoration: BoxDecoration(
                     color: accentBg,
                     borderRadius: BorderRadius.circular(6),
@@ -767,7 +793,9 @@ class _ReferenceBadge extends StatelessWidget {
                   const SizedBox(width: 5),
                   Container(
                     padding: const EdgeInsets.symmetric(
-                        horizontal: 6, vertical: 1.5),
+                      horizontal: 6,
+                      vertical: 1.5,
+                    ),
                     decoration: BoxDecoration(
                       color: isDark
                           ? tokens.onScrim.withValues(alpha: 0.12)
@@ -777,8 +805,9 @@ class _ReferenceBadge extends StatelessWidget {
                     child: Text(
                       comparisonVersionId!,
                       style: TextStyle(
-                        color:
-                            isDark ? tokens.onScrimMuted : tokens.onSurfaceMuted,
+                        color: isDark
+                            ? tokens.onScrimMuted
+                            : tokens.onSurfaceMuted,
                         fontSize: 10.5,
                         fontWeight: FontWeight.w800,
                       ),
@@ -787,11 +816,7 @@ class _ReferenceBadge extends StatelessWidget {
                 ],
                 if (onTap != null) ...[
                   const SizedBox(width: 5),
-                  Icon(
-                    Icons.menu_book_rounded,
-                    size: 13,
-                    color: accent,
-                  ),
+                  Icon(Icons.menu_book_rounded, size: 13, color: accent),
                 ],
               ],
             ),
