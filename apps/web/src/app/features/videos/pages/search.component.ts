@@ -1,3 +1,5 @@
+import { CaEmptyStateComponent } from '../../../shared/ui/feedback/ca-empty-state.component';
+import { CaErrorStateComponent } from '../../../shared/ui/feedback/ca-error-state.component';
 import { Component, OnDestroy, OnInit, computed, inject, signal } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { ActivatedRoute, Router, RouterLink } from '@angular/router';
@@ -19,7 +21,7 @@ type SearchSort = 'relevance' | 'latest' | 'popular';
 @Component({
   selector: 'app-search-page',
   standalone: true,
-  imports: [
+  imports: [CaEmptyStateComponent, CaErrorStateComponent, 
     FormsModule,
     RouterLink,
     InfiniteScrollTriggerDirective,
@@ -71,16 +73,13 @@ type SearchSort = 'relevance' | 'latest' | 'popular';
       </div>
 
       @if (loading() && results().length === 0 && bibleResults().length === 0 && momentResults().length === 0) {
-        <p class="hint">Searching...</p>
+        <p class="hint" role="status">Searching...</p>
       } @else if (errorMessage()) {
-        <div class="hint">
-          <p>{{ errorMessage() }}</p>
-          <button type="button" class="pill-chip active" (click)="loadMore(true)">Retry</button>
-        </div>
+        <ca-error-state title="Could not search" [message]="errorMessage() ?? ''" (retry)="loadMore(true)" />
       } @else if (query().trim().length === 0) {
         <p class="hint">Type to search sermons, worship, Bible verses, and channels.</p>
       } @else if (filteredResults().length === 0 && matchedChannels().length === 0 && visibleBibleResults().length === 0 && momentResults().length === 0) {
-        <p class="hint">No results for "{{ query() }}".</p>
+        <ca-empty-state icon="search_off" title="No results for &quot;{{ query() }}&quot;." />
       } @else {
         @if (typeFilter() === 'MOMENTS' && momentResults().length > 0) {
           <section class="section">
@@ -243,7 +242,7 @@ type SearchSort = 'relevance' | 'latest' | 'popular';
                 (triggered)="loadMore(false)"
               >
                 @if (loading()) {
-                  <span class="hint-inline">Loading more results...</span>
+                  <span class="hint-inline" role="status">Loading more results...</span>
                 }
               </div>
             }

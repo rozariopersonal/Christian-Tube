@@ -1,3 +1,5 @@
+import { CaEmptyStateComponent } from '../../../shared/ui/feedback/ca-empty-state.component';
+import { CaErrorStateComponent } from '../../../shared/ui/feedback/ca-error-state.component';
 import { Component, DestroyRef, OnInit, computed, effect, inject, signal } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { RouterLink } from '@angular/router';
@@ -17,7 +19,7 @@ import { AudioPlayerService } from '../services/audio-player.service';
 @Component({
   selector: 'app-audio-library',
   standalone: true,
-  imports: [FormsModule, RouterLink, LanguageDropdownComponent],
+  imports: [CaEmptyStateComponent, CaErrorStateComponent, FormsModule, RouterLink, LanguageDropdownComponent],
   template: `
     <div class="audio-page max-width-box">
       <header class="page-head">
@@ -112,14 +114,11 @@ import { AudioPlayerService } from '../services/audio-player.service';
       }
 
       @if (library.loading()) {
-        <p class="status-msg">Loading audio series...</p>
+        <p class="status-msg" role="status">Loading audio series...</p>
       } @else if (library.error()) {
-        <div class="status-msg">
-          <p>{{ library.error() }}</p>
-          <button type="button" class="pill-chip active" (click)="library.loadCatalog(true)">
-            Retry
-          </button>
-        </div>
+        <ca-error-state title="Could not load audio" [message]="library.error() ?? ''" (retry)="library.loadCatalog(true)" />
+      } @else if (displayedSeries().length === 0) {
+        <ca-empty-state icon="headphones" title="No audio series found." />
       } @else {
         <div class="series-grid">
           @for (s of displayedSeries(); track s.id) {

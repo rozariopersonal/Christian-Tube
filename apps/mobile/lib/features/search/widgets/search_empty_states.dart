@@ -1,5 +1,7 @@
 import 'package:flutter/material.dart';
 
+import '../../../shared/ui/app_feedback_state.dart';
+
 import '../../../core/config/app_config.dart';
 import '../../../core/layout/content_width.dart';
 import '../../../core/theme/app_tokens.dart';
@@ -10,10 +12,7 @@ import 'search_chip_button.dart';
 class SearchIdleState extends StatelessWidget {
   final ValueChanged<String> onSelectTopic;
 
-  const SearchIdleState({
-    super.key,
-    required this.onSelectTopic,
-  });
+  const SearchIdleState({super.key, required this.onSelectTopic});
 
   @override
   Widget build(BuildContext context) {
@@ -107,75 +106,24 @@ class SearchNoResultsState extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final tokens = context.tokens;
-    final theme = Theme.of(context);
     final showTryAll = activeFilter != VideoSearchFilter.all;
-
-    return MaxWidthBox(
-      padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 24),
-      child: SingleChildScrollView(
-        child: Container(
-          padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 28),
-          decoration: BoxDecoration(
-            color: tokens.surface,
-            borderRadius: BorderRadius.circular(16),
-            border: Border.all(color: tokens.surfaceBorder),
+    return AppFeedbackState(
+      icon: Icons.search_off_rounded,
+      title: 'No results for "$query"',
+      description: 'Try different keywords or broaden your filter.',
+      action: Wrap(
+        alignment: WrapAlignment.center,
+        spacing: 8,
+        runSpacing: 8,
+        children: [
+          if (showTryAll)
+            SearchChipButton(label: 'Try All', selected: true, onTap: onTryAll),
+          SearchChipButton(
+            label: 'Clear search',
+            outlined: true,
+            onTap: onClear,
           ),
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              Container(
-                width: 48,
-                height: 48,
-                decoration: BoxDecoration(
-                  color: tokens.surfaceVariant,
-                  shape: BoxShape.circle,
-                ),
-                child: Icon(
-                  Icons.search_off_rounded,
-                  size: 24,
-                  color: tokens.onSurfaceMuted,
-                ),
-              ),
-              const SizedBox(height: 14),
-              Text(
-                'No results for "$query"',
-                textAlign: TextAlign.center,
-                style: theme.textTheme.titleMedium?.copyWith(
-                  fontWeight: FontWeight.w700,
-                  color: tokens.onSurface,
-                ),
-              ),
-              const SizedBox(height: 6),
-              Text(
-                'Try different keywords or broaden your filter.',
-                textAlign: TextAlign.center,
-                style: theme.textTheme.bodyMedium?.copyWith(
-                  color: tokens.onSurfaceMuted,
-                ),
-              ),
-              const SizedBox(height: 16),
-              Wrap(
-                alignment: WrapAlignment.center,
-                spacing: 8,
-                runSpacing: 8,
-                children: [
-                  if (showTryAll)
-                    SearchChipButton(
-                      label: 'Try All',
-                      selected: true,
-                      onTap: onTryAll,
-                    ),
-                  SearchChipButton(
-                    label: 'Clear search',
-                    outlined: true,
-                    onTap: onClear,
-                  ),
-                ],
-              ),
-            ],
-          ),
-        ),
+        ],
       ),
     );
   }
@@ -193,55 +141,9 @@ class SearchErrorState extends StatelessWidget {
   });
 
   @override
-  Widget build(BuildContext context) {
-    final tokens = context.tokens;
-    final theme = Theme.of(context);
-
-    return MaxWidthBox(
-      padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 24),
-      child: SingleChildScrollView(
-        child: Container(
-          padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 28),
-          decoration: BoxDecoration(
-            color: tokens.surface,
-            borderRadius: BorderRadius.circular(16),
-            border: Border.all(color: tokens.surfaceBorder),
-          ),
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              Container(
-                width: 48,
-                height: 48,
-                decoration: BoxDecoration(
-                  color: tokens.surfaceVariant,
-                  shape: BoxShape.circle,
-                ),
-                child: Icon(
-                  Icons.wifi_off_rounded,
-                  size: 24,
-                  color: tokens.onSurfaceMuted,
-                ),
-              ),
-              const SizedBox(height: 14),
-              Text(
-                message,
-                textAlign: TextAlign.center,
-                style: theme.textTheme.bodyMedium?.copyWith(
-                  color: tokens.onSurface,
-                ),
-              ),
-              const SizedBox(height: 16),
-              SearchChipButton(
-                label: 'Retry',
-                icon: Icons.refresh_rounded,
-                selected: true,
-                onTap: onRetry,
-              ),
-            ],
-          ),
-        ),
-      ),
-    );
-  }
+  Widget build(BuildContext context) => AppFeedbackState(
+    kind: AppFeedbackKind.error,
+    title: message,
+    action: AppFeedbackRetry(onPressed: onRetry),
+  );
 }

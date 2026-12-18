@@ -473,7 +473,12 @@ class _SearchScreenState extends State<SearchScreen> {
 
   Widget _buildBody(BuildContext context, VideoSearchState state) {
     if (state.isLoading && !state.hasResultsForActiveTab) {
-      return SearchShimmerLoading(filter: state.filter);
+      return Semantics(
+        liveRegion: true,
+        excludeSemantics: true,
+        label: 'Searching videos',
+        child: SearchShimmerLoading(filter: state.filter),
+      );
     }
 
     if (state.errorMessage != null && !state.hasResultsForActiveTab) {

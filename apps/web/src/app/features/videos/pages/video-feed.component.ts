@@ -1,3 +1,5 @@
+import { CaEmptyStateComponent } from '../../../shared/ui/feedback/ca-empty-state.component';
+import { CaErrorStateComponent } from '../../../shared/ui/feedback/ca-error-state.component';
 import { Component, OnInit, computed, effect, inject, signal, untracked } from '@angular/core';
 import { RouterLink } from '@angular/router';
 import { AppConfig } from '../../../core/config/app-config';
@@ -20,7 +22,7 @@ import { DiscoverFeatureCardComponent } from '../../discovery/components/discove
 @Component({
   selector: 'app-video-feed',
   standalone: true,
-  imports: [RouterLink, VideoCardComponent, InfiniteScrollTriggerDirective, VideoWatchedOverlaysComponent, AccountAvatarMenuComponent, GroupAvatarComponent, DiscoverFeatureCardComponent],
+  imports: [CaEmptyStateComponent, CaErrorStateComponent, RouterLink, VideoCardComponent, InfiniteScrollTriggerDirective, VideoWatchedOverlaysComponent, AccountAvatarMenuComponent, GroupAvatarComponent, DiscoverFeatureCardComponent],
   template: `
     <div class="feed-page">
       <header class="feed-header">
@@ -143,15 +145,10 @@ import { DiscoverFeatureCardComponent } from '../../discovery/components/discove
       <div class="feed-body max-width-box">
         <ca-discover-feature-card surface="feed" />
         @if (videos.error()) {
-          <div class="state-card">
-            <span class="material-symbols-rounded state-icon">cloud_off</span>
-            <p>{{ videos.error() }}</p>
-            <button type="button" class="pill-chip active" (click)="reload()">
-              Retry
-            </button>
-          </div>
+          <ca-error-state title="Could not load videos" [message]="videos.error() ?? ''" (retry)="reload()" />
         } @else if (displayVideos().length === 0 && videos.isLoading() && filterMode() !== 'favourite') {
-          <div class="video-grid">
+          <span class="sr-only" role="status">Loading videos</span>
+          <div class="video-grid" aria-busy="true" aria-hidden="true">
             @for (i of [1, 2, 3, 4, 5, 6, 7, 8]; track i) {
               <div class="skeleton-card">
                 <div class="skeleton-thumb"></div>
@@ -161,13 +158,12 @@ import { DiscoverFeatureCardComponent } from '../../discovery/components/discove
             }
           </div>
         } @else if (displayVideos().length === 0) {
-          <div class="state-card">
-              <span class="material-symbols-rounded state-icon">{{ filterMode() === 'favourite' ? 'favorite' : 'video_library' }}</span>
-              <p>{{ filterMode() === 'favourite' ? 'No favourite videos yet.' : 'No videos found for this category.' }}</p>
-            <button type="button" class="pill-chip active" (click)="selectAll()">
-              Show All Videos
-            </button>
-          </div>
+          <ca-empty-state
+            [icon]="filterMode() === 'favourite' ? 'favorite' : 'video_library'"
+            [title]="filterMode() === 'favourite' ? 'No favourite videos yet.' : 'No videos found for this category.'"
+            actionLabel="Show All Videos"
+            (actionClick)="selectAll()"
+          />
         } @else {
           <div class="video-grid">
             @for (video of topBatch(); track video.id) {
@@ -205,7 +201,7 @@ import { DiscoverFeatureCardComponent } from '../../discovery/components/discove
                   </a>
                 }
                 @if (videos.shortsLoading()) {
-                  <span class="shelf-loading">Loading more shorts...</span>
+                  <span class="shelf-loading" role="status">Loading more shorts...</span>
                 }
               </div>
             </section>
@@ -227,7 +223,7 @@ import { DiscoverFeatureCardComponent } from '../../discovery/components/discove
               (triggered)="videos.fetchVideos()"
             >
               @if (videos.isLoading()) {
-                <span class="loading-more">Loading more videos...</span>
+                <span class="loading-more" role="status">Loading more videos...</span>
               }
             </div>
           }
