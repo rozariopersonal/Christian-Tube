@@ -5,6 +5,8 @@ import 'package:mobile/shared/ui/channel_selection_indicator.dart';
 import 'package:mobile/shared/ui/content_filter_bar.dart';
 import 'package:mobile/shared/ui/content_filter_sheet.dart';
 import 'package:mobile/shared/ui/hub_dashboard_card.dart';
+import 'package:mobile/shared/ui/pill_search_field.dart';
+import 'package:mobile/shared/ui/search_chip_button.dart';
 
 ThemeData _testTheme({bool dark = false}) {
   final tokens = dark ? AppTokens.dark : AppTokens.light;
@@ -99,6 +101,11 @@ void main() {
         expect(find.text('2'), findsOneWidget);
         expect(find.text('All'), findsOneWidget);
         expect(find.text('Favourite'), findsOneWidget);
+        final chips = tester.widgetList<SearchChipButton>(
+          find.descendant(of: find.byType(ContentFilterBar), matching: find.byType(SearchChipButton)),
+        );
+        expect(chips, isNotEmpty);
+        expect(chips.every((chip) => chip.useOnboardingStyle), isTrue);
         expect(tester.getSize(find.text(channels.first.name)).width, greaterThan(140));
         expect(tester.takeException(), isNull);
       });
@@ -189,6 +196,24 @@ void main() {
       await tester.tap(find.text('Open'));
       await tester.pumpAndSettle();
 
+      final chips = tester.widgetList<SearchChipButton>(
+        find.descendant(
+          of: find.byType(ContentFilterSheet),
+          matching: find.byType(SearchChipButton),
+        ),
+      );
+      expect(chips, isNotEmpty);
+      expect(chips.every((chip) => chip.useOnboardingStyle), isTrue);
+
+      final search = find.byType(PillSearchField);
+      expect(search, findsOneWidget);
+      expect(tester.widget<PillSearchField>(search).hintText, 'Search channels');
+      expect(tester.getTopLeft(search).dy, lessThan(tester.getTopLeft(find.text('Watched')).dy));
+      expect(find.text('Filters'), findsNothing);
+      expect(find.text('Status'), findsNothing);
+      expect(find.text('Explore channels'), findsNothing);
+      expect(find.textContaining('Channels ('), findsNothing);
+
       final selectedRow = find.byKey(const ValueKey('filter-channel-c1'));
       final secondRow = find.byKey(const ValueKey('filter-channel-c2'));
       final selectionMark = find.descendant(
@@ -210,8 +235,8 @@ void main() {
       expect(tester.widget<ChannelSelectionIndicator>(selectionMark).selected, isTrue);
       expect(tester.widget<Semantics>(secondRow).properties.checked, isTrue);
 
-      expect(find.text('Apply (3)'), findsOneWidget);
-      await tester.tap(find.text('Apply (3)'));
+      expect(find.text('Apply'), findsOneWidget);
+      await tester.tap(find.text('Apply'));
       await tester.pumpAndSettle();
 
       expect(result, isNotNull);
@@ -314,10 +339,9 @@ void main() {
     });
 
     testWidgets(
-        'supports category selection, search clear icon, Reset, and Manage',
+        'supports category selection, search clear icon, Reset, and Apply',
         (tester) async {
       ContentFilterSheetResult? result;
-      var managed = 0;
       await tester.pumpWidget(
         MaterialApp(
           theme: _testTheme(),
@@ -333,7 +357,6 @@ void main() {
                     initialCategory: 'All',
                     channels: channels,
                     initialChannelIds: const {'c1'},
-                    onManageChannels: () => managed++,
                   );
                 },
                 child: const Text('Open'),
@@ -356,7 +379,7 @@ void main() {
       await tester.tap(find.byTooltip('Clear search'));
       await tester.pump();
 
-      expect(find.text('Apply (3)'), findsOneWidget);
+      expect(find.text('Apply'), findsOneWidget);
 
       await tester.tap(find.text('Reset'));
       await tester.pump();
@@ -364,19 +387,13 @@ void main() {
 
       await tester.tap(find.text('Christian Living'));
       await tester.pump();
-      await tester.tap(find.text('Apply (1)'));
+      await tester.tap(find.text('Apply'));
       await tester.pumpAndSettle();
 
       expect(result?.category, 'Christian Living');
       expect(result?.status, 'all');
       expect(result?.channelIds, isEmpty);
 
-      // Verify Explore channels button closes sheet and invokes callback.
-      await tester.tap(find.text('Open'));
-      await tester.pumpAndSettle();
-      await tester.tap(find.text('Explore channels'));
-      await tester.pumpAndSettle();
-      expect(managed, 1);
     });
   });
 

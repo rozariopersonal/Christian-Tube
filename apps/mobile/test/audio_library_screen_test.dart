@@ -271,8 +271,8 @@ void main() {
       await tester.ensureVisible(find.text('Christian Living').last);
       await tester.tap(find.text('Christian Living').last);
       await tester.pump();
-      expect(find.text('Apply (2)'), findsOneWidget);
-      await tester.tap(find.text('Apply (2)'));
+      expect(find.text('Apply'), findsOneWidget);
+      await tester.tap(find.text('Apply'));
       await tester.pumpAndSettle();
 
       expect(find.widgetWithText(OutlinedButton, 'Reset filters'), findsOneWidget);

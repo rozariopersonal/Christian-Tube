@@ -1,7 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
 import 'package:google_fonts/google_fonts.dart';
-import '../../shared/ui/app_search_field.dart';
+import '../../shared/ui/pill_search_field.dart';
 import '../../core/layout/content_width.dart';
 import '../../core/models/channel.dart';
 import '../../core/models/channel_request.dart';
@@ -46,6 +46,7 @@ class _ChannelsScreenState extends State<ChannelsScreen>
   final CuratedVideosService _curatedService = CuratedVideosService();
   final AuthService _authService = AuthService();
   final TextEditingController _searchController = TextEditingController();
+  final FocusNode _searchFocus = FocusNode();
   late TabController _tabController;
   String _searchQuery = '';
   bool _wasAdmin = false;
@@ -125,6 +126,7 @@ class _ChannelsScreenState extends State<ChannelsScreen>
   void dispose() {
     _authService.removeListener(_onAuthChanged);
     _searchController.dispose();
+    _searchFocus.dispose();
     _tabController.dispose();
     super.dispose();
   }
@@ -348,11 +350,16 @@ class _ChannelsScreenState extends State<ChannelsScreen>
           children: [
             Padding(
               padding: const EdgeInsets.fromLTRB(16, 12, 16, 4),
-              child: AppSearchField(
+              child: PillSearchField(
                 controller: _searchController,
-                label: 'Search channels',
-                hintText: 'Search by channel name or description...',
-                onChanged: (val) => setState(() => _searchQuery = val),
+                focusNode: _searchFocus,
+                hintText: 'Search channels',
+                onChanged: (value) => setState(() => _searchQuery = value),
+                onSubmitted: (value) => setState(() => _searchQuery = value),
+                onClear: () {
+                  _searchController.clear();
+                  setState(() => _searchQuery = '');
+                },
               ),
             ),
             Expanded(

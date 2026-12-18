@@ -104,7 +104,6 @@ List<FilterChannelOption> rankFrequentChannels(
 /// caller-defined quick chips, and up to 3 frequent channel chips using
 /// [SearchChipButton].
 class ContentFilterBar extends StatefulWidget {
-  final bool useOnboardingChipStyle;
   final int activeFilterCount;
   final VoidCallback onOpenFilters;
   final bool showAllChip;
@@ -123,7 +122,6 @@ class ContentFilterBar extends StatefulWidget {
 
   const ContentFilterBar({
     super.key,
-    this.useOnboardingChipStyle = false,
     required this.activeFilterCount,
     required this.onOpenFilters,
     this.showAllChip = true,
@@ -258,7 +256,7 @@ class _ContentFilterBarState extends State<ContentFilterBar> {
                     children: [
                       if (widget.showAllChip) ...[
                         SearchChipButton(
-                          useOnboardingStyle: widget.useOnboardingChipStyle,
+                          useOnboardingStyle: true,
                           label: 'All',
                           selected: widget.isAllSelected,
                           onTap: widget.onSelectAll,
@@ -269,7 +267,7 @@ class _ContentFilterBarState extends State<ContentFilterBar> {
                       ],
                       for (var i = 0; i < widget.quickChips.length; i++) ...[
                         SearchChipButton(
-                          useOnboardingStyle: widget.useOnboardingChipStyle,
+                          useOnboardingStyle: true,
                           label: widget.quickChips[i].label,
                           icon: widget.quickChips[i].icon,
                           selected: widget.quickChips[i].selected,
@@ -282,7 +280,7 @@ class _ContentFilterBarState extends State<ContentFilterBar> {
                       ],
                       for (var i = 0; i < widget.groups.length; i++) ...[
                         SearchChipButton(
-                          useOnboardingStyle: widget.useOnboardingChipStyle,
+                          useOnboardingStyle: true,
                           label: widget.groups[i].name,
                           maxWidth: 140,
                           leading: GroupAvatar(
@@ -306,7 +304,7 @@ class _ContentFilterBarState extends State<ContentFilterBar> {
                           i < widget.frequentChannels.length;
                           i++) ...[
                         SearchChipButton(
-                          useOnboardingStyle: widget.useOnboardingChipStyle,
+                          useOnboardingStyle: true,
                           label: widget.frequentChannels[i].name,
                           leading: ChannelAvatar(
                             avatarUrl: widget.frequentChannels[i].avatarUrl,
