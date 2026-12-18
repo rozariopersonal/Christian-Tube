@@ -89,28 +89,6 @@ class FontFamilyTile extends StatelessWidget {
                   ),
                   child: Row(
                     children: [
-                      // Glyph preview pill
-                      Container(
-                        padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
-                        decoration: BoxDecoration(
-                          color: tokens.surface,
-                          borderRadius: BorderRadius.circular(8),
-                          border: Border.all(color: borderCol),
-                        ),
-                        child: Text(
-                          currentOption.sampleGlyph,
-                          style: TextStyle(
-                            fontFamily: resolvedName,
-                            fontSize: 14,
-                            fontWeight: appearance.fontWeight,
-                            fontStyle: appearance.fontStyle,
-                            decoration: appearance.textDecoration,
-                            color: tokens.accent,
-                          ),
-                        ),
-                      ),
-                      const SizedBox(width: 12),
-
                       // Font details
                       Expanded(
                         child: Column(
