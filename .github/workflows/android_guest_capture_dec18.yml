@@ -1,0 +1,96 @@
+name: Android emulator screenshots (capture only)
+
+on:
+  push:
+    branches: ['ci/android-emulator-capture-dec18']
+
+permissions:
+  contents: read
+
+concurrency:
+  group: android-guest-capture-dec18
+  cancel-in-progress: true
+
+jobs:
+  capture:
+    name: Build Alpha debug and capture offline guest UI
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    steps:
+      - name: Checkout capture harness
+        uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+
+      - name: Checkout the exact merged application source
+        uses: actions/checkout@v4
+        with:
+          path: app-source
+          ref: fc5ef4deb4e238747aee481ad2212e9a02b97ab6
+          persist-credentials: false
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: zulu
+          java-version: '17'
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+
+      - name: Install existing icon processing dependency
+        run: python -m pip install --upgrade pip pillow
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+
+      - uses: subosito/flutter-action@v2
+        with:
+          flutter-version: '3.47.5'
+          channel: stable
+          cache: true
+
+      - name: Prepare Alpha debug variant without external backend or Firebase
+        working-directory: app-source
+        env:
+          ALPHA_API_BASE_URL: http://127.0.0.1:9
+        run: |
+          test "$(git rev-parse HEAD)" = "fc5ef4deb4e238747aee481ad2212e9a02b97ab6"
+          node scripts/prepare-instance.js christian_tube alpha
+          rm -f apps/mobile/android/app/google-services.json
+          chmod +x apps/mobile/android/gradlew
+
+      - name: Build x86_64 APK signed with the runner's debug key
+        working-directory: app-source/apps/mobile
+        run: |
+          flutter pub get
+          flutter build apk --debug --target-platform=android-x64 --android-skip-build-dependency-validation
+
+      - name: Enable KVM
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+
+      - name: Verify the offline guest screen and take Android screenshots
+        uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 33
+          target: google_apis
+          arch: x86_64
+          profile: pixel_6
+          cores: 2
+          ram-size: 4096M
+          emulator-boot-timeout: 900
+          disable-animations: true
+          script: bash scripts/capture-android-guest-dec18.sh
+
+      - name: Upload PNGs and capture metadata only
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: christianapp-android-emulator-screenshots
+          path: emulator-captures/
+          if-no-files-found: warn
+          retention-days: 7
