@@ -1,0 +1,181 @@
+name: Bible search dropdown visual verification
+on:
+  push:
+    branches: [ci/bible-search-app-dropdown-dec19]
+permissions:
+  contents: read
+jobs:
+  verify:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    defaults:
+      run:
+        working-directory: apps/mobile
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: subosito/flutter-action@v2
+        with:
+          flutter-version: '3.47.5'
+          channel: stable
+          cache: true
+      - run: flutter pub get
+      - name: Verify exact application source and Bible entry-point interactions
+        run: |
+          git diff --exit-code d12775710f6576d0bb30d4e08c9668f5974f7df9 -- .
+          flutter test --concurrency=1 test/bible_search_screen_test.dart
+      - name: Render actual Bible Search route before and after opening the dropdown
+        run: |
+          mkdir -p test/goldens
+          cat > test/bible_search_dropdown_preview_test.dart <<'DART'
+          import 'dart:io';
+          import 'dart:typed_data';
+          import 'package:flutter/material.dart';
+          import 'package:flutter/services.dart';
+          import 'package:flutter_test/flutter_test.dart';
+          import 'package:mobile/core/theme/app_tokens.dart';
+          import 'package:mobile/features/bible/screens/bible_search_screen.dart';
+          import 'package:shared_preferences/shared_preferences.dart';
+          import 'package:dio/dio.dart';
+          import 'package:mobile/features/bible/controllers/bible_search_controller.dart';
+          import 'package:mobile/features/bible/models/bible_search_hit.dart';
+          import 'package:mobile/features/bible/services/bible_search_service.dart';
+          
+          class _FakeBibleSearchService extends BibleSearchService {
+            final List<BibleSearchHit> stubHits;
+            int searchCalls = 0;
+            String? lastQuery;
+            String? lastLocalizedVersion;
+          
+            _FakeBibleSearchService(this.stubHits) : super(dio: Dio());
+          
+            @override
+            Future<List<BibleSearchHit>> search(
+              String query, {
+              String? versionId,
+              int limit = 30,
+            }) async {
+              searchCalls++;
+              lastQuery = query;
+              return stubHits;
+            }
+          
+            @override
+            Future<List<BibleSearchHit>> localizeHits(
+              List<BibleSearchHit> hits, {
+              required String versionId,
+            }) async {
+              lastLocalizedVersion = versionId;
+              return hits
+                  .map((h) => h)
+                  .toList();
+            }
+          }
+          
+          void main() {
+            const capture = ValueKey('search-polish-preview-surface');
+          
+            setUpAll(() async {
+              // Flutter's headless test default is the blocky Ahem font. Use the hosted
+              // Ubuntu font for readable widget previews; this is not an Android shot.
+              final bytes = await File('/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf')
+                  .readAsBytes();
+              final loader = FontLoader('Preview Sans')
+                ..addFont(Future.value(ByteData.sublistView(bytes)));
+              await loader.load();
+              final flutterRoot = Platform.environment['FLUTTER_ROOT']!;
+              final iconBytes = await File(
+                '$flutterRoot/bin/cache/artifacts/material_fonts/MaterialIcons-Regular.otf',
+              ).readAsBytes();
+              final icons = FontLoader('MaterialIcons')
+                ..addFont(Future.value(ByteData.sublistView(iconBytes)));
+              await icons.load();
+            });
+          
+            Future<void> mount(WidgetTester tester, Widget screen) async {
+              tester.view.physicalSize = const Size(400, 820);
+              tester.view.devicePixelRatio = 1;
+              addTearDown(tester.view.reset);
+              await tester.pumpWidget(
+                RepaintBoundary(
+                  key: capture,
+                  child: MaterialApp(
+                    debugShowCheckedModeBanner: false,
+                    theme: ThemeData(
+                      colorScheme: ColorScheme.fromSeed(seedColor: AppTokens.light.accent),
+                      extensions: const [AppTokens.light],
+                      fontFamily: 'Preview Sans',
+                    ),
+                    home: screen,
+                  ),
+                ),
+              );
+              await tester.pumpAndSettle();
+            }
+          
+          
+            testWidgets('Bible submitted results render below a docked field', (tester) async {
+              SharedPreferences.setMockInitialValues({
+                'search_history_bible': <String>['faith', 'John 3:16', 'peace'],
+              });
+              final service = _FakeBibleSearchService(const [
+                BibleSearchHit(id: '49:2:8-9', score: .96, kind: 'passage',
+                  bookNumber: 49, bookName: 'Ephesians', chapter: 2, verse: 8,
+                  endVerse: 9, reference: 'Ephesians 2:8-9',
+                  text: 'For by grace are ye saved through faith; and that not of yourselves: it is the gift of God: Not of works, lest any man should boast.'),
+                BibleSearchHit(id: '45:5:1', score: .9, kind: 'verse',
+                  bookNumber: 45, bookName: 'Romans', chapter: 5, verse: 1,
+                  reference: 'Romans 5:1',
+                  text: 'Therefore being justified by faith, we have peace with God through our Lord Jesus Christ:'),
+                BibleSearchHit(id: '58:11:1', score: .85, kind: 'verse',
+                  bookNumber: 58, bookName: 'Hebrews', chapter: 11, verse: 1,
+                  reference: 'Hebrews 11:1',
+                  text: 'Now faith is the substance of things hoped for, the evidence of things not seen.'),
+              ]);
+              final controller = BibleSearchController(service: service, versionId: 'KJV', currentBook: 'Genesis');
+              addTearDown(controller.dispose);
+              await mount(tester, BibleSearchScreen(controller: controller));
+              final field = find.byKey(const ValueKey('bible-search-field'));
+              final idle = tester.getTopLeft(field).dy;
+              expect(idle, lessThan(100));
+              expect(find.textContaining('Recent'), findsWidgets);
+              expect(find.text('Entire Bible'), findsNothing);
+              expect(tester.widget<TextField>(find.byType(TextField)).focusNode!.hasFocus, isTrue);
+          
+              await tester.enterText(find.byType(TextField), 'faith');
+              await tester.pump();
+              await tester.tap(find.byKey(const ValueKey('inline-search-submit')));
+              await tester.pumpAndSettle();
+              expect(service.lastQuery, 'faith');
+              expect(tester.getTopLeft(field).dy, idle);
+              expect(tester.widget<TextField>(find.byType(TextField)).focusNode!.hasFocus, isFalse);
+              expect(find.textContaining('Ephesians 2:8'), findsWidgets);
+              expect(tester.takeException(), isNull);
+              await expectLater(find.byKey(capture), matchesGoldenFile('goldens/bible-search-scope-closed.png'));
+              await tester.tap(find.byTooltip('Bible search scope: Entire Bible'));
+              await tester.pumpAndSettle();
+              final genesis = find.ancestor(
+                of: find.text('Genesis'),
+                matching: find.byWidgetPredicate((w) => w is CheckedPopupMenuItem<BibleSearchScope>),
+              );
+              expect(genesis.hitTestable(), findsOneWidget);
+              expect(find.text('Old Testament'), findsOneWidget);
+              expect(find.text('New Testament'), findsOneWidget);
+              expect(tester.takeException(), isNull);
+              await expectLater(find.byKey(capture), matchesGoldenFile('goldens/bible-search-scope-open.png'));
+              await tester.tap(genesis.hitTestable());
+              await tester.pumpAndSettle();
+              expect(find.byTooltip('Bible search scope: Genesis'), findsOneWidget);
+            });
+          
+          }
+          DART
+          flutter test --update-goldens --concurrency=1 test/bible_search_dropdown_preview_test.dart
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: bible-search-dropdown-previews
+          path: apps/mobile/test/goldens/bible-search-scope-*.png
+          if-no-files-found: warn
+          retention-days: 7
