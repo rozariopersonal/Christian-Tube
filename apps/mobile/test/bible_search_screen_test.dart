@@ -6,7 +6,6 @@ import 'package:mobile/features/bible/controllers/bible_search_controller.dart';
 import 'package:mobile/features/bible/models/bible_search_hit.dart';
 import 'package:mobile/features/bible/screens/bible_search_screen.dart';
 import 'package:mobile/features/bible/services/bible_search_service.dart';
-import 'package:mobile/shared/ui/app_choice_chip.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 class _FakeBibleSearchService extends BibleSearchService {
@@ -221,6 +220,7 @@ void main() {
           isFalse);
       expect(find.text('John 11:35'), findsOneWidget);
       expect(find.text('[WEB] Jesus wept.'), findsOneWidget);
+      expect(find.text('1 result for “jesus cried”'), findsOneWidget);
 
       await tester.tap(find.byTooltip('Clear search'));
       await tester.pumpAndSettle();
@@ -252,7 +252,7 @@ void main() {
       expect(find.text('Prayer'), findsOneWidget);
       expect(find.text('Different media query'), findsNothing);
       expect(find.text('Entire Bible'), findsNothing);
-      expect(find.textContaining('Translation:'), findsNothing);
+      expect(find.text('King James Version'), findsNothing);
 
       await tester.enterText(find.byType(TextField), 'fa');
       await tester.pumpAndSettle();
@@ -264,7 +264,7 @@ void main() {
       expect(service.lastQuery, 'Faith');
       expect(find.text('Recent searches'), findsNothing);
       expect(find.text('Entire Bible'), findsOneWidget);
-      expect(find.text('Translation: King James Version'), findsOneWidget);
+      expect(find.text('King James Version'), findsOneWidget);
 
       await tester.enterText(find.byType(TextField), 'pray');
       await tester.pumpAndSettle();
@@ -314,22 +314,24 @@ void main() {
 
       expect(find.text('Book 1'), findsNothing);
       expect(find.text('Reader'), findsNothing);
-      expect(find.text('Translation: King James Version'), findsOneWidget);
+      expect(find.text('King James Version'), findsOneWidget);
       expect(find.byTooltip('Bible Translation: King James Version (KJV)'),
           findsOneWidget);
-      for (final label in ['Genesis', 'Old Testament', 'New Testament', 'Entire Bible']) {
+      final scope = find.byTooltip('Bible search scope: Entire Bible');
+      final translation = find.byTooltip('Bible Translation: King James Version (KJV)');
+      expect(scope.hitTestable(), findsOneWidget);
+      expect(tester.getCenter(scope).dy, closeTo(tester.getCenter(translation).dy, 10));
+      expect(find.text('Genesis'), findsNothing);
+      expect(controller.state.scope, BibleSearchScope.all);
+      await tester.tap(scope);
+      await tester.pumpAndSettle();
+      for (final label in ['Genesis', 'Old Testament', 'New Testament']) {
         expect(find.text(label).hitTestable(), findsOneWidget, reason: label);
       }
-
-      final oldTestament = find.ancestor(
-        of: find.text('Old Testament'),
-        matching: find.byType(AppChoiceChip),
-      );
-      expect(controller.state.scope, BibleSearchScope.all);
-      await tester.tap(oldTestament.hitTestable());
+      await tester.tap(find.text('Old Testament').hitTestable());
       await tester.pumpAndSettle();
       expect(controller.state.scope, BibleSearchScope.ot);
-      expect(tester.widget<AppChoiceChip>(oldTestament).selected, isTrue);
+      expect(find.byTooltip('Bible search scope: Old Testament'), findsOneWidget);
       expect(service.searchCalls, 1);
       expect(tester.takeException(), isNull);
     });
@@ -369,6 +371,8 @@ void main() {
       expect(tester.getTopLeft(find.byKey(const ValueKey('bible-search-field'))).dy,
           lessThan(100));
 
+      await tester.tap(find.byTooltip('Bible search scope: Entire Bible'));
+      await tester.pumpAndSettle();
       await tester.tap(find.text('Genesis').hitTestable());
       await tester.pumpAndSettle();
       expect(controller.state.scope, BibleSearchScope.book);
