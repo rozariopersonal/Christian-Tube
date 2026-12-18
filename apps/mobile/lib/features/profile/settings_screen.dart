@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import '../../core/dimens.dart';
 import 'package:package_info_plus/package_info_plus.dart';
 
 import '../../core/layout/adaptivity.dart';
@@ -135,7 +136,7 @@ class _SettingsScreenState extends State<SettingsScreen>
       backgroundColor: tokens.background,
       appBar: AppBar(
         automaticallyImplyLeading: false,
-        titleSpacing: 16,
+        titleSpacing: AppDimens.lg,
         title: const Text('Settings & Preferences'),
         actions: [
           if (_isSaving)

@@ -7,9 +7,14 @@ import 'package:mobile/core/api/api_client.dart';
 import 'package:mobile/core/theme/app_tokens.dart';
 import 'package:mobile/features/admin/controllers/admin_analytics_controller.dart';
 import 'package:mobile/features/admin/models/admin_analytics_models.dart';
+import 'package:mobile/features/admin/models/usage_trends_models.dart';
 import 'package:mobile/features/admin/screens/admin_analytics_screen.dart';
 import 'package:mobile/features/admin/services/admin_analytics_route_guard.dart';
 import 'package:mobile/features/admin/services/admin_analytics_service.dart';
+import 'package:mobile/features/admin/widgets/analytics_heatmap_sections.dart';
+import 'package:mobile/features/admin/widgets/usage_trends_ops_panel.dart';
+import 'package:mobile/features/admin/widgets/usage_trends_section.dart';
+import 'package:mobile/shared/ui/app_choice_chip.dart';
 
 void _setSurfaceSize(WidgetTester tester, double width, double height) {
   tester.view.physicalSize = Size(width, height);
@@ -104,6 +109,9 @@ class _FakeAdminAnalyticsService extends AdminAnalyticsService {
   Future<ActivityGridReport> getActivityGrid({
     int days = 30,
     String platform = 'all',
+    int tzOffsetMinutes = 0,
+    String timeBasis = 'ops',
+    String? featureKey,
   }) async {
     return _sampleActivityGrid(days: days, platform: platform);
   }
@@ -126,6 +134,16 @@ class _FakeAdminAnalyticsService extends AdminAnalyticsService {
       throw Exception('AI search quality endpoint unavailable');
     }
     return _sampleAiSearchQuality(days: days, platform: platform);
+  }
+
+  @override
+  Future<UsageTrendsData> fetchUsageTrends({
+    int days = 30,
+    String platform = 'all',
+    int tzOffsetMinutes = 0,
+    String timeBasis = 'ops',
+  }) async {
+    return const UsageTrendsData.empty();
   }
 
   @override
@@ -430,13 +448,13 @@ void main() {
       await controller.setPlatform('android');
       expect(controller.state.platform, 'android');
       expect(service.lastPlatform, 'android');
-      expect(service.heatmapCalls, 3);
+      expect(service.heatmapCalls, 2);
       expect(controller.state.aiSearchQuality?.platform, 'android');
 
       final rollup = await controller.runRollup();
       expect(rollup?.rowsUpserted, 42);
       expect(service.rollupCalls, 1);
-      expect(service.heatmapCalls, 4);
+      expect(service.heatmapCalls, 3);
     });
 
     test('falls back aiSearchQuality to null when fetchAiSearchQuality fails without failing load', () async {
@@ -483,7 +501,7 @@ void main() {
           expect(tester.takeException(), isNull,
               reason: 'Unexpected exception/overflow at $width ($themeLabel)');
           expect(find.byIcon(Icons.arrow_back), findsNothing);
-          expect(find.text('Analytics Heatmap'), findsOneWidget);
+          expect(find.text('Android Analytics'), findsOneWidget);
 
           // KPI values
           expect(find.text('124'), findsOneWidget);
@@ -545,11 +563,126 @@ void main() {
       );
       await tester.pumpAndSettle();
 
+      final chips = tester.widgetList<AppChoiceChip>(
+        find.byType(AppChoiceChip),
+      );
+      expect(
+        chips.map((chip) => chip.label),
+        orderedEquals(['7d', '14d', '30d', '90d']),
+      );
+      expect(chips.singleWhere((chip) => chip.selected).label, '30d');
+
       await tester.tap(find.text('7d'));
       await tester.pumpAndSettle();
 
       expect(controller.setDaysCalls, [7]);
       expect(controller.state.days, 7);
     });
+
+
+    testWidgets('activity feature choice has a full touch target at phone width',
+        (tester) async {
+      _setSurfaceSize(tester, 320, 700);
+      final changes = <String?>[];
+      await tester.pumpWidget(
+        MaterialApp(
+          theme: _lightTheme(),
+          home: Scaffold(
+            body: ActivityGridSection(
+              report: _sampleActivityGrid(),
+              onFeatureChanged: changes.add,
+            ),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      expect(find.text('Activity feature'), findsOneWidget);
+      final dropdown = find.byWidgetPredicate(
+        (widget) => widget is DropdownButton<String>,
+      );
+      expect(tester.getSize(dropdown).height, greaterThanOrEqualTo(48));
+      await tester.tap(dropdown);
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Shorts').last);
+      await tester.pumpAndSettle();
+
+      expect(changes, ['shorts']);
+      expect(tester.takeException(), isNull);
+    });
+
+    testWidgets('uses shared time-basis chips without repeating the selected action',
+        (tester) async {
+      _setSurfaceSize(tester, 320, 700);
+      final changes = <AdminTimeMode>[];
+      await tester.pumpWidget(
+        MaterialApp(
+          theme: _lightTheme(),
+          home: Scaffold(
+            body: UsageTrendsSection(
+              data: null,
+              timeMode: AdminTimeMode.ops,
+              localTzOffsetMinutes: 330,
+              enabled: true,
+              onTimeModeChanged: changes.add,
+            ),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      final chips = tester.widgetList<AppChoiceChip>(
+        find.byType(AppChoiceChip),
+      );
+      expect(chips.length, 3);
+      expect(
+        chips.singleWhere((chip) => chip.selected).label,
+        AdminTimeMode.ops.shortLabel,
+      );
+      await tester.tap(find.text(AdminTimeMode.ops.shortLabel));
+      expect(changes, isEmpty);
+      await tester.tap(find.text(AdminTimeMode.utc.shortLabel));
+      expect(changes, [AdminTimeMode.utc]);
+      expect(tester.takeException(), isNull);
+    });
+    testWidgets('traffic panel labels confirmed low data but not legacy or lagged zero',
+        (tester) async {
+      _setSurfaceSize(tester, 320, 700);
+      for (final coverage in [null, 'insufficient_data', 'observed']) {
+        final observed = coverage == 'observed';
+        await tester.pumpWidget(
+          MaterialApp(
+            theme: _lightTheme(),
+            home: Scaffold(
+              body: MaintenanceReadinessPanel(
+                days: 30,
+                livePulse: LivePulseData(
+                  activeActorsLast15m: observed ? 3 : 0,
+                  typicalActorsForSlot: 12,
+                  status: 'quiet',
+                  dataStatus: coverage,
+                  safeToDeployNow: !observed,
+                ),
+                recommendedWindows: const [],
+                avoidPeaks: const [],
+              ),
+            ),
+          ),
+        );
+        await tester.pumpAndSettle();
+        expect(
+          find.text(observed ? 'Low observed traffic' : 'Insufficient data'),
+          findsOneWidget,
+        );
+        expect(
+          find.text('3 active in the last 15 minutes'),
+          observed ? findsOneWidget : findsNothing,
+        );
+        expect(find.text('0 active in the last 15 minutes'), findsNothing);
+        expect(find.textContaining('SAFE TO DEPLOY'), findsNothing);
+        expect(tester.takeException(), isNull);
+      }
+    });
+
   });
 }

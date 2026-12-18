@@ -2,6 +2,7 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import '../../../core/config/app_config.dart';
 import '../../../core/layout/adaptivity.dart';
+import '../../../core/utils/formatters.dart';
 import '../../audio/controllers/audio_player_controller.dart';
 
 class FeedbackContextService {
@@ -91,7 +92,7 @@ class FeedbackContextService {
 
     return {
       'appName': AppConfig.appName,
-      'appVersion': 'v${AppConfig.version}+${AppConfig.versionCode}',
+      'appVersion': '${Formatters.formatAppVersion(AppConfig.version)}+${AppConfig.versionCode}',
       'instanceId': AppConfig.instanceId,
       'platform': defaultTargetPlatform.name,
       'isWeb': kIsWeb,

@@ -41,6 +41,31 @@ describe('VideoFeedComponent', () => {
     TestBed.resetTestingModule();
   });
 
+  it('shows a Feed failure with Retry, then an empty filter with Show All', () => {
+    fixture.detectChanges();
+    const component = fixture.componentInstance;
+    const root = fixture.nativeElement as HTMLElement;
+    const reload = vi.spyOn(component, 'reload').mockImplementation(() => {
+      videos.error.set(null);
+      videos.isLoading.set(false);
+    });
+    videos.error.set('Could not connect.');
+    fixture.detectChanges();
+    expect(root.querySelector('[role=alert]')?.textContent).toContain('Could not connect.');
+    root.querySelector<HTMLButtonElement>('ca-error-state button')!.click();
+    fixture.detectChanges();
+    expect(reload).toHaveBeenCalledOnce();
+    expect(root.querySelector('[role=alert]')).toBeNull();
+
+    component.selectFavourite();
+    fixture.detectChanges();
+    expect(root.querySelector('ca-empty-state [role=status]')?.textContent)
+      .toContain('No favourite videos yet.');
+    root.querySelector<HTMLButtonElement>('ca-empty-state button')!.click();
+    fixture.detectChanges();
+    expect(component.filterMode()).toBe('all');
+  });
+
   it('uses All for all channels when no channels are followed', () => {
     const spy = vi.spyOn(videos, 'setFilter');
     fixture.detectChanges();

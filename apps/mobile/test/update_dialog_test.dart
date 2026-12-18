@@ -88,7 +88,7 @@ void main() {
 
         expect(tester.takeException(), isNull);
         expect(find.text('Update Available'), findsOneWidget);
-        expect(find.textContaining('v1.251.0'), findsOneWidget);
+        expect(find.text('v1.251.0 · 27.2 MB'), findsOneWidget);
         expect(find.text("WHAT'S NEW"), findsOneWidget);
         expect(find.text('Update Now'), findsOneWidget);
         expect(find.text('Later'), findsOneWidget);
@@ -153,6 +153,7 @@ void main() {
       await tester.pumpAndSettle();
 
       expect(find.text('Ready to Install'), findsOneWidget);
+      expect(find.text('v1.251.0 · Download complete'), findsOneWidget);
       expect(find.text('Install Now'), findsOneWidget);
       expect(find.text('Later'), findsOneWidget);
       expect(tester.takeException(), isNull);
@@ -171,9 +172,30 @@ void main() {
       await tester.pumpAndSettle();
 
       expect(find.text('Connection dropped'), findsOneWidget);
+      expect(find.text('v1.251.0 · Connection interrupted'), findsOneWidget);
       expect(find.text('Download in browser'), findsOneWidget);
       expect(find.text('Retry'), findsOneWidget);
       expect(tester.takeException(), isNull);
+    });
+
+    testWidgets('download progress shows exactly one prefix on a release tag',
+        (tester) async {
+      final controller = UpdateDownloadController()
+        ..state = const UpdateDownloadState(
+          downloading: true,
+          received: 9646899,
+          total: 27996979,
+        );
+      addTearDown(controller.dispose);
+
+      await tester.pumpWidget(wrapWithApp(UpdateDialog(
+        updateData: {...sampleUpdateData, 'latestVersion': 'v2.4.0-alpha-21'},
+        controller: controller,
+      )));
+
+      expect(find.text('Downloading Update'), findsOneWidget);
+      expect(find.text('v2.4.0-alpha-21 · 9.2 / 26.7 MB'), findsOneWidget);
+      expect(find.textContaining('vv2.4.0-alpha-21'), findsNothing);
     });
 
     testWidgets('omits whats new section when release notes are empty', (tester) async {

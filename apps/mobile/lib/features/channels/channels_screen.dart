@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
 import 'package:google_fonts/google_fonts.dart';
+import '../../shared/ui/app_search_field.dart';
 import '../../core/layout/content_width.dart';
 import '../../core/models/channel.dart';
 import '../../core/models/channel_request.dart';
@@ -347,27 +348,10 @@ class _ChannelsScreenState extends State<ChannelsScreen>
           children: [
             Padding(
               padding: const EdgeInsets.fromLTRB(16, 12, 16, 4),
-              child: TextField(
+              child: AppSearchField(
                 controller: _searchController,
-                decoration: InputDecoration(
-                  hintText: 'Search channels...',
-                  prefixIcon: const Icon(Icons.search, size: 20),
-                  suffixIcon: _searchQuery.isNotEmpty
-                      ? IconButton(
-                          icon: const Icon(Icons.clear, size: 18),
-                          onPressed: () {
-                            _searchController.clear();
-                            setState(() => _searchQuery = '');
-                          },
-                        )
-                      : null,
-                  isDense: true,
-                  border: OutlineInputBorder(
-                    borderRadius: BorderRadius.circular(12),
-                  ),
-                  filled: true,
-                  fillColor: context.tokens.surfaceVariant,
-                ),
+                label: 'Search channels',
+                hintText: 'Search by channel name or description...',
                 onChanged: (val) => setState(() => _searchQuery = val),
               ),
             ),

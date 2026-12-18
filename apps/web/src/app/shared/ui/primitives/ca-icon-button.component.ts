@@ -1,6 +1,6 @@
 import { ChangeDetectionStrategy, Component, input, output } from '@angular/core';
 
-export type CaIconButtonVariant = 'standard' | 'tonal' | 'filled' | 'immersive';
+export type CaIconButtonVariant = 'standard' | 'tonal' | 'filled' | 'immersive' | 'danger';
 export type CaIconButtonSize = 'sm' | 'md' | 'lg';
 
 @Component({
@@ -75,6 +75,7 @@ export type CaIconButtonSize = 'sm' | 'md' | 'lg';
       }
 
       @media (pointer: coarse) {
+        .size-sm,
         .size-md {
           width: var(--touch-min);
           height: var(--touch-min);
@@ -109,6 +110,13 @@ export type CaIconButtonSize = 'sm' | 'md' | 'lg';
       }
       .variant-filled:hover:not(:disabled) {
         background-color: var(--accent-hover);
+      }
+
+      .variant-danger {
+        color: var(--error);
+      }
+      .variant-danger:hover:not(:disabled) {
+        background-color: var(--surface-hover);
       }
 
       .variant-immersive {

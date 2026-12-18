@@ -565,15 +565,17 @@ void main() {
           .firstWhere((m) => m.shape is RoundedRectangleBorder);
       expect(cardMaterial.color, scheme.primary);
 
-      final playButtonMaterial = tester
-          .widgetList<Material>(
+      final playButtonFill = tester
+          .widgetList<DecoratedBox>(
             find.descendant(
-              of: find.byType(MiniAudioPlayer),
-              matching: find.byType(Material),
+              of: find.byTooltip('Pause'),
+              matching: find.byType(DecoratedBox),
             ),
           )
-          .firstWhere((m) => m.shape is CircleBorder);
-      expect(playButtonMaterial.color, scheme.onPrimary);
+          .map((box) => box.decoration)
+          .whereType<ShapeDecoration>()
+          .firstWhere((decoration) => decoration.shape is CircleBorder);
+      expect(playButtonFill.color, scheme.onPrimary);
       expect(tester.takeException(), isNull);
     });
   });
