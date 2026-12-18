@@ -20,6 +20,13 @@ void main() {
     final loader = FontLoader('Preview Sans')
       ..addFont(Future.value(ByteData.sublistView(bytes)));
     await loader.load();
+    final flutterRoot = Platform.environment['FLUTTER_ROOT']!;
+    final iconBytes = await File(
+      '$flutterRoot/bin/cache/artifacts/material_fonts/MaterialIcons-Regular.otf',
+    ).readAsBytes();
+    final icons = FontLoader('MaterialIcons')
+      ..addFont(Future.value(ByteData.sublistView(iconBytes)));
+    await icons.load();
   });
 
   Future<void> mount(WidgetTester tester, Widget screen) async {
@@ -30,6 +37,7 @@ void main() {
       RepaintBoundary(
         key: capture,
         child: MaterialApp(
+          debugShowCheckedModeBanner: false,
           theme: ThemeData(
             colorScheme: ColorScheme.fromSeed(seedColor: AppTokens.light.accent),
             extensions: const [AppTokens.light],
