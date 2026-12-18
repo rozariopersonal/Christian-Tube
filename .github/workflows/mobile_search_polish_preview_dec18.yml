@@ -1,0 +1,48 @@
+name: Mobile search polish headless preview
+
+on:
+  push:
+    branches: ['ci/mobile-search-polish-preview-dec18']
+
+permissions:
+  contents: read
+
+jobs:
+  preview:
+    name: Flutter search routes and headless widget renders
+    runs-on: ubuntu-24.04
+    timeout-minutes: 22
+    defaults:
+      run:
+        working-directory: apps/mobile
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: subosito/flutter-action@v2
+        with:
+          flutter-version: '3.47.5'
+          channel: stable
+          cache: true
+      - name: Restore pinned Flutter dependencies
+        id: install
+        run: flutter pub get
+      - name: Run existing search route and layout tests
+        run: |
+          flutter test --concurrency=1 \
+            test/bible_search_screen_test.dart \
+            test/features/search/search_screen_test.dart \
+            test/shared/ui/search_layout_test.dart
+      - name: Render actual Flutter widgets with fixture data on the headless runner
+        if: always() && steps.install.outcome == 'success'
+        run: |
+          mkdir -p test/goldens/mobile-search-polish
+          flutter test --update-goldens --concurrency=1 test/mobile_search_polish_preview_test.dart
+      - name: Upload rendered widget PNGs
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: mobile-search-polish-widget-previews
+          path: apps/mobile/test/goldens/mobile-search-polish/*.png
+          if-no-files-found: warn
+          retention-days: 7
