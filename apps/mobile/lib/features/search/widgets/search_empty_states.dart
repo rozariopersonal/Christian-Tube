@@ -75,6 +75,7 @@ class SearchIdleState extends StatelessWidget {
                   children: [
                     for (final topic in topics)
                       SearchChipButton(
+                        useOnboardingStyle: true,
                         label: topic,
                         outlined: true,
                         onTap: () => onSelectTopic(topic),
@@ -162,11 +163,13 @@ class SearchNoResultsState extends StatelessWidget {
                 children: [
                   if (showTryAll)
                     SearchChipButton(
+                      useOnboardingStyle: true,
                       label: 'Try All',
                       selected: true,
                       onTap: onTryAll,
                     ),
                   SearchChipButton(
+                    useOnboardingStyle: true,
                     label: 'Clear search',
                     outlined: true,
                     onTap: onClear,
@@ -233,6 +236,7 @@ class SearchErrorState extends StatelessWidget {
               ),
               const SizedBox(height: 16),
               SearchChipButton(
+                useOnboardingStyle: true,
                 label: 'Retry',
                 icon: Icons.refresh_rounded,
                 selected: true,

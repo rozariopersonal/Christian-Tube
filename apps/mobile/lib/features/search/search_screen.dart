@@ -617,6 +617,7 @@ class _SearchScreenState extends State<SearchScreen> {
               ),
               if (shorts.length > 3 && !state.isSelectionMode)
                 SearchChipButton(
+                  useOnboardingStyle: true,
                   label: 'See all',
                   outlined: true,
                   padding:
@@ -711,6 +712,7 @@ class _SearchScreenState extends State<SearchScreen> {
                   runSpacing: 6,
                   children: [
                     SearchChipButton(
+                      useOnboardingStyle: true,
                       label: 'Play all',
                       icon: Icons.play_arrow_rounded,
                       selected: true,
@@ -721,6 +723,7 @@ class _SearchScreenState extends State<SearchScreen> {
                       onTap: _handlePlayAll,
                     ),
                     SearchChipButton(
+                      useOnboardingStyle: true,
                       label: 'Select',
                       outlined: true,
                       padding: const EdgeInsets.symmetric(
@@ -824,6 +827,7 @@ class _SearchScreenState extends State<SearchScreen> {
               ),
               const SizedBox(height: 8),
               SearchChipButton(
+                useOnboardingStyle: true,
                 label: 'Retry',
                 icon: Icons.refresh_rounded,
                 outlined: true,

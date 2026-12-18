@@ -45,6 +45,7 @@ class SearchFilterBar extends StatelessWidget {
             children: [
               for (final filter in VideoSearchFilter.values) ...[
                 SearchChipButton(
+                  useOnboardingStyle: true,
                   label: filter.label,
                   selected: !momentsSelected && selectedFilter == filter,
                   onTap: () => onSelectFilter(filter),
@@ -53,6 +54,7 @@ class SearchFilterBar extends StatelessWidget {
               ],
               if (onToggleMoments != null) ...[
                 SearchChipButton(
+                  useOnboardingStyle: true,
                   label: 'Moments',
                   icon: Icons.graphic_eq_rounded,
                   selected: momentsSelected,
@@ -84,6 +86,7 @@ class SearchFilterBar extends StatelessWidget {
                       ),
                   ],
                   child: SearchChipButton(
+                    useOnboardingStyle: true,
                     label: selectedSort.label,
                     icon: Icons.sort_rounded,
                     outlined: true,
