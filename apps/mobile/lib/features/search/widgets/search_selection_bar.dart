@@ -56,11 +56,13 @@ class SearchSelectionHeader extends StatelessWidget {
               runSpacing: 6,
               children: [
                 SearchChipButton(
+                  useOnboardingStyle: true,
                   label: allSelected ? 'Deselect all' : 'Select all',
                   outlined: true,
                   onTap: onToggleSelectAll,
                 ),
                 SearchChipButton(
+                  useOnboardingStyle: true,
                   label: 'Cancel',
                   onTap: onCancel,
                 ),
@@ -114,6 +116,7 @@ class SearchSelectionBar extends StatelessWidget {
             child: Row(
               children: [
                 SearchChipButton(
+                  useOnboardingStyle: true,
                   label: 'Play Now',
                   icon: Icons.play_arrow_rounded,
                   selected: true,
@@ -123,6 +126,7 @@ class SearchSelectionBar extends StatelessWidget {
                 ),
                 const SizedBox(width: 8),
                 SearchChipButton(
+                  useOnboardingStyle: true,
                   label: 'Watch Later',
                   icon: Icons.watch_later_outlined,
                   outlined: true,
@@ -132,6 +136,7 @@ class SearchSelectionBar extends StatelessWidget {
                 ),
                 const SizedBox(width: 8),
                 SearchChipButton(
+                  useOnboardingStyle: true,
                   label: 'Create Playlist',
                   icon: Icons.playlist_add_rounded,
                   outlined: true,
@@ -322,11 +327,13 @@ class _CreatePlaylistPromptBodyState extends State<_CreatePlaylistPromptBody> {
                   mainAxisAlignment: MainAxisAlignment.end,
                   children: [
                     SearchChipButton(
+                      useOnboardingStyle: true,
                       label: 'Cancel',
                       onTap: () => Navigator.of(context).pop(),
                     ),
                     const SizedBox(width: 8),
                     SearchChipButton(
+                      useOnboardingStyle: true,
                       label: 'Create',
                       selected: true,
                       enabled: canSubmit,
