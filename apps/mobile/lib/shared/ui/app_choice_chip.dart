@@ -12,6 +12,7 @@ class AppChoiceChip extends StatelessWidget {
     required this.onSelected,
     this.icon,
     this.avatar,
+    this.selectionColor,
     this.showCheckmark = true,
   }) : assert(icon == null || avatar == null);
 
@@ -20,6 +21,9 @@ class AppChoiceChip extends StatelessWidget {
   final ValueChanged<bool>? onSelected;
   final IconData? icon;
   final Widget? avatar;
+
+  /// When supplied, selection uses a tinted surface and colored outline.
+  final Color? selectionColor;
   final bool showCheckmark;
 
   @override
@@ -27,15 +31,17 @@ class AppChoiceChip extends StatelessWidget {
     final theme = Theme.of(context);
     final scheme = theme.colorScheme;
     final tokens = context.tokens;
+    final outlineSelection = selectionColor != null;
+    final selectedColor = selectionColor ?? scheme.primary;
     return ChoiceChip(
       label: Text(label),
       labelStyle: theme.textTheme.bodyMedium?.copyWith(
         fontSize: 13,
         fontWeight: selected ? FontWeight.w600 : FontWeight.w500,
-        color: selected ? scheme.onPrimary : tokens.onSurface,
+        color:
+            selected && !outlineSelection ? scheme.onPrimary : tokens.onSurface,
       ),
-      avatar:
-          avatar ??
+      avatar: avatar ??
           (icon == null
               ? null
               : Icon(
@@ -46,10 +52,13 @@ class AppChoiceChip extends StatelessWidget {
       selected: selected,
       onSelected: onSelected,
       showCheckmark: showCheckmark,
-      checkmarkColor: scheme.onPrimary,
-      selectedColor: scheme.primary,
+      checkmarkColor: outlineSelection ? tokens.onSurface : scheme.onPrimary,
+      selectedColor: outlineSelection
+          ? Color.alphaBlend(
+              selectedColor.withValues(alpha: 0.12), tokens.surface)
+          : scheme.primary,
       backgroundColor: tokens.surfaceVariant,
-      side: BorderSide(color: selected ? scheme.primary : tokens.surfaceBorder),
+      side: BorderSide(color: selected ? selectedColor : tokens.surfaceBorder),
       shape: RoundedRectangleBorder(
         borderRadius: BorderRadius.circular(AppDimens.radiusPill),
       ),

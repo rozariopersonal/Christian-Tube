@@ -1,7 +1,6 @@
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import '../../core/dimens.dart';
-import 'package:cached_network_image/cached_network_image.dart';
 import 'package:go_router/go_router.dart';
 import '../auth/auth_service.dart';
 import '../channels/channel_service.dart';
@@ -16,13 +15,13 @@ import 'user_service.dart';
 import 'widgets/app_share_dialog.dart';
 import 'widgets/profile_account_actions.dart';
 import 'widgets/profile_settings_links.dart';
+import 'widgets/profile_watch_history_carousel.dart';
 import 'package:package_info_plus/package_info_plus.dart';
 import '../feedback/widgets/voice_feedback_sheet.dart';
 import '../../core/theme/app_tokens.dart';
 import '../../core/theme/theme_service.dart';
 import '../../core/layout/content_width.dart';
 import '../../core/navigation/navigation_history_service.dart';
-import '../../core/models/video.dart';
 import '../../core/models/user.dart';
 import '../admin/services/admin_pending_requests_service.dart';
 
@@ -468,17 +467,9 @@ class _ProfileScreenState extends State<ProfileScreen> {
                     ),
                   )
                 else
-                  SizedBox(
-                    height: 150,
-                    child: ListView.builder(
-                      scrollDirection: Axis.horizontal,
-                      padding: const EdgeInsets.symmetric(horizontal: 16),
-                      itemCount: history.length > 8 ? 8 : history.length,
-                      itemBuilder: (context, index) {
-                        final video = history[index];
-                        return _buildHistoryItem(context, video);
-                      },
-                    ),
+                  ProfileWatchHistoryCarousel(
+                    videos: history,
+                    onOpen: (video) => context.push('/watch/${video.id}', extra: {'video': video}),
                   ),
 
                 const Divider(height: 24),
@@ -714,74 +705,6 @@ class _ProfileScreenState extends State<ProfileScreen> {
           ),
         );
       },
-    );
-  }
-
-  Widget _buildHistoryItem(BuildContext context, Video video) {
-    return Container(
-      width: 140,
-      margin: const EdgeInsets.only(right: 12),
-      child: InkWell(
-        onTap: () {
-          context.push('/watch/${video.id}', extra: {'video': video});
-        },
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Stack(
-              children: [
-                ClipRRect(
-                  borderRadius: BorderRadius.circular(8),
-                  child: AspectRatio(
-                    aspectRatio: 16 / 9,
-                    child: CachedNetworkImage(
-                      imageUrl: video.thumbnailUrl,
-                      fit: BoxFit.cover,
-                      errorWidget: (_, __, ___) =>
-                          Container(color: context.tokens.surfaceVariant),
-                    ),
-                  ),
-                ),
-                if (video.duration != null && video.duration!.isNotEmpty)
-                  Positioned(
-                    right: 4,
-                    bottom: 4,
-                    child: Container(
-                      padding: const EdgeInsets.symmetric(
-                          horizontal: 4, vertical: 1),
-                      decoration: BoxDecoration(
-                        color: context.tokens.scrim,
-                        borderRadius: BorderRadius.circular(4),
-                      ),
-                      child: Text(
-                        video.duration!,
-                        style: TextStyle(
-                            color: context.tokens.onScrim,
-                            fontSize: 11,
-                            fontWeight: FontWeight.bold),
-                      ),
-                    ),
-                  ),
-              ],
-            ),
-            const SizedBox(height: 6),
-            Text(
-              video.title,
-              maxLines: 2,
-              overflow: TextOverflow.ellipsis,
-              style: const TextStyle(
-                  fontSize: 13, fontWeight: FontWeight.w600, height: 1.2),
-            ),
-            Text(
-              video.channelTitle,
-              maxLines: 1,
-              overflow: TextOverflow.ellipsis,
-              style:
-                  TextStyle(fontSize: 13, color: context.tokens.onSurfaceMuted),
-            ),
-          ],
-        ),
-      ),
     );
   }
 

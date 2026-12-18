@@ -65,12 +65,22 @@ class SettingsAppearanceTab extends StatelessWidget {
                         return AppChoiceChip(
                           label: colTheme.name,
                           selected: isSelected,
+                          selectionColor:
+                              colTheme == AppColorTheme.youtubeBlack &&
+                                      tokens.isDark
+                                  ? tokens.onSurface
+                                  : colTheme.color,
                           onSelected: (_) =>
                               themeService.setColorTheme(colTheme),
                           showCheckmark: false,
-                          avatar: CircleAvatar(
-                            radius: 9,
-                            backgroundColor: colTheme.color,
+                          avatar: Container(
+                            width: 18,
+                            height: 18,
+                            decoration: BoxDecoration(
+                              shape: BoxShape.circle,
+                              color: colTheme.color,
+                              border: Border.all(color: tokens.onSurfaceMuted),
+                            ),
                           ),
                         );
                       }).toList(),
