@@ -4,6 +4,10 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 const BATCHES = 6;
+// A confirmed flutter_tester native crash has repeatedly occurred while
+// finalizing this suite inside batch 4. Give it a fresh coverage runner of
+// its own; it is still required, counted once, and included in coverage.
+const ISOLATED_TESTS = ['test/audio_track_list_tile_test.dart'];
 const BATCH_TIMEOUT = '4m';
 const project = fileURLToPath(new URL('../apps/mobile/', import.meta.url));
 
@@ -23,6 +27,15 @@ export function partitionTests(files, count) {
   const batches = Array.from({ length: count }, () => []);
   [...files].sort().forEach((file, i) => batches[i % count].push(file));
   return batches;
+}
+
+export function isolateTestBatches(files, count, isolatedFiles) {
+  const available = new Set(files);
+  if (available.size !== files.length) throw new Error('Duplicate paths in test inventory');
+  const isolatedSet = new Set(isolatedFiles);
+  const isolated = [...isolatedSet].filter((file) => available.has(file)).sort();
+  const ordinary = files.filter((file) => !isolatedSet.has(file));
+  return [...partitionTests(ordinary, count - isolated.length), ...isolated.map((file) => [file])];
 }
 
 // Merge only LCOV line data (SF/DA), the data used by the diff coverage gate.
@@ -124,7 +137,7 @@ export function runBatches(batches, { run, read }) {
 }
 
 function main() {
-  const batches = partitionTests(discoverTests(project), BATCHES);
+  const batches = isolateTestBatches(discoverTests(project), BATCHES, ISOLATED_TESTS);
   const coverageDir = path.join(project, 'coverage');
   const finalReport = path.join(coverageDir, 'lcov.info');
   const batchDir = path.join(coverageDir, 'pr-batches');
@@ -135,7 +148,7 @@ function main() {
   const report = (i) => path.join(batchDir, `batch-${i}.info`);
   const merged = runBatches(batches, {
     run(files, index, attempt) {
-      console.log(`Flutter test batch ${index}/${BATCHES}: ${files.length} files (attempt ${attempt})`);
+      console.log(`Flutter test batch ${index}/${BATCHES}: ${files.length === 1 ? files[0] : `${files.length} files`} (attempt ${attempt})`);
       const output = path.join(batchDir, `batch-${index}-attempt-${attempt}.log`);
       const events = path.join(batchDir, `batch-${index}-attempt-${attempt}.json`);
       // A failed attempt's partial LCOV must never satisfy the retry.

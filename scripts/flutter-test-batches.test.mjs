@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { isCoverageVmCrash, mergeLineCoverage, partitionTests, runBatches } from './flutter-test-batches.mjs';
+import { isCoverageVmCrash, isolateTestBatches, mergeLineCoverage, partitionTests, runBatches } from './flutter-test-batches.mjs';
 
 test('runs every discovered file exactly once with stable, non-empty partitions', () => {
   const files = ['test/z_test.dart', 'test/sub/d_test.dart', 'test/a_test.dart', 'test/c_test.dart'];
@@ -84,4 +84,16 @@ test('accepts only retry coverage, and never retries a second time', () => {
     read() { throw new Error('partial report should not be read'); },
   }), /native crash/);
   assert.deepEqual(attempts, [1, 2]);
+});
+
+test('isolates the native-crash suspect while running all tests exactly once', () => {
+  const suspect = 'test/audio_track_list_tile_test.dart';
+  const normal = ['test/a_test.dart', 'test/b_test.dart', 'test/c_test.dart'];
+  const files = [...normal, suspect];
+  const batches = isolateTestBatches(files, 3, [suspect, suspect]);
+  assert.equal(batches.length, 3);
+  assert.deepEqual(batches.at(-1), [suspect]);
+  assert.deepEqual(batches.flat().sort(), [...files].sort());
+  assert.deepEqual(isolateTestBatches(normal, 3, [suspect]), partitionTests(normal, 3));
+  assert.throws(() => isolateTestBatches([...files, suspect], 3, [suspect]), /Duplicate paths/);
 });
