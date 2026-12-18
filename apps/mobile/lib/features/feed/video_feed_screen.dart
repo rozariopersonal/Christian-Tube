@@ -1,4 +1,6 @@
 import 'package:flutter/material.dart';
+
+import '../../shared/ui/app_feedback_state.dart';
 import 'package:go_router/go_router.dart';
 import '../../core/config/app_config.dart';
 import '../../core/theme/app_tokens.dart';
@@ -479,64 +481,34 @@ class _VideoFeedScreenState extends State<VideoFeedScreen> {
         _videoService.selectedGroupIds.isEmpty;
 
     if (_videoService.isLoading && videos.isEmpty && !_showingSavedVideos) {
-      return Center(child: CircularProgressIndicator(color: context.primary));
+      return Center(
+        child: CircularProgressIndicator(
+          color: context.primary,
+          semanticsLabel: 'Loading videos',
+        ),
+      );
+    }
+
+    if (videos.isEmpty &&
+        !_showingSavedVideos &&
+        _videoService.errorMessage != null) {
+      return AppFeedbackState(
+        kind: AppFeedbackKind.error,
+        title: 'Could not load videos.',
+        action: AppFeedbackRetry(onPressed: _videoService.refreshVideos),
+      );
     }
 
     if (hasNoSubscriptions) {
-      return Center(
-        child: Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 28, vertical: 32),
-          child: Column(
-            mainAxisAlignment: MainAxisAlignment.center,
-            children: [
-              Container(
-                padding: const EdgeInsets.all(20),
-                decoration: BoxDecoration(
-                  color: context.tokens.surfaceVariant,
-                  shape: BoxShape.circle,
-                ),
-                child: Icon(
-                  Icons.subscriptions_outlined,
-                  size: 56,
-                  color: context.primary,
-                ),
-              ),
-              const SizedBox(height: 20),
-              Text(
-                'Your Feed is Empty',
-                style: TextStyle(
-                  fontSize: 20,
-                  fontWeight: FontWeight.bold,
-                  color: context.tokens.onSurface,
-                ),
-              ),
-              const SizedBox(height: 8),
-              Text(
-                'Follow channels in our curated library to build your personalized feed.',
-                textAlign: TextAlign.center,
-                style: TextStyle(
-                  fontSize: 14,
-                  color: context.tokens.onSurfaceMuted,
-                  height: 1.4,
-                ),
-              ),
-              const SizedBox(height: 24),
-              ElevatedButton.icon(
-                style: ElevatedButton.styleFrom(
-                  backgroundColor: context.primary,
-                  foregroundColor: Theme.of(context).colorScheme.onPrimary,
-                  padding:
-                      const EdgeInsets.symmetric(horizontal: 22, vertical: 12),
-                  shape: RoundedRectangleBorder(
-                      borderRadius: BorderRadius.circular(12)),
-                ),
-                onPressed: () => context.push('/channels'),
-                icon: const Icon(Icons.explore_outlined, size: 18),
-                label: const Text('Explore Channels',
-                    style: TextStyle(fontWeight: FontWeight.bold)),
-              ),
-            ],
-          ),
+      return AppFeedbackState(
+        icon: Icons.subscriptions_outlined,
+        title: 'Your Feed is Empty',
+        description:
+            'Follow channels in our curated library to build your personalized feed.',
+        action: FilledButton.icon(
+          onPressed: () => context.push('/channels'),
+          icon: const Icon(Icons.explore_outlined),
+          label: const Text('Explore Channels'),
         ),
       );
     }

@@ -4,6 +4,7 @@ import '../../../shared/ui/glass_dialog_frame.dart';
 import 'package:flutter/material.dart';
 
 import '../../../core/theme/app_tokens.dart';
+import '../../../core/utils/formatters.dart';
 import '../controllers/update_download_controller.dart';
 import '../services/release_highlights.dart';
 import '../services/update_preferences.dart';
@@ -90,24 +91,29 @@ class _UpdateDialogState extends State<UpdateDialog> {
     final String title;
     final String subtitle;
     final IconData icon;
+    final versionLabel = Formatters.formatAppVersion(version);
+    String withDetail(String detail) =>
+        versionLabel.isEmpty ? detail : '$versionLabel · $detail';
 
     if (state.downloading) {
       title = state.retrying ? 'Reconnecting…' : 'Downloading Update';
       subtitle = state.total > 0
-          ? 'v$version · ${_formatMb(state.received)} / ${_formatMb(state.total)} MB'
-          : 'v$version';
+          ? withDetail(
+              '${_formatMb(state.received)} / ${_formatMb(state.total)} MB',
+            )
+          : versionLabel;
       icon = Icons.downloading_rounded;
     } else if (state.path != null) {
       title = 'Ready to Install';
-      subtitle = 'v$version · Download complete';
+      subtitle = withDetail('Download complete');
       icon = Icons.check_circle_outline_rounded;
     } else if (state.error != null) {
       title = 'Update Failed';
-      subtitle = 'v$version · Connection interrupted';
+      subtitle = withDetail('Connection interrupted');
       icon = Icons.error_outline_rounded;
     } else {
       title = 'Update Available';
-      subtitle = size > 0 ? 'v$version · ${_formatMb(size)} MB' : 'v$version';
+      subtitle = size > 0 ? withDetail('${_formatMb(size)} MB') : versionLabel;
       icon = Icons.cloud_download_rounded;
     }
 

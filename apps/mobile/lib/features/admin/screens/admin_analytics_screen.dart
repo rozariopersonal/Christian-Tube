@@ -1,10 +1,12 @@
 import 'package:flutter/material.dart';
-import 'package:google_fonts/google_fonts.dart';
+import '../../../core/dimens.dart';
 import '../../../core/layout/content_width.dart';
 import '../../../core/theme/app_tokens.dart';
 import '../controllers/admin_analytics_controller.dart';
+import '../models/admin_analytics_models.dart';
 import '../widgets/ai_search_quality_section.dart';
 import '../widgets/analytics_heatmap_sections.dart';
+import '../widgets/usage_trends_section.dart';
 
 /// Admin-only analytics heatmap screen (`/admin/analytics`).
 class AdminAnalyticsScreen extends StatefulWidget {
@@ -64,13 +66,7 @@ class _AdminAnalyticsScreenState extends State<AdminAnalyticsScreen> {
           backgroundColor: tokens.background,
           appBar: AppBar(
             automaticallyImplyLeading: false,
-            title: Text(
-              'Analytics Heatmap',
-              style: GoogleFonts.outfit(
-                fontWeight: FontWeight.bold,
-                fontSize: 19,
-              ),
-            ),
+            title: const Text('Android Analytics'),
             actions: [
               IconButton(
                 icon: const Icon(Icons.refresh),
@@ -114,15 +110,13 @@ class _AdminAnalyticsScreenState extends State<AdminAnalyticsScreen> {
             child: RefreshIndicator(
               onRefresh: _controller.load,
               child: ListView(
-                padding: const EdgeInsets.all(16),
+                padding: const EdgeInsets.all(AppDimens.lg),
                 physics: const AlwaysScrollableScrollPhysics(),
                 children: [
                   AnalyticsFilterBar(
                     selectedDays: state.days,
-                    selectedPlatform: state.platform,
                     enabled: !state.isLoading && !state.isRollingUp,
                     onDaysChanged: _controller.setDays,
-                    onPlatformChanged: _controller.setPlatform,
                   ),
                   if (state.isLoading && state.heatmap != null) ...[
                     const SizedBox(height: 10),
@@ -171,7 +165,9 @@ class _AdminAnalyticsScreenState extends State<AdminAnalyticsScreen> {
                       padding: EdgeInsets.symmetric(vertical: 64),
                       child: Center(child: CircularProgressIndicator()),
                     )
-                  else if (state.heatmap != null || state.aiSearchQuality != null) ...[
+                  else if (state.heatmap != null ||
+                      state.aiSearchQuality != null ||
+                      state.usageTrends != null) ...[
                     if (state.heatmap != null) ...[
                       AnalyticsKpiGrid(heatmap: state.heatmap!),
                       const SizedBox(height: 14),
@@ -184,16 +180,37 @@ class _AdminAnalyticsScreenState extends State<AdminAnalyticsScreen> {
                       FeatureHeatmapSection(report: state.heatmap!),
                       const SizedBox(height: 14),
                     ],
+                    if (state.usageTrends != null) ...[
+                      UsageTrendsSection(
+                        data: state.usageTrends,
+                        timeMode: state.timeMode,
+                        localTzOffsetMinutes: _controller.localTzOffsetMinutes,
+                        enabled: !state.isLoading && !state.isRollingUp,
+                        onTimeModeChanged: _controller.setTimeMode,
+                      ),
+                      const SizedBox(height: 14),
+                    ],
+                    if (state.activityGrid != null) ...[
+                      ActivityGridSection(
+                        report: state.activityGrid!,
+                        selectedFeatureKey: state.activityFeatureKey,
+                        onFeatureChanged: _controller.setActivityFeatureKey,
+                        recommendedWindows: state.timeMode == AdminTimeMode.userLocal
+                            ? const <MaintenanceWindowItem>[]
+                            : (state.usageTrends?.recommendedWindows ??
+                                const <MaintenanceWindowItem>[]),
+                        timeMode: state.timeMode,
+                        localTzOffsetMinutes: _controller.localTzOffsetMinutes,
+                        enabled: !state.isLoading && !state.isRollingUp,
+                      ),
+                      const SizedBox(height: 14),
+                    ],
                     if (state.settings != null) ...[
                       SettingsHeatmapSection(report: state.settings!),
                       const SizedBox(height: 14),
                     ],
                     if (state.heatmap != null) ...[
                       NudgeFunnelSection(summary: state.heatmap!.nudgeSummary),
-                      const SizedBox(height: 14),
-                    ],
-                    if (state.activityGrid != null) ...[
-                      ActivityGridSection(report: state.activityGrid!),
                       const SizedBox(height: 14),
                     ],
                     if (state.aiSearchQuality != null) ...[

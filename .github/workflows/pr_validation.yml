@@ -168,13 +168,62 @@ jobs:
   # ============================================================================
   # GATE 1: CODE & UNIT QUALITY GATE
   # ============================================================================
-  pr_quality_check:
-    name: 'PR Quality Gate (Flutter Analyze, Tests & Diff Coverage)'
-    runs-on: ubuntu-latest
-    timeout-minutes: 15
+  flutter_coverage_shards:
+    name: Flutter tests and coverage (shard ${{ matrix.shard }})
+    runs-on: ubuntu-24.04
+    timeout-minutes: 18
     needs: paths
     if: needs.paths.outputs.mobile == 'true'
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [0, 1, 2, 3]
     steps:
+      - name: Checkout Code
+        uses: actions/checkout@v4
+
+      - name: Set up Flutter SDK
+        uses: subosito/flutter-action@v2
+        with:
+          flutter-version: '3.47.5'
+          channel: 'stable'
+          cache: true
+
+      - name: Install Dependencies
+        run: flutter pub get
+        working-directory: apps/mobile
+
+      - name: Run shard and collect line coverage
+        env:
+          FLUTTER_TEST_SHARD: ${{ matrix.shard }}
+        run: node scripts/flutter-test-batches.mjs shard "$FLUTTER_TEST_SHARD"
+
+      - name: Upload complete shard reports
+        uses: actions/upload-artifact@v4
+        with:
+          name: flutter-coverage-shard-${{ matrix.shard }}
+          path: |
+            apps/mobile/coverage/pr-shard/batch-*.info
+            apps/mobile/coverage/pr-shard/batch-*.json
+          if-no-files-found: error
+          overwrite: true
+          retention-days: 7
+
+  pr_quality_check:
+    name: 'PR Quality Gate (Flutter Analyze, Tests & Diff Coverage)'
+    # Pin the validation host while investigating flutter_tester teardown crashes.
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    needs: [paths, flutter_coverage_shards]
+    # Keep this named gate required. A failed, canceled or missing shard must
+    # fail the gate rather than cause GitHub to mark it as skipped.
+    if: ${{ always() && (needs.paths.result != 'success' || needs.paths.outputs.mobile == 'true') }}
+    steps:
+      - name: Require all Flutter coverage shards
+        if: needs.paths.result != 'success' || needs.flutter_coverage_shards.result != 'success'
+        run: |
+          echo "::error::Flutter test discovery or one or more coverage shards did not succeed."
+          exit 1
       - name: Checkout Code
         uses: actions/checkout@v4
         with:
@@ -197,10 +246,17 @@ jobs:
           cd apps/mobile
           flutter analyze --no-pub --no-fatal-infos --no-fatal-warnings
 
-      - name: Flutter Unit & Widget Tests (with Coverage)
+      - name: Download all Flutter coverage shards
+        uses: actions/download-artifact@v4
+        with:
+          pattern: flutter-coverage-shard-*
+          path: apps/mobile/coverage/pr-artifacts
+          merge-multiple: false
+
+      - name: Verify and merge complete Flutter line coverage
         run: |
-          cd apps/mobile
-          flutter test --no-pub --coverage -j $(nproc)
+          node --test scripts/flutter-test-batches.test.mjs
+          node scripts/flutter-test-batches.mjs aggregate
 
       - name: Mobile Diff Coverage (>= 80%)
         run: node scripts/check-diff-coverage.mjs --lcov apps/mobile/coverage/lcov.info --prefix apps/mobile/ --min 80 --base "origin/${{ github.base_ref }}"

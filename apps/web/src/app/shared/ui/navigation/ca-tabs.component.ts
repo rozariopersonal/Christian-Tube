@@ -1,4 +1,4 @@
-import { ChangeDetectionStrategy, Component, input, output } from '@angular/core';
+import { ChangeDetectionStrategy, Component, computed, input, output } from '@angular/core';
 
 export interface CaTabItem {
   id: string;
@@ -17,6 +17,8 @@ export interface CaTabItem {
       [class]="'ca-tabs variant-' + variant()"
       [class.is-scrollable]="scrollable()"
       role="tablist"
+      [attr.aria-label]="label()"
+      (keydown)="moveFocus($event)"
     >
       @for (tab of tabs(); track tab.id) {
         <button
@@ -25,6 +27,7 @@ export interface CaTabItem {
           class="tab-btn"
           [class.is-active]="tab.id === activeId()"
           [attr.aria-selected]="tab.id === activeId()"
+          [attr.tabindex]="tab.id === focusableId() ? 0 : -1"
           (click)="tabChange.emit(tab.id)"
         >
           @if (tab.icon) {
@@ -139,6 +142,35 @@ export class CaTabsComponent {
   readonly activeId = input.required<string>();
   readonly variant = input<'underline' | 'pill'>('underline');
   readonly scrollable = input(true);
+  readonly label = input<string>();
+
+  protected readonly focusableId = computed(() =>
+    this.tabs().some((tab) => tab.id === this.activeId()) ? this.activeId() : this.tabs()[0]?.id,
+  );
 
   readonly tabChange = output<string>();
+  protected moveFocus(event: KeyboardEvent): void {
+    const list = event.currentTarget as HTMLElement;
+    const buttons = Array.from(list.querySelectorAll<HTMLButtonElement>('[role="tab"]'));
+    const current = buttons.indexOf(event.target as HTMLButtonElement);
+    if (current < 0) return;
+
+    let next: number;
+    if (event.key === 'Home') {
+      next = 0;
+    } else if (event.key === 'End') {
+      next = buttons.length - 1;
+    } else if (event.key === 'ArrowLeft' || event.key === 'ArrowRight') {
+      const rtl = getComputedStyle(list).direction === 'rtl';
+      const forward = (event.key === 'ArrowRight') !== rtl;
+      next = (current + (forward ? 1 : -1) + buttons.length) % buttons.length;
+    } else {
+      return; // Native Enter and Space activate the focused tab.
+    }
+
+    event.preventDefault();
+    buttons[next].focus();
+    // These tabs switch already-renderable content, so follow focus.
+    if (next !== current) this.tabChange.emit(this.tabs()[next].id);
+  }
 }

@@ -39,11 +39,11 @@ import { SongsService } from '../services/songs.service';
 
         <div class="header-filters">
           @if (languages().length > 1) {
-            <div class="lang-strip" role="tablist" aria-label="Filter by language">
+            <div class="lang-strip" role="group" aria-label="Filter by language">
               <button
                 type="button"
                 class="pill-chip"
-                [class.active]="isAllQuickSelected()"
+                [attr.aria-pressed]="isAllQuickSelected()"
                 (click)="selectAllQuickLanguages()"
               >
                 All
@@ -52,7 +52,7 @@ import { SongsService } from '../services/songs.service';
                 <button
                   type="button"
                   class="pill-chip"
-                  [class.active]="selectedLanguages().includes(code)"
+                  [attr.aria-pressed]="selectedLanguages().includes(code)"
                   (click)="selectLanguageChip(code)"
                 >
                   {{ langLabel(code) }}
@@ -410,7 +410,7 @@ export class SongsLibraryComponent implements OnInit {
   readonly isAllQuickSelected = computed(() => {
     const quick = this.quickLanguages();
     const sel = new Set(this.selectedLanguages());
-    return quick.length > 0 && quick.every((c) => sel.has(c));
+    return sel.has('All') || (quick.length > 0 && quick.every((c) => sel.has(c)));
   });
 
   readonly filteredSongs = computed(() => {

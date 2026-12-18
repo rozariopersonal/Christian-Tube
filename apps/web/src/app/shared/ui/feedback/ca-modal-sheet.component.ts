@@ -1,20 +1,20 @@
-import { ChangeDetectionStrategy, Component, HostListener, input, output } from '@angular/core';
+import { ChangeDetectionStrategy, Component, input, output } from '@angular/core';
+import { NativeModalDirective } from '../native-modal.directive';
 import { CaIconButtonComponent } from '../primitives/ca-icon-button.component';
 
 @Component({
   selector: 'ca-modal-sheet',
   standalone: true,
-  imports: [CaIconButtonComponent],
+  imports: [CaIconButtonComponent, NativeModalDirective],
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
     @if (open()) {
-      <div class="ca-sheet-backdrop" (click)="onBackdropClick()">
-        <div
+        <dialog appNativeModal
           class="ca-sheet-panel"
-          role="dialog"
-          aria-modal="true"
+          [attr.aria-label]="title() || accessibleLabel()"
+          [modalDismissible]="dismissible()"
           [style.max-width.px]="maxWidth()"
-          (click)="$event.stopPropagation()"
+          (modalDismiss)="closed.emit()"
         >
           @if (showHandle()) {
             <div class="sheet-handle-wrap" aria-hidden="true">
@@ -46,25 +46,20 @@ import { CaIconButtonComponent } from '../primitives/ca-icon-button.component';
           <div class="sheet-footer">
             <ng-content select="[sheetFooter]" />
           </div>
-        </div>
-      </div>
+        </dialog>
     }
   `,
   styles: [
     `
-      .ca-sheet-backdrop {
-        position: fixed;
-        inset: 0;
-        z-index: var(--z-modal-backdrop);
-        background-color: var(--barrier);
-        display: flex;
-        align-items: flex-end;
-        justify-content: center;
-      }
+      dialog:not([open]) { display: none; }
+      dialog::backdrop { background-color: var(--barrier); }
 
       .ca-sheet-panel {
-        position: relative;
-        z-index: var(--z-modal);
+        position: fixed;
+        inset: auto 0 0;
+        margin: 0 auto;
+        height: fit-content;
+        padding: 0;
         width: 100%;
         max-height: 88dvh;
         display: flex;
@@ -80,12 +75,10 @@ import { CaIconButtonComponent } from '../primitives/ca-icon-button.component';
       }
 
       @media (min-width: 600px) {
-        .ca-sheet-backdrop {
-          align-items: center;
-          padding: var(--space-6);
-        }
-
         .ca-sheet-panel {
+          inset: 0;
+          margin: auto;
+          width: calc(100% - 2 * var(--space-6));
           max-height: 85dvh;
           background-color: var(--surface);
           backdrop-filter: none;
@@ -164,6 +157,7 @@ import { CaIconButtonComponent } from '../primitives/ca-icon-button.component';
 })
 export class CaModalSheetComponent {
   readonly open = input(false);
+  readonly accessibleLabel = input('Options');
   readonly title = input<string | undefined>(undefined);
   readonly subtitle = input<string | undefined>(undefined);
   readonly showHandle = input(true);
@@ -171,17 +165,4 @@ export class CaModalSheetComponent {
   readonly maxWidth = input(640);
 
   readonly closed = output<void>();
-
-  @HostListener('document:keydown.escape')
-  protected onEscape(): void {
-    if (this.open() && this.dismissible()) {
-      this.closed.emit();
-    }
-  }
-
-  protected onBackdropClick(): void {
-    if (this.dismissible()) {
-      this.closed.emit();
-    }
-  }
 }

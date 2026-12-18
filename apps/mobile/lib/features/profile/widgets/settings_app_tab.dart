@@ -7,6 +7,7 @@ import '../../../core/services/lockscreen_screensaver_service.dart';
 import '../../../core/services/lockscreen_word_feed_service.dart';
 import '../../../core/services/user_preference_service.dart';
 import '../../../core/theme/app_tokens.dart';
+import '../../../core/utils/formatters.dart';
 import '../../../shared/ui/app_choice_chip.dart';
 import '../../help/controllers/help_tour_controller.dart';
 import '../../help/l10n/help_strings.dart';
@@ -403,7 +404,9 @@ class _SettingsAppTabState extends State<SettingsAppTab>
                   ListTile(
                     leading: const Icon(Icons.system_update_rounded),
                     title: const Text('Check for Updates'),
-                    subtitle: Text('Current version: v${widget.version}'),
+                    subtitle: Text(
+                      'Current version: ${Formatters.formatAppVersion(widget.version)}',
+                    ),
                     trailing: const Icon(Icons.chevron_right),
                     onTap: () async {
                       ScaffoldMessenger.of(context).showSnackBar(

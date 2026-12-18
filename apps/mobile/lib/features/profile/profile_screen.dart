@@ -1,5 +1,6 @@
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
+import '../../core/dimens.dart';
 import 'package:cached_network_image/cached_network_image.dart';
 import 'package:go_router/go_router.dart';
 import '../auth/auth_service.dart';
@@ -171,6 +172,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
         return Scaffold(
           appBar: AppBar(
             automaticallyImplyLeading: false,
+            titleSpacing: AppDimens.lg,
             title: Row(
               mainAxisSize: MainAxisSize.min,
               children: [

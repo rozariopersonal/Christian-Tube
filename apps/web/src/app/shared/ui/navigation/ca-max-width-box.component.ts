@@ -19,16 +19,15 @@ export type CaWidthVariant = 'reading' | 'standard' | 'player' | 'ultra';
       }
 
       .ca-max-box {
+        box-sizing: border-box;
         width: 100%;
         margin-inline: auto;
       }
 
-      .width-reading,
-      .width-standard,
-      .width-player,
-      .width-ultra {
-        max-width: none;
-      }
+      .width-reading { max-inline-size: var(--layout-width-reading); }
+      .width-standard { max-inline-size: var(--layout-width-standard); }
+      .width-player { max-inline-size: var(--layout-width-player); }
+      .width-ultra { max-inline-size: var(--layout-width-ultra); }
 
       .is-padded {
         padding-inline: var(--space-4);

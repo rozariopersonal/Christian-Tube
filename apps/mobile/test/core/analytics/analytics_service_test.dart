@@ -8,6 +8,8 @@ import 'package:mobile/core/analytics/analytics_service.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 void main() {
+  final expectedTzOffsetMinutes = DateTime.now().timeZoneOffset.inMinutes;
+
   TestWidgetsFlutterBinding.ensureInitialized();
 
   setUp(() {
@@ -237,6 +239,61 @@ void main() {
       expect((sentBatches.first['events'] as List).first['actionName'], 'video_play');
     });
 
+    test('keeps the capture version of offline events after an app upgrade',
+        () async {
+      final now = DateTime.utc(2026, 1, 1, 12);
+      final queue = AnalyticsQueue();
+      await queue.load();
+
+      // Old queues did not record an event-level version.
+      await queue.enqueue(
+        AnalyticsEvent(
+          eventType: 'feature_action',
+          featureKey: 'video_player',
+          actionName: 'legacy',
+          clientTimestamp: now.toIso8601String(),
+        ),
+      );
+      final oldBuild = AnalyticsService.forTesting(
+        queue: queue,
+        appVersionOverride: '2.0.0',
+        platformOverride: 'android',
+        clock: () => now,
+        sender: (_) async => throw Exception('offline'),
+      );
+      await oldBuild.initialize();
+      oldBuild.trackFeatureAction('video_player', 'captured_offline');
+      await oldBuild.flush();
+
+      final prefs = await SharedPreferences.getInstance();
+      final persisted = jsonDecode(
+        prefs.getString(AnalyticsQueue.storageKey)!,
+      ) as List;
+      expect(persisted.first.containsKey('appVersion'), isFalse);
+      expect(persisted.last['appVersion'], '2.0.0');
+
+      final sent = <Map<String, dynamic>>[];
+      final newBuild = AnalyticsService.forTesting(
+        queue: AnalyticsQueue(),
+        appVersionOverride: '2.1.0',
+        platformOverride: 'android',
+        clock: () => now.add(const Duration(hours: 12)),
+        sender: (payload) async => sent.add(payload),
+      );
+      await newBuild.initialize();
+      newBuild.trackFeatureAction('video_player', 'after_upgrade');
+      await newBuild.flush();
+
+      final batch = sent.single;
+      expect(batch['appVersion'], '2.1.0');
+      final events = (batch['events'] as List).cast<Map<String, dynamic>>();
+      expect(events.map((event) => event['appVersion']), [null, '2.0.0', '2.1.0']);
+      expect(events.first.containsKey('appVersion'), isFalse);
+      expect(events[1]['clientTimestamp'], now.toIso8601String());
+      expect(events[1]['metadata']['tzOffsetMinutes'], expectedTzOffsetMinutes);
+      expect(newBuild.queuedCount, 0);
+    });
+
     test('enforces 500-event ring buffer cap dropping oldest events', () async {
       final queue = AnalyticsQueue();
       await queue.load();
@@ -362,6 +419,7 @@ void main() {
         'nudgeId': 'nudge-1',
         'cohort': 'video_heavy',
         'triggerReason': 'post_watch',
+        'tzOffsetMinutes': expectedTzOffsetMinutes,
       });
     });
   });
@@ -469,7 +527,7 @@ void main() {
         'status': 'ok',
         'resultCount': 5,
         'topScore': 0.91,
-        'avgScore': 0.78,
+        'avgScore': closeTo(0.78, 0.0001),
         'latencyMs': 185,
         'queryLength': 21,
         'wordCount': 4,
@@ -478,6 +536,7 @@ void main() {
         'degraded': false,
         'isExpandedQuery': true,
         'isReformulation': true,
+        'tzOffsetMinutes': expectedTzOffsetMinutes,
       });
 
       final empty = events.last;
@@ -568,6 +627,7 @@ void main() {
         'outputLength': 64,
         'changedQuery': true,
         'queryChanged': true,
+        'tzOffsetMinutes': expectedTzOffsetMinutes,
       });
 
       final cache = events[1]['metadata'] as Map<String, dynamic>;

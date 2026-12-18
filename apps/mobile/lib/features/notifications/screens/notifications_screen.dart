@@ -1,5 +1,8 @@
 import 'dart:async';
 import 'package:flutter/material.dart';
+
+import '../../../core/dimens.dart';
+import '../../../core/layout/content_width.dart';
 import 'package:go_router/go_router.dart';
 import '../../../core/models/video.dart';
 import '../../playlists/services/watch_later_service.dart';
@@ -162,6 +165,8 @@ class _NotificationsScreenState extends State<NotificationsScreen> {
 
     return Scaffold(
       appBar: AppBar(
+        automaticallyImplyLeading: false,
+        titleSpacing: AppDimens.lg,
         title: const Text('Notifications'),
         bottom: _service.error == null
             ? null
@@ -180,7 +185,18 @@ class _NotificationsScreenState extends State<NotificationsScreen> {
             ),
         ],
       ),
-      body: RefreshIndicator(
+      body: MaxWidthBox(
+        child: _buildInbox(context, items, colorScheme),
+      ),
+    );
+  }
+
+  Widget _buildInbox(
+    BuildContext context,
+    List<UserNotificationItem> items,
+    ColorScheme colorScheme,
+  ) {
+    return RefreshIndicator(
         onRefresh: _refreshInbox,
         child: _service.isLoading && items.isEmpty
             ? const Center(child: CircularProgressIndicator())
@@ -395,7 +411,6 @@ class _NotificationsScreenState extends State<NotificationsScreen> {
                       );
                     },
                   ),
-      ),
     );
   }
 }

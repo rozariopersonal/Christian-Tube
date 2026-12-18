@@ -1,5 +1,7 @@
+import { CaEmptyStateComponent } from '../../../shared/ui/feedback/ca-empty-state.component';
+import { CaErrorStateComponent } from '../../../shared/ui/feedback/ca-error-state.component';
 import { Component, DestroyRef, OnInit, computed, effect, inject, signal } from '@angular/core';
-import { FormsModule } from '@angular/forms';
+import { SearchInputComponent } from '../../../shared/ui/search-input.component';
 import { RouterLink } from '@angular/router';
 import { AuthService } from '../../../core/auth/auth.service';
 import { WebAnalyticsService } from '../../../core/analytics/web-analytics.service';
@@ -11,48 +13,51 @@ import {
   canonicalLanguageCode,
   languageMetaFromCode,
 } from '../../../shared/ui/language-meta';
+import { CaIconButtonComponent } from '../../../shared/ui/primitives/ca-icon-button.component';
 import { AudioLibraryService } from '../services/audio-library.service';
 import { AudioPlayerService } from '../services/audio-player.service';
 
 @Component({
   selector: 'app-audio-library',
   standalone: true,
-  imports: [FormsModule, RouterLink, LanguageDropdownComponent],
+  imports: [
+    CaEmptyStateComponent,
+    CaErrorStateComponent,
+    SearchInputComponent,
+    RouterLink,
+    LanguageDropdownComponent,
+    CaIconButtonComponent,
+  ],
   template: `
     <div class="audio-page max-width-box">
       <header class="page-head">
         <div class="head-title-row">
           <h1 class="font-display">Audio Library</h1>
           <a
-            class="icon-btn"
+            class="icon-btn action-target"
             [routerLink]="auth.isAdmin() ? '/curated-videos' : '/submit-video'"
             [queryParams]="{ kind: format() === 'songs' ? 'SONG' : 'VIDEO' }"
             [attr.aria-label]="auth.isAdmin() ? 'Add' : 'New'"
             [title]="auth.isAdmin() ? 'Add' : 'New'"
           >
-            <span class="material-symbols-rounded">add</span>
+            <span class="material-symbols-rounded" aria-hidden="true">add</span>
           </a>
-          <button
-            type="button"
-            class="icon-btn"
-            title="Refresh Library"
-            (click)="library.loadCatalog(true)"
-          >
-            <span class="material-symbols-rounded">refresh</span>
-          </button>
+          <ca-icon-button
+            icon="refresh"
+            label="Refresh Library"
+            (clicked)="library.loadCatalog(true)"
+          />
         </div>
 
         <div class="header-filters">
           @if (screen.isCompact()) {
-            <div class="search-box">
-              <span class="material-symbols-rounded">search</span>
-              <input
-                type="search"
-                placeholder="Search series or speakers..."
-                [ngModel]="search()"
-                (ngModelChange)="search.set($event)"
-              />
-            </div>
+            <app-search-input
+              class="search-box"
+              label="Search audio"
+              placeholder="Search series or speakers..."
+              [value]="search()"
+              (valueChange)="search.set($event)"
+            />
           }
           <div class="lang-strip">
             <button
@@ -112,14 +117,11 @@ import { AudioPlayerService } from '../services/audio-player.service';
       }
 
       @if (library.loading()) {
-        <p class="status-msg">Loading audio series...</p>
+        <p class="status-msg" role="status">Loading audio series...</p>
       } @else if (library.error()) {
-        <div class="status-msg">
-          <p>{{ library.error() }}</p>
-          <button type="button" class="pill-chip active" (click)="library.loadCatalog(true)">
-            Retry
-          </button>
-        </div>
+        <ca-error-state title="Could not load audio" [message]="library.error() ?? ''" (retry)="library.loadCatalog(true)" />
+      } @else if (displayedSeries().length === 0) {
+        <ca-empty-state icon="headphones" title="No audio series found." />
       } @else {
         <div class="series-grid">
           @for (s of displayedSeries(); track s.id) {
@@ -146,6 +148,9 @@ import { AudioPlayerService } from '../services/audio-player.service';
   `,
   styles: [
     `
+      .search-box {
+        flex: 1 1 100%;
+      }
       .audio-page {
         padding-top: 16px;
         padding-bottom: 84px;
@@ -162,6 +167,7 @@ import { AudioPlayerService } from '../services/audio-player.service';
 
       .head-title-row {
         display: flex;
+        flex-wrap: wrap;
         align-items: center;
         gap: 8px;
       }
@@ -194,25 +200,6 @@ import { AudioPlayerService } from '../services/audio-player.service';
         display: none;
       }
 
-      .search-box {
-        flex: 1;
-        min-width: 200px;
-        display: flex;
-        align-items: center;
-        gap: 8px;
-        height: 42px;
-        padding: 0 12px;
-        background-color: var(--surface);
-        border: 1px solid var(--surface-border);
-        border-radius: var(--radius-md);
-      }
-
-      .search-box input {
-        flex: 1;
-        border: none;
-        outline: none;
-        background: transparent;
-      }
 
       .lang-select {
         height: 42px;

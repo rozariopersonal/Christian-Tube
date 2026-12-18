@@ -19,7 +19,7 @@ import { SongsService } from '../../songs/services/songs.service';
   imports: [RouterLink, BookCardComponent],
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
-    <div class="max-width-box library-page">
+    <div class="max-width-box library-page max-width-box--standard">
       <header class="page-head">
         <div>
           <h1 class="font-display">Library</h1>
@@ -37,11 +37,11 @@ import { SongsService } from '../../songs/services/songs.service';
       </header>
 
       @if (availableLanguages().length > 1) {
-        <div class="lang-strip" role="tablist" aria-label="Library languages">
+        <div class="lang-strip" role="group" aria-label="Library languages">
           <button
             type="button"
             class="pill-chip"
-            [class.active]="selectedLang() === 'all'"
+            [attr.aria-pressed]="selectedLang() === 'all'"
             (click)="selectedLang.set('all')"
           >
             All
@@ -50,7 +50,7 @@ import { SongsService } from '../../songs/services/songs.service';
             <button
               type="button"
               class="pill-chip"
-              [class.active]="selectedLang() === code"
+              [attr.aria-pressed]="selectedLang() === code"
               (click)="selectedLang.set(code)"
             >
               {{ langName(code) }}

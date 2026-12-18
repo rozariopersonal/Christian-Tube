@@ -1,12 +1,13 @@
 import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
 
+import '../../../core/layout/content_width.dart';
 import '../../../core/models/video.dart';
 import '../../../core/theme/app_tokens.dart';
 import '../../playlists/services/playlist_service.dart';
 import '../controllers/video_queue_controller.dart';
 
-/// Full-width bottom sheet displaying the active "Play Now" video queue with
+/// Adaptive bottom sheet displaying the active "Play Now" video queue with
 /// live reordering, item removal, clearing, and saving as a playlist.
 Future<void> showVideoQueueSheet(
   BuildContext context, {
@@ -19,11 +20,10 @@ Future<void> showVideoQueueSheet(
   final messenger = ScaffoldMessenger.maybeOf(context);
   final router = GoRouter.maybeOf(context);
 
-  return showModalBottomSheet<void>(
+  return showAdaptiveBottomSheet<void>(
     context: context,
     isScrollControlled: true,
     useSafeArea: true,
-    constraints: const BoxConstraints(maxWidth: double.infinity),
     backgroundColor: Colors.transparent,
     builder: (ctx) {
       final tokens = ctx.tokens;

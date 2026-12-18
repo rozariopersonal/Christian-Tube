@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 
+import '../../../shared/ui/app_search_field.dart';
 import '../../../core/layout/content_width.dart';
 import '../../../core/theme/app_tokens.dart';
 import '../../../shared/ui/app_choice_chip.dart';
@@ -101,37 +102,22 @@ class _BibleSearchScreenState extends State<BibleSearchScreen> {
   @override
   Widget build(BuildContext context) {
     final tokens = context.tokens;
-    final theme = Theme.of(context);
     final state = _controller.state;
 
     return Scaffold(
       backgroundColor: tokens.background,
       appBar: AppBar(
         automaticallyImplyLeading: false,
-        title: TextField(
+        title: AppSearchField(
           controller: _textController,
           autofocus: _textController.text.isEmpty,
-          textInputAction: TextInputAction.search,
-          onChanged: (_) => setState(() {}),
+          label: 'Search Bible',
+          hintText: 'Search verses, topics, or John 3:16...',
+          showSearchIcon: false,
           onSubmitted: _submitSearch,
-          decoration: InputDecoration(
-            hintText: 'Search verses, topics, or John 3:16...',
-            border: InputBorder.none,
-            hintStyle: theme.textTheme.bodyMedium?.copyWith(
-              color: tokens.onSurfaceMuted,
-            ),
-          ),
+          onClear: _controller.clear,
         ),
         actions: [
-          if (_textController.text.isNotEmpty)
-            IconButton(
-              icon: const Icon(Icons.clear),
-              tooltip: 'Clear',
-              onPressed: () {
-                _textController.clear();
-                _controller.clear();
-              },
-            ),
           IconButton(
             icon: const Icon(Icons.search),
             tooltip: 'Search Bible',

@@ -17,7 +17,7 @@ import { VideoWatchedOverlaysComponent } from './video-watched-overlays.componen
   standalone: true,
   imports: [RouterLink, VideoWatchedOverlaysComponent, CaAvatarComponent, CaBadgeComponent],
   template: `
-    <article class="video-card" (mouseleave)="menuOpen.set(false)">
+    <article class="video-card" (mouseleave)="dismissActionsOnPointerExit($event)">
       <a class="thumb-wrap" [routerLink]="['/watch', video().id]">
         <img
           class="thumb"
@@ -89,10 +89,13 @@ import { VideoWatchedOverlaysComponent } from './video-watched-overlays.componen
           </p>
         </div>
 
-        <div class="card-menu-wrap">
+        <div class="card-menu-wrap" (keydown.escape)="closeActions($event, menuTrigger)"
+          (focusout)="dismissActionsOnFocusOut($event)">
           <button
             type="button"
+            #menuTrigger
             class="more-btn"
+            [attr.aria-expanded]="menuOpen()"
             aria-label="Video actions"
             (click)="$event.stopPropagation(); menuOpen.set(!menuOpen())"
           >
@@ -101,32 +104,32 @@ import { VideoWatchedOverlaysComponent } from './video-watched-overlays.componen
 
           @if (menuOpen()) {
             <div class="card-menu" (click)="$event.stopPropagation()">
-              <button type="button" class="card-menu-item" (click)="addToQueue()">
+              <button type="button" class="card-menu-item" (click)="menuTrigger.focus(); addToQueue()">
                 <span class="material-symbols-rounded">queue_music</span>
                 Add to queue
               </button>
-              <button type="button" class="card-menu-item" (click)="toggleWatchLater()">
+              <button type="button" class="card-menu-item" (click)="menuTrigger.focus(); toggleWatchLater()">
                 <span class="material-symbols-rounded">
                   {{ isSaved() ? 'bookmark_remove' : 'watch_later' }}
                 </span>
                 {{ isSaved() ? 'Remove from Watch Later' : 'Save to Watch Later' }}
               </button>
-              <button type="button" class="card-menu-item" (click)="saveToPlaylist()">
+              <button type="button" class="card-menu-item" (click)="menuTrigger.focus(); saveToPlaylist()">
                 <span class="material-symbols-rounded">playlist_add</span>
                 Save to playlist
               </button>
-              <button type="button" class="card-menu-item" (click)="toggleWatched()">
+              <button type="button" class="card-menu-item" (click)="menuTrigger.focus(); toggleWatched()">
                 <span class="material-symbols-rounded">
                   {{ isWatched() ? 'visibility_off' : 'check_circle' }}
                 </span>
                 {{ isWatched() ? 'Mark as unwatched' : 'Mark as watched' }}
               </button>
-              <button type="button" class="card-menu-item" (click)="share()">
+              <button type="button" class="card-menu-item" (click)="menuTrigger.focus(); share()">
                 <span class="material-symbols-rounded">share</span>
                 Share
               </button>
               @if (video().channelId) {
-                <button type="button" class="card-menu-item" (click)="goToChannel()">
+                <button type="button" class="card-menu-item" (click)="menuTrigger.focus(); goToChannel()">
                   <span class="material-symbols-rounded">tv</span>
                   Go to channel
                 </button>
@@ -313,6 +316,25 @@ export class VideoCardComponent {
 
   timeLabel(): string {
     return formatTimeAgo(this.video().publishedAt);
+  }
+
+  dismissActionsOnPointerExit(event: MouseEvent): void {
+    const card = event.currentTarget as HTMLElement;
+    if (!card.querySelector('.card-menu:focus-within')) this.menuOpen.set(false);
+  }
+
+  closeActions(event: Event, trigger: HTMLButtonElement): void {
+    if (!this.menuOpen()) return;
+    event.stopPropagation();
+    this.menuOpen.set(false);
+    trigger.focus();
+  }
+
+  dismissActionsOnFocusOut(event: FocusEvent): void {
+    const wrap = event.currentTarget as HTMLElement;
+    if (!(event.relatedTarget instanceof Node) || !wrap.contains(event.relatedTarget)) {
+      this.menuOpen.set(false);
+    }
   }
 
   addToQueue(): void {

@@ -1,18 +1,21 @@
 import { Component, computed, inject, input, output, signal } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { ContentPreferencesService } from '../../core/services/content-preferences.service';
+import { NativeModalDirective } from './native-modal.directive';
 import { countNoun, languageMetaFromCode } from './language-meta';
 
 @Component({
   selector: 'app-language-dropdown',
   standalone: true,
-  imports: [FormsModule],
+  imports: [FormsModule, NativeModalDirective],
   template: `
     <button
       type="button"
       class="lang-trigger"
       (click)="openSheet()"
       [attr.aria-label]="headerTitle()"
+      [attr.aria-expanded]="open()"
+      aria-haspopup="dialog"
     >
       <span class="trigger-icon">
         <span class="material-symbols-rounded">translate</span>
@@ -27,14 +30,14 @@ import { countNoun, languageMetaFromCode } from './language-meta';
     </button>
 
     @if (open()) {
-      <div class="modal-backdrop" (click)="open.set(false)">
-        <div class="modal-panel lang-sheet" (click)="$event.stopPropagation()">
+      <dialog appNativeModal class="modal-panel lang-sheet" [attr.aria-label]="headerTitle()"
+        (modalDismiss)="open.set(false)">
           <div class="sheet-head">
             <div class="head-left">
               <span class="material-symbols-rounded head-icon">translate</span>
               <h2 class="font-display">{{ headerTitle() }}</h2>
             </div>
-            <button type="button" class="icon-btn" (click)="open.set(false)">
+            <button type="button" class="icon-btn" aria-label="Close" autofocus (click)="open.set(false)">
               <span class="material-symbols-rounded">close</span>
             </button>
           </div>
@@ -45,6 +48,7 @@ import { countNoun, languageMetaFromCode } from './language-meta';
               <input
                 type="search"
                 placeholder="Search languages..."
+                aria-label="Search languages"
                 [ngModel]="search()"
                 (ngModelChange)="search.set($event)"
               />
@@ -142,8 +146,7 @@ import { countNoun, languageMetaFromCode } from './language-meta';
               Apply
             </button>
           </div>
-        </div>
-      </div>
+      </dialog>
     }
   `,
   styles: [
@@ -221,9 +224,24 @@ import { countNoun, languageMetaFromCode } from './language-meta';
         font-size: 18px;
       }
 
+      dialog:not([open]) { display: none; }
+      dialog::backdrop { background-color: var(--barrier); }
+
       .lang-sheet {
+        position: fixed;
+        inset: auto 0 0;
+        margin: 0 auto;
+        height: fit-content;
         padding: 18px;
         gap: 12px;
+      }
+
+      @media (min-width: 600px) {
+        .lang-sheet {
+          inset: 0;
+          margin: auto;
+          width: calc(100% - 2 * var(--space-6));
+        }
       }
 
       .sheet-head {
