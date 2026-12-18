@@ -3,6 +3,7 @@ on:
   push:
     branches: [agent/flutter-coverage-teardown-probe]
     paths: [".github/workflows/flutter-teardown-probe.yml"]
+# This diagnostic branch never participates in the required gate or releases.
 permissions:
   contents: read
 jobs:
