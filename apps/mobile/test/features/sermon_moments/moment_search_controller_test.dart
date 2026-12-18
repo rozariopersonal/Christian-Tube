@@ -22,6 +22,8 @@ SermonMoment _moment(String id, int start, double score) => SermonMoment(
     );
 
 void main() {
+  final expectedTzOffsetMinutes = DateTime.now().timeZoneOffset.inMinutes;
+
   TestWidgetsFlutterBinding.ensureInitialized();
 
   setUp(() {
@@ -154,7 +156,7 @@ void main() {
       'score': 0.88,
       'videoId': 'vid-1',
       'latencySinceSearchMs': 2500,
-      'tzOffsetMinutes': 330,
+      'tzOffsetMinutes': expectedTzOffsetMinutes,
     });
   });
 

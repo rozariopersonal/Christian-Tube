@@ -8,6 +8,8 @@ import 'package:mobile/core/analytics/analytics_service.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 void main() {
+  final expectedTzOffsetMinutes = DateTime.now().timeZoneOffset.inMinutes;
+
   TestWidgetsFlutterBinding.ensureInitialized();
 
   setUp(() {
@@ -362,7 +364,7 @@ void main() {
         'nudgeId': 'nudge-1',
         'cohort': 'video_heavy',
         'triggerReason': 'post_watch',
-        'tzOffsetMinutes': 330,
+        'tzOffsetMinutes': expectedTzOffsetMinutes,
       });
     });
   });
@@ -470,7 +472,7 @@ void main() {
         'status': 'ok',
         'resultCount': 5,
         'topScore': 0.91,
-        'avgScore': 0.78,
+        'avgScore': closeTo(0.78, 0.0001),
         'latencyMs': 185,
         'queryLength': 21,
         'wordCount': 4,
@@ -479,7 +481,7 @@ void main() {
         'degraded': false,
         'isExpandedQuery': true,
         'isReformulation': true,
-        'tzOffsetMinutes': 330,
+        'tzOffsetMinutes': expectedTzOffsetMinutes,
       });
 
       final empty = events.last;
@@ -570,7 +572,7 @@ void main() {
         'outputLength': 64,
         'changedQuery': true,
         'queryChanged': true,
-        'tzOffsetMinutes': 330,
+        'tzOffsetMinutes': expectedTzOffsetMinutes,
       });
 
       final cache = events[1]['metadata'] as Map<String, dynamic>;
