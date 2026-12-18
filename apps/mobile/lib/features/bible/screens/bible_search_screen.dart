@@ -4,7 +4,6 @@ import 'package:flutter/material.dart';
 
 import '../../../core/layout/content_width.dart';
 import '../../../core/theme/app_tokens.dart';
-import '../../../shared/ui/app_choice_chip.dart';
 import '../../../shared/ui/bible_version_pill.dart';
 import '../../../shared/ui/pill_search_field.dart';
 import '../../../shared/ui/search_layout.dart';
@@ -296,9 +295,9 @@ class _BibleSearchScreenState extends State<BibleSearchScreen> {
                     child: Semantics(
                       liveRegion: true,
                       child: Text(
-                        '${hits.length} result${hits.length == 1 ? '' : 's'} · '
-                        '${state.versionId.toUpperCase()}',
-                        maxLines: 1,
+                        '${hits.length} result${hits.length == 1 ? '' : 's'} '
+                        'for “${state.query}”',
+                        maxLines: 3,
                         overflow: TextOverflow.ellipsis,
                         style: theme.textTheme.bodySmall?.copyWith(
                           color: tokens.onSurfaceMuted,
@@ -354,44 +353,75 @@ class _FilterBar extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    // The current book is contextual. Keep all scope labels visible instead
-    // of clipping a horizontal strip at narrow widths or large text sizes.
-    final order = [
+    final tokens = context.tokens;
+    final options = [
+      BibleSearchScope.all,
       if (scopes.contains(BibleSearchScope.book)) BibleSearchScope.book,
       if (scopes.contains(BibleSearchScope.ot)) BibleSearchScope.ot,
       if (scopes.contains(BibleSearchScope.nt)) BibleSearchScope.nt,
-      if (scopes.contains(BibleSearchScope.all)) BibleSearchScope.all,
     ];
+    String labelFor(BibleSearchScope scope) => scope == BibleSearchScope.book
+        ? currentBookLabel ?? scope.label
+        : scope.label;
+    final scopeLabel = labelFor(selectedScope);
 
-    return Column(
-      mainAxisSize: MainAxisSize.min,
-      crossAxisAlignment: CrossAxisAlignment.start,
+    return Row(
       children: [
-        Semantics(
-          label: 'Bible search scope',
-          container: true,
-          explicitChildNodes: true,
-          child: Wrap(
-            spacing: 8,
-            runSpacing: 6,
-            children: [
-              for (final scope in order)
-                AppChoiceChip(
-                  label: scope == BibleSearchScope.book
-                      ? currentBookLabel ?? scope.label
-                      : scope.label,
-                  selected: scope == selectedScope,
-                  onSelected: (_) => onSelectScope(scope),
+        Flexible(
+          flex: 5,
+          child: PopupMenuButton<BibleSearchScope>(
+            tooltip: 'Bible search scope: $scopeLabel',
+            initialValue: selectedScope,
+            onSelected: onSelectScope,
+            itemBuilder: (_) => [
+              for (final scope in options)
+                CheckedPopupMenuItem(
+                  value: scope,
+                  checked: scope == selectedScope,
+                  child: Text(labelFor(scope)),
                 ),
             ],
+            child: Container(
+              constraints: const BoxConstraints(minHeight: kMinInteractiveDimension),
+              padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
+              decoration: BoxDecoration(
+                color: tokens.surfaceVariant,
+                border: Border.all(color: tokens.surfaceBorder),
+                borderRadius: BorderRadius.circular(24),
+              ),
+              child: Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Flexible(
+                    child: Text(
+                      scopeLabel,
+                      maxLines: 2,
+                      overflow: TextOverflow.ellipsis,
+                      style: Theme.of(context).textTheme.labelLarge,
+                    ),
+                  ),
+                  const SizedBox(width: 4),
+                  Icon(
+                    Icons.keyboard_arrow_down_rounded,
+                    size: 16,
+                    color: tokens.onSurfaceMuted,
+                  ),
+                ],
+              ),
+            ),
           ),
         ),
-        const SizedBox(height: 6),
-        BibleVersionPill(
-          activeVersionId: activeVersionId,
-          onSelectVersion: onSelectVersion,
-          showFullVersionName: true,
-          showNativeScript: false,
+        const SizedBox(width: 8),
+        Flexible(
+          flex: 7,
+          child: BibleVersionPill(
+            activeVersionId: activeVersionId,
+            onSelectVersion: onSelectVersion,
+            showFullVersionName: true,
+            showTranslationPrefix: false,
+            showLeadingIcon: false,
+            showNativeScript: false,
+          ),
         ),
       ],
     );
