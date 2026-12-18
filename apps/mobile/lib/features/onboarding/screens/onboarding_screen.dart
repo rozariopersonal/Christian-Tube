@@ -414,7 +414,10 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
         );
       case 3:
         return OnboardingChannelsCard(
-          channels: _controller.filteredChannels,
+          channels: _controller.allChannels,
+          bulkChannelIds: _controller.filteredChannels.map((c) => c.id).toSet(),
+          preferredLanguages: state.selectedLanguages,
+          account: widget.authService.currentUser?.email,
           selectedChannelIds: state.selectedChannelIds,
           languageNames: languageNames,
           isLoading: state.isLoadingChannels,
