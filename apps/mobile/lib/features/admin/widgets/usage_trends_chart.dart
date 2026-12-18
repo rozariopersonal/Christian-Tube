@@ -516,9 +516,11 @@ class _LegendSwatchItem extends StatelessWidget {
           ),
         ),
         const SizedBox(width: 6),
-        Text(
-          label,
-          style: TextStyle(fontSize: 13, color: tokens.onSurfaceMuted),
+        Flexible(
+          child: Text(
+            label,
+            style: TextStyle(fontSize: 13, color: tokens.onSurfaceMuted),
+          ),
         ),
       ],
     );
@@ -546,9 +548,11 @@ class _LegendLineItem extends StatelessWidget {
           ),
         ),
         const SizedBox(width: 6),
-        Text(
-          label,
-          style: TextStyle(fontSize: 13, color: tokens.onSurfaceMuted),
+        Flexible(
+          child: Text(
+            label,
+            style: TextStyle(fontSize: 13, color: tokens.onSurfaceMuted),
+          ),
         ),
       ],
     );
