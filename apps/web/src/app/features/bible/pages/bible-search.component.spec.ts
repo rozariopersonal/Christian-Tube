@@ -85,6 +85,21 @@ describe('Bible search page layout', () => {
     expect(root.querySelector('.empty-card')).toBeNull();
   });
 
+  it('keeps the accepted query and field when switching Bible scope', async () => {
+    search.mockResolvedValue({ results: [] });
+    const fixture = setup({ q: 'grace', scope: 'all' });
+    await vi.waitFor(() => expect(search).toHaveBeenCalledOnce());
+    const root = fixture.nativeElement as HTMLElement;
+    const field = root.querySelector('input');
+    root.querySelector<HTMLButtonElement>('button[aria-label="Old Testament"]')!.click();
+    await vi.waitFor(() => expect(search).toHaveBeenCalledTimes(2));
+    fixture.detectChanges();
+    expect(fixture.componentInstance.activeQuery()).toBe('grace');
+    expect(fixture.componentInstance.scope()).toBe('ot');
+    expect(root.querySelector('input')).toBe(field);
+    expect(root.querySelector('app-search-layout.is-docked')).not.toBeNull();
+  });
+
   it('keeps typing idle, docks on valid submission, and clears an in-flight search safely', async () => {
     let resolve!: (value: unknown) => void;
     search.mockImplementation(() => new Promise((done) => { resolve = done; }));
