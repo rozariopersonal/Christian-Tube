@@ -8,9 +8,10 @@ import 'library_languages_controller.dart';
 /// or Content Languages preferences, so leaving this page resets its chips.
 class LibraryPageLanguages extends ChangeNotifier {
   LibraryPageLanguages(this.controller)
-      : _preferences = identical(controller, LibraryLanguagesController.instance)
-            ? UserPreferenceService.instance
-            : null {
+      : _preferences =
+            identical(controller, LibraryLanguagesController.instance)
+                ? UserPreferenceService.instance
+                : null {
     controller.addListener(_onGlobalChanged);
     _preferences?.addListener(_onGlobalChanged);
   }
@@ -48,8 +49,10 @@ class LibraryPageLanguages extends ChangeNotifier {
 
   /// Called as part of the catalog's existing load/refresh notification.
   void setCatalogue(Iterable<String> values) {
-    _offered = values.map(_code)
-        .where((code) => code.isNotEmpty && code != 'all')
+    _offered = values
+        .map(_code)
+        .where((code) =>
+            code != 'all' && LanguageMeta.allLanguages.containsKey(code))
         .toSet();
     _local.retainAll(choices);
   }
