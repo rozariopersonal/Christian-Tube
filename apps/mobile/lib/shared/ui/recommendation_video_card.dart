@@ -1,9 +1,12 @@
 import 'package:cached_network_image/cached_network_image.dart';
 import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
+import '../../core/dimens.dart';
 import '../../core/models/video.dart';
 import '../../core/theme/app_tokens.dart';
 import '../../core/utils/formatters.dart';
+import 'media_card_title.dart';
+import 'video_card_chrome.dart';
 import 'video_options_bottom_sheet.dart';
 import 'video_thumbnail_overlays.dart';
 
@@ -47,19 +50,10 @@ class RecommendationVideoCard extends StatelessWidget {
                         ),
                       ),
                     ),
-                    if (video.duration != null && video.duration!.isNotEmpty && video.duration != '0:00')
-                      Positioned(
-                        right: 4,
-                        bottom: 4,
-                        child: ThumbnailGlassBadge(
-                          padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 2),
-                          borderRadius: 4,
-                          child: Text(
-                            video.duration!,
-                            style: TextStyle(color: tokens.onScrim, fontSize: 10, fontWeight: FontWeight.bold),
-                          ),
-                        ),
-                      ),
+                    VideoThumbnailLabel(
+                      video: video,
+                      compact: true,
+                    ),
                     VideoWatchedOverlays(
                       videoId: video.id,
                       duration: video.duration,
@@ -71,15 +65,13 @@ class RecommendationVideoCard extends StatelessWidget {
                 ),
               ),
             ),
-            const SizedBox(width: 10),
+            const SizedBox(width: AppDimens.md),
             Expanded(
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  Text(
+                  MediaCardTitle(
                     video.title,
-                    maxLines: 2,
-                    overflow: TextOverflow.ellipsis,
                     style: theme.textTheme.bodySmall?.copyWith(
                       fontWeight: FontWeight.w600,
                     ),

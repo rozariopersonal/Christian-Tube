@@ -8,12 +8,14 @@ import {
 import { VideoLibraryService } from '../../features/videos/services/video-library.service';
 import { SaveToPlaylistModalService } from './save-to-playlist-modal.service';
 import { ToastService } from './toast.service';
+import { CaAvatarComponent } from './primitives/ca-avatar.component';
+import { CaBadgeComponent } from './primitives/ca-badge.component';
 import { VideoWatchedOverlaysComponent } from './video-watched-overlays.component';
 
 @Component({
   selector: 'app-video-card',
   standalone: true,
-  imports: [RouterLink, VideoWatchedOverlaysComponent],
+  imports: [RouterLink, VideoWatchedOverlaysComponent, CaAvatarComponent, CaBadgeComponent],
   template: `
     <article class="video-card" (mouseleave)="menuOpen.set(false)">
       <a class="thumb-wrap" [routerLink]="['/watch', video().id]">
@@ -24,12 +26,9 @@ import { VideoWatchedOverlaysComponent } from './video-watched-overlays.componen
           loading="lazy"
         />
         @if (video().isLive) {
-          <span class="badge live-badge">
-            <span class="material-symbols-rounded badge-icon">sensors</span>
-            LIVE
-          </span>
-        } @else if (video().duration && video().duration !== '0:00') {
-          <span class="badge duration-badge">{{ video().duration }}</span>
+          <ca-badge class="badge live-badge" variant="live" label="LIVE" />
+        } @else if (durationLabel() && durationLabel() !== '0:00') {
+          <ca-badge class="badge duration-badge" variant="duration" [label]="durationLabel()" />
         }
 
         <app-video-watched-overlays [videoId]="video().id" />
@@ -41,18 +40,12 @@ import { VideoWatchedOverlaysComponent } from './video-watched-overlays.componen
           [routerLink]="['/channels', video().channelId]"
           [attr.aria-label]="video().channelTitle"
         >
-          @if (video().channelAvatarUrl) {
-            <img
-              class="avatar"
-              [src]="video().channelAvatarUrl"
-              [alt]="video().channelTitle"
-              loading="lazy"
-            />
-          } @else {
-            <span class="avatar fallback">
-              {{ video().channelTitle.slice(0, 1).toUpperCase() }}
-            </span>
-          }
+          <ca-avatar
+            size="card"
+            [name]="video().channelTitle"
+            [imageUrl]="video().channelAvatarUrl"
+            aria-hidden="true"
+          />
         </a>
 
         <div class="meta-text">
@@ -176,43 +169,8 @@ import { VideoWatchedOverlaysComponent } from './video-watched-overlays.componen
 
       .badge {
         position: absolute;
-        right: 8px;
-        bottom: 8px;
-        padding: 2px 6px;
-        border-radius: 4px;
-        font-size: 11px;
-        font-weight: 600;
-        display: inline-flex;
-        align-items: center;
-        gap: 4px;
-      }
-
-      .duration-badge {
-        background-color: rgba(0, 0, 0, 0.85);
-        color: #ffffff;
-      }
-
-      .live-badge {
-        background-color: var(--error);
-        color: var(--on-error);
-        font-weight: 700;
-      }
-
-      .watched-badge {
-        left: 8px;
-        top: 8px;
-        right: auto;
-        bottom: auto;
-        background-color: rgba(0, 0, 0, 0.82);
-        color: #ffffff;
-      }
-
-      .watched-badge .badge-icon {
-        color: var(--accent);
-      }
-
-      .badge-icon {
-        font-size: 13px;
+        inset-inline-end: 8px;
+        inset-block-end: 8px;
       }
 
       .meta-row {
@@ -225,26 +183,8 @@ import { VideoWatchedOverlaysComponent } from './video-watched-overlays.componen
         flex-shrink: 0;
       }
 
-      .avatar {
-        width: 36px;
-        height: 36px;
-        border-radius: var(--radius-pill);
-        object-fit: cover;
-        display: block;
-        background-color: var(--surface-variant);
-      }
-
-      .avatar.fallback {
-        display: grid;
-        place-items: center;
-        font-weight: 700;
-        font-size: 14px;
-        color: var(--accent);
-        background-color: var(--accent-soft);
-      }
-
       .meta-text {
-        min-width: 0;
+        min-inline-size: 0;
         flex: 1;
       }
 
@@ -258,6 +198,7 @@ import { VideoWatchedOverlaysComponent } from './video-watched-overlays.componen
         font-weight: 600;
         line-height: 1.35;
         display: -webkit-box;
+        overflow-wrap: anywhere;
         -webkit-line-clamp: 2;
         -webkit-box-orient: vertical;
         overflow: hidden;
@@ -355,6 +296,7 @@ export class VideoCardComponent {
   private readonly toast = inject(ToastService);
   private readonly router = inject(Router);
 
+  readonly durationLabel = computed(() => this.video().duration?.trim() ?? '');
   readonly menuOpen = signal<boolean>(false);
   readonly isSaved = computed(() => this.library.isWatchLater(this.video().id));
   readonly watchStatus = computed(() => this.library.watchStatus(this.video().id));

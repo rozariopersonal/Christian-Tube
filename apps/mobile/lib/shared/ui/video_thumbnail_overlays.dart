@@ -8,7 +8,7 @@ import '../../features/playlists/services/watch_later_service.dart';
 import '../../features/profile/user_service.dart';
 
 /// Shared thumbnail overlays for Video and Short cards:
-/// - Top-left status badges (**Watched** or **N% · In progress**, plus
+/// - Top-start status badges (**Watched** or **N% · In progress**, plus
 ///   **Watch Later** and **Playlist** name badges when saved).
 /// - Bottom 5dp progress bar when playback progress is > 3%.
 class VideoWatchedOverlays extends StatelessWidget {
@@ -114,10 +114,10 @@ class VideoWatchedOverlays extends StatelessWidget {
           fit: StackFit.expand,
           children: [
             if (badges.isNotEmpty)
-              Positioned(
+              PositionedDirectional(
                 top: badgeTopOffset,
-                left: badgeLeftOffset,
-                right: compact ? 4 : 8,
+                start: badgeLeftOffset,
+                end: compact ? 4 : 8,
                 child: Wrap(
                   spacing: compact ? 4 : 5,
                   runSpacing: 4,

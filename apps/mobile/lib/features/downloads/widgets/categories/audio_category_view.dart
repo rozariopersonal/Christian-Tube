@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 
 import '../../../../core/dimens.dart';
 import '../../../../core/theme/app_tokens.dart';
+import '../../../../shared/ui/media_card_title.dart';
 import '../../controllers/downloads_controller.dart';
 import '../../models/download_category.dart';
 import '../../models/downloads_state.dart';
@@ -145,10 +146,8 @@ class AudioSeriesDownloadCard extends StatelessWidget {
                   crossAxisAlignment: CrossAxisAlignment.start,
                   mainAxisSize: MainAxisSize.min,
                   children: [
-                    Text(
+                    MediaCardTitle(
                       series.title,
-                      maxLines: 2,
-                      overflow: TextOverflow.ellipsis,
                       style: textTheme.titleSmall?.copyWith(
                         color: tokens.onSurface,
                         fontWeight: FontWeight.w700,

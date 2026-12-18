@@ -7,6 +7,8 @@ import '../../core/utils/formatters.dart';
 import '../../features/playlists/services/watch_later_service.dart';
 import '../../features/profile/user_service.dart';
 import 'channel_avatar.dart';
+import 'media_card_title.dart';
+import 'video_card_chrome.dart';
 import 'video_options_bottom_sheet.dart';
 import 'video_thumbnail_overlays.dart';
 
@@ -49,50 +51,9 @@ class VideoCard extends StatelessWidget {
                   ),
                 ),
               ),
-              if (video.duration != null && video.duration!.isNotEmpty && video.duration != '0:00')
-                Positioned(
-                  right: 8,
-                  bottom: 8,
-                  child: ThumbnailGlassBadge(
-                    padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
-                    borderRadius: 4,
-                    child: Text(
-                      video.duration!,
-                      style: TextStyle(
-                        color: tokens.onScrim,
-                        fontSize: 11,
-                        fontWeight: FontWeight.w600,
-                      ),
-                    ),
-                  ),
-                ),
-              if (video.isLive)
-                Positioned(
-                  right: 8,
-                  bottom: 8,
-                  child: Container(
-                    padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
-                    decoration: BoxDecoration(
-                      color: Theme.of(context).colorScheme.error,
-                      borderRadius: BorderRadius.circular(4),
-                    ),
-                    child: Row(
-                      mainAxisSize: MainAxisSize.min,
-                      children: [
-                        Icon(Icons.sensors, color: Theme.of(context).colorScheme.onError, size: 12),
-                        const SizedBox(width: 4),
-                        Text(
-                          'LIVE',
-                          style: TextStyle(
-                            color: Theme.of(context).colorScheme.onError,
-                            fontSize: 11,
-                            fontWeight: FontWeight.bold,
-                          ),
-                        ),
-                      ],
-                    ),
-                  ),
-                ),
+              VideoThumbnailLabel(
+                video: video,
+              ),
               Positioned.fill(
                 child: VideoWatchedOverlays(
                   videoId: video.id,
@@ -108,10 +69,8 @@ class VideoCard extends StatelessWidget {
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                Text(
+                MediaCardTitle(
                   video.title,
-                  maxLines: 2,
-                  overflow: TextOverflow.ellipsis,
                   style: theme.textTheme.bodyMedium?.copyWith(
                     fontWeight: FontWeight.w600,
                     height: 1.25,
@@ -344,38 +303,18 @@ class VideoGridCard extends StatelessWidget {
                     badgeTopOffset: 6,
                     badgeLeftOffset: 6,
                   ),
-                  if (video.duration != null &&
-                      video.duration!.isNotEmpty &&
-                      video.duration != '0:00')
-                    Positioned(
-                      right: 6,
-                      bottom: 6,
-                      child: ThumbnailGlassBadge(
-                        padding: const EdgeInsets.symmetric(
-                          horizontal: 5,
-                          vertical: 1,
-                        ),
-                        borderRadius: 4,
-                        child: Text(
-                          video.duration!,
-                          style: TextStyle(
-                            color: tokens.onScrim,
-                            fontSize: 11,
-                            fontWeight: FontWeight.w600,
-                          ),
-                        ),
-                      ),
-                    ),
+                  VideoThumbnailLabel(
+                    video: video,
+                    compact: true,
+                  ),
                 ],
               ),
             ),
           ),
           Padding(
             padding: const EdgeInsets.only(top: 8),
-            child: Text(
+            child: MediaCardTitle(
               video.title,
-              maxLines: 2,
-              overflow: TextOverflow.ellipsis,
               style: theme.textTheme.bodyMedium?.copyWith(
                 fontWeight: FontWeight.w600,
                 height: 1.25,

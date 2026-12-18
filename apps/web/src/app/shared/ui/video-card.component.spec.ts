@@ -57,6 +57,38 @@ describe('VideoLibraryService & VideoCardComponent watched badge/status', () => 
     TestBed.resetTestingModule();
   });
 
+  it('falls back for a failed avatar and tries a new channel image', () => {
+    fixture.componentRef.setInput('video', makeVideo({ channelAvatarUrl: 'one.png' }));
+    fixture.detectChanges();
+    const el = fixture.nativeElement as HTMLElement;
+    el.querySelector('.avatar-img')!.dispatchEvent(new Event('error'));
+    fixture.detectChanges();
+    expect(el.querySelector('.avatar-initial')?.textContent?.trim()).toBe('G');
+    expect(el.querySelector('.avatar-link')?.getAttribute('aria-label')).toBe('Grace Church');
+
+    fixture.componentRef.setInput('video', makeVideo({ channelTitle: '  தமிழ்', channelAvatarUrl: 'two.png' }));
+    fixture.detectChanges();
+    expect(el.querySelector('.avatar-img')?.getAttribute('src')).toBe('two.png');
+  });
+
+  it('treats live and duration as mutually exclusive passive badges', () => {
+    const el = fixture.nativeElement as HTMLElement;
+    fixture.componentRef.setInput('video', makeVideo({ duration: ' 10:00 ', isLive: true }));
+    fixture.detectChanges();
+    expect(el.querySelector('.live-badge')?.textContent?.trim()).toContain('LIVE');
+    expect(el.querySelector('.duration-badge')).toBeNull();
+    expect(el.querySelector('.live-badge button')).toBeNull();
+
+    fixture.componentRef.setInput('video', makeVideo({ duration: ' 10:00 ' }));
+    fixture.detectChanges();
+    expect(el.querySelector('.duration-badge')?.textContent?.trim()).toBe('10:00');
+    expect(el.querySelector('.live-badge')).toBeNull();
+
+    fixture.componentRef.setInput('video', makeVideo({ duration: ' 0:00 ' }));
+    fixture.detectChanges();
+    expect(el.querySelector('.duration-badge')).toBeNull();
+  });
+
   it('shows no watched badge or status for unwatched videos', () => {
     const video = makeVideo();
     fixture.componentRef.setInput('video', video);
