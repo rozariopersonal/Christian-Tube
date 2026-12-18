@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import '../../core/theme/app_tokens.dart';
 import '../../features/engines/scripture/models/bible_version_meta.dart';
 import 'bible_version_native_names.dart';
+import '../services/bible_language_codes.dart';
 import 'pill_search_field.dart';
 
 /// Filters the catalog to global language preferences, retaining the active version.
@@ -12,11 +13,11 @@ class BibleTranslationCatalog {
     Iterable<String> languages,
     String activeId,
   ) {
-    final codes = languages.map((e) => e.trim().toLowerCase()).toSet();
+    final codes = languages.map(canonicalBibleLanguage).toSet();
     final seen = <String>{};
     return catalog.where((v) {
       final id = v.id.toUpperCase();
-      return (codes.contains(v.languageCode.toLowerCase()) ||
+      return (codes.contains(canonicalBibleLanguage(v.languageCode)) ||
               id == activeId.toUpperCase()) &&
           seen.add(id);
     }).toList();
@@ -129,7 +130,9 @@ class _BibleTranslationListState extends State<BibleTranslationList> {
                   padding: const EdgeInsets.all(24),
                   child: Text(
                     'No matching translations',
-                    style: Theme.of(context).textTheme.bodyMedium
+                    style: Theme.of(context)
+                        .textTheme
+                        .bodyMedium
                         ?.copyWith(color: tokens.onSurfaceMuted),
                   ),
                 ),
@@ -137,8 +140,7 @@ class _BibleTranslationListState extends State<BibleTranslationList> {
                 Builder(
                   builder: (context) {
                     final versions = groups[language]!;
-                    final expanded =
-                        _query.isNotEmpty ||
+                    final expanded = _query.isNotEmpty ||
                         (_expanded[language] ??
                             versions.any((v) => _selected(v.id)));
                     return Column(
@@ -153,9 +155,8 @@ class _BibleTranslationListState extends State<BibleTranslationList> {
                                 Expanded(
                                   child: Text(
                                     language,
-                                    style: Theme.of(context)
-                                        .textTheme
-                                        .titleMedium,
+                                    style:
+                                        Theme.of(context).textTheme.titleMedium,
                                   ),
                                 ),
                                 Icon(

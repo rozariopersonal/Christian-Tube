@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import '../../core/layout/adaptive_sheet_frame.dart';
+import '../../core/layout/content_width.dart';
 import '../../core/services/user_preference_service.dart';
 import '../../core/theme/app_tokens.dart';
 import '../../features/engines/scripture/services/bible_download_manager.dart';
