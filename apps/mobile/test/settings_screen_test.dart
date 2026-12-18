@@ -289,7 +289,7 @@ void main() {
       await tester.pumpAndSettle();
       await tester.enterText(find.byType(TextField).first, 'Tamil');
       await tester.pumpAndSettle();
-      expect(find.widgetWithText(CheckboxListTile, 'Tamil'), findsOneWidget);
+      expect(find.widgetWithText(ListTile, 'Tamil'), findsOneWidget);
 
       // Open QR Share dialog from AppBar action.
       await tester.tap(find.byIcon(Icons.qr_code_2_rounded));
