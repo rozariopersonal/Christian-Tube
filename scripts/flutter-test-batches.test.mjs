@@ -3,7 +3,43 @@ import path from 'node:path';
 import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import test from 'node:test';
-import { SHARDS, BATCHES_PER_SHARD, discoverTests, isCoverageVmCrash, groupBatches, mergeLineCoverage, mergeShardReports, partitionTests, runBatches } from './flutter-test-batches.mjs';
+import { SHARDS, BATCHES_PER_SHARD, discoverTests, isCoverageVmCrash, isConfirmedWatchdogCrash, recoverCoverageBatch, groupBatches, mergeLineCoverage, mergeShardReports, partitionTests, runBatches } from './flutter-test-batches.mjs';
+
+test('native watchdog recovery requires complete successful test events', () => {
+  const log = 'FLUTTER_NATIVE_FINALIZATION_CRASH_CONFIRMED\nShell subprocess crashed with segmentation fault.\nFlutterTesterTestDevice.finished\nunhandled error during finalization of test:';
+  const events = [
+    { type: 'start' }, { type: 'testStart', test: { id: 1 } },
+    { type: 'testDone', testID: 1, result: 'success' },
+  ];
+  const json = (items) => items.map((item) => JSON.stringify(item)).join('\n');
+  assert.equal(isConfirmedWatchdogCrash(log, json(events)), true);
+  assert.equal(isConfirmedWatchdogCrash(log.replace('CONFIRMED', ''), json(events)), false);
+  assert.equal(isConfirmedWatchdogCrash(log, json(events.slice(0, 2))), false);
+  assert.equal(isConfirmedWatchdogCrash(log, json([...events, { type: 'error', error: 'assertion' }])), false);
+  assert.equal(isConfirmedWatchdogCrash(log, json([events[0], events[1], { ...events[2], result: 'failure' }])), false);
+  assert.equal(isConfirmedWatchdogCrash(log, '{'), false);
+});
+
+test('splits only native crashes and merges every successful leaf coverage', () => {
+  const calls = [];
+  const native = () => Object.assign(new Error('native'), { retryableCoverageCrash: true });
+  const coverage = recoverCoverageBatch(['a', 'b', 'c'], (files) => {
+    calls.push(files.join(','));
+    if (files.length > 1) throw native();
+    return `SF:lib/${files[0]}.dart\nDA:1,1\nend_of_record\n`;
+  });
+  assert.deepEqual(calls, ['a,b,c', 'a,b', 'a', 'b', 'c']);
+  assert.equal((coverage.match(/^SF:/gm) ?? []).length, 3);
+  assert.throws(() => recoverCoverageBatch(['a'], () => { throw native(); }), /native/);
+  assert.throws(() => recoverCoverageBatch(['a', 'b'], () => { throw new Error('assertion'); }), /assertion/);
+  assert.throws(() => recoverCoverageBatch(['a'], () => ''), /incomplete line coverage/);
+  let tries = 0;
+  assert.match(recoverCoverageBatch(['a'], () => {
+    if (++tries === 1) throw native();
+    return 'SF:lib/a.dart\nDA:1,1\nend_of_record\n';
+  }), /SF:lib\/a.dart/);
+  assert.equal(tries, 2);
+});
 
 test('runs every discovered file exactly once with stable, non-empty partitions', () => {
   const files = ['test/z_test.dart', 'test/sub/d_test.dart', 'test/a_test.dart', 'test/c_test.dart'];
@@ -106,26 +142,6 @@ test('parallel shards contain disjoint, reproducible batches and every test exac
   assert.deepEqual(groups.flat(2).sort(), [...files].sort());
   assert.deepEqual(groups, groupBatches([...files].reverse(), SHARDS, BATCHES_PER_SHARD));
   assert.throws(() => groupBatches(files, 4, 0), /Invalid Flutter shard layout/);
-});
-
-test('isolates the cross-chapter selection suite while retaining its required coverage', () => {
-  const root = fileURLToPath(new URL('../apps/mobile/', import.meta.url));
-  const files = discoverTests(root);
-  const target = path.join('test', 'bible_cross_chapter_selection_test.dart');
-  const original = partitionTests(files, SHARDS * BATCHES_PER_SHARD);
-  const index = original.findIndex((batch) => batch.includes(target));
-  const groups = groupBatches(files, SHARDS, BATCHES_PER_SHARD);
-  assert.deepEqual(groups[Math.floor(index / BATCHES_PER_SHARD)].at(-1), [target]);
-  assert.deepEqual(groups.flat(2).sort(), [...files].sort());
-  assert.equal(groups.flat(2).filter((file) => file === target).length, 1);
-  const reports = (shard, batch) => ({
-    files: groups[shard][batch - 1],
-    report: 'SF:lib/test.dart\nDA:1,1\nend_of_record\n',
-  });
-  const shard = Math.floor(index / BATCHES_PER_SHARD);
-  assert.throws(() => mergeShardReports(groups, (s, b) =>
-    s === shard && b === groups[shard].length
-      ? { ...reports(s, b), report: '' } : reports(s, b)), /incomplete line coverage/);
 });
 
 test('the five CI shards cover the complete Flutter inventory and require every LCOV report', () => {

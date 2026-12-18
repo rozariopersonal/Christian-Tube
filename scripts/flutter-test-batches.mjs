@@ -1,5 +1,5 @@
 import { spawnSync } from 'node:child_process';
-import { closeSync, mkdirSync, openSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
+import { closeSync, existsSync, mkdirSync, openSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
@@ -11,9 +11,6 @@ export const BATCHES_PER_SHARD = 3;
 const AUDIO_URL_TEST = path.join('test', 'audio_track_url_resolution_test.dart');
 const BIBLE_NAVIGATOR_TEST = path.join('test', 'bible_passage_navigator_test.dart');
 const BIBLE_VERSION_PILL_TEST = path.join('test', 'bible_version_pill_test.dart');
-// This suite completed its assertions but twice crashed flutter_tester during
-// finalization in the shared Linux coverage batch. Keep its LCOV required.
-const BIBLE_CROSS_CHAPTER_TEST = path.join('test', 'bible_cross_chapter_selection_test.dart');
 const project = fileURLToPath(new URL('../apps/mobile/', import.meta.url));
 
 export function discoverTests(root, directory = 'test') {
@@ -43,7 +40,7 @@ export function groupBatches(files, shardCount, batchesPerShard) {
   const groups = Array.from({ length: shardCount }, (_, i) =>
     batches.slice(i * batchesPerShard, (i + 1) * batchesPerShard));
   for (const group of groups) {
-    for (const isolated of [AUDIO_URL_TEST, BIBLE_NAVIGATOR_TEST, BIBLE_VERSION_PILL_TEST, BIBLE_CROSS_CHAPTER_TEST]) {
+    for (const isolated of [AUDIO_URL_TEST, BIBLE_NAVIGATOR_TEST, BIBLE_VERSION_PILL_TEST]) {
       const batch = group.find((files) => files.includes(isolated));
       if (batch && batch.length > 1) {
         batch.splice(batch.indexOf(isolated), 1);
@@ -145,6 +142,48 @@ export function isCoverageVmCrash(log, jsonReport) {
     type === 'testDone' && result !== 'success' && !nativeIds.has(testID));
 }
 
+// The watchdog may stop the crashed process before Flutter emits its native
+// error event. Require its diagnostic marker and complete successful test
+// events before permitting recovery. Missing or failed tests remain fatal.
+export function isConfirmedWatchdogCrash(log, jsonReport) {
+  if (!log.includes('FLUTTER_NATIVE_FINALIZATION_CRASH_CONFIRMED') ||
+      !log.includes('Shell subprocess crashed with segmentation fault.') ||
+      !log.includes('FlutterTesterTestDevice.finished') ||
+      !log.includes('unhandled error during finalization of test:')) return false;
+  let events;
+  try {
+    events = jsonReport.trim().split(/\r?\n/).filter(Boolean).map(JSON.parse);
+  } catch { return false; }
+  if (!events.some(({ type }) => type === 'start') ||
+      events.some(({ type }) => type === 'error')) return false;
+  const started = events.filter(({ type }) => type === 'testStart').map(({ test }) => test.id);
+  const done = events.filter(({ type }) => type === 'testDone');
+  return started.length > 0 && done.length === started.length &&
+    done.every(({ result }) => result === 'success') &&
+    started.every((id) => done.some(({ testID }) => testID === id));
+}
+
+// Re-run only confirmed native failures in smaller fresh processes. Every
+// successful leaf must supply coverage. A singleton gets one retry.
+export function recoverCoverageBatch(files, execute) {
+  function visit(part, key, retrySingleton = true) {
+    try { return [execute(part, key)]; }
+    catch (error) {
+      if (error.retryableCoverageCrash !== true) throw error;
+      if (part.length === 1) {
+        if (!retrySingleton) throw error;
+        return visit(part, `${key}-retry`, false);
+      }
+      const middle = Math.ceil(part.length / 2);
+      return [
+        ...visit(part.slice(0, middle), `${key}-left`),
+        ...visit(part.slice(middle), `${key}-right`),
+      ];
+    }
+  }
+  return mergeLineCoverage(visit(files, 'root'));
+}
+
 export function runBatches(batches, { run, read }) {
   const reports = [];
   const failures = [];
@@ -177,12 +216,13 @@ function runShard(groups, shard, coverageDir) {
   mkdirSync(batchDir);
   const report = (i) => path.join(batchDir, `batch-${i}.info`);
   runBatches(batches, {
-    run(files, index, attempt) {
-      console.log(`Flutter test batch ${index}/${batches.length} (shard ${shard}): ${files.length === 1 ? files[0] : `${files.length} files`} (attempt ${attempt})`);
-      const output = path.join(batchDir, `batch-${index}-attempt-${attempt}.log`);
-      const events = path.join(batchDir, `batch-${index}-attempt-${attempt}.json`);
-      // A failed attempt's partial LCOV must never satisfy the retry.
-      rmSync(report(index), { force: true });
+    run(files, index) {
+      const execute = (part, key) => {
+      console.log(`Flutter test batch ${index}/${batches.length} (shard ${shard}, ${key}): ${part.length === 1 ? part[0] : `${part.length} files`}`);
+      const stem = path.join(batchDir, `batch-${index}-${key}`);
+      const output = `${stem}.log`;
+      const events = `${stem}.json`;
+      const coverage = `${stem}.info`;
       const fd = openSync(output, 'w');
       let result;
       try {
@@ -190,7 +230,7 @@ function runShard(groups, shard, coverageDir) {
           fileURLToPath(new URL('./watch-flutter-coverage.mjs', import.meta.url)),
           output, 'test', '--no-pub',
           '--coverage', '--ignore-timeouts', '--concurrency=1', '--reporter=github',
-          `--file-reporter=json:${events}`, `--coverage-path=${report(index)}`, ...files,
+          `--file-reporter=json:${events}`, `--coverage-path=${coverage}`, ...part,
         ], { cwd: project, stdio: ['ignore', fd, fd] });
       } finally {
         closeSync(fd);
@@ -203,9 +243,21 @@ function runShard(groups, shard, coverageDir) {
         // Never retry without positive machine-readable evidence; absence,
         // truncation, or unrelated failures all leave the original failure.
         try {
-          error.retryableCoverageCrash = isCoverageVmCrash(log, readFileSync(events, 'utf8'));
+          const json = readFileSync(events, 'utf8');
+          const confirmed = result.status === 125 && existsSync(`${output}.confirmed`);
+          error.retryableCoverageCrash = isCoverageVmCrash(log, json) ||
+            (confirmed && isConfirmedWatchdogCrash(
+              `${readFileSync(`${output}.confirmed`, 'utf8')}\n${log}`, json));
         } catch {}
         throw error;
+      }
+      return readFileSync(coverage, 'utf8');
+      };
+      // Do not let runBatches retry the entire tree after a failed leaf.
+      try {
+        writeFileSync(report(index), recoverCoverageBatch(files, execute));
+      } catch (error) {
+        throw new Error(error.message);
       }
     },
     read(index) { return readFileSync(report(index), 'utf8'); },
