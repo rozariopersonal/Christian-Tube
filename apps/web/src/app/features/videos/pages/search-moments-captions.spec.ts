@@ -68,7 +68,8 @@ describe('Moments Ask AI', () => {
   it('keeps idle, active, failed, and submitted-empty searches distinct', async () => {
     const { fixture, component } = setup();
     const root = fixture.nativeElement as HTMLElement;
-    expect(root.textContent).toContain('Type to search');
+    expect(root.textContent).toContain('Recent searches');
+    expect(root.textContent).not.toContain('Type to search');
     expect(root.querySelector('ca-empty-state')).toBeNull();
 
     search.mockRejectedValueOnce(new Error('Connection lost'));

@@ -41,7 +41,7 @@ import { FormsModule } from '@angular/forms';
         display: flex;
         align-items: center;
         gap: 8px;
-        min-height: 44px;
+        min-height: var(--search-control-height, 44px);
         padding: 0 12px;
         border-radius: var(--radius-pill);
         background-color: var(--surface-variant);

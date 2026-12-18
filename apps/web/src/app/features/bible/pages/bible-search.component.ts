@@ -1,21 +1,16 @@
 import {
-  AfterViewInit,
   ChangeDetectionStrategy,
   Component,
+  computed,
   DestroyRef,
   OnInit,
-  TemplateRef,
-  ViewChild,
-  effect,
   inject,
   signal,
 } from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { SearchLayoutComponent } from '../../../shared/ui/search-layout.component';
 import { ActivatedRoute, Router, RouterLink } from '@angular/router';
-import { ScreenClassService } from '../../../core/layout/screen-class.service';
-import { HeaderSlotService } from '../../../core/services/header-slot.service';
-import { ScriptureRefParserService } from '../../books/services/scripture-ref-parser.service';
+import { ScriptureRefParserService, canonicalBookName } from '../../books/services/scripture-ref-parser.service';
 import {
   BibleVersionPickerComponent,
 } from '../../../shared/ui/bible-version-picker.component';
@@ -41,15 +36,6 @@ type SearchScope = 'book' | 'ot' | 'nt' | 'all';
   imports: [SearchLayoutComponent, RouterLink, BibleVersionPickerComponent],
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
-    <ng-template #topbarRight>
-      <a
-        class="pill-chip"
-        [routerLink]="['/bible', bible.version(), bible.bookNumber(), bible.chapter()]"
-      >
-        Reader
-      </a>
-    </ng-template>
-
     <app-search-layout
       class="bible-search-page max-width-box"
       label="Search Bible"
@@ -61,15 +47,15 @@ type SearchScope = 'book' | 'ot' | 'nt' | 'all';
       (cleared)="clearSearch()"
     >
       <div search-controls class="scope-row" role="group" aria-label="Bible search scope">
-        <span class="scope-label">Scope:</span>
         @for (s of scopes; track s.id) {
           <button
             type="button"
             class="pill-chip"
             [attr.aria-pressed]="scope() === s.id"
+            [attr.aria-label]="s.id === 'book' ? 'Current book: ' + currentBookName() : s.label"
             (click)="selectScope(s.id)"
           >
-            {{ s.id === 'book' ? bible.currentBook().name : s.label }}
+            {{ s.id === 'book' ? currentBookName() : s.label }}
           </button>
         }
         <app-bible-version-picker
@@ -95,18 +81,10 @@ type SearchScope = 'book' | 'ot' | 'nt' | 'all';
 
       @if (searching()) {
         <p class="status-msg" role="status">
-          Searching {{ scope() === 'book' ? bible.currentBook().name : 'Bible' }}...
+          Searching {{ scope() === 'book' ? currentBookName() : 'Bible' }}...
         </p>
-      } @else if (!searched() && !directRef()) {
-        <div class="empty-card">
-          <span class="material-symbols-rounded state-icon">search</span>
-          <p class="muted">Search by verse quote, topic, story, or reference (e.g. "jesus wept", "valley of dry bones", "John 3:16").</p>
-        </div>
-      } @else if (results().length === 0 && !directRef()) {
-        <div class="empty-card">
-          <span class="material-symbols-rounded state-icon">search_off</span>
-          <p class="muted">No verses matched "{{ activeQuery() }}".</p>
-        </div>
+      } @else if (searched() && results().length === 0 && !directRef()) {
+        <p class="status-msg" role="status">No verses matched "{{ activeQuery() }}".</p>
       } @else if (results().length > 0) {
         <p class="results-count" role="status">
           {{ results().length }}{{ results().length >= maxResults ? '+' : '' }} results for "{{ activeQuery() }}"
@@ -134,84 +112,6 @@ type SearchScope = 'book' | 'ot' | 'nt' | 'all';
   `,
   styles: [
     `
-      .tb-bible-center {
-        display: flex;
-        align-items: center;
-        gap: 8px;
-        width: 100%;
-        max-width: 780px;
-        min-width: 0;
-      }
-
-      .version-pill,
-      .back-reader-pill {
-        display: inline-flex;
-        align-items: center;
-        gap: 4px;
-        height: 34px;
-        padding: 0 10px;
-        border-radius: var(--radius-pill);
-        background-color: var(--surface-variant);
-        border: 1px solid var(--surface-border);
-        font-size: 13px;
-        font-weight: 600;
-        white-space: nowrap;
-        flex-shrink: 0;
-      }
-
-      .version-pill {
-        background-color: var(--accent-soft);
-        border-color: color-mix(in srgb, var(--accent) 45%, transparent);
-        color: var(--accent);
-      }
-
-      .version-pill .material-symbols-rounded,
-      .back-reader-pill .material-symbols-rounded {
-        font-size: 17px;
-      }
-
-      .tb-search-form {
-        flex: 1;
-        min-width: 160px;
-        height: 38px;
-        display: flex;
-        align-items: center;
-        gap: 8px;
-        padding: 0 6px 0 12px;
-        border-radius: var(--radius-pill);
-        background-color: var(--bg);
-        border: 1px solid var(--surface-border);
-      }
-
-      .tb-search-form:focus-within {
-        border-color: var(--accent);
-      }
-
-      .tb-search-icon {
-        font-size: 18px;
-        color: var(--on-surface-muted);
-      }
-
-      .tb-search-input {
-        flex: 1;
-        min-width: 0;
-        border: none;
-        outline: none;
-        background: transparent;
-        font-size: 13px;
-      }
-
-      .tb-search-go {
-        height: 28px;
-        padding: 0 12px;
-        border-radius: var(--radius-pill);
-        background-color: var(--accent);
-        color: var(--on-accent);
-        font-size: 12px;
-        font-weight: 600;
-        flex-shrink: 0;
-      }
-
       .bible-search-page {
         padding-top: 18px;
         padding-bottom: 48px;
@@ -227,25 +127,11 @@ type SearchScope = 'book' | 'ot' | 'nt' | 'all';
       }
 
       .scope-row .pill-chip {
-        min-block-size: 44px;
+        min-block-size: var(--search-control-height);
         max-inline-size: 100%;
         height: auto;
         overflow-wrap: anywhere;
         white-space: normal;
-      }
-
-      .scope-label {
-        font-size: 13px;
-        font-weight: 600;
-        color: var(--on-surface-muted);
-      }
-
-      .version-switch-chip {
-        margin-left: auto;
-        border-color: color-mix(in srgb, var(--accent) 45%, transparent);
-        background-color: var(--accent-soft);
-        color: var(--accent);
-        font-weight: 600;
       }
 
       .ref-jump-card {
@@ -318,16 +204,10 @@ type SearchScope = 'book' | 'ot' | 'nt' | 'all';
         line-height: 1.5;
       }
 
-      .empty-card,
       .status-msg {
         text-align: center;
         padding: 36px 20px;
         color: var(--on-surface-muted);
-      }
-
-      .state-icon {
-        font-size: 36px;
-        margin-bottom: 8px;
       }
 
       .muted {
@@ -338,17 +218,19 @@ type SearchScope = 'book' | 'ot' | 'nt' | 'all';
     `,
   ],
 })
-export class BibleSearchPageComponent implements OnInit, AfterViewInit {
+export class BibleSearchPageComponent implements OnInit {
   readonly bible = inject(BibleService);
-  readonly screen = inject(ScreenClassService);
   private readonly route = inject(ActivatedRoute);
   private readonly router = inject(Router);
   private readonly parser = inject(ScriptureRefParserService);
-  private readonly headerSlot = inject(HeaderSlotService);
   private readonly destroyRef = inject(DestroyRef);
 
-  @ViewChild('topbarRight') topbarRightRef?: TemplateRef<unknown>;
-  private readonly viewInitialized = signal<boolean>(false);
+  readonly currentBookName = computed(() => {
+    const number = this.bible.bookNumber();
+    const loaded = this.bible.books().find((book) => book.bookNumber === number)?.name.trim();
+    return (loaded && loaded !== `Book ${number}` ? loaded : undefined) ??
+      canonicalBookName(number) ?? 'Current Book';
+  });
 
   readonly scopes: readonly { id: SearchScope; label: string }[] = [
     { id: 'book', label: 'Current Book' },
@@ -376,19 +258,7 @@ export class BibleSearchPageComponent implements OnInit, AfterViewInit {
   private booksReady: Promise<unknown> = Promise.resolve();
 
   constructor() {
-    this.destroyRef.onDestroy(() => {
-      this.searchRunId++;
-      this.headerSlot.clear();
-    });
-
-    effect(() => {
-      if (!this.viewInitialized()) return;
-      if (this.screen.isMediumOrExpanded()) {
-        this.headerSlot.setTemplates(null, this.topbarRightRef ?? null);
-      } else {
-        this.headerSlot.clear();
-      }
-    });
+    this.destroyRef.onDestroy(() => { this.searchRunId++; });
   }
 
   ngOnInit(): void {
@@ -411,10 +281,6 @@ export class BibleSearchPageComponent implements OnInit, AfterViewInit {
       initialized = true;
       if (q !== previous || scope !== this.scope()) this.applySearch(q, scope);
     });
-  }
-
-  ngAfterViewInit(): void {
-    this.viewInitialized.set(true);
   }
 
   submitQuery(): void {
@@ -494,7 +360,7 @@ export class BibleSearchPageComponent implements OnInit, AfterViewInit {
   refLabel(bookNum: number, ch: number, verse: number): string {
     const name =
       this.bible.books().find((b) => b.bookNumber === bookNum)?.name ??
-      `Book ${bookNum}`;
+      canonicalBookName(bookNum) ?? `Book ${bookNum}`;
     return `${name} ${ch}:${verse}`;
   }
 

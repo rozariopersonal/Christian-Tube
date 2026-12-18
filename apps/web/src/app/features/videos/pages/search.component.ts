@@ -76,7 +76,6 @@ type SearchSort = 'relevance' | 'latest' | 'popular';
       } @else if (errorMessage()) {
         <ca-error-state title="Could not search" [message]="errorMessage() ?? ''" (retry)="loadMore(true)" />
       } @else if (query().trim().length === 0) {
-        <p class="hint">Type to search sermons, worship, Bible verses, and channels.</p>
         @if (recentQueries().length > 0) {
           <section class="recent-searches" aria-label="Recent searches">
             <h2>Recent searches</h2>
@@ -275,6 +274,7 @@ type SearchSort = 'relevance' | 'latest' | 'popular';
     `
       .sort-select {
         max-inline-size: 100%;
+        border-radius: var(--radius-pill);
       }
       .search-page {
         padding-top: 16px;
@@ -299,12 +299,7 @@ type SearchSort = 'relevance' | 'latest' | 'popular';
       }
 
       .filter-chips > .pill-chip,
-      .sort-select { min-block-size: 44px; }
-
-      .recent-searches {
-        max-inline-size: 48rem;
-        margin-inline: auto;
-      }
+      .sort-select { min-block-size: var(--search-control-height); }
 
       .recent-searches h2 { font-size: 14px; }
 

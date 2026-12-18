@@ -19,7 +19,7 @@ describe('Bible search page layout', () => {
   const john = { name: 'John', bookNumber: 43, chapterCount: 21 };
   const search = vi.fn();
 
-  function setup(url: Record<string, string>) {
+  function setup(url: Record<string, string>, bookNumber = 43) {
     TestBed.configureTestingModule({
       imports: [BibleSearchPageComponent],
       providers: [
@@ -29,7 +29,7 @@ describe('Bible search page layout', () => {
         } },
         { provide: ScreenClassService, useValue: { isMediumOrExpanded: () => false } },
         { provide: BibleService, useValue: {
-          books: () => [john], currentBook: () => john, bookNumber: () => 43,
+          books: () => [john], currentBook: () => john, bookNumber: () => bookNumber,
           version: () => 'kjv', chapter: () => 1, searchSemantic: search,
           resolveSearchHitsInVersion: async (hits: unknown[]) => hits,
         } },
@@ -57,6 +57,15 @@ describe('Bible search page layout', () => {
     expect(root.querySelector('.ref-jump-card')?.getAttribute('href')).toBe('/bible/kjv/43/3/16');
     expect(root.querySelector('button[aria-pressed="true"]')?.textContent).toContain('New Testament');
     expect(search).toHaveBeenCalledOnce();
+  });
+
+  it('uses a canonical book name before version metadata arrives and omits idle helper UI', () => {
+    const fixture = setup({}, 1);
+    const root = fixture.nativeElement as HTMLElement;
+    expect(root.querySelector('button[aria-label="Current book: Genesis"]')?.textContent).toContain('Genesis');
+    expect(root.querySelector('.empty-card')).toBeNull();
+    expect(root.textContent).not.toContain('Search by verse quote');
+    expect(root.textContent).not.toContain('Reader');
   });
 
   it('keeps typing idle, docks on valid submission, and clears an in-flight search safely', async () => {

@@ -31,7 +31,9 @@ import { SearchInputComponent } from './search-input.component';
     :host {
       display: block;
       min-inline-size: 0;
+      --search-control-height: 48px;
       --search-input-clear-target: 44px;
+      --search-content-width: 48rem;
     }
 
     .search-spacing {
@@ -46,15 +48,19 @@ import { SearchInputComponent } from './search-input.component';
     .search-controls {
       display: grid;
       gap: 12px;
-      max-inline-size: 48rem;
+      max-inline-size: var(--search-content-width);
       margin-inline: auto;
       min-inline-size: 0;
     }
 
-    .search-body { margin-block-start: 16px; }
+    .search-body {
+      max-inline-size: var(--search-content-width);
+      margin: 16px auto 0;
+      min-inline-size: 0;
+    }
     form { display: flex; align-items: center; gap: 8px; min-inline-size: 0; }
     app-search-input { flex: 1; }
-    form button { min-block-size: 44px; flex: none; }
+    form button { min-block-size: var(--search-control-height); flex: none; }
 
     @media (max-height: 560px), (prefers-reduced-motion: reduce) {
       .search-spacing { transition: none; }
