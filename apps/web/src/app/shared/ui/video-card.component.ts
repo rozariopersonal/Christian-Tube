@@ -79,8 +79,9 @@ import { VideoWatchedOverlaysComponent } from './video-watched-overlays.componen
                 <span> · </span>
               }
               <span class="watched-status">Watched</span>
-            } @else if (progressPct() > 0) {
-              @if (video().viewCount > 0 || timeLabel()) {
+            }
+            @if (isInProgress()) {
+              @if (video().viewCount > 0 || timeLabel() || isWatched()) {
                 <span> · </span>
               }
               <span class="progress-status">{{ progressPct() }}% watched</span>
@@ -301,6 +302,7 @@ export class VideoCardComponent {
   readonly isSaved = computed(() => this.library.isWatchLater(this.video().id));
   readonly watchStatus = computed(() => this.library.watchStatus(this.video().id));
   readonly isWatched = computed(() => this.watchStatus() === 'watched');
+  readonly isInProgress = computed(() => this.library.isInProgress(this.video().id));
   readonly progressPct = computed(() =>
     Math.round(this.library.progressFraction(this.video().id) * 100),
   );
