@@ -236,44 +236,11 @@ export const routes: Routes = [
             (m) => m.AdminAnalyticsComponent,
           ),
       },
-      {
-        path: 'curated-videos',
-        canActivate: [adminGuard],
-        loadComponent: () =>
-          import('./features/curated/pages/curated-videos.component').then(
-            (m) => m.CuratedVideosComponent,
-          ),
-      },
-      {
-        path: 'curated-videos/:id',
-        canActivate: [adminGuard],
-        loadComponent: () =>
-          import('./features/curated/pages/curated-video-detail.component').then(
-            (m) => m.CuratedVideoDetailComponent,
-          ),
-      },
-      {
-        path: 'video-groups/edit',
-        canActivate: [adminGuard],
-        loadComponent: () =>
-          import('./features/curated/pages/group-editor.component').then(
-            (m) => m.GroupEditorComponent,
-          ),
-      },
-      {
-        path: 'submit-video',
-        loadComponent: () =>
-          import('./features/curated/pages/submit-video.component').then(
-            (m) => m.SubmitVideoComponent,
-          ),
-      },
-      {
-        path: 'request-video',
-        loadComponent: () =>
-          import('./features/curated/pages/submit-video.component').then(
-            (m) => m.SubmitVideoComponent,
-          ),
-      },
+      { path: 'curated-videos', pathMatch: 'full', redirectTo: '/feed' },
+      { path: 'curated-videos/:id', pathMatch: 'full', redirectTo: '/watch/:id' },
+      { path: 'submit-video', pathMatch: 'full', redirectTo: '/feed' },
+      { path: 'request-video', pathMatch: 'full', redirectTo: '/feed' },
+      { path: 'video-groups/edit', pathMatch: 'full', redirectTo: '/feed' },
       {
         path: 'design-system',
         loadComponent: () =>
