@@ -30,7 +30,8 @@ class PillSearchField extends StatefulWidget {
   final ValueChanged<String>? onChanged;
   final bool autofocus;
 
-  /// Identifies standalone search presentation; live filters use a muted icon.
+  /// Identifies the explicit submit action for callers using a keyed button.
+  /// The field uses the Books search appearance in either mode.
   final bool inlineSubmit;
   final bool enabled;
   final int? maxLength;
@@ -71,9 +72,7 @@ class _PillSearchFieldState extends State<PillSearchField> {
       style: theme.textTheme.bodyMedium?.copyWith(color: tokens.onSurface),
       decoration: InputDecoration(
         isDense: true,
-        contentPadding: EdgeInsets.symmetric(
-          vertical: widget.inlineSubmit ? 4 : 10,
-        ),
+        contentPadding: const EdgeInsets.symmetric(vertical: 10),
         border: InputBorder.none,
         hintText: widget.hintText,
         hintStyle: theme.textTheme.bodyMedium?.copyWith(
@@ -89,19 +88,14 @@ class _PillSearchFieldState extends State<PillSearchField> {
       builder: (context, _) => Container(
         constraints: const BoxConstraints(minHeight: kMinInteractiveDimension),
         decoration: BoxDecoration(
-          color: widget.inlineSubmit ? tokens.surface : tokens.surfaceVariant,
-          borderRadius: BorderRadius.circular(widget.inlineSubmit ? 999 : 24),
+          color: tokens.surfaceVariant,
+          borderRadius: BorderRadius.circular(24),
           border: Border.all(
             color: focus.hasFocus ? tokens.accent : tokens.surfaceBorder,
           ),
         ),
         child: Padding(
-          padding: EdgeInsetsDirectional.only(
-            start: 16,
-            top: widget.inlineSubmit ? 4 : 0,
-            end: widget.inlineSubmit ? 4 : 0,
-            bottom: widget.inlineSubmit ? 4 : 0,
-          ),
+          padding: const EdgeInsetsDirectional.only(start: 16),
           child: Row(
             children: [
               Expanded(
@@ -137,7 +131,6 @@ class _PillSearchFieldState extends State<PillSearchField> {
                 tooltip: strings.searchFieldLabel,
                 icon: Icons.search_rounded,
                 color: tokens.onSurfaceMuted,
-                filled: widget.inlineSubmit,
                 onPressed: !widget.enabled
                     ? null
                     : () {
@@ -162,28 +155,20 @@ class _PillSearchFieldState extends State<PillSearchField> {
     required String tooltip,
     required IconData icon,
     required Color color,
-    bool filled = false,
     required VoidCallback? onPressed,
-  }) => SizedBox.square(
-    dimension: kMinInteractiveDimension,
-    child: filled
-        ? IconButton.filled(
-            key: key,
-            tooltip: tooltip,
-            onPressed: onPressed,
-            visualDensity: VisualDensity.standard,
-            icon: Icon(icon, size: 20),
-          )
-        : IconButton(
-            key: key,
-            constraints: const BoxConstraints.tightFor(
-              width: kMinInteractiveDimension,
-              height: kMinInteractiveDimension,
-            ),
-            visualDensity: VisualDensity.standard,
-            tooltip: tooltip,
-            onPressed: onPressed,
-            icon: Icon(icon, size: 20, color: onPressed == null ? null : color),
+  }) =>
+      SizedBox.square(
+        dimension: kMinInteractiveDimension,
+        child: IconButton(
+          key: key,
+          constraints: const BoxConstraints.tightFor(
+            width: kMinInteractiveDimension,
+            height: kMinInteractiveDimension,
           ),
-  );
+          visualDensity: VisualDensity.standard,
+          tooltip: tooltip,
+          onPressed: onPressed,
+          icon: Icon(icon, size: 20, color: onPressed == null ? null : color),
+        ),
+      );
 }

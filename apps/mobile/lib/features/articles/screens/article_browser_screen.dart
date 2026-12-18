@@ -157,7 +157,6 @@ class _ArticleBrowserScreenState extends State<ArticleBrowserScreen> {
       maxWidth: 1080,
       child: Column(
         children: [
-          LibraryLanguageChips(languages: _controller.pageLanguages),
           Padding(
             padding: const EdgeInsets.fromLTRB(16, 12, 16, 8),
             child: PillSearchField(
@@ -167,6 +166,10 @@ class _ArticleBrowserScreenState extends State<ArticleBrowserScreen> {
               onChanged: _controller.setSearchQuery,
               onClear: _clearSearch,
             ),
+          ),
+          Align(
+            alignment: AlignmentDirectional.centerStart,
+            child: LibraryLanguageChips(languages: _controller.pageLanguages),
           ),
           if (state.isSearching)
             LinearProgressIndicator(

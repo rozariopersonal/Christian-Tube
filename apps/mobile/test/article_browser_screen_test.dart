@@ -6,6 +6,7 @@ import 'package:mobile/core/theme/app_tokens.dart';
 import 'package:mobile/features/articles/models/wftw_index_entry.dart';
 import 'package:mobile/features/articles/screens/article_browser_screen.dart';
 import 'package:mobile/shared/services/library_languages_controller.dart';
+import 'package:mobile/shared/ui/pill_search_field.dart';
 
 void setSurfaceSize(WidgetTester tester, double width, double height) {
   tester.view.physicalSize = Size(width, height);
@@ -61,6 +62,27 @@ class _ArticleStub extends StatelessWidget {
 
 void main() {
   group('ArticleBrowserScreen', () {
+    for (final width in kBreakpoints) {
+      testWidgets('search precedes left-aligned languages at $width dp',
+          (tester) async {
+        setSurfaceSize(tester, width, 800);
+        final languages = LibraryLanguagesController({'en', 'ta'});
+        addTearDown(languages.dispose);
+        await tester.pumpWidget(MaterialApp(
+          theme: testTheme(),
+          home: ArticleBrowserScreen(
+            loader: () async => sampleCombined,
+            langController: languages,
+          ),
+        ));
+        await tester.pumpAndSettle();
+        final search = tester.getRect(find.byType(PillSearchField));
+        final firstChip = tester.getRect(find.byKey(const ValueKey('library-language-en')));
+        expect(firstChip.top, greaterThanOrEqualTo(search.bottom));
+        expect(firstChip.left, closeTo(search.left, 0.01));
+        expect(tester.takeException(), isNull);
+      });
+    }
     for (final width in kBreakpoints) {
       testWidgets('renders combined entries without overflow at ${width}px',
           (tester) async {

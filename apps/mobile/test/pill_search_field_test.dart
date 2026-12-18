@@ -107,57 +107,63 @@ void main() {
     expect(tester.getTopLeft(search).dx, lessThan(tester.getTopLeft(clear).dx));
     expect(tester.takeException(), isNull);
   });
-  for (final (width, scale) in [(390.0, 1.0), (320.0, 2.0)]) {
-    testWidgets('filled search insets are even at ${width}dp and ${scale}x', (
-      tester,
-    ) async {
-      await tester.binding.setSurfaceSize(Size(width, 700));
-      addTearDown(() => tester.binding.setSurfaceSize(null));
-      final controller = TextEditingController(text: 'faith');
-      final focus = FocusNode();
-      addTearDown(controller.dispose);
-      addTearDown(focus.dispose);
-      await tester.pumpWidget(
-        MaterialApp(
+  for (final width in [320.0, 600.0, 840.0, 1400.0]) {
+    for (final scale in [1.0, 2.0]) {
+      testWidgets('submitted and live search match at $width dp and $scale x',
+          (tester) async {
+        await tester.binding.setSurfaceSize(Size(width, 700));
+        addTearDown(() => tester.binding.setSurfaceSize(null));
+        await tester.pumpWidget(MaterialApp(
           home: MediaQuery(
-            data: MediaQueryData(textScaler: TextScaler.linear(scale)),
+            data: MediaQueryData(
+                size: Size(width, 700), textScaler: TextScaler.linear(scale)),
             child: Scaffold(
-              body: Padding(
-                padding: const EdgeInsets.all(16),
-                child: PillSearchField(
-                  controller: controller,
-                  focusNode: focus,
-                  inlineSubmit: true,
-                  hintText: 'Search Bible',
-                ),
-              ),
-            ),
+                body: Padding(
+              padding: const EdgeInsets.all(16),
+              child: Column(children: [
+                PillSearchField(
+                    key: const ValueKey('live'),
+                    hintText: 'Search books',
+                    onChanged: (_) {}),
+                PillSearchField(
+                    key: const ValueKey('submit'),
+                    hintText: 'Search books',
+                    inlineSubmit: true,
+                    onSubmitted: (_) {}),
+              ]),
+            )),
           ),
-        ),
-      );
-      final shell = find.descendant(
-        of: find.byType(PillSearchField),
-        matching: find.byWidgetPredicate(
-          (widget) => widget is Container &&
-              widget.decoration is BoxDecoration,
-        ),
-      );
-      final action = find.byKey(const ValueKey('inline-search-submit'));
-      void expectEven(double inset) {
-        final frame = tester.getRect(shell);
-        final button = tester.getRect(action);
-        expect(button.size, const Size(48, 48));
-        expect(button.top - frame.top, closeTo(inset, 0.01));
-        expect(frame.right - button.right, closeTo(inset, 0.01));
-        expect(frame.bottom - button.bottom, closeTo(inset, 0.01));
-      }
-
-      expectEven(5);
-      focus.requestFocus();
-      await tester.pump();
-      expectEven(5);
-      expect(tester.takeException(), isNull);
-    });
+        ));
+        final live = find.byKey(const ValueKey('live'));
+        final submit = find.byKey(const ValueKey('submit'));
+        expect(tester.getSize(live), tester.getSize(submit));
+        BoxDecoration shell(Finder field) => tester
+            .widget<Container>(find
+                .descendant(
+                  of: field,
+                  matching: find.byWidgetPredicate(
+                      (w) => w is Container && w.decoration is BoxDecoration),
+                )
+                .first)
+            .decoration! as BoxDecoration;
+        final liveShell = shell(live);
+        final submitShell = shell(submit);
+        expect(liveShell.color, submitShell.color);
+        expect(liveShell.border, submitShell.border);
+        expect(liveShell.borderRadius, submitShell.borderRadius);
+        final liveField = tester.widget<TextField>(
+            find.descendant(of: live, matching: find.byType(TextField)));
+        final submitField = tester.widget<TextField>(
+            find.descendant(of: submit, matching: find.byType(TextField)));
+        expect(liveField.decoration!.contentPadding,
+            submitField.decoration!.contentPadding);
+        expect(liveField.style, submitField.style);
+        expect(
+            liveField.decoration!.hintStyle, submitField.decoration!.hintStyle);
+        expect(
+            find.byKey(const ValueKey('inline-search-submit')), findsOneWidget);
+        expect(tester.takeException(), isNull);
+      });
+    }
   }
-
 }

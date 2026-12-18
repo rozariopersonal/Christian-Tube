@@ -13,6 +13,7 @@ class AppChoiceChip extends StatelessWidget {
     this.icon,
     this.avatar,
     this.selectionColor,
+    this.selectionBorderColor,
     this.showCheckmark = true,
   }) : assert(icon == null || avatar == null);
 
@@ -24,6 +25,7 @@ class AppChoiceChip extends StatelessWidget {
 
   /// When supplied, selection uses a tinted surface and colored outline.
   final Color? selectionColor;
+  final Color? selectionBorderColor;
   final bool showCheckmark;
 
   @override
@@ -58,7 +60,11 @@ class AppChoiceChip extends StatelessWidget {
               selectedColor.withValues(alpha: 0.12), tokens.surface)
           : scheme.primary,
       backgroundColor: tokens.surfaceVariant,
-      side: BorderSide(color: selected ? selectedColor : tokens.surfaceBorder),
+      side: BorderSide(
+        color: selected
+            ? selectionBorderColor ?? selectedColor
+            : tokens.surfaceBorder,
+      ),
       shape: RoundedRectangleBorder(
         borderRadius: BorderRadius.circular(AppDimens.radiusPill),
       ),
