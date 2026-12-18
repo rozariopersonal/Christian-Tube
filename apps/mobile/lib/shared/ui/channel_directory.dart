@@ -130,7 +130,8 @@ class ChannelDirectoryRow extends StatelessWidget {
   final VoidCallback onTap;
   final VoidCallback? onFollow;
   final VoidCallback? onFavourite;
-  final Widget? menu;
+  final VoidCallback? onToggleActive;
+  final VoidCallback? onRemove;
 
   const ChannelDirectoryRow({
     super.key,
@@ -141,12 +142,14 @@ class ChannelDirectoryRow extends StatelessWidget {
     this.favourite = false,
     this.onFollow,
     this.onFavourite,
-    this.menu,
+    this.onToggleActive,
+    this.onRemove,
   });
 
   @override
   Widget build(BuildContext context) {
     final onboarding = mode == ChannelRowMode.onboarding;
+    final hasAdminActions = !onboarding && (onToggleActive != null || onRemove != null);
     final tokens = context.tokens;
     final theme = Theme.of(context);
     final title = channel.isActive ? channel.title : '${channel.title} (Suspended)';
@@ -196,18 +199,23 @@ class ChannelDirectoryRow extends StatelessWidget {
             ),
           ),
           Padding(
-            padding: const EdgeInsetsDirectional.only(start: 56),
-            child: Wrap(
-              alignment: WrapAlignment.spaceBetween,
-              spacing: 8,
-              runSpacing: 4,
-              crossAxisAlignment: WrapCrossAlignment.center,
-              children: [
+            padding: EdgeInsetsDirectional.only(start: hasAdminActions ? 0 : 56),
+            child: LayoutBuilder(
+              builder: (context, constraints) {
+                final actions = <Widget>[
                 if (onFavourite != null)
                   Semantics(
                     toggled: favourite,
                     child: TextButton.icon(
-                      style: TextButton.styleFrom(minimumSize: const Size(48, 48)),
+                      style: TextButton.styleFrom(
+                        minimumSize: const Size(48, 48),
+                        padding: hasAdminActions
+                            ? const EdgeInsets.symmetric(horizontal: 4)
+                            : null,
+                        textStyle: hasAdminActions
+                            ? const TextStyle(fontSize: 13)
+                            : null,
+                      ),
                       onPressed: onFavourite,
                       icon: Icon(
                         favourite ? Icons.favorite : Icons.favorite_border,
@@ -238,8 +246,48 @@ class ChannelDirectoryRow extends StatelessWidget {
                     isFollowed: channel.isSubscribed,
                     onPressed: onFollow,
                   ),
-                if (menu != null) menu!,
-              ],
+                if (hasAdminActions && onToggleActive != null)
+                  _ChannelAdminAction(
+                    label: channel.isActive ? 'Suspend' : 'Restore',
+                    tooltip: channel.isActive
+                        ? 'Suspend channel'
+                        : 'Restore channel',
+                    onPressed: onToggleActive!,
+                  ),
+                if (hasAdminActions && onRemove != null)
+                  _ChannelAdminAction(
+                    label: 'Remove',
+                    tooltip: 'Remove channel',
+                    color: theme.colorScheme.error,
+                    onPressed: onRemove!,
+                  ),
+                ];
+                final useSingleRow = hasAdminActions &&
+                    constraints.maxWidth >= 340 &&
+                    MediaQuery.textScalerOf(context).scale(14) <= 16;
+                if (useSingleRow) {
+                  return Row(
+                    spacing: 2,
+                    children: [
+                      for (var i = 0; i < actions.length; i++)
+                        Expanded(
+                          flex: i == 0 && onFavourite != null ? 6 : 5,
+                          child: Align(
+                            alignment: AlignmentDirectional.centerStart,
+                            child: actions[i],
+                          ),
+                        ),
+                    ],
+                  );
+                }
+                return Wrap(
+                  alignment: WrapAlignment.spaceBetween,
+                  spacing: hasAdminActions ? 2 : 8,
+                  runSpacing: 4,
+                  crossAxisAlignment: WrapCrossAlignment.center,
+                  children: actions,
+                );
+              },
             ),
           ),
           Divider(
@@ -252,4 +300,36 @@ class ChannelDirectoryRow extends StatelessWidget {
       ),
     );
   }
+}
+
+class _ChannelAdminAction extends StatelessWidget {
+  final String label;
+  final String tooltip;
+  final Color? color;
+  final VoidCallback onPressed;
+
+  const _ChannelAdminAction({
+    required this.label,
+    required this.tooltip,
+    required this.onPressed,
+    this.color,
+  });
+
+  @override
+  Widget build(BuildContext context) => Tooltip(
+        message: tooltip,
+        excludeFromSemantics: true,
+        child: TextButton(
+          onPressed: onPressed,
+          style: TextButton.styleFrom(
+            minimumSize: const Size(48, 48),
+            visualDensity: VisualDensity.standard,
+            tapTargetSize: MaterialTapTargetSize.padded,
+            padding: const EdgeInsets.symmetric(horizontal: 4),
+            textStyle: const TextStyle(fontSize: 13),
+            foregroundColor: color ?? context.tokens.onSurface,
+          ),
+          child: Text(label, semanticsLabel: tooltip),
+        ),
+      );
 }

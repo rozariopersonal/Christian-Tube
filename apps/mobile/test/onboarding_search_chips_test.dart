@@ -1,7 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:mobile/core/dimens.dart';
-import 'package:mobile/features/search/models/video_search_models.dart';
 import 'package:mobile/features/search/widgets/search_filter_bar.dart';
 
 void main() {
@@ -26,7 +25,6 @@ void main() {
               shortsSelected: shorts,
               onToggleVideos: () => setState(() => videos = !videos),
               onToggleShorts: () => setState(() => shorts = !shorts),
-              selectedSort: VideoSearchSort.relevance,
               momentsSelected: moments,
               onToggleMoments: () => setState(() => moments = !moments),
             ),

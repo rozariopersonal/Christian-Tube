@@ -20,7 +20,6 @@ import '../playlists/services/watch_later_service.dart';
 import '../sermon_moments/controllers/moment_search_controller.dart';
 import '../sermon_moments/models/moment_playback_context.dart';
 import '../sermon_moments/widgets/moment_results_view.dart';
-import '../sermon_moments/widgets/moment_states.dart';
 import '../sermon_moments/widgets/search_history_list.dart';
 import '../watch/controllers/video_queue_controller.dart';
 import 'controllers/search_history_controller.dart';
@@ -135,7 +134,14 @@ class _SearchScreenState extends State<SearchScreen> {
 
   void _toggleSource(_SearchSource source) {
     final next = {..._selectedSources};
-    if (!next.remove(source)) next.add(source);
+    if (!next.remove(source)) {
+      if (source == _SearchSource.moments) {
+        next.clear();
+      } else {
+        next.remove(_SearchSource.moments);
+      }
+      next.add(source);
+    }
     _setSources(next);
   }
 
@@ -265,14 +271,6 @@ class _SearchScreenState extends State<SearchScreen> {
     _controller.clear();
     _moments.clear();
     _focusNode.requestFocus();
-  }
-
-  void _selectSort(VideoSearchSort next) {
-    _scrollToTop();
-    _controller.selectSort(
-      next,
-      currentInputText: _showResults ? _submittedQuery : '',
-    );
   }
 
   void _openVideo(Video video) {
@@ -461,15 +459,7 @@ class _SearchScreenState extends State<SearchScreen> {
                 onToggleVideos: () => _toggleSource(_SearchSource.videos),
                 onToggleShorts: () => _toggleSource(_SearchSource.shorts),
                 onToggleMoments: () => _toggleSource(_SearchSource.moments),
-                selectedSort: state.sort,
-                onSelectSort: _showResults && _includesMedia ? _selectSort : null,
               ),
-              if (_showResults && _includesMedia && state.isRefreshing)
-                LinearProgressIndicator(
-                  minHeight: 2,
-                  color: context.accent,
-                  backgroundColor: tokens.surfaceVariant,
-                ),
               if (showSelectionBar)
                 SearchSelectionHeader(
                   selectedCount: state.selectedVideoIds.length,
@@ -504,7 +494,15 @@ class _SearchScreenState extends State<SearchScreen> {
         showMoments && momentState.status == MomentSearchStatus.loading;
     final momentsFailed =
         showMoments && momentState.status == MomentSearchStatus.error;
-    final mediaLoading = showMedia && state.isLoading;
+    final mediaLoading = showMedia && (state.isLoading || state.isRefreshing);
+    if (mediaLoading || momentsLoading) {
+      return const Center(
+        child: CircularProgressIndicator(
+          key: ValueKey('initial-media-search-loader'),
+          semanticsLabel: 'Searching',
+        ),
+      );
+    }
     final mediaFailed = showMedia && state.errorMessage != null;
     final mediaHaveResults = showMedia && state.hasResultsForActiveTab;
     if (!mediaHaveResults && !momentsHaveResults &&
@@ -545,22 +543,9 @@ class _SearchScreenState extends State<SearchScreen> {
                     searchPresentation: true,
                     horizontalPadding: 12,
                   ),
-                if (momentsLoading)
-                  SliverToBoxAdapter(
-                    child: showMedia
-                        ? const Padding(
-                            padding: EdgeInsets.symmetric(horizontal: 12, vertical: 8),
-                            child: LinearProgressIndicator(semanticsLabel: 'Searching sermon moments'),
-                          )
-                        : const MomentShimmer(),
-                  ),
                 if (momentsFailed)
                   SliverToBoxAdapter(
                     child: ListTile(title: const Text('Could not search sermon moments.'), trailing: TextButton(onPressed: _moments.retry, child: const Text('Retry'))),
-                  ),
-                if (mediaLoading)
-                  const SliverToBoxAdapter(
-                    child: LinearProgressIndicator(semanticsLabel: 'Searching videos and shorts'),
                   ),
                 if (mediaFailed)
                   SliverToBoxAdapter(
