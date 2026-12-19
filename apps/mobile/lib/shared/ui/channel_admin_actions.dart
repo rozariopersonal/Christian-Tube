@@ -7,7 +7,7 @@ import '../../core/theme/app_tokens.dart';
 
 enum ChannelAdminAction { remove, suspend, restore }
 
-/// The four actions share the available width and wrap as a group when needed.
+/// Actions share the available width and wrap as a group when needed.
 class ChannelAdminActions extends StatelessWidget {
   final Channel channel;
   final bool favourite;
@@ -28,7 +28,10 @@ class ChannelAdminActions extends StatelessWidget {
     required this.onRemove,
     required this.pending,
     this.following,
+    this.showSelectionActions = true,
   });
+
+  final bool showSelectionActions;
 
   @override
   Widget build(BuildContext context) {
@@ -52,18 +55,20 @@ class ChannelAdminActions extends StatelessWidget {
         progress:
             pending == ChannelAdminAction.remove ? 'Removing channel' : null,
       ),
-      _ActionData(
-        'Favourite',
-        onFavourite,
-        selected: favourite,
-        toggleable: true,
-      ),
-      _ActionData(
-        isFollowing ? 'Following' : 'Follow',
-        onFollow,
-        selected: isFollowing,
-        toggleable: true,
-      ),
+      if (showSelectionActions) ...[
+        _ActionData(
+          'Favourite',
+          onFavourite,
+          selected: favourite,
+          toggleable: true,
+        ),
+        _ActionData(
+          isFollowing ? 'Following' : 'Follow',
+          onFollow,
+          selected: isFollowing,
+          toggleable: true,
+        ),
+      ],
     ];
     return LayoutBuilder(
       builder: (context, constraints) {
@@ -81,8 +86,9 @@ class ChannelAdminActions extends StatelessWidget {
           widest = math.max(widest, painter.width + 12);
           painter.dispose();
         }
-        final columns = constraints.maxWidth >= widest * 4 + gap * 3
-            ? 4
+        final columns = constraints.maxWidth >=
+                widest * items.length + gap * (items.length - 1)
+            ? items.length
             : constraints.maxWidth >= widest * 2 + gap
                 ? 2
                 : 1;

@@ -165,30 +165,35 @@ void main() {
 
   testWidgets('admin filters, independent actions and removal confirmation', (tester) async {
     final channels = await open(tester);
+    await tester.ensureVisible(filterChip('Following'));
     await tester.tap(filterChip('Following'));
     await tester.pumpAndSettle();
     final row = firstRow();
     expect(find.text('Channel Administration'), findsOneWidget);
-    await tester.tap(within(row, find.text('Favourite')));
+    await tester.tap(within(row, find.byTooltip('Favourite')));
     await tester.pumpAndSettle();
+    await tester.ensureVisible(filterChip('Favourites'));
     await tester.tap(filterChip('Favourites'));
     await tester.pumpAndSettle();
     expect(row, findsOneWidget);
     expect(find.text('Morning Light Church'), findsNothing);
-    await tester.tap(within(row, find.text('Follow')));
+    await tester.tap(within(row, find.byTooltip('Follow')));
     await tester.pumpAndSettle();
+    await tester.ensureVisible(filterChip('Following'));
     await tester.tap(filterChip('Following'));
     await tester.pumpAndSettle();
     expect(row, findsOneWidget);
     await tester.tap(find.text('Suspend'));
     await tester.pumpAndSettle();
     expect(channels.changes, ['follow:active', 'suspend:active']);
+    await tester.ensureVisible(filterChip('Suspended'));
     await tester.tap(filterChip('Suspended'));
     await tester.pumpAndSettle();
     expect(row, findsOneWidget);
     await tester.tap(within(row, find.text('Restore')));
     await tester.pumpAndSettle();
     expect(channels.changes.last, 'restore:active');
+    await tester.ensureVisible(filterChip('Suspended'));
     await tester.tap(filterChip('Suspended'));
     await tester.pumpAndSettle();
     await tester.tap(within(row, find.text('Delete')));
@@ -208,17 +213,19 @@ void main() {
   testWidgets('admin actions sit below the full-width title',
       (tester) async {
     await open(tester, size: const Size(600, 900));
+    await tester.ensureVisible(filterChip('Following'));
     await tester.tap(filterChip('Following'));
     await tester.pumpAndSettle();
     final row = firstRow();
     final title = within(row, find.text('Grace Fellowship'));
-    final favorite = within(row, find.text('Favourite'));
+    final favorite = within(row, find.byTooltip('Favourite'));
     final suspend = within(row, find.text('Suspend'));
     final delete = within(row, find.text('Delete'));
-    final follow = within(row, find.text('Follow'));
+    final follow = within(row, find.byTooltip('Follow'));
     expect(tester.getRect(title).bottom, lessThan(tester.getRect(suspend).top));
-    expect(tester.getCenter(suspend).dy, closeTo(tester.getCenter(favorite).dy, 1));
-    expect(tester.getCenter(follow).dx, greaterThan(tester.getCenter(delete).dx));
+    expect(tester.getCenter(favorite).dy, lessThan(tester.getCenter(suspend).dy));
+    expect(tester.getCenter(follow).dx, greaterThan(tester.getCenter(favorite).dx));
+    expect(tester.getCenter(delete).dx, greaterThan(tester.getCenter(suspend).dx));
     expect(find.byTooltip('Channel options'), findsNothing);
   });
 
@@ -226,6 +233,7 @@ void main() {
     for (final brightness in Brightness.values) {
       testWidgets('admin adapts at $width $brightness', (tester) async {
         await open(tester, size: Size(width, 900), scale: 2, brightness: brightness);
+        await tester.ensureVisible(filterChip('Following'));
         await tester.tap(filterChip('Following'));
         await tester.pumpAndSettle();
         expect(find.text('Search channels'), findsOneWidget);
@@ -246,6 +254,7 @@ void main() {
     await tester.tap(within(last, find.byTooltip('Favourite')));
     await tester.pumpAndSettle();
     expect(tester.getTopLeft(first).dy, lessThan(tester.getTopLeft(last).dy));
+    await tester.ensureVisible(filterChip('Favourites'));
     await tester.tap(filterChip('Favourites'));
     await tester.pumpAndSettle();
     expect(find.byKey(const ValueKey('paused')), findsNothing);
@@ -253,6 +262,7 @@ void main() {
     await tester.tap(filterChip('English'));
     await tester.pumpAndSettle();
     expect(last, findsOneWidget);
+    await tester.ensureVisible(filterChip('Favourites'));
     await tester.tap(filterChip('Favourites'));
     await tester.pumpAndSettle();
     expect(first, findsOneWidget);
