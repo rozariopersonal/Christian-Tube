@@ -6,14 +6,16 @@ import 'language_meta.dart';
 
 /// Existing onboarding-style language chips, scoped to the current catalog.
 class LibraryLanguageChips extends StatelessWidget {
-  const LibraryLanguageChips({super.key, required this.languages});
+  const LibraryLanguageChips(
+      {super.key, required this.languages, this.leading});
 
   final LibraryPageLanguages languages;
+  final Widget? leading;
 
   @override
   Widget build(BuildContext context) {
     final choices = languages.choices;
-    if (choices.isEmpty) return const SizedBox.shrink();
+    if (choices.isEmpty && leading == null) return const SizedBox.shrink();
     final selected = languages.localSelection;
     return SingleChildScrollView(
       scrollDirection: Axis.horizontal,
@@ -22,6 +24,7 @@ class LibraryLanguageChips extends StatelessWidget {
         mainAxisSize: MainAxisSize.min,
         spacing: 8,
         children: [
+          if (leading != null) leading!,
           for (final code in choices)
             AppChoiceChip(
               key: ValueKey('library-language-$code'),

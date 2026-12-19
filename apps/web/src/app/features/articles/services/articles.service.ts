@@ -5,6 +5,17 @@ import { ArticleData, ArticleIndexEntry } from '../models/article.model';
 @Injectable({ providedIn: 'root' })
 export class ArticlesService {
   private readonly releases = inject(ReleaseDataService);
+  private readonly sourcePaths = new Map<string, string>();
+
+  private articlePath(id: string, lang: string): string {
+    const code = lang.trim().toLowerCase() || 'en';
+    return `articles/${code === 'en' ? 'wftw' : code}/${id}.json`;
+  }
+
+  articlePublicUrl(id: string, lang: string): string {
+    const key = `${lang.trim().toLowerCase() || 'en'}:${id}`;
+    return this.releases.publicUrlFor(this.sourcePaths.get(key) ?? this.articlePath(id, lang));
+  }
 
   readonly entries = signal<ArticleIndexEntry[]>([]);
   readonly loading = signal<boolean>(false);
@@ -33,17 +44,17 @@ export class ArticlesService {
 
   async fetchArticle(id: string, lang?: string): Promise<ArticleData> {
     const code = (lang ?? 'en').trim().toLowerCase() || 'en';
-    const path =
-      code === 'en'
-        ? `articles/wftw/${id}.json`
-        : `articles/${code}/${id}.json`;
+    const path = this.articlePath(id, code);
     try {
-      return await this.releases.getJson<ArticleData>(path);
+      const article = await this.releases.getJson<ArticleData>(path);
+      this.sourcePaths.set(`${code}:${id}`, path);
+      return article;
     } catch {
       if (code !== 'en') {
-        return await this.releases.getJson<ArticleData>(
-          `articles/wftw/${id}.json`,
-        );
+        const fallback = this.articlePath(id, 'en');
+        const article = await this.releases.getJson<ArticleData>(fallback);
+        this.sourcePaths.set(`${code}:${id}`, fallback);
+        return article;
       }
       throw new Error('Article not found');
     }

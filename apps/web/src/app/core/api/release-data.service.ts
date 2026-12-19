@@ -58,6 +58,11 @@ export class ReleaseDataService {
     return this.urlsFor(relativePath)[0];
   }
 
+  publicUrlFor(relativePath: string): string {
+    const path = relativePath.replace(/^\/+/, '').split('/').map(encodeURIComponent).join('/');
+    return `https://github.com/${AppConfig.releasesRepo}/blob/main/${path}`;
+  }
+
   async refreshRevision(): Promise<void> {
     try {
       const manifest = await this.fetchJsonFromUrls<ReleaseManifest>(

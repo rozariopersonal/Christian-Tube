@@ -59,6 +59,10 @@ import { CaChipComponent } from '../../../shared/ui/primitives/ca-chip.component
           }
 
           <div class="lang-strip">
+            <button type="button" class="pill-chip" [class.active]="favourites()"
+              [attr.aria-pressed]="favourites()" (click)="favourites.set(!favourites())">
+              <span class="material-symbols-rounded" aria-hidden="true">favorite</span> Favourites
+            </button>
             @for (code of quickLanguages(); track code) {
               <button
                 type="button"
@@ -88,13 +92,11 @@ import { CaChipComponent } from '../../../shared/ui/primitives/ca-chip.component
           <ca-chip label="Dismiss" variant="action" (clicked)="collections.dismissGuestMerge()" />
         </div>
       }
-      <div class="collection-filters">
+      <div class="status-filters">
         @for (label of ['Read later', 'In progress', 'Completed']; track label) {
-          <ca-chip [label]="label" variant="filter" size="sm" [selected]="filter() === label"
-            (clicked)="filter.set(filter() === label ? '' : label)" />
+          <button type="button" class="pill-chip" [class.active]="filter() === label"
+            [attr.aria-pressed]="filter() === label" (click)="filter.set(filter() === label ? '' : label)">{{ label }}</button>
         }
-        <ca-chip label="Favourites" variant="filter" size="sm" leadingIcon="favorite"
-          [selected]="favourites()" (clicked)="favourites.set(!favourites())" />
       </div>
 
       <div class="year-strip">
@@ -140,13 +142,13 @@ import { CaChipComponent } from '../../../shared/ui/primitives/ca-chip.component
               [class.ca-stagger-item]="$index < 8"
               [style.--stagger-i]="$index"
             >
-                <div class="article-heading">
                   <app-article-progress [percent]="collections.get(collections.key(item.lang, item.id)).progress?.percent ?? 0" />
+                <div class="article-heading">
                   <a class="article-title" [routerLink]="['/article', item.id]" [queryParams]="{ lang: item.lang }">{{ item.title }}</a>
                 </div>
               <div class="card-top">
                 <span class="date-badge">{{ formatDate(item.date) }}</span>
-                <app-article-controls [articleKey]="collections.key(item.lang, item.id)" [showAvatar]="false" />
+                <app-article-controls [articleKey]="collections.key(item.lang, item.id)" />
                 <span class="lang-tag">{{ item.lang.toUpperCase() }}</span>
               </div>
             </article>
@@ -170,6 +172,8 @@ import { CaChipComponent } from '../../../shared/ui/primitives/ca-chip.component
         padding-bottom: 32px;
       }
       .collection-filters { display:flex; flex-wrap:wrap; gap:8px; margin-bottom:12px; }
+      .status-filters { display:flex; justify-content:space-between; align-items:center; gap:8px; flex-wrap:wrap; margin-bottom:12px; }
+      .lang-strip .material-symbols-rounded { font-size:16px; vertical-align:middle; }
 
       .page-head {
         display: flex;
@@ -249,8 +253,8 @@ import { CaChipComponent } from '../../../shared/ui/primitives/ca-chip.component
       }
 
       .article-card {
-        display: flex;
-        flex-direction: column;
+        display: grid;
+        grid-template-columns: auto minmax(0, 1fr);
         gap: 8px;
         padding: 14px 16px;
         border-radius: var(--radius-md);
@@ -259,7 +263,8 @@ import { CaChipComponent } from '../../../shared/ui/primitives/ca-chip.component
         transition: border-color 150ms ease;
       }
 
-      .article-heading { display:flex; align-items:flex-start; gap:var(--space-3); }
+      .article-card > app-article-progress { grid-row:span 2; align-self:center; }
+      .article-heading { display:flex; align-items:flex-start; }
 
       .article-card:hover {
         border-color: var(--accent);
@@ -362,7 +367,7 @@ export class ArticlesBrowserComponent implements OnInit {
   readonly filter = signal('');
   readonly favourites = signal(false);
   askResults(): void {
-    this.ai.launchArticles(this.search(), this.filteredArticles().slice(0, 8).map(a => a.title + ' (' + a.date + ', ' + a.lang + ')'));
+    this.ai.launchArticles(this.search(), this.filteredArticles().slice(0, 8).map(a => this.articlesService.articlePublicUrl(a.id, a.lang)));
   }
   readonly articlesService = inject(ArticlesService);
   readonly screen = inject(ScreenClassService);

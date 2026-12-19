@@ -48,7 +48,7 @@ class ArticleRow extends StatelessWidget {
                               0)
                           .toDouble();
                       return Row(
-                          crossAxisAlignment: CrossAxisAlignment.start,
+                          crossAxisAlignment: CrossAxisAlignment.center,
                           children: [
                             ArticleProgressAvatar(progress: p / 100, size: 38),
                             const SizedBox(width: AppDimens.sm),

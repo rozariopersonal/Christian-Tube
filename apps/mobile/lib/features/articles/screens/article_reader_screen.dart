@@ -3,6 +3,7 @@ import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart';
 import 'package:mobile/core/layout/adaptivity.dart';
+import 'package:mobile/core/api/github_data_service.dart';
 import 'package:mobile/core/layout/content_width.dart';
 import 'package:mobile/core/link/deep_link_service.dart';
 import 'package:mobile/core/theme/app_tokens.dart';
@@ -676,7 +677,6 @@ class _ArticleReaderScreenState extends State<ArticleReaderScreen> {
     int readingMinutes,
   ) {
     final date = formatWftwDate(article.date);
-    final c = ArticleCollections.instance;
     return Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
       Text(article.title,
           style: TextStyle(
@@ -692,24 +692,15 @@ class _ArticleReaderScreenState extends State<ArticleReaderScreen> {
           Text('•  $date', style: TextStyle(color: mutedColor, fontSize: 13)),
       ]),
       const SizedBox(height: 12),
-      ListenableBuilder(
-          listenable: c,
-          builder: (context, _) {
-            final p = ((c.state(_collectionKey)['progress'] as Map?)?['percent']
-                        as num? ??
-                    0)
-                .toDouble();
-            return ArticleReaderActions(
-                articleKey: _collectionKey,
-                progress: p / 100,
-                onAsk: () => AiSearchLauncher.launchArticles(context,
-                        query: article.title,
-                        explain: true,
-                        sources: [
-                          '${article.title} — ${article.author} (${article.date})',
-                          ...article.lines.take(5).map((line) => line.text)
-                        ]));
-          }),
+      ArticleReaderActions(
+          articleKey: _collectionKey,
+          onAsk: () => AiSearchLauncher.launchArticles(context,
+                  query: article.title,
+                  explain: true,
+                  articleUrls: [
+                    GitHubDataService.languageArticlePublicUrl(
+                        widget.lang, article.id)
+                  ])),
       const SizedBox(height: 18),
       Divider(color: appearance.surfaceBorder(tokens), height: 1),
       const SizedBox(height: 22),

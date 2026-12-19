@@ -25,8 +25,11 @@ class ReleaseAssets {
 
   /// Query-string suffix that cache-busts asset URLs against the current
   /// dataset revision. Empty when no revision has been resolved yet.
-  static String _revisionQuery() =>
-      revision.isEmpty ? '' : '?rv=$revision';
+  static String _revisionQuery() => revision.isEmpty ? '' : '?rv=$revision';
+
+  /// Public GitHub page for a release asset, suitable for sharing with AI tools.
+  static Uri publicUrlFor(String relativePath) =>
+      Uri.https('github.com', '/$_repo/blob/$_branch/$relativePath');
 
   /// Ordered candidate URLs for [relativePath]; jsDelivr CDN first (edge-
   /// cached globally), raw GitHub second as fallback.

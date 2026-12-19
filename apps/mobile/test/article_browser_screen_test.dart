@@ -62,6 +62,26 @@ class _ArticleStub extends StatelessWidget {
 
 void main() {
   group('ArticleBrowserScreen', () {
+    testWidgets(
+        'status chips share the language size and distribute space evenly',
+        (tester) async {
+      setSurfaceSize(tester, 600, 800);
+      await tester.pumpWidget(MaterialApp(
+        theme: testTheme(),
+        home: ArticleBrowserScreen(loader: () async => sampleCombined),
+      ));
+      await tester.pumpAndSettle();
+      final rects = [
+        for (final label in ['Read later', 'In progress', 'Completed'])
+          tester.getRect(find.ancestor(
+              of: find.text(label), matching: find.byType(ChoiceChip)))
+      ];
+      final language =
+          tester.getRect(find.byKey(const ValueKey('library-language-en')));
+      expect(rects.first.height, closeTo(language.height, 1));
+      expect(rects[1].left - rects[0].right,
+          closeTo(rects[2].left - rects[1].right, 1));
+    });
     for (final width in kBreakpoints) {
       testWidgets('search precedes left-aligned languages at $width dp',
           (tester) async {
@@ -77,9 +97,14 @@ void main() {
         ));
         await tester.pumpAndSettle();
         final search = tester.getRect(find.byType(PillSearchField));
-        final firstChip = tester.getRect(find.byKey(const ValueKey('library-language-en')));
+        final firstChip = tester
+            .getRect(find.byKey(const ValueKey('article-favourites-filter')));
+        final language =
+            tester.getRect(find.byKey(const ValueKey('library-language-en')));
         expect(firstChip.top, greaterThanOrEqualTo(search.bottom));
         expect(firstChip.left, closeTo(search.left, 0.01));
+        expect(language.left, greaterThan(firstChip.right));
+        expect(language.center.dy, closeTo(firstChip.center.dy, 1));
         expect(tester.takeException(), isNull);
       });
     }
@@ -105,8 +130,7 @@ void main() {
     testWidgets('honors shared library language filter (Tamil only)',
         (tester) async {
       setSurfaceSize(tester, 400, 800);
-      final lang = LibraryLanguagesController()
-        ..selectLanguages({'ta'});
+      final lang = LibraryLanguagesController()..selectLanguages({'ta'});
       await tester.pumpWidget(MaterialApp(
         theme: testTheme(),
         home: ArticleBrowserScreen(
@@ -121,7 +145,8 @@ void main() {
       expect(find.text('Few Will Find the Narrow Way'), findsNothing);
     });
 
-    testWidgets('local article chips do not change external language preferences',
+    testWidgets(
+        'local article chips do not change external language preferences',
         (tester) async {
       SharedPreferences.setMockInitialValues({});
       setSurfaceSize(tester, 400, 800);
@@ -136,7 +161,8 @@ void main() {
       ));
       await tester.pumpAndSettle();
       final tamilChip = find.byKey(const ValueKey('library-language-ta'));
-      expect(find.descendant(of: tamilChip, matching: find.text('தமிழ்')), findsOneWidget);
+      expect(find.descendant(of: tamilChip, matching: find.text('தமிழ்')),
+          findsOneWidget);
       expect(find.byKey(const ValueKey('library-language-de')), findsNothing);
       await tester.tap(tamilChip);
       await tester.pumpAndSettle();
@@ -187,7 +213,8 @@ void main() {
       expect(find.text('Few Will Find the Narrow Way'), findsOneWidget);
     });
 
-    testWidgets('tapping a non-English row routes to /article/:id with its lang',
+    testWidgets(
+        'tapping a non-English row routes to /article/:id with its lang',
         (tester) async {
       setSurfaceSize(tester, 400, 800);
       final router = GoRouter(
@@ -211,8 +238,8 @@ void main() {
           ),
         ],
       );
-      await tester
-          .pumpWidget(MaterialApp.router(routerConfig: router, theme: testTheme()));
+      await tester.pumpWidget(
+          MaterialApp.router(routerConfig: router, theme: testTheme()));
       await tester.pumpAndSettle();
 
       await tester.tap(find.text('Tamil old devotion'));
@@ -220,7 +247,8 @@ void main() {
       expect(find.byType(_ArticleStub), findsOneWidget);
     });
 
-    testWidgets('uses SliverGrid on medium+ and scales without overflow at 1.8x text scale',
+    testWidgets(
+        'uses SliverGrid on medium+ and scales without overflow at 1.8x text scale',
         (tester) async {
       setSurfaceSize(tester, 840, 800);
       await tester.pumpWidget(MediaQuery(
@@ -238,7 +266,8 @@ void main() {
       expect(find.byType(SliverGrid), findsWidgets);
     });
 
-    testWidgets('shows skeleton while loading and surfaces offline FTS5 content matches',
+    testWidgets(
+        'shows skeleton while loading and surfaces offline FTS5 content matches',
         (tester) async {
       setSurfaceSize(tester, 400, 800);
       await tester.pumpWidget(MaterialApp(
@@ -270,7 +299,8 @@ void main() {
       expect(find.text('Content match'), findsOneWidget);
     });
 
-    testWidgets('shows empty state with Clear search button and preserves search bar',
+    testWidgets(
+        'shows empty state with Clear search button and preserves search bar',
         (tester) async {
       setSurfaceSize(tester, 400, 800);
       await tester.pumpWidget(MaterialApp(

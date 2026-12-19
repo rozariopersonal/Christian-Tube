@@ -7,6 +7,7 @@ import 'package:go_router/go_router.dart';
 import '../../../shared/ui/pill_search_field.dart';
 import '../../../shared/ui/app_choice_chip.dart';
 import '../../../core/services/ai_search_launcher.dart';
+import '../../../core/api/github_data_service.dart';
 import '../../../core/layout/adaptivity.dart';
 import '../../../core/layout/content_width.dart';
 import '../../../core/theme/app_tokens.dart';
@@ -173,7 +174,25 @@ class _ArticleBrowserScreenState extends State<ArticleBrowserScreen> {
           ),
           Align(
             alignment: AlignmentDirectional.centerStart,
-            child: LibraryLanguageChips(languages: _controller.pageLanguages),
+            child: LibraryLanguageChips(
+              languages: _controller.pageLanguages,
+              leading: AppChoiceChip(
+                key: const ValueKey('article-favourites-filter'),
+                label: 'Favourites',
+                selected: _controller.favouritesOnly,
+                selectionColor: tokens.favourite,
+                showCheckmark: false,
+                avatar: Icon(
+                    _controller.favouritesOnly
+                        ? Icons.favorite
+                        : Icons.favorite_border,
+                    size: 16,
+                    color: _controller.favouritesOnly
+                        ? tokens.favourite
+                        : tokens.onSurfaceMuted),
+                onSelected: (_) => _controller.toggleFavourites(),
+              ),
+            ),
           ),
           if (ArticleCollections.instance.hasGuestCollections)
             Padding(
@@ -268,10 +287,12 @@ class _ArticleBrowserScreenState extends State<ArticleBrowserScreen> {
                   selected: false,
                   onSelected: (_) => AiSearchLauncher.launchArticles(context,
                       query: _controller.state.query,
-                      sources: byYear.values
+                      articleUrls: byYear.values
                           .expand((e) => e)
                           .take(8)
-                          .map((e) => '${e.title} (${e.date}, ${e.lang})')
+                          .map((e) =>
+                              GitHubDataService.languageArticlePublicUrl(
+                                  e.lang, e.id))
                           .toList())),
             )),
           for (final yearGroup in byYear.entries) ...[

@@ -2,26 +2,25 @@ import { ChangeDetectionStrategy, Component, computed, inject, input } from '@an
 import { CaChipComponent } from '../../../shared/ui/primitives/ca-chip.component';
 import { AiSearchLauncherService } from '../../../core/services/ai-search-launcher.service';
 import { ArticleCollectionsService } from '../services/article-collections.service';
-import { ArticleProgressComponent } from './article-progress.component';
 
 @Component({
-  selector: 'app-article-controls', standalone: true, imports: [CaChipComponent, ArticleProgressComponent],
+  selector: 'app-article-controls', standalone: true, imports: [CaChipComponent],
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
-    <div class="controls">
-      @if (showAvatar()) { <app-article-progress [percent]="percent()" /> }
-      <ca-chip label="Read later" variant="filter" size="sm" leadingIcon="schedule"
+    <div class="controls" [class.reader]="reader()">
+      <ca-chip label="Read later" variant="filter" [size]="reader() ? 'md' : 'sm'" leadingIcon="schedule"
         [selected]="!!state().later" (clicked)="collections.later(articleKey())" />
-      <ca-chip label="Favourite" variant="filter" size="sm"
+      <ca-chip class="favourite" label="Favourite" variant="filter" [size]="reader() ? 'md' : 'sm'"
         [leadingIcon]="state().favourite ? 'favorite' : 'favorite_border'"
         [selected]="!!state().favourite" (clicked)="collections.favourite(articleKey())" />
       @if (reader()) {
-        <ca-chip label="Ask AI" variant="action" size="sm" leadingIcon="auto_awesome" (clicked)="ask()" />
+        <ca-chip label="Ask AI" variant="action" size="md" leadingIcon="auto_awesome" [filled]="true" (clicked)="ask()" />
       }
     </div>
   `,
   styles: [`
     .controls { display:flex; align-items:center; flex-wrap:wrap; gap:8px; }
+    .reader .favourite { order:-1; }
   `],
 })
 export class ArticleControlsComponent {
@@ -29,10 +28,8 @@ export class ArticleControlsComponent {
   private readonly ai = inject(AiSearchLauncherService);
   readonly articleKey = input.required<string>();
   readonly title = input('');
-  readonly sources = input<string[]>([]);
+  readonly articleUrl = input('');
   readonly reader = input(false);
-  readonly showAvatar = input(true);
   readonly state = computed(() => this.collections.get(this.articleKey()));
-  readonly percent = computed(() => Math.round(this.state().progress?.percent ?? 0));
-  ask(): void { this.ai.launchArticles(this.title(), this.sources(), true); }
+  ask(): void { this.ai.launchArticles(this.title(), [this.articleUrl()], true); }
 }
