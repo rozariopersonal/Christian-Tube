@@ -12,6 +12,7 @@ import 'package:mobile/features/auth/auth_service.dart';
 import 'package:mobile/features/channels/channel_service.dart';
 import 'package:mobile/features/channels/channels_screen.dart';
 import 'package:mobile/shared/ui/app_choice_chip.dart';
+import 'package:mobile/shared/ui/channel_directory.dart';
 import 'package:mobile/shared/ui/channel_selection_row.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
@@ -96,6 +97,7 @@ Future<_Channels> open(
   Brightness brightness = Brightness.light,
 }) async {
   SharedPreferences.setMockInitialValues({});
+  ChannelDirectoryFavourite.resetForTesting();
   tester.view.physicalSize = size;
   tester.view.devicePixelRatio = 1;
   addTearDown(tester.view.resetPhysicalSize);
@@ -169,7 +171,7 @@ void main() {
     expect(find.text('Channel Administration'), findsOneWidget);
     await tester.tap(within(row, find.text('Favourite')));
     await tester.pumpAndSettle();
-    await tester.tap(filterChip('Favorites'));
+    await tester.tap(filterChip('Favourites'));
     await tester.pumpAndSettle();
     expect(row, findsOneWidget);
     expect(find.text('Morning Light Church'), findsNothing);
@@ -235,6 +237,27 @@ void main() {
       });
     }
   }
+
+  testWidgets('browsing filters preserve order when favouriting', (tester) async {
+    await open(tester, isAdmin: false, size: const Size(600, 1200));
+    final first = find.byKey(const ValueKey('active'));
+    final last = find.byKey(const ValueKey('long'));
+    expect(tester.getTopLeft(first).dy, lessThan(tester.getTopLeft(last).dy));
+    await tester.tap(within(last, find.byTooltip('Favourite')));
+    await tester.pumpAndSettle();
+    expect(tester.getTopLeft(first).dy, lessThan(tester.getTopLeft(last).dy));
+    await tester.tap(filterChip('Favourites'));
+    await tester.pumpAndSettle();
+    expect(find.byKey(const ValueKey('paused')), findsNothing);
+    expect(last, findsOneWidget);
+    await tester.tap(filterChip('English'));
+    await tester.pumpAndSettle();
+    expect(last, findsOneWidget);
+    await tester.tap(filterChip('Favourites'));
+    await tester.pumpAndSettle();
+    expect(first, findsOneWidget);
+    expect(filterChip('Suspended'), findsNothing);
+  });
 
   testWidgets('ordinary users have no moderation menu', (tester) async {
     await open(tester, isAdmin: false);

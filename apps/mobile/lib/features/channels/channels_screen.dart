@@ -8,6 +8,7 @@ import '../../core/services/user_preference_service.dart';
 import '../../core/theme/app_tokens.dart';
 import '../../shared/ui/channel_card.dart';
 import '../../shared/ui/channel_directory.dart';
+import '../../shared/ui/channel_directory_filters.dart';
 import '../../shared/ui/channel_selection_row.dart';
 import '../admin/services/admin_pending_requests_service.dart';
 import '../auth/auth_service.dart';
@@ -15,7 +16,6 @@ import '../auth/auth_service.dart';
 import 'channel_detail_screen.dart';
 import 'channel_service.dart';
 import 'widgets/add_channel_sheet.dart';
-import 'widgets/channel_admin_card.dart';
 import 'widgets/request_channel_sheet.dart';
 
 /// Fixed tile height for the channels grid.
@@ -55,7 +55,10 @@ class _ChannelsScreenState extends State<ChannelsScreen>
   final FocusNode _searchFocus = FocusNode();
   late TabController _tabController;
   String _searchQuery = '';
-  ChannelAdminFilter? _adminFilter = ChannelAdminFilter.following;
+  ChannelDirectoryStatus? _adminFilter = ChannelDirectoryStatus.following;
+  ChannelDirectoryStatus? _browseFilter;
+  String? _adminLanguage;
+  String? _browseLanguage;
   bool _wasAdmin = false;
   final Set<String> _busyRequestIds = {};
   final Map<String, ChannelAdminAction> _channelActions = {};
@@ -120,8 +123,7 @@ class _ChannelsScreenState extends State<ChannelsScreen>
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final isAdmin = _authService.isAdmin;
-    final scrollAdminTabs =
-        MediaQuery.sizeOf(context).width < 420 &&
+    final scrollAdminTabs = MediaQuery.sizeOf(context).width < 420 &&
         MediaQuery.textScalerOf(context).scale(14) > 18;
 
     return AnimatedBuilder(
@@ -133,9 +135,8 @@ class _ChannelsScreenState extends State<ChannelsScreen>
       builder: (context, _) {
         final channels = _channelService.channels;
         final requests = _channelService.channelRequests;
-        final pendingRequests = requests
-            .where((r) => r['status'] == 'PENDING')
-            .toList();
+        final pendingRequests =
+            requests.where((r) => r['status'] == 'PENDING').toList();
         final totalPendingRequests = pendingRequests.length;
 
         return Scaffold(
@@ -276,9 +277,9 @@ class _ChannelsScreenState extends State<ChannelsScreen>
                 color: context.tokens.onSurfaceDisabled,
               ),
               const SizedBox(height: 16),
-              Text(
+              const Text(
                 'No channels added yet',
-                style: const TextStyle(
+                style: TextStyle(
                   fontSize: 18,
                   fontWeight: FontWeight.bold,
                 ),
@@ -316,16 +317,22 @@ class _ChannelsScreenState extends State<ChannelsScreen>
       preferredLanguages: preferences.hasSavedPreferences
           ? preferences.preferences.languages
           : const [],
-      favourites: ChannelDirectoryFavourite.instance.ids(
-        _authService.currentUser?.email,
-      ),
       search: _searchQuery,
     ).expand((group) => group.channels);
-    final groups = groupChannelsByLanguage(
+    final visible = filterChannelDirectory(
       matches,
-      preferredLanguages: preferences.hasSavedPreferences
-          ? preferences.preferences.languages
-          : const [],
+      status: _browseFilter,
+      language: _browseLanguage,
+      favourites: ChannelDirectoryFavourite.instance
+          .ids(_authService.currentUser?.email),
+    );
+    final groups = groupChannelsByLanguage(
+      visible,
+      preferredLanguages: [
+        if (_browseLanguage != null) _browseLanguage!,
+        if (preferences.hasSavedPreferences)
+          ...preferences.preferences.languages,
+      ],
     );
 
     return RefreshIndicator(
@@ -351,6 +358,18 @@ class _ChannelsScreenState extends State<ChannelsScreen>
                   _searchController.clear();
                   setState(() => _searchQuery = '');
                 },
+              ),
+            ),
+            Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 16),
+              child: ChannelDirectoryFilters(
+                status: _browseFilter,
+                language: _browseLanguage,
+                isAdmin: false,
+                onStatusChanged: (value) =>
+                    setState(() => _browseFilter = value),
+                onLanguageChanged: (value) =>
+                    setState(() => _browseLanguage = value),
               ),
             ),
             Expanded(
@@ -420,8 +439,16 @@ class _ChannelsScreenState extends State<ChannelsScreen>
       preferredLanguages: const [],
       search: _searchQuery,
     ).expand((group) => group.channels);
-    final visible = filterAdminChannels(matches, _adminFilter, ids);
-    final groups = groupChannelsByLanguage(visible);
+    final visible = filterChannelDirectory(
+      matches,
+      status: _adminFilter,
+      language: _adminLanguage,
+      favourites: ids,
+    );
+    final groups = groupChannelsByLanguage(
+      visible,
+      preferredLanguages: [if (_adminLanguage != null) _adminLanguage!],
+    );
     return RefreshIndicator(
       onRefresh: _channelService.fetchAdminChannels,
       child: MaxWidthBox(
@@ -443,9 +470,14 @@ class _ChannelsScreenState extends State<ChannelsScreen>
             ),
             Padding(
               padding: const EdgeInsets.symmetric(horizontal: 16),
-              child: ChannelAdminFilters(
-                selected: _adminFilter,
-                onChanged: (value) => setState(() => _adminFilter = value),
+              child: ChannelDirectoryFilters(
+                status: _adminFilter,
+                language: _adminLanguage,
+                isAdmin: true,
+                onStatusChanged: (value) =>
+                    setState(() => _adminFilter = value),
+                onLanguageChanged: (value) =>
+                    setState(() => _adminLanguage = value),
               ),
             ),
             Expanded(
@@ -519,10 +551,12 @@ class _ChannelsScreenState extends State<ChannelsScreen>
   }
 
   Future<void> _toggleChannelActive(Channel channel) => _runChannelAction(
-    channel.id,
-    channel.isActive ? ChannelAdminAction.suspend : ChannelAdminAction.restore,
-    () => _channelService.toggleChannelActive(channel),
-  );
+        channel.id,
+        channel.isActive
+            ? ChannelAdminAction.suspend
+            : ChannelAdminAction.restore,
+        () => _channelService.toggleChannelActive(channel),
+      );
 
   Future<void> _runChannelAction(
     String id,
@@ -713,12 +747,10 @@ class _ChannelsScreenState extends State<ChannelsScreen>
                         ),
                         ElevatedButton.icon(
                           style: ElevatedButton.styleFrom(
-                            backgroundColor: Theme.of(context)
-                                .colorScheme
-                                .primary,
-                            foregroundColor: Theme.of(context)
-                                .colorScheme
-                                .onPrimary,
+                            backgroundColor:
+                                Theme.of(context).colorScheme.primary,
+                            foregroundColor:
+                                Theme.of(context).colorScheme.onPrimary,
                           ),
                           onPressed: isBusy
                               ? null
@@ -729,9 +761,8 @@ class _ChannelsScreenState extends State<ChannelsScreen>
                                   height: 14,
                                   child: CircularProgressIndicator(
                                     strokeWidth: 2,
-                                    color: Theme.of(context)
-                                        .colorScheme
-                                        .onPrimary,
+                                    color:
+                                        Theme.of(context).colorScheme.onPrimary,
                                   ),
                                 )
                               : const Icon(Icons.check, size: 18),
@@ -941,7 +972,7 @@ class _ChannelsScreenState extends State<ChannelsScreen>
                         ok
                             ? 'Channel request rejected'
                             : (_channelService.lastRequestError ??
-                                  'Rejection failed'),
+                                'Rejection failed'),
                       ),
                     ),
                   );
