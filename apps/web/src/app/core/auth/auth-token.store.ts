@@ -1,4 +1,5 @@
 import { Injectable } from '@angular/core';
+import { ENVIRONMENT_STORAGE_KEY } from '../config/app-config';
 
 export const KEY_USER = 'current_user';
 export const KEY_ACCESS_TOKEN = 'auth_access_token';
@@ -182,7 +183,9 @@ export class AuthTokenStore {
     let existingDeviceId: string | null = null;
     try {
       existingDeviceId = localStorage.getItem(KEY_DEVICE_ID);
+      const environment = localStorage.getItem(ENVIRONMENT_STORAGE_KEY);
       localStorage.clear();
+      if (environment) localStorage.setItem(ENVIRONMENT_STORAGE_KEY, environment);
       if (existingDeviceId && existingDeviceId.trim().length > 0) {
         localStorage.setItem(KEY_DEVICE_ID, existingDeviceId);
       }
