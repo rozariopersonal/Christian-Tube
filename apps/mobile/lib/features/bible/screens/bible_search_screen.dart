@@ -5,7 +5,6 @@ import 'package:flutter/material.dart';
 import '../../../core/layout/content_width.dart';
 import '../../../core/theme/app_tokens.dart';
 import '../../../shared/ui/bible_version_pill.dart';
-import '../../../shared/ui/search_chip_button.dart';
 import '../../../shared/ui/pill_search_field.dart';
 import '../../../shared/ui/search_layout.dart';
 import '../../sermon_moments/services/search_history_service.dart';
@@ -174,49 +173,43 @@ class _BibleSearchScreenState extends State<BibleSearchScreen> {
           docked: true,
           maxWidth: kContentMaxWidth,
           keyboardVisible: MediaQuery.viewInsetsOf(context).bottom > 0,
-          field: PillSearchField(
-            key: const ValueKey('bible-search-field'),
-            controller: _textController,
-            focusNode: _focusNode,
-            hintText: 'Search Bible',
-            inlineSubmit: true,
-            autofocus: _autofocus,
-            onChanged: _onQueryEdited,
-            onSubmitted: _submitSearch,
-            onClear: _clearSearch,
-          ),
-          controls: showResults
-              ? Wrap(
-                  spacing: 8,
-                  runSpacing: 8,
-                  crossAxisAlignment: WrapCrossAlignment.center,
-                  children: [
-                    BibleVersionPill(
+          field: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Row(
+                children: [
+                  Expanded(
+                    child: Text(
+                      'Search Bible',
+                      style: Theme.of(context).textTheme.titleLarge?.copyWith(
+                            fontWeight: FontWeight.bold,
+                            color: tokens.onSurface,
+                          ),
+                    ),
+                  ),
+                  Flexible(
+                    child: BibleVersionPill(
                       activeVersionId: state.versionId,
                       onSelectVersion: _controller.setVersion,
-                      showFullVersionName: true,
-                      showTranslationPrefix: false,
-                      showLeadingIcon: false,
-                      showNativeScript: false,
                     ),
-                    if (state.directRef != null)
-                      SearchChipButton(
-                        label: 'Go to ${state.directRef!.bookName} ${state.directRef!.chapter}:${state.directRef!.startVerse}',
-                        icon: Icons.menu_book,
-                        selected: true,
-                        accentSelected: true,
-                        onTap: () => _openReference(
-                          BibleReference(
-                            bookNumber: state.directRef!.bookNumber,
-                            chapter: state.directRef!.chapter,
-                            verse: state.directRef!.startVerse,
-                            versionId: state.versionId,
-                          ),
-                        ),
-                      ),
-                  ],
-                )
-              : null,
+                  ),
+                ],
+              ),
+              const SizedBox(height: 12),
+              PillSearchField(
+                key: const ValueKey('bible-search-field'),
+                controller: _textController,
+                focusNode: _focusNode,
+                hintText: 'Search verses, topics, or a passage',
+                inlineSubmit: true,
+                autofocus: _autofocus,
+                onChanged: _onQueryEdited,
+                onSubmitted: _submitSearch,
+                onClear: _clearSearch,
+              ),
+            ],
+          ),
           body:
               showResults ? _buildResultsBody(context, state) : _buildHistory(),
         ),
@@ -295,51 +288,115 @@ class _BibleSearchScreenState extends State<BibleSearchScreen> {
               ),
             ),
           )
-        else if (hits.isNotEmpty) ...[
-          SliverToBoxAdapter(
-            child: Padding(
-              padding: const EdgeInsets.only(bottom: 8),
-              child: Row(
-                children: [
-                  Expanded(
-                    child: Semantics(
-                      liveRegion: true,
-                      child: Text(
-                        '${hits.length} result${hits.length == 1 ? '' : 's'} '
-                        'for “${state.query}”',
-                        maxLines: 3,
-                        overflow: TextOverflow.ellipsis,
-                        style: theme.textTheme.bodySmall?.copyWith(
-                          color: tokens.onSurfaceMuted,
+        else ...[
+          if (directRef != null)
+            SliverToBoxAdapter(
+              child: _DirectPassageTile(
+                label:
+                    'Go to ${directRef.bookName} ${directRef.chapter}:${directRef.startVerse}',
+                onTap: () => _openReference(
+                  BibleReference(
+                    bookNumber: directRef.bookNumber,
+                    chapter: directRef.chapter,
+                    verse: directRef.startVerse,
+                    versionId: state.versionId,
+                  ),
+                ),
+              ),
+            ),
+          if (hits.isNotEmpty) ...[
+            if (directRef == null)
+              SliverToBoxAdapter(
+                child: Padding(
+                  padding: const EdgeInsets.only(bottom: 8),
+                  child: Row(
+                    children: [
+                      Expanded(
+                        child: Semantics(
+                          liveRegion: true,
+                          child: Text(
+                            '${hits.length} result${hits.length == 1 ? '' : 's'} '
+                            'for “${state.query}”',
+                            maxLines: 3,
+                            overflow: TextOverflow.ellipsis,
+                            style: theme.textTheme.bodySmall?.copyWith(
+                              color: tokens.onSurfaceMuted,
+                            ),
+                          ),
                         ),
                       ),
-                    ),
+                      if (state.isTranslating)
+                        const SizedBox(
+                          width: 14,
+                          height: 14,
+                          child: CircularProgressIndicator(strokeWidth: 2),
+                        ),
+                    ],
                   ),
-                  if (state.isTranslating)
-                    const SizedBox(
-                      width: 14,
-                      height: 14,
-                      child: CircularProgressIndicator(strokeWidth: 2),
-                    ),
-                ],
+                ),
+              ),
+            SliverPadding(
+              padding: EdgeInsets.only(
+                bottom: MediaQuery.paddingOf(context).bottom + 24,
+              ),
+              sliver: SliverList.separated(
+                itemCount: hits.length,
+                separatorBuilder: (_, __) => const SizedBox(height: 8),
+                itemBuilder: (context, index) => _SearchResultTile(
+                  hit: hits[index],
+                  onTap: () => _openHit(hits[index]),
+                ),
               ),
             ),
-          ),
-          SliverPadding(
-            padding: EdgeInsets.only(
-              bottom: MediaQuery.paddingOf(context).bottom + 24,
-            ),
-            sliver: SliverList.separated(
-              itemCount: hits.length,
-              separatorBuilder: (_, __) => const SizedBox(height: 8),
-              itemBuilder: (context, index) => _SearchResultTile(
-                hit: hits[index],
-                onTap: () => _openHit(hits[index]),
-              ),
-            ),
-          ),
+          ],
         ],
       ],
+    );
+  }
+}
+
+class _DirectPassageTile extends StatelessWidget {
+  const _DirectPassageTile({required this.label, required this.onTap});
+
+  final String label;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final tokens = context.tokens;
+    final scheme = Theme.of(context).colorScheme;
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 12),
+      child: Material(
+        color: tokens.surfaceVariant,
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(12),
+          side: BorderSide(color: tokens.surfaceBorder),
+        ),
+        clipBehavior: Clip.antiAlias,
+        child: ListTile(
+          onTap: onTap,
+          leading: Container(
+            width: 36,
+            height: 36,
+            decoration: BoxDecoration(
+              color: scheme.primary,
+              borderRadius: BorderRadius.circular(10),
+            ),
+            child: Icon(Icons.menu_book_rounded,
+                color: scheme.onPrimary, size: 20),
+          ),
+          title: Text(label,
+              style: TextStyle(
+                color: tokens.onSurface,
+                fontWeight: FontWeight.w700,
+              )),
+          subtitle: Text('Open passage directly',
+              style: TextStyle(color: tokens.onSurfaceMuted)),
+          trailing:
+              Icon(Icons.chevron_right_rounded, color: tokens.onSurfaceMuted),
+        ),
+      ),
     );
   }
 }
