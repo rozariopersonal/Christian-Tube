@@ -140,15 +140,15 @@ import { CaChipComponent } from '../../../shared/ui/primitives/ca-chip.component
               [class.ca-stagger-item]="$index < 8"
               [style.--stagger-i]="$index"
             >
-              <div class="card-top">
-                <span class="date-badge">{{ formatDate(item.date) }}</span>
-                <span class="lang-tag">{{ item.lang.toUpperCase() }}</span>
-              </div>
                 <div class="article-heading">
                   <app-article-progress [percent]="collections.get(collections.key(item.lang, item.id)).progress?.percent ?? 0" />
                   <a class="article-title" [routerLink]="['/article', item.id]" [queryParams]="{ lang: item.lang }">{{ item.title }}</a>
                 </div>
+              <div class="card-top">
+                <span class="date-badge">{{ formatDate(item.date) }}</span>
                 <app-article-controls [articleKey]="collections.key(item.lang, item.id)" [showAvatar]="false" />
+                <span class="lang-tag">{{ item.lang.toUpperCase() }}</span>
+              </div>
             </article>
           }
         </div>
@@ -268,7 +268,7 @@ import { CaChipComponent } from '../../../shared/ui/primitives/ca-chip.component
       .card-top {
         display: flex;
         align-items: center;
-        justify-content: space-between;
+        flex-wrap: wrap;
         gap: 8px;
       }
 
