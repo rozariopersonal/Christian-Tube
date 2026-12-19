@@ -41,17 +41,16 @@ class ChannelAdminActions extends StatelessWidget {
         progress: pending == ChannelAdminAction.suspend
             ? 'Suspending channel'
             : pending == ChannelAdminAction.restore
-            ? 'Restoring channel'
-            : null,
+                ? 'Restoring channel'
+                : null,
       ),
       _ActionData(
         'Delete',
         pending == null ? onRemove : null,
         tooltip: 'Delete channel',
         destructive: true,
-        progress: pending == ChannelAdminAction.remove
-            ? 'Removing channel'
-            : null,
+        progress:
+            pending == ChannelAdminAction.remove ? 'Removing channel' : null,
       ),
       _ActionData(
         'Favourite',
@@ -69,8 +68,8 @@ class ChannelAdminActions extends StatelessWidget {
     return LayoutBuilder(
       builder: (context, constraints) {
         const gap = 4.0;
-        final style = Theme.of(context).textTheme.labelLarge!
-            .copyWith(fontSize: 12);
+        final style =
+            Theme.of(context).textTheme.labelLarge!.copyWith(fontSize: 12);
         double widest = 0;
         for (final item in items) {
           final painter = TextPainter(
@@ -85,28 +84,24 @@ class ChannelAdminActions extends StatelessWidget {
         final columns = constraints.maxWidth >= widest * 4 + gap * 3
             ? 4
             : constraints.maxWidth >= widest * 2 + gap
-            ? 2
-            : 1;
+                ? 2
+                : 1;
         return Column(
           children: [
             for (int start = 0; start < items.length; start += columns) ...[
               if (start > 0) const SizedBox(height: gap),
-              IntrinsicHeight(
-                child: Row(
-                  crossAxisAlignment: CrossAxisAlignment.stretch,
-                  children: [
-                    for (
-                      int index = start;
+              Row(
+                crossAxisAlignment: CrossAxisAlignment.center,
+                children: [
+                  for (int index = start;
                       index < start + columns && index < items.length;
-                      index++
-                    ) ...[
-                      if (index > start) const SizedBox(width: gap),
-                      Expanded(
-                        child: _ActionPill(item: items[index], style: style),
-                      ),
-                    ],
+                      index++) ...[
+                    if (index > start) const SizedBox(width: gap),
+                    Expanded(
+                      child: _ActionPill(item: items[index], style: style),
+                    ),
                   ],
-                ),
+                ],
               ),
             ],
           ],
@@ -148,23 +143,24 @@ class _ActionPill extends StatelessWidget {
     final foreground = item.destructive
         ? scheme.error
         : item.selected
-        ? scheme.onPrimaryContainer
-        : context.tokens.onSurface;
+            ? scheme.onPrimaryContainer
+            : context.tokens.onSurface;
     final button = TextButton(
       onPressed: item.onPressed,
       style: TextButton.styleFrom(
         minimumSize: const Size(48, 30),
+        tapTargetSize: MaterialTapTargetSize.padded,
+        visualDensity: VisualDensity.standard,
         padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 4),
         foregroundColor: foreground,
-        backgroundColor: item.selected
-            ? scheme.primaryContainer
-            : context.tokens.surface,
+        backgroundColor:
+            item.selected ? scheme.primaryContainer : context.tokens.surface,
         side: BorderSide(
           color: item.destructive
               ? scheme.error
               : item.selected
-              ? scheme.primary
-              : context.tokens.surfaceBorder,
+                  ? scheme.primary
+                  : context.tokens.surfaceBorder,
         ),
         shape: const StadiumBorder(),
         textStyle: style,

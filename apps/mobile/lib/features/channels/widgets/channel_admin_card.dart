@@ -2,56 +2,8 @@ import 'package:flutter/material.dart';
 
 import '../../../core/models/channel.dart';
 import '../../../core/theme/app_tokens.dart';
-import '../../../shared/ui/app_choice_chip.dart';
 import '../../../shared/ui/channel_admin_actions.dart';
 import '../../../shared/ui/channel_avatar.dart';
-
-enum ChannelAdminFilter { favorites, following, suspended }
-
-List<Channel> filterAdminChannels(
-  Iterable<Channel> channels,
-  ChannelAdminFilter? filter,
-  Set<String> favorites,
-) => channels
-    .where(
-      (channel) => switch (filter) {
-        ChannelAdminFilter.favorites => favorites.contains(channel.id),
-        ChannelAdminFilter.following => channel.isSubscribed,
-        ChannelAdminFilter.suspended => !channel.isActive,
-        null => true,
-      },
-    )
-    .toList();
-
-class ChannelAdminFilters extends StatelessWidget {
-  final ChannelAdminFilter? selected;
-  final ValueChanged<ChannelAdminFilter?> onChanged;
-  const ChannelAdminFilters({
-    super.key,
-    required this.selected,
-    required this.onChanged,
-  });
-
-  @override
-  Widget build(BuildContext context) {
-    return Wrap(
-      spacing: 8,
-      runSpacing: 4,
-      children: [
-        for (final filter in ChannelAdminFilter.values)
-          AppChoiceChip(
-            label: switch (filter) {
-              ChannelAdminFilter.favorites => 'Favorites',
-              ChannelAdminFilter.following => 'Following',
-              ChannelAdminFilter.suspended => 'Suspended',
-            },
-            selected: selected == filter,
-            onSelected: (value) => onChanged(value ? filter : null),
-          ),
-      ],
-    );
-  }
-}
 
 enum _MenuAction { toggleActive, remove }
 

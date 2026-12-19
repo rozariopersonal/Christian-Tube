@@ -36,8 +36,8 @@ List<ChannelSection> groupChannelsByLanguage(
     final code = matching.isNotEmpty
         ? matching.first
         : codes.isNotEmpty
-        ? codes.first
-        : '';
+            ? codes.first
+            : '';
     final label =
         LanguageMeta.allLanguages[code]?.nativeName ?? 'Other languages';
     groups.putIfAbsent(label, () => []).add(channel);
@@ -82,49 +82,42 @@ List<LanguageMeta> channelLanguageLabels(Channel channel) =>
 List<ChannelSection> groupChannelDirectory(
   Iterable<Channel> channels, {
   required Iterable<String> preferredLanguages,
-  Set<String> favourites = const {},
   String search = '',
 }) {
-  final preferred =
-      preferredLanguages.any(
-        (value) => LanguageMeta.canonicalCode(value) == 'all',
-      )
+  final preferred = preferredLanguages.any(
+    (value) => LanguageMeta.canonicalCode(value) == 'all',
+  )
       ? <String>{}
       : channelLanguageKeys(preferredLanguages);
   final seen = <String>{};
   final query = search.trim().toLowerCase();
-  final matches =
-      channels.where((channel) {
-        if (!seen.add(channel.id)) return false;
-        return query.isEmpty ||
-            channel.title.toLowerCase().contains(query) ||
-            (channel.description?.toLowerCase().contains(query) ?? false) ||
-            channelLanguageLabels(channel).any(
-              (language) =>
-                  language.nativeName.toLowerCase().contains(query) ||
-                  language.englishName.toLowerCase().contains(query),
-            );
-      }).toList()..sort((a, b) {
-        final count = b.videoCount.compareTo(a.videoCount);
-        if (count != 0) return count;
-        final title = a.title.toLowerCase().compareTo(b.title.toLowerCase());
-        return title == 0 ? a.id.compareTo(b.id) : title;
-      });
-  final favourite = <Channel>[];
+  final matches = channels.where((channel) {
+    if (!seen.add(channel.id)) return false;
+    return query.isEmpty ||
+        channel.title.toLowerCase().contains(query) ||
+        (channel.description?.toLowerCase().contains(query) ?? false) ||
+        channelLanguageLabels(channel).any(
+          (language) =>
+              language.nativeName.toLowerCase().contains(query) ||
+              language.englishName.toLowerCase().contains(query),
+        );
+  }).toList()
+    ..sort((a, b) {
+      final count = b.videoCount.compareTo(a.videoCount);
+      if (count != 0) return count;
+      final title = a.title.toLowerCase().compareTo(b.title.toLowerCase());
+      return title == 0 ? a.id.compareTo(b.id) : title;
+    });
   final recommended = <Channel>[];
   final other = <Channel>[];
   for (final channel in matches) {
-    if (favourites.contains(channel.id)) {
-      favourite.add(channel);
-    } else if (channelLanguageKeys(channel.languageCodes)
-        .any(preferred.contains)) {
+    if (channelLanguageKeys(channel.languageCodes).any(preferred.contains)) {
       recommended.add(channel);
     } else {
       other.add(channel);
     }
   }
   return [
-    if (favourite.isNotEmpty) (label: 'Favourites', channels: favourite),
     if (recommended.isNotEmpty) (label: 'Recommended', channels: recommended),
     if (other.isNotEmpty) (label: 'Other channels', channels: other),
   ];
@@ -132,7 +125,13 @@ List<ChannelSection> groupChannelDirectory(
 
 class ChannelDirectoryFavourite extends ChangeNotifier {
   ChannelDirectoryFavourite._();
-  static final instance = ChannelDirectoryFavourite._();
+  static ChannelDirectoryFavourite _instance = ChannelDirectoryFavourite._();
+  static ChannelDirectoryFavourite get instance => _instance;
+
+  @visibleForTesting
+  static void resetForTesting() {
+    _instance = ChannelDirectoryFavourite._();
+  }
   SharedPreferences? _prefs;
   Future<void>? _loading;
   final Map<String, Set<String>> _pending = {};
@@ -175,12 +174,12 @@ class ChannelDirectoryHeading extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => Padding(
-    padding: const EdgeInsets.only(top: 20, bottom: 6),
-    child: Semantics(
-      header: true,
-      child: Text(label, style: Theme.of(context).textTheme.titleMedium),
-    ),
-  );
+        padding: const EdgeInsets.only(top: 20, bottom: 6),
+        child: Semantics(
+          header: true,
+          child: Text(label, style: Theme.of(context).textTheme.titleMedium),
+        ),
+      );
 }
 
 class ChannelDirectoryRow extends StatelessWidget {
@@ -276,13 +275,12 @@ class ChannelDirectoryRow extends StatelessWidget {
                                     ),
                                     child: Text(
                                       'Suspended',
-                                      style: theme.textTheme.labelSmall
-                                          ?.copyWith(
-                                            color: theme
-                                                .colorScheme
-                                                .onErrorContainer,
-                                            fontWeight: FontWeight.w600,
-                                          ),
+                                      style:
+                                          theme.textTheme.labelSmall?.copyWith(
+                                        color:
+                                            theme.colorScheme.onErrorContainer,
+                                        fontWeight: FontWeight.w600,
+                                      ),
                                     ),
                                   ),
                                 ),

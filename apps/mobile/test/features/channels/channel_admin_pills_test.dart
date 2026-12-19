@@ -42,6 +42,12 @@ void main() {
       expect(rect.height, closeTo(rects.first.height, 1));
       expect(rect.center.dy, closeTo(rects.first.center.dy, 1));
     }
+    final firstSurface = find.descendant(
+      of: buttons.first,
+      matching: find.byType(Material),
+    );
+    expect(tester.getSize(firstSurface).height, closeTo(30, 1));
+    expect(rects.first.height, greaterThanOrEqualTo(48));
     final selectedColor =
         Theme.of(tester.element(buttons.first)).colorScheme.primaryContainer;
     expect(

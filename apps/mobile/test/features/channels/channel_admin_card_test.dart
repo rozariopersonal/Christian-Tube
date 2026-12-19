@@ -5,6 +5,7 @@ import 'package:mobile/core/theme/app_tokens.dart';
 import 'package:mobile/features/channels/widgets/channel_admin_card.dart';
 import 'package:mobile/shared/ui/app_choice_chip.dart';
 import 'package:mobile/shared/ui/channel_admin_actions.dart';
+import 'package:mobile/shared/ui/channel_directory_filters.dart';
 
 void main() {
   const channels = [
@@ -13,15 +14,13 @@ void main() {
   ];
 
   test('filters independently and preserves input order', () {
-    expect(filterAdminChannels(channels, ChannelAdminFilter.favorites, {'b'}),
-        [channels[1]]);
-    expect(filterAdminChannels(channels, ChannelAdminFilter.following, {}),
-        [channels[0]]);
-    expect(filterAdminChannels(channels, ChannelAdminFilter.suspended, {}),
-        [channels[1]]);
-    expect(filterAdminChannels(channels, null, {}), channels);
-    expect(filterAdminChannels(channels, ChannelAdminFilter.favorites, {}),
-        isEmpty);
+    List<Channel> filtered(ChannelDirectoryStatus? status, Set<String> favourites) =>
+        filterChannelDirectory(channels, status: status, language: null, favourites: favourites);
+    expect(filtered(ChannelDirectoryStatus.favourites, {'b'}), [channels[1]]);
+    expect(filtered(ChannelDirectoryStatus.following, {}), [channels[0]]);
+    expect(filtered(ChannelDirectoryStatus.suspended, {}), [channels[1]]);
+    expect(filtered(null, {}), channels);
+    expect(filtered(ChannelDirectoryStatus.favourites, {}), isEmpty);
   });
 
   for (final width in [320.0, 600.0, 840.0, 1400.0]) {
@@ -31,7 +30,7 @@ void main() {
         tester.view.devicePixelRatio = 1;
         tester.view.physicalSize = Size(width, 900);
         addTearDown(tester.view.reset);
-        ChannelAdminFilter? selected = ChannelAdminFilter.following;
+        ChannelDirectoryStatus? selected = ChannelDirectoryStatus.following;
         await tester.pumpWidget(MaterialApp(
           theme: ThemeData(
             brightness: tokens.isDark ? Brightness.dark : Brightness.light,
@@ -40,9 +39,12 @@ void main() {
           home: Scaffold(body: StatefulBuilder(builder: (context, update) {
             return SingleChildScrollView(
                 child: Column(children: [
-              ChannelAdminFilters(
-                  selected: selected,
-                  onChanged: (value) {
+              ChannelDirectoryFilters(
+                  status: selected,
+                  language: null,
+                  isAdmin: true,
+                  onLanguageChanged: (_) {},
+                  onStatusChanged: (value) {
                     update(() => selected = value);
                   }),
               ChannelAdminCard(
@@ -65,10 +67,10 @@ void main() {
                     find.widgetWithText(AppChoiceChip, 'Following'))
                 .selected,
             isTrue);
-        await tester.tap(find.widgetWithText(AppChoiceChip, 'Favorites'));
+        await tester.tap(find.widgetWithText(AppChoiceChip, 'Favourites'));
         await tester.pumpAndSettle();
-        expect(selected, ChannelAdminFilter.favorites);
-        await tester.tap(find.widgetWithText(AppChoiceChip, 'Favorites'));
+        expect(selected, ChannelDirectoryStatus.favourites);
+        await tester.tap(find.widgetWithText(AppChoiceChip, 'Favourites'));
         await tester.pumpAndSettle();
         expect(selected, isNull);
         expect(find.text('All'), findsNothing);

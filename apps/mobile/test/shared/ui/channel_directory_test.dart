@@ -8,12 +8,18 @@ import 'package:mobile/features/onboarding/widgets/onboarding_channels_card.dart
 import 'package:mobile/shared/ui/channel_directory.dart';
 import 'package:mobile/shared/ui/channel_selection_row.dart';
 
-Channel item(String id, String name, int count, List<String>? languages, {String? legacy}) =>
-    Channel(id: id, title: name, avatarUrl: '', videoCount: count,
-      languages: languages, language: legacy);
+Channel item(String id, String name, int count, List<String>? languages,
+        {String? legacy}) =>
+    Channel(
+        id: id,
+        title: name,
+        avatarUrl: '',
+        videoCount: count,
+        languages: languages,
+        language: legacy);
 
 void main() {
-  test('favourites are first, then preferred languages; each section sorts by count', () {
+  test('preferred languages group channels without favourite ordering', () {
     final high = item('b', 'Beta', 20, ['ta']);
     final tie = item('a', 'Alpha', 20, ['en', 'ta-IN']);
     final legacy = item('c', 'Legacy', 10, null, legacy: 'Tamil');
@@ -21,38 +27,70 @@ void main() {
     final other = item('e', 'Other', 18, ['en']);
     final favourite = item('f', 'Favourite One', 1, ['ta']);
     final second = item('g', 'Favourite Two', 2, ['en']);
-    final channels = [high, favourite, tie, legacy, unclassified, other, high, second];
+    final channels = [
+      high,
+      favourite,
+      tie,
+      legacy,
+      unclassified,
+      other,
+      high,
+      second
+    ];
     final groups = groupChannelDirectory(
-      channels, preferredLanguages: ['Tamil'], favourites: {'f', 'g'},
+      channels,
+      preferredLanguages: ['Tamil'],
     );
-    expect(groups.map((g) => g.label), ['Favourites', 'Recommended', 'Other channels']);
-    expect(groups.map((g) => g.channels.map((c) => c.id).toList()).toList(),
-      [['g', 'f'], ['a', 'b', 'c'], ['d', 'e']]);
+    expect(groups.map((g) => g.label), ['Recommended', 'Other channels']);
+    expect(groups.map((g) => g.channels.map((c) => c.id).toList()).toList(), [
+      ['a', 'b', 'c', 'f'],
+      ['d', 'e', 'g']
+    ]);
     final searched = groupChannelDirectory(
-      channels, preferredLanguages: ['ta'], favourites: {'f', 'g'}, search: 'தமிழ்',
+      channels,
+      preferredLanguages: ['ta'],
+      search: 'தமிழ்',
     );
-    expect(searched.map((g) => g.channels.map((c) => c.id).toList()).toList(),
-      [['f'], ['a', 'b', 'c']]);
-    expect(groupChannelDirectory(channels, preferredLanguages: ['all', 'ta']).single.label,
-      'Other channels');
+    expect(searched.map((g) => g.channels.map((c) => c.id).toList()).toList(), [
+      ['a', 'b', 'c', 'f']
+    ]);
+    expect(
+        groupChannelDirectory(channels, preferredLanguages: ['all', 'ta'])
+            .single
+            .label,
+        'Other channels');
   });
 
-  test('wire array round trips and explicit empty does not read the scalar fallback', () {
-    final model = Channel.fromJson({'id': '1', 'title': 'Channel', 'language': 'ta', 'languages': <String>[]});
+  test(
+      'wire array round trips and explicit empty does not read the scalar fallback',
+      () {
+    final model = Channel.fromJson({
+      'id': '1',
+      'title': 'Channel',
+      'language': 'ta',
+      'languages': <String>[]
+    });
     expect(model.languageCodes, isEmpty);
     expect(model.toJson()['languages'], isEmpty);
-    final legacy = Channel.fromJson({'id': '1', 'title': 'Channel', 'language': 'ta'});
+    final legacy =
+        Channel.fromJson({'id': '1', 'title': 'Channel', 'language': 'ta'});
     expect(legacy.languageCodes, ['ta']);
     expect(legacy.toJson().containsKey('languages'), false);
     expect(legacy.copyWith(languages: ['en']).languageCodes, ['en']);
   });
 
-  testWidgets('browse at large text shows count, native languages and independent actions', (tester) async {
+  testWidgets(
+      'browse at large text shows count, native languages and independent actions',
+      (tester) async {
     tester.view.physicalSize = const Size(320, 760);
     tester.view.devicePixelRatio = 1;
     addTearDown(tester.view.resetPhysicalSize);
     addTearDown(tester.view.resetDevicePixelRatio);
-    final channel = item('long', 'A very long Christian channel name for two lines', 1, ['ta', 'en', 'hi']);
+    final channel = item(
+        'long',
+        'A very long Christian channel name for two lines',
+        1,
+        ['ta', 'en', 'hi']);
     var opens = 0;
     var follows = 0;
     var favourites = 0;
@@ -92,7 +130,8 @@ void main() {
     expect([opens, follows, favourites], [1, 1, 1]);
   });
 
-  testWidgets('onboarding cards keep favorite independent of selection', (tester) async {
+  testWidgets('onboarding cards keep favorite independent of selection',
+      (tester) async {
     SharedPreferences.setMockInitialValues({});
     final alpha = item('a', 'Alpha', 5, ['ta']);
     final beta = item('b', 'Beta', 10, ['en']);
@@ -119,16 +158,20 @@ void main() {
     ));
     await tester.pumpAndSettle();
     expect(find.byType(ChannelSelectionRow), findsNWidgets(2));
-    expect(find.widgetWithText(ChannelDirectoryHeading, 'தமிழ்'), findsOneWidget);
-    expect(find.widgetWithText(ChannelDirectoryHeading, 'English'), findsOneWidget);
+    expect(
+        find.widgetWithText(ChannelDirectoryHeading, 'தமிழ்'), findsOneWidget);
+    expect(find.widgetWithText(ChannelDirectoryHeading, 'English'),
+        findsOneWidget);
     expect(find.byType(PopupMenuButton), findsNothing);
     await tester.tap(find.byTooltip('Favourite').first);
     await tester.pumpAndSettle();
     expect(selected, isEmpty);
-    expect(ChannelDirectoryFavourite.instance.ids('directory@example.test'), {'a'});
+    expect(ChannelDirectoryFavourite.instance.ids('directory@example.test'),
+        {'a'});
     final prefs = await SharedPreferences.getInstance();
     expect(
-      prefs.getStringList('channel_directory_favourites_account_directory@example.test'),
+      prefs.getStringList(
+          'channel_directory_favourites_account_directory@example.test'),
       ['a'],
     );
     expect(ChannelDirectoryFavourite.instance.ids(null), isEmpty);
