@@ -81,8 +81,6 @@ Finder _inRow(String id, Finder matching) => find.descendant(
       matching: matching,
     );
 
-Finder _action(String id, String name) => _inRow(id, find.byTooltip(name));
-
 Future<_Channels> _mount(WidgetTester tester, {double textScale = 1.0}) async {
   SharedPreferences.setMockInitialValues({});
   tester.view.physicalSize = Size(textScale > 1 ? 320 : 400, textScale > 1 ? 1080 : 860);
@@ -111,12 +109,10 @@ Future<_Channels> _mount(WidgetTester tester, {double textScale = 1.0}) async {
 }
 
 Future<void> _selectAction(WidgetTester tester, String id, String action) async {
-  final menu = _action(id, 'Channel options');
-  await Scrollable.ensureVisible(tester.element(menu), alignment: 0.5);
+  final button = _inRow(id, find.text(action == 'Remove' ? 'Delete' : action));
+  await Scrollable.ensureVisible(tester.element(button), alignment: 0.5);
   await tester.pumpAndSettle();
-  await tester.tap(menu);
-  await tester.pumpAndSettle();
-  await tester.tap(find.text(action));
+  await tester.tap(button);
   await tester.pump();
   await tester.pump(const Duration(milliseconds: 350));
 }
@@ -147,7 +143,7 @@ void main() {
     expect(spinner, findsOneWidget);
     expect(tester.widget<CircularProgressIndicator>(spinner).semanticsLabel, 'Suspending channel');
     expect(_inRow('one', find.text('Suspended')), findsNothing);
-    expect(_action('two', 'Channel options'), findsOneWidget);
+    expect(_inRow('two', find.text('Suspend')), findsOneWidget);
     service.toggleRequests['one']!.complete(true);
     await tester.pumpAndSettle();
     expect(spinner, findsNothing);

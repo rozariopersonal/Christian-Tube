@@ -46,14 +46,14 @@ void main() {
         Theme.of(tester.element(buttons.first)).colorScheme.primaryContainer;
     expect(
         tester
-            .widget<TextButton>(buttons.first)
+            .widget<TextButton>(buttons.at(2))
             .style!
             .backgroundColor!
             .resolve({}),
         selectedColor);
     expect(
         tester
-            .widget<TextButton>(buttons.at(1))
+            .widget<TextButton>(buttons.at(3))
             .style!
             .backgroundColor!
             .resolve({}),
@@ -62,9 +62,9 @@ void main() {
     await mount(288, 2, false, ChannelAdminAction.suspend);
     expect(find.text('Follow'), findsOneWidget);
     expect(find.bySemanticsLabel('Suspending channel'), findsOneWidget);
-    expect(tester.widget<TextButton>(buttons.at(2)).onPressed, isNull);
-    expect(tester.widget<TextButton>(buttons.at(3)).onPressed, isNull);
-    expect(tester.widget<TextButton>(buttons.first).onPressed, isNotNull);
+    expect(tester.widget<TextButton>(buttons.first).onPressed, isNull);
+    expect(tester.widget<TextButton>(buttons.at(1)).onPressed, isNull);
+    expect(tester.widget<TextButton>(buttons.at(2)).onPressed, isNotNull);
     expect(tester.getCenter(buttons.at(2)).dy,
         greaterThan(tester.getCenter(buttons.first).dy));
     expect(tester.takeException(), isNull);

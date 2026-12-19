@@ -12,7 +12,7 @@ import 'package:mobile/features/auth/auth_service.dart';
 import 'package:mobile/features/channels/channel_service.dart';
 import 'package:mobile/features/channels/channels_screen.dart';
 import 'package:mobile/shared/ui/app_choice_chip.dart';
-import 'package:mobile/shared/ui/channel_directory.dart';
+import 'package:mobile/shared/ui/channel_selection_row.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 const capture = bool.fromEnvironment('CHANNEL_ADMIN_SCREENSHOTS');
@@ -167,7 +167,7 @@ void main() {
     await tester.pumpAndSettle();
     final row = firstRow();
     expect(find.text('Channel Administration'), findsOneWidget);
-    await tester.tap(within(row, find.text('Favorite')));
+    await tester.tap(within(row, find.text('Favourite')));
     await tester.pumpAndSettle();
     await tester.tap(filterChip('Favorites'));
     await tester.pumpAndSettle();
@@ -178,32 +178,24 @@ void main() {
     await tester.tap(filterChip('Following'));
     await tester.pumpAndSettle();
     expect(row, findsOneWidget);
-    await tester.tap(within(row, find.byTooltip('Channel options')));
-    await tester.pumpAndSettle();
     await tester.tap(find.text('Suspend'));
     await tester.pumpAndSettle();
     expect(channels.changes, ['follow:active', 'suspend:active']);
     await tester.tap(filterChip('Suspended'));
     await tester.pumpAndSettle();
     expect(row, findsOneWidget);
-    await tester.tap(within(row, find.byTooltip('Channel options')));
-    await tester.pumpAndSettle();
-    await tester.tap(find.text('Restore'));
+    await tester.tap(within(row, find.text('Restore')));
     await tester.pumpAndSettle();
     expect(channels.changes.last, 'restore:active');
     await tester.tap(filterChip('Suspended'));
     await tester.pumpAndSettle();
-    await tester.tap(within(row, find.byTooltip('Channel options')));
-    await tester.pumpAndSettle();
-    await tester.tap(find.text('Remove'));
+    await tester.tap(within(row, find.text('Delete')));
     await tester.pumpAndSettle();
     expect(find.text('Remove Channel?'), findsOneWidget);
     await tester.tap(find.text('Cancel'));
     await tester.pumpAndSettle();
     expect(channels.changes, hasLength(3));
-    await tester.tap(within(row, find.byTooltip('Channel options')));
-    await tester.pumpAndSettle();
-    await tester.tap(find.text('Remove'));
+    await tester.tap(within(row, find.text('Delete')));
     await tester.pumpAndSettle();
     await tester.tap(find.descendant(of: find.byType(AlertDialog), matching: find.text('Remove')));
     await tester.pumpAndSettle();
@@ -211,19 +203,21 @@ void main() {
     expect(row, findsNothing);
   });
 
-  testWidgets('admin menu sits beside actions below the full-width title',
+  testWidgets('admin actions sit below the full-width title',
       (tester) async {
     await open(tester, size: const Size(600, 900));
     await tester.tap(filterChip('Following'));
     await tester.pumpAndSettle();
     final row = firstRow();
     final title = within(row, find.text('Grace Fellowship'));
-    final favorite = within(row, find.text('Favorite'));
-    final menu = within(row, find.byTooltip('Channel options'));
-    expect(menu.hitTestable(), findsOneWidget);
-    expect(tester.getRect(title).bottom, lessThan(tester.getRect(menu).top));
-    expect(tester.getCenter(menu).dy, closeTo(tester.getCenter(favorite).dy, 1));
-    expect(tester.getRect(menu).left, greaterThan(tester.getRect(favorite).right));
+    final favorite = within(row, find.text('Favourite'));
+    final suspend = within(row, find.text('Suspend'));
+    final delete = within(row, find.text('Delete'));
+    final follow = within(row, find.text('Follow'));
+    expect(tester.getRect(title).bottom, lessThan(tester.getRect(suspend).top));
+    expect(tester.getCenter(suspend).dy, closeTo(tester.getCenter(favorite).dy, 1));
+    expect(tester.getCenter(follow).dx, greaterThan(tester.getCenter(delete).dx));
+    expect(find.byTooltip('Channel options'), findsNothing);
   });
 
   for (final width in [320.0, 600.0, 840.0, 1400.0]) {
@@ -245,6 +239,6 @@ void main() {
   testWidgets('ordinary users have no moderation menu', (tester) async {
     await open(tester, isAdmin: false);
     expect(find.byTooltip('Channel options'), findsNothing);
-    expect(find.byType(ChannelDirectoryRow), findsWidgets);
+    expect(find.byType(ChannelSelectionRow), findsWidgets);
   });
 }

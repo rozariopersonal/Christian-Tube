@@ -16,6 +16,7 @@ class ChannelAdminActions extends StatelessWidget {
   final VoidCallback? onToggleActive;
   final VoidCallback? onRemove;
   final ChannelAdminAction? pending;
+  final bool? following;
 
   const ChannelAdminActions({
     super.key,
@@ -26,78 +27,97 @@ class ChannelAdminActions extends StatelessWidget {
     required this.onToggleActive,
     required this.onRemove,
     required this.pending,
+    this.following,
   });
 
   @override
   Widget build(BuildContext context) {
+    final isFollowing = following ?? channel.isSubscribed;
     final items = [
-      _ActionData('Favourite',
-          favourite ? Icons.favorite : Icons.favorite_border, onFavourite,
-          selected: favourite, toggleable: true),
-      _ActionData(channel.isSubscribed ? 'Following' : 'Follow',
-          channel.isSubscribed ? Icons.check : Icons.add, onFollow,
-          selected: channel.isSubscribed, toggleable: true),
-      _ActionData(channel.isActive ? 'Suspend' : 'Restore',
-          Icons.pause_circle_outline, pending == null ? onToggleActive : null,
-          tooltip: channel.isActive ? 'Suspend channel' : 'Restore channel',
-          progress: pending == ChannelAdminAction.suspend
-              ? 'Suspending channel'
-              : pending == ChannelAdminAction.restore
-                  ? 'Restoring channel'
-                  : null),
       _ActionData(
-          'Remove', Icons.delete_outline, pending == null ? onRemove : null,
-          tooltip: 'Remove channel',
-          destructive: true,
-          progress:
-              pending == ChannelAdminAction.remove ? 'Removing channel' : null),
+        channel.isActive ? 'Suspend' : 'Restore',
+        pending == null ? onToggleActive : null,
+        tooltip: channel.isActive ? 'Suspend channel' : 'Restore channel',
+        progress: pending == ChannelAdminAction.suspend
+            ? 'Suspending channel'
+            : pending == ChannelAdminAction.restore
+            ? 'Restoring channel'
+            : null,
+      ),
+      _ActionData(
+        'Delete',
+        pending == null ? onRemove : null,
+        tooltip: 'Delete channel',
+        destructive: true,
+        progress: pending == ChannelAdminAction.remove
+            ? 'Removing channel'
+            : null,
+      ),
+      _ActionData(
+        'Favourite',
+        onFavourite,
+        selected: favourite,
+        toggleable: true,
+      ),
+      _ActionData(
+        isFollowing ? 'Following' : 'Follow',
+        onFollow,
+        selected: isFollowing,
+        toggleable: true,
+      ),
     ];
-    return LayoutBuilder(builder: (context, constraints) {
-      const gap = 4.0;
-      final style =
-          Theme.of(context).textTheme.labelLarge!.copyWith(fontSize: 13);
-      double widest = 0;
-      for (final item in items) {
-        final painter = TextPainter(
-          text: TextSpan(text: item.label, style: style),
-          textDirection: Directionality.of(context),
-          textScaler: MediaQuery.textScalerOf(context),
-          maxLines: 1,
-        )..layout();
-        widest = math.max(widest, painter.width + 14 + 2 + 4);
-        painter.dispose();
-      }
-      final columns = constraints.maxWidth >= widest * 4 + gap * 3
-          ? 4
-          : constraints.maxWidth >= widest * 2 + gap
-              ? 2
-              : 1;
-      return Column(children: [
-        for (int start = 0; start < items.length; start += columns) ...[
-          if (start > 0) const SizedBox(height: gap),
-          IntrinsicHeight(
-            child: Row(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                for (int index = start;
-                    index < start + columns && index < items.length;
-                    index++) ...[
-                  if (index > start) const SizedBox(width: gap),
-                  Expanded(
-                      child: _ActionPill(item: items[index], style: style)),
-                ],
-              ],
-            ),
-          ),
-        ],
-      ]);
-    });
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        const gap = 4.0;
+        final style = Theme.of(context).textTheme.labelLarge!
+            .copyWith(fontSize: 12);
+        double widest = 0;
+        for (final item in items) {
+          final painter = TextPainter(
+            text: TextSpan(text: item.label, style: style),
+            textDirection: Directionality.of(context),
+            textScaler: MediaQuery.textScalerOf(context),
+            maxLines: 1,
+          )..layout();
+          widest = math.max(widest, painter.width + 12);
+          painter.dispose();
+        }
+        final columns = constraints.maxWidth >= widest * 4 + gap * 3
+            ? 4
+            : constraints.maxWidth >= widest * 2 + gap
+            ? 2
+            : 1;
+        return Column(
+          children: [
+            for (int start = 0; start < items.length; start += columns) ...[
+              if (start > 0) const SizedBox(height: gap),
+              IntrinsicHeight(
+                child: Row(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    for (
+                      int index = start;
+                      index < start + columns && index < items.length;
+                      index++
+                    ) ...[
+                      if (index > start) const SizedBox(width: gap),
+                      Expanded(
+                        child: _ActionPill(item: items[index], style: style),
+                      ),
+                    ],
+                  ],
+                ),
+              ),
+            ],
+          ],
+        );
+      },
+    );
   }
 }
 
 class _ActionData {
   final String label;
-  final IconData icon;
   final VoidCallback? onPressed;
   final bool selected;
   final bool toggleable;
@@ -107,7 +127,6 @@ class _ActionData {
 
   const _ActionData(
     this.label,
-    this.icon,
     this.onPressed, {
     this.selected = false,
     this.toggleable = false,
@@ -129,22 +148,24 @@ class _ActionPill extends StatelessWidget {
     final foreground = item.destructive
         ? scheme.error
         : item.selected
-            ? scheme.onPrimaryContainer
-            : context.tokens.onSurface;
+        ? scheme.onPrimaryContainer
+        : context.tokens.onSurface;
     final button = TextButton(
       onPressed: item.onPressed,
       style: TextButton.styleFrom(
-        minimumSize: const Size(48, 48),
-        padding: const EdgeInsets.symmetric(horizontal: 2, vertical: 8),
+        minimumSize: const Size(48, 30),
+        padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 4),
         foregroundColor: foreground,
-        backgroundColor:
-            item.selected ? scheme.primaryContainer : context.tokens.surface,
+        backgroundColor: item.selected
+            ? scheme.primaryContainer
+            : context.tokens.surface,
         side: BorderSide(
-            color: item.destructive
-                ? scheme.error
-                : item.selected
-                    ? scheme.primary
-                    : context.tokens.surfaceBorder),
+          color: item.destructive
+              ? scheme.error
+              : item.selected
+              ? scheme.primary
+              : context.tokens.surfaceBorder,
+        ),
         shape: const StadiumBorder(),
         textStyle: style,
       ),
@@ -152,20 +173,16 @@ class _ActionPill extends StatelessWidget {
           ? SizedBox.square(
               dimension: 18,
               child: CircularProgressIndicator(
-                  strokeWidth: 2, semanticsLabel: item.progress),
+                strokeWidth: 2,
+                semanticsLabel: item.progress,
+              ),
             )
-          : Row(
-              mainAxisSize: MainAxisSize.min,
-              mainAxisAlignment: MainAxisAlignment.center,
-              children: [
-                  Icon(item.icon, size: 14),
-                  const SizedBox(width: 2),
-                  Flexible(
-                      child: Text(item.label,
-                          textAlign: TextAlign.center,
-                          style: style.copyWith(color: foreground),
-                          semanticsLabel: item.tooltip)),
-                ]),
+          : Text(
+              item.label,
+              textAlign: TextAlign.center,
+              style: style.copyWith(color: foreground),
+              semanticsLabel: item.tooltip,
+            ),
     );
     final control = item.toggleable
         ? Semantics(toggled: item.selected, child: button)
@@ -173,6 +190,9 @@ class _ActionPill extends StatelessWidget {
     return item.tooltip == null
         ? control
         : Tooltip(
-            message: item.tooltip!, excludeFromSemantics: true, child: control);
+            message: item.tooltip!,
+            excludeFromSemantics: true,
+            child: control,
+          );
   }
 }
