@@ -227,7 +227,7 @@ import { ArticleCollectionsService } from '../services/article-collections.servi
                 }
               </div>
               <app-article-controls [articleKey]="collections.key(lang(), art.id)" [reader]="true"
-                [title]="art.title" [sources]="articleSources(art)" />
+                [title]="art.title" [articleUrl]="articlesService.articlePublicUrl(art.id, lang())" />
             </header>
 
             <article
@@ -811,9 +811,6 @@ export class ArticleReaderComponent implements OnInit, AfterViewInit {
   private progressTimer?: ReturnType<typeof setTimeout>;
   private pendingProgress?: () => void;
   private restoring = false;
-  articleSources(art: ArticleData): string[] {
-    return [art.title + ' — ' + art.author, ...art.lines.slice(0, 5).map(l => l.text)];
-  }
   private get collectionKey(): string {
     return this.collections.key(this.lang(), this.article()?.id ?? '');
   }
@@ -840,7 +837,7 @@ export class ArticleReaderComponent implements OnInit, AfterViewInit {
     pending?.();
   }
   private readonly route = inject(ActivatedRoute);
-  private readonly articlesService = inject(ArticlesService);
+  readonly articlesService = inject(ArticlesService);
   private readonly scriptureParser = inject(ScriptureRefParserService);
   private readonly highlightsService = inject(BookHighlightsService);
   readonly appearance = inject(ReaderAppearanceService);

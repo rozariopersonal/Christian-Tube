@@ -74,14 +74,30 @@ function loadPreferences(): AskAiPreferences {
 
 @Injectable({ providedIn: 'root' })
 export class AiSearchLauncherService {
-  launchArticles(query: string, sources: string[], explain = false): void {
-    this.launch('moments', (language, mode) => this.buildGoogleAiUrl(
-      this.responseLanguagePrefix(language) +
+  launchArticles(query: string, articleUrls: string[], explain = false): void {
+    this.launch('moments', (language, mode) => this.buildArticlesUrl({ query, articleUrls, explain, language, mode }));
+  }
+
+  buildArticlesUrl(options: {
+    query: string; articleUrls: string[]; explain: boolean; language?: string | null; mode?: AskAiMode;
+  }): string {
+    let query = Array.from(options.query.trim());
+    const header = () => this.responseLanguagePrefix(options.language ?? null) +
       'Explain in simple language. ' +
-      (mode === 'quick' ? 'Use 3–5 short points. ' : 'Explain the main ideas with practical examples. ') +
-      (explain ? 'Explain this article. ' : 'Answer the search question: ' + query + '. ') +
-      'Cite the supplied articles and say when sources are insufficient.\n' + sources.join('\n')
-    ));
+      (options.mode === 'quick' ? 'Use 3–5 short points. ' : 'Explain the main ideas with practical examples. ') +
+      (options.explain ? 'Explain this article. ' : 'Answer the search question: ' + query.join('') + '. ') +
+      'Read the articles at these public GitHub links. Cite the links and say if a source is inaccessible.\n';
+    const first = options.articleUrls[0] ?? '';
+    while (query.length && this.rawGoogleAiUrl(header() + first).length > AiSearchLauncherService.MAX_ENCODED_URL_LENGTH) {
+      query = query.slice(0, Math.floor(query.length * .85));
+    }
+    let prompt = header();
+    for (const url of options.articleUrls) {
+      const candidate = prompt + url + '\n';
+      if (this.rawGoogleAiUrl(candidate).length > AiSearchLauncherService.MAX_ENCODED_URL_LENGTH) break;
+      prompt = candidate;
+    }
+    return this.buildGoogleAiUrl(prompt.trimEnd());
   }
   static readonly MAX_ENCODED_URL_LENGTH = 1900;
   private static readonly SERMON_ONLY =

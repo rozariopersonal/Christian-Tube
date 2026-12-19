@@ -92,8 +92,8 @@ void main() {
       home: Scaffold(
           body: Padding(
         padding: const EdgeInsets.all(16),
-        child: ArticleReaderActions(
-            articleKey: 'en:golden-reader', progress: .69, onAsk: () {}),
+        child:
+            ArticleReaderActions(articleKey: 'en:golden-reader', onAsk: () {}),
       )),
     ));
     await tester.pumpAndSettle();

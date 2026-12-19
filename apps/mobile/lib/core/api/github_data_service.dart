@@ -292,14 +292,20 @@ static List<String> wftwManifestUrls() =>
     String articleId, {
     String? releaseCommit,
   }) {
-    final directory = lang.trim().isEmpty || lang == 'en'
-        ? 'wftw'
-        : lang.toLowerCase();
     return ReleaseAssets.urlsFor(
-      'articles/$directory/$articleId.json',
+      languageArticlePath(lang, articleId),
       releaseCommit: releaseCommit,
     );
   }
+
+  static String languageArticlePath(String lang, String articleId) {
+    final code = lang.trim().toLowerCase();
+    final directory = code.isEmpty || code == 'en' ? 'wftw' : code;
+    return 'articles/$directory/$articleId.json';
+  }
+
+  static Uri languageArticlePublicUrl(String lang, String articleId) =>
+      ReleaseAssets.publicUrlFor(languageArticlePath(lang, articleId));
 
   // ── Audio Sermons & Series ───────────────────────────────────────────────
 

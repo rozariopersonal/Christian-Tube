@@ -5,16 +5,16 @@ import '../../../shared/ui/compact_action_pill.dart';
 import '../services/article_collections.dart';
 
 class ArticleActions extends StatelessWidget {
-  final String articleKey;
-  final bool iconOnly;
-  final bool favouriteFirst;
-
   const ArticleActions({
     super.key,
     required this.articleKey,
     this.iconOnly = false,
-    this.favouriteFirst = false,
+    this.onAsk,
   });
+
+  final String articleKey;
+  final bool iconOnly;
+  final VoidCallback? onAsk;
 
   static double widthFor(BuildContext context, {required bool iconOnly}) =>
       AppDimens.xs +
@@ -27,6 +27,7 @@ class ArticleActions extends StatelessWidget {
   Widget build(BuildContext context) {
     final c = ArticleCollections.instance;
     final t = context.tokens;
+    final reader = onAsk != null;
     return ListenableBuilder(
       listenable: c,
       builder: (context, _) {
@@ -39,7 +40,8 @@ class ArticleActions extends StatelessWidget {
           selected: s['later'] == true,
           selectedColor: t.accentText,
           iconOnly: iconOnly,
-          dense: true,
+          dense: !reader,
+          large: reader,
           onTap: () => c.later(articleKey),
         );
         final favourite = CompactActionPill(
@@ -50,13 +52,32 @@ class ArticleActions extends StatelessWidget {
           selected: s['favourite'] == true,
           selectedColor: t.favourite,
           iconOnly: iconOnly,
-          dense: true,
+          dense: !reader,
+          large: reader,
           onTap: () => c.favourite(articleKey),
         );
+        if (reader) {
+          return Wrap(
+            spacing: AppDimens.xs,
+            runSpacing: AppDimens.xs,
+            children: [
+              favourite,
+              later,
+              CompactActionPill(
+                label: 'Ask AI',
+                icon: Icons.auto_awesome,
+                accent: true,
+                filled: true,
+                large: true,
+                onTap: onAsk!,
+              ),
+            ],
+          );
+        }
         return Row(mainAxisSize: MainAxisSize.min, children: [
-          if (favouriteFirst) favourite else later,
+          later,
           const SizedBox(width: AppDimens.xs),
-          if (favouriteFirst) later else favourite,
+          favourite,
         ]);
       },
     );

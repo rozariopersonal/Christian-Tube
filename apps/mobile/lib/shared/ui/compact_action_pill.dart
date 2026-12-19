@@ -17,6 +17,7 @@ class CompactActionPill extends StatelessWidget {
     this.semanticIdentifier,
     this.filled = false,
     this.dense = false,
+    this.large = false,
   });
 
   final String label;
@@ -29,15 +30,18 @@ class CompactActionPill extends StatelessWidget {
   final String? semanticIdentifier;
   final bool filled;
   final bool dense;
+  final bool large;
 
-  static TextStyle labelStyle(BuildContext context) => Theme.of(context)
-      .textTheme
-      .labelMedium!
-      .copyWith(fontWeight: FontWeight.w500);
+  static TextStyle labelStyle(BuildContext context, {bool large = false}) {
+    final theme = Theme.of(context).textTheme;
+    return (large ? theme.labelLarge! : theme.labelMedium!)
+        .copyWith(fontWeight: FontWeight.w500);
+  }
 
-  static double textWidth(BuildContext context, String label) {
+  static double textWidth(BuildContext context, String label,
+      {bool large = false}) {
     final painter = TextPainter(
-      text: TextSpan(text: label, style: labelStyle(context)),
+      text: TextSpan(text: label, style: labelStyle(context, large: large)),
       textDirection: Directionality.of(context),
       textScaler: MediaQuery.textScalerOf(context),
     )..layout();
@@ -47,15 +51,22 @@ class CompactActionPill extends StatelessWidget {
   }
 
   static double widthFor(BuildContext context, String label,
-      {bool dense = false}) {
-    final width = textWidth(context, label) + (dense ? 28 : 32);
-    return width < 36 ? 36 : width;
+      {bool dense = false, bool large = false}) {
+    final width = textWidth(context, label, large: large) +
+        (large
+            ? 44
+            : dense
+                ? 28
+                : 32);
+    final minimum = large ? AppDimens.minTouchTarget : 36.0;
+    return width < minimum ? minimum : width;
   }
 
   @override
   Widget build(BuildContext context) {
     final t = context.tokens;
     final active = selectedColor ?? t.accent;
+    final filledSurface = filled && (selected || accent);
     final foreground = selected
         ? active
         : accent
@@ -75,16 +86,24 @@ class CompactActionPill extends StatelessWidget {
             onTap: onTap,
             borderRadius: radius,
             child: ConstrainedBox(
-              constraints: const BoxConstraints(minWidth: 36, minHeight: 36),
+              constraints: BoxConstraints(
+                minWidth: large ? AppDimens.minTouchTarget : 36,
+                minHeight: large ? AppDimens.minTouchTarget : 36,
+              ),
               child: Center(
                 widthFactor: 1,
                 heightFactor: 1,
                 child: Container(
                   padding: EdgeInsets.symmetric(
-                      horizontal: dense ? 4 : 6, vertical: 3),
+                      horizontal: large
+                          ? 10
+                          : dense
+                              ? 4
+                              : 6,
+                      vertical: large ? 6 : 3),
                   decoration: BoxDecoration(
                     borderRadius: radius,
-                    color: selected && filled
+                    color: filledSurface
                         ? active
                         : selected
                             ? Color.alphaBlend(
@@ -94,7 +113,7 @@ class CompactActionPill extends StatelessWidget {
                                     t.accent.withValues(alpha: .10), t.surface)
                                 : t.surfaceVariant,
                     border: Border.all(
-                        color: selected
+                        color: filledSurface || selected
                             ? active
                             : accent
                                 ? t.accent.withValues(alpha: .35)
@@ -103,14 +122,14 @@ class CompactActionPill extends StatelessWidget {
                   child: Row(mainAxisSize: MainAxisSize.min, children: [
                     if (icon != null) ...[
                       Icon(icon,
-                          size: 16,
-                          color: selected && filled ? t.onAccent : foreground),
-                      if (!iconOnly) const SizedBox(width: 4),
+                          size: large ? 18 : 16,
+                          color: filledSurface ? t.onAccent : foreground),
+                      if (!iconOnly) SizedBox(width: large ? 6 : 4),
                     ],
                     if (!iconOnly) ...[
                       Text(label,
-                          style: labelStyle(context).copyWith(
-                              color: selected && filled
+                          style: labelStyle(context, large: large).copyWith(
+                              color: filledSurface
                                   ? t.onAccent
                                   : selected || accent
                                       ? foreground

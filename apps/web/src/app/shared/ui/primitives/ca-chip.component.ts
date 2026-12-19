@@ -9,7 +9,7 @@ export type CaChipSize = 'sm' | 'md';
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
     <span class="ca-chip" [class]="'ca-chip size-' + size()"
-          [class.is-selected]="selected()" [class.is-disabled]="disabled()">
+          [class.is-selected]="selected()" [class.is-disabled]="disabled()" [class.is-filled]="filled()">
       <button
         type="button"
         class="chip-main"
@@ -89,6 +89,12 @@ export type CaChipSize = 'sm' | 'md';
         color: var(--accent);
       }
 
+      .ca-chip.is-filled {
+        background-color: var(--accent);
+        border-color: var(--accent);
+        color: var(--on-accent);
+      }
+
       .ca-chip.is-disabled {
         cursor: not-allowed;
         opacity: 0.45;
@@ -143,6 +149,7 @@ export class CaChipComponent {
   readonly variant = input<CaChipVariant>('filter');
   readonly size = input<CaChipSize>('sm');
   readonly selected = input(false);
+  readonly filled = input(false);
   readonly leadingIcon = input<string | undefined>(undefined);
   readonly removable = input(false);
   readonly disabled = input(false);
