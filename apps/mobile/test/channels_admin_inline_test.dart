@@ -11,6 +11,7 @@ import 'package:mobile/core/theme/app_tokens.dart';
 import 'package:mobile/features/auth/auth_service.dart';
 import 'package:mobile/features/channels/channel_service.dart';
 import 'package:mobile/features/channels/channels_screen.dart';
+import 'package:mobile/shared/ui/app_choice_chip.dart';
 import 'package:mobile/shared/ui/channel_directory.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
@@ -129,6 +130,8 @@ Future<_Channels> open(
   return channels;
 }
 
+Finder filterChip(String label) => find.widgetWithText(AppChoiceChip, label);
+
 Finder firstRow() => find.byKey(const ValueKey('active'));
 Finder within(Finder row, Finder target) => find.descendant(of: row, matching: target);
 
@@ -160,19 +163,19 @@ void main() {
 
   testWidgets('admin filters, independent actions and removal confirmation', (tester) async {
     final channels = await open(tester);
-    await tester.tap(find.text('All'));
+    await tester.tap(filterChip('Following'));
     await tester.pumpAndSettle();
     final row = firstRow();
     expect(find.text('Channel Administration'), findsOneWidget);
     await tester.tap(within(row, find.text('Favorite')));
     await tester.pumpAndSettle();
-    await tester.tap(find.text('Favorites'));
+    await tester.tap(filterChip('Favorites'));
     await tester.pumpAndSettle();
     expect(row, findsOneWidget);
     expect(find.text('Morning Light Church'), findsNothing);
     await tester.tap(within(row, find.text('Follow')));
     await tester.pumpAndSettle();
-    await tester.tap(find.text('Following').first);
+    await tester.tap(filterChip('Following'));
     await tester.pumpAndSettle();
     expect(row, findsOneWidget);
     await tester.tap(within(row, find.byTooltip('Channel options')));
@@ -180,7 +183,7 @@ void main() {
     await tester.tap(find.text('Suspend'));
     await tester.pumpAndSettle();
     expect(channels.changes, ['follow:active', 'suspend:active']);
-    await tester.tap(find.text('Suspended').first);
+    await tester.tap(filterChip('Suspended'));
     await tester.pumpAndSettle();
     expect(row, findsOneWidget);
     await tester.tap(within(row, find.byTooltip('Channel options')));
@@ -188,7 +191,7 @@ void main() {
     await tester.tap(find.text('Restore'));
     await tester.pumpAndSettle();
     expect(channels.changes.last, 'restore:active');
-    await tester.tap(find.text('All'));
+    await tester.tap(filterChip('Suspended'));
     await tester.pumpAndSettle();
     await tester.tap(within(row, find.byTooltip('Channel options')));
     await tester.pumpAndSettle();
@@ -208,11 +211,26 @@ void main() {
     expect(row, findsNothing);
   });
 
+  testWidgets('admin menu sits beside actions below the full-width title',
+      (tester) async {
+    await open(tester, size: const Size(600, 900));
+    await tester.tap(filterChip('Following'));
+    await tester.pumpAndSettle();
+    final row = firstRow();
+    final title = within(row, find.text('Grace Fellowship'));
+    final favorite = within(row, find.text('Favorite'));
+    final menu = within(row, find.byTooltip('Channel options'));
+    expect(menu.hitTestable(), findsOneWidget);
+    expect(tester.getRect(title).bottom, lessThan(tester.getRect(menu).top));
+    expect(tester.getCenter(menu).dy, closeTo(tester.getCenter(favorite).dy, 1));
+    expect(tester.getRect(menu).left, greaterThan(tester.getRect(favorite).right));
+  });
+
   for (final width in [320.0, 600.0, 840.0, 1400.0]) {
     for (final brightness in Brightness.values) {
       testWidgets('admin adapts at $width $brightness', (tester) async {
         await open(tester, size: Size(width, 900), scale: 2, brightness: brightness);
-        await tester.tap(find.text('All'));
+        await tester.tap(filterChip('Following'));
         await tester.pumpAndSettle();
         expect(find.text('Search channels'), findsOneWidget);
         await tester.enterText(find.byType(TextField), 'Morning');
