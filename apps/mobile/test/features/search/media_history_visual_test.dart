@@ -228,7 +228,9 @@ void main() {
       await tester.pumpAndSettle();
       await expectLater(
         find.byType(Scaffold),
-        matchesGoldenFile('goldens/media_history_${entry.$1}.png'),
+        matchesGoldenFile(
+          'goldens/media_history_${entry.$1}${Platform.isLinux ? '_linux' : ''}.png',
+        ),
       );
     });
   }
