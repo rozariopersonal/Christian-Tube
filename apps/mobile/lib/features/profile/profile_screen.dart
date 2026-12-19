@@ -17,6 +17,7 @@ import 'user_service.dart';
 import 'widgets/app_share_dialog.dart';
 import 'widgets/profile_account_actions.dart';
 import 'widgets/environment_selector.dart';
+import 'services/environment_switch.dart';
 import 'widgets/profile_settings_links.dart';
 import 'widgets/profile_watch_history_carousel.dart';
 import 'package:package_info_plus/package_info_plus.dart';
@@ -56,36 +57,22 @@ class _ProfileScreenState extends State<ProfileScreen> {
         !widget.authService.isAdmin || widget.authService.isLoading) {
       return;
     }
-    final confirmed = await showDialog<bool>(
-      context: context,
-      builder: (dialogContext) => AlertDialog(
-        scrollable: true,
-        title: Text('Switch to ${environment.name.toUpperCase()}?'),
-        content: const Text(
-          'This signs you out, clears local data and offline downloads, and restarts the app at onboarding.',
-        ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(dialogContext, false),
-            child: const Text('Cancel'),
-          ),
-          FilledButton(
-            onPressed: () => Navigator.pop(dialogContext, true),
-            child: const Text('Switch environment'),
-          ),
-        ],
-      ),
-    );
+    final confirmed = await confirmEnvironmentSwitch(context, environment);
     if (confirmed != true || !mounted || !widget.authService.isAdmin ||
         widget.authService.isLoading) {
       return;
     }
     setState(() => _switchingEnvironment = true);
     try {
-      await widget.authService.signOut();
-      await AppConfig.selectEnvironment(environment);
-      NavigationHistoryService.instance.resetToTab('/feed');
-      AppRestart.restart();
+      await performEnvironmentSwitch(
+        environment: environment,
+        signOut: widget.authService.signOut,
+        select: AppConfig.selectEnvironment,
+        restart: () {
+          NavigationHistoryService.instance.resetToTab('/feed');
+          AppRestart.restart();
+        },
+      );
     } catch (error) {
       if (mounted) {
         setState(() => _switchingEnvironment = false);

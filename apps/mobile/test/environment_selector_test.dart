@@ -6,8 +6,10 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import 'package:mobile/core/config/app_config.dart';
+import 'package:mobile/core/config/app_restart.dart';
 import 'package:mobile/features/profile/widgets/environment_selector.dart';
 import 'package:mobile/features/auth/services/auth_token_store.dart';
+import 'package:mobile/features/profile/services/environment_switch.dart';
 
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
@@ -112,5 +114,56 @@ void main() {
     ));
     await tester.tap(find.text('PROD'));
     expect(selected, isFalse);
+  });
+
+  testWidgets('confirmation can be cancelled or accepted', (tester) async {
+    bool? result;
+    await tester.pumpWidget(MaterialApp(home: Builder(
+      builder: (context) => Scaffold(body: TextButton(
+        onPressed: () async {
+          result = await confirmEnvironmentSwitch(context, AppEnvironment.beta);
+        },
+        child: const Text('Open'),
+      )),
+    )));
+    await tester.tap(find.text('Open'));
+    await tester.pumpAndSettle();
+    expect(find.text('Switch to BETA?'), findsOneWidget);
+    await tester.tap(find.text('Cancel'));
+    await tester.pumpAndSettle();
+    expect(result, isFalse);
+    await tester.tap(find.text('Open'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Switch environment'));
+    await tester.pumpAndSettle();
+    expect(result, isTrue);
+  });
+
+  test('switch clears the session before selecting and restarting', () async {
+    final events = <String>[];
+    await performEnvironmentSwitch(
+      environment: AppEnvironment.prod,
+      signOut: () async => events.add('signOut'),
+      select: (environment) async => events.add(environment.name),
+      restart: () => events.add('restart'),
+    );
+    expect(events, ['signOut', 'prod', 'restart']);
+  });
+
+  test('failed selection does not restart', () async {
+    var restarted = false;
+    await expectLater(performEnvironmentSwitch(
+      environment: AppEnvironment.beta,
+      signOut: () async {},
+      select: (_) async => throw StateError('storage unavailable'),
+      restart: () => restarted = true,
+    ), throwsStateError);
+    expect(restarted, isFalse);
+  });
+
+  test('restart increments the application generation', () {
+    final previous = AppRestart.generation.value;
+    AppRestart.restart();
+    expect(AppRestart.generation.value, previous + 1);
   });
 }
