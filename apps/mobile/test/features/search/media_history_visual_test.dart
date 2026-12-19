@@ -126,18 +126,9 @@ final amoled = AppTokens.dark.copyWith(
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
   setUpAll(() async {
-    final root = Platform.environment['FLUTTER_ROOT'] ??
-        File(Platform.resolvedExecutable)
-            .parent
-            .parent
-            .parent
-            .parent
-            .parent
-            .path;
     final roboto = FontLoader('Roboto');
     for (final name in ['regular', 'medium', 'bold']) {
-      final file =
-          File('$root/bin/cache/artifacts/material_fonts/roboto-$name.ttf');
+      final file = File('test/features/search/fixtures/roboto/roboto-$name.ttf');
       roboto.addFont(file.readAsBytes().then(ByteData.sublistView));
     }
     await roboto.load();
