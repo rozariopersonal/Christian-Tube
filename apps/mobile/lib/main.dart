@@ -63,7 +63,6 @@ import 'core/navigation/app_page_transitions.dart';
 import 'core/navigation/navigation_history_service.dart';
 import 'core/navigation/navigation_history_coordinator.dart';
 import 'core/services/user_preference_service.dart';
-import 'features/search/models/video_search_models.dart';
 import 'features/search/search_screen.dart';
 import 'features/shorts/shorts_feed_screen.dart';
 import 'features/user_items/services/user_item_sync_service.dart';
@@ -451,12 +450,10 @@ class _ChristianAppState extends State<ChristianApp> {
               path: '/search',
               builder: (context, state) {
                 final filterParam = state.uri.queryParameters['filter'];
-                final initialFilter = switch (filterParam) {
-                  'shorts' => VideoSearchFilter.shorts,
-                  'videos' => VideoSearchFilter.videos,
-                  _ => VideoSearchFilter.all,
-                };
-                return SearchScreen(initialFilter: initialFilter);
+                return SearchScreen(
+                  entry: filterParam == 'shorts'
+                      ? SearchEntry.shorts : SearchEntry.videos,
+                );
               },
             ),
             GoRoute(

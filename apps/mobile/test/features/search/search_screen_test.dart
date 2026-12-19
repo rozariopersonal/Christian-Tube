@@ -1,5 +1,3 @@
-import 'dart:async';
-
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:go_router/go_router.dart';
@@ -17,7 +15,6 @@ import 'package:mobile/features/search/services/video_search_service.dart';
 import 'package:mobile/features/watch/controllers/video_queue_controller.dart';
 import 'package:mobile/features/sermon_moments/controllers/moment_search_controller.dart';
 import 'package:mobile/features/sermon_moments/models/sermon_rag_models.dart';
-import 'package:mobile/features/sermon_moments/services/moment_prompt_sources.dart';
 import 'package:mobile/features/search/widgets/search_empty_states.dart';
 import 'package:mobile/features/search/widgets/search_shimmer_loading.dart';
 import 'package:mobile/shared/ui/search_video_card.dart';
@@ -86,23 +83,6 @@ class _FakeSearchService extends VideoSearchService {
     shortQueries.add(query);
     return offset == 0 ? shorts : const [];
   }
-}
-
-class _PendingSearchService extends VideoSearchService {
-  final videos = Completer<List<Video>>();
-  final shorts = Completer<List<Short>>();
-
-  @override
-  Future<List<Video>> searchVideos({
-    required String query, required VideoSearchSort sort,
-    int limit = 24, int offset = 0, cancelToken,
-  }) => videos.future;
-
-  @override
-  Future<List<Short>> searchShorts({
-    required String query, required VideoSearchSort sort,
-    int limit = 24, int offset = 0, cancelToken,
-  }) => shorts.future;
 }
 
 class _FakeWatchLaterService extends WatchLaterService {
@@ -202,7 +182,7 @@ void main() {
           );
           final controller = VideoSearchController(service: service);
           addTearDown(controller.dispose);
-          await controller.search('grace');
+          await controller.search('grace', filter: VideoSearchFilter.videos);
 
           await tester.pumpWidget(
             _wrap(
@@ -291,7 +271,7 @@ void main() {
         await tester.tap(find.text('Moments'));
         await tester.pumpAndSettle();
         expect(find.byIcon(Icons.sort_rounded), findsNothing);
-        expect(find.text('Search videos, shorts, moments'), findsOneWidget);
+        expect(find.text('Search videos or moments'), findsOneWidget);
         expect(find.text('Try asking'), findsNothing);
         final field = find.byKey(const ValueKey('media-search-field'));
         final idleTop = tester.getTopLeft(field).dy;
@@ -382,128 +362,71 @@ void main() {
       expect(tester.takeException(), isNull);
     });
 
-    testWidgets('exclusive Moments fetches only semantic matches and Ask AI uses them',
+    testWidgets('Moments toggle searches only on submit and preserves query',
         (tester) async {
-      final service = _FakeSearchService();
+      final service = _FakeSearchService(videos: [_video('v1')]);
       final controller = VideoSearchController(service: service);
-      final momentQueries = <String>[];
-      const moment = SermonMoment(
-        chunkId: 'fixture', videoId: 'testSermon1', title: 'Grace for the weary',
-        channelName: 'Sample church', quote: 'Grace meets us in our weakness.',
-        startSeconds: 768, endSeconds: 790, score: .9,
-      );
-      final moments = MomentSearchController(searcher: (query) async {
-        momentQueries.add(query);
-        return [moment];
+      final queries = <String>[];
+      final moments = MomentSearchController(searcher: (q) async {
+        queries.add(q);
+        return [];
       });
-      final aiCalls = <String>[];
-      List<MomentPromptSource>? aiSources;
       addTearDown(controller.dispose);
       addTearDown(moments.dispose);
-      SharedPreferences.setMockInitialValues({
-        'search_history_video': <String>['Grace', 'Sermons'],
-      });
-      await tester.pumpWidget(_wrap(
-        SearchScreen(
-          controller: controller,
-          momentController: moments,
-          launchMomentSummary: (_, {required userQuery, required moments}) async {
-            aiCalls.add(userQuery);
-            aiSources = moments;
-          },
-        ),
-        width: 400,
-      ));
-      await tester.pumpAndSettle();
-      expect(find.text('All'), findsNothing);
-      await tester.tap(find.text('Videos'));
-      await tester.tap(find.text('Moments'));
-      await tester.pumpAndSettle();
-      bool selected(String label) => tester.widget<FilterChip>(
-        find.widgetWithText(FilterChip, label),
-      ).selected;
-      expect(selected('Moments'), isTrue);
-      expect(selected('Videos'), isFalse);
-      expect(selected('Shorts'), isFalse);
-      await tester.enterText(find.byType(TextField), 'gra');
-      await tester.pumpAndSettle();
-      expect(find.text('Grace'), findsOneWidget);
-      expect(find.text('Sermons'), findsNothing);
-      expect(service.videoQueries, isEmpty);
-      expect(momentQueries, isEmpty);
-
-      await tester.tap(find.byKey(const ValueKey('inline-search-submit')));
-      await tester.pumpAndSettle();
-      expect(service.videoQueries, isEmpty);
-      expect(service.shortQueries, isEmpty);
-      expect(momentQueries, ['gra']);
-      expect(find.text('Recent searches'), findsNothing);
-      final ask = find.text('Ask AI about these moments');
-      expect(ask, findsOneWidget);
-      expect(tester.getTopLeft(ask).dy,
-          lessThan(tester.getTopLeft(find.text('Grace for the weary')).dy));
-      await tester.tap(ask);
-      await tester.pumpAndSettle();
-      expect(aiCalls, ['gra']);
-      expect(aiSources, hasLength(1));
-
-      await tester.tap(find.text('Videos'));
-      await tester.pumpAndSettle();
-      expect(selected('Moments'), isFalse);
-      expect(selected('Videos'), isTrue);
-      expect(service.videoQueries, ['gra']);
-      expect(service.shortQueries, isEmpty);
-      expect(momentQueries, ['gra']);
-
-      await tester.tap(find.text('Shorts'));
-      await tester.pumpAndSettle();
-      expect(selected('Videos'), isTrue);
-      expect(selected('Shorts'), isTrue);
-      expect(selected('Moments'), isFalse);
-      expect(service.videoQueries, ['gra', 'gra']);
-      expect(service.shortQueries, ['gra']);
-      expect(momentQueries, ['gra']);
-      expect(find.byIcon(Icons.sort_rounded), findsNothing);
-    });
-
-    testWidgets('blank source selection centers one loader until all sources settle',
-        (tester) async {
-      tester.view.physicalSize = const Size(400, 820);
-      tester.view.devicePixelRatio = 1;
-      addTearDown(tester.view.reset);
-      final service = _PendingSearchService();
-      final controller = VideoSearchController(service: service);
-      final semantic = Completer<List<SermonMoment>>();
-      final moments = MomentSearchController(searcher: (_) => semantic.future);
-      addTearDown(controller.dispose);
-      addTearDown(moments.dispose);
-      await tester.pumpWidget(_wrap(
-        SearchScreen(controller: controller, momentController: moments),
-        width: 400,
-      ));
+      await tester.pumpWidget(_wrap(SearchScreen(
+        controller: controller, momentController: moments,
+      ), width: 400));
       await tester.pumpAndSettle();
       await tester.enterText(find.byType(TextField), 'grace');
-      await tester.testTextInput.receiveAction(TextInputAction.search);
-      await tester.pump();
-      final loader = find.byKey(const ValueKey('initial-media-search-loader'));
-      final resultsArea = find.ancestor(of: loader, matching: find.byType(Center)).last;
-      void expectOneCenteredLoader() {
-        expect(find.byType(CircularProgressIndicator), findsOneWidget);
-        expect(find.byType(LinearProgressIndicator), findsNothing);
-        expect(tester.getCenter(loader).dx, closeTo(200, 1));
-        expect(tester.getSize(resultsArea).height, greaterThan(300));
-        expect(tester.getCenter(loader), tester.getCenter(resultsArea));
-      }
-      expectOneCenteredLoader();
-      service.videos.complete([]);
-      service.shorts.complete([]);
-      await tester.pump();
-      expect(controller.state.isLoading, isFalse);
-      expectOneCenteredLoader();
-      semantic.complete([]);
+      await tester.tap(find.text('Moments'));
       await tester.pumpAndSettle();
-      expect(loader, findsNothing);
-      expect(find.text('No results for "grace"'), findsOneWidget);
+      expect(service.videoQueries, isEmpty);
+      expect(queries, isEmpty);
+      expect(tester.widget<TextField>(find.byType(TextField)).controller!.text, 'grace');
+      await tester.testTextInput.receiveAction(TextInputAction.search);
+      await tester.pumpAndSettle();
+      expect(queries, ['grace']);
+      expect(service.videoQueries, isEmpty);
+      await tester.tap(find.text('Moments'));
+      await tester.pumpAndSettle();
+      expect(service.videoQueries, isEmpty);
+      await tester.tap(find.byKey(const ValueKey('inline-search-submit')));
+      await tester.pumpAndSettle();
+      expect(service.videoQueries, ['grace']);
+      expect(service.shortQueries, isEmpty);
+    });
+
+    testWidgets('shorts share history and support fill, remove and clear',
+        (tester) async {
+      SharedPreferences.setMockInitialValues({
+        'search_history_video': <String>['Grace', 'Faith'],
+      });
+      final service = _FakeSearchService();
+      final controller = VideoSearchController(service: service);
+      addTearDown(controller.dispose);
+      await tester.pumpWidget(_wrap(SearchScreen(
+        entry: SearchEntry.shorts, controller: controller,
+      ), width: 400));
+      await tester.pumpAndSettle();
+      expect(find.text('Search Shorts'), findsOneWidget);
+      expect(find.byType(FilterChip), findsNothing);
+      await tester.tap(find.byTooltip('Fill search').first);
+      await tester.pumpAndSettle();
+      expect(tester.widget<TextField>(find.byType(TextField)).controller!.text, 'Grace');
+      expect(find.byTooltip('Remove from history'), findsNothing);
+      expect(find.text('Clear all'), findsNothing);
+      await tester.tap(find.byKey(const ValueKey('inline-search-submit')));
+      await tester.pumpAndSettle();
+      expect(service.shortQueries, ['Grace']);
+      expect(service.videoQueries, isEmpty);
+      await tester.tap(find.byIcon(Icons.close_rounded));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byTooltip('Remove from history').first);
+      await tester.pumpAndSettle();
+      expect(find.text('Grace'), findsNothing);
+      await tester.tap(find.text('Clear all'));
+      await tester.pumpAndSettle();
+      expect(find.text('No recent searches yet.'), findsOneWidget);
     });
 
     testWidgets('real recent query stays below the pill and can be rerun',
@@ -554,7 +477,7 @@ void main() {
       addTearDown(controller.dispose);
       addTearDown(queue.dispose);
 
-      await controller.search('grace');
+      await controller.search('grace', filter: VideoSearchFilter.videos);
 
       await tester.pumpWidget(
         _wrap(
@@ -596,7 +519,7 @@ void main() {
         addTearDown(playlists.dispose);
         addTearDown(queue.dispose);
 
-        await controller.search('grace');
+        await controller.search('grace', filter: VideoSearchFilter.videos);
 
         await tester.pumpWidget(
           _wrap(
@@ -666,7 +589,7 @@ void main() {
       await tester.pumpAndSettle();
 
       expect(find.text('No results for "xyz"'), findsOneWidget);
-      expect(find.text('Try All'), findsOneWidget);
+      expect(find.text('Try All'), findsNothing);
       expect(find.text('Clear search'), findsOneWidget);
 
       await tester.tap(find.text('Clear search'));
@@ -726,7 +649,7 @@ void main() {
         addTearDown(playlists.dispose);
         addTearDown(queue.dispose);
 
-        await controller.search('grace');
+        await controller.search('grace', filter: VideoSearchFilter.videos);
 
         await tester.pumpWidget(
           _wrap(
@@ -744,17 +667,6 @@ void main() {
         expect(find.byTooltip('Sort video and short results'), findsNothing);
         expect(controller.state.sort, VideoSearchSort.relevance);
 
-        // Tap See all on Shorts shelf -> switches to Shorts grid
-        await tester.tap(find.text('See all'));
-        await tester.pumpAndSettle();
-        expect(controller.state.filter, VideoSearchFilter.shorts);
-
-        // Switch back to Videos -> compact Create Playlist bottom sheet
-        await tester.ensureVisible(find.text('Videos'));
-        await tester.pumpAndSettle();
-        await tester.tap(find.text('Videos'));
-        await tester.tap(find.text('Shorts'));
-        await tester.pumpAndSettle();
         await tester.tap(find.text('Select'));
         await tester.pumpAndSettle();
         await tester.tap(find.text('Select all'));
@@ -786,7 +698,7 @@ void main() {
         await tester.pumpWidget(
           _wrap(
             SearchScreen(
-              initialFilter: VideoSearchFilter.shorts,
+              entry: SearchEntry.shorts,
               watchLaterService: _FakeWatchLaterService(),
               playlistService: _FakePlaylistService(),
               queueController: queue,
@@ -796,8 +708,8 @@ void main() {
         );
         await tester.pumpAndSettle();
 
-        expect(find.text('Search videos, shorts, moments'), findsOneWidget);
-        expect(find.text('Shorts'), findsOneWidget);
+        expect(find.text('Search shorts'), findsOneWidget);
+        expect(find.text('Search Shorts'), findsOneWidget);
       },
     );
   });
