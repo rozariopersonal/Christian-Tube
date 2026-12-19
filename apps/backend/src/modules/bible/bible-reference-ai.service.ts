@@ -3,8 +3,9 @@ import { ConfigService } from '@nestjs/config';
 import { AnalyticsService } from '../analytics/analytics.service';
 import { CacheService } from '../cache/cache.service';
 import { createHash } from 'crypto';
-import { BIBLE_REFERENCE_PROMPT, BIBLE_REFERENCE_PROMPT_VERSION } from './bible-reference-ai.prompt';
+import { BIBLE_REFERENCE_PROMPT, BIBLE_REFERENCE_PROMPT_VERSION, BIBLE_REFERENCE_RECHECK } from './bible-reference-ai.prompt';
 import { BibleReference, parseBibleReferences } from './bible-reference-validation';
+import { biblicalNameHint } from './bible-query-names';
 
 @Injectable()
 export class BibleReferenceAiService {
@@ -53,54 +54,73 @@ export class BibleReferenceAiService {
     const started = Date.now();
     let status = 'error';
     let usage: Record<string, unknown> = {};
+    let attempts = 0;
+    const nameHint = biblicalNameHint(query);
     this.activeRequests++;
     try {
-      const response = await fetch(
-        `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent`,
-        {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json', 'x-goog-api-key': key },
-          signal: controller.signal,
-          body: JSON.stringify({
-            systemInstruction: { parts: [{ text: BIBLE_REFERENCE_PROMPT }] },
-            contents: [{ role: 'user', parts: [{ text: query }] }],
-            generationConfig: {
-              temperature: 0,
-              maxOutputTokens: 160,
-              responseMimeType: 'application/json',
-              ...(model.includes('2.5') ? { thinkingConfig: { thinkingBudget: 0 } } : {}),
-            },
-          }),
-        },
-      );
-      if (!response.ok) {
-        status = response.status === 429 ? 'rate_limited' : 'provider_error';
-        return null;
+      for (let attempt = 0; attempt < 2; attempt++) {
+        attempts++;
+        const response = await fetch(
+          `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent`,
+          {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json', 'x-goog-api-key': key },
+            signal: controller.signal,
+            body: JSON.stringify({
+              systemInstruction: { parts: [{ text: attempt === 0
+                ? BIBLE_REFERENCE_PROMPT
+                : `${BIBLE_REFERENCE_PROMPT}\n${BIBLE_REFERENCE_RECHECK}` }] },
+              contents: [{ role: 'user', parts: [
+                { text: query }, ...(nameHint ? [{ text: nameHint }] : []),
+              ] }],
+              generationConfig: {
+                temperature: 0,
+                maxOutputTokens: 160,
+                responseMimeType: 'application/json',
+                ...(model.includes('2.5') ? { thinkingConfig: { thinkingBudget: 0 } } : {}),
+              },
+            }),
+          },
+        );
+        if (!response.ok) {
+          status = response.status === 429 ? 'rate_limited' : 'provider_error';
+          return null;
+        }
+        const payload = await response.json() as {
+          candidates?: Array<{ content?: { parts?: Array<{ text?: string }> } }>;
+          usageMetadata?: Record<string, unknown>;
+        };
+        for (const field of ['promptTokenCount', 'candidatesTokenCount', 'totalTokenCount']) {
+          const value = payload.usageMetadata?.[field];
+          if (typeof value === 'number') usage[field] = (Number(usage[field]) || 0) + value;
+        }
+        const raw = payload.candidates?.[0]?.content?.parts?.[0]?.text;
+        if (typeof raw !== 'string') {
+          status = 'invalid_response';
+          return null;
+        }
+        let parsed: unknown;
+        try {
+          parsed = JSON.parse(raw);
+        } catch {
+          status = 'invalid_json';
+          return null;
+        }
+        if (!Array.isArray(parsed)) {
+          status = 'invalid_response';
+          return null;
+        }
+        const refs = parseBibleReferences(parsed);
+        if (parsed.length > 0 && refs.length === 0) {
+          status = 'invalid_references';
+          return null;
+        }
+        // Recheck an abstention once within the same timeout budget.
+        if (!refs.length && attempt === 0 && !controller.signal.aborted) continue;
+        status = refs.length ? 'ok' : 'empty';
+        return refs;
       }
-      const payload = await response.json() as {
-        candidates?: Array<{ content?: { parts?: Array<{ text?: string }> } }>;
-        usageMetadata?: Record<string, unknown>;
-      };
-      usage = payload.usageMetadata || {};
-      const raw = payload.candidates?.[0]?.content?.parts?.[0]?.text;
-      if (typeof raw !== 'string') {
-        status = 'invalid_response';
-        return null;
-      }
-      let parsed: unknown;
-      try {
-        parsed = JSON.parse(raw);
-      } catch {
-        status = 'invalid_json';
-        return null;
-      }
-      if (!Array.isArray(parsed)) {
-        status = 'invalid_response';
-        return null;
-      }
-      const refs = parseBibleReferences(parsed);
-      status = refs.length ? 'ok' : 'empty';
-      return refs;
+      return null;
     } catch {
       status = controller.signal.aborted ? 'timeout' : 'error';
       return null;
@@ -117,6 +137,7 @@ export class BibleReferenceAiService {
           model,
           operation: 'reference_lookup',
           status,
+          attempts,
           ...(typeof usage.promptTokenCount === 'number' ? { promptTokens: usage.promptTokenCount } : {}),
           ...(typeof usage.candidatesTokenCount === 'number' ? { completionTokens: usage.candidatesTokenCount } : {}),
           ...(typeof usage.totalTokenCount === 'number' ? { totalTokens: usage.totalTokenCount } : {}),

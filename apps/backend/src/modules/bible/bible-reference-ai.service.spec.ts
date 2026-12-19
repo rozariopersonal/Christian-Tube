@@ -51,6 +51,43 @@ describe('BibleReferenceAiService', () => {
     await expect(new BibleReferenceAiService(config(enabled)).findReferences('hope')).resolves.toBeNull();
   });
 
+  it('rechecks an empty answer once using narrative context', async () => {
+    const reply = (text: string) => ({
+      ok: true,
+      json: async () => ({
+        candidates: [{ content: { parts: [{ text }] } }],
+        usageMetadata: { totalTokenCount: 10 },
+      }),
+    });
+    const fetchMock = jest.fn()
+      .mockResolvedValueOnce(reply('[]'))
+      .mockResolvedValueOnce(reply('[[42,19,8,9]]'));
+    global.fetch = fetchMock as any;
+    await expect(new BibleReferenceAiService(config(enabled)).findReferences('zacheus repentance'))
+      .resolves.toEqual([{ book: 42, chapter: 19, verse: 8, endVerse: 9 }]);
+    expect(fetchMock).toHaveBeenCalledTimes(2);
+    const second = JSON.parse(fetchMock.mock.calls[1][1].body);
+    expect(second.systemInstruction.parts[0].text).toContain('Reconsider the query once');
+    expect(second.contents[0].parts[0].text).toBe('zacheus repentance');
+    expect(second.contents[0].parts[1].text).toContain('Zacchaeus');
+  });
+
+  it('keeps an abstention after one recheck and rejects malformed references', async () => {
+    const reply = (text: string) => ({
+      ok: true,
+      json: async () => ({ candidates: [{ content: { parts: [{ text }] } }] }),
+    });
+    const fetchMock = jest.fn()
+      .mockResolvedValueOnce(reply('[]'))
+      .mockResolvedValueOnce(reply('[]'))
+      .mockResolvedValueOnce(reply('[[99,19,8]]'));
+    global.fetch = fetchMock as any;
+    const service = new BibleReferenceAiService(config(enabled));
+    await expect(service.findReferences('unrelated question')).resolves.toEqual([]);
+    await expect(service.findReferences('invalid reference')).resolves.toBeNull();
+    expect(fetchMock).toHaveBeenCalledTimes(3);
+  });
+
   it('handles network errors and oversized queries', async () => {
     global.fetch = jest.fn(async () => { throw new Error('offline'); }) as any;
     const service = new BibleReferenceAiService(config(enabled));
