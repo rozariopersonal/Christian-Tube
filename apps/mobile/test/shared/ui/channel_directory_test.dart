@@ -6,7 +6,7 @@ import 'package:mobile/core/models/channel.dart';
 import 'package:mobile/core/theme/app_tokens.dart';
 import 'package:mobile/features/onboarding/widgets/onboarding_channels_card.dart';
 import 'package:mobile/shared/ui/channel_directory.dart';
-import 'package:mobile/shared/ui/channel_card_surface.dart';
+import 'package:mobile/shared/ui/channel_selection_row.dart';
 
 Channel item(String id, String name, int count, List<String>? languages, {String? legacy}) =>
     Channel(id: id, title: name, avatarUrl: '', videoCount: count,
@@ -118,14 +118,14 @@ void main() {
       ),
     ));
     await tester.pumpAndSettle();
-    expect(find.byType(ChannelCardSurface), findsNWidgets(2));
-    expect(find.text('Recommended'), findsOneWidget);
-    expect(find.text('Other channels'), findsOneWidget);
+    expect(find.byType(ChannelSelectionRow), findsNWidgets(2));
+    expect(find.widgetWithText(ChannelDirectoryHeading, 'தமிழ்'), findsOneWidget);
+    expect(find.widgetWithText(ChannelDirectoryHeading, 'English'), findsOneWidget);
     expect(find.byType(PopupMenuButton), findsNothing);
-    await tester.tap(find.text('Favorite').first);
+    await tester.tap(find.byTooltip('Favourite').first);
     await tester.pumpAndSettle();
     expect(selected, isEmpty);
-    expect(find.text('Favourites'), findsOneWidget);
+    expect(ChannelDirectoryFavourite.instance.ids('directory@example.test'), {'a'});
     final prefs = await SharedPreferences.getInstance();
     expect(
       prefs.getStringList('channel_directory_favourites_account_directory@example.test'),

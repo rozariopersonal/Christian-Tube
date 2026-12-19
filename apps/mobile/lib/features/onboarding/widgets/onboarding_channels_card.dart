@@ -1,11 +1,12 @@
 import 'package:flutter/material.dart';
+
 import '../../../shared/ui/widgets/rounded_action_button.dart';
 
 import '../../../core/dimens.dart';
 import '../../../core/models/channel.dart';
 import '../../../core/theme/app_tokens.dart';
 import '../../../shared/ui/channel_directory.dart';
-import '../../../shared/ui/channel_card_surface.dart';
+import '../../../shared/ui/channel_selection_row.dart';
 
 class OnboardingChannelsCard extends StatefulWidget {
   final List<Channel> channels;
@@ -56,10 +57,9 @@ class _OnboardingChannelsCardState extends State<OnboardingChannelsCard> {
       final allSelected =
           bulkIds.isNotEmpty && bulkIds.every(selected.contains);
       final favouriteIds = favourites.ids(widget.account);
-      final groups = groupChannelDirectory(
+      final groups = groupChannelsByLanguage(
         widget.channels,
         preferredLanguages: widget.preferredLanguages,
-        favourites: favouriteIds,
       );
 
       return Column(
@@ -113,59 +113,19 @@ class _OnboardingChannelsCardState extends State<OnboardingChannelsCard> {
             for (final group in groups) ...[
               ChannelDirectoryHeading(group.label),
               for (final channel in group.channels)
-                ChannelCardSurface(
+                ChannelSelectionRow(
                   key: ValueKey(channel.id),
                   channel: channel,
+                  following: selected.contains(channel.id),
+                  favourite: favouriteIds.contains(channel.id),
                   onTap: () => widget.onToggleChannel(channel.id),
-                  actions: _OnboardingChannelActions(
-                    selected: selected.contains(channel.id),
-                    favourite: favouriteIds.contains(channel.id),
-                    onFollow: () => widget.onToggleChannel(channel.id),
-                    onFavourite: () =>
-                        favourites.toggle(widget.account, channel.id),
-                  ),
+                  onFollow: () => widget.onToggleChannel(channel.id),
+                  onFavourite: () =>
+                      favourites.toggle(widget.account, channel.id),
                 ),
             ],
         ],
       );
     },
-  );
-}
-
-class _OnboardingChannelActions extends StatelessWidget {
-  final bool selected;
-  final bool favourite;
-  final VoidCallback onFollow;
-  final VoidCallback onFavourite;
-
-  const _OnboardingChannelActions({
-    required this.selected,
-    required this.favourite,
-    required this.onFollow,
-    required this.onFavourite,
-  });
-
-  @override
-  Widget build(BuildContext context) => Wrap(
-    spacing: 8,
-    runSpacing: 4,
-    children: [
-      Semantics(
-        toggled: favourite,
-        child: FilledButton.icon(
-          onPressed: onFavourite,
-          icon: Icon(favourite ? Icons.favorite : Icons.favorite_border),
-          label: const Text('Favorite'),
-        ),
-      ),
-      Semantics(
-        toggled: selected,
-        child: FilledButton.tonalIcon(
-          onPressed: onFollow,
-          icon: Icon(selected ? Icons.check : Icons.add),
-          label: Text(selected ? 'Following' : 'Follow'),
-        ),
-      ),
-    ],
   );
 }

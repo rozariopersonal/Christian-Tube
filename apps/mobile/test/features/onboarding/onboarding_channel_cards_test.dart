@@ -4,7 +4,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 import 'package:mobile/core/models/channel.dart';
 import 'package:mobile/core/theme/app_tokens.dart';
 import 'package:mobile/features/onboarding/widgets/onboarding_channels_card.dart';
-import 'package:mobile/shared/ui/channel_card_surface.dart';
+import 'package:mobile/shared/ui/channel_selection_row.dart';
 
 void main() {
   for (final width in [320.0, 600.0, 840.0, 1400.0]) {
@@ -63,11 +63,11 @@ void main() {
           );
           await tester.pumpAndSettle();
           expect(tester.takeException(), isNull);
-          expect(find.byType(ChannelCardSurface), findsOneWidget);
+          expect(find.byType(ChannelSelectionRow), findsOneWidget);
           expect(find.text('1 video'), findsOneWidget);
           expect(find.byType(PopupMenuButton), findsNothing);
-          await tester.ensureVisible(find.text('Follow'));
-          await tester.tap(find.text('Follow'));
+          await tester.ensureVisible(find.byTooltip('Follow'));
+          await tester.tap(find.byTooltip('Follow'));
           await tester.pumpAndSettle();
           expect(selected, {'a'});
           expect(find.text('Following'), findsOneWidget);

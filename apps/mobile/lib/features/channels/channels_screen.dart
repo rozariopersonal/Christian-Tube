@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+
 import '../../shared/ui/pill_search_field.dart';
 import '../../core/layout/content_width.dart';
 import '../../core/models/channel.dart';
@@ -7,9 +8,9 @@ import '../../core/services/user_preference_service.dart';
 import '../../core/theme/app_tokens.dart';
 import '../../shared/ui/channel_card.dart';
 import '../../shared/ui/channel_directory.dart';
+import '../../shared/ui/channel_selection_row.dart';
 import '../admin/services/admin_pending_requests_service.dart';
 import '../auth/auth_service.dart';
-
 
 import 'channel_detail_screen.dart';
 import 'channel_service.dart';
@@ -72,7 +73,8 @@ class _ChannelsScreenState extends State<ChannelsScreen>
       _channelService.fetchAdminChannels();
       _channelService.fetchRequests();
 
-      (widget.refreshPendingRequests ?? AdminPendingRequestsService.instance.refresh)();
+      (widget.refreshPendingRequests ??
+          AdminPendingRequestsService.instance.refresh)();
     } else {
       _channelService.fetchChannels();
     }
@@ -118,7 +120,8 @@ class _ChannelsScreenState extends State<ChannelsScreen>
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final isAdmin = _authService.isAdmin;
-    final scrollAdminTabs = MediaQuery.sizeOf(context).width < 420 &&
+    final scrollAdminTabs =
+        MediaQuery.sizeOf(context).width < 420 &&
         MediaQuery.textScalerOf(context).scale(14) > 18;
 
     return AnimatedBuilder(
@@ -130,8 +133,9 @@ class _ChannelsScreenState extends State<ChannelsScreen>
       builder: (context, _) {
         final channels = _channelService.channels;
         final requests = _channelService.channelRequests;
-        final pendingRequests =
-            requests.where((r) => r['status'] == 'PENDING').toList();
+        final pendingRequests = requests
+            .where((r) => r['status'] == 'PENDING')
+            .toList();
         final totalPendingRequests = pendingRequests.length;
 
         return Scaffold(
@@ -307,7 +311,7 @@ class _ChannelsScreenState extends State<ChannelsScreen>
     if (isAdmin) return _buildAdminChannels(channels);
 
     final preferences = UserPreferenceService.instance;
-    final groups = groupChannelDirectory(
+    final matches = groupChannelDirectory(
       channels,
       preferredLanguages: preferences.hasSavedPreferences
           ? preferences.preferences.languages
@@ -316,6 +320,12 @@ class _ChannelsScreenState extends State<ChannelsScreen>
         _authService.currentUser?.email,
       ),
       search: _searchQuery,
+    ).expand((group) => group.channels);
+    final groups = groupChannelsByLanguage(
+      matches,
+      preferredLanguages: preferences.hasSavedPreferences
+          ? preferences.preferences.languages
+          : const [],
     );
 
     return RefreshIndicator(
@@ -411,6 +421,7 @@ class _ChannelsScreenState extends State<ChannelsScreen>
       search: _searchQuery,
     ).expand((group) => group.channels);
     final visible = filterAdminChannels(matches, _adminFilter, ids);
+    final groups = groupChannelsByLanguage(visible);
     return RefreshIndicator(
       onRefresh: _channelService.fetchAdminChannels,
       child: MaxWidthBox(
@@ -450,26 +461,30 @@ class _ChannelsScreenState extends State<ChannelsScreen>
                       child: Center(child: Text('No matching channels found')),
                     )
                   else
-                    for (final channel in visible)
-                      ChannelAdminCard(
-                        key: ValueKey(channel.id),
-                        channel: channel,
-                        favorite: ids.contains(channel.id),
-                        pending: _channelActions[channel.id],
-                        onFavorite: () =>
-                            favourites.toggle(account, channel.id),
-                        onFollow: () =>
-                            _channelService.toggleFollow(channel.id),
-                        onToggleActive: () => _toggleChannelActive(channel),
-                        onRemove: () =>
-                            _confirmDeleteChannel(channel.id, channel.name),
-                        onTap: () => Navigator.of(context).push(
-                          MaterialPageRoute<void>(
-                            builder: (_) =>
-                                ChannelDetailScreen(channelId: channel.id),
+                    for (final group in groups) ...[
+                      ChannelDirectoryHeading(group.label),
+                      for (final channel in group.channels)
+                        ChannelSelectionRow(
+                          key: ValueKey(channel.id),
+                          channel: channel,
+                          following: channel.isSubscribed,
+                          favourite: ids.contains(channel.id),
+                          pending: _channelActions[channel.id],
+                          onFavourite: () =>
+                              favourites.toggle(account, channel.id),
+                          onFollow: () =>
+                              _channelService.toggleFollow(channel.id),
+                          onToggleActive: () => _toggleChannelActive(channel),
+                          onRemove: () =>
+                              _confirmDeleteChannel(channel.id, channel.name),
+                          onTap: () => Navigator.of(context).push(
+                            MaterialPageRoute<void>(
+                              builder: (_) =>
+                                  ChannelDetailScreen(channelId: channel.id),
+                            ),
                           ),
                         ),
-                      ),
+                    ],
                 ],
               ),
             ),
@@ -482,17 +497,15 @@ class _ChannelsScreenState extends State<ChannelsScreen>
   Widget _buildChannelTile(BuildContext context, Channel ch, bool isAdmin) {
     final account = _authService.currentUser?.email;
     final favourites = ChannelDirectoryFavourite.instance;
-    return ChannelDirectoryRow(
+    return ChannelSelectionRow(
       key: ValueKey(ch.id),
       channel: ch,
-      mode: ChannelRowMode.browse,
+      following: ch.isSubscribed,
       favourite: favourites.ids(account).contains(ch.id),
       onFavourite: () => favourites.toggle(account, ch.id),
-      pendingAdminAction: _channelActions[ch.id],
+      pending: _channelActions[ch.id],
       onToggleActive: isAdmin ? () => _toggleChannelActive(ch) : null,
-      onRemove: isAdmin
-          ? () => _confirmDeleteChannel(ch.id, ch.name)
-          : null,
+      onRemove: isAdmin ? () => _confirmDeleteChannel(ch.id, ch.name) : null,
       onFollow: () => _channelService.toggleFollow(ch.id),
       onTap: () {
         Navigator.push(
@@ -506,10 +519,10 @@ class _ChannelsScreenState extends State<ChannelsScreen>
   }
 
   Future<void> _toggleChannelActive(Channel channel) => _runChannelAction(
-        channel.id,
-        channel.isActive ? ChannelAdminAction.suspend : ChannelAdminAction.restore,
-        () => _channelService.toggleChannelActive(channel),
-      );
+    channel.id,
+    channel.isActive ? ChannelAdminAction.suspend : ChannelAdminAction.restore,
+    () => _channelService.toggleChannelActive(channel),
+  );
 
   Future<void> _runChannelAction(
     String id,
@@ -530,11 +543,15 @@ class _ChannelsScreenState extends State<ChannelsScreen>
       (ChannelAdminAction.remove, true) => 'Channel removed',
       (ChannelAdminAction.suspend, true) => 'Channel suspended',
       (ChannelAdminAction.restore, true) => 'Channel restored',
-      (ChannelAdminAction.remove, false) => 'Could not remove the channel. Try again.',
-      (ChannelAdminAction.suspend, false) => 'Could not suspend the channel. Try again.',
-      (ChannelAdminAction.restore, false) => 'Could not restore the channel. Try again.',
+      (ChannelAdminAction.remove, false) =>
+        'Could not remove the channel. Try again.',
+      (ChannelAdminAction.suspend, false) =>
+        'Could not suspend the channel. Try again.',
+      (ChannelAdminAction.restore, false) =>
+        'Could not restore the channel. Try again.',
     };
-    ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(message)));
+    ScaffoldMessenger.of(context)
+        .showSnackBar(SnackBar(content: Text(message)));
   }
 
   Widget _buildChannelRequestsList(List<Map<String, dynamic>> requests) {
@@ -696,10 +713,12 @@ class _ChannelsScreenState extends State<ChannelsScreen>
                         ),
                         ElevatedButton.icon(
                           style: ElevatedButton.styleFrom(
-                            backgroundColor:
-                                Theme.of(context).colorScheme.primary,
-                            foregroundColor:
-                                Theme.of(context).colorScheme.onPrimary,
+                            backgroundColor: Theme.of(context)
+                                .colorScheme
+                                .primary,
+                            foregroundColor: Theme.of(context)
+                                .colorScheme
+                                .onPrimary,
                           ),
                           onPressed: isBusy
                               ? null
@@ -710,12 +729,15 @@ class _ChannelsScreenState extends State<ChannelsScreen>
                                   height: 14,
                                   child: CircularProgressIndicator(
                                     strokeWidth: 2,
-                                    color:
-                                        Theme.of(context).colorScheme.onPrimary,
+                                    color: Theme.of(context)
+                                        .colorScheme
+                                        .onPrimary,
                                   ),
                                 )
                               : const Icon(Icons.check, size: 18),
-                          label: Text(isBusy ? 'Working...' : 'Approve & Ingest'),
+                          label: Text(
+                            isBusy ? 'Working...' : 'Approve & Ingest',
+                          ),
                         ),
                       ],
                     ),
@@ -919,7 +941,7 @@ class _ChannelsScreenState extends State<ChannelsScreen>
                         ok
                             ? 'Channel request rejected'
                             : (_channelService.lastRequestError ??
-                                'Rejection failed'),
+                                  'Rejection failed'),
                       ),
                     ),
                   );
