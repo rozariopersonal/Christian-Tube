@@ -5,6 +5,7 @@ import 'package:mobile/core/theme/app_tokens.dart';
 import 'package:mobile/shared/ui/bible_version_pill.dart';
 import 'package:mobile/features/bible/controllers/bible_search_controller.dart';
 import 'package:mobile/features/bible/models/bible_search_hit.dart';
+import 'package:mobile/features/bible/models/bible_reference.dart';
 import 'package:mobile/features/bible/screens/bible_search_screen.dart';
 import 'package:mobile/features/bible/services/bible_search_service.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -170,6 +171,42 @@ void main() {
   });
 
   group('BibleSearchScreen interaction & responsive layout', () {
+    testWidgets('direct passage chip returns the selected reference',
+        (tester) async {
+      BibleReference? result;
+      final controller = BibleSearchController(
+        service: _FakeBibleSearchService(const []),
+        versionId: 'KJV',
+      );
+      addTearDown(controller.dispose);
+      await tester.pumpWidget(MaterialApp(
+        theme: ThemeData.light().copyWith(extensions: const [AppTokens.light]),
+        home: Builder(
+            builder: (context) => TextButton(
+                  onPressed: () async {
+                    result = await Navigator.of(context).push<BibleReference>(
+                      MaterialPageRoute(
+                          builder: (_) => BibleSearchScreen(
+                                controller: controller,
+                                initialQuery: 'John 3:16',
+                                popWithResult: true,
+                              )),
+                    );
+                  },
+                  child: const Text('Open search'),
+                )),
+      ));
+      await tester.tap(find.text('Open search'));
+      await tester.pumpAndSettle();
+      expect(find.text('Go to John 3:16'), findsOneWidget);
+      await tester.tap(find.text('Go to John 3:16'));
+      await tester.pumpAndSettle();
+      expect(result?.bookNumber, 43);
+      expect(result?.chapter, 3);
+      expect(result?.verse, 16);
+      expect(result?.versionId, 'KJV');
+    });
+
     testWidgets('does not trigger search on keystrokes until explicit submit',
         (tester) async {
       final service = _FakeBibleSearchService(const [

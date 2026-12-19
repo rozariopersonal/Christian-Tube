@@ -6,6 +6,11 @@ import 'package:mobile/core/theme/highlight_palette.dart';
 import 'package:mobile/core/theme/theme_service.dart';
 
 void main() {
+  test('solid fills select contrasting foregrounds', () {
+    expect(contrastColor(Colors.white), Colors.black);
+    expect(contrastColor(Colors.black), Colors.white);
+  });
+
   test('all accent themes keep readable text and fills in every mode', () {
     for (final accent in AppColorTheme.values) {
       final light = AppTokens.light.copyWith(accent: accent.color);
