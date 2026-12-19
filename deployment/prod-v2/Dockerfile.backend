@@ -6,7 +6,7 @@ COPY apps/backend ./apps/backend
 WORKDIR /app/apps/backend
 RUN npm install
 RUN npx prisma generate
-RUN npm run build
+RUN rm -f tsconfig.tsbuildinfo && rm -rf dist && npm run build &&     (test -f dist/main.js || test -f dist/src/main.js)
 
 FROM node:20-bookworm-slim AS runner
 WORKDIR /app
