@@ -8,6 +8,7 @@ import 'package:mobile/core/models/user.dart';
 import 'package:mobile/features/auth/auth_service.dart';
 import 'package:mobile/features/channels/channel_service.dart';
 import 'package:mobile/features/channels/channels_screen.dart';
+import 'package:mobile/shared/ui/app_choice_chip.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 class _Admin extends ChangeNotifier implements AuthService {
@@ -128,9 +129,13 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.text('Grace Community'), findsOneWidget);
     expect(find.text('Faith Community'), findsNothing);
-    await tester.tap(find.widgetWithText(FilterChip, 'All'));
+    expect(find.text('All'), findsNothing);
+    final following = find.widgetWithText(AppChoiceChip, 'Following');
+    expect(tester.widget<AppChoiceChip>(following).selected, isTrue);
+    await tester.tap(following);
     await tester.pumpAndSettle();
     expect(find.text('Faith Community'), findsOneWidget);
+    expect(tester.widget<AppChoiceChip>(following).selected, isFalse);
   });
 
   testWidgets('suspend and restore show row progress and outcomes', (tester) async {
