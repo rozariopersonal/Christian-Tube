@@ -114,9 +114,13 @@ services:
       - key: UPSTASH_VECTOR_REST_TOKEN
         sync: false
       - key: UPSTASH_VIDEO_VECTOR_NAMESPACE
-        value: videos_prod_v2
+        value: videos
       - key: UPSTASH_VIDEO_VECTOR_READ_ONLY
         value: "true"
+      - key: UPSTASH_RAG_NAMESPACE
+        value: christian_tube_prod_v2
+      - key: SERMON_UPSTASH_VECTOR_NAMESPACE
+        value: christian_tube_prod_v2
       - key: GEMINI_API_KEY
         sync: false
       - key: EMBEDDING_SERVICE_URL
