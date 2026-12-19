@@ -5,41 +5,26 @@ appId: org.rozario.christiantube.mobile
 - tapOn:
     text: "Later"
     optional: true
-
-# 1. Tap Search Icon
 - tapOn:
     point: 90%, 10%
-    
-# 2. Input search query
+- assertVisible: "Search Videos"
+- tapOn: "Moments"
 - inputText: "Faith"
 - pressKey: Enter
-
-# 3. Wait for search results
-- assertVisible:
-    text: ".*"
-
-# 4. Clear search query
+- assertVisible: "Search Videos"
+- tapOn: "Moments"
+- pressKey: Enter
+- pressKey: Back
 - tapOn:
-    point: 90%, 10% # Clear 'X' icon
+    point: 90%, 10%
+- assertVisible: "Recent searches"
+- tapOn: "Faith"
+- pressKey: Back
+- tapOn:
+    id: "tab_Shorts"
+- tapOn: "Search Shorts"
+- assertVisible: "Search Shorts"
+- assertNotVisible: "Moments"
 - inputText: "Grace"
 - pressKey: Enter
-
-# 5. Tap Audio filter
-- tapOn:
-    id: "tab_Audio"
-- assertVisible:
-    text: ".*"
-
-# 6. Tap Video filter
-- tapOn:
-    id: "tab_Videos"
-- assertVisible:
-    text: ".*"
-
-# 7. Open search result
-- tapOn:
-    point: 50%, 35%
-- assertVisible:
-    text: ".*"
-
 - pressKey: Back

@@ -5,6 +5,7 @@ import 'package:go_router/go_router.dart';
 
 import '../../core/analytics/analytics_service.dart';
 import '../../core/layout/adaptivity.dart';
+import '../../core/dimens.dart';
 import '../../core/layout/content_width.dart';
 import '../../core/layout/shell_back_handler.dart';
 import '../../core/models/short.dart';
@@ -23,18 +24,19 @@ import '../sermon_moments/widgets/moment_results_view.dart';
 import '../sermon_moments/widgets/search_history_list.dart';
 import '../watch/controllers/video_queue_controller.dart';
 import 'controllers/search_history_controller.dart';
+import 'controllers/search_mode_controller.dart';
+export 'controllers/search_mode_controller.dart' show SearchEntry;
 import 'controllers/video_search_controller.dart';
 import 'models/video_search_models.dart';
 import 'widgets/search_chip_button.dart';
 import 'widgets/search_empty_states.dart';
-import 'widgets/search_filter_bar.dart';
 import 'widgets/search_selection_bar.dart';
 import 'widgets/search_short_card.dart';
 
 /// Thin assembler for Video & Shorts search opened from `VideoFeedScreen`
 /// or `ShortsFeedScreen`.
 class SearchScreen extends StatefulWidget {
-  final VideoSearchFilter initialFilter;
+  final SearchEntry entry;
   @visibleForTesting
   final VideoSearchController? controller;
   @visibleForTesting
@@ -52,7 +54,7 @@ class SearchScreen extends StatefulWidget {
 
   const SearchScreen({
     super.key,
-    this.initialFilter = VideoSearchFilter.all,
+    this.entry = SearchEntry.videos,
     this.controller,
     this.watchLaterService,
     this.playlistService,
@@ -66,7 +68,6 @@ class SearchScreen extends StatefulWidget {
   State<SearchScreen> createState() => _SearchScreenState();
 }
 
-enum _SearchSource { videos, shorts, moments }
 
 class _SearchScreenState extends State<SearchScreen> {
   late final VideoSearchController _controller;
@@ -80,22 +81,19 @@ class _SearchScreenState extends State<SearchScreen> {
 
   late final MomentSearchController _moments;
   late final SearchHistoryController _history;
-  late Set<_SearchSource> _selectedSources;
-  String _submittedQuery = '';
+  late final SearchModeController _mode;
+  bool get _momentsSelected => _mode.state.momentsSelected;
+  bool get _submittedMoments => _mode.state.submittedMoments;
+  String get _submittedQuery => _mode.state.submittedQuery;
 
-  bool _includes(_SearchSource source) =>
-      _selectedSources.isEmpty || _selectedSources.contains(source);
-  bool get _includesMedia =>
-      _includes(_SearchSource.videos) || _includes(_SearchSource.shorts);
-  bool get _includesMoments => _includes(_SearchSource.moments);
-  bool get _showResults => _submittedQuery.isNotEmpty &&
+  bool get _includesMedia => !_submittedMoments;
+  bool get _includesMoments => _submittedMoments;
+  bool get _showResults =>
+      _submittedQuery.isNotEmpty &&
       _textController.text.trim() == _submittedQuery;
-
-  VideoSearchFilter get _mediaFilter {
-    if (!_includes(_SearchSource.videos)) return VideoSearchFilter.shorts;
-    if (!_includes(_SearchSource.shorts)) return VideoSearchFilter.videos;
-    return VideoSearchFilter.all;
-  }
+  VideoSearchFilter get _mediaFilter => widget.entry == SearchEntry.shorts
+      ? VideoSearchFilter.shorts
+      : VideoSearchFilter.videos;
 
   WatchLaterService get _watchLater =>
       widget.watchLaterService ?? WatchLaterService.instance;
@@ -108,14 +106,10 @@ class _SearchScreenState extends State<SearchScreen> {
   void initState() {
     super.initState();
     _ownsController = widget.controller == null;
-    _controller = widget.controller ??
-        VideoSearchController(initialFilter: widget.initialFilter);
-    _selectedSources = switch (widget.controller?.state.filter ?? widget.initialFilter) {
-      VideoSearchFilter.all => <_SearchSource>{},
-      VideoSearchFilter.videos => {_SearchSource.videos},
-      VideoSearchFilter.shorts => {_SearchSource.shorts},
-    };
-    _submittedQuery = _controller.state.submittedQuery;
+    _controller =
+        widget.controller ?? VideoSearchController(initialFilter: _mediaFilter);
+    _mode = SearchModeController(initialQuery: _controller.state.submittedQuery);
+    _mode.addListener(_rebuild);
     if (_submittedQuery.isNotEmpty) _textController.text = _submittedQuery;
     _controller.addListener(_onControllerChanged);
     _scrollController.addListener(_onScroll);
@@ -132,27 +126,17 @@ class _SearchScreenState extends State<SearchScreen> {
     if (mounted) setState(() {});
   }
 
-  void _toggleSource(_SearchSource source) {
-    final next = {..._selectedSources};
-    if (!next.remove(source)) {
-      if (source == _SearchSource.moments) {
-        next.clear();
-      } else {
-        next.remove(_SearchSource.moments);
-      }
-      next.add(source);
-    }
-    _setSources(next);
-  }
-
-  void _setSources(Set<_SearchSource> sources) {
-    setState(() => _selectedSources = sources);
+  void _toggleMoments(bool selected) {
+    _mode.selectMoments(selected);
+    _controller.clear();
+    _moments.clear();
     _scrollToTop();
-    if (_showResults) _runSearch(_submittedQuery);
   }
 
   @override
   void dispose() {
+    _mode.removeListener(_rebuild);
+    _mode.dispose();
     _removeBackInterceptor?.call();
     _removeBackInterceptor = null;
     _controller.removeListener(_onControllerChanged);
@@ -193,7 +177,8 @@ class _SearchScreenState extends State<SearchScreen> {
   }
 
   void _onScroll() {
-    if (!_scrollController.hasClients || !_showResults || !_includesMedia) return;
+    if (!_scrollController.hasClients || !_showResults || !_includesMedia)
+      return;
     final pos = _scrollController.position;
     if (pos.pixels >= pos.maxScrollExtent - 240) {
       _controller.loadMore();
@@ -212,15 +197,12 @@ class _SearchScreenState extends State<SearchScreen> {
     AnalyticsService.instance.trackFeatureAction(
       'video_search',
       'search_query',
-      metadata: {
-        'filter': _mediaFilter.name,
-        'moments': _includesMoments,
-      },
+      metadata: {'filter': _mediaFilter.name, 'moments': _includesMoments},
     );
     FocusScope.of(context).unfocus();
     _scrollToTop();
     _history.submit(trimmed);
-    setState(() => _submittedQuery = trimmed);
+    _mode.submit(trimmed);
     _runSearch(trimmed);
   }
 
@@ -266,7 +248,7 @@ class _SearchScreenState extends State<SearchScreen> {
   }
 
   void _clearSearch() {
-    setState(() => _submittedQuery = '');
+    _mode.clear();
     _textController.clear();
     _controller.clear();
     _moments.clear();
@@ -297,10 +279,7 @@ class _SearchScreenState extends State<SearchScreen> {
     if (router != null) {
       router.push(
         '/watch/${first.id}',
-        extra: {
-          'video': first,
-          'playNow': true,
-        },
+        extra: {'video': first, 'playNow': true},
       );
     }
   }
@@ -363,10 +342,7 @@ class _SearchScreenState extends State<SearchScreen> {
 
     setState(() => _activeBulkAction = SearchBulkAction.createPlaylist);
     try {
-      await _playlists.createPlaylistWithVideos(
-        title.trim(),
-        videos: selected,
-      );
+      await _playlists.createPlaylistWithVideos(title.trim(), videos: selected);
       if (!mounted) return;
       _controller.exitSelectionMode();
       _showSnack(
@@ -412,7 +388,9 @@ class _SearchScreenState extends State<SearchScreen> {
   Widget build(BuildContext context) {
     final tokens = context.tokens;
     final state = _controller.state;
-    final showSelectionBar = _showResults && _includesMedia &&
+    final showSelectionBar =
+        _showResults &&
+        _includesMedia &&
         state.isSelectionMode &&
         state.filter != VideoSearchFilter.shorts &&
         state.videos.isNotEmpty;
@@ -436,39 +414,63 @@ class _SearchScreenState extends State<SearchScreen> {
           maxWidth: kContentMaxWidth,
           padding: const EdgeInsets.only(top: 10, bottom: 8),
           field: Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 12),
-            child: PillSearchField(
-              key: const ValueKey('media-search-field'),
-              controller: _textController,
-              focusNode: _focusNode,
-              onSubmitted: _submitSearch,
-              onClear: _clearSearch,
-              inlineSubmit: true,
-              autofocus: _submittedQuery.isEmpty,
-              hintText: 'Search videos, shorts, moments',
+            padding: const EdgeInsets.symmetric(horizontal: 16),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                Wrap(
+                  spacing: 12,
+                  runSpacing: 4,
+                  crossAxisAlignment: WrapCrossAlignment.center,
+                  children: [
+                    Text(
+                      widget.entry == SearchEntry.shorts
+                          ? 'Search Shorts'
+                          : 'Search Videos',
+                      style: Theme.of(context).textTheme.headlineSmall,
+                    ),
+                    if (widget.entry == SearchEntry.videos)
+                      FilterChip(
+                        label: const Text('Moments'),
+                        selected: _momentsSelected,
+                        onSelected: _toggleMoments,
+                        shape: RoundedRectangleBorder(
+                          borderRadius: BorderRadius.circular(
+                            AppDimens.radiusPill,
+                          ),
+                        ),
+                        backgroundColor: tokens.surfaceVariant,
+                        selectedColor: Theme.of(context)
+                            .colorScheme
+                            .primaryContainer,
+                        side: BorderSide(color: tokens.surfaceBorder),
+                      ),
+                  ],
+                ),
+                const SizedBox(height: 8),
+                PillSearchField(
+                  key: const ValueKey('media-search-field'),
+                  controller: _textController,
+                  focusNode: _focusNode,
+                  onSubmitted: _submitSearch,
+                  onClear: _clearSearch,
+                  inlineSubmit: true,
+                  autofocus: _submittedQuery.isEmpty,
+                  hintText: widget.entry == SearchEntry.shorts
+                      ? 'Search shorts'
+                      : 'Search videos or moments',
+                ),
+              ],
             ),
           ),
-          controls: Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              SearchFilterBar(
-                videosSelected: _selectedSources.contains(_SearchSource.videos),
-                shortsSelected: _selectedSources.contains(_SearchSource.shorts),
-                momentsSelected: _selectedSources.contains(_SearchSource.moments),
-                onToggleVideos: () => _toggleSource(_SearchSource.videos),
-                onToggleShorts: () => _toggleSource(_SearchSource.shorts),
-                onToggleMoments: () => _toggleSource(_SearchSource.moments),
-              ),
-              if (showSelectionBar)
-                SearchSelectionHeader(
+          controls: showSelectionBar
+              ? SearchSelectionHeader(
                   selectedCount: state.selectedVideoIds.length,
                   allSelected: state.allVideosSelected,
                   onToggleSelectAll: _controller.toggleSelectAllVideos,
                   onCancel: _controller.exitSelectionMode,
-                ),
-            ],
-          ),
+                )
+              : null,
           body: _buildBody(context, state),
         ),
       ),
@@ -478,7 +480,7 @@ class _SearchScreenState extends State<SearchScreen> {
   Widget? _buildBody(BuildContext context, VideoSearchState state) {
     if (!_showResults) {
       final items = _history.suggestions(_textController.text);
-      if (items.isEmpty) return null;
+
       return Align(
         alignment: Alignment.topCenter,
         child: _historyList(title: 'Recent searches', items: items),
@@ -505,14 +507,16 @@ class _SearchScreenState extends State<SearchScreen> {
     }
     final mediaFailed = showMedia && state.errorMessage != null;
     final mediaHaveResults = showMedia && state.hasResultsForActiveTab;
-    if (!mediaHaveResults && !momentsHaveResults &&
-        !mediaLoading && !momentsLoading && !mediaFailed && !momentsFailed) {
+    if (!mediaHaveResults &&
+        !momentsHaveResults &&
+        !mediaLoading &&
+        !momentsLoading &&
+        !mediaFailed &&
+        !momentsFailed) {
       return SearchNoResultsState(
         query: _submittedQuery,
-        activeFilter: _selectedSources.isEmpty
-            ? VideoSearchFilter.all
-            : _mediaFilter,
-        onTryAll: () => _setSources({}),
+        activeFilter: VideoSearchFilter.all,
+        onTryAll: _clearSearch,
         onClear: _clearSearch,
       );
     }
@@ -545,11 +549,26 @@ class _SearchScreenState extends State<SearchScreen> {
                   ),
                 if (momentsFailed)
                   SliverToBoxAdapter(
-                    child: ListTile(title: const Text('Could not search sermon moments.'), trailing: TextButton(onPressed: _moments.retry, child: const Text('Retry'))),
+                    child: ListTile(
+                      title: const Text('Could not search sermon moments.'),
+                      trailing: TextButton(
+                        onPressed: _moments.retry,
+                        child: const Text('Retry'),
+                      ),
+                    ),
                   ),
                 if (mediaFailed)
                   SliverToBoxAdapter(
-                    child: ListTile(title: Text(state.errorMessage!), trailing: TextButton(onPressed: () => _controller.search(_submittedQuery, filter: _mediaFilter), child: const Text('Retry'))),
+                    child: ListTile(
+                      title: Text(state.errorMessage!),
+                      trailing: TextButton(
+                        onPressed: () => _controller.search(
+                          _submittedQuery,
+                          filter: _mediaFilter,
+                        ),
+                        child: const Text('Retry'),
+                      ),
+                    ),
                   ),
                 if (mediaHaveResults) ...[
                   if (state.filter == VideoSearchFilter.shorts)
@@ -577,34 +596,37 @@ class _SearchScreenState extends State<SearchScreen> {
     );
   }
 
-  Widget _historyList({
-    required String title,
-    required List<String> items,
-  }) {
+  Widget _historyList({required String title, required List<String> items}) {
     return SearchHistoryList(
       title: title,
-      boxed: true,
+      minimal: true,
       items: items,
       prefix: _textController.text,
       onSelect: _selectHistory,
-      onFill: _fillText,
+      onFill: (text) {
+        _fillText(text);
+        _focusNode.requestFocus();
+      },
       onRemove: _history.remove,
       onClearAll: _history.clear,
     );
   }
 
-  MomentResultsView _momentResults(MomentSearchState state) => MomentResultsView(
-    query: state.query,
-    moments: state.moments,
-    summary: state.summary,
-    onPlay: _openMoment,
-    onResultClick: (ranked) => _moments.trackResultClick(
-      rank: ranked.rank,
-      score: ranked.moment.score,
-      videoId: ranked.moment.videoId,
-    ),
-    launchSummary: widget.launchMomentSummary ?? AiSearchLauncher.launchMatchedMomentsSummary,
-  );
+  MomentResultsView _momentResults(MomentSearchState state) =>
+      MomentResultsView(
+        query: state.query,
+        moments: state.moments,
+        summary: state.summary,
+        onPlay: _openMoment,
+        onResultClick: (ranked) => _moments.trackResultClick(
+          rank: ranked.rank,
+          score: ranked.moment.score,
+          videoId: ranked.moment.videoId,
+        ),
+        launchSummary:
+            widget.launchMomentSummary ??
+            AiSearchLauncher.launchMatchedMomentsSummary,
+      );
 
   List<Widget> _buildShortsShelfSlivers(VideoSearchState state) {
     final tokens = context.tokens;
@@ -632,9 +654,11 @@ class _SearchScreenState extends State<SearchScreen> {
                   useOnboardingStyle: true,
                   label: 'See all',
                   outlined: true,
-                  padding:
-                      const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
-                  onTap: () => _setSources({_SearchSource.shorts}),
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 10,
+                    vertical: 5,
+                  ),
+                  onTap: () => context.push('/search?filter=shorts'),
                 ),
             ],
           ),
@@ -752,11 +776,32 @@ class _SearchScreenState extends State<SearchScreen> {
       ),
       if (isCompact)
         SliverList(
-          delegate: SliverChildBuilderDelegate(
-            (context, index) {
+          delegate: SliverChildBuilderDelegate((context, index) {
+            final video = videos[index];
+            final isSelected = selectedSet.contains(video.id);
+            return SearchVideoCard(
+              video: video,
+              isSelectionMode: state.isSelectionMode,
+              isSelected: isSelected,
+              onTap: state.isSelectionMode
+                  ? () => _controller.toggleVideoSelection(video.id)
+                  : () => _openVideo(video),
+              onLongPress: state.isSelectionMode
+                  ? null
+                  : () => _controller.enterSelectionMode(
+                      initialVideoId: video.id,
+                    ),
+            );
+          }, childCount: videos.length),
+        )
+      else
+        SliverPadding(
+          padding: const EdgeInsets.symmetric(horizontal: 12),
+          sliver: SliverGrid(
+            delegate: SliverChildBuilderDelegate((context, index) {
               final video = videos[index];
               final isSelected = selectedSet.contains(video.id);
-              return SearchVideoCard(
+              return _SelectableVideoGridItem(
                 video: video,
                 isSelectionMode: state.isSelectionMode,
                 isSelected: isSelected,
@@ -766,37 +811,10 @@ class _SearchScreenState extends State<SearchScreen> {
                 onLongPress: state.isSelectionMode
                     ? null
                     : () => _controller.enterSelectionMode(
-                          initialVideoId: video.id,
-                        ),
+                        initialVideoId: video.id,
+                      ),
               );
-            },
-            childCount: videos.length,
-          ),
-        )
-      else
-        SliverPadding(
-          padding: const EdgeInsets.symmetric(horizontal: 12),
-          sliver: SliverGrid(
-            delegate: SliverChildBuilderDelegate(
-              (context, index) {
-                final video = videos[index];
-                final isSelected = selectedSet.contains(video.id);
-                return _SelectableVideoGridItem(
-                  video: video,
-                  isSelectionMode: state.isSelectionMode,
-                  isSelected: isSelected,
-                  onTap: state.isSelectionMode
-                      ? () => _controller.toggleVideoSelection(video.id)
-                      : () => _openVideo(video),
-                  onLongPress: state.isSelectionMode
-                      ? null
-                      : () => _controller.enterSelectionMode(
-                            initialVideoId: video.id,
-                          ),
-                );
-              },
-              childCount: videos.length,
-            ),
+            }, childCount: videos.length),
             gridDelegate: SliverGridDelegateWithMaxCrossAxisExtent(
               maxCrossAxisExtent: GridExtents.feed * 1.15,
               crossAxisSpacing: 12,
@@ -833,9 +851,8 @@ class _SearchScreenState extends State<SearchScreen> {
               Text(
                 state.loadMoreError!,
                 textAlign: TextAlign.center,
-                style: Theme.of(context).textTheme.bodySmall?.copyWith(
-                      color: context.tokens.onSurfaceMuted,
-                    ),
+                style: Theme.of(context).textTheme.bodySmall
+                    ?.copyWith(color: context.tokens.onSurfaceMuted),
               ),
               const SizedBox(height: 8),
               SearchChipButton(

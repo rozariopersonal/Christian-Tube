@@ -17,6 +17,7 @@ class SearchHistoryList extends StatelessWidget {
   final List<String> tryAsking;
   final String? tip;
   final bool boxed;
+  final bool minimal;
 
   const SearchHistoryList({
     super.key,
@@ -30,6 +31,7 @@ class SearchHistoryList extends StatelessWidget {
     this.tryAsking = const [],
     this.tip,
     this.boxed = false,
+    this.minimal = false,
   });
 
   @override
@@ -54,9 +56,7 @@ class SearchHistoryList extends StatelessWidget {
                 padding: const EdgeInsets.fromLTRB(4, 14, 0, 2),
                 child: Row(
                   children: [
-                    Expanded(
-                      child: Text(title, style: muted),
-                    ),
+                    Expanded(child: Text(title, style: muted)),
                     if (!typing)
                       TextButton(
                         onPressed: onClearAll,
@@ -78,7 +78,8 @@ class SearchHistoryList extends StatelessWidget {
                   child: Column(
                     children: [
                       for (var index = 0; index < items.length; index++) ...[
-                        if (index != 0) Divider(height: 1, color: tokens.surfaceBorder),
+                        if (index != 0)
+                          Divider(height: 1, color: tokens.surfaceBorder),
                         _row(items[index], typing),
                       ],
                     ],
@@ -86,7 +87,21 @@ class SearchHistoryList extends StatelessWidget {
                 ),
               )
             else
-              for (final item in items) _row(item, typing),
+              for (var index = 0; index < items.length; index++) ...[
+                if (minimal && index > 0)
+                  Divider(height: 1, color: tokens.surfaceBorder),
+                _row(items[index], typing),
+              ],
+            if (minimal && items.isEmpty && !typing)
+              Padding(
+                padding: const EdgeInsets.all(16),
+                child: Text(
+                  'No recent searches yet.',
+                  style: theme.textTheme.bodyMedium?.copyWith(
+                    color: tokens.onSurfaceMuted,
+                  ),
+                ),
+              ),
             if (!typing && tryAsking.isNotEmpty) ...[
               Padding(
                 padding: const EdgeInsets.fromLTRB(4, 18, 4, 8),
@@ -110,8 +125,9 @@ class SearchHistoryList extends StatelessWidget {
                 padding: const EdgeInsets.fromLTRB(4, 18, 4, 8),
                 child: Text(
                   tip!,
-                  style: theme.textTheme.bodySmall
-                      ?.copyWith(color: tokens.onSurfaceMuted),
+                  style: theme.textTheme.bodySmall?.copyWith(
+                    color: tokens.onSurfaceMuted,
+                  ),
                 ),
               ),
             const SizedBox(height: 24),
@@ -120,8 +136,10 @@ class SearchHistoryList extends StatelessWidget {
       ),
     );
   }
+
   Widget _row(String item, bool typing) => _HistoryRow(
     text: item,
+    minimal: minimal,
     prefix: typing ? prefix.trim() : '',
     showDelete: !typing,
     onTap: () => onSelect(item),
@@ -132,6 +150,7 @@ class SearchHistoryList extends StatelessWidget {
 
 class _HistoryRow extends StatelessWidget {
   final String text;
+  final bool minimal;
   final String prefix;
   final bool showDelete;
   final VoidCallback onTap;
@@ -140,6 +159,7 @@ class _HistoryRow extends StatelessWidget {
 
   const _HistoryRow({
     required this.text,
+    required this.minimal,
     required this.prefix,
     required this.showDelete,
     required this.onTap,
@@ -150,9 +170,7 @@ class _HistoryRow extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final tokens = context.tokens;
-    final style = Theme.of(context)
-        .textTheme
-        .bodyMedium
+    final style = Theme.of(context).textTheme.bodyMedium
         ?.copyWith(color: tokens.onSurface);
     final n = prefix.length.clamp(0, text.length);
     return InkWell(
@@ -183,15 +201,21 @@ class _HistoryRow extends StatelessWidget {
             IconButton(
               tooltip: 'Fill search',
               onPressed: onFill,
-              icon: Icon(Icons.north_west_rounded,
-                  size: 18, color: tokens.onSurfaceMuted),
+              icon: Icon(
+                minimal ? Icons.north_east_rounded : Icons.north_west_rounded,
+                size: 18,
+                color: tokens.onSurfaceMuted,
+              ),
             ),
             if (showDelete)
               IconButton(
                 tooltip: 'Remove from history',
                 onPressed: onRemove,
-                icon: Icon(Icons.close_rounded,
-                    size: 18, color: tokens.onSurfaceMuted),
+                icon: Icon(
+                  Icons.close_rounded,
+                  size: 18,
+                  color: tokens.onSurfaceMuted,
+                ),
               ),
           ],
         ),
