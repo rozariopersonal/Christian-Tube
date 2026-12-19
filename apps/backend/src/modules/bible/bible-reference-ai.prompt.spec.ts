@@ -2,7 +2,7 @@ import { BIBLE_REFERENCE_PROMPT, BIBLE_REFERENCE_PROMPT_VERSION } from './bible-
 
 describe('Bible reference prompt', () => {
   it('includes canonical numeric book mappings and a new cache version', () => {
-    expect(BIBLE_REFERENCE_PROMPT_VERSION).toBe('2');
+    expect(BIBLE_REFERENCE_PROMPT_VERSION).toBe('3');
     expect(BIBLE_REFERENCE_PROMPT).toContain('40=Matthew');
     expect(BIBLE_REFERENCE_PROMPT).toContain('44=Acts');
     expect(BIBLE_REFERENCE_PROMPT).toContain('66=Revelation');

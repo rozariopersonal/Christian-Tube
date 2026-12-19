@@ -6,7 +6,7 @@ import { CacheService } from '../cache/cache.service';
 import { createHash } from 'crypto';
 import { BibleReferenceAiService } from './bible-reference-ai.service';
 import { BibleReference } from './bible-reference-validation';
-import { rankBibleCandidates } from './bible-search-ranking';
+import { confidentBibleHits, fallbackBibleHits } from './bible-search-precision';
 import { getBibleBookMeta } from './bible-books';
 import {
   ParsedBibleRef,
@@ -128,7 +128,7 @@ export class BibleService {
       ? `${directRef.bookName} ${directRef.chapter}${directRef.verse != null ? `:${directRef.verse}${directRef.endVerse != null ? `-${directRef.endVerse}` : ''}` : ''}`
       : null;
     // A citation inside a question remains eligible for semantic search.
-    if (this.referenceAi?.isEnabled() && searchQuery !== directLabel) {
+    if (this.referenceAi && searchQuery !== directLabel) {
       return this.searchWithReferences(query, searchQuery, directRef, limit);
     }
     const normalizedKey = searchQuery.toLowerCase().replace(/\s+/g, ' ');
@@ -207,23 +207,41 @@ export class BibleService {
     let cacheHit = true;
     const load = async (): Promise<BibleSearchResponse> => {
       cacheHit = false;
-      const [vector, references] = await Promise.allSettled([
-        this.queryUpstashVector(query, directRef, limit, meta),
-        this.referenceAi!.findReferences(query),
-      ]);
-      const vectorResults = vector.status === 'fulfilled' ? vector.value.results : [];
-      const refs = references.status === 'fulfilled' ? references.value : null;
-      const resolved = refs?.length ? await this.resolveReferences(refs) : [];
-      // Never cache a partial response caused by a provider failure.
-      cacheable = vector.status === 'fulfilled' && refs !== null &&
-        refs.length > 0 && resolved !== null && resolved.length > 0;
-      const results = resolved?.length
-        ? rankBibleCandidates(vectorResults, resolved, limit)
-        : vectorResults;
+      let vectorResults: BibleSearchHit[] = [];
+      try {
+        vectorResults = (await this.queryUpstashVector(query, directRef, Math.max(limit, 25), meta)).results;
+      } catch (err: any) {
+        this.logger.warn(`Vector search failed: ${err?.message || err}`);
+      }
+      const confident = confidentBibleHits(query, vectorResults, limit);
+      if (confident.length) {
+        cacheable = true;
+        return { query, count: confident.length, results: confident };
+      }
+
+      let refs: BibleReference[] | null = null;
+      try {
+        refs = await this.referenceAi!.findReferences(query);
+      } catch (err: any) {
+        this.logger.warn(`Bible reference lookup failed: ${err?.message || err}`);
+      }
+      // An empty model answer is an abstention. Never fill it with vector hits.
+      if (refs !== null) {
+        const resolved = refs.length ? await this.resolveReferences(refs) : [];
+        if (resolved !== null) {
+          const results = resolved.slice(0, limit).map((hit, index) => ({
+            ...hit, score: 1 / (index + 1),
+          }));
+          cacheable = results.length > 0;
+          return { query, count: results.length, results };
+        }
+      }
+      // Provider failures are transient, so do not cache the fallback.
+      const results = fallbackBibleHits(query, vectorResults, limit);
       return { query, count: results.length, results };
     };
     const hash = createHash('sha256').update(query.toLowerCase().replace(/\s+/g, ' ')).digest('hex');
-    const key = `search:ai-v1:${this.referenceAi!.cacheVersion}:${limit}:${hash}`;
+    const key = `search:precision-v1:${this.referenceAi!.cacheVersion}:${limit}:${hash}`;
     const result = this.cache
       ? await this.cache.getOrSet('bible', key, this.cacheTtlSec, load, {
           shouldCache: () => cacheable,
