@@ -3,6 +3,11 @@ import { ConfigService } from '@nestjs/config';
 import { classifyQueryType } from '../analytics/analytics.catalog';
 import { AnalyticsService } from '../analytics/analytics.service';
 import { CacheService } from '../cache/cache.service';
+import { createHash } from 'crypto';
+import { BibleReferenceAiService } from './bible-reference-ai.service';
+import { BibleReference } from './bible-reference-validation';
+import { rankBibleCandidates } from './bible-search-ranking';
+import { getBibleBookMeta } from './bible-books';
 import {
   ParsedBibleRef,
   fuzzyWordMatch,
@@ -77,6 +82,7 @@ export class BibleService {
     private readonly configService: ConfigService,
     @Optional() private readonly cache?: CacheService,
     @Optional() private readonly analytics?: AnalyticsService,
+    @Optional() private readonly referenceAi?: BibleReferenceAiService,
   ) {
     this.restUrl = (
       this.configService.get<string>('upstashVector.restUrl') ||
@@ -118,6 +124,13 @@ export class BibleService {
 
     const { normalizedQuery, directRef } = normalizeBibleQuery(query);
     const searchQuery = normalizedQuery || query;
+    const directLabel = directRef
+      ? `${directRef.bookName} ${directRef.chapter}${directRef.verse != null ? `:${directRef.verse}${directRef.endVerse != null ? `-${directRef.endVerse}` : ''}` : ''}`
+      : null;
+    // A citation inside a question remains eligible for semantic search.
+    if (this.referenceAi?.isEnabled() && searchQuery !== directLabel) {
+      return this.searchWithReferences(query, searchQuery, directRef, limit);
+    }
     const normalizedKey = searchQuery.toLowerCase().replace(/\s+/g, ' ');
     const cacheKey = `search:v4:${limit}:${normalizedKey}`;
 
@@ -179,6 +192,116 @@ export class BibleService {
         directRef: Boolean(directRef),
       });
       return { query, count: 0, results: [] };
+    }
+  }
+
+  private async searchWithReferences(
+    originalQuery: string,
+    query: string,
+    directRef: ParsedBibleRef | null,
+    limit: number,
+  ): Promise<BibleSearchResponse> {
+    const started = Date.now();
+    const meta = { hybridRescue: false };
+    let cacheable = false;
+    let cacheHit = true;
+    const load = async (): Promise<BibleSearchResponse> => {
+      cacheHit = false;
+      const [vector, references] = await Promise.allSettled([
+        this.queryUpstashVector(query, directRef, limit, meta),
+        this.referenceAi!.findReferences(query),
+      ]);
+      const vectorResults = vector.status === 'fulfilled' ? vector.value.results : [];
+      const refs = references.status === 'fulfilled' ? references.value : null;
+      const resolved = refs?.length ? await this.resolveReferences(refs) : [];
+      // Never cache a partial response caused by a provider failure.
+      cacheable = vector.status === 'fulfilled' && refs !== null &&
+        refs.length > 0 && resolved !== null && resolved.length > 0;
+      const results = resolved?.length
+        ? rankBibleCandidates(vectorResults, resolved, limit)
+        : vectorResults;
+      return { query, count: results.length, results };
+    };
+    const hash = createHash('sha256').update(query.toLowerCase().replace(/\s+/g, ' ')).digest('hex');
+    const key = `search:ai-v1:${this.referenceAi!.cacheVersion}:${limit}:${hash}`;
+    const result = this.cache
+      ? await this.cache.getOrSet('bible', key, this.cacheTtlSec, load, {
+          shouldCache: () => cacheable,
+        })
+      : await load();
+    if (!this.cache) cacheHit = false;
+    const scores = result.results.map((hit) => hit.score).filter(Number.isFinite);
+    this.recordSearchAnalytics(query, started, {
+      status: scores.length ? 'ok' : 'empty',
+      resultCount: result.count,
+      topScore: scores.length ? Math.max(...scores) : null,
+      avgScore: scores.length ? scores.reduce((a, b) => a + b, 0) / scores.length : null,
+      cacheHit,
+      hybridRescue: meta.hybridRescue,
+      directRef: Boolean(directRef),
+    });
+    return { ...result, query: originalQuery };
+  }
+
+  /** Resolve only IDs actually present in the trusted verse index. */
+  private async resolveReferences(refs: BibleReference[]): Promise<BibleSearchHit[] | null> {
+    const ids = new Set<string>();
+    for (const ref of refs) {
+      for (let verse = ref.verse; verse <= (ref.endVerse ?? ref.verse); verse++) {
+        ids.add(`${ref.book}:${ref.chapter}:${verse}`);
+      }
+    }
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), this.timeoutMs);
+    try {
+      const response = await fetch(`${this.restUrl}/fetch`, {
+        method: 'POST',
+        headers: {
+          Authorization: `Bearer ${this.restToken}`,
+          'Content-Type': 'application/json',
+        },
+        body: JSON.stringify({ ids: [...ids], includeMetadata: true }),
+        signal: controller.signal,
+      });
+      if (!response.ok) return null;
+      const payload = await response.json() as {
+        result?: Array<{ id?: string; metadata?: Record<string, unknown> } | null>;
+      };
+      if (!Array.isArray(payload.result)) return null;
+      const verses = new Map<string, BibleSearchHit>();
+      for (const item of payload.result) {
+        if (!item?.id || !ids.has(item.id) || !item.metadata) continue;
+        const hit = this.mapHit({ id: item.id, score: 0, metadata: item.metadata }, '');
+        if (hit.bookNumber == null || hit.chapter == null || hit.verse == null ||
+            item.id !== `${hit.bookNumber}:${hit.chapter}:${hit.verse}` ||
+            hit.kind !== 'verse' || !hit.text.trim()) continue;
+        verses.set(item.id, hit);
+      }
+      const hits: BibleSearchHit[] = [];
+      for (const ref of refs) {
+        const parts: BibleSearchHit[] = [];
+        for (let v = ref.verse; v <= (ref.endVerse ?? ref.verse); v++) {
+          const hit = verses.get(`${ref.book}:${ref.chapter}:${v}`);
+          if (hit) parts.push(hit);
+        }
+        if (parts.length !== (ref.endVerse ?? ref.verse) - ref.verse + 1) continue;
+        const bookName = getBibleBookMeta(ref.book)?.englishName;
+        if (!bookName) continue;
+        hits.push(ref.endVerse ? {
+          ...parts[0],
+          id: `${ref.book}:${ref.chapter}:${ref.verse}-${ref.endVerse}`,
+          kind: 'passage',
+          bookName,
+          endVerse: ref.endVerse,
+          reference: `${bookName} ${ref.chapter}:${ref.verse}-${ref.endVerse}`,
+          text: parts.map((part) => `${part.verse}. ${part.text.trim()}`).join(' '),
+        } : { ...parts[0], bookName, reference: `${bookName} ${ref.chapter}:${ref.verse}` });
+      }
+      return hits;
+    } catch {
+      return null;
+    } finally {
+      clearTimeout(timer);
     }
   }
 
