@@ -11,7 +11,6 @@ enum AppEnvironment { alpha, beta, prod }
 class AppConfig {
   static const environmentStorageKey = 'ct_selected_environment';
   static AppEnvironment environment = AppEnvironment.prod;
-  static bool get canSwitchEnvironment => channel == 'alpha';
   static final Map<AppEnvironment, String> _apiUrls = {
     AppEnvironment.alpha: 'https://christianapp-alpha.onrender.com',
     AppEnvironment.beta: 'https://christianapp-beta.onrender.com',
@@ -31,9 +30,6 @@ class AppConfig {
 
   // Called after sign-out has cleared the previous environment's data.
   static Future<void> selectEnvironment(AppEnvironment value) async {
-    if (!canSwitchEnvironment) {
-      throw StateError('Environment switching is unavailable');
-    }
     final prefs = await SharedPreferences.getInstance();
     if (!await prefs.setString(environmentStorageKey, value.name)) {
       throw StateError('Could not save environment');
@@ -131,16 +127,20 @@ class AppConfig {
       isBeta = json['isBeta'] == true;
       channel = json['channel'] ?? (isBeta ? 'beta' : 'prod');
       _apiUrls[AppEnvironment.alpha] =
-          json['alphaApiBaseUrl'] ?? _apiUrls[AppEnvironment.alpha]!;
+          json['alphaApiBaseUrl'] ??
+          (channel == 'alpha' ? apiBaseUrl : _apiUrls[AppEnvironment.alpha]!);
       _apiUrls[AppEnvironment.beta] =
-          json['betaApiBaseUrl'] ?? _apiUrls[AppEnvironment.beta]!;
+          json['betaApiBaseUrl'] ??
+          (channel == 'beta' ? apiBaseUrl : _apiUrls[AppEnvironment.beta]!);
       _apiUrls[AppEnvironment.prod] =
           json['prodApiBaseUrl'] ??
           (channel == 'prod' ? apiBaseUrl : _apiUrls[AppEnvironment.prod]!);
       _webUrls[AppEnvironment.alpha] =
-          json['alphaWebAppUrl'] ?? _webUrls[AppEnvironment.alpha]!;
+          json['alphaWebAppUrl'] ??
+          (channel == 'alpha' ? webAppUrl : _webUrls[AppEnvironment.alpha]!);
       _webUrls[AppEnvironment.beta] =
-          json['betaWebAppUrl'] ?? _webUrls[AppEnvironment.beta]!;
+          json['betaWebAppUrl'] ??
+          (channel == 'beta' ? webAppUrl : _webUrls[AppEnvironment.beta]!);
       _webUrls[AppEnvironment.prod] =
           json['prodWebAppUrl'] ??
           (channel == 'prod' ? webAppUrl : _webUrls[AppEnvironment.prod]!);
@@ -149,14 +149,12 @@ class AppConfig {
           : channel == 'beta'
           ? AppEnvironment.beta
           : AppEnvironment.prod;
-      if (canSwitchEnvironment) {
-        final prefs = await SharedPreferences.getInstance();
-        final saved = prefs.getString(environmentStorageKey);
-        for (final value in AppEnvironment.values) {
-          if (value.name == saved) environment = value;
-        }
-        _applyEnvironment(environment);
+      final prefs = await SharedPreferences.getInstance();
+      final saved = prefs.getString(environmentStorageKey);
+      for (final value in AppEnvironment.values) {
+        if (value.name == saved) environment = value;
       }
+      _applyEnvironment(environment);
       feedbackEnabled = json['feedbackEnabled'] ?? feedbackEnabled;
 
       if (json['microFeed'] != null && json['microFeed'] is Map) {
