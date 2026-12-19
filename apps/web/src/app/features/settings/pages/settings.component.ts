@@ -19,13 +19,14 @@ import {
 import { SUPPORTED_LANGUAGES } from '../../../shared/ui/language-meta';
 import { BIBLE_VERSIONS } from '../../bible/models/bible.model';
 import { VideoLibraryService } from '../../videos/services/video-library.service';
+import { EnvironmentSwitcherComponent } from './environment-switcher.component';
 
 const KEY_PREFERRED_LANGUAGES = 'preferred_languages';
 
 @Component({
   selector: 'app-settings-page',
   standalone: true,
-  imports: [FormsModule, RouterLink, GoogleSignInButtonComponent],
+  imports: [FormsModule, RouterLink, GoogleSignInButtonComponent, EnvironmentSwitcherComponent],
   template: `
     <div class="settings-page max-width-box max-width-box--standard">
       <header class="page-head">
@@ -67,6 +68,7 @@ const KEY_PREFERRED_LANGUAGES = 'preferred_languages';
             </div>
           </div>
         }
+        <app-environment-switcher />
       </section>
 
       <section class="settings-card">

@@ -74,15 +74,30 @@ if [ "$WEB_CHANNEL" = "alpha" ] || [ "$WEB_CHANNEL" = "beta" ]; then
   fi
 fi
 
-if [ -n "$EFFECTIVE_API_URL" ]; then
-  echo "==> Writing runtime env-config.js (apiBaseUrl=$EFFECTIVE_API_URL)"
-  node -e "
-    const fs = require('fs');
-    const out = process.argv[1];
-    const url = process.argv[2];
-    fs.writeFileSync(out, 'window.__APP_CONFIG__ = ' + JSON.stringify({ apiBaseUrl: url }) + ';\n');
-  " "$OUTPUT_DIR/static/env-config.js" "$EFFECTIVE_API_URL"
+WEB_ENV="${DEPLOY_ENV:-}"
+if [ -z "$WEB_ENV" ] && [ "${VERCEL_GIT_COMMIT_REF:-}" = "develop" ]; then
+  WEB_ENV=alpha
 fi
+if [ "$WEB_ENV" = "staging" ]; then WEB_ENV=beta; fi
+if [ -z "$WEB_ENV" ] && [ "${VERCEL_ENV:-}" != "production" ]; then WEB_ENV=beta; fi
+if [ "$WEB_ENV" != "alpha" ] && [ "$WEB_ENV" != "beta" ]; then WEB_ENV=prod; fi
+echo "==> Writing runtime environment configuration"
+WEB_ENV="$WEB_ENV" EFFECTIVE_API_URL="$EFFECTIVE_API_URL" node -e "
+  const fs = require('fs');
+  const env = process.env;
+  const config = {
+    environment: env.WEB_ENV,
+    environmentSwitching: env.WEB_ENV === 'alpha',
+    apiBaseUrl: env.EFFECTIVE_API_URL || undefined,
+    apiBaseUrls: {
+      alpha: (env.WEB_ENV === 'alpha' && env.EFFECTIVE_API_URL) || env.ALPHA_API_BASE_URL || 'https://christianapp-alpha.onrender.com',
+      beta: (env.WEB_ENV === 'beta' && env.EFFECTIVE_API_URL) || env.BETA_API_BASE_URL || env.STAGING_API_BASE_URL || 'https://christianapp-beta.onrender.com',
+      prod: (env.WEB_ENV === 'prod' && env.EFFECTIVE_API_URL) || env.PROD_API_BASE_URL || 'https://christianapp-zjdh.onrender.com'
+    }
+  };
+  fs.writeFileSync(process.argv[1], 'window.__APP_CONFIG__ = ' + JSON.stringify(config) + ';\n');
+" "$OUTPUT_DIR/static/env-config.js"
+
 cp "$ROOT_DIR/serverless/og.js" "$OUTPUT_DIR/functions/og.func/index.js"
 cat > "$OUTPUT_DIR/functions/og.func/.vc-config.json" <<'VC'
 {
