@@ -46,48 +46,63 @@ class ChannelDirectoryFilters extends StatelessWidget {
   Widget build(BuildContext context) {
     final languages = LanguageMeta.allLanguages.values
         .where((language) => language.code.toLowerCase() != 'all');
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        Wrap(
-          spacing: 8,
-          children: [
-            for (final filter in [
-              ChannelDirectoryStatus.following,
-              ChannelDirectoryStatus.favourites,
-              if (isAdmin) ChannelDirectoryStatus.suspended,
-            ])
-              AppChoiceChip(
-                label: switch (filter) {
-                  ChannelDirectoryStatus.following => 'Following',
-                  ChannelDirectoryStatus.favourites => 'Favourites',
-                  ChannelDirectoryStatus.suspended => 'Suspended',
-                },
-                selected: status == filter,
-                showCheckmark: false,
-                onSelected: (selected) =>
-                    onStatusChanged(selected ? filter : null),
-              ),
+    return SingleChildScrollView(
+      scrollDirection: Axis.horizontal,
+      child: Row(
+        children: [
+          for (final filter in [
+            ChannelDirectoryStatus.favourites,
+            ChannelDirectoryStatus.following,
+          ]) ...[
+            _StatusChip(
+              filter: filter,
+              selected: status == filter,
+              onChanged: onStatusChanged,
+            ),
+            const SizedBox(width: 8),
           ],
-        ),
-        SingleChildScrollView(
-          scrollDirection: Axis.horizontal,
-          child: Row(
-            children: [
-              for (final item in languages) ...[
-                AppChoiceChip(
-                  label: item.shortLabel,
-                  selected: language == item.code,
-                  showCheckmark: false,
-                  onSelected: (selected) =>
-                      onLanguageChanged(selected ? item.code : null),
-                ),
-                const SizedBox(width: 8),
-              ],
-            ],
-          ),
-        ),
-      ],
+          for (final item in languages) ...[
+            AppChoiceChip(
+              label: item.shortLabel,
+              selected: language == item.code,
+              showCheckmark: false,
+              onSelected: (selected) =>
+                  onLanguageChanged(selected ? item.code : null),
+            ),
+            const SizedBox(width: 8),
+          ],
+          if (isAdmin)
+            _StatusChip(
+              filter: ChannelDirectoryStatus.suspended,
+              selected: status == ChannelDirectoryStatus.suspended,
+              onChanged: onStatusChanged,
+            ),
+        ],
+      ),
     );
   }
+}
+
+class _StatusChip extends StatelessWidget {
+  const _StatusChip({
+    required this.filter,
+    required this.selected,
+    required this.onChanged,
+  });
+
+  final ChannelDirectoryStatus filter;
+  final bool selected;
+  final ValueChanged<ChannelDirectoryStatus?> onChanged;
+
+  @override
+  Widget build(BuildContext context) => AppChoiceChip(
+        label: switch (filter) {
+          ChannelDirectoryStatus.following => 'Following',
+          ChannelDirectoryStatus.favourites => 'Favourites',
+          ChannelDirectoryStatus.suspended => 'Suspended',
+        },
+        selected: selected,
+        showCheckmark: false,
+        onSelected: (value) => onChanged(value ? filter : null),
+      );
 }
