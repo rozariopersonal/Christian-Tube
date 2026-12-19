@@ -61,6 +61,12 @@ export default () => {
     geminiApiKey: process.env.GEMINI_API_KEY,
     geminiModel: process.env.GEMINI_MODEL || "gemini-2.5-flash-lite",
     geminiKeyVersion: process.env.GEMINI_KEY_VERSION || "1",
+    bibleAiSearch: {
+      enabled: process.env.BIBLE_AI_SEARCH_ENABLED === 'true',
+      model: process.env.BIBLE_AI_SEARCH_MODEL || 'gemini-2.5-flash-lite',
+      dataVersion: process.env.BIBLE_AI_SEARCH_DATA_VERSION || '1',
+      timeoutMs: Math.min(10000, Math.max(250, parseInt(process.env.BIBLE_AI_SEARCH_TIMEOUT_MS || '2500', 10) || 2500)),
+    },
     sermonVector: {
       restUrl:
         process.env.SERMON_UPSTASH_VECTOR_REST_URL ||
