@@ -54,11 +54,46 @@ The v2 Redis prefix is separate. The configured read-only video vector namespace
 uses the existing public video index. Review other vector namespaces and
 external integration credentials before enabling writes.
 
-Accounts and sessions are intentionally separate. A user signing into v2
-creates or uses a v2 account. Existing preferences, playlists and history are
-not migrated by the catalog seed. Before a broad upgrade rollout, implement
-and validate an authenticated, idempotent user-data migration if continuity
-is required. Never copy refresh tokens or device tokens between environments.
+## Migrating production data
+
+Run `apps/backend/scripts/migrate-prod-v1-to-v2.cjs` from `apps/backend` after
+initializing the v2 schema. Supply `SOURCE_DATABASE_URL` for v1, `DATABASE_URL`
+for v2, and `PROD_V2_MIGRATION_HOST` with the exact v2 hostname. The default
+run checks the schemas and account identities and reports source counts.
+Set `PROD_V2_MIGRATION_APPLY=true` to write. Supply credentials through the
+environment and keep them out of logs and Git.
+
+The source is read in a consistent, read-only snapshot. Destination batches
+commit independently, so a failed run can be retried. Accounts retain their
+IDs and existing v2 identities are checked for conflicts. A blocked v1 account
+remains blocked in v2. User preferences merge by field timestamp, and supported
+user records use their update timestamps. Catalog and study records already
+present in v2 are retained. Microfeed items match by reference, engine and
+translation, with counters merged by maximum. Review the reported counts and
+validate sign-in, history and playback after running.
+
+The default scope includes catalog, transcripts, sentences, study data,
+microfeed, user records and analytics. Set `PROD_V2_MIGRATION_SCOPE=users`
+to refresh accounts and associated user data before rollout. Sessions, push
+device tokens, local worker state and active short-generation requests are
+excluded. Users must sign in again on v2. Guest identities need an authenticated
+linking mechanism for continuity across installations.
+
+The public sermon vector namespace can be copied separately using
+`apps/backend/scripts/migrate-prod-v2-vectors.cjs`. Supply
+`UPSTASH_VECTOR_REST_URL` and `UPSTASH_VECTOR_REST_TOKEN` for the shared
+hybrid index. The default run reports counts. Set
+`PROD_V2_VECTOR_MIGRATION_APPLY=true` and
+`PROD_V2_VECTOR_MIGRATION_TARGET=christian_tube_prod_v2` to copy the
+`video-chunks` namespace. The script preserves embeddings, data and metadata,
+verifies IDs after each batch, and can be rerun. It overwrites matching IDs in
+the dedicated v2 namespace. Review Upstash usage and namespace counts after
+the copy. The public video search namespace remains shared and read-only on v2.
+
+This is a one-way snapshot migration. Changes and deletions in v1 after the
+snapshot do not automatically propagate. Agree on a final cutover or repeat-run
+schedule while both services accept writes. Hard deletions and conflicting
+identities require separate review.
 
 The existing Beta reset workflow targets the legacy staging branch. Configure
 a separate v2 staging database and update the reset source and target together
