@@ -53,18 +53,22 @@ class _ProfileScreenState extends State<ProfileScreen> {
   bool _switchingEnvironment = false;
 
   Future<void> _switchEnvironment(AppEnvironment environment) async {
-    if (_switchingEnvironment || !AppConfig.canSwitchEnvironment ||
-        !widget.authService.isAdmin || widget.authService.isLoading) {
-      return;
-    }
-    final confirmed = await confirmEnvironmentSwitch(context, environment);
-    if (confirmed != true || !mounted || !widget.authService.isAdmin ||
-        widget.authService.isLoading) {
-      return;
-    }
-    setState(() => _switchingEnvironment = true);
-    try {
-      await performEnvironmentSwitch(
+    await requestEnvironmentSwitch(
+      isAllowed: () => mounted && !_switchingEnvironment &&
+          AppConfig.canSwitchEnvironment && widget.authService.isAdmin &&
+          !widget.authService.isLoading,
+      confirm: () => confirmEnvironmentSwitch(context, environment),
+      setBusy: (busy) {
+        if (mounted) setState(() => _switchingEnvironment = busy);
+      },
+      onError: () {
+        if (mounted) {
+          ScaffoldMessenger.of(context).showSnackBar(
+            const SnackBar(content: Text('Could not switch environment. Please try again.')),
+          );
+        }
+      },
+      perform: () => performEnvironmentSwitch(
         environment: environment,
         signOut: widget.authService.signOut,
         select: AppConfig.selectEnvironment,
@@ -72,17 +76,8 @@ class _ProfileScreenState extends State<ProfileScreen> {
           NavigationHistoryService.instance.resetToTab('/feed');
           AppRestart.restart();
         },
-      );
-    } catch (error) {
-      if (mounted) {
-        setState(() => _switchingEnvironment = false);
-        ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(
-            content: Text('Could not switch environment. Please try again.'),
-          ),
-        );
-      }
-    }
+      ),
+    );
   }
 
   late final FeatureDiscoveryController _discoveryController =

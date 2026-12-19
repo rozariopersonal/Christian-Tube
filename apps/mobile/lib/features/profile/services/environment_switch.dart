@@ -35,3 +35,21 @@ Future<void> performEnvironmentSwitch({
   await select(environment);
   restart();
 }
+
+Future<void> requestEnvironmentSwitch({
+  required bool Function() isAllowed,
+  required Future<bool> Function() confirm,
+  required void Function(bool) setBusy,
+  required void Function() onError,
+  required Future<void> Function() perform,
+}) async {
+  if (!isAllowed()) return;
+  if (!await confirm() || !isAllowed()) return;
+  setBusy(true);
+  try {
+    await perform();
+  } catch (_) {
+    setBusy(false);
+    onError();
+  }
+}

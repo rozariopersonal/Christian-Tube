@@ -1,4 +1,5 @@
 import 'dart:convert';
+import 'dart:io';
 
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
@@ -9,7 +10,10 @@ import 'package:mobile/core/config/app_config.dart';
 import 'package:mobile/core/config/app_restart.dart';
 import 'package:mobile/features/profile/widgets/environment_selector.dart';
 import 'package:mobile/features/auth/services/auth_token_store.dart';
+import 'package:mobile/features/auth/services/auth_session_client.dart';
 import 'package:mobile/features/profile/services/environment_switch.dart';
+
+class _LocalHttpOverrides extends HttpOverrides {}
 
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
@@ -165,5 +169,90 @@ void main() {
     final previous = AppRestart.generation.value;
     AppRestart.restart();
     expect(AppRestart.generation.value, previous + 1);
+  });
+
+  test('logout uses the current environment address', () async {
+    final previous = AppConfig.apiBaseUrl;
+    final server = await HttpServer.bind(InternetAddress.loopbackIPv4, 0);
+    addTearDown(() async {
+      AppConfig.apiBaseUrl = previous;
+      await server.close(force: true);
+    });
+    final client = AuthSessionClient();
+    AppConfig.apiBaseUrl = 'http://${server.address.address}:${server.port}';
+    final request = server.first.then((request) async {
+      final path = request.uri.path;
+      final authorization = request.headers.value(HttpHeaders.authorizationHeader);
+      await request.drain<void>();
+      await request.response.close();
+      return (path, authorization);
+    });
+    await HttpOverrides.runWithHttpOverrides(
+      () => client.logout(accessToken: 'test-token'),
+      _LocalHttpOverrides(),
+    );
+    expect(await request.timeout(const Duration(seconds: 5)),
+        ('/api/auth/logout', 'Bearer test-token'));
+  });
+
+  test('requests stop when access is denied or revoked after confirmation', () async {
+    var allowed = false;
+    var confirms = 0;
+    var performed = false;
+    Future<void> request() => requestEnvironmentSwitch(
+      isAllowed: () => allowed,
+      confirm: () async {
+        confirms++;
+        allowed = false;
+        return true;
+      },
+      setBusy: (_) => fail('Unexpected busy state'),
+      onError: () => fail('Unexpected error'),
+      perform: () async => performed = true,
+    );
+    await request();
+    expect(confirms, 0);
+    allowed = true;
+    await request();
+    expect(confirms, 1);
+    expect(performed, isFalse);
+  });
+
+  test('cancel leaves the session untouched', () async {
+    await requestEnvironmentSwitch(
+      isAllowed: () => true,
+      confirm: () async => false,
+      setBusy: (_) => fail('Unexpected busy state'),
+      onError: () => fail('Unexpected error'),
+      perform: () async => fail('Unexpected switch'),
+    );
+  });
+
+  test('switch failure releases busy state and reports the error', () async {
+    final states = <bool>[];
+    var reported = false;
+    await requestEnvironmentSwitch(
+      isAllowed: () => true,
+      confirm: () async => true,
+      setBusy: states.add,
+      onError: () => reported = true,
+      perform: () async => throw StateError('Failed'),
+    );
+    expect(states, [true, false]);
+    expect(reported, isTrue);
+  });
+
+  test('successful request stays busy until restart', () async {
+    final states = <bool>[];
+    var performed = false;
+    await requestEnvironmentSwitch(
+      isAllowed: () => true,
+      confirm: () async => true,
+      setBusy: states.add,
+      onError: () => fail('Unexpected error'),
+      perform: () async => performed = true,
+    );
+    expect(states, [true]);
+    expect(performed, isTrue);
   });
 }
