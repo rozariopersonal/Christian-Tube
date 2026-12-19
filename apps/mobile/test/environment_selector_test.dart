@@ -9,6 +9,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 import 'package:mobile/core/config/app_config.dart';
 import 'package:mobile/core/config/app_restart.dart';
 import 'package:mobile/features/profile/widgets/environment_selector.dart';
+import 'package:mobile/shared/ui/app_choice_chip.dart';
 import 'package:mobile/features/auth/services/auth_token_store.dart';
 import 'package:mobile/features/auth/services/auth_session_client.dart';
 import 'package:mobile/features/profile/services/environment_switch.dart';
@@ -105,8 +106,9 @@ void main() {
     final chips = tester
         .widgetList<ChoiceChip>(find.byType(ChoiceChip))
         .toList();
+    expect(find.byType(AppChoiceChip), findsNWidgets(3));
     expect(chips.map((chip) => chip.selected), [true, false, false]);
-    await tester.tap(find.text('BETA'));
+    await tester.tap(find.text('Beta'));
     expect(selected, AppEnvironment.beta);
   });
 
@@ -118,7 +120,7 @@ void main() {
         onSelect: (_) => selected = true,
       )),
     ));
-    await tester.tap(find.text('PROD'));
+    await tester.tap(find.text('Prod'));
     expect(selected, isFalse);
   });
 
