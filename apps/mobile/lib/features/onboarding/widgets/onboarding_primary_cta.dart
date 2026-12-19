@@ -23,6 +23,7 @@ class OnboardingPrimaryCta extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => Row(
+    mainAxisAlignment: MainAxisAlignment.end,
     children: [
       if (currentStep > 1 && onBack != null) ...[
         Flexible(
@@ -34,7 +35,7 @@ class OnboardingPrimaryCta extends StatelessWidget {
         ),
         const SizedBox(width: AppDimens.sm),
       ],
-      Expanded(
+      Flexible(
         child: RoundedActionButton(
           variant: RoundedActionVariant.primary,
           loading: isSaving,
