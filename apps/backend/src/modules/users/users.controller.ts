@@ -45,6 +45,18 @@ export class UsersController {
   }
 
   @UseGuards(AuthGuard)
+  @Get('article-collections')
+  async articleCollections(@CurrentUser() user: CurrentUserType) {
+    return this.usersService.getArticleCollections(user.userId);
+  }
+
+  @UseGuards(AuthGuard)
+  @Post('article-collections')
+  async updateArticleCollection(@CurrentUser() user: CurrentUserType, @Body() body: unknown) {
+    return this.usersService.updateArticleCollection(user.userId, user.email, body);
+  }
+
+  @UseGuards(AuthGuard)
   @Get('state')
   async getSyncState(@CurrentUser() user: CurrentUserType) {
     return this.usersService.getSyncState(user.userId, user.email);

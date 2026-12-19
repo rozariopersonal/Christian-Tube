@@ -5,6 +5,8 @@ import '../../../shared/ui/app_feedback_state.dart';
 import 'package:go_router/go_router.dart';
 
 import '../../../shared/ui/pill_search_field.dart';
+import '../../../shared/ui/app_choice_chip.dart';
+import '../../../core/services/ai_search_launcher.dart';
 import '../../../core/layout/adaptivity.dart';
 import '../../../core/layout/content_width.dart';
 import '../../../core/theme/app_tokens.dart';
@@ -171,6 +173,21 @@ class _ArticleBrowserScreenState extends State<ArticleBrowserScreen> {
             alignment: AlignmentDirectional.centerStart,
             child: LibraryLanguageChips(languages: _controller.pageLanguages),
           ),
+          SingleChildScrollView(
+            scrollDirection: Axis.horizontal,
+            padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 4),
+            child: Row(children: [
+              for (final label in ['Read later', 'In progress', 'Completed']) ...[
+                AppChoiceChip(label: label, showCheckmark: false,
+                  selectionColor: tokens.accent, selected: _controller.collectionFilter == label,
+                  onSelected: (_) => _controller.setCollectionFilter(label)),
+                const SizedBox(width: 8),
+              ],
+              AppChoiceChip(label: 'Favourites', icon: Icons.favorite_border,
+                showCheckmark: false, selectionColor: tokens.favourite,
+                selected: _controller.favouritesOnly, onSelected: (_) => _controller.toggleFavourites()),
+            ]),
+          ),
           if (state.isSearching)
             LinearProgressIndicator(
               minHeight: 2,
@@ -226,6 +243,15 @@ class _ArticleBrowserScreenState extends State<ArticleBrowserScreen> {
       child: CustomScrollView(
         physics: const AlwaysScrollableScrollPhysics(),
         slivers: [
+          if (_controller.state.query.trim().isNotEmpty)
+            SliverToBoxAdapter(child: Padding(
+              padding: const EdgeInsets.fromLTRB(16, 12, 16, 0),
+              child: AppChoiceChip(label: 'Ask AI about these articles', icon: Icons.auto_awesome,
+                showCheckmark: false, selected: false, onSelected: (_) => AiSearchLauncher.launchArticles(
+                  context, query: _controller.state.query,
+                  sources: byYear.values.expand((e) => e).take(8)
+                    .map((e) => '${e.title} (${e.date}, ${e.lang})').toList())),
+            )),
           for (final yearGroup in byYear.entries) ...[
             SliverToBoxAdapter(
               child: Padding(

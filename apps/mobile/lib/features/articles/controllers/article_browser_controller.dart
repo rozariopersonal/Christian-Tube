@@ -7,6 +7,7 @@ import '../../../shared/services/library_page_languages.dart';
 import '../../../shared/ui/language_meta.dart';
 import '../models/wftw_index_entry.dart';
 import '../services/article_sync_service.dart';
+import '../services/article_collections.dart';
 import '../services/wftw_index_service.dart';
 
 /// Function signature for offline full-content article search, injectable for
@@ -61,6 +62,24 @@ class ArticleBrowserState {
 /// Manages article index loading, language filtering, instant + offline FTS5
 /// search, and memoized year grouping for [ArticleBrowserScreen].
 class ArticleBrowserController extends ChangeNotifier {
+  String _collectionFilter = '';
+  bool _favouritesOnly = false;
+  String get collectionFilter => _collectionFilter;
+  bool get favouritesOnly => _favouritesOnly;
+  void setCollectionFilter(String filter) {
+    _collectionFilter = _collectionFilter == filter ? '' : filter;
+    _cachedByYear = null;
+    notifyListeners();
+  }
+  void toggleFavourites() {
+    _favouritesOnly = !_favouritesOnly;
+    _cachedByYear = null;
+    notifyListeners();
+  }
+  void _onCollectionChanged() {
+    _cachedByYear = null;
+    if (!_disposed) notifyListeners();
+  }
   final WftwIndexLoader? _loader;
   final LibraryLanguagesController _langController;
   late final LibraryPageLanguages pageLanguages;
@@ -88,6 +107,7 @@ class ArticleBrowserController extends ChangeNotifier {
         _langController = langController ?? LibraryLanguagesController.instance,
         _offlineSearch =
             offlineSearch ?? ArticleSyncService().searchOfflineContent {
+    ArticleCollections.instance.addListener(_onCollectionChanged);
     pageLanguages = LibraryPageLanguages(_langController)
       ..addListener(_onLanguagesChanged);
   }
@@ -217,8 +237,19 @@ class ArticleBrowserController extends ChangeNotifier {
   }
 
   List<WftwIndexEntry> get filteredEntries {
+    final c = ArticleCollections.instance;
+    final base = langFiltered.where((e) {
+      final s = c.state(c.key(e.lang, e.id));
+      final p = ((s['progress'] as Map?)?['percent'] as num?) ?? 0;
+      if (_favouritesOnly && s['favourite'] != true) return false;
+      return switch (_collectionFilter) {
+        'Read later' => s['later'] == true,
+        'In progress' => s['progress'] != null && p < 100,
+        'Completed' => s['completed'] == true,
+        _ => true,
+      };
+    }).toList();
     final q = _state.query.trim().toLowerCase();
-    final base = langFiltered;
     if (q.isEmpty) return base;
 
     final hits = _state.offlineMatchKeys;
@@ -282,6 +313,7 @@ class ArticleBrowserController extends ChangeNotifier {
   @override
   void dispose() {
     _disposed = true;
+    ArticleCollections.instance.removeListener(_onCollectionChanged);
     _searchDebounceTimer?.cancel();
     pageLanguages.dispose();
     super.dispose();

@@ -64,6 +64,7 @@ class AppTokens extends ThemeExtension<AppTokens> {
 
   /// Fixed semantic color for the Watch Later toggle & clock indicators.
   final Color watchLater;
+  final Color success;
 
   /// Dark scrim used over media / immersive surfaces.
   final Color scrim;
@@ -89,6 +90,7 @@ class AppTokens extends ThemeExtension<AppTokens> {
     required this.accent,
     this.favourite = const Color(0xFFE11D48),
     this.watchLater = const Color(0xFFD97706),
+    this.success = const Color(0xFF15803D),
     required this.scrim,
     required this.onScrim,
     required this.onScrimMuted,
@@ -114,6 +116,7 @@ class AppTokens extends ThemeExtension<AppTokens> {
   );
 
   static const AppTokens dark = AppTokens(
+    success: Color(0xFF4ADE80),
     background: Color(0xFF0F172A),
     surface: Color(0xFF1E293B),
     surfaceVariant: Color(0xFF1E293B),
@@ -144,6 +147,7 @@ class AppTokens extends ThemeExtension<AppTokens> {
     Color? accent,
     Color? favourite,
     Color? watchLater,
+    Color? success,
     Color? scrim,
     Color? onScrim,
     Color? onScrimMuted,
@@ -161,6 +165,7 @@ class AppTokens extends ThemeExtension<AppTokens> {
       accent: accent ?? this.accent,
       favourite: favourite ?? this.favourite,
       watchLater: watchLater ?? this.watchLater,
+      success: success ?? this.success,
       scrim: scrim ?? this.scrim,
       onScrim: onScrim ?? this.onScrim,
       onScrimMuted: onScrimMuted ?? this.onScrimMuted,
@@ -183,6 +188,7 @@ class AppTokens extends ThemeExtension<AppTokens> {
       accent: Color.lerp(accent, other.accent, t)!,
       favourite: Color.lerp(favourite, other.favourite, t)!,
       watchLater: Color.lerp(watchLater, other.watchLater, t)!,
+      success: Color.lerp(success, other.success, t)!,
       scrim: Color.lerp(scrim, other.scrim, t)!,
       onScrim: Color.lerp(onScrim, other.onScrim, t)!,
       onScrimMuted: Color.lerp(onScrimMuted, other.onScrimMuted, t)!,

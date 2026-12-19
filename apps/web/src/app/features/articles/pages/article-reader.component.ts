@@ -51,11 +51,14 @@ import {
   isArticleQuote,
 } from '../models/article.model';
 import { ArticlesService } from '../services/articles.service';
+import { ArticleControlsComponent } from '../widgets/article-controls.component';
+import { ArticleCollectionsService } from '../services/article-collections.service';
 
 @Component({
   selector: 'app-article-reader',
   standalone: true,
   imports: [
+    ArticleControlsComponent,
     ReaderSpreadFooterComponent,
     TextSelectionPopoverComponent,
     ReaderAutoFullscreenToggleComponent,
@@ -215,9 +218,6 @@ import { ArticlesService } from '../services/articles.service';
           <div class="spread-viewport ca-page-forward" #spreadViewport>
             <div class="spread-track" [attr.data-cols]="isPaginated() ? effectiveCols() : 1">
             <header class="article-hero ca-text-swap">
-              <span class="hero-eyebrow">
-                Word for the Week · {{ lang().toUpperCase() }}
-              </span>
               <h1 class="hero-title font-display">{{ art.title }}</h1>
               <div class="hero-meta">
                 <span>{{ art.author }}</span>
@@ -225,9 +225,9 @@ import { ArticlesService } from '../services/articles.service';
                   <span>·</span>
                   <span>{{ formatDate(art.date) }}</span>
                 }
-                <span>·</span>
-                <span>{{ readingMinutes() }} min read</span>
               </div>
+              <app-article-controls [articleKey]="collections.key(lang(), art.id)" [reader]="true"
+                [title]="art.title" [sources]="articleSources(art)" />
             </header>
 
             <article
@@ -807,6 +807,29 @@ import { ArticlesService } from '../services/articles.service';
   ],
 })
 export class ArticleReaderComponent implements OnInit, AfterViewInit {
+  readonly collections = inject(ArticleCollectionsService);
+  private progressTimer?: ReturnType<typeof setTimeout>;
+  private restoring = false;
+  articleSources(art: ArticleData): string[] {
+    return [art.title + ' — ' + art.author, ...art.lines.slice(0, 5).map(l => l.text)];
+  }
+  private get collectionKey(): string {
+    return this.collections.key(this.lang(), this.article()?.id ?? '');
+  }
+  @HostListener('window:scroll')
+  trackReading(): void {
+    if (this.restoring || !this.article()) return;
+    const vp = this.spreadViewportRef?.nativeElement;
+    const doc = document.scrollingElement;
+    const max = doc ? doc.scrollHeight - window.innerHeight : 0;
+    const percent = this.isPaginated()
+      ? (this.spreadTotalPages() <= 1 ? 100 : (this.spreadPage() - 1) / (this.spreadTotalPages() - 1) * 100)
+      : max > 0 ? Math.min(100, window.scrollY / max * 100) : 0;
+    if (percent <= 0) return;
+    const key = this.collectionKey;
+    clearTimeout(this.progressTimer);
+    this.progressTimer = setTimeout(() => this.collections.position(key, percent, Math.round(vp?.scrollLeft ?? window.scrollY)), 300);
+  }
   private readonly route = inject(ActivatedRoute);
   private readonly articlesService = inject(ArticlesService);
   private readonly scriptureParser = inject(ScriptureRefParserService);
@@ -887,6 +910,7 @@ export class ArticleReaderComponent implements OnInit, AfterViewInit {
     const clamped = Math.min(total, Math.max(1, next));
     this.spreadPage.set(clamped);
     scrollToSpreadPage(vp, clamped, 44, false);
+    this.trackReading();
   }
 
   private refreshSpreadMetrics(): void {
@@ -1094,6 +1118,19 @@ export class ArticleReaderComponent implements OnInit, AfterViewInit {
       const data = await this.articlesService.fetchArticle(id, lang);
       if (seq !== this.loadSeq) return;
       this.article.set(data);
+      const key = this.collections.key(lang, id);
+      this.collections.start(key);
+      const percent = this.collections.get(key).progress?.percent ?? 0;
+      this.restoring = true;
+      setTimeout(() => {
+        if (seq !== this.loadSeq) return;
+        if (this.isPaginated()) this.goToSpreadPage(Math.max(1, Math.round(percent / 100 * (this.spreadTotalPages() - 1)) + 1));
+        else {
+          const doc = document.scrollingElement;
+          window.scrollTo(0, Math.max(0, (doc?.scrollHeight ?? 0) - window.innerHeight) * percent / 100);
+        }
+        this.restoring = false;
+      }, 100);
     } catch (err) {
       if (seq !== this.loadSeq) return;
       this.error.set(

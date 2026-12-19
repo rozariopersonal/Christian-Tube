@@ -11,6 +11,7 @@ import { randomUUID } from 'crypto';
 import { PrismaService } from '../prisma/prisma.service';
 import { CacheService } from '../cache/cache.service';
 import { UserPlaylistsService } from './user-playlists.service';
+import { mergeArticleEvent, parseArticleEvent } from './article-collection';
 
 export type WatchItemType =
   | 'watch_later'
@@ -60,6 +61,32 @@ const PREF_FIELDS = [
 
 @Injectable()
 export class UsersService {
+  async getArticleCollections(userId: string) {
+    const rows = await this.prisma.userWatchItem.findMany({
+      where: { userId, itemType: 'article_collection' },
+      select: { itemId: true, payloadJson: true },
+    });
+    return rows.map(row => ({ key: row.itemId, state: JSON.parse(row.payloadJson || '{}') }));
+  }
+
+  async updateArticleCollection(userId: string, email: string | null | undefined, input: unknown) {
+    const event = parseArticleEvent(input);
+    await this.ensureUser({ id: userId, email });
+    return this.prisma.$transaction(async tx => {
+      await tx.$queryRaw(Prisma.sql`SELECT pg_advisory_xact_lock(hashtext(${userId + ':' + event.key})::bigint)::text`);
+      const where = { userId_itemType_itemId: { userId, itemType: 'article_collection', itemId: event.key } };
+      const row = await tx.userWatchItem.findUnique({ where });
+      const previous = row?.payloadJson ? JSON.parse(row.payloadJson) : {};
+      const state = mergeArticleEvent(previous, event);
+      const payloadJson = JSON.stringify(state);
+      await tx.userWatchItem.upsert({
+        where,
+        create: { userId, itemType: 'article_collection', itemId: event.key, payloadJson },
+        update: { payloadJson },
+      });
+      return { key: event.key, state };
+    });
+  }
   private readonly logger = new Logger(UsersService.name);
 
   constructor(
