@@ -199,6 +199,14 @@ jobs:
           FLUTTER_TEST_SHARD: ${{ matrix.shard }}
         run: node scripts/flutter-test-batches.mjs shard "$FLUTTER_TEST_SHARD"
 
+      - name: Collect article visual comparison images
+        if: ${{ always() && matrix.shard == 3 }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: article-visual-comparison
+          path: apps/mobile/test/**/failures/**
+          if-no-files-found: warn
+
       - name: Upload complete shard reports
         uses: actions/upload-artifact@v4
         with:
