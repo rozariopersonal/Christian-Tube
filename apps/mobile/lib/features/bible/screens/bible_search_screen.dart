@@ -189,9 +189,12 @@ class _BibleSearchScreenState extends State<BibleSearchScreen> {
                     ),
                   ),
                   Flexible(
-                    child: BibleVersionPill(
-                      activeVersionId: state.versionId,
-                      onSelectVersion: _controller.setVersion,
+                    child: Align(
+                      alignment: Alignment.centerRight,
+                      child: BibleVersionPill(
+                        activeVersionId: state.versionId,
+                        onSelectVersion: _controller.setVersion,
+                      ),
                     ),
                   ),
                 ],

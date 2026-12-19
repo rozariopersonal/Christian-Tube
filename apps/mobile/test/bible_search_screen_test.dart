@@ -516,6 +516,15 @@ void main() {
         expect(find.text('John 11:35'), findsOneWidget);
         expect(find.text('John 11:34-38'), findsOneWidget);
         expect(find.text('Passage'), findsOneWidget);
+        expect(
+          tester.getTopRight(find.byType(BibleVersionPill)).dx,
+          closeTo(
+            tester
+                .getTopRight(find.byKey(const ValueKey('bible-search-field')))
+                .dx,
+            0.5,
+          ),
+        );
         expect(tester.takeException(), isNull);
       });
     }
