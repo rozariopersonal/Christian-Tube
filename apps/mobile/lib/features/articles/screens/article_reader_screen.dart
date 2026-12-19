@@ -56,8 +56,11 @@ class ArticleReaderScreen extends StatefulWidget {
 
 class _ArticleReaderScreenState extends State<ArticleReaderScreen> {
   Timer? _positionTimer;
+  VoidCallback? _pendingPosition;
   bool _restoring = true;
-  String get _collectionKey => ArticleCollections.instance.key(widget.lang, widget.articleId);
+  bool _collectionStarted = false;
+  String get _collectionKey =>
+      ArticleCollections.instance.key(widget.lang, widget.articleId);
   late ArticleReaderController _controller;
   final ScrollController _scrollController = ScrollController();
   final ValueNotifier<double> _readProgress = ValueNotifier<double>(0.0);
@@ -102,18 +105,28 @@ class _ArticleReaderScreenState extends State<ArticleReaderScreen> {
     return c;
   }
 
-  void _restoreCollection() {
-    if (!_restoring || _controller.state.article == null || _controller.state.isLoading) return;
+  Future<void> _restoreCollection() async {
+    if (_collectionStarted ||
+        _controller.state.article == null ||
+        _controller.state.isLoading) return;
+    _collectionStarted = true;
+    final controller = _controller;
     _restoring = false;
     final c = ArticleCollections.instance;
+    await c.ready;
+    if (!mounted || controller != _controller) return;
     c.start(_collectionKey);
-    final p = ((c.state(_collectionKey)['progress'] as Map?)?['percent'] as num? ?? 0).toDouble();
+    final p =
+        ((c.state(_collectionKey)['progress'] as Map?)?['percent'] as num? ?? 0)
+            .toDouble();
     _restoring = true;
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (!mounted) return;
       if (_scrollController.hasClients) {
         final max = _scrollController.position.maxScrollExtent;
         _scrollController.jumpTo(max * p / 100);
+        if (max <= 0)
+          ArticleCollections.instance.position(_collectionKey, 100, 0);
       }
       _restoring = false;
     });
@@ -126,6 +139,7 @@ class _ArticleReaderScreenState extends State<ArticleReaderScreen> {
         oldWidget.lang != widget.lang ||
         oldWidget.noticeTarget?.revision != widget.noticeTarget?.revision ||
         (oldWidget.noticeTarget == null) != (widget.noticeTarget == null)) {
+      _flushPosition();
       _selectedRanges.clear();
       _tokenCache.clear();
       _tokenizedArticle = null;
@@ -134,6 +148,7 @@ class _ArticleReaderScreenState extends State<ArticleReaderScreen> {
       _controller.removeListener(_restoreCollection);
       _controller.dispose();
       _restoring = true;
+      _collectionStarted = false;
       _controller = _createController();
       _controller.addListener(_restoreCollection);
       _loadArticleHighlights();
@@ -142,7 +157,7 @@ class _ArticleReaderScreenState extends State<ArticleReaderScreen> {
 
   @override
   void dispose() {
-    _positionTimer?.cancel();
+    _flushPosition();
     _controller.removeListener(_restoreCollection);
     _scrollController.removeListener(_updateReadProgress);
     _controller.appearance.removeListener(_onAppearanceChanged);
@@ -151,6 +166,13 @@ class _ArticleReaderScreenState extends State<ArticleReaderScreen> {
     _readProgress.dispose();
     _controller.dispose();
     super.dispose();
+  }
+
+  void _flushPosition() {
+    _positionTimer?.cancel();
+    final pending = _pendingPosition;
+    _pendingPosition = null;
+    pending?.call();
   }
 
   void _handleScrollChrome() {
@@ -179,17 +201,23 @@ class _ArticleReaderScreenState extends State<ArticleReaderScreen> {
     final next = maxExtent > 0
         ? (_scrollController.offset / maxExtent).clamp(0.0, 1.0)
         : 0.0;
-    if ((next - _readProgress.value).abs() > 0.005 || next == 0.0 || next == 1.0) {
+    if ((next - _readProgress.value).abs() > 0.005 ||
+        next == 0.0 ||
+        next == 1.0) {
       _readProgress.value = next;
     }
-    if (_restoring || _controller.state.article == null || maxExtent <= 0) return;
+    if (_restoring || _controller.state.article == null || maxExtent <= 0)
+      return;
     final key = _collectionKey;
     final offset = _scrollController.offset;
-    final percent = offset >= maxExtent - 2 ? 100.0 : (next * 100).clamp(0.0, 99.9);
+    final percent =
+        offset >= maxExtent - 2 ? 100.0 : (next * 100).clamp(0.0, 99.9);
     _positionTimer?.cancel();
-    _positionTimer = Timer(const Duration(milliseconds: 400), () {
-      ArticleCollections.instance.position(key, percent, offset.round().clamp(0, 2147483647));
-    });
+    _pendingPosition = () {
+      ArticleCollections.instance
+          .position(key, percent, offset.round().clamp(0, 2147483647));
+    };
+    _positionTimer = Timer(const Duration(milliseconds: 400), _flushPosition);
   }
 
   void _onAppearanceChanged() {
@@ -336,99 +364,102 @@ class _ArticleReaderScreenState extends State<ArticleReaderScreen> {
           appearance.languageCode,
         );
 
-        final title =
-            state.article?.title ?? widget.initialTitle ?? l10n?.appTitle ?? 'Article';
+        final title = state.article?.title ??
+            widget.initialTitle ??
+            l10n?.appTitle ??
+            'Article';
 
         return Scaffold(
           backgroundColor: appearance.background(tokens),
           appBar: _isChromeHidden
               ? null
               : AppBar(
-            backgroundColor: appearance.surface(tokens),
-            elevation: 0,
-            title: Text(
-              title,
-              maxLines: 1,
-              overflow: TextOverflow.ellipsis,
-              style: TextStyle(
-                color: appearance.textColor(tokens),
-                fontSize: 16,
-                fontWeight: FontWeight.w600,
-              ),
-            ),
-            automaticallyImplyLeading: false,
-            actions: needsCollapsedActions(MediaQuery.sizeOf(context).width)
-                ? [
-                    PopupMenuButton<String>(
-                      tooltip: 'Reader options',
-                      color: appearance.surface(tokens),
-                      onSelected: (value) {
-                        if (value == 'appearance') {
-                          showReaderAppearanceSheet(context, appearance);
-                        } else if (value == 'share') {
-                          _shareArticle();
-                        }
-                      },
-                      itemBuilder: (context) => [
-                        const PopupMenuItem(
-                          value: 'appearance',
-                          child: Text('Reading appearance'),
-                        ),
-                        if (state.article != null)
-                          const PopupMenuItem(
-                            value: 'share',
-                            child: Text('Share article'),
-                          ),
-                      ],
+                  backgroundColor: appearance.surface(tokens),
+                  elevation: 0,
+                  title: Text(
+                    title,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: TextStyle(
+                      color: appearance.textColor(tokens),
+                      fontSize: 16,
+                      fontWeight: FontWeight.w600,
                     ),
-                  ]
-                : [
-                    ReaderAppearanceActionButton(appearance: appearance),
-                    if (state.article != null)
-                      IconButton(
-                        icon: Icon(
-                          Icons.share_rounded,
-                          color: appearance.textColor(tokens),
-                        ),
-                        tooltip: l10n?.share ?? 'Share',
-                        onPressed: _shareArticle,
-                      ),
-                  ],
-          ),
+                  ),
+                  automaticallyImplyLeading: false,
+                  actions: needsCollapsedActions(
+                          MediaQuery.sizeOf(context).width)
+                      ? [
+                          PopupMenuButton<String>(
+                            tooltip: 'Reader options',
+                            color: appearance.surface(tokens),
+                            onSelected: (value) {
+                              if (value == 'appearance') {
+                                showReaderAppearanceSheet(context, appearance);
+                              } else if (value == 'share') {
+                                _shareArticle();
+                              }
+                            },
+                            itemBuilder: (context) => [
+                              const PopupMenuItem(
+                                value: 'appearance',
+                                child: Text('Reading appearance'),
+                              ),
+                              if (state.article != null)
+                                const PopupMenuItem(
+                                  value: 'share',
+                                  child: Text('Share article'),
+                                ),
+                            ],
+                          ),
+                        ]
+                      : [
+                          ReaderAppearanceActionButton(appearance: appearance),
+                          if (state.article != null)
+                            IconButton(
+                              icon: Icon(
+                                Icons.share_rounded,
+                                color: appearance.textColor(tokens),
+                              ),
+                              tooltip: l10n?.share ?? 'Share',
+                              onPressed: _shareArticle,
+                            ),
+                        ],
+                ),
           body: SafeArea(
             top: _isChromeHidden,
             bottom: false,
             child: Stack(
-            fit: StackFit.expand,
-            children: [
-              AppContentSwitcher(
-                child: _buildBody(
-                  state,
-                  tokens,
-                  fontFamily,
-                  appearance,
-                  l10n,
-                ),
-              ),
-              if (!state.isLoading && state.article != null)
-                Positioned(
-                  top: 0,
-                  left: 0,
-                  right: 0,
-                  child: ValueListenableBuilder<double>(
-                    valueListenable: _readProgress,
-                    builder: (context, progress, _) {
-                      return LinearProgressIndicator(
-                        value: progress,
-                        minHeight: 2.5,
-                        backgroundColor: Colors.transparent,
-                        color: tokens.accent,
-                      );
-                    },
+              fit: StackFit.expand,
+              children: [
+                AppContentSwitcher(
+                  child: _buildBody(
+                    state,
+                    tokens,
+                    fontFamily,
+                    appearance,
+                    l10n,
                   ),
                 ),
-            ],
-          ),
+                if (!state.isLoading && state.article != null)
+                  Positioned(
+                    top: 0,
+                    left: 0,
+                    right: 0,
+                    child: ValueListenableBuilder<double>(
+                      valueListenable: _readProgress,
+                      builder: (context, progress, _) {
+                        return LinearProgressIndicator(
+                          value: progress,
+                          minHeight: 2.5,
+                          backgroundColor: Colors.transparent,
+                          color: tokens.accent,
+                        );
+                      },
+                    ),
+                  ),
+              ],
+            ),
           ),
         );
       },
@@ -637,33 +668,62 @@ class _ArticleReaderScreenState extends State<ArticleReaderScreen> {
   }
 
   Widget _buildHeroHeader(
-    ArticleData article, AppTokens tokens, Color textColor, Color mutedColor,
-    String? fontFamily, ReaderAppearance appearance, int readingMinutes,
+    ArticleData article,
+    AppTokens tokens,
+    Color textColor,
+    Color mutedColor,
+    String? fontFamily,
+    ReaderAppearance appearance,
+    int readingMinutes,
   ) {
     final date = formatWftwDate(article.date);
     final c = ArticleCollections.instance;
     return Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-      Text(article.title, style: TextStyle(color: textColor, fontFamily: fontFamily,
-        fontSize: (appearance.fontSize * 1.45).clamp(22.0, 34.0),
-        fontWeight: FontWeight.w700, height: 1.25)),
+      Text(article.title,
+          style: TextStyle(
+              color: textColor,
+              fontFamily: fontFamily,
+              fontSize: (appearance.fontSize * 1.45).clamp(22.0, 34.0),
+              fontWeight: FontWeight.w700,
+              height: 1.25)),
       const SizedBox(height: 12),
       Wrap(spacing: 8, runSpacing: 4, children: [
         Text(article.author, style: TextStyle(color: mutedColor, fontSize: 13)),
-        if (date.isNotEmpty) Text('•  $date', style: TextStyle(color: mutedColor, fontSize: 13)),
+        if (date.isNotEmpty)
+          Text('•  $date', style: TextStyle(color: mutedColor, fontSize: 13)),
       ]),
       const SizedBox(height: 12),
-      ListenableBuilder(listenable: c, builder: (context, _) {
-        final p = ((c.state(_collectionKey)['progress'] as Map?)?['percent'] as num? ?? 0).toDouble();
-        return Wrap(spacing: 8, runSpacing: 4, crossAxisAlignment: WrapCrossAlignment.center, children: [
-          ArticleProgressAvatar(progress: p / 100, size: 32),
-          ArticleActions(articleKey: _collectionKey),
-          AppChoiceChip(label: 'Ask AI', icon: Icons.auto_awesome, showCheckmark: false,
-            selected: false, onSelected: (_) => AiSearchLauncher.launchArticles(context,
-              query: article.title, explain: true,
-              sources: ['${article.title} — ${article.author} (${article.date})',
-                ...article.lines.take(5).map((line) => line.text)])),
-        ]);
-      }),
+      ListenableBuilder(
+          listenable: c,
+          builder: (context, _) {
+            final p = ((c.state(_collectionKey)['progress'] as Map?)?['percent']
+                        as num? ??
+                    0)
+                .toDouble();
+            return Wrap(
+                spacing: 8,
+                runSpacing: 4,
+                crossAxisAlignment: WrapCrossAlignment.center,
+                children: [
+                  ArticleProgressAvatar(progress: p / 100, size: 32),
+                  ArticleActions(articleKey: _collectionKey),
+                  AppChoiceChip(
+                      label: 'Ask AI',
+                      icon: Icons.auto_awesome,
+                      showCheckmark: false,
+                      selected: false,
+                      onSelected: (_) => AiSearchLauncher.launchArticles(
+                              context,
+                              query: article.title,
+                              explain: true,
+                              sources: [
+                                '${article.title} — ${article.author} (${article.date})',
+                                ...article.lines
+                                    .take(5)
+                                    .map((line) => line.text)
+                              ])),
+                ]);
+          }),
       const SizedBox(height: 18),
       Divider(color: appearance.surfaceBorder(tokens), height: 1),
       const SizedBox(height: 22),
@@ -696,7 +756,8 @@ class _ArticleReaderScreenState extends State<ArticleReaderScreen> {
             ),
             TextButton.icon(
               onPressed: _shareArticle,
-              icon: Icon(Icons.share_rounded, size: 16, color: tokens.accentText),
+              icon:
+                  Icon(Icons.share_rounded, size: 16, color: tokens.accentText),
               label: Text(
                 l10n?.share ?? 'Share',
                 style: TextStyle(
@@ -883,9 +944,8 @@ class _ArticleLineItemState extends State<_ArticleLineItem> {
         spans.add(TextSpan(
           text: token.text.substring(start - tokenStart, end - tokenStart),
           style: style,
-          recognizer: isReference
-              ? _makeRecognizer(token.ref!, token.text)
-              : null,
+          recognizer:
+              isReference ? _makeRecognizer(token.ref!, token.text) : null,
         ));
       }
       offset = tokenEnd;

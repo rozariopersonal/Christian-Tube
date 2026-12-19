@@ -45,6 +45,45 @@ describe('UsersService', () => {
     service = new UsersService(prisma, configService);
   });
 
+  describe('article collections', () => {
+    it('reads only the authenticated account slice', async () => {
+      prisma.userWatchItem.findMany.mockResolvedValue([
+        { itemId: 'en:a', payloadJson: '{"favourite":true}' },
+        { itemId: 'ta:b', payloadJson: null },
+      ]);
+      await expect(service.getArticleCollections('u1')).resolves.toEqual([
+        { key: 'en:a', state: { favourite: true } }, { key: 'ta:b', state: {} },
+      ]);
+      expect(prisma.userWatchItem.findMany).toHaveBeenCalledWith(expect.objectContaining({
+        where: { userId: 'u1', itemType: 'article_collection' },
+      }));
+    });
+
+    it('locks and merges updates in a transaction', async () => {
+      const tx = {
+        $queryRaw: jest.fn(),
+        userWatchItem: {
+          findUnique: jest.fn().mockResolvedValue({ payloadJson: '{"completed":true}' }),
+          upsert: jest.fn(),
+        },
+      };
+      prisma.user.upsert.mockResolvedValue({ id: 'u1' });
+      prisma.$transaction = jest.fn((fn) => fn(tx));
+      const event = { key: 'en:a', kind: 'favourite', value: true, at: 100 };
+      await expect(service.updateArticleCollection('u1', 'u1@example.com', event))
+        .resolves.toEqual({ key: 'en:a', state: { completed: true, favourite: true, favouriteAt: 100 } });
+      expect(tx.$queryRaw).toHaveBeenCalled();
+      expect(tx.userWatchItem.upsert).toHaveBeenCalledWith(expect.objectContaining({
+        where: { userId_itemType_itemId: { userId: 'u1', itemType: 'article_collection', itemId: 'en:a' } },
+      }));
+    });
+
+    it('rejects invalid events before writing', async () => {
+      await expect(service.updateArticleCollection('u1', 'u1@example.com', {})).rejects.toThrow(BadRequestException);
+      expect(prisma.user.upsert).not.toHaveBeenCalled();
+    });
+  });
+
   describe('syncUser', () => {
     it('upserts user and returns preference inclusion', async () => {
       const mockUser = {

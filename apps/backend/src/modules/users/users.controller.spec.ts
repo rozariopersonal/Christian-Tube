@@ -23,6 +23,8 @@ describe('UsersController (playlists & DTO validation)', () => {
   beforeEach(() => {
     usersService = {
       getSyncState: jest.fn(),
+      getArticleCollections: jest.fn().mockResolvedValue([]),
+      updateArticleCollection: jest.fn().mockResolvedValue({}),
     };
     userPlaylistsService = {
       listPlaylists: jest.fn().mockResolvedValue([]),
@@ -35,6 +37,14 @@ describe('UsersController (playlists & DTO validation)', () => {
       reorderItems: jest.fn().mockResolvedValue({ id: 'pl-1' }),
     };
     controller = new UsersController(usersService, userPlaylistsService);
+  });
+
+  it('uses the authenticated user for article collections', async () => {
+    await controller.articleCollections(authedUser);
+    expect(usersService.getArticleCollections).toHaveBeenCalledWith('u1');
+    const event = { key: 'en:a', kind: 'later', value: true, at: 1 };
+    await controller.updateArticleCollection(authedUser, event);
+    expect(usersService.updateArticleCollection).toHaveBeenCalledWith('u1', 'u1@example.com', event);
   });
 
   it('delegates all playlist endpoints to UserPlaylistsService', async () => {

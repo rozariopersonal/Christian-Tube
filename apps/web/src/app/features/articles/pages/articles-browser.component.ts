@@ -25,6 +25,7 @@ import { ArticlesService } from '../services/articles.service';
 import { formatArticleDate } from '../models/article.model';
 import { ArticleCollectionsService } from '../services/article-collections.service';
 import { ArticleControlsComponent } from '../widgets/article-controls.component';
+import { ArticleProgressComponent } from '../widgets/article-progress.component';
 import { AiSearchLauncherService } from '../../../core/services/ai-search-launcher.service';
 import { CaChipComponent } from '../../../shared/ui/primitives/ca-chip.component';
 
@@ -32,7 +33,7 @@ import { CaChipComponent } from '../../../shared/ui/primitives/ca-chip.component
   selector: 'app-articles-browser',
   standalone: true,
   imports: [CaEmptyStateComponent, CaErrorStateComponent,
-    ArticleControlsComponent, CaChipComponent,
+    ArticleControlsComponent, ArticleProgressComponent, CaChipComponent,
     FormsModule,
     RouterLink,
     LanguageDropdownComponent,
@@ -136,8 +137,11 @@ import { CaChipComponent } from '../../../shared/ui/primitives/ca-chip.component
                 <span class="date-badge">{{ formatDate(item.date) }}</span>
                 <span class="lang-tag">{{ item.lang.toUpperCase() }}</span>
               </div>
-              <a class="article-title" [routerLink]="['/article', item.id]" [queryParams]="{ lang: item.lang }">{{ item.title }}</a>
-              <app-article-controls [articleKey]="collections.key(item.lang, item.id)" />
+                <div class="article-heading">
+                  <app-article-progress [percent]="collections.get(collections.key(item.lang, item.id)).progress?.percent ?? 0" />
+                  <a class="article-title" [routerLink]="['/article', item.id]" [queryParams]="{ lang: item.lang }">{{ item.title }}</a>
+                </div>
+                <app-article-controls [articleKey]="collections.key(item.lang, item.id)" [showAvatar]="false" />
             </article>
           }
         </div>
@@ -247,6 +251,8 @@ import { CaChipComponent } from '../../../shared/ui/primitives/ca-chip.component
         border: 1px solid var(--surface-border);
         transition: border-color 150ms ease;
       }
+
+      .article-heading { display:flex; align-items:flex-start; gap:var(--space-3); }
 
       .article-card:hover {
         border-color: var(--accent);
@@ -449,6 +455,7 @@ export class ArticlesBrowserComponent implements OnInit {
       if (f === 'Read later' && !s.later || f === 'Completed' && !s.completed ||
           f === 'In progress' && (!s.progress || s.progress.percent >= 100)) return false;
       if (
+        !f && !this.favourites() &&
         !allLangs &&
         !langSet.has(canonicalLanguageCode(a.lang).toLowerCase())
       ) {

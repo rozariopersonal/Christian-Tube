@@ -177,15 +177,26 @@ class _ArticleBrowserScreenState extends State<ArticleBrowserScreen> {
             scrollDirection: Axis.horizontal,
             padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 4),
             child: Row(children: [
-              for (final label in ['Read later', 'In progress', 'Completed']) ...[
-                AppChoiceChip(label: label, showCheckmark: false,
-                  selectionColor: tokens.accent, selected: _controller.collectionFilter == label,
-                  onSelected: (_) => _controller.setCollectionFilter(label)),
+              for (final label in [
+                'Read later',
+                'In progress',
+                'Completed'
+              ]) ...[
+                AppChoiceChip(
+                    label: label,
+                    showCheckmark: false,
+                    selectionColor: tokens.accent,
+                    selected: _controller.collectionFilter == label,
+                    onSelected: (_) => _controller.setCollectionFilter(label)),
                 const SizedBox(width: 8),
               ],
-              AppChoiceChip(label: 'Favourites', icon: Icons.favorite_border,
-                showCheckmark: false, selectionColor: tokens.favourite,
-                selected: _controller.favouritesOnly, onSelected: (_) => _controller.toggleFavourites()),
+              AppChoiceChip(
+                  label: 'Favourites',
+                  icon: Icons.favorite_border,
+                  showCheckmark: false,
+                  selectionColor: tokens.favourite,
+                  selected: _controller.favouritesOnly,
+                  onSelected: (_) => _controller.toggleFavourites()),
             ]),
           ),
           if (state.isSearching)
@@ -231,10 +242,9 @@ class _ArticleBrowserScreenState extends State<ArticleBrowserScreen> {
   ) {
     final screenClass = ScreenClass.of(context);
     final useGrid = screenClass != ScreenClass.compact;
-    final textScale = MediaQuery.textScalerOf(context)
-        .scale(1.0)
-        .clamp(1.0, 2.5);
-    final gridExtent = 92.0 + (textScale - 1.0).clamp(0.0, 1.5) * 64.0;
+    final textScale =
+        MediaQuery.textScalerOf(context).scale(1.0).clamp(1.0, 2.5);
+    final gridExtent = 220.0 + (textScale - 1.0).clamp(0.0, 2.0) * 180.0;
 
     return RefreshIndicator(
       key: const ValueKey('articles_loaded'),
@@ -244,13 +254,21 @@ class _ArticleBrowserScreenState extends State<ArticleBrowserScreen> {
         physics: const AlwaysScrollableScrollPhysics(),
         slivers: [
           if (_controller.state.query.trim().isNotEmpty)
-            SliverToBoxAdapter(child: Padding(
+            SliverToBoxAdapter(
+                child: Padding(
               padding: const EdgeInsets.fromLTRB(16, 12, 16, 0),
-              child: AppChoiceChip(label: 'Ask AI about these articles', icon: Icons.auto_awesome,
-                showCheckmark: false, selected: false, onSelected: (_) => AiSearchLauncher.launchArticles(
-                  context, query: _controller.state.query,
-                  sources: byYear.values.expand((e) => e).take(8)
-                    .map((e) => '${e.title} (${e.date}, ${e.lang})').toList())),
+              child: AppChoiceChip(
+                  label: 'Ask AI about these articles',
+                  icon: Icons.auto_awesome,
+                  showCheckmark: false,
+                  selected: false,
+                  onSelected: (_) => AiSearchLauncher.launchArticles(context,
+                      query: _controller.state.query,
+                      sources: byYear.values
+                          .expand((e) => e)
+                          .take(8)
+                          .map((e) => '${e.title} (${e.date}, ${e.lang})')
+                          .toList())),
             )),
           for (final yearGroup in byYear.entries) ...[
             SliverToBoxAdapter(
@@ -364,7 +382,6 @@ class _ArticleBrowserScreenState extends State<ArticleBrowserScreen> {
             ),
     );
   }
-
 }
 
 class _SkeletonArticleCard extends StatelessWidget {

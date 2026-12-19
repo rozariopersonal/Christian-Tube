@@ -54,6 +54,10 @@ class ArticleRow extends StatelessWidget {
                                 crossAxisAlignment: CrossAxisAlignment.start,
                                 children: [
                               Text(entry.title,
+                                  maxLines: compactGridPadding ? 3 : null,
+                                  overflow: compactGridPadding
+                                      ? TextOverflow.ellipsis
+                                      : null,
                                   style: Theme.of(context)
                                       .textTheme
                                       .bodyMedium

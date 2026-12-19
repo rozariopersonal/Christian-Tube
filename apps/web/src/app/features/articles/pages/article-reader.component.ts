@@ -809,6 +809,7 @@ import { ArticleCollectionsService } from '../services/article-collections.servi
 export class ArticleReaderComponent implements OnInit, AfterViewInit {
   readonly collections = inject(ArticleCollectionsService);
   private progressTimer?: ReturnType<typeof setTimeout>;
+  private pendingProgress?: () => void;
   private restoring = false;
   articleSources(art: ArticleData): string[] {
     return [art.title + ' — ' + art.author, ...art.lines.slice(0, 5).map(l => l.text)];
@@ -828,7 +829,15 @@ export class ArticleReaderComponent implements OnInit, AfterViewInit {
     if (percent <= 0) return;
     const key = this.collectionKey;
     clearTimeout(this.progressTimer);
-    this.progressTimer = setTimeout(() => this.collections.position(key, percent, Math.round(vp?.scrollLeft ?? window.scrollY)), 300);
+    const anchor = Math.round(vp?.scrollLeft ?? window.scrollY);
+    this.pendingProgress = () => this.collections.position(key, percent, anchor);
+    this.progressTimer = setTimeout(() => this.flushProgress(), 300);
+  }
+  private flushProgress(): void {
+    clearTimeout(this.progressTimer);
+    const pending = this.pendingProgress;
+    this.pendingProgress = undefined;
+    pending?.();
   }
   private readonly route = inject(ActivatedRoute);
   private readonly articlesService = inject(ArticlesService);
@@ -860,6 +869,7 @@ export class ArticleReaderComponent implements OnInit, AfterViewInit {
     this.destroyRef.onDestroy(this.readerFullscreen.registerReader('article', () => this.immersive.set(true)));
     effect(() => this.readerFullscreen.setFullscreen('article', this.immersive()));
     this.destroyRef.onDestroy(() => this.headerSlot.clear());
+    this.destroyRef.onDestroy(() => this.flushProgress());
     effect(() => {
       if (!this.viewInitialized()) return;
       if (this.screen.isMediumOrExpanded() && !this.immersive()) {
@@ -1110,6 +1120,7 @@ export class ArticleReaderComponent implements OnInit, AfterViewInit {
   readonly isQuoteLine = isArticleQuote;
 
   private async load(id: string, lang: string): Promise<void> {
+    this.flushProgress();
     const seq = ++this.loadSeq;
     this.lang.set(lang);
     this.loading.set(true);
@@ -1130,6 +1141,15 @@ export class ArticleReaderComponent implements OnInit, AfterViewInit {
           window.scrollTo(0, Math.max(0, (doc?.scrollHeight ?? 0) - window.innerHeight) * percent / 100);
         }
         this.restoring = false;
+        if (this.isPaginated()) {
+          this.refreshSpreadMetrics();
+          if (this.spreadTotalPages() === 1) this.trackReading();
+        } else {
+          const doc = document.scrollingElement;
+          if (doc && doc.scrollHeight <= window.innerHeight + 1) {
+            this.collections.position(key, 100, 0);
+          }
+        }
       }, 100);
     } catch (err) {
       if (seq !== this.loadSeq) return;

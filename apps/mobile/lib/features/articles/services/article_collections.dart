@@ -10,15 +10,24 @@ import '../../auth/auth_service.dart';
 class ArticleCollections extends ChangeNotifier {
   static final instance = ArticleCollections._();
   ArticleCollections._() {
-    AuthService.shared?.addListener(_switchUser);
-    unawaited(_switchUser());
+    AuthService.shared?.addListener(_onAuthChanged);
+    _ready = _switchUser();
   }
+  late Future<void> _ready;
+  Future<void> get ready => _ready;
+  void _onAuthChanged() {
+    _ready = _switchUser();
+  }
+
   final Map<String, Map<String, dynamic>> _states = {};
   List<Map<String, dynamic>> _pending = [];
+  List<Map<String, dynamic>> _duringLoad = [];
   String? _user;
   bool _initialized = false;
   int _generation = 0;
   bool _syncing = false;
+  bool _loading = false;
+  int _lastEventAt = 0;
   Timer? _retry;
   Future<void> _writes = Future.value();
   String key(String lang, String id) => '${lang.toLowerCase()}:$id';
@@ -35,13 +44,15 @@ class ArticleCollections extends ChangeNotifier {
     _initialized = true;
     final generation = ++_generation;
     _user = user;
+    _loading = true;
     _states.clear();
     _pending = [];
+    _duringLoad = [];
     _retry?.cancel();
     notifyListeners();
-    final prefs = await SharedPreferences.getInstance();
-    if (generation != _generation) return;
     try {
+      final prefs = await SharedPreferences.getInstance();
+      if (generation != _generation) return;
       final data = jsonDecode(prefs.getString(_storage) ?? '{}') as Map;
       for (final entry in (data['states'] as Map? ?? {}).entries) {
         _states[entry.key as String] =
@@ -51,6 +62,14 @@ class ArticleCollections extends ChangeNotifier {
           .map((e) => Map<String, dynamic>.from(e as Map))
           .toList();
     } catch (_) {}
+    if (generation != _generation) return;
+    _loading = false;
+    for (final event in _duringLoad) {
+      _apply(event);
+      if (_user != null) _pending.add(event);
+    }
+    if (_duringLoad.isNotEmpty) _persist();
+    _duringLoad = [];
     notifyListeners();
     unawaited(sync());
   }
@@ -81,13 +100,20 @@ class ArticleCollections extends ChangeNotifier {
   }
 
   void _event(String key, String kind, Object value) {
+    final now = DateTime.now().millisecondsSinceEpoch;
+    _lastEventAt = max(now, _lastEventAt + 1);
     final e = <String, dynamic>{
       'key': key,
       'kind': kind,
       'value': value,
-      'at': DateTime.now().millisecondsSinceEpoch
+      'at': _lastEventAt
     };
     _apply(e);
+    if (_loading) {
+      _duringLoad.add(e);
+      notifyListeners();
+      return;
+    }
     if (_user != null) _pending.add(e);
     _persist();
     notifyListeners();
@@ -118,10 +144,13 @@ class ArticleCollections extends ChangeNotifier {
   }
 
   Future<void> sync() async {
-    if (_syncing || _user == null || !(AuthService.shared?.canSync ?? false))
-      return;
+    if (_loading ||
+        _syncing ||
+        _user == null ||
+        !(AuthService.shared?.canSync ?? false)) return;
     _syncing = true;
     final generation = _generation;
+    var succeeded = false;
     try {
       final dio = ApiClient().dio;
       while (_pending.isNotEmpty && generation == _generation) {
@@ -143,12 +172,14 @@ class ArticleCollections extends ChangeNotifier {
       }
       _persist();
       notifyListeners();
+      succeeded = true;
     } catch (_) {
       _retry?.cancel();
       _retry = Timer(const Duration(seconds: 15), () => unawaited(sync()));
     } finally {
       _syncing = false;
-      if (generation != _generation) unawaited(sync());
+      if (generation != _generation || (succeeded && _pending.isNotEmpty))
+        unawaited(sync());
     }
   }
 }

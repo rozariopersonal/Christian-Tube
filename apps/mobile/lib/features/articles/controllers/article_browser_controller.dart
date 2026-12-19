@@ -71,15 +71,18 @@ class ArticleBrowserController extends ChangeNotifier {
     _cachedByYear = null;
     notifyListeners();
   }
+
   void toggleFavourites() {
     _favouritesOnly = !_favouritesOnly;
     _cachedByYear = null;
     notifyListeners();
   }
+
   void _onCollectionChanged() {
     _cachedByYear = null;
     if (!_disposed) notifyListeners();
   }
+
   final WftwIndexLoader? _loader;
   final LibraryLanguagesController _langController;
   late final LibraryPageLanguages pageLanguages;
@@ -238,7 +241,10 @@ class ArticleBrowserController extends ChangeNotifier {
 
   List<WftwIndexEntry> get filteredEntries {
     final c = ArticleCollections.instance;
-    final base = langFiltered.where((e) {
+    final entries = _collectionFilter.isNotEmpty || _favouritesOnly
+        ? _state.entries
+        : langFiltered;
+    final base = entries.where((e) {
       final s = c.state(c.key(e.lang, e.id));
       final p = ((s['progress'] as Map?)?['percent'] as num?) ?? 0;
       if (_favouritesOnly && s['favourite'] != true) return false;

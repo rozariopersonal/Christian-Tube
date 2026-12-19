@@ -17,6 +17,7 @@ export class ArticleCollectionsService {
   private user: string | null = null;
   private generation = 0;
   private syncing = false;
+  private lastEventAt = 0;
   private retry?: ReturnType<typeof setTimeout>;
   constructor() {
     effect(() => {
@@ -49,7 +50,8 @@ export class ArticleCollectionsService {
     });
   }
   private event(key: string, kind: Event['kind'], value: Event['value']): void {
-    const e = { key, kind, value, at: Date.now() };
+    this.lastEventAt = Math.max(Date.now(), this.lastEventAt + 1);
+    const e = { key, kind, value, at: this.lastEventAt };
     this.apply(e); if (this.user) this.pending.push(e);
     this.persist(); void this.sync();
   }
@@ -71,6 +73,7 @@ export class ArticleCollectionsService {
     if (!this.user || this.syncing || !this.auth.canSync()) return;
     this.syncing = true;
     const generation = this.generation;
+    let succeeded = false;
     try {
       while (this.pending.length && generation === this.generation) {
         await firstValueFrom(this.api.post('/api/user/article-collections', this.pending[0]));
@@ -82,11 +85,12 @@ export class ArticleCollectionsService {
       this.states.set(Object.fromEntries(rows.map(r => [r.key, r.state])));
       for (const e of this.pending) this.apply(e);
       this.persist();
+      succeeded = true;
     } catch {
       clearTimeout(this.retry); this.retry = setTimeout(() => void this.sync(), 15000);
     } finally {
       this.syncing = false;
-      if (generation !== this.generation) void this.sync();
+      if (generation !== this.generation || (succeeded && this.pending.length)) void this.sync();
     }
   }
 }
