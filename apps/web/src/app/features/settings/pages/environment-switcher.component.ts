@@ -1,10 +1,12 @@
 import { Component, inject, signal } from '@angular/core';
 import { AppEnvironment, ENVIRONMENTS } from '../../../core/config/app-config';
 import { EnvironmentSwitchService } from '../../../core/config/environment-switch.service';
+import { CaChipComponent } from '../../../shared/ui/primitives/ca-chip.component';
 
 @Component({
   selector: 'app-environment-switcher',
   standalone: true,
+  imports: [CaChipComponent],
   styles: [`
     .field-group { display: grid; gap: 8px; margin-top: 16px; }
     .label { font-weight: 600; }
@@ -17,12 +19,10 @@ import { EnvironmentSwitchService } from '../../../core/config/environment-switc
         <span class="label">Environment</span>
         <div class="chip-wrap" role="group" aria-label="Environment">
           @for (env of environments; track env) {
-            <button type="button" class="pill-chip"
-              [class.active]="switcher.current === env"
-              [attr.aria-pressed]="switcher.current === env"
-              (click)="select(env)">
-              {{ env[0].toUpperCase() + env.slice(1) }}
-            </button>
+            <ca-chip variant="choice"
+              [label]="env[0].toUpperCase() + env.slice(1)"
+              [selected]="switcher.current === env"
+              (clicked)="select(env)" />
           }
         </div>
         @if (pending(); as env) {
