@@ -55,7 +55,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
   Future<void> _switchEnvironment(AppEnvironment environment) async {
     await requestEnvironmentSwitch(
       isAllowed: () => mounted && !_switchingEnvironment &&
-          AppConfig.canSwitchEnvironment && widget.authService.isAdmin &&
+          widget.authService.isAdmin &&
           !widget.authService.isLoading,
       confirm: () => confirmEnvironmentSwitch(context, environment),
       setBusy: (busy) {
@@ -384,7 +384,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
                           ),
                         ),
                 ),
-                if (AppConfig.canSwitchEnvironment && isAdmin && !widget.authService.isLoading)
+                if (isAdmin && !widget.authService.isLoading)
                   Padding(
                     padding: const EdgeInsets.fromLTRB(16, 12, 16, 0),
                     child: EnvironmentSelector(

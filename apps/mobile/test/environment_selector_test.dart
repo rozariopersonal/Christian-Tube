@@ -34,13 +34,13 @@ void main() {
     expect(AppConfig.apiBaseUrl, 'https://christianapp-zjdh.onrender.com');
   });
 
-  test('other builds cannot switch environments', () async {
-    AppConfig.channel = 'prod';
-    await expectLater(
-      AppConfig.selectEnvironment(AppEnvironment.alpha),
-      throwsStateError,
-    );
-    expect(AppConfig.canSwitchEnvironment, isFalse);
+  test('every build can switch environments', () async {
+    for (final channel in ['alpha', 'beta', 'prod']) {
+      AppConfig.channel = channel;
+      await AppConfig.selectEnvironment(AppEnvironment.beta);
+      expect(AppConfig.environment, AppEnvironment.beta);
+      expect(AppConfig.apiBaseUrl, 'https://christianapp-beta.onrender.com');
+    }
   });
 
   test('sign out clears session data while retaining the selected environment', () async {
@@ -58,7 +58,7 @@ void main() {
     expect(prefs.containsKey('ct_device_onboarding_completed_v1'), isFalse);
   });
 
-  test('startup restores saved environment only on alpha builds', () async {
+  test('startup restores the saved environment on every build', () async {
     final messenger = TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
     var channel = 'alpha';
     messenger.setMockMessageHandler('flutter/assets', (message) async {
@@ -82,11 +82,13 @@ void main() {
     await AppConfig.initialize();
     expect(AppConfig.environment, AppEnvironment.beta);
     expect(AppConfig.apiBaseUrl, 'https://beta.example');
-    channel = 'prod';
-    rootBundle.evict('assets/app_config.json');
-    await AppConfig.initialize();
-    expect(AppConfig.environment, AppEnvironment.prod);
-    expect(AppConfig.apiBaseUrl, 'https://prod.example');
+    for (final build in ['beta', 'prod']) {
+      channel = build;
+      rootBundle.evict('assets/app_config.json');
+      await AppConfig.initialize();
+      expect(AppConfig.environment, AppEnvironment.beta);
+      expect(AppConfig.apiBaseUrl, 'https://beta.example');
+    }
   });
 
   testWidgets('selector marks current environment and offers the others', (
