@@ -274,6 +274,38 @@ export class AiSearchLauncherService {
       this.buildBibleStudyUrl({ ...options, responseLanguage, mode }));
   }
 
+  buildBibleSearchUrl(options: {
+    userQuery: string;
+    references: string[];
+    responseLanguage?: string | null;
+    mode?: AskAiMode;
+  }): string {
+    const prefix = this.responseLanguagePrefix(options.responseLanguage) +
+      AiSearchLauncherService.SOURCE_GROUNDING;
+    let question = Array.from(options.userQuery.trim()).slice(0, 300);
+    const instruction = options.mode === 'quick'
+      ? 'Answer briefly with the main meaning and one practical takeaway.'
+      : 'Explain how the passages answer the question, including their biblical context, key distinctions, and practical application.';
+    const references = [...new Set(options.references.map((r) => r.trim()).filter(Boolean))].slice(0, 10);
+    const header = () => `${prefix}Question: "${question.join('')}"\n${instruction}\nCite the relevant passages. If they do not answer the question, say so.\nPassages:`;
+    const firstLine = references[0] ? `\n- ${references[0]}` : '';
+    while (question.length && this.rawGoogleAiUrl(header() + firstLine).length > AiSearchLauncherService.MAX_ENCODED_URL_LENGTH) {
+      question = question.slice(0, Math.floor(question.length / 2));
+    }
+    let prompt = header();
+    for (const ref of references) {
+      const candidate = `${prompt}\n- ${ref}`;
+      if (this.rawGoogleAiUrl(candidate).length > AiSearchLauncherService.MAX_ENCODED_URL_LENGTH) break;
+      prompt = candidate;
+    }
+    return this.buildGoogleAiUrl(prompt);
+  }
+
+  launchBibleSearch(options: { userQuery: string; references: string[] }): void {
+    this.launch('verse', (responseLanguage, mode) =>
+      this.buildBibleSearchUrl({ ...options, responseLanguage, mode }));
+  }
+
   buildMomentsSummaryUrl(options: {
     userQuery: string;
     moments: Array<{ videoId: string; startSeconds: number }>;

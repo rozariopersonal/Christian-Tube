@@ -484,6 +484,33 @@ test.describe('ChristianApp Web E2E', () => {
   }
 });
 
+test.describe('Bible search AI action', () => {
+  for (const width of [320, 840]) {
+    test(`shows the action with search results at ${width}px`, async ({ page }) => {
+      await page.setViewportSize({ width, height: 900 });
+      await mockBackendAndCdn(page);
+      await page.route(/https:\/\/(cdn\.jsdelivr\.net|raw\.githubusercontent\.com)\//, (route) => {
+        const url = route.request().url();
+        const json = url.includes('books.json') ? [{ bookNumber: 1, name: 'Genesis', chapters: 50 }] :
+          url.includes('manifest.json') ? { revision: 'rv_e2e' } :
+          /\/\d+\/\d+\.json/.test(url) ? [{ verse: 1, text: 'In the beginning.' }] : {};
+        return route.fulfill({ json, headers: { 'access-control-allow-origin': '*' } });
+      });
+      await page.route(/\/api\/bible\/search\?/, (route) => route.fulfill({
+        headers: { 'access-control-allow-origin': '*' },
+        json: {
+          query: 'What does God expect', count: 1,
+          results: [{ bookNumber: 33, bookName: 'Micah', chapter: 6, verse: 8,
+            reference: 'Micah 6:8', text: 'What does the Lord require of you?' }],
+        },
+      }));
+      await page.goto('/bible/search?q=What%20does%20God%20expect');
+      await expect(page.getByRole('button', { name: 'Ask AI about these verses' })).toBeVisible({ timeout: 20000 });
+      await expect(page).toHaveScreenshot(`bible-search-ai-${width}.png`, { maxDiffPixelRatio: 0.02 });
+    });
+  }
+});
+
 test.describe('Bible touch reading', () => {
   test.use({ hasTouch: true, viewport: { width: 820, height: 1180 } });
   test('selects paragraph verses by touch and keyboard across chapters', async ({ page }) => {
