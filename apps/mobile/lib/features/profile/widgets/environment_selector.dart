@@ -1,6 +1,8 @@
 import 'package:flutter/material.dart';
 
 import '../../../core/config/app_config.dart';
+import '../../../core/dimens.dart';
+import '../../../shared/ui/app_choice_chip.dart';
 
 class EnvironmentSelector extends StatelessWidget {
   final ValueChanged<AppEnvironment> onSelect;
@@ -15,14 +17,19 @@ class EnvironmentSelector extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return Wrap(
-      spacing: 8,
+      spacing: AppDimens.sm,
+      runSpacing: AppDimens.sm,
       children: [
         for (final environment in AppEnvironment.values)
-          ChoiceChip(
-            label: Text(environment.name.toUpperCase()),
+          AppChoiceChip(
+            label: '${environment.name[0].toUpperCase()}${environment.name.substring(1)}',
             selected: AppConfig.environment == environment,
-            onSelected: enabled && AppConfig.environment != environment
-                ? (_) => onSelect(environment)
+            onSelected: enabled
+                ? (selected) {
+                    if (selected && AppConfig.environment != environment) {
+                      onSelect(environment);
+                    }
+                  }
                 : null,
           ),
       ],
