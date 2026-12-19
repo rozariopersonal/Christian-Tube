@@ -7,7 +7,6 @@ export const ENVIRONMENT_STORAGE_KEY = 'app_environment';
 export interface RuntimeConfig {
   apiBaseUrl?: string;
   environment?: AppEnvironment;
-  environmentSwitching?: boolean;
   apiBaseUrls?: Partial<Record<AppEnvironment, string>>;
 }
 
@@ -25,13 +24,11 @@ export function readEnvironment(
   config: RuntimeConfig | undefined = runtime,
   storage?: Pick<Storage, 'getItem'>,
 ): AppEnvironment {
-  if (config?.environmentSwitching) {
-    try {
-      const selected = (storage ?? localStorage).getItem(ENVIRONMENT_STORAGE_KEY);
-      if (ENVIRONMENTS.includes(selected as AppEnvironment)) return selected as AppEnvironment;
-    } catch {
-      // Storage may be unavailable.
-    }
+  try {
+    const selected = (storage ?? localStorage).getItem(ENVIRONMENT_STORAGE_KEY);
+    if (ENVIRONMENTS.includes(selected as AppEnvironment)) return selected as AppEnvironment;
+  } catch {
+    // Storage may be unavailable.
   }
   return config?.environment ?? 'prod';
 }
@@ -40,13 +37,21 @@ export const activeEnvironment = readEnvironment();
 const localBackend = typeof window !== 'undefined' && isDevMode() &&
   (window.location.hostname === 'localhost' || window.location.hostname === '127.0.0.1');
 
+export function resolveApiBaseUrl(
+  config: RuntimeConfig | undefined,
+  environment: AppEnvironment,
+  local: boolean,
+): string {
+  return config?.apiBaseUrls?.[environment] ||
+    (environment === (config?.environment ?? 'prod') ? config?.apiBaseUrl : undefined) ||
+    (local && !config?.environment && environment === 'prod'
+      ? 'http://127.0.0.1:3000' : defaultUrls[environment]);
+}
+
 export const AppConfig = {
   instanceId: 'christian_tube',
   appName: 'ChristianApp',
-  environmentSwitching: runtime?.environmentSwitching === true,
-  apiBaseUrl: runtime?.environmentSwitching
-    ? runtime.apiBaseUrls?.[activeEnvironment] || defaultUrls[activeEnvironment]
-    : runtime?.apiBaseUrl || (localBackend ? 'http://127.0.0.1:3000' : defaultUrls.prod),
+  apiBaseUrl: resolveApiBaseUrl(runtime, activeEnvironment, localBackend),
   releasesRepo: 'rozariopersonal/Christian-Tube-Releases',
   googleClientId: '269717576774-u01upfu4n1nit8o2t5bclteihvl9qv75.apps.googleusercontent.com',
   defaultCategories: [

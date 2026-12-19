@@ -2,17 +2,15 @@ import { TestBed } from '@angular/core/testing';
 import { signal } from '@angular/core';
 import { AuthService } from '../auth/auth.service';
 import { IndexedDbCacheService } from '../storage/indexed-db-cache.service';
-import { AppConfig, ENVIRONMENT_STORAGE_KEY } from './app-config';
+import { ENVIRONMENT_STORAGE_KEY } from './app-config';
 import { EnvironmentSwitchService, RELOAD_APP } from './environment-switch.service';
 
 describe('EnvironmentSwitchService', () => {
   const auth = { signOut: vi.fn(), canSync: signal(true), isAdmin: signal(true) };
   const cache = { close: vi.fn().mockResolvedValue(undefined) };
   const reload = vi.fn();
-  const original = AppConfig.environmentSwitching;
 
   beforeEach(() => {
-    Object.defineProperty(AppConfig, 'environmentSwitching', { value: true, configurable: true });
     vi.clearAllMocks();
     auth.canSync.set(true);
     auth.isAdmin.set(true);
@@ -29,7 +27,6 @@ describe('EnvironmentSwitchService', () => {
 
   afterEach(() => {
     vi.unstubAllGlobals();
-    Object.defineProperty(AppConfig, 'environmentSwitching', { value: original, configurable: true });
     localStorage.clear();
     sessionStorage.clear();
   });
@@ -51,14 +48,6 @@ describe('EnvironmentSwitchService', () => {
   it('does nothing when selecting the current environment', async () => {
     const service = TestBed.inject(EnvironmentSwitchService);
     await service.switchTo(service.current);
-    expect(auth.signOut).not.toHaveBeenCalled();
-    expect(reload).not.toHaveBeenCalled();
-  });
-
-  it('does nothing when switching is disabled', async () => {
-    Object.defineProperty(AppConfig, 'environmentSwitching', { value: false, configurable: true });
-    const service = TestBed.inject(EnvironmentSwitchService);
-    await service.switchTo(service.current === 'beta' ? 'prod' : 'beta');
     expect(auth.signOut).not.toHaveBeenCalled();
     expect(reload).not.toHaveBeenCalled();
   });
