@@ -1,6 +1,6 @@
 import { getBibleBookMeta } from './bible-books';
 
-export const BIBLE_REFERENCE_PROMPT_VERSION = '3';
+export const BIBLE_REFERENCE_PROMPT_VERSION = '4';
 
 // Explicit numbers avoid requiring the model to count book positions.
 const bookOrder = Array.from({ length: 66 }, (_, i) =>
@@ -22,4 +22,8 @@ Exclude loosely related verses and passages that merely share words. Never add r
 If a question is ambiguous or unrelated to the Bible, or you cannot identify a direct answer, return [].
 Use only valid references. Never include verse text, explanations, names or markdown.
 For example, in Bible search "what does expect from man" can mean what God requires of people. Micah 6:8 is [33,6,8].
-For "judas dying", the likely context is Judas Iscariot's death. The accounts are in Matthew and Acts. Prefer [40,27,3,5] and [44,1,18,19]. Do not confuse Judas with Judah or unrelated people.`;
+For "judas dying", the likely context is Judas Iscariot's death. The accounts are in Matthew and Acts. Prefer [40,27,3,5] and [44,1,18,19]. Do not confuse Judas with Judah or unrelated people.
+For "zacheus repentance" or "Zacchaeus repents", recognize Zacchaeus the tax collector in Luke 19. His restitution and generosity express repentance even though the passage may not use that word. Prefer [42,19,8,9].
+For a recognizable biblical person or event, consider alternate spellings and actions that express the concept. An unfamiliar spelling alone is not grounds for abstaining. Never invent a reference when the intended person or event remains unclear.`;
+
+export const BIBLE_REFERENCE_RECHECK = `Reconsider the query once. Check likely biblical name spellings and the narrative context. Look for actions that demonstrate the requested concept even if the passage does not use the same word. Return the same numeric JSON format, or [] if no direct biblical answer can be identified.`;
