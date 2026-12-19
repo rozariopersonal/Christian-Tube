@@ -2,7 +2,9 @@
 
 ## Alpha: develop
 
-Every merge builds and deploys all Alpha surfaces. Use plain, descriptive commit subjects. Alpha reads published release tags; a new Beta (or stable) base starts `alpha-1`. Otherwise the next Alpha increments only its own counter. A lower hotfix never moves Alpha back from an already higher base.
+Every merge builds and deploys all Alpha surfaces. Use plain, descriptive commit subjects. Alpha reads published release tags and source reservations. A new Beta (or stable) base starts `alpha-1`. Otherwise the next Alpha increments only its own counter. A lower hotfix never moves Alpha back from an already higher base.
+
+The release workflow reserves each version with an annotated source tag before building. Concurrent runs retry with the next version if another run reserves it first. Failed or canceled runs can leave unused version numbers. Published releases are never overwritten by a new run.
 
 ## Beta: main
 
