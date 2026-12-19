@@ -45,17 +45,17 @@ void main() {
         expect(tester.takeException(), isNull);
 
         await tester.pumpWidget(host(
-          ArticleReaderActions(
-              articleKey: 'en:test', progress: .69, onAsk: () {}),
+          ArticleReaderActions(articleKey: 'en:test', onAsk: () {}),
           scale,
         ));
         await tester.pumpAndSettle();
-        final avatar = tester.getCenter(find.byType(ArticleProgressAvatar));
+        expect(find.byType(ArticleProgressAvatar), findsNothing);
         expect(pills, findsNWidgets(3));
+        final first = tester.getCenter(pills.first);
         for (var i = 0; i < 3; i++) {
           final center = tester.getCenter(pills.at(i));
-          expect(center.dy, closeTo(avatar.dy, 2));
-          expect(center.dx, greaterThan(avatar.dx));
+          if (width >= 600 && scale == 1) expect(center.dy, closeTo(first.dy, 2));
+          expect(tester.getSize(pills.at(i)).height, greaterThanOrEqualTo(48));
         }
         expect(tester.takeException(), isNull);
       });
@@ -67,8 +67,7 @@ void main() {
     var asked = false;
     const key = 'en:layout-test';
     await tester.pumpWidget(host(
-      ArticleReaderActions(
-          articleKey: key, progress: 0, onAsk: () => asked = true),
+      ArticleReaderActions(articleKey: key, onAsk: () => asked = true),
       1,
     ));
     final pills = find.byType(CompactActionPill);
@@ -79,5 +78,21 @@ void main() {
     expect(ArticleCollections.instance.state(key)['favourite'], isTrue);
     expect(ArticleCollections.instance.state(key)['later'], isTrue);
     expect(asked, isTrue);
+  });
+
+  testWidgets('card progress is vertically centered for a multiline title', (tester) async {
+    tester.view.physicalSize = const Size(320, 800);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    await tester.pumpWidget(host(
+      ArticleRow(
+        entry: const WftwIndexEntry(id: 'long', date: '2026-12-20',
+          title: 'When People Try to Mix God and Mammon in Their Daily Lives'),
+        onTap: () {},
+      ), 1,
+    ));
+    await tester.pumpAndSettle();
+    expect(tester.getCenter(find.byType(ArticleProgressAvatar)).dy,
+        closeTo(tester.getCenter(find.byType(ArticleRow)).dy, 1));
   });
 }

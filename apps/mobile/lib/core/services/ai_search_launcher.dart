@@ -9,21 +9,52 @@ import 'ai_search_options.dart';
 /// Builds Google AI Mode URLs and opens them in an in-app Custom Tab / Safari
 /// sheet, falling back to the external browser if Custom Tabs are unavailable.
 class AiSearchLauncher {
-  static Future<void> launchArticles(BuildContext context, {
+  static Future<void> launchArticles(
+    BuildContext context, {
     required String query,
-    required List<String> sources,
+    required List<Uri> articleUrls,
     bool explain = false,
   }) async {
     final options = await AskAiOptions.choose(context, AskAiTarget.moments);
     if (options == null || !context.mounted) return;
-    final prompt = '${_responseLanguagePrefix(options.responseLanguage)}'
-        'Explain in simple language. '
-        '${options.detail == AskAiDetail.quickSummary ? "Use 3–5 short points." : "Explain the main ideas with practical examples."}\n'
-        '${explain ? "Explain this article." : "Answer the search question: $query."} '
-        'Cite the supplied articles and say when the sources are insufficient.\n'
-        '${sources.join("\n")}';
-    await _launchUri(context, _buildGoogleAiUri(prompt));
+    final uri = buildArticlesUrl(
+        query: query,
+        articleUrls: articleUrls,
+        explain: explain,
+        responseLanguage: options.responseLanguage,
+        detail: options.detail);
+    await _launchUri(context, uri);
   }
+
+  static Uri buildArticlesUrl({
+    required String query,
+    required List<Uri> articleUrls,
+    required bool explain,
+    String? responseLanguage,
+    AskAiDetail detail = AskAiDetail.detailed,
+  }) {
+    var cleanQuery = query.trim().runes.toList();
+    String header() => '${_responseLanguagePrefix(responseLanguage)}'
+        'Explain in simple language. '
+        '${detail == AskAiDetail.quickSummary ? "Use 3–5 short points." : "Explain the main ideas with practical examples."}\n'
+        '${explain ? "Explain this article." : "Answer the search question: ${String.fromCharCodes(cleanQuery)}."} '
+        'Read the articles at these public GitHub links. Cite the links and say if a source is inaccessible.\n';
+    final first = articleUrls.firstOrNull?.toString() ?? '';
+    while (cleanQuery.isNotEmpty &&
+        _googleAiUri(header() + first).toString().length >
+            maxEncodedUrlLength) {
+      cleanQuery = cleanQuery.take((cleanQuery.length * .85).floor()).toList();
+    }
+    var prompt = header();
+    for (final url in articleUrls) {
+      final candidate = '$prompt$url\n';
+      if (_googleAiUri(candidate).toString().length > maxEncodedUrlLength)
+        break;
+      prompt = candidate;
+    }
+    return _buildGoogleAiUri(prompt.trimRight());
+  }
+
   AiSearchLauncher._();
 
   static const int maxEncodedUrlLength = 1900;

@@ -106,7 +106,7 @@ void main() {
   });
 
   testWidgets(
-      'renders hero header, actions, progress avatar and deduplicated lines',
+      'renders hero header, actions without progress and deduplicated lines',
       (tester) async {
     final fakeSync = _LoadedSyncService(
       const ArticleData(
@@ -161,7 +161,7 @@ void main() {
       expect(find.text('Walking in the Light').evaluate().length,
           lessThanOrEqualTo(2));
       expect(find.text('Subheading Section'), findsOneWidget);
-      expect(find.byType(ArticleProgressAvatar), findsOneWidget);
+      expect(find.byType(ArticleProgressAvatar), findsNothing);
       expect(
         tester
             .widgetList<CompactActionPill>(find.byType(CompactActionPill))
