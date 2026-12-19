@@ -1,10 +1,13 @@
 import 'dart:convert';
+
 import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:uuid/uuid.dart';
+
 import '../../../core/models/user.dart';
+import '../../../core/config/app_config.dart';
 
 class AuthTokenStore {
   AuthTokenStore._();
@@ -15,7 +18,8 @@ class AuthTokenStore {
   static const String keyRefreshToken = 'auth_refresh_token';
   static const String keySessionId = 'auth_session_id';
   static const String keyDeviceId = 'auth_device_id';
-  static const String keyDeviceOnboardingCompleted = 'ct_device_onboarding_completed_v1';
+  static const String keyDeviceOnboardingCompleted =
+      'ct_device_onboarding_completed_v1';
   static const String keySessionExpired = 'auth_session_expired';
   static const String legacyKeyToken = 'auth_token';
 
@@ -197,23 +201,26 @@ class AuthTokenStore {
   Future<void> clearAllExceptDeviceId() async {
     final prefs = await SharedPreferences.getInstance();
     final deviceId = prefs.getString(keyDeviceId);
+    final environment = prefs.getString(AppConfig.environmentStorageKey);
     try {
       final cleared = await prefs.clear();
       if (!cleared) throw StateError('Shared preferences refused to clear');
     } catch (error) {
       // Remove keys individually when the platform bulk clear fails.
       for (final key in prefs.getKeys().toList()) {
-        if (key == keyDeviceId) {
+        if (key == keyDeviceId || key == AppConfig.environmentStorageKey) {
           continue;
         }
         try {
           await prefs.remove(key);
         } catch (_) {}
       }
-      debugPrint('Bulk preference clear failed; removed keys individually: $error');
+      debugPrint(
+        'Bulk preference clear failed; removed keys individually: $error',
+      );
     }
     final remainingAppKeys = prefs.getKeys().where(
-      (key) => key != keyDeviceId,
+      (key) => key != keyDeviceId && key != AppConfig.environmentStorageKey,
     );
     if (remainingAppKeys.isNotEmpty) {
       throw StateError('Could not clear app preferences during sign-out');
@@ -222,6 +229,10 @@ class AuthTokenStore {
       if (!await prefs.setString(keyDeviceId, deviceId)) {
         throw StateError('Could not preserve device ID during sign-out');
       }
+    }
+    if (environment != null &&
+        !await prefs.setString(AppConfig.environmentStorageKey, environment)) {
+      throw StateError('Could not preserve selected environment');
     }
     _ephemeralRefreshFallback = null;
     if (!kIsWeb) {

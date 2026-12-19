@@ -1,6 +1,8 @@
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import '../../core/dimens.dart';
+import '../../core/config/app_config.dart';
+import '../../core/config/app_restart.dart';
 import 'package:go_router/go_router.dart';
 import '../auth/auth_service.dart';
 import '../channels/channel_service.dart';
@@ -14,6 +16,7 @@ import '../playlists/services/watch_later_service.dart';
 import 'user_service.dart';
 import 'widgets/app_share_dialog.dart';
 import 'widgets/profile_account_actions.dart';
+import 'widgets/environment_selector.dart';
 import 'widgets/profile_settings_links.dart';
 import 'widgets/profile_watch_history_carousel.dart';
 import 'package:package_info_plus/package_info_plus.dart';
@@ -46,6 +49,55 @@ class ProfileScreen extends StatefulWidget {
 }
 
 class _ProfileScreenState extends State<ProfileScreen> {
+  bool _switchingEnvironment = false;
+
+  Future<void> _switchEnvironment(AppEnvironment environment) async {
+    if (_switchingEnvironment || !AppConfig.canSwitchEnvironment ||
+        !widget.authService.isAdmin || widget.authService.isLoading) {
+      return;
+    }
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (dialogContext) => AlertDialog(
+        scrollable: true,
+        title: Text('Switch to ${environment.name.toUpperCase()}?'),
+        content: const Text(
+          'This signs you out, clears local data and offline downloads, and restarts the app at onboarding.',
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(dialogContext, false),
+            child: const Text('Cancel'),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.pop(dialogContext, true),
+            child: const Text('Switch environment'),
+          ),
+        ],
+      ),
+    );
+    if (confirmed != true || !mounted || !widget.authService.isAdmin ||
+        widget.authService.isLoading) {
+      return;
+    }
+    setState(() => _switchingEnvironment = true);
+    try {
+      await widget.authService.signOut();
+      await AppConfig.selectEnvironment(environment);
+      NavigationHistoryService.instance.resetToTab('/feed');
+      AppRestart.restart();
+    } catch (error) {
+      if (mounted) {
+        setState(() => _switchingEnvironment = false);
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(
+            content: Text('Could not switch environment. Please try again.'),
+          ),
+        );
+      }
+    }
+  }
+
   late final FeatureDiscoveryController _discoveryController =
       widget.discoveryController ?? FeatureDiscoveryController();
   late final bool _ownsDiscoveryController =
@@ -350,6 +402,14 @@ class _ProfileScreenState extends State<ProfileScreen> {
                           ),
                         ),
                 ),
+                if (AppConfig.canSwitchEnvironment && isAdmin && !widget.authService.isLoading)
+                  Padding(
+                    padding: const EdgeInsets.fromLTRB(16, 12, 16, 0),
+                    child: EnvironmentSelector(
+                      enabled: !_switchingEnvironment && !widget.authService.isLoading,
+                      onSelect: _switchEnvironment,
+                    ),
+                  ),
                 const SizedBox(height: 16),
 
                 // ADMIN CONSOLE SECTION (If Admin)
