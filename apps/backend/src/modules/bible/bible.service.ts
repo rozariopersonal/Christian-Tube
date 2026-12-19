@@ -42,6 +42,11 @@ interface RawVectorHit {
 const MIN_DENSE_SCORE = 0.732;
 const RESCUE_DENSE_FLOOR = 0.728;
 const KEYWORD_BONUS_WEIGHT = 0.045;
+
+function formatDirectReference(ref: ParsedBibleRef): string {
+  return `${ref.bookName} ${ref.chapter}${ref.verse != null ? `:${ref.verse}${ref.endVerse != null ? `-${ref.endVerse}` : ''}` : ''}`;
+}
+
 const STOP_WORDS = new Set([
   'the',
   'and',
@@ -124,15 +129,15 @@ export class BibleService {
 
     const { normalizedQuery, directRef } = normalizeBibleQuery(query);
     const searchQuery = normalizedQuery || query;
-    const directLabel = directRef
-      ? `${directRef.bookName} ${directRef.chapter}${directRef.verse != null ? `:${directRef.verse}${directRef.endVerse != null ? `-${directRef.endVerse}` : ''}` : ''}`
-      : null;
+    const directLabel = directRef ? formatDirectReference(directRef) : null;
     // A citation inside a question remains eligible for semantic search.
     if (this.referenceAi && searchQuery !== directLabel) {
       return this.searchWithReferences(query, searchQuery, directRef, limit);
     }
     const normalizedKey = searchQuery.toLowerCase().replace(/\s+/g, ' ');
-    const cacheKey = `search:v4:${limit}:${normalizedKey}`;
+    const cacheKey = directRef?.verse != null && searchQuery === directLabel
+      ? `search:direct-v1:${limit}:${normalizedKey}`
+      : `search:v4:${limit}:${normalizedKey}`;
 
     const startedAt = Date.now();
     const execMeta = { hybridRescue: false };
@@ -369,6 +374,23 @@ export class BibleService {
     limit: number,
     meta?: { hybridRescue: boolean },
   ): Promise<BibleSearchResponse> {
+    if (directRef?.verse != null && query === formatDirectReference(directRef)) {
+      let results: BibleSearchHit[] = [];
+      if (directRef.verse > 0 && directRef.endVerse != null && directRef.endVerse > directRef.verse &&
+          directRef.endVerse <= 176) {
+        const resolved = await this.resolveReferences([{
+          book: directRef.bookNumber, chapter: directRef.chapter,
+          verse: directRef.verse, endVerse: directRef.endVerse,
+        }]);
+        if (resolved === null) throw new Error('Requested passage is unavailable');
+        results = resolved.map((hit) => ({ ...hit, score: 1 }));
+      } else if (directRef.endVerse == null && directRef.verse <= 176 && directRef.verse > 0) {
+        const hit = await this.fetchDirectVerseHit(directRef);
+        if (!hit) throw new Error('Requested verse is unavailable');
+        results = [hit];
+      }
+      return { query, count: results.length, results };
+    }
     const fetchTopK = Math.min(50, Math.max(limit, 25));
     const [verseHits, windowHits, directHit] = await Promise.all([
       this.queryNamespace(query, fetchTopK, '', 'DENSE'),
