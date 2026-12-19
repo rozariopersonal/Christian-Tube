@@ -1,6 +1,6 @@
 import { Injectable, InjectionToken, computed, inject } from '@angular/core';
 import { AuthService } from '../auth/auth.service';
-import { activeEnvironment, AppConfig, AppEnvironment, ENVIRONMENT_STORAGE_KEY } from './app-config';
+import { activeEnvironment, AppEnvironment, ENVIRONMENT_STORAGE_KEY } from './app-config';
 import { IndexedDbCacheService } from '../storage/indexed-db-cache.service';
 
 export const RELOAD_APP = new InjectionToken<() => void>('Reload app', {
@@ -15,7 +15,7 @@ export class EnvironmentSwitchService {
   private readonly reload = inject(RELOAD_APP);
   readonly current = activeEnvironment;
   readonly canSwitch = computed(() =>
-    AppConfig.environmentSwitching && this.auth.canSync() && this.auth.isAdmin()
+    this.auth.canSync() && this.auth.isAdmin()
   );
 
   async switchTo(environment: AppEnvironment): Promise<void> {

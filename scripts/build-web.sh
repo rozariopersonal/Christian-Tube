@@ -87,7 +87,6 @@ WEB_ENV="$WEB_ENV" EFFECTIVE_API_URL="$EFFECTIVE_API_URL" node -e "
   const env = process.env;
   const config = {
     environment: env.WEB_ENV,
-    environmentSwitching: env.WEB_ENV === 'alpha',
     apiBaseUrl: env.EFFECTIVE_API_URL || undefined,
     apiBaseUrls: {
       alpha: (env.WEB_ENV === 'alpha' && env.EFFECTIVE_API_URL) || env.ALPHA_API_BASE_URL || 'https://christianapp-alpha.onrender.com',
