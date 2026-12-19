@@ -7,6 +7,7 @@ import 'package:mobile/features/articles/models/wftw_index_entry.dart';
 import 'package:mobile/features/articles/screens/article_browser_screen.dart';
 import 'package:mobile/shared/services/library_languages_controller.dart';
 import 'package:mobile/shared/ui/pill_search_field.dart';
+import 'package:mobile/shared/ui/app_choice_chip.dart';
 
 void setSurfaceSize(WidgetTester tester, double width, double height) {
   tester.view.physicalSize = Size(width, height);
@@ -62,6 +63,27 @@ class _ArticleStub extends StatelessWidget {
 
 void main() {
   group('ArticleBrowserScreen', () {
+    testWidgets('favourites and status filters remain independent', (tester) async {
+      setSurfaceSize(tester, 600, 800);
+      await tester.pumpWidget(MaterialApp(
+        theme: testTheme(),
+        home: ArticleBrowserScreen(loader: () async => sampleCombined),
+      ));
+      await tester.pumpAndSettle();
+      final favourite = find.byKey(const ValueKey('article-favourites-filter'));
+      final later = find.ancestor(of: find.text('Read later'), matching: find.byType(ChoiceChip));
+      await tester.tap(favourite);
+      await tester.pumpAndSettle();
+      await tester.tap(later);
+      await tester.pumpAndSettle();
+      expect(tester.widget<AppChoiceChip>(favourite).selected, isTrue);
+      expect(tester.widget<ChoiceChip>(later).selected, isTrue);
+      await tester.tap(favourite);
+      await tester.tap(later);
+      await tester.pumpAndSettle();
+      expect(tester.widget<AppChoiceChip>(favourite).selected, isFalse);
+      expect(tester.widget<ChoiceChip>(later).selected, isFalse);
+    });
     testWidgets(
         'status chips share the language size and distribute space evenly',
         (tester) async {

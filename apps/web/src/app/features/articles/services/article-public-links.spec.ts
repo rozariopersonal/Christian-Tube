@@ -19,6 +19,22 @@ describe('article public links', () => {
     expect(articles.articlePublicUrl('a', 'ta')).toBe('https://github.com/example/repo/blob/main/articles/wftw/a.json');
   });
 
+  it('uses the requested path when the article loads successfully', async () => {
+    const releases = {
+      publicUrlFor: (path: string) => 'https://github.com/example/repo/blob/main/' + path,
+      getJson: vi.fn().mockResolvedValue({ id: 'a' }),
+    };
+    TestBed.configureTestingModule({ providers: [ArticlesService, { provide: ReleaseDataService, useValue: releases }] });
+    const articles = TestBed.inject(ArticlesService);
+    await articles.fetchArticle('a', 'en');
+    expect(articles.articlePublicUrl('a', 'en')).toContain('/articles/wftw/a.json');
+  });
+
+  it('builds public URLs through the release configuration', () => {
+    expect(ReleaseDataService.prototype.publicUrlFor('/articles/ta/a b.json'))
+      .toMatch(/^https:\/\/github\.com\/.+\/blob\/main\/articles\/ta\/a%20b\.json$/);
+  });
+
   it('keeps complete links in the AI prompt within the URL limit', () => {
     const ai = new AiSearchLauncherService();
     const links = Array.from({ length: 30 }, (_, i) => 'https://github.com/example/repo/blob/main/articles/ta/' + i + '.json');
@@ -30,5 +46,7 @@ describe('article public links', () => {
     for (const line of prompt.split('\n').filter(line => line.startsWith('https://'))) {
       expect(links).toContain(line);
     }
+    const longUrl = ai.buildArticlesUrl({ query: 'தமிழ்'.repeat(500), articleUrls: links, explain: false });
+    expect(new URL(longUrl).searchParams.get('q')).toContain(links[0]);
   });
 });

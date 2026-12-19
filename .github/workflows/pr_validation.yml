@@ -202,19 +202,6 @@ jobs:
           FLUTTER_TEST_SHARD: ${{ matrix.shard }}
         run: node scripts/flutter-test-batches.mjs shard "$FLUTTER_TEST_SHARD"
 
-      - name: Capture updated article baselines
-        if: ${{ always() && matrix.shard == 0 }}
-        working-directory: apps/mobile
-        run: flutter test --no-pub test/article_design_golden_test.dart --update-goldens
-
-      - name: Upload updated article baselines
-        if: ${{ always() && matrix.shard == 0 }}
-        uses: actions/upload-artifact@v4
-        with:
-          name: article-linux-baselines
-          path: apps/mobile/test/goldens/article_*_linux.png
-          if-no-files-found: error
-
       - name: Upload complete shard reports
         uses: actions/upload-artifact@v4
         with:
@@ -343,7 +330,7 @@ jobs:
     name: 'Merge'
     needs: [paths, pr_quality_check, backend_quality_check, web_quality_check, services_quality_check, transcriber_quality_check]
     if: |
-      false && always() &&
+      always() &&
       github.event.pull_request.base.ref == 'develop' &&
       (needs.pr_quality_check.result == 'success' || needs.pr_quality_check.result == 'skipped') &&
       (needs.backend_quality_check.result == 'success' || needs.backend_quality_check.result == 'skipped') &&

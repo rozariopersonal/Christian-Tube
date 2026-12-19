@@ -24,6 +24,8 @@ void main() {
         GitHubDataService.languageArticlePublicUrl('ta', '2026_12_20')
             .toString(),
         'https://github.com/example/public-releases/blob/main/articles/ta/2026_12_20.json');
+    expect(GitHubDataService.languageArticleUrls('ta', '2026_12_20').last,
+        contains('/articles/ta/2026_12_20.json'));
   });
 
   test('article prompts include complete links and keep the search question',
