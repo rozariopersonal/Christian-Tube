@@ -15,12 +15,15 @@ class _ArticleGoldenComparator extends LocalFileComparator {
   @override
   Future<bool> compare(Uint8List imageBytes, Uri golden) async {
     final result = await GoldenFileComparator.compareLists(
-      imageBytes, await getGoldenBytes(golden),
+      imageBytes,
+      await getGoldenBytes(golden),
     );
     if (result.passed || result.diffPercent <= .02) return true;
     throw FlutterError(await generateFailureOutput(result, golden, basedir));
   }
 }
+
+String _goldenPlatformSuffix() => Platform.isLinux ? '_linux' : '';
 
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
@@ -72,7 +75,10 @@ void main() {
       await expectLater(
           find.byType(Scaffold),
           matchesGoldenFile(
-            'goldens/article_browser_' + entry.$1 + '.png',
+            'goldens/article_browser_' +
+                entry.$1 +
+                _goldenPlatformSuffix() +
+                '.png',
           ));
     });
   }
@@ -91,7 +97,10 @@ void main() {
       )),
     ));
     await tester.pumpAndSettle();
-    await expectLater(find.byType(Scaffold),
-        matchesGoldenFile('goldens/article_reader_actions.png'));
+    await expectLater(
+        find.byType(Scaffold),
+        matchesGoldenFile('goldens/article_reader_actions' +
+            _goldenPlatformSuffix() +
+            '.png'));
   });
 }
