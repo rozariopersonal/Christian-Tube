@@ -1,5 +1,5 @@
 import { Component, inject, signal } from '@angular/core';
-import { AppConfig, AppEnvironment, ENVIRONMENTS } from '../../../core/config/app-config';
+import { AppEnvironment, ENVIRONMENTS } from '../../../core/config/app-config';
 import { EnvironmentSwitchService } from '../../../core/config/environment-switch.service';
 
 @Component({
@@ -12,7 +12,7 @@ import { EnvironmentSwitchService } from '../../../core/config/environment-switc
     [role="alertdialog"] { padding: 12px; border: 1px solid var(--border-color, currentColor); border-radius: 12px; }
   `],
   template: `
-    @if (enabled) {
+    @if (switcher.canSwitch()) {
       <div class="field-group">
         <span class="label">Environment</span>
         <div class="chip-wrap" role="group" aria-label="Environment">
@@ -40,7 +40,6 @@ import { EnvironmentSwitchService } from '../../../core/config/environment-switc
 })
 export class EnvironmentSwitcherComponent {
   readonly switcher = inject(EnvironmentSwitchService);
-  readonly enabled = AppConfig.environmentSwitching;
   readonly environments = ENVIRONMENTS;
   readonly pending = signal<AppEnvironment | null>(null);
 

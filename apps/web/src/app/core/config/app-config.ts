@@ -21,16 +21,19 @@ const defaultUrls: Record<AppEnvironment, string> = {
   prod: 'https://christianapp-zjdh.onrender.com',
 };
 
-export function readEnvironment(): AppEnvironment {
-  if (runtime?.environmentSwitching && typeof localStorage !== 'undefined') {
+export function readEnvironment(
+  config: RuntimeConfig | undefined = runtime,
+  storage?: Pick<Storage, 'getItem'>,
+): AppEnvironment {
+  if (config?.environmentSwitching) {
     try {
-      const selected = localStorage.getItem(ENVIRONMENT_STORAGE_KEY);
+      const selected = (storage ?? localStorage).getItem(ENVIRONMENT_STORAGE_KEY);
       if (ENVIRONMENTS.includes(selected as AppEnvironment)) return selected as AppEnvironment;
     } catch {
       // Storage may be unavailable.
     }
   }
-  return runtime?.environment ?? 'prod';
+  return config?.environment ?? 'prod';
 }
 
 export const activeEnvironment = readEnvironment();

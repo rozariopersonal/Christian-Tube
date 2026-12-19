@@ -1,4 +1,4 @@
-import { Injectable, InjectionToken, inject } from '@angular/core';
+import { Injectable, InjectionToken, computed, inject } from '@angular/core';
 import { AuthService } from '../auth/auth.service';
 import { activeEnvironment, AppConfig, AppEnvironment, ENVIRONMENT_STORAGE_KEY } from './app-config';
 import { IndexedDbCacheService } from '../storage/indexed-db-cache.service';
@@ -14,9 +14,12 @@ export class EnvironmentSwitchService {
   private readonly cache = inject(IndexedDbCacheService);
   private readonly reload = inject(RELOAD_APP);
   readonly current = activeEnvironment;
+  readonly canSwitch = computed(() =>
+    AppConfig.environmentSwitching && this.auth.canSync() && this.auth.isAdmin()
+  );
 
   async switchTo(environment: AppEnvironment): Promise<void> {
-    if (!AppConfig.environmentSwitching || environment === this.current) return;
+    if (!this.canSwitch() || environment === this.current) return;
     this.auth.signOut();
     // Allow the sign-out cleanup to finish before saving the selected environment.
     await Promise.resolve();
