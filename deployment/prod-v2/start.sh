@@ -5,4 +5,10 @@ set -eu
 : "${DATABASE_URL:?DATABASE_URL is required}"
 : "${AUTH_JWT_KEYS:?AUTH_JWT_KEYS is required}"
 npx prisma migrate deploy
-exec node dist/main.js
+if [ -f dist/main.js ]; then
+  exec node dist/main.js
+elif [ -f dist/src/main.js ]; then
+  exec node dist/src/main.js
+fi
+echo "Compiled backend entry point is missing" >&2
+exit 1
