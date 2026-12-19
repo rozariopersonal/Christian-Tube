@@ -5,7 +5,6 @@ import 'package:go_router/go_router.dart';
 
 import '../../core/analytics/analytics_service.dart';
 import '../../core/layout/adaptivity.dart';
-import '../../core/dimens.dart';
 import '../../core/layout/content_width.dart';
 import '../../core/layout/shell_back_handler.dart';
 import '../../core/models/short.dart';
@@ -28,6 +27,7 @@ import 'controllers/search_mode_controller.dart';
 export 'controllers/search_mode_controller.dart' show SearchEntry;
 import 'controllers/video_search_controller.dart';
 import 'models/video_search_models.dart';
+import 'widgets/media_search_heading.dart';
 import 'widgets/search_chip_button.dart';
 import 'widgets/search_empty_states.dart';
 import 'widgets/search_selection_bar.dart';
@@ -418,36 +418,12 @@ class _SearchScreenState extends State<SearchScreen> {
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
-                Wrap(
-                  spacing: 12,
-                  runSpacing: 4,
-                  crossAxisAlignment: WrapCrossAlignment.center,
-                  children: [
-                    Text(
-                      widget.entry == SearchEntry.shorts
-                          ? 'Search Shorts'
-                          : 'Search Videos',
-                      style: Theme.of(context).textTheme.headlineSmall,
-                    ),
-                    if (widget.entry == SearchEntry.videos)
-                      FilterChip(
-                        label: const Text('Moments'),
-                        selected: _momentsSelected,
-                        onSelected: _toggleMoments,
-                        shape: RoundedRectangleBorder(
-                          borderRadius: BorderRadius.circular(
-                            AppDimens.radiusPill,
-                          ),
-                        ),
-                        backgroundColor: tokens.surfaceVariant,
-                        selectedColor: Theme.of(context)
-                            .colorScheme
-                            .primaryContainer,
-                        side: BorderSide(color: tokens.surfaceBorder),
-                      ),
-                  ],
+                MediaSearchHeading(
+                  shorts: widget.entry == SearchEntry.shorts,
+                  momentsSelected: _momentsSelected,
+                  onMomentsChanged: _toggleMoments,
                 ),
-                const SizedBox(height: 8),
+                const SizedBox(height: 4),
                 PillSearchField(
                   key: const ValueKey('media-search-field'),
                   controller: _textController,

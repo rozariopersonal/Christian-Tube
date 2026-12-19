@@ -45,13 +45,40 @@ class SearchHistoryList extends StatelessWidget {
     );
 
     return MaxWidthBox(
-      padding: const EdgeInsets.symmetric(horizontal: 12),
+      padding: EdgeInsets.symmetric(horizontal: minimal ? 16 : 12),
       child: SingleChildScrollView(
         keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            if (items.isNotEmpty)
+            if (minimal && (items.isNotEmpty || !typing))
+              Padding(
+                padding: const EdgeInsets.only(bottom: 4),
+                child: Row(
+                  children: [
+                    Expanded(
+                      child: Text(
+                        title,
+                        style: theme.textTheme.titleSmall?.copyWith(
+                          color: tokens.onSurface,
+                          fontWeight: FontWeight.w600,
+                        ),
+                      ),
+                    ),
+                    if (!typing && items.isNotEmpty)
+                      TextButton(
+                        style: TextButton.styleFrom(
+                          foregroundColor: tokens.onSurfaceMuted,
+                          padding: const EdgeInsetsDirectional.only(start: 12),
+                          textStyle: theme.textTheme.labelMedium,
+                        ),
+                        onPressed: onClearAll,
+                        child: const Text('Clear all'),
+                      ),
+                  ],
+                ),
+              ),
+            if (!minimal && items.isNotEmpty)
               Padding(
                 padding: const EdgeInsets.fromLTRB(4, 14, 0, 2),
                 child: Row(
@@ -94,9 +121,9 @@ class SearchHistoryList extends StatelessWidget {
               ],
             if (minimal && items.isEmpty && !typing)
               Padding(
-                padding: const EdgeInsets.all(16),
+                padding: const EdgeInsets.symmetric(vertical: 14),
                 child: Text(
-                  'No recent searches yet.',
+                  'Your recent searches will appear here.',
                   style: theme.textTheme.bodyMedium?.copyWith(
                     color: tokens.onSurfaceMuted,
                   ),
@@ -176,12 +203,12 @@ class _HistoryRow extends StatelessWidget {
     return InkWell(
       onTap: onTap,
       child: ConstrainedBox(
-        constraints: const BoxConstraints(minHeight: 48),
+        constraints: BoxConstraints(minHeight: minimal ? 54 : 48),
         child: Row(
           children: [
-            const SizedBox(width: 4),
+            if (!minimal) const SizedBox(width: 4),
             Icon(Icons.history_rounded, size: 20, color: tokens.onSurfaceMuted),
-            const SizedBox(width: 14),
+            SizedBox(width: minimal ? 12 : 14),
             Expanded(
               child: Text.rich(
                 TextSpan(
@@ -201,8 +228,12 @@ class _HistoryRow extends StatelessWidget {
             IconButton(
               tooltip: 'Fill search',
               onPressed: onFill,
+              constraints: minimal
+                  ? const BoxConstraints(minWidth: 40, minHeight: 48)
+                  : null,
+              padding: minimal ? EdgeInsets.zero : null,
               icon: Icon(
-                minimal ? Icons.north_east_rounded : Icons.north_west_rounded,
+                Icons.north_west_rounded,
                 size: 18,
                 color: tokens.onSurfaceMuted,
               ),
@@ -211,6 +242,10 @@ class _HistoryRow extends StatelessWidget {
               IconButton(
                 tooltip: 'Remove from history',
                 onPressed: onRemove,
+                constraints: minimal
+                    ? const BoxConstraints(minWidth: 36, minHeight: 48)
+                    : null,
+                padding: minimal ? EdgeInsets.zero : null,
                 icon: Icon(
                   Icons.close_rounded,
                   size: 18,
