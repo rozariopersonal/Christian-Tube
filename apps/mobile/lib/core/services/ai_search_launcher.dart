@@ -294,6 +294,50 @@ class AiSearchLauncher {
     );
   }
 
+  static Uri buildBibleSearchUrl({
+    required String userQuery,
+    required List<String> references,
+    String? responseLanguage,
+    AskAiDetail detail = AskAiDetail.detailed,
+  }) {
+    var question = userQuery.trim().runes.take(300).toList();
+    final instruction = detail == AskAiDetail.quickSummary
+        ? 'Answer briefly with the main meaning and one practical takeaway.'
+        : 'Explain how the passages answer the question, including their biblical context, key distinctions, and practical application.';
+    String header() =>
+        '${_responseLanguagePrefix(responseLanguage)}$_sourceGrounding'
+        'Question: "${String.fromCharCodes(question)}"\n$instruction\n'
+        'Cite the relevant passages. If they do not answer the question, say so.\nPassages:';
+    final unique = references.map((ref) => ref.trim()).where((ref) => ref.isNotEmpty).toSet();
+    final firstLine = unique.isEmpty ? '' : '\n- ${unique.first}';
+    while (question.isNotEmpty &&
+        _googleAiUri(header() + firstLine).toString().length > maxEncodedUrlLength) {
+      question = question.take(question.length ~/ 2).toList();
+    }
+    var prompt = header();
+    for (final ref in unique.take(10)) {
+      final candidate = '$prompt\n- $ref';
+      if (_googleAiUri(candidate).toString().length > maxEncodedUrlLength) break;
+      prompt = candidate;
+    }
+    return _buildGoogleAiUri(prompt);
+  }
+
+  static Future<void> launchBibleSearch(
+    BuildContext context, {
+    required String userQuery,
+    required List<String> references,
+  }) async {
+    final options = await AskAiOptions.choose(context, AskAiTarget.bible);
+    if (options == null || !context.mounted) return;
+    await _launchUri(context, buildBibleSearchUrl(
+      userQuery: userQuery,
+      references: references,
+      responseLanguage: options.responseLanguage,
+      detail: options.detail,
+    ));
+  }
+
   static Future<void> _launchUri(BuildContext context, Uri uri) async {
     final colorScheme = Theme.of(context).colorScheme;
 

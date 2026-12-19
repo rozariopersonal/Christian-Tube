@@ -1,5 +1,7 @@
 import 'package:dio/dio.dart';
+import 'package:flutter/foundation.dart' show debugDefaultTargetPlatformOverride;
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:mobile/core/theme/app_tokens.dart';
 import 'package:mobile/shared/ui/bible_version_pill.dart';
@@ -289,8 +291,32 @@ void main() {
           tester.widget<TextField>(find.byType(TextField)).focusNode!.hasFocus,
           isFalse);
       expect(find.text('John 11:35'), findsOneWidget);
+      expect(find.text('Ask AI about these verses'), findsOneWidget);
       expect(find.text('[WEB] Jesus wept.'), findsOneWidget);
       expect(find.text('1 result for “jesus cried”'), findsOneWidget);
+
+      SharedPreferences.setMockInitialValues({'ask_ai_language_v1': 'source'});
+      debugDefaultTargetPlatformOverride = TargetPlatform.android;
+      const channel = MethodChannel('org.rozario.christiantube/custom_tabs');
+      String? launchedUrl;
+      TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
+          .setMockMethodCallHandler(channel, (call) async {
+        launchedUrl = (call.arguments as Map)['url'] as String;
+        return true;
+      });
+      addTearDown(() {
+        debugDefaultTargetPlatformOverride = null;
+        TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
+            .setMockMethodCallHandler(channel, null);
+      });
+      await tester.tap(find.text('Ask AI about these verses'));
+      await tester.pumpAndSettle();
+      debugDefaultTargetPlatformOverride = null;
+      final uri = Uri.parse(launchedUrl!);
+      expect(uri.host, 'www.google.com');
+      expect(uri.queryParameters['udm'], '50');
+      expect(uri.queryParameters['q'], contains('jesus cried'));
+      expect(uri.queryParameters['q'], contains('John 11:35'));
 
       await tester.tap(find.byTooltip('Clear text'));
       await tester.pumpAndSettle();

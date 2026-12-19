@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 
 import '../../../core/layout/content_width.dart';
+import '../../../core/services/ai_search_launcher.dart';
 import '../../../core/theme/app_tokens.dart';
 import '../../../shared/ui/bible_version_pill.dart';
 import '../../../shared/ui/pill_search_field.dart';
@@ -308,6 +309,23 @@ class _BibleSearchScreenState extends State<BibleSearchScreen> {
               ),
             ),
           if (hits.isNotEmpty) ...[
+            SliverToBoxAdapter(
+              child: Padding(
+                padding: const EdgeInsets.only(bottom: 12),
+                child: Align(
+                  alignment: Alignment.centerLeft,
+                  child: FilledButton.tonalIcon(
+                    icon: const Icon(Icons.auto_awesome),
+                    label: const Text('Ask AI about these verses'),
+                    onPressed: () => AiSearchLauncher.launchBibleSearch(
+                      context,
+                      userQuery: state.query,
+                      references: hits.map((hit) => hit.displayReference).toList(),
+                    ),
+                  ),
+                ),
+              ),
+            ),
             if (directRef == null)
               SliverToBoxAdapter(
                 child: Padding(

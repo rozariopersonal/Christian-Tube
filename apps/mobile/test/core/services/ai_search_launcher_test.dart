@@ -3,6 +3,45 @@ import 'package:mobile/core/services/ai_search_launcher.dart';
 import 'package:mobile/core/services/ai_search_options.dart';
 
 void main() {
+  test('Bible search opens Google AI Mode with the question and unique references', () {
+    final uri = AiSearchLauncher.buildBibleSearchUrl(
+      userQuery: 'What does God expect from man?',
+      references: ['Micah 6:8', ' Micah 6:8 ', 'Deuteronomy 10:12-13'],
+      responseLanguage: 'Tamil',
+      detail: AskAiDetail.quickSummary,
+    );
+    final prompt = uri.queryParameters['q']!;
+    expect(uri.host, 'www.google.com');
+    expect(uri.path, '/search');
+    expect(uri.queryParameters['udm'], '50');
+    expect(prompt, startsWith('Respond in Tamil.'));
+    expect(prompt, contains('What does God expect from man?'));
+    expect('Micah 6:8'.allMatches(prompt), hasLength(1));
+    expect(prompt, contains('Deuteronomy 10:12-13'));
+    expect(prompt, contains('Answer briefly'));
+    expect(uri.toString().length, lessThanOrEqualTo(AiSearchLauncher.maxEncodedUrlLength));
+  });
+
+  test('Bible search keeps long prompts within the Google URL limit', () {
+    final uri = AiSearchLauncher.buildBibleSearchUrl(
+      userQuery: 'தமிழ்' * 1000,
+      references: List.generate(20, (i) => 'John 3:${i + 1}'),
+    );
+    expect(uri.queryParameters['q'], contains('John 3:1'));
+    expect(uri.toString().length, lessThanOrEqualTo(AiSearchLauncher.maxEncodedUrlLength));
+  });
+
+  test('Bible search handles empty and oversized references', () {
+    final empty = AiSearchLauncher.buildBibleSearchUrl(userQuery: 'Faith', references: []);
+    expect(empty.queryParameters['q'], contains('Passages:'));
+    final long = AiSearchLauncher.buildBibleSearchUrl(
+      userQuery: 'Faith',
+      references: ['X' * 3000],
+    );
+    expect(long.toString().length, lessThanOrEqualTo(AiSearchLauncher.maxEncodedUrlLength));
+    expect(long.queryParameters['q'], isNot(contains('XXX')));
+  });
+
   test('all prompt modes require verifiable sources and preserve the first moment', () {
     for (final mode in AskAiDetail.values) {
       final urls = [

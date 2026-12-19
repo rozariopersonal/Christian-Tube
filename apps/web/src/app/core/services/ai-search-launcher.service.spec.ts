@@ -11,6 +11,39 @@ describe('AiSearchLauncherService', () => {
     service = TestBed.inject(AiSearchLauncherService);
   });
 
+  it('opens Bible search analysis in the same Google AI mode with the question and references', () => {
+    const url = service.buildBibleSearchUrl({
+      userQuery: 'What does God expect from man?',
+      references: ['Micah 6:8', ' Micah 6:8 ', 'Deuteronomy 10:12-13'],
+      responseLanguage: 'Tamil',
+      mode: 'quick',
+    });
+    const parsed = new URL(url);
+    const prompt = parsed.searchParams.get('q') ?? '';
+    expect(parsed.origin + parsed.pathname).toBe('https://www.google.com/search');
+    expect(parsed.searchParams.get('udm')).toBe('50');
+    expect(prompt).toContain('Respond in Tamil.');
+    expect(prompt).toContain('What does God expect from man?');
+    expect(prompt.match(/Micah 6:8/g)).toHaveLength(1);
+    expect(prompt).toContain('Deuteronomy 10:12-13');
+    expect(prompt).toContain('Answer briefly');
+    expect(url.length).toBeLessThanOrEqual(AiSearchLauncherService.MAX_ENCODED_URL_LENGTH);
+  });
+
+  it('uses the verse settings dialog when launching Bible search analysis', () => {
+    const open = vi.spyOn(window, 'open').mockImplementation(() => null);
+    try {
+      service.launchBibleSearch({ userQuery: 'Judas dying', references: ['Matthew 27:3-5', 'Acts 1:18-19'] });
+      expect(service.pendingContext()).toBe('verse');
+      service.confirmFirstLanguage('source');
+      const url = new URL(open.mock.calls[0][0] as string);
+      expect(url.searchParams.get('q')).toContain('Acts 1:18-19');
+      expect(open.mock.calls[0][1]).toBe('_blank');
+    } finally {
+      open.mockRestore();
+    }
+  });
+
   it('builds video summary URL with 8-section study guide and responseLanguage', () => {
     const url = service.buildVideoSummaryUrl({
       videoId: 'abc123XYZ',

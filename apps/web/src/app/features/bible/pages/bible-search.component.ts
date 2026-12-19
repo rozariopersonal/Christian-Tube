@@ -8,6 +8,7 @@ import {
   signal,
 } from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
+import { AiSearchLauncherService } from '../../../core/services/ai-search-launcher.service';
 import { SearchLayoutComponent } from '../../../shared/ui/search-layout.component';
 import { SearchRecentsComponent } from '../../../shared/ui/search-recents.component';
 import { ActivatedRoute, Router, RouterLink } from '@angular/router';
@@ -97,6 +98,12 @@ const BIBLE_RECENTS_KEY = 'ct_web_bible_search_recents_v1';
         } @else if (searched() && results().length === 0 && !directRef()) {
           <p class="status-msg" role="status">No verses matched "{{ activeQuery() }}".</p>
         } @else if (results().length > 0) {
+          <div class="search-ai-action">
+            <button type="button" class="pill-chip active" (click)="askAiAboutResults()">
+              <span class="material-symbols-rounded" aria-hidden="true">auto_awesome</span>
+              Ask AI about these verses
+            </button>
+          </div>
           <p class="results-count" role="status">
             {{ results().length }}{{ results().length >= maxResults ? '+' : '' }}
             {{ results().length === 1 ? 'result' : 'results' }} for "{{ activeQuery() }}"
@@ -167,6 +174,10 @@ const BIBLE_RECENTS_KEY = 'ct_web_bible_search_recents_v1';
         color: var(--on-surface-muted);
       }
 
+      .search-ai-action {
+        margin-block: 8px;
+      }
+
       .results-list {
         display: flex;
         flex-direction: column;
@@ -233,6 +244,7 @@ const BIBLE_RECENTS_KEY = 'ct_web_bible_search_recents_v1';
 })
 export class BibleSearchPageComponent implements OnInit {
   readonly bible = inject(BibleService);
+  private readonly aiSearch = inject(AiSearchLauncherService);
   private readonly route = inject(ActivatedRoute);
   private readonly router = inject(Router);
   private readonly parser = inject(ScriptureRefParserService);
@@ -317,6 +329,13 @@ export class BibleSearchPageComponent implements OnInit {
     this.writeRecents([q, ...this.recents().filter((term) => term.toLowerCase() !== q.toLowerCase())]);
     this.applySearch(q, this.scope());
     this.updateSearchUrl(q, this.scope());
+  }
+
+  askAiAboutResults(): void {
+    const userQuery = this.activeQuery().trim();
+    const references = this.results().map((hit) =>
+      hit.reference || `${hit.bookName} ${hit.chapter}:${hit.verse}${hit.endVerse ? `-${hit.endVerse}` : ''}`);
+    if (userQuery && references.length) this.aiSearch.launchBibleSearch({ userQuery, references });
   }
 
   submitRecent(term: string): void {
