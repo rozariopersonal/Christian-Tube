@@ -4,8 +4,12 @@ import '../../../core/theme/app_tokens.dart';
 class ArticleProgressAvatar extends StatelessWidget {
   final double progress;
   final double size;
+  final bool showZero;
   const ArticleProgressAvatar(
-      {super.key, required this.progress, this.size = 42});
+      {super.key,
+      required this.progress,
+      this.size = 42,
+      this.showZero = false});
 
   @override
   Widget build(BuildContext context) {
@@ -35,7 +39,7 @@ class ArticleProgressAvatar extends StatelessWidget {
                   strokeWidth: 2.5,
                   backgroundColor: t.surfaceBorder,
                   color: t.accent),
-              if (p > 0)
+              if (p > 0 || showZero)
                 Text('${(p * 100).round()}%',
                     style: Theme.of(context).textTheme.labelSmall?.copyWith(
                         color: t.accentText, fontWeight: FontWeight.bold))

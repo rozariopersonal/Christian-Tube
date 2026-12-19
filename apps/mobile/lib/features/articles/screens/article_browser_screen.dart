@@ -17,6 +17,7 @@ import '../controllers/article_browser_controller.dart';
 import '../models/wftw_index_entry.dart';
 import '../services/wftw_index_service.dart';
 import '../widgets/article_row.dart';
+import '../widgets/article_filter_strip.dart';
 import '../services/article_collections.dart';
 
 /// Multi-language articles browser: thin assembler over
@@ -198,31 +199,9 @@ class _ArticleBrowserScreenState extends State<ArticleBrowserScreen> {
                 ],
               ),
             ),
-          SingleChildScrollView(
-            scrollDirection: Axis.horizontal,
-            padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 4),
-            child: Row(children: [
-              for (final label in [
-                'Read later',
-                'In progress',
-                'Completed'
-              ]) ...[
-                AppChoiceChip(
-                    label: label,
-                    showCheckmark: false,
-                    selectionColor: tokens.accent,
-                    selected: _controller.collectionFilter == label,
-                    onSelected: (_) => _controller.setCollectionFilter(label)),
-                const SizedBox(width: 8),
-              ],
-              AppChoiceChip(
-                  label: 'Favourites',
-                  icon: Icons.favorite_border,
-                  showCheckmark: false,
-                  selectionColor: tokens.favourite,
-                  selected: _controller.favouritesOnly,
-                  onSelected: (_) => _controller.toggleFavourites()),
-            ]),
+          Align(
+            alignment: AlignmentDirectional.centerStart,
+            child: ArticleFilterStrip(controller: _controller),
           ),
           if (state.isSearching)
             LinearProgressIndicator(

@@ -1,55 +1,64 @@
 import 'package:flutter/material.dart';
-import '../../../shared/ui/app_choice_chip.dart';
+import '../../../core/dimens.dart';
 import '../../../core/theme/app_tokens.dart';
+import '../../../shared/ui/compact_action_pill.dart';
 import '../services/article_collections.dart';
 
 class ArticleActions extends StatelessWidget {
   final String articleKey;
-  const ArticleActions({super.key, required this.articleKey});
+  final bool iconOnly;
+  final bool favouriteFirst;
+
+  const ArticleActions({
+    super.key,
+    required this.articleKey,
+    this.iconOnly = false,
+    this.favouriteFirst = false,
+  });
+
+  static double widthFor(BuildContext context, {required bool iconOnly}) =>
+      AppDimens.xs +
+      (iconOnly
+          ? 72
+          : CompactActionPill.widthFor(context, 'Read later', dense: true) +
+              CompactActionPill.widthFor(context, 'Favourite', dense: true));
 
   @override
   Widget build(BuildContext context) {
     final c = ArticleCollections.instance;
     final t = context.tokens;
     return ListenableBuilder(
-        listenable: c,
-        builder: (context, _) {
-          final s = c.state(articleKey);
-          return Wrap(
-              spacing: 6,
-              runSpacing: 4,
-              crossAxisAlignment: WrapCrossAlignment.center,
-              children: [
-                Semantics(
-                    identifier: 'article_later_$articleKey',
-                    child: AppChoiceChip(
-                        label: 'Read later',
-                        selected: s['later'] == true,
-                        avatar: Icon(Icons.schedule_rounded,
-                            size: 16,
-                            color: s['later'] == true
-                                ? t.accent
-                                : t.onSurfaceMuted),
-                        selectionColor: t.accent,
-                        showCheckmark: false,
-                        onSelected: (_) => c.later(articleKey))),
-                Semantics(
-                    identifier: 'article_favourite_$articleKey',
-                    child: AppChoiceChip(
-                        label: 'Favourite',
-                        selected: s['favourite'] == true,
-                        avatar: Icon(
-                            s['favourite'] == true
-                                ? Icons.favorite
-                                : Icons.favorite_border,
-                            size: 16,
-                            color: s['favourite'] == true
-                                ? t.favourite
-                                : t.onSurfaceMuted),
-                        selectionColor: t.favourite,
-                        showCheckmark: false,
-                        onSelected: (_) => c.favourite(articleKey))),
-              ]);
-        });
+      listenable: c,
+      builder: (context, _) {
+        final s = c.state(articleKey);
+        final later = CompactActionPill(
+          semanticIdentifier: 'article_later_$articleKey',
+          key: ValueKey('article_later_$articleKey'),
+          label: 'Read later',
+          icon: Icons.schedule_rounded,
+          selected: s['later'] == true,
+          selectedColor: t.accentText,
+          iconOnly: iconOnly,
+          dense: true,
+          onTap: () => c.later(articleKey),
+        );
+        final favourite = CompactActionPill(
+          semanticIdentifier: 'article_favourite_$articleKey',
+          key: ValueKey('article_favourite_$articleKey'),
+          label: 'Favourite',
+          icon: s['favourite'] == true ? Icons.favorite : Icons.favorite_border,
+          selected: s['favourite'] == true,
+          selectedColor: t.favourite,
+          iconOnly: iconOnly,
+          dense: true,
+          onTap: () => c.favourite(articleKey),
+        );
+        return Row(mainAxisSize: MainAxisSize.min, children: [
+          if (favouriteFirst) favourite else later,
+          const SizedBox(width: AppDimens.xs),
+          if (favouriteFirst) later else favourite,
+        ]);
+      },
+    );
   }
 }

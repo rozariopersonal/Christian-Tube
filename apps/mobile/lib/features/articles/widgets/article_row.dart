@@ -50,8 +50,8 @@ class ArticleRow extends StatelessWidget {
                       return Row(
                           crossAxisAlignment: CrossAxisAlignment.start,
                           children: [
-                            ArticleProgressAvatar(progress: p / 100),
-                            const SizedBox(width: AppDimens.md),
+                            ArticleProgressAvatar(progress: p / 100, size: 38),
+                            const SizedBox(width: AppDimens.sm),
                             Expanded(
                                 child: Column(
                                     crossAxisAlignment:
@@ -68,26 +68,44 @@ class ArticleRow extends StatelessWidget {
                                           ?.copyWith(
                                               fontWeight: FontWeight.w600,
                                               color: t.onSurface)),
-                                  Wrap(
-                                      spacing: AppDimens.sm,
+                                  LayoutBuilder(
+                                      builder: (context, constraints) {
+                                    final date = formatWftwDate(entry.date);
+                                    final style = Theme.of(context)
+                                        .textTheme
+                                        .bodySmall
+                                        ?.copyWith(color: t.onSurfaceMuted);
+                                    final measure = TextPainter(
+                                      text: TextSpan(text: date, style: style),
+                                      textDirection: Directionality.of(context),
+                                      textScaler:
+                                          MediaQuery.textScalerOf(context),
+                                    )..layout();
+                                    final iconOnly = measure.width +
+                                            AppDimens.xs +
+                                            ArticleActions.widthFor(context,
+                                                iconOnly: false) >
+                                        constraints.maxWidth;
+                                    measure.dispose();
+                                    return Column(
                                       crossAxisAlignment:
-                                          WrapCrossAlignment.center,
+                                          CrossAxisAlignment.start,
                                       children: [
-                                        Text(formatWftwDate(entry.date),
-                                            style: Theme.of(context)
-                                                .textTheme
-                                                .bodySmall
-                                                ?.copyWith(
-                                                    color: t.onSurfaceMuted)),
+                                        Row(children: [
+                                          Flexible(
+                                              child: Text(date, style: style)),
+                                          const SizedBox(width: AppDimens.xs),
+                                          ArticleActions(
+                                              articleKey: key,
+                                              iconOnly: iconOnly),
+                                        ]),
                                         if (isBodyMatch)
                                           Text('Content match',
-                                              style: Theme.of(context)
-                                                  .textTheme
-                                                  .bodySmall
-                                                  ?.copyWith(
-                                                      color: t.accentText)),
-                                        ArticleActions(articleKey: key),
-                                      ]),
+                                              style: style?.copyWith(
+                                                  color: t.accentText)),
+                                      ],
+                                    );
+                                  }),
                                 ])),
                           ]);
                     }),
