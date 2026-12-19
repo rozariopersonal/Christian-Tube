@@ -1,3 +1,5 @@
+import 'dart:typed_data';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:mobile/core/models/channel.dart';
@@ -5,7 +7,29 @@ import 'package:mobile/core/theme/app_tokens.dart';
 import 'package:mobile/shared/ui/channel_admin_actions.dart';
 import 'package:mobile/shared/ui/channel_directory_filters.dart';
 
+// Match the existing shared UI goldens' cross-platform tolerance.
+class _TolerantGoldenComparator extends LocalFileComparator {
+  _TolerantGoldenComparator(super.testFile);
+
+  @override
+  Future<bool> compare(Uint8List imageBytes, Uri golden) async {
+    final result = await GoldenFileComparator.compareLists(
+      imageBytes,
+      await getGoldenBytes(golden),
+    );
+    if (result.passed || result.diffPercent <= 0.02) return true;
+    final error = await generateFailureOutput(result, golden, basedir);
+    throw FlutterError(error);
+  }
+}
+
 void main() {
+  setUpAll(() {
+    goldenFileComparator = _TolerantGoldenComparator(
+      Uri.parse('test/goldens/channel_directory_golden_test.dart'),
+    );
+  });
+
   for (final entry in {
     'light': AppTokens.light,
     'dark': AppTokens.dark,
