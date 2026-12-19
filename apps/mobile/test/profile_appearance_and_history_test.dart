@@ -5,6 +5,7 @@ import 'package:mobile/core/theme/highlight_palette.dart';
 import 'package:mobile/core/theme/theme_service.dart';
 import 'package:mobile/features/profile/widgets/profile_watch_history_carousel.dart';
 import 'package:mobile/features/profile/widgets/settings_appearance_tab.dart';
+import 'package:mobile/shared/ui/channel_selection_indicator.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 void main() {
@@ -17,15 +18,14 @@ void main() {
       body: SettingsAppearanceTab(themeService: service),
     )));
     await tester.pumpAndSettle();
-    await tester.ensureVisible(find.text('YouTube Black'));
-    await tester.tap(find.text('YouTube Black'));
+    final row = find.widgetWithText(ListTile, 'YouTube Black');
+    await tester.ensureVisible(row);
+    await tester.pumpAndSettle();
+    await tester.tap(row);
     await tester.pumpAndSettle();
     expect(service.colorTheme, AppColorTheme.youtubeBlack);
-    final chip = tester
-        .widget<ChoiceChip>(find.widgetWithText(ChoiceChip, 'YouTube Black'));
-    expect(chip.selected, isTrue);
-    expect(chip.selectedColor, isNot(service.colorTheme.color));
-    expect(chip.side!.color, service.colorTheme.color);
+    final indicator = find.descendant(of: row, matching: find.byType(ChannelSelectionIndicator));
+    expect(tester.widget<ChannelSelectionIndicator>(indicator).selected, isTrue);
     final light = service.lightTheme.colorScheme;
     final dark = service.darkTheme.colorScheme;
     expect(light.primary.computeLuminance(), lessThan(0.1));

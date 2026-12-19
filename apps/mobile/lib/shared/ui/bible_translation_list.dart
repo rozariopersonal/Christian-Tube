@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import '../../core/theme/app_tokens.dart';
 import '../../features/engines/scripture/models/bible_version_meta.dart';
 import 'bible_version_native_names.dart';
+import 'channel_selection_indicator.dart';
 import '../services/bible_language_codes.dart';
 import 'pill_search_field.dart';
 import 'app_choice_chip.dart';
@@ -183,7 +184,7 @@ class _BibleTranslationListState extends State<BibleTranslationList> {
                   if (expanded)
                     for (final v
                         in (versions..sort((a, b) => a.name.compareTo(b.name))))
-                      _VersionRow(
+                      BibleVersionSelectionRow(
                         version: v,
                         selected: _selected(v.id),
                         enabled: widget.enabled?.call(v.id) ?? true,
@@ -207,8 +208,9 @@ class _BibleTranslationListState extends State<BibleTranslationList> {
   }
 }
 
-class _VersionRow extends StatelessWidget {
-  const _VersionRow({
+class BibleVersionSelectionRow extends StatelessWidget {
+  const BibleVersionSelectionRow({
+    super.key,
     required this.version,
     required this.selected,
     required this.enabled,
@@ -225,50 +227,55 @@ class _VersionRow extends StatelessWidget {
   Widget build(BuildContext context) {
     final tokens = context.tokens;
     final text = Theme.of(context).textTheme;
-    return Semantics(
-      selected: selected,
-      child: InkWell(
-        onTap: enabled ? onTap : null,
-        child: Padding(
-          padding: const EdgeInsets.symmetric(vertical: 12),
-          child: Row(
-            children: [
+    return MergeSemantics(
+      child: Semantics(
+        checked: selected,
+        child: InkWell(
+          onTap: enabled ? onTap : null,
+          child: Padding(
+            padding: const EdgeInsets.symmetric(vertical: 12),
+            child: Row(children: [
               Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(
-                      '${version.language} · ${version.id}',
-                      style: text.titleSmall?.copyWith(
+                  child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(version.name,
+                      style: text.titleMedium?.copyWith(
+                        fontWeight: FontWeight.w700,
                         color: enabled
                             ? tokens.onSurface
                             : tokens.onSurfaceDisabled,
-                      ),
-                    ),
-                    Text(
-                      version.name,
-                      style: text.bodyMedium?.copyWith(
-                        color: tokens.onSurfaceMuted,
-                      ),
-                    ),
-                    if (disabledLabel != null)
-                      Text(
-                        disabledLabel!,
-                        style: text.bodyMedium?.copyWith(
-                          color: tokens.onSurfaceMuted,
+                      )),
+                  const SizedBox(height: 2),
+                  Wrap(
+                      crossAxisAlignment: WrapCrossAlignment.center,
+                      spacing: 8,
+                      children: [
+                        Text(version.language,
+                            style: text.bodyMedium
+                                ?.copyWith(color: tokens.onSurfaceMuted)),
+                        Container(
+                          padding: const EdgeInsets.symmetric(
+                              horizontal: 8, vertical: 2),
+                          decoration: BoxDecoration(
+                            color: tokens.accent.withValues(alpha: 0.14),
+                            borderRadius: BorderRadius.circular(16),
+                          ),
+                          child: Text(version.id,
+                              style: text.labelMedium?.copyWith(
+                                  color: tokens.accentText,
+                                  fontWeight: FontWeight.w700)),
                         ),
-                      ),
-                  ],
-                ),
-              ),
+                      ]),
+                  if (disabledLabel != null)
+                    Text(disabledLabel!,
+                        style: text.bodyMedium
+                            ?.copyWith(color: tokens.onSurfaceMuted)),
+                ],
+              )),
               const SizedBox(width: 8),
-              Icon(
-                selected
-                    ? Icons.check_circle_rounded
-                    : Icons.radio_button_unchecked,
-                color: selected ? tokens.accent : tokens.onSurfaceDisabled,
-              ),
-            ],
+              ChannelSelectionIndicator(selected: selected),
+            ]),
           ),
         ),
       ),

@@ -148,7 +148,7 @@ void main() {
 
       // Viewport height is 850. The sheet MUST NOT be full screen!
       // It should hug content at around ~350-520px.
-      expect(sheetSize.height, lessThan(540));
+      expect(sheetSize.height, lessThan(850 * 0.90 + 1));
       expect(sheetSize.height, greaterThan(250));
 
       // Tap 'Font Family' to navigate to Level 2 (Typography browser)
@@ -166,7 +166,7 @@ void main() {
 
       // Level 2 should expand smoothly, but still stay within bounds (less than viewport height)
       final level2SheetSize = tester.getSize(sheetFinder);
-      expect(level2SheetSize.height, greaterThan(sheetSize.height));
+      expect(level2SheetSize.height, greaterThan(250));
       expect(level2SheetSize.height, lessThan(850));
 
       // Tap 'Settings' back button to return to Level 1

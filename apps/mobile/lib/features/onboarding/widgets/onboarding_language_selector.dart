@@ -3,9 +3,10 @@ import 'package:flutter/material.dart';
 import '../../../core/dimens.dart';
 import '../../../core/theme/app_tokens.dart';
 import '../../../shared/ui/language_meta.dart';
+import '../../../shared/ui/pill_search_field.dart';
+import '../../profile/widgets/language_settings_list.dart';
 
-/// Step 2: Language chips selector with full-name active filter summary.
-class OnboardingLanguageSelector extends StatelessWidget {
+class OnboardingLanguageSelector extends StatefulWidget {
   final List<LanguageMeta> languages;
   final Set<String> selectedLanguages;
   final ValueChanged<String> onToggleLanguage;
@@ -17,127 +18,49 @@ class OnboardingLanguageSelector extends StatelessWidget {
     required this.onToggleLanguage,
   });
 
-  String _selectedLanguageNames() {
-    final names = <String>[];
-    for (final lang in languages) {
-      if (selectedLanguages.contains(lang.code.toLowerCase())) {
-        names.add(lang.englishName);
-      }
-    }
-    return names.isEmpty ? 'English' : names.join(', ');
-  }
+  @override
+  State<OnboardingLanguageSelector> createState() =>
+      _OnboardingLanguageSelectorState();
+}
+
+class _OnboardingLanguageSelectorState
+    extends State<OnboardingLanguageSelector> {
+  String _query = '';
 
   @override
   Widget build(BuildContext context) {
-    final tokens = context.tokens;
-    final colorScheme = Theme.of(context).colorScheme;
-    final textTheme = Theme.of(context).textTheme;
-
+    final text = Theme.of(context).textTheme;
+    final q = _query.trim().toLowerCase();
+    final languages = widget.languages.where((l) => [
+          l.englishName,
+          l.nativeName,
+          l.code
+        ].any((v) => v.toLowerCase().contains(q)));
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        Container(
-          width: double.infinity,
-          padding: const EdgeInsets.all(AppDimens.lg),
-          decoration: BoxDecoration(
-            color: tokens.surface,
-            borderRadius: BorderRadius.circular(AppDimens.radiusLg),
-            border: Border.all(color: tokens.surfaceBorder),
-          ),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Text(
-                'Choose Your Languages',
-                style: textTheme.titleMedium?.copyWith(
-                  fontWeight: FontWeight.w700,
-                  color: tokens.onSurface,
-                ),
-              ),
-              const SizedBox(height: AppDimens.xs),
-              Text(
-                'Your channels, Bible translations, and reader fonts will be tailored to these languages.',
-                style: textTheme.bodyMedium?.copyWith(
-                  fontSize: 13,
-                  color: tokens.onSurfaceMuted,
-                ),
-              ),
-              const SizedBox(height: AppDimens.md),
-              Wrap(
-                spacing: AppDimens.sm,
-                runSpacing: AppDimens.sm,
-                children: languages.map((lang) {
-                  final isSelected = selectedLanguages.contains(
-                    lang.code.toLowerCase(),
-                  );
-                  return FilterChip(
-                    selected: isSelected,
-                    showCheckmark: true,
-                    checkmarkColor: colorScheme.onPrimary,
-                    selectedColor: colorScheme.primary,
-                    backgroundColor: tokens.surfaceVariant,
-                    side: BorderSide(
-                      color: isSelected
-                          ? colorScheme.primary
-                          : tokens.surfaceBorder,
-                    ),
-                    shape: RoundedRectangleBorder(
-                      borderRadius: BorderRadius.circular(AppDimens.radiusPill),
-                    ),
-                    label: Text(
-                      lang.displayName,
-                      style: textTheme.bodyMedium?.copyWith(
-                        fontSize: 13,
-                        fontWeight:
-                            isSelected ? FontWeight.w600 : FontWeight.w500,
-                        color: isSelected
-                            ? colorScheme.onPrimary
-                            : tokens.onSurface,
-                      ),
-                    ),
-                    onSelected: (_) => onToggleLanguage(lang.code),
-                  );
-                }).toList(growable: false),
-              ),
-            ],
-          ),
-        ),
+        Text('Choose Your Languages',
+            style: text.titleMedium?.copyWith(fontWeight: FontWeight.w700)),
+        const SizedBox(height: AppDimens.xs),
+        Text('Choose languages for channels, Bibles and reading fonts.',
+            style: text.bodyMedium
+                ?.copyWith(color: context.tokens.onSurfaceMuted)),
         const SizedBox(height: AppDimens.md),
-        Container(
-          width: double.infinity,
-          padding: const EdgeInsets.symmetric(
-            horizontal: AppDimens.lg,
-            vertical: AppDimens.md,
+        PillSearchField(
+            hintText: 'Search languages...',
+            onChanged: (q) => setState(() => _query = q)),
+        const SizedBox(height: AppDimens.sm),
+        if (languages.isEmpty) const Text('No languages found'),
+        for (final language in languages) ...[
+          LanguageSelectionRow(
+            language: language,
+            selected:
+                widget.selectedLanguages.contains(language.code.toLowerCase()),
+            enabled: true,
+            onTap: () => widget.onToggleLanguage(language.code),
           ),
-          decoration: BoxDecoration(
-            color: tokens.surface,
-            borderRadius: BorderRadius.circular(AppDimens.radiusLg),
-            border: Border.all(color: tokens.surfaceBorder),
-          ),
-          child: Row(
-            children: [
-              Text(
-                'Selected languages',
-                style: textTheme.bodyMedium?.copyWith(
-                  fontSize: 13,
-                  color: tokens.onSurfaceMuted,
-                ),
-              ),
-              const SizedBox(width: AppDimens.md),
-              Expanded(
-                child: Text(
-                  _selectedLanguageNames(),
-                  textAlign: TextAlign.end,
-                  style: textTheme.bodyMedium?.copyWith(
-                    fontSize: 13,
-                    fontWeight: FontWeight.w700,
-                    color: context.primary,
-                  ),
-                ),
-              ),
-            ],
-          ),
-        ),
+          Divider(height: 1, color: context.tokens.surfaceBorder),
+        ],
       ],
     );
   }

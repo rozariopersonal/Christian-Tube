@@ -18,6 +18,10 @@ class ReaderAppearance extends ChangeNotifier {
   static const String prefSerif = 'book_reader_serif';
   static const String prefFontFamily = 'book_reader_font_family';
   static const String prefLineHeight = 'book_reader_line_height';
+  static const String prefLetterSpacing = 'reader_letter_spacing';
+
+  final bool persist;
+  ReaderAppearance({this.persist = true});
   static const String prefIsBold = 'reader_is_bold';
   static const String prefIsItalic = 'reader_is_italic';
   static const String prefIsUnderline = 'reader_is_underline';
@@ -28,6 +32,7 @@ class ReaderAppearance extends ChangeNotifier {
   double _fontSize = 17.0;
   String _fontFamily = 'Lora';
   double _lineHeight = 1.65;
+  double _letterSpacing = 0;
   String _languageCode = 'en';
   bool _isBold = false;
   bool _isItalic = false;
@@ -36,6 +41,14 @@ class ReaderAppearance extends ChangeNotifier {
   double get fontSize => _fontSize;
   String get fontFamily => _fontFamily;
   double get lineHeight => _lineHeight;
+  double get letterSpacing => _letterSpacing;
+  set letterSpacing(double value) {
+    if (value < -0.2 || value > 0.5 || value == _letterSpacing) return;
+    _letterSpacing = value;
+    notifyListeners();
+    if (persist) unawaited(_saveDouble(prefLetterSpacing, value));
+  }
+
   double get minFontSize => _minFontSize;
   double get maxFontSize => _maxFontSize;
   String get languageCode => _languageCode;
@@ -74,9 +87,9 @@ class ReaderAppearance extends ChangeNotifier {
     if (value < _minFontSize || value > _maxFontSize) return;
     final prev = _fontSize;
     _fontSize = value;
-    AnalyticsService.instance.trackSettingChange('readerFontSize', prev, value);
+    if (persist) AnalyticsService.instance.trackSettingChange('readerFontSize', prev, value);
     notifyListeners();
-    unawaited(_saveDouble(prefFontSize, value));
+    if (persist) unawaited(_saveDouble(prefFontSize, value));
   }
 
   set fontFamily(String value) {
@@ -99,10 +112,10 @@ class ReaderAppearance extends ChangeNotifier {
     if (value < 1.0 || value > 2.5) return;
     final prev = _lineHeight;
     _lineHeight = value;
-    AnalyticsService.instance
+    if (persist) AnalyticsService.instance
         .trackSettingChange('readerLineHeight', prev, value);
     notifyListeners();
-    unawaited(_saveDouble(prefLineHeight, value));
+    if (persist) unawaited(_saveDouble(prefLineHeight, value));
   }
 
   set isBold(bool value) {
@@ -191,8 +204,13 @@ class ReaderAppearance extends ChangeNotifier {
   Future<void> loadFromPrefs() async {
     try {
       final prefs = await SharedPreferences.getInstance();
+      final savedSpacing = prefs.getDouble(prefLetterSpacing);
+      if (savedSpacing != null && savedSpacing >= -0.2 && savedSpacing <= 0.5)
+        _letterSpacing = savedSpacing;
       final savedSize = prefs.getDouble(prefFontSize);
-      if (savedSize != null && savedSize >= _minFontSize && savedSize <= _maxFontSize) {
+      if (savedSize != null &&
+          savedSize >= _minFontSize &&
+          savedSize <= _maxFontSize) {
         _fontSize = savedSize;
       }
 
@@ -213,7 +231,9 @@ class ReaderAppearance extends ChangeNotifier {
       }
 
       final savedLineHeight = prefs.getDouble(prefLineHeight);
-      if (savedLineHeight != null && savedLineHeight >= 1.0 && savedLineHeight <= 2.5) {
+      if (savedLineHeight != null &&
+          savedLineHeight >= 1.0 &&
+          savedLineHeight <= 2.5) {
         _lineHeight = savedLineHeight;
       }
 

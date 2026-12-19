@@ -44,83 +44,46 @@ void main() {
     },
   );
 
-  testWidgets('onboarding uses accessible pills and updates selections', (
-    tester,
-  ) async {
+  testWidgets('onboarding and Appearance share selectable theme lists',
+      (tester) async {
     SharedPreferences.setMockInitialValues({});
     final service = ThemeService();
-    await service.setColorTheme(AppColorTheme.youtubeBlack);
-    String mode = 'dark';
-    String page = 'feed';
-    AppColorTheme accent = AppColorTheme.youtubeBlack;
-    await tester.pumpWidget(
-      MaterialApp(
-        theme: service.darkTheme,
-        home: StatefulBuilder(
+    var mode = 'dark';
+    var accent = AppColorTheme.amber;
+    await tester.pumpWidget(MaterialApp(
+      theme: service.darkTheme,
+      home: StatefulBuilder(
           builder: (context, setState) => Scaffold(
-            body: SingleChildScrollView(
-              child: OnboardingThemeStep(
-                themeMode: mode,
-                accentColor: accent,
-                defaultPage: page,
-                onThemeModeChanged: (value) => setState(() => mode = value),
-                onAccentChanged: (value) => setState(() => accent = value),
-                onDefaultPageChanged: (value) => setState(() => page = value),
-              ),
-            ),
-          ),
-        ),
-      ),
-    );
-    ChoiceChip chip(String label) =>
-        tester.widget<ChoiceChip>(find.widgetWithText(ChoiceChip, label));
-    expect(chip('Dark').selected, isTrue);
-    expect(chip('YouTube Black').selected, isTrue);
-    expect(chip('Videos').selected, isTrue);
-    final surface = service.darkTheme.extension<AppTokens>()!.surface;
-    expect(
-      colorContrastRatio(chip('YouTube Black').side!.color, surface),
-      greaterThanOrEqualTo(3),
-    );
-    await tester.tap(find.widgetWithText(ChoiceChip, 'AMOLED'));
+                body: SingleChildScrollView(
+                    child: OnboardingThemeStep(
+                  themeMode: mode,
+                  accentColor: accent,
+                  defaultPage: 'feed',
+                  onThemeModeChanged: (v) => setState(() => mode = v),
+                  onAccentChanged: (v) => setState(() => accent = v),
+                  onDefaultPageChanged: (_) {},
+                )),
+              )),
+    ));
+    final dark = find.widgetWithText(ListTile, 'Dark');
+    expect(dark, findsOneWidget);
+    expect(tester.widget<ListTile>(dark).trailing, isNotNull);
+    await tester.tap(find.widgetWithText(ListTile, 'AMOLED'));
     await tester.pumpAndSettle();
-    expect(chip('AMOLED').selected, isTrue);
-    await tester.ensureVisible(find.widgetWithText(ChoiceChip, 'Bible'));
-    await tester.tap(find.widgetWithText(ChoiceChip, 'Bible'));
+    expect(mode, 'amoled');
+    await tester.ensureVisible(find.widgetWithText(ListTile, 'Warm Amber'));
+    await tester.tap(find.widgetWithText(ListTile, 'Warm Amber'));
+    expect(accent, AppColorTheme.amber);
+    await tester.pumpWidget(MaterialApp(
+      theme: service.lightTheme,
+      home: Scaffold(body: SettingsAppearanceTab(themeService: service)),
+    ));
     await tester.pumpAndSettle();
-    expect(chip('Bible').selected, isTrue);
-    expect(find.text('Bible Home'), findsOneWidget);
-    await tester.pumpWidget(const SizedBox());
-    service.dispose();
-  });
-
-  testWidgets('selected amber pill keeps a contrasting outline and tint', (
-    tester,
-  ) async {
-    SharedPreferences.setMockInitialValues({});
-    final service = ThemeService();
-    await service.setColorTheme(AppColorTheme.amber);
-    await tester.pumpWidget(
-      MaterialApp(
-        theme: service.lightTheme,
-        home: Scaffold(body: SettingsAppearanceTab(themeService: service)),
-      ),
-    );
+    expect(find.widgetWithText(ListTile, 'System Default'), findsOneWidget);
+    await tester.ensureVisible(find.widgetWithText(ListTile, 'Warm Amber'));
+    tester.widget<ListTile>(find.widgetWithText(ListTile, 'Warm Amber')).onTap!();
     await tester.pumpAndSettle();
-    final chip = tester.widget<ChoiceChip>(
-      find.widgetWithText(ChoiceChip, 'Warm Amber'),
-    );
-    expect(chip.selected, isTrue);
-    final surface = service.lightTheme.extension<AppTokens>()!.surface;
-    expect(
-      colorContrastRatio(chip.side!.color, surface),
-      greaterThanOrEqualTo(3),
-    );
-    expect(
-      colorContrastRatio(chip.side!.color, chip.selectedColor!),
-      greaterThanOrEqualTo(3),
-    );
-    expect(chip.selectedColor, isNot(AppColorTheme.amber.color));
+    expect(service.colorTheme, AppColorTheme.amber);
     await tester.pumpWidget(const SizedBox());
     service.dispose();
   });

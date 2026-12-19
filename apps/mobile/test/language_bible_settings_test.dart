@@ -1,3 +1,5 @@
+import 'package:mobile/shared/ui/channel_selection_indicator.dart';
+import 'package:mobile/shared/ui/bible_translation_list.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -115,28 +117,28 @@ void main() {
     await tester.pumpWidget(
         MaterialApp(home: BibleSettingsScreen(preferenceService: bible)));
     await tester.pumpAndSettle();
-    expect(find.textContaining('English · NASB'), findsOneWidget);
+    expect(find.byWidgetPredicate((w) => w is BibleVersionSelectionRow && w.version.id == 'NASB'), findsOneWidget);
     await tester.scrollUntilVisible(find.text('Tamil'), 250, scrollable: find.byType(Scrollable).last);
-    await tester.ensureVisible(find.text('Tamil'));
+    await tester.ensureVisible(find.text('Tamil').first);
     await tester.pumpAndSettle();
-    await tester.tap(find.text('Tamil'));
+    await tester.tap(find.text('Tamil').first);
     await tester.pumpAndSettle();
     final tamil = BibleDownloadManager.catalog
         .firstWhere((v) => canonicalBibleLanguage(v.languageCode) == 'ta');
-    await tester.ensureVisible(find.textContaining('Tamil · ${tamil.id}'));
+    await tester.ensureVisible(find.byWidgetPredicate((w) => w is BibleVersionSelectionRow && w.version.id == tamil.id));
     await tester.pumpAndSettle();
-    await tester.tap(find.textContaining('Tamil · ${tamil.id}'));
+    await tester.tap(find.byWidgetPredicate((w) => w is BibleVersionSelectionRow && w.version.id == tamil.id));
     await tester.pumpAndSettle();
     expect(bible.preferences.primaryBibleVersionId, tamil.id);
-    expect(find.byIcon(Icons.check_circle_rounded), findsOneWidget);
-    await tester.ensureVisible(find.text('Tamil'));
+    expect(find.byWidgetPredicate((w) => w is ChannelSelectionIndicator && w.selected), findsOneWidget);
+    await tester.ensureVisible(find.text('Tamil').first);
     await tester.pumpAndSettle();
-    await tester.tap(find.text('Tamil'));
+    await tester.tap(find.text('Tamil').first);
     await tester.pumpAndSettle();
-    expect(find.textContaining('Tamil · ${tamil.id}'), findsNothing);
-    await tester.tap(find.text('Tamil'));
+    expect(find.byWidgetPredicate((w) => w is BibleVersionSelectionRow && w.version.id == tamil.id), findsNothing);
+    await tester.tap(find.text('Tamil').first);
     await tester.pumpAndSettle();
-    expect(find.textContaining('Tamil · ${tamil.id}'), findsOneWidget);
+    expect(find.byWidgetPredicate((w) => w is BibleVersionSelectionRow && w.version.id == tamil.id), findsOneWidget);
   });
 
   for (final width in [320.0, 600.0, 840.0, 1400.0]) {
@@ -185,7 +187,8 @@ void main() {
     addTearDown(service.dispose);
     await tester.pumpWidget(
         MaterialApp(home: BibleSettingsScreen(preferenceService: service)));
-    expect(find.textContaining('English · NASB'), findsOneWidget);
+    expect(find.byWidgetPredicate((w) => w is BibleVersionSelectionRow && w.version.id == 'NASB'), findsOneWidget);
     expect(service.preferences.primaryBibleVersionId, 'NASB');
   });
 }
+

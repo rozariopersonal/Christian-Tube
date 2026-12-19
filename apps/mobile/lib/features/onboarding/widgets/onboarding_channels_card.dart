@@ -1,6 +1,6 @@
 import 'package:flutter/material.dart';
 
-import '../../../shared/ui/widgets/rounded_action_button.dart';
+import '../../../shared/ui/pill_search_field.dart';
 
 import '../../../core/dimens.dart';
 import '../../../core/models/channel.dart';
@@ -37,6 +37,7 @@ class OnboardingChannelsCard extends StatefulWidget {
 }
 
 class _OnboardingChannelsCardState extends State<OnboardingChannelsCard> {
+  String _query = "";
   final favourites = ChannelDirectoryFavourite.instance;
 
   @override
@@ -47,85 +48,75 @@ class _OnboardingChannelsCardState extends State<OnboardingChannelsCard> {
 
   @override
   Widget build(BuildContext context) => ListenableBuilder(
-    listenable: favourites,
-    builder: (context, _) {
-      final tokens = context.tokens;
-      final theme = Theme.of(context);
-      final bulkIds =
-          widget.bulkChannelIds ?? widget.channels.map((c) => c.id).toSet();
-      final selected = widget.selectedChannelIds;
-      final allSelected =
-          bulkIds.isNotEmpty && bulkIds.every(selected.contains);
-      final favouriteIds = favourites.ids(widget.account);
-      final groups = groupChannelsByLanguage(
-        widget.channels,
-        preferredLanguages: widget.preferredLanguages,
-      );
+        listenable: favourites,
+        builder: (context, _) {
+          final tokens = context.tokens;
+          final theme = Theme.of(context);
+          final selected = widget.selectedChannelIds;
+          final favouriteIds = favourites.ids(widget.account);
+          final query = _query.trim().toLowerCase();
+          final channels = widget.channels
+              .where((c) =>
+                  c.name.toLowerCase().contains(query) ||
+                  c.languageCodes.any((l) => l.toLowerCase().contains(query)))
+              .toList();
+          final groups = groupChannelsByLanguage(
+            channels,
+            preferredLanguages: widget.preferredLanguages,
+          );
 
-      return Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          Text(
-            'Channels in ${widget.languageNames}',
-            style: theme.textTheme.titleMedium,
-          ),
-          const SizedBox(height: AppDimens.xs),
-          Text(
-            'Choose channels to follow. You can change these later.',
-            style: theme.textTheme.bodyMedium?.copyWith(
-              color: tokens.onSurfaceMuted,
-            ),
-          ),
-          const SizedBox(height: AppDimens.sm),
-          Wrap(
-            spacing: AppDimens.sm,
-            crossAxisAlignment: WrapCrossAlignment.center,
+          return Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
               Text(
-                '${selected.length} following',
-                style: theme.textTheme.labelMedium?.copyWith(
-                  color: context.primary,
+                'Channels in ${widget.languageNames}',
+                style: theme.textTheme.titleMedium,
+              ),
+              const SizedBox(height: AppDimens.xs),
+              Text(
+                'Choose channels to follow. You can change these later.',
+                style: theme.textTheme.bodyMedium?.copyWith(
+                  color: tokens.onSurfaceMuted,
                 ),
               ),
-              if (bulkIds.isNotEmpty)
-                RoundedActionButton(
-                  variant: RoundedActionVariant.secondary,
-                  onPressed: widget.onToggleAll,
-                  child: Text(allSelected ? 'Clear all' : 'Follow all'),
-                ),
+              const SizedBox(height: AppDimens.sm),
+              PillSearchField(
+                  hintText: 'Search channels',
+                  onChanged: (q) => setState(() => _query = q)),
+              const SizedBox(height: AppDimens.sm),
+              if (widget.isLoading && widget.channels.isEmpty)
+                const Padding(
+                  padding: EdgeInsets.symmetric(vertical: AppDimens.xl),
+                  child: Center(child: CircularProgressIndicator()),
+                )
+              else if (channels.isEmpty)
+                Padding(
+                  padding: const EdgeInsets.symmetric(vertical: AppDimens.xl),
+                  child: Text(
+                    query.isNotEmpty
+                        ? 'No matching channels'
+                        : 'No starter channels in ${widget.languageNames} yet',
+                    textAlign: TextAlign.center,
+                    style: theme.textTheme.titleSmall,
+                  ),
+                )
+              else
+                for (final group in groups) ...[
+                  ChannelDirectoryHeading(group.label),
+                  for (final channel in group.channels)
+                    ChannelSelectionRow(
+                      key: ValueKey(channel.id),
+                      channel: channel,
+                      following: selected.contains(channel.id),
+                      favourite: favouriteIds.contains(channel.id),
+                      onTap: () => widget.onToggleChannel(channel.id),
+                      onFollow: () => widget.onToggleChannel(channel.id),
+                      onFavourite: () =>
+                          favourites.toggle(widget.account, channel.id),
+                    ),
+                ],
             ],
-          ),
-          if (widget.isLoading && widget.channels.isEmpty)
-            const Padding(
-              padding: EdgeInsets.symmetric(vertical: AppDimens.xl),
-              child: Center(child: CircularProgressIndicator()),
-            )
-          else if (widget.channels.isEmpty)
-            Padding(
-              padding: const EdgeInsets.symmetric(vertical: AppDimens.xl),
-              child: Text(
-                'No starter channels in ${widget.languageNames} yet',
-                textAlign: TextAlign.center,
-                style: theme.textTheme.titleSmall,
-              ),
-            )
-          else
-            for (final group in groups) ...[
-              ChannelDirectoryHeading(group.label),
-              for (final channel in group.channels)
-                ChannelSelectionRow(
-                  key: ValueKey(channel.id),
-                  channel: channel,
-                  following: selected.contains(channel.id),
-                  favourite: favouriteIds.contains(channel.id),
-                  onTap: () => widget.onToggleChannel(channel.id),
-                  onFollow: () => widget.onToggleChannel(channel.id),
-                  onFavourite: () =>
-                      favourites.toggle(widget.account, channel.id),
-                ),
-            ],
-        ],
+          );
+        },
       );
-    },
-  );
 }

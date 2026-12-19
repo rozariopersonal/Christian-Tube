@@ -130,7 +130,10 @@ void main() {
       channelService: ChannelService.forTesting(dio: buildDio(_StubAdapter())),
       preferenceService: prefService,
       deviceLanguageCode: 'en',
-      prepareBible: (version) { requested.add(version.id); return installed.future; },
+      prepareBible: (version) {
+        requested.add(version.id);
+        return installed.future;
+      },
     );
     addTearDown(controller.dispose);
     controller.toggleLanguage('ta');
@@ -177,7 +180,8 @@ void main() {
     expect(attempts, 3);
   });
 
-  test('an explicitly chosen online edition can finish without a download', () async {
+  test('an explicitly chosen online edition can finish without a download',
+      () async {
     final prefService = UserPreferenceService.forTesting(
       apiClient: buildApiClient(_StubAdapter()),
     );
@@ -186,7 +190,8 @@ void main() {
       channelService: ChannelService.forTesting(dio: buildDio(_StubAdapter())),
       preferenceService: prefService,
       deviceLanguageCode: 'en',
-      prepareBible: (_) async => throw StateError('Must not download online edition'),
+      prepareBible: (_) async =>
+          throw StateError('Must not download online edition'),
     );
     addTearDown(controller.dispose);
     controller.selectPrimaryBible('NLT');
@@ -311,7 +316,8 @@ void main() {
       },
     );
 
-    test('persists an empty Bible choice for unsupported-only languages', () async {
+    test('persists an empty Bible choice for unsupported-only languages',
+        () async {
       final channelService = ChannelService.forTesting(
         dio: buildDio(_StubAdapter()),
       );
@@ -408,7 +414,8 @@ void main() {
       expect(controller.state.currentStep, 2);
 
       // Default 'en' only shows 'en' channels (ch_5, ch_6)
-      expect(controller.filteredChannels.map((c) => c.id), equals(['ch_5', 'ch_6']));
+      expect(controller.filteredChannels.map((c) => c.id),
+          equals(['ch_5', 'ch_6']));
 
       // Add Tamil -> shows both en and ta channels
       controller.toggleLanguage('ta');
@@ -422,14 +429,17 @@ void main() {
       expect(controller.state.currentStep, 4);
       controller.selectPrimaryBible('KJV');
       expect(controller.state.primaryBibleVersionId, 'KJV');
-      expect(controller.availableBibles.any((bible) => bible.id == 'BSB'), isFalse);
+      expect(controller.availableBibles.any((bible) => bible.id == 'BSB'),
+          isFalse);
 
       controller.nextStep();
       expect(controller.state.currentStep, 5);
       controller.selectReaderFont('ta', 'NotoSerifTamil');
       controller.setReaderFontSize(20.0);
 
-      controller.nextStep();
+      for (var i = 0; i < controller.state.selectedLanguages.length + 1; i++) {
+        controller.nextStep();
+      }
       expect(controller.state.currentStep, 6);
       await controller.setThemeMode('amoled');
       await controller.setAccentColor(AppColorTheme.green);
@@ -589,7 +599,8 @@ void main() {
       expect(controller.state.currentStep, 2);
 
       // Default 'en' only shows 'en' channels (ch_5, ch_6)
-      expect(controller.filteredChannels.map((c) => c.id), equals(['ch_5', 'ch_6']));
+      expect(controller.filteredChannels.map((c) => c.id),
+          equals(['ch_5', 'ch_6']));
 
       // Add Tamil -> shows both en and ta channels
       controller.toggleLanguage('ta');
@@ -609,7 +620,9 @@ void main() {
       controller.selectReaderFont('ta', 'NotoSerifTamil');
       controller.setReaderFontSize(20.0);
 
-      controller.nextStep();
+      for (var i = 0; i < controller.state.selectedLanguages.length + 1; i++) {
+        controller.nextStep();
+      }
       expect(controller.state.currentStep, 6);
       await controller.setThemeMode('amoled');
       await controller.setAccentColor(AppColorTheme.green);

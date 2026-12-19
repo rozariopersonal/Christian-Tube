@@ -1,9 +1,9 @@
 import 'package:flutter/material.dart';
 
 import '../../../core/theme/app_tokens.dart';
-import '../../../core/color_utils.dart';
 import '../../../shared/ui/app_choice_chip.dart';
 import '../../../core/theme/theme_service.dart';
+import '../../../shared/ui/widgets/appearance_settings_list.dart';
 
 /// Appearance customization tab: accent color, theme mode, OLED black, and font.
 class SettingsAppearanceTab extends StatelessWidget {
@@ -39,113 +39,29 @@ class SettingsAppearanceTab extends StatelessWidget {
             MediaQuery.paddingOf(context).bottom + 24,
           ),
           children: [
-            _SectionHeader(
-              title: 'Color Theme & Accent',
-              color: theme.colorScheme.primary,
-            ),
-            Card(
-              margin: const EdgeInsets.symmetric(horizontal: 16, vertical: 6),
-              child: Padding(
-                padding: const EdgeInsets.all(16),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(
-                      'Choose an accent color for the entire interface:',
-                      style: TextStyle(
-                        fontSize: 13,
-                        color: tokens.onSurfaceMuted,
-                      ),
-                    ),
-                    const SizedBox(height: 14),
-                    Wrap(
-                      spacing: 12,
-                      runSpacing: 12,
-                      children: AppColorTheme.values.map((colTheme) {
-                        final isSelected = currentColorTheme == colTheme;
-                        final selectionColor =
-                            colTheme == AppColorTheme.youtubeBlack &&
-                                    tokens.isDark
-                                ? tokens.onSurface
-                                : colTheme.color;
-                        return AppChoiceChip(
-                          label: colTheme.name,
-                          selected: isSelected,
-                          selectionColor: selectionColor,
-                          selectionBorderColor: accessibleSelectionOutline(
-                            selectionColor,
-                            surface: tokens.surface,
-                            foreground: tokens.onSurface,
-                          ),
-                          onSelected: (_) =>
-                              themeService.setColorTheme(colTheme),
-                          showCheckmark: false,
-                          avatar: Container(
-                            width: 18,
-                            height: 18,
-                            decoration: BoxDecoration(
-                              shape: BoxShape.circle,
-                              color: colTheme.color,
-                              border: Border.all(color: tokens.onSurfaceMuted),
-                            ),
-                          ),
-                        );
-                      }).toList(),
-                    ),
-                  ],
-                ),
-              ),
-            ),
-            const SizedBox(height: 12),
-            _SectionHeader(
-              title: 'Theme Mode',
-              color: theme.colorScheme.primary,
-            ),
-            Card(
-              margin: const EdgeInsets.symmetric(horizontal: 16, vertical: 6),
-              child: Column(
-                children: [
-                  ListTile(
-                    leading: const Icon(Icons.settings_brightness),
-                    title: const Text('System Default'),
-                    subtitle: const Text('Match device light/dark mode'),
-                    trailing: themeService.themeMode == ThemeMode.system
-                        ? Icon(Icons.check, color: theme.colorScheme.primary)
-                        : null,
-                    onTap: () => themeService.setThemeMode(ThemeMode.system),
-                  ),
-                  const Divider(height: 1),
-                  ListTile(
-                    leading: const Icon(Icons.dark_mode_outlined),
-                    title: const Text('Dark Mode'),
-                    subtitle: const Text('Sleek dark theme for low light'),
-                    trailing: themeService.themeMode == ThemeMode.dark
-                        ? Icon(Icons.check, color: theme.colorScheme.primary)
-                        : null,
-                    onTap: () => themeService.setThemeMode(ThemeMode.dark),
-                  ),
-                  const Divider(height: 1),
-                  ListTile(
-                    leading: const Icon(Icons.light_mode_outlined),
-                    title: const Text('Light Mode'),
-                    subtitle: const Text('Bright and clean theme'),
-                    trailing: themeService.themeMode == ThemeMode.light
-                        ? Icon(Icons.check, color: theme.colorScheme.primary)
-                        : null,
-                    onTap: () => themeService.setThemeMode(ThemeMode.light),
-                  ),
-                  const Divider(height: 1),
-                  SwitchListTile(
-                    secondary: const Icon(Icons.brightness_2_outlined),
-                    title: const Text('Pure OLED Black'),
-                    subtitle: const Text(
-                      'Deep AMOLED black background in dark mode',
-                    ),
-                    value: themeService.isAmoled,
-                    activeThumbColor: theme.colorScheme.primary,
-                    onChanged: (val) => themeService.setAmoled(val),
-                  ),
-                ],
+            _SectionHeader(title: 'Color Theme & Accent', color: theme.colorScheme.primary),
+            Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 16),
+              child: AppearanceSettingsList(
+                includeSystem: true,
+                systemAmoled: themeService.isAmoled,
+                onSystemAmoledChanged: themeService.setAmoled,
+                mode: themeService.isAmoled &&
+                        themeService.themeMode == ThemeMode.dark
+                    ? 'amoled'
+                    : themeService.themeMode.name,
+                accent: currentColorTheme,
+                onAccentChanged: themeService.setColorTheme,
+                onModeChanged: (mode) async {
+                  if (mode != 'system') await themeService.setAmoled(mode == 'amoled');
+                  await themeService.setThemeMode(
+                    mode == 'system'
+                        ? ThemeMode.system
+                        : mode == 'light'
+                            ? ThemeMode.light
+                            : ThemeMode.dark,
+                  );
+                },
               ),
             ),
             const SizedBox(height: 12),

@@ -1,3 +1,4 @@
+import 'package:mobile/shared/ui/bible_translation_list.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -244,19 +245,19 @@ void main() {
       await tester.pumpAndSettle();
 
       expect(find.text('Primary Bible Version'), findsOneWidget);
-      expect(find.byIcon(Icons.check_circle_rounded), findsOneWidget);
+      expect(find.byType(BibleVersionSelectionRow), findsWidgets);
       expect(find.byType(Checkbox), findsNothing);
-      expect(find.textContaining('English · NASB'), findsOneWidget);
+      expect(find.byWidgetPredicate((w) => w is BibleVersionSelectionRow && w.version.id == 'NASB'), findsOneWidget);
 
       // Search for a translation and select its row.
       await tester.enterText(find.byType(TextField), 'KJV');
       await tester.pumpAndSettle();
-      final kjv = find.textContaining('English \u00b7 KJV');
+      final kjv = find.byWidgetPredicate((w) => w is BibleVersionSelectionRow && w.version.id == 'KJV');
       await tester.tap(kjv);
       await tester.pump();
       await tester.pump(const Duration(milliseconds: 300));
       expect(prefService.preferences.primaryBibleVersionId, equals('KJV'));
-      expect(find.byIcon(Icons.check_circle_rounded), findsOneWidget);
+      expect(find.byType(BibleVersionSelectionRow), findsWidgets);
       expect(tester.takeException(), isNull);
     });
   });

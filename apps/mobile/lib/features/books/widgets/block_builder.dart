@@ -32,8 +32,10 @@ class BookBlockWidget extends StatelessWidget {
   final List<BookHighlight> highlightCache;
   final List<BookLine> sourceLines;
   final Key Function(int pageNum, int startLine) resolveBlockKey;
-  final TapGestureRecognizer Function(ParsedScriptureRef? parsed, String refText) makeRecognizer;
-  final TapGestureRecognizer Function(BookHighlight highlight)? makeHighlightRecognizer;
+  final TapGestureRecognizer Function(
+      ParsedScriptureRef? parsed, String refText) makeRecognizer;
+  final TapGestureRecognizer Function(BookHighlight highlight)?
+      makeHighlightRecognizer;
 
   const BookBlockWidget({
     super.key,
@@ -113,7 +115,8 @@ class BookBlockWidget extends StatelessWidget {
             children: [
               if (chapBadge.isNotEmpty) ...[
                 Container(
-                  padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+                  padding:
+                      const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
                   decoration: BoxDecoration(
                     color: tokens.accent.withValues(alpha: 0.14),
                     borderRadius: BorderRadius.circular(6),
@@ -162,13 +165,15 @@ class BookBlockWidget extends StatelessWidget {
         content = Padding(
           padding: const EdgeInsets.only(top: 24, bottom: 10),
           child: Text.rich(
-            TextSpan(children: _format(block.text, textStyle: TextStyle(
-              color: tokens.accent,
-              fontSize: (appearance.fontSize + 3.0).clamp(16.0, 26.0),
-              fontWeight: FontWeight.w700,
-              letterSpacing: 0.2,
-              fontFamily: fontFamily,
-            ))),
+            TextSpan(
+                children: _format(block.text,
+                    textStyle: TextStyle(
+                      color: tokens.accent,
+                      fontSize: (appearance.fontSize + 3.0).clamp(16.0, 26.0),
+                      fontWeight: FontWeight.w700,
+                      letterSpacing: 0.2,
+                      fontFamily: fontFamily,
+                    ))),
           ),
         );
         break;
@@ -177,13 +182,15 @@ class BookBlockWidget extends StatelessWidget {
         content = Padding(
           padding: const EdgeInsets.only(top: 18, bottom: 8),
           child: Text.rich(
-            TextSpan(children: _format(block.text, textStyle: TextStyle(
-              color: tokens.accent,
-              fontSize: (appearance.fontSize + 1.5).clamp(14.0, 22.0),
-              fontWeight: FontWeight.w600,
-              letterSpacing: 0.15,
-              fontFamily: fontFamily,
-            ))),
+            TextSpan(
+                children: _format(block.text,
+                    textStyle: TextStyle(
+                      color: tokens.accent,
+                      fontSize: (appearance.fontSize + 1.5).clamp(14.0, 22.0),
+                      fontWeight: FontWeight.w600,
+                      letterSpacing: 0.15,
+                      fontFamily: fontFamily,
+                    ))),
           ),
         );
         break;
@@ -196,7 +203,8 @@ class BookBlockWidget extends StatelessWidget {
             color: isHighlighted
                 ? tokens.accent.withValues(alpha: 0.14)
                 : appearance.surfaceVariant(tokens).withValues(alpha: 0.7),
-            borderRadius: const BorderRadius.horizontal(right: Radius.circular(8)),
+            borderRadius:
+                const BorderRadius.horizontal(right: Radius.circular(8)),
             border: Border(
               left: BorderSide(color: tokens.accent, width: 3.5),
             ),
@@ -207,6 +215,7 @@ class BookBlockWidget extends StatelessWidget {
               fontStyle: FontStyle.italic,
               fontSize: appearance.fontSize,
               height: appearance.lineHeight,
+              letterSpacing: appearance.letterSpacing,
               fontFamily: fontFamily,
             ),
           ),
