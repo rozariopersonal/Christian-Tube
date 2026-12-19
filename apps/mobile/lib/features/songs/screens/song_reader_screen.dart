@@ -306,7 +306,7 @@ class _SongReaderScreenState extends State<SongReaderScreen> {
                             child: Text(
                               langLabel,
                               style: TextStyle(
-                                color: tokens.accent,
+                                color: tokens.accentText,
                                 fontSize: 11,
                                 fontWeight: FontWeight.w700,
                               ),

@@ -155,7 +155,7 @@ class ChannelFollowButton extends StatelessWidget {
     return ElevatedButton(
       style: ElevatedButton.styleFrom(
         backgroundColor: isFollowed ? context.accent : tokens.surfaceVariant,
-        foregroundColor: isFollowed ? tokens.onScrim : tokens.onSurface,
+        foregroundColor: isFollowed ? tokens.onAccent : tokens.onSurface,
         elevation: 0,
         padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
         minimumSize: const Size(48, 36),

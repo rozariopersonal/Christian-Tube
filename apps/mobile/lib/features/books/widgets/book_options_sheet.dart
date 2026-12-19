@@ -104,7 +104,7 @@ class BookOptionsSheet extends StatelessWidget {
               else
                 ListTile(
                   contentPadding: EdgeInsets.zero,
-                  leading: Icon(Icons.download_rounded, color: tokens.accent),
+                  leading: Icon(Icons.download_rounded, color: tokens.accentText),
                   title: Text('Download Book (${book.downloadSizeFormatted})',
                       style: TextStyle(color: tokens.onSurface)),
                   onTap: onDownload,

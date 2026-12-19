@@ -203,7 +203,7 @@ class _VoiceFeedbackSheetState extends State<VoiceFeedbackSheet> {
                               mainAxisSize: MainAxisSize.min,
                               children: [
                                 Icon(Icons.location_on,
-                                    size: 15, color: tokens.accent),
+                                    size: 15, color: tokens.accentText),
                                 const SizedBox(width: 6),
                                 Flexible(
                                   child: Text(

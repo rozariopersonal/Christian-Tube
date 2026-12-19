@@ -99,7 +99,7 @@ class _SavedScripturesScreenState extends State<SavedScripturesScreen> {
         elevation: 0,
         title: Row(
           children: [
-            Icon(Icons.bookmark_rounded, color: tokens.accent, size: 22),
+            Icon(Icons.bookmark_rounded, color: tokens.accentText, size: 22),
             const SizedBox(width: 8),
             const Text(
               'Saved Scriptures',
@@ -116,7 +116,7 @@ class _SavedScripturesScreenState extends State<SavedScripturesScreen> {
                 child: Text(
                   '${_cards.length}',
                   style: TextStyle(
-                    color: tokens.accent,
+                    color: tokens.accentText,
                     fontWeight: FontWeight.bold,
                     fontSize: 12,
                   ),
@@ -171,7 +171,7 @@ class _SavedScripturesScreenState extends State<SavedScripturesScreen> {
               child: Icon(
                 Icons.bookmark_border_rounded,
                 size: 56,
-                color: tokens.accent,
+                color: tokens.accentText,
               ),
             ),
             const SizedBox(height: 20),
@@ -246,7 +246,7 @@ class _SavedScripturesScreenState extends State<SavedScripturesScreen> {
                       child: Text(
                         version,
                         style: TextStyle(
-                          color: tokens.accent,
+                          color: tokens.accentText,
                           fontWeight: FontWeight.w800,
                           fontSize: 11,
                         ),

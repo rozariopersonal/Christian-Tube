@@ -253,7 +253,7 @@ class _ArticleBrowserScreenState extends State<ArticleBrowserScreen> {
                       child: Text(
                         '${yearGroup.value.length}',
                         style: TextStyle(
-                          color: tokens.accent,
+                          color: tokens.accentText,
                           fontSize: 12,
                           fontWeight: FontWeight.w600,
                         ),

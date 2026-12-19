@@ -412,7 +412,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
                           Row(
                             children: [
                               Icon(Icons.admin_panel_settings,
-                                  color: context.tokens.accent, size: 20),
+                                  color: context.tokens.accentText, size: 20),
                               const SizedBox(width: 8),
                               Text('Admin Console',
                                   style: TextStyle(
@@ -425,7 +425,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
                           ListTile(
                             contentPadding: EdgeInsets.zero,
                             leading: Icon(Icons.people_alt_outlined,
-                                color: context.tokens.accent),
+                                color: context.tokens.accentText),
                             title: const Text('User Management',
                                 style: TextStyle(
                                     fontWeight: FontWeight.bold, fontSize: 13)),
@@ -440,7 +440,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
                           ListTile(
                             contentPadding: EdgeInsets.zero,
                             leading: Icon(Icons.analytics_outlined,
-                                color: context.tokens.accent),
+                                color: context.tokens.accentText),
                             title: const Text('Analytics Heatmap',
                                 style: TextStyle(
                                     fontWeight: FontWeight.bold, fontSize: 13)),
@@ -516,13 +516,6 @@ class _ProfileScreenState extends State<ProfileScreen> {
 
                 const Divider(height: 24),
 
-                ListTile(
-                  leading: Icon(Icons.auto_awesome_outlined, color: context.accent),
-                  title: const Text('Ask AI settings'),
-                  subtitle: const Text('Language and response detail'),
-                  trailing: const Icon(Icons.chevron_right_rounded),
-                  onTap: () => context.push('/profile/ask-ai'),
-                ),
                 // Watch Later Section
                 ListTile(
                   contentPadding: const EdgeInsets.symmetric(horizontal: 16),
@@ -534,7 +527,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
                       borderRadius: BorderRadius.circular(10),
                     ),
                     child: Icon(Icons.watch_later_rounded,
-                        color: context.tokens.accent),
+                        color: context.tokens.accentText),
                   ),
                   title: const Text('Watch Later',
                       style:
@@ -563,7 +556,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
                       borderRadius: BorderRadius.circular(10),
                     ),
                     child: Icon(Icons.bookmark_rounded,
-                        color: context.tokens.accent),
+                        color: context.tokens.accentText),
                   ),
                   title: const Text('Saved Scriptures & Verses',
                       style:
@@ -595,7 +588,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
                         borderRadius: BorderRadius.circular(10),
                       ),
                       child: Icon(Icons.download_for_offline_rounded,
-                          color: context.tokens.accent),
+                          color: context.tokens.accentText),
                     ),
                     title: const Text('Offline Library & Downloads',
                         style: TextStyle(
@@ -666,7 +659,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
                           borderRadius: BorderRadius.circular(8),
                         ),
                         child: Icon(Icons.playlist_play,
-                            color: context.tokens.accent),
+                            color: context.tokens.accentText),
                       ),
                       title: Text(p.title,
                           style: const TextStyle(

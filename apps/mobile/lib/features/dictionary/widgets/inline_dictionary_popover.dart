@@ -204,7 +204,7 @@ class _InlineDictionaryPopoverState extends State<InlineDictionaryPopover> {
                         Text(
                           _entries.first.phonetic,
                           style: TextStyle(
-                            color: tokens.accent,
+                            color: tokens.accentText,
                             fontSize: 13,
                             fontStyle: FontStyle.italic,
                           ),
@@ -303,7 +303,7 @@ class _InlineDictionaryPopoverState extends State<InlineDictionaryPopover> {
         child: Column(
           mainAxisSize: MainAxisSize.min,
           children: [
-            Icon(Icons.download_for_offline_rounded, size: 36, color: tokens.accent),
+            Icon(Icons.download_for_offline_rounded, size: 36, color: tokens.accentText),
             const SizedBox(height: 10),
             Text(
               '${meta.name} Not Downloaded',
@@ -330,7 +330,7 @@ class _InlineDictionaryPopoverState extends State<InlineDictionaryPopover> {
               const SizedBox(height: 8),
               Text(
                 'Downloading ${(progress * 100).toInt()}%...',
-                style: TextStyle(color: tokens.accent, fontSize: 12),
+                style: TextStyle(color: tokens.accentText, fontSize: 12),
               ),
             ] else
               FilledButton.icon(
@@ -363,7 +363,7 @@ class _InlineDictionaryPopoverState extends State<InlineDictionaryPopover> {
                 child: Text(
                   entry.partOfSpeech.toLowerCase(),
                   style: TextStyle(
-                    color: tokens.accent,
+                    color: tokens.accentText,
                     fontSize: 11,
                     fontWeight: FontWeight.w600,
                   ),

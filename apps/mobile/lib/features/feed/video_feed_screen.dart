@@ -744,7 +744,7 @@ class _VideoFeedScreenState extends State<VideoFeedScreen> {
             child: Icon(
               Icons.check_circle_outline_rounded,
               size: 32,
-              color: tokens.accent,
+              color: tokens.accentText,
             ),
           ),
           const SizedBox(height: 14),

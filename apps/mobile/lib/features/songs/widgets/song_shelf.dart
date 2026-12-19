@@ -92,7 +92,7 @@ class _SongShelfTile extends StatelessWidget {
                   color: tokens.accent.withValues(alpha: 0.14),
                   borderRadius: BorderRadius.circular(8),
                 ),
-                child: Icon(Icons.music_note_rounded, color: tokens.accent, size: 17),
+                child: Icon(Icons.music_note_rounded, color: tokens.accentText, size: 17),
               ),
               Column(
                 crossAxisAlignment: CrossAxisAlignment.start,

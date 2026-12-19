@@ -9,7 +9,6 @@ import '../../auth/auth_service.dart';
 import '../adapters/seed_audio_catalog.dart';
 import '../controllers/audio_library_controller.dart';
 import '../controllers/audio_player_controller.dart';
-import '../models/audio_series.dart';
 import '../widgets/audio_continue_listening_card.dart';
 import '../widgets/audio_search_screen.dart';
 import '../widgets/audio_series_list_tile.dart';

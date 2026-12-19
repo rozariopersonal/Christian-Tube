@@ -71,7 +71,7 @@ class ScriptureShareModal extends StatelessWidget {
                 Row(
                   children: [
                     Icon(Icons.auto_awesome,
-                        color: tokens.accent, size: 20),
+                        color: tokens.accentText, size: 20),
                     const SizedBox(width: 8),
                     Text(
                       'Generated Graphic Card',

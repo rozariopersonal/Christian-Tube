@@ -168,7 +168,7 @@ class BibleVersionInfoSheet extends StatelessWidget {
                   child: Text(
                     'Default Translation',
                     style: TextStyle(
-                      color: tokens.accent,
+                      color: tokens.accentText,
                       fontWeight: FontWeight.w600,
                       fontSize: 12,
                     ),
@@ -245,7 +245,7 @@ class BibleVersionInfoSheet extends StatelessWidget {
               child: Text(
                 meta.sourceUrl!,
                 style: TextStyle(
-                  color: tokens.accent,
+                  color: tokens.accentText,
                   fontSize: 12,
                   decoration: TextDecoration.underline,
                 ),

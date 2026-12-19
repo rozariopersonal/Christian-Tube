@@ -408,7 +408,7 @@ class _VerseActionBarState extends State<VerseActionBar> {
               child: Text(
                 'Save Note',
                 style: TextStyle(
-                  color: tokens.accent,
+                  color: tokens.accentText,
                   fontWeight: FontWeight.w600,
                   fontSize: 13,
                 ),

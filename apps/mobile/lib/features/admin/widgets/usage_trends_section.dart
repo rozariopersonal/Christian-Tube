@@ -49,7 +49,7 @@ class UsageTrendsSection extends StatelessWidget {
             children: [
               Row(
                 children: [
-                  Icon(Icons.insights_rounded, size: 20, color: tokens.accent),
+                  Icon(Icons.insights_rounded, size: 20, color: tokens.accentText),
                   const SizedBox(width: 8),
                   Expanded(
                     child: Text(
@@ -195,7 +195,7 @@ class _EmptyTrendsCard extends StatelessWidget {
               color: tokens.accent.withValues(alpha: 0.14),
               borderRadius: BorderRadius.circular(10),
             ),
-            child: Icon(Icons.schedule_outlined, size: 20, color: tokens.accent),
+            child: Icon(Icons.schedule_outlined, size: 20, color: tokens.accentText),
           ),
           const SizedBox(width: 12),
           Expanded(

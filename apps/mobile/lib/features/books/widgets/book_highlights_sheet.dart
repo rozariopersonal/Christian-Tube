@@ -119,7 +119,7 @@ class _BookHighlightsSheetState extends State<BookHighlightsSheet> {
           ),
           Row(
             children: [
-              Icon(Icons.edit_note_rounded, color: tokens.accent, size: 24),
+              Icon(Icons.edit_note_rounded, color: tokens.accentText, size: 24),
               const SizedBox(width: 10),
               Expanded(
                 child: Text(
@@ -207,7 +207,7 @@ class _BookHighlightsSheetState extends State<BookHighlightsSheet> {
                                         Text(
                                           'Page ${h.pageNumber}',
                                           style: TextStyle(
-                                            color: tokens.accent,
+                                            color: tokens.accentText,
                                             fontSize: 12,
                                             fontWeight: FontWeight.w600,
                                           ),

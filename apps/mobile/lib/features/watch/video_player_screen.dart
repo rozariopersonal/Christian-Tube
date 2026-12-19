@@ -1068,84 +1068,6 @@ class _VideoPlayerScreenState extends State<VideoPlayerScreen>
     );
   }
 
-  // ── Top Navigation Bar ─────────────────────────────────────────────────────
-  PreferredSizeWidget _buildAppBar(BuildContext context) {
-    final tokens = context.tokens;
-    return AppBar(
-      elevation: 0,
-      scrolledUnderElevation: 1,
-      backgroundColor: tokens.background,
-      automaticallyImplyLeading: false,
-      titleSpacing: 16,
-      title: Row(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          Icon(Icons.play_circle_fill, color: context.primary, size: 24),
-          const SizedBox(width: 8),
-          Flexible(
-            child: Text(
-              AppConfig.appName.isNotEmpty
-                  ? AppConfig.appName
-                  : 'ChristianApp',
-              maxLines: 1,
-              overflow: TextOverflow.ellipsis,
-              style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 16),
-            ),
-          ),
-        ],
-      ),
-      actions: needsCollapsedActions(MediaQuery.sizeOf(context).width)
-          ? [
-              PopupMenuButton<String>(
-                icon: const Icon(Icons.more_vert),
-                tooltip: 'More',
-                onSelected: (value) {
-                  switch (value) {
-                    case 'share':
-                      _shareVideo();
-                      break;
-                    case 'youtube':
-                      _openInYouTubeApp();
-                      break;
-                  }
-                },
-                itemBuilder: (context) => [
-                  if (_video != null)
-                    const PopupMenuItem(
-                      value: 'share',
-                      child: ListTile(
-                        leading: Icon(Icons.share_outlined),
-                        title: Text('Share'),
-                        contentPadding: EdgeInsets.zero,
-                      ),
-                    ),
-                  const PopupMenuItem(
-                    value: 'youtube',
-                    child: ListTile(
-                      leading: Icon(Icons.open_in_new_rounded),
-                      title: Text('Watch on YouTube'),
-                      contentPadding: EdgeInsets.zero,
-                    ),
-                  ),
-                ],
-              ),
-            ]
-          : [
-              if (_video != null)
-                IconButton(
-                  icon: const Icon(Icons.share_outlined),
-                  tooltip: 'Share',
-                  onPressed: _shareVideo,
-                ),
-              IconButton(
-                icon: const Icon(Icons.open_in_new_rounded),
-                tooltip: 'Watch on YouTube',
-                onPressed: _openInYouTubeApp,
-              ),
-            ],
-    );
-  }
-
   // ── Compact (Phone Portrait) Layout ────────────────────────────────────────
   Widget _buildCompactLayout(BuildContext context, Widget player) {
     final tokens = context.tokens;
@@ -1463,7 +1385,7 @@ class _VideoPlayerScreenState extends State<VideoPlayerScreen>
                   backgroundColor:
                       isSubscribed ? tokens.surfaceVariant : context.accent,
                   foregroundColor:
-                      isSubscribed ? tokens.onSurface : tokens.onScrim,
+                      isSubscribed ? tokens.onSurface : tokens.onAccent,
                   elevation: 0,
                   shape: RoundedRectangleBorder(
                     borderRadius: BorderRadius.circular(20),

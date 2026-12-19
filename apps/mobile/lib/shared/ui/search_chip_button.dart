@@ -19,6 +19,8 @@ class SearchChipButton extends StatelessWidget {
   final bool enabled;
   final bool isLoading;
   final double? maxWidth;
+  final Color? backgroundColor;
+  final double labelFontSize;
   final String? semanticLabel;
   final VoidCallback? onTap;
   final EdgeInsetsGeometry padding;
@@ -36,6 +38,8 @@ class SearchChipButton extends StatelessWidget {
     this.enabled = true,
     this.isLoading = false,
     this.maxWidth,
+    this.backgroundColor,
+    this.labelFontSize = 13,
     this.semanticLabel,
     this.onTap,
     this.padding = const EdgeInsets.symmetric(horizontal: 12, vertical: 7),
@@ -51,10 +55,12 @@ class SearchChipButton extends StatelessWidget {
     final selBg = useOnboardingStyle
         ? scheme.primary
         : (accentSelected ? context.accent : tokens.onSurface);
-    final selFg = useOnboardingStyle || accentSelected
+    final selFg = useOnboardingStyle
         ? scheme.onPrimary
-        : tokens.surface;
-    final bgColor = selected ? selBg : tokens.surfaceVariant;
+        : accentSelected
+            ? tokens.onAccent
+            : tokens.surface;
+    final bgColor = selected ? selBg : backgroundColor ?? tokens.surfaceVariant;
     final fgColor = selected ? selFg : tokens.onSurfaceMuted;
     final activeFg = selected ? selFg : tokens.onSurface;
     final labelColor = outlined || useOnboardingStyle ? activeFg : fgColor;
@@ -88,7 +94,7 @@ class SearchChipButton extends StatelessWidget {
               maxLines: 1,
               overflow: TextOverflow.ellipsis,
               style: TextStyle(
-                fontSize: 13,
+                fontSize: labelFontSize,
                 fontWeight: useOnboardingStyle
                     ? (selected ? FontWeight.w600 : FontWeight.w500)
                     : (selected ? FontWeight.bold : FontWeight.w600),

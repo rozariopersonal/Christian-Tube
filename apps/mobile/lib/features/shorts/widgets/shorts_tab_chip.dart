@@ -21,9 +21,7 @@ class ShortsTabChip extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final accent = context.accent;
-    final onAccent = accent.computeLuminance() > 0.45
-        ? context.tokens.scrim
-        : context.tokens.onScrim;
+    final onAccent = context.tokens.onAccent;
     return GestureDetector(
       onTap: onTap,
       child: AnimatedContainer(

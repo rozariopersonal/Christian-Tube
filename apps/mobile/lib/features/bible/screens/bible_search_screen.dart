@@ -5,10 +5,9 @@ import 'package:flutter/material.dart';
 import '../../../core/layout/content_width.dart';
 import '../../../core/theme/app_tokens.dart';
 import '../../../shared/ui/bible_version_pill.dart';
-import '../../../shared/ui/app_choice_chip.dart';
+import '../../../shared/ui/search_chip_button.dart';
 import '../../../shared/ui/pill_search_field.dart';
 import '../../../shared/ui/search_layout.dart';
-import '../../books/services/scripture_ref_parser.dart';
 import '../../sermon_moments/services/search_history_service.dart';
 import '../../sermon_moments/widgets/search_history_list.dart';
 import '../controllers/bible_search_controller.dart';
@@ -187,13 +186,35 @@ class _BibleSearchScreenState extends State<BibleSearchScreen> {
             onClear: _clearSearch,
           ),
           controls: showResults
-              ? _FilterBar(
-                  scopes: _controller.availableScopes,
-                  selectedScope: state.scope,
-                  activeVersionId: state.versionId,
-                  currentBookLabel: _controller.currentBookName,
-                  onSelectScope: _controller.setScope,
-                  onSelectVersion: _controller.setVersion,
+              ? Wrap(
+                  spacing: 8,
+                  runSpacing: 8,
+                  crossAxisAlignment: WrapCrossAlignment.center,
+                  children: [
+                    BibleVersionPill(
+                      activeVersionId: state.versionId,
+                      onSelectVersion: _controller.setVersion,
+                      showFullVersionName: true,
+                      showTranslationPrefix: false,
+                      showLeadingIcon: false,
+                      showNativeScript: false,
+                    ),
+                    if (state.directRef != null)
+                      SearchChipButton(
+                        label: 'Go to ${state.directRef!.bookName} ${state.directRef!.chapter}:${state.directRef!.startVerse}',
+                        icon: Icons.menu_book,
+                        selected: true,
+                        accentSelected: true,
+                        onTap: () => _openReference(
+                          BibleReference(
+                            bookNumber: state.directRef!.bookNumber,
+                            chapter: state.directRef!.chapter,
+                            verse: state.directRef!.startVerse,
+                            versionId: state.versionId,
+                          ),
+                        ),
+                      ),
+                  ],
                 )
               : null,
           body:
@@ -238,23 +259,6 @@ class _BibleSearchScreenState extends State<BibleSearchScreen> {
 
     return CustomScrollView(
       slivers: [
-        if (directRef != null)
-          SliverPadding(
-            padding: const EdgeInsets.only(bottom: 8),
-            sliver: SliverToBoxAdapter(
-              child: _DirectRefCard(
-                directRef: directRef,
-                onTap: () => _openReference(
-                  BibleReference(
-                    bookNumber: directRef.bookNumber,
-                    chapter: directRef.chapter,
-                    verse: directRef.startVerse,
-                    versionId: state.versionId,
-                  ),
-                ),
-              ),
-            ),
-          ),
         if (state.isSearching)
           const SliverFillRemaining(
             hasScrollBody: false,
@@ -336,123 +340,6 @@ class _BibleSearchScreenState extends State<BibleSearchScreen> {
           ),
         ],
       ],
-    );
-  }
-}
-
-class _FilterBar extends StatelessWidget {
-  final List<BibleSearchScope> scopes;
-  final BibleSearchScope selectedScope;
-  final String activeVersionId;
-  final String? currentBookLabel;
-  final ValueChanged<BibleSearchScope> onSelectScope;
-  final ValueChanged<String> onSelectVersion;
-
-  const _FilterBar({
-    required this.scopes,
-    required this.selectedScope,
-    required this.activeVersionId,
-    this.currentBookLabel,
-    required this.onSelectScope,
-    required this.onSelectVersion,
-  });
-
-  @override
-  Widget build(BuildContext context) {
-    final options = [
-      BibleSearchScope.all,
-      if (scopes.contains(BibleSearchScope.book)) BibleSearchScope.book,
-      if (scopes.contains(BibleSearchScope.ot)) BibleSearchScope.ot,
-      if (scopes.contains(BibleSearchScope.nt)) BibleSearchScope.nt,
-    ];
-    return SingleChildScrollView(
-      scrollDirection: Axis.horizontal,
-      child: Row(
-        children: [
-          for (final scope in options) ...[
-            AppChoiceChip(
-              label: scope == BibleSearchScope.book
-                  ? currentBookLabel ?? scope.label
-                  : scope.label,
-              selected: scope == selectedScope,
-              showCheckmark: false,
-              onSelected: (_) => onSelectScope(scope),
-            ),
-            const SizedBox(width: 8),
-          ],
-          BibleVersionPill(
-            activeVersionId: activeVersionId,
-            onSelectVersion: onSelectVersion,
-            showFullVersionName: true,
-            showTranslationPrefix: false,
-            showLeadingIcon: false,
-            showNativeScript: false,
-          ),
-        ],
-      ),
-    );
-  }
-}
-
-class _DirectRefCard extends StatelessWidget {
-  final ParsedScriptureRef directRef;
-  final VoidCallback onTap;
-
-  const _DirectRefCard({required this.directRef, required this.onTap});
-
-  @override
-  Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    final tokens = context.tokens;
-    final refText =
-        '${directRef.bookName} ${directRef.chapter}:${directRef.startVerse}';
-
-    return Material(
-      color: theme.colorScheme.primaryContainer.withValues(alpha: 0.4),
-      borderRadius: BorderRadius.circular(12),
-      child: InkWell(
-        onTap: onTap,
-        borderRadius: BorderRadius.circular(12),
-        child: Container(
-          padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
-          decoration: BoxDecoration(
-            borderRadius: BorderRadius.circular(12),
-            border: Border.all(
-              color: theme.colorScheme.primary.withValues(alpha: 0.45),
-            ),
-          ),
-          child: Row(
-            children: [
-              Icon(Icons.menu_book, color: theme.colorScheme.primary),
-              const SizedBox(width: 12),
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(
-                      'Go to $refText',
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: theme.textTheme.titleSmall?.copyWith(
-                        fontWeight: FontWeight.w700,
-                      ),
-                    ),
-                    Text(
-                      'Open passage directly in Bible reader',
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: theme.textTheme.bodySmall?.copyWith(
-                        color: tokens.onSurfaceMuted,
-                      ),
-                    ),
-                  ],
-                ),
-              ),
-              Icon(Icons.arrow_forward, color: theme.colorScheme.primary),
-            ],
-          ),
-        ),
-      ),
     );
   }
 }

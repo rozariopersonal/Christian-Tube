@@ -618,7 +618,7 @@ class _ArticleReaderScreenState extends State<ArticleReaderScreen> {
           child: Text(
             'WORD FOR THE WEEK • ${widget.lang.toUpperCase()}',
             style: TextStyle(
-              color: tokens.accent,
+              color: tokens.accentText,
               fontSize: 11,
               fontWeight: FontWeight.w700,
               letterSpacing: 0.6,
@@ -720,11 +720,11 @@ class _ArticleReaderScreenState extends State<ArticleReaderScreen> {
             ),
             TextButton.icon(
               onPressed: _shareArticle,
-              icon: Icon(Icons.share_rounded, size: 16, color: tokens.accent),
+              icon: Icon(Icons.share_rounded, size: 16, color: tokens.accentText),
               label: Text(
                 l10n?.share ?? 'Share',
                 style: TextStyle(
-                  color: tokens.accent,
+                  color: tokens.accentText,
                   fontWeight: FontWeight.w600,
                 ),
               ),

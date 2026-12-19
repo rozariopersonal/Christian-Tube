@@ -127,7 +127,7 @@ class _VerseConceptCardState extends State<VerseConceptCard> {
                 Text(
                   'Word Meaning (Definition)',
                   style: TextStyle(
-                    color: tokens.accent,
+                    color: tokens.accentText,
                     fontSize: 12,
                     fontWeight: FontWeight.w600,
                     letterSpacing: 0.5,
@@ -149,7 +149,7 @@ class _VerseConceptCardState extends State<VerseConceptCard> {
                 Text(
                   'Concept Title',
                   style: TextStyle(
-                    color: tokens.accent,
+                    color: tokens.accentText,
                     fontSize: 12,
                     fontWeight: FontWeight.w600,
                     letterSpacing: 0.5,
@@ -226,7 +226,7 @@ class _VerseConceptCardState extends State<VerseConceptCard> {
                                     'Deep Dive (Biblical & Historical Context)',
                                     overflow: TextOverflow.ellipsis,
                                     style: TextStyle(
-                                      color: tokens.accent,
+                                      color: tokens.accentText,
                                       fontSize: 13,
                                       fontWeight: FontWeight.w500,
                                     ),
@@ -235,7 +235,7 @@ class _VerseConceptCardState extends State<VerseConceptCard> {
                                 const SizedBox(width: 4),
                                 Icon(
                                   _isExpanded ? Icons.keyboard_arrow_up : Icons.keyboard_arrow_down,
-                                  color: tokens.accent,
+                                  color: tokens.accentText,
                                   size: 16,
                                 ),
                               ],
@@ -247,7 +247,7 @@ class _VerseConceptCardState extends State<VerseConceptCard> {
                       IconButton(
                         tooltip: 'Copy concept',
                         onPressed: _copyToClipboard,
-                        icon: Icon(Icons.content_copy_outlined, size: 18, color: tokens.accent),
+                        icon: Icon(Icons.content_copy_outlined, size: 18, color: tokens.accentText),
                         padding: EdgeInsets.zero,
                         constraints: const BoxConstraints(),
                         style: IconButton.styleFrom(

@@ -481,7 +481,7 @@ class _ContentFilterSheetState extends State<ContentFilterSheet> {
                     child: FilledButton(
                       style: FilledButton.styleFrom(
                         backgroundColor: tokens.accent,
-                        foregroundColor: theme.colorScheme.onPrimary,
+                        foregroundColor: tokens.onAccent,
                         minimumSize: const Size(0, 48),
                         shape: const StadiumBorder(),
                       ),

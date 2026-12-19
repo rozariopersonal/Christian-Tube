@@ -123,7 +123,7 @@ class BookLineItem extends StatelessWidget {
                   child: Text(
                     badge.toUpperCase(),
                     style: TextStyle(
-                      color: tokens.accent,
+                      color: tokens.accentText,
                       fontSize: 12,
                       fontWeight: FontWeight.w700,
                       letterSpacing: 1.5,
