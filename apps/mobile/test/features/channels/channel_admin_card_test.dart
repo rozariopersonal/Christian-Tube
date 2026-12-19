@@ -3,6 +3,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:mobile/core/models/channel.dart';
 import 'package:mobile/core/theme/app_tokens.dart';
 import 'package:mobile/features/channels/widgets/channel_admin_card.dart';
+import 'package:mobile/shared/ui/app_choice_chip.dart';
 import 'package:mobile/shared/ui/channel_admin_actions.dart';
 
 void main() {
@@ -18,7 +19,7 @@ void main() {
         [channels[0]]);
     expect(filterAdminChannels(channels, ChannelAdminFilter.suspended, {}),
         [channels[1]]);
-    expect(filterAdminChannels(channels, ChannelAdminFilter.all, {}), channels);
+    expect(filterAdminChannels(channels, null, {}), channels);
     expect(filterAdminChannels(channels, ChannelAdminFilter.favorites, {}),
         isEmpty);
   });
@@ -30,7 +31,7 @@ void main() {
         tester.view.devicePixelRatio = 1;
         tester.view.physicalSize = Size(width, 900);
         addTearDown(tester.view.reset);
-        var selected = ChannelAdminFilter.following;
+        ChannelAdminFilter? selected = ChannelAdminFilter.following;
         await tester.pumpWidget(MaterialApp(
           theme: ThemeData(
             brightness: tokens.isDark ? Brightness.dark : Brightness.light,
@@ -60,13 +61,17 @@ void main() {
         ));
         expect(
             tester
-                .widget<FilterChip>(
-                    find.widgetWithText(FilterChip, 'Following'))
+                .widget<AppChoiceChip>(
+                    find.widgetWithText(AppChoiceChip, 'Following'))
                 .selected,
             isTrue);
-        await tester.tap(find.widgetWithText(FilterChip, 'Favorites'));
+        await tester.tap(find.widgetWithText(AppChoiceChip, 'Favorites'));
         await tester.pumpAndSettle();
         expect(selected, ChannelAdminFilter.favorites);
+        await tester.tap(find.widgetWithText(AppChoiceChip, 'Favorites'));
+        await tester.pumpAndSettle();
+        expect(selected, isNull);
+        expect(find.text('All'), findsNothing);
         final menu = find.byTooltip('Channel options');
         expect(
             tester.getCenter(menu).dy,
