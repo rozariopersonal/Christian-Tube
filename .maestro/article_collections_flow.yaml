@@ -1,0 +1,31 @@
+appId: org.rozario.christiantube.mobile
+---
+- launchApp:
+    clearState: true
+- tapOn:
+    text: "Later"
+    optional: true
+- tapOn:
+    text: "Start Exploring"
+    optional: true
+- tapOn:
+    id: "tab_Library"
+- tapOn: "Articles"
+- extendedWaitUntil:
+    visible:
+      id: ".*article_favourite_.*"
+    timeout: 30000
+- tapOn:
+    id: ".*article_favourite_.*"
+    index: 0
+- tapOn:
+    id: ".*article_later_.*"
+    index: 0
+- tapOn:
+    text: "Favourites"
+- tapOn:
+    id: ".*article_card_.*"
+    index: 0
+- assertVisible: "Ask AI"
+- pressKey: Back
+- assertVisible: "Favourites"

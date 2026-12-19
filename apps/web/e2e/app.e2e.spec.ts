@@ -488,8 +488,9 @@ test('article collections retain favourites and completed readings', async ({ pa
   await mockBackendAndCdn(page);
   await page.goto('/articles');
   await expect(page.getByRole('link', { name: 'Walking in Humility' })).toBeVisible();
-  const favourite = page.getByRole('button', { name: 'Favourite', exact: true });
-  const later = page.getByRole('button', { name: 'Read later', exact: true });
+  const card = page.locator('article.article-card');
+  const favourite = card.getByRole('button', { name: 'Favourite', exact: true });
+  const later = card.getByRole('button', { name: 'Read later', exact: true });
   await favourite.click();
   await later.click();
   await page.getByRole('button', { name: 'Favourites', exact: true }).click();

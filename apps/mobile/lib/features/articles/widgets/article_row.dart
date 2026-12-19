@@ -23,71 +23,77 @@ class ArticleRow extends StatelessWidget {
     final t = context.tokens;
     final c = ArticleCollections.instance;
     final key = c.key(entry.lang, entry.id);
-    return Padding(
-      padding: compactGridPadding
-          ? EdgeInsets.zero
-          : const EdgeInsets.symmetric(horizontal: AppDimens.lg, vertical: 6),
-      child: Material(
-        color: t.surface,
-        shape: RoundedRectangleBorder(
-            borderRadius: BorderRadius.circular(AppDimens.radiusLg),
-            side: BorderSide(color: t.surfaceBorder)),
-        child: InkWell(
-          borderRadius: BorderRadius.circular(AppDimens.radiusLg),
-          onTap: onTap,
-          child: Padding(
-            padding: const EdgeInsets.all(AppDimens.md),
-            child: ListenableBuilder(
-                listenable: c,
-                builder: (context, _) {
-                  final p =
-                      ((c.state(key)['progress'] as Map?)?['percent'] as num? ??
+    return Semantics(
+        identifier: 'article_card_${entry.lang}_${entry.id}',
+        child: Padding(
+          padding: compactGridPadding
+              ? EdgeInsets.zero
+              : const EdgeInsets.symmetric(
+                  horizontal: AppDimens.lg, vertical: 6),
+          child: Material(
+            color: t.surface,
+            shape: RoundedRectangleBorder(
+                borderRadius: BorderRadius.circular(AppDimens.radiusLg),
+                side: BorderSide(color: t.surfaceBorder)),
+            child: InkWell(
+              borderRadius: BorderRadius.circular(AppDimens.radiusLg),
+              onTap: onTap,
+              child: Padding(
+                padding: const EdgeInsets.all(AppDimens.md),
+                child: ListenableBuilder(
+                    listenable: c,
+                    builder: (context, _) {
+                      final p = ((c.state(key)['progress'] as Map?)?['percent']
+                                  as num? ??
                               0)
                           .toDouble();
-                  return Row(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        ArticleProgressAvatar(progress: p / 100),
-                        const SizedBox(width: AppDimens.md),
-                        Expanded(
-                            child: Column(
-                                crossAxisAlignment: CrossAxisAlignment.start,
-                                children: [
-                              Text(entry.title,
-                                  maxLines: compactGridPadding ? 3 : null,
-                                  overflow: compactGridPadding
-                                      ? TextOverflow.ellipsis
-                                      : null,
-                                  style: Theme.of(context)
-                                      .textTheme
-                                      .bodyMedium
-                                      ?.copyWith(
-                                          fontWeight: FontWeight.w600,
-                                          color: t.onSurface)),
-                              Wrap(
-                                  spacing: AppDimens.sm,
-                                  crossAxisAlignment: WrapCrossAlignment.center,
-                                  children: [
-                                    Text(formatWftwDate(entry.date),
-                                        style: Theme.of(context)
-                                            .textTheme
-                                            .bodySmall
-                                            ?.copyWith(
-                                                color: t.onSurfaceMuted)),
-                                    if (isBodyMatch)
-                                      Text('Content match',
-                                          style: Theme.of(context)
-                                              .textTheme
-                                              .bodySmall
-                                              ?.copyWith(color: t.accentText)),
-                                    ArticleActions(articleKey: key),
-                                  ]),
-                            ])),
-                      ]);
-                }),
+                      return Row(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            ArticleProgressAvatar(progress: p / 100),
+                            const SizedBox(width: AppDimens.md),
+                            Expanded(
+                                child: Column(
+                                    crossAxisAlignment:
+                                        CrossAxisAlignment.start,
+                                    children: [
+                                  Text(entry.title,
+                                      maxLines: compactGridPadding ? 3 : null,
+                                      overflow: compactGridPadding
+                                          ? TextOverflow.ellipsis
+                                          : null,
+                                      style: Theme.of(context)
+                                          .textTheme
+                                          .bodyMedium
+                                          ?.copyWith(
+                                              fontWeight: FontWeight.w600,
+                                              color: t.onSurface)),
+                                  Wrap(
+                                      spacing: AppDimens.sm,
+                                      crossAxisAlignment:
+                                          WrapCrossAlignment.center,
+                                      children: [
+                                        Text(formatWftwDate(entry.date),
+                                            style: Theme.of(context)
+                                                .textTheme
+                                                .bodySmall
+                                                ?.copyWith(
+                                                    color: t.onSurfaceMuted)),
+                                        if (isBodyMatch)
+                                          Text('Content match',
+                                              style: Theme.of(context)
+                                                  .textTheme
+                                                  .bodySmall
+                                                  ?.copyWith(
+                                                      color: t.accentText)),
+                                        ArticleActions(articleKey: key),
+                                      ]),
+                                ])),
+                          ]);
+                    }),
+              ),
+            ),
           ),
-        ),
-      ),
-    );
+        ));
   }
 }
