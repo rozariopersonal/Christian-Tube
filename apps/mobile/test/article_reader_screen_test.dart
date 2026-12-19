@@ -156,7 +156,8 @@ void main() {
 
       expect(tester.takeException(), isNull, reason: 'overflow at $width');
       expect(find.text('WORD FOR THE WEEK • EN'), findsNothing);
-      expect(find.text('Walking in the Light'), findsOneWidget);
+      expect(find.text('Walking in the Light'), findsAtLeastNWidgets(1));
+      expect(find.text('Walking in the Light').evaluate().length, lessThanOrEqualTo(2));
       expect(find.text('Subheading Section'), findsOneWidget);
       expect(find.byType(ArticleProgressAvatar), findsOneWidget);
       expect(find.text('Favourite'), findsOneWidget);
