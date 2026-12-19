@@ -1,0 +1,77 @@
+name: Deploy Web Manually
+
+on:
+  workflow_dispatch:
+    inputs:
+      environment:
+        description: Vercel project to deploy
+        type: choice
+        required: true
+        options:
+          - alpha
+          - beta
+          - prod
+      run_id:
+        description: Successful release workflow run ID containing web-dist
+        required: true
+        type: string
+
+permissions:
+  actions: read
+  contents: read
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    environment: web-${{ inputs.environment }}
+    concurrency:
+      group: manual-web-${{ inputs.environment }}
+      cancel-in-progress: false
+    steps:
+      - uses: actions/checkout@v4
+      - name: Validate source run
+        id: source
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RUN_ID: ${{ inputs.run_id }}
+          TARGET: ${{ inputs.environment }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          set -euo pipefail
+          [[ "$RUN_ID" =~ ^[0-9]+$ ]] || exit 1
+          gh api "repos/$GH_REPO/actions/runs/$RUN_ID" > run.json
+          node scripts/validate-web-run.mjs run.json "$TARGET" >> "$GITHUB_OUTPUT"
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ steps.source.outputs.sha }}
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - name: Download built web
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          RUN_ID: ${{ inputs.run_id }}
+        run: gh run download "$RUN_ID" -n web-dist -D apps/web/dist/web/browser
+      - name: Package and deploy
+        env:
+          TARGET: ${{ inputs.environment }}
+          VERCEL_TOKEN: ${{ secrets.VERCEL_TOKEN }}
+          VERCEL_ORG_ID: ${{ secrets.VERCEL_ORG_ID }}
+          ALPHA_ID: ${{ secrets.VERCEL_ALPHA_PROJECT_ID }}
+          BETA_ID: ${{ secrets.VERCEL_BETA_PROJECT_ID }}
+          PROD_ID: ${{ secrets.VERCEL_PROD_PROJECT_ID }}
+        run: |
+          set -euo pipefail
+          case "$TARGET" in
+            alpha) export VERCEL_PROJECT_ID="$ALPHA_ID" ;;
+            beta) export VERCEL_PROJECT_ID="$BETA_ID" ;;
+            prod) export VERCEL_PROJECT_ID="$PROD_ID" ;;
+            *) exit 1 ;;
+          esac
+          : "${VERCEL_TOKEN:?}" "${VERCEL_ORG_ID:?}" "${VERCEL_PROJECT_ID:?}"
+          test -f apps/web/dist/web/browser/index.html
+          python3 -m pip install pillow
+          npx --yes vercel@latest pull --yes --environment=production --token="$VERCEL_TOKEN"
+          SKIP_ANGULAR_BUILD=true DEPLOY_ENV="$TARGET" bash scripts/build-web.sh
+          npx --yes vercel@latest deploy --prebuilt --prod --yes --token="$VERCEL_TOKEN"

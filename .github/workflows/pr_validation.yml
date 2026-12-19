@@ -64,6 +64,8 @@ jobs:
               - 'tools/transcriber/**'
       - name: Validate What's New JSON
         run: node scripts/validate-whats-new.mjs
+      - name: Test manual web deployment validation
+        run: node --test scripts/validate-web-run.test.mjs
 
   # ============================================================================
   # GATE 1: CODE & UNIT QUALITY GATE

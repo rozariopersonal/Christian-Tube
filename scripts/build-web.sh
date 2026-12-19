@@ -16,9 +16,9 @@ echo "==> Building Angular web for instance: $INSTANCE_ID"
 # - DEPLOY_ENV=beta|staging -> BETA_API_BASE_URL / STAGING_API_BASE_URL / christianapp-beta.onrender.com
 EFFECTIVE_API_URL="${API_BASE_URL:-}"
 if [ -z "$EFFECTIVE_API_URL" ]; then
-  if [ "${DEPLOY_ENV:-}" = "alpha" ] || [ "${VERCEL_GIT_COMMIT_REF:-}" = "develop" ]; then
+  if [ "${DEPLOY_ENV:-}" = "alpha" ] || { [ -z "${DEPLOY_ENV:-}" ] && [ "${VERCEL_GIT_COMMIT_REF:-}" = "develop" ]; }; then
     EFFECTIVE_API_URL="${ALPHA_API_BASE_URL:-https://christianapp-alpha.onrender.com}"
-  elif [ "${DEPLOY_ENV:-}" = "beta" ] || [ "${DEPLOY_ENV:-}" = "staging" ] || [ "${VERCEL_ENV:-}" != "production" ]; then
+  elif [ "${DEPLOY_ENV:-}" = "beta" ] || [ "${DEPLOY_ENV:-}" = "staging" ] || { [ -z "${DEPLOY_ENV:-}" ] && [ "${VERCEL_ENV:-}" != "production" ]; }; then
     EFFECTIVE_API_URL="${BETA_API_BASE_URL:-${STAGING_API_BASE_URL:-https://christianapp-beta.onrender.com}}"
   fi
 fi
