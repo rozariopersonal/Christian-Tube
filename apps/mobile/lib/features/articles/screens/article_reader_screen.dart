@@ -7,7 +7,6 @@ import 'package:mobile/core/layout/content_width.dart';
 import 'package:mobile/core/link/deep_link_service.dart';
 import 'package:mobile/core/theme/app_tokens.dart';
 import 'package:mobile/core/services/ai_search_launcher.dart';
-import 'package:mobile/shared/ui/app_choice_chip.dart';
 import 'package:mobile/features/books/models/book_highlight.dart';
 import 'package:mobile/features/books/services/book_service.dart';
 import 'package:mobile/features/books/services/scripture_ref_parser.dart';
@@ -31,8 +30,7 @@ import '../models/article_notice_target.dart';
 import '../models/wftw_index_entry.dart';
 import '../services/article_sync_service.dart';
 import '../services/article_collections.dart';
-import '../widgets/article_actions.dart';
-import '../widgets/article_progress_avatar.dart';
+import '../widgets/article_reader_actions.dart';
 
 class ArticleReaderScreen extends StatefulWidget {
   final String articleId;
@@ -700,29 +698,16 @@ class _ArticleReaderScreenState extends State<ArticleReaderScreen> {
                         as num? ??
                     0)
                 .toDouble();
-            return Wrap(
-                spacing: 8,
-                runSpacing: 4,
-                crossAxisAlignment: WrapCrossAlignment.center,
-                children: [
-                  ArticleProgressAvatar(progress: p / 100, size: 32),
-                  ArticleActions(articleKey: _collectionKey),
-                  AppChoiceChip(
-                      label: 'Ask AI',
-                      icon: Icons.auto_awesome,
-                      showCheckmark: false,
-                      selected: false,
-                      onSelected: (_) => AiSearchLauncher.launchArticles(
-                              context,
-                              query: article.title,
-                              explain: true,
-                              sources: [
-                                '${article.title} — ${article.author} (${article.date})',
-                                ...article.lines
-                                    .take(5)
-                                    .map((line) => line.text)
-                              ])),
-                ]);
+            return ArticleReaderActions(
+                articleKey: _collectionKey,
+                progress: p / 100,
+                onAsk: () => AiSearchLauncher.launchArticles(context,
+                        query: article.title,
+                        explain: true,
+                        sources: [
+                          '${article.title} — ${article.author} (${article.date})',
+                          ...article.lines.take(5).map((line) => line.text)
+                        ]));
           }),
       const SizedBox(height: 18),
       Divider(color: appearance.surfaceBorder(tokens), height: 1),

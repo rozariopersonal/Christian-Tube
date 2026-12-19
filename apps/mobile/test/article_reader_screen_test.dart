@@ -4,6 +4,7 @@ import 'package:mobile/core/theme/app_tokens.dart';
 import 'package:mobile/features/articles/models/article_data.dart';
 import 'package:mobile/features/articles/screens/article_reader_screen.dart';
 import 'package:mobile/features/articles/widgets/article_progress_avatar.dart';
+import 'package:mobile/shared/ui/compact_action_pill.dart';
 import 'package:mobile/features/articles/services/article_sync_service.dart';
 import 'package:mobile/features/articles/models/article_notice_target.dart';
 import 'package:mobile/l10n/app_localizations.dart';
@@ -157,12 +158,16 @@ void main() {
       expect(tester.takeException(), isNull, reason: 'overflow at $width');
       expect(find.text('WORD FOR THE WEEK • EN'), findsNothing);
       expect(find.text('Walking in the Light'), findsAtLeastNWidgets(1));
-      expect(find.text('Walking in the Light').evaluate().length, lessThanOrEqualTo(2));
+      expect(find.text('Walking in the Light').evaluate().length,
+          lessThanOrEqualTo(2));
       expect(find.text('Subheading Section'), findsOneWidget);
       expect(find.byType(ArticleProgressAvatar), findsOneWidget);
-      expect(find.text('Favourite'), findsOneWidget);
-      expect(find.text('Read later'), findsOneWidget);
-      expect(find.text('Ask AI'), findsOneWidget);
+      expect(
+        tester
+            .widgetList<CompactActionPill>(find.byType(CompactActionPill))
+            .map((pill) => pill.label),
+        containsAll(['Favourite', 'Read later', 'Ask AI']),
+      );
       expect(find.text('\u201C'), findsOneWidget);
       await tester.scrollUntilVisible(find.text('End of article'), 200);
       await tester.pumpAndSettle();
