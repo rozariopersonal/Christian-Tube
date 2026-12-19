@@ -14,6 +14,7 @@ echo "==> Building Angular web for instance: $INSTANCE_ID"
 # - Explicit API_BASE_URL env var wins
 # - DEPLOY_ENV=alpha (or develop branch preview) -> ALPHA_API_BASE_URL / christianapp-alpha.onrender.com
 # - DEPLOY_ENV=beta|staging -> BETA_API_BASE_URL / STAGING_API_BASE_URL / christianapp-beta.onrender.com
+PROD_TARGET_URL="$(node "$ROOT_DIR/scripts/production-target.cjs" apiBaseUrl "$INSTANCE_ID")"
 EFFECTIVE_API_URL="${API_BASE_URL:-}"
 if [ -z "$EFFECTIVE_API_URL" ]; then
   if [ "${DEPLOY_ENV:-}" = "alpha" ] || { [ -z "${DEPLOY_ENV:-}" ] && [ "${VERCEL_GIT_COMMIT_REF:-}" = "develop" ]; }; then
@@ -82,7 +83,7 @@ if [ "$WEB_ENV" = "staging" ]; then WEB_ENV=beta; fi
 if [ -z "$WEB_ENV" ] && [ "${VERCEL_ENV:-}" != "production" ]; then WEB_ENV=beta; fi
 if [ "$WEB_ENV" != "alpha" ] && [ "$WEB_ENV" != "beta" ]; then WEB_ENV=prod; fi
 echo "==> Writing runtime environment configuration"
-WEB_ENV="$WEB_ENV" EFFECTIVE_API_URL="$EFFECTIVE_API_URL" node -e "
+WEB_ENV="$WEB_ENV" EFFECTIVE_API_URL="$EFFECTIVE_API_URL" PROD_TARGET_URL="$PROD_TARGET_URL" node -e "
   const fs = require('fs');
   const env = process.env;
   const config = {
@@ -91,7 +92,7 @@ WEB_ENV="$WEB_ENV" EFFECTIVE_API_URL="$EFFECTIVE_API_URL" node -e "
     apiBaseUrls: {
       alpha: (env.WEB_ENV === 'alpha' && env.EFFECTIVE_API_URL) || env.ALPHA_API_BASE_URL || 'https://christianapp-alpha.onrender.com',
       beta: (env.WEB_ENV === 'beta' && env.EFFECTIVE_API_URL) || env.BETA_API_BASE_URL || env.STAGING_API_BASE_URL || 'https://christianapp-beta.onrender.com',
-      prod: (env.WEB_ENV === 'prod' && env.EFFECTIVE_API_URL) || env.PROD_API_BASE_URL || 'https://christianapp-zjdh.onrender.com'
+      prod: (env.WEB_ENV === 'prod' && env.EFFECTIVE_API_URL) || env.PROD_API_BASE_URL || env.PROD_TARGET_URL
     }
   };
   fs.writeFileSync(process.argv[1], 'window.__APP_CONFIG__ = ' + JSON.stringify(config) + ';\n');

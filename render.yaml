@@ -16,9 +16,9 @@ services:
       - key: INSTANCE_ID
         value: christian_tube
       - key: DATABASE_URL
-        value: postgresql://neondb_owner:npg_3OxmCSbQnf2U@ep-flat-frog-a5j1ayb0.us-east-2.aws.neon.tech/neondb?sslmode=require&channel_binding=require
+        sync: false
       - key: DIRECT_URL
-        value: postgresql://neondb_owner:npg_3OxmCSbQnf2U@ep-flat-frog-a5j1ayb0.us-east-2.aws.neon.tech/neondb?sslmode=require&channel_binding=require
+        sync: false
       - key: ADMIN_EMAILS
         value: arul.rozario4@gmail.com,admin@privatetube.org
       - key: GEMINI_API_KEY
@@ -64,6 +64,84 @@ services:
       - key: AUDIO_COM_REFRESH_TOKEN
         sync: false
       - key: FIREBASE_SERVICE_ACCOUNT_JSON
+        sync: false
+
+  # ChristianApp production v2. Provision its Neon branch and secrets before deploying.
+  - type: web
+    name: christianapp-prod-v2
+    branch: main
+    autoDeploy: false
+    runtime: docker
+    dockerfilePath: deployment/prod-v2/Dockerfile.backend
+    plan: free
+    region: oregon
+    healthCheckPath: /health
+    envVars:
+      - key: NODE_ENV
+        value: production
+      - key: PORT
+        value: 3000
+      - key: INSTANCE_ID
+        value: christian_tube
+      - key: PRODUCTION_GENERATION
+        value: v2
+      - key: PROD_V2_MIGRATIONS_READY
+        sync: false
+      - key: DATABASE_URL
+        sync: false
+      - key: DIRECT_URL
+        sync: false
+      - key: CACHE_PREFIX
+        value: ct:christian_tube_prod_v2
+      - key: API_BASE_URL
+        sync: false
+      - key: AUTH_JWT_KEYS
+        sync: false
+      - key: AUTH_REJECT_LEGACY_GUEST_IMPERSONATION
+        value: "true"
+      - key: YOUTUBE_SYNC_ENABLED
+        value: "false"
+      - key: SYNC_ON_BOOT
+        value: "false"
+      - key: CLONE_DB_ON_DEPLOY
+        value: "false"
+      - key: UPSTASH_REDIS_REST_URL
+        sync: false
+      - key: UPSTASH_REDIS_REST_TOKEN
+        sync: false
+      - key: UPSTASH_VECTOR_REST_URL
+        sync: false
+      - key: UPSTASH_VECTOR_REST_TOKEN
+        sync: false
+      - key: UPSTASH_VIDEO_VECTOR_NAMESPACE
+        value: videos_prod_v2
+      - key: UPSTASH_VIDEO_VECTOR_READ_ONLY
+        value: "true"
+      - key: GEMINI_API_KEY
+        sync: false
+      - key: EMBEDDING_SERVICE_URL
+        value: https://router.huggingface.co/hf-inference
+      - key: EMBEDDING_AUTH_TOKEN
+        sync: false
+      - key: EMBEDDING_MODEL
+        value: intfloat/multilingual-e5-small
+      - key: EMBEDDING_DIM
+        value: "384"
+      - key: EMBEDDING_PROVIDER
+        value: huggingface
+      - key: YOUTUBE_CLIENT_ID
+        sync: false
+      - key: YOUTUBE_CLIENT_SECRET
+        sync: false
+      - key: YOUTUBE_REFRESH_TOKEN
+        sync: false
+      - key: AUDIO_COM_CLIENT_ID
+        sync: false
+      - key: AUDIO_COM_REFRESH_TOKEN
+        sync: false
+      - key: FIREBASE_SERVICE_ACCOUNT_JSON
+        sync: false
+      - key: INTERNAL_JOB_SECRET
         sync: false
 
   # ─── christianapp-beta Beta API (CI-deployed on main push) ────────────────

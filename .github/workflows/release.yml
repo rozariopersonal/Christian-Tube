@@ -235,6 +235,8 @@ jobs:
   # STAGE 2C: TEST & BUILD MOBILE APK (BUILDS BETA + STAGED PROD ON MAIN)
   # ============================================================================
   build_mobile:
+    env:
+      PROD_V2_API_BASE_URL: ${{ vars.PROD_V2_API_BASE_URL }}
     name: '2C. Test & Build Mobile'
     needs: detect
     if: needs.detect.outputs.skip_all != 'true' && needs.detect.outputs.mobile == 'true'
@@ -548,8 +550,13 @@ jobs:
           RELEASE_SHA: ${{ github.sha }}
           RENDER_API_KEY: ${{ secrets.RENDER_API_KEY }}
           RENDER_PROD_SERVICE_ID: ${{ secrets.RENDER_PROD_SERVICE_ID }}
+          RENDER_PROD_V2_SERVICE_ID: ${{ secrets.RENDER_PROD_V2_SERVICE_ID }}
+          PROD_V2_API_BASE_URL: ${{ vars.PROD_V2_API_BASE_URL }}
         run: |
-          bash scripts/deploy-render-commit.sh prod "$RENDER_PROD_SERVICE_ID" "$RELEASE_SHA"
+          set -euo pipefail
+          SERVICE_ID=$(node scripts/select-production-service.cjs)
+          GENERATION=$(node scripts/production-target.cjs generation)
+          bash scripts/deploy-render-commit.sh "prod-$GENERATION" "$SERVICE_ID" "$RELEASE_SHA"
 
       - name: Record immutable Production source tag
         run: |

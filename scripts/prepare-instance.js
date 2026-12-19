@@ -1,6 +1,7 @@
 const fs = require('fs');
 const path = require('path');
 const { execSync } = require('child_process');
+const { resolveProductionTarget } = require('./production-target.cjs');
 
 const args = process.argv.slice(2);
 let instanceId = 'christian_tube';
@@ -58,6 +59,10 @@ if (isAlpha) {
   config.webAppUrl = process.env.BETA_WEB_APP_URL || process.env.STAGING_WEB_APP_URL || config.betaWebAppUrl || config.stagingWebAppUrl || config.webAppUrl;
   config.feedbackEnabled = true;
 } else {
+  const target = resolveProductionTarget(config, process.env);
+  config.productionGeneration = target.generation;
+  config.prodApiBaseUrl = target.apiBaseUrl;
+  config.apiBaseUrl = target.apiBaseUrl;
   config.isBeta = false;
   config.channel = 'prod';
   if (config.feedbackEnabled === undefined) {
