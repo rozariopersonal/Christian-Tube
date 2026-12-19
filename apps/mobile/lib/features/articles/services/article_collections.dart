@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'dart:convert';
 import 'dart:math';
+import 'package:dio/dio.dart';
 import 'package:flutter/foundation.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import '../../../core/api/api_client.dart';
@@ -13,6 +14,25 @@ class ArticleCollections extends ChangeNotifier {
     AuthService.shared?.addListener(_onAuthChanged);
     _ready = _switchUser();
   }
+  @visibleForTesting
+  ArticleCollections.forTesting(
+      {required String? Function() userId, required Dio dio})
+      : _testUserId = userId,
+        _testDio = dio {
+    _ready = _switchUser();
+  }
+  String? Function()? _testUserId;
+  Dio? _testDio;
+  bool get _canSync => _testUserId != null
+      ? _testUserId!() != null
+      : (AuthService.shared?.canSync ?? false);
+  @override
+  void dispose() {
+    _retry?.cancel();
+    if (_testUserId == null) AuthService.shared?.removeListener(_onAuthChanged);
+    super.dispose();
+  }
+
   late Future<void> _ready;
   Future<void> get ready => _ready;
   void _onAuthChanged() {
@@ -27,24 +47,68 @@ class ArticleCollections extends ChangeNotifier {
   int _generation = 0;
   bool _syncing = false;
   bool _loading = false;
+  bool _remoteLoaded = false;
+  Map<String, dynamic> _guest = {};
+  bool get hasGuestCollections =>
+      _user != null && _remoteLoaded && _guest.isNotEmpty;
+  void dismissGuestMerge() {
+    _guest = {};
+    notifyListeners();
+  }
+
+  Future<void> mergeGuestCollections() async {
+    if (!hasGuestCollections) return;
+    final generation = _generation;
+    for (final entry in _guest.entries) {
+      final key = entry.key;
+      final guest = Map<String, dynamic>.from(entry.value as Map);
+      final current = state(key);
+      if (guest['favourite'] == true && current['favourite'] != true) {
+        _event(key, 'favourite', true);
+      }
+      final progress = guest['progress'] as Map?;
+      final existing = current['progress'] as Map?;
+      if (progress != null &&
+          (existing == null ||
+              (progress['started'] as num) > (existing['started'] as num))) {
+        _event(key, 'progress', progress);
+      }
+      final keepLater = guest['later'] == true || current['later'] == true;
+      if (guest['completed'] == true && current['completed'] != true) {
+        _event(key, 'complete', true);
+      }
+      if (keepLater && state(key)['later'] != true) _event(key, 'later', true);
+    }
+    await _writes;
+    if (generation != _generation || !_lastWriteSucceeded) return;
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.remove('article_collections_v1_guest');
+    if (generation == _generation) dismissGuestMerge();
+  }
+
   int _lastEventAt = 0;
   Timer? _retry;
   Future<void> _writes = Future.value();
+  bool _lastWriteSucceeded = true;
   String key(String lang, String id) => '${lang.toLowerCase()}:$id';
   Map<String, dynamic> state(String key) =>
       Map.unmodifiable(_states[key] ?? {});
   String get _storage => 'article_collections_v1_${_user ?? 'guest'}';
 
   Future<void> _switchUser() async {
-    final user = AuthService.shared?.currentUser?.id;
+    final user = _testUserId != null
+        ? _testUserId!()
+        : AuthService.shared?.currentUser?.id;
     if (_initialized && user == _user) {
-      if (AuthService.shared?.canSync ?? false) unawaited(sync());
+      if (_canSync) unawaited(sync());
       return;
     }
     _initialized = true;
     final generation = ++_generation;
     _user = user;
     _loading = true;
+    _remoteLoaded = false;
+    _guest = {};
     _states.clear();
     _pending = [];
     _duringLoad = [];
@@ -54,6 +118,12 @@ class ArticleCollections extends ChangeNotifier {
       final prefs = await SharedPreferences.getInstance();
       if (generation != _generation) return;
       final data = jsonDecode(prefs.getString(_storage) ?? '{}') as Map;
+      if (user != null) {
+        final guest =
+            jsonDecode(prefs.getString('article_collections_v1_guest') ?? '{}')
+                as Map;
+        _guest = Map<String, dynamic>.from(guest['states'] as Map? ?? {});
+      }
       for (final entry in (data['states'] as Map? ?? {}).entries) {
         _states[entry.key as String] =
             Map<String, dynamic>.from(entry.value as Map);
@@ -78,8 +148,8 @@ class ArticleCollections extends ChangeNotifier {
     final key = _storage;
     final data = jsonEncode({'states': _states, 'pending': _pending});
     _writes = _writes.then((_) async {
-      await (await SharedPreferences.getInstance()).setString(key, data);
-    }).catchError((Object _) {});
+      _lastWriteSucceeded = await (await SharedPreferences.getInstance()).setString(key, data);
+    }).catchError((Object _) { _lastWriteSucceeded = false; });
   }
 
   void _apply(Map<String, dynamic> e) {
@@ -144,15 +214,12 @@ class ArticleCollections extends ChangeNotifier {
   }
 
   Future<void> sync() async {
-    if (_loading ||
-        _syncing ||
-        _user == null ||
-        !(AuthService.shared?.canSync ?? false)) return;
+    if (_loading || _syncing || _user == null || !_canSync) return;
     _syncing = true;
     final generation = _generation;
     var succeeded = false;
     try {
-      final dio = ApiClient().dio;
+      final dio = _testDio ?? ApiClient().dio;
       while (_pending.isNotEmpty && generation == _generation) {
         final event = _pending.first;
         await dio.post('/api/user/article-collections', data: event);
@@ -171,6 +238,7 @@ class ArticleCollections extends ChangeNotifier {
         _apply(e);
       }
       _persist();
+      _remoteLoaded = true;
       notifyListeners();
       succeeded = true;
     } catch (_) {

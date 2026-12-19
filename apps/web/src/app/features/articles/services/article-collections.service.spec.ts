@@ -52,4 +52,20 @@ describe('ArticleCollectionsService', () => {
     user.set(null); TestBed.flushEffects();
     expect(collections.get(key).favourite).toBe(true);
   });
+
+  it('offers an explicit merge for guest collections after loading the account', async () => {
+    const key = collections.key('en', 'a');
+    collections.favourite(key);
+    collections.later(key);
+    collections.start(key);
+    collections.position(key, 100, 10);
+    user.set({ id: 'one' }); TestBed.flushEffects();
+    await new Promise(resolve => setTimeout(resolve, 0));
+    expect(collections.guestAvailable()).toBe(true);
+    collections.mergeGuestCollections();
+    expect(collections.guestAvailable()).toBe(false);
+    expect(localStorage.getItem('ct_article_collections_v1_guest')).toBeNull();
+    expect(api.post).toHaveBeenCalled();
+    await new Promise(resolve => setTimeout(resolve, 0));
+  });
 });

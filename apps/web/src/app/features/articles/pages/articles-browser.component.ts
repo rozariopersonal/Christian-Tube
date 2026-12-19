@@ -81,6 +81,13 @@ import { CaChipComponent } from '../../../shared/ui/primitives/ca-chip.component
           />
         </div>
       </header>
+      @if (collections.guestAvailable()) {
+        <div class="collection-filters">
+          <span>Merge guest article collections?</span>
+          <ca-chip label="Merge" variant="action" (clicked)="collections.mergeGuestCollections()" />
+          <ca-chip label="Dismiss" variant="action" (clicked)="collections.dismissGuestMerge()" />
+        </div>
+      }
       <div class="collection-filters">
         @for (label of ['Read later', 'In progress', 'Completed']; track label) {
           <ca-chip [label]="label" variant="filter" size="sm" [selected]="filter() === label"

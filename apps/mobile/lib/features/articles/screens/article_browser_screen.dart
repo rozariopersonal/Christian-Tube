@@ -17,6 +17,7 @@ import '../controllers/article_browser_controller.dart';
 import '../models/wftw_index_entry.dart';
 import '../services/wftw_index_service.dart';
 import '../widgets/article_row.dart';
+import '../services/article_collections.dart';
 
 /// Multi-language articles browser: thin assembler over
 /// [ArticleBrowserController], supporting adaptive list/grid layout,
@@ -173,6 +174,30 @@ class _ArticleBrowserScreenState extends State<ArticleBrowserScreen> {
             alignment: AlignmentDirectional.centerStart,
             child: LibraryLanguageChips(languages: _controller.pageLanguages),
           ),
+          if (ArticleCollections.instance.hasGuestCollections)
+            Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 4),
+              child: Wrap(
+                spacing: 8,
+                crossAxisAlignment: WrapCrossAlignment.center,
+                children: [
+                  Text('Merge guest article collections?',
+                      style: Theme.of(context).textTheme.bodyMedium),
+                  AppChoiceChip(
+                      label: 'Merge',
+                      selected: false,
+                      showCheckmark: false,
+                      onSelected: (_) =>
+                          ArticleCollections.instance.mergeGuestCollections()),
+                  AppChoiceChip(
+                      label: 'Dismiss',
+                      selected: false,
+                      showCheckmark: false,
+                      onSelected: (_) =>
+                          ArticleCollections.instance.dismissGuestMerge()),
+                ],
+              ),
+            ),
           SingleChildScrollView(
             scrollDirection: Axis.horizontal,
             padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 4),
