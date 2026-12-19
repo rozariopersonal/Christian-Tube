@@ -120,6 +120,9 @@ jobs:
         run: npm test -- --runInBand --coverage
         working-directory: apps/backend
 
+      - name: Production Migration Tests
+        run: node --test apps/backend/scripts/migrate-prod-v1-to-v2.test.cjs apps/backend/scripts/migrate-prod-v2-vectors.test.cjs
+
       - name: Backend Diff Coverage (>= 80%)
         run: node scripts/check-diff-coverage.mjs --lcov apps/backend/coverage/lcov.info --prefix apps/backend/ --min 80 --base "origin/${{ github.base_ref }}"
 
