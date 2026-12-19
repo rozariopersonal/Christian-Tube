@@ -5,6 +5,8 @@ import '../../../shared/ui/app_feedback_state.dart';
 import 'package:go_router/go_router.dart';
 
 import '../../../shared/ui/pill_search_field.dart';
+import '../../../shared/ui/app_choice_chip.dart';
+import '../../../core/services/ai_search_launcher.dart';
 import '../../../core/layout/adaptivity.dart';
 import '../../../core/layout/content_width.dart';
 import '../../../core/theme/app_tokens.dart';
@@ -15,6 +17,7 @@ import '../controllers/article_browser_controller.dart';
 import '../models/wftw_index_entry.dart';
 import '../services/wftw_index_service.dart';
 import '../widgets/article_row.dart';
+import '../services/article_collections.dart';
 
 /// Multi-language articles browser: thin assembler over
 /// [ArticleBrowserController], supporting adaptive list/grid layout,
@@ -171,6 +174,56 @@ class _ArticleBrowserScreenState extends State<ArticleBrowserScreen> {
             alignment: AlignmentDirectional.centerStart,
             child: LibraryLanguageChips(languages: _controller.pageLanguages),
           ),
+          if (ArticleCollections.instance.hasGuestCollections)
+            Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 4),
+              child: Wrap(
+                spacing: 8,
+                crossAxisAlignment: WrapCrossAlignment.center,
+                children: [
+                  Text('Merge guest article collections?',
+                      style: Theme.of(context).textTheme.bodyMedium),
+                  AppChoiceChip(
+                      label: 'Merge',
+                      selected: false,
+                      showCheckmark: false,
+                      onSelected: (_) =>
+                          ArticleCollections.instance.mergeGuestCollections()),
+                  AppChoiceChip(
+                      label: 'Dismiss',
+                      selected: false,
+                      showCheckmark: false,
+                      onSelected: (_) =>
+                          ArticleCollections.instance.dismissGuestMerge()),
+                ],
+              ),
+            ),
+          SingleChildScrollView(
+            scrollDirection: Axis.horizontal,
+            padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 4),
+            child: Row(children: [
+              for (final label in [
+                'Read later',
+                'In progress',
+                'Completed'
+              ]) ...[
+                AppChoiceChip(
+                    label: label,
+                    showCheckmark: false,
+                    selectionColor: tokens.accent,
+                    selected: _controller.collectionFilter == label,
+                    onSelected: (_) => _controller.setCollectionFilter(label)),
+                const SizedBox(width: 8),
+              ],
+              AppChoiceChip(
+                  label: 'Favourites',
+                  icon: Icons.favorite_border,
+                  showCheckmark: false,
+                  selectionColor: tokens.favourite,
+                  selected: _controller.favouritesOnly,
+                  onSelected: (_) => _controller.toggleFavourites()),
+            ]),
+          ),
           if (state.isSearching)
             LinearProgressIndicator(
               minHeight: 2,
@@ -214,10 +267,9 @@ class _ArticleBrowserScreenState extends State<ArticleBrowserScreen> {
   ) {
     final screenClass = ScreenClass.of(context);
     final useGrid = screenClass != ScreenClass.compact;
-    final textScale = MediaQuery.textScalerOf(context)
-        .scale(1.0)
-        .clamp(1.0, 2.5);
-    final gridExtent = 92.0 + (textScale - 1.0).clamp(0.0, 1.5) * 64.0;
+    final textScale =
+        MediaQuery.textScalerOf(context).scale(1.0).clamp(1.0, 2.5);
+    final gridExtent = 220.0 + (textScale - 1.0).clamp(0.0, 2.0) * 180.0;
 
     return RefreshIndicator(
       key: const ValueKey('articles_loaded'),
@@ -226,6 +278,23 @@ class _ArticleBrowserScreenState extends State<ArticleBrowserScreen> {
       child: CustomScrollView(
         physics: const AlwaysScrollableScrollPhysics(),
         slivers: [
+          if (_controller.state.query.trim().isNotEmpty)
+            SliverToBoxAdapter(
+                child: Padding(
+              padding: const EdgeInsets.fromLTRB(16, 12, 16, 0),
+              child: AppChoiceChip(
+                  label: 'Ask AI about these articles',
+                  icon: Icons.auto_awesome,
+                  showCheckmark: false,
+                  selected: false,
+                  onSelected: (_) => AiSearchLauncher.launchArticles(context,
+                      query: _controller.state.query,
+                      sources: byYear.values
+                          .expand((e) => e)
+                          .take(8)
+                          .map((e) => '${e.title} (${e.date}, ${e.lang})')
+                          .toList())),
+            )),
           for (final yearGroup in byYear.entries) ...[
             SliverToBoxAdapter(
               child: Padding(
@@ -338,7 +407,6 @@ class _ArticleBrowserScreenState extends State<ArticleBrowserScreen> {
             ),
     );
   }
-
 }
 
 class _SkeletonArticleCard extends StatelessWidget {

@@ -23,11 +23,17 @@ import {
 } from '../../../shared/ui/language-meta';
 import { ArticlesService } from '../services/articles.service';
 import { formatArticleDate } from '../models/article.model';
+import { ArticleCollectionsService } from '../services/article-collections.service';
+import { ArticleControlsComponent } from '../widgets/article-controls.component';
+import { ArticleProgressComponent } from '../widgets/article-progress.component';
+import { AiSearchLauncherService } from '../../../core/services/ai-search-launcher.service';
+import { CaChipComponent } from '../../../shared/ui/primitives/ca-chip.component';
 
 @Component({
   selector: 'app-articles-browser',
   standalone: true,
   imports: [CaEmptyStateComponent, CaErrorStateComponent,
+    ArticleControlsComponent, ArticleProgressComponent, CaChipComponent,
     FormsModule,
     RouterLink,
     LanguageDropdownComponent,
@@ -53,14 +59,6 @@ import { formatArticleDate } from '../models/article.model';
           }
 
           <div class="lang-strip">
-            <button
-              type="button"
-              class="pill-chip"
-              [class.active]="isAllQuickSelected()"
-              (click)="selectAllQuickLanguages()"
-            >
-              All
-            </button>
             @for (code of quickLanguages(); track code) {
               <button
                 type="button"
@@ -83,6 +81,21 @@ import { formatArticleDate } from '../models/article.model';
           />
         </div>
       </header>
+      @if (collections.guestAvailable()) {
+        <div class="collection-filters">
+          <span>Merge guest article collections?</span>
+          <ca-chip label="Merge" variant="action" (clicked)="collections.mergeGuestCollections()" />
+          <ca-chip label="Dismiss" variant="action" (clicked)="collections.dismissGuestMerge()" />
+        </div>
+      }
+      <div class="collection-filters">
+        @for (label of ['Read later', 'In progress', 'Completed']; track label) {
+          <ca-chip [label]="label" variant="filter" size="sm" [selected]="filter() === label"
+            (clicked)="filter.set(filter() === label ? '' : label)" />
+        }
+        <ca-chip label="Favourites" variant="filter" size="sm" leadingIcon="favorite"
+          [selected]="favourites()" (clicked)="favourites.set(!favourites())" />
+      </div>
 
       <div class="year-strip">
         @for (y of years(); track y) {
@@ -116,25 +129,27 @@ import { formatArticleDate } from '../models/article.model';
       } @else if (filteredArticles().length === 0) {
         <ca-empty-state icon="article" [title]="articlesService.entries().length === 0 ? 'No articles available.' : 'No articles match your filter.'" />
       } @else {
+        @if (search().trim()) {
+          <ca-chip label="Ask AI about these articles" variant="action" leadingIcon="auto_awesome"
+            (clicked)="askResults()" />
+        }
         <div class="articles-grid">
           @for (item of visibleArticles(); track item.id + ':' + item.lang) {
-            <a
+            <article
               class="article-card ca-interactive-card"
               [class.ca-stagger-item]="$index < 8"
               [style.--stagger-i]="$index"
-              [routerLink]="['/article', item.id]"
-              [queryParams]="{ lang: item.lang }"
             >
+                <div class="article-heading">
+                  <app-article-progress [percent]="collections.get(collections.key(item.lang, item.id)).progress?.percent ?? 0" />
+                  <a class="article-title" [routerLink]="['/article', item.id]" [queryParams]="{ lang: item.lang }">{{ item.title }}</a>
+                </div>
               <div class="card-top">
                 <span class="date-badge">{{ formatDate(item.date) }}</span>
+                <app-article-controls [articleKey]="collections.key(item.lang, item.id)" [showAvatar]="false" />
                 <span class="lang-tag">{{ item.lang.toUpperCase() }}</span>
               </div>
-              <h2 class="article-title">{{ item.title }}</h2>
-              <span class="read-more">
-                Read article
-                <span class="material-symbols-rounded arrow">arrow_forward</span>
-              </span>
-            </a>
+            </article>
           }
         </div>
 
@@ -154,6 +169,7 @@ import { formatArticleDate } from '../models/article.model';
         padding-top: 16px;
         padding-bottom: 32px;
       }
+      .collection-filters { display:flex; flex-wrap:wrap; gap:8px; margin-bottom:12px; }
 
       .page-head {
         display: flex;
@@ -243,6 +259,8 @@ import { formatArticleDate } from '../models/article.model';
         transition: border-color 150ms ease;
       }
 
+      .article-heading { display:flex; align-items:flex-start; gap:var(--space-3); }
+
       .article-card:hover {
         border-color: var(--accent);
       }
@@ -250,7 +268,7 @@ import { formatArticleDate } from '../models/article.model';
       .card-top {
         display: flex;
         align-items: center;
-        justify-content: space-between;
+        flex-wrap: wrap;
         gap: 8px;
       }
 
@@ -339,6 +357,13 @@ import { formatArticleDate } from '../models/article.model';
   ],
 })
 export class ArticlesBrowserComponent implements OnInit {
+  readonly collections = inject(ArticleCollectionsService);
+  private readonly ai = inject(AiSearchLauncherService);
+  readonly filter = signal('');
+  readonly favourites = signal(false);
+  askResults(): void {
+    this.ai.launchArticles(this.search(), this.filteredArticles().slice(0, 8).map(a => a.title + ' (' + a.date + ', ' + a.lang + ')'));
+  }
   readonly articlesService = inject(ArticlesService);
   readonly screen = inject(ScreenClassService);
   private readonly prefs = inject(ContentPreferencesService);
@@ -431,7 +456,13 @@ export class ArticlesBrowserComponent implements OnInit {
     const yr = this.selectedYear();
 
     return this.articlesService.entries().filter((a) => {
+      const s = this.collections.get(this.collections.key(a.lang, a.id));
+      const f = this.filter();
+      if (this.favourites() && !s.favourite) return false;
+      if (f === 'Read later' && !s.later || f === 'Completed' && !s.completed ||
+          f === 'In progress' && (!s.progress || s.progress.percent >= 100)) return false;
       if (
+        !f && !this.favourites() &&
         !allLangs &&
         !langSet.has(canonicalLanguageCode(a.lang).toLowerCase())
       ) {

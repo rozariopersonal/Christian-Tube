@@ -74,6 +74,15 @@ function loadPreferences(): AskAiPreferences {
 
 @Injectable({ providedIn: 'root' })
 export class AiSearchLauncherService {
+  launchArticles(query: string, sources: string[], explain = false): void {
+    this.launch('moments', (language, mode) => this.buildGoogleAiUrl(
+      this.responseLanguagePrefix(language) +
+      'Explain in simple language. ' +
+      (mode === 'quick' ? 'Use 3–5 short points. ' : 'Explain the main ideas with practical examples. ') +
+      (explain ? 'Explain this article. ' : 'Answer the search question: ' + query + '. ') +
+      'Cite the supplied articles and say when sources are insufficient.\n' + sources.join('\n')
+    ));
+  }
   static readonly MAX_ENCODED_URL_LENGTH = 1900;
   private static readonly SERMON_ONLY =
     'Focus only on the sermon; skip singing, announcements, and filler. Exclude skits and other non-sermon content. If no sermon is identifiable or accessible, say so.\n';

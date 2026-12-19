@@ -9,6 +9,21 @@ import 'ai_search_options.dart';
 /// Builds Google AI Mode URLs and opens them in an in-app Custom Tab / Safari
 /// sheet, falling back to the external browser if Custom Tabs are unavailable.
 class AiSearchLauncher {
+  static Future<void> launchArticles(BuildContext context, {
+    required String query,
+    required List<String> sources,
+    bool explain = false,
+  }) async {
+    final options = await AskAiOptions.choose(context, AskAiTarget.moments);
+    if (options == null || !context.mounted) return;
+    final prompt = '${_responseLanguagePrefix(options.responseLanguage)}'
+        'Explain in simple language. '
+        '${options.detail == AskAiDetail.quickSummary ? "Use 3–5 short points." : "Explain the main ideas with practical examples."}\n'
+        '${explain ? "Explain this article." : "Answer the search question: $query."} '
+        'Cite the supplied articles and say when the sources are insufficient.\n'
+        '${sources.join("\n")}';
+    await _launchUri(context, _buildGoogleAiUri(prompt));
+  }
   AiSearchLauncher._();
 
   static const int maxEncodedUrlLength = 1900;

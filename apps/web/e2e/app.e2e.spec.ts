@@ -484,6 +484,26 @@ test.describe('ChristianApp Web E2E', () => {
   }
 });
 
+test('article collections retain favourites and completed readings', async ({ page }) => {
+  await mockBackendAndCdn(page);
+  await page.goto('/articles');
+  await expect(page.getByRole('link', { name: 'Walking in Humility' })).toBeVisible();
+  const card = page.locator('article.article-card');
+  const favourite = card.getByRole('button', { name: 'Favourite', exact: true });
+  const later = card.getByRole('button', { name: 'Read later', exact: true });
+  await favourite.click();
+  await later.click();
+  await page.getByRole('button', { name: 'Favourites', exact: true }).click();
+  await page.getByRole('button', { name: 'Read later', exact: true }).first().click();
+  await page.getByRole('link', { name: 'Walking in Humility' }).click();
+  await expect(page.getByText('God gives grace to the humble.')).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Favourite', exact: true })).toHaveAttribute('aria-pressed', 'true');
+  await expect(page.getByRole('img', { name: 'Completed' })).toBeVisible();
+  await page.goto('/articles');
+  await page.getByRole('button', { name: 'Completed', exact: true }).click();
+  await expect(page.getByRole('link', { name: 'Walking in Humility' })).toBeVisible();
+});
+
 test.describe('Bible search AI action', () => {
   for (const width of [320, 840]) {
     test(`shows the action with search results at ${width}px`, async ({ page }) => {
