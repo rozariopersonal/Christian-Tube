@@ -193,7 +193,7 @@ class _IconBadge extends StatelessWidget {
         ),
         child: Padding(
           padding: const EdgeInsets.all(8),
-          child: Icon(icon, color: context.tokens.accent),
+          child: Icon(icon, color: context.tokens.accentText),
         ),
       );
 }

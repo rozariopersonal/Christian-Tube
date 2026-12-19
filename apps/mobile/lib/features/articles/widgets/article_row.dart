@@ -48,7 +48,7 @@ class ArticleRow extends StatelessWidget {
                   ),
                   child: Icon(
                     Icons.auto_stories_rounded,
-                    color: tokens.accent,
+                    color: tokens.accentText,
                     size: 22,
                   ),
                 ),
@@ -96,7 +96,7 @@ class ArticleRow extends StatelessWidget {
                               child: Text(
                                 'Content match',
                                 style: TextStyle(
-                                  color: tokens.accent,
+                                  color: tokens.accentText,
                                   fontSize: 11,
                                   fontWeight: FontWeight.w600,
                                 ),

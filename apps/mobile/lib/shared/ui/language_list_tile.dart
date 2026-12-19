@@ -50,12 +50,12 @@ class LanguageListTile extends StatelessWidget {
                     height: 38,
                     decoration: BoxDecoration(
                       color: isSelected
-                          ? tokens.accent
+                          ? tokens.accentText
                           : tokens.surfaceVariant,
                       borderRadius: BorderRadius.circular(10),
                       border: Border.all(
                         color: isSelected
-                            ? tokens.accent
+                            ? tokens.accentText
                             : tokens.surfaceBorder,
                       ),
                     ),
@@ -65,14 +65,14 @@ class LanguageListTile extends StatelessWidget {
                             Icons.all_inclusive_rounded,
                             size: 18,
                             color: isSelected
-                                ? tokens.onScrim
+                                ? tokens.onAccent
                                 : tokens.onSurface,
                           )
                         : Text(
                             meta.code.toUpperCase(),
                             style: TextStyle(
                               color: isSelected
-                                  ? tokens.onScrim
+                                  ? tokens.onAccent
                                   : tokens.onSurface,
                               fontSize: 12,
                               fontWeight: FontWeight.bold,
@@ -90,7 +90,7 @@ class LanguageListTile extends StatelessWidget {
                           meta.englishName,
                           style: TextStyle(
                             color: isSelected
-                                ? tokens.accent
+                                ? tokens.accentText
                                 : tokens.onSurface,
                             fontWeight: isSelected
                                 ? FontWeight.bold
@@ -135,7 +135,7 @@ class LanguageListTile extends StatelessWidget {
                       '$itemCount ${countNoun(itemNoun, itemCount)}',
                       style: TextStyle(
                         color: isSelected
-                            ? tokens.accent
+                            ? tokens.accentText
                             : tokens.onSurfaceMuted,
                         fontSize: 11,
                         fontWeight: isSelected

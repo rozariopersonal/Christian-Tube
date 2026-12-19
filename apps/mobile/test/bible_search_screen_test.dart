@@ -3,7 +3,6 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:mobile/core/theme/app_tokens.dart';
 import 'package:mobile/shared/ui/bible_version_pill.dart';
-import 'package:mobile/shared/ui/app_choice_chip.dart';
 import 'package:mobile/features/bible/controllers/bible_search_controller.dart';
 import 'package:mobile/features/bible/models/bible_search_hit.dart';
 import 'package:mobile/features/bible/screens/bible_search_screen.dart';
@@ -271,7 +270,7 @@ void main() {
       await tester.pumpAndSettle();
       expect(service.lastQuery, 'Faith');
       expect(find.text('Recent searches'), findsNothing);
-      expect(find.text('Entire Bible'), findsOneWidget);
+      expect(find.text('Entire Bible'), findsNothing);
       expect(find.text('King James Version'), findsOneWidget);
 
       await tester.enterText(find.byType(TextField), 'pray');
@@ -297,7 +296,7 @@ void main() {
     });
 
     testWidgets(
-        'scope and translation dropdowns are tappable at 320dp and 2× text',
+        'translation is tappable without scope chips at 320dp and 2× text',
         (tester) async {
       tester.view.physicalSize = const Size(320, 900);
       tester.view.devicePixelRatio = 1;
@@ -326,22 +325,14 @@ void main() {
       expect(find.text('King James Version'), findsOneWidget);
       expect(find.byTooltip('Bible Translation: King James Version (KJV)'),
           findsOneWidget);
-      final scope = find.widgetWithText(AppChoiceChip, 'Entire Bible');
       final translation = find.byType(BibleVersionPill);
-      await tester.ensureVisible(scope);
-      await tester.pumpAndSettle();
-      expect(scope.hitTestable(), findsOneWidget);
       await tester.ensureVisible(translation);
       await tester.pumpAndSettle();
       expect(translation.hitTestable(), findsOneWidget);
+      expect(find.text('Entire Bible'), findsNothing);
+      expect(find.text('Old Testament'), findsNothing);
+      expect(find.text('New Testament'), findsNothing);
       expect(controller.state.scope, BibleSearchScope.all);
-      final oldTestament = find.widgetWithText(AppChoiceChip, 'Old Testament');
-      await tester.ensureVisible(oldTestament);
-      await tester.pumpAndSettle();
-      await tester.tap(oldTestament);
-      await tester.pumpAndSettle();
-      expect(controller.state.scope, BibleSearchScope.ot);
-      expect(tester.widget<AppChoiceChip>(oldTestament).selected, isTrue);
       expect(service.searchCalls, 1);
       expect(tester.takeException(), isNull);
     });
@@ -397,15 +388,11 @@ void main() {
               .dy,
           lessThan(100));
 
-      final genesis = find.widgetWithText(AppChoiceChip, 'Genesis');
-      await tester.ensureVisible(genesis);
-      await tester.pumpAndSettle();
-      await tester.tap(genesis);
-      await tester.pumpAndSettle();
-      expect(controller.state.scope, BibleSearchScope.book);
+      expect(find.text('Genesis'), findsNothing);
+      expect(controller.state.scope, BibleSearchScope.all);
       expect(service.searchCalls, 1);
       expect(find.text('[WEB] Beginning'), findsOneWidget);
-      expect(find.text('[WEB] The Word'), findsNothing);
+      expect(find.text('[WEB] The Word'), findsOneWidget);
     });
 
     for (final width in [320.0, 600.0, 840.0, 1400.0]) {

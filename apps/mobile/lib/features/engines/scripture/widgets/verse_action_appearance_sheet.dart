@@ -263,7 +263,7 @@ class _VerseActionAppearanceSheetState
           // 2. Header Row: Reference & Close
           Row(
             children: [
-              Icon(Icons.auto_awesome_rounded, color: tokens.accent, size: 20),
+              Icon(Icons.auto_awesome_rounded, color: tokens.accentText, size: 20),
               const SizedBox(width: 8),
               Expanded(
                 child: InkWell(
@@ -514,7 +514,7 @@ class _VerseActionAppearanceSheetState
                       Text(
                         '${(_fontSizeScale * 100).toInt()}%',
                         style: TextStyle(
-                          color: tokens.accent,
+                          color: tokens.accentText,
                           fontSize: 12.5,
                           fontWeight: FontWeight.bold,
                         ),

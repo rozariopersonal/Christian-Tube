@@ -80,7 +80,7 @@ class BibleBackgroundSheet extends StatelessWidget {
             padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 8),
             child: Row(
               children: [
-                Icon(Icons.history_edu, color: tokens.accent, size: 22),
+                Icon(Icons.history_edu, color: tokens.accentText, size: 22),
                 const SizedBox(width: 10),
                 Expanded(
                   child: Column(
@@ -222,12 +222,12 @@ class BibleBackgroundSheet extends StatelessWidget {
                     mainAxisSize: MainAxisSize.min,
                     children: [
                       Icon(Icons.history_edu_rounded,
-                          size: 12, color: tokens.accent),
+                          size: 12, color: tokens.accentText),
                       const SizedBox(width: 4),
                       Text(
                         note.isChapterOverview ? 'Overview' : 'Context',
                         style: TextStyle(
-                          color: tokens.accent,
+                          color: tokens.accentText,
                           fontSize: 11,
                           fontWeight: FontWeight.w600,
                         ),
@@ -252,7 +252,7 @@ class BibleBackgroundSheet extends StatelessWidget {
                 child: Text(
                   '“${note.quote}”',
                   style: TextStyle(
-                    color: tokens.accent,
+                    color: tokens.accentText,
                     fontSize: 13,
                     fontStyle: FontStyle.italic,
                     fontWeight: FontWeight.w500,

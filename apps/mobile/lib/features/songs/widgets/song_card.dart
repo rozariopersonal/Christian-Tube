@@ -50,7 +50,7 @@ class SongCard extends StatelessWidget {
                 alignment: Alignment.center,
                 child: Icon(
                   Icons.lyrics_outlined,
-                  color: tokens.accent,
+                  color: tokens.accentText,
                   size: 22,
                 ),
               ),

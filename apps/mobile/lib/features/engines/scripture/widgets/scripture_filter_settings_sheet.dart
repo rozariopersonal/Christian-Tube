@@ -205,7 +205,7 @@ class _ScriptureFilterSettingsSheetState
                     // 2. Header Row
                     Row(
                       children: [
-                        Icon(Icons.tune_rounded, color: tokens.accent, size: 20),
+                        Icon(Icons.tune_rounded, color: tokens.accentText, size: 20),
                         const SizedBox(width: 8),
                         Expanded(
                           child: Row(
@@ -237,7 +237,7 @@ class _ScriptureFilterSettingsSheetState
                                   child: Text(
                                     '$activeCount Active',
                                     style: TextStyle(
-                                      color: tokens.accent,
+                                      color: tokens.accentText,
                                       fontSize: 10.5,
                                       fontWeight: FontWeight.bold,
                                     ),
@@ -258,7 +258,7 @@ class _ScriptureFilterSettingsSheetState
                             child: Text(
                               'Reset All',
                               style: TextStyle(
-                                color: tokens.accent,
+                                color: tokens.accentText,
                                 fontWeight: FontWeight.bold,
                                 fontSize: 12.5,
                               ),
@@ -747,7 +747,7 @@ class _ScriptureFilterSettingsSheetState
           child: Text(
             '$pct%',
             style: TextStyle(
-              color: tokens.accent,
+              color: tokens.accentText,
               fontWeight: FontWeight.bold,
               fontSize: 13,
             ),

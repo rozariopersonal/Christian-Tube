@@ -325,7 +325,7 @@ class _ChannelDetailScreenState extends State<ChannelDetailScreen>
                   backgroundColor:
                       isFollowed ? tokens.surfaceVariant : context.accent,
                   foregroundColor:
-                      isFollowed ? tokens.onSurface : Theme.of(context).colorScheme.onPrimary,
+                      isFollowed ? tokens.onSurface : tokens.onAccent,
                   elevation: 0,
                   padding: const EdgeInsets.symmetric(
                     horizontal: 24,

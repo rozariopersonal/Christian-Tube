@@ -67,7 +67,7 @@ class CrossReferenceBadge extends StatelessWidget {
                 Icon(
                   Icons.link,
                   size: fontSize,
-                  color: tokens.accent,
+                  color: tokens.accentText,
                 ),
                 const SizedBox(width: 4),
                 Text(

@@ -105,7 +105,7 @@ class _SongsLibraryScreenState extends State<SongsLibraryScreen> {
         }
         if (_downloadManager.isInstalled) {
           return IconButton(
-            icon: Icon(Icons.offline_pin_rounded, color: tokens.accent),
+            icon: Icon(Icons.offline_pin_rounded, color: tokens.accentText),
             tooltip: 'Songs saved for offline — tap to remove',
             onPressed: () => _onRemoveOffline(context),
           );

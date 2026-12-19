@@ -230,7 +230,7 @@ class _ContentFilterBarState extends State<ContentFilterBar> {
                               style: TextStyle(
                                 fontSize: 10,
                                 fontWeight: FontWeight.bold,
-                                color: Theme.of(context).colorScheme.onPrimary,
+                                color: tokens.onAccent,
                                 height: 1.0,
                               ),
                             ),

@@ -62,7 +62,7 @@ class CrossReferenceExpansion extends StatelessWidget {
                       Text(
                         'View all ${references.length} references',
                         style: TextStyle(
-                          color: tokens.accent,
+                          color: tokens.accentText,
                           fontSize: 13,
                           fontWeight: FontWeight.w600,
                         ),
@@ -70,7 +70,7 @@ class CrossReferenceExpansion extends StatelessWidget {
                       Icon(
                         Icons.chevron_right,
                         size: 16,
-                        color: tokens.accent,
+                        color: tokens.accentText,
                       ),
                     ],
                   ),

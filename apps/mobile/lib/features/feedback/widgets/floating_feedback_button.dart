@@ -73,7 +73,7 @@ class _FloatingFeedbackButtonState extends State<FloatingFeedbackButton> {
                   child: Center(
                     child: Icon(
                       Icons.mic,
-                      color: tokens.accent,
+                      color: tokens.accentText,
                       size: 24,
                     ),
                   ),

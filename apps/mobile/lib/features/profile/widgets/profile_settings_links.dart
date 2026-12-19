@@ -129,7 +129,7 @@ class ProfileLinkTile extends StatelessWidget {
         mainAxisSize: MainAxisSize.min,
         children: [
           if (badge > 0)
-            Text('$badge', style: TextStyle(color: context.tokens.accent)),
+            Text('$badge', style: TextStyle(color: context.tokens.accentText)),
           const Icon(Icons.chevron_right, size: 20),
         ],
       ),

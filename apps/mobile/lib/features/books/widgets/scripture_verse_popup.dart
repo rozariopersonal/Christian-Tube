@@ -401,7 +401,7 @@ class _ScriptureVersePopupState extends State<ScriptureVersePopup> {
                   color: tokens.accent.withValues(alpha: 0.15),
                   borderRadius: BorderRadius.circular(8),
                 ),
-                child: Icon(Icons.menu_book_rounded, color: tokens.accent, size: 20),
+                child: Icon(Icons.menu_book_rounded, color: tokens.accentText, size: 20),
               ),
               const SizedBox(width: 12),
               Expanded(
@@ -491,10 +491,10 @@ class _ScriptureVersePopupState extends State<ScriptureVersePopup> {
                 shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
               ),
               onPressed: _openInBible,
-              icon: Icon(Icons.open_in_new_rounded, size: 16, color: tokens.accent),
+              icon: Icon(Icons.open_in_new_rounded, size: 16, color: tokens.accentText),
               label: Text(
                 'Open in Bible Reader',
-                style: TextStyle(color: tokens.accent, fontWeight: FontWeight.bold),
+                style: TextStyle(color: tokens.accentText, fontWeight: FontWeight.bold),
               ),
             ),
           ),

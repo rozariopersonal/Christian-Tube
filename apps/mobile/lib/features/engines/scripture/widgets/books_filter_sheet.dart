@@ -107,7 +107,7 @@ class _BooksFilterSheetState extends State<BooksFilterSheet> {
                     Row(
                       children: [
                         Icon(Icons.auto_stories_rounded,
-                            color: tokens.accent, size: 22),
+                            color: tokens.accentText, size: 22),
                         const SizedBox(width: 8),
                         Expanded(
                           child: Text(
@@ -128,7 +128,7 @@ class _BooksFilterSheetState extends State<BooksFilterSheet> {
                             child: Text(
                               'Reset to All',
                               style: TextStyle(
-                                color: tokens.accent,
+                                color: tokens.accentText,
                                 fontWeight: FontWeight.bold,
                                 fontSize: 13,
                               ),

@@ -36,7 +36,7 @@ class SignInButtonMobile extends StatelessWidget {
               'https://developers.google.com/identity/images/g-logo.png',
               height: 18,
               errorBuilder: (context, error, stackTrace) =>
-                  Icon(Icons.account_circle, color: tokens.accent),
+                  Icon(Icons.account_circle, color: tokens.accentText),
             ),
       label: const Text(
         'Sign in with Google',

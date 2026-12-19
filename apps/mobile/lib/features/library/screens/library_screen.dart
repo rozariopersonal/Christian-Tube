@@ -363,13 +363,13 @@ class _LibraryScreenState extends State<LibraryScreen> {
                             fit: BoxFit.cover,
                             errorWidget: (_, __, ___) => Icon(
                               Icons.menu_book_rounded,
-                              color: tokens.accent,
+                              color: tokens.accentText,
                               size: 24,
                             ),
                           )
                         : Icon(
                             Icons.menu_book_rounded,
-                            color: tokens.accent,
+                            color: tokens.accentText,
                             size: 24,
                           ),
                   ),
@@ -456,7 +456,7 @@ class _LibraryScreenState extends State<LibraryScreen> {
                 FilledButton(
                   style: FilledButton.styleFrom(
                     backgroundColor: tokens.accent,
-                    foregroundColor: theme.colorScheme.onPrimary,
+                    foregroundColor: tokens.onAccent,
                     padding: const EdgeInsets.symmetric(
                       horizontal: 14,
                       vertical: 8,

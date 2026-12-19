@@ -146,7 +146,7 @@ class _BookTocSheetState extends State<BookTocSheet> {
             padding: const EdgeInsets.symmetric(horizontal: 20),
             child: Row(
               children: [
-                Icon(Icons.list_alt_rounded, color: tokens.accent, size: 22),
+                Icon(Icons.list_alt_rounded, color: tokens.accentText, size: 22),
                 const SizedBox(width: 10),
                 Expanded(
                   child: Column(

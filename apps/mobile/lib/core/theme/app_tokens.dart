@@ -7,6 +7,31 @@ import 'package:flutter/material.dart';
 /// values in `lib/` — doing so breaks dark/light/AMOLED and accent theming.
 @immutable
 class AppTokens extends ThemeExtension<AppTokens> {
+  /// Chooses the higher contrast of black and white for a solid fill.
+  static Color foregroundOn(Color fill) =>
+      fill.computeLuminance() > 0.179 ? Colors.black : Colors.white;
+
+  Color get onAccent => foregroundOn(accent);
+
+  /// Accent ink adjusted for readability on the app's surfaces.
+  Color get accentText {
+    final surfaceInk = Color.alphaBlend(onSurface, surface);
+    double contrast(Color a, Color b) {
+      final x = a.computeLuminance();
+      final y = b.computeLuminance();
+      return x > y ? (x + 0.05) / (y + 0.05) : (y + 0.05) / (x + 0.05);
+    }
+
+    for (var step = 0; step <= 20; step++) {
+      final ink = Color.lerp(accent, surfaceInk, step / 20)!;
+      if (contrast(ink, surface) >= 4.5 &&
+          contrast(ink, background) >= 4.5 &&
+          contrast(ink, surfaceVariant) >= 4.5) {
+        return ink;
+      }
+    }
+    return surfaceInk;
+  }
   /// Scaffold / window background.
   final Color background;
 

@@ -47,7 +47,7 @@ class _SectionHeader extends StatelessWidget {
       children: [
         Row(
           children: [
-            Icon(icon, size: 20, color: tokens.accent),
+            Icon(icon, size: 20, color: tokens.accentText),
             const SizedBox(width: 8),
             Expanded(
               child: Text(

@@ -115,7 +115,7 @@ class BookCard extends StatelessWidget {
                             ? Icon(
                                 Icons.check_circle_rounded,
                                 size: 13,
-                                color: tokens.accent,
+                                color: tokens.accentText,
                               )
                             : Row(
                                 mainAxisSize: MainAxisSize.min,
@@ -179,7 +179,7 @@ class BookCard extends StatelessWidget {
                 maxLines: 1,
                 overflow: TextOverflow.ellipsis,
                 style: TextStyle(
-                  color: tokens.accent,
+                  color: tokens.accentText,
                   fontSize: 9,
                   fontWeight: FontWeight.w700,
                   letterSpacing: 0.5,
@@ -220,7 +220,7 @@ class BookCard extends StatelessWidget {
                 Text(
                   '${(percent * 100).toInt()}%',
                   style: TextStyle(
-                    color: tokens.accent,
+                    color: tokens.accentText,
                     fontWeight: FontWeight.bold,
                     fontSize: 13,
                   ),

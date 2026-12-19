@@ -348,7 +348,7 @@ class _BooksCatalogScreenState extends State<BooksCatalogScreen> {
           padding: const EdgeInsets.fromLTRB(16, 8, 16, 8),
           child: Row(
             children: [
-              Icon(Icons.history_rounded, size: 17, color: tokens.accent),
+              Icon(Icons.history_rounded, size: 17, color: tokens.accentText),
               const SizedBox(width: 6),
               Text(
                 'Continue Reading',
@@ -402,11 +402,11 @@ class _BooksCatalogScreenState extends State<BooksCatalogScreen> {
                                       Container(color: tokens.surface),
                                   errorWidget: (context, url, error) => Icon(
                                       Icons.menu_book,
-                                      color: tokens.accent,
+                                      color: tokens.accentText,
                                       size: 22),
                                 )
                               : Icon(Icons.menu_book,
-                                  color: tokens.accent, size: 22),
+                                  color: tokens.accentText, size: 22),
                         ),
                       ),
                       const SizedBox(width: 12),

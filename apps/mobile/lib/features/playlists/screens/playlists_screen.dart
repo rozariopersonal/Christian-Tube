@@ -285,7 +285,7 @@ class _PlaylistTile extends StatelessWidget {
             ),
             if (onPlayAll != null)
               IconButton(
-                icon: Icon(Icons.play_arrow_rounded, color: context.accent),
+                icon: Icon(Icons.play_arrow_rounded, color: context.tokens.accentText),
                 tooltip: 'Play All',
                 onPressed: onPlayAll,
                 visualDensity: VisualDensity.compact,

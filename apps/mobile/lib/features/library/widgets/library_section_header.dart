@@ -29,7 +29,7 @@ class LibrarySectionHeader extends StatelessWidget {
           Flexible(
             child: Row(
               children: [
-                Icon(icon, color: tokens.accent, size: 20),
+                Icon(icon, color: tokens.accentText, size: 20),
                 const SizedBox(width: 8),
                 Flexible(
                   child: Text(
