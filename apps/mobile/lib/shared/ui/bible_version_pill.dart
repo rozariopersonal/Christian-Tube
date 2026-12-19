@@ -44,9 +44,9 @@ class BibleVersionPill extends StatelessWidget {
     this.installedIdsOverride,
     this.showAllCatalog = true,
     this.isFrosted = false,
-    this.showLeadingIcon = true,
+    this.showLeadingIcon = false,
     this.showDropdownChevron = true,
-    this.showNativeScript = true,
+    this.showNativeScript = false,
     this.showFullVersionName = false,
     this.showTranslationPrefix = true,
     this.fontSize = 13,
@@ -159,8 +159,11 @@ class BibleDropdownChip extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final tokens = context.tokens;
+    final foreground = Theme.of(context).colorScheme.onPrimary;
     return SearchChipButton(
       label: label,
+      selected: true,
+      useOnboardingStyle: true,
       icon: showLeadingIcon ? Icons.menu_book_rounded : null,
       trailing: nativeScript.isEmpty && !showDropdownChevron
           ? null
@@ -170,12 +173,12 @@ class BibleDropdownChip extends StatelessWidget {
                 if (nativeScript.isNotEmpty)
                   Text(nativeScript,
                       style: TextStyle(
-                        color: tokens.onSurfaceMuted,
+                        color: foreground,
                         fontSize: (fontSize - 1.5).clamp(9.5, 12.0),
                       )),
                 if (showDropdownChevron)
                   Icon(Icons.keyboard_arrow_down_rounded,
-                      size: 16, color: tokens.onSurfaceMuted),
+                      size: 16, color: foreground),
               ],
             ),
       backgroundColor:

@@ -171,11 +171,23 @@ void main() {
   });
 
   group('BibleSearchScreen interaction & responsive layout', () {
-    testWidgets('direct passage chip returns the selected reference',
+    testWidgets('first direct passage row returns the selected reference',
         (tester) async {
       BibleReference? result;
       final controller = BibleSearchController(
-        service: _FakeBibleSearchService(const []),
+        service: _FakeBibleSearchService(const [
+          BibleSearchHit(
+            id: '43:3:16',
+            score: 1,
+            kind: 'verse',
+            bookNumber: 43,
+            bookName: 'John',
+            chapter: 3,
+            verse: 16,
+            reference: 'John 3:16',
+            text: 'For God so loved the world.',
+          ),
+        ]),
         versionId: 'KJV',
       );
       addTearDown(controller.dispose);
@@ -199,6 +211,20 @@ void main() {
       await tester.tap(find.text('Open search'));
       await tester.pumpAndSettle();
       expect(find.text('Go to John 3:16'), findsOneWidget);
+      expect(find.text('Search Bible'), findsOneWidget);
+      expect(find.text('KJV'), findsOneWidget);
+      expect(find.text('King James Version'), findsNothing);
+      expect(
+        tester.getTopLeft(find.text('Go to John 3:16')).dy,
+        lessThan(tester
+            .getTopLeft(
+              find.descendant(
+                of: find.byType(CustomScrollView),
+                matching: find.text('John 3:16'),
+              ),
+            )
+            .dy),
+      );
       await tester.tap(find.text('Go to John 3:16'));
       await tester.pumpAndSettle();
       expect(result?.bookNumber, 43);
@@ -308,7 +334,7 @@ void main() {
       expect(service.lastQuery, 'Faith');
       expect(find.text('Recent searches'), findsNothing);
       expect(find.text('Entire Bible'), findsNothing);
-      expect(find.text('King James Version'), findsOneWidget);
+      expect(find.text('KJV'), findsOneWidget);
 
       await tester.enterText(find.byType(TextField), 'pray');
       await tester.pumpAndSettle();
@@ -359,9 +385,9 @@ void main() {
 
       expect(find.text('Book 1'), findsNothing);
       expect(find.text('Reader'), findsNothing);
-      expect(find.text('King James Version'), findsOneWidget);
-      expect(find.byTooltip('Bible Translation: King James Version (KJV)'),
-          findsOneWidget);
+      expect(find.text('King James Version'), findsNothing);
+      expect(find.text('KJV'), findsOneWidget);
+      expect(find.byTooltip('Bible Translation: KJV'), findsOneWidget);
       final translation = find.byType(BibleVersionPill);
       await tester.ensureVisible(translation);
       await tester.pumpAndSettle();

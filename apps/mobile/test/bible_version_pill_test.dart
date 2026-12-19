@@ -49,7 +49,8 @@ void main() {
       expect(BibleVersionNativeNames.getNativeScript('TEL_IRV'), 'తెలుగు');
       expect(BibleVersionNativeNames.getNativeScript('MAL_IRV'), 'മലയാളം');
       expect(BibleVersionNativeNames.getNativeScript('KAN_IRV'), 'ಕನ್ನಡ');
-      expect(BibleVersionNativeNames.getNativeScript('ELBERFELDER1905'), 'Deutsch');
+      expect(BibleVersionNativeNames.getNativeScript('ELBERFELDER1905'),
+          'Deutsch');
       expect(BibleVersionNativeNames.getNativeScript('JAPKOUGO'), '日本語');
     });
 
@@ -61,11 +62,14 @@ void main() {
 
   group('BibleVersionPill visual and responsive tests', () {
     for (final width in [320.0, 600.0, 840.0, 1400.0]) {
-      testWidgets('renders cleanly without overflow at ${width}px', (tester) async {
+      testWidgets('renders cleanly without overflow at ${width}px',
+          (tester) async {
         setSurfaceSize(tester, width, 600);
         await tester.pumpWidget(_embed(
           const BibleVersionPill(
             activeVersionId: 'TAOBVSI',
+            showLeadingIcon: true,
+            showNativeScript: true,
           ),
         ));
         await tester.pumpAndSettle();
@@ -78,7 +82,8 @@ void main() {
       });
     }
 
-    testWidgets('respects customization flags (no leading icon, no chevron, no native script)',
+    testWidgets(
+        'respects customization flags (no leading icon, no chevron, no native script)',
         (tester) async {
       await tester.pumpWidget(_embed(
         const BibleVersionPill(
@@ -96,11 +101,13 @@ void main() {
       expect(find.byIcon(Icons.keyboard_arrow_down_rounded), findsNothing);
     });
 
-    testWidgets('supports dark and frosted modes without exceptions', (tester) async {
+    testWidgets('supports dark and frosted modes without exceptions',
+        (tester) async {
       await tester.pumpWidget(_embed(
         const BibleVersionPill(
           activeVersionId: 'HIN_IRV',
           isFrosted: true,
+          showNativeScript: true,
         ),
         brightness: Brightness.dark,
       ));
