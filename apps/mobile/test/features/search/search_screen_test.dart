@@ -426,7 +426,7 @@ void main() {
       expect(find.text('Grace'), findsNothing);
       await tester.tap(find.text('Clear all'));
       await tester.pumpAndSettle();
-      expect(find.text('No recent searches yet.'), findsOneWidget);
+      expect(find.text('Your recent searches will appear here.'), findsOneWidget);
     });
 
     testWidgets('real recent query stays below the pill and can be rerun',
