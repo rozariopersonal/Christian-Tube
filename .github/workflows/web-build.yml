@@ -1,0 +1,46 @@
+name: Web build for other main changes
+
+on:
+  push:
+    branches: [main]
+    paths-ignore:
+      - 'apps/mobile/**'
+      - 'apps/web/**'
+      - 'apps/backend/**'
+      - 'packages/**'
+      - 'deployment/**'
+      - 'instances/**'
+      - 'scripts/**'
+      - 'serverless/**'
+      - '.github/workflows/release.yml'
+      - 'releases/**'
+      - 'releases'
+      - 'tool/**'
+      - '.maestro/**'
+      - 'package.json'
+      - 'vercel.json'
+      - 'render.yaml'
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - name: Test and build web
+        run: |
+          cd apps/web
+          npm ci
+          npm test -- --watch=false
+          npm run build
+      - uses: actions/upload-artifact@v4
+        with:
+          name: web-dist
+          path: apps/web/dist/web/browser
+          if-no-files-found: error
+          retention-days: 30

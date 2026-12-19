@@ -40,7 +40,7 @@ on:
         type: boolean
         default: true
       deploy_web:
-        description: 'Deploy Web (Vercel)'
+        description: 'Test and build Web (deployment is manual)'
         type: boolean
         default: true
       deploy_backend:
@@ -127,8 +127,7 @@ jobs:
               exit 1
             fi
             if grep -Fxq '[alpha android only]' <<< "$SUBJECTS"; then
-              echo "Android-only Alpha release explicitly requested by a new commit."
-              WEB="false"
+              echo "Android-only Alpha deployment requested; web still builds."
               BACKEND="false"
             fi
           fi
@@ -371,74 +370,6 @@ jobs:
           if [ "$CHANNEL" = "beta" ]; then RENDER_SERVICE_ID="$RENDER_BETA_SERVICE_ID"; fi
           bash scripts/deploy-render-commit.sh "$CHANNEL" "$RENDER_SERVICE_ID" "$RELEASE_SHA"
 
-  publish_web:
-    name: '3B. Publish Angular Web (Vercel)'
-    needs: [detect, build_web]
-    if: |
-      !cancelled() &&
-      needs.detect.result == 'success' &&
-      needs.detect.outputs.skip_all != 'true' &&
-      (needs.detect.outputs.channel == 'alpha' || needs.detect.outputs.channel == 'beta') &&
-      needs.detect.outputs.web == 'true' &&
-      needs.build_web.result == 'success'
-    continue-on-error: true
-    runs-on: ubuntu-latest
-    concurrency:
-      group: release-deploy-web-${{ needs.detect.outputs.channel }}
-      cancel-in-progress: ${{ github.ref == 'refs/heads/develop' }}
-    timeout-minutes: 15
-    steps:
-      - uses: actions/checkout@v4
-        with:
-          fetch-depth: 0
-
-      - uses: actions/setup-node@v4
-        with:
-          node-version: 24
-
-      - uses: actions/setup-python@v5
-        with:
-          python-version: '3.11'
-
-      - name: Install Pillow for Icons
-        run: python -m pip install --upgrade pip pillow
-
-      - name: Download Compiled Web Artifact
-        env:
-          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-          RUN_ID: ${{ github.run_id }}
-        run: gh run download "$RUN_ID" -n web-dist -D staged-artifacts/web-dist
-
-      - name: Package & Deploy Prebuilt Web to Vercel
-        env:
-          CHANNEL: ${{ needs.detect.outputs.channel }}
-          VERCEL_TOKEN: ${{ secrets.VERCEL_TOKEN }}
-          VERCEL_ORG_ID: ${{ secrets.VERCEL_ORG_ID }}
-          VERCEL_ALPHA_PROJECT_ID: ${{ secrets.VERCEL_ALPHA_PROJECT_ID }}
-          VERCEL_BETA_PROJECT_ID: ${{ secrets.VERCEL_BETA_PROJECT_ID }}
-        run: |
-          VERCEL_PROJECT_ID=""
-          [ "$CHANNEL" = "alpha" ] && VERCEL_PROJECT_ID="$VERCEL_ALPHA_PROJECT_ID"
-          [ "$CHANNEL" = "beta" ] && VERCEL_PROJECT_ID="$VERCEL_BETA_PROJECT_ID"
-
-          if [ -n "$VERCEL_TOKEN" ] && [ -n "$VERCEL_ORG_ID" ] && [ -n "$VERCEL_PROJECT_ID" ] && [ -d "staged-artifacts/web-dist" ]; then
-            mkdir -p apps/web/dist/web/browser
-            cp -R staged-artifacts/web-dist/. apps/web/dist/web/browser/
-            export VERCEL_ORG_ID VERCEL_PROJECT_ID
-            npx --yes vercel@latest pull --yes --environment=production --token="$VERCEL_TOKEN"
-            SKIP_ANGULAR_BUILD=true DEPLOY_ENV="$CHANNEL" bash scripts/build-web.sh
-            npx --yes vercel@latest deploy --prebuilt --prod --yes --token="$VERCEL_TOKEN"
-          else
-            echo "::error::Vercel deploy requires secrets and a web-dist artifact."
-            exit 1
-          fi
-
-      - name: Report non-blocking Angular web publish failure
-        if: failure()
-        run: |
-          echo "::warning::Angular web publish failed; this does not block Render."
-          echo "⚠️ Angular web publish failed. See this job's logs." >> "$GITHUB_STEP_SUMMARY"
-
   publish_mobile:
     name: '3C. Tag & Publish Mobile APK'
     needs: [detect, build_mobile]
@@ -577,7 +508,7 @@ jobs:
   # ============================================================================
   deploy_prod:
     name: '4. Promote to Production (Approval Gate)'
-    needs: [detect, build_backend, build_web, build_mobile, publish_backend, publish_web, publish_mobile]
+    needs: [detect, build_backend, build_web, build_mobile, publish_backend, publish_mobile]
     if: |
       !cancelled() &&
       needs.detect.outputs.channel == 'beta' &&
@@ -705,37 +636,3 @@ jobs:
         run: |
           echo "::warning::Production mobile publish did not succeed; see the preceding steps."
           echo "⚠️ Production mobile publish did not succeed." >> "$GITHUB_STEP_SUMMARY"
-
-      - name: Download Verified Web Artifact
-        id: artifact_web
-        continue-on-error: true
-        env:
-          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-        run: gh run download "$GITHUB_RUN_ID" -n web-dist -D staged-artifacts/web-dist
-
-      - name: Deploy Production Web to Vercel
-        id: publish_web
-        if: steps.artifact_web.outcome == 'success' && steps.checkout.outcome == 'success' && steps.setup_node.outcome == 'success' && steps.pillow.outcome == 'success'
-        continue-on-error: true
-        env:
-          VERCEL_TOKEN: ${{ secrets.VERCEL_TOKEN }}
-          VERCEL_ORG_ID: ${{ secrets.VERCEL_ORG_ID }}
-          VERCEL_PROD_PROJECT_ID: ${{ secrets.VERCEL_PROD_PROJECT_ID }}
-        run: |
-          if [ -n "$VERCEL_TOKEN" ] && [ -n "$VERCEL_ORG_ID" ] && [ -n "$VERCEL_PROD_PROJECT_ID" ] && [ -d "staged-artifacts/web-dist" ]; then
-            mkdir -p apps/web/dist/web/browser
-            cp -R staged-artifacts/web-dist/. apps/web/dist/web/browser/
-            export VERCEL_ORG_ID VERCEL_PROJECT_ID="$VERCEL_PROD_PROJECT_ID"
-            npx --yes vercel@latest pull --yes --environment=production --token="$VERCEL_TOKEN"
-            SKIP_ANGULAR_BUILD=true DEPLOY_ENV=prod bash scripts/build-web.sh
-            npx --yes vercel@latest deploy --prebuilt --prod --yes --token="$VERCEL_TOKEN"
-          else
-            echo "::error::Vercel Production deploy requires secrets and a web-dist artifact."
-            exit 1
-          fi
-
-      - name: Report non-blocking Production web failure
-        if: ${{ !cancelled() && (success()) && steps.publish_web.outcome != 'success' }}
-        run: |
-          echo "::warning::Production web publish did not succeed; see the preceding steps."
-          echo "⚠️ Production web publish did not succeed." >> "$GITHUB_STEP_SUMMARY"
