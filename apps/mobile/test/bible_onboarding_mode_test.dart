@@ -37,7 +37,7 @@ void main() {
         expect(find.byType(BibleTranslationList), findsOneWidget);
         await tester.enterText(find.byType(TextField), 'NLT');
         await tester.pumpAndSettle();
-        final row = find.byWidgetPredicate((w) => w is Text && (w.data?.endsWith(' NLT') ?? false));
+        final row = find.descendant(of: find.byType(BibleVersionSelectionRow), matching: find.text('NLT'));
         expect(row, findsOneWidget);
         await tester.ensureVisible(row);
         await tester.tap(row);
@@ -47,7 +47,7 @@ void main() {
             findsOneWidget);
         await tester.enterText(find.byType(TextField), 'TAOBVSI');
         await tester.pumpAndSettle();
-        expect(find.textContaining('Tamil Ã‚Â· TAOBVSI'), findsNothing);
+        expect(find.byWidgetPredicate((w) => w is BibleVersionSelectionRow && w.version.id == 'TAOBVSI'), findsNothing);
         expect(find.text('No matching translations'), findsOneWidget);
         expect(tester.takeException(), isNull);
       });

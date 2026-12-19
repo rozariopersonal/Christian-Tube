@@ -176,8 +176,8 @@ void main() {
     );
     expect(ChannelDirectoryFavourite.instance.ids(null), isEmpty);
     await tester.tap(find.text('Beta'));
-    await tester.tap(find.text('Follow all'));
+    expect(find.text('Follow all'), findsNothing);
     expect(selected, {'b'});
-    expect(bulkTaps, 1);
+    expect(bulkTaps, 0);
   });
 }

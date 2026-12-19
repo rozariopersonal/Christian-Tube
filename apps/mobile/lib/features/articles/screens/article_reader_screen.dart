@@ -548,6 +548,7 @@ class _ArticleReaderScreenState extends State<ArticleReaderScreen> {
             fontFamily: fontFamily,
             fontSize: appearance.fontSize,
             height: appearance.lineHeight,
+            letterSpacing: appearance.letterSpacing,
             fontWeight: appearance.fontWeight,
             fontStyle: appearance.fontStyle,
           ),
@@ -897,6 +898,7 @@ class _ArticleLineItemState extends State<_ArticleLineItem> {
       color: widget.textColor,
       fontSize: isHeading ? appearance.fontSize * 1.25 : appearance.fontSize,
       height: isHeading ? 1.3 : appearance.lineHeight,
+      letterSpacing: isHeading ? null : appearance.letterSpacing,
       fontFamily: widget.fontFamily,
       fontWeight: isHeading
           ? FontWeight.bold

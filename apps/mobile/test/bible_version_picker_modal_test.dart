@@ -1,3 +1,4 @@
+import 'package:mobile/shared/ui/bible_translation_list.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:mobile/shared/ui/bible_version_picker_sheet.dart';
@@ -30,7 +31,7 @@ void main() {
       expect(find.text('Manage & Download More Translations'), findsNothing);
       await tester.enterText(find.byType(TextField), 'NIV');
       await tester.pumpAndSettle();
-      await tester.tap(find.textContaining('English \u00b7 NIV'));
+      await tester.tap(find.descendant(of: find.byType(BibleVersionSelectionRow), matching: find.text('NIV')));
       await tester.pumpAndSettle();
       expect(selected, 'NIV');
       expect(await BibleRecentVersionsService().getRecentVersions(), isEmpty);

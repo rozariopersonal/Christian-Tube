@@ -74,6 +74,7 @@ class BookLineItem extends StatelessWidget {
           ),
           fontSize: appearance.fontSize,
           height: appearance.lineHeight,
+          letterSpacing: appearance.letterSpacing,
           fontWeight: appearance.fontWeight,
           fontStyle: appearance.fontStyle,
         ),
@@ -159,13 +160,15 @@ class BookLineItem extends StatelessWidget {
         return Padding(
           padding: const EdgeInsets.only(top: 24, bottom: 10),
           child: Text.rich(
-            TextSpan(children: _format(block.text, textStyle: TextStyle(
-              color: tokens.accent,
-              fontSize: (appearance.fontSize + 3.0).clamp(16.0, 26.0),
-              fontWeight: FontWeight.w700,
-              letterSpacing: 0.2,
-              fontFamily: fontFamily,
-            ))),
+            TextSpan(
+                children: _format(block.text,
+                    textStyle: TextStyle(
+                      color: tokens.accent,
+                      fontSize: (appearance.fontSize + 3.0).clamp(16.0, 26.0),
+                      fontWeight: FontWeight.w700,
+                      letterSpacing: 0.2,
+                      fontFamily: fontFamily,
+                    ))),
           ),
         );
 
@@ -173,13 +176,15 @@ class BookLineItem extends StatelessWidget {
         return Padding(
           padding: const EdgeInsets.only(top: 18, bottom: 8),
           child: Text.rich(
-            TextSpan(children: _format(block.text, textStyle: TextStyle(
-              color: tokens.accent,
-              fontSize: (appearance.fontSize + 1.5).clamp(14.0, 22.0),
-              fontWeight: FontWeight.w600,
-              letterSpacing: 0.15,
-              fontFamily: fontFamily,
-            ))),
+            TextSpan(
+                children: _format(block.text,
+                    textStyle: TextStyle(
+                      color: tokens.accent,
+                      fontSize: (appearance.fontSize + 1.5).clamp(14.0, 22.0),
+                      fontWeight: FontWeight.w600,
+                      letterSpacing: 0.15,
+                      fontFamily: fontFamily,
+                    ))),
           ),
         );
 
@@ -188,12 +193,9 @@ class BookLineItem extends StatelessWidget {
           margin: const EdgeInsets.symmetric(vertical: 14),
           padding: const EdgeInsets.fromLTRB(16, 12, 16, 12),
           decoration: BoxDecoration(
-            color: appearance
-                .surfaceVariant(tokens)
-                .withValues(alpha: 0.7),
-            borderRadius:
-                const BorderRadiusDirectional.only(
-                  topEnd: Radius.circular(8), bottomEnd: Radius.circular(8)),
+            color: appearance.surfaceVariant(tokens).withValues(alpha: 0.7),
+            borderRadius: const BorderRadiusDirectional.only(
+                topEnd: Radius.circular(8), bottomEnd: Radius.circular(8)),
             border: BorderDirectional(
               start: BorderSide(color: tokens.accent, width: 3.5),
             ),
@@ -204,6 +206,7 @@ class BookLineItem extends StatelessWidget {
               fontStyle: FontStyle.italic,
               fontSize: appearance.fontSize,
               height: appearance.lineHeight,
+              letterSpacing: appearance.letterSpacing,
               fontFamily: fontFamily,
             ),
           ),

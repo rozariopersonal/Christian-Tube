@@ -31,11 +31,16 @@ class OnboardingState {
   static const int totalSteps = 6;
 
   final int currentStep;
+  final bool showWelcome;
   final Set<String> selectedLanguages;
   final Set<String> selectedChannelIds;
   final String primaryBibleVersionId;
   final Map<String, String> readerFontsByLanguage;
   final double readerFontSize;
+  final double readerLineHeight;
+  final double readerLetterSpacing;
+  final int fontPage;
+  final String fontLoadStatus;
   final String themeMode;
   final AppColorTheme accentColor;
   final String defaultPage;
@@ -51,11 +56,16 @@ class OnboardingState {
 
   const OnboardingState({
     this.currentStep = 1,
+    this.showWelcome = false,
     this.selectedLanguages = const {'en'},
     this.selectedChannelIds = const {},
     this.primaryBibleVersionId = 'NLT',
     this.readerFontsByLanguage = const {'en': 'Lora'},
     this.readerFontSize = 17.0,
+    this.readerLineHeight = 1.65,
+    this.readerLetterSpacing = 0,
+    this.fontPage = -1,
+    this.fontLoadStatus = "idle",
     this.themeMode = 'light',
     this.accentColor = AppColorTheme.blue,
     this.defaultPage = 'feed',
@@ -74,11 +84,16 @@ class OnboardingState {
 
   OnboardingState copyWith({
     int? currentStep,
+    bool? showWelcome,
     Set<String>? selectedLanguages,
     Set<String>? selectedChannelIds,
     String? primaryBibleVersionId,
     Map<String, String>? readerFontsByLanguage,
     double? readerFontSize,
+    double? readerLineHeight,
+    double? readerLetterSpacing,
+    int? fontPage,
+    String? fontLoadStatus,
     String? themeMode,
     AppColorTheme? accentColor,
     String? defaultPage,
@@ -94,6 +109,7 @@ class OnboardingState {
   }) {
     return OnboardingState(
       currentStep: currentStep ?? this.currentStep,
+      showWelcome: showWelcome ?? this.showWelcome,
       selectedLanguages: selectedLanguages != null
           ? Set<String>.unmodifiable(selectedLanguages)
           : this.selectedLanguages,
@@ -106,6 +122,10 @@ class OnboardingState {
           ? Map<String, String>.unmodifiable(readerFontsByLanguage)
           : this.readerFontsByLanguage,
       readerFontSize: readerFontSize ?? this.readerFontSize,
+      readerLineHeight: readerLineHeight ?? this.readerLineHeight,
+      readerLetterSpacing: readerLetterSpacing ?? this.readerLetterSpacing,
+      fontPage: fontPage ?? this.fontPage,
+      fontLoadStatus: fontLoadStatus ?? this.fontLoadStatus,
       themeMode: themeMode ?? this.themeMode,
       accentColor: accentColor ?? this.accentColor,
       defaultPage: defaultPage ?? this.defaultPage,
@@ -132,11 +152,16 @@ class OnboardingState {
         other is OnboardingState &&
             runtimeType == other.runtimeType &&
             currentStep == other.currentStep &&
+            showWelcome == other.showWelcome &&
             setEquals(selectedLanguages, other.selectedLanguages) &&
             setEquals(selectedChannelIds, other.selectedChannelIds) &&
             primaryBibleVersionId == other.primaryBibleVersionId &&
             mapEquals(readerFontsByLanguage, other.readerFontsByLanguage) &&
             readerFontSize == other.readerFontSize &&
+            readerLineHeight == other.readerLineHeight &&
+            readerLetterSpacing == other.readerLetterSpacing &&
+            fontPage == other.fontPage &&
+            fontLoadStatus == other.fontLoadStatus &&
             themeMode == other.themeMode &&
             accentColor == other.accentColor &&
             defaultPage == other.defaultPage &&
@@ -152,13 +177,19 @@ class OnboardingState {
   }
 
   @override
-  int get hashCode => Object.hash(
+  int get hashCode => Object.hashAll([
         currentStep,
+        showWelcome,
         Object.hashAll(selectedLanguages),
         Object.hashAll(selectedChannelIds),
         primaryBibleVersionId,
-        Object.hashAll(readerFontsByLanguage.entries.map((e) => '${e.key}:${e.value}')),
+        Object.hashAll(
+            readerFontsByLanguage.entries.map((e) => '${e.key}:${e.value}')),
         readerFontSize,
+        readerLineHeight,
+        readerLetterSpacing,
+        fontPage,
+        fontLoadStatus,
         themeMode,
         accentColor,
         defaultPage,
@@ -171,7 +202,7 @@ class OnboardingState {
         isReturningUser,
         errorMessage,
         pendingNavigationRoute,
-      );
+      ]);
 }
 
 /// Coordinates 6-step onboarding state:
@@ -191,8 +222,10 @@ class OnboardingController extends ChangeNotifier {
   BibleVersionMeta? get preparingBible => _preparingBible;
   final bool _wasSignedOutOnEntry;
 
+  final ReaderAppearance draftAppearance = ReaderAppearance(persist: false);
   late OnboardingState _state;
   bool _disposed = false;
+  int _fontRequest = 0;
   bool _userEditedLanguages = false;
   bool _userEditedChannels = false;
   bool _isHandlingSignIn = false;
@@ -207,6 +240,7 @@ class OnboardingController extends ChangeNotifier {
     ThemeService? themeService,
     ReaderFontsService? fontsService,
     String? deviceLanguageCode,
+    bool showWelcome = false,
     Future<bool> Function(BibleVersionMeta)? prepareBible,
   })  : _authService = authService,
         _channelService = channelService ?? ChannelService(),
@@ -230,6 +264,7 @@ class OnboardingController extends ChangeNotifier {
       initialLanguage,
     );
     _state = OnboardingState(
+      showWelcome: showWelcome,
       selectedLanguages: initialLanguages,
       primaryBibleVersionId: OnboardingBibleVersionResolver.resolve(
         initialLanguages,
@@ -315,13 +350,20 @@ class OnboardingController extends ChangeNotifier {
     try {
       final prefs = await SharedPreferences.getInstance();
       final savedSize = prefs.getDouble(ReaderAppearance.prefFontSize);
-      final nextSize = (savedSize != null &&
-              savedSize >= 14.0 &&
-              savedSize <= 26.0)
-          ? savedSize
-          : _state.readerFontSize;
+      final nextSize =
+          (savedSize != null && savedSize >= 14.0 && savedSize <= 26.0)
+              ? savedSize
+              : _state.readerFontSize;
 
-      final updatedFonts = Map<String, String>.from(_state.readerFontsByLanguage);
+      final lineHeight =
+          prefs.getDouble(ReaderAppearance.prefLineHeight) ?? 1.65;
+      final letterSpacing =
+          prefs.getDouble(ReaderAppearance.prefLetterSpacing) ?? 0;
+      draftAppearance.fontSize = nextSize;
+      draftAppearance.lineHeight = lineHeight;
+      draftAppearance.letterSpacing = letterSpacing;
+      final updatedFonts =
+          Map<String, String>.from(_state.readerFontsByLanguage);
       for (final lang in _state.selectedLanguages) {
         final saved = prefs.getString(ReaderAppearance.fontPrefKey(lang));
         if (saved != null && saved.isNotEmpty) {
@@ -331,6 +373,8 @@ class OnboardingController extends ChangeNotifier {
       _updateState(
         _state.copyWith(
           readerFontSize: nextSize,
+          readerLineHeight: lineHeight,
+          readerLetterSpacing: letterSpacing,
           readerFontsByLanguage: updatedFonts,
         ),
       );
@@ -392,7 +436,8 @@ class OnboardingController extends ChangeNotifier {
       try {
         await _channelService.fetchChannels();
       } catch (e) {
-        debugPrint('Onboarding channel preload failed (continuing offline): $e');
+        debugPrint(
+            'Onboarding channel preload failed (continuing offline): $e');
       }
     }
 
@@ -421,19 +466,54 @@ class OnboardingController extends ChangeNotifier {
   }
 
   /// Step navigation helpers.
+  void dismissWelcome() => _updateState(_state.copyWith(showWelcome: false));
+
   void nextStep() {
+    if (_state.showWelcome) {
+      dismissWelcome();
+      return;
+    }
+    if (_state.currentStep == 5 &&
+        _state.fontPage < _state.selectedLanguages.length - 1) {
+      _setFontPage(_state.fontPage + 1);
+      return;
+    }
     if (_state.currentStep >= OnboardingState.totalSteps) return;
-    _updateState(_state.copyWith(currentStep: _state.currentStep + 1));
+    _updateState(
+        _state.copyWith(currentStep: _state.currentStep + 1, fontPage: -1));
+  }
+
+  void _setFontPage(int page) {
+    _updateState(_state.copyWith(fontPage: page));
+    if (page >= 0 && page < _state.selectedLanguages.length) {
+      final code =
+          LanguageMeta.canonicalCode(_state.selectedLanguages.elementAt(page));
+      final id = _state.readerFontsByLanguage[code];
+      if (id != null) unawaited(_prepareFont(code, id));
+    }
   }
 
   void previousStep() {
-    if (_state.currentStep <= 1) return;
-    _updateState(_state.copyWith(currentStep: _state.currentStep - 1));
+    if (_state.currentStep == 5 && _state.fontPage >= 0) {
+      _setFontPage(_state.fontPage - 1);
+      return;
+    }
+    if (_state.currentStep <= 1) {
+      _updateState(_state.copyWith(showWelcome: true));
+      return;
+    }
+    final step = _state.currentStep - 1;
+    _updateState(
+        _state.copyWith(currentStep: step, fontPage: -1, showWelcome: false));
+    if (step == 5 && _state.selectedLanguages.isNotEmpty) {
+      _setFontPage(_state.selectedLanguages.length - 1);
+    }
   }
 
   void jumpToStep(int step) {
     if (step < 1 || step > OnboardingState.totalSteps) return;
-    _updateState(_state.copyWith(currentStep: step));
+    _updateState(
+        _state.copyWith(currentStep: step, fontPage: -1, showWelcome: false));
   }
 
   /// Toggles a content language chip, always preserving at least one selection,
@@ -471,9 +551,8 @@ class OnboardingController extends ChangeNotifier {
           : keys.any(canonicalSet.contains);
     }).toList(growable: false);
     final validIds = validChannels.map((c) => c.id).toSet();
-    final nextChannels = _state.selectedChannelIds
-        .where((id) => validIds.contains(id))
-        .toSet();
+    final nextChannels =
+        _state.selectedChannelIds.where((id) => validIds.contains(id)).toSet();
     if (isAdding && !_userEditedChannels) {
       final addedCanonical = LanguageMeta.canonicalCode(normalized);
       final langMatches = validChannels
@@ -494,7 +573,8 @@ class OnboardingController extends ChangeNotifier {
         selectedChannelIds: nextChannels,
         primaryBibleVersionId: derivedBible,
         readerFontsByLanguage: updatedFonts,
-        popularChannelsCount: math.min(_maxAutoFollowTotal, validChannels.length),
+        popularChannelsCount:
+            math.min(_maxAutoFollowTotal, validChannels.length),
         errorMessage: null,
       ),
     );
@@ -539,41 +619,67 @@ class OnboardingController extends ChangeNotifier {
     final next = Map<String, String>.from(_state.readerFontsByLanguage);
     next[canonical] = fontId;
     _updateState(_state.copyWith(readerFontsByLanguage: next));
-    unawaited(
-      _fontsService.ensureResolved(fontId, canonical).catchError((_) => false),
-    );
+    unawaited(_prepareFont(canonical, fontId));
+  }
+
+  Future<void> _prepareFont(String code, String id) async {
+    final request = ++_fontRequest;
+    _updateState(_state.copyWith(fontLoadStatus: 'loading'));
+    bool ready;
+    try {
+      ready = await _fontsService.ensureResolved(id, code);
+    } catch (_) {
+      ready = false;
+    }
+    if (_disposed || request != _fontRequest) return;
+    _updateState(_state.copyWith(fontLoadStatus: ready ? 'ready' : 'failed'));
+  }
+
+  void retryReaderFont() {
+    if (_state.fontPage < 0 ||
+        _state.fontPage >= _state.selectedLanguages.length) return;
+    final code = LanguageMeta.canonicalCode(
+        _state.selectedLanguages.elementAt(_state.fontPage));
+    final id = _state.readerFontsByLanguage[code];
+    if (id != null) unawaited(_prepareFont(code, id));
   }
 
   /// Updates the global reader text size (clamped 14..26sp).
   void setReaderFontSize(double size) {
     final clamped = size.clamp(14.0, 26.0);
+    draftAppearance.fontSize = clamped;
     _updateState(_state.copyWith(readerFontSize: clamped));
   }
 
-  /// Updates theme mode (`'light' | 'dark' | 'amoled'`) and applies live to [ThemeService].
-  Future<void> setThemeMode(String mode) async {
-    _updateState(_state.copyWith(themeMode: mode));
-    final service = _themeService;
-    if (service == null) return;
-    switch (mode) {
-      case 'dark':
-        await service.setAmoled(false);
-        await service.setThemeMode(ThemeMode.dark);
-        break;
-      case 'amoled':
-        await service.setThemeMode(ThemeMode.dark);
-        await service.setAmoled(true);
-        break;
-      default:
-        await service.setAmoled(false);
-        await service.setThemeMode(ThemeMode.light);
-    }
+  void setReaderLineHeight(double value) {
+    draftAppearance.lineHeight = value;
+    _updateState(_state.copyWith(readerLineHeight: value));
   }
 
-  /// Updates accent color and applies live to [ThemeService].
+  void setReaderLetterSpacing(double value) {
+    draftAppearance.letterSpacing = value;
+    _updateState(_state.copyWith(readerLetterSpacing: value));
+  }
+
+  /// Stage appearance changes until setup completes.
+  Future<void> setThemeMode(String mode) async {
+    if (!{'light', 'dark', 'amoled'}.contains(mode)) return;
+    _updateState(_state.copyWith(themeMode: mode));
+  }
+
   Future<void> setAccentColor(AppColorTheme accent) async {
     _updateState(_state.copyWith(accentColor: accent));
-    await _themeService?.setColorTheme(accent);
+  }
+
+  Future<void> _applyTheme() async {
+    final service = _themeService;
+    if (service == null) return;
+    await service.setAmoled(false);
+    await service.setThemeMode(
+      _state.themeMode == 'light' ? ThemeMode.light : ThemeMode.dark,
+    );
+    if (_state.themeMode == 'amoled') await service.setAmoled(true);
+    await service.setColorTheme(_state.accentColor);
   }
 
   /// Updates the default start page (`'feed' | 'bible' | 'audio'`).
@@ -744,6 +850,7 @@ class OnboardingController extends ChangeNotifier {
 
       // Persist per-language reader fonts & global reader font size.
       await _persistReaderFontPreferences(languages);
+      await _applyTheme();
 
       final prefThemeMode =
           _state.themeMode == 'amoled' ? 'dark' : _state.themeMode;
@@ -797,7 +904,8 @@ class OnboardingController extends ChangeNotifier {
     _preparingBible = null;
     _updateState(_state.copyWith(
       isSaving: false,
-      errorMessage: 'Could not download ${meta.name}. Check your connection and storage, then try again.',
+      errorMessage:
+          'Could not download ${meta.name}. Check your connection and storage, then try again.',
     ));
   }
 
@@ -808,6 +916,10 @@ class OnboardingController extends ChangeNotifier {
         ReaderAppearance.prefFontSize,
         _state.readerFontSize,
       );
+      await prefs.setDouble(
+          ReaderAppearance.prefLineHeight, _state.readerLineHeight);
+      await prefs.setDouble(
+          ReaderAppearance.prefLetterSpacing, _state.readerLetterSpacing);
       final primaryLang = languages.first;
       for (final lang in languages) {
         final canonical = LanguageMeta.canonicalCode(lang);
@@ -819,7 +931,9 @@ class OnboardingController extends ChangeNotifier {
           await prefs.setString(ReaderAppearance.prefFontFamily, fontId);
         }
         unawaited(
-          _fontsService.ensureResolved(fontId, canonical).catchError((_) => false),
+          _fontsService
+              .ensureResolved(fontId, canonical)
+              .catchError((_) => false),
         );
       }
     } catch (e) {
@@ -848,6 +962,7 @@ class OnboardingController extends ChangeNotifier {
   @override
   void dispose() {
     _disposed = true;
+    draftAppearance.dispose();
     _authService.removeListener(_onAuthChanged);
     super.dispose();
   }

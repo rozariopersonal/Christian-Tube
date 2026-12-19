@@ -26,51 +26,24 @@ class OnboardingGoogleSignInCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final tokens = context.tokens;
-    final textTheme = Theme.of(context).textTheme;
-
-    return Container(
-      width: double.infinity,
-      padding: const EdgeInsets.all(AppDimens.lg),
-      decoration: BoxDecoration(
-        color: tokens.surface,
-        borderRadius: BorderRadius.circular(AppDimens.radiusLg),
-        border: Border.all(color: tokens.surfaceBorder),
-      ),
+    return Align(
+      alignment: Alignment.center,
       child: user == null
           ? Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
+              crossAxisAlignment: CrossAxisAlignment.center,
               children: [
-                Text(
-                  'Already have an account?',
-                  style: textTheme.titleSmall?.copyWith(
-                    fontWeight: FontWeight.w700,
-                    color: tokens.onSurface,
-                  ),
-                ),
-                const SizedBox(height: AppDimens.xs),
-                Text(
-                  'Restore your highlights, bookmarks, and followed channels — or continue as a guest.',
-                  style: textTheme.bodyMedium?.copyWith(
-                    fontSize: 13,
-                    color: tokens.onSurfaceMuted,
-                  ),
-                ),
                 const SizedBox(height: AppDimens.md),
-                SizedBox(
-                  width: double.infinity,
-                  child: RoundedActionButton(
-                    variant: RoundedActionVariant.secondary,
-                    loading: isLoading || isCheckingReturningUser,
-                    onPressed: onSignInPressed,
-                    child: const Row(
-                      mainAxisSize: MainAxisSize.min,
-                      children: [
-                        Icon(Icons.g_mobiledata_rounded, size: 24),
-                        SizedBox(width: AppDimens.xs),
-                        Flexible(child: Text('Sign in with Google')),
-                      ],
-                    ),
+                RoundedActionButton(
+                  variant: RoundedActionVariant.secondary,
+                  loading: isLoading || isCheckingReturningUser,
+                  onPressed: onSignInPressed,
+                  child: const Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Icon(Icons.g_mobiledata_rounded, size: 24),
+                      SizedBox(width: AppDimens.xs),
+                      Flexible(child: Text('Sign in with Google')),
+                    ],
                   ),
                 ),
               ],
@@ -111,9 +84,10 @@ class _SignedInSummary extends StatelessWidget {
             CircleAvatar(
               backgroundColor: colorScheme.primaryContainer,
               foregroundColor: colorScheme.onPrimaryContainer,
-              backgroundImage: user.photoUrl != null && user.photoUrl!.isNotEmpty
-                  ? CachedNetworkImageProvider(user.photoUrl!)
-                  : null,
+              backgroundImage:
+                  user.photoUrl != null && user.photoUrl!.isNotEmpty
+                      ? CachedNetworkImageProvider(user.photoUrl!)
+                      : null,
               child: (user.photoUrl == null || user.photoUrl!.isEmpty)
                   ? Text(initial)
                   : null,
@@ -124,7 +98,9 @@ class _SignedInSummary extends StatelessWidget {
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
                   Text(
-                    user.displayName.isNotEmpty ? user.displayName : 'Signed In',
+                    user.displayName.isNotEmpty
+                        ? user.displayName
+                        : 'Signed In',
                     overflow: TextOverflow.ellipsis,
                     style: textTheme.titleSmall?.copyWith(
                       fontWeight: FontWeight.w700,

@@ -1,3 +1,4 @@
+import 'package:mobile/shared/ui/bible_translation_list.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:mobile/core/theme/app_tokens.dart';
@@ -138,7 +139,7 @@ void main() {
 
       await tester.enterText(find.byType(TextField), 'NASB');
       await tester.pumpAndSettle();
-      final nasbFinder = find.textContaining('English \u00b7 NASB');
+      final nasbFinder = find.descendant(of: find.byType(BibleVersionSelectionRow), matching: find.text('NASB'));
       expect(nasbFinder, findsOneWidget);
       await tester.tap(nasbFinder);
       await tester.pumpAndSettle();

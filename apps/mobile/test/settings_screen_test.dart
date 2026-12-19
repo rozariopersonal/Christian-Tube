@@ -96,9 +96,9 @@ void main() {
       await scrollToAndTap(targetColor.name);
       expect(themeService.colorTheme, targetColor);
 
-      await scrollToAndTap('Dark Mode');
+      await scrollToAndTap('Dark');
       expect(themeService.themeMode, ThemeMode.dark);
-      await scrollToAndTap('Light Mode');
+      await scrollToAndTap('Light');
       expect(themeService.themeMode, ThemeMode.light);
       await scrollToAndTap('System Default');
       expect(themeService.themeMode, ThemeMode.system);

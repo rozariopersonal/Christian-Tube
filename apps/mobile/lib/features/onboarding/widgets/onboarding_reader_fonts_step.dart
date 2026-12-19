@@ -1,32 +1,40 @@
 import 'package:flutter/material.dart';
-import '../../../shared/ui/widgets/rounded_action_button.dart';
-
 import '../../../core/dimens.dart';
-import '../../../shared/ui/widgets/reader_font_card.dart';
 import '../../../core/theme/app_tokens.dart';
-import '../../../shared/services/reader_fonts_service.dart';
+import '../../../shared/services/reader_appearance.dart';
+import '../../../shared/ui/app_choice_chip.dart';
+import '../../../shared/ui/channel_selection_indicator.dart';
 import '../../../shared/ui/language_meta.dart';
+import '../../../shared/ui/widgets/font_size_stepper_slider.dart';
+import '../../../shared/ui/widgets/line_spacing_selector.dart';
+import '../../../shared/ui/widgets/letter_spacing_selector.dart';
+import '../../../shared/ui/widgets/rounded_action_button.dart';
 import '../../engines/scripture/models/scripture_theme_state.dart';
 
-/// Step 5: Per-language reader fonts for Bible, Books, Articles, and Songs.
-/// Lists all selected languages in stacked sections (no hidden tabs).
 class OnboardingReaderFontsStep extends StatelessWidget {
-  final Set<String> selectedLanguages;
-  final Map<String, String> selectedFontsByLanguage;
-  final double fontSize;
-  final String languageNames;
-  final void Function(String languageCode, String fontId) onSelectFont;
-  final ValueChanged<double> onFontSizeChanged;
-
   const OnboardingReaderFontsStep({
     super.key,
     required this.selectedLanguages,
     required this.selectedFontsByLanguage,
-    required this.fontSize,
-    required this.languageNames,
+    required this.appearance,
+    required this.fontPage,
+    required this.fontLoadStatus,
     required this.onSelectFont,
     required this.onFontSizeChanged,
+    required this.onLineHeightChanged,
+    required this.onLetterSpacingChanged,
+    required this.onRetry,
   });
+  final Set<String> selectedLanguages;
+  final Map<String, String> selectedFontsByLanguage;
+  final ReaderAppearance appearance;
+  final int fontPage;
+  final String fontLoadStatus;
+  final void Function(String, String) onSelectFont;
+  final ValueChanged<double> onFontSizeChanged;
+  final ValueChanged<double> onLineHeightChanged;
+  final ValueChanged<double> onLetterSpacingChanged;
+  final VoidCallback onRetry;
 
   static const Map<String, String> _specimens = {
     'en':
@@ -53,241 +61,135 @@ class OnboardingReaderFontsStep extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final text = Theme.of(context).textTheme;
     final tokens = context.tokens;
-    final textTheme = Theme.of(context).textTheme;
-
-    return AnimatedBuilder(
-      animation: ReaderFontsService.instance,
-      builder: (context, _) {
-        return Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            Text(
-              'Reader Fonts',
-              style: textTheme.titleMedium?.copyWith(
-                fontWeight: FontWeight.w700,
-                color: tokens.onSurface,
-              ),
-            ),
-            Text(
-              'All fonts for $languageNames — choose one per language.',
-              style: textTheme.bodyMedium?.copyWith(
-                fontSize: 13,
-                color: tokens.onSurfaceMuted,
-              ),
-            ),
-            const SizedBox(height: AppDimens.md),
-            Container(
-              padding: const EdgeInsets.symmetric(
-                horizontal: AppDimens.lg,
-                vertical: AppDimens.md,
-              ),
-              decoration: BoxDecoration(
-                color: tokens.surface,
-                borderRadius: BorderRadius.circular(AppDimens.radiusLg),
-                border: Border.all(color: tokens.surfaceBorder),
-              ),
-              child: Row(
-                children: [
-                  Expanded(
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Text(
-                          'Global Reader Text Size',
-                          style: textTheme.labelLarge?.copyWith(
-                            fontWeight: FontWeight.w700,
-                            color: tokens.onSurface,
-                          ),
-                        ),
-                        Text(
-                          'Applies to Bible, Books, Articles & Songs',
-                          style: textTheme.bodySmall?.copyWith(
-                            color: tokens.onSurfaceMuted,
-                          ),
-                        ),
-                      ],
-                    ),
-                  ),
-                  const SizedBox(width: AppDimens.sm),
-                  RoundedActionButton(
-                    variant: RoundedActionVariant.secondary,
-                    onPressed: fontSize > 14.0
-                        ? () => onFontSizeChanged(fontSize - 1.0) : null,
-                    child: const Text('A-'),
-                  ),
-                  SizedBox(
-                    width: 42,
-                    child: Text(
-                      '${fontSize.round()}sp',
-                      textAlign: TextAlign.center,
-                      style: textTheme.labelLarge?.copyWith(
-                        fontWeight: FontWeight.w700,
-                        color: tokens.onSurface,
-                      ),
-                    ),
-                  ),
-                  RoundedActionButton(
-                    variant: RoundedActionVariant.secondary,
-                    onPressed: fontSize < 26.0
-                        ? () => onFontSizeChanged(fontSize + 1.0) : null,
-                    child: const Text('A+'),
-                  ),
-                ],
-              ),
-            ),
-            for (final rawLang in selectedLanguages) ...[
-              const SizedBox(height: AppDimens.lg),
-              _LanguageFontSection(
-                languageCode: LanguageMeta.canonicalCode(rawLang),
-                selectedFontId: selectedFontsByLanguage[
-                        LanguageMeta.canonicalCode(
-                      rawLang,
-                    )] ??
-                    ScriptureThemeCatalog.getDefaultFontForLanguage(rawLang),
-                fontSize: fontSize,
-                specimen: _specimens[LanguageMeta.canonicalCode(rawLang)] ??
-                    _specimens['en']!,
-                onSelectFont: (fontId) =>
-                    onSelectFont(LanguageMeta.canonicalCode(rawLang), fontId),
-              ),
+    if (fontPage < 0) {
+      return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+        Text('Reader Text', style: text.titleMedium),
+        Text('Applies to Bible, Books, Articles & Songs',
+            style: text.bodyMedium?.copyWith(color: tokens.onSurfaceMuted)),
+        const SizedBox(height: AppDimens.md),
+        FontSizeStepperSlider(
+            appearance: appearance,
+            onChanged: () => onFontSizeChanged(appearance.fontSize)),
+        const SizedBox(height: AppDimens.md),
+        LineSpacingSelector(
+            appearance: appearance,
+            onChanged: () => onLineHeightChanged(appearance.lineHeight)),
+        const SizedBox(height: AppDimens.md),
+        LetterSpacingSelector(appearance: appearance, onChanged: onLetterSpacingChanged),
+        const SizedBox(height: AppDimens.md),
+        Text(
+            _specimens[LanguageMeta.canonicalCode(selectedLanguages.first)] ??
+                _specimens['en']!,
+            style: text.bodyMedium?.copyWith(
+                fontSize: appearance.fontSize,
+                height: appearance.lineHeight,
+                letterSpacing: appearance.letterSpacing)),
+      ]);
+    }
+    final code =
+        LanguageMeta.canonicalCode(selectedLanguages.elementAt(fontPage));
+    final label = LanguageMeta.supportedLanguages[code]?.englishName ?? code;
+    final fonts = ScriptureThemeCatalog.getFontsForLanguage(code);
+    final id = selectedFontsByLanguage[code];
+    final font = fonts.where((f) => f.id == id).firstOrNull ?? fonts.first;
+    final index = fonts.indexOf(font);
+    final specimen = _specimens[code] ?? _specimens['en']!;
+    final family = ScriptureThemeCatalog.resolveFontFamily(font.id, code);
+    return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+      Text('Font ${fontPage + 1} of ${selectedLanguages.length}',
+          style: text.labelMedium?.copyWith(color: context.primary)),
+      Text('$label Fonts (${fonts.length})', style: text.titleMedium),
+      Text('Choose a font for $label.',
+          style: text.bodyMedium?.copyWith(color: tokens.onSurfaceMuted)),
+      const SizedBox(height: AppDimens.sm),
+      Text('Font family',
+          style: text.labelLarge?.copyWith(color: tokens.onSurfaceMuted)),
+      Align(
+          alignment: Alignment.centerLeft,
+          child: MenuAnchor(
+            menuChildren: [
+              for (final option in fonts)
+                MenuItemButton(
+                    onPressed: () => onSelectFont(code, option.id),
+                    child: SizedBox(
+                        width: (MediaQuery.sizeOf(context).width - 96)
+                            .clamp(120.0, 300.0),
+                        child: Row(children: [
+                          Expanded(
+                              child: Column(
+                                  crossAxisAlignment: CrossAxisAlignment.start,
+                                  children: [
+                                Text(option.name, style: text.titleMedium),
+                                Text(option.subtitle,
+                                    style: text.bodyMedium?.copyWith(
+                                        color: tokens.onSurfaceMuted)),
+                              ])),
+                          ChannelSelectionIndicator(
+                              selected: option.id == font.id),
+                        ]))),
             ],
-          ],
-        );
-      },
-    );
-  }
-}
-
-class _LanguageFontSection extends StatelessWidget {
-  final String languageCode;
-  final String selectedFontId;
-  final double fontSize;
-
-  final String specimen;
-  final ValueChanged<String> onSelectFont;
-
-  static bool _fontReady(String? family) =>
-      family == null || ReaderFontsService.instance.isReady(family);
-
-  const _LanguageFontSection({
-    required this.languageCode,
-    required this.selectedFontId,
-    required this.fontSize,
-    required this.specimen,
-    required this.onSelectFont,
-  });
-
-  @override
-  Widget build(BuildContext context) {
-    final tokens = context.tokens;
-    final textTheme = Theme.of(context).textTheme;
-    final langLabel =
-        LanguageMeta.supportedLanguages[languageCode]?.englishName ??
-            languageCode;
-    final fonts = ScriptureThemeCatalog.getFontsForLanguage(languageCode);
-    final normalizedSelectedId = ReaderFontsService.instance.catalog
-            ?.findByIdOrLegacy(selectedFontId)
-            ?.id ??
-        selectedFontId;
-    final activeFont = fonts.firstWhere(
-      (f) => f.id == normalizedSelectedId || f.id == selectedFontId,
-      orElse: () => fonts.first,
-    );
-    final resolvedFamily = ScriptureThemeCatalog.resolveFontFamily(
-      activeFont.id,
-      languageCode,
-    );
-
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
-        Row(
-          children: [
-            Expanded(
-              child: Text(
-                '$langLabel Fonts (${fonts.length})',
-                style: textTheme.titleSmall?.copyWith(
-                  fontWeight: FontWeight.w700,
-                  color: tokens.onSurface,
-                ),
-              ),
+            builder: (context, controller, _) => AppChoiceChip(
+              label: font.name,
+              selected: true,
+              showCheckmark: false,
+              selectionColor: context.primary,
+              avatar: const Icon(Icons.expand_more, size: 16),
+              onSelected: (_) =>
+                  controller.isOpen ? controller.close() : controller.open(),
             ),
-            Container(
-              padding: const EdgeInsets.symmetric(
-                horizontal: AppDimens.md,
-                vertical: 2,
-              ),
-              decoration: BoxDecoration(
-                color: context.primary.withValues(alpha: 0.12),
-                borderRadius: BorderRadius.circular(AppDimens.radiusPill),
-              ),
-              child: Text(
-                activeFont.name,
-                style: textTheme.labelSmall?.copyWith(
-                  fontWeight: FontWeight.w700,
-                  color: context.primary,
-                ),
-              ),
-            ),
-          ],
+          )),
+      const SizedBox(height: AppDimens.sm),
+      Container(
+        padding: const EdgeInsets.all(AppDimens.md),
+        decoration: BoxDecoration(
+          gradient: LinearGradient(colors: [
+            context.primary.withValues(alpha: 0.10),
+            tokens.surface
+          ]),
+          borderRadius: BorderRadius.circular(AppDimens.radiusLg),
+          border: Border.all(color: context.primary.withValues(alpha: 0.30)),
         ),
-        const SizedBox(height: AppDimens.sm),
-        Container(
-          padding: const EdgeInsets.all(AppDimens.md),
-          decoration: BoxDecoration(
-            gradient: LinearGradient(
-              colors: [context.primary.withValues(alpha: 0.10), tokens.surface],
-            ),
-            borderRadius: BorderRadius.circular(AppDimens.radiusLg),
-            border: Border.all(color: context.primary.withValues(alpha: 0.30)),
-          ),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
+        child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+          Text('Preview · ${font.name}',
+              style: text.labelMedium?.copyWith(color: context.primary)),
+          const SizedBox(height: AppDimens.xs),
+          Stack(
+            alignment: Alignment.center,
             children: [
-              Text(
-                'Preview · ${activeFont.name}',
-                style: textTheme.labelSmall?.copyWith(
-                  fontWeight: FontWeight.w700,
-                  color: context.primary,
-                ),
+              Opacity(opacity: fontLoadStatus == 'ready' ? 1 : 0.2,
+                child: Text(specimen, style: TextStyle(
+                  fontFamily: fontLoadStatus == 'ready' ? family : null,
+                  fontSize: appearance.fontSize, height: appearance.lineHeight,
+                  letterSpacing: appearance.letterSpacing, color: tokens.onSurface,
+                )),
               ),
-              const SizedBox(height: AppDimens.xs),
-              Text(
-                specimen,
-                style: TextStyle(
-                  fontFamily:
-                      _fontReady(resolvedFamily) ? resolvedFamily : null,
-                  fontSize: fontSize,
-                  height: 1.55,
-                  color: tokens.onSurface,
-                ),
-              ),
+              if (fontLoadStatus == 'failed')
+                RoundedActionButton(variant: RoundedActionVariant.text, onPressed: onRetry,
+                  child: const Text('Retry download'))
+              else if (fontLoadStatus != 'ready')
+                const CircularProgressIndicator(),
             ],
           ),
-        ),
-        const SizedBox(height: AppDimens.sm),
-        for (final font in fonts)
-          Padding(
-            padding: const EdgeInsets.only(bottom: AppDimens.sm),
-            child: ReaderFontCard(
-              key: ValueKey('onboarding-font-$languageCode-${font.id}'),
-              font: font,
-              sample: font.sampleText ?? specimen,
-              family: ScriptureThemeCatalog.resolveFontFamily(
-                font.id,
-                languageCode,
-              ),
-              selected: font.id == activeFont.id,
-              ready: _fontReady(
-                ScriptureThemeCatalog.resolveFontFamily(font.id, languageCode),
-              ),
-              loading: false,
-              failed: false,
-              onTap: () => onSelectFont(font.id),
-            ),
-          ),
-      ],
-    );
+        ]),
+      ),
+      Row(children: [
+        Expanded(
+            child: RoundedActionButton(
+                variant: RoundedActionVariant.text,
+                onPressed: index > 0
+                    ? () => onSelectFont(code, fonts[index - 1].id)
+                    : null,
+                child: const Text('Previous font'))),
+        Expanded(
+            child: RoundedActionButton(
+                variant: RoundedActionVariant.text,
+                onPressed: index < fonts.length - 1
+                    ? () => onSelectFont(code, fonts[index + 1].id)
+                    : null,
+                child: const Text('Next font'))),
+      ]),
+    ]);
   }
 }

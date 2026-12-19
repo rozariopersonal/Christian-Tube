@@ -7,6 +7,7 @@ import 'widgets/font_browser_view.dart';
 import 'widgets/font_family_tile.dart';
 import 'widgets/font_size_stepper_slider.dart';
 import 'widgets/line_spacing_selector.dart';
+import 'widgets/letter_spacing_selector.dart';
 import 'widgets/text_formatting_bar.dart';
 import 'reader_fullscreen_button.dart';
 
@@ -55,7 +56,7 @@ void showReaderAppearanceSheet(BuildContext context, ReaderAppearance appearance
               const SizedBox(height: 14),
             ],
 
-            AnimatedSize(
+            Flexible(child: AnimatedSize(
               duration: const Duration(milliseconds: 250),
               curve: Curves.easeInOutCubic,
               alignment: Alignment.topCenter,
@@ -143,13 +144,15 @@ void showReaderAppearanceSheet(BuildContext context, ReaderAppearance appearance
 
                             // Line Spacing Selector (Tight, Standard, Relaxed)
                             LineSpacingSelector(appearance: appearance),
+                            const SizedBox(height: 16),
+                            LetterSpacingSelector(appearance: appearance),
                             const SizedBox(height: 6),
                             const ReaderFullscreenPreferenceControl(),
                           ],
                         ),
                       ),
               ),
-            ),
+            )),
           ],
         ),
       ),

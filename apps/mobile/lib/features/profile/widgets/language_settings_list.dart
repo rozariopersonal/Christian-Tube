@@ -39,7 +39,8 @@ class LanguageSettingsList extends StatelessWidget {
                 style: text.bodyMedium?.copyWith(color: tokens.onSurfaceMuted),
               ),
               const SizedBox(height: 12),
-              PillSearchField(hintText: 'Search languages...', onChanged: onSearch),
+              PillSearchField(
+                  hintText: 'Search languages...', onChanged: onSearch),
             ],
           ),
         ),
@@ -51,7 +52,7 @@ class LanguageSettingsList extends StatelessWidget {
         for (final language in languages) ...[
           Padding(
             padding: const EdgeInsets.symmetric(horizontal: 16),
-            child: _LanguageRow(
+            child: LanguageSelectionRow(
               language: language,
               selected: state.selected(language.code),
               enabled: !state.saving,
@@ -68,13 +69,14 @@ class LanguageSettingsList extends StatelessWidget {
   }
 }
 
-class _LanguageRow extends StatelessWidget {
+class LanguageSelectionRow extends StatelessWidget {
   final LanguageMeta language;
   final bool selected;
   final bool enabled;
   final VoidCallback onTap;
 
-  const _LanguageRow({
+  const LanguageSelectionRow({
+    super.key,
     required this.language,
     required this.selected,
     required this.enabled,

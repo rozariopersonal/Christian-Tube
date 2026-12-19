@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:flutter/material.dart';
 import '../../../shared/ui/widgets/rounded_action_button.dart';
+import '../../../shared/services/reader_fonts_service.dart';
 import 'package:go_router/go_router.dart';
 
 import '../../../core/config/app_config.dart';
@@ -33,6 +34,7 @@ import '../widgets/onboarding_welcome_header.dart';
 /// 5. Reader Fonts -> 6. Theme & Home.
 class OnboardingScreen extends StatefulWidget {
   final AuthService authService;
+  final ReaderFontsService? fontsService;
   final ThemeService themeService;
   final ChannelService? channelService;
   final UserPreferenceService? preferenceService;
@@ -41,6 +43,7 @@ class OnboardingScreen extends StatefulWidget {
   const OnboardingScreen({
     super.key,
     required this.authService,
+    this.fontsService,
     required this.themeService,
     this.channelService,
     this.preferenceService,
@@ -59,6 +62,8 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
     super.initState();
     _controller = OnboardingController(
       authService: widget.authService,
+      showWelcome: true,
+      fontsService: widget.fontsService,
       channelService: widget.channelService,
       preferenceService: widget.preferenceService,
       prepareBible: widget.prepareBible,
@@ -122,6 +127,45 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
       ]),
       builder: (context, _) {
         final state = _controller.state;
+        if (state.showWelcome) {
+          return Scaffold(
+              body: OnboardingWelcomeHeader(
+                  onContinue: _controller.dismissWelcome));
+        }
+        if (state.currentStep == 1) {
+          return PopScope(
+            canPop: false,
+            onPopInvokedWithResult: (didPop, _) {
+              if (!didPop) _controller.previousStep();
+            },
+            child: Scaffold(
+                body: OnboardingBrandSurface(
+              child: Center(
+                  child: SingleChildScrollView(
+                padding: const EdgeInsets.all(AppDimens.lg),
+                child: ConstrainedBox(
+                  constraints: const BoxConstraints(maxWidth: 440),
+                  child: Column(mainAxisSize: MainAxisSize.min, children: [
+                    OnboardingGoogleSignInCard(
+                      user: widget.authService.currentUser,
+                      isLoading:
+                          widget.authService.isLoading || state.isSigningIn,
+                      isCheckingReturningUser: state.isCheckingReturningUser,
+                      onSignInPressed: _controller.signInWithGoogle,
+                      onSignOutPressed: _controller.signOut,
+                    ),
+                    RoundedActionButton(
+                        variant: RoundedActionVariant.text,
+                        onPressed: state.isBusy ? null : _controller.nextStep,
+                        child: Text(widget.authService.currentUser == null
+                            ? 'Continue as guest'
+                            : 'Continue')),
+                  ]),
+                ),
+              )),
+            )),
+          );
+        }
         final preparing = _controller.preparingBible;
         if (preparing != null) return _BibleSetupPage(version: preparing);
 
@@ -174,9 +218,10 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
                           MediaQuery.sizeOf(context).width < 360
                               ? '${state.currentStep}/${OnboardingState.totalSteps}'
                               : 'Step ${state.currentStep} of ${OnboardingState.totalSteps}',
-                          style: Theme.of(context).textTheme.bodySmall?.copyWith(
-                                color: tokens.onSurfaceMuted,
-                              ),
+                          style:
+                              Theme.of(context).textTheme.bodySmall?.copyWith(
+                                    color: tokens.onSurfaceMuted,
+                                  ),
                         ),
                       ),
                       const SizedBox(width: AppDimens.xs),
@@ -184,8 +229,10 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
                         padding: const EdgeInsets.only(right: AppDimens.sm),
                         child: RoundedActionButton(
                           variant: RoundedActionVariant.text,
-                          onPressed: (state.isSaving || state.isCheckingReturningUser)
-                              ? null : _controller.startExploring,
+                          onPressed:
+                              (state.isSaving || state.isCheckingReturningUser)
+                                  ? null
+                                  : _controller.startExploring,
                           child: const Text('Skip'),
                         ),
                       ),
@@ -252,7 +299,10 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
                 currentStep: state.currentStep,
                 totalSteps: OnboardingState.totalSteps,
                 isSaving: state.isSaving,
-                isDisabled: state.isCheckingReturningUser,
+                isDisabled: state.isCheckingReturningUser ||
+                    (state.currentStep == 5 &&
+                        state.fontPage >= 0 &&
+                        state.fontLoadStatus != 'ready'),
                 onBack: state.currentStep > 1 ? _controller.previousStep : null,
                 onNextOrFinish: state.currentStep >= OnboardingState.totalSteps
                     ? _controller.startExploring
@@ -280,8 +330,7 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
             languageNames: _selectedLanguageNames(state.selectedLanguages),
             followedChannelsCount: state.selectedChannelIds.length,
             primaryBibleId: state.primaryBibleVersionId,
-            activeFontLabel:
-                '$primaryFont · ${state.readerFontSize.round()}sp',
+            activeFontLabel: '$primaryFont · ${state.readerFontSize.round()}sp',
             themeModeLabel: state.themeMode.toUpperCase(),
             onJumpToStep: _controller.jumpToStep,
           ),
@@ -329,8 +378,10 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
                         Flexible(
                           child: RoundedActionButton(
                             variant: RoundedActionVariant.text,
-                            onPressed: (state.isSaving || state.isCheckingReturningUser)
-                                ? null : _controller.startExploring,
+                            onPressed: (state.isSaving ||
+                                    state.isCheckingReturningUser)
+                                ? null
+                                : _controller.startExploring,
                             child: const Text('Skip with defaults'),
                           ),
                         ),
@@ -344,7 +395,10 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
                                 currentStep: state.currentStep,
                                 totalSteps: OnboardingState.totalSteps,
                                 isSaving: state.isSaving,
-                                isDisabled: state.isCheckingReturningUser,
+                                isDisabled: state.isCheckingReturningUser ||
+                                    (state.currentStep == 5 &&
+                                        state.fontPage >= 0 &&
+                                        state.fontLoadStatus != 'ready'),
                                 onBack: state.currentStep > 1
                                     ? _controller.previousStep
                                     : null,
@@ -375,7 +429,7 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
         return Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            const OnboardingWelcomeHeader(),
+            const SizedBox.shrink(),
             const SizedBox(height: AppDimens.lg),
             OnboardingGoogleSignInCard(
               user: widget.authService.currentUser,
@@ -415,10 +469,14 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
         return OnboardingReaderFontsStep(
           selectedLanguages: state.selectedLanguages,
           selectedFontsByLanguage: state.readerFontsByLanguage,
-          fontSize: state.readerFontSize,
-          languageNames: languageNames,
+          appearance: _controller.draftAppearance,
+          fontPage: state.fontPage,
+          fontLoadStatus: state.fontLoadStatus,
           onSelectFont: _controller.selectReaderFont,
           onFontSizeChanged: _controller.setReaderFontSize,
+          onLineHeightChanged: _controller.setReaderLineHeight,
+          onLetterSpacingChanged: _controller.setReaderLetterSpacing,
+          onRetry: _controller.retryReaderFont,
         );
       case 6:
       default:
@@ -521,12 +579,18 @@ class _BibleSetupPage extends StatelessWidget {
                       mainAxisSize: MainAxisSize.min,
                       crossAxisAlignment: CrossAxisAlignment.stretch,
                       children: [
-                        Text('Setting up your Bible', textAlign: TextAlign.center,
-                            style: text.titleLarge?.copyWith(color: tokens.onSurface)),
-                        const SizedBox(height: AppDimens.sm),
-                        Text(preparing ? 'Preparing ${version.name}…' : 'Downloading ${version.name}…',
+                        Text('Setting up your Bible',
                             textAlign: TextAlign.center,
-                            style: text.bodyMedium?.copyWith(color: tokens.onSurfaceMuted)),
+                            style: text.titleLarge
+                                ?.copyWith(color: tokens.onSurface)),
+                        const SizedBox(height: AppDimens.sm),
+                        Text(
+                            preparing
+                                ? 'Preparing ${version.name}…'
+                                : 'Downloading ${version.name}…',
+                            textAlign: TextAlign.center,
+                            style: text.bodyMedium
+                                ?.copyWith(color: tokens.onSurfaceMuted)),
                         const SizedBox(height: AppDimens.lg),
                         LinearProgressIndicator(
                           value: fraction,

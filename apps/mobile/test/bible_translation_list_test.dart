@@ -61,12 +61,12 @@ void main() {
         .expanded!;
     expect(expanded(), isTrue);
     await tester
-        .tap(find.byWidgetPredicate((w) => w is Text && w.data == 'English'));
+        .tap(find.descendant(of: find.byWidgetPredicate((w) => w is Semantics && w.properties.expanded != null), matching: find.text('English')));
     await tester.pumpAndSettle();
     expect(expanded(), isFalse);
     expect(find.text('King James Version'), findsNothing);
     await tester
-        .tap(find.byWidgetPredicate((w) => w is Text && w.data == 'English'));
+        .tap(find.descendant(of: find.byWidgetPredicate((w) => w is Semantics && w.properties.expanded != null), matching: find.text('English')));
     await tester.pumpAndSettle();
     expect(expanded(), isTrue);
     expect(find.text('King James Version'), findsOneWidget);

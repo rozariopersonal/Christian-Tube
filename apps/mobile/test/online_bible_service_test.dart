@@ -1,3 +1,4 @@
+import 'package:mobile/shared/ui/bible_translation_list.dart';
 import 'dart:convert';
 import 'dart:io';
 import 'dart:typed_data';
@@ -448,7 +449,7 @@ void main() {
       await tester.enterText(find.byType(TextField), 'NASB');
       await tester.pumpAndSettle();
       expect(find.text('Unavailable'), findsWidgets);
-      await tester.tap(find.textContaining('English \u00b7 NASB'));
+      await tester.tap(find.byWidgetPredicate((w) => w is BibleVersionSelectionRow && w.version.id == 'NASB'));
       await tester.pumpAndSettle();
       expect(selected, isNull);
     });
@@ -482,7 +483,7 @@ void main() {
       await tester.pump();
       expect(find.text('Temporarily unavailable'), findsOneWidget);
 
-      await tester.tap(find.textContaining('English \u00b7 MSG'));
+      await tester.tap(find.byWidgetPredicate((w) => w is BibleVersionSelectionRow && w.version.id == 'MSG'));
       await tester.pumpAndSettle();
       expect(selected, isNull);
     });
