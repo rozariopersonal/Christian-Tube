@@ -1,6 +1,8 @@
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import '../../core/dimens.dart';
+import '../../core/config/app_config.dart';
+import '../../core/config/app_restart.dart';
 import 'package:go_router/go_router.dart';
 import '../auth/auth_service.dart';
 import '../channels/channel_service.dart';
@@ -14,6 +16,8 @@ import '../playlists/services/watch_later_service.dart';
 import 'user_service.dart';
 import 'widgets/app_share_dialog.dart';
 import 'widgets/profile_account_actions.dart';
+import 'widgets/environment_selector.dart';
+import 'services/environment_switch.dart';
 import 'widgets/profile_settings_links.dart';
 import 'widgets/profile_watch_history_carousel.dart';
 import 'package:package_info_plus/package_info_plus.dart';
@@ -46,6 +50,36 @@ class ProfileScreen extends StatefulWidget {
 }
 
 class _ProfileScreenState extends State<ProfileScreen> {
+  bool _switchingEnvironment = false;
+
+  Future<void> _switchEnvironment(AppEnvironment environment) async {
+    await requestEnvironmentSwitch(
+      isAllowed: () => mounted && !_switchingEnvironment &&
+          AppConfig.canSwitchEnvironment && widget.authService.isAdmin &&
+          !widget.authService.isLoading,
+      confirm: () => confirmEnvironmentSwitch(context, environment),
+      setBusy: (busy) {
+        if (mounted) setState(() => _switchingEnvironment = busy);
+      },
+      onError: () {
+        if (mounted) {
+          ScaffoldMessenger.of(context).showSnackBar(
+            const SnackBar(content: Text('Could not switch environment. Please try again.')),
+          );
+        }
+      },
+      perform: () => performEnvironmentSwitch(
+        environment: environment,
+        signOut: widget.authService.signOut,
+        select: AppConfig.selectEnvironment,
+        restart: () {
+          NavigationHistoryService.instance.resetToTab('/feed');
+          AppRestart.restart();
+        },
+      ),
+    );
+  }
+
   late final FeatureDiscoveryController _discoveryController =
       widget.discoveryController ?? FeatureDiscoveryController();
   late final bool _ownsDiscoveryController =
@@ -350,6 +384,14 @@ class _ProfileScreenState extends State<ProfileScreen> {
                           ),
                         ),
                 ),
+                if (AppConfig.canSwitchEnvironment && isAdmin && !widget.authService.isLoading)
+                  Padding(
+                    padding: const EdgeInsets.fromLTRB(16, 12, 16, 0),
+                    child: EnvironmentSelector(
+                      enabled: !_switchingEnvironment && !widget.authService.isLoading,
+                      onSelect: _switchEnvironment,
+                    ),
+                  ),
                 const SizedBox(height: 16),
 
                 // ADMIN CONSOLE SECTION (If Admin)

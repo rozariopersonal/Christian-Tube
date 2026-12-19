@@ -1,5 +1,6 @@
 import 'package:dio/dio.dart';
 import 'package:dio_smart_retry/dio_smart_retry.dart';
+
 import '../config/app_config.dart';
 import '../../features/auth/services/auth_token_store.dart';
 import '../../features/auth/services/refresh_coordinator.dart';
@@ -38,6 +39,7 @@ class ApiClient {
     dio.interceptors.add(
       InterceptorsWrapper(
         onRequest: (options, handler) async {
+          options.baseUrl = AppConfig.apiBaseUrl;
           final token = await store.getAccessToken();
           if (token != null && token.isNotEmpty) {
             options.headers['Authorization'] = 'Bearer $token';
@@ -47,7 +49,8 @@ class ApiClient {
         onError: (DioException error, handler) async {
           final status = error.response?.statusCode;
           final opts = error.requestOptions;
-          final hadAuthHeader = opts.headers['Authorization'] != null &&
+          final hadAuthHeader =
+              opts.headers['Authorization'] != null &&
               opts.headers['Authorization'].toString().isNotEmpty;
           if (status == 401 &&
               hadAuthHeader &&

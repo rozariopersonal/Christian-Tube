@@ -8,6 +8,7 @@ import 'core/analytics/analytics_route_observer.dart';
 import 'core/analytics/analytics_service.dart';
 import 'core/api/release_revision.dart';
 import 'core/config/app_config.dart';
+import 'core/config/app_restart.dart';
 import 'core/engines/active_engine.g.dart';
 import 'core/link/deep_link_controller.dart';
 import 'core/models/playlist.dart';
@@ -144,7 +145,10 @@ void main() async {
     );
   }
 
-  runApp(const ChristianApp());
+  runApp(ValueListenableBuilder<int>(
+    valueListenable: AppRestart.generation,
+    builder: (context, generation, _) => ChristianApp(key: ValueKey(generation)),
+  ));
 }
 
 /// Dedicated Dart entrypoint invoked by Android's `WordFeedDreamService`
@@ -759,7 +763,9 @@ class _ChristianAppState extends State<ChristianApp> {
     NotificationsFeedService.instance.stopWatching();
     _analyticsRouteObserver?.dispose();
     _historyCoordinator.dispose();
+    _router.dispose();
     _authService.removeListener(_onAdminAuthChanged);
+    _authService.dispose();
     super.dispose();
   }
 
