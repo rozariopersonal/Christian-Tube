@@ -19,6 +19,7 @@ describe('EnvironmentSwitcherComponent', () => {
   });
 
   it('marks the current environment and asks before switching', () => {
+    expect(fixture.nativeElement.querySelectorAll('ca-chip')).toHaveLength(3);
     const buttons = fixture.nativeElement.querySelectorAll('button') as NodeListOf<HTMLButtonElement>;
     expect(buttons[0].getAttribute('aria-pressed')).toBe('true');
     buttons[0].click();
