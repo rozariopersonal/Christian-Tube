@@ -120,7 +120,7 @@ services:
       - key: UPSTASH_RAG_NAMESPACE
         value: christian_tube_prod_v2
       - key: SERMON_UPSTASH_VECTOR_NAMESPACE
-        value: christian_tube_prod_v2
+        value: video-chunks
       - key: GEMINI_API_KEY
         sync: false
       - key: EMBEDDING_SERVICE_URL
