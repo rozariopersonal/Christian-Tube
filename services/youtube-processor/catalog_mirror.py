@@ -38,19 +38,29 @@ def quote(name):
     return '"' + name.replace('"', '""') + '"'
 
 
+def common_fields(source_cursor, target_cursor, table, key, fields):
+    columns = []
+    for cur in (source_cursor, target_cursor):
+        cur.execute("SELECT column_name, is_nullable, column_default FROM information_schema.columns WHERE table_schema = 'public' AND table_name = %s", (table,))
+        columns.append({row[0]: row for row in cur.fetchall()})
+    source, target = columns
+    shared = [field for field in fields.split() if field in source and field in target]
+    required = {name for name, (_, nullable, default) in target.items() if nullable == "NO" and default is None}
+    if key not in shared or "updatedAt" not in shared or not required.issubset(shared):
+        raise ValueError(f"Incompatible {table} columns: {sorted(required - set(shared))}")
+    return shared
+
+
 def inspect_catalog(source_url, target_url):
     import psycopg2
     validate_urls(source_url, target_url)
     with psycopg2.connect(connection_url(source_url), connect_timeout=30) as source, \
             psycopg2.connect(connection_url(target_url), connect_timeout=30) as target:
-        for table, key, fields, _ in TABLES:
-            for label, conn in (("source", source), ("target", target)):
-                with conn.cursor() as cur:
-                    cur.execute("SELECT column_name FROM information_schema.columns WHERE table_schema = 'public' AND table_name = %s", (table,))
-                    columns = {r[0] for r in cur.fetchall()}
-                    missing = set(fields.split()) - columns
-                    if missing:
-                        raise ValueError(f"{label} {table} missing columns: {sorted(missing)}")
+        with source.cursor() as src, target.cursor() as dst:
+            for table, key, fields, predicate in TABLES:
+                shared = common_fields(src, dst, table, key, fields)
+                src.execute(f'EXPLAIN SELECT {", ".join(map(quote, shared))} FROM {quote(table)} s WHERE true{predicate} AND s."updatedAt" >= now()')
+                print(table, "optional columns omitted:", sorted(set(fields.split()) - set(shared)))
         print("Catalog schema preflight passed")
 
 
@@ -74,7 +84,7 @@ def mirror_catalog(source_url, target_url):
             control.execute("SELECT transaction_timestamp()")
             snapshot_at = control.fetchone()[0]
             for table, key, field_string, predicate in TABLES:
-                fields = field_string.split()
+                fields = common_fields(control, dst, table, key, field_string)
                 names = ", ".join(map(quote, fields))
                 # Overlap catches transactions committed shortly after the previous snapshot.
                 time_filter = ' AND s."updatedAt" >= %s::timestamptz - interval \'5 minutes\'' if watermark else ""
