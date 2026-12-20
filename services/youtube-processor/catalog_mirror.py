@@ -66,7 +66,7 @@ def inspect_catalog(source_url, target_url):
 
 def mirror_catalog(source_url, target_url):
     import psycopg2
-    from psycopg2.extras import Json
+    from psycopg2.extras import Json, execute_values
 
     validate_urls(source_url, target_url)
     source = psycopg2.connect(connection_url(source_url), connect_timeout=30)
@@ -78,6 +78,7 @@ def mirror_catalog(source_url, target_url):
         with target, target.cursor() as dst, source.cursor() as control:
             dst.execute("SELECT pg_advisory_xact_lock(724056291)")
             dst.execute('CREATE TABLE IF NOT EXISTS "ProductionCatalogMirrorState" ("id" text PRIMARY KEY, "watermark" timestamptz NOT NULL)')
+            dst.execute('CREATE TABLE IF NOT EXISTS "ProductionCatalogMirrorTrack" ("id" text PRIMARY KEY, "sourceUpdatedAt" timestamp(3) NOT NULL)')
             dst.execute('SELECT "watermark" FROM "ProductionCatalogMirrorState" WHERE "id" = %s', ("legacy-catalog",))
             row = dst.fetchone()
             watermark = row[0] if row else None
@@ -108,9 +109,29 @@ def mirror_catalog(source_url, target_url):
                         sql = (f'INSERT INTO {quote(table)} AS dst ({names}) '
                                f'SELECT {names} FROM jsonb_populate_recordset(NULL::{quote(table)}, %s::jsonb) '
                                f'ON CONFLICT ({quote(key)}) DO UPDATE SET {updates} WHERE {guard}')
-                        dst.execute(sql, (Json([json.loads(r[0]) for r in rows]),))
+                        payload = Json([json.loads(r[0]) for r in rows])
+                        dst.execute(sql, (payload,))
                         count += dst.rowcount
                     counts[table] = count
+            # Remove only tracks previously mirrored and unchanged in V2.
+            dst.execute('CREATE TEMP TABLE catalog_track_ids (id text PRIMARY KEY, "sourceUpdatedAt" timestamp(3) NOT NULL) ON COMMIT DROP')
+            with source.cursor(name="catalog_track_ids") as reader:
+                reader.execute('SELECT s.id, s."updatedAt" FROM "AudioTrack" s WHERE true' + TABLES[4][3])
+                while True:
+                    ids = reader.fetchmany(1000)
+                    if not ids:
+                        break
+                    execute_values(dst, 'INSERT INTO catalog_track_ids (id, "sourceUpdatedAt") VALUES %s', ids)
+            dst.execute('INSERT INTO "ProductionCatalogMirrorTrack" (id, "sourceUpdatedAt") '
+                        'SELECT s.id, s."sourceUpdatedAt" FROM catalog_track_ids s '
+                        'JOIN "AudioTrack" t ON t.id = s.id AND t."updatedAt" = s."sourceUpdatedAt" '
+                        'ON CONFLICT (id) DO UPDATE SET "sourceUpdatedAt" = EXCLUDED."sourceUpdatedAt"')
+            dst.execute('DELETE FROM "AudioTrack" t USING "ProductionCatalogMirrorTrack" m '
+                        'WHERE t.id = m.id AND t."updatedAt" = m."sourceUpdatedAt" '
+                        'AND NOT EXISTS (SELECT 1 FROM catalog_track_ids s WHERE s.id = m.id)')
+            counts["DeletedAudioTrack"] = dst.rowcount
+            dst.execute('DELETE FROM "ProductionCatalogMirrorTrack" m '
+                        'WHERE NOT EXISTS (SELECT 1 FROM catalog_track_ids s WHERE s.id = m.id)')
             dst.execute('INSERT INTO "ProductionCatalogMirrorState" ("id", "watermark") VALUES (%s, %s) '
                         'ON CONFLICT ("id") DO UPDATE SET "watermark" = EXCLUDED."watermark"',
                         ("legacy-catalog", snapshot_at))

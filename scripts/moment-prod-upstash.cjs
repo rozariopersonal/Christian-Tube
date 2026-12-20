@@ -48,7 +48,7 @@ async function main() {
     console.log('Legacy index query HTTP=' + response.status + ', hits=' + (Array.isArray(payload.result) ? payload.result.length : 0));
   } else console.log('Legacy server query credentials absent');
   if (process.env.APPLY !== 'true') return;
-  if (!a.url || !a.token || !new URL(a.url).hostname.endsWith('.upstash.io')) throw new Error('Legacy read-only credentials unavailable or invalid');
+  if (!a.url || !a.token || !new URL(a.url).hostname.endsWith('.upstash.io')) throw new Error('Legacy server credentials unavailable or invalid');
   const settings = {
     SERMON_UPSTASH_VECTOR_REST_URL: a.url,
     SERMON_UPSTASH_VECTOR_REST_TOKEN: a.token,
@@ -62,6 +62,6 @@ async function main() {
   if (updated.url !== a.url || updated.token !== a.token || updated.namespace !== a.namespace) throw new Error('Configuration verification failed');
   console.log('Verified V2 Moment settings match legacy');
 }
-main().catch(e => { console.error(/^Render HTTP [0-9]+$|^Invalid service IDs$|^Unexpected services$|^Legacy read-only credentials unavailable or invalid$|^Configuration verification failed$/.test(e.message) ? e.message : 'Operation failed'); process.exitCode = 1; });
+main().catch(e => { console.error(/^Render HTTP [0-9]+$|^Invalid service IDs$|^Unexpected services$|^Legacy server credentials unavailable or invalid$|^Configuration verification failed$/.test(e.message) ? e.message : 'Operation failed'); process.exitCode = 1; });
 
 
