@@ -39,8 +39,9 @@ appId: org.rozario.christiantube.mobile
     commands:
       # Switch account must clear Google's remembered selection and show the picker.
       - tapOn: "Switch account"
-      - assertVisible:
-          text: "Choose an account"
+      - extendedWaitUntil:
+          visible: "Choose an account"
+          timeout: 15000
       - pressKey: Back
       - assertVisible:
           text: "Sign out"

@@ -207,11 +207,20 @@ class _ProfileScreenState extends State<ProfileScreen> {
     router?.go('/onboarding');
   }
 
-  Future<void> _handleGoogleSignIn(BuildContext context) async {
-    final user = await widget.authService.signInWithGoogle(
-      onConfirmAccountSwitch: (current, next) =>
-          _confirmAccountSwitch(context, current, next),
-    );
+  Future<void> _handleGoogleSignIn(
+    BuildContext context, {
+    bool switchAccount = false,
+  }) async {
+    Future<bool> confirmSwitch(User current, User next) =>
+        _confirmAccountSwitch(context, current, next);
+
+    final user = switchAccount
+        ? await widget.authService.switchGoogleAccount(
+            onConfirmAccountSwitch: confirmSwitch,
+          )
+        : await widget.authService.signInWithGoogle(
+            onConfirmAccountSwitch: confirmSwitch,
+          );
     if (context.mounted) {
       if (user != null) {
         ScaffoldMessenger.of(context).showSnackBar(
@@ -362,7 +371,10 @@ class _ProfileScreenState extends State<ProfileScreen> {
                             const SizedBox(height: 14),
                             ProfileAccountActions(
                               loading: widget.authService.isLoading,
-                              onSwitch: () => _handleGoogleSignIn(context),
+                              onSwitch: () => _handleGoogleSignIn(
+                                context,
+                                switchAccount: true,
+                              ),
                               onSignOut: () => _handleSignOut(context),
                             ),
                           ],

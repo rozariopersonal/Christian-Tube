@@ -25,6 +25,8 @@ class _ProfileAuthService extends AuthService {
   User? _profileUser;
   final bool _admin;
   int signOutCount = 0;
+  int switchCount = 0;
+  int signInCount = 0;
 
   @override
   User? get currentUser => _profileUser;
@@ -39,8 +41,17 @@ class _ProfileAuthService extends AuthService {
   Future<User?> signInWithGoogle({
     AccountSwitchConfirmCallback? onConfirmAccountSwitch,
   }) async {
+    signInCount++;
+    return null;
+  }
+
+  @override
+  Future<User?> switchGoogleAccount({
+    required AccountSwitchConfirmCallback onConfirmAccountSwitch,
+  }) async {
+    switchCount++;
     final currentUser = _profileUser;
-    if (currentUser == null || onConfirmAccountSwitch == null) return null;
+    if (currentUser == null) return null;
 
     const nextUser = User(
       id: 'next-user',
@@ -173,6 +184,8 @@ void main() {
     await tester.tap(find.widgetWithText(FilledButton, 'Switch account'));
     await tester.pumpAndSettle();
     expect(find.text('Switch account?'), findsOneWidget);
+    expect(authService.switchCount, 1);
+    expect(authService.signInCount, 0);
     expect(
       find.textContaining('Continue as next@example.com?'),
       findsOneWidget,
