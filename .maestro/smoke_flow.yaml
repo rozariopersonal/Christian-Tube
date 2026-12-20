@@ -3,6 +3,9 @@ appId: org.rozario.christiantube.mobile
 - launchApp:
     clearState: true
 - tapOn:
+    text: "Continue"
+    optional: true
+- tapOn:
     text: "Later"
     optional: true
 - tapOn:

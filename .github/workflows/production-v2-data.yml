@@ -1,0 +1,37 @@
+name: Production V2 data and configuration
+on:
+  push:
+    branches: [agent/release-v2-readiness]
+  workflow_dispatch:
+    inputs:
+      operation:
+        type: choice
+        options: [audit, apply]
+        default: audit
+permissions:
+  contents: read
+concurrency:
+  group: production-v2-data
+  cancel-in-progress: false
+jobs:
+  operate:
+    runs-on: ubuntu-latest
+    timeout-minutes: 50
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - name: Install backend dependencies
+        working-directory: apps/backend
+        run: |
+          npm ci
+          npx prisma generate
+      - name: Audit or apply approved migration
+        env:
+          NEON_API_KEY: ${{ secrets.NEON_API_KEY }}
+          RENDER_API_KEY: ${{ secrets.RENDER_API_KEY }}
+          RENDER_PROD_SERVICE_ID: ${{ secrets.RENDER_PROD_SERVICE_ID }}
+          RENDER_PROD_V2_SERVICE_ID: ${{ secrets.RENDER_PROD_V2_SERVICE_ID }}
+          PROD_V2_OPERATION: ${{ github.event_name == 'workflow_dispatch' && inputs.operation || (contains(github.event.head_commit.message, '[apply-prod-v2-migration]') && 'apply' || 'audit') }}
+        run: node scripts/prod-v2-operations.cjs

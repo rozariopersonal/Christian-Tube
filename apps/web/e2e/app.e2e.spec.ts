@@ -92,7 +92,7 @@ async function mockBackendAndCdn(page: Page): Promise<void> {
               description: 'Core Christian teachings.',
               speaker: 'Zac Poonen',
               trackCount: 2,
-              category: 'Sermons',
+              category: 'YouTube',
               language: 'en',
               tracks: [],
             },
@@ -109,7 +109,7 @@ async function mockBackendAndCdn(page: Page): Promise<void> {
             description: 'Core Christian teachings.',
             speaker: 'Zac Poonen',
             trackCount: 1,
-            category: 'Sermons',
+            category: 'YouTube',
             language: 'en',
             tracks: [
               {
@@ -129,11 +129,12 @@ async function mockBackendAndCdn(page: Page): Promise<void> {
     return route.fulfill({ json: {} });
   });
 
-  await page.route('https://cdn.jsdelivr.net/**', async (route) => {
+  await page.route(/^https:\/\/(cdn\.jsdelivr\.net|raw\.githubusercontent\.com)\//, async (route) => {
     const url = route.request().url();
     if (url.includes('manifest.json')) {
       return route.fulfill({ json: { revision: 'rv_e2e' } });
     }
+    if (url.includes('book_names.json')) return route.fulfill({ json: {} });
     if (url.includes('books.json')) {
       return route.fulfill({
         json: [{ bookNumber: 1, name: 'Genesis', chapters: 50 }],
@@ -247,6 +248,7 @@ async function mockBackendAndCdn(page: Page): Promise<void> {
     return route.fulfill({ status: 404, body: 'Not found' });
   });
 
+  await page.route('https://img.youtube.com/**', route => route.fulfill({ contentType: 'image/svg+xml', body: '<svg xmlns="http://www.w3.org/2000/svg" width="480" height="360"><rect width="480" height="360" fill="#bcbcbc"/><rect x="160" y="135" width="160" height="90" rx="20" fill="#888"/><path d="M230 155 L230 205 L270 180Z" fill="white"/></svg>' }));
   await page.route('https://api.scripture.api.bible/**', (route) => route.abort());
   await page.route('https://api.youversion.com/**', (route) => route.abort());
 }
@@ -340,7 +342,7 @@ test.describe('ChristianApp Web E2E', () => {
     await expect(page.getByRole('button', { name: 'Following', exact: true })).toBeVisible();
 
     // 3. Bible Reader
-    await page.goto('/bible');
+    await page.goto('/bible?version=kjv&book=GEN&chapter=1');
     await expect(
       page.getByText('In the beginning God created the heavens and the earth.'),
     ).toBeVisible();
@@ -391,7 +393,7 @@ test.describe('ChristianApp Web E2E', () => {
     // 7. Single-Screen Quick Start Onboarding
     await page.goto('/onboarding');
     await expect(page.getByRole('heading', { name: 'Welcome to ChristianApp' })).toBeVisible();
-    await expect(page.getByRole('button', { name: 'Sign in with Google' })).toBeVisible();
+    await expect(page.getByRole('region', { name: 'Sync Across Devices (Optional)' })).toBeVisible();
     await expect(page.getByRole('button', { name: 'Continue as Guest' })).toHaveCount(0);
     await page.getByRole('button', { name: /Tamil/ }).click();
     await page.getByRole('button', { name: 'Start Exploring' }).click();
@@ -419,7 +421,7 @@ test.describe('ChristianApp Web E2E', () => {
 
     // Video deep link with start timestamp (matching DeepLinkService.video)
     await page.goto('/watch/v1?start=45');
-    await expect(page.locator('iframe.yt-host')).toBeVisible();
+    await expect(page.locator('.yt-host')).toBeVisible();
     await expect(page.getByRole('heading', { name: 'Walking in the Light' })).toBeVisible();
   });
 
@@ -451,7 +453,7 @@ test.describe('ChristianApp Web E2E', () => {
       await page.setViewportSize({ width: vp.width, height: vp.height });
 
       for (const route of matrixRoutes) {
-        await page.goto(route);
+        await page.goto(route, { waitUntil: 'domcontentloaded' });
         await page.waitForTimeout(150);
 
         const isSubpage = route.startsWith('/watch/');
@@ -474,6 +476,7 @@ test.describe('ChristianApp Web E2E', () => {
   for (const width of [320, 600, 840, 1400]) {
     test(`matches feed visual baseline at ${width}px`, async ({ page }) => {
       await mockBackendAndCdn(page);
+      await page.clock.setFixedTime(new Date('2026-11-01T10:00:00Z'));
       await page.setViewportSize({ width, height: 800 });
       await page.goto('/feed');
       await expect(page.getByText('Walking in the Light')).toBeVisible();
@@ -485,6 +488,7 @@ test.describe('ChristianApp Web E2E', () => {
 });
 
 test('article collections retain favourites and completed readings', async ({ page }) => {
+  await page.setViewportSize({ width: 320, height: 700 });
   await mockBackendAndCdn(page);
   await page.goto('/articles');
   await expect(page.getByRole('link', { name: 'Walking in Humility' })).toBeVisible();
@@ -498,8 +502,12 @@ test('article collections retain favourites and completed readings', async ({ pa
   await page.getByRole('link', { name: 'Walking in Humility' }).click();
   await expect(page.getByText('God gives grace to the humble.')).toBeVisible();
   await expect(page.getByRole('button', { name: 'Favourite', exact: true })).toHaveAttribute('aria-pressed', 'true');
-  await expect(page.getByRole('img', { name: 'Completed' })).toBeVisible();
+  await expect.poll(async () => {
+    await page.evaluate(() => window.scrollTo(0, document.scrollingElement?.scrollHeight ?? 0));
+    return page.evaluate(() => JSON.parse(localStorage.getItem('ct_article_collections_v1_guest') ?? '{}').states?.['en:art1']?.completed === true);
+  }).toBe(true);
   await page.goto('/articles');
+  await expect(page.getByRole('img', { name: 'Completed' })).toBeVisible();
   await page.getByRole('button', { name: 'Completed', exact: true }).click();
   await expect(page.getByRole('link', { name: 'Walking in Humility' })).toBeVisible();
 });

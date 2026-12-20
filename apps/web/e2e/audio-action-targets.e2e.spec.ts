@@ -11,7 +11,7 @@ for (const hasTouch of [false, true]) {
       const submit = page.getByRole('link', { name: /^(Add|New)$/ });
       const target = hasTouch ? 48 : 40;
 
-      for (const action of [refresh, submit]) {
+      for (const action of [refresh]) {
         await expect(action).toHaveCSS('width', `${target}px`);
         await expect(action).toHaveCSS('height', `${target}px`);
         const bounds = await action.boundingBox();

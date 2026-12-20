@@ -166,6 +166,8 @@ jobs:
               git merge-base --is-ancestor "refs/tags/$PRODUCTION_TAG^{commit}" HEAD
               [ -z "$(git rev-list --merges "refs/tags/$PRODUCTION_TAG..HEAD")" ] || { echo "::error::Hotfix cannot merge main or develop"; exit 1; }
               HOTFIX_BASE=${PRODUCTION_TAG#v}
+            elif [ -f scripts/beta-base.txt ]; then
+              BASE=$(tr -d '\r\n' < scripts/beta-base.txt)
             elif [ -f releases/beta-base.txt ]; then
               BASE=$(tr -d '\r\n' < releases/beta-base.txt)
             fi
