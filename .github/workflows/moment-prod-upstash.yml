@@ -15,6 +15,10 @@ on:
         description: Set the V2 compatibility proxy public origin
         type: boolean
         default: false
+      verify_proxy:
+        description: Verify the live V2 Moment proxy
+        type: boolean
+        default: false
 permissions:
   contents: read
 concurrency:
@@ -36,6 +40,12 @@ jobs:
           APPLY: ${{ github.event_name == 'workflow_dispatch' && inputs.apply && 'true' || 'false' }}
           CONFIGURE_PROXY: ${{ github.event_name == 'workflow_dispatch' && inputs.configure_proxy && 'true' || 'false' }}
         run: node scripts/moment-prod-upstash.cjs
+      - name: Verify live Moment proxy
+        if: github.event_name == 'workflow_dispatch' && inputs.verify_proxy
+        env:
+          RENDER_API_KEY: ${{ secrets.RENDER_API_KEY }}
+          RENDER_PROD_V2_SERVICE_ID: ${{ secrets.RENDER_PROD_V2_SERVICE_ID }}
+        run: node scripts/verify-prod-moment-proxy.cjs
       - name: Redeploy current stable release
         if: github.event_name == 'workflow_dispatch' && inputs.apply
         env:
