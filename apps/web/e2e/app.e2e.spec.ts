@@ -453,7 +453,7 @@ test.describe('ChristianApp Web E2E', () => {
       await page.setViewportSize({ width: vp.width, height: vp.height });
 
       for (const route of matrixRoutes) {
-        await page.goto(route);
+        await page.goto(route, { waitUntil: 'domcontentloaded' });
         await page.waitForTimeout(150);
 
         const isSubpage = route.startsWith('/watch/');

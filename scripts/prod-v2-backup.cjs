@@ -11,9 +11,11 @@ async function createBackup(hostname) {
     return response.json();
   }
   const endpointId = hostname.split('.')[0].replace(/-pooler$/, '');
-  let cursor;
-  do {
-    const page = await request('projects?limit=100' + (cursor ? '&cursor=' + encodeURIComponent(cursor) : ''));
+  const { organizations } = await request('users/me/organizations');
+  for (const org of organizations) {
+    let cursor;
+    do {
+    const page = await request('projects?limit=100&org_id=' + encodeURIComponent(org.id) + (cursor ? '&cursor=' + encodeURIComponent(cursor) : ''));
     for (const project of page.projects) {
       const { endpoints } = await request('projects/' + project.id + '/endpoints');
       const endpoint = endpoints.find(e => e.id === endpointId);
@@ -26,7 +28,8 @@ async function createBackup(hostname) {
       return;
     }
     cursor = page.pagination?.cursor;
-  } while (cursor);
+    } while (cursor);
+  }
   throw new Error('Neon target endpoint not found for backup');
 }
 module.exports = { createBackup };
