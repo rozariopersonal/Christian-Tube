@@ -1,0 +1,37 @@
+name: Moment production Upstash
+on:
+  push:
+    branches: [agent/moment-prod-upstash]
+  workflow_dispatch:
+    inputs:
+      apply:
+        type: boolean
+        default: false
+permissions:
+  contents: read
+concurrency:
+  group: moment-prod-upstash
+  cancel-in-progress: false
+jobs:
+  configure:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - name: Compare or configure Moment index
+        env:
+          RENDER_API_KEY: ${{ secrets.RENDER_API_KEY }}
+          RENDER_PROD_SERVICE_ID: ${{ secrets.RENDER_PROD_SERVICE_ID }}
+          RENDER_PROD_V2_SERVICE_ID: ${{ secrets.RENDER_PROD_V2_SERVICE_ID }}
+          APPLY: ${{ github.event_name == 'workflow_dispatch' && inputs.apply && 'true' || 'false' }}
+        run: node scripts/moment-prod-upstash.cjs
+      - name: Redeploy current stable release
+        if: github.event_name == 'workflow_dispatch' && inputs.apply
+        env:
+          RENDER_API_KEY: ${{ secrets.RENDER_API_KEY }}
+          RENDER_PROD_V2_SERVICE_ID: ${{ secrets.RENDER_PROD_V2_SERVICE_ID }}
+        run: |
+          git fetch origin refs/tags/v2.4.0:refs/tags/v2.4.0
+          bash scripts/deploy-render-commit.sh prod-v2 "$RENDER_PROD_V2_SERVICE_ID" "$(git rev-parse 'v2.4.0^{commit}')"
