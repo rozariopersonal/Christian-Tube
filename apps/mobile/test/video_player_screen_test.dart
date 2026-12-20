@@ -202,7 +202,7 @@ void main() {
     ));
     await tester.tap(find.text('Open video options'));
     await tester.pumpAndSettle();
-    expect(find.text('Read as article'), findsOneWidget);
+    expect(find.text('Read full message'), findsOneWidget);
     expect(find.text('Give me detailed analysis'), findsOneWidget);
     final dropdown = find.byKey(const ValueKey('video-ai-language-dropdown'));
     expect(tester.getSize(dropdown).height, greaterThanOrEqualTo(48));
@@ -293,7 +293,7 @@ void main() {
       await tester.pump(const Duration(milliseconds: 300));
       final ask = find.text('Ask AI');
       final dropdown = find.byKey(const ValueKey('video-ai-language-dropdown'));
-      final article = find.text('Read as article');
+      final article = find.text('Read full message');
       final analysis = find.text('Give me detailed analysis');
 
       Future<void> open() async {
