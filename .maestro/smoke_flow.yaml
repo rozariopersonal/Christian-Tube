@@ -2,32 +2,24 @@ appId: org.rozario.christiantube.mobile
 ---
 - launchApp:
     clearState: true
-- tapOn:
-    text: "Continue"
-    optional: true
-- tapOn:
-    text: "Later"
-    optional: true
-- tapOn:
-    text: "Tamil (தமிழ்)"
-    optional: true
-- tapOn:
-    text: "English"
-    optional: true
-- assertVisible:
-    text: "Primary Bible: TAOBVSI"
-    optional: true
-- tapOn:
-    text: "Start Exploring"
-    optional: true
+- extendedWaitUntil:
+    visible: "Continue"
+    timeout: 30000
+- tapOn: "Continue"
+- extendedWaitUntil:
+    visible: "Skip"
+    timeout: 15000
+- tapOn: "Skip"
 
 # 1. Verify app launches and cold start succeeds
 - assertVisible:
     text: "ChristianApp"
 
 # 2. Main Feed Verification
-- assertVisible:
-    text: "All"
+- extendedWaitUntil:
+    visible:
+      id: "tab_Audio"
+    timeout: 30000
 - takeScreenshot: "01_main_feed"
 - extendedWaitUntil:
     visible: "Later"
