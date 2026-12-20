@@ -4,6 +4,7 @@ import { GuardsModule } from '../../guards/guards.module';
 import { AuthSessionService } from './auth-session.service';
 import { AuthThrottlerGuard } from './auth-throttler.guard';
 import { AuthController } from './auth.controller';
+import { LegacyUserLoginRefresh } from '../legacy-user-sync/legacy-user-login-refresh';
 
 @Module({
   imports: [
@@ -16,7 +17,7 @@ import { AuthController } from './auth.controller';
     ]),
   ],
   controllers: [AuthController],
-  providers: [AuthSessionService, AuthThrottlerGuard],
+  providers: [AuthSessionService, AuthThrottlerGuard, LegacyUserLoginRefresh],
   exports: [AuthSessionService],
 })
 export class AuthModule {}

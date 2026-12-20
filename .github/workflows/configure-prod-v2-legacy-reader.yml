@@ -1,0 +1,27 @@
+name: Configure production V2 legacy reader
+on:
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: production-v2-legacy-user-sync
+  cancel-in-progress: false
+jobs:
+  configure:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - run: pip install psycopg2-binary
+      - name: Configure read-only legacy access
+        env:
+          RENDER_API_KEY: ${{ secrets.RENDER_API_KEY }}
+          RENDER_PROD_SERVICE_ID: ${{ secrets.RENDER_PROD_SERVICE_ID }}
+          RENDER_PROD_V2_SERVICE_ID: ${{ secrets.RENDER_PROD_V2_SERVICE_ID }}
+        run: node scripts/configure-legacy-user-reader.cjs
