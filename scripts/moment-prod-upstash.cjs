@@ -35,7 +35,17 @@ async function main() {
   const a = effective(source), b = effective(target);
   console.log('Legacy Moment settings present: URL=' + !!a.url + ', read-only token=' + !!a.read + ', namespace=' + !!a.namespace);
   console.log('V2 matches legacy: URL=' + (a.url === b.url) + ', read-only token=' + (a.read === b.read) + ', namespace=' + (a.namespace === b.namespace));
-  console.log('Legacy dedicated variable names: ' + Object.keys(source).filter(k => /^(SERMON_UPSTASH|UPSTASH_RAG)/.test(k)).sort().join(', '));
+  console.log('Legacy vector variable names: ' + Object.keys(source).filter(k => /VECTOR|SERMON_UPSTASH|UPSTASH_RAG/.test(k)).sort().join(', '));
+  console.log('Namespaces: legacy=' + a.namespace + ', V2=' + b.namespace);
+  const token = source.SERMON_UPSTASH_VECTOR_REST_TOKEN || source.UPSTASH_RAG_VECTOR_REST_TOKEN || source.UPSTASH_VECTOR_REST_TOKEN;
+  if (a.url && token) {
+    const response = await fetch(a.url.replace(/\/+$/, '') + '/query-data/' + encodeURIComponent(a.namespace), {
+      method: 'POST', headers: { Authorization: 'Bearer ' + token, 'Content-Type': 'application/json' },
+      body: JSON.stringify({ data: 'faith', topK: 1, includeMetadata: true, includeData: true, queryMode: 'HYBRID' }),
+    });
+    const payload = response.ok ? await response.json() : {};
+    console.log('Legacy index query HTTP=' + response.status + ', hits=' + (Array.isArray(payload.result) ? payload.result.length : 0));
+  } else console.log('Legacy server query credentials absent');
   if (process.env.APPLY !== 'true') return;
   if (!a.url || !a.read || !new URL(a.url).hostname.endsWith('.upstash.io')) throw new Error('Legacy read-only credentials unavailable or invalid');
   const settings = {
@@ -53,3 +63,4 @@ async function main() {
   console.log('Verified V2 Moment settings match legacy');
 }
 main().catch(e => { console.error(/^Render HTTP [0-9]+$|^Invalid service IDs$|^Unexpected services$|^Legacy read-only credentials unavailable or invalid$|^Configuration verification failed$/.test(e.message) ? e.message : 'Operation failed'); process.exitCode = 1; });
+
