@@ -362,7 +362,7 @@ class _VideoAskAiDialogState extends State<_VideoAskAiDialog> {
                   ),
                   const SizedBox(height: AppDimens.lg),
                   for (final action in [
-                    (true, 'Read as article'),
+                    (true, 'Read full message'),
                     (false, 'Give me detailed analysis'),
                   ]) ...[
                     FilledButton(
