@@ -38,6 +38,9 @@ async function main() {
   console.log('V2 matches legacy: URL=' + (a.url === b.url) + ', read-only token=' + (a.read === b.read) + ', namespace=' + (a.namespace === b.namespace));
   console.log('Legacy vector variable names: ' + Object.keys(source).filter(k => /VECTOR|SERMON_UPSTASH|UPSTASH_RAG/.test(k)).sort().join(', '));
   console.log('Namespaces: legacy=' + a.namespace + ', V2=' + b.namespace);
+  const videoNamespace = v => v.UPSTASH_VIDEO_VECTOR_NAMESPACE ||
+    (v.INSTANCE_ID && v.INSTANCE_ID !== 'christian_tube' ? 'videos_' + v.INSTANCE_ID : 'videos');
+  console.log('Video search namespaces: legacy=' + videoNamespace(source) + ', V2=' + videoNamespace(target));
   const token = source.SERMON_UPSTASH_VECTOR_REST_TOKEN || source.UPSTASH_RAG_VECTOR_REST_TOKEN || source.UPSTASH_VECTOR_REST_TOKEN;
   if (a.url && token) {
     const response = await fetch(a.url.replace(/\/+$/, '') + '/query-data/' + encodeURIComponent(a.namespace), {
