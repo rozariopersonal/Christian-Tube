@@ -1,12 +1,12 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:go_router/go_router.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:mobile/core/engines/active_engine.g.dart';
 import 'package:mobile/core/models/user_preference.dart';
 import 'package:mobile/core/services/user_preference_service.dart';
 import 'package:mobile/core/theme/app_tokens.dart';
-import 'package:mobile/core/theme/theme_service.dart';
-import 'package:mobile/features/profile/settings_screen.dart';
+import 'package:mobile/features/profile/screens/app_settings_screen.dart';
 
 void main() {
   setUp(() {
@@ -26,7 +26,8 @@ void main() {
       expect(decoded.defaultPage, 'bible');
       expect(decoded, updated);
 
-      final blankFallback = UserPreference.fromJson(const {'defaultPage': '  '});
+      final blankFallback =
+          UserPreference.fromJson(const {'defaultPage': '  '});
       expect(blankFallback.defaultPage, 'feed');
     });
 
@@ -59,9 +60,40 @@ void main() {
     });
   });
 
+  testWidgets('app settings saves the start page and opens onboarding',
+      (tester) async {
+    final service = UserPreferenceService.forTesting();
+    final router = GoRouter(routes: [
+      GoRoute(
+          path: '/',
+          builder: (_, __) => AppSettingsScreen(preferenceService: service)),
+      GoRoute(
+          path: '/onboarding',
+          builder: (_, __) =>
+              const Scaffold(body: Text('Onboarding destination'))),
+    ]);
+    addTearDown(router.dispose);
+    await tester.pumpWidget(MaterialApp.router(
+      routerConfig: router,
+      theme: ThemeData(extensions: [AppTokens.light]),
+    ));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Bible'));
+    await tester.pumpAndSettle();
+    expect(service.preferences.defaultPage, 'bible');
+    expect(find.text('Check for Updates'), findsNothing);
+    expect(find.text('Replay Guided Tour'), findsNothing);
+    await tester.ensureVisible(find.text('Re-run Onboarding Setup'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Re-run Onboarding Setup'));
+    await tester.pumpAndSettle();
+    expect(find.text('Onboarding destination'), findsOneWidget);
+  });
+
   group('SettingsScreen Default Page on Open', () {
     for (final width in [320.0, 600.0, 840.0, 1400.0]) {
-      testWidgets('renders without overflow at ${width.toInt()}dp', (tester) async {
+      testWidgets('renders without overflow at ${width.toInt()}dp',
+          (tester) async {
         tester.view.physicalSize = Size(width, 900);
         tester.view.devicePixelRatio = 1.0;
         addTearDown(() {
@@ -69,16 +101,12 @@ void main() {
           tester.view.resetDevicePixelRatio();
         });
 
-        final themeService = ThemeService();
         await tester.pumpWidget(
           MaterialApp(
             theme: ThemeData.light().copyWith(
               extensions: [AppTokens.light],
             ),
-            home: SettingsScreen(
-              themeService: themeService,
-              initialTab: SettingsTab.app,
-            ),
+            home: const AppSettingsScreen(),
           ),
         );
         await tester.pump();

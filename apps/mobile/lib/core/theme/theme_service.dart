@@ -11,7 +11,13 @@ enum AppColorTheme {
   purple(name: 'Violet Purple', color: Color(0xFF8B5CF6)),
   amber(name: 'Warm Amber', color: Color(0xFFF59E0B)),
   pink(name: 'Rose Pink', color: Color(0xFFEC4899)),
-  teal(name: 'Cyan Teal', color: Color(0xFF06B6D4));
+  teal(name: 'Cyan Teal', color: Color(0xFF06B6D4)),
+  youtubeBlack(name: 'YouTube Black', color: Color(0xFF000000)),
+  midnightBlue(name: 'Midnight Blue', color: Color(0xFF1E40AF)),
+  forestGreen(name: 'Forest Green', color: Color(0xFF166534)),
+  deepTeal(name: 'Deep Teal', color: Color(0xFF115E59)),
+  plum(name: 'Deep Plum', color: Color(0xFF6B21A8)),
+  burgundy(name: 'Burgundy', color: Color(0xFF9F1239));
 
   final String name;
   String get id => toString().split('.').last;
@@ -35,6 +41,12 @@ class ThemeService extends ChangeNotifier {
   AppColorTheme get colorTheme => _colorTheme;
   String get fontFamily => _fontFamily;
   bool get isAmoled => _isAmoled;
+
+  // Black needs a light foreground accent on dark surfaces. The swatch
+  // retains its original color in the picker.
+  Color _accentFor(AppTokens tokens) => _colorTheme == AppColorTheme.youtubeBlack && tokens.isDark
+      ? tokens.onSurface
+      : _colorTheme.color;
 
   ThemeService() {
     _loadPreferences();
@@ -132,7 +144,7 @@ class ThemeService extends ChangeNotifier {
   }
 
   ThemeData get lightTheme {
-    final primaryColor = _colorTheme.color;
+    final primaryColor = _accentFor(AppTokens.light);
 
     final AppTokens tokens = AppTokens.light.copyWith(accent: primaryColor);
 
@@ -142,7 +154,8 @@ class ThemeService extends ChangeNotifier {
       colorScheme: ColorScheme.fromSeed(
         seedColor: primaryColor,
         brightness: Brightness.light,
-        primary: primaryColor,
+        primary: tokens.accentText,
+        onPrimary: AppTokens.foregroundOn(tokens.accentText),
         surface: tokens.surface,
       ),
       scaffoldBackgroundColor: tokens.background,
@@ -169,7 +182,7 @@ class ThemeService extends ChangeNotifier {
       ),
       bottomNavigationBarTheme: BottomNavigationBarThemeData(
         backgroundColor: tokens.surface,
-        selectedItemColor: primaryColor,
+        selectedItemColor: tokens.accentText,
         unselectedItemColor: tokens.onSurfaceMuted,
         type: BottomNavigationBarType.fixed,
         elevation: 8,
@@ -178,7 +191,7 @@ class ThemeService extends ChangeNotifier {
   }
 
   ThemeData get darkTheme {
-    final primaryColor = _colorTheme.color;
+    final primaryColor = _accentFor(AppTokens.dark);
     final bgColor = _isAmoled ? Colors.black : const Color(0xFF0F172A);
     final cardColor = _isAmoled ? const Color(0xFF0A0A0A) : const Color(0xFF1E293B);
 
@@ -197,7 +210,8 @@ class ThemeService extends ChangeNotifier {
       colorScheme: ColorScheme.fromSeed(
         seedColor: primaryColor,
         brightness: Brightness.dark,
-        primary: primaryColor,
+        primary: tokens.accentText,
+        onPrimary: AppTokens.foregroundOn(tokens.accentText),
         surface: cardColor,
       ),
       scaffoldBackgroundColor: bgColor,
@@ -224,7 +238,7 @@ class ThemeService extends ChangeNotifier {
       ),
       bottomNavigationBarTheme: BottomNavigationBarThemeData(
         backgroundColor: bgColor,
-        selectedItemColor: primaryColor,
+        selectedItemColor: tokens.accentText,
         unselectedItemColor: tokens.onSurfaceMuted,
         type: BottomNavigationBarType.fixed,
         elevation: 8,

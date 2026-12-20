@@ -64,12 +64,14 @@ class _VerseTextState extends State<VerseText> {
   @override
   Widget build(BuildContext context) {
     return ListenableBuilder(
-      listenable: Listenable.merge([widget.appearance, ReaderFontsService.instance]),
+      listenable:
+          Listenable.merge([widget.appearance, ReaderFontsService.instance]),
       builder: (context, _) {
         final theme = Theme.of(context);
         if (widget.verse.isChapterHeader) {
           return Padding(
-            padding: const EdgeInsets.only(top: 32.0, bottom: 16.0, left: 16.0, right: 16.0),
+            padding: const EdgeInsets.only(
+                top: 32.0, bottom: 16.0, left: 16.0, right: 16.0),
             child: Text(
               widget.verse.chapterTitle ?? '',
               style: theme.textTheme.headlineMedium?.copyWith(
@@ -81,10 +83,9 @@ class _VerseTextState extends State<VerseText> {
           );
         }
 
-        final highlightColor =
-            widget.highlightColorIndex == null
-                ? null
-                : HighlightPalette.colorFor(widget.highlightColorIndex!);
+        final highlightColor = widget.highlightColorIndex == null
+            ? null
+            : HighlightPalette.colorFor(widget.highlightColorIndex!);
 
         return GestureDetector(
           behavior: HitTestBehavior.opaque,
@@ -113,7 +114,8 @@ class _VerseTextState extends State<VerseText> {
                     .withValues(alpha: 0.06);
 
                 return Padding(
-                  padding: const EdgeInsets.symmetric(vertical: 6.0, horizontal: 16.0),
+                  padding: const EdgeInsets.symmetric(
+                      vertical: 6.0, horizontal: 16.0),
                   child: VerseHighlightLayer(
                     highlightColor: highlightFill,
                     isHovered: isHovering,
@@ -136,12 +138,14 @@ class _VerseTextState extends State<VerseText> {
   ) {
     final tokens = context.tokens;
     final app = widget.appearance;
-    final fontFamily = ScriptureThemeCatalog.resolveFontFamily(app.fontFamily, app.languageCode);
+    final fontFamily = ScriptureThemeCatalog.resolveFontFamily(
+        app.fontFamily, app.languageCode);
 
     // Contrast foreground color for persistent highlights
     final hasHighlight = highlightColor != null;
     final mutedTextColor = hasHighlight
-        ? HighlightPalette.onColorFor(widget.highlightColorIndex!).withValues(alpha: 0.75)
+        ? HighlightPalette.onColorFor(widget.highlightColorIndex!)
+            .withValues(alpha: 0.75)
         : app.mutedTextColor(tokens);
     final bodyTextColor = hasHighlight
         ? HighlightPalette.onColorFor(widget.highlightColorIndex!)
@@ -149,20 +153,21 @@ class _VerseTextState extends State<VerseText> {
             ? app.mutedTextColor(tokens)
             : app.textColor(tokens);
     final iconColor = hasHighlight
-        ? HighlightPalette.onColorFor(widget.highlightColorIndex!).withValues(alpha: 0.85)
+        ? HighlightPalette.onColorFor(widget.highlightColorIndex!)
+            .withValues(alpha: 0.85)
         : theme.colorScheme.primary.withValues(alpha: 0.7);
 
     _disposeRecognizers();
     final bodyStyle = theme.textTheme.bodyLarge?.copyWith(
       height: app.lineHeight,
+      letterSpacing: app.letterSpacing,
       fontSize: app.fontSize,
       fontFamily: fontFamily,
       color: bodyTextColor,
       fontWeight: app.fontWeight,
       fontStyle: app.fontStyle,
-      decoration: widget.isSelected
-          ? TextDecoration.underline
-          : app.textDecoration,
+      decoration:
+          widget.isSelected ? TextDecoration.underline : app.textDecoration,
       decorationStyle: widget.isSelected ? TextDecorationStyle.dotted : null,
       decorationColor: widget.isSelected ? mutedTextColor : null,
       decorationThickness: widget.isSelected ? 1.5 : null,
@@ -176,7 +181,8 @@ class _VerseTextState extends State<VerseText> {
           WidgetSpan(
             alignment: PlaceholderAlignment.middle,
             child: Container(
-              padding: const EdgeInsets.symmetric(horizontal: 4.5, vertical: 1.0),
+              padding:
+                  const EdgeInsets.symmetric(horizontal: 4.5, vertical: 1.0),
               margin: const EdgeInsets.only(right: 2.5),
               decoration: BoxDecoration(
                 color: Color.alphaBlend(
@@ -188,7 +194,8 @@ class _VerseTextState extends State<VerseText> {
               child: Text(
                 widget.verse.verseDisplay,
                 style: theme.textTheme.bodySmall?.copyWith(
-                  color: HighlightPalette.onColorFor(widget.highlightColorIndex!),
+                  color:
+                      HighlightPalette.onColorFor(widget.highlightColorIndex!),
                   fontWeight: FontWeight.bold,
                   fontSize: app.fontSize * 0.65,
                   fontFamily: fontFamily,
@@ -301,7 +308,8 @@ class _VerseTextState extends State<VerseText> {
         continue;
       }
       final clean = token.replaceAll(
-        RegExp(r'''[^\w\-\u0900-\u097F\u0B80-\u0BFF\u0C00-\u0C7F\u0C80-\u0CFF\u0D00-\u0D7F]'''),
+        RegExp(
+            r'''[^\w\-\u0900-\u097F\u0B80-\u0BFF\u0C00-\u0C7F\u0C80-\u0CFF\u0D00-\u0D7F]'''),
         '',
       );
       if (clean.isEmpty) {
@@ -548,4 +556,4 @@ class _VerseTextState extends State<VerseText> {
   }
 
   return (top: top, bottom: bottom);
-}
+}

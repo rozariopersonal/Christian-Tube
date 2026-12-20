@@ -6,12 +6,13 @@ import 'package:mobile/core/theme/app_tokens.dart';
 import 'package:mobile/features/articles/models/article_data.dart';
 import 'package:mobile/features/articles/screens/article_reader_screen.dart';
 import 'package:mobile/features/articles/services/article_sync_service.dart';
+import 'package:mobile/features/articles/models/article_notice_target.dart';
 import 'package:mobile/l10n/app_localizations.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 class _OfflineSyncService implements ArticleSyncService {
   @override
-  Future<ArticleData?> getArticle(String articleId, {String? lang}) async {
+  Future<ArticleData?> getArticle(String articleId, {String? lang, ArticleNoticeTarget? noticeTarget}) async {
     throw Exception('offline');
   }
 

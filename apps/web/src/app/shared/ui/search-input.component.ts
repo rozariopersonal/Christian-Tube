@@ -8,11 +8,17 @@ import { FormsModule } from '@angular/forms';
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
     <div class="search-input-box">
-      <span class="material-symbols-rounded search-ico">search</span>
+      @if (!submitButton()) {
+        <span class="material-symbols-rounded search-ico" aria-hidden="true">search</span>
+      }
       <input
-        type="text"
+        #searchField
+        type="search"
+        [attr.enterkeyhint]="submitButton() ? 'search' : null"
+        [attr.aria-label]="label() || placeholder()"
         [placeholder]="placeholder()"
         [ngModel]="value()"
+        [ngModelOptions]="{ standalone: true }"
         (ngModelChange)="valueChange.emit($event)"
       />
       @if (value()) {
@@ -20,10 +26,13 @@ import { FormsModule } from '@angular/forms';
           type="button"
           class="clear-btn"
           aria-label="Clear search"
-          (click)="valueChange.emit('')"
+          (click)="clear(searchField)"
         >
-          <span class="material-symbols-rounded">close</span>
+          <span class="material-symbols-rounded" aria-hidden="true">close</span>
         </button>
+      }
+      @if (submitButton()) {
+        <button type="submit" class="inline-submit">Search</button>
       }
     </div>
   `,
@@ -31,15 +40,14 @@ import { FormsModule } from '@angular/forms';
     `
       :host {
         display: block;
-        flex-shrink: 0;
+        min-width: 0;
       }
 
       .search-input-box {
         display: flex;
         align-items: center;
         gap: 8px;
-        height: 38px;
-        min-height: 38px;
+        min-height: var(--search-control-height, 44px);
         padding: 0 12px;
         border-radius: var(--radius-pill);
         background-color: var(--surface-variant);
@@ -47,8 +55,20 @@ import { FormsModule } from '@angular/forms';
         color: var(--on-surface);
       }
 
+      .inline-submit {
+        flex: none;
+        min-block-size: 44px;
+        padding-inline: 8px;
+        border-radius: var(--radius-pill);
+        color: var(--accent);
+        font-weight: 700;
+      }
+
+      .inline-submit:focus-visible { outline: 2px solid var(--accent); }
+
       .search-input-box:focus-within {
         border-color: var(--accent);
+        box-shadow: 0 0 0 1px var(--accent);
       }
 
       .search-ico {
@@ -60,13 +80,17 @@ import { FormsModule } from '@angular/forms';
       input {
         flex: 1;
         min-width: 0;
-        height: 100%;
+        min-height: 42px;
         border: none;
         outline: none;
         background: transparent;
         color: var(--on-surface);
-        font-size: 13px;
+        font-size: var(--search-input-font-size, 13px);
         line-height: normal;
+      }
+
+      input::-webkit-search-cancel-button {
+        appearance: none;
       }
 
       input::placeholder {
@@ -74,13 +98,17 @@ import { FormsModule } from '@angular/forms';
       }
 
       .clear-btn {
-        width: 22px;
-        height: 22px;
+        width: var(--search-input-clear-target, 36px);
+        height: var(--search-input-clear-target, 36px);
         border-radius: 999px;
         display: grid;
         place-items: center;
         color: var(--on-surface-muted);
         flex-shrink: 0;
+      }
+
+      .clear-btn:focus-visible {
+        outline: 2px solid var(--accent);
       }
 
       .clear-btn:hover {
@@ -97,5 +125,13 @@ import { FormsModule } from '@angular/forms';
 export class SearchInputComponent {
   readonly value = input<string>('');
   readonly placeholder = input<string>('Search...');
+  readonly label = input<string>('');
+  readonly submitButton = input(false);
   readonly valueChange = output<string>();
+  readonly cleared = output<void>();
+  clear(field: HTMLInputElement): void {
+    this.valueChange.emit('');
+    this.cleared.emit();
+    field.focus();
+  }
 }

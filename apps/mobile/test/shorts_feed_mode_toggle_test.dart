@@ -402,8 +402,8 @@ void main() {
         await tester.tap(find.text('Unwatched'));
         await tester.tap(find.text('Grace Channel').last);
         await tester.pump();
-        expect(find.text('Apply (2)'), findsOneWidget);
-        await tester.tap(find.text('Apply (2)'));
+        expect(find.text('Apply'), findsOneWidget);
+        await tester.tap(find.text('Apply'));
         await tester.pumpAndSettle();
 
         expect(controller.watchStatusFilter, 'unwatched');

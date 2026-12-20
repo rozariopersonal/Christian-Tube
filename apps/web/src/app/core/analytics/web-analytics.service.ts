@@ -41,6 +41,25 @@ function stringifySettingValue(value: unknown): string {
   }
 }
 
+function currentTzOffsetMinutes(): number {
+  const offset = -new Date().getTimezoneOffset();
+  return offset === 0 ? 0 : offset;
+}
+
+function enrichMetadata(
+  metadata?: Record<string, unknown>,
+): Record<string, unknown> {
+  const cloned: Record<string, unknown> = metadata ? { ...metadata } : {};
+  if (
+    !Object.prototype.hasOwnProperty.call(cloned, 'tzOffsetMinutes') ||
+    cloned['tzOffsetMinutes'] === undefined ||
+    cloned['tzOffsetMinutes'] === null
+  ) {
+    cloned['tzOffsetMinutes'] = currentTzOffsetMinutes();
+  }
+  return cloned;
+}
+
 @Injectable({ providedIn: 'root' })
 export class WebAnalyticsService implements OnDestroy {
   private readonly doc = inject(DOCUMENT);
@@ -204,11 +223,13 @@ export class WebAnalyticsService implements OnDestroy {
   flush(): void {
     if (this.flushing || this.queue.length === 0 || !this.api) return;
 
-    const batch = this.queue.slice(0, MAX_BATCH_SIZE);
+    const batch = this.queue
+      .slice(0, MAX_BATCH_SIZE)
+      .map((event) => this.withTzOffset(event));
     const payload: AnalyticsBatchPayload = {
       deviceId: this.tokenStore.getDeviceId(),
       platform: 'web',
-      appVersion: 'web-2.0',
+      appVersion: this.resolveAppVersion(),
       events: batch,
     };
 
@@ -254,8 +275,27 @@ export class WebAnalyticsService implements OnDestroy {
     });
   }
 
+  private resolveAppVersion(): string {
+    const runtimeVersion =
+      typeof window !== 'undefined'
+        ? (window as { __APP_CONFIG__?: { appVersion?: string } })
+            .__APP_CONFIG__?.appVersion
+        : undefined;
+    if (typeof runtimeVersion === 'string' && runtimeVersion.trim().length > 0) {
+      return runtimeVersion.trim().slice(0, 64);
+    }
+    return 'web-2.0';
+  }
+
+  private withTzOffset(event: QueuedAnalyticsEvent): QueuedAnalyticsEvent {
+    return {
+      ...event,
+      metadata: enrichMetadata(event.metadata),
+    };
+  }
+
   private enqueue(event: QueuedAnalyticsEvent): void {
-    this.queue.push(event);
+    this.queue.push(this.withTzOffset(event));
     if (this.queue.length > MAX_QUEUE_SIZE) {
       this.queue = this.queue.slice(this.queue.length - MAX_QUEUE_SIZE);
     }

@@ -5,11 +5,13 @@ import 'package:shared_preferences/shared_preferences.dart';
 import '../../core/api/api_client.dart';
 import '../../core/models/video.dart';
 import '../../core/models/short.dart';
+import '../notifications/services/channel_revocations.dart';
 
 class VideoService extends ChangeNotifier {
   static final VideoService _instance = VideoService._internal();
   factory VideoService() => _instance;
   VideoService._internal({Dio? dio}) : _dio = dio ?? ApiClient().dio {
+    ChannelRevocations.instance.addListener(_invalidateChannel);
     _loadCachedFeed();
   }
 
@@ -34,13 +36,27 @@ class VideoService extends ChangeNotifier {
   Set<String> _selectedChannelIds = {};
   Set<String> _selectedGroupIds = {};
   bool _favouriteOnly = false;
+  bool _watchLaterOnly = false;
   String _watchStatus = 'all';
   Set<String> _subscribedChannelIds = {};
   bool _onlySubscribed = true;
 
+  void _invalidateChannel() {
+    final id = ChannelRevocations.instance.lastChannelId;
+    if (id == null) return;
+    _requestGeneration++;
+    _isLoading = false;
+    _offset = 0;
+    _hasMore = true;
+    _videos = _videos.where((video) => video.channelId != id).toList();
+    notifyListeners();
+  }
+
   Future<void> _loadCachedFeed() async {
+    final revision = ChannelRevocations.instance.revision;
     try {
       final prefs = await SharedPreferences.getInstance();
+      if (revision != ChannelRevocations.instance.revision) return;
       final cachedJson = prefs.getString('ct_cached_home_feed');
       if (cachedJson != null && _videos.isEmpty) {
         final List<dynamic> list = jsonDecode(cachedJson);
@@ -56,8 +72,10 @@ class VideoService extends ChangeNotifier {
   }
 
   Future<void> _saveCachedFeed(List<Video> videos) async {
+    final revision = ChannelRevocations.instance.revision;
     try {
       final prefs = await SharedPreferences.getInstance();
+      if (revision != ChannelRevocations.instance.revision) return;
       final jsonStr = jsonEncode(videos.take(25).map((v) => v.toJson()).toList());
       await prefs.setString('ct_cached_home_feed', jsonStr);
     } catch (_) {}
@@ -73,6 +91,13 @@ class VideoService extends ChangeNotifier {
   Set<String> get selectedChannelIds => Set.unmodifiable(_selectedChannelIds);
   Set<String> get selectedGroupIds => Set.unmodifiable(_selectedGroupIds);
   bool get favouriteOnly => _favouriteOnly;
+  bool get watchLaterOnly => _watchLaterOnly;
+
+  void setWatchLaterOnly(bool value) {
+    _watchLaterOnly = value;
+    if (value) _favouriteOnly = false;
+    notifyListeners();
+  }
   String get watchStatus => _watchStatus;
   bool get onlySubscribed => _onlySubscribed;
 
@@ -83,6 +108,7 @@ class VideoService extends ChangeNotifier {
     _selectedChannelIds = {};
     _selectedGroupIds = {};
     _favouriteOnly = false;
+    _watchLaterOnly = false;
     _watchStatus = 'all';
     _onlySubscribed = true;
     notifyListeners();
@@ -147,6 +173,7 @@ class VideoService extends ChangeNotifier {
     }
     if (favouriteOnly != null) {
       _favouriteOnly = favouriteOnly;
+      if (favouriteOnly) _watchLaterOnly = false;
     }
     if (watchStatus != null) {
       _watchStatus = watchStatus;
@@ -162,7 +189,10 @@ class VideoService extends ChangeNotifier {
   }) {
     final prevChannels = _selectedChannelIds;
     final prevGroups = _selectedGroupIds;
-    if (favouriteOnly != null) _favouriteOnly = favouriteOnly;
+    if (favouriteOnly != null) {
+      _favouriteOnly = favouriteOnly;
+      if (favouriteOnly) _watchLaterOnly = false;
+    }
     if (watchStatus != null) _watchStatus = watchStatus;
     if (channelIds != null) {
       _selectedChannelIds = Set.of(channelIds);
@@ -185,6 +215,7 @@ class VideoService extends ChangeNotifier {
     _selectedChannelIds = {};
     _selectedGroupIds = {};
     _favouriteOnly = false;
+    _watchLaterOnly = false;
     _watchStatus = 'all';
     _onlySubscribed = true;
     if (hadSourceFilter) {

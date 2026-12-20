@@ -100,9 +100,9 @@ class BookDownloadSingleSheet extends StatelessWidget {
                               ),
                             ),
                             errorWidget: (_, __, ___) =>
-                                Icon(Icons.menu_book, color: tokens.accent),
+                                Icon(Icons.menu_book, color: tokens.accentText),
                           )
-                        : Icon(Icons.menu_book, color: tokens.accent),
+                        : Icon(Icons.menu_book, color: tokens.accentText),
                   ),
                 ),
                 const SizedBox(width: 14),
@@ -132,7 +132,7 @@ class BookDownloadSingleSheet extends StatelessWidget {
                       Text(
                         '${book.totalPages} pages • $sizeText',
                         style: TextStyle(
-                          color: tokens.accent,
+                          color: tokens.accentText,
                           fontSize: 13,
                           fontWeight: FontWeight.w600,
                         ),

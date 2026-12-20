@@ -113,7 +113,7 @@ class _StyleStudioSheetState extends State<StyleStudioSheet> {
                   Row(
                     children: [
                       Icon(Icons.palette_rounded,
-                          color: tokens.accent, size: 22),
+                          color: tokens.accentText, size: 22),
                       const SizedBox(width: 8),
                       Text(
                         'Live Style Studio',
@@ -253,7 +253,7 @@ class _StyleStudioSheetState extends State<StyleStudioSheet> {
                   Text(
                     '${(_fontSizeScale * 100).toInt()}%',
                     style: TextStyle(
-                      color: tokens.accent,
+                      color: tokens.accentText,
                       fontSize: 13,
                       fontWeight: FontWeight.bold,
                     ),
@@ -441,7 +441,7 @@ class _StyleStudioSheetState extends State<StyleStudioSheet> {
                   child: Text(
                     '— ${widget.card.referenceLabel} (${widget.card.resolvedVersion ?? widget.filterState.activeVersionId}) —',
                     style: TextStyle(
-                      color: context.tokens.accent,
+                      color: context.tokens.accentText,
                       fontSize: 10,
                       fontWeight: FontWeight.bold,
                     ),
@@ -701,9 +701,7 @@ class _StyleStudioSheetState extends State<StyleStudioSheet> {
             ? Icon(
                 Icons.check,
                 size: 18,
-                color: colorOption.color.computeLuminance() > 0.5
-                    ? context.tokens.scrim
-                    : context.tokens.onScrim,
+                color: AppTokens.foregroundOn(colorOption.color),
               )
             : null,
       ),

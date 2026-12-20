@@ -25,16 +25,24 @@ class ReleaseAssets {
 
   /// Query-string suffix that cache-busts asset URLs against the current
   /// dataset revision. Empty when no revision has been resolved yet.
-  static String _revisionQuery() =>
-      revision.isEmpty ? '' : '?rv=$revision';
+  static String _revisionQuery() => revision.isEmpty ? '' : '?rv=$revision';
+
+  /// Public GitHub page for a release asset, suitable for sharing with AI tools.
+  static Uri publicUrlFor(String relativePath) =>
+      Uri.https('github.com', '/$_repo/blob/$_branch/$relativePath');
 
   /// Ordered candidate URLs for [relativePath]; jsDelivr CDN first (edge-
   /// cached globally), raw GitHub second as fallback.
-  static List<String> urlsFor(String relativePath) {
-    final query = _revisionQuery();
+  static List<String> urlsFor(String relativePath, {String? releaseCommit}) {
+    if (releaseCommit != null &&
+        !RegExp(r'^[0-9a-f]{40}$').hasMatch(releaseCommit)) {
+      throw ArgumentError.value(releaseCommit, 'releaseCommit');
+    }
+    final ref = releaseCommit ?? _branch;
+    final query = releaseCommit == null ? _revisionQuery() : '';
     return [
-      'https://cdn.jsdelivr.net/gh/$_repo@$_branch/$relativePath$query',
-      'https://raw.githubusercontent.com/$_repo/$_branch/$relativePath$query',
+      'https://cdn.jsdelivr.net/gh/$_repo@$ref/$relativePath$query',
+      'https://raw.githubusercontent.com/$_repo/$ref/$relativePath$query',
     ];
   }
 

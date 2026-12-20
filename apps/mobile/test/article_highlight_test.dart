@@ -4,6 +4,7 @@ import 'package:mobile/core/theme/app_tokens.dart';
 import 'package:mobile/features/articles/models/article_data.dart';
 import 'package:mobile/features/articles/screens/article_reader_screen.dart';
 import 'package:mobile/features/articles/services/article_sync_service.dart';
+import 'package:mobile/features/articles/models/article_notice_target.dart';
 import 'package:mobile/features/books/services/book_service.dart';
 import 'package:mobile/shared/ui/floating_selection_bar.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -11,7 +12,7 @@ import 'package:sqflite_common_ffi/sqflite_ffi.dart';
 
 class _Articles implements ArticleSyncService {
   @override
-  Future<ArticleData?> getArticle(String articleId, {String? lang}) async =>
+  Future<ArticleData?> getArticle(String articleId, {String? lang, ArticleNoticeTarget? noticeTarget}) async =>
       const ArticleData(
         id: 'article1',
         title: 'Example',

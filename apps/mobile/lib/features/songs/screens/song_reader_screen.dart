@@ -174,17 +174,17 @@ class _SongReaderScreenState extends State<SongReaderScreen> {
     }
 
     final s = song;
-    final title =
-        _showTranslit && (s.titleRoman?.isNotEmpty ?? false)
-            ? s.titleRoman!
-            : s.title;
+    final title = _showTranslit && (s.titleRoman?.isNotEmpty ?? false)
+        ? s.titleRoman!
+        : s.title;
     final resolvedFamily = ScriptureThemeCatalog.resolveFontFamily(
       _appearance.fontFamily,
       _appearance.languageCode,
     );
     final collapseActions =
         needsCollapsedActions(MediaQuery.sizeOf(context).width);
-    final langLabel = LanguageMeta.fromCode(s.language).englishName.toUpperCase();
+    final langLabel =
+        LanguageMeta.fromCode(s.language).englishName.toUpperCase();
 
     return Scaffold(
       backgroundColor: tokens.background,
@@ -212,9 +212,11 @@ class _SongReaderScreenState extends State<SongReaderScreen> {
                     if (value == 'translit') {
                       _translit.showTransliteration = !_showTranslit;
                     } else if (value == 'font_inc') {
-                      _appearance.fontSize = (_appearance.fontSize + 1).clamp(14.0, 26.0);
+                      _appearance.fontSize =
+                          (_appearance.fontSize + 1).clamp(14.0, 26.0);
                     } else if (value == 'font_dec') {
-                      _appearance.fontSize = (_appearance.fontSize - 1).clamp(14.0, 26.0);
+                      _appearance.fontSize =
+                          (_appearance.fontSize - 1).clamp(14.0, 26.0);
                     } else if (value == 'share') {
                       _shareSong(s, title);
                     }
@@ -223,10 +225,14 @@ class _SongReaderScreenState extends State<SongReaderScreen> {
                     if (translitAvailable)
                       PopupMenuItem(
                         value: 'translit',
-                        child: Text(_showTranslit ? 'Show original script' : 'Show Romanized'),
+                        child: Text(_showTranslit
+                            ? 'Show original script'
+                            : 'Show Romanized'),
                       ),
-                    const PopupMenuItem(value: 'font_inc', child: Text('Increase font size')),
-                    const PopupMenuItem(value: 'font_dec', child: Text('Decrease font size')),
+                    const PopupMenuItem(
+                        value: 'font_inc', child: Text('Increase font size')),
+                    const PopupMenuItem(
+                        value: 'font_dec', child: Text('Decrease font size')),
                     const PopupMenuItem(value: 'share', child: Text('Share')),
                   ],
                 ),
@@ -239,7 +245,8 @@ class _SongReaderScreenState extends State<SongReaderScreen> {
                         : 'Show Romanized',
                     icon: Icon(
                       Icons.translate_rounded,
-                      color: _showTranslit ? tokens.accent : tokens.onSurfaceMuted,
+                      color:
+                          _showTranslit ? tokens.accent : tokens.onSurfaceMuted,
                       size: 21,
                     ),
                     onPressed: () {
@@ -306,7 +313,7 @@ class _SongReaderScreenState extends State<SongReaderScreen> {
                             child: Text(
                               langLabel,
                               style: TextStyle(
-                                color: tokens.accent,
+                                color: tokens.accentText,
                                 fontSize: 11,
                                 fontWeight: FontWeight.w700,
                               ),

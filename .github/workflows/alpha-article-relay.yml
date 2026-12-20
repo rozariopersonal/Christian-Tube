@@ -1,0 +1,61 @@
+name: Alpha article relay
+on:
+  # Provision when the trusted develop workflow or its baseline script changes.
+  # Initialize only after this exact develop commit is live; never enable notices.
+  push:
+    branches: [develop]
+    paths:
+      - '.github/workflows/alpha-article-relay.yml'
+      - 'scripts/baseline-alpha-articles.sh'
+  workflow_dispatch:
+    inputs:
+      baseline_only:
+        description: "Initialize the Alpha article checkpoint without publishing"
+        type: boolean
+        default: false
+        required: true
+permissions:
+  contents: read
+concurrency:
+  group: christianapp-alpha-article-relay
+  cancel-in-progress: false
+jobs:
+  deploy:
+    if: >-
+      github.repository == 'rozariopersonal/Christian-Tube' &&
+      github.ref == 'refs/heads/develop' &&
+      (github.event_name == 'workflow_dispatch' || vars.ARTICLE_ALPHA_AUTO_SIGNAL != 'true')
+    runs-on: ubuntu-latest
+    environment: Alpha
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - name: Validate the Alpha baseline guards
+        run: bash scripts/test-baseline-alpha-articles.sh
+      - name: Deploy isolated Alpha Worker and queues
+        if: ${{ !inputs.baseline_only }}
+        env:
+          CLOUDFLARE_ACCOUNT_ID: 8aec15f9a0d3de0099a598421b355f30
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          RENDER_API_KEY: ${{ secrets.RENDER_API_KEY }}
+          ARTICLE_PUBLISH_SECRET: ${{ secrets.ARTICLE_ALPHA_PUBLISH_SECRET }}
+        run: bash scripts/deploy-alpha-article-relay.sh
+
+      - name: Refuse baseline after automatic signaling is enabled
+        if: github.event_name == 'workflow_dispatch' && inputs.baseline_only && vars.ARTICLE_ALPHA_AUTO_SIGNAL == 'true'
+        run: |
+          echo '::error::Disable automatic article signaling before running the baseline operation.'
+          exit 1
+
+      - name: Initialize and verify the silent Alpha baseline
+        if: >-
+          success() && vars.ARTICLE_ALPHA_AUTO_SIGNAL != 'true' &&
+          (github.event_name == 'push' || (github.event_name == 'workflow_dispatch' && inputs.baseline_only))
+        env:
+          RENDER_API_KEY: ${{ secrets.RENDER_API_KEY }}
+        run: bash scripts/baseline-alpha-articles.sh

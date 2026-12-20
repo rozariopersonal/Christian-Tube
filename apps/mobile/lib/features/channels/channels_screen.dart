@@ -1,17 +1,18 @@
 import 'package:flutter/material.dart';
-import 'package:go_router/go_router.dart';
-import 'package:google_fonts/google_fonts.dart';
-import '../../core/layout/adaptivity.dart';
+
+import '../../shared/ui/pill_search_field.dart';
 import '../../core/layout/content_width.dart';
+import '../../core/models/channel.dart';
 import '../../core/models/channel_request.dart';
-import '../../core/models/video_group.dart';
+import '../../core/services/user_preference_service.dart';
 import '../../core/theme/app_tokens.dart';
 import '../../shared/ui/channel_card.dart';
-import '../../shared/ui/channel_follow_tile.dart';
+import '../../shared/ui/channel_directory.dart';
+import '../../shared/ui/channel_directory_filters.dart';
+import '../../shared/ui/channel_selection_row.dart';
 import '../admin/services/admin_pending_requests_service.dart';
 import '../auth/auth_service.dart';
-import '../curated/screens/curated_video_detail_page.dart';
-import '../curated/services/curated_videos_service.dart';
+
 import 'channel_detail_screen.dart';
 import 'channel_service.dart';
 import 'widgets/add_channel_sheet.dart';
@@ -27,11 +28,18 @@ const double kChannelCardGridExtent = 300;
 class ChannelsScreen extends StatefulWidget {
   final String? initialTab;
   final String? initialRequestKind;
+  final AuthService? authService;
+  final ChannelService? channelService;
+  @visibleForTesting
+  final Future<void> Function()? refreshPendingRequests;
 
   const ChannelsScreen({
     super.key,
     this.initialTab,
     this.initialRequestKind,
+    this.authService,
+    this.channelService,
+    this.refreshPendingRequests,
   });
 
   @override
@@ -40,17 +48,21 @@ class ChannelsScreen extends StatefulWidget {
 
 class _ChannelsScreenState extends State<ChannelsScreen>
     with SingleTickerProviderStateMixin {
-  final ChannelService _channelService = ChannelService();
-  final CuratedVideosService _curatedService = CuratedVideosService();
-  final AuthService _authService = AuthService();
+  late final ChannelService _channelService =
+      widget.channelService ?? ChannelService();
+  late final AuthService _authService = widget.authService ?? AuthService();
   final TextEditingController _searchController = TextEditingController();
+  final FocusNode _searchFocus = FocusNode();
   late TabController _tabController;
   String _searchQuery = '';
+  ChannelDirectoryStatus? _adminFilter = ChannelDirectoryStatus.following;
+  ChannelDirectoryStatus? _browseFilter;
+  String? _adminLanguage;
+  String? _browseLanguage;
   bool _wasAdmin = false;
   final Set<String> _busyRequestIds = {};
-  int _requestsSegment = 0; // 0 = Channel Requests, 1 = Video Requests
-  List<VideoRequestItem> _videoRequests = const [];
-  bool _loadingVideoRequests = false;
+  final Map<String, ChannelAdminAction> _channelActions = {};
+  final Set<String> _confirmingRemovalIds = {};
 
   @override
   void initState() {
@@ -58,12 +70,14 @@ class _ChannelsScreenState extends State<ChannelsScreen>
     _tabController = TabController(length: 2, vsync: this);
     _wasAdmin = _authService.isAdmin;
     _applyInitialRouteSelection();
+    ChannelDirectoryFavourite.instance.load();
     _channelService.loadSubscriptions();
     if (_wasAdmin) {
       _channelService.fetchAdminChannels();
       _channelService.fetchRequests();
-      _loadVideoRequests();
-      AdminPendingRequestsService.instance.refresh();
+
+      (widget.refreshPendingRequests ??
+          AdminPendingRequestsService.instance.refresh)();
     } else {
       _channelService.fetchChannels();
     }
@@ -74,11 +88,6 @@ class _ChannelsScreenState extends State<ChannelsScreen>
     if (!_authService.isAdmin) return;
     if (widget.initialTab == 'requests') {
       _tabController.index = 1;
-      if (widget.initialRequestKind == 'video') {
-        _requestsSegment = 1;
-      } else if (widget.initialRequestKind == 'channel') {
-        _requestsSegment = 0;
-      }
     }
   }
 
@@ -91,28 +100,11 @@ class _ChannelsScreenState extends State<ChannelsScreen>
     }
   }
 
-  Future<void> _loadVideoRequests() async {
-    if (!mounted) return;
-    setState(() => _loadingVideoRequests = true);
-    try {
-      final list = await _curatedService.fetchVideoRequests(status: 'ALL');
-      if (mounted) {
-        setState(() {
-          _videoRequests = list;
-          _loadingVideoRequests = false;
-        });
-      }
-    } catch (_) {
-      if (mounted) setState(() => _loadingVideoRequests = false);
-    }
-  }
-
   void _onAuthChanged() {
     final isAdminNow = _authService.isAdmin;
     if (isAdminNow && !_wasAdmin) {
       _channelService.fetchAdminChannels();
       _channelService.fetchRequests();
-      _loadVideoRequests();
     }
     _wasAdmin = isAdminNow;
     if (mounted) setState(() {});
@@ -122,6 +114,7 @@ class _ChannelsScreenState extends State<ChannelsScreen>
   void dispose() {
     _authService.removeListener(_onAuthChanged);
     _searchController.dispose();
+    _searchFocus.dispose();
     _tabController.dispose();
     super.dispose();
   }
@@ -130,18 +123,21 @@ class _ChannelsScreenState extends State<ChannelsScreen>
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final isAdmin = _authService.isAdmin;
+    final scrollAdminTabs = MediaQuery.sizeOf(context).width < 420 &&
+        MediaQuery.textScalerOf(context).scale(14) > 18;
 
     return AnimatedBuilder(
-      animation: _channelService,
+      animation: Listenable.merge([
+        _channelService,
+        UserPreferenceService.instance,
+        ChannelDirectoryFavourite.instance,
+      ]),
       builder: (context, _) {
         final channels = _channelService.channels;
         final requests = _channelService.channelRequests;
         final pendingRequests =
             requests.where((r) => r['status'] == 'PENDING').toList();
-        final pendingVideoCount =
-            _videoRequests.where((r) => r.status == 'PENDING').length;
-        final totalPendingRequests =
-            pendingRequests.length + pendingVideoCount;
+        final totalPendingRequests = pendingRequests.length;
 
         return Scaffold(
           appBar: AppBar(
@@ -152,25 +148,13 @@ class _ChannelsScreenState extends State<ChannelsScreen>
               child: Text(
                 isAdmin ? 'Channel Administration' : 'Channels',
                 maxLines: 1,
-                style: GoogleFonts.outfit(
+                style: const TextStyle(
                   fontWeight: FontWeight.bold,
                   fontSize: 20,
                 ),
               ),
             ),
             actions: [
-              IconButton(
-                icon: const Icon(Icons.add_rounded),
-                tooltip: isAdmin ? 'Add' : 'New',
-                onPressed: () async {
-                  await context.push(
-                    isAdmin ? '/curated-videos' : '/submit-video',
-                  );
-                  if (mounted && isAdmin) {
-                    _loadVideoRequests();
-                  }
-                },
-              ),
               if (isAdmin)
                 IconButton(
                   icon: Icon(
@@ -185,9 +169,17 @@ class _ChannelsScreenState extends State<ChannelsScreen>
                 ? TabBar(
                     controller: _tabController,
                     indicatorColor: theme.colorScheme.primary,
+                    isScrollable: scrollAdminTabs,
+                    tabAlignment: scrollAdminTabs
+                        ? TabAlignment.start
+                        : TabAlignment.fill,
+                    labelPadding: scrollAdminTabs
+                        ? const EdgeInsets.symmetric(horizontal: 6)
+                        : null,
                     tabs: [
                       Tab(
                         child: Row(
+                          mainAxisSize: MainAxisSize.min,
                           mainAxisAlignment: MainAxisAlignment.center,
                           children: [
                             const Text('Channels'),
@@ -214,6 +206,7 @@ class _ChannelsScreenState extends State<ChannelsScreen>
                       ),
                       Tab(
                         child: Row(
+                          mainAxisSize: MainAxisSize.min,
                           mainAxisAlignment: MainAxisAlignment.center,
                           children: [
                             const Text('Requests'),
@@ -250,7 +243,7 @@ class _ChannelsScreenState extends State<ChannelsScreen>
                   controller: _tabController,
                   children: [
                     _buildChannelsList(channels, isAdmin: true),
-                    _buildRequestsList(requests),
+                    _buildChannelRequestsList(requests),
                   ],
                 )
               : _buildChannelsList(channels, isAdmin: false),
@@ -266,7 +259,7 @@ class _ChannelsScreenState extends State<ChannelsScreen>
     );
   }
 
-  Widget _buildChannelsList(List<dynamic> channels, {required bool isAdmin}) {
+  Widget _buildChannelsList(List<Channel> channels, {required bool isAdmin}) {
     if (_channelService.isLoading && channels.isEmpty) {
       return const Center(child: CircularProgressIndicator());
     }
@@ -284,9 +277,9 @@ class _ChannelsScreenState extends State<ChannelsScreen>
                 color: context.tokens.onSurfaceDisabled,
               ),
               const SizedBox(height: 16),
-              Text(
+              const Text(
                 'No channels added yet',
-                style: GoogleFonts.outfit(
+                style: TextStyle(
                   fontSize: 18,
                   fontWeight: FontWeight.bold,
                 ),
@@ -316,17 +309,31 @@ class _ChannelsScreenState extends State<ChannelsScreen>
       );
     }
 
-    final query = _searchQuery.trim().toLowerCase();
-    final filtered = query.isEmpty
-        ? channels
-        : channels.where((c) {
-            final name = (c.name ?? '').toString().toLowerCase();
-            final desc = (c.description ?? '').toString().toLowerCase();
-            return name.contains(query) || desc.contains(query);
-          }).toList();
+    if (isAdmin) return _buildAdminChannels(channels);
 
-    final screenClass = ScreenClass.of(context);
-    final isCompact = screenClass == ScreenClass.compact;
+    final preferences = UserPreferenceService.instance;
+    final matches = groupChannelDirectory(
+      channels,
+      preferredLanguages: preferences.hasSavedPreferences
+          ? preferences.preferences.languages
+          : const [],
+      search: _searchQuery,
+    ).expand((group) => group.channels);
+    final visible = filterChannelDirectory(
+      matches,
+      status: _browseFilter,
+      language: _browseLanguage,
+      favourites: ChannelDirectoryFavourite.instance
+          .ids(_authService.currentUser?.email),
+    );
+    final groups = groupChannelsByLanguage(
+      visible,
+      preferredLanguages: [
+        if (_browseLanguage != null) _browseLanguage!,
+        if (preferences.hasSavedPreferences)
+          ...preferences.preferences.languages,
+      ],
+    );
 
     return RefreshIndicator(
       onRefresh: () async {
@@ -341,32 +348,32 @@ class _ChannelsScreenState extends State<ChannelsScreen>
           children: [
             Padding(
               padding: const EdgeInsets.fromLTRB(16, 12, 16, 4),
-              child: TextField(
+              child: PillSearchField(
                 controller: _searchController,
-                decoration: InputDecoration(
-                  hintText: 'Search channels...',
-                  prefixIcon: const Icon(Icons.search, size: 20),
-                  suffixIcon: _searchQuery.isNotEmpty
-                      ? IconButton(
-                          icon: const Icon(Icons.clear, size: 18),
-                          onPressed: () {
-                            _searchController.clear();
-                            setState(() => _searchQuery = '');
-                          },
-                        )
-                      : null,
-                  isDense: true,
-                  border: OutlineInputBorder(
-                    borderRadius: BorderRadius.circular(12),
-                  ),
-                  filled: true,
-                  fillColor: context.tokens.surfaceVariant,
-                ),
-                onChanged: (val) => setState(() => _searchQuery = val),
+                focusNode: _searchFocus,
+                hintText: 'Search channels',
+                onChanged: (value) => setState(() => _searchQuery = value),
+                onSubmitted: (value) => setState(() => _searchQuery = value),
+                onClear: () {
+                  _searchController.clear();
+                  setState(() => _searchQuery = '');
+                },
+              ),
+            ),
+            Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 16),
+              child: ChannelDirectoryFilters(
+                status: _browseFilter,
+                language: _browseLanguage,
+                isAdmin: false,
+                onStatusChanged: (value) =>
+                    setState(() => _browseFilter = value),
+                onLanguageChanged: (value) =>
+                    setState(() => _browseLanguage = value),
               ),
             ),
             Expanded(
-              child: filtered.isEmpty
+              child: groups.isEmpty
                   ? Center(
                       child: Padding(
                         padding: const EdgeInsets.all(24),
@@ -406,38 +413,16 @@ class _ChannelsScreenState extends State<ChannelsScreen>
                         ),
                       ),
                     )
-                  : (isCompact
-                      ? ListView.separated(
-                          padding: const EdgeInsets.fromLTRB(16, 16, 16, 88),
-                          itemCount: filtered.length,
-                          separatorBuilder: (_, __) =>
-                              const SizedBox(height: 8),
-                          itemBuilder: (context, index) {
-                            return _buildChannelTile(
-                              context,
-                              filtered[index],
-                              isAdmin,
-                            );
-                          },
-                        )
-                      : GridView.builder(
-                          padding: const EdgeInsets.fromLTRB(16, 16, 16, 88),
-                          gridDelegate:
-                              const SliverGridDelegateWithMaxCrossAxisExtent(
-                            maxCrossAxisExtent: 380,
-                            crossAxisSpacing: 12,
-                            mainAxisSpacing: 12,
-                            mainAxisExtent: 84,
-                          ),
-                          itemCount: filtered.length,
-                          itemBuilder: (context, index) {
-                            return _buildChannelTile(
-                              context,
-                              filtered[index],
-                              isAdmin,
-                            );
-                          },
-                        )),
+                  : ListView(
+                      padding: const EdgeInsets.fromLTRB(16, 4, 16, 88),
+                      children: [
+                        for (final group in groups) ...[
+                          ChannelDirectoryHeading(group.label),
+                          for (final channel in group.channels)
+                            _buildChannelTile(context, channel, isAdmin),
+                        ],
+                      ],
+                    ),
             ),
           ],
         ),
@@ -445,80 +430,115 @@ class _ChannelsScreenState extends State<ChannelsScreen>
     );
   }
 
-  Widget _buildChannelTile(BuildContext context, dynamic ch, bool isAdmin) {
-    final bool isActive = ch.isActive as bool? ?? true;
-    final adminMenu = isAdmin
-        ? PopupMenuButton<String>(
-            icon: const Icon(Icons.more_vert, size: 20),
-            padding: EdgeInsets.zero,
-            constraints: const BoxConstraints(),
-            onSelected: (val) async {
-              if (val == 'toggle_active') {
-                final ok = await _channelService.toggleChannelActive(ch);
-                if (context.mounted) {
-                  ScaffoldMessenger.of(context).showSnackBar(
-                    SnackBar(
-                      content: Text(
-                        ok
-                            ? (isActive
-                                ? 'Channel suspended'
-                                : 'Channel activated')
-                            : 'Failed to update channel',
-                      ),
-                    ),
-                  );
-                }
-              } else if (val == 'delete') {
-                _confirmDeleteChannel(context, ch.id, ch.name);
-              }
-            },
-            itemBuilder: (ctx) => [
-              PopupMenuItem(
-                value: 'toggle_active',
-                child: Row(
-                  children: [
-                    Icon(
-                      isActive
-                          ? Icons.pause_circle_outline
-                          : Icons.play_circle_outline,
-                      size: 20,
-                    ),
-                    const SizedBox(width: 8),
-                    Text(isActive ? 'Suspend Channel' : 'Activate Channel'),
-                  ],
-                ),
+  Widget _buildAdminChannels(List<Channel> channels) {
+    final account = _authService.currentUser?.email;
+    final favourites = ChannelDirectoryFavourite.instance;
+    final ids = favourites.ids(account);
+    final matches = groupChannelDirectory(
+      channels,
+      preferredLanguages: const [],
+      search: _searchQuery,
+    ).expand((group) => group.channels);
+    final visible = filterChannelDirectory(
+      matches,
+      status: _adminFilter,
+      language: _adminLanguage,
+      favourites: ids,
+    );
+    final groups = groupChannelsByLanguage(
+      visible,
+      preferredLanguages: [if (_adminLanguage != null) _adminLanguage!],
+    );
+    return RefreshIndicator(
+      onRefresh: _channelService.fetchAdminChannels,
+      child: MaxWidthBox(
+        child: Column(
+          children: [
+            Padding(
+              padding: const EdgeInsets.fromLTRB(16, 12, 16, 8),
+              child: PillSearchField(
+                controller: _searchController,
+                focusNode: _searchFocus,
+                hintText: 'Search channels',
+                onChanged: (value) => setState(() => _searchQuery = value),
+                onSubmitted: (value) => setState(() => _searchQuery = value),
+                onClear: () {
+                  _searchController.clear();
+                  setState(() => _searchQuery = '');
+                },
               ),
-              PopupMenuItem(
-                value: 'delete',
-                child: Row(
-                  children: [
-                    Icon(
-                      Icons.delete_outline,
-                      color: Theme.of(context).colorScheme.error,
-                      size: 20,
-                    ),
-                    const SizedBox(width: 8),
-                    Text(
-                      'Remove Channel',
-                      style:
-                          TextStyle(color: Theme.of(context).colorScheme.error),
-                    ),
-                  ],
-                ),
+            ),
+            Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 16),
+              child: ChannelDirectoryFilters(
+                status: _adminFilter,
+                language: _adminLanguage,
+                isAdmin: true,
+                onStatusChanged: (value) =>
+                    setState(() => _adminFilter = value),
+                onLanguageChanged: (value) =>
+                    setState(() => _adminLanguage = value),
               ),
-            ],
-          )
-        : null;
+            ),
+            Expanded(
+              child: ListView(
+                physics: const AlwaysScrollableScrollPhysics(),
+                padding: const EdgeInsets.fromLTRB(16, 12, 16, 88),
+                children: [
+                  if (_channelService.isLoading && channels.isEmpty)
+                    const Center(child: CircularProgressIndicator())
+                  else if (visible.isEmpty)
+                    const Padding(
+                      padding: EdgeInsets.all(24),
+                      child: Center(child: Text('No matching channels found')),
+                    )
+                  else
+                    for (final group in groups) ...[
+                      ChannelDirectoryHeading(group.label),
+                      for (final channel in group.channels)
+                        ChannelSelectionRow(
+                          key: ValueKey(channel.id),
+                          channel: channel,
+                          following: channel.isSubscribed,
+                          favourite: ids.contains(channel.id),
+                          pending: _channelActions[channel.id],
+                          onFavourite: () =>
+                              favourites.toggle(account, channel.id),
+                          onFollow: () =>
+                              _channelService.toggleFollow(channel.id),
+                          onToggleActive: () => _toggleChannelActive(channel),
+                          onRemove: () =>
+                              _confirmDeleteChannel(channel.id, channel.name),
+                          onTap: () => Navigator.of(context).push(
+                            MaterialPageRoute<void>(
+                              builder: (_) =>
+                                  ChannelDetailScreen(channelId: channel.id),
+                            ),
+                          ),
+                        ),
+                    ],
+                ],
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
 
-    return ChannelFollowTile(
-      channelId: ch.id,
-      title: isActive ? ch.name : '${ch.name} (Suspended)',
-      avatarUrl: ch.avatarUrl,
-      subscriberCount: ch.subscriberCount,
-      videoCount: ch.videoCount,
-      isFollowed: ch.isSubscribed,
-      trailingMenu: adminMenu,
-      onToggleFollow: () => _channelService.toggleFollow(ch.id),
+  Widget _buildChannelTile(BuildContext context, Channel ch, bool isAdmin) {
+    final account = _authService.currentUser?.email;
+    final favourites = ChannelDirectoryFavourite.instance;
+    return ChannelSelectionRow(
+      key: ValueKey(ch.id),
+      channel: ch,
+      following: ch.isSubscribed,
+      favourite: favourites.ids(account).contains(ch.id),
+      onFavourite: () => favourites.toggle(account, ch.id),
+      pending: _channelActions[ch.id],
+      onToggleActive: isAdmin ? () => _toggleChannelActive(ch) : null,
+      onRemove: isAdmin ? () => _confirmDeleteChannel(ch.id, ch.name) : null,
+      onFollow: () => _channelService.toggleFollow(ch.id),
       onTap: () {
         Navigator.push(
           context,
@@ -530,239 +550,42 @@ class _ChannelsScreenState extends State<ChannelsScreen>
     );
   }
 
-  Widget _buildRequestsList(List<Map<String, dynamic>> requests) {
-    final pendingVideoCount =
-        _videoRequests.where((r) => r.status == 'PENDING').length;
-
-    return Column(
-      children: [
-        Padding(
-          padding: const EdgeInsets.fromLTRB(16, 12, 16, 4),
-          child: MaxWidthBox(
-            heightFactor: 1.0,
-            padding: EdgeInsets.zero,
-            child: SegmentedButton<int>(
-              segments: [
-                ButtonSegment(
-                  value: 0,
-                  label: Text(
-                    'Channels (${requests.where((r) => r['status'] == 'PENDING').length})',
-                  ),
-                ),
-                ButtonSegment(
-                  value: 1,
-                  label: Text('Videos ($pendingVideoCount)'),
-                ),
-              ],
-              selected: {_requestsSegment},
-              onSelectionChanged: (sel) =>
-                  setState(() => _requestsSegment = sel.first),
-            ),
-          ),
-        ),
-        Expanded(
-          child: _requestsSegment == 1
-              ? _buildVideoRequestsList()
-              : _buildChannelRequestsList(requests),
-        ),
-      ],
-    );
-  }
-
-  Widget _buildVideoRequestsList() {
-    if (_loadingVideoRequests && _videoRequests.isEmpty) {
-      return const Center(child: CircularProgressIndicator());
-    }
-    if (_videoRequests.isEmpty) {
-      return Center(
-        child: Text(
-          'No video submissions yet',
-          style: TextStyle(color: context.tokens.onSurfaceMuted),
-        ),
+  Future<void> _toggleChannelActive(Channel channel) => _runChannelAction(
+        channel.id,
+        channel.isActive
+            ? ChannelAdminAction.suspend
+            : ChannelAdminAction.restore,
+        () => _channelService.toggleChannelActive(channel),
       );
+
+  Future<void> _runChannelAction(
+    String id,
+    ChannelAdminAction action,
+    Future<bool> Function() execute,
+  ) async {
+    if (!_authService.isAdmin || _channelActions.containsKey(id)) return;
+    setState(() => _channelActions[id] = action);
+    var ok = false;
+    try {
+      ok = await execute();
+    } catch (_) {
+      // A request failure must not be reported as success or change the row.
     }
-    return RefreshIndicator(
-      onRefresh: _loadVideoRequests,
-      child: MaxWidthBox(
-        child: ListView.separated(
-          padding: const EdgeInsets.all(16),
-          itemCount: _videoRequests.length,
-          separatorBuilder: (_, __) => const SizedBox(height: 12),
-          itemBuilder: (context, index) {
-            final req = _videoRequests[index];
-            final isBusy = _busyRequestIds.contains(req.id);
-            Color statusColor = context.tokens.accent;
-            if (req.status == 'APPROVED') {
-              statusColor = Theme.of(context).colorScheme.primary;
-            } else if (req.status == 'REJECTED') {
-              statusColor = Theme.of(context).colorScheme.error;
-            }
-            return Container(
-              padding: const EdgeInsets.all(16),
-              decoration: BoxDecoration(
-                color: context.tokens.surface,
-                borderRadius: BorderRadius.circular(14),
-                border: Border.all(color: context.tokens.surfaceBorder),
-              ),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Row(
-                    children: [
-                      Expanded(
-                        child: Text(
-                          req.title?.isNotEmpty == true
-                              ? req.title!
-                              : req.youtubeUrl,
-                          maxLines: 2,
-                          overflow: TextOverflow.ellipsis,
-                          style: const TextStyle(
-                            fontWeight: FontWeight.bold,
-                            fontSize: 15,
-                          ),
-                        ),
-                      ),
-                      const SizedBox(width: 8),
-                      Container(
-                        padding: const EdgeInsets.symmetric(
-                          horizontal: 8,
-                          vertical: 3,
-                        ),
-                        decoration: BoxDecoration(
-                          color: statusColor.withValues(alpha: 0.15),
-                          borderRadius: BorderRadius.circular(8),
-                        ),
-                        child: Text(
-                          '${req.mediaKind} · ${req.status}',
-                          style: TextStyle(
-                            color: statusColor,
-                            fontWeight: FontWeight.bold,
-                            fontSize: 11,
-                          ),
-                        ),
-                      ),
-                    ],
-                  ),
-                  const SizedBox(height: 6),
-                  Text(
-                    req.youtubeUrl,
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: TextStyle(
-                      color: context.tokens.onSurfaceMuted,
-                      fontSize: 12,
-                    ),
-                  ),
-                  if (req.suggestedGroupName != null &&
-                      req.suggestedGroupName!.isNotEmpty) ...[
-                    const SizedBox(height: 4),
-                    Text(
-                      'Suggested Group: ${req.suggestedGroupName}',
-                      style: TextStyle(
-                        color: context.accent,
-                        fontSize: 12,
-                        fontWeight: FontWeight.w600,
-                      ),
-                    ),
-                  ],
-                  if (req.note != null && req.note!.isNotEmpty) ...[
-                    const SizedBox(height: 4),
-                    Text(
-                      'Note: ${req.note}',
-                      style: TextStyle(
-                        color: context.tokens.onSurfaceMuted,
-                        fontSize: 12,
-                      ),
-                    ),
-                  ],
-                  if (req.status == 'PENDING') ...[
-                    const SizedBox(height: 12),
-                    Wrap(
-                      alignment: WrapAlignment.end,
-                      spacing: 8,
-                      runSpacing: 8,
-                      children: [
-                        OutlinedButton.icon(
-                          onPressed: isBusy
-                              ? null
-                              : () async {
-                                  final vid = req.videoId ?? '';
-                                  if (vid.isEmpty) return;
-                                  final changed = await context.push<bool>(
-                                    '/curated-videos/$vid',
-                                    extra: CuratedVideoDetailArgs(
-                                      mode: CuratedDetailMode.request,
-                                      requestItem: req,
-                                    ),
-                                  );
-                                  if (changed == true && mounted) {
-                                    await _loadVideoRequests();
-                                  }
-                                },
-                          icon: const Icon(Icons.play_arrow_rounded, size: 18),
-                          label: const Text('Play'),
-                        ),
-                        TextButton.icon(
-                          onPressed: isBusy
-                              ? null
-                              : () async {
-                                  setState(() => _busyRequestIds.add(req.id));
-                                  try {
-                                    await _curatedService.rejectVideoRequest(req.id);
-                                    await _loadVideoRequests();
-                                    AdminPendingRequestsService.instance.refresh();
-                                  } finally {
-                                    if (mounted) {
-                                      setState(() => _busyRequestIds.remove(req.id));
-                                    }
-                                  }
-                                },
-                          icon: Icon(
-                            Icons.close,
-                            color: Theme.of(context).colorScheme.error,
-                            size: 18,
-                          ),
-                          label: Text(
-                            'Reject',
-                            style: TextStyle(
-                              color: Theme.of(context).colorScheme.error,
-                            ),
-                          ),
-                        ),
-                        ElevatedButton.icon(
-                          style: ElevatedButton.styleFrom(
-                            backgroundColor:
-                                Theme.of(context).colorScheme.primary,
-                            foregroundColor:
-                                Theme.of(context).colorScheme.onPrimary,
-                          ),
-                          onPressed: isBusy
-                              ? null
-                              : () async {
-                                  setState(() => _busyRequestIds.add(req.id));
-                                  try {
-                                    await _curatedService.approveVideoRequest(req.id);
-                                    await _loadVideoRequests();
-                                    AdminPendingRequestsService.instance.refresh();
-                                  } finally {
-                                    if (mounted) {
-                                      setState(() => _busyRequestIds.remove(req.id));
-                                    }
-                                  }
-                                },
-                          icon: const Icon(Icons.check, size: 18),
-                          label: const Text('Approve & Add'),
-                        ),
-                      ],
-                    ),
-                  ],
-                ],
-              ),
-            );
-          },
-        ),
-      ),
-    );
+    if (!mounted) return;
+    setState(() => _channelActions.remove(id));
+    final message = switch ((action, ok)) {
+      (ChannelAdminAction.remove, true) => 'Channel removed',
+      (ChannelAdminAction.suspend, true) => 'Channel suspended',
+      (ChannelAdminAction.restore, true) => 'Channel restored',
+      (ChannelAdminAction.remove, false) =>
+        'Could not remove the channel. Try again.',
+      (ChannelAdminAction.suspend, false) =>
+        'Could not suspend the channel. Try again.',
+      (ChannelAdminAction.restore, false) =>
+        'Could not restore the channel. Try again.',
+    };
+    ScaffoldMessenger.of(context)
+        .showSnackBar(SnackBar(content: Text(message)));
   }
 
   Widget _buildChannelRequestsList(List<Map<String, dynamic>> requests) {
@@ -943,7 +766,9 @@ class _ChannelsScreenState extends State<ChannelsScreen>
                                   ),
                                 )
                               : const Icon(Icons.check, size: 18),
-                          label: Text(isBusy ? 'Working...' : 'Approve & Ingest'),
+                          label: Text(
+                            isBusy ? 'Working...' : 'Approve & Ingest',
+                          ),
                         ),
                       ],
                     ),
@@ -1065,37 +890,45 @@ class _ChannelsScreenState extends State<ChannelsScreen>
     });
   }
 
-  void _confirmDeleteChannel(
-    BuildContext context,
-    String channelId,
-    String name,
-  ) {
-    showDialog(
-      context: context,
-      builder: (ctx) => AlertDialog(
-        title: const Text('Remove Channel?'),
-        content: Text(
-          'Are you sure you want to remove "$name"? All its videos will also be deleted.',
-        ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(ctx),
-            child: const Text('Cancel'),
+  Future<void> _confirmDeleteChannel(String channelId, String name) async {
+    if (!_authService.isAdmin ||
+        _channelActions.containsKey(channelId) ||
+        !_confirmingRemovalIds.add(channelId)) {
+      return;
+    }
+    try {
+      final confirmed = await showDialog<bool>(
+        context: context,
+        builder: (ctx) => AlertDialog(
+          title: const Text('Remove Channel?'),
+          content: Text(
+            'Are you sure you want to remove "$name"? All its videos will also be deleted.',
           ),
-          ElevatedButton(
-            style: ElevatedButton.styleFrom(
-              backgroundColor: Theme.of(context).colorScheme.error,
-              foregroundColor: Theme.of(context).colorScheme.onError,
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.pop(ctx, false),
+              child: const Text('Cancel'),
             ),
-            onPressed: () async {
-              Navigator.pop(ctx);
-              await _channelService.removeChannel(channelId);
-            },
-            child: const Text('Remove'),
-          ),
-        ],
-      ),
-    );
+            ElevatedButton(
+              style: ElevatedButton.styleFrom(
+                backgroundColor: Theme.of(ctx).colorScheme.error,
+                foregroundColor: Theme.of(ctx).colorScheme.onError,
+              ),
+              onPressed: () => Navigator.pop(ctx, true),
+              child: const Text('Remove'),
+            ),
+          ],
+        ),
+      );
+      if (!mounted || confirmed != true) return;
+      await _runChannelAction(
+        channelId,
+        ChannelAdminAction.remove,
+        () => _channelService.removeChannel(channelId),
+      );
+    } finally {
+      _confirmingRemovalIds.remove(channelId);
+    }
   }
 
   void _confirmRejectRequest(BuildContext context, String requestId) {

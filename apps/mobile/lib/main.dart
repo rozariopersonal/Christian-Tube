@@ -8,6 +8,7 @@ import 'core/analytics/analytics_route_observer.dart';
 import 'core/analytics/analytics_service.dart';
 import 'core/api/release_revision.dart';
 import 'core/config/app_config.dart';
+import 'core/config/app_restart.dart';
 import 'core/engines/active_engine.g.dart';
 import 'core/link/deep_link_controller.dart';
 import 'core/models/playlist.dart';
@@ -22,19 +23,18 @@ import 'core/web/url_strategy.dart'
 import 'features/auth/auth_service.dart';
 import 'features/channels/channel_service.dart';
 import 'features/channels/channels_screen.dart';
-import 'features/curated/screens/curated_video_detail_page.dart';
-import 'features/curated/screens/curated_videos_page.dart';
-import 'features/curated/screens/group_editor_page.dart';
-import 'features/curated/screens/submit_video_page.dart';
 import 'features/engines/scripture/screens/saved_scriptures_screen.dart';
 import 'features/engines/scripture/screens/scripture_screensaver_app.dart';
 import 'features/feed/video_feed_screen.dart';
-import 'features/help/controllers/help_tour_controller.dart';
-import 'features/help/screens/help_hub_screen.dart';
 import 'features/history/history_screen.dart';
 import 'features/micro_feed/micro_feed_screen.dart';
 import 'features/feed/video_service.dart';
 import 'features/notifications/screens/notifications_screen.dart';
+import 'features/notifications/services/content_notice.dart';
+import 'features/notifications/services/channel_revocations.dart';
+import 'features/notifications/services/pending_content_notices.dart';
+import 'features/auth/services/auth_token_store.dart';
+import 'features/channels/channel_detail_screen.dart';
 import 'features/notifications/services/notifications_feed_service.dart';
 import 'features/playlists/screens/playlist_detail_screen.dart';
 import 'features/playlists/screens/playlists_screen.dart';
@@ -48,7 +48,12 @@ import 'features/admin/services/admin_fcm_service.dart';
 import 'features/admin/services/admin_pending_requests_service.dart';
 import 'features/profile/profile_screen.dart';
 import 'core/services/ai_search_options.dart';
-import 'features/profile/settings_screen.dart';
+import 'features/profile/services/profile_settings_navigation.dart';
+import 'features/profile/widgets/profile_appearance_screen.dart';
+import 'features/profile/screens/language_settings_screen.dart';
+import 'features/profile/screens/bible_settings_screen.dart';
+import 'features/profile/screens/word_feed_settings_screen.dart';
+import 'features/profile/screens/app_settings_screen.dart';
 import 'features/profile/subscriptions_screen.dart';
 import 'features/profile/user_service.dart';
 import 'features/onboarding/screens/onboarding_screen.dart';
@@ -56,7 +61,6 @@ import 'core/navigation/app_page_transitions.dart';
 import 'core/navigation/navigation_history_service.dart';
 import 'core/navigation/navigation_history_coordinator.dart';
 import 'core/services/user_preference_service.dart';
-import 'features/search/models/video_search_models.dart';
 import 'features/search/search_screen.dart';
 import 'features/shorts/shorts_feed_screen.dart';
 import 'features/user_items/services/user_item_sync_service.dart';
@@ -115,7 +119,6 @@ void main() async {
   NoteService.instance.initialize().catchError((e) => debugPrint('NoteService init error: $e'));
   WatchLaterService.instance.init().catchError((e) => debugPrint('WatchLaterService init error: $e'));
   PlaylistService.instance.init().catchError((e) => debugPrint('PlaylistService init error: $e'));
-  HelpTourController.instance.initialize().catchError((e) => debugPrint('HelpTourController init error: $e'));
   if (kMicroFeedEnabled) {
     try {
       final engine = createActiveFeedEngine();
@@ -138,7 +141,10 @@ void main() async {
     );
   }
 
-  runApp(const ChristianApp());
+  runApp(ValueListenableBuilder<int>(
+    valueListenable: AppRestart.generation,
+    builder: (context, generation, _) => ChristianApp(key: ValueKey(generation)),
+  ));
 }
 
 /// Dedicated Dart entrypoint invoked by Android's `WordFeedDreamService`
@@ -289,6 +295,36 @@ class _ChristianAppState extends State<ChristianApp> {
                 },
               ),
             GoRoute(
+              path: '/channels/:channelId',
+              builder: (context, state) => ChannelDetailScreen(
+                channelId: state.pathParameters['channelId']!,
+                channelService: _channelService,
+              ),
+            ),
+            GoRoute(
+              path: '/notifications/notice',
+              builder: (context, state) {
+                final notice = state.extra;
+                if (notice is! ContentNotice) return const NotificationsScreen();
+                return Scaffold(
+                  appBar: AppBar(title: const Text('Notification')),
+                  body: Center(
+                    child: ConstrainedBox(
+                      constraints: const BoxConstraints(maxWidth: 640),
+                      child: ListView(
+                        padding: const EdgeInsets.all(24),
+                        children: [
+                          Text(notice.title, style: Theme.of(context).textTheme.headlineSmall),
+                          const SizedBox(height: 12),
+                          Text(notice.body),
+                        ],
+                      ),
+                    ),
+                  ),
+                );
+              },
+            ),
+            GoRoute(
               path: '/channels',
               builder: (context, state) => ChannelsScreen(
                 initialTab: state.uri.queryParameters['tab'],
@@ -297,37 +333,23 @@ class _ChristianAppState extends State<ChristianApp> {
             ),
             GoRoute(
               path: '/curated-videos',
-              builder: (context, state) => CuratedVideosPage(
-                initialKind: state.uri.queryParameters['kind'],
-              ),
+              redirect: (context, state) => '/feed',
             ),
             GoRoute(
               path: '/curated-videos/:id',
-              builder: (context, state) => CuratedVideoDetailPage(
-                videoId: state.pathParameters['id'] ?? '',
-                initialVideo: state.extra is Video ? state.extra as Video : null,
-                args: state.extra is CuratedVideoDetailArgs
-                    ? state.extra as CuratedVideoDetailArgs
-                    : null,
-              ),
+              redirect: (context, state) => '/watch/${state.pathParameters['id']}',
             ),
             GoRoute(
               path: '/submit-video',
-              builder: (context, state) => SubmitVideoPage(
-                initialKind: state.uri.queryParameters['kind'],
-              ),
+              redirect: (context, state) => '/feed',
             ),
             GoRoute(
               path: '/request-video',
-              builder: (context, state) => SubmitVideoPage(
-                initialKind: state.uri.queryParameters['kind'],
-              ),
+              redirect: (context, state) => '/feed',
             ),
             GoRoute(
               path: '/video-groups/edit',
-              builder: (context, state) => GroupEditorPage(
-                initialGroupId: state.uri.queryParameters['id'],
-              ),
+              redirect: (context, state) => '/feed',
             ),
             GoRoute(
               path: '/library',
@@ -374,10 +396,13 @@ class _ChristianAppState extends State<ChristianApp> {
               path: '/audio/series/:id',
               builder: (context, state) {
                 final seriesId = state.pathParameters['id'] ?? '';
-                final series = state.extra as AudioSeries?;
+                final extra = state.extra;
+                final series = extra is AudioSeries ? extra : null;
+                final audio = extra is ContentNotice ? extra.audio : null;
                 return AudioSeriesScreen(
                   seriesId: seriesId,
                   initialSeries: series,
+                  noticeTarget: audio?.seriesId == seriesId ? audio : null,
                 );
               },
             ),
@@ -422,12 +447,10 @@ class _ChristianAppState extends State<ChristianApp> {
               path: '/search',
               builder: (context, state) {
                 final filterParam = state.uri.queryParameters['filter'];
-                final initialFilter = switch (filterParam) {
-                  'shorts' => VideoSearchFilter.shorts,
-                  'videos' => VideoSearchFilter.videos,
-                  _ => VideoSearchFilter.all,
-                };
-                return SearchScreen(initialFilter: initialFilter);
+                return SearchScreen(
+                  entry: filterParam == 'shorts'
+                      ? SearchEntry.shorts : SearchEntry.videos,
+                );
               },
             ),
             GoRoute(
@@ -476,6 +499,8 @@ class _ChristianAppState extends State<ChristianApp> {
                 final articleId = state.pathParameters['id'] ?? '';
                 final extra = state.extra;
                 final extraMap = extra is Map<String, dynamic> ? extra : null;
+                final notice = extra is ContentNotice ? extra : null;
+                final target = notice?.article;
                 final lang = (state.uri.queryParameters['lang'] ??
                         extraMap?['lang'] as String?)
                     ?.trim();
@@ -483,8 +508,12 @@ class _ChristianAppState extends State<ChristianApp> {
                   key: state.pageKey,
                   child: ArticleReaderScreen(
                     articleId: articleId,
-                    initialTitle: extraMap?['title'] as String?,
+                    initialTitle: notice?.title ?? extraMap?['title'] as String?,
                     lang: (lang == null || lang.isEmpty) ? 'en' : lang,
+                    noticeTarget: target?.id == articleId &&
+                            target?.language == lang
+                        ? target
+                        : null,
                   ),
                 );
               },
@@ -510,14 +539,29 @@ class _ChristianAppState extends State<ChristianApp> {
             ),
             GoRoute(
               path: '/settings',
-              builder: (context, state) => SettingsScreen(
-                themeService: _themeService,
-                authService: _authService,
-                channelService: _channelService,
-                initialTab: SettingsTab.fromQuery(
-                  state.uri.queryParameters['tab'],
-                ),
-              ),
+              redirect: (context, state) =>
+                  legacyProfileSettingsLocation(state.uri),
+            ),
+            GoRoute(
+              path: '/profile/settings/language',
+              builder: (context, state) => LanguageSettingsScreen(authService: _authService),
+            ),
+            GoRoute(
+              path: '/profile/settings/bible',
+              builder: (context, state) => BibleSettingsScreen(authService: _authService),
+            ),
+            GoRoute(
+              path: '/profile/settings/word-feed',
+              builder: (context, state) => const WordFeedSettingsScreen(),
+            ),
+            GoRoute(
+              path: '/profile/settings/appearance',
+              builder: (context, state) =>
+                  ProfileAppearanceScreen(themeService: _themeService),
+            ),
+            GoRoute(
+              path: '/profile/settings/app',
+              builder: (context, state) => const AppSettingsScreen(),
             ),
             GoRoute(
               path: AskAiOptions.path,
@@ -526,10 +570,6 @@ class _ChristianAppState extends State<ChristianApp> {
                   state.uri.queryParameters['tab'],
                 ),
               ),
-            ),
-            GoRoute(
-              path: '/help',
-              builder: (context, state) => const HelpHubScreen(),
             ),
             GoRoute(
               path: '/admin-users',
@@ -561,6 +601,7 @@ class _ChristianAppState extends State<ChristianApp> {
             GoRoute(
               path: '/notifications',
               builder: (context, state) => NotificationsScreen(
+                onOpenNotice: _openContentNotice,
                 onOpenRoute: (route, {bool playNow = false}) {
                   unawaited(VideoService().refreshVideos());
                   if (route.startsWith('/watch/')) {
@@ -601,7 +642,9 @@ class _ChristianAppState extends State<ChristianApp> {
       onNavigate: (route) => _handleNotificationOpen(route),
       authService: _authService,
     );
-    NotificationsFeedService.instance.startWatching(authService: _authService);
+    NotificationsFeedService.instance
+      ..onChannelRemoved = ChannelRevocations.instance.apply
+      ..startWatching(authService: _authService);
     // Initialize admin FCM push & pending badge when signed in as Admin
     _wasAdmin = _authService.isAdmin;
     if (_wasAdmin) {
@@ -630,8 +673,65 @@ class _ChristianAppState extends State<ChristianApp> {
     });
   }
 
+  Future<void> _openContentNotice(ContentNotice notice) async {
+    final audio = notice.audio;
+    if (audio != null) {
+      if (mounted) _router.push(audio.seriesUri.toString(), extra: notice);
+      return;
+    }
+    final article = notice.article;
+    if (article != null) {
+      if (mounted) _router.push(article.readerUri.toString(), extra: notice);
+      return;
+    }
+    final revocations = ChannelRevocations.instance;
+    try {
+      await revocations.load();
+    } catch (_) {
+      // A damaged local marker should not prevent opening the notice.
+    }
+    if (!mounted) return;
+    final id = notice.channelId;
+    if (notice.opensChannel && id != null &&
+        !revocations.invalidates(id, notice.publishedAt)) {
+      _router.push('/channels/${Uri.encodeComponent(id)}');
+    } else {
+      _router.push('/notifications/notice', extra: notice);
+    }
+  }
+
+  Future<void> _handleContentNotificationOpen(
+    Map<String, dynamic> data,
+  ) async {
+    final notice = ContentNotice.parse(data);
+    final owner = data['notificationOwner'];
+    if (notice == null || owner is! String || owner.isEmpty) return;
+    final active = _authService.currentUser?.id;
+    // A cold launch may tap before AuthService has restored the cached user.
+    final cached = active ?? (await AuthTokenStore.instance.readUser())?.id;
+    if (cached != owner) return;
+    try {
+      final scope = '${AppConfig.instanceId}:${Uri.encodeComponent(owner)}';
+      await PendingContentNotices.write(scope, notice, read: true);
+      if (active == owner) {
+        unawaited(NotificationsFeedService.instance.refresh());
+      }
+    } catch (e) {
+      debugPrint('Could not save opened content notice: $e');
+    }
+    final current = _authService.currentUser?.id;
+    if (current != null && current != owner) {
+      return;
+    }
+    await _openContentNotice(notice);
+  }
+
   void _handleNotificationOpen(String rawPayload) {
     final parsed = NotificationService.parsePayload(rawPayload);
+    if (parsed['type'] == 'content_notice') {
+      unawaited(_handleContentNotificationOpen(parsed));
+      return;
+    }
     final route = parsed['route']?.toString().trim() ?? rawPayload.trim();
     if (route.isEmpty) return;
 
@@ -653,7 +753,9 @@ class _ChristianAppState extends State<ChristianApp> {
     NotificationsFeedService.instance.stopWatching();
     _analyticsRouteObserver?.dispose();
     _historyCoordinator.dispose();
+    _router.dispose();
     _authService.removeListener(_onAdminAuthChanged);
+    _authService.dispose();
     super.dispose();
   }
 

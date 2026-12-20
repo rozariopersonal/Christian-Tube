@@ -8,31 +8,28 @@ export type CaChipSize = 'sm' | 'md';
   standalone: true,
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
-    <span
-      class="ca-chip"
-      [class]="'ca-chip size-' + size()"
-      [class.is-selected]="selected()"
-      [class.is-disabled]="disabled()"
-      role="button"
-      [attr.tabindex]="disabled() ? -1 : 0"
-      [attr.aria-pressed]="variant() === 'filter' || variant() === 'choice' ? selected() : null"
-      [attr.aria-disabled]="disabled() ? 'true' : null"
-      (click)="onSelect($event)"
-      (keydown.enter)="onSelect($event)"
-      (keydown.space)="onSelect($event)"
-    >
-      @if (selected() && variant() === 'filter' && !leadingIcon()) {
-        <span class="material-symbols-rounded chip-icon" aria-hidden="true">check</span>
-      } @else if (leadingIcon()) {
-        <span class="material-symbols-rounded chip-icon" aria-hidden="true">{{ leadingIcon() }}</span>
-      }
-      <span class="chip-label">{{ label() }}</span>
+    <span class="ca-chip" [class]="'ca-chip size-' + size()"
+          [class.is-selected]="selected()" [class.is-disabled]="disabled()" [class.is-filled]="filled()">
+      <button
+        type="button"
+        class="chip-main"
+        [disabled]="disabled()"
+        [attr.aria-pressed]="variant() === 'filter' || variant() === 'choice' ? selected() : null"
+        (click)="clicked.emit($event)"
+      >
+        @if (selected() && variant() === 'filter' && !leadingIcon()) {
+          <span class="material-symbols-rounded chip-icon" aria-hidden="true">check</span>
+        } @else if (leadingIcon()) {
+          <span class="material-symbols-rounded chip-icon" aria-hidden="true">{{ leadingIcon() }}</span>
+        }
+        <span class="chip-label">{{ label() }}</span>
+      </button>
       @if (removable() && !disabled()) {
         <button
           type="button"
           class="chip-remove"
           [attr.aria-label]="'Remove ' + label()"
-          (click)="onRemove($event)"
+          (click)="$event.stopPropagation(); removed.emit($event)"
         >
           <span class="material-symbols-rounded" aria-hidden="true">close</span>
         </button>
@@ -65,7 +62,7 @@ export type CaChipSize = 'sm' | 'md';
 
       .size-sm {
         height: 32px;
-        padding-inline: var(--space-3);
+        --ca-chip-padding: var(--space-3);
         font-size: var(--text-label-md);
       }
       .size-sm .chip-icon {
@@ -74,7 +71,7 @@ export type CaChipSize = 'sm' | 'md';
 
       .size-md {
         height: 36px;
-        padding-inline: 14px;
+        --ca-chip-padding: 14px;
         font-size: var(--text-label-lg);
       }
       .size-md .chip-icon {
@@ -92,9 +89,34 @@ export type CaChipSize = 'sm' | 'md';
         color: var(--accent);
       }
 
+      .ca-chip.is-filled {
+        background-color: var(--accent);
+        border-color: var(--accent);
+        color: var(--on-accent);
+      }
+
       .ca-chip.is-disabled {
         cursor: not-allowed;
         opacity: 0.45;
+      }
+
+      .chip-main {
+        display: inline-flex;
+        align-items: center;
+        gap: 6px;
+        height: 100%;
+        padding-inline: var(--ca-chip-padding);
+        border-radius: inherit;
+        color: inherit;
+        font: inherit;
+      }
+
+      .chip-main:disabled {
+        cursor: not-allowed;
+      }
+
+      .ca-chip:has(.chip-remove) .chip-main {
+        padding-inline-end: 0;
       }
 
       .chip-label {
@@ -109,7 +131,7 @@ export type CaChipSize = 'sm' | 'md';
         justify-content: center;
         width: 18px;
         height: 18px;
-        margin-inline-end: -4px;
+        margin-inline-end: calc(var(--ca-chip-padding) - 4px);
         border-radius: 50%;
         color: inherit;
       }
@@ -127,24 +149,11 @@ export class CaChipComponent {
   readonly variant = input<CaChipVariant>('filter');
   readonly size = input<CaChipSize>('sm');
   readonly selected = input(false);
+  readonly filled = input(false);
   readonly leadingIcon = input<string | undefined>(undefined);
   readonly removable = input(false);
   readonly disabled = input(false);
 
   readonly clicked = output<Event>();
   readonly removed = output<Event>();
-
-  protected onSelect(event: Event): void {
-    if (this.disabled()) return;
-    if (event instanceof KeyboardEvent && event.key === ' ') {
-      event.preventDefault();
-    }
-    this.clicked.emit(event);
-  }
-
-  protected onRemove(event: MouseEvent): void {
-    event.stopPropagation();
-    if (this.disabled()) return;
-    this.removed.emit(event);
-  }
 }

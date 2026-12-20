@@ -1,3 +1,4 @@
+import 'package:mobile/shared/ui/bible_translation_list.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -119,13 +120,13 @@ void main() {
       await tester.pumpAndSettle();
 
       // Unchecking the sole language shows a guard snackbar and keeps 'en'.
-      await tester.tap(find.widgetWithText(CheckboxListTile, 'English'));
+      await tester.tap(find.text('English').first);
       await tester.pumpAndSettle();
       expect(find.text('At least one language is required'), findsOneWidget);
       expect(prefService.preferences.languages, equals(['en']));
 
       // Selecting Tamil adds 'ta'.
-      await tester.tap(find.widgetWithText(CheckboxListTile, 'Tamil'));
+      await tester.tap(find.text('Tamil'));
       await tester.pump();
       await tester.pump(const Duration(milliseconds: 300));
       expect(prefService.preferences.languages, containsAll(['en', 'ta']));
@@ -244,25 +245,19 @@ void main() {
       await tester.pumpAndSettle();
 
       expect(find.text('Primary Bible Version'), findsOneWidget);
-      expect(find.text('PRIMARY'), findsOneWidget);
+      expect(find.byType(BibleVersionSelectionRow), findsWidgets);
       expect(find.byType(Checkbox), findsNothing);
-      expect(find.text('NASB'), findsOneWidget);
+      expect(find.byWidgetPredicate((w) => w is BibleVersionSelectionRow && w.version.id == 'NASB'), findsOneWidget);
 
-      // Selecting KJV updates primaryBibleVersionId to KJV.
-      final bibleListScrollable = find.descendant(
-        of: find.byType(SettingsContentTab),
-        matching: find.byType(Scrollable),
-      );
-      await tester.scrollUntilVisible(
-        find.text('KJV'),
-        200,
-        scrollable: bibleListScrollable.first,
-      );
-      await tester.tap(find.text('KJV'));
+      // Search for a translation and select its row.
+      await tester.enterText(find.byType(TextField), 'KJV');
+      await tester.pumpAndSettle();
+      final kjv = find.byWidgetPredicate((w) => w is BibleVersionSelectionRow && w.version.id == 'KJV');
+      await tester.tap(kjv);
       await tester.pump();
       await tester.pump(const Duration(milliseconds: 300));
       expect(prefService.preferences.primaryBibleVersionId, equals('KJV'));
-      expect(find.text('PRIMARY'), findsOneWidget);
+      expect(find.byType(BibleVersionSelectionRow), findsWidgets);
       expect(tester.takeException(), isNull);
     });
   });

@@ -1,22 +1,28 @@
 import 'dart:async';
 import 'package:flutter/material.dart';
+
+import '../../../core/dimens.dart';
+import '../../../core/layout/content_width.dart';
 import 'package:go_router/go_router.dart';
 import '../../../core/models/video.dart';
 import '../../playlists/services/watch_later_service.dart';
 import '../../../core/services/notification_service.dart';
 import '../../auth/auth_service.dart';
 import '../services/notifications_feed_service.dart';
+import '../services/content_notice.dart';
 
 class NotificationsScreen extends StatefulWidget {
   final NotificationsFeedService? feedService;
   final void Function(String route, {bool playNow})? onOpenRoute;
   final Future<bool> Function(Video)? onSaveWatchLater;
+  final void Function(ContentNotice)? onOpenNotice;
 
   const NotificationsScreen({
     super.key,
     this.feedService,
     this.onOpenRoute,
     this.onSaveWatchLater,
+    this.onOpenNotice,
   });
 
   @override
@@ -128,6 +134,29 @@ class _NotificationsScreenState extends State<NotificationsScreen> {
     ));
   }
 
+  Widget _noticeLeading(ContentNotice notice) {
+    final fallback = Icon(notice.removesChannel
+        ? Icons.remove_circle_outline
+        : notice.opensChannel
+            ? Icons.add_circle_outline
+            : notice.article != null
+                ? Icons.article_outlined
+                : Icons.notifications_outlined);
+    final logo = notice.channelThumbnail;
+    if (logo == null) return fallback;
+    return ClipOval(
+      child: Image.network(
+        logo,
+        width: 36,
+        height: 36,
+        fit: BoxFit.cover,
+        cacheWidth: 96,
+        excludeFromSemantics: true,
+        errorBuilder: (_, error, stackTrace) => fallback,
+      ),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     final items = _service.items;
@@ -136,6 +165,8 @@ class _NotificationsScreenState extends State<NotificationsScreen> {
 
     return Scaffold(
       appBar: AppBar(
+        automaticallyImplyLeading: false,
+        titleSpacing: AppDimens.lg,
         title: const Text('Notifications'),
         bottom: _service.error == null
             ? null
@@ -154,7 +185,18 @@ class _NotificationsScreenState extends State<NotificationsScreen> {
             ),
         ],
       ),
-      body: RefreshIndicator(
+      body: MaxWidthBox(
+        child: _buildInbox(context, items, colorScheme),
+      ),
+    );
+  }
+
+  Widget _buildInbox(
+    BuildContext context,
+    List<UserNotificationItem> items,
+    ColorScheme colorScheme,
+  ) {
+    return RefreshIndicator(
         onRefresh: _refreshInbox,
         child: _service.isLoading && items.isEmpty
             ? const Center(child: CircularProgressIndicator())
@@ -201,6 +243,26 @@ class _NotificationsScreenState extends State<NotificationsScreen> {
                     itemCount: items.length,
                     itemBuilder: (context, index) {
                       final item = items[index];
+                      final notice = item.notice;
+                      if (notice != null) {
+                        final scheme = Theme.of(context).colorScheme;
+                        return ListTile(
+                          tileColor: item.isRead ? null : scheme.surfaceContainer,
+                          leading: _noticeLeading(notice),
+                          title: Text(notice.title),
+                          subtitle: Text(
+                            '${notice.body}\n${_formatRelativeTime(notice.publishedAt)}',
+                          ),
+                          trailing: item.isRead ? null : Icon(
+                            Icons.circle, size: 8, color: scheme.primary,
+                            semanticLabel: 'Unread',
+                          ),
+                          onTap: () {
+                            unawaited(_service.markRead(videoId: notice.inboxId));
+                            widget.onOpenNotice?.call(notice);
+                          },
+                        );
+                      }
                       return InkWell(
                         onTap: () => _openItem(item),
                         child: Container(
@@ -349,7 +411,6 @@ class _NotificationsScreenState extends State<NotificationsScreen> {
                       );
                     },
                   ),
-      ),
     );
   }
 }

@@ -182,9 +182,9 @@ void main() {
       expect(find.text('Albums'), findsNothing);
       expect(find.text('Authors'), findsNothing);
       expect(find.text('Collections'), findsNothing);
-      expect(find.text('All'), findsOneWidget);
-      expect(find.text('English'), findsOneWidget);
-      expect(find.text('Tamil'), findsOneWidget);
+      expect(find.byIcon(Icons.tune_rounded), findsNothing);
+      expect(find.byKey(const ValueKey('library-language-en')), findsOneWidget);
+      expect(find.byKey(const ValueKey('library-language-ta')), findsOneWidget);
     });
 
     testWidgets('search field filters the list', (tester) async {
@@ -226,7 +226,7 @@ void main() {
       expect(find.text('Song A'), findsNothing);
 
       // Clear via the suffix button restores the full grouped list.
-      await tester.tap(find.byIcon(Icons.clear));
+      await tester.tap(find.byTooltip('Clear text'));
       await tester.pumpAndSettle();
       expect(find.text('Song A'), findsOneWidget);
       expect(find.text('Song B'), findsOneWidget);
@@ -322,7 +322,8 @@ void main() {
       final loadingService = SongsCatalogService(
         adapter: _DelayedFakeAdapter(completer.future),
       );
-      final langController = LibraryLanguagesController();
+      final langController = LibraryLanguagesController({'ta', 'en'});
+      addTearDown(langController.dispose);
       await tester.pumpWidget(MaterialApp(
         theme: testTheme(),
         home: SongsLibraryScreen(
@@ -356,17 +357,13 @@ void main() {
       expect(find.text('Aandavare'), findsOneWidget);
 
       // Tap English quick chip
-      await tester.tap(find.text('English'));
+      await tester.tap(find.byKey(const ValueKey('library-language-en')));
       await tester.pumpAndSettle();
       expect(find.text('Amazing Grace'), findsOneWidget);
       expect(find.text('Aandavare'), findsNothing);
 
-      // Open language picker sheet via tune button
-      await tester.tap(find.byIcon(Icons.tune_rounded));
-      await tester.pumpAndSettle();
-      expect(find.text('Songbook Languages'), findsOneWidget);
-      Navigator.of(tester.element(find.text('Songbook Languages'))).pop();
-      await tester.pumpAndSettle();
+      expect(find.byIcon(Icons.tune_rounded), findsNothing);
+      expect(langController.state.selectedLanguages, {'en', 'ta'});
 
       // Search non-existent -> tap Reset Filters
       await tester.enterText(find.byType(TextField), 'no-match-xyz');
@@ -375,6 +372,7 @@ void main() {
       await tester.tap(find.text('Reset Filters'));
       await tester.pumpAndSettle();
       expect(find.text('Aandavare'), findsOneWidget);
+      expect(langController.state.selectedLanguages, {'en', 'ta'});
       expect(tester.takeException(), isNull);
     });
 

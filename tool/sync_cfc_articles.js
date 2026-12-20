@@ -345,6 +345,8 @@ async function processArticle(url, title, dateObj) {
   `).run(articleId, url, hash, Date.now());
 }
 
+let incrementalReadFailed = false;
+
 async function scrapeMonth(year, monthNum) {
   console.log(`Scraping index for ${year}-${monthNum}...`);
   const url = `https://cfcindia.com/wftw?y=${year}&m=${monthNum}`;
@@ -377,6 +379,7 @@ async function scrapeMonth(year, monthNum) {
           } catch (e) {
               // One bad page (404, transient error) must not abort the whole
               // backfill; the content-hash ledger lets a later rerun retry it.
+              incrementalReadFailed = true;
               console.error(`SKIP (continue): ${title} -- ${e.message}`);
           }
       }
@@ -445,6 +448,7 @@ async function scrapeLangMonth(lang, langEntry, year, monthNum, seenUrls) {
       } catch (e) {
           // A bad page must not abort the language crawl; the missing file is
           // retried on the next run.
+          incrementalReadFailed = true;
           console.error(`[${dirCode}] SKIP (continue): ${title} -- ${e.message}`);
       }
   }
@@ -561,6 +565,7 @@ async function crawlLangIncremental(langEntry) {
     try {
       await scrapeLangMonth(lang, langEntry, y, m, seenUrls);
     } catch (e) {
+      incrementalReadFailed = true;
       console.error(`[${lang}] Month ${y}-${m} failed: ${e.message}`);
     }
   }
@@ -817,7 +822,9 @@ async function main() {
     await runEnglish(isAll, months);
 }
 
-main().catch(err => {
+main().then(() => {
+    if (process.argv.includes('--require-complete') && incrementalReadFailed) process.exitCode = 2;
+}).catch(err => {
     console.error(err);
     process.exit(1);
 });

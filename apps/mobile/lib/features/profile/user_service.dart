@@ -20,10 +20,14 @@ class UserService extends ChangeNotifier {
   final ApiClient _apiClient = ApiClient();
   static const String _historyStorageKey = 'user_watch_history_v1';
   static const String _playheadsStorageKey = 'video_playheads_map_v1';
+  static const String _completedVideosKey = 'video_completed_ids_v1';
+  static const String _completionTombstonesKey = 'video_completion_resets_v1';
 
   List<Playlist> _playlists = [];
   List<Video> _history = [];
   Map<String, Map<String, dynamic>> _playheads = {};
+  final Set<String> _completedVideoIds = {};
+  final Map<String, int> _videoCompletionResets = {};
   List<Map<String, dynamic>> _registeredUsers = [];
   bool _isLoadingUsers = false;
   int _localDataGeneration = 0;
@@ -39,6 +43,17 @@ class UserService extends ChangeNotifier {
     try {
       final prefs = await SharedPreferences.getInstance();
       if (generation != _localDataGeneration) return;
+      _completedVideoIds.addAll(prefs.getStringList(_completedVideosKey) ?? []);
+      final rawResets = prefs.getString(_completionTombstonesKey);
+      if (rawResets != null) {
+        final decoded = jsonDecode(rawResets);
+        if (decoded is Map<String, dynamic>) {
+          _videoCompletionResets.addAll({
+            for (final entry in decoded.entries)
+              if (entry.value is int) entry.key: entry.value as int,
+          });
+        }
+      }
       final raw = prefs.getString(_historyStorageKey);
       if (raw != null && raw.isNotEmpty) {
         final List<dynamic> list = jsonDecode(raw);
@@ -73,10 +88,19 @@ class UserService extends ChangeNotifier {
     } catch (_) {}
     _history = [];
     _playheads = {};
+    _completedVideoIds.clear();
+    _videoCompletionResets.clear();
     try {
       final prefs = await SharedPreferences.getInstance();
       await prefs.remove(_historyStorageKey);
       await prefs.remove(_playheadsStorageKey);
+      await prefs.remove(_completedVideosKey);
+      await prefs.remove(_completionTombstonesKey);
+      for (final key in prefs.getKeys().where(
+        (key) => key.startsWith(_videoPositionPrefix),
+      )) {
+        await prefs.remove(key);
+      }
     } catch (_) {}
     notifyListeners();
   }
@@ -155,10 +179,13 @@ class UserService extends ChangeNotifier {
       unawaited(PlaylistService.instance.clearLocalState());
       final hadState = _history.isNotEmpty ||
           _playheads.isNotEmpty ||
+          _completedVideoIds.isNotEmpty ||
           _favouriteVideoIds.isNotEmpty ||
           _favouriteVideoSnapshots.isNotEmpty;
       _history = [];
       _playheads = {};
+      _completedVideoIds.clear();
+      _videoCompletionResets.clear();
       _favouriteVideoIds = {};
       _favouriteVideoSnapshots = {};
       _favouriteLoaded = true;
@@ -167,6 +194,8 @@ class UserService extends ChangeNotifier {
       }
       try {
         final prefs = await SharedPreferences.getInstance();
+        await prefs.remove(_completedVideosKey);
+        await prefs.remove(_completionTombstonesKey);
         await prefs.remove(_favouriteVideosStorageKey);
         await prefs.remove(_favouriteVideoSnapshotsStorageKey);
       } catch (_) {}
@@ -244,6 +273,48 @@ class UserService extends ChangeNotifier {
       } catch (_) {}
     }
 
+    final remoteCompleted = remote['videoCompletedIds'];
+    var completionChanged = false;
+    final completionTombstones = remote['videoCompletionTombstones'];
+    if (completionTombstones is Map) {
+      for (final id in completionTombstones.keys.whereType<String>()) {
+        final resetAt = (completionTombstones[id] as num?)?.toInt() ?? 0;
+        final pendingCompletion = pending['video_completion:$id'];
+        if (resetAt > (_videoCompletionResets[id] ?? 0) &&
+            (pendingCompletion?.clientUpdatedAt ?? 0) <= resetAt) {
+          _videoCompletionResets[id] = resetAt;
+          _completedVideoIds.remove(id);
+          completionChanged = true;
+        }
+      }
+    }
+    if (remoteCompleted is List) {
+      for (final id in remoteCompleted.whereType<String>()) {
+        final completionTimes = remote['videoCompletionTimes'];
+        final completedAt = completionTimes is Map
+            ? (completionTimes[id] as num?)?.toInt() ?? 0
+            : 0;
+        if (pending['video_completion:$id']?.isDeleted != true &&
+            (!_videoCompletionResets.containsKey(id) ||
+                completedAt > _videoCompletionResets[id]!)) {
+          completionChanged = _completedVideoIds.add(id) || completionChanged;
+        }
+      }
+    }
+    if (completionChanged) {
+      try {
+        final prefs = await SharedPreferences.getInstance();
+        await prefs.setStringList(
+          _completedVideosKey,
+          _completedVideoIds.toList(),
+        );
+        await prefs.setString(
+          _completionTombstonesKey,
+          jsonEncode(_videoCompletionResets),
+        );
+      } catch (_) {}
+    }
+    var playheadsChanged = false;
     final remotePlayheads = remote['videoPlayheads'];
     if (remotePlayheads is Map) {
       for (final entry in remotePlayheads.entries) {
@@ -255,6 +326,7 @@ class UserService extends ChangeNotifier {
               (_playheads[vid]?['updatedAt'] as num?)?.toInt() ?? 0;
           if (remoteUpdated >= localUpdated) {
             _playheads[vid] = map;
+            playheadsChanged = true;
           }
         }
       }
@@ -273,7 +345,10 @@ class UserService extends ChangeNotifier {
         );
       } catch (_) {}
     }
-    if (historyChanged || favouritesChanged) {
+    if (historyChanged ||
+        favouritesChanged ||
+        completionChanged ||
+        playheadsChanged) {
       notifyListeners();
     }
   }
@@ -630,13 +705,20 @@ class UserService extends ChangeNotifier {
     return 0;
   }
 
+  bool _playheadClearedByReset(String videoId) {
+    final reset = _videoCompletionResets[videoId] ?? 0;
+    final updated =
+        (_playheads[videoId]?['updatedAt'] as num?)?.toInt() ?? 0;
+    return reset > 0 && updated <= reset;
+  }
+
   /// Fraction watched in `[0.0, 1.0]`, returning `0.0` below 3% or without duration.
   double progressFraction(
     String videoId, {
     String? duration,
     int? durationSeconds,
   }) {
-    if (videoId.isEmpty) return 0.0;
+    if (videoId.isEmpty || _playheadClearedByReset(videoId)) return 0.0;
     final entry = _playheads[videoId];
     final pos = (entry?['positionSeconds'] as num?)?.toDouble() ?? 0.0;
     final dur = (durationSeconds != null && durationSeconds > 0)
@@ -649,23 +731,78 @@ class UserService extends ChangeNotifier {
     return ratio.clamp(0.0, 1.0);
   }
 
-  /// True when the user has reached the last 10 seconds of the video/short
-  /// (or last 1 second for clips <= 10 seconds).
-  bool isWatched(
+  int videoPlaybackDurationSeconds(String videoId) =>
+      (_playheads[videoId]?['durationSeconds'] as num?)?.toInt() ?? 0;
+
+  int _effectiveVideoDuration(String videoId, String? duration, int? seconds) {
+    if (seconds != null && seconds > 0) return seconds;
+    final saved = videoPlaybackDurationSeconds(videoId);
+    return saved > 0 ? saved : parseDurationSeconds(duration);
+  }
+
+  static bool _reachedVideoEnd(double position, int duration) =>
+      duration > 0 &&
+      position > 0 &&
+      position >= (duration > 10 ? duration - 10 : duration - 1);
+
+  /// Completion survives replays. Legacy terminal playheads still count.
+  bool isWatched(String videoId, {String? duration, int? durationSeconds}) {
+    if (videoId.isEmpty) return false;
+    final position = (_playheads[videoId]?['positionSeconds'] as num?)
+            ?.toDouble() ??
+        0.0;
+    return _completedVideoIds.contains(videoId) ||
+        (!_playheadClearedByReset(videoId) &&
+            _reachedVideoEnd(
+              position,
+              _effectiveVideoDuration(videoId, duration, durationSeconds),
+            ));
+  }
+
+  /// Current partial playback is independent of historical completion.
+  bool isVideoInProgress(
     String videoId, {
     String? duration,
     int? durationSeconds,
   }) {
-    if (videoId.isEmpty) return false;
-    final entry = _playheads[videoId];
-    final pos = (entry?['positionSeconds'] as num?)?.toDouble() ?? 0.0;
-    final dur = (durationSeconds != null && durationSeconds > 0)
-        ? durationSeconds
-        : ((entry?['durationSeconds'] as num?)?.toInt() ??
-            parseDurationSeconds(duration));
-    if (dur <= 0 || pos <= 0) return false;
-    final threshold = dur > 10 ? dur - 10 : dur - 1;
-    return pos >= threshold;
+    final position = (_playheads[videoId]?['positionSeconds'] as num?)
+            ?.toDouble() ??
+        0.0;
+    return !_playheadClearedByReset(videoId) &&
+        position > 5 &&
+        !_reachedVideoEnd(
+          position,
+          _effectiveVideoDuration(videoId, duration, durationSeconds),
+        );
+  }
+
+  Future<void> _persistVideoCompletion(String videoId) async {
+    if (videoId.isEmpty || !_completedVideoIds.add(videoId)) return;
+    final generation = _localDataGeneration;
+    notifyListeners();
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      if (generation != _localDataGeneration) return;
+      await prefs.setStringList(_completedVideosKey, _completedVideoIds.toList());
+    } catch (_) {}
+    if (generation != _localDataGeneration) return;
+    await UserSyncService.instance.enqueueWatchItem(
+      itemType: 'video_completion',
+      itemId: videoId,
+    );
+  }
+
+  Future<void> markVideoCompleted(String videoId) async {
+    if (videoId.isEmpty) return;
+    final generation = _localDataGeneration;
+    await _persistVideoCompletion(videoId);
+    if (generation != _localDataGeneration) return;
+    final duration = videoPlaybackDurationSeconds(videoId);
+    await saveVideoPosition(
+      videoId,
+      duration.toDouble(),
+      durationSeconds: duration,
+    );
   }
 
   /// Saves the last known playback position in seconds for [videoId].
@@ -674,10 +811,15 @@ class UserService extends ChangeNotifier {
     double seconds, {
     int? durationSeconds,
   }) async {
-    if (videoId.isEmpty) return;
+    if (videoId.isEmpty || !seconds.isFinite) return;
+    final generation = _localDataGeneration;
+    final wasWatched = isWatched(videoId, durationSeconds: durationSeconds);
     try {
       final prefs = await SharedPreferences.getInstance();
-      await prefs.setDouble('$_videoPositionPrefix$videoId', seconds);
+      if (generation != _localDataGeneration) return;
+      final position = seconds < 0 ? 0.0 : seconds;
+      await prefs.setDouble('$_videoPositionPrefix$videoId', position);
+      if (generation != _localDataGeneration) return;
 
       final existingDur =
           (_playheads[videoId]?['durationSeconds'] as num?)?.toInt() ?? 0;
@@ -685,10 +827,13 @@ class UserService extends ChangeNotifier {
           ? durationSeconds
           : existingDur;
 
+      if (wasWatched || _reachedVideoEnd(position, resolvedDur)) {
+        unawaited(_persistVideoCompletion(videoId));
+      }
       _playheads[videoId] = {
-        'positionSeconds': seconds.round(),
+        'positionSeconds': position.round(),
         if (resolvedDur > 0) 'durationSeconds': resolvedDur,
-        'updatedAt': DateTime.now().millisecondsSinceEpoch,
+        'updatedAt': UserSyncService.instance.nowServerAligned(),
       };
       if (_playheads.length > 200) {
         final sorted = _playheads.entries.toList()
@@ -703,7 +848,7 @@ class UserService extends ChangeNotifier {
         UserSyncService.instance.enqueueWatchItem(
           itemType: 'video_playhead',
           itemId: videoId,
-          positionSeconds: seconds.round(),
+          positionSeconds: position.round(),
           durationSeconds: resolvedDur > 0 ? resolvedDur : 0,
           isDeleted: false,
         ),
@@ -713,11 +858,11 @@ class UserService extends ChangeNotifier {
 
   /// Gets the last known playback position in seconds for [videoId], defaulting to 0.0.
   Future<double> getVideoPosition(String videoId) async {
-    if (videoId.isEmpty) return 0.0;
+    if (videoId.isEmpty || _playheadClearedByReset(videoId)) return 0.0;
     try {
       final synced =
           (_playheads[videoId]?['positionSeconds'] as num?)?.toDouble();
-      if (synced != null && synced > 0) return synced;
+      if (synced != null) return synced;
       final prefs = await SharedPreferences.getInstance();
       return prefs.getDouble('$_videoPositionPrefix$videoId') ?? 0.0;
     } catch (_) {

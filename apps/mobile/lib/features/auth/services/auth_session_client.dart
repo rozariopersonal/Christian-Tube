@@ -1,4 +1,5 @@
 import 'package:dio/dio.dart';
+
 import '../../../core/config/app_config.dart';
 import '../../../core/models/user.dart';
 
@@ -37,21 +38,24 @@ class AuthSessionResult {
 
 class AuthSessionClient {
   final Dio _dio;
+  final bool _usesAppConfig;
 
   AuthSessionClient({Dio? dio})
-      : _dio = dio ??
-            Dio(
-              BaseOptions(
-                baseUrl: AppConfig.apiBaseUrl,
-                connectTimeout: const Duration(seconds: 20),
-                // Render cold starts on the initial /api/auth/google exchange can exceed 20s.
-                receiveTimeout: const Duration(seconds: 60),
-                headers: const {
-                  'Content-Type': 'application/json',
-                  'Accept': 'application/json',
-                },
-              ),
-            );
+    : _usesAppConfig = dio == null,
+      _dio =
+          dio ??
+          Dio(
+            BaseOptions(
+              baseUrl: AppConfig.apiBaseUrl,
+              connectTimeout: const Duration(seconds: 20),
+              // Render cold starts on the initial /api/auth/google exchange can exceed 20s.
+              receiveTimeout: const Duration(seconds: 60),
+              headers: const {
+                'Content-Type': 'application/json',
+                'Accept': 'application/json',
+              },
+            ),
+          );
 
   Future<AuthSessionResult> exchangeGoogle({
     required String idToken,
@@ -79,6 +83,7 @@ class AuthSessionClient {
 
   Future<void> logout({required String accessToken}) async {
     try {
+      if (_usesAppConfig) _dio.options.baseUrl = AppConfig.apiBaseUrl;
       await _dio.post(
         '/api/auth/logout',
         options: Options(headers: {'Authorization': 'Bearer $accessToken'}),
@@ -93,6 +98,7 @@ class AuthSessionClient {
     Map<String, dynamic> body,
   ) async {
     try {
+      if (_usesAppConfig) _dio.options.baseUrl = AppConfig.apiBaseUrl;
       final response = await _dio.post(path, data: body);
       if (response.data is Map) {
         return Map<String, dynamic>.from(response.data as Map);

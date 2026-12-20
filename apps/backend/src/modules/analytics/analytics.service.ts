@@ -9,6 +9,8 @@ import {
 } from './analytics.catalog';
 import { IngestAnalyticsBatchDto, IngestEventItemDto } from './dto/ingest-analytics.dto';
 
+import { OCCURRENCE_SOURCE, readClientOccurrence } from './analytics-event-time';
+
 const REAL_USAGE_EVENT_TYPES = new Set(['screen_view', 'feature_action']);
 
 export interface ServerAnalyticsEventInput {
@@ -104,6 +106,7 @@ export class AnalyticsService {
       const featureKey = normalizeFeatureKey(item.featureKey);
       const durationMs = item.durationMs ?? 0;
       const isDefaultValue = this.resolveIsDefaultValue(item);
+      const occurrence = readClientOccurrence(item.clientTimestamp, now);
 
       if (REAL_USAGE_EVENT_TYPES.has(item.eventType)) {
         const current = usageByFeature.get(featureKey) ?? { count: 0, durationMs: 0 };
@@ -125,7 +128,7 @@ export class AnalyticsService {
         userId,
         deviceId: dto.deviceId,
         platform: dto.platform,
-        appVersion: dto.appVersion ?? null,
+        appVersion: item.appVersion?.trim() || dto.appVersion?.trim() || null,
         eventType: item.eventType,
         featureKey,
         actionName: item.actionName ?? null,
@@ -137,10 +140,11 @@ export class AnalyticsService {
         isDefaultValue,
         durationMs,
         sessionId: item.sessionId ?? null,
-        ...(item.metadata !== undefined
-          ? { metadata: item.metadata as Prisma.InputJsonValue }
-          : {}),
-        clientTimestamp: item.clientTimestamp ? new Date(item.clientTimestamp) : now,
+        metadata: {
+          ...item.metadata,
+          [OCCURRENCE_SOURCE]: occurrence ? 'client' : 'receipt',
+        } as Prisma.InputJsonValue,
+        clientTimestamp: occurrence ?? now,
       };
     });
 

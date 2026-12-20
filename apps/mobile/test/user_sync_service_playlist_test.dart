@@ -228,6 +228,68 @@ void main() {
     expect(flushingSync.pendingOps, isEmpty);
   });
 
+  test('replays offline completion and mark-unwatched independently of playheads',
+      () async {
+    final posted = <Map<String, dynamic>>[];
+    final adapter = _RecordingAdapter(bodyOverride: (options) {
+      if (!options.path.endsWith('/watch-items/batch')) return {'ok': true};
+      final data = options.data as Map;
+      posted.addAll((data['items'] as List).map(
+        (item) => Map<String, dynamic>.from(item as Map),
+      ));
+      return {
+        'results': [
+          for (final item in posted) {'opId': item['opId'], 'status': 'ok'},
+        ],
+      };
+    });
+    final dio = Dio()..httpClientAdapter = adapter;
+    addTearDown(() => dio.close(force: true));
+    final offline =
+        UserSyncService.forTesting(dio: dio, canSyncCheck: () => false);
+    offline.setActiveUserForTesting('completion-user');
+    await offline.enqueueWatchItem(
+      itemType: 'video_completion',
+      itemId: 'just-finished',
+    );
+    await offline.enqueueWatchItem(
+      itemType: 'video_completion',
+      itemId: 'marked-unwatched',
+      isDeleted: true,
+    );
+    await offline.enqueueWatchItem(
+      itemType: 'video_playhead',
+      itemId: 'just-finished',
+      positionSeconds: 31,
+      durationSeconds: 120,
+    );
+    expect(adapter.calls, isEmpty);
+
+    final online =
+        UserSyncService.forTesting(dio: dio, canSyncCheck: () => true);
+    online.setActiveUserForTesting('completion-user');
+    online.setRemoteStateForTesting({
+      'videoCompletedIds': ['previously-finished', 'marked-unwatched'],
+      'videoCompletionTombstones': {'just-finished': 100},
+    });
+    await online.flushOutbox();
+
+    expect(adapter.calls, ['POST /api/user/watch-items/batch']);
+    expect(posted.map((item) => item['itemType']), [
+      'video_completion',
+      'video_completion',
+      'video_playhead',
+    ]);
+    expect(online.pendingOps, isEmpty);
+    final remote = online.remoteState!;
+    expect(remote['videoCompletedIds'],
+        unorderedEquals(['just-finished', 'previously-finished']));
+    expect(remote['videoCompletionTombstones'],
+        {'marked-unwatched': posted[1]['clientUpdatedAt']});
+    expect((remote['videoPlayheads'] as Map)['just-finished'],
+        containsPair('positionSeconds', 31));
+  });
+
   test(
       'patches acknowledged history, playback, subscription, and playlist state',
       () async {

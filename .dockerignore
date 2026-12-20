@@ -22,7 +22,10 @@ tools
 scripts
 .maestro
 dependencies
-deployment
+deployment/*
+!deployment/prod-v2/
+deployment/prod-v2/*
+!deployment/prod-v2/start.sh
 
 *.md
 *.log

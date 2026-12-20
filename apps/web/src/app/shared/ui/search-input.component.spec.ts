@@ -1,0 +1,49 @@
+import { Component, signal } from '@angular/core';
+import { TestBed } from '@angular/core/testing';
+import { FormsModule } from '@angular/forms';
+import { SearchInputComponent } from './search-input.component';
+
+@Component({
+  imports: [FormsModule, SearchInputComponent],
+  template: `
+    <form (ngSubmit)="submissions.push(query())">
+      <app-search-input
+        label="Search Bible"
+        placeholder="e.g. John 3:16"
+        [value]="query()"
+        (valueChange)="query.set($event)"
+      />
+      <button type="submit">Go</button>
+    </form>
+  `,
+})
+class SearchHost {
+  readonly query = signal('');
+  readonly submissions: string[] = [];
+}
+
+describe('SearchInputComponent', () => {
+  it('keeps query edits separate from form submission and restores focus after clear', async () => {
+    const fixture = TestBed.createComponent(SearchHost);
+    await fixture.whenStable();
+    const root = fixture.nativeElement as HTMLElement;
+    const field = root.querySelector('input')!;
+    expect(field.type).toBe('search');
+    expect(field.getAttribute('aria-label')).toBe('Search Bible');
+
+    field.value = 'John 3:16';
+    field.dispatchEvent(new Event('input', { bubbles: true }));
+    await fixture.whenStable();
+    expect(fixture.componentInstance.query()).toBe('John 3:16');
+    expect(fixture.componentInstance.submissions).toEqual([]);
+
+    root.querySelector('form')!.dispatchEvent(new Event('submit', { cancelable: true }));
+    expect(fixture.componentInstance.submissions).toEqual(['John 3:16']);
+
+    root.querySelector<HTMLButtonElement>('button[aria-label="Clear search"]')!.click();
+    await fixture.whenStable();
+    expect(field.value).toBe('');
+    expect(document.activeElement).toBe(field);
+    expect(fixture.componentInstance.submissions).toEqual(['John 3:16']);
+  });
+});

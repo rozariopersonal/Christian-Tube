@@ -1,14 +1,30 @@
-import { Body, Controller, Delete, Get, Post, Query, UseGuards } from '@nestjs/common';
+import { Body, Controller, Delete, Get, Headers, HttpCode, Optional, Post, Query, UseGuards } from '@nestjs/common';
 import { AdminGuard } from '../../guards/admin.guard';
 import { AuthGuard } from '../../guards/auth.guard';
 import { CurrentUser, CurrentUser as CurrentUserType } from '../../guards/current-user.decorator';
+import { AudioNoticesService } from './audio-notices.service';
+import { ArticleNoticesService } from './article-notices.service';
+import { ChannelNoticesService } from './channel-notices.service';
 import { AdminPushService } from './admin-push.service';
 import { VideoPushService } from './video-push.service';
 
 @Controller(['notifications', 'api/notifications'])
 @UseGuards(AuthGuard)
 export class NotificationsController {
-  constructor(private readonly videoPushService: VideoPushService) {}
+  constructor(
+    private readonly videoPushService: VideoPushService,
+    @Optional() private readonly notices?: ChannelNoticesService,
+  ) {}
+
+  @Get('notices')
+  getNotices(@CurrentUser() user: CurrentUserType) {
+    return this.notices?.list(user.userId) ?? [];
+  }
+
+  @Get('channel-revocations')
+  getChannelRevocations() {
+    return this.notices?.revocations() ?? [];
+  }
 
   @Get()
   async getNotifications(
@@ -64,5 +80,28 @@ export class AdminNotificationsController {
   async unregisterDeviceToken(@Body() body: { token: string }) {
     await this.adminPushService.unregisterToken(body?.token || '');
     return { status: 'ok' };
+  }
+}
+
+@Controller(['notifications/ingest', 'api/notifications/ingest'])
+export class ArticleNoticeIngestController {
+  constructor(private readonly articles: ArticleNoticesService, private readonly audio: AudioNoticesService) {}
+
+  @Post('audio')
+  @HttpCode(200)
+  ingestAudio(@Headers('x-content-relay-secret') secret: string | undefined, @Body() body: unknown) {
+    return this.audio.ingest(secret, body);
+  }
+
+  @Post('articles/baseline')
+  @HttpCode(200)
+  baseline(@Headers('x-content-relay-secret') secret: string | undefined, @Body() body: unknown) {
+    return this.articles.baseline(secret, body);
+  }
+
+  @Post('articles')
+  @HttpCode(200)
+  ingest(@Headers('x-content-relay-secret') secret: string | undefined, @Body() body: unknown) {
+    return this.articles.ingest(secret, body);
   }
 }

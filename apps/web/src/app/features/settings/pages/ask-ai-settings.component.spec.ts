@@ -160,6 +160,8 @@ describe('Ask AI settings and first-use dialog', () => {
     expect(service.recentReadingLanguages()).toEqual([]);
     const open = vi.spyOn(window, 'open').mockImplementation(() => null);
     service.launchBibleStudy({ reference: 'John 3:16' });
+    expect(open).not.toHaveBeenCalled();
+    service.confirmFirstLanguage(service.askLanguageSelection());
     const prompt = new URL(open.mock.calls[0][0] as string).searchParams.get('q');
     expect(prompt?.startsWith('Respond in Lushootseed.\n')).toBe(true);
   });
@@ -195,6 +197,13 @@ describe('Ask AI settings and first-use dialog', () => {
 
     chip().click();
     fixture.detectChanges();
+    const list = root.querySelector<HTMLElement>('.picker[open] .results')!;
+    list.scrollTop = 150;
+    const search = root.querySelector<HTMLInputElement>('.picker[open] input')!;
+    search.value = 'Tamil';
+    search.dispatchEvent(new Event('input', { bubbles: true }));
+    fixture.detectChanges();
+    expect(list.scrollTop).toBe(0);
     chooseLanguage(root, 'Tamil', () => fixture.detectChanges());
     expect(chip().textContent).toContain('Tamil');
     expect(root.querySelector('.picker[open]')).toBeNull();
@@ -204,7 +213,9 @@ describe('Ask AI settings and first-use dialog', () => {
     expect(article?.startsWith('Respond in Tamil.\n')).toBe(true);
     expect(article).toContain('https://youtu.be/video1');
     expect(article).toContain('as a readable article');
-    expect(article).toContain('Focus only on the sermon');
+    expect(article).toContain('Use only this video’s transcript');
+    expect(article).toContain('If the transcript is unavailable');
+    expect(article).not.toContain('Use verifiable books');
     expect(article).not.toContain('Recall Q&A');
     expect(launcher.preferences().language).toBe('ta');
 
@@ -227,6 +238,32 @@ describe('Ask AI settings and first-use dialog', () => {
     fixture.detectChanges();
     expect(new AiSearchLauncherService().recentReadingLanguages()).toEqual(['Lushootseed', 'Tamil']);
     expect(open).toHaveBeenCalledTimes(3);
+  });
+
+  it('shows the saved language before verse and moment requests, and updates it on choice', () => {
+    const open = vi.spyOn(window, 'open').mockImplementation(() => null);
+    const fixture = TestBed.createComponent(AskAiLanguageDialogComponent);
+    const launcher = TestBed.inject(AiSearchLauncherService);
+    const root = fixture.nativeElement as HTMLElement;
+    const label = () => root.querySelector('.response-language strong')?.textContent?.trim();
+
+    launcher.setLanguage('ta');
+    launcher.launchBibleStudy({ reference: 'John 3:16' });
+    fixture.detectChanges();
+    expect(label()).toBe('Tamil');
+    expect(open).not.toHaveBeenCalled();
+    chooseLanguage(root, 'English', () => fixture.detectChanges());
+    expect(label()).toBe('English');
+    root.querySelector('form')!.dispatchEvent(new Event('submit', { cancelable: true }));
+    fixture.detectChanges();
+    expect(new URL(open.mock.calls[0][0] as string).searchParams.get('q'))
+      .toContain('Respond in English.');
+
+    launcher.setLanguage('source');
+    launcher.launchMomentsSummary({ userQuery: 'Hope', moments: [] });
+    fixture.detectChanges();
+    expect(label()).toBe('Match the source');
+    expect(open).toHaveBeenCalledTimes(1);
   });
 
   it('closes on Escape or Cancel without launching or storing a language', () => {

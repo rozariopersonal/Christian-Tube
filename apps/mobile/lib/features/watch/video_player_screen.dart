@@ -58,6 +58,8 @@ class VideoPlayerScreen extends StatefulWidget {
   final PlaylistService? playlistService;
   @visibleForTesting
   final List<Video>? initialRelatedVideos;
+  @visibleForTesting
+  final Future<double> Function(String)? readSavedPosition;
 
   const VideoPlayerScreen({
     super.key,
@@ -72,7 +74,17 @@ class VideoPlayerScreen extends StatefulWidget {
     this.momentContext,
     this.playlistService,
     this.initialRelatedVideos,
+    this.readSavedPosition,
   });
+
+  // A completed video can also have a partial replay. Only the latest
+  // playhead determines whether to resume, not the permanent Watched flag.
+  @visibleForTesting
+  static double? resumeOffset(double saved, int duration) {
+    final endThreshold = duration > 10 ? duration - 10 : duration - 1;
+    if (!saved.isFinite || saved <= 5) return null;
+    return duration <= 0 || saved < endThreshold ? saved : null;
+  }
 
   @override
   State<VideoPlayerScreen> createState() => _VideoPlayerScreenState();
@@ -109,16 +121,18 @@ class _VideoPlayerScreenState extends State<VideoPlayerScreen>
   bool _isDescriptionExpanded = false;
   bool _hasNote = false;
   AudioTrack? _matchedAudioTrack;
-  bool _isVideoActivelyPlaying = true;
+  bool _isVideoActivelyPlaying = false;
 
   double _currentPositionSeconds = 0.0;
-  double? _restoredStartSeconds;
   double? _activeStartSeconds;
+  int _playbackSession = 0;
+  bool _waitingForStartPosition = false;
+  bool _playbackEnded = false;
   Timer? _positionSaveTimer;
 
   /// Persistent GlobalKey to ensure the underlying platform player (WebView / iframe)
   /// is never unmounted or reloaded across layout changes, rotation, or fullscreen toggles.
-  final GlobalKey _playerSubtreeKey = GlobalKey(debugLabel: 'video_player_subtree');
+  GlobalKey _playerSubtreeKey = GlobalKey(debugLabel: 'video_player_subtree');
 
   /// App-level fullscreen toggle.
   bool _isFullScreen = false;
@@ -148,7 +162,7 @@ class _VideoPlayerScreenState extends State<VideoPlayerScreen>
     AudioPlayerController.instance.pause();
     _activeVideoId = widget.videoId;
     _video = widget.initialVideo;
-    _activeStartSeconds = widget.startSeconds;
+    _preparePlaybackStart(explicitStartSeconds: widget.startSeconds);
     _momentCtx = widget.momentContext;
     if (widget.playlist != null) {
       _playlist = List.from(widget.playlist!);
@@ -174,25 +188,6 @@ class _VideoPlayerScreenState extends State<VideoPlayerScreen>
       _channelService.loadSubscriptions();
       _channelService.fetchChannels();
     });
-
-    if (widget.startSeconds == null) {
-      final requestedId = _activeVideoId;
-      UserService().getVideoPosition(requestedId).then((saved) {
-        if (!mounted || requestedId != _activeVideoId) return;
-        final dur = UserService.parseDurationSeconds(_video?.duration);
-        final wasWatched =
-            UserService().isWatched(_activeVideoId, durationSeconds: dur);
-        if (wasWatched) {
-          // Re-watching a watched video resets progress to 0 so the user sees
-          // active progress until reaching the last 10 seconds again.
-          UserService().saveVideoPosition(_activeVideoId, 0, durationSeconds: dur);
-        } else if (saved > 5) {
-          setState(() {
-            _restoredStartSeconds = saved;
-          });
-        }
-      });
-    }
 
     _loadAutoplayPreference();
     if (widget.initialRelatedVideos != null) {
@@ -331,11 +326,17 @@ class _VideoPlayerScreenState extends State<VideoPlayerScreen>
       return;
     }
 
+    final session = _playbackSession;
     final completion =
         await AudioPlayerController.instance.completeVideoBackgroundHandoff(
       expectedVideoId: _activeVideoId,
     );
-    if (completion == null || !mounted) return;
+    if (completion == null ||
+        !mounted ||
+        session != _playbackSession ||
+        _waitingForStartPosition) {
+      return;
+    }
 
     if (completion.trackChangedDuringBackground) {
       _isVideoActivelyPlaying = false;
@@ -462,6 +463,7 @@ class _VideoPlayerScreenState extends State<VideoPlayerScreen>
     if (index < 0 || index >= list.length) return;
     _cancelAutoplayCountdown();
     _saveAndResetPosition();
+    pausePlatformMainVideo();
     unawaited(AudioPlayerController.instance.pause());
     final nextVid = list[index];
     setState(() {
@@ -471,9 +473,7 @@ class _VideoPlayerScreenState extends State<VideoPlayerScreen>
       _video = nextVid;
       _matchedAudioTrack = null;
       _hasNote = false;
-      _isVideoActivelyPlaying = true;
-      _activeStartSeconds = null;
-      _restoredStartSeconds = null;
+      _preparePlaybackStart();
     });
     _loadRelatedVideos(reset: true);
     UserService().addToHistory(nextVid);
@@ -629,6 +629,44 @@ class _VideoPlayerScreenState extends State<VideoPlayerScreen>
     }
   }
 
+  // An explicit timestamp (including zero) takes priority over watch history.
+  // Delay platform player creation so an async read cannot start playback at zero.
+  void _preparePlaybackStart({double? explicitStartSeconds}) {
+    final session = ++_playbackSession;
+    _playerSubtreeKey = GlobalKey(debugLabel: 'video_player_subtree');
+    _isVideoActivelyPlaying = false;
+    _playbackEnded = false;
+    _activeStartSeconds = explicitStartSeconds;
+    _waitingForStartPosition = explicitStartSeconds == null;
+    if (_waitingForStartPosition) {
+      unawaited(_restorePlaybackStart(_activeVideoId, session));
+    }
+  }
+
+  Future<void> _restorePlaybackStart(String videoId, int session) async {
+    final userService = UserService();
+    var saved = 0.0;
+    try {
+      saved = await (widget.readSavedPosition ?? userService.getVideoPosition)(
+        videoId,
+      );
+    } catch (_) {
+      // A failed local read should not prevent playing the video.
+    }
+    if (!mounted || session != _playbackSession || videoId != _activeVideoId) {
+      return;
+    }
+
+    final metadataDuration = UserService.parseDurationSeconds(_video?.duration);
+    final duration = metadataDuration > 0
+        ? metadataDuration
+        : userService.videoPlaybackDurationSeconds(videoId);
+    setState(() {
+      _activeStartSeconds = VideoPlayerScreen.resumeOffset(saved, duration);
+      _waitingForStartPosition = false;
+    });
+  }
+
   void _onWatchScroll() {
     if (!_watchScrollController.hasClients || _isLoadingRelated || !_hasMoreRelated) return;
     if (_watchScrollController.position.extentAfter < 500) {
@@ -637,15 +675,23 @@ class _VideoPlayerScreenState extends State<VideoPlayerScreen>
   }
 
   Future<void> _onPlaybackEnded() async {
+    if (!mounted) return;
     _isVideoActivelyPlaying = false;
-    if (!mounted || !_isAutoplay || !_routeIsCurrent) return;
+    _playbackEnded = true;
     final endedVideoId = _activeVideoId;
+    final endedSession = _playbackSession;
+    _positionSaveTimer?.cancel();
+    _positionSaveTimer = null;
+    _currentPositionSeconds = 0;
+    unawaited(UserService().markVideoCompleted(endedVideoId));
+    if (!_isAutoplay || !_routeIsCurrent) return;
     if (_nextAutoplayVideo == null && _hasMoreRelated) {
       await _loadMoreRelatedVideos(_relatedGeneration);
     }
     if (mounted &&
         _isAutoplay &&
         _routeIsCurrent &&
+        endedSession == _playbackSession &&
         _activeVideoId == endedVideoId &&
         _nextAutoplayVideo != null) {
       _startAutoplayCountdown();
@@ -802,6 +848,7 @@ class _VideoPlayerScreenState extends State<VideoPlayerScreen>
       _isQueueBound = false;
       _queueController.removeListener(_onQueueChanged);
     }
+    pausePlatformMainVideo();
     setState(() {
       if (playlistIndex >= 0) {
         _playlistIndex = playlistIndex;
@@ -813,9 +860,7 @@ class _VideoPlayerScreenState extends State<VideoPlayerScreen>
       _video = video;
       _matchedAudioTrack = null;
       _hasNote = false;
-      _isVideoActivelyPlaying = true;
-      _activeStartSeconds = null;
-      _restoredStartSeconds = null;
+      _preparePlaybackStart();
     });
     _loadRelatedVideos(reset: true);
     _loadVideoDetails();
@@ -921,154 +966,105 @@ class _VideoPlayerScreenState extends State<VideoPlayerScreen>
     final isFullscreen = _isFullScreen ||
         (!kIsWeb && isPhoneLandscape && !_userExitedFullscreen);
 
-    return buildPlatformVideoPlayer(
-      videoId: _activeVideoId,
-      startSeconds: _activeStartSeconds ?? _restoredStartSeconds,
-      isFullScreen: isFullscreen,
-      onToggleFullScreen: () {
-        if (isFullscreen) {
-          _exitFullScreen(isPhone: isPhone);
-        } else {
-          _enterFullScreen();
-        }
-      },
-      onPlaybackStateChanged: (isPlaying) {
-        _isVideoActivelyPlaying = isPlaying;
-      },
-      onPositionChanged: (pos) {
-        _currentPositionSeconds = pos.inMilliseconds / 1000.0;
-        if (_positionSaveTimer == null || !_positionSaveTimer!.isActive) {
-          _positionSaveTimer = Timer(const Duration(seconds: 4), () {
-            if (!mounted) return;
-            if (_currentPositionSeconds > 0) {
+    Widget layout(BuildContext context, Widget player) {
+      final tokens = context.tokens;
+      // KeyedSubtree guarantees that Flutter will NEVER tear down the native
+      // WebView / HtmlElementView when switching between fullscreen and normal trees.
+      final persistentPlayer = KeyedSubtree(
+        key: _playerSubtreeKey,
+        child: player,
+      );
+      final playerSurface = _buildPlayerSurface(context, persistentPlayer);
+
+      if (isFullscreen) {
+        return PopScope(
+          canPop: !isFullscreen,
+          onPopInvokedWithResult: (didPop, result) {
+            if (!didPop && isFullscreen) {
+              _exitFullScreen(isPhone: isPhone);
+            }
+          },
+          child: Scaffold(
+            backgroundColor: tokens.scrim,
+            body: SizedBox.expand(child: playerSurface),
+          ),
+        );
+      }
+
+      return Scaffold(
+        // Top bar removed
+        body: SafeArea(
+          top: true,
+          bottom: true,
+          child: screenClass.isCompact
+              ? _buildCompactLayout(context, playerSurface)
+              : SingleChildScrollView(
+                  controller: _watchScrollController,
+                  child: _buildExpandedLayout(context, playerSurface),
+                ),
+        ),
+      );
+    }
+
+    if (_waitingForStartPosition) {
+      return layout(
+        context,
+        ColoredBox(
+          color: context.tokens.scrim,
+          child: const Center(
+            child: CircularProgressIndicator(
+              key: ValueKey('video-playback-reading-position'),
+            ),
+          ),
+        ),
+      );
+    }
+
+    final videoId = _activeVideoId;
+    final session = _playbackSession;
+    bool isCurrent() => mounted && session == _playbackSession;
+
+    return KeyedSubtree(
+      // A new item gets a fresh wrapper even if its position resolves before
+      // the next frame. Old platform events cannot be attributed to this item.
+      key: ValueKey('video-playback-session-$session'),
+      child: buildPlatformVideoPlayer(
+        videoId: videoId,
+        startSeconds: _activeStartSeconds,
+        isFullScreen: isFullscreen,
+        onToggleFullScreen: () {
+          if (!isCurrent()) return;
+          if (isFullscreen) {
+            _exitFullScreen(isPhone: isPhone);
+          } else {
+            _enterFullScreen();
+          }
+        },
+        onPlaybackStateChanged: (isPlaying) {
+          if (!isCurrent()) return;
+          _isVideoActivelyPlaying = isPlaying;
+          if (isPlaying) _playbackEnded = false;
+        },
+        onPositionChanged: (pos) {
+          if (!isCurrent() || _playbackEnded) return;
+          _currentPositionSeconds = pos.inMilliseconds / 1000.0;
+          if (_positionSaveTimer == null || !_positionSaveTimer!.isActive) {
+            _positionSaveTimer = Timer(const Duration(seconds: 4), () {
+              if (!isCurrent() || _currentPositionSeconds <= 0) return;
               final dur = UserService.parseDurationSeconds(_video?.duration);
-              UserService().saveVideoPosition(
-                _activeVideoId,
+              unawaited(UserService().saveVideoPosition(
+                videoId,
                 _currentPositionSeconds,
                 durationSeconds: dur > 0 ? dur : null,
-              );
-            }
-          });
-        }
-      },
-      onEnded: _onPlaybackEnded,
-      builder: (context, player) {
-        final tokens = context.tokens;
-        // KeyedSubtree guarantees that Flutter will NEVER tear down the native
-        // WebView / HtmlElementView when switching between fullscreen and normal trees.
-        final persistentPlayer = KeyedSubtree(
-          key: _playerSubtreeKey,
-          child: player,
-        );
-        final playerSurface = _buildPlayerSurface(context, persistentPlayer);
-
-        if (isFullscreen) {
-          return PopScope(
-            canPop: !isFullscreen,
-            onPopInvokedWithResult: (didPop, result) {
-              if (!didPop && isFullscreen) {
-                _exitFullScreen(isPhone: isPhone);
-              }
-            },
-            child: Scaffold(
-              backgroundColor: tokens.scrim,
-              body: SizedBox.expand(child: playerSurface),
-            ),
-          );
-        }
-
-        return Scaffold(
-          // Top bar removed
-          body: SafeArea(
-            top: true,
-            bottom: true,
-            child: screenClass.isCompact
-                ? _buildCompactLayout(context, playerSurface)
-                : SingleChildScrollView(
-                    controller: _watchScrollController,
-                    child: _buildExpandedLayout(context, playerSurface),
-                  ),
-          ),
-        );
-      },
-    );
-  }
-
-  // ── Top Navigation Bar ─────────────────────────────────────────────────────
-  PreferredSizeWidget _buildAppBar(BuildContext context) {
-    final tokens = context.tokens;
-    return AppBar(
-      elevation: 0,
-      scrolledUnderElevation: 1,
-      backgroundColor: tokens.background,
-      automaticallyImplyLeading: false,
-      titleSpacing: 16,
-      title: Row(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          Icon(Icons.play_circle_fill, color: context.primary, size: 24),
-          const SizedBox(width: 8),
-          Flexible(
-            child: Text(
-              AppConfig.appName.isNotEmpty
-                  ? AppConfig.appName
-                  : 'ChristianApp',
-              maxLines: 1,
-              overflow: TextOverflow.ellipsis,
-              style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 16),
-            ),
-          ),
-        ],
+              ));
+            });
+          }
+        },
+        onEnded: () {
+          if (isCurrent()) unawaited(_onPlaybackEnded());
+        },
+        builder: layout,
       ),
-      actions: needsCollapsedActions(MediaQuery.sizeOf(context).width)
-          ? [
-              PopupMenuButton<String>(
-                icon: const Icon(Icons.more_vert),
-                tooltip: 'More',
-                onSelected: (value) {
-                  switch (value) {
-                    case 'share':
-                      _shareVideo();
-                      break;
-                    case 'youtube':
-                      _openInYouTubeApp();
-                      break;
-                  }
-                },
-                itemBuilder: (context) => [
-                  if (_video != null)
-                    const PopupMenuItem(
-                      value: 'share',
-                      child: ListTile(
-                        leading: Icon(Icons.share_outlined),
-                        title: Text('Share'),
-                        contentPadding: EdgeInsets.zero,
-                      ),
-                    ),
-                  const PopupMenuItem(
-                    value: 'youtube',
-                    child: ListTile(
-                      leading: Icon(Icons.open_in_new_rounded),
-                      title: Text('Watch on YouTube'),
-                      contentPadding: EdgeInsets.zero,
-                    ),
-                  ),
-                ],
-              ),
-            ]
-          : [
-              if (_video != null)
-                IconButton(
-                  icon: const Icon(Icons.share_outlined),
-                  tooltip: 'Share',
-                  onPressed: _shareVideo,
-                ),
-              IconButton(
-                icon: const Icon(Icons.open_in_new_rounded),
-                tooltip: 'Watch on YouTube',
-                onPressed: _openInYouTubeApp,
-              ),
-            ],
     );
   }
 
@@ -1389,7 +1385,7 @@ class _VideoPlayerScreenState extends State<VideoPlayerScreen>
                   backgroundColor:
                       isSubscribed ? tokens.surfaceVariant : context.accent,
                   foregroundColor:
-                      isSubscribed ? tokens.onSurface : tokens.onScrim,
+                      isSubscribed ? tokens.onSurface : tokens.onAccent,
                   elevation: 0,
                   shape: RoundedRectangleBorder(
                     borderRadius: BorderRadius.circular(20),

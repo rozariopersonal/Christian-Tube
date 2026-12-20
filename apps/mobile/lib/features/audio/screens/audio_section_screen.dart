@@ -6,11 +6,12 @@ import '../../../core/theme/app_tokens.dart';
 import '../../../shared/ui/content_filter_bar.dart';
 import '../../../shared/ui/content_filter_sheet.dart';
 import '../../auth/auth_service.dart';
+import '../../channels/channel_ranking.dart';
 import '../controllers/audio_library_controller.dart';
 import '../controllers/audio_player_controller.dart';
 import '../models/audio_series.dart';
 import '../widgets/audio_channel_grid.dart';
-import '../widgets/audio_search_delegate.dart';
+import '../widgets/audio_search_screen.dart';
 import '../widgets/audio_series_grid.dart';
 import '../widgets/audio_series_list_section.dart';
 import '../widgets/playback_queue_sheet.dart';
@@ -41,7 +42,7 @@ class _AudioSectionScreenState extends State<AudioSectionScreen> {
 
   String _selectedCategory = 'All';
   String _statusFilter = 'all';
-  AudioChannelSort _channelSort = AudioChannelSort.mostTracks;
+  AudioChannelSort? _channelSort;
 
   @override
   void initState() {
@@ -89,7 +90,7 @@ class _AudioSectionScreenState extends State<AudioSectionScreen> {
   bool get _hasAnySectionModification =>
       _activeFilterCount > 0 ||
       (widget.format == AudioFormat.youtube &&
-          _channelSort != AudioChannelSort.mostTracks);
+          _channelSort != null);
 
   void _scrollToTop() {
     if (_scrollController.hasClients) {
@@ -102,7 +103,7 @@ class _AudioSectionScreenState extends State<AudioSectionScreen> {
     setState(() {
       _selectedCategory = 'All';
       _statusFilter = 'all';
-      _channelSort = AudioChannelSort.mostTracks;
+      _channelSort = null;
     });
   }
 
@@ -129,10 +130,7 @@ class _AudioSectionScreenState extends State<AudioSectionScreen> {
   }
 
   Future<void> _openSearch(AudioLibraryViewState state) async {
-    final selected = await showSearch<AudioSeries?>(
-      context: context,
-      delegate: AudioSearchDelegate(state.eligibleSearchSeries),
-    );
+    final selected = await AudioSearchScreen.show(context, state.eligibleSearchSeries);
     if (selected == null || !mounted) return;
     await _openSeries(selected);
   }
@@ -147,7 +145,8 @@ class _AudioSectionScreenState extends State<AudioSectionScreen> {
   List<FilterQuickChip> _buildQuickChips() {
     switch (widget.format) {
       case AudioFormat.youtube:
-        const sortTabs = [
+        const sortTabs = <(AudioChannelSort?, String)>[
+          (null, 'For You'),
           (AudioChannelSort.mostTracks, 'Most Tracks'),
           (AudioChannelSort.newest, 'Newest'),
           (AudioChannelSort.name, 'A–Z'),
@@ -155,7 +154,7 @@ class _AudioSectionScreenState extends State<AudioSectionScreen> {
         return [
           for (final entry in sortTabs)
             FilterQuickChip(
-              id: entry.$1.name,
+              id: entry.$1?.name ?? 'personal',
               label: entry.$2,
               selected: _channelSort == entry.$1 && _statusFilter == 'all',
               onTap: () {
@@ -210,15 +209,26 @@ class _AudioSectionScreenState extends State<AudioSectionScreen> {
       listenable: Listenable.merge([
         _controller,
         AuthService(),
+        if (widget.format == AudioFormat.youtube) ChannelRanking.changes,
       ]),
       builder: (context, _) {
         final state = _controller.state;
-        final filtered = state.seriesForSection(
+        final eligible = state.seriesForSection(
           widget.format,
           category: _selectedCategory,
           status: _statusFilter,
-          sort: _channelSort,
+          sort: _channelSort ?? AudioChannelSort.mostTracks,
         );
+
+        final filtered = widget.format == AudioFormat.youtube && _channelSort == null
+            ? ChannelRanking.current().sort(
+                eligible,
+                channelId: (series) => series.channelId ?? '',
+                title: (series) => series.title,
+                language: (series) => series.language,
+                stableId: (series) => series.id,
+              )
+            : eligible;
 
         return Scaffold(
           backgroundColor: tokens.background,

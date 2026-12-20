@@ -57,6 +57,38 @@ describe('VideoLibraryService & VideoCardComponent watched badge/status', () => 
     TestBed.resetTestingModule();
   });
 
+  it('falls back for a failed avatar and tries a new channel image', () => {
+    fixture.componentRef.setInput('video', makeVideo({ channelAvatarUrl: 'one.png' }));
+    fixture.detectChanges();
+    const el = fixture.nativeElement as HTMLElement;
+    el.querySelector('.avatar-img')!.dispatchEvent(new Event('error'));
+    fixture.detectChanges();
+    expect(el.querySelector('.avatar-initial')?.textContent?.trim()).toBe('G');
+    expect(el.querySelector('.avatar-link')?.getAttribute('aria-label')).toBe('Grace Church');
+
+    fixture.componentRef.setInput('video', makeVideo({ channelTitle: '  தமிழ்', channelAvatarUrl: 'two.png' }));
+    fixture.detectChanges();
+    expect(el.querySelector('.avatar-img')?.getAttribute('src')).toBe('two.png');
+  });
+
+  it('treats live and duration as mutually exclusive passive badges', () => {
+    const el = fixture.nativeElement as HTMLElement;
+    fixture.componentRef.setInput('video', makeVideo({ duration: ' 10:00 ', isLive: true }));
+    fixture.detectChanges();
+    expect(el.querySelector('.live-badge')?.textContent?.trim()).toContain('LIVE');
+    expect(el.querySelector('.duration-badge')).toBeNull();
+    expect(el.querySelector('.live-badge button')).toBeNull();
+
+    fixture.componentRef.setInput('video', makeVideo({ duration: ' 10:00 ' }));
+    fixture.detectChanges();
+    expect(el.querySelector('.duration-badge')?.textContent?.trim()).toBe('10:00');
+    expect(el.querySelector('.live-badge')).toBeNull();
+
+    fixture.componentRef.setInput('video', makeVideo({ duration: ' 0:00 ' }));
+    fixture.detectChanges();
+    expect(el.querySelector('.duration-badge')).toBeNull();
+  });
+
   it('shows no watched badge or status for unwatched videos', () => {
     const video = makeVideo();
     fixture.componentRef.setInput('video', video);
@@ -104,6 +136,24 @@ describe('VideoLibraryService & VideoCardComponent watched badge/status', () => 
     expect(el.querySelector('.progress-track')).not.toBeNull();
   });
 
+  it('keeps the Watched badge and shows the latest replay progress together', () => {
+    const video = makeVideo();
+    library.recordProgress(video, 595, 600);
+    expect(library.resumeSeconds(video.id)).toBe(0);
+    expect(library.isInProgress(video.id)).toBe(false);
+
+    library.recordProgress(video, 180, 600);
+    fixture.componentRef.setInput('video', video);
+    fixture.detectChanges();
+
+    const el = fixture.nativeElement as HTMLElement;
+    expect(library.isWatched(video.id)).toBe(true);
+    expect(library.isInProgress(video.id)).toBe(true);
+    expect(library.resumeSeconds(video.id)).toBe(180);
+    expect(el.querySelector('.watched-badge')?.textContent).toContain('Watched');
+    expect(el.querySelector('.progress-status')?.textContent?.trim()).toBe('30% watched');
+  });
+
   it('clears watched badge and status when marked unwatched', () => {
     const video = makeVideo({ duration: '5:00' });
     library.markWatched(video);
@@ -119,6 +169,36 @@ describe('VideoLibraryService & VideoCardComponent watched badge/status', () => 
     expect(el.querySelector('.watched-badge')).toBeNull();
     expect(el.querySelector('.watched-status')).toBeNull();
     expect(library.isWatched(video.id)).toBe(false);
+  });
+
+  it('keeps keyboard focus in the disclosure until Escape or departure', () => {
+    fixture.componentRef.setInput('video', makeVideo());
+    fixture.detectChanges();
+    const host = fixture.nativeElement as HTMLElement;
+    const card = host.querySelector<HTMLElement>('.video-card')!;
+    const trigger = host.querySelector<HTMLButtonElement>('.more-btn')!;
+    const link = host.querySelector<HTMLAnchorElement>('a')!;
+
+    trigger.focus();
+    trigger.click();
+    fixture.detectChanges();
+    expect(trigger.getAttribute('aria-expanded')).toBe('true');
+    const action = host.querySelector<HTMLButtonElement>('.card-menu-item')!;
+    action.focus();
+    card.dispatchEvent(new MouseEvent('mouseleave'));
+    expect(fixture.componentInstance.menuOpen()).toBe(true);
+
+    action.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
+    fixture.detectChanges();
+    expect(trigger.getAttribute('aria-expanded')).toBe('false');
+    expect(document.activeElement).toBe(trigger);
+
+    trigger.click();
+    fixture.detectChanges();
+    host.querySelector<HTMLButtonElement>('.card-menu-item')!.focus();
+    link.focus();
+    fixture.detectChanges();
+    expect(trigger.getAttribute('aria-expanded')).toBe('false');
   });
 
   it('opens Save to playlist modal and shows toast on Watch Later toggle', () => {

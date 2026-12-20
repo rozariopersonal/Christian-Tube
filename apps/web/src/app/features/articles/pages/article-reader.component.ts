@@ -51,11 +51,14 @@ import {
   isArticleQuote,
 } from '../models/article.model';
 import { ArticlesService } from '../services/articles.service';
+import { ArticleControlsComponent } from '../widgets/article-controls.component';
+import { ArticleCollectionsService } from '../services/article-collections.service';
 
 @Component({
   selector: 'app-article-reader',
   standalone: true,
   imports: [
+    ArticleControlsComponent,
     ReaderSpreadFooterComponent,
     TextSelectionPopoverComponent,
     ReaderAutoFullscreenToggleComponent,
@@ -197,6 +200,7 @@ import { ArticlesService } from '../services/articles.service';
 
       <div
         class="reader-content"
+        [class.reader-content-measure]="!isPaginated()"
         [attr.data-margin]="appearance.bookMargin()"
       >
         @if (loading()) {
@@ -214,9 +218,6 @@ import { ArticlesService } from '../services/articles.service';
           <div class="spread-viewport ca-page-forward" #spreadViewport>
             <div class="spread-track" [attr.data-cols]="isPaginated() ? effectiveCols() : 1">
             <header class="article-hero ca-text-swap">
-              <span class="hero-eyebrow">
-                Word for the Week · {{ lang().toUpperCase() }}
-              </span>
               <h1 class="hero-title font-display">{{ art.title }}</h1>
               <div class="hero-meta">
                 <span>{{ art.author }}</span>
@@ -224,9 +225,9 @@ import { ArticlesService } from '../services/articles.service';
                   <span>·</span>
                   <span>{{ formatDate(art.date) }}</span>
                 }
-                <span>·</span>
-                <span>{{ readingMinutes() }} min read</span>
               </div>
+              <app-article-controls [articleKey]="collections.key(lang(), art.id)" [reader]="true"
+                [title]="art.title" [articleUrl]="articlesService.articlePublicUrl(art.id, lang())" />
             </header>
 
             <article
@@ -806,8 +807,37 @@ import { ArticlesService } from '../services/articles.service';
   ],
 })
 export class ArticleReaderComponent implements OnInit, AfterViewInit {
+  readonly collections = inject(ArticleCollectionsService);
+  private progressTimer?: ReturnType<typeof setTimeout>;
+  private pendingProgress?: () => void;
+  private restoring = false;
+  private get collectionKey(): string {
+    return this.collections.key(this.lang(), this.article()?.id ?? '');
+  }
+  @HostListener('window:scroll')
+  trackReading(): void {
+    if (this.restoring || !this.article()) return;
+    const vp = this.spreadViewportRef?.nativeElement;
+    const doc = document.scrollingElement;
+    const max = doc ? doc.scrollHeight - window.innerHeight : 0;
+    const percent = this.isPaginated()
+      ? (this.spreadTotalPages() <= 1 ? 100 : (this.spreadPage() - 1) / (this.spreadTotalPages() - 1) * 100)
+      : max > 0 ? (window.scrollY >= max - 1 ? 100 : Math.min(100, window.scrollY / max * 100)) : 0;
+    if (percent <= 0) return;
+    const key = this.collectionKey;
+    clearTimeout(this.progressTimer);
+    const anchor = Math.round(vp?.scrollLeft ?? window.scrollY);
+    this.pendingProgress = () => this.collections.position(key, percent, anchor);
+    this.progressTimer = setTimeout(() => this.flushProgress(), 300);
+  }
+  private flushProgress(): void {
+    clearTimeout(this.progressTimer);
+    const pending = this.pendingProgress;
+    this.pendingProgress = undefined;
+    pending?.();
+  }
   private readonly route = inject(ActivatedRoute);
-  private readonly articlesService = inject(ArticlesService);
+  readonly articlesService = inject(ArticlesService);
   private readonly scriptureParser = inject(ScriptureRefParserService);
   private readonly highlightsService = inject(BookHighlightsService);
   readonly appearance = inject(ReaderAppearanceService);
@@ -836,6 +866,7 @@ export class ArticleReaderComponent implements OnInit, AfterViewInit {
     this.destroyRef.onDestroy(this.readerFullscreen.registerReader('article', () => this.immersive.set(true)));
     effect(() => this.readerFullscreen.setFullscreen('article', this.immersive()));
     this.destroyRef.onDestroy(() => this.headerSlot.clear());
+    this.destroyRef.onDestroy(() => this.flushProgress());
     effect(() => {
       if (!this.viewInitialized()) return;
       if (this.screen.isMediumOrExpanded() && !this.immersive()) {
@@ -886,6 +917,7 @@ export class ArticleReaderComponent implements OnInit, AfterViewInit {
     const clamped = Math.min(total, Math.max(1, next));
     this.spreadPage.set(clamped);
     scrollToSpreadPage(vp, clamped, 44, false);
+    this.trackReading();
   }
 
   private refreshSpreadMetrics(): void {
@@ -1085,6 +1117,7 @@ export class ArticleReaderComponent implements OnInit, AfterViewInit {
   readonly isQuoteLine = isArticleQuote;
 
   private async load(id: string, lang: string): Promise<void> {
+    this.flushProgress();
     const seq = ++this.loadSeq;
     this.lang.set(lang);
     this.loading.set(true);
@@ -1093,6 +1126,28 @@ export class ArticleReaderComponent implements OnInit, AfterViewInit {
       const data = await this.articlesService.fetchArticle(id, lang);
       if (seq !== this.loadSeq) return;
       this.article.set(data);
+      const key = this.collections.key(lang, id);
+      this.collections.start(key);
+      const percent = this.collections.get(key).progress?.percent ?? 0;
+      this.restoring = true;
+      setTimeout(() => {
+        if (seq !== this.loadSeq) return;
+        if (this.isPaginated()) this.goToSpreadPage(Math.max(1, Math.round(percent / 100 * (this.spreadTotalPages() - 1)) + 1));
+        else {
+          const doc = document.scrollingElement;
+          window.scrollTo(0, Math.max(0, (doc?.scrollHeight ?? 0) - window.innerHeight) * percent / 100);
+        }
+        this.restoring = false;
+        if (this.isPaginated()) {
+          this.refreshSpreadMetrics();
+          if (this.spreadTotalPages() === 1) this.trackReading();
+        } else {
+          const doc = document.scrollingElement;
+          if (doc && doc.scrollHeight <= window.innerHeight + 1) {
+            this.collections.position(key, 100, 0);
+          }
+        }
+      }, 100);
     } catch (err) {
       if (seq !== this.loadSeq) return;
       this.error.set(

@@ -3,17 +3,21 @@ import 'package:cached_network_image/cached_network_image.dart';
 import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
 import 'package:shared_preferences/shared_preferences.dart';
-import '../../../../core/api/github_data_service.dart';
-import '../../../../core/layout/adaptivity.dart';
-import '../../../../core/layout/content_width.dart';
-import '../../../../core/theme/app_tokens.dart';
-import '../../../../shared/services/library_languages_controller.dart';
-import '../../../../shared/ui/language_dropdown.dart';
+import '../../../shared/ui/pill_search_field.dart';
+import '../../../core/api/github_data_service.dart';
+import '../../../core/layout/adaptivity.dart';
+import '../../../core/layout/content_width.dart';
+import '../../../core/theme/app_tokens.dart';
+import '../../../shared/services/library_languages_controller.dart';
+import '../../../shared/ui/library_language_chips.dart';
+import '../../../shared/services/library_page_languages.dart';
 import '../models/book.dart';
 import '../models/book_language_meta.dart';
 import '../models/user_reading_progress.dart';
 import '../services/book_service.dart';
+import '../services/book_subject_groups.dart';
 import '../widgets/book_card.dart';
+import '../widgets/book_subject_header.dart';
 import '../widgets/book_download_single_sheet.dart';
 import '../widgets/book_options_sheet.dart';
 
@@ -25,18 +29,20 @@ import '../widgets/book_options_sheet.dart';
 /// controller is supplied (route-pushed), one is created and disposed here.
 class BooksCatalogScreen extends StatefulWidget {
   final LibraryLanguagesController? langController;
+  final BookService? bookService;
 
-  const BooksCatalogScreen({super.key, this.langController});
+  const BooksCatalogScreen({super.key, this.langController, this.bookService});
 
   @override
   State<BooksCatalogScreen> createState() => _BooksCatalogScreenState();
 }
 
 class _BooksCatalogScreenState extends State<BooksCatalogScreen> {
-  final BookService _bookService = BookService.instance;
+  late final BookService _bookService = widget.bookService ?? BookService.instance;
   final TextEditingController _searchController = TextEditingController();
 
   late final LibraryLanguagesController _langController;
+  late final LibraryPageLanguages _pageLanguages;
   Timer? _searchDebounceTimer;
 
   List<Book> _allBooks = [];
@@ -45,14 +51,10 @@ class _BooksCatalogScreenState extends State<BooksCatalogScreen> {
   Map<String, UserReadingProgress> _progressMap = {};
   List<Book> _recentBooks = [];
   Set<String> _installedBookIds = {};
-  List<String> _subjects = ['All'];
-  List<String> _languages = ['All'];
-  Map<String, int> _languageBookCounts = {};
   int _totalBooksCount = 0;
 
   bool _isLoading = true;
   String _searchQuery = '';
-  String _selectedSubject = 'All';
   bool _viewBySubjects = true;
 
   static const String _prefKeyViewBySubjects = 'books_catalog_view_by_subjects';
@@ -60,7 +62,8 @@ class _BooksCatalogScreenState extends State<BooksCatalogScreen> {
   @override
   void initState() {
     super.initState();
-    _langController = (widget.langController ?? LibraryLanguagesController.instance)
+    _langController = widget.langController ?? LibraryLanguagesController.instance;
+    _pageLanguages = LibraryPageLanguages(_langController)
       ..addListener(_onLanguagesChanged);
     _bookService.addListener(_onServiceUpdate);
     _loadSavedPrefs();
@@ -69,7 +72,7 @@ class _BooksCatalogScreenState extends State<BooksCatalogScreen> {
   @override
   void dispose() {
     _searchDebounceTimer?.cancel();
-    _langController.removeListener(_onLanguagesChanged);
+    _pageLanguages.dispose();
     _bookService.removeListener(_onServiceUpdate);
     _searchController.dispose();
     super.dispose();
@@ -105,22 +108,10 @@ class _BooksCatalogScreenState extends State<BooksCatalogScreen> {
     final allBooks = await _bookService.getBooks();
     final recentProgress = await _bookService.getRecentProgress(limit: 5);
 
-    // Derive languages present in catalog and count books per language
-    final langCodes = <String>{};
-    final langBookCounts = <String, int>{};
-    for (final b in allBooks) {
-      final code = BookLanguageMeta.canonicalCode(b.language);
-      if (code.isEmpty || code == 'all') continue;
-      langCodes.add(code);
-      langBookCounts[code] = (langBookCounts[code] ?? 0) + 1;
-    }
-    final sortedLangs = langCodes.toList()..sort();
-    final languages = ['All', ...sortedLangs];
-    langBookCounts['All'] = allBooks.length;
-
-    // Register this content type's languages with the shared controller so the
-    // whole library filters by one global selection.
-    _langController.announceLanguages(sortedLangs);
+    final languages = allBooks.map((book) => book.language).toList();
+    if (!mounted) return;
+    _pageLanguages.setCatalogue(languages);
+    _langController.announceLanguages(languages);
 
     final progressMap = <String, UserReadingProgress>{};
     for (final p in recentProgress) {
@@ -138,38 +129,15 @@ class _BooksCatalogScreenState extends State<BooksCatalogScreen> {
       _installedBookIds = installedIds;
       _progressMap = progressMap;
       _recentBooks = recentBooks;
-      _languages = languages;
-      _languageBookCounts = langBookCounts;
       _applyFilters(setLoadingFalse: true);
     }
   }
 
   void _applyFilters({bool setLoadingFalse = false}) {
-    final langState = _langController.state;
-    final isAllLanguages = langState.isAllLanguages;
-
-    // Filter books by selected language(s) for subject grouping and subjects list
-    final langFilteredBooks = isAllLanguages
-        ? _allBooks
-        : _allBooks.where((b) => langState.includes(b.language)).toList();
-
-    // Subjects derived only from books in the selected languages
-    final subjectSet = <String>{};
-    for (final b in langFilteredBooks) {
-      if (b.subject.isNotEmpty) subjectSet.add(b.subject);
-    }
-    final subjects = ['All', ...(subjectSet.toList()..sort())];
-
-    if (!subjects.contains(_selectedSubject)) {
-      _selectedSubject = 'All';
-    }
-
-    // Filter books for display matching subject and search query
+    final langState = _pageLanguages.effective;
+    final langFilteredBooks =
+        _allBooks.where((b) => langState.includes(b.language)).toList();
     final books = langFilteredBooks.where((b) {
-      if (_selectedSubject != 'All' &&
-          b.subject.toLowerCase() != _selectedSubject.toLowerCase()) {
-        return false;
-      }
       if (_searchQuery.isNotEmpty) {
         final q = _searchQuery.toLowerCase();
         final matches = b.title.toLowerCase().contains(q) ||
@@ -181,16 +149,10 @@ class _BooksCatalogScreenState extends State<BooksCatalogScreen> {
       return true;
     }).toList();
 
-    // Group language-filtered books by subject
-    final map = <String, List<Book>>{};
-    for (final b in langFilteredBooks) {
-      final s = b.subject.isNotEmpty ? b.subject : 'Christian Living';
-      map.putIfAbsent(s, () => []).add(b);
-    }
+    final map = groupBooksBySubject(books);
 
     if (mounted) {
       setState(() {
-        _subjects = subjects;
         _books = books;
         _booksBySubject = map;
         _totalBooksCount = langFilteredBooks.length;
@@ -202,7 +164,7 @@ class _BooksCatalogScreenState extends State<BooksCatalogScreen> {
   }
 
   Future<void> _promptDownloadSingleBook(Book book) async {
-    final langState = _langController.state;
+    final langState = _pageLanguages.effective;
     final isAll = langState.isAllLanguages;
     final downloadAllLabel =
         (isAll || langState.selectedLanguages.length > 1)
@@ -347,119 +309,20 @@ class _BooksCatalogScreenState extends State<BooksCatalogScreen> {
     }
   }
 
-  Widget _buildLanguageDropdown(AppTokens tokens) {
-    if (_languages.length <= 1) return const SizedBox.shrink();
-    final langState = _langController.state;
-
+  Widget _buildSearchBar() {
     return Padding(
-      padding: const EdgeInsets.symmetric(horizontal: 16),
-      child: LanguageDropdown(
-        selectedLanguages: langState.selectedLanguages,
-        availableLanguages: _languages,
-        itemCounts: _languageBookCounts,
-        onLanguagesSelected: _onLanguagesSelected,
-        itemNoun: 'books',
-        headerTitle: 'Books by Language',
-        onDownloadAll: () {
-          final langState = _langController.state;
-          final isAll = langState.isAllLanguages;
-          _startDownloadAll(
-            language: isAll || langState.selectedLanguages.length > 1
-                ? null
-                : langState.selectedLanguages.first,
-          );
-        },
-      ),
-    );
-  }
-
-  void _onLanguagesSelected(Set<String> newSelection) {
-    setState(
-        () => _selectedSubject = 'All'); // Reset subject when languages change
-    _langController.selectLanguages(newSelection);
-    _applyFilters();
-  }
-
-  Widget _buildSubjectFilterChips(AppTokens tokens) {
-    return SizedBox(
-      height: 44,
-      child: ListView.builder(
-        padding: const EdgeInsets.symmetric(horizontal: 16),
-        scrollDirection: Axis.horizontal,
-        itemCount: _subjects.length,
-        itemBuilder: (context, index) {
-          final s = _subjects[index];
-          final isSelected = _selectedSubject == s;
-
-          return Padding(
-            padding: const EdgeInsets.only(right: 8),
-            child: ChoiceChip(
-              label: Text(s),
-              selected: isSelected,
-              onSelected: (selected) {
-                if (selected) {
-                  setState(() {
-                    _selectedSubject = s;
-                  });
-                  _applyFilters();
-                }
-              },
-              backgroundColor: tokens.surfaceVariant,
-              selectedColor: tokens.accent,
-              labelStyle: TextStyle(
-                color: isSelected
-                    ? Theme.of(context).colorScheme.onPrimary
-                    : tokens.onSurface,
-                fontWeight: isSelected ? FontWeight.bold : FontWeight.normal,
-                fontSize: 13,
-              ),
-              shape: RoundedRectangleBorder(
-                  borderRadius: BorderRadius.circular(18)),
-              side: BorderSide(
-                color: isSelected ? tokens.accent : tokens.surfaceBorder,
-                width: 0.8,
-              ),
-            ),
-          );
-        },
-      ),
-    );
-  }
-
-  Widget _buildSearchBar(AppTokens tokens) {
-    return Container(
-      height: 44,
-      margin: const EdgeInsets.fromLTRB(16, 4, 16, 8),
-      decoration: BoxDecoration(
-        color: tokens.surfaceVariant,
-        borderRadius: BorderRadius.circular(12),
-        border: Border.all(color: tokens.surfaceBorder),
-      ),
-      child: TextField(
+      padding: const EdgeInsets.fromLTRB(16, 4, 16, 8),
+      child: PillSearchField(
         controller: _searchController,
-        style: TextStyle(color: tokens.onSurface, fontSize: 13.5),
-        decoration: InputDecoration(
-          hintText: _totalBooksCount > 0
-              ? 'Search $_totalBooksCount books by title, author, or subject...'
-              : 'Search books by title, author, or subject...',
-          hintStyle: TextStyle(color: tokens.onSurfaceMuted, fontSize: 13),
-          prefixIcon:
-              Icon(Icons.search, color: tokens.onSurfaceMuted, size: 19),
-          suffixIcon: _searchQuery.isNotEmpty
-              ? IconButton(
-                  icon:
-                      Icon(Icons.clear, color: tokens.onSurfaceMuted, size: 17),
-                  onPressed: () {
-                    _searchDebounceTimer?.cancel();
-                    _searchController.clear();
-                    setState(() => _searchQuery = '');
-                    _applyFilters();
-                  },
-                )
-              : null,
-          border: InputBorder.none,
-          contentPadding: const EdgeInsets.symmetric(vertical: 11),
-        ),
+        label: 'Search books',
+        hintText: _totalBooksCount > 0
+            ? 'Search $_totalBooksCount books by title, author, or subject...'
+            : 'Search by title, author, or subject...',
+        onClear: () {
+          _searchDebounceTimer?.cancel();
+          setState(() => _searchQuery = '');
+          _applyFilters();
+        },
         onChanged: (val) {
           _searchDebounceTimer?.cancel();
           _searchDebounceTimer = Timer(const Duration(milliseconds: 250), () {
@@ -485,7 +348,7 @@ class _BooksCatalogScreenState extends State<BooksCatalogScreen> {
           padding: const EdgeInsets.fromLTRB(16, 8, 16, 8),
           child: Row(
             children: [
-              Icon(Icons.history_rounded, size: 17, color: tokens.accent),
+              Icon(Icons.history_rounded, size: 17, color: tokens.accentText),
               const SizedBox(width: 6),
               Text(
                 'Continue Reading',
@@ -539,11 +402,11 @@ class _BooksCatalogScreenState extends State<BooksCatalogScreen> {
                                       Container(color: tokens.surface),
                                   errorWidget: (context, url, error) => Icon(
                                       Icons.menu_book,
-                                      color: tokens.accent,
+                                      color: tokens.accentText,
                                       size: 22),
                                 )
                               : Icon(Icons.menu_book,
-                                  color: tokens.accent, size: 22),
+                                  color: tokens.accentText, size: 22),
                         ),
                       ),
                       const SizedBox(width: 12),
@@ -605,38 +468,7 @@ class _BooksCatalogScreenState extends State<BooksCatalogScreen> {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        Padding(
-          padding: const EdgeInsets.fromLTRB(16, 12, 16, 8),
-          child: Row(
-            children: [
-              Text(
-                subject,
-                style: TextStyle(
-                  color: tokens.onSurface,
-                  fontWeight: FontWeight.bold,
-                  fontSize: 15,
-                ),
-              ),
-              const SizedBox(width: 6),
-              Container(
-                padding:
-                    const EdgeInsets.symmetric(horizontal: 6, vertical: 1.5),
-                decoration: BoxDecoration(
-                  color: tokens.accent.withValues(alpha: 0.12),
-                  borderRadius: BorderRadius.circular(10),
-                ),
-                child: Text(
-                  '${books.length}',
-                  style: TextStyle(
-                    color: tokens.accent,
-                    fontSize: 12,
-                    fontWeight: FontWeight.bold,
-                  ),
-                ),
-              ),
-            ],
-          ),
-        ),
+        BookSubjectHeader(subject: subject, count: books.length),
         SizedBox(
           height: 255.0 +
               (MediaQuery.textScalerOf(context).scale(1.0).clamp(1.0, 2.0) - 1.0) *
@@ -778,7 +610,7 @@ class _BooksCatalogScreenState extends State<BooksCatalogScreen> {
                     size: 21,
                   ),
                   tooltip:
-                      _viewBySubjects ? 'Show flat grid' : 'Group by subjects',
+                      _viewBySubjects ? 'Show subject grid' : 'Show subject shelves',
                   onPressed: () {
                     final newVal = !_viewBySubjects;
                     setState(() => _viewBySubjects = newVal);
@@ -818,19 +650,13 @@ class _BooksCatalogScreenState extends State<BooksCatalogScreen> {
                   physics: const AlwaysScrollableScrollPhysics(),
                   slivers: [
                     SliverToBoxAdapter(
-                      child: _buildSearchBar(tokens),
+                      child: _buildSearchBar(),
                     ),
                     SliverToBoxAdapter(
-                      child: _buildLanguageDropdown(tokens),
+                      child: LibraryLanguageChips(languages: _pageLanguages),
                     ),
                     const SliverToBoxAdapter(
                       child: SizedBox(height: 8),
-                    ),
-                    SliverToBoxAdapter(
-                      child: _buildSubjectFilterChips(tokens),
-                    ),
-                    const SliverToBoxAdapter(
-                      child: SizedBox(height: 4),
                     ),
                     SliverToBoxAdapter(
                       child: _buildContinueReading(tokens),
@@ -851,7 +677,7 @@ class _BooksCatalogScreenState extends State<BooksCatalogScreen> {
                                 Text(
                                   _searchQuery.isNotEmpty
                                       ? 'No books match "$_searchQuery".'
-                                      : 'No books found for the selected subject or language.',
+                                      : 'No books found for the selected languages.',
                                   textAlign: TextAlign.center,
                                   style: TextStyle(
                                       color: tokens.onSurfaceMuted,
@@ -863,9 +689,7 @@ class _BooksCatalogScreenState extends State<BooksCatalogScreen> {
                         ),
                       )
                     // If browsing all books with subjects view enabled:
-                    else if (_viewBySubjects &&
-                        _selectedSubject == 'All' &&
-                        _searchQuery.isEmpty) ...[
+                    else if (_viewBySubjects && _searchQuery.isEmpty) ...[
                       for (final entry in _booksBySubject.entries)
                         SliverToBoxAdapter(
                           child:
@@ -877,47 +701,58 @@ class _BooksCatalogScreenState extends State<BooksCatalogScreen> {
                         ),
                       ),
                     ] else ...[
-                      // Filtered or Flat Grid view
-                      SliverPadding(
-                        padding: EdgeInsets.fromLTRB(
-                          16,
-                          8,
-                          16,
-                          MediaQuery.paddingOf(context).bottom + 24,
-                        ),
-                        sliver: SliverGrid(
-                          gridDelegate:
-                              SliverGridDelegateWithMaxCrossAxisExtent(
-                            maxCrossAxisExtent: 170,
-                            mainAxisSpacing: 16,
-                            crossAxisSpacing: 14,
-                            childAspectRatio: 0.58 /
-                                MediaQuery.textScalerOf(context)
-                                    .scale(1.0)
-                                    .clamp(1.0, 1.8),
+                      // Search results and grid browsing retain subject sections.
+                      for (final entry in _booksBySubject.entries) ...[
+                        SliverToBoxAdapter(
+                          child: BookSubjectHeader(
+                            subject: entry.key,
+                            count: entry.value.length,
                           ),
-                          delegate: SliverChildBuilderDelegate(
-                            (context, index) {
-                              final book = _books[index];
-                              final isInstalled =
-                                  _installedBookIds.contains(book.id);
-                              final isDownloading =
-                                  _bookService.isBookDownloading(book.id);
+                        ),
+                        SliverPadding(
+                          padding: const EdgeInsets.fromLTRB(
+                            16,
+                            8,
+                            16,
+                            16,
+                          ),
+                          sliver: SliverGrid(
+                            gridDelegate:
+                                SliverGridDelegateWithMaxCrossAxisExtent(
+                              maxCrossAxisExtent: 170,
+                              mainAxisSpacing: 16,
+                              crossAxisSpacing: 14,
+                              childAspectRatio: 0.58 /
+                                  MediaQuery.textScalerOf(context)
+                                      .scale(1.0)
+                                      .clamp(1.0, 1.8),
+                            ),
+                            delegate: SliverChildBuilderDelegate(
+                              (context, index) {
+                                final book = entry.value[index];
+                                final isInstalled =
+                                    _installedBookIds.contains(book.id);
+                                final isDownloading =
+                                    _bookService.isBookDownloading(book.id);
 
-                              return GestureDetector(
-                                onLongPress: () => _showBookOptions(book),
-                                child: BookCard(
-                                  book: book,
-                                  progress: _progressMap[book.id],
-                                  isInstalled: isInstalled,
-                                  isDownloading: isDownloading,
-                                  onTap: () => _openReader(book),
-                                ),
-                              );
-                            },
-                            childCount: _books.length,
+                                return GestureDetector(
+                                  onLongPress: () => _showBookOptions(book),
+                                  child: BookCard(
+                                    book: book,
+                                    progress: _progressMap[book.id],
+                                    isInstalled: isInstalled,
+                                    isDownloading: isDownloading,
+                                    onTap: () => _openReader(book),
+                                  ),
+                                );
+                              },
+                              childCount: entry.value.length,
+                            ),
                           ),
                         ),
+                      ],
+                      SliverToBoxAdapter(
+                        child: SizedBox(height: MediaQuery.paddingOf(context).bottom + 8),
                       ),
                     ],
                   ],

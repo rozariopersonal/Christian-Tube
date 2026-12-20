@@ -1,6 +1,7 @@
 import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
 import 'package:mobile/core/api/github_data_service.dart';
+import 'package:mobile/core/theme/app_motion.dart';
 import 'package:mobile/core/theme/app_tokens.dart';
 import 'package:mobile/features/books/models/book_highlight.dart';
 import 'package:mobile/features/books/models/book_line.dart';
@@ -63,8 +64,8 @@ class BookLineItem extends StatelessWidget {
     return ListenableBuilder(
       listenable: Listenable.merge([appearance, ReaderFontsService.instance]),
       builder: (context, _) => AnimatedDefaultTextStyle(
-        duration: const Duration(milliseconds: 220),
-        curve: Curves.easeInOutCubic,
+        duration: AppMotion.resolve(context, AppMotion.normal),
+        curve: AppMotion.standard,
         style: TextStyle(
           color: textColor,
           fontFamily: ScriptureThemeCatalog.resolveFontFamily(
@@ -73,6 +74,7 @@ class BookLineItem extends StatelessWidget {
           ),
           fontSize: appearance.fontSize,
           height: appearance.lineHeight,
+          letterSpacing: appearance.letterSpacing,
           fontWeight: appearance.fontWeight,
           fontStyle: appearance.fontStyle,
         ),
@@ -122,7 +124,7 @@ class BookLineItem extends StatelessWidget {
                   child: Text(
                     badge.toUpperCase(),
                     style: TextStyle(
-                      color: tokens.accent,
+                      color: tokens.accentText,
                       fontSize: 12,
                       fontWeight: FontWeight.w700,
                       letterSpacing: 1.5,
@@ -158,13 +160,15 @@ class BookLineItem extends StatelessWidget {
         return Padding(
           padding: const EdgeInsets.only(top: 24, bottom: 10),
           child: Text.rich(
-            TextSpan(children: _format(block.text, textStyle: TextStyle(
-              color: tokens.accent,
-              fontSize: (appearance.fontSize + 3.0).clamp(16.0, 26.0),
-              fontWeight: FontWeight.w700,
-              letterSpacing: 0.2,
-              fontFamily: fontFamily,
-            ))),
+            TextSpan(
+                children: _format(block.text,
+                    textStyle: TextStyle(
+                      color: tokens.accent,
+                      fontSize: (appearance.fontSize + 3.0).clamp(16.0, 26.0),
+                      fontWeight: FontWeight.w700,
+                      letterSpacing: 0.2,
+                      fontFamily: fontFamily,
+                    ))),
           ),
         );
 
@@ -172,13 +176,15 @@ class BookLineItem extends StatelessWidget {
         return Padding(
           padding: const EdgeInsets.only(top: 18, bottom: 8),
           child: Text.rich(
-            TextSpan(children: _format(block.text, textStyle: TextStyle(
-              color: tokens.accent,
-              fontSize: (appearance.fontSize + 1.5).clamp(14.0, 22.0),
-              fontWeight: FontWeight.w600,
-              letterSpacing: 0.15,
-              fontFamily: fontFamily,
-            ))),
+            TextSpan(
+                children: _format(block.text,
+                    textStyle: TextStyle(
+                      color: tokens.accent,
+                      fontSize: (appearance.fontSize + 1.5).clamp(14.0, 22.0),
+                      fontWeight: FontWeight.w600,
+                      letterSpacing: 0.15,
+                      fontFamily: fontFamily,
+                    ))),
           ),
         );
 
@@ -187,13 +193,11 @@ class BookLineItem extends StatelessWidget {
           margin: const EdgeInsets.symmetric(vertical: 14),
           padding: const EdgeInsets.fromLTRB(16, 12, 16, 12),
           decoration: BoxDecoration(
-            color: appearance
-                .surfaceVariant(tokens)
-                .withValues(alpha: 0.7),
-            borderRadius:
-                const BorderRadius.horizontal(right: Radius.circular(8)),
-            border: Border(
-              left: BorderSide(color: tokens.accent, width: 3.5),
+            color: appearance.surfaceVariant(tokens).withValues(alpha: 0.7),
+            borderRadius: const BorderRadiusDirectional.only(
+                topEnd: Radius.circular(8), bottomEnd: Radius.circular(8)),
+            border: BorderDirectional(
+              start: BorderSide(color: tokens.accent, width: 3.5),
             ),
           ),
           child: Text.rich(
@@ -202,6 +206,7 @@ class BookLineItem extends StatelessWidget {
               fontStyle: FontStyle.italic,
               fontSize: appearance.fontSize,
               height: appearance.lineHeight,
+              letterSpacing: appearance.letterSpacing,
               fontFamily: fontFamily,
             ),
           ),
@@ -224,7 +229,7 @@ class BookLineItem extends StatelessWidget {
           padding: EdgeInsets.only(bottom: paragraphBreakAfter ? 14 : 4),
           child: Text.rich(
             TextSpan(children: _format(block.text)),
-            textAlign: TextAlign.left,
+            textAlign: TextAlign.start,
           ),
         );
     }

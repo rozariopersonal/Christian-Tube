@@ -1,10 +1,6 @@
 import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { HighlightUsageService } from '../services/highlight-usage.service';
-import {
-  HIGHLIGHT_PALETTE,
-  contrastColorFor,
-  migrateLegacyWebHex,
-} from './highlight-palette';
+import { HIGHLIGHT_PALETTE, contrastColorFor, migrateLegacyWebHex } from './highlight-palette';
 import { TextSelectionPopoverComponent } from './text-selection-popover.component';
 import {
   applyHighlightRangesToTokens,
@@ -176,6 +172,37 @@ describe('TextSelectionPopoverComponent (Consolidated Inline Reader Toolbar)', (
 
     el.querySelector<HTMLButtonElement>('button[aria-label="Study"]')?.click();
     expect(studied).toBe(1);
+  });
+
+  it('keeps Bible swatches separate and exposes cross references without a count', () => {
+    const highlighted: string[] = [];
+    let cleared = 0;
+    let opened = 0;
+    component.highlight.subscribe((color) => highlighted.push(color));
+    component.clear.subscribe(() => cleared++);
+    component.openCrossRefs.subscribe(() => opened++);
+    fixture.componentRef.setInput('stacked', true);
+    fixture.componentRef.setInput('showCrossRefs', true);
+    fixture.componentRef.setInput('activeColor', HIGHLIGHT_PALETTE[0].hex);
+    fixture.detectChanges();
+
+    const el = fixture.nativeElement as HTMLElement;
+    const strip = el.querySelector('.swatch-strip')!;
+    const swatches = strip.querySelectorAll<HTMLButtonElement>('.strip-swatch');
+    expect(strip.firstElementChild?.matches('.swatch-edge[aria-hidden="true"]')).toBe(true);
+    expect(strip.lastElementChild?.matches('.swatch-edge[aria-hidden="true"]')).toBe(true);
+    expect(swatches.length).toBe(HIGHLIGHT_PALETTE.length);
+    expect(el.querySelector('.action-row .swatch-btn')).toBeNull();
+    expect(el.querySelector('.expand-btn')).toBeNull();
+    expect(swatches[0].getAttribute('aria-pressed')).toBe('true');
+    swatches[0].click();
+    expect(cleared).toBe(1);
+    swatches[1].click();
+    expect(highlighted).toEqual([HIGHLIGHT_PALETTE[1].hex]);
+    const refs = el.querySelector<HTMLButtonElement>('button[aria-label="Cross-References"]')!;
+    expect(refs.textContent).not.toMatch(/\d/);
+    refs.click();
+    expect(opened).toBe(1);
   });
 
   it('computeInlineToolbarAnchor flips below when rect.top < 116', () => {

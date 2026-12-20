@@ -6,8 +6,17 @@ import {
   normalizeFeatureKey,
   SETTING_DEFAULTS,
 } from './analytics.catalog';
+import { occurrenceForAnalytics } from './analytics-event-time';
 import { formatUtcDate } from './analytics.service';
-import { AdminAnalyticsPlatform } from './dto/admin-analytics.dto';
+import {
+  AdminAnalyticsPlatform,
+  AdminTimeBasis,
+} from './dto/admin-analytics.dto';
+import {
+  clampTzOffset,
+  FEATURE_LABEL_MAP,
+  shiftEventTimestamp,
+} from './usage-trends.helpers';
 
 const MS_PER_DAY = 24 * 60 * 60 * 1000;
 const TRAILING_REPEAT_DAYS = 7;
@@ -79,11 +88,15 @@ export interface ActivityGridCell {
   hour: number;
   events: number;
   uniqueActors: number;
+  topFeatureKey?: string;
 }
 
 export interface ActivityGridResponse {
   days: number;
   platform: AdminAnalyticsPlatform | string;
+  tzOffsetMinutes?: number;
+  timeBasis?: AdminTimeBasis;
+  featureKey?: string | null;
   generatedAt: string;
   maxEvents: number;
   cells: ActivityGridCell[];
@@ -348,7 +361,7 @@ export class AdminAnalyticsService {
   /** Computes the feature adoption, dwell, repeat usage, hidden-gem, and nudge heatmap. */
   async getHeatmap(
     days = 30,
-    platform: AdminAnalyticsPlatform | string = 'all',
+    platform: AdminAnalyticsPlatform | string = 'android',
   ): Promise<HeatmapResponse> {
     const now = new Date();
     const currentStart = new Date(now.getTime() - days * MS_PER_DAY);
@@ -546,7 +559,7 @@ export class AdminAnalyticsService {
   /** Returns top under-adopted features (`adoptionPct < 30`) ranked by `hiddenGemScore`. */
   async getHiddenGems(
     days = 30,
-    platform: AdminAnalyticsPlatform | string = 'all',
+    platform: AdminAnalyticsPlatform | string = 'android',
   ): Promise<HiddenGemsResponse> {
     const heatmap = await this.getHeatmap(days, platform);
     const gems = heatmap.features
@@ -573,7 +586,7 @@ export class AdminAnalyticsService {
   /** Aggregates setting value distribution, non-default adoption, and toggle churn. */
   async getSettingsHeatmap(
     days = 30,
-    platform: AdminAnalyticsPlatform | string = 'all',
+    platform: AdminAnalyticsPlatform | string = 'android',
   ): Promise<SettingsHeatmapResponse> {
     const now = new Date();
     const since = new Date(now.getTime() - days * MS_PER_DAY);
@@ -708,42 +721,82 @@ export class AdminAnalyticsService {
     };
   }
 
-  /** Aggregates events into a complete 7×24 UTC day-of-week by hour activity grid. */
+  /** Aggregates events into a complete 7×24 day-of-week by hour activity grid. */
   async getActivityGrid(
     days = 30,
-    platform: AdminAnalyticsPlatform | string = 'all',
+    platform: AdminAnalyticsPlatform | string = 'android',
+    tzOffsetMinutes = 0,
+    timeBasis: AdminTimeBasis = 'ops',
+    featureKey?: string,
   ): Promise<ActivityGridResponse> {
     const now = new Date();
     const since = new Date(now.getTime() - days * MS_PER_DAY);
+    const safeTzOffset = clampTzOffset(tzOffsetMinutes);
+    const safeBasis: AdminTimeBasis =
+      timeBasis === 'user_local' ? 'user_local' : 'ops';
+    const trimmedFeatureKey =
+      typeof featureKey === 'string' &&
+      featureKey.trim().length > 0 &&
+      featureKey.trim() !== 'all'
+        ? featureKey.trim()
+        : undefined;
+
     const platformFilter = platform !== 'all' ? { platform } : {};
+    const featureFilter = trimmedFeatureKey
+      ? { featureKey: trimmedFeatureKey }
+      : {};
 
     const events = await this.prisma.analyticsEvent.findMany({
       where: {
         createdAt: { gte: since, lte: now },
         ...platformFilter,
+        ...featureFilter,
       },
       select: {
         actorId: true,
+        featureKey: true,
+        metadata: true,
+        clientTimestamp: true,
         createdAt: true,
       },
     });
 
-    const buckets: { events: number; actors: Set<string> }[][] = Array.from(
-      { length: 7 },
-      () =>
-        Array.from({ length: 24 }, () => ({
-          events: 0,
-          actors: new Set<string>(),
-        })),
+    const buckets: {
+      events: number;
+      actors: Set<string>;
+      featureCounts: Map<string, number>;
+    }[][] = Array.from({ length: 7 }, () =>
+      Array.from({ length: 24 }, () => ({
+        events: 0,
+        actors: new Set<string>(),
+        featureCounts: new Map<string, number>(),
+      })),
     );
 
     for (const ev of events) {
-      const createdAt = ev.createdAt instanceof Date ? ev.createdAt : new Date(ev.createdAt);
-      const dow = createdAt.getUTCDay();
-      const hour = createdAt.getUTCHours();
+      const time = occurrenceForAnalytics(ev, now);
+      if (!time || time.occurredAt < since) continue;
+      const shifted = shiftEventTimestamp(
+        time.occurredAt,
+        ev.metadata,
+        safeTzOffset,
+        safeBasis,
+      );
+      const dow = shifted.getUTCDay();
+      const hour = shifted.getUTCHours();
       const cell = buckets[dow][hour];
       cell.events += 1;
       cell.actors.add(ev.actorId);
+
+      if (typeof ev.featureKey === 'string' && ev.featureKey.trim().length > 0) {
+        const normalized = normalizeFeatureKey(ev.featureKey);
+        if (normalized !== 'other' && FEATURE_LABEL_MAP.has(normalized)) {
+          cell.featureCounts.set(
+            normalized,
+            (cell.featureCounts.get(normalized) ?? 0) + 1,
+          );
+        }
+      }
     }
 
     const cells: ActivityGridCell[] = [];
@@ -755,18 +808,36 @@ export class AdminAnalyticsService {
         if (bucket.events > maxEvents) {
           maxEvents = bucket.events;
         }
-        cells.push({
+        let topFeatureKey: string | undefined;
+        let topFeatureCount = 0;
+        for (const [key, count] of bucket.featureCounts.entries()) {
+          if (
+            count > topFeatureCount ||
+            (count === topFeatureCount &&
+              topFeatureKey !== undefined &&
+              key < topFeatureKey)
+          ) {
+            topFeatureKey = key;
+            topFeatureCount = count;
+          }
+        }
+        const cell: ActivityGridCell = {
           dow,
           hour,
           events: bucket.events,
           uniqueActors: bucket.actors.size,
-        });
+          ...(topFeatureKey ? { topFeatureKey } : {}),
+        };
+        cells.push(cell);
       }
     }
 
     return {
       days,
       platform,
+      tzOffsetMinutes: safeTzOffset,
+      timeBasis: safeBasis,
+      ...(trimmedFeatureKey ? { featureKey: trimmedFeatureKey } : {}),
       generatedAt: now.toISOString(),
       maxEvents,
       cells,
@@ -776,7 +847,7 @@ export class AdminAnalyticsService {
   /** Aggregates vector search quality, CTR, reformulation, and LLM call telemetry. */
   async getAiSearchQuality(
     days = 30,
-    platform: AdminAnalyticsPlatform | string = 'all',
+    platform: AdminAnalyticsPlatform | string = 'android',
   ): Promise<AiSearchQualityResponse> {
     const now = new Date();
     const since = new Date(now.getTime() - days * MS_PER_DAY);

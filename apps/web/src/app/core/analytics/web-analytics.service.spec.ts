@@ -265,4 +265,167 @@ describe('WebAnalyticsService & catalog', () => {
     appearance.setFontSize(20);
     expect(analytics.queuedCount()).toBe(6); // themeMode, isAmoled, defaultPage, readerFontFamily, readerUseSerif, readerFontSize
   });
+
+  it('enriches outgoing events with tzOffsetMinutes without mutating caller metadata and preserves caller-supplied values', async () => {
+    const expectedLocalOffset =
+      -new Date().getTimezoneOffset() === 0
+        ? 0
+        : -new Date().getTimezoneOffset();
+
+    analytics.init();
+    await router.navigateByUrl('/feed');
+    vi.advanceTimersByTime(1500);
+    await router.navigateByUrl('/bible');
+
+    const frozenCallerMeta = Object.freeze({ videoId: 'vid-1' });
+    const callerWithOffset = { videoId: 'vid-2', tzOffsetMinutes: -300 };
+    const callerWithZeroOffset = { videoId: 'vid-3', tzOffsetMinutes: 0 };
+    const callerWithNullOffset = {
+      videoId: 'vid-4',
+      tzOffsetMinutes: null as unknown as number,
+    };
+
+    analytics.trackFeatureAction('video_player', 'play', frozenCallerMeta);
+    analytics.trackFeatureAction('video_player', 'play', callerWithOffset);
+    analytics.trackFeatureAction('video_player', 'play', callerWithZeroOffset);
+    analytics.trackFeatureAction('video_player', 'play', callerWithNullOffset);
+    analytics.trackFeatureAction('bible_reader', 'bookmark_add');
+    analytics.trackSettingChange('themeMode', 'system', 'dark');
+    analytics.trackNudgeEvent('nudge_clicked', 'audio_sermons', {
+      nudgeId: 'n2',
+      cohort: 'treatment',
+      triggerReason: 'post_watch',
+    });
+
+    // Caller objects remain completely unmutated.
+    expect(frozenCallerMeta).toEqual({ videoId: 'vid-1' });
+    expect(callerWithOffset).toEqual({
+      videoId: 'vid-2',
+      tzOffsetMinutes: -300,
+    });
+    expect(callerWithZeroOffset).toEqual({
+      videoId: 'vid-3',
+      tzOffsetMinutes: 0,
+    });
+    expect(callerWithNullOffset).toEqual({
+      videoId: 'vid-4',
+      tzOffsetMinutes: null,
+    });
+
+    analytics.flush();
+    const req = httpMock.expectOne((r) => r.url.endsWith('/api/analytics/events'));
+    expect(req.request.body.appVersion).toBe('web-2.0');
+
+    const events = req.request.body.events as Array<{
+      eventType: string;
+      metadata?: Record<string, unknown>;
+    }>;
+    expect(events).toHaveLength(8);
+    expect(events[0].metadata).toEqual({
+      tzOffsetMinutes: expectedLocalOffset,
+    });
+    expect(events[1].metadata).toEqual({
+      videoId: 'vid-1',
+      tzOffsetMinutes: expectedLocalOffset,
+    });
+    expect(events[2].metadata).toEqual({
+      videoId: 'vid-2',
+      tzOffsetMinutes: -300,
+    });
+    expect(events[3].metadata).toEqual({
+      videoId: 'vid-3',
+      tzOffsetMinutes: 0,
+    });
+    expect(events[4].metadata).toEqual({
+      videoId: 'vid-4',
+      tzOffsetMinutes: expectedLocalOffset,
+    });
+    expect(events[5].metadata).toEqual({
+      tzOffsetMinutes: expectedLocalOffset,
+    });
+    expect(events[6].metadata).toEqual({
+      tzOffsetMinutes: expectedLocalOffset,
+    });
+    expect(events[7].metadata).toEqual({
+      nudgeId: 'n2',
+      cohort: 'treatment',
+      triggerReason: 'post_watch',
+      tzOffsetMinutes: expectedLocalOffset,
+    });
+    req.flush({ accepted: 8 });
+  });
+
+  it('computes tzOffsetMinutes accurately across UTC, positive, and negative timezones and backfills legacy queued events', () => {
+    const tzSpy = vi.spyOn(Date.prototype, 'getTimezoneOffset');
+
+    // Legacy event already stored in localStorage without tzOffsetMinutes
+    localStorage.setItem(
+      ANALYTICS_QUEUE_STORAGE_KEY,
+      JSON.stringify([
+        {
+          eventType: 'feature_action',
+          featureKey: 'books',
+          actionName: 'book_open',
+          metadata: { bookId: 'b1' },
+          clientTimestamp: '2026-12-13T10:00:00.000Z',
+        },
+      ]),
+    );
+
+    TestBed.resetTestingModule();
+    TestBed.configureTestingModule({
+      providers: [provideHttpClient(), provideHttpClientTesting(), provideRouter([])],
+    });
+    const freshHttpMock = TestBed.inject(HttpTestingController);
+    const freshAnalytics = TestBed.inject(WebAnalyticsService);
+
+    // 1. IST (getTimezoneOffset = -330 -> tzOffsetMinutes = +330)
+    tzSpy.mockReturnValue(-330);
+    freshAnalytics.trackFeatureAction('bible_reader', 'open');
+
+    // 2. UTC (getTimezoneOffset = 0 -> tzOffsetMinutes = 0, never -0)
+    tzSpy.mockReturnValue(0);
+    freshAnalytics.trackFeatureAction('bible_reader', 'open');
+
+    // 3. EST (getTimezoneOffset = 300 -> tzOffsetMinutes = -300)
+    tzSpy.mockReturnValue(300);
+    freshAnalytics.flush();
+
+    const req = freshHttpMock.expectOne((r) =>
+      r.url.endsWith('/api/analytics/events'),
+    );
+    const events = req.request.body.events as Array<{
+      metadata?: Record<string, unknown>;
+    }>;
+    expect(events).toHaveLength(3);
+    expect(events[0].metadata).toEqual({ bookId: 'b1', tzOffsetMinutes: -300 });
+    expect(events[1].metadata).toEqual({ tzOffsetMinutes: 330 });
+    expect(Object.is(events[2].metadata?.['tzOffsetMinutes'], 0)).toBe(true);
+    req.flush({ accepted: 3 });
+
+    freshHttpMock.verify();
+  });
+
+  it('includes appVersion in batch payload and supports runtime __APP_CONFIG__.appVersion override', () => {
+    const win = window as { __APP_CONFIG__?: { appVersion?: string } };
+    const previousConfig = win.__APP_CONFIG__;
+    win.__APP_CONFIG__ = { appVersion: 'web-2.4.0' };
+
+    try {
+      analytics.trackFeatureAction('video_feed', 'refresh');
+      analytics.flush();
+
+      const req = httpMock.expectOne((r) =>
+        r.url.endsWith('/api/analytics/events'),
+      );
+      expect(req.request.body.appVersion).toBe('web-2.4.0');
+      req.flush({ accepted: 1 });
+    } finally {
+      if (previousConfig === undefined) {
+        delete win.__APP_CONFIG__;
+      } else {
+        win.__APP_CONFIG__ = previousConfig;
+      }
+    }
+  });
 });

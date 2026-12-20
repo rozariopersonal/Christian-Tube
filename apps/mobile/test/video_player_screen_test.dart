@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -50,6 +52,133 @@ void main() {
     );
   }
 
+  test('resume uses current offset rather than assuming a completed replay', () {
+    expect(VideoPlayerScreen.resumeOffset(90, 600), 90);
+    expect(VideoPlayerScreen.resumeOffset(590, 600), isNull);
+    expect(VideoPlayerScreen.resumeOffset(7, 8), isNull);
+    expect(VideoPlayerScreen.resumeOffset(5, 600), isNull);
+    expect(VideoPlayerScreen.resumeOffset(90, 0), 90);
+    expect(VideoPlayerScreen.resumeOffset(double.nan, 600), isNull);
+  });
+
+  testWidgets('player waits for the latest position before mounting',
+      (tester) async {
+    setSurfaceSize(tester, 390, 844);
+    final saved = Completer<double>();
+    final requested = <String>[];
+    await tester.pumpWidget(MaterialApp(
+      theme: testTheme(),
+      home: VideoPlayerScreen(
+        videoId: sampleVideo.id,
+        initialVideo: sampleVideo,
+        initialRelatedVideos: const [],
+        readSavedPosition: (id) {
+          requested.add(id);
+          return saved.future;
+        },
+      ),
+    ));
+
+    const waiting = ValueKey('video-playback-reading-position');
+    expect(requested, [sampleVideo.id]);
+    expect(find.byKey(waiting), findsOneWidget);
+    expect(find.byKey(const ValueKey('video-playback-session-1')), findsNothing);
+
+    saved.complete(90);
+    await tester.pump();
+    expect(find.byKey(waiting), findsNothing);
+    expect(find.byKey(const ValueKey('video-playback-session-1')), findsOneWidget);
+
+    // Let the screen's existing metadata, note and channel requests settle.
+    await tester.pumpAndSettle();
+    await tester.pumpWidget(const SizedBox.shrink());
+    await tester.pumpAndSettle();
+  });
+
+  testWidgets('a slow lookup cannot mount the previous video after a switch',
+      (tester) async {
+    setSurfaceSize(tester, 1400, 900);
+    final previous = Completer<double>();
+    final next = Completer<double>();
+    final related = Video(
+      hasCaptions: false,
+      id: 'related_resume_target',
+      title: 'Related resume target',
+      description: '',
+      thumbnailUrl: 'https://example.com/related.jpg',
+      channelTitle: sampleVideo.channelTitle,
+      channelId: sampleVideo.channelId,
+      viewCount: 10,
+      publishedAt: DateTime(2025),
+      duration: '10:00',
+    );
+    final requests = <String>[];
+    await tester.pumpWidget(MaterialApp(
+      theme: testTheme(),
+      home: VideoPlayerScreen(
+        videoId: sampleVideo.id,
+        initialVideo: sampleVideo,
+        initialRelatedVideos: [related],
+        readSavedPosition: (id) {
+          requests.add(id);
+          return id == sampleVideo.id ? previous.future : next.future;
+        },
+      ),
+    ));
+    await tester.pump(const Duration(milliseconds: 100));
+
+    final cardTitle = find.text(related.title);
+    await tester.ensureVisible(cardTitle);
+    await tester.tap(cardTitle);
+    await tester.pump();
+    expect(requests, [sampleVideo.id, related.id]);
+
+    previous.complete(90);
+    await tester.pump();
+    expect(find.byKey(const ValueKey('video-playback-reading-position')),
+        findsOneWidget);
+    expect(find.byKey(const ValueKey('video-playback-session-1')), findsNothing);
+
+    next.complete(180);
+    await tester.pump();
+    expect(find.byKey(const ValueKey('video-playback-reading-position')),
+        findsNothing);
+    expect(find.byKey(const ValueKey('video-playback-session-2')), findsOneWidget);
+
+    // Let the screen's existing metadata, note and channel requests settle.
+    await tester.pumpAndSettle();
+    await tester.pumpWidget(const SizedBox.shrink());
+    await tester.pumpAndSettle();
+  });
+
+  testWidgets('an explicit zero timestamp bypasses the saved position lookup',
+      (tester) async {
+    setSurfaceSize(tester, 390, 844);
+    var reads = 0;
+    await tester.pumpWidget(MaterialApp(
+      theme: testTheme(),
+      home: VideoPlayerScreen(
+        videoId: sampleVideo.id,
+        initialVideo: sampleVideo,
+        initialRelatedVideos: const [],
+        startSeconds: 0,
+        readSavedPosition: (_) async {
+          reads++;
+          return 90;
+        },
+      ),
+    ));
+    expect(reads, 0);
+    expect(find.byKey(const ValueKey('video-playback-reading-position')),
+        findsNothing);
+    expect(find.byKey(const ValueKey('video-playback-session-1')), findsOneWidget);
+
+    // Let the screen's existing metadata, note and channel requests settle.
+    await tester.pumpAndSettle();
+    await tester.pumpWidget(const SizedBox.shrink());
+    await tester.pumpAndSettle();
+  });
+
   testWidgets('video Ask AI controls fit a narrow dark dialog at large text',
       (tester) async {
     setSurfaceSize(tester, 320, 620);
@@ -81,7 +210,18 @@ void main() {
     await tester.pumpAndSettle();
     final search = find.byKey(const ValueKey('ask-language-search'));
     await tester.ensureVisible(search);
+    await tester.enterText(search, '');
+    await tester.pump();
+    final list = find.descendant(of: find.byType(Scrollbar), matching: find.byType(ListView));
+    final fieldTop = tester.getTopLeft(search);
+    await tester.drag(list, const Offset(0, -220));
+    await tester.pumpAndSettle();
+    expect(tester.widget<ListView>(list).controller!.offset, greaterThan(0));
+    expect(tester.widget<EditableText>(find.byType(EditableText)).focusNode.hasFocus, isTrue);
+    expect(tester.getTopLeft(search), fieldTop);
     await tester.enterText(search, 'Tamil');
+    await tester.pump();
+    expect(tester.widget<ListView>(list).controller!.offset, 0);
     await tester.pumpAndSettle();
     final tamil = find.byKey(const ValueKey('read-language-Tamil'));
     await tester.ensureVisible(tamil);
@@ -195,7 +335,7 @@ void main() {
       expect(en, findsOneWidget);
       expect(tester.getTopLeft(en).dy, lessThan(tester.getTopLeft(ta).dy));
       expect(tester.getTopLeft(ta).dy, lessThan(tester.getTopLeft(ml).dy));
-      await tester.tap(find.byTooltip('Back to Ask AI'));
+      await tester.tap(find.byTooltip('Close language picker'));
       await tester.pumpAndSettle();
       expect(tester.getTopLeft(article), position);
       await tester.tap(find.byTooltip('Close Ask AI'));
@@ -207,12 +347,15 @@ void main() {
       final prompt = await run(article);
       expect(prompt, startsWith('Respond in Tamil.\n'));
       expect(prompt, contains('https://youtu.be/${sampleVideo.id}'));
-      expect(prompt, contains('Focus only on the sermon'));
+      expect(prompt, contains('Use only this video’s transcript'));
       expect(prompt, contains('as a readable article'));
+      expect(prompt, contains('If the transcript is unavailable'));
+      expect(prompt, isNot(contains('Use verifiable books')));
       expect(prompt, contains('Remove filler and repetition'));
       expect(prompt, isNot(contains('Recall Q&A')));
       final prefs = await SharedPreferences.getInstance();
-      expect(prefs.getString('ask_ai_language_v1'), 'ta');
+      expect(prefs.getString('ask_ai_video_language_v1'), 'ta');
+      expect(prefs.getString('ask_ai_language_v1'), 'en');
 
       await open();
       expect(find.descendant(of: dropdown, matching: find.text('Tamil')), findsOneWidget);

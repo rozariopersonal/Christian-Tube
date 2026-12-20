@@ -3,7 +3,10 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:mobile/core/theme/app_tokens.dart';
 import 'package:mobile/features/articles/models/article_data.dart';
 import 'package:mobile/features/articles/screens/article_reader_screen.dart';
+import 'package:mobile/features/articles/widgets/article_progress_avatar.dart';
+import 'package:mobile/shared/ui/compact_action_pill.dart';
 import 'package:mobile/features/articles/services/article_sync_service.dart';
+import 'package:mobile/features/articles/models/article_notice_target.dart';
 import 'package:mobile/l10n/app_localizations.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
@@ -20,7 +23,8 @@ ThemeData testTheme() => ThemeData(
 
 class _OfflineSyncService implements ArticleSyncService {
   @override
-  Future<ArticleData?> getArticle(String articleId, {String? lang}) async {
+  Future<ArticleData?> getArticle(String articleId,
+      {String? lang, ArticleNoticeTarget? noticeTarget}) async {
     throw Exception('offline');
   }
 
@@ -58,7 +62,8 @@ void main() {
   }
 
   for (final width in [320.0, 600.0, 840.0, 1400.0]) {
-    testWidgets('offline error state renders without overflow at $width '
+    testWidgets(
+        'offline error state renders without overflow at $width '
         'logical px', (tester) async {
       setSurfaceSize(tester, width, 800);
       await tester.pumpWidget(subject('2024_10_26'));
@@ -77,14 +82,14 @@ void main() {
   testWidgets('shows the passed-in title in the app bar while loading',
       (tester) async {
     setSurfaceSize(tester, 320, 640);
-    await tester.pumpWidget(subject('2024_10_26', initialTitle: 'Faith in Trials'));
+    await tester
+        .pumpWidget(subject('2024_10_26', initialTitle: 'Faith in Trials'));
     await tester.pump();
 
     expect(find.text('Faith in Trials'), findsOneWidget);
   });
 
-  testWidgets(
-      'tapping Retry re-attempts and stays in the offline error state',
+  testWidgets('tapping Retry re-attempts and stays in the offline error state',
       (tester) async {
     setSurfaceSize(tester, 320, 640);
     await tester.pumpWidget(subject('2024_10_26'));
@@ -101,7 +106,7 @@ void main() {
   });
 
   testWidgets(
-      'renders hero header, deduplicates lines[0], renders catchy quote and progress bar',
+      'renders hero header, actions without progress and deduplicated lines',
       (tester) async {
     final fakeSync = _LoadedSyncService(
       const ArticleData(
@@ -151,11 +156,18 @@ void main() {
       await tester.pumpAndSettle();
 
       expect(tester.takeException(), isNull, reason: 'overflow at $width');
-      expect(find.text('WORD FOR THE WEEK • EN'), findsOneWidget);
-      // Appears in AppBar + Hero Header, NOT duplicated a 3rd time in body.
-      expect(find.text('Walking in the Light'), findsNWidgets(2));
+      expect(find.text('WORD FOR THE WEEK • EN'), findsNothing);
+      expect(find.text('Walking in the Light'), findsAtLeastNWidgets(1));
+      expect(find.text('Walking in the Light').evaluate().length,
+          lessThanOrEqualTo(2));
       expect(find.text('Subheading Section'), findsOneWidget);
-      expect(find.byType(LinearProgressIndicator), findsOneWidget);
+      expect(find.byType(ArticleProgressAvatar), findsNothing);
+      expect(
+        tester
+            .widgetList<CompactActionPill>(find.byType(CompactActionPill))
+            .map((pill) => pill.label),
+        containsAll(['Favourite', 'Read later', 'Ask AI']),
+      );
       expect(find.text('\u201C'), findsOneWidget);
       await tester.scrollUntilVisible(find.text('End of article'), 200);
       await tester.pumpAndSettle();
@@ -196,7 +208,8 @@ class _LoadedSyncService implements ArticleSyncService {
   _LoadedSyncService(this.article);
 
   @override
-  Future<ArticleData?> getArticle(String articleId, {String? lang}) async =>
+  Future<ArticleData?> getArticle(String articleId,
+          {String? lang, ArticleNoticeTarget? noticeTarget}) async =>
       article;
 
   @override

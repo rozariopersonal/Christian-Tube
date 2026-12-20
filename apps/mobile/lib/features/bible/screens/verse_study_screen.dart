@@ -406,7 +406,7 @@ class _VerseStudyScreenState extends State<VerseStudyScreen> {
                       Text(
                         _isVerseExpanded ? 'Show less' : 'Show more',
                         style: TextStyle(
-                          color: tokens.accent,
+                          color: tokens.accentText,
                           fontSize: 12,
                           fontWeight: FontWeight.w600,
                         ),
@@ -414,7 +414,7 @@ class _VerseStudyScreenState extends State<VerseStudyScreen> {
                       const SizedBox(width: 4),
                       Icon(
                         _isVerseExpanded ? Icons.keyboard_arrow_up : Icons.keyboard_arrow_down,
-                        color: tokens.accent,
+                        color: tokens.accentText,
                         size: 16,
                       ),
                     ],
@@ -550,7 +550,7 @@ class _VerseStudyScreenState extends State<VerseStudyScreen> {
             if (bookCommentaries.isNotEmpty) ...[
               Row(
                 children: [
-                  Icon(Icons.auto_stories_rounded, size: 16, color: tokens.accent),
+                  Icon(Icons.auto_stories_rounded, size: 16, color: tokens.accentText),
                   const SizedBox(width: 6),
                   Expanded(
                     child: Text(
@@ -673,12 +673,12 @@ class _VerseStudyScreenState extends State<VerseStudyScreen> {
                     child: Row(
                       mainAxisSize: MainAxisSize.min,
                       children: [
-                        Icon(Icons.auto_stories_rounded, size: 12, color: tokens.accent),
+                        Icon(Icons.auto_stories_rounded, size: 12, color: tokens.accentText),
                         const SizedBox(width: 5),
                         Text(
                           'Page ${link.pageNumber}',
                           style: TextStyle(
-                            color: tokens.accent,
+                            color: tokens.accentText,
                             fontSize: 11.5,
                             fontWeight: FontWeight.bold,
                           ),
@@ -698,7 +698,7 @@ class _VerseStudyScreenState extends State<VerseStudyScreen> {
               child: Text(
                 link.headline,
                 style: TextStyle(
-                  color: tokens.accent,
+                  color: tokens.accentText,
                   fontWeight: FontWeight.w600,
                   fontSize: 13.5,
                 ),
@@ -761,7 +761,7 @@ class _VerseStudyScreenState extends State<VerseStudyScreen> {
                             Text(
                               isExpanded ? 'Show less' : 'Read more',
                               style: TextStyle(
-                                color: tokens.accent,
+                                color: tokens.accentText,
                                 fontSize: 12,
                                 fontWeight: FontWeight.w600,
                               ),
@@ -770,7 +770,7 @@ class _VerseStudyScreenState extends State<VerseStudyScreen> {
                             Icon(
                               isExpanded ? Icons.keyboard_arrow_up : Icons.keyboard_arrow_down,
                               size: 15,
-                              color: tokens.accent,
+                              color: tokens.accentText,
                             ),
                           ],
                         ),
@@ -813,11 +813,11 @@ class _VerseStudyScreenState extends State<VerseStudyScreen> {
                   children: [
                     TextButton.icon(
                       onPressed: () => _openPassage(link.bookNumber, link.chapter, link.verse),
-                      icon: Icon(Icons.menu_book_outlined, size: 14, color: tokens.accent),
+                      icon: Icon(Icons.menu_book_outlined, size: 14, color: tokens.accentText),
                       label: Text(
                         'View in Bible',
                         style: TextStyle(
-                          color: tokens.accent,
+                          color: tokens.accentText,
                           fontSize: 12,
                           fontWeight: FontWeight.w600,
                         ),
@@ -831,11 +831,11 @@ class _VerseStudyScreenState extends State<VerseStudyScreen> {
                     const SizedBox(width: 4),
                     TextButton.icon(
                       onPressed: () => _openBookReader(context, link),
-                      icon: Icon(Icons.auto_stories_rounded, size: 14, color: tokens.accent),
+                      icon: Icon(Icons.auto_stories_rounded, size: 14, color: tokens.accentText),
                       label: Text(
                         'Read in Book',
                         style: TextStyle(
-                          color: tokens.accent,
+                          color: tokens.accentText,
                           fontSize: 12,
                           fontWeight: FontWeight.w600,
                         ),
@@ -898,12 +898,12 @@ class _VerseStudyScreenState extends State<VerseStudyScreen> {
                   child: Row(
                     mainAxisSize: MainAxisSize.min,
                     children: [
-                      Icon(Icons.history_edu_rounded, size: 12, color: tokens.accent),
+                      Icon(Icons.history_edu_rounded, size: 12, color: tokens.accentText),
                       const SizedBox(width: 4),
                       Text(
                         note.isChapterOverview ? 'Overview' : 'Context',
                         style: TextStyle(
-                          color: tokens.accent,
+                          color: tokens.accentText,
                           fontSize: 11,
                           fontWeight: FontWeight.w600,
                         ),
@@ -981,11 +981,11 @@ class _VerseStudyScreenState extends State<VerseStudyScreen> {
                     note.chapter,
                     note.verse > 0 ? note.verse : 1,
                   ),
-                  icon: Icon(Icons.menu_book_outlined, size: 13, color: tokens.accent),
+                  icon: Icon(Icons.menu_book_outlined, size: 13, color: tokens.accentText),
                   label: Text(
                     "View in Bible",
                     style: TextStyle(
-                      color: tokens.accent,
+                      color: tokens.accentText,
                       fontSize: 11.5,
                       fontWeight: FontWeight.w600,
                     ),
@@ -1208,7 +1208,7 @@ class _VerseStudyScreenState extends State<VerseStudyScreen> {
               ),
               child: Row(
                 children: [
-                  Icon(Icons.system_update_alt_rounded, color: tokens.accent, size: 20),
+                  Icon(Icons.system_update_alt_rounded, color: tokens.accentText, size: 20),
                   const SizedBox(width: 12),
                   Expanded(
                     child: Text(
@@ -1353,7 +1353,7 @@ class _VerseStudyScreenState extends State<VerseStudyScreen> {
                   child: Text(
                     '${entries.length} definition${entries.length == 1 ? '' : 's'}',
                     style: TextStyle(
-                      color: tokens.accent,
+                      color: tokens.accentText,
                       fontSize: 11,
                       fontWeight: FontWeight.w600,
                     ),
@@ -1398,7 +1398,7 @@ class _VerseStudyScreenState extends State<VerseStudyScreen> {
                 child: Text(
                   entry.partOfSpeech.toLowerCase(),
                   style: TextStyle(
-                    color: tokens.accent,
+                    color: tokens.accentText,
                     fontSize: 11,
                     fontWeight: FontWeight.w600,
                   ),

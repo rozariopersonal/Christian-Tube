@@ -79,7 +79,7 @@ class CompareVersionPickerSheet extends StatelessWidget {
                       trailing: isSelected
                           ? Icon(
                               Icons.check_circle_rounded,
-                              color: tokens.accent,
+                              color: tokens.accentText,
                               size: 22,
                             )
                           : Icon(
@@ -129,7 +129,7 @@ class CompareVersionPickerSheet extends StatelessWidget {
                     trailing: isSelected
                         ? Icon(
                             Icons.check_circle_rounded,
-                            color: tokens.accent,
+                            color: tokens.accentText,
                             size: 22,
                           )
                         : Icon(

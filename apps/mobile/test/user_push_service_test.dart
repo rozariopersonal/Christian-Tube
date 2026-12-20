@@ -12,6 +12,14 @@ import 'package:mobile/core/services/user_push_service.dart';
 import 'package:mobile/features/auth/auth_service.dart';
 import 'package:mocktail/mocktail.dart';
 import 'package:shared_preferences/shared_preferences.dart';
+import 'dart:convert';
+import 'package:mobile/core/config/app_config.dart';
+import 'package:mobile/core/models/user.dart';
+import 'package:mobile/features/auth/services/auth_token_store.dart';
+import 'package:mobile/features/notifications/services/content_notice.dart';
+import 'package:mobile/features/notifications/services/pending_content_notices.dart';
+import 'package:shared_preferences_platform_interface/shared_preferences_async_platform_interface.dart';
+import 'package:shared_preferences_platform_interface/in_memory_shared_preferences_async.dart';
 
 class _MockNotificationService extends Mock implements NotificationService {}
 
@@ -36,6 +44,183 @@ void main() {
 
   setUp(() {
     UserPushService.instance.resetForTest();
+  });
+
+  test(
+    'background channel notice posts a generic tray card and replays once',
+    () async {
+      final prior = SharedPreferencesAsyncPlatform.instance;
+      SharedPreferencesAsyncPlatform.instance =
+          InMemorySharedPreferencesAsync.empty();
+      addTearDown(() => SharedPreferencesAsyncPlatform.instance = prior);
+      SharedPreferences.setMockInitialValues({
+        AuthTokenStore.keyUser: jsonEncode({
+          'id': 'push-reader',
+          'email': 'push@example.test',
+          'displayName': 'Reader',
+        }),
+      });
+      final notifier = _MockNotificationService();
+      when(
+        () => notifier.showNotification(
+          id: any(named: 'id'),
+          title: any(named: 'title'),
+          body: any(named: 'body'),
+          payload: any(named: 'payload'),
+        ),
+      ).thenAnswer((_) async {});
+      const message = RemoteMessage(
+        data: {
+          'type': 'content_notice',
+          'schemaVersion': '1',
+          'noticeId': 'offer:one',
+          'kind': 'channel_removed',
+          'title': 'Channel removed',
+          'body': 'This channel is no longer available.',
+          'channelId': 'UC_removed',
+          'publishedAt': '2026-12-17T00:00:00Z',
+          'route': '/watch/ignored',
+        },
+      );
+
+      for (var attempt = 0; attempt < 2; attempt++) {
+        await UserPushService.instance.handleIncomingPushMessage(
+          message,
+          isBackground: true,
+          notificationService: notifier,
+        );
+      }
+      final payloads = verify(
+        () => notifier.showNotification(
+          id: UserPushService.notificationIdForVideo('notice:offer:one'),
+          title: 'Channel removed',
+          body: 'This channel is no longer available.',
+          payload: captureAny(named: 'payload'),
+        ),
+      ).captured;
+      expect(payloads, hasLength(2));
+      final data = jsonDecode(payloads.first as String) as Map;
+      expect(data['notificationOwner'], 'push-reader');
+      expect(data['noticeId'], 'offer:one');
+      expect(data, isNot(contains('route')));
+
+      final scope = '${AppConfig.instanceId}:push-reader';
+      await PendingContentNotices.drain('wrong-account', (_notice, _isRead) async {
+        fail('Another account must not consume the delivery');
+      });
+      await PendingContentNotices.drain(scope, (notice, read) async {
+        expect(notice.id, 'offer:one');
+        expect(read, isFalse);
+        await PendingContentNotices.write(scope, notice, read: true);
+        return true;
+      });
+      var readReplays = 0;
+      await PendingContentNotices.drain(scope, (notice, read) async {
+        expect(notice.channelId, 'UC_removed');
+        expect(read, isTrue);
+        readReplays++;
+        return true;
+      });
+      expect(readReplays, 1);
+      await PendingContentNotices.drain(scope, (_notice, _isRead) async {
+        fail('Acknowledged deliveries must not replay');
+      });
+
+      await UserPushService.instance.handleIncomingPushMessage(
+        const RemoteMessage(
+          data: {'type': 'content_notice', 'schemaVersion': '2'},
+        ),
+        isBackground: true,
+        notificationService: notifier,
+      );
+      verifyNoMoreInteractions(notifier);
+    },
+  );
+
+  testWidgets('new channel tray logo is optional and URL is scoped to YouTube', (tester) async {
+    final prior = SharedPreferencesAsyncPlatform.instance;
+    SharedPreferencesAsyncPlatform.instance = InMemorySharedPreferencesAsync.empty();
+    addTearDown(() => SharedPreferencesAsyncPlatform.instance = prior);
+    SharedPreferences.setMockInitialValues({
+      AuthTokenStore.keyUser: jsonEncode({'id': 'reader', 'email': 'reader@example.test', 'displayName': 'Reader'}),
+    });
+    final notifier = _MockNotificationService();
+    final dio = _MockDio();
+    const url = 'https://yt3.googleusercontent.com/example';
+    final data = {
+      'type': 'content_notice',
+      'schemaVersion': '1',
+      'noticeId': 'brand:new',
+      'kind': 'channel_added',
+      'title': '✨ New channel added',
+      'body': 'Channel is now available.',
+      'channelId': 'UC_example',
+      'publishedAt': '2026-12-17T00:00:00Z',
+      'channelThumbnail': url,
+    };
+    final notice = ContentNotice.parse(data)!;
+    expect(ContentNotice.parse(notice.toJson())!.channelThumbnail, url);
+    expect(ContentNotice.parse({...data, 'channelThumbnail': 'http://yt3.googleusercontent.com/example'})!.channelThumbnail, isNull);
+    expect(ContentNotice.parse({...data, 'channelThumbnail': 'https://yt3.googleusercontent.com.example.test/example'})!.channelThumbnail, isNull);
+    expect(ContentNotice.parse({...data, 'kind': 'channel_removed'})!.channelThumbnail, isNull);
+    when(() => notifier.showNotification(
+      id: any(named: 'id'), title: any(named: 'title'), body: any(named: 'body'),
+      payload: any(named: 'payload'), avatarBytes: any(named: 'avatarBytes'),
+    )).thenAnswer((_) async {});
+    final recorder = ui.PictureRecorder();
+    ui.Canvas(recorder).drawColor(const ui.Color(0xff336699), ui.BlendMode.src);
+    final picture = recorder.endRecording();
+    final png = await tester.runAsync(() async {
+      final image = await picture.toImage(8, 8);
+      try {
+        return (await image.toByteData(format: ui.ImageByteFormat.png))!.buffer.asUint8List();
+      } finally {
+        image.dispose();
+      }
+    });
+    picture.dispose();
+    when(() => dio.get<List<int>>(
+      url, options: any(named: 'options'), cancelToken: any(named: 'cancelToken'),
+    )).thenAnswer((_) async => Response(data: png, requestOptions: RequestOptions(path: url)));
+    Future<void> deliver() => UserPushService.instance.handleIncomingPushMessage(
+      RemoteMessage(data: data), isBackground: true, notificationService: notifier, imageDio: dio,
+    );
+    await tester.runAsync(deliver);
+    verify(() => notifier.showNotification(
+      id: any(named: 'id'), title: '✨ New channel added', body: 'Channel is now available.',
+      payload: any(named: 'payload', that: contains(url)), avatarBytes: any(named: 'avatarBytes', that: isNotNull),
+    )).called(1);
+    when(() => dio.get<List<int>>(
+      url, options: any(named: 'options'), cancelToken: any(named: 'cancelToken'),
+    )).thenThrow(StateError('logo unavailable'));
+    await tester.runAsync(deliver);
+    verify(() => notifier.showNotification(
+      id: any(named: 'id'), title: '✨ New channel added', body: 'Channel is now available.',
+      payload: any(named: 'payload'), avatarBytes: null,
+    )).called(1);
+  });
+
+  test('background Android-rendered channel notice is not posted again', () async {
+    final notifier = _MockNotificationService();
+    await UserPushService.instance.handleIncomingPushMessage(
+      const RemoteMessage(
+        notification: RemoteNotification(title: 'New channel added'),
+        data: {
+          'type': 'content_notice',
+          'schemaVersion': '1',
+          'noticeId': 'pilot-times-square-church',
+          'kind': 'channel_added',
+          'trayRenderer': 'android',
+          'channelId': 'UCo-7UxMxgj-WCbG1ExLcylg',
+          'title': 'New channel added',
+          'body': 'Times Square Church is now available.',
+          'publishedAt': '2026-12-17T00:00:00Z',
+        },
+      ),
+      isBackground: true,
+      notificationService: notifier,
+    );
+    verifyZeroInteractions(notifier);
   });
 
   test('video notification IDs remain stable for redelivery', () {
@@ -388,6 +573,25 @@ void main() {
       final openedController = StreamController<RemoteMessage>();
       final foregroundController = StreamController<RemoteMessage>();
       final navigated = <String>[];
+      final auth = _MockAuthService();
+      when(() => auth.currentUser).thenReturn(const User(
+        id: 'tap-reader',
+        email: 'tap@example.test',
+        displayName: 'Tap reader',
+      ));
+      const contentMessage = RemoteMessage(data: {
+        'type': 'content_notice',
+        'schemaVersion': '1',
+        'noticeId': 'cold-open',
+        'kind': 'article_added',
+        'title': 'New article',
+        'body': 'A Tamil article is available.',
+        'articleId': '2026_12_17',
+        'language': 'ta',
+        'revision': '0123456789abcdef0123456789abcdef01234567',
+        'publishedAt': '2026-12-17T00:00:00Z',
+        'route': '/watch/ignore',
+      });
 
       when(() => mockMessaging.requestPermission()).thenAnswer(
         (_) async => const NotificationSettings(
@@ -409,9 +613,7 @@ void main() {
       when(() => mockMessaging.onTokenRefresh)
           .thenAnswer((_) => refreshController.stream);
       when(() => mockMessaging.getInitialMessage()).thenAnswer(
-        (_) async => const RemoteMessage(
-          data: {'type': 'new_video', 'videoId': 'vInit', 'route': '/watch/vInit'},
-        ),
+        (_) async => contentMessage,
       );
       when(() => mockDio.post(any(), data: any(named: 'data'))).thenAnswer(
         (_) async => Response(
@@ -428,6 +630,7 @@ void main() {
         isAndroidOverride: true,
         skipFirebaseInit: true,
         attachAuthListener: false,
+        authService: auth,
         dio: mockDio,
         isAuthenticatedOverride: true,
       );
@@ -435,17 +638,27 @@ void main() {
       await tester.pumpWidget(const SizedBox());
       await tester.pump();
       expect(UserPushService.instance.registeredToken, 'tok-init');
-      expect(navigated, contains('/watch/vInit'));
+      final coldTap = jsonDecode(navigated.single) as Map;
+      expect(coldTap['notificationOwner'], 'tap-reader');
+      expect(coldTap['noticeId'], 'cold-open');
+      expect(coldTap, isNot(contains('route')));
+      final article = ContentNotice.parse(
+        Map<String, dynamic>.from(coldTap),
+      )!.article!;
+      expect(article.readerUri.toString(), '/article/2026_12_17?lang=ta');
+      expect(article.revision, contentMessage.data['revision']);
 
       openedController.add(
         const RemoteMessage(
           data: {'type': 'new_video', 'videoId': 'vBg', 'route': '/watch/vBg'},
         ),
       );
+      openedController.add(contentMessage);
       refreshController.add('tok-refreshed');
       await tester.pump();
 
       expect(navigated, contains('/watch/vBg'));
+      expect(jsonDecode(navigated.last), coldTap);
       expect(UserPushService.instance.registeredToken, 'tok-refreshed');
 
       await refreshController.close();
@@ -629,6 +842,12 @@ void main() {
         requestPermission: false,
       );
 
+      final initialization = verify(() => mockPlugin.initialize(
+        captureAny(),
+        onDidReceiveNotificationResponse: any(named: 'onDidReceiveNotificationResponse'),
+        onDidReceiveBackgroundNotificationResponse: any(named: 'onDidReceiveBackgroundNotificationResponse'),
+      )).captured.single as InitializationSettings;
+      expect(initialization.android!.defaultIcon, AppConfig.androidNotificationIcon);
       verifyNever(() => mockAndroid.requestNotificationsPermission());
       final channel = verify(
         () => mockAndroid.createNotificationChannel(captureAny()),

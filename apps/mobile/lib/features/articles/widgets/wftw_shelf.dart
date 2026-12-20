@@ -103,7 +103,7 @@ class _WftwShelfTile extends StatelessWidget {
                       color: tokens.accent.withValues(alpha: 0.14),
                       borderRadius: BorderRadius.circular(8),
                     ),
-                    child: Icon(Icons.menu_book_rounded, color: tokens.accent, size: 16),
+                    child: Icon(Icons.menu_book_rounded, color: tokens.accentText, size: 16),
                   ),
                   const Spacer(),
                   Icon(Icons.arrow_outward_rounded, color: tokens.onSurfaceMuted, size: 16),

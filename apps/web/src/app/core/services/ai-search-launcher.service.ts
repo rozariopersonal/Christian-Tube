@@ -74,6 +74,31 @@ function loadPreferences(): AskAiPreferences {
 
 @Injectable({ providedIn: 'root' })
 export class AiSearchLauncherService {
+  launchArticles(query: string, articleUrls: string[], explain = false): void {
+    this.launch('moments', (language, mode) => this.buildArticlesUrl({ query, articleUrls, explain, language, mode }));
+  }
+
+  buildArticlesUrl(options: {
+    query: string; articleUrls: string[]; explain: boolean; language?: string | null; mode?: AskAiMode;
+  }): string {
+    let query = Array.from(options.query.trim());
+    const header = () => this.responseLanguagePrefix(options.language ?? null) +
+      'Explain in simple language. ' +
+      (options.mode === 'quick' ? 'Use 3–5 short points. ' : 'Explain the main ideas with practical examples. ') +
+      (options.explain ? 'Explain this article. ' : 'Answer the search question: ' + query.join('') + '. ') +
+      'Read the articles at these public GitHub links. Cite the links and say if a source is inaccessible.\n';
+    const first = options.articleUrls[0] ?? '';
+    while (query.length && this.rawGoogleAiUrl(header() + first).length > AiSearchLauncherService.MAX_ENCODED_URL_LENGTH) {
+      query = query.slice(0, Math.floor(query.length * .85));
+    }
+    let prompt = header();
+    for (const url of options.articleUrls) {
+      const candidate = prompt + url + '\n';
+      if (this.rawGoogleAiUrl(candidate).length > AiSearchLauncherService.MAX_ENCODED_URL_LENGTH) break;
+      prompt = candidate;
+    }
+    return this.buildGoogleAiUrl(prompt.trimEnd());
+  }
   static readonly MAX_ENCODED_URL_LENGTH = 1900;
   private static readonly SERMON_ONLY =
     'Focus only on the sermon; skip singing, announcements, and filler. Exclude skits and other non-sermon content. If no sermon is identifiable or accessible, say so.\n';
@@ -149,21 +174,18 @@ export class AiSearchLauncherService {
     const perform = (language: AskAiLanguage) => {
       this.openUrl(build(languageName(language), this.preferences().modes[context]));
     };
-    const language = this.preferences().language;
-    if (language) {
-      perform(language);
-    } else {
-      this.pendingLaunch = perform;
-      this.pendingState.set(context);
-    }
+    // The saved language preselects the dialog; it must not bypass it.
+    this.pendingLaunch = perform;
+    this.pendingState.set(context);
   }
 
   buildReadVideoUrl(videoId: string, responseLanguage: string | null): string {
     return this.buildGoogleAiUrl(this.responseLanguagePrefix(responseLanguage) +
-      `Video: https://youtu.be/${videoId}\n` + AiSearchLauncherService.SERMON_ONLY +
-      'Rewrite the spoken content as a readable article with short paragraphs and helpful headings. ' +
+      `Video: https://youtu.be/${videoId}\n` +
+      'Use only this video’s transcript. Rewrite the sermon as a readable article with short paragraphs and helpful headings. ' +
       'Remove filler and repetition, but keep the speaker’s meaning, details, and examples. ' +
-      'Do not add facts or reduce it to a summary.');
+      'Do not add outside information or turn it into a summary. ' +
+      'If the transcript is unavailable or contains no sermon, say so.');
   }
 
   confirmVideoChoice(approach: VideoAskAiApproach, value: string): void {
@@ -277,6 +299,38 @@ export class AiSearchLauncherService {
       this.buildBibleStudyUrl({ ...options, responseLanguage, mode }));
   }
 
+  buildBibleSearchUrl(options: {
+    userQuery: string;
+    references: string[];
+    responseLanguage?: string | null;
+    mode?: AskAiMode;
+  }): string {
+    const prefix = this.responseLanguagePrefix(options.responseLanguage) +
+      AiSearchLauncherService.SOURCE_GROUNDING;
+    let question = Array.from(options.userQuery.trim()).slice(0, 300);
+    const instruction = options.mode === 'quick'
+      ? 'Answer briefly with the main meaning and one practical takeaway.'
+      : 'Explain how the passages answer the question, including their biblical context, key distinctions, and practical application.';
+    const references = [...new Set(options.references.map((r) => r.trim()).filter(Boolean))].slice(0, 10);
+    const header = () => `${prefix}Question: "${question.join('')}"\n${instruction}\nCite the relevant passages. If they do not answer the question, say so.\nPassages:`;
+    const firstLine = references[0] ? `\n- ${references[0]}` : '';
+    while (question.length && this.rawGoogleAiUrl(header() + firstLine).length > AiSearchLauncherService.MAX_ENCODED_URL_LENGTH) {
+      question = question.slice(0, Math.floor(question.length / 2));
+    }
+    let prompt = header();
+    for (const ref of references) {
+      const candidate = `${prompt}\n- ${ref}`;
+      if (this.rawGoogleAiUrl(candidate).length > AiSearchLauncherService.MAX_ENCODED_URL_LENGTH) break;
+      prompt = candidate;
+    }
+    return this.buildGoogleAiUrl(prompt);
+  }
+
+  launchBibleSearch(options: { userQuery: string; references: string[] }): void {
+    this.launch('verse', (responseLanguage, mode) =>
+      this.buildBibleSearchUrl({ ...options, responseLanguage, mode }));
+  }
+
   buildMomentsSummaryUrl(options: {
     userQuery: string;
     moments: Array<{ videoId: string; startSeconds: number }>;
@@ -320,10 +374,7 @@ export class AiSearchLauncherService {
     for (const m of options.moments) {
       const t = Math.max(0, m.startSeconds);
       const line = `${count + 1}. https://youtu.be/${m.videoId}?t=${t}\n`;
-      const candidate = `https://www.google.com/search?${new URLSearchParams({
-        udm: '50',
-        q: `${prompt}${line}`.trimEnd(),
-      }).toString()}`;
+      const candidate = this.rawGoogleAiUrl(`${prompt}${line}`.trimEnd());
       if (
         candidate.length > AiSearchLauncherService.MAX_ENCODED_URL_LENGTH &&
         count > 0
@@ -354,7 +405,13 @@ export class AiSearchLauncherService {
   }
 
   private rawGoogleAiUrl(prompt: string): string {
-    return `https://www.google.com/search?${new URLSearchParams({ udm: '50', q: prompt }).toString()}`;
+    // Match the native Dart Uri.https query encoding: spaces become "+", "~"
+    // remains literal, and "*" is percent-encoded. The browser still owns navigation.
+    const query = new URLSearchParams({ udm: '50', q: prompt })
+      .toString()
+      .replaceAll('*', '%2A')
+      .replaceAll('%7E', '~');
+    return `https://www.google.com/search?${query}`;
   }
 
   private buildGoogleAiUrl(prompt: string): string {
@@ -366,15 +423,12 @@ export class AiSearchLauncherService {
     let trimmed = prompt;
     while (trimmed.length > 0) {
       trimmed = trimmed.slice(0, Math.floor(trimmed.length * 0.85));
-      const candidate = `https://www.google.com/search?${new URLSearchParams({
-        udm: '50',
-        q: trimmed,
-      }).toString()}`;
+      const candidate = this.rawGoogleAiUrl(trimmed);
       if (candidate.length <= AiSearchLauncherService.MAX_ENCODED_URL_LENGTH) {
         return candidate;
       }
     }
-    return 'https://www.google.com/search?udm=50&q=';
+    return this.rawGoogleAiUrl('');
   }
 
   private openUrl(url: string): void {

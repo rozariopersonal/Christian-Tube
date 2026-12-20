@@ -230,7 +230,7 @@ class _ContentFilterBarState extends State<ContentFilterBar> {
                               style: TextStyle(
                                 fontSize: 10,
                                 fontWeight: FontWeight.bold,
-                                color: Theme.of(context).colorScheme.onPrimary,
+                                color: tokens.onAccent,
                                 height: 1.0,
                               ),
                             ),
@@ -256,6 +256,7 @@ class _ContentFilterBarState extends State<ContentFilterBar> {
                     children: [
                       if (widget.showAllChip) ...[
                         SearchChipButton(
+                          useOnboardingStyle: true,
                           label: 'All',
                           selected: widget.isAllSelected,
                           onTap: widget.onSelectAll,
@@ -266,6 +267,7 @@ class _ContentFilterBarState extends State<ContentFilterBar> {
                       ],
                       for (var i = 0; i < widget.quickChips.length; i++) ...[
                         SearchChipButton(
+                          useOnboardingStyle: true,
                           label: widget.quickChips[i].label,
                           icon: widget.quickChips[i].icon,
                           selected: widget.quickChips[i].selected,
@@ -278,6 +280,7 @@ class _ContentFilterBarState extends State<ContentFilterBar> {
                       ],
                       for (var i = 0; i < widget.groups.length; i++) ...[
                         SearchChipButton(
+                          useOnboardingStyle: true,
                           label: widget.groups[i].name,
                           maxWidth: 140,
                           leading: GroupAvatar(
@@ -301,8 +304,8 @@ class _ContentFilterBarState extends State<ContentFilterBar> {
                           i < widget.frequentChannels.length;
                           i++) ...[
                         SearchChipButton(
+                          useOnboardingStyle: true,
                           label: widget.frequentChannels[i].name,
-                          maxWidth: 140,
                           leading: ChannelAvatar(
                             avatarUrl: widget.frequentChannels[i].avatarUrl,
                             channelTitle: widget.frequentChannels[i].name,

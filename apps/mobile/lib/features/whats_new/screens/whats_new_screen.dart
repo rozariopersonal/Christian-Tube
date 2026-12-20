@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_markdown/flutter_markdown.dart';
 import '../../../core/theme/app_tokens.dart';
+import '../../../core/utils/formatters.dart';
 import '../models/whats_new_models.dart';
 
 /// Full-page post-update showcase with single-expand accordion cards.
@@ -70,7 +71,7 @@ class _WhatsNewScreenState extends State<WhatsNewScreen> {
                                   borderRadius: BorderRadius.circular(999),
                                 ),
                                 child: Text(
-                                  'Updated to v${widget.release.version}',
+                                  'Updated to ${Formatters.formatAppVersion(widget.release.version)}',
                                   overflow: TextOverflow.ellipsis,
                                   style: TextStyle(
                                     color: accent,

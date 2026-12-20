@@ -1,245 +1,219 @@
 import 'package:flutter/material.dart';
 
 import '../../../core/dimens.dart';
-import '../../../core/layout/adaptivity.dart';
 import '../../../core/theme/app_tokens.dart';
-import '../../../shared/services/reader_fonts_service.dart';
+import '../../../shared/services/reader_appearance.dart';
+import '../../../shared/ui/app_choice_chip.dart';
+import '../../../shared/ui/channel_selection_indicator.dart';
 import '../../../shared/ui/language_meta.dart';
+import '../../../shared/ui/widgets/font_size_stepper_slider.dart';
+import '../../../shared/ui/widgets/line_spacing_selector.dart';
+import '../../../shared/ui/widgets/letter_spacing_selector.dart';
+import '../../../shared/ui/widgets/rounded_action_button.dart';
 import '../../engines/scripture/models/scripture_theme_state.dart';
 
-/// Step 5: Per-language reader fonts for Bible, Books, Articles, and Songs.
-/// Lists all selected languages in stacked sections (no hidden tabs).
 class OnboardingReaderFontsStep extends StatelessWidget {
-  final Set<String> selectedLanguages;
-  final Map<String, String> selectedFontsByLanguage;
-  final double fontSize;
-  final String languageNames;
-  final void Function(String languageCode, String fontId) onSelectFont;
-  final ValueChanged<double> onFontSizeChanged;
-
   const OnboardingReaderFontsStep({
     super.key,
     required this.selectedLanguages,
     required this.selectedFontsByLanguage,
-    required this.fontSize,
-    required this.languageNames,
+    required this.appearance,
+    required this.fontPage,
+    required this.fontLoadStatus,
     required this.onSelectFont,
     required this.onFontSizeChanged,
+    required this.onLineHeightChanged,
+    required this.onLetterSpacingChanged,
+    required this.onRetry,
   });
+  final Set<String> selectedLanguages;
+  final Map<String, String> selectedFontsByLanguage;
+  final ReaderAppearance appearance;
+  final int fontPage;
+  final String fontLoadStatus;
+  final void Function(String, String) onSelectFont;
+  final ValueChanged<double> onFontSizeChanged;
+  final ValueChanged<double> onLineHeightChanged;
+  final ValueChanged<double> onLetterSpacingChanged;
+  final VoidCallback onRetry;
 
   static const Map<String, String> _specimens = {
-    'en':
-        'For God so loved the world, that he gave his only Son, that whoever believes in him should not perish but have eternal life.',
-    'ta':
-        'தேவன், தம்முடைய ஒரேபேறான குமாரனை விசுவாசிக்கிறவன் எவனோ அவன் கெட்டுப்போகாமல் நித்தியஜீவனை அடையும்படிக்கு, அவரைத் தந்தருளினார்.',
-    'hi':
-        'क्योंकि परमेश्वर ने जगत से ऐसा प्रेम रखा कि उसने अपना एकलौता पुत्र दे दिया, ताकि जो कोई उस पर विश्वास करे, वह नाश न हो, परन्तु अनन्त जीवन पाए।',
-    'te':
-        'దేవుడు లోకమును ఎంతో ప్రేమించెను. కాగా ఆయన తన అద్వితీయకుమారునిగా పుట్టిన వానియందు విశ్వాసముంచు ప్రతివాడును నశింపక నిత్యజీవము పొందునట్లు ఆయనను అనుగ్రహించెను.',
-    'kn':
-        'ದೇವರು ಲೋಕವನ್ನು ಎಷ್ಟೋ ಪ್ರೀತಿಸಿ ತನ್ನ ಒಬ್ಬನೇ ಮಗನನ್ನು ಕೊಟ್ಟನು; ಆತನನ್ನು ನಂಬುವ ಒಬ್ಬನಾದರೂ ನಾಶವಾಗದೆ ನಿತ್ಯಜೀವವನ್ನು ಪಡೆಯಬೇಕೆಂದು ಆತನನ್ನು ಕೊಟ್ಟನು.',
-    'ml':
-        'തന്റെ ഏകജാതനായ പുത്രനിൽ വിശ്വസിക്കുന്ന ഏവനും നശിച്ചുപോകാതെ നിത്യജീവൻ പ്രാപിക്കേണ്ടതിന്നു ദൈവം അവനെ നല്കുവാൻ തക്കവണ്ണം ലോകത്തെ സ്നേഹിച്ചു.',
-    'es':
-        'Porque de tal manera amó Dios al mundo, que ha dado a su Hijo unigénito, para que todo aquel que en él cree, no se pierda, mas tenga vida eterna.',
-    'fr':
-        'Car Dieu a tant aimé le monde qu’il a donné son Fils unique, afin que quiconque croit en lui ne périsse point, mais qu’il ait la vie éternelle.',
-    'de':
-        'Also hat Gott die Welt geliebt, dass er seinen eingeborenen Sohn gab, auf dass alle, die an ihn glauben, nicht verloren werden, sondern das ewige Leben haben.',
-    'pt':
-        'Porque Deus amou o mundo de tal maneira que deu o seu Filho unigénito, para que todo aquele que nele crê não pereça, mas tenha a vida eterna.',
+    'en': 'For God so loved the world, that he gave his only Son, that whoever believes in him should not perish but have eternal life.',
+    'ta': 'தேவன், தம்முடைய ஒரேபேறான குமாரனை விசுவாசிக்கிறவன் எவனோ அவன் கெட்டுப்போகாமல் நித்தியஜீவனை அடையும்படிக்கு, அவரைத் தந்தருளினார்.',
+    'hi': 'क्योंकि परमेश्वर ने जगत से ऐसा प्रेम रखा कि उसने अपना एकलौता पुत्र दे दिया, ताकि जो कोई उस पर विश्वास करे, वह नाश न हो, परन्तु अनन्त जीवन पाए।',
+    'te': 'దేవుడు లోకమును ఎంతో ప్రేమించెను. కాగా ఆయన తన అద్వితీయకుమారునిగా పుట్టిన వానియందు విశ్వాసముంచు ప్రతివాడును నశింపక నిత్యజీవము పొందునట్లు ఆయనను అనుగ్రహించెను.',
+    'kn': 'ದೇವರು ಲೋಕವನ್ನು ಎಷ್ಟೋ ಪ್ರೀತಿಸಿ ತನ್ನ ಒಬ್ಬನೇ ಮಗನನ್ನು ಕೊಟ್ಟನು; ಆತನನ್ನು ನಂಬುವ ಒಬ್ಬನಾದರೂ ನಾಶವಾಗದೆ ನಿತ್ಯಜೀವವನ್ನು ಪಡೆಯಬೇಕೆಂದು ಆತನನ್ನು ಕೊಟ್ಟನು.',
+    'ml': 'തന്റെ ഏകജാതനായ പുത്രനിൽ വിശ്വസിക്കുന്ന ഏവനും നശിച്ചുപോകാതെ നിത്യജീവൻ പ്രാപിക്കേണ്ടതിന്നു ദൈവം അവനെ നല്കുവാൻ തക്കവണ്ണം ലോകത്തെ സ്നേഹിച്ചു.',
+    'es': 'Porque de tal manera amó Dios al mundo, que ha dado a su Hijo unigénito, para que todo aquel que en él cree, no se pierda, mas tenga vida eterna.',
+    'fr': 'Car Dieu a tant aimé le monde qu’il a donné son Fils unique, afin que quiconque croit en lui ne périsse point, mais qu’il ait la vie éternelle.',
+    'de': 'Also hat Gott die Welt geliebt, dass er seinen eingeborenen Sohn gab, auf dass alle, die an ihn glauben, nicht verloren werden, sondern das ewige Leben haben.',
+    'pt': 'Porque Deus amou o mundo de tal maneira que deu o seu Filho unigénito, para que todo aquele que nele crê não pereça, mas tenha a vida eterna.',
   };
 
   @override
   Widget build(BuildContext context) {
+    final text = Theme.of(context).textTheme;
     final tokens = context.tokens;
-    final textTheme = Theme.of(context).textTheme;
-    final screenClass = ScreenClass.of(context);
-
-    return AnimatedBuilder(
-      animation: ReaderFontsService.instance,
-      builder: (context, _) {
-        return Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            Text(
-              'Reader Fonts',
-              style: textTheme.titleMedium?.copyWith(
-                fontWeight: FontWeight.w700,
-                color: tokens.onSurface,
-              ),
+    if (fontPage < 0) {
+      return Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Text('Reader Text', style: text.titleMedium),
+          Text(
+            'Applies to Bible, Books, Articles & Songs',
+            style: text.bodyMedium?.copyWith(color: tokens.onSurfaceMuted),
+          ),
+          const SizedBox(height: AppDimens.md),
+          FontSizeStepperSlider(
+            appearance: appearance,
+            onChanged: () => onFontSizeChanged(appearance.fontSize),
+          ),
+          const SizedBox(height: AppDimens.md),
+          LineSpacingSelector(
+            appearance: appearance,
+            onChanged: () => onLineHeightChanged(appearance.lineHeight),
+          ),
+          const SizedBox(height: AppDimens.md),
+          LetterSpacingSelector(
+            appearance: appearance,
+            onChanged: onLetterSpacingChanged,
+          ),
+          const SizedBox(height: AppDimens.md),
+          Text(
+            _specimens[LanguageMeta.canonicalCode(selectedLanguages.first)] ??
+                _specimens['en']!,
+            style: text.bodyMedium?.copyWith(
+              fontSize: appearance.fontSize,
+              height: appearance.lineHeight,
+              letterSpacing: appearance.letterSpacing,
             ),
-            Text(
-              'All fonts for $languageNames — choose one per language.',
-              style: textTheme.bodyMedium?.copyWith(
-                fontSize: 13,
-                color: tokens.onSurfaceMuted,
-              ),
-            ),
-            const SizedBox(height: AppDimens.md),
-            Container(
-              padding: const EdgeInsets.symmetric(
-                horizontal: AppDimens.lg,
-                vertical: AppDimens.md,
-              ),
-              decoration: BoxDecoration(
-                color: tokens.surface,
-                borderRadius: BorderRadius.circular(AppDimens.radiusLg),
-                border: Border.all(color: tokens.surfaceBorder),
-              ),
-              child: Row(
-                children: [
-                  Expanded(
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Text(
-                          'Global Reader Text Size',
-                          style: textTheme.labelLarge?.copyWith(
-                            fontWeight: FontWeight.w700,
-                            color: tokens.onSurface,
-                          ),
-                        ),
-                        Text(
-                          'Applies to Bible, Books, Articles & Songs',
-                          style: textTheme.bodySmall?.copyWith(
-                            color: tokens.onSurfaceMuted,
-                          ),
-                        ),
-                      ],
-                    ),
-                  ),
-                  const SizedBox(width: AppDimens.sm),
-                  OutlinedButton(
-                    style: OutlinedButton.styleFrom(
-                      minimumSize: const Size(32, 32),
-                      tapTargetSize: MaterialTapTargetSize.shrinkWrap,
-                      padding: EdgeInsets.zero,
-                      backgroundColor: tokens.surfaceVariant,
-                      foregroundColor: tokens.onSurface,
-                      side: BorderSide(color: tokens.surfaceBorder),
-                    ),
-                    onPressed: fontSize > 14.0
-                        ? () => onFontSizeChanged(fontSize - 1.0)
-                        : null,
-                    child: const Text('A-'),
-                  ),
-                  SizedBox(
-                    width: 42,
-                    child: Text(
-                      '${fontSize.round()}sp',
-                      textAlign: TextAlign.center,
-                      style: textTheme.labelLarge?.copyWith(
-                        fontWeight: FontWeight.w700,
-                        color: tokens.onSurface,
-                      ),
-                    ),
-                  ),
-                  OutlinedButton(
-                    style: OutlinedButton.styleFrom(
-                      minimumSize: const Size(32, 32),
-                      tapTargetSize: MaterialTapTargetSize.shrinkWrap,
-                      padding: EdgeInsets.zero,
-                      backgroundColor: tokens.surfaceVariant,
-                      foregroundColor: tokens.onSurface,
-                      side: BorderSide(color: tokens.surfaceBorder),
-                    ),
-                    onPressed: fontSize < 26.0
-                        ? () => onFontSizeChanged(fontSize + 1.0)
-                        : null,
-                    child: const Text('A+'),
-                  ),
-                ],
-              ),
-            ),
-            for (final rawLang in selectedLanguages) ...[
-              const SizedBox(height: AppDimens.lg),
-              _LanguageFontSection(
-                languageCode: LanguageMeta.canonicalCode(rawLang),
-                selectedFontId: selectedFontsByLanguage[
-                        LanguageMeta.canonicalCode(rawLang)] ??
-                    ScriptureThemeCatalog.getDefaultFontForLanguage(rawLang),
-                fontSize: fontSize,
-                isCompact: screenClass == ScreenClass.compact,
-                specimen: _specimens[LanguageMeta.canonicalCode(rawLang)] ??
-                    _specimens['en']!,
-                onSelectFont: (fontId) =>
-                    onSelectFont(LanguageMeta.canonicalCode(rawLang), fontId),
-              ),
-            ],
-          ],
-        );
-      },
+          ),
+        ],
+      );
+    }
+    final code = LanguageMeta.canonicalCode(
+      selectedLanguages.elementAt(fontPage),
     );
-  }
-}
-
-class _LanguageFontSection extends StatelessWidget {
-  final String languageCode;
-  final String selectedFontId;
-  final double fontSize;
-  final bool isCompact;
-  final String specimen;
-  final ValueChanged<String> onSelectFont;
-
-  const _LanguageFontSection({
-    required this.languageCode,
-    required this.selectedFontId,
-    required this.fontSize,
-    required this.isCompact,
-    required this.specimen,
-    required this.onSelectFont,
-  });
-
-  @override
-  Widget build(BuildContext context) {
-    final tokens = context.tokens;
-    final textTheme = Theme.of(context).textTheme;
-    final langLabel =
-        LanguageMeta.supportedLanguages[languageCode]?.englishName ??
-            languageCode;
-    final fonts = ScriptureThemeCatalog.getFontsForLanguage(languageCode);
-    final normalizedSelectedId =
-        ReaderFontsService.instance.catalog?.findByIdOrLegacy(selectedFontId)?.id ??
-            selectedFontId;
-    final activeFont = fonts.firstWhere(
-      (f) => f.id == normalizedSelectedId || f.id == selectedFontId,
-      orElse: () => fonts.first,
-    );
-    final resolvedFamily = ScriptureThemeCatalog.resolveFontFamily(
-      activeFont.id,
-      languageCode,
-    );
-
+    final label = LanguageMeta.supportedLanguages[code]?.englishName ?? code;
+    final fonts = ScriptureThemeCatalog.getFontsForLanguage(code);
+    final id = selectedFontsByLanguage[code];
+    final font = fonts.where((f) => f.id == id).firstOrNull ?? fonts.first;
+    final index = fonts.indexOf(font);
+    final specimen = _specimens[code] ?? _specimens['en']!;
+    final family = ScriptureThemeCatalog.resolveFontFamily(font.id, code);
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
+        Text(
+          'Font ${fontPage + 1} of ${selectedLanguages.length}',
+          style: text.labelMedium?.copyWith(color: context.primary),
+        ),
         Row(
           children: [
             Expanded(
               child: Text(
-                '$langLabel Fonts (${fonts.length})',
-                style: textTheme.titleSmall?.copyWith(
-                  fontWeight: FontWeight.w700,
-                  color: tokens.onSurface,
-                ),
+                '$label Fonts (${fonts.length})',
+                style: text.titleMedium?.copyWith(fontWeight: FontWeight.bold),
               ),
             ),
             Container(
               padding: const EdgeInsets.symmetric(
-                horizontal: AppDimens.md,
-                vertical: 2,
+                horizontal: AppDimens.sm,
+                vertical: AppDimens.xs,
               ),
               decoration: BoxDecoration(
                 color: context.primary.withValues(alpha: 0.12),
                 borderRadius: BorderRadius.circular(AppDimens.radiusPill),
               ),
               child: Text(
-                activeFont.name,
-                style: textTheme.labelSmall?.copyWith(
-                  fontWeight: FontWeight.w700,
-                  color: context.primary,
+                font.name,
+                style: text.labelMedium?.copyWith(color: context.primary),
+              ),
+            ),
+          ],
+        ),
+        Text(
+          'Choose a font for $label.',
+          style: text.bodyMedium?.copyWith(color: tokens.onSurfaceMuted),
+        ),
+        const SizedBox(height: AppDimens.sm),
+        Text(
+          'Font family',
+          style: text.labelLarge?.copyWith(color: tokens.onSurfaceMuted),
+        ),
+        Align(
+          alignment: Alignment.centerLeft,
+          child: MenuAnchor(
+            menuChildren: [
+              for (final option in fonts)
+                MenuItemButton(
+                  onPressed: () => onSelectFont(code, option.id),
+                  child: SizedBox(
+                    width: (MediaQuery.sizeOf(context).width - 96).clamp(
+                      120.0,
+                      300.0,
+                    ),
+                    child: Row(
+                      children: [
+                        Expanded(
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Text(option.name, style: text.titleMedium),
+                              Text(
+                                option.subtitle,
+                                style: text.bodyMedium?.copyWith(
+                                  color: tokens.onSurfaceMuted,
+                                ),
+                              ),
+                            ],
+                          ),
+                        ),
+                        ChannelSelectionIndicator(
+                          selected: option.id == font.id,
+                        ),
+                      ],
+                    ),
+                  ),
                 ),
+            ],
+            builder: (context, controller, _) => AppChoiceChip(
+              label: font.name,
+              selected: true,
+              showCheckmark: false,
+              selectionColor: context.primary,
+              avatar: const Icon(Icons.expand_more, size: 16),
+              onSelected: (_) =>
+                  controller.isOpen ? controller.close() : controller.open(),
+            ),
+          ),
+        ),
+        const SizedBox(height: AppDimens.xs),
+        Row(
+          children: [
+            Flexible(
+              child: RoundedActionButton(
+                variant: RoundedActionVariant.text,
+                onPressed: index > 0
+                    ? () => onSelectFont(code, fonts[index - 1].id)
+                    : null,
+                child: const Text('Previous font'),
+              ),
+            ),
+            Expanded(
+              child: Text(
+                '${index + 1} / ${fonts.length}',
+                textAlign: TextAlign.center,
+                style: text.bodySmall?.copyWith(color: tokens.onSurfaceMuted),
+              ),
+            ),
+            Flexible(
+              child: RoundedActionButton(
+                variant: RoundedActionVariant.text,
+                onPressed: index < fonts.length - 1
+                    ? () => onSelectFont(code, fonts[index + 1].id)
+                    : null,
+                child: const Text('Next font'),
               ),
             ),
           ],
@@ -249,10 +223,7 @@ class _LanguageFontSection extends StatelessWidget {
           padding: const EdgeInsets.all(AppDimens.md),
           decoration: BoxDecoration(
             gradient: LinearGradient(
-              colors: [
-                context.primary.withValues(alpha: 0.10),
-                tokens.surface,
-              ],
+              colors: [context.primary.withValues(alpha: 0.10), tokens.surface],
             ),
             borderRadius: BorderRadius.circular(AppDimens.radiusLg),
             border: Border.all(color: context.primary.withValues(alpha: 0.30)),
@@ -261,119 +232,38 @@ class _LanguageFontSection extends StatelessWidget {
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
               Text(
-                'Preview · ${activeFont.name}',
-                style: textTheme.labelSmall?.copyWith(
-                  fontWeight: FontWeight.w700,
-                  color: context.primary,
-                ),
+                'Preview · ${font.name}',
+                style: text.labelMedium?.copyWith(color: context.primary),
               ),
               const SizedBox(height: AppDimens.xs),
-              Text(
-                specimen,
-                style: TextStyle(
-                  fontFamily: resolvedFamily,
-                  fontSize: fontSize,
-                  height: 1.55,
-                  color: tokens.onSurface,
-                ),
+              Stack(
+                alignment: Alignment.center,
+                children: [
+                  Opacity(
+                    opacity: fontLoadStatus == 'ready' ? 1 : 0.2,
+                    child: Text(
+                      specimen,
+                      style: TextStyle(
+                        fontFamily: fontLoadStatus == 'ready' ? family : null,
+                        fontSize: appearance.fontSize,
+                        height: appearance.lineHeight,
+                        letterSpacing: appearance.letterSpacing,
+                        color: tokens.onSurface,
+                      ),
+                    ),
+                  ),
+                  if (fontLoadStatus == 'failed')
+                    RoundedActionButton(
+                      variant: RoundedActionVariant.text,
+                      onPressed: onRetry,
+                      child: const Text('Retry download'),
+                    )
+                  else if (fontLoadStatus != 'ready')
+                    const CircularProgressIndicator(),
+                ],
               ),
             ],
           ),
-        ),
-        const SizedBox(height: AppDimens.sm),
-        GridView.builder(
-          shrinkWrap: true,
-          physics: const NeverScrollableScrollPhysics(),
-          gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
-            crossAxisCount: isCompact ? 1 : 2,
-            mainAxisSpacing: AppDimens.sm,
-            crossAxisSpacing: AppDimens.sm,
-            mainAxisExtent: 64,
-          ),
-          itemCount: fonts.length,
-          itemBuilder: (context, index) {
-            final font = fonts[index];
-            final isSelected = font.id == activeFont.id;
-            final cardFamily = ScriptureThemeCatalog.resolveFontFamily(
-              font.id,
-              languageCode,
-            );
-            return InkWell(
-              borderRadius: BorderRadius.circular(AppDimens.radiusMd),
-              onTap: () => onSelectFont(font.id),
-              child: Container(
-                padding: const EdgeInsets.symmetric(
-                  horizontal: AppDimens.md,
-                  vertical: AppDimens.sm,
-                ),
-                decoration: BoxDecoration(
-                  color: isSelected
-                      ? context.primary.withValues(alpha: 0.08)
-                      : tokens.surface,
-                  borderRadius: BorderRadius.circular(AppDimens.radiusMd),
-                  border: Border.all(
-                    color: isSelected ? context.primary : tokens.surfaceBorder,
-                  ),
-                ),
-                child: Row(
-                  children: [
-                    Expanded(
-                      child: Column(
-                        mainAxisAlignment: MainAxisAlignment.center,
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Text(
-                            font.name,
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
-                            style: textTheme.titleSmall?.copyWith(
-                              fontFamily: cardFamily,
-                              fontWeight: FontWeight.w700,
-                              color: tokens.onSurface,
-                            ),
-                          ),
-                          if (font.subtitle.isNotEmpty)
-                            Text(
-                              font.subtitle,
-                              maxLines: 1,
-                              overflow: TextOverflow.ellipsis,
-                              style: textTheme.bodySmall?.copyWith(
-                                color: tokens.onSurfaceMuted,
-                              ),
-                            ),
-                        ],
-                      ),
-                    ),
-                    const SizedBox(width: AppDimens.sm),
-                    Container(
-                      width: 20,
-                      height: 20,
-                      decoration: BoxDecoration(
-                        shape: BoxShape.circle,
-                        border: Border.all(
-                          width: 2,
-                          color: isSelected
-                              ? context.primary
-                              : tokens.surfaceBorder,
-                        ),
-                      ),
-                      alignment: Alignment.center,
-                      child: isSelected
-                          ? Container(
-                              width: 10,
-                              height: 10,
-                              decoration: BoxDecoration(
-                                shape: BoxShape.circle,
-                                color: context.primary,
-                              ),
-                            )
-                          : null,
-                    ),
-                  ],
-                ),
-              ),
-            );
-          },
         ),
       ],
     );

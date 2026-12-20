@@ -965,13 +965,13 @@ export class MainShellComponent implements OnInit {
   );
 
   readonly showHeaderSearch = computed(() => {
+    const url = this.currentUrl().split(/[?#]/)[0];
+    if (url === '/search' || url === '/bible/search') return false;
     if (this.headerSearch.pageConfig()) return true;
-    const url = this.currentUrl().split('?')[0];
     return (
       url === '/' ||
       url.startsWith('/feed') ||
       url.startsWith('/watch/') ||
-      url.startsWith('/search') ||
       url.startsWith('/shorts') ||
       url.startsWith('/channels/')
     );
@@ -990,7 +990,7 @@ export class MainShellComponent implements OnInit {
     const q = this.searchText().trim().toLowerCase();
     if (!q) return [];
     return this.channels
-      .channels()
+      .rankedChannels()
       .filter((c) => c.title.toLowerCase().includes(q))
       .slice(0, 4);
   });

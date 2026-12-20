@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import '../../../../shared/ui/pill_search_field.dart';
 import '../../../../core/layout/adaptive_sheet_frame.dart';
 import '../../../../core/theme/app_tokens.dart';
 
@@ -106,7 +107,7 @@ class _BooksFilterSheetState extends State<BooksFilterSheet> {
                     Row(
                       children: [
                         Icon(Icons.auto_stories_rounded,
-                            color: tokens.accent, size: 22),
+                            color: tokens.accentText, size: 22),
                         const SizedBox(width: 8),
                         Expanded(
                           child: Text(
@@ -127,7 +128,7 @@ class _BooksFilterSheetState extends State<BooksFilterSheet> {
                             child: Text(
                               'Reset to All',
                               style: TextStyle(
-                                color: tokens.accent,
+                                color: tokens.accentText,
                                 fontWeight: FontWeight.bold,
                                 fontSize: 13,
                               ),
@@ -143,53 +144,9 @@ class _BooksFilterSheetState extends State<BooksFilterSheet> {
                     ),
                     const SizedBox(height: 10),
 
-                    // 3. Search Bar
-                    Container(
-                      height: 42,
-                      decoration: BoxDecoration(
-                        color: tokens.surfaceVariant,
-                        borderRadius: BorderRadius.circular(12),
-                        border: Border.all(color: tokens.surfaceBorder),
-                      ),
-                      padding: const EdgeInsets.symmetric(horizontal: 10),
-                      child: Row(
-                        children: [
-                          Icon(Icons.search_rounded,
-                              color: tokens.onSurfaceMuted, size: 18),
-                          const SizedBox(width: 8),
-                          Expanded(
-                            child: TextField(
-                              controller: _searchController,
-                              style: TextStyle(
-                                color: tokens.onSurface,
-                                fontSize: 13.5,
-                              ),
-                              decoration: InputDecoration(
-                                hintText: 'Search 66 books...',
-                                hintStyle: TextStyle(
-                                  color: tokens.onSurfaceMuted,
-                                  fontSize: 13,
-                                ),
-                                border: InputBorder.none,
-                                isDense: true,
-                                contentPadding: EdgeInsets.zero,
-                              ),
-                            ),
-                          ),
-                          if (_query.isNotEmpty)
-                            GestureDetector(
-                              onTap: () {
-                                _searchController.clear();
-                                setState(() => _query = '');
-                              },
-                              child: Padding(
-                                padding: const EdgeInsets.all(4.0),
-                                child: Icon(Icons.close_rounded,
-                                    color: tokens.onSurfaceMuted, size: 16),
-                              ),
-                            ),
-                        ],
-                      ),
+                    PillSearchField(
+                      controller: _searchController,
+                      hintText: 'Search 66 books...',
                     ),
                     const SizedBox(height: 12),
 

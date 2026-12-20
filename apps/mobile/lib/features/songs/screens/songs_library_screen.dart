@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
+import '../../../shared/ui/pill_search_field.dart';
 import 'package:go_router/go_router.dart';
 
 import '../../../core/analytics/analytics_service.dart';
@@ -10,9 +11,8 @@ import '../../../core/layout/content_width.dart';
 import '../../../core/theme/app_tokens.dart';
 import '../../../shared/services/library_languages_controller.dart';
 import '../../../shared/ui/app_staggered_entrance.dart';
-import '../../../shared/ui/content_filter_bar.dart';
 import '../../../shared/ui/language_meta.dart';
-import '../../../shared/ui/language_picker_sheet.dart';
+import '../../../shared/ui/library_language_chips.dart';
 import '../controllers/songs_library_controller.dart';
 import '../models/song.dart';
 import '../services/songs_catalog_service.dart';
@@ -20,7 +20,7 @@ import '../services/songs_download_manager.dart';
 import '../widgets/song_card.dart';
 
 /// Unified Songbook browser: flat catalog filtered by the shared
-/// [LibraryLanguagesController] via [ContentFilterBar] and searched via FTS5 /
+/// [LibraryLanguagesController] and narrowed by local language chips and searched via FTS5 /
 /// full-lyric matching.
 class SongsLibraryScreen extends StatefulWidget {
   final SongsCatalogService? service;
@@ -69,27 +69,8 @@ class _SongsLibraryScreenState extends State<SongsLibraryScreen> {
     context.push('/song/${song.id}', extra: song);
   }
 
-  void _openLanguageSheet() {
-    final langState = _controller.languageController.state;
-    final counts = _controller.languageCounts;
-    final available = ['All', ...langState.availableLanguages.where((l) => l.toLowerCase() != 'all')];
-    showAdaptiveBottomSheet<void>(
-      context: context,
-      backgroundColor: Colors.transparent,
-      isScrollControlled: true,
-      builder: (_) => LanguagePickerSheet(
-        selectedLanguages: langState.selectedLanguages,
-        availableLanguages: available,
-        itemCounts: counts,
-        onLanguagesSelected: _controller.languageController.selectLanguages,
-        itemNoun: 'songs',
-        headerTitle: 'Songbook Languages',
-      ),
-    );
-  }
-
   String _subtitleLabel(int count) {
-    final langState = _controller.languageController.state;
+    final langState = _controller.pageLanguages.effective;
     final noun = count == 1 ? 'song' : 'songs';
     if (langState.isAllLanguages) return '$count $noun • All Languages';
     if (langState.selectedLanguages.length == 1) {
@@ -124,7 +105,7 @@ class _SongsLibraryScreenState extends State<SongsLibraryScreen> {
         }
         if (_downloadManager.isInstalled) {
           return IconButton(
-            icon: Icon(Icons.offline_pin_rounded, color: tokens.accent),
+            icon: Icon(Icons.offline_pin_rounded, color: tokens.accentText),
             tooltip: 'Songs saved for offline — tap to remove',
             onPressed: () => _onRemoveOffline(context),
           );
@@ -191,19 +172,14 @@ class _SongsLibraryScreenState extends State<SongsLibraryScreen> {
   @override
   Widget build(BuildContext context) {
     return ListenableBuilder(
-      listenable: Listenable.merge([_controller, _controller.languageController]),
+      listenable: _controller,
       builder: (context, _) {
         final state = _controller.state;
         final songs = _controller.searchResults;
         final tokens = context.tokens;
-        final langState = _controller.languageController.state;
         final width = MediaQuery.sizeOf(context).width;
         final collapseActions = needsCollapsedActions(width);
 
-        final availableLangs = langState.availableLanguages
-            .where((l) => l.toLowerCase() != 'all')
-            .toList(growable: false);
-        final activeFilterCount = langState.isAllLanguages ? 0 : 1;
 
         return Scaffold(
           backgroundColor: tokens.background,
@@ -293,30 +269,14 @@ class _SongsLibraryScreenState extends State<SongsLibraryScreen> {
                           SliverToBoxAdapter(
                             child: MaxWidthBox(
                               maxWidth: 1080,
-                              child: _buildSearchField(tokens),
+                              child: _buildSearchField(),
                             ),
                           ),
-                          if (availableLangs.length > 1)
-                            SliverToBoxAdapter(
-                              child: ContentFilterBar(
-                                activeFilterCount: activeFilterCount,
-                                onOpenFilters: _openLanguageSheet,
-                                isAllSelected: langState.isAllLanguages,
-                                onSelectAll: () =>
-                                    _controller.languageController.selectLanguages({'All'}),
-                                quickChips: [
-                                  for (final code in availableLangs)
-                                    FilterQuickChip(
-                                      id: code,
-                                      label: LanguageMeta.fromCode(code).englishName,
-                                      selected: !langState.isAllLanguages &&
-                                          langState.includes(code),
-                                      onTap: () =>
-                                          _controller.languageController.selectLanguages({code}),
-                                    ),
-                                ],
-                              ),
+                          SliverToBoxAdapter(
+                            child: LibraryLanguageChips(
+                              languages: _controller.pageLanguages,
                             ),
+                          ),
                           if (songs.isEmpty)
                             SliverFillRemaining(
                               hasScrollBody: false,
@@ -339,58 +299,22 @@ class _SongsLibraryScreenState extends State<SongsLibraryScreen> {
     );
   }
 
-  Widget _buildSearchField(AppTokens tokens) {
-    final theme = Theme.of(context);
+  Widget _buildSearchField() {
     return Padding(
       padding: const EdgeInsets.fromLTRB(16, 12, 16, 8),
-      child: TextField(
+      child: PillSearchField(
         controller: _searchController,
+        hintText: 'Search songs, lyrics, authors…',
         onChanged: (val) {
           _searchDebounceTimer?.cancel();
           _searchDebounceTimer = Timer(const Duration(milliseconds: 220), () {
-            if (mounted) {
-              _controller.setSearchQuery(val);
-            }
+            if (mounted) _controller.setSearchQuery(val);
           });
         },
-        textInputAction: TextInputAction.search,
-        decoration: InputDecoration(
-          hintText: 'Search songs, lyrics, authors…',
-          hintStyle: theme.textTheme.bodyMedium?.copyWith(
-            color: tokens.onSurfaceMuted,
-          ),
-          prefixIcon: Icon(Icons.search, color: tokens.onSurfaceMuted),
-          suffixIcon: ValueListenableBuilder<TextEditingValue>(
-            valueListenable: _searchController,
-            builder: (context, value, _) {
-              if (value.text.isEmpty) return const SizedBox.shrink();
-              return IconButton(
-                icon: Icon(Icons.clear, color: tokens.onSurfaceMuted),
-                tooltip: 'Clear search',
-                onPressed: () {
-                  _searchDebounceTimer?.cancel();
-                  _searchController.clear();
-                  _controller.setSearchQuery('');
-                },
-              );
-            },
-          ),
-          filled: true,
-          fillColor: tokens.surfaceVariant,
-          contentPadding: const EdgeInsets.symmetric(vertical: 10),
-          enabledBorder: OutlineInputBorder(
-            borderRadius: BorderRadius.circular(9999),
-            borderSide: BorderSide(color: tokens.surfaceBorder, width: 1),
-          ),
-          focusedBorder: OutlineInputBorder(
-            borderRadius: BorderRadius.circular(9999),
-            borderSide: BorderSide(color: tokens.accent, width: 1.5),
-          ),
-          border: OutlineInputBorder(
-            borderRadius: BorderRadius.circular(9999),
-            borderSide: BorderSide(color: tokens.surfaceBorder, width: 1),
-          ),
-        ),
+        onClear: () {
+          _searchDebounceTimer?.cancel();
+          _controller.setSearchQuery('');
+        },
       ),
     );
   }
@@ -485,7 +409,7 @@ class _SongsLibraryScreenState extends State<SongsLibraryScreen> {
                   _searchDebounceTimer?.cancel();
                   _searchController.clear();
                   _controller.setSearchQuery('');
-                  _controller.languageController.selectLanguages({'All'});
+                  _controller.pageLanguages.clear();
                 },
                 child: const Text('Reset Filters'),
               ),

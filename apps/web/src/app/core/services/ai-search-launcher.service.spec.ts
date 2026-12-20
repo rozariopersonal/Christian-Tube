@@ -11,6 +11,39 @@ describe('AiSearchLauncherService', () => {
     service = TestBed.inject(AiSearchLauncherService);
   });
 
+  it('opens Bible search analysis in the same Google AI mode with the question and references', () => {
+    const url = service.buildBibleSearchUrl({
+      userQuery: 'What does God expect from man?',
+      references: ['Micah 6:8', ' Micah 6:8 ', 'Deuteronomy 10:12-13'],
+      responseLanguage: 'Tamil',
+      mode: 'quick',
+    });
+    const parsed = new URL(url);
+    const prompt = parsed.searchParams.get('q') ?? '';
+    expect(parsed.origin + parsed.pathname).toBe('https://www.google.com/search');
+    expect(parsed.searchParams.get('udm')).toBe('50');
+    expect(prompt).toContain('Respond in Tamil.');
+    expect(prompt).toContain('What does God expect from man?');
+    expect(prompt.match(/Micah 6:8/g)).toHaveLength(1);
+    expect(prompt).toContain('Deuteronomy 10:12-13');
+    expect(prompt).toContain('Answer briefly');
+    expect(url.length).toBeLessThanOrEqual(AiSearchLauncherService.MAX_ENCODED_URL_LENGTH);
+  });
+
+  it('uses the verse settings dialog when launching Bible search analysis', () => {
+    const open = vi.spyOn(window, 'open').mockImplementation(() => null);
+    try {
+      service.launchBibleSearch({ userQuery: 'Judas dying', references: ['Matthew 27:3-5', 'Acts 1:18-19'] });
+      expect(service.pendingContext()).toBe('verse');
+      service.confirmFirstLanguage('source');
+      const url = new URL(open.mock.calls[0][0] as string);
+      expect(url.searchParams.get('q')).toContain('Acts 1:18-19');
+      expect(open.mock.calls[0][1]).toBe('_blank');
+    } finally {
+      open.mockRestore();
+    }
+  });
+
   it('builds video summary URL with 8-section study guide and responseLanguage', () => {
     const url = service.buildVideoSummaryUrl({
       videoId: 'abc123XYZ',
@@ -131,17 +164,38 @@ describe('AiSearchLauncherService', () => {
     try {
       service.launchVideoSummary({ videoId: 'video1' });
       expect(service.pendingContext()).toBe('video');
+      expect(open).not.toHaveBeenCalled();
       service.confirmVideoChoice('breakdown', '');
       expect(open).not.toHaveBeenCalled();
       service.confirmVideoChoice('breakdown', 'ta');
       expect(service.pendingContext()).toBeNull();
       service.launchBibleStudy({ reference: 'John 3:16' });
-      service.launchMomentsSummary({ userQuery: 'Faith', moments: [] });
+      expect(service.pendingContext()).toBe('verse');
+      expect(service.askLanguageSelection()).toBe('Tamil');
+      expect(open).toHaveBeenCalledTimes(1);
+      service.confirmFirstLanguage('Tamil');
+      service.launchMomentsSummary({
+        userQuery: 'Faith ~ * + & தமிழ்',
+        moments: [{ videoId: 'moment1', startSeconds: 42 }],
+      });
+      expect(service.pendingContext()).toBe('moments');
+      expect(open).toHaveBeenCalledTimes(2);
+      service.confirmFirstLanguage('Tamil');
       expect(open).toHaveBeenCalledTimes(3);
-      for (const call of open.mock.calls) {
-        const query = new URL(call[0] as string).searchParams.get('q');
+      const expectedContext = ['https://youtu.be/video1', 'John 3:16', 'https://youtu.be/moment1?t=42'];
+      for (const [[url, target, features], context] of open.mock.calls.map((call, index) =>
+        [call, expectedContext[index]] as const)) {
+        const parsed = new URL(url as string);
+        expect(parsed.origin + parsed.pathname).toBe('https://www.google.com/search');
+        expect(parsed.searchParams.get('udm')).toBe('50');
+        expect(target).toBe('_blank');
+        expect(features).toBe('noopener,noreferrer');
+        const query = parsed.searchParams.get('q');
         expect(query?.startsWith('Respond in Tamil.\n')).toBe(true);
+        expect(query).toContain(context);
       }
+      expect(open.mock.calls[2][0]).toContain('Faith+~+%2A+%2B+%26+%E0%AE%A4');
+      expect(new URL(open.mock.calls[2][0] as string).searchParams.get('q')).toContain('Faith ~ * + & தமிழ்');
     } finally {
       open.mockRestore();
     }
@@ -158,6 +212,7 @@ describe('AiSearchLauncherService', () => {
     const open = vi.spyOn(window, 'open').mockImplementation(() => null);
     try {
       restored.launchMomentsSummary({ userQuery: 'Faith', moments: [{ videoId: 'video1', startSeconds: 12 }] });
+      restored.confirmFirstLanguage('source');
       const prompt = new URL(open.mock.calls[0][0] as string).searchParams.get('q') ?? '';
       expect(prompt).toContain('Respond in the language of the question or source material.\n');
       expect(prompt).toContain('https://youtu.be/video1?t=12');

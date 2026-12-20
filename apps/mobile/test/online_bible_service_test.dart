@@ -1,3 +1,4 @@
+import 'package:mobile/shared/ui/bible_translation_list.dart';
 import 'dart:convert';
 import 'dart:io';
 import 'dart:typed_data';
@@ -445,8 +446,10 @@ void main() {
       );
       await tester.pumpAndSettle();
 
+      await tester.enterText(find.byType(TextField), 'NASB');
+      await tester.pumpAndSettle();
       expect(find.text('Unavailable'), findsWidgets);
-      await tester.tap(find.text('NASB').last);
+      await tester.tap(find.byWidgetPredicate((w) => w is BibleVersionSelectionRow && w.version.id == 'NASB'));
       await tester.pumpAndSettle();
       expect(selected, isNull);
     });
@@ -474,11 +477,13 @@ void main() {
       );
       await tester.pumpAndSettle();
 
+      await tester.enterText(find.byType(TextField), 'MSG');
+      await tester.pumpAndSettle();
       OnlineBibleService.markUnavailableForTest('MSG');
       await tester.pump();
       expect(find.text('Temporarily unavailable'), findsOneWidget);
 
-      await tester.tap(find.text('MSG').last);
+      await tester.tap(find.byWidgetPredicate((w) => w is BibleVersionSelectionRow && w.version.id == 'MSG'));
       await tester.pumpAndSettle();
       expect(selected, isNull);
     });

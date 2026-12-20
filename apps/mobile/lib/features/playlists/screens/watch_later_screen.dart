@@ -1,5 +1,6 @@
 import 'package:cached_network_image/cached_network_image.dart';
 import 'package:flutter/material.dart';
+import '../../../core/dimens.dart';
 import 'package:go_router/go_router.dart';
 import '../../../core/layout/content_width.dart';
 import '../../../core/models/video.dart';
@@ -54,6 +55,7 @@ class WatchLaterScreen extends StatelessWidget {
           backgroundColor: tokens.background,
           appBar: AppBar(
             automaticallyImplyLeading: false,
+            titleSpacing: AppDimens.lg,
             title: const Text(
               'Watch Later',
               style: TextStyle(fontWeight: FontWeight.bold),

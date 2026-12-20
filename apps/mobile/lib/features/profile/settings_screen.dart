@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import '../../core/dimens.dart';
 import 'package:package_info_plus/package_info_plus.dart';
 
 import '../../core/layout/adaptivity.dart';
@@ -131,78 +132,89 @@ class _SettingsScreenState extends State<SettingsScreen>
     final isExpanded = screenClass == ScreenClass.expanded;
     final tokens = context.tokens;
 
-    return Scaffold(
-      backgroundColor: tokens.background,
-      appBar: AppBar(
-        automaticallyImplyLeading: false,
-        titleSpacing: 16,
-        title: const Text('Settings & Preferences'),
-        actions: [
-          if (_isSaving)
-            const Padding(
-              padding: EdgeInsets.symmetric(horizontal: 12),
-              child: Center(
-                child: SizedBox(
-                  width: 16,
-                  height: 16,
-                  child: CircularProgressIndicator(strokeWidth: 2),
+    return Theme(
+      data: Theme.of(context).copyWith(
+        listTileTheme: Theme.of(context).listTileTheme.copyWith(
+              titleTextStyle: Theme.of(context).textTheme.titleMedium?.copyWith(
+                    color: tokens.onSurface,
+                    fontWeight: FontWeight.w700,
+                  ),
+            ),
+      ),
+      child: Scaffold(
+        backgroundColor: tokens.background,
+        appBar: AppBar(
+          automaticallyImplyLeading: false,
+          titleSpacing: AppDimens.lg,
+          title: const Text('Settings & Preferences'),
+          actions: [
+            if (_isSaving)
+              const Padding(
+                padding: EdgeInsets.symmetric(horizontal: 12),
+                child: Center(
+                  child: SizedBox(
+                    width: 16,
+                    height: 16,
+                    child: CircularProgressIndicator(strokeWidth: 2),
+                  ),
                 ),
               ),
+            IconButton(
+              icon: const Icon(Icons.qr_code_2_rounded),
+              tooltip: 'Share App & QR Code',
+              onPressed: () => AppShareDialog.show(context, version: _version),
             ),
-          IconButton(
-            icon: const Icon(Icons.qr_code_2_rounded),
-            tooltip: 'Share App & QR Code',
-            onPressed: () => AppShareDialog.show(context, version: _version),
-          ),
-        ],
-        bottom: isExpanded
-            ? null
-            : TabBar(
-                controller: _tabController,
-                labelColor: context.accent,
-                unselectedLabelColor: tokens.onSurfaceMuted,
-                indicatorColor: context.accent,
-                tabs: const [
-                  Tab(
-                    text: 'Appearance',
-                    icon: Icon(Icons.palette_outlined, size: 18),
-                  ),
-                  Tab(
-                    text: 'Content',
-                    icon: Icon(Icons.tune_rounded, size: 18),
-                  ),
-                  Tab(
-                    text: 'App',
-                    icon: Icon(Icons.settings_applications_outlined, size: 18),
-                  ),
-                ],
+          ],
+          bottom: isExpanded
+              ? null
+              : TabBar(
+                  controller: _tabController,
+                  labelColor: context.accent,
+                  unselectedLabelColor: tokens.onSurfaceMuted,
+                  indicatorColor: context.accent,
+                  tabs: const [
+                    Tab(
+                      text: 'Appearance',
+                      icon: Icon(Icons.palette_outlined, size: 18),
+                    ),
+                    Tab(
+                      text: 'Content',
+                      icon: Icon(Icons.tune_rounded, size: 18),
+                    ),
+                    Tab(
+                      text: 'App',
+                      icon:
+                          Icon(Icons.settings_applications_outlined, size: 18),
+                    ),
+                  ],
+                ),
+        ),
+        body: isExpanded
+            ? _buildExpandedMasterDetail(context)
+            : MaxWidthBox(
+                maxWidth: 840,
+                child: TabBarView(
+                  controller: _tabController,
+                  children: [
+                    SettingsAppearanceTab(themeService: widget.themeService),
+                    SettingsContentTab(
+                      authService: widget.authService,
+                      preferenceService: widget.preferenceService,
+                      channelService: widget.channelService,
+                      section: _contentSection,
+                      onSectionChanged: (s) =>
+                          setState(() => _contentSection = s),
+                      onSavingChanged: (saving) =>
+                          setState(() => _isSaving = saving),
+                    ),
+                    SettingsAppTab(
+                      version: _version,
+                      preferenceService: widget.preferenceService,
+                    ),
+                  ],
+                ),
               ),
       ),
-      body: isExpanded
-          ? _buildExpandedMasterDetail(context)
-          : MaxWidthBox(
-              maxWidth: 840,
-              child: TabBarView(
-                controller: _tabController,
-                children: [
-                  SettingsAppearanceTab(themeService: widget.themeService),
-                  SettingsContentTab(
-                    authService: widget.authService,
-                    preferenceService: widget.preferenceService,
-                    channelService: widget.channelService,
-                    section: _contentSection,
-                    onSectionChanged: (s) =>
-                        setState(() => _contentSection = s),
-                    onSavingChanged: (saving) =>
-                        setState(() => _isSaving = saving),
-                  ),
-                  SettingsAppTab(
-                    version: _version,
-                    preferenceService: widget.preferenceService,
-                  ),
-                ],
-              ),
-            ),
     );
   }
 

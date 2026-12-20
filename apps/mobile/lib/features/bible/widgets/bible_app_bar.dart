@@ -5,7 +5,6 @@ import '../models/bible_version.dart';
 import '../controllers/bible_controller.dart';
 import '../../../core/theme/app_tokens.dart';
 import '../../../shared/ui/widgets/reader_appearance_action_button.dart';
-import '../../help/services/tour_target_registry.dart';
 
 class BibleAppBar extends StatelessWidget implements PreferredSizeWidget {
   const BibleAppBar({
@@ -35,17 +34,12 @@ class BibleAppBar extends StatelessWidget implements PreferredSizeWidget {
       elevation: 0,
       iconTheme: IconThemeData(color: appearance.textColor(tokens)),
       title: s.selectedVersion != null
-          ? KeyedSubtree(
-              key: TourTargetRegistry.instance.keyFor(
-                TourKeySlot.bibleVersionPill,
-              ),
-              child: _VersionPicker(
-                selectedVersion: s.selectedVersion!,
-                versions: s.versions,
-                tokens: tokens,
-                onSelect: controller.selectVersion,
-                onManage: onPushManager,
-              ),
+          ? _VersionPicker(
+              selectedVersion: s.selectedVersion!,
+              versions: s.versions,
+              tokens: tokens,
+              onSelect: controller.selectVersion,
+              onManage: onPushManager,
             )
           : Text(
               'Bible',
@@ -62,15 +56,10 @@ class BibleAppBar extends StatelessWidget implements PreferredSizeWidget {
           icon: Icon(Icons.search, color: appearance.textColor(tokens)),
           onPressed: onShowSearch,
         ),
-        KeyedSubtree(
-          key: TourTargetRegistry.instance.keyFor(
-            TourKeySlot.bibleAppearanceBtn,
-          ),
-          child: ReaderAppearanceActionButton(
-            appearance: appearance,
-            color: appearance.textColor(tokens),
-            fontSize: 18,
-          ),
+        ReaderAppearanceActionButton(
+          appearance: appearance,
+          color: appearance.textColor(tokens),
+          fontSize: 18,
         ),
       ],
     );

@@ -49,29 +49,9 @@ class ChannelFollowTile extends StatelessWidget {
         '${Formatters.formatSubscribers(subscriberCount)} followers • $videoCount videos';
 
     final effectiveButton = actionButton ??
-        ElevatedButton(
-          style: ElevatedButton.styleFrom(
-            backgroundColor: isFollowed
-                ? context.accent
-                : tokens.surfaceVariant,
-            foregroundColor: isFollowed
-                ? tokens.onScrim
-                : tokens.onSurface,
-            elevation: 0,
-            padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
-            minimumSize: const Size(0, 36),
-            shape: RoundedRectangleBorder(
-              borderRadius: BorderRadius.circular(20),
-            ),
-          ),
+        ChannelFollowButton(
+          isFollowed: isFollowed,
           onPressed: onToggleFollow,
-          child: Text(
-            isFollowed ? 'Following' : 'Follow',
-            style: const TextStyle(
-              fontSize: 12,
-              fontWeight: FontWeight.bold,
-            ),
-          ),
         );
 
     final cardContent = Container(
@@ -156,5 +136,38 @@ class ChannelFollowTile extends StatelessWidget {
     }
 
     return cardContent;
+  }
+}
+
+class ChannelFollowButton extends StatelessWidget {
+  final bool isFollowed;
+  final VoidCallback? onPressed;
+
+  const ChannelFollowButton({
+    super.key,
+    required this.isFollowed,
+    required this.onPressed,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    final tokens = context.tokens;
+    return ElevatedButton(
+      style: ElevatedButton.styleFrom(
+        backgroundColor: isFollowed ? context.accent : tokens.surfaceVariant,
+        foregroundColor: isFollowed ? tokens.onAccent : tokens.onSurface,
+        elevation: 0,
+        padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
+        minimumSize: const Size(48, 36),
+        tapTargetSize: MaterialTapTargetSize.padded,
+        visualDensity: VisualDensity.standard,
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
+      ),
+      onPressed: onPressed,
+      child: Text(
+        isFollowed ? 'Following' : 'Follow',
+        style: const TextStyle(fontSize: 12, fontWeight: FontWeight.bold),
+      ),
+    );
   }
 }

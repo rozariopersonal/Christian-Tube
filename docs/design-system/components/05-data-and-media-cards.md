@@ -54,6 +54,18 @@ Primary video card across Feed, History, Watch Later, Subscriptions, Channel Det
 3. **`compactRow`** *(Search results, Watch sidebar)*:
    - Horizontal `Row` (`12px` gap): `160px` wide `16:9` thumbnail (`120px` at `320px` viewport) + `Expanded` metadata column (`titleSm` 2 lines + `bodySm` 1 line channel + `bodySm` 1 line views/date) + trailing `AppIconButton(sm, more_vert)`.
 
+### Shared chrome and intentional variants
+- Flutter feed/grid, search, and watch recommendations use `MediaCardTitle` and
+  `VideoThumbnailLabel`; the label sits at bottom-end and Live takes precedence
+  over duration. Search retains multi-select/long press, and recommendations
+  retain their denser horizontal row. All keep 16:9 media.
+- Angular's shared video card uses `ca-avatar` (missing/broken image falls back)
+  and passive `ca-badge` labels. Routes using the shared card inherit these changes
+  without changing navigation, watch progress, or queue/menu actions.
+- Flutter book/audio download cards reuse the two-line title bound (including
+  book cards reached through Downloads search) without changing action pills.
+  Library cover cards, Shorts, and other dedicated list layouts remain separate.
+
 ### Functional API & Behavior
 - **Inputs:** `video: VideoSummary`, `variant: 'grid' | 'list' | 'compactRow'`, `watchProgress?: num`, `menuActions: MenuAction[]`.
 - **Outputs:** `(selected)`, `(channelSelected)`, `(actionSelected)`.

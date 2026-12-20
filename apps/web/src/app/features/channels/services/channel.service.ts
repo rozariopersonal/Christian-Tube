@@ -3,6 +3,9 @@ import { Injectable, computed, effect, inject, signal, untracked } from '@angula
 import { firstValueFrom } from 'rxjs';
 import { ApiService } from '../../../core/api/api.service';
 import { AuthService } from '../../../core/auth/auth.service';
+import { ContentPreferencesService } from '../../../core/services/content-preferences.service';
+import { VideoLibraryService } from '../../videos/services/video-library.service';
+import { rankChannels } from '../models/channel-ranking';
 import { UserSyncService } from '../../../core/services/user-sync.service';
 import {
   Channel,
@@ -37,9 +40,18 @@ export class ChannelService {
   private inFlightSubscriptionsSync: Promise<void> | null = null;
   private subscriptionMutationVersion = 0;
 
+  private readonly library = inject(VideoLibraryService);
+  private readonly prefs = inject(ContentPreferencesService);
+
+  readonly rankedChannels = computed(() => rankChannels(
+    this.channels().filter((channel) => channel.isActive),
+    this.library.currentProfileHistory(),
+    this.prefs.preferredLanguages(),
+  ));
+
   readonly subscribedChannels = computed(() => {
     const ids = new Set(this.subscribedIds());
-    return this.channels().filter((c) => ids.has(c.id));
+    return this.rankedChannels().filter((c) => ids.has(c.id));
   });
 
   constructor() {

@@ -4,8 +4,10 @@ import '../../core/layout/adaptivity.dart';
 import '../../core/layout/content_width.dart';
 import '../../core/theme/app_tokens.dart';
 import 'channel_avatar.dart';
+import 'channel_selection_indicator.dart';
 import 'content_filter_bar.dart';
 import 'group_avatar.dart';
+import 'pill_search_field.dart';
 import 'search_chip_button.dart';
 
 /// Status option displayed inside [ContentFilterSheet].
@@ -67,7 +69,6 @@ class ContentFilterSheet extends StatefulWidget {
   final Set<String> initialChannelIds;
   final List<FilterGroupOption>? groups;
   final Set<String> initialGroupIds;
-  final VoidCallback? onManageChannels;
 
   const ContentFilterSheet({
     super.key,
@@ -80,7 +81,6 @@ class ContentFilterSheet extends StatefulWidget {
     this.initialChannelIds = const {},
     this.groups,
     this.initialGroupIds = const {},
-    this.onManageChannels,
   });
 
   static Future<ContentFilterSheetResult?> show(
@@ -94,7 +94,6 @@ class ContentFilterSheet extends StatefulWidget {
     Set<String> initialChannelIds = const {},
     List<FilterGroupOption>? groups,
     Set<String> initialGroupIds = const {},
-    VoidCallback? onManageChannels,
   }) {
     final isCompact = ScreenClass.of(context).isCompact;
     final tokens = context.tokens;
@@ -116,7 +115,6 @@ class ContentFilterSheet extends StatefulWidget {
         initialChannelIds: initialChannelIds,
         groups: groups,
         initialGroupIds: initialGroupIds,
-        onManageChannels: onManageChannels,
       ),
     );
   }
@@ -127,6 +125,7 @@ class ContentFilterSheet extends StatefulWidget {
 
 class _ContentFilterSheetState extends State<ContentFilterSheet> {
   final TextEditingController _searchController = TextEditingController();
+  final FocusNode _searchFocus = FocusNode();
   late String _status;
   late String _category;
   late Set<String> _selectedChannelIds;
@@ -145,6 +144,7 @@ class _ContentFilterSheetState extends State<ContentFilterSheet> {
   @override
   void dispose() {
     _searchController.dispose();
+    _searchFocus.dispose();
     super.dispose();
   }
 
@@ -197,9 +197,11 @@ class _ContentFilterSheetState extends State<ContentFilterSheet> {
     );
   }
 
-  void _openManageChannels() {
-    Navigator.of(context).pop();
-    widget.onManageChannels?.call();
+  void _setSearchQuery(String query) => setState(() => _searchQuery = query);
+
+  void _clearSearch() {
+    _searchController.clear();
+    _setSearchQuery('');
   }
 
   @override
@@ -228,47 +230,18 @@ class _ContentFilterSheetState extends State<ContentFilterSheet> {
           mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            // Header
-            Padding(
-              padding: const EdgeInsets.fromLTRB(16, 0, 8, 8),
-              child: Row(
-                children: [
-                  Text(
-                    'Filters',
-                    style: theme.textTheme.titleLarge?.copyWith(
-                      fontWeight: FontWeight.bold,
-                      color: tokens.onSurface,
-                    ),
-                  ),
-                  if (stagedCount > 0) ...[
-                    const SizedBox(width: 8),
-                    Container(
-                      padding: const EdgeInsets.symmetric(
-                        horizontal: 8,
-                        vertical: 2,
-                      ),
-                      decoration: BoxDecoration(
-                        color: tokens.accent,
-                        borderRadius: BorderRadius.circular(999),
-                      ),
-                      child: Text(
-                        '$stagedCount',
-                        style: TextStyle(
-                          fontSize: 12,
-                          fontWeight: FontWeight.bold,
-                          color: theme.colorScheme.onPrimary,
-                        ),
-                      ),
-                    ),
-                  ],
-                  const Spacer(),
-                  TextButton(
-                    onPressed: stagedCount > 0 ? _resetStaged : null,
-                    child: const Text('Reset'),
-                  ),
-                ],
+            if (channels != null)
+              Padding(
+                padding: const EdgeInsets.fromLTRB(16, 0, 16, 12),
+                child: PillSearchField(
+                  controller: _searchController,
+                  focusNode: _searchFocus,
+                  hintText: 'Search channels',
+                  onChanged: _setSearchQuery,
+                  onSubmitted: _setSearchQuery,
+                  onClear: _clearSearch,
+                ),
               ),
-            ),
 
             Flexible(
               child: CustomScrollView(
@@ -284,23 +257,13 @@ class _ContentFilterSheetState extends State<ContentFilterSheet> {
                         if (widget.statusOptions.isNotEmpty) ...[
                           Padding(
                             padding: const EdgeInsets.symmetric(horizontal: 16),
-                            child: Text(
-                              'Status',
-                              style: theme.textTheme.labelMedium?.copyWith(
-                                color: tokens.onSurfaceMuted,
-                                fontWeight: FontWeight.w600,
-                              ),
-                            ),
-                          ),
-                          const SizedBox(height: 8),
-                          Padding(
-                            padding: const EdgeInsets.symmetric(horizontal: 16),
                             child: Wrap(
                               spacing: 8,
                               runSpacing: 8,
                               children: [
                                 for (final option in widget.statusOptions)
                                   SearchChipButton(
+                                    useOnboardingStyle: true,
                                     label: option.label,
                                     selected: _status == option.id,
                                     onTap: () =>
@@ -333,6 +296,7 @@ class _ContentFilterSheetState extends State<ContentFilterSheet> {
                               children: [
                                 for (final cat in widget.categories)
                                   SearchChipButton(
+                                    useOnboardingStyle: true,
                                     label: cat,
                                     selected: _category == cat,
                                     onTap: () =>
@@ -368,6 +332,7 @@ class _ContentFilterSheetState extends State<ContentFilterSheet> {
                               children: [
                                 for (final group in widget.groups!)
                                   SearchChipButton(
+                                    useOnboardingStyle: true,
                                     label: group.name,
                                     maxWidth: 180,
                                     leading: GroupAvatar(
@@ -386,114 +351,17 @@ class _ContentFilterSheetState extends State<ContentFilterSheet> {
                           const SizedBox(height: 16),
                         ],
 
-                        // Optional searchable multi-select channel list header
-                        if (channels != null) ...[
+                        if (channels != null && channels.isEmpty)
                           Padding(
-                            padding: const EdgeInsets.symmetric(horizontal: 16),
-                            child: Row(
-                              children: [
-                                Expanded(
-                                  child: Text(
-                                    _selectedChannelIds.isEmpty
-                                        ? 'Channels (${channels.length})'
-                                        : 'Channels (${_selectedChannelIds.length} selected)',
-                                    style:
-                                        theme.textTheme.labelMedium?.copyWith(
-                                      color: tokens.onSurfaceMuted,
-                                      fontWeight: FontWeight.w600,
-                                    ),
-                                  ),
-                                ),
-                                if (widget.onManageChannels != null)
-                                  TextButton(
-                                    onPressed: _openManageChannels,
-                                    style: TextButton.styleFrom(
-                                      visualDensity: VisualDensity.compact,
-                                      padding: const EdgeInsets.symmetric(
-                                          horizontal: 8),
-                                    ),
-                                    child: const Text('Explore channels'),
-                                  ),
-                              ],
+                            padding: const EdgeInsets.fromLTRB(16, 8, 16, 20),
+                            child: Text(
+                              'No followed channels yet.',
+                              textAlign: TextAlign.center,
+                              style: theme.textTheme.bodyMedium?.copyWith(
+                                color: tokens.onSurfaceMuted,
+                              ),
                             ),
                           ),
-                          if (channels.isEmpty)
-                            Padding(
-                              padding:
-                                  const EdgeInsets.fromLTRB(16, 8, 16, 20),
-                              child: Container(
-                                padding: const EdgeInsets.all(16),
-                                decoration: BoxDecoration(
-                                  color: tokens.surfaceVariant,
-                                  borderRadius: BorderRadius.circular(12),
-                                  border:
-                                      Border.all(color: tokens.surfaceBorder),
-                                ),
-                                child: Text(
-                                  'No followed channels yet.',
-                                  textAlign: TextAlign.center,
-                                  style: theme.textTheme.bodyMedium?.copyWith(
-                                    color: tokens.onSurfaceMuted,
-                                  ),
-                                ),
-                              ),
-                            )
-                          else ...[
-                            const SizedBox(height: 6),
-                            Padding(
-                              padding:
-                                  const EdgeInsets.symmetric(horizontal: 16),
-                              child: TextField(
-                                controller: _searchController,
-                                onChanged: (value) =>
-                                    setState(() => _searchQuery = value),
-                                style: TextStyle(color: tokens.onSurface),
-                                decoration: InputDecoration(
-                                  hintText: 'Search channels',
-                                  hintStyle:
-                                      TextStyle(color: tokens.onSurfaceMuted),
-                                  prefixIcon: Icon(
-                                    Icons.search_rounded,
-                                    color: tokens.onSurfaceMuted,
-                                    size: 20,
-                                  ),
-                                  suffixIcon: _searchQuery.isNotEmpty
-                                      ? IconButton(
-                                          icon: Icon(
-                                            Icons.close_rounded,
-                                            color: tokens.onSurfaceMuted,
-                                            size: 18,
-                                          ),
-                                          tooltip: 'Clear search',
-                                          onPressed: () {
-                                            _searchController.clear();
-                                            setState(() => _searchQuery = '');
-                                          },
-                                        )
-                                      : null,
-                                  filled: true,
-                                  fillColor: tokens.surfaceVariant,
-                                  isDense: true,
-                                  contentPadding: const EdgeInsets.symmetric(
-                                    horizontal: 12,
-                                    vertical: 10,
-                                  ),
-                                  enabledBorder: OutlineInputBorder(
-                                    borderRadius: BorderRadius.circular(8),
-                                    borderSide:
-                                        BorderSide(color: tokens.surfaceBorder),
-                                  ),
-                                  focusedBorder: OutlineInputBorder(
-                                    borderRadius: BorderRadius.circular(8),
-                                    borderSide:
-                                        BorderSide(color: tokens.accent),
-                                  ),
-                                ),
-                              ),
-                            ),
-                            const SizedBox(height: 8),
-                          ],
-                        ],
                       ],
                     ),
                   ),
@@ -514,10 +382,7 @@ class _ContentFilterSheetState extends State<ContentFilterSheet> {
                               ),
                               const SizedBox(height: 8),
                               TextButton(
-                                onPressed: () {
-                                  _searchController.clear();
-                                  setState(() => _searchQuery = '');
-                                },
+                                onPressed: _clearSearch,
                                 child: const Text('Clear'),
                               ),
                             ],
@@ -534,51 +399,54 @@ class _ContentFilterSheetState extends State<ContentFilterSheet> {
                             final isSelected =
                                 _selectedChannelIds.contains(channel.id);
                             return Padding(
-                              padding: const EdgeInsets.symmetric(vertical: 2),
-                              child: Material(
-                                color: isSelected
-                                    ? tokens.surfaceVariant
-                                    : tokens.surface,
-                                borderRadius: BorderRadius.circular(10),
-                                clipBehavior: Clip.antiAlias,
-                                child: InkWell(
-                                  onTap: () => _toggleChannel(channel.id),
-                                  child: Padding(
-                                    padding: const EdgeInsets.symmetric(
-                                      horizontal: 10,
-                                      vertical: 8,
-                                    ),
-                                    child: Row(
-                                      children: [
-                                        ChannelAvatar(
-                                          avatarUrl: channel.avatarUrl,
-                                          channelTitle: channel.name,
-                                          radius: 16,
-                                        ),
-                                        const SizedBox(width: 12),
-                                        Expanded(
-                                          child: Text(
-                                            channel.name,
-                                            maxLines: 1,
-                                            overflow: TextOverflow.ellipsis,
-                                            style: theme.textTheme.bodyMedium
-                                                ?.copyWith(
-                                              color: tokens.onSurface,
-                                              fontWeight: isSelected
-                                                  ? FontWeight.w600
-                                                  : FontWeight.normal,
+                              padding: const EdgeInsets.symmetric(vertical: 1),
+                              child: Semantics(
+                                key: ValueKey('filter-channel-${channel.id}'),
+                                checked: isSelected,
+                                child: Material(
+                                  color: isSelected
+                                      ? tokens.surfaceVariant
+                                      : tokens.surface,
+                                  borderRadius: BorderRadius.circular(10),
+                                  clipBehavior: Clip.antiAlias,
+                                  child: InkWell(
+                                    onTap: () => _toggleChannel(channel.id),
+                                    child: Container(
+                                      constraints: const BoxConstraints(
+                                        minHeight: kMinInteractiveDimension,
+                                      ),
+                                      padding: const EdgeInsets.symmetric(
+                                        horizontal: 10,
+                                        vertical: 4,
+                                      ),
+                                      child: Row(
+                                        children: [
+                                          ChannelAvatar(
+                                            avatarUrl: channel.avatarUrl,
+                                            channelTitle: channel.name,
+                                            radius: 16,
+                                          ),
+                                          const SizedBox(width: 12),
+                                          Expanded(
+                                            child: Text(
+                                              channel.name,
+                                              maxLines: 1,
+                                              overflow: TextOverflow.ellipsis,
+                                              style: theme.textTheme.bodyMedium
+                                                  ?.copyWith(
+                                                color: tokens.onSurface,
+                                                fontWeight: isSelected
+                                                    ? FontWeight.w600
+                                                    : FontWeight.normal,
+                                              ),
                                             ),
                                           ),
-                                        ),
-                                        Checkbox(
-                                          value: isSelected,
-                                          activeColor: tokens.accent,
-                                          checkColor:
-                                              theme.colorScheme.onPrimary,
-                                          onChanged: (_) =>
-                                              _toggleChannel(channel.id),
-                                        ),
-                                      ],
+                                          const SizedBox(width: 8),
+                                          ChannelSelectionIndicator(
+                                            selected: isSelected,
+                                          ),
+                                        ],
+                                      ),
                                     ),
                                   ),
                                 ),
@@ -591,30 +459,39 @@ class _ContentFilterSheetState extends State<ContentFilterSheet> {
               ),
             ),
 
-            // Sticky footer CTA
             Container(
               decoration: BoxDecoration(
-                border: Border(
-                  top: BorderSide(color: tokens.surfaceBorder, width: 1),
-                ),
+                border: Border(top: BorderSide(color: tokens.surfaceBorder)),
               ),
               padding: const EdgeInsets.fromLTRB(16, 12, 16, 16),
-              child: FilledButton(
-                style: FilledButton.styleFrom(
-                  backgroundColor: tokens.accent,
-                  foregroundColor: theme.colorScheme.onPrimary,
-                  minimumSize: const Size(double.infinity, 46),
-                  shape: RoundedRectangleBorder(
-                    borderRadius: BorderRadius.circular(10),
+              child: Row(
+                children: [
+                  if (stagedCount > 0) ...[
+                    OutlinedButton(
+                      onPressed: _resetStaged,
+                      style: OutlinedButton.styleFrom(
+                        minimumSize: const Size(0, 48),
+                        shape: const StadiumBorder(),
+                      ),
+                      child: const Text('Reset'),
+                    ),
+                    const SizedBox(width: 8),
+                  ],
+                  Expanded(
+                    child: FilledButton(
+                      style: FilledButton.styleFrom(
+                        backgroundColor: tokens.accent,
+                        foregroundColor: tokens.onAccent,
+                        minimumSize: const Size(0, 48),
+                        shape: const StadiumBorder(),
+                      ),
+                      onPressed: _commit,
+                      child: Text(stagedCount == 0
+                          ? 'Show all ${widget.itemNoun}'
+                          : 'Apply'),
+                    ),
                   ),
-                ),
-                onPressed: _commit,
-                child: Text(
-                  stagedCount == 0
-                      ? 'Show all ${widget.itemNoun}'
-                      : 'Apply ($stagedCount)',
-                  style: const TextStyle(fontWeight: FontWeight.w600),
-                ),
+                ],
               ),
             ),
           ],

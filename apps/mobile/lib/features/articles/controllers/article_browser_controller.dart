@@ -3,9 +3,11 @@ import 'dart:async';
 import 'package:flutter/foundation.dart';
 
 import '../../../shared/services/library_languages_controller.dart';
+import '../../../shared/services/library_page_languages.dart';
 import '../../../shared/ui/language_meta.dart';
 import '../models/wftw_index_entry.dart';
 import '../services/article_sync_service.dart';
+import '../services/article_collections.dart';
 import '../services/wftw_index_service.dart';
 
 /// Function signature for offline full-content article search, injectable for
@@ -60,8 +62,30 @@ class ArticleBrowserState {
 /// Manages article index loading, language filtering, instant + offline FTS5
 /// search, and memoized year grouping for [ArticleBrowserScreen].
 class ArticleBrowserController extends ChangeNotifier {
+  String _collectionFilter = '';
+  bool _favouritesOnly = false;
+  String get collectionFilter => _collectionFilter;
+  bool get favouritesOnly => _favouritesOnly;
+  void setCollectionFilter(String filter) {
+    _collectionFilter = _collectionFilter == filter ? '' : filter;
+    _cachedByYear = null;
+    notifyListeners();
+  }
+
+  void toggleFavourites() {
+    _favouritesOnly = !_favouritesOnly;
+    _cachedByYear = null;
+    notifyListeners();
+  }
+
+  void _onCollectionChanged() {
+    _cachedByYear = null;
+    if (!_disposed) notifyListeners();
+  }
+
   final WftwIndexLoader? _loader;
   final LibraryLanguagesController _langController;
+  late final LibraryPageLanguages pageLanguages;
   final OfflineArticleSearchFn _offlineSearch;
 
   ArticleBrowserState _state = const ArticleBrowserState();
@@ -86,17 +110,18 @@ class ArticleBrowserController extends ChangeNotifier {
         _langController = langController ?? LibraryLanguagesController.instance,
         _offlineSearch =
             offlineSearch ?? ArticleSyncService().searchOfflineContent {
-    _langController.addListener(_onLanguagesChanged);
+    ArticleCollections.instance.addListener(_onCollectionChanged);
+    pageLanguages = LibraryPageLanguages(_langController)
+      ..addListener(_onLanguagesChanged);
   }
 
   LibraryLanguagesController get langController => _langController;
 
   void _onLanguagesChanged() {
     if (_disposed) return;
+    notifyListeners();
     if (_state.query.trim().isNotEmpty) {
       _runOfflineSearch(_state.query.trim());
-    } else {
-      notifyListeners();
     }
   }
 
@@ -123,6 +148,7 @@ class ArticleBrowserController extends ChangeNotifier {
       for (final e in entries) {
         if (e.lang.isNotEmpty) languages.add(e.lang);
       }
+      pageLanguages.setCatalogue(languages);
       _langController.announceLanguages(languages);
 
       _state = _state.copyWith(
@@ -183,7 +209,7 @@ class ArticleBrowserController extends ChangeNotifier {
 
   Future<void> _runOfflineSearch(String trimmedQuery) async {
     final seq = ++_searchSeq;
-    final langState = _langController.state;
+    final langState = pageLanguages.effective;
     final langs = langState.isAllLanguages
         ? null
         : langState.selectedLanguages.map((l) => l.toLowerCase());
@@ -208,14 +234,28 @@ class ArticleBrowserController extends ChangeNotifier {
   }
 
   List<WftwIndexEntry> get langFiltered {
-    final langState = _langController.state;
+    final langState = pageLanguages.effective;
     if (langState.isAllLanguages) return _state.entries;
     return _state.entries.where((e) => langState.includes(e.lang)).toList();
   }
 
   List<WftwIndexEntry> get filteredEntries {
+    final c = ArticleCollections.instance;
+    final entries = _collectionFilter.isNotEmpty || _favouritesOnly
+        ? _state.entries
+        : langFiltered;
+    final base = entries.where((e) {
+      final s = c.state(c.key(e.lang, e.id));
+      final p = ((s['progress'] as Map?)?['percent'] as num?) ?? 0;
+      if (_favouritesOnly && s['favourite'] != true) return false;
+      return switch (_collectionFilter) {
+        'Read later' => s['later'] == true,
+        'In progress' => s['progress'] != null && p < 100,
+        'Completed' => s['completed'] == true,
+        _ => true,
+      };
+    }).toList();
     final q = _state.query.trim().toLowerCase();
-    final base = langFiltered;
     if (q.isEmpty) return base;
 
     final hits = _state.offlineMatchKeys;
@@ -250,7 +290,7 @@ class ArticleBrowserController extends ChangeNotifier {
   }
 
   String get countLabel {
-    final langState = _langController.state;
+    final langState = pageLanguages.effective;
     final count = langFiltered.length;
     if (langState.isAllLanguages) return '$count articles • All';
     if (langState.selectedLanguages.length == 1) {
@@ -260,7 +300,7 @@ class ArticleBrowserController extends ChangeNotifier {
   }
 
   Map<int, List<WftwIndexEntry>> get byYear {
-    final langs = _langController.state.selectedLanguages;
+    final langs = pageLanguages.effective.selectedLanguages;
     if (_cachedByYear != null &&
         _lastEntries == _state.entries &&
         _lastQuery == _state.query &&
@@ -279,8 +319,9 @@ class ArticleBrowserController extends ChangeNotifier {
   @override
   void dispose() {
     _disposed = true;
+    ArticleCollections.instance.removeListener(_onCollectionChanged);
     _searchDebounceTimer?.cancel();
-    _langController.removeListener(_onLanguagesChanged);
+    pageLanguages.dispose();
     super.dispose();
   }
 }

@@ -1,3 +1,5 @@
+import { CaEmptyStateComponent } from '../../../shared/ui/feedback/ca-empty-state.component';
+import { CaErrorStateComponent } from '../../../shared/ui/feedback/ca-error-state.component';
 import {
   ChangeDetectionStrategy,
   Component,
@@ -21,11 +23,17 @@ import {
 } from '../../../shared/ui/language-meta';
 import { ArticlesService } from '../services/articles.service';
 import { formatArticleDate } from '../models/article.model';
+import { ArticleCollectionsService } from '../services/article-collections.service';
+import { ArticleControlsComponent } from '../widgets/article-controls.component';
+import { ArticleProgressComponent } from '../widgets/article-progress.component';
+import { AiSearchLauncherService } from '../../../core/services/ai-search-launcher.service';
+import { CaChipComponent } from '../../../shared/ui/primitives/ca-chip.component';
 
 @Component({
   selector: 'app-articles-browser',
   standalone: true,
-  imports: [
+  imports: [CaEmptyStateComponent, CaErrorStateComponent,
+    ArticleControlsComponent, ArticleProgressComponent, CaChipComponent,
     FormsModule,
     RouterLink,
     LanguageDropdownComponent,
@@ -51,13 +59,9 @@ import { formatArticleDate } from '../models/article.model';
           }
 
           <div class="lang-strip">
-            <button
-              type="button"
-              class="pill-chip"
-              [class.active]="isAllQuickSelected()"
-              (click)="selectAllQuickLanguages()"
-            >
-              All
+            <button type="button" class="pill-chip" [class.active]="favourites()"
+              [attr.aria-pressed]="favourites()" (click)="favourites.set(!favourites())">
+              <span class="material-symbols-rounded" aria-hidden="true">favorite</span> Favourites
             </button>
             @for (code of quickLanguages(); track code) {
               <button
@@ -81,6 +85,19 @@ import { formatArticleDate } from '../models/article.model';
           />
         </div>
       </header>
+      @if (collections.guestAvailable()) {
+        <div class="collection-filters">
+          <span>Merge guest article collections?</span>
+          <ca-chip label="Merge" variant="action" (clicked)="collections.mergeGuestCollections()" />
+          <ca-chip label="Dismiss" variant="action" (clicked)="collections.dismissGuestMerge()" />
+        </div>
+      }
+      <div class="status-filters">
+        @for (label of ['Read later', 'In progress', 'Completed']; track label) {
+          <button type="button" class="pill-chip" [class.active]="filter() === label"
+            [attr.aria-pressed]="filter() === label" (click)="filter.set(filter() === label ? '' : label)">{{ label }}</button>
+        }
+      </div>
 
       <div class="year-strip">
         @for (y of years(); track y) {
@@ -96,7 +113,8 @@ import { formatArticleDate } from '../models/article.model';
       </div>
 
       @if (articlesService.loading() && articlesService.entries().length === 0) {
-        <div class="articles-grid" aria-label="Loading articles">
+        <span class="sr-only" role="status">Loading articles</span>
+        <div class="articles-grid" aria-busy="true" aria-hidden="true">
           @for (_ of skeletons; track $index) {
             <div class="article-card skeleton-card" aria-hidden="true">
               <div class="card-top">
@@ -109,38 +127,31 @@ import { formatArticleDate } from '../models/article.model';
           }
         </div>
       } @else if (articlesService.error()) {
-        <div class="status-msg ca-text-swap">
-          <p>{{ articlesService.error() }}</p>
-          <button
-            type="button"
-            class="pill-chip active"
-            (click)="articlesService.loadIndex()"
-          >
-            Retry
-          </button>
-        </div>
+        <ca-error-state title="Could not load articles" [message]="articlesService.error() ?? ''" (retry)="articlesService.loadIndex()" />
       } @else if (filteredArticles().length === 0) {
-        <p class="status-msg ca-text-swap">No articles match your filter.</p>
+        <ca-empty-state icon="article" [title]="articlesService.entries().length === 0 ? 'No articles available.' : 'No articles match your filter.'" />
       } @else {
+        @if (search().trim()) {
+          <ca-chip label="Ask AI about these articles" variant="action" leadingIcon="auto_awesome"
+            (clicked)="askResults()" />
+        }
         <div class="articles-grid">
           @for (item of visibleArticles(); track item.id + ':' + item.lang) {
-            <a
+            <article
               class="article-card ca-interactive-card"
               [class.ca-stagger-item]="$index < 8"
               [style.--stagger-i]="$index"
-              [routerLink]="['/article', item.id]"
-              [queryParams]="{ lang: item.lang }"
             >
+                  <app-article-progress [percent]="collections.get(collections.key(item.lang, item.id)).progress?.percent ?? 0" />
+                <div class="article-heading">
+                  <a class="article-title" [routerLink]="['/article', item.id]" [queryParams]="{ lang: item.lang }">{{ item.title }}</a>
+                </div>
               <div class="card-top">
                 <span class="date-badge">{{ formatDate(item.date) }}</span>
+                <app-article-controls [articleKey]="collections.key(item.lang, item.id)" />
                 <span class="lang-tag">{{ item.lang.toUpperCase() }}</span>
               </div>
-              <h2 class="article-title">{{ item.title }}</h2>
-              <span class="read-more">
-                Read article
-                <span class="material-symbols-rounded arrow">arrow_forward</span>
-              </span>
-            </a>
+            </article>
           }
         </div>
 
@@ -160,6 +171,9 @@ import { formatArticleDate } from '../models/article.model';
         padding-top: 16px;
         padding-bottom: 32px;
       }
+      .collection-filters { display:flex; flex-wrap:wrap; gap:8px; margin-bottom:12px; }
+      .status-filters { display:flex; justify-content:space-between; align-items:center; gap:8px; flex-wrap:wrap; margin-bottom:12px; }
+      .lang-strip .material-symbols-rounded { font-size:16px; vertical-align:middle; }
 
       .page-head {
         display: flex;
@@ -239,8 +253,8 @@ import { formatArticleDate } from '../models/article.model';
       }
 
       .article-card {
-        display: flex;
-        flex-direction: column;
+        display: grid;
+        grid-template-columns: auto minmax(0, 1fr);
         gap: 8px;
         padding: 14px 16px;
         border-radius: var(--radius-md);
@@ -249,6 +263,9 @@ import { formatArticleDate } from '../models/article.model';
         transition: border-color 150ms ease;
       }
 
+      .article-card > app-article-progress { grid-row:span 2; align-self:center; }
+      .article-heading { display:flex; align-items:flex-start; }
+
       .article-card:hover {
         border-color: var(--accent);
       }
@@ -256,7 +273,7 @@ import { formatArticleDate } from '../models/article.model';
       .card-top {
         display: flex;
         align-items: center;
-        justify-content: space-between;
+        flex-wrap: wrap;
         gap: 8px;
       }
 
@@ -345,6 +362,13 @@ import { formatArticleDate } from '../models/article.model';
   ],
 })
 export class ArticlesBrowserComponent implements OnInit {
+  readonly collections = inject(ArticleCollectionsService);
+  private readonly ai = inject(AiSearchLauncherService);
+  readonly filter = signal('');
+  readonly favourites = signal(false);
+  askResults(): void {
+    this.ai.launchArticles(this.search(), this.filteredArticles().slice(0, 8).map(a => this.articlesService.articlePublicUrl(a.id, a.lang)));
+  }
   readonly articlesService = inject(ArticlesService);
   readonly screen = inject(ScreenClassService);
   private readonly prefs = inject(ContentPreferencesService);
@@ -437,7 +461,13 @@ export class ArticlesBrowserComponent implements OnInit {
     const yr = this.selectedYear();
 
     return this.articlesService.entries().filter((a) => {
+      const s = this.collections.get(this.collections.key(a.lang, a.id));
+      const f = this.filter();
+      if (this.favourites() && !s.favourite) return false;
+      if (f === 'Read later' && !s.later || f === 'Completed' && !s.completed ||
+          f === 'In progress' && (!s.progress || s.progress.percent >= 100)) return false;
       if (
+        !f && !this.favourites() &&
         !allLangs &&
         !langSet.has(canonicalLanguageCode(a.lang).toLowerCase())
       ) {

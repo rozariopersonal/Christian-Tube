@@ -1,5 +1,6 @@
 import 'package:cached_network_image/cached_network_image.dart';
 import 'package:flutter/material.dart';
+import '../../../core/dimens.dart';
 import 'package:go_router/go_router.dart';
 import '../../../core/layout/content_width.dart';
 import '../../../core/models/playlist.dart';
@@ -118,6 +119,7 @@ class PlaylistsScreen extends StatelessWidget {
           backgroundColor: tokens.background,
           appBar: AppBar(
             automaticallyImplyLeading: false,
+            titleSpacing: AppDimens.lg,
             title: const Text(
               'Playlists',
               style: TextStyle(fontWeight: FontWeight.bold),
@@ -283,7 +285,7 @@ class _PlaylistTile extends StatelessWidget {
             ),
             if (onPlayAll != null)
               IconButton(
-                icon: Icon(Icons.play_arrow_rounded, color: context.accent),
+                icon: Icon(Icons.play_arrow_rounded, color: context.tokens.accentText),
                 tooltip: 'Play All',
                 onPressed: onPlayAll,
                 visualDensity: VisualDensity.compact,

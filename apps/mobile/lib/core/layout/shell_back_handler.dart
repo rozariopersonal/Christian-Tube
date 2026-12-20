@@ -88,15 +88,7 @@ class ShellBackHandler extends StatelessWidget {
       context.go('/playlists');
       return;
     }
-    if (path.startsWith('/curated-videos/') ||
-        path.startsWith('/video-groups')) {
-      context.go('/curated-videos');
-      return;
-    }
     if (path.startsWith('/channels') ||
-        path.startsWith('/curated-videos') ||
-        path.startsWith('/submit-video') ||
-        path.startsWith('/request-video') ||
         path.startsWith('/search') ||
         path.startsWith('/watch')) {
       context.go('/feed');
@@ -124,10 +116,11 @@ class ShellBackHandler extends StatelessWidget {
       context.go('/audio');
       return;
     }
-    if (path == '/help' || path.startsWith('/help/')) {
+    if (path.startsWith('/profile/settings/') || path == '/profile/ask-ai') {
       context.go('/profile');
       return;
     }
+
     if (path.startsWith('/downloads') ||
         path.startsWith('/history') ||
         path.startsWith('/settings') ||

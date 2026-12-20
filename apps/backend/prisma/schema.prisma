@@ -200,7 +200,9 @@ model Channel {
   subscriberCount String?
   category        String?
   language        String?
+  languages       String[]       @default([])
   isActive        Boolean        @default(true)
+  noticePending   Boolean        @default(false)
   syncCursor      String?
   syncStatus      String         @default("IDLE")
   lastSyncedAt    DateTime?
@@ -753,4 +755,50 @@ model DiscoveryNudgeEvent {
   @@index([actorId, featureKey, shownAt])
   @@index([cohort, status, shownAt])
   @@index([featureKey, status])
+}
+
+// Only pending notification handoffs are stored; settled rows are removed.
+model WebSubPushPending {
+  videoId   String @id
+  channelId String
+}
+
+model ContentNotice {
+  id          String   @id
+  kind        String
+  targetId   String
+  targetName String
+  articleLanguage String?
+  releaseRevision String?
+  articleScope String?
+  publishedAt DateTime @default(now())
+  followers   String[]
+  nextAttempt DateTime?
+  expiresAt   DateTime
+  cursor      String   @default("")
+  attempts    Int      @default(0)
+  retryIds    String[] @default([])
+  batchEnd    String   @default("")
+  batchFull   Boolean  @default(false)
+
+  @@index([publishedAt])
+  @@index([nextAttempt])
+}
+
+model ChannelRevocation {
+  channelId String   @id
+  removedAt DateTime
+}
+
+model ArticleNoticeCheckpoint {
+  scope    String @id
+  revision String
+  seen     Json
+}
+
+model ArticleNoticeReceipt {
+  scope    String
+  revision String
+
+  @@id([scope, revision])
 }

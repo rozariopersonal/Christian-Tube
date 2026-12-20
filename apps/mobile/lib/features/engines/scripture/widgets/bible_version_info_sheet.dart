@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import '../../../../core/layout/adaptivity.dart';
+import '../../../../core/layout/content_width.dart';
 import '../../../../core/theme/app_tokens.dart';
 import '../models/bible_version_meta.dart';
 
@@ -33,7 +34,7 @@ class BibleVersionInfoSheet extends StatelessWidget {
       );
     }
 
-    return showModalBottomSheet<void>(
+    return showAdaptiveBottomSheet<void>(
       context: context,
       isScrollControlled: true,
       backgroundColor: Colors.transparent,
@@ -167,7 +168,7 @@ class BibleVersionInfoSheet extends StatelessWidget {
                   child: Text(
                     'Default Translation',
                     style: TextStyle(
-                      color: tokens.accent,
+                      color: tokens.accentText,
                       fontWeight: FontWeight.w600,
                       fontSize: 12,
                     ),
@@ -244,7 +245,7 @@ class BibleVersionInfoSheet extends StatelessWidget {
               child: Text(
                 meta.sourceUrl!,
                 style: TextStyle(
-                  color: tokens.accent,
+                  color: tokens.accentText,
                   fontSize: 12,
                   decoration: TextDecoration.underline,
                 ),

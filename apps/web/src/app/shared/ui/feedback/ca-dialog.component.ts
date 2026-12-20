@@ -1,19 +1,21 @@
-import { ChangeDetectionStrategy, Component, HostListener, input, output } from '@angular/core';
+import { ChangeDetectionStrategy, Component, input, output } from '@angular/core';
+import { NativeModalDirective } from '../native-modal.directive';
 import { CaButtonComponent } from '../primitives/ca-button.component';
 
 @Component({
   selector: 'ca-dialog',
   standalone: true,
-  imports: [CaButtonComponent],
+  imports: [CaButtonComponent, NativeModalDirective],
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
     @if (open()) {
-      <div class="ca-dialog-backdrop" (click)="onBackdrop()">
-        <div
+      <dialog appNativeModal
           class="ca-dialog-panel"
           [attr.role]="tone() === 'danger' ? 'alertdialog' : 'dialog'"
-          aria-modal="true"
-          (click)="$event.stopPropagation()"
+          [attr.aria-label]="title()"
+          [attr.aria-description]="message()"
+          [modalDismissible]="dismissible() && !loading()"
+          (modalDismiss)="cancelled.emit()"
         >
           @if (icon() || tone() === 'danger') {
             <span
@@ -47,25 +49,22 @@ import { CaButtonComponent } from '../primitives/ca-button.component';
               (clicked)="confirmed.emit()"
             />
           </div>
-        </div>
-      </div>
+      </dialog>
     }
   `,
   styles: [
     `
-      .ca-dialog-backdrop {
-        position: fixed;
-        inset: 0;
-        z-index: var(--z-modal-backdrop);
-        background-color: var(--barrier);
-        display: flex;
-        align-items: center;
-        justify-content: center;
-        padding: var(--space-4);
-      }
+      dialog:not([open]) { display: none; }
+      dialog::backdrop { background-color: var(--barrier); }
 
       .ca-dialog-panel {
-        width: min(440px, 100%);
+        position: fixed;
+        inset: 0;
+        margin: auto;
+        width: min(440px, calc(100% - 2 * var(--space-4)));
+        height: fit-content;
+        max-height: 90dvh;
+        overscroll-behavior: contain;
         background-color: var(--surface-elevated);
         color: var(--on-surface);
         border: var(--border-hairline) solid var(--surface-border);
@@ -130,17 +129,4 @@ export class CaDialogComponent {
 
   readonly confirmed = output<void>();
   readonly cancelled = output<void>();
-
-  @HostListener('document:keydown.escape')
-  protected onEscape(): void {
-    if (this.open() && this.dismissible() && !this.loading()) {
-      this.cancelled.emit();
-    }
-  }
-
-  protected onBackdrop(): void {
-    if (this.dismissible() && !this.loading()) {
-      this.cancelled.emit();
-    }
-  }
 }

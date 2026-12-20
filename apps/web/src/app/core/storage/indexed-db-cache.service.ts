@@ -15,6 +15,12 @@ const STORE_NAME = 'assets';
 export class IndexedDbCacheService {
   private dbPromise: Promise<IDBDatabase | null> | null = null;
 
+  async close(): Promise<void> {
+    const db = await this.dbPromise;
+    db?.close();
+    this.dbPromise = null;
+  }
+
   private openDb(): Promise<IDBDatabase | null> {
     if (typeof indexedDB === 'undefined') {
       return Promise.resolve(null);

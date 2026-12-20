@@ -1,3 +1,9 @@
+import {
+  SelectedBibleVerse,
+  verseSelectionKey,
+  verseSelectionReference,
+  verseSelectionText,
+} from '../models/bible-verse-selection';
 import { NgTemplateOutlet } from '@angular/common';
 import {
   AfterViewInit,
@@ -55,11 +61,9 @@ import { BibleStudySheetComponent } from '../components/bible-study-sheet.compon
 import {
   InlineToolbarAnchor,
   computeElementToolbarAnchor,
-  computeInlineToolbarAnchor,
 } from '../../../shared/ui/text-highlight.util';
 import { TextSelectionPopoverComponent } from '../../../shared/ui/text-selection-popover.component';
-import { ReaderAutoFullscreenToggleComponent } from '../../../shared/ui/reader-auto-fullscreen-toggle.component';
-import { BIBLE_VERSIONS, BibleVerse } from '../models/bible.model';
+import { BIBLE_VERSIONS, BOOK_ABBREVS, BibleVerse } from '../models/bible.model';
 import { BibleReaderStateService } from '../services/bible-reader-state.service';
 import { BibleService } from '../services/bible.service';
 
@@ -150,44 +154,24 @@ interface AppendedBibleChapter {
               type="button"
               class="tb-action-btn"
               aria-label="More reader options"
-              title="Bookmarks, Share & Search"
+              title="Bookmarks & Search"
               (click)="menuOpen.set(!menuOpen())"
             >
               <span class="material-symbols-rounded">more_vert</span>
             </button>
             @if (menuOpen()) {
               <div class="overflow-menu" (click)="menuOpen.set(false)">
-                <button
-                  type="button"
-                  class="menu-item"
-                  (click)="openBookPicker('books')"
-                >
+                <button type="button" class="menu-item" (click)="openBookPicker('books')">
                   <span class="material-symbols-rounded">menu_book</span>
                   Books &amp; Chapters
                 </button>
-                <button
-                  type="button"
-                  class="menu-item"
-                  (click)="submitTopbarSearch()"
-                >
+                <button type="button" class="menu-item" (click)="submitTopbarSearch()">
                   <span class="material-symbols-rounded">search</span>
                   Search Bible
                 </button>
-                <button
-                  type="button"
-                  class="menu-item"
-                  (click)="showBookmarks.set(true)"
-                >
+                <button type="button" class="menu-item" (click)="showBookmarks.set(true)">
                   <span class="material-symbols-rounded">bookmarks</span>
                   Bookmarks
-                </button>
-                <button
-                  type="button"
-                  class="menu-item"
-                  (click)="sharePassage()"
-                >
-                  <span class="material-symbols-rounded">share</span>
-                  Share Chapter
                 </button>
               </div>
             }
@@ -205,14 +189,10 @@ interface AppendedBibleChapter {
               />
 
               @if (
-                !screen.isCompact() &&
-                !bible.loading() &&
-                !bible.error() &&
-                displayVerseCount() > 0
+                !screen.isCompact() && !bible.loading() && !bible.error() && displayVerseCount() > 0
               ) {
                 <span class="bar-meta">
-                  {{ displayBookNumber() <= 39 ? 'OT' : 'NT' }} ·
-                  {{ displayVerseCount() }} verses ·
+                  {{ displayBookNumber() <= 39 ? 'OT' : 'NT' }} · {{ displayVerseCount() }} verses ·
                   {{ displayReadingMinutes() }} min read
                 </span>
               }
@@ -242,26 +222,10 @@ interface AppendedBibleChapter {
                 <button
                   type="button"
                   class="icon-btn"
-                  title="Share chapter link"
-                  (click)="sharePassage()"
-                >
-                  <span class="material-symbols-rounded">share</span>
-                </button>
-                <button
-                  type="button"
-                  class="icon-btn"
                   title="Bookmarks"
                   (click)="showBookmarks.set(true)"
                 >
                   <span class="material-symbols-rounded">bookmarks</span>
-                </button>
-                <button
-                  type="button"
-                  class="icon-btn"
-                  title="Focus mode (F)"
-                  (click)="immersive.set(true)"
-                >
-                  <span class="material-symbols-rounded">fullscreen</span>
                 </button>
               } @else {
                 <div class="menu-wrap">
@@ -276,46 +240,18 @@ interface AppendedBibleChapter {
                   @if (menuOpen()) {
                     <div class="overflow-menu" (click)="menuOpen.set(false)">
                       @if (screen.collapseAppBarActions()) {
-                        <button
-                          type="button"
-                          class="menu-item"
-                          (click)="submitTopbarSearch()"
-                        >
+                        <button type="button" class="menu-item" (click)="submitTopbarSearch()">
                           <span class="material-symbols-rounded">search</span>
                           Search Bible
                         </button>
-                        <button
-                          type="button"
-                          class="menu-item"
-                          (click)="showAppearance.set(true)"
-                        >
+                        <button type="button" class="menu-item" (click)="showAppearance.set(true)">
                           <span class="material-symbols-rounded">text_fields</span>
                           Appearance (Aa)
                         </button>
                       }
-                      <button
-                        type="button"
-                        class="menu-item"
-                        (click)="showBookmarks.set(true)"
-                      >
+                      <button type="button" class="menu-item" (click)="showBookmarks.set(true)">
                         <span class="material-symbols-rounded">bookmarks</span>
                         Bookmarks
-                      </button>
-                      <button
-                        type="button"
-                        class="menu-item"
-                        (click)="sharePassage()"
-                      >
-                        <span class="material-symbols-rounded">share</span>
-                        Share Chapter
-                      </button>
-                      <button
-                        type="button"
-                        class="menu-item"
-                        (click)="immersive.set(true)"
-                      >
-                        <span class="material-symbols-rounded">fullscreen</span>
-                        Focus Mode
                       </button>
                     </div>
                   }
@@ -337,9 +273,9 @@ interface AppendedBibleChapter {
 
       <div
         class="bible-layout"
-        [class.has-sidebar]="screen.isMediumOrExpanded() && !immersive() && bible.books().length > 0"
+        [class.has-sidebar]="screen.isDesktop() && !immersive() && bible.books().length > 0"
       >
-        @if (screen.isMediumOrExpanded() && !immersive() && bible.books().length > 0) {
+        @if (screen.isDesktop() && !immersive() && bible.books().length > 0) {
           <app-bible-sidebar
             [books]="bible.books()"
             [currentBookNumber]="displayBookNumber()"
@@ -350,31 +286,97 @@ interface AppendedBibleChapter {
           />
         }
 
-        <div class="reader-body">
-        @if (bible.loading()) {
-          <p class="status-msg">
-            Loading {{ bible.currentBook().name }} {{ bible.chapter() }}...
-          </p>
-        } @else if (bible.error()) {
-          <div class="error-card">
-            <p>{{ bible.error() }}</p>
-            <button type="button" class="pill-chip active" (click)="bible.init()">
-              Retry
-            </button>
-          </div>
-        } @else if (spreadMode()) {
-          @if (bible.fallbackNotice()) {
-            <p class="status-msg">{{ bible.fallbackNotice() }}</p>
-          }
-          <div class="spread-viewport" #spreadViewport>
-            <div
-              class="spread-track"
-              [attr.data-cols]="effectiveCols()"
-              [class.paragraph-mode]="appearance.bibleLayout() === 'paragraph'"
+        <div class="reader-body" [class.reader-content-measure]="!spreadMode()">
+          @if (bible.loading()) {
+            <p class="status-msg">
+              Loading {{ bible.currentBook().name }} {{ bible.chapter() }}...
+            </p>
+          } @else if (bible.error()) {
+            <div class="error-card">
+              <p>{{ bible.error() }}</p>
+              <button type="button" class="pill-chip active" (click)="bible.init()">Retry</button>
+            </div>
+          } @else if (spreadMode()) {
+            @if (bible.fallbackNotice()) {
+              <p class="status-msg">{{ bible.fallbackNotice() }}</p>
+            }
+            <div class="spread-viewport" #spreadViewport>
+              <div
+                class="spread-track"
+                [attr.data-cols]="effectiveCols()"
+                [class.paragraph-mode]="appearance.bibleLayout() === 'paragraph'"
+                [attr.data-chapter-book]="bible.bookNumber()"
+                [attr.data-chapter-num]="bible.chapter()"
+                [attr.data-chapter-name]="bible.currentBook().name"
+                [attr.data-verse-count]="bible.verses().length"
+                [style.font-family]="appearance.activeFont().cssFamily"
+                [style.font-size.px]="appearance.fontSize()"
+                [style.line-height]="appearance.lineHeight()"
+                [style.letter-spacing.em]="appearance.letterSpacing()"
+                (dblclick)="lookupFromSelection()"
+              >
+                <ng-container [ngTemplateOutlet]="bibleVersesTpl" />
+              </div>
+            </div>
+            <app-reader-spread-footer
+              [label]="spreadFooterLabel()"
+              [showChapterPicker]="true"
+              (openChapterPicker)="openBookPicker('books')"
+              [page]="spreadPage()"
+              [totalPages]="spreadTotalPages()"
+              [hasPrevChapter]="hasPrevChapter()"
+              [hasNextChapter]="hasNextChapter()"
+              (prevPage)="goToSpreadPage(spreadPage() - 1)"
+              (nextPage)="goToSpreadPage(spreadPage() + 1)"
+            />
+          } @else {
+            @if (hasPrevChapter()) {
+              <div class="top-scroll-sentinel">
+                <button
+                  type="button"
+                  class="load-prev-btn"
+                  [disabled]="loadingPrev()"
+                  (click)="prependPrevChapter()"
+                >
+                  @if (loadingPrev()) {
+                    <span>Loading {{ prevChapterLabel() }}...</span>
+                  } @else {
+                    <span class="material-symbols-rounded">arrow_upward</span>
+                    <span>{{ prevChapterLabel() }}</span>
+                  }
+                </button>
+              </div>
+            }
+
+            @for (extra of prependedChapters(); track extra.bookNumber + ':' + extra.chapter) {
+              <ng-container
+                [ngTemplateOutlet]="extraChapterTpl"
+                [ngTemplateOutletContext]="{ $implicit: extra, isPrepended: true }"
+              />
+            }
+
+            @if (bible.fallbackNotice()) {
+              <p class="status-msg">{{ bible.fallbackNotice() }}</p>
+            }
+
+            @if (bible.compareVersions().length > 0) {
+              <div class="parallel-col-headers">
+                @for (verId of activeCompareIds(); track verId) {
+                  <span class="parallel-header-pill">{{ versionLabel(verId) }}</span>
+                }
+              </div>
+            }
+
+            <article
+              class="verses-flow"
               [attr.data-chapter-book]="bible.bookNumber()"
               [attr.data-chapter-num]="bible.chapter()"
               [attr.data-chapter-name]="bible.currentBook().name"
               [attr.data-verse-count]="bible.verses().length"
+              [class.paragraph-mode]="
+                appearance.bibleLayout() === 'paragraph' && bible.compareVersions().length === 0
+              "
+              [attr.data-cols]="bible.compareVersions().length === 0 ? effectiveCols() : 1"
               [style.font-family]="appearance.activeFont().cssFamily"
               [style.font-size.px]="appearance.fontSize()"
               [style.line-height]="appearance.lineHeight()"
@@ -382,265 +384,247 @@ interface AppendedBibleChapter {
               (dblclick)="lookupFromSelection()"
             >
               <ng-container [ngTemplateOutlet]="bibleVersesTpl" />
-            </div>
-          </div>
-          <app-reader-spread-footer
-            [label]="spreadFooterLabel()"
-            [page]="spreadPage()"
-            [totalPages]="spreadTotalPages()"
-            [hasPrevChapter]="hasPrevChapter()"
-            [hasNextChapter]="hasNextChapter()"
-            (prevPage)="goToSpreadPage(spreadPage() - 1)"
-            (nextPage)="goToSpreadPage(spreadPage() + 1)"
-          />
-        } @else {
-          @if (hasPrevChapter()) {
-            <div class="top-scroll-sentinel">
-              <button
-                type="button"
-                class="load-prev-btn"
-                [disabled]="loadingPrev()"
-                (click)="prependPrevChapter()"
+            </article>
+
+            @for (extra of appendedChapters(); track extra.bookNumber + ':' + extra.chapter) {
+              <ng-container
+                [ngTemplateOutlet]="extraChapterTpl"
+                [ngTemplateOutletContext]="{ $implicit: extra, isPrepended: false }"
+              />
+            }
+
+            <ng-template #extraChapterTpl let-extra let-isPrepended="isPrepended">
+              <section
+                class="appended-chapter"
+                [class.prepended-chapter]="isPrepended"
+                [attr.data-chapter-book]="extra.bookNumber"
+                [attr.data-chapter-num]="extra.chapter"
+                [attr.data-chapter-name]="extra.bookName"
+                [attr.data-verse-count]="extra.verses.length"
               >
-                @if (loadingPrev()) {
-                  <span>Loading {{ prevChapterLabel() }}...</span>
-                } @else {
-                  <span class="material-symbols-rounded">arrow_upward</span>
-                  <span>{{ prevChapterLabel() }}</span>
-                }
-              </button>
-            </div>
-          }
+                <header class="chapter-hero appended-hero">
+                  <h2 class="hero-title font-display">{{ extra.bookName }} {{ extra.chapter }}</h2>
+                  <div class="hero-meta">
+                    <span class="hero-eyebrow">{{ activeVersionLabels().join(' · ') }}</span>
+                    <span>·</span>
+                    <span>{{ extra.verses.length }} verses</span>
+                  </div>
+                </header>
 
-          @for (extra of prependedChapters(); track extra.bookNumber + ':' + extra.chapter) {
-            <ng-container
-              [ngTemplateOutlet]="extraChapterTpl"
-              [ngTemplateOutletContext]="{ $implicit: extra, isPrepended: true }"
-            />
-          }
+                <article
+                  class="verses-flow"
+                  [class.paragraph-mode]="
+                    appearance.bibleLayout() === 'paragraph' && bible.compareVersions().length === 0
+                  "
+                  [attr.data-cols]="bible.compareVersions().length === 0 ? effectiveCols() : 1"
+                  [style.font-family]="appearance.activeFont().cssFamily"
+                  [style.font-size.px]="appearance.fontSize()"
+                  [style.line-height]="appearance.lineHeight()"
+                  [style.letter-spacing.em]="appearance.letterSpacing()"
+                  (dblclick)="lookupFromSelection()"
+                >
+                  @for (v of extra.verses; track v.verse) {
+                    @let target = verseTarget(v, extra);
+                    @if (bible.compareVersions().length > 0) {
+                      <div
+                        class="parallel-row"
+                        [id]="verseId(target)"
+                        [class.selected]="state.selectedKeys().has(verseId(target))"
+                        [style.background-color]="state.highlightFor(v.verse, target)"
+                        role="button"
+                        tabindex="0"
+                        [attr.aria-pressed]="state.selectedKeys().has(verseId(target))"
+                        (click)="onVerseTap(target)"
+                        (keydown.enter)="onVerseKey(target, $event)"
+                        (keydown.space)="onVerseKey(target, $event)"
+                        aria-keyshortcuts="F2"
+                        (keydown.f2)="focusVerseActions($event)"
+                      >
+                        <div class="parallel-cell">
+                          <span class="verse-num">{{ v.verse }}</span>
+                          <span>{{ v.text }}</span>
+                        </div>
+                        @for (compId of bible.compareVersions(); track compId) {
+                          <div class="parallel-cell">
+                            <span class="verse-num">{{ v.verse }}</span>
+                            <span>{{ extra.parallelMap[compId]?.[v.verse] || '—' }}</span>
+                          </div>
+                        }
+                      </div>
+                    } @else if (appearance.bibleLayout() === 'paragraph') {
+                      <span
+                        class="verse-inline"
+                        [id]="verseId(target)"
+                        [class.selected]="state.selectedKeys().has(verseId(target))"
+                        [style.background-color]="state.highlightFor(v.verse, target)"
+                        role="button"
+                        tabindex="0"
+                        [attr.aria-pressed]="state.selectedKeys().has(verseId(target))"
+                        (click)="onVerseTap(target)"
+                        (keydown.enter)="onVerseKey(target, $event)"
+                        (keydown.space)="onVerseKey(target, $event)"
+                        aria-keyshortcuts="F2"
+                        (keydown.f2)="focusVerseActions($event)"
+                      >
+                        <sup class="verse-sup">{{ v.verse }}</sup>
+                        <span>{{ v.text }}</span>{{ ' ' }}
+                      </span>
+                    } @else {
+                      <div
+                        class="verse-row"
+                        [id]="verseId(target)"
+                        [class.selected]="state.selectedKeys().has(verseId(target))"
+                        [style.background-color]="state.highlightFor(v.verse, target)"
+                        role="button"
+                        tabindex="0"
+                        [attr.aria-pressed]="state.selectedKeys().has(verseId(target))"
+                        (click)="onVerseTap(target)"
+                        (keydown.enter)="onVerseKey(target, $event)"
+                        (keydown.space)="onVerseKey(target, $event)"
+                        aria-keyshortcuts="F2"
+                        (keydown.f2)="focusVerseActions($event)"
+                      >
+                        <span class="verse-num">{{ v.verse }}</span>
+                        <div class="verse-content">
+                          <span class="verse-text">{{ v.text }}</span>
+                        </div>
+                      </div>
+                    }
+                  }
+                </article>
+              </section>
+            </ng-template>
 
-          @if (bible.fallbackNotice()) {
-            <p class="status-msg">{{ bible.fallbackNotice() }}</p>
-          }
-
-          @if (bible.compareVersions().length > 0) {
-            <div class="parallel-col-headers">
-              @for (verId of activeCompareIds(); track verId) {
-                <span class="parallel-header-pill">{{ versionLabel(verId) }}</span>
+            <div
+              class="scroll-sentinel"
+              appInfiniteScrollTrigger
+              [disabled]="loadingMore() || !hasNextChapter()"
+              (triggered)="appendNextChapter()"
+            >
+              @if (loadingMore()) {
+                <span>Loading next chapter...</span>
               }
             </div>
           }
 
-          <article
-            class="verses-flow"
-            [attr.data-chapter-book]="bible.bookNumber()"
-            [attr.data-chapter-num]="bible.chapter()"
-            [attr.data-chapter-name]="bible.currentBook().name"
-            [attr.data-verse-count]="bible.verses().length"
-            [class.paragraph-mode]="
-              appearance.bibleLayout() === 'paragraph' &&
-              bible.compareVersions().length === 0
-            "
-            [attr.data-cols]="
-              bible.compareVersions().length === 0 ? effectiveCols() : 1
-            "
-            [style.font-family]="appearance.activeFont().cssFamily"
-            [style.font-size.px]="appearance.fontSize()"
-            [style.line-height]="appearance.lineHeight()"
-            [style.letter-spacing.em]="appearance.letterSpacing()"
-            (dblclick)="lookupFromSelection()"
-          >
-            <ng-container [ngTemplateOutlet]="bibleVersesTpl" />
-          </article>
+          <ng-template #bibleVersesTpl>
+            @for (v of bible.verses(); track v.verse) {
+              @let target = verseTarget(v);
+              @let selected = state.selectedKeys().has(verseId(target));
+              @let note = state.noteFor(v.verse);
+              @let studyCount = state.studyCountMap().get(v.verse) ?? 0;
 
-          @for (extra of appendedChapters(); track extra.bookNumber + ':' + extra.chapter) {
-            <ng-container
-              [ngTemplateOutlet]="extraChapterTpl"
-              [ngTemplateOutletContext]="{ $implicit: extra, isPrepended: false }"
-            />
-          }
-
-          <ng-template #extraChapterTpl let-extra let-isPrepended="isPrepended">
-            <section
-              class="appended-chapter"
-              [class.prepended-chapter]="isPrepended"
-              [attr.data-chapter-book]="extra.bookNumber"
-              [attr.data-chapter-num]="extra.chapter"
-              [attr.data-chapter-name]="extra.bookName"
-              [attr.data-verse-count]="extra.verses.length"
-            >
-              <header class="chapter-hero appended-hero">
-                <h2 class="hero-title font-display">
-                  {{ extra.bookName }} {{ extra.chapter }}
-                </h2>
-                <div class="hero-meta">
-                  <span class="hero-eyebrow">{{ activeVersionLabels().join(' · ') }}</span>
-                  <span>·</span>
-                  <span>{{ extra.verses.length }} verses</span>
-                </div>
-              </header>
-
-              <article
-                class="verses-flow"
-                [class.paragraph-mode]="
-                  appearance.bibleLayout() === 'paragraph' &&
-                  bible.compareVersions().length === 0
-                "
-                [attr.data-cols]="
-                  bible.compareVersions().length === 0 ? effectiveCols() : 1
-                "
-                [style.font-family]="appearance.activeFont().cssFamily"
-                [style.font-size.px]="appearance.fontSize()"
-                [style.line-height]="appearance.lineHeight()"
-                [style.letter-spacing.em]="appearance.letterSpacing()"
-                (dblclick)="lookupFromSelection()"
-              >
-                @for (v of extra.verses; track v.verse) {
-                  @if (bible.compareVersions().length > 0) {
-                    <div class="parallel-row">
-                      <div class="parallel-cell">
-                        <span class="verse-num">{{ v.verse }}</span>
-                        <span>{{ v.text }}</span>
-                      </div>
-                      @for (compId of bible.compareVersions(); track compId) {
-                        <div class="parallel-cell">
-                          <span class="verse-num">{{ v.verse }}</span>
-                          <span>{{ extra.parallelMap[compId]?.[v.verse] || '—' }}</span>
-                        </div>
-                      }
-                    </div>
-                  } @else if (appearance.bibleLayout() === 'paragraph') {
-                    <span class="verse-inline">
-                      <sup class="verse-sup">{{ v.verse }}</sup>
-                      <span>{{ v.text }}</span>{{ ' ' }}
-                    </span>
-                  } @else {
-                    <div class="verse-row">
-                      <span class="verse-num">{{ v.verse }}</span>
-                      <div class="verse-content">
-                        <span class="verse-text">{{ v.text }}</span>
-                      </div>
-                    </div>
-                  }
-                }
-              </article>
-            </section>
-          </ng-template>
-
-          <div
-            class="scroll-sentinel"
-            appInfiniteScrollTrigger
-            [disabled]="loadingMore() || !hasNextChapter()"
-            (triggered)="appendNextChapter()"
-          >
-            @if (loadingMore()) {
-              <span>Loading next chapter...</span>
-            }
-          </div>
-        }
-
-        <ng-template #bibleVersesTpl>
-          @for (v of bible.verses(); track v.verse) {
-            @let selected = state.selectedVerse()?.verse === v.verse;
-            @let note = state.noteFor(v.verse);
-            @let refCount = state.crossRefCountMap().get(v.verse) ?? 0;
-            @let studyCount = state.studyCountMap().get(v.verse) ?? 0;
-
-            @if (bible.compareVersions().length > 0) {
-              <div
-                [id]="'verse-' + v.verse"
-                class="parallel-row"
-                [class.selected]="selected"
-                [style.background-color]="state.highlightFor(v.verse)"
-                (click)="onVerseTap(v)"
-              >
-                <div class="parallel-cell">
-                  <span class="verse-num">{{ v.verse }}</span>
-                  <span>{{ v.text }}</span>
-                </div>
-                @for (compId of bible.compareVersions(); track compId) {
+              @if (bible.compareVersions().length > 0) {
+                <div
+                  [id]="verseId(target)"
+                  class="parallel-row"
+                  [class.selected]="selected"
+                  [style.background-color]="state.highlightFor(v.verse)"
+                  role="button"
+                  tabindex="0"
+                  [attr.aria-pressed]="state.selectedKeys().has(verseId(target))"
+                  (click)="onVerseTap(target)"
+                  (keydown.enter)="onVerseKey(target, $event)"
+                  (keydown.space)="onVerseKey(target, $event)"
+                  aria-keyshortcuts="F2"
+                  (keydown.f2)="focusVerseActions($event)"
+                >
                   <div class="parallel-cell">
                     <span class="verse-num">{{ v.verse }}</span>
-                    <span>{{ primaryParallelMap()[compId]?.[v.verse] || '—' }}</span>
+                    <span>{{ v.text }}</span>
                   </div>
-                }
-              </div>
-            } @else if (appearance.bibleLayout() === 'paragraph') {
-              <span
-                [id]="'verse-' + v.verse"
-                class="verse-inline"
-                [class.selected]="selected"
-                [style.background-color]="state.highlightFor(v.verse)"
-                (click)="onVerseTap(v)"
-              >
-                <sup class="verse-sup">{{ v.verse }}</sup>
-                <span>{{ v.text }}</span>
-                @if (bible.isBookmarked(v.verse)) {
-                  <span class="material-symbols-rounded verse-mark-inline">bookmark</span>
-                }
-                @if (note) {
-                  <span class="material-symbols-rounded verse-mark-inline">sticky_note_2</span>
-                }
-                {{ ' ' }}
-              </span>
-            } @else {
-              <div
-                [id]="'verse-' + v.verse"
-                class="verse-row"
-                [class.selected]="selected"
-                [style.background-color]="state.highlightFor(v.verse)"
-                (click)="onVerseTap(v)"
-              >
-                <span class="verse-num">{{ v.verse }}</span>
-                <div class="verse-content">
-                  <span class="verse-text">{{ v.text }}</span>
-                  @if (note) {
-                    <p class="verse-note-preview">{{ note }}</p>
+                  @for (compId of bible.compareVersions(); track compId) {
+                    <div class="parallel-cell">
+                      <span class="verse-num">{{ v.verse }}</span>
+                      <span>{{ primaryParallelMap()[compId]?.[v.verse] || '—' }}</span>
+                    </div>
                   }
                 </div>
-                <div class="verse-badges">
-                  @if (refCount > 0) {
-                    <button
-                      type="button"
-                      class="mini-badge"
-                      title="Cross-References"
-                      (click)="$event.stopPropagation(); openVerseCrossRefs(v)"
-                    >
-                      ↗ {{ refCount }}
-                    </button>
-                  }
-                  @if (studyCount > 0) {
-                    <button
-                      type="button"
-                      class="mini-badge study-badge"
-                      title="Study & Lexicon"
-                      (click)="$event.stopPropagation(); openVerseStudy(v)"
-                    >
-                      <span class="material-symbols-rounded badge-ic">school</span>
-                      {{ studyCount }}
-                    </button>
-                  }
+              } @else if (appearance.bibleLayout() === 'paragraph') {
+                <span
+                  [id]="verseId(target)"
+                  class="verse-inline"
+                  [class.selected]="selected"
+                  [style.background-color]="state.highlightFor(v.verse)"
+                  role="button"
+                  tabindex="0"
+                  [attr.aria-pressed]="state.selectedKeys().has(verseId(target))"
+                  (click)="onVerseTap(target)"
+                  (keydown.enter)="onVerseKey(target, $event)"
+                  (keydown.space)="onVerseKey(target, $event)"
+                  aria-keyshortcuts="F2"
+                  (keydown.f2)="focusVerseActions($event)"
+                >
+                  <sup class="verse-sup">{{ v.verse }}</sup>
+                  <span>{{ v.text }}</span>
                   @if (bible.isBookmarked(v.verse)) {
-                    <span class="material-symbols-rounded verse-mark">bookmark</span>
+                    <span class="material-symbols-rounded verse-mark-inline">bookmark</span>
                   }
                   @if (note) {
-                    <span class="material-symbols-rounded verse-mark">sticky_note_2</span>
+                    <span class="material-symbols-rounded verse-mark-inline">sticky_note_2</span>
                   }
+                  {{ ' ' }}
+                </span>
+              } @else {
+                <div
+                  [id]="verseId(target)"
+                  class="verse-row"
+                  [class.selected]="selected"
+                  [style.background-color]="state.highlightFor(v.verse)"
+                >
+                  <div
+                    class="verse-row-target"
+                    role="button"
+                    tabindex="0"
+                    [attr.aria-pressed]="state.selectedKeys().has(verseId(target))"
+                    (click)="onVerseTap(target)"
+                    (keydown.enter)="onVerseKey(target, $event)"
+                    (keydown.space)="onVerseKey(target, $event)"
+                    aria-keyshortcuts="F2"
+                    (keydown.f2)="focusVerseActions($event)"
+                  >
+                    <span class="verse-num">{{ v.verse }}</span>
+                    <div class="verse-content">
+                      <span class="verse-text">{{ v.text }}</span>
+                      @if (note) {
+                        <p class="verse-note-preview">{{ note }}</p>
+                      }
+                    </div>
+                  </div>
+                  <div class="verse-badges">
+                    @if (studyCount > 0) {
+                      <button
+                        type="button"
+                        class="mini-badge study-badge"
+                        title="Study & Lexicon"
+                        (click)="$event.stopPropagation(); openVerseStudy(v)"
+                      >
+                        <span class="material-symbols-rounded badge-ic">school</span>
+                        {{ studyCount }}
+                      </button>
+                    }
+                    @if (bible.isBookmarked(v.verse)) {
+                      <span class="material-symbols-rounded verse-mark">bookmark</span>
+                    }
+                    @if (note) {
+                      <span class="material-symbols-rounded verse-mark">sticky_note_2</span>
+                    }
+                  </div>
                 </div>
-              </div>
+              }
             }
-          }
-        </ng-template>
+          </ng-template>
         </div>
       </div>
 
-      @if (screen.isCompact() && !immersive() && !spreadMode()) {
+      @if (!screen.isDesktop() && !immersive() && !spreadMode()) {
         <nav class="bible-bottom-pill" aria-label="Bible chapter navigation">
           <button
             type="button"
             class="pill-step-btn"
             aria-label="Previous chapter"
             title="Previous chapter"
+            [disabled]="!bible.prevChapterOf(displayBookNumber(), displayChapter())"
             (click)="prevChapter()"
           >
             <span class="material-symbols-rounded">chevron_left</span>
@@ -649,10 +633,12 @@ interface AppendedBibleChapter {
           <button
             type="button"
             class="pill-book-btn"
+            [attr.aria-label]="
+              'Book and chapter selector: ' + displayBookName() + ' ' + displayChapter()
+            "
             (click)="openBookPicker('books')"
           >
             <span>{{ displayBookName() }} {{ displayChapter() }}</span>
-            <span class="material-symbols-rounded">expand_more</span>
           </button>
 
           <button
@@ -660,6 +646,7 @@ interface AppendedBibleChapter {
             class="pill-step-btn"
             aria-label="Next chapter"
             title="Next chapter"
+            [disabled]="!bible.nextChapterOf(displayBookNumber(), displayChapter())"
             (click)="nextChapter()"
           >
             <span class="material-symbols-rounded">chevron_right</span>
@@ -670,26 +657,27 @@ interface AppendedBibleChapter {
       @if (state.selectedVerse(); as selected) {
         <app-text-selection-popover
           [anchor]="verseToolbarAnchor() ?? defaultToolbarAnchor"
-          [activeColor]="bible.highlights()[bible.verseKey(selected.verse)] ?? null"
+          [stacked]="true"
+          [activeColor]="activeSelectionColor()"
           [showAskAi]="true"
           [showBookmark]="true"
-          [isBookmarked]="bible.isBookmarked(selected.verse)"
+          [isBookmarked]="allSelectedBookmarked()"
           [showNote]="true"
-          [hasNote]="!!state.noteFor(selected.verse)"
-          [showCompare]="true"
+          [hasNote]="!!state.noteFor(selected.verse, selected)"
+          [showCompare]="!!state.singleVerse()"
           [showCopy]="true"
           [showShare]="true"
           [showClose]="true"
-          [crossRefCount]="state.selectedCrossRefs().length"
+          [showCrossRefs]="state.selectedCrossRefs().length > 0"
           [studyTermCount]="state.selectedStudyTerms().length"
-          (highlight)="bible.setHighlight(selected.verse, $event)"
-          (clear)="bible.setHighlight(selected.verse, null)"
-          (askAi)="askAiForVerse(selected)"
-          (toggleBookmark)="bible.toggleBookmark(selected)"
+          (highlight)="highlightSelection($event)"
+          (clear)="highlightSelection(null)"
+          (askAi)="askAiForSelection()"
+          (toggleBookmark)="toggleSelectedBookmarks()"
           (openNote)="showNoteModal.set(true)"
           (compare)="showCompare.set(true)"
           (copy)="state.copySelected()"
-          (share)="sharePassage(selected.verse)"
+          (share)="shareSelection()"
           (openCrossRefs)="showCrossRefs.set(true)"
           (openStudy)="showStudy.set(true)"
           (closed)="state.clearSelection()"
@@ -720,10 +708,10 @@ interface AppendedBibleChapter {
         <app-bible-appearance-sheet (closed)="showAppearance.set(false)" />
       }
 
-      @if (showCompare() && state.selectedVerse(); as selected) {
+      @if (showCompare() && state.singleVerse(); as selected) {
         <app-bible-compare-sheet
-          [bookNumber]="bible.bookNumber()"
-          [chapter]="bible.chapter()"
+          [bookNumber]="selected.bookNumber"
+          [chapter]="selected.chapter"
           [verse]="selected.verse"
           [referenceLabel]="selectedRefLabel()"
           (closed)="showCompare.set(false)"
@@ -758,17 +746,14 @@ interface AppendedBibleChapter {
       @if (showNoteModal() && state.selectedVerse(); as selected) {
         <app-bible-note-sheet
           [referenceLabel]="selectedRefLabel()"
-          [initialNote]="state.noteFor(selected.verse) ?? ''"
-          (saved)="saveNote(selected.verse, $event)"
+          [initialNote]="selectionNote()"
+          (saved)="saveSelectionNote($event)"
           (closed)="showNoteModal.set(false)"
         />
       }
 
       @if (lookupWord(); as word) {
-        <app-dictionary-sheet
-          [word]="word"
-          (closed)="lookupWord.set(null)"
-        />
+        <app-dictionary-sheet [word]="word" (closed)="lookupWord.set(null)" />
       }
     </div>
   `,
@@ -778,7 +763,9 @@ interface AppendedBibleChapter {
         min-height: calc(100dvh - var(--shell-top-offset));
         background-color: var(--reader-bg, var(--bg));
         color: var(--reader-fg, var(--on-surface));
-        transition: background-color 180ms ease, color 180ms ease;
+        transition:
+          background-color 180ms ease,
+          color 180ms ease;
       }
 
       .bible-bar {
@@ -1150,45 +1137,46 @@ interface AppendedBibleChapter {
 
       .bible-bottom-pill {
         position: fixed;
-        left: calc(var(--sidebar-width, 0px) + 12px);
-        right: 12px;
-        bottom: calc(var(--shell-bottom-offset) + 8px);
+        left: var(--sidebar-width, 0px);
+        right: 0;
+        bottom: var(--shell-bottom-offset, 0px);
         z-index: 32;
-        max-width: 460px;
-        height: 48px;
-        margin-inline: auto;
-        padding: 0 6px;
-        border-radius: 24px;
-        background-color: var(--accent);
-        color: var(--on-accent);
+        min-height: 48px;
+        background-color: var(--reader-surface, var(--surface));
+        color: var(--reader-text, var(--on-surface));
         display: flex;
         align-items: center;
-        justify-content: space-between;
-        gap: 4px;
-        box-shadow: 0 6px 18px color-mix(in srgb, var(--scrim) 24%, transparent);
+        box-shadow: 0 -2px 8px color-mix(in srgb, var(--scrim) 8%, transparent);
       }
 
       .pill-step-btn {
-        width: 40px;
-        height: 40px;
-        border-radius: 20px;
+        width: 52px;
+        height: 48px;
         display: grid;
         place-items: center;
-        color: var(--on-accent);
+        color: var(--reader-muted, var(--on-surface-muted));
         flex-shrink: 0;
+      }
+
+      .pill-step-btn .material-symbols-rounded {
+        font-size: 26px;
+      }
+      .pill-step-btn:disabled {
+        opacity: 0.45;
       }
 
       .pill-book-btn {
         flex: 1;
         min-width: 0;
-        height: 40px;
+        height: 48px;
         display: inline-flex;
         align-items: center;
         justify-content: center;
-        gap: 4px;
-        color: var(--on-accent);
+        padding-inline: 8px;
+        color: inherit;
         font-size: 15px;
-        font-weight: 700;
+        font-weight: 600;
+        letter-spacing: -0.2px;
       }
 
       .pill-book-btn span:first-child {
@@ -1431,10 +1419,6 @@ interface AppendedBibleChapter {
         cursor: pointer;
       }
 
-      .parallel-row.selected {
-        outline: 2px solid var(--accent);
-      }
-
       .parallel-cell {
         display: flex;
         align-items: baseline;
@@ -1478,6 +1462,11 @@ interface AppendedBibleChapter {
         gap: 6px;
       }
 
+      .verses-flow,
+      .spread-track {
+        touch-action: manipulation;
+      }
+
       .verses-flow.paragraph-mode {
         display: block;
       }
@@ -1501,16 +1490,23 @@ interface AppendedBibleChapter {
         margin-bottom: 6px;
       }
 
+      .verse-inline.selected > span:first-of-type,
+      .verse-row.selected .verse-text,
+      .parallel-row.selected .parallel-cell > span:last-child {
+        text-decoration: underline dotted var(--accent) 2px;
+        text-underline-offset: 0.22em;
+      }
+
+      [aria-pressed]:focus-visible {
+        outline: 2px solid var(--accent);
+        outline-offset: 2px;
+      }
+
       .verse-inline {
         cursor: pointer;
         border-radius: 4px;
         padding: 2px 3px;
         transition: background-color 120ms ease;
-      }
-
-      .verse-inline.selected {
-        outline: 2px solid var(--accent);
-        outline-offset: -2px;
       }
 
       .verse-sup {
@@ -1538,13 +1534,16 @@ interface AppendedBibleChapter {
         transition: background-color 120ms ease;
       }
 
-      .verse-row:hover {
-        background-color: color-mix(in srgb, var(--accent) 7%, transparent);
+      .verse-row-target {
+        display: flex;
+        align-items: baseline;
+        gap: 10px;
+        flex: 1;
+        min-width: 0;
       }
 
-      .verse-row.selected {
-        outline: 2px solid var(--accent);
-        outline-offset: -2px;
+      .verse-row:hover {
+        background-color: color-mix(in srgb, var(--accent) 7%, transparent);
       }
 
       .verse-num {
@@ -1627,9 +1626,7 @@ export class BibleReaderComponent implements OnInit, AfterViewInit {
     this.spreadResizeObserver?.disconnect();
     this.spreadResizeObserver = undefined;
     if (ref) {
-      this.spreadResizeObserver = new ResizeObserver(() =>
-        this.refreshSpreadMetrics(),
-      );
+      this.spreadResizeObserver = new ResizeObserver(() => this.refreshSpreadMetrics());
       this.spreadResizeObserver.observe(ref.nativeElement);
       queueMicrotask(() => this.refreshSpreadMetrics());
     }
@@ -1692,9 +1689,7 @@ export class BibleReaderComponent implements OnInit, AfterViewInit {
   readonly displayBookName = computed(
     () => this.visibleChapter()?.bookName ?? this.bible.currentBook().name,
   );
-  readonly displayChapter = computed(
-    () => this.visibleChapter()?.chapter ?? this.bible.chapter(),
-  );
+  readonly displayChapter = computed(() => this.visibleChapter()?.chapter ?? this.bible.chapter());
   readonly displayVerseCount = computed(
     () => this.visibleChapter()?.verseCount ?? this.bible.verses().length,
   );
@@ -1736,18 +1731,34 @@ export class BibleReaderComponent implements OnInit, AfterViewInit {
 
   readonly hasNextChapter = computed(() => {
     const list = this.appendedChapters();
-    const last = list.length > 0
-      ? list[list.length - 1]
-      : { bookNumber: this.bible.bookNumber(), chapter: this.bible.chapter() };
+    const last =
+      list.length > 0
+        ? list[list.length - 1]
+        : { bookNumber: this.bible.bookNumber(), chapter: this.bible.chapter() };
     return this.bible.nextChapterOf(last.bookNumber, last.chapter) !== null;
   });
 
-  readonly selectedRefLabel = computed(() => {
-    const v = this.state.selectedVerse();
-    return v
-      ? `${this.bible.currentBook().name} ${this.bible.chapter()}:${v.verse}`
-      : '';
+  readonly selectedRefLabel = computed(() => verseSelectionReference(this.state.selection()));
+  readonly verseId = verseSelectionKey;
+  private readonly routeVerse = signal<number | undefined>(undefined);
+
+  readonly activeSelectionColor = computed(() => {
+    const selection = this.state.selection();
+    const colors = selection.map(
+      (v) => this.bible.highlights()[this.bible.verseKeyFor(v.bookNumber, v.chapter, v.verse)],
+    );
+    return colors.every((color) => color === colors[0]) ? (colors[0] ?? null) : null;
   });
+
+  readonly allSelectedBookmarked = computed(() =>
+    this.state
+      .selection()
+      .every((v) =>
+        this.bible
+          .bookmarks()
+          .some((b) => b.key === this.bible.verseKeyFor(v.bookNumber, v.chapter, v.verse)),
+      ),
+  );
 
   readonly readingMinutes = computed(() => {
     const words = this.bible
@@ -1757,11 +1768,13 @@ export class BibleReaderComponent implements OnInit, AfterViewInit {
   });
 
   readonly verseToolbarAnchor = signal<InlineToolbarAnchor | null>(null);
-  readonly defaultToolbarAnchor: InlineToolbarAnchor = {
-    top: 120,
-    left: 240,
-    placement: 'below',
-  };
+  get defaultToolbarAnchor(): InlineToolbarAnchor {
+    return {
+      top: 120,
+      left: window.innerWidth / 2,
+      placement: 'below',
+    };
+  }
 
   @HostListener('window:resize')
   onWindowResize(): void {
@@ -1818,17 +1831,10 @@ export class BibleReaderComponent implements OnInit, AfterViewInit {
     }
 
     const matchedExtra =
-      this.prependedChapters().find(
-        (c) => c.bookNumber === bookNumber && c.chapter === chapter,
-      ) ??
-      this.appendedChapters().find(
-        (c) => c.bookNumber === bookNumber && c.chapter === chapter,
-      );
+      this.prependedChapters().find((c) => c.bookNumber === bookNumber && c.chapter === chapter) ??
+      this.appendedChapters().find((c) => c.bookNumber === bookNumber && c.chapter === chapter);
     const versesList = matchedExtra ? matchedExtra.verses : this.bible.verses();
-    const words = versesList.reduce(
-      (acc, v) => acc + (v.text ? v.text.split(/\s+/).length : 0),
-      0,
-    );
+    const words = versesList.reduce((acc, v) => acc + (v.text ? v.text.split(/\s+/).length : 0), 0);
     const minutes = Math.max(1, Math.round(words / 200));
 
     this.visibleChapter.set({
@@ -1858,10 +1864,7 @@ export class BibleReaderComponent implements OnInit, AfterViewInit {
   onKeyDown(event: KeyboardEvent): void {
     this.readerFullscreen.noteActivity('bible');
     const target = event.target as HTMLElement | null;
-    if (
-      target &&
-      (target.tagName === 'INPUT' || target.tagName === 'TEXTAREA')
-    ) {
+    if (target && (target.tagName === 'INPUT' || target.tagName === 'TEXTAREA')) {
       return;
     }
 
@@ -1897,6 +1900,7 @@ export class BibleReaderComponent implements OnInit, AfterViewInit {
     ) {
       return;
     }
+    if (event.defaultPrevented || target?.closest('app-text-selection-popover')) return;
     if (event.key === 'ArrowLeft') {
       if (this.spreadMode()) {
         event.preventDefault();
@@ -1915,7 +1919,9 @@ export class BibleReaderComponent implements OnInit, AfterViewInit {
   }
 
   constructor() {
-    this.destroyRef.onDestroy(this.readerFullscreen.registerReader('bible', () => this.immersive.set(true)));
+    this.destroyRef.onDestroy(
+      this.readerFullscreen.registerReader('bible', () => this.immersive.set(true)),
+    );
     effect(() => this.readerFullscreen.setFullscreen('bible', this.immersive()));
     this.destroyRef.onDestroy(() => {
       this.headerSlot.clear();
@@ -1954,10 +1960,7 @@ export class BibleReaderComponent implements OnInit, AfterViewInit {
     effect(() => {
       if (!this.viewInitialized()) return;
       if (this.screen.isMediumOrExpanded() && !this.immersive()) {
-        this.headerSlot.setTemplates(
-          this.topbarCenterRef ?? null,
-          this.topbarRightRef ?? null,
-        );
+        this.headerSlot.setTemplates(this.topbarCenterRef ?? null, this.topbarRightRef ?? null);
       } else {
         this.headerSlot.clear();
       }
@@ -1968,7 +1971,7 @@ export class BibleReaderComponent implements OnInit, AfterViewInit {
       const version = this.bible.version();
       const book = this.bible.currentBookAbbrev();
       const chapter = this.bible.chapter();
-      const verse = this.state.selectedVerse()?.verse;
+      const verse = this.routeVerse();
       void this.router.navigate(['/bible'], {
         queryParams: {
           version,
@@ -1982,33 +1985,27 @@ export class BibleReaderComponent implements OnInit, AfterViewInit {
   }
 
   ngOnInit(): void {
-    combineLatest([this.route.paramMap, this.route.queryParamMap]).subscribe(
-      ([params, query]) => {
-        const version =
-          params.get('version') ?? query.get('version') ?? undefined;
-        const book = params.get('book') ?? query.get('book') ?? undefined;
-        const chapterRaw = params.get('chapter') ?? query.get('chapter');
-        const verseRaw = params.get('verse') ?? query.get('verse');
-        const chapter = chapterRaw ? Number(chapterRaw) : undefined;
-        const verse = verseRaw ? Number(verseRaw) : undefined;
-        const validChapter =
-          chapter && Number.isFinite(chapter) ? chapter : undefined;
-        const validVerse =
-          verse && Number.isFinite(verse) ? verse : undefined;
+    combineLatest([this.route.paramMap, this.route.queryParamMap]).subscribe(([params, query]) => {
+      const version = params.get('version') ?? query.get('version') ?? undefined;
+      const book = params.get('book') ?? query.get('book') ?? undefined;
+      const chapterRaw = params.get('chapter') ?? query.get('chapter');
+      const verseRaw = params.get('verse') ?? query.get('verse');
+      const chapter = chapterRaw ? Number(chapterRaw) : undefined;
+      const verse = verseRaw ? Number(verseRaw) : undefined;
+      const validChapter = chapter && Number.isFinite(chapter) ? chapter : undefined;
+      const validVerse = verse && Number.isFinite(verse) ? verse : undefined;
 
-        const alreadyLoaded =
-          this.routeReady() &&
-          (!version || version.toLowerCase() === this.bible.version()) &&
-          (!book ||
-            this.bible.resolveBookNumber(book) === this.bible.bookNumber()) &&
-          (!validChapter || validChapter === this.bible.chapter()) &&
-          (validVerse ?? undefined) === this.state.selectedVerse()?.verse;
+      const alreadyLoaded =
+        this.routeReady() &&
+        (!version || version.toLowerCase() === this.bible.version()) &&
+        (!book || this.bible.resolveBookNumber(book) === this.bible.bookNumber()) &&
+        (!validChapter || validChapter === this.bible.chapter()) &&
+        validVerse === this.routeVerse();
 
-        if (alreadyLoaded) return;
+      if (alreadyLoaded) return;
 
-        void this.initFromRoute(version, book, validChapter, validVerse);
-      },
-    );
+      void this.initFromRoute(version, book, validChapter, validVerse);
+    });
   }
 
   ngAfterViewInit(): void {
@@ -2023,9 +2020,7 @@ export class BibleReaderComponent implements OnInit, AfterViewInit {
   }
 
   versionLabel(id: string): string {
-    return (
-      BIBLE_VERSIONS.find((v) => v.id === id)?.label ?? id.toUpperCase()
-    );
+    return BIBLE_VERSIONS.find((v) => v.id === id)?.label ?? id.toUpperCase();
   }
 
   private resetInfiniteChapters(): void {
@@ -2050,9 +2045,7 @@ export class BibleReaderComponent implements OnInit, AfterViewInit {
       this.versionSelection.setSelection('bible', version, ctxComparisons);
     }
     const targetVersion = version ?? this.versionSelection.getPrimaryVersion('bible');
-    this.bible.compareVersions.set(
-      this.versionSelection.getComparisonVersions('bible'),
-    );
+    this.bible.compareVersions.set(this.versionSelection.getComparisonVersions('bible'));
     await this.bible.init({ version: targetVersion, book, chapter });
     this.analytics.trackFeatureAction('bible_reader', 'bible_read', {
       version: this.bible.version(),
@@ -2060,10 +2053,10 @@ export class BibleReaderComponent implements OnInit, AfterViewInit {
       chapter: this.bible.chapter(),
     });
     await this.loadPrimaryParallel();
+    this.routeVerse.set(verse);
+    this.state.clearSelection();
     if (verse && verse > 0) {
       this.focusVerse(verse);
-    } else {
-      this.state.clearSelection();
     }
     this.routeReady.set(true);
   }
@@ -2075,11 +2068,7 @@ export class BibleReaderComponent implements OnInit, AfterViewInit {
       return;
     }
     this.primaryParallelMap.set(
-      await this.buildParallelMap(
-        compareIds,
-        this.bible.bookNumber(),
-        this.bible.chapter(),
-      ),
+      await this.buildParallelMap(compareIds, this.bible.bookNumber(), this.bible.chapter()),
     );
   }
 
@@ -2235,12 +2224,9 @@ export class BibleReaderComponent implements OnInit, AfterViewInit {
   }
 
   prevChapter(): void {
-    const target = this.bible.prevChapterOf(
-      this.displayBookNumber(),
-      this.displayChapter(),
-    );
+    const target = this.bible.prevChapterOf(this.displayBookNumber(), this.displayChapter());
     this.resetInfiniteChapters();
-    this.state.clearSelection();
+    this.routeVerse.set(undefined);
     if (!this.pendingLastSpreadPage) {
       this.spreadPage.set(1);
     }
@@ -2259,12 +2245,9 @@ export class BibleReaderComponent implements OnInit, AfterViewInit {
   }
 
   nextChapter(): void {
-    const target = this.bible.nextChapterOf(
-      this.displayBookNumber(),
-      this.displayChapter(),
-    );
+    const target = this.bible.nextChapterOf(this.displayBookNumber(), this.displayChapter());
     this.resetInfiniteChapters();
-    this.state.clearSelection();
+    this.routeVerse.set(undefined);
     this.pendingLastSpreadPage = false;
     this.spreadPage.set(1);
     if (target) {
@@ -2289,12 +2272,8 @@ export class BibleReaderComponent implements OnInit, AfterViewInit {
   clearParallelVersions(): void {
     this.bible.clearCompareVersions();
     this.primaryParallelMap.set({});
-    this.prependedChapters.update((list) =>
-      list.map((c) => ({ ...c, parallelMap: {} })),
-    );
-    this.appendedChapters.update((list) =>
-      list.map((c) => ({ ...c, parallelMap: {} })),
-    );
+    this.prependedChapters.update((list) => list.map((c) => ({ ...c, parallelMap: {} })));
+    this.appendedChapters.update((list) => list.map((c) => ({ ...c, parallelMap: {} })));
   }
 
   private async refreshAllParallelMaps(): Promise<void> {
@@ -2326,32 +2305,40 @@ export class BibleReaderComponent implements OnInit, AfterViewInit {
       this.verseToolbarAnchor.set(null);
       return;
     }
-    const sel = window.getSelection();
-    if (sel && !sel.isCollapsed && sel.rangeCount > 0 && sel.toString().trim()) {
-      const rangeRect = sel.getRangeAt(0).getBoundingClientRect();
-      if (rangeRect.width > 0 || rangeRect.height > 0) {
-        this.verseToolbarAnchor.set(computeInlineToolbarAnchor(rangeRect));
-        return;
-      }
+    const el = document.getElementById(verseSelectionKey(selected));
+    const rect = el?.getBoundingClientRect();
+    const anchor =
+      rect && rect.bottom >= 0 && rect.top <= window.innerHeight
+        ? computeElementToolbarAnchor(el)
+        : null;
+    if (!anchor) {
+      this.verseToolbarAnchor.set({
+        top: Math.max(0, window.innerHeight - 84),
+        left: window.innerWidth / 2,
+        placement: 'above',
+      });
+    } else {
+      const top =
+        anchor.placement === 'below'
+          ? Math.min(anchor.top, Math.max(0, window.innerHeight - 118))
+          : Math.max(118, anchor.top);
+      this.verseToolbarAnchor.set({ ...anchor, top });
     }
-    const el = document.getElementById(`verse-${selected.verse}`);
-    this.verseToolbarAnchor.set(
-      computeElementToolbarAnchor(el) ?? {
-        top: 120,
-        left: typeof window !== 'undefined' ? window.innerWidth / 2 : 240,
-        placement: 'below',
-      },
-    );
   }
 
   private focusVerse(verseNum: number): void {
     const match = this.bible.verses().find((v) => v.verse === verseNum);
     if (match) {
-      this.state.selectedVerse.set(match);
+      const target = this.verseTarget(match);
+      if (!this.state.selectedKeys().has(verseSelectionKey(target))) {
+        this.state.selection.update((previous) => [...previous, target]);
+      }
       this.refreshVerseToolbarAnchor();
     }
     setTimeout(() => {
-      const el = document.getElementById(`verse-${verseNum}`);
+      const el = document.getElementById(
+        verseSelectionKey(this.verseTarget({ verse: verseNum, text: '' })),
+      );
       if (!el) return;
       if (this.spreadMode()) {
         const vp = this.spreadViewportRef?.nativeElement;
@@ -2367,24 +2354,40 @@ export class BibleReaderComponent implements OnInit, AfterViewInit {
     }, 60);
   }
 
-  onVerseTap(v: BibleVerse): void {
-    const sel = window.getSelection()?.toString().trim();
-    if (sel) {
-      this.state.selectedVerse.set(v);
-      this.refreshVerseToolbarAnchor();
-      return;
-    }
+  verseTarget(v: BibleVerse, location = this.bible.verseLocation()): SelectedBibleVerse {
+    return {
+      ...v,
+      bookNumber: location.bookNumber,
+      bookName: location.bookName,
+      chapter: location.chapter,
+    };
+  }
+
+  onVerseTap(v: SelectedBibleVerse): void {
+    if (window.getSelection()?.toString().trim()) return;
     this.state.toggleSelectVerse(v);
     this.refreshVerseToolbarAnchor();
   }
 
-  openVerseCrossRefs(v: BibleVerse): void {
-    this.state.selectedVerse.set(v);
-    this.showCrossRefs.set(true);
+  onVerseKey(v: SelectedBibleVerse, event: Event): void {
+    if (event.target !== event.currentTarget) return;
+    event.preventDefault();
+    if (event instanceof KeyboardEvent && event.repeat) return;
+    this.state.toggleSelectVerse(v);
+    this.refreshVerseToolbarAnchor();
+  }
+
+  focusVerseActions(event: Event): void {
+    if (!this.state.selection().length) return;
+    event.preventDefault();
+    document
+      .querySelector<HTMLButtonElement>('app-text-selection-popover .action-row button')
+      ?.focus();
   }
 
   openVerseStudy(v: BibleVerse): void {
-    this.state.selectedVerse.set(v);
+    this.state.selection.set([this.verseTarget(v)]);
+    this.refreshVerseToolbarAnchor();
     this.showStudy.set(true);
   }
 
@@ -2414,29 +2417,60 @@ export class BibleReaderComponent implements OnInit, AfterViewInit {
     }
   }
 
-  askAiForVerse(selected: { verse: number; text: string }): void {
-    const reference = `${this.bible.currentBook().name} ${this.bible.chapter()}:${selected.verse}`;
-    this.aiSearch.launchBibleStudy({ reference });
+  askAiForSelection(): void {
+    this.aiSearch.launchBibleStudy({ reference: this.selectedRefLabel() });
   }
 
-  sharePassage(verseNum?: number): void {
-    const url = new URL('/bible', window.location.origin);
-    url.searchParams.set('version', this.bible.version());
-    url.searchParams.set('book', this.bible.currentBookAbbrev());
-    url.searchParams.set('chapter', String(this.bible.chapter()));
-    if (verseNum) {
-      url.searchParams.set('verse', String(verseNum));
+  highlightSelection(color: string | null): void {
+    for (const v of this.state.selection()) this.bible.setHighlight(v.verse, color, v);
+  }
+
+  toggleSelectedBookmarks(): void {
+    const remove = this.allSelectedBookmarked();
+    for (const v of this.state.selection()) {
+      const bookmarked = this.bible
+        .bookmarks()
+        .some((b) => b.key === this.bible.verseKeyFor(v.bookNumber, v.chapter, v.verse));
+      if (bookmarked === remove) this.bible.toggleBookmark(v, v);
     }
-    const shareUrl = url.toString();
-    const title = verseNum
-      ? `${this.bible.currentBook().name} ${this.bible.chapter()}:${verseNum}`
-      : `${this.bible.currentBook().name} ${this.bible.chapter()}`;
+  }
+
+  selectionNote(): string {
+    const notes = this.state.selection().map((v) => this.state.noteFor(v.verse, v));
+    return notes.every((note) => note === notes[0]) ? (notes[0] ?? '') : '';
+  }
+
+  saveSelectionNote(text: string): void {
+    for (const v of this.state.selection()) this.bible.saveNote(v.verse, text, v);
+    this.showNoteModal.set(false);
+  }
+
+  shareSelection(): void {
+    const title = this.selectedRefLabel();
+    const text = verseSelectionText(this.state.selection(), this.bible.version());
+    const verse = this.state.singleVerse();
+    const book = verse && BOOK_ABBREVS[verse.bookNumber];
+    let url: string | undefined;
+    if (verse && book) {
+      const link = new URL('/bible', window.location.origin);
+      link.searchParams.set('version', this.bible.version());
+      link.searchParams.set('book', book);
+      link.searchParams.set('chapter', String(verse.chapter));
+      link.searchParams.set('verse', String(verse.verse));
+      url = link.toString();
+    }
+    const clipboardText = url
+      ? `${text}
+${url}`
+      : text;
     if (navigator.share) {
-      void navigator.share({ title, url: shareUrl }).catch(() => {
-        void navigator.clipboard?.writeText(shareUrl);
+      void navigator.share({ title, text, url }).catch((error: unknown) => {
+        if (!(error instanceof DOMException && error.name === 'AbortError')) {
+          void navigator.clipboard?.writeText(clipboardText);
+        }
       });
     } else {
-      void navigator.clipboard?.writeText(shareUrl);
+      void navigator.clipboard?.writeText(clipboardText);
     }
   }
 
@@ -2476,7 +2510,7 @@ export class BibleReaderComponent implements OnInit, AfterViewInit {
     verse?: number;
   }): Promise<void> {
     this.showSearch.set(false);
-    this.state.clearSelection();
+    this.routeVerse.set(target.verse);
     this.resetInfiniteChapters();
     await this.bible.loadChapter(target.bookNumber, target.chapter);
     await this.loadPrimaryParallel();
@@ -2485,11 +2519,6 @@ export class BibleReaderComponent implements OnInit, AfterViewInit {
     } else {
       window.scrollTo({ top: 0, behavior: 'smooth' });
     }
-  }
-
-  saveNote(verseNum: number, text: string): void {
-    this.bible.saveNote(verseNum, text);
-    this.showNoteModal.set(false);
   }
 
   jumpToCrossRef(abbrev: string, ch: number): void {

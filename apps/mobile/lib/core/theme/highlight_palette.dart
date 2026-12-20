@@ -13,6 +13,18 @@ class HighlightPalette {
   static const int accentCount = 7;
   static const int count = shadesPerAccent * accentCount; // 28
 
+  // Highlight indices are persisted. Keep their original order independent
+  // of additional interface themes.
+  static const _accents = [
+    AppColorTheme.blue,
+    AppColorTheme.red,
+    AppColorTheme.green,
+    AppColorTheme.purple,
+    AppColorTheme.amber,
+    AppColorTheme.pink,
+    AppColorTheme.teal,
+  ];
+
   static const List<String> _shadeLabels = ['Light', 'Soft', '', 'Deep'];
 
   /// Default top-3 swatches until usage data accumulates:
@@ -23,7 +35,7 @@ class HighlightPalette {
   static final List<String> names = _buildNames();
 
   static List<Color> _buildColors() {
-    const accents = AppColorTheme.values;
+    const accents = _accents;
     final out = <Color>[];
     // Row 0: Light (68% white), Row 1: Soft (36% white),
     // Row 2: Base (exact accent), Row 3: Deep (34% black).
@@ -36,7 +48,7 @@ class HighlightPalette {
   }
 
   static List<String> _buildNames() {
-    const accents = AppColorTheme.values;
+    const accents = _accents;
     final out = <String>[];
     for (var shade = 0; shade < shadesPerAccent; shade++) {
       final suffix = _shadeLabels[shade];

@@ -15,7 +15,9 @@ import { PrismaService } from '../prisma/prisma.service';
 import { SyncService } from '../sync/sync.service';
 import { CacheService } from '../cache/cache.service';
 import { VideoVectorService } from '../video-vector/video-vector.service';
+import { ChannelNoticesService } from '../notifications/channel-notices.service';
 import { AdminPushService } from '../notifications/admin-push.service';
+import { channelWithLanguages, explicitChannelLanguages, legacyChannelLanguage } from './channel-languages';
 
 @Injectable()
 export class ChannelsService {
@@ -28,6 +30,7 @@ export class ChannelsService {
     @Optional() private readonly cache?: CacheService,
     @Optional() private readonly videoVector?: VideoVectorService,
     @Optional() private readonly push?: AdminPushService,
+    @Optional() private readonly notices?: ChannelNoticesService,
   ) {}
 
   isAdmin(email?: string): boolean {
@@ -38,7 +41,7 @@ export class ChannelsService {
 
   async findAll(type?: 'VIDEO' | 'SHORT' | 'ALL') {
     if (this.cache) {
-      return this.cache.getOrSet('channels', `list:${type || 'ALL'}`, 86400, () =>
+      return this.cache.getOrSet('channels', `list:v2:${type || 'ALL'}`, 86400, () =>
         this.findAllUncached(type),
       );
     }
@@ -62,7 +65,7 @@ export class ChannelsService {
     });
 
     const mapped = channels.map((c: any) => ({
-      ...c,
+      ...channelWithLanguages(c),
       videoCount: c._count?.videos ?? 0,
       hasShorts: Array.isArray(c.videos) && c.videos.length > 0,
     }));
@@ -92,7 +95,7 @@ export class ChannelsService {
     });
 
     return channels.map((c: any) => ({
-      ...c,
+      ...channelWithLanguages(c),
       videoCount: c._count?.videos ?? 0,
       hasShorts: Array.isArray(c.videos) && c.videos.length > 0,
     }));
@@ -100,7 +103,7 @@ export class ChannelsService {
 
   async findOne(id: string) {
     if (this.cache) {
-      return this.cache.getOrSet('channels', `detail:${id}`, 86400, () =>
+      return this.cache.getOrSet('channels', `detail:v2:${id}`, 86400, () =>
         this.findOneUncached(id),
       );
     }
@@ -122,7 +125,7 @@ export class ChannelsService {
     }
 
     return {
-      ...channel,
+      ...channelWithLanguages(channel),
       videoCount: channel._count.videos,
     };
   }
@@ -419,6 +422,7 @@ export class ChannelsService {
     name?: string;
     category?: string;
     language?: string;
+    languages?: unknown;
     adminEmail?: string;
   }) {
     const rawUrl = (data.channelUrl || '').trim();
@@ -426,6 +430,11 @@ export class ChannelsService {
       throw new BadRequestException('Channel URL or ID is required');
     }
 
+    const classification = data.languages !== undefined
+      ? explicitChannelLanguages(data.languages)
+      : typeof data.language === 'string'
+        ? legacyChannelLanguage(data.language)
+        : {};
     const resolved = await this.resolveChannelInfo(rawUrl);
     const channelId = resolved?.id || rawUrl;
     const channelName = data.name || resolved?.name || channelId;
@@ -438,7 +447,7 @@ export class ChannelsService {
       update: {
         name: channelName,
         category: data.category || 'General',
-        language: data.language || 'English',
+        ...classification,
         thumbnail: thumbnail,
         description: description,
         subscriberCount: subscriberCount,
@@ -446,9 +455,10 @@ export class ChannelsService {
       },
       create: {
         id: channelId,
+        noticePending: true,
         name: channelName,
         category: data.category || 'General',
-        language: data.language || 'English',
+        ...classification,
         thumbnail: thumbnail,
         description: description,
         subscriberCount: subscriberCount,
@@ -471,8 +481,23 @@ export class ChannelsService {
     return {
       status: 'success',
       message: 'Channel successfully added and video ingestion started',
-      channel,
+      channel: channelWithLanguages(channel),
     };
+  }
+
+  async setChannelLanguages(id: string, languages: unknown) {
+    const classification = explicitChannelLanguages(languages);
+    const channel = await this.prisma.channel.update({
+      where: { id },
+      data: classification,
+    }).catch((error: unknown) => {
+      if (error instanceof Prisma.PrismaClientKnownRequestError && error.code === 'P2025') {
+        throw new NotFoundException('Channel not found');
+      }
+      throw error;
+    });
+    await this.cache?.invalidate('channels');
+    return { status: 'success', channel: channelWithLanguages(channel) };
   }
 
   async syncChannel(id: string) {
@@ -523,37 +548,44 @@ export class ChannelsService {
 
   async removeChannel(id: string) {
     try {
-      // Preserve curated / group-organized videos by detaching their channelId
-      await this.prisma.video.updateMany({
-        where: {
-          channelId: id,
-          OR: [{ groupId: { not: null } }, { curatedAt: { not: null } }],
-        },
-        data: { channelId: null },
-      });
-
-      // Capture only non-curated channel video IDs for deletion & vector cleanup.
-      const existingVideos = await this.prisma.video.findMany({
-        where: { channelId: id },
-        select: { id: true },
-      });
-      const videoIds = existingVideos.map((v) => v.id);
-
-      if (videoIds.length > 0) {
-        await this.prisma.audioTrack.deleteMany({
-          where: { youtubeVideoId: { in: videoIds } },
+      const { deleted, videoIds } = await this.prisma.$transaction(async (tx) => {
+        // Preserve curated / group-organized videos by detaching their channelId
+        await tx.video.updateMany({
+          where: {
+            channelId: id,
+            OR: [{ groupId: { not: null } }, { curatedAt: { not: null } }],
+          },
+          data: { channelId: null },
         });
-      }
-      await this.prisma.audioSeries.deleteMany({
-        where: { channelId: id, groupId: null },
-      });
 
-      await this.prisma.video.deleteMany({
-        where: { channelId: id },
-      });
+        // Capture only non-curated channel video IDs for deletion & vector cleanup.
+        const existingVideos = await tx.video.findMany({
+          where: { channelId: id },
+          select: { id: true },
+        });
+        const videoIds = existingVideos.map((v) => v.id);
 
-      const deleted = await this.prisma.channel.delete({
-        where: { id },
+        if (videoIds.length > 0) {
+          await tx.audioTrack.deleteMany({
+            where: { youtubeVideoId: { in: videoIds } },
+          });
+        }
+        await tx.audioSeries.deleteMany({
+          where: { channelId: id, groupId: null },
+        });
+
+        await tx.video.deleteMany({
+          where: { channelId: id },
+        });
+
+        const followers = this.notices ? await tx.channelSubscription.findMany({
+          where: { channelId: id, isActive: true }, select: { userId: true },
+        }) : [];
+        const deleted = await tx.channel.delete({
+          where: { id },
+        });
+        await this.notices?.recordRemoval(tx, deleted, followers.map(({ userId }) => userId));
+        return { deleted, videoIds };
       });
 
       await this.cache?.invalidate('channels', 'videos', 'video-search', 'audio', 'groups');
@@ -653,7 +685,7 @@ export class ChannelsService {
     return {
       channelIds: rows.map((r) => r.channelId),
       channels: rows.map((r) => ({
-        ...r.channel,
+        ...channelWithLanguages(r.channel),
         videoCount: r.channel._count.videos,
         isSubscribed: true,
       })),

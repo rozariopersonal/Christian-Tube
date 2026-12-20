@@ -8,14 +8,16 @@ import {
 import { VideoLibraryService } from '../../features/videos/services/video-library.service';
 import { SaveToPlaylistModalService } from './save-to-playlist-modal.service';
 import { ToastService } from './toast.service';
+import { CaAvatarComponent } from './primitives/ca-avatar.component';
+import { CaBadgeComponent } from './primitives/ca-badge.component';
 import { VideoWatchedOverlaysComponent } from './video-watched-overlays.component';
 
 @Component({
   selector: 'app-video-card',
   standalone: true,
-  imports: [RouterLink, VideoWatchedOverlaysComponent],
+  imports: [RouterLink, VideoWatchedOverlaysComponent, CaAvatarComponent, CaBadgeComponent],
   template: `
-    <article class="video-card" (mouseleave)="menuOpen.set(false)">
+    <article class="video-card" (mouseleave)="dismissActionsOnPointerExit($event)">
       <a class="thumb-wrap" [routerLink]="['/watch', video().id]">
         <img
           class="thumb"
@@ -24,12 +26,9 @@ import { VideoWatchedOverlaysComponent } from './video-watched-overlays.componen
           loading="lazy"
         />
         @if (video().isLive) {
-          <span class="badge live-badge">
-            <span class="material-symbols-rounded badge-icon">sensors</span>
-            LIVE
-          </span>
-        } @else if (video().duration && video().duration !== '0:00') {
-          <span class="badge duration-badge">{{ video().duration }}</span>
+          <ca-badge class="badge live-badge" variant="live" label="LIVE" />
+        } @else if (durationLabel() && durationLabel() !== '0:00') {
+          <ca-badge class="badge duration-badge" variant="duration" [label]="durationLabel()" />
         }
 
         <app-video-watched-overlays [videoId]="video().id" />
@@ -41,18 +40,12 @@ import { VideoWatchedOverlaysComponent } from './video-watched-overlays.componen
           [routerLink]="['/channels', video().channelId]"
           [attr.aria-label]="video().channelTitle"
         >
-          @if (video().channelAvatarUrl) {
-            <img
-              class="avatar"
-              [src]="video().channelAvatarUrl"
-              [alt]="video().channelTitle"
-              loading="lazy"
-            />
-          } @else {
-            <span class="avatar fallback">
-              {{ video().channelTitle.slice(0, 1).toUpperCase() }}
-            </span>
-          }
+          <ca-avatar
+            size="card"
+            [name]="video().channelTitle"
+            [imageUrl]="video().channelAvatarUrl"
+            aria-hidden="true"
+          />
         </a>
 
         <div class="meta-text">
@@ -86,8 +79,9 @@ import { VideoWatchedOverlaysComponent } from './video-watched-overlays.componen
                 <span> · </span>
               }
               <span class="watched-status">Watched</span>
-            } @else if (progressPct() > 0) {
-              @if (video().viewCount > 0 || timeLabel()) {
+            }
+            @if (isInProgress()) {
+              @if (video().viewCount > 0 || timeLabel() || isWatched()) {
                 <span> · </span>
               }
               <span class="progress-status">{{ progressPct() }}% watched</span>
@@ -95,10 +89,13 @@ import { VideoWatchedOverlaysComponent } from './video-watched-overlays.componen
           </p>
         </div>
 
-        <div class="card-menu-wrap">
+        <div class="card-menu-wrap" (keydown.escape)="closeActions($event, menuTrigger)"
+          (focusout)="dismissActionsOnFocusOut($event)">
           <button
             type="button"
+            #menuTrigger
             class="more-btn"
+            [attr.aria-expanded]="menuOpen()"
             aria-label="Video actions"
             (click)="$event.stopPropagation(); menuOpen.set(!menuOpen())"
           >
@@ -107,32 +104,32 @@ import { VideoWatchedOverlaysComponent } from './video-watched-overlays.componen
 
           @if (menuOpen()) {
             <div class="card-menu" (click)="$event.stopPropagation()">
-              <button type="button" class="card-menu-item" (click)="addToQueue()">
+              <button type="button" class="card-menu-item" (click)="menuTrigger.focus(); addToQueue()">
                 <span class="material-symbols-rounded">queue_music</span>
                 Add to queue
               </button>
-              <button type="button" class="card-menu-item" (click)="toggleWatchLater()">
+              <button type="button" class="card-menu-item" (click)="menuTrigger.focus(); toggleWatchLater()">
                 <span class="material-symbols-rounded">
                   {{ isSaved() ? 'bookmark_remove' : 'watch_later' }}
                 </span>
                 {{ isSaved() ? 'Remove from Watch Later' : 'Save to Watch Later' }}
               </button>
-              <button type="button" class="card-menu-item" (click)="saveToPlaylist()">
+              <button type="button" class="card-menu-item" (click)="menuTrigger.focus(); saveToPlaylist()">
                 <span class="material-symbols-rounded">playlist_add</span>
                 Save to playlist
               </button>
-              <button type="button" class="card-menu-item" (click)="toggleWatched()">
+              <button type="button" class="card-menu-item" (click)="menuTrigger.focus(); toggleWatched()">
                 <span class="material-symbols-rounded">
                   {{ isWatched() ? 'visibility_off' : 'check_circle' }}
                 </span>
                 {{ isWatched() ? 'Mark as unwatched' : 'Mark as watched' }}
               </button>
-              <button type="button" class="card-menu-item" (click)="share()">
+              <button type="button" class="card-menu-item" (click)="menuTrigger.focus(); share()">
                 <span class="material-symbols-rounded">share</span>
                 Share
               </button>
               @if (video().channelId) {
-                <button type="button" class="card-menu-item" (click)="goToChannel()">
+                <button type="button" class="card-menu-item" (click)="menuTrigger.focus(); goToChannel()">
                   <span class="material-symbols-rounded">tv</span>
                   Go to channel
                 </button>
@@ -176,43 +173,8 @@ import { VideoWatchedOverlaysComponent } from './video-watched-overlays.componen
 
       .badge {
         position: absolute;
-        right: 8px;
-        bottom: 8px;
-        padding: 2px 6px;
-        border-radius: 4px;
-        font-size: 11px;
-        font-weight: 600;
-        display: inline-flex;
-        align-items: center;
-        gap: 4px;
-      }
-
-      .duration-badge {
-        background-color: rgba(0, 0, 0, 0.85);
-        color: #ffffff;
-      }
-
-      .live-badge {
-        background-color: var(--error);
-        color: var(--on-error);
-        font-weight: 700;
-      }
-
-      .watched-badge {
-        left: 8px;
-        top: 8px;
-        right: auto;
-        bottom: auto;
-        background-color: rgba(0, 0, 0, 0.82);
-        color: #ffffff;
-      }
-
-      .watched-badge .badge-icon {
-        color: var(--accent);
-      }
-
-      .badge-icon {
-        font-size: 13px;
+        inset-inline-end: 8px;
+        inset-block-end: 8px;
       }
 
       .meta-row {
@@ -225,26 +187,8 @@ import { VideoWatchedOverlaysComponent } from './video-watched-overlays.componen
         flex-shrink: 0;
       }
 
-      .avatar {
-        width: 36px;
-        height: 36px;
-        border-radius: var(--radius-pill);
-        object-fit: cover;
-        display: block;
-        background-color: var(--surface-variant);
-      }
-
-      .avatar.fallback {
-        display: grid;
-        place-items: center;
-        font-weight: 700;
-        font-size: 14px;
-        color: var(--accent);
-        background-color: var(--accent-soft);
-      }
-
       .meta-text {
-        min-width: 0;
+        min-inline-size: 0;
         flex: 1;
       }
 
@@ -258,6 +202,7 @@ import { VideoWatchedOverlaysComponent } from './video-watched-overlays.componen
         font-weight: 600;
         line-height: 1.35;
         display: -webkit-box;
+        overflow-wrap: anywhere;
         -webkit-line-clamp: 2;
         -webkit-box-orient: vertical;
         overflow: hidden;
@@ -355,10 +300,12 @@ export class VideoCardComponent {
   private readonly toast = inject(ToastService);
   private readonly router = inject(Router);
 
+  readonly durationLabel = computed(() => this.video().duration?.trim() ?? '');
   readonly menuOpen = signal<boolean>(false);
   readonly isSaved = computed(() => this.library.isWatchLater(this.video().id));
   readonly watchStatus = computed(() => this.library.watchStatus(this.video().id));
   readonly isWatched = computed(() => this.watchStatus() === 'watched');
+  readonly isInProgress = computed(() => this.library.isInProgress(this.video().id));
   readonly progressPct = computed(() =>
     Math.round(this.library.progressFraction(this.video().id) * 100),
   );
@@ -369,6 +316,25 @@ export class VideoCardComponent {
 
   timeLabel(): string {
     return formatTimeAgo(this.video().publishedAt);
+  }
+
+  dismissActionsOnPointerExit(event: MouseEvent): void {
+    const card = event.currentTarget as HTMLElement;
+    if (!card.querySelector('.card-menu:focus-within')) this.menuOpen.set(false);
+  }
+
+  closeActions(event: Event, trigger: HTMLButtonElement): void {
+    if (!this.menuOpen()) return;
+    event.stopPropagation();
+    this.menuOpen.set(false);
+    trigger.focus();
+  }
+
+  dismissActionsOnFocusOut(event: FocusEvent): void {
+    const wrap = event.currentTarget as HTMLElement;
+    if (!(event.relatedTarget instanceof Node) || !wrap.contains(event.relatedTarget)) {
+      this.menuOpen.set(false);
+    }
   }
 
   addToQueue(): void {

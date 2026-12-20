@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import '../../../shared/ui/pill_search_field.dart';
 import 'package:google_fonts/google_fonts.dart';
 import '../../../core/theme/app_tokens.dart';
 import '../../../shared/ui/channel_follow_tile.dart';
@@ -161,23 +162,10 @@ class _RequestChannelBottomSheetState extends State<RequestChannelBottomSheet> {
               style: TextStyle(color: tokens.onSurfaceMuted, fontSize: 13),
             ),
             const SizedBox(height: 14),
-            TextField(
+            PillSearchField(
               controller: _searchController,
               enabled: !isBusy,
-              decoration: InputDecoration(
-                hintText: 'Search YouTube channel or paste URL...',
-                prefixIcon: const Icon(Icons.search),
-                suffixIcon: IconButton(
-                  icon: const Icon(Icons.arrow_forward),
-                  onPressed: isBusy ? null : () => _search(_searchController.text),
-                ),
-                filled: true,
-                fillColor: tokens.surfaceVariant,
-                border: OutlineInputBorder(
-                  borderRadius: BorderRadius.circular(14),
-                  borderSide: BorderSide.none,
-                ),
-              ),
+              hintText: 'Search YouTube channel or paste URL...',
               onChanged: (_) => setState(() {}),
               onSubmitted: _search,
             ),

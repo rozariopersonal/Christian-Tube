@@ -10,6 +10,8 @@ import 'package:mobile/features/auth/auth_service.dart';
 import 'package:mobile/features/notifications/screens/notifications_screen.dart';
 import 'package:mobile/features/notifications/services/notifications_feed_service.dart';
 import 'package:mobile/features/notifications/services/notification_inbox_store.dart';
+import 'package:mobile/features/notifications/services/content_notice.dart';
+import 'package:mobile/features/notifications/services/channel_revocations.dart';
 import 'package:mocktail/mocktail.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
@@ -94,6 +96,204 @@ void _stubFeed(_MockDio dio, Future<Response<dynamic>> Function() fetch) {
 void main() {
   setUp(() {
     SharedPreferences.setMockInitialValues({});
+  });
+
+  test('catch-up and offline tray replay share one account-scoped card', () async {
+    final dio = _MockDio();
+    final auth = _ObservableAuthService()..setUser(_reader);
+    final store = _MemoryInboxStore();
+    final date = DateTime.now();
+    final notice = ContentNotice(
+      id: 'notice-1',
+      kind: 'channel_removed',
+      title: 'Channel removed',
+      body: 'This channel is no longer available.',
+      publishedAt: date,
+      channelId: 'channel-1',
+    );
+    final removed = <String>[];
+    final service = NotificationsFeedService.forTesting(
+      dio: dio, authService: auth, store: store,
+    )..onChannelRemoved = (id, _) async => removed.add(id);
+    when(() => dio.get('/notifications/notices')).thenAnswer((_) async =>
+      Response(requestOptions: RequestOptions(path: '/notifications/notices'),
+        statusCode: 200, data: [notice.toJson()]));
+    when(() => dio.get('/notifications/channel-revocations')).thenAnswer((_) async =>
+      Response(requestOptions: RequestOptions(path: '/notifications/channel-revocations'),
+        statusCode: 200, data: []));
+    _stubFeed(dio, () async => throw StateError('video endpoint offline'));
+    await service.refresh();
+    expect(removed, ['channel-1']);
+    expect(service.items.single.notice?.id, 'notice-1');
+    expect(service.unreadCount, 1);
+
+    await service.receiveNotice(notice, markRead: true);
+    expect(service.items.single.isRead, isTrue);
+    await service.refresh();
+    expect(service.items.single.isRead, isTrue);
+
+    service.dispose();
+    when(() => dio.get('/notifications/notices')).thenThrow(StateError('offline'));
+    final offline = NotificationsFeedService.forTesting(
+      dio: dio, authService: auth, store: store,
+    );
+    await offline.refresh();
+    expect(offline.items.single.isRead, isTrue);
+    auth.setUser(_otherReader);
+    await offline.refresh();
+    expect(offline.items, isEmpty);
+    offline.dispose();
+  });
+
+  testWidgets('bell opens a generic removal card and marks it read', (
+    tester,
+  ) async {
+    final dio = _MockDio();
+    final auth = _ObservableAuthService()..setUser(_reader);
+    final store = _MemoryInboxStore();
+    final notice = ContentNotice(
+      id: 'removed-card',
+      kind: 'channel_removed',
+      title: 'Channel no longer available',
+      body: 'Read about the change here.',
+      publishedAt: DateTime.now(),
+      channelId: 'UC_removed',
+    );
+    final service = NotificationsFeedService.forTesting(
+      dio: dio,
+      authService: auth,
+      store: store,
+    );
+    _stubFeed(dio, () async => _feedResponse([]));
+    when(() => dio.get('/notifications/notices')).thenAnswer(
+      (_) async => Response(
+        requestOptions: RequestOptions(path: '/notifications/notices'),
+        statusCode: 200,
+        data: [notice.toJson()],
+      ),
+    );
+    ContentNotice? opened;
+    await tester.pumpWidget(
+      MaterialApp(
+        home: NotificationsScreen(
+          feedService: service,
+          onOpenNotice: (notice) => opened = notice,
+          onOpenRoute: (_, {bool playNow = false}) =>
+              fail('Notice must not open a video route'),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    expect(find.text(notice.title), findsOneWidget);
+    expect(find.textContaining(notice.body), findsOneWidget);
+    expect(find.byIcon(Icons.remove_circle_outline), findsOneWidget);
+    expect(find.byIcon(Icons.circle), findsOneWidget);
+    expect(find.text('Watch Later'), findsNothing);
+    await tester.tap(find.text(notice.title));
+    await tester.pumpAndSettle();
+
+    expect(opened?.id, notice.id);
+    expect(find.byIcon(Icons.circle), findsNothing);
+    expect(service.items.single.isRead, isTrue);
+    await tester.pumpWidget(const SizedBox());
+    service.dispose();
+  });
+
+  testWidgets('new channel card uses its logo and keeps an icon fallback', (
+    tester,
+  ) async {
+    tester.view.physicalSize = const Size(1440, 900);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+
+    final dio = _MockDio();
+    final auth = _ObservableAuthService()..setUser(_reader);
+    final service = NotificationsFeedService.forTesting(
+      dio: dio,
+      authService: auth,
+      store: _MemoryInboxStore(),
+    );
+    const logo = 'https://yt3.googleusercontent.com/channel-logo';
+    final notice = ContentNotice(
+      id: 'new-channel-card',
+      kind: 'channel_added',
+      title: '✨ New channel added',
+      body: 'Channel is now available.',
+      publishedAt: DateTime.now(),
+      channelId: 'UC_new',
+      channelThumbnail: logo,
+    );
+    _stubFeed(dio, () async => _feedResponse([]));
+    when(() => dio.get('/notifications/notices')).thenAnswer(
+      (_) async => Response(
+        requestOptions: RequestOptions(path: '/notifications/notices'),
+        statusCode: 200,
+        data: [notice.toJson()],
+      ),
+    );
+    await tester.pumpWidget(
+      MaterialApp(home: NotificationsScreen(feedService: service)),
+    );
+    await tester.pumpAndSettle();
+
+    expect(tester.getSize(find.byType(RefreshIndicator)).width, 1080);
+    expect(tester.widget<AppBar>(find.byType(AppBar)).automaticallyImplyLeading, isFalse);
+    expect(find.text(notice.title), findsOneWidget);
+    final logoFinder = find.descendant(
+      of: find.byType(ClipOval),
+      matching: find.byType(Image),
+    );
+    expect(logoFinder, findsOneWidget);
+    final image = tester.widget<Image>(logoFinder);
+    expect(((image.image as ResizeImage).imageProvider as NetworkImage).url, logo);
+    final fallback = image.errorBuilder!(
+      tester.element(logoFinder),
+      StateError('logo unavailable'),
+      null,
+    );
+    expect((fallback as Icon).icon, Icons.add_circle_outline);
+    await tester.pumpWidget(const SizedBox());
+    service.dispose();
+  });
+
+  test('content notice parser never routes unknown or unsafe channel kinds', () {
+    final data = {
+      'schemaVersion': '1',
+      'noticeId': 'id',
+      'kind': 'channel_added',
+      'title': 'New',
+      'body': 'Notice',
+      'channelId': '../watch',
+      'publishedAt': '2026-12-17T00:00:00Z',
+      'route': '/watch/untrusted',
+    };
+    expect(ContentNotice.parse(data)?.opensChannel, isFalse);
+    expect(ContentNotice.parse({...data, 'channelId': 'UC-valid'})?.opensChannel, isTrue);
+    expect(ContentNotice.parse({...data, 'kind': 'future_kind'})?.title, 'New');
+    expect(ContentNotice.parse({...data, 'schemaVersion': '2'}), isNull);
+  });
+
+  test('channel revocations prune only stale channel rows and ignore replay', () async {
+    SharedPreferences.setMockInitialValues({
+      'ct_cached_home_feed': '[{"channelId":"removed"},{"channelId":"keep"}]',
+      'ct_cached_community_shorts_sub_test': '[{"channel_id":"removed"},{"channelId":"keep"}]',
+      'unrelated_account_history': 'leave alone',
+    });
+    final revocations = ChannelRevocations();
+    final now = DateTime.now();
+    await revocations.apply('removed', now);
+    final prefs = await SharedPreferences.getInstance();
+    expect(prefs.getString('ct_cached_home_feed'), '[{"channelId":"keep"}]');
+    expect(prefs.getString('ct_cached_community_shorts_sub_test'), '[{"channelId":"keep"}]');
+    expect(prefs.getString('unrelated_account_history'), 'leave alone');
+    await prefs.setString('ct_cached_home_feed', '[{"channelId":"removed","id":"fresh"}]');
+    final restarted = ChannelRevocations();
+    await restarted.apply('removed', now);
+    expect(restarted.revision, 0);
+    expect(prefs.getString('ct_cached_home_feed'), contains('fresh'));
+    expect(restarted.invalidates('removed', now.subtract(const Duration(seconds: 1))), isTrue);
+    expect(restarted.invalidates('removed', now.add(const Duration(seconds: 1))), isFalse);
   });
 
   testWidgets('NotificationsScreen renders items, marks read, and opens route with playNow',
@@ -352,9 +552,7 @@ void main() {
       final service = NotificationsFeedService.forTesting(
           dio: dio, authService: auth, store: _MemoryInboxStore());
       addTearDown(service.dispose);
-      final headerIcon = width == 320
-          ? Icons.more_vert
-          : Icons.notifications_outlined;
+      const headerIcon = Icons.notifications_outlined;
       final headerBadge = find.byWidgetPredicate((widget) =>
           widget is Badge &&
           widget.child is Icon &&

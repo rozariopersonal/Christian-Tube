@@ -13,6 +13,7 @@ function makeService(cache?: { getOrSet: jest.Mock; invalidate: jest.Mock }) {
       findFirst: jest.fn().mockResolvedValue(null),
       findUnique: jest.fn(),
       upsert: jest.fn(),
+      update: jest.fn(),
       delete: jest.fn(),
     },
     channelRequest: {
@@ -388,5 +389,110 @@ describe('ChannelsService channel requests & search', () => {
       expect(results[0]).toMatchObject({ id: 'UC_existing', isExisting: true });
       expect(results[1]).toMatchObject({ id: 'UC_new', isExisting: false });
     });
+  });
+});
+describe('channel notice lifecycle wiring', () => {
+  it('tombstones explicit removal in the same transaction and preserves curated videos', async () => {
+    const channel = { id: 'UC-one', name: 'One' };
+    const tx = {
+      video: {
+        updateMany: jest.fn(),
+        findMany: jest.fn().mockResolvedValue([{ id: 'non-curated' }]),
+        deleteMany: jest.fn(),
+      },
+      audioTrack: { deleteMany: jest.fn() },
+      audioSeries: { deleteMany: jest.fn() },
+      channelSubscription: { findMany: jest.fn().mockResolvedValue([{ userId: 'follower' }]) },
+      channel: { delete: jest.fn().mockResolvedValue(channel) },
+    };
+    const prisma = { $transaction: jest.fn(async (callback) => callback(tx)) };
+    const cache = { invalidate: jest.fn() };
+    const notices = { recordRemoval: jest.fn() };
+    const service = new ChannelsService(
+      prisma as any, {} as any, {} as any, cache as any, undefined, undefined, notices as any,
+    );
+
+    expect(await service.removeChannel(channel.id)).toEqual(expect.objectContaining({ channel }));
+    expect(tx.video.updateMany).toHaveBeenCalledWith({
+      where: { channelId: channel.id, OR: [{ groupId: { not: null } }, { curatedAt: { not: null } }] },
+      data: { channelId: null },
+    });
+    expect(tx.channelSubscription.findMany.mock.invocationCallOrder[0])
+      .toBeLessThan(tx.channel.delete.mock.invocationCallOrder[0]);
+    expect(notices.recordRemoval).toHaveBeenCalledWith(tx, channel, ['follower']);
+    expect(cache.invalidate).toHaveBeenCalledWith('channels', 'videos', 'video-search', 'audio', 'groups');
+  });
+});
+
+describe('Channel language metadata', () => {
+  it('normalizes existing scalar and explicit multilingual records without changing catalog counts', async () => {
+    const { service, prisma } = makeService();
+    const records = [
+      { id: 'legacy', language: 'Tamil', languages: [], _count: { videos: 7 } },
+      { id: 'mixed', language: 'English', languages: ['ta', 'en', 'ta'], _count: { videos: 14 } },
+      { id: 'unknown', language: 'unknown', languages: [], _count: { videos: 9 } },
+    ];
+    prisma.channel.findMany.mockResolvedValue(records);
+    const expected = [
+      expect.objectContaining({ id: 'legacy', language: 'Tamil', languages: ['ta'], videoCount: 7 }),
+      expect.objectContaining({ id: 'mixed', language: 'English', languages: ['ta', 'en'], videoCount: 14 }),
+      expect.objectContaining({ id: 'unknown', language: 'unknown', languages: [], videoCount: 9 }),
+    ];
+    await expect(service.findAll()).resolves.toEqual(expected);
+    await expect(service.findAllAdmin()).resolves.toEqual(expected);
+    prisma.channel.findUnique.mockResolvedValue(records[1]);
+    await expect(service.findOne('mixed')).resolves.toEqual(expected[1]);
+    prisma.channelSubscription.findMany.mockResolvedValue([{ channelId: 'mixed', channel: records[1] }]);
+    await expect(service.listSubscriptions('u1')).resolves.toMatchObject({ channels: expected.slice(1, 2) });
+  });
+
+  it('stores deliberate languages, dedupes aliases, and supports clearing the classification', async () => {
+    const cache = { getOrSet: jest.fn(), invalidate: jest.fn() };
+    const { service, prisma } = makeService(cache);
+    prisma.channel.update.mockImplementation(async ({ where, data }) => ({ id: where.id, ...data }));
+    await expect(service.setChannelLanguages('c1', [' தமிழ் ', 'EN-us', 'Tamil', 'Français'])).resolves.toEqual({
+      status: 'success',
+      channel: { id: 'c1', language: 'Tamil', languages: ['ta', 'en', 'fr'] },
+    });
+    expect(prisma.channel.update).toHaveBeenCalledWith({
+      where: { id: 'c1' },
+      data: { language: 'Tamil', languages: ['ta', 'en', 'fr'] },
+    });
+    await expect(service.setChannelLanguages('c1', [])).resolves.toMatchObject({
+      channel: { language: null, languages: [] },
+    });
+    expect(cache.invalidate).toHaveBeenCalledWith('channels');
+  });
+
+  it.each(['English', null, ['not-a-language'], ['All'], ['und'], [5], Array(31).fill('en')].map(
+    (value) => [value],
+  ))('rejects invalid explicit language input before saving', async (value) => {
+    const { service, prisma } = makeService();
+    await expect(service.setChannelLanguages('c1', value)).rejects.toBeInstanceOf(BadRequestException);
+    expect(prisma.channel.update).not.toHaveBeenCalled();
+  });
+
+  it('does not overwrite prior classifications when an add/upsert omits language', async () => {
+    const { service, prisma } = makeService();
+    jest.spyOn(service, 'resolveChannelInfo').mockResolvedValue(null);
+    prisma.channel.upsert.mockResolvedValue({ id: 'c1', language: 'Tamil', languages: ['ta', 'en'] });
+    await expect(service.addChannel({ channelUrl: 'c1' })).resolves.toMatchObject({
+      channel: { language: 'Tamil', languages: ['ta', 'en'] },
+    });
+    const args = prisma.channel.upsert.mock.calls[0][0];
+    expect(args.update).not.toHaveProperty('language');
+    expect(args.update).not.toHaveProperty('languages');
+    expect(args.create).not.toHaveProperty('language');
+    expect(args.create).not.toHaveProperty('languages');
+    await service.addChannel({ channelUrl: 'c1', language: 'French' });
+    expect(prisma.channel.upsert).toHaveBeenLastCalledWith(expect.objectContaining({
+      update: expect.objectContaining({ language: 'French', languages: ['fr'] }),
+      create: expect.objectContaining({ language: 'French', languages: ['fr'] }),
+    }));
+    await service.addChannel({ channelUrl: 'c1', languages: ['日本語', 'ko'] });
+    expect(prisma.channel.upsert).toHaveBeenLastCalledWith(expect.objectContaining({
+      update: expect.objectContaining({ language: 'Japanese', languages: ['ja', 'ko'] }),
+      create: expect.objectContaining({ language: 'Japanese', languages: ['ja', 'ko'] }),
+    }));
   });
 });

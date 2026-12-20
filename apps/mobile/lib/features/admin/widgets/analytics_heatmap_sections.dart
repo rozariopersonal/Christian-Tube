@@ -1,6 +1,8 @@
 import 'package:flutter/material.dart';
+import '../../../core/dimens.dart';
 import '../../../core/layout/adaptivity.dart';
 import '../../../core/theme/app_tokens.dart';
+import '../../../shared/ui/app_choice_chip.dart';
 import '../models/admin_analytics_models.dart';
 
 /// Shared card container styled strictly with [AppTokens].
@@ -45,7 +47,7 @@ class _SectionHeader extends StatelessWidget {
       children: [
         Row(
           children: [
-            Icon(icon, size: 20, color: tokens.accent),
+            Icon(icon, size: 20, color: tokens.accentText),
             const SizedBox(width: 8),
             Expanded(
               child: Text(
@@ -106,87 +108,40 @@ class _MetricPill extends StatelessWidget {
   }
 }
 
-/// Horizontally scrollable period (`7d`, `30d`, `90d`) and platform chips.
+/// Horizontally scrollable time-window filters for Android analytics.
 class AnalyticsFilterBar extends StatelessWidget {
   final int selectedDays;
-  final String selectedPlatform;
   final bool enabled;
   final ValueChanged<int> onDaysChanged;
-  final ValueChanged<String> onPlatformChanged;
 
   const AnalyticsFilterBar({
     super.key,
     required this.selectedDays,
-    required this.selectedPlatform,
     required this.enabled,
     required this.onDaysChanged,
-    required this.onPlatformChanged,
   });
 
-  static const List<int> _dayOptions = [7, 30, 90];
-  static const List<(String, String)> _platformOptions = [
-    ('all', 'All'),
-    ('android', 'Android'),
-    ('ios', 'iOS'),
-    ('web', 'Web'),
-  ];
+  static const List<int> _dayOptions = [7, 14, 30, 90];
 
   @override
   Widget build(BuildContext context) {
-    final tokens = context.tokens;
-    final colorScheme = Theme.of(context).colorScheme;
-
     return SingleChildScrollView(
       scrollDirection: Axis.horizontal,
       child: Row(
         children: [
-          for (final days in _dayOptions) ...[
-            ChoiceChip(
-              label: Text('${days}d', style: const TextStyle(fontSize: 13)),
-              selected: selectedDays == days,
-              onSelected: enabled ? (_) => onDaysChanged(days) : null,
-              selectedColor: colorScheme.primaryContainer,
-              backgroundColor: tokens.surface,
-              side: BorderSide(color: tokens.surfaceBorder),
-              labelStyle: TextStyle(
-                fontSize: 13,
-                fontWeight: selectedDays == days
-                    ? FontWeight.w600
-                    : FontWeight.normal,
-                color: selectedDays == days
-                    ? colorScheme.onPrimaryContainer
-                    : tokens.onSurface,
+          for (final days in _dayOptions)
+            Padding(
+              padding: const EdgeInsetsDirectional.only(end: AppDimens.sm),
+              child: AppChoiceChip(
+                label: '${days}d',
+                selected: selectedDays == days,
+                onSelected: enabled
+                    ? (selected) {
+                        if (selected) onDaysChanged(days);
+                      }
+                    : null,
               ),
             ),
-            const SizedBox(width: 8),
-          ],
-          Container(
-            width: 1,
-            height: 24,
-            margin: const EdgeInsets.symmetric(horizontal: 4),
-            color: tokens.surfaceBorder,
-          ),
-          const SizedBox(width: 8),
-          for (final option in _platformOptions) ...[
-            ChoiceChip(
-              label: Text(option.$2, style: const TextStyle(fontSize: 13)),
-              selected: selectedPlatform == option.$1,
-              onSelected: enabled ? (_) => onPlatformChanged(option.$1) : null,
-              selectedColor: colorScheme.primaryContainer,
-              backgroundColor: tokens.surface,
-              side: BorderSide(color: tokens.surfaceBorder),
-              labelStyle: TextStyle(
-                fontSize: 13,
-                fontWeight: selectedPlatform == option.$1
-                    ? FontWeight.w600
-                    : FontWeight.normal,
-                color: selectedPlatform == option.$1
-                    ? colorScheme.onPrimaryContainer
-                    : tokens.onSurface,
-              ),
-            ),
-            const SizedBox(width: 8),
-          ],
         ],
       ),
     );
@@ -765,11 +720,26 @@ class NudgeFunnelSection extends StatelessWidget {
   }
 }
 
-/// Horizontally scrollable 7x24 UTC day-of-week x hour activity heatmap grid.
+/// Horizontally scrollable 7x24 day-of-week x hour activity heatmap grid.
 class ActivityGridSection extends StatelessWidget {
   final ActivityGridReport report;
+  final String? selectedFeatureKey;
+  final ValueChanged<String?>? onFeatureChanged;
+  final List<MaintenanceWindowItem> recommendedWindows;
+  final AdminTimeMode timeMode;
+  final int localTzOffsetMinutes;
+  final bool enabled;
 
-  const ActivityGridSection({super.key, required this.report});
+  const ActivityGridSection({
+    super.key,
+    required this.report,
+    this.selectedFeatureKey,
+    this.onFeatureChanged,
+    this.recommendedWindows = const <MaintenanceWindowItem>[],
+    this.timeMode = AdminTimeMode.ops,
+    this.localTzOffsetMinutes = 0,
+    this.enabled = true,
+  });
 
   static const List<String> _dayLabels = [
     'Sun',
@@ -781,6 +751,52 @@ class ActivityGridSection extends StatelessWidget {
     'Sat',
   ];
 
+  static const List<(String, String)> _featureFilterOptions = [
+    ('all', 'All Features'),
+    ('bible_reader', 'Bible Reader'),
+    ('video_player', 'Video Player'),
+    ('video_feed', 'Video Feed'),
+    ('shorts', 'Shorts'),
+    ('audio_sermons', 'Audio Sermons'),
+    ('books', 'Books'),
+    ('songs', 'Worship Songs'),
+    ('bible_study', 'Bible Study'),
+    ('words_feed', 'Daily Words'),
+    ('sermon_rag', 'Ask Sermons AI'),
+  ];
+
+  static String _featureLabel(String key) {
+    for (final option in _featureFilterOptions) {
+      if (option.$1 == key) return option.$2;
+    }
+    return key;
+  }
+
+  String _resolveTzLabel() {
+    if (report.timeBasis == 'user_local' ||
+        timeMode == AdminTimeMode.userLocal) {
+      return 'Local Time';
+    }
+    final offset = report.tzOffsetMinutes ??
+        timeMode.resolveOffsetMinutes(localTzOffsetMinutes);
+    return formatUtcOffset(offset);
+  }
+
+  Set<(int, int)> _buildMaintCellSet() {
+    final result = <(int, int)>{};
+    for (final w in recommendedWindows) {
+      final dow = ((w.dow % 7) + 7) % 7;
+      final h1 = ((w.startHour % 24) + 24) % 24;
+      result.add((dow, h1));
+      if (h1 < 23) {
+        result.add((dow, h1 + 1));
+      } else {
+        result.add(((dow + 1) % 7, 0));
+      }
+    }
+    return result;
+  }
+
   @override
   Widget build(BuildContext context) {
     final tokens = context.tokens;
@@ -788,16 +804,77 @@ class ActivityGridSection extends StatelessWidget {
     final cellLookup = <(int, int), ActivityGridCell>{
       for (final cell in report.cells) (cell.dow, cell.hour): cell,
     };
+    final maintCells = _buildMaintCellSet();
+    final tzLabel = _resolveTzLabel();
+    final effectiveSelected = (selectedFeatureKey == null ||
+            selectedFeatureKey!.trim().isEmpty)
+        ? 'all'
+        : selectedFeatureKey!.trim();
+
+    final filterOptions = <(String, String)>[
+      ..._featureFilterOptions,
+      if (!_featureFilterOptions.any((o) => o.$1 == effectiveSelected))
+        (effectiveSelected, effectiveSelected),
+    ];
+
+    final subtitle = maintCells.isNotEmpty
+        ? 'Outlined cells mark recommended maintenance windows · $tzLabel'
+        : 'Tap or hover any hour cell for events, actors & top feature · $tzLabel';
 
     return _SectionCard(
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          const _SectionHeader(
+          _SectionHeader(
             icon: Icons.grid_on_rounded,
-            title: '7×24 UTC Activity Grid',
-            subtitle: 'Tap or hover any hour cell for event and actor counts',
+            title: '7×24 Activity Grid',
+            subtitle: subtitle,
           ),
+          if (onFeatureChanged != null) ...[
+            const SizedBox(height: AppDimens.sm),
+            Text(
+              'Activity feature',
+              style: Theme.of(context).textTheme.labelLarge,
+            ),
+            const SizedBox(height: AppDimens.xs),
+            Container(
+              constraints: const BoxConstraints(
+                minHeight: AppDimens.minTouchTarget,
+              ),
+              padding: const EdgeInsets.symmetric(horizontal: AppDimens.md),
+              decoration: BoxDecoration(
+                color: tokens.surfaceVariant,
+                borderRadius: BorderRadius.circular(AppDimens.radiusSm),
+                border: Border.all(color: tokens.surfaceBorder),
+              ),
+              child: DropdownButtonHideUnderline(
+                child: DropdownButton<String>(
+                  value: effectiveSelected,
+                  isExpanded: true,
+                  dropdownColor: tokens.surface,
+                  style: TextStyle(
+                    fontSize: 13,
+                    fontWeight: FontWeight.w600,
+                    color: tokens.onSurface,
+                  ),
+                  iconEnabledColor: tokens.onSurfaceMuted,
+                  onChanged: enabled
+                      ? (val) {
+                          if (val == null) return;
+                          onFeatureChanged!(val == 'all' ? null : val);
+                        }
+                      : null,
+                  items: [
+                    for (final opt in filterOptions)
+                      DropdownMenuItem<String>(
+                        value: opt.$1,
+                        child: Text(opt.$2),
+                      ),
+                  ],
+                ),
+              ),
+            ),
+          ],
           const SizedBox(height: 12),
           SingleChildScrollView(
             scrollDirection: Axis.horizontal,
@@ -840,9 +917,13 @@ class ActivityGridSection extends StatelessWidget {
                         _ActivityCellBox(
                           dayLabel: _dayLabels[dow],
                           hour: hour,
+                          tzLabel: tzLabel,
                           cell: cellLookup[(dow, hour)],
                           maxEvents: report.maxEvents,
+                          isRecommendedMaint: maintCells.contains((dow, hour)),
+                          featureLabelResolver: _featureLabel,
                           primaryColor: colorScheme.primary,
+                          maintColor: colorScheme.tertiary,
                           emptyColor: tokens.surfaceVariant,
                           borderColor: tokens.surfaceBorder,
                         ),
@@ -882,6 +963,23 @@ class ActivityGridSection extends StatelessWidget {
                 'High (peak ${report.maxEvents})',
                 style: TextStyle(fontSize: 13, color: tokens.onSurfaceMuted),
               ),
+              if (maintCells.isNotEmpty) ...[
+                const SizedBox(width: 12),
+                Container(
+                  width: 14,
+                  height: 14,
+                  margin: const EdgeInsets.only(right: 5),
+                  decoration: BoxDecoration(
+                    color: tokens.surfaceVariant,
+                    borderRadius: BorderRadius.circular(3),
+                    border: Border.all(color: colorScheme.tertiary, width: 1.8),
+                  ),
+                ),
+                Text(
+                  'Maint. window',
+                  style: TextStyle(fontSize: 13, color: tokens.onSurfaceMuted),
+                ),
+              ],
             ],
           ),
         ],
@@ -893,18 +991,26 @@ class ActivityGridSection extends StatelessWidget {
 class _ActivityCellBox extends StatelessWidget {
   final String dayLabel;
   final int hour;
+  final String tzLabel;
   final ActivityGridCell? cell;
   final int maxEvents;
+  final bool isRecommendedMaint;
+  final String Function(String key) featureLabelResolver;
   final Color primaryColor;
+  final Color maintColor;
   final Color emptyColor;
   final Color borderColor;
 
   const _ActivityCellBox({
     required this.dayLabel,
     required this.hour,
+    required this.tzLabel,
     required this.cell,
     required this.maxEvents,
+    required this.isRecommendedMaint,
+    required this.featureLabelResolver,
     required this.primaryColor,
+    required this.maintColor,
     required this.emptyColor,
     required this.borderColor,
   });
@@ -913,29 +1019,46 @@ class _ActivityCellBox extends StatelessWidget {
   Widget build(BuildContext context) {
     final events = cell?.events ?? 0;
     final actors = cell?.uniqueActors ?? 0;
+    final topKey = cell?.topFeatureKey;
+    final topLabel = topKey != null ? featureLabelResolver(topKey) : null;
     final ratio = maxEvents > 0 ? (events / maxEvents).clamp(0.0, 1.0) : 0.0;
     final fillColor = events == 0
         ? emptyColor
         : primaryColor.withValues(alpha: 0.18 + (0.82 * ratio));
-    final message =
-        '$dayLabel ${hour.toString().padLeft(2, '0')}:00 UTC · $events events · $actors actors';
 
-    return Tooltip(
-      message: message,
-      child: GestureDetector(
-        onTap: () {
-          ScaffoldMessenger.of(context)
-            ..hideCurrentSnackBar()
-            ..showSnackBar(SnackBar(content: Text(message)));
-        },
-        child: Container(
-          width: 21,
-          height: 21,
-          margin: const EdgeInsets.symmetric(horizontal: 1.5),
-          decoration: BoxDecoration(
-            color: fillColor,
-            borderRadius: BorderRadius.circular(4),
-            border: Border.all(color: borderColor, width: 0.5),
+    final parts = <String>[
+      '$dayLabel ${hour.toString().padLeft(2, '0')}:00 $tzLabel',
+      '$events events',
+      '$actors actors',
+      if (topKey != null && topLabel != null)
+        topLabel == topKey ? 'Top: $topKey' : 'Top: $topLabel ($topKey)',
+      if (isRecommendedMaint) 'Recommended maintenance window',
+    ];
+    final message = parts.join(' · ');
+
+    return Semantics(
+      label: message,
+      button: true,
+      child: Tooltip(
+        message: message,
+        child: GestureDetector(
+          onTap: () {
+            ScaffoldMessenger.of(context)
+              ..hideCurrentSnackBar()
+              ..showSnackBar(SnackBar(content: Text(message)));
+          },
+          child: Container(
+            width: 21,
+            height: 21,
+            margin: const EdgeInsets.symmetric(horizontal: 1.5),
+            decoration: BoxDecoration(
+              color: fillColor,
+              borderRadius: BorderRadius.circular(4),
+              border: Border.all(
+                color: isRecommendedMaint ? maintColor : borderColor,
+                width: isRecommendedMaint ? 1.8 : 0.5,
+              ),
+            ),
           ),
         ),
       ),

@@ -27,6 +27,10 @@ const BOOK_NAMES: readonly string[] = [
   '1 John', '2 John', '3 John', 'Jude', 'Revelation',
 ];
 
+export function canonicalBookName(bookNumber: number): string | undefined {
+  return BOOK_NAMES[bookNumber] || undefined;
+}
+
 const ABBREV_TO_BOOK: Record<string, number> = {
   gen: 1, genesis: 1, ge: 1, gn: 1,
   ex: 2, exod: 2, exodus: 2, exo: 2,

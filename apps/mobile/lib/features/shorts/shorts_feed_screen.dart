@@ -9,6 +9,7 @@ import '../../core/theme/app_tokens.dart';
 import '../../shared/ui/content_filter_bar.dart';
 import '../../shared/ui/content_filter_sheet.dart';
 import '../auth/auth_service.dart';
+import '../channels/channel_ranking.dart';
 import '../channels/channel_service.dart';
 import '../curated/services/video_groups_service.dart';
 import '../profile/user_service.dart';
@@ -161,9 +162,10 @@ class _ShortsFeedScreenState extends State<ShortsFeedScreen> {
 
   List<Channel> get _shortsFilterChannels {
     final eligibleIds = _subscribedShortsChannelIds;
-    return _channelService.shortsChannels
-        .where((channel) => eligibleIds.contains(channel.id))
-        .toList();
+    return ChannelRanking.current().channels(
+      _channelService.shortsChannels
+          .where((channel) => eligibleIds.contains(channel.id)),
+    );
   }
 
   List<FilterChannelOption> get _channelOptions => _shortsFilterChannels
@@ -205,7 +207,6 @@ class _ShortsFeedScreenState extends State<ShortsFeedScreen> {
       initialChannelIds: _communityController.selectedChannelIds,
       groups: _groupOptions,
       initialGroupIds: _communityController.selectedGroupIds,
-      onManageChannels: () => context.push('/channels'),
     );
     if (result == null || !mounted) return;
     _resetScrollForUserFilter();
@@ -697,31 +698,10 @@ class _ShortsFeedScreenState extends State<ShortsFeedScreen> {
         _groupsService,
         _orchestrator,
         UserSyncService.instance,
-        UserService(),
+        ChannelRanking.changes,
       ]),
       builder: (context, _) {
-        final userService = UserService();
-        final freq = <String, int>{};
-        final seenIds = <String>{};
-        for (final s in _communityController.displayShorts) {
-          if (!seenIds.add(s.id) || s.channelId.isEmpty) continue;
-          final dur = s.durationSeconds > 0 ? s.durationSeconds : null;
-          final engaged = userService.isWatched(
-                s.id,
-                duration: s.duration,
-                durationSeconds: dur,
-              ) ||
-              userService.progressFraction(
-                    s.id,
-                    duration: s.duration,
-                    durationSeconds: dur,
-                  ) >
-                  0;
-          if (engaged) {
-            freq[s.channelId] = (freq[s.channelId] ?? 0) + 1;
-          }
-        }
-        final topChannels = rankFrequentChannels(_channelOptions, freq);
+        final topChannels = _channelOptions.take(3).toList(growable: false);
         final selectedIds = _communityController.selectedChannelIds;
         final selectedGroups = _communityController.selectedGroupIds;
         final watchStatus = _communityController.watchStatusFilter;

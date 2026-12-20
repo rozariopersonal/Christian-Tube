@@ -8,40 +8,34 @@ appId: org.rozario.christiantube.mobile
 - tapOn:
     text: "Allow"
     optional: true
-- tapOn:
-    text: "^Continue as Guest$"
-- assertVisible: "Select Content Languages"
+- tapOn: "Continue"
+- tapOn: "Continue as guest"
+- assertVisible: "Choose Your Languages"
 - tapOn: "Tamil"
 - tapOn: "Continue"
-- assertVisible: "Follow Video Channels"
-- extendedWaitUntil:
-    visible: "Following"
-    timeout: 30000
-- tapOn: "Clear"
-- tapOn:
-    text: "Follow"
-    index: 0
-- tapOn: "Continue"
-- assertVisible: "Follow Shorts Channels"
-- tapOn: "Clear"
-- tapOn: "Continue"
-- stopApp
-- launchApp
 - assertVisible:
-    text: ".*Bible Versions.*"
-- tapOn: "Back"
-- assertVisible: "Follow Shorts Channels"
-- assertNotVisible: "Following"
-- tapOn: "Back"
-- assertVisible: "Follow Video Channels"
-- assertVisible: "Following"
+    text: "Channels in.*"
 - tapOn: "Continue"
+- assertVisible: "Choose Primary Bible"
 - tapOn: "Continue"
+- assertVisible: "Reader Text"
 - tapOn: "Continue"
-- assertVisible: "Personalize Your App"
-- tapOn: "Get Started"
-- assertVisible: "ChristianApp"
+- extendedWaitUntil:
+    visible:
+      text: "English Fonts.*"
+    timeout: 60000
+- tapOn: "Continue"
+- extendedWaitUntil:
+    visible:
+      text: "Tamil Fonts.*"
+    timeout: 60000
+- tapOn: "Continue"
+- assertVisible: "Theme"
+- tapOn: "Start Exploring"
+- extendedWaitUntil:
+    visible: "ChristianApp"
+    timeout: 60000
 - stopApp
 - launchApp
 - assertVisible: "ChristianApp"
-- assertNotVisible: "Personalize Your App"
+- assertNotVisible: "Choose Your Languages"

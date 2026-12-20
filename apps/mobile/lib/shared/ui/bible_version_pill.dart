@@ -2,9 +2,11 @@ import 'dart:ui';
 import 'package:flutter/material.dart';
 
 import '../../core/theme/app_tokens.dart';
+import '../../features/engines/scripture/services/bible_download_manager.dart';
 import '../../features/engines/scripture/services/online_bible_service.dart';
 import 'bible_version_native_names.dart';
 import 'bible_version_picker_sheet.dart';
+import 'search_chip_button.dart';
 
 /// An accent-themed pill trigger that displays the original Bible version code
 /// alongside its native language script (e.g. `TAOBVSI தமிழ்`, `BSB English`,
@@ -26,6 +28,10 @@ class BibleVersionPill extends StatelessWidget {
   final bool showLeadingIcon;
   final bool showDropdownChevron;
   final bool showNativeScript;
+
+  /// Expand the translation title on dedicated search screens.
+  final bool showFullVersionName;
+  final bool showTranslationPrefix;
   final double fontSize;
   final EdgeInsetsGeometry padding;
   final double borderWidth;
@@ -38,11 +44,13 @@ class BibleVersionPill extends StatelessWidget {
     this.installedIdsOverride,
     this.showAllCatalog = true,
     this.isFrosted = false,
-    this.showLeadingIcon = true,
+    this.showLeadingIcon = false,
     this.showDropdownChevron = true,
-    this.showNativeScript = true,
-    this.fontSize = 12.5,
-    this.padding = const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
+    this.showNativeScript = false,
+    this.showFullVersionName = false,
+    this.showTranslationPrefix = true,
+    this.fontSize = 13,
+    this.padding = const EdgeInsets.symmetric(horizontal: 12, vertical: 7),
     this.borderWidth = 1.2,
   });
 
@@ -60,90 +68,42 @@ class BibleVersionPill extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     OnlineBibleService.ensureAvailabilityChecked();
-    final tokens = context.tokens;
-    final isDark = context.isDark;
-    final accent = tokens.accent;
-
     final nativeScript = showNativeScript
         ? BibleVersionNativeNames.getNativeScript(activeVersionId)
         : '';
 
-    final pillFill = isFrosted
-        ? (isDark
-            ? tokens.scrim.withValues(alpha: 0.50)
-            : tokens.surface.withValues(alpha: 0.85))
-        : accent.withValues(alpha: isDark ? 0.14 : 0.08);
+    final versionName = showFullVersionName
+        ? BibleDownloadManager.getMeta(activeVersionId).name
+        : activeVersionId;
+    final visibleTitle = showFullVersionName && showTranslationPrefix
+        ? 'Translation: $versionName'
+        : versionName;
 
-    final Widget pillContent = Container(
+    final pillContent = BibleDropdownChip(
+      label: visibleTitle,
+      nativeScript: nativeScript,
+      isFrosted: isFrosted,
+      showLeadingIcon: showLeadingIcon,
+      showDropdownChevron: showDropdownChevron,
+      fontSize: fontSize,
       padding: padding,
-      decoration: BoxDecoration(
-        color: pillFill,
-        borderRadius: BorderRadius.circular(20),
-        border: Border.all(
-          color: accent,
-          width: borderWidth,
-        ),
-      ),
-      child: Row(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          if (showLeadingIcon) ...[
-            Icon(
-              Icons.menu_book_rounded,
-              size: 14,
-              color: accent,
-            ),
-            const SizedBox(width: 5),
-          ],
-          Flexible(
-            child: Text(
-              activeVersionId,
-              style: TextStyle(
-                color: accent,
-                fontWeight: FontWeight.bold,
-                fontSize: fontSize,
-                letterSpacing: 0.2,
-              ),
-              maxLines: 1,
-              overflow: TextOverflow.ellipsis,
-            ),
-          ),
-          if (nativeScript.isNotEmpty) ...[
-            const SizedBox(width: 4),
-            Flexible(
-              child: Text(
-                nativeScript,
-                style: TextStyle(
-                  color: accent.withValues(alpha: 0.85),
-                  fontSize: (fontSize - 1.5).clamp(9.5, 12.0),
-                  fontWeight: FontWeight.w500,
-                ),
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
-              ),
-            ),
-          ],
-          if (showDropdownChevron) ...[
-            const SizedBox(width: 3),
-            Icon(
-              Icons.keyboard_arrow_down_rounded,
-              size: 16,
-              color: accent,
-            ),
-          ],
-        ],
-      ),
+      borderWidth: borderWidth,
     );
 
+    final versionIdentity =
+        showFullVersionName && versionName != activeVersionId
+            ? '$versionName ($activeVersionId)'
+            : activeVersionId;
     final tooltipMsg = nativeScript.isNotEmpty
-        ? 'Bible Translation: $activeVersionId ($nativeScript)'
-        : 'Bible Translation: $activeVersionId';
+        ? 'Bible Translation: $versionIdentity ($nativeScript)'
+        : 'Bible Translation: $versionIdentity';
 
     return Semantics(
       button: true,
       label: tooltipMsg,
       child: Tooltip(
         message: tooltipMsg,
+        excludeFromSemantics: showFullVersionName,
         child: Material(
           color: Colors.transparent,
           borderRadius: BorderRadius.circular(20),
@@ -158,10 +118,73 @@ class BibleVersionPill extends StatelessWidget {
                       child: pillContent,
                     ),
                   )
-                : pillContent,
+                : showFullVersionName
+                    ? ConstrainedBox(
+                        constraints: const BoxConstraints(
+                          minHeight: kMinInteractiveDimension,
+                        ),
+                        child: ExcludeSemantics(child: pillContent),
+                      )
+                    : pillContent,
           ),
         ),
       ),
+    );
+  }
+}
+
+/// Shared visual surface for Bible search dropdown triggers.
+class BibleDropdownChip extends StatelessWidget {
+  const BibleDropdownChip({
+    super.key,
+    required this.label,
+    this.nativeScript = '',
+    this.isFrosted = false,
+    this.showLeadingIcon = false,
+    this.showDropdownChevron = true,
+    this.fontSize = 13,
+    this.padding = const EdgeInsets.symmetric(horizontal: 12, vertical: 7),
+    this.borderWidth = 1.2,
+  });
+
+  final String label;
+  final String nativeScript;
+  final bool isFrosted;
+  final bool showLeadingIcon;
+  final bool showDropdownChevron;
+  final double fontSize;
+  final EdgeInsetsGeometry padding;
+  final double borderWidth;
+
+  @override
+  Widget build(BuildContext context) {
+    final tokens = context.tokens;
+    final foreground = Theme.of(context).colorScheme.onPrimary;
+    return SearchChipButton(
+      label: label,
+      selected: true,
+      useOnboardingStyle: true,
+      icon: showLeadingIcon ? Icons.menu_book_rounded : null,
+      trailing: nativeScript.isEmpty && !showDropdownChevron
+          ? null
+          : Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                if (nativeScript.isNotEmpty)
+                  Text(nativeScript,
+                      style: TextStyle(
+                        color: foreground,
+                        fontSize: (fontSize - 1.5).clamp(9.5, 12.0),
+                      )),
+                if (showDropdownChevron)
+                  Icon(Icons.keyboard_arrow_down_rounded,
+                      size: 16, color: foreground),
+              ],
+            ),
+      backgroundColor:
+          isFrosted ? tokens.surface.withValues(alpha: 0.85) : null,
+      padding: padding,
+      labelFontSize: fontSize,
     );
   }
 }

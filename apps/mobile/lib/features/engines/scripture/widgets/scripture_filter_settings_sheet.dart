@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import '../../../../shared/ui/pill_search_field.dart';
 import '../../../../core/layout/adaptive_sheet_frame.dart';
 import '../../../../core/layout/content_width.dart';
 import '../../../../core/theme/app_tokens.dart';
@@ -204,7 +205,7 @@ class _ScriptureFilterSettingsSheetState
                     // 2. Header Row
                     Row(
                       children: [
-                        Icon(Icons.tune_rounded, color: tokens.accent, size: 20),
+                        Icon(Icons.tune_rounded, color: tokens.accentText, size: 20),
                         const SizedBox(width: 8),
                         Expanded(
                           child: Row(
@@ -236,7 +237,7 @@ class _ScriptureFilterSettingsSheetState
                                   child: Text(
                                     '$activeCount Active',
                                     style: TextStyle(
-                                      color: tokens.accent,
+                                      color: tokens.accentText,
                                       fontSize: 10.5,
                                       fontWeight: FontWeight.bold,
                                     ),
@@ -257,7 +258,7 @@ class _ScriptureFilterSettingsSheetState
                             child: Text(
                               'Reset All',
                               style: TextStyle(
-                                color: tokens.accent,
+                                color: tokens.accentText,
                                 fontWeight: FontWeight.bold,
                                 fontSize: 12.5,
                               ),
@@ -303,7 +304,7 @@ class _ScriptureFilterSettingsSheetState
                             // Section C: Filter by Book
                             _buildSectionHeader('FILTER BY BOOK', tokens),
                             const SizedBox(height: 8),
-                            _buildBookSearch(tokens),
+                            _buildBookSearch(),
                             const SizedBox(height: 10),
                             _buildBooksWrap(filteredBooks, tokens),
                             const SizedBox(height: 18),
@@ -512,46 +513,10 @@ class _ScriptureFilterSettingsSheetState
   }
 
   // --- Book Search ---
-  Widget _buildBookSearch(AppTokens tokens) {
-    return Container(
-      height: 40,
-      decoration: BoxDecoration(
-        color: tokens.surfaceVariant,
-        borderRadius: BorderRadius.circular(12),
-        border: Border.all(color: tokens.surfaceBorder),
-      ),
-      padding: const EdgeInsets.symmetric(horizontal: 10),
-      child: Row(
-        children: [
-          Icon(Icons.search_rounded, color: tokens.onSurfaceMuted, size: 17),
-          const SizedBox(width: 8),
-          Expanded(
-            child: TextField(
-              controller: _bookSearchController,
-              style: TextStyle(color: tokens.onSurface, fontSize: 13),
-              decoration: InputDecoration(
-                hintText: 'Search 66 books...',
-                hintStyle:
-                    TextStyle(color: tokens.onSurfaceMuted, fontSize: 12.5),
-                border: InputBorder.none,
-                isDense: true,
-                contentPadding: EdgeInsets.zero,
-              ),
-            ),
-          ),
-          if (_bookQuery.isNotEmpty)
-            GestureDetector(
-              onTap: () {
-                _bookSearchController.clear();
-                setState(() => _bookQuery = '');
-              },
-              child: Icon(Icons.close_rounded,
-                  color: tokens.onSurfaceMuted, size: 16),
-            ),
-        ],
-      ),
-    );
-  }
+  Widget _buildBookSearch() => PillSearchField(
+        controller: _bookSearchController,
+        hintText: 'Search 66 books...',
+      );
 
   // --- Books Wrap ---
   Widget _buildBooksWrap(List<String> books, AppTokens tokens) {
@@ -782,7 +747,7 @@ class _ScriptureFilterSettingsSheetState
           child: Text(
             '$pct%',
             style: TextStyle(
-              color: tokens.accent,
+              color: tokens.accentText,
               fontWeight: FontWeight.bold,
               fontSize: 13,
             ),

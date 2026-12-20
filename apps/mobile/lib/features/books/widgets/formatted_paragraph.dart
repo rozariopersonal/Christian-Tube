@@ -68,6 +68,7 @@ class FormattedParagraphBuilder {
           color: textColor,
           fontSize: appearance.fontSize,
           height: appearance.lineHeight,
+          letterSpacing: appearance.letterSpacing,
           fontFamily: fontFamily,
           fontWeight: appearance.fontWeight,
           fontStyle: appearance.fontStyle,

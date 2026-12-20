@@ -41,6 +41,31 @@ describe('VideoFeedComponent', () => {
     TestBed.resetTestingModule();
   });
 
+  it('shows a Feed failure with Retry, then an empty filter with Show All', () => {
+    fixture.detectChanges();
+    const component = fixture.componentInstance;
+    const root = fixture.nativeElement as HTMLElement;
+    const reload = vi.spyOn(component, 'reload').mockImplementation(() => {
+      videos.error.set(null);
+      videos.isLoading.set(false);
+    });
+    videos.error.set('Could not connect.');
+    fixture.detectChanges();
+    expect(root.querySelector('[role=alert]')?.textContent).toContain('Could not connect.');
+    root.querySelector<HTMLButtonElement>('ca-error-state button')!.click();
+    fixture.detectChanges();
+    expect(reload).toHaveBeenCalledOnce();
+    expect(root.querySelector('[role=alert]')).toBeNull();
+
+    component.selectFavourite();
+    fixture.detectChanges();
+    expect(root.querySelector('ca-empty-state [role=status]')?.textContent)
+      .toContain('No favourite videos yet.');
+    root.querySelector<HTMLButtonElement>('ca-empty-state button')!.click();
+    fixture.detectChanges();
+    expect(component.filterMode()).toBe('all');
+  });
+
   it('uses All for all channels when no channels are followed', () => {
     const spy = vi.spyOn(videos, 'setFilter');
     fixture.detectChanges();
@@ -230,7 +255,7 @@ describe('VideoFeedComponent', () => {
     );
   });
 
-  it('renders public group chips, filters via selectGroup, and shows + New/Add in compact mode', () => {
+  it('keeps compact Search, Channels, and group filtering without curation actions', () => {
     const screen = (fixture.componentInstance as any).screen;
     vi.spyOn(screen, 'isCompact').mockReturnValue(true);
     const curated = (fixture.componentInstance as any).curated;
@@ -248,10 +273,17 @@ describe('VideoFeedComponent', () => {
     const spy = vi.spyOn(videos, 'setFilter');
     fixture.detectChanges();
 
-    const addBtn = (fixture.nativeElement as HTMLElement).querySelector(
-      '.compact-bar .icon-btn',
-    );
-    expect(addBtn?.getAttribute('aria-label')).toBe('New');
+    const feed = fixture.nativeElement as HTMLElement;
+    const compactActions = Array.from(feed.querySelectorAll('.compact-bar a.icon-btn'));
+    expect(compactActions.map((link) => link.getAttribute('aria-label'))).toEqual([
+      'Search',
+      'Channels',
+    ]);
+    expect(compactActions.map((link) => link.getAttribute('href'))).toEqual([
+      '/search',
+      '/channels',
+    ]);
+    expect(feed.querySelector('a[href^="/curated-videos"], a[href^="/submit-video"]')).toBeNull();
 
     const groupChip = Array.from(
       (fixture.nativeElement as HTMLElement).querySelectorAll('.pill-chip'),

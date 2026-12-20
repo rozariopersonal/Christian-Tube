@@ -222,6 +222,23 @@ void main() {
       expect(fakeNotifications.lastShownTitle, contains('TAOBVSI'));
     });
 
+    testWidgets('manual interval cancels periodic rotation', (tester) async {
+      final service = LockScreenWordFeedService.forTesting(
+        notificationsPlugin: fakeNotifications,
+        scriptureService: fakeScriptureService,
+        bookmarkService: fakeBookmarkService,
+      );
+      await service.enable(intervalMinutes: 15, checkPermission: false);
+      await service.setIntervalMinutes(0);
+      final prefs = await SharedPreferences.getInstance();
+      final before = prefs.getString('lockscreen_wordfeed_current_card_v1');
+      expect(prefs.getInt('lockscreen_wordfeed_interval_v1'), 0);
+      await tester.pump(const Duration(minutes: 30));
+      expect(prefs.getString('lockscreen_wordfeed_current_card_v1'), before);
+      await service.disable();
+      service.dispose();
+    });
+
     test('setIntervalMinutes updates schedule and persists', () async {
       final service = LockScreenWordFeedService.forTesting(
         notificationsPlugin: fakeNotifications,

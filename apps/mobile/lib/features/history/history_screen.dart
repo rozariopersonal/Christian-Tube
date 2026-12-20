@@ -1,4 +1,6 @@
 import 'package:flutter/material.dart';
+import '../../shared/ui/pill_search_field.dart';
+import '../../core/dimens.dart';
 import 'package:cached_network_image/cached_network_image.dart';
 import 'package:go_router/go_router.dart';
 import 'package:share_plus/share_plus.dart';
@@ -92,23 +94,16 @@ class _HistoryScreenState extends State<HistoryScreen> {
           backgroundColor: tokens.background,
           appBar: AppBar(
             automaticallyImplyLeading: false,
+            titleSpacing: AppDimens.lg,
             backgroundColor: tokens.surface,
             elevation: 0,
             title: _isSearching
-                ? TextField(
+                ? PillSearchField(
                     controller: _searchController,
                     autofocus: true,
-                    style: TextStyle(color: tokens.onSurface),
-                    decoration: InputDecoration(
-                      hintText: 'Search in history...',
-                      hintStyle: TextStyle(color: tokens.onSurfaceDisabled),
-                      border: InputBorder.none,
-                    ),
-                    onChanged: (val) {
-                      setState(() {
-                        _searchQuery = val.trim();
-                      });
-                    },
+                    hintText: 'Search in history...',
+                    onChanged: (value) =>
+                        setState(() => _searchQuery = value.trim()),
                   )
                 : const Text('Watch History', style: TextStyle(fontWeight: FontWeight.bold)),
             actions: [

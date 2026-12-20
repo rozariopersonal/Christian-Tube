@@ -127,7 +127,7 @@ class BookReaderAppBar extends StatelessWidget implements PreferredSizeWidget {
                     value: 'share',
                     child: Row(
                       children: [
-                        Icon(Icons.share_outlined, color: tokens.accent, size: 20),
+                        Icon(Icons.share_outlined, color: tokens.accentText, size: 20),
                         const SizedBox(width: 12),
                         Text('Share', style: TextStyle(color: textCol)),
                       ],
@@ -137,7 +137,7 @@ class BookReaderAppBar extends StatelessWidget implements PreferredSizeWidget {
                     value: 'highlights',
                     child: Row(
                       children: [
-                        Icon(Icons.edit_note_rounded, color: tokens.accent, size: 20),
+                        Icon(Icons.edit_note_rounded, color: tokens.accentText, size: 20),
                         const SizedBox(width: 12),
                         Text('Highlights & Notes', style: TextStyle(color: textCol)),
                       ],
@@ -152,7 +152,7 @@ class BookReaderAppBar extends StatelessWidget implements PreferredSizeWidget {
                           style: TextStyle(
                             fontWeight: FontWeight.bold,
                             fontSize: 16,
-                            color: tokens.accent,
+                            color: tokens.accentText,
                           ),
                         ),
                         const SizedBox(width: 12),
@@ -170,7 +170,7 @@ class BookReaderAppBar extends StatelessWidget implements PreferredSizeWidget {
                 onPressed: shareBook,
               ),
               IconButton(
-                icon: Icon(Icons.edit_note_rounded, color: tokens.accent, size: 22),
+                icon: Icon(Icons.edit_note_rounded, color: tokens.accentText, size: 22),
                 tooltip: 'Highlights & Notes',
                 onPressed: onOpenHighlights,
               ),

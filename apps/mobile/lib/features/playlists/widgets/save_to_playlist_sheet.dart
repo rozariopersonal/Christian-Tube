@@ -203,7 +203,7 @@ class _SaveToPlaylistSheetState extends State<SaveToPlaylistSheet> {
                         Icon(
                           Icons.check_circle_outline_rounded,
                           size: 16,
-                          color: context.accent,
+                          color: context.tokens.accentText,
                         ),
                         const SizedBox(width: 8),
                         Expanded(

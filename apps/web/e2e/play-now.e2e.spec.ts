@@ -40,10 +40,11 @@ test('cancels autoplay and consumes Play Now only after loading the queued video
   await page.getByText(video.title, { exact: true }).click();
   await expect(page.getByRole('heading', { name: video.title, exact: true })).toBeVisible();
 
-  const autoplay = page.getByRole('checkbox', { name: 'Autoplay' });
+  const autoplay = page.getByRole('switch', { name: 'Autoplay' });
   const playNow = page.getByRole('button', { name: 'Play Now', exact: true });
   const queue = page.getByRole('heading', { name: 'Queue (1)', exact: true });
   const player = page.locator('video.native-video');
+  await player.dispatchEvent('loadedmetadata');
   await autoplay.check();
   await player.dispatchEvent('ended');
   await expect(playNow).toBeVisible();

@@ -1,6 +1,7 @@
 import 'package:flutter/foundation.dart';
 
 import '../../../shared/services/library_languages_controller.dart';
+import '../../../shared/services/library_page_languages.dart';
 import '../../../shared/ui/language_meta.dart';
 import '../models/song.dart';
 import '../services/songs_catalog_service.dart';
@@ -48,6 +49,7 @@ class SongsViewState {
 class SongsLibraryController extends ChangeNotifier {
   final SongsCatalogService _service;
   final LibraryLanguagesController _langController;
+  late final LibraryPageLanguages pageLanguages;
 
   SongsViewState _state = const SongsViewState();
   SongsViewState get state => _state;
@@ -62,7 +64,8 @@ class SongsLibraryController extends ChangeNotifier {
     LibraryLanguagesController? langController,
   })  : _service = service ?? SongsCatalogService(),
         _langController = langController ?? LibraryLanguagesController.instance {
-    _langController.addListener(_onLanguageChanged);
+    pageLanguages = LibraryPageLanguages(_langController)
+      ..addListener(_onLanguageChanged);
     load();
   }
 
@@ -72,7 +75,7 @@ class SongsLibraryController extends ChangeNotifier {
 
   @override
   void dispose() {
-    _langController.removeListener(_onLanguageChanged);
+    pageLanguages.dispose();
     super.dispose();
   }
 
@@ -141,6 +144,7 @@ class SongsLibraryController extends ChangeNotifier {
     for (final s in songs) {
       if (s.language.isNotEmpty) codes.add(s.language);
     }
+    pageLanguages.setCatalogue(codes);
     _langController.announceLanguages(codes);
   }
 
@@ -158,7 +162,7 @@ class SongsLibraryController extends ChangeNotifier {
 
   /// Songs filtered by the global language selection.
   List<Song> get filteredSongs {
-    final langState = _langController.state;
+    final langState = pageLanguages.effective;
     if (langState.isAllLanguages) return _state.songs;
     return _state.songs.where((s) => langState.includes(s.language)).toList();
   }
@@ -171,7 +175,7 @@ class SongsLibraryController extends ChangeNotifier {
     if (hits == null) {
       return filteredSongs.where((s) => s.matchesQuery(query)).toList();
     }
-    final langState = _langController.state;
+    final langState = pageLanguages.effective;
     if (langState.isAllLanguages) return hits;
     return hits.where((s) => langState.includes(s.language)).toList();
   }

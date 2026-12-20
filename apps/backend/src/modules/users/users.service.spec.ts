@@ -45,6 +45,45 @@ describe('UsersService', () => {
     service = new UsersService(prisma, configService);
   });
 
+  describe('article collections', () => {
+    it('reads only the authenticated account slice', async () => {
+      prisma.userWatchItem.findMany.mockResolvedValue([
+        { itemId: 'en:a', payloadJson: '{"favourite":true}' },
+        { itemId: 'ta:b', payloadJson: null },
+      ]);
+      await expect(service.getArticleCollections('u1')).resolves.toEqual([
+        { key: 'en:a', state: { favourite: true } }, { key: 'ta:b', state: {} },
+      ]);
+      expect(prisma.userWatchItem.findMany).toHaveBeenCalledWith(expect.objectContaining({
+        where: { userId: 'u1', itemType: 'article_collection' },
+      }));
+    });
+
+    it('locks and merges updates in a transaction', async () => {
+      const tx = {
+        $queryRaw: jest.fn(),
+        userWatchItem: {
+          findUnique: jest.fn().mockResolvedValue({ payloadJson: '{"completed":true}' }),
+          upsert: jest.fn(),
+        },
+      };
+      prisma.user.upsert.mockResolvedValue({ id: 'u1' });
+      prisma.$transaction = jest.fn((fn) => fn(tx));
+      const event = { key: 'en:a', kind: 'favourite', value: true, at: 100 };
+      await expect(service.updateArticleCollection('u1', 'u1@example.com', event))
+        .resolves.toEqual({ key: 'en:a', state: { completed: true, favourite: true, favouriteAt: 100 } });
+      expect(tx.$queryRaw).toHaveBeenCalled();
+      expect(tx.userWatchItem.upsert).toHaveBeenCalledWith(expect.objectContaining({
+        where: { userId_itemType_itemId: { userId: 'u1', itemType: 'article_collection', itemId: 'en:a' } },
+      }));
+    });
+
+    it('rejects invalid events before writing', async () => {
+      await expect(service.updateArticleCollection('u1', 'u1@example.com', {})).rejects.toThrow(BadRequestException);
+      expect(prisma.user.upsert).not.toHaveBeenCalled();
+    });
+  });
+
   describe('syncUser', () => {
     it('upserts user and returns preference inclusion', async () => {
       const mockUser = {
@@ -376,6 +415,41 @@ describe('UsersService', () => {
       );
     });
 
+    it('persists completion and explicit completion tombstones independently from history', async () => {
+      const response = await service.upsertWatchItemsBatch('u1', 'u1@example.com', [
+        { opId: 'finish', itemType: 'video_completion', itemId: ' vid-1 ', positionSeconds: 120 },
+        { opId: 'unset', itemType: 'video_completion', itemId: 'vid-1', isDeleted: true },
+        { opId: 'remove-history', itemType: 'video_history', itemId: 'vid-1', isDeleted: true },
+      ]);
+
+      expect(response.results).toEqual([
+        { opId: 'finish', status: 'ok' },
+        { opId: 'unset', status: 'ok' },
+        { opId: 'remove-history', status: 'ok' },
+      ]);
+      expect(prisma.userWatchItem.createMany).toHaveBeenCalledTimes(3);
+      expect(prisma.userWatchItem.createMany).toHaveBeenNthCalledWith(1, {
+        data: [expect.objectContaining({
+          userId: 'u1',
+          itemType: 'video_completion',
+          itemId: 'vid-1',
+          positionSeconds: 0,
+          durationSeconds: 0,
+          payloadJson: null,
+          isDeleted: false,
+        })],
+        skipDuplicates: true,
+      });
+      expect(prisma.userWatchItem.createMany).toHaveBeenNthCalledWith(2, {
+        data: [expect.objectContaining({ itemType: 'video_completion', isDeleted: true })],
+        skipDuplicates: true,
+      });
+      expect(prisma.userWatchItem.createMany).toHaveBeenNthCalledWith(3, {
+        data: [expect.objectContaining({ itemType: 'video_history', isDeleted: true })],
+        skipDuplicates: true,
+      });
+    });
+
     it('returns bounded hydrated state from getSyncState', async () => {
       prisma.userPreference.findUnique.mockResolvedValue({ userId: 'u1', languages: ['en'] });
       prisma.channelSubscription.findMany.mockResolvedValue([
@@ -392,7 +466,12 @@ describe('UsersService', () => {
         .mockResolvedValueOnce([
           { itemId: 's-wl', isDeleted: false, clientUpdatedAt: new Date(7000) },
         ]) // favourite_short
-        .mockResolvedValueOnce([{ itemId: 'v-wl', positionSeconds: 12, isDeleted: false, clientUpdatedAt: new Date(4000) }]); // video_playhead
+        .mockResolvedValueOnce([{ itemId: 'v-wl', positionSeconds: 12, durationSeconds: 120, isDeleted: false, clientUpdatedAt: new Date(4000) }]) // video_playhead
+        .mockResolvedValueOnce([
+          { itemId: 'v-wl', isDeleted: false, clientUpdatedAt: new Date(8000) },
+          { itemId: 'v-old', isDeleted: false, clientUpdatedAt: new Date(9000) },
+          { itemId: 'v-reset', isDeleted: true, clientUpdatedAt: new Date(10000) },
+        ]); // video_completion
       prisma.userWatchItem.findFirst.mockResolvedValue(null);
       prisma.video.findMany.mockResolvedValue([
         { id: 'v-wl', title: 'Test Video' },
@@ -408,7 +487,15 @@ describe('UsersService', () => {
       expect(state.favouriteVideoTombstones).toEqual({ 'v-removed': 6000 });
       expect(state.favouriteShorts).toHaveLength(1);
       expect(state.favouriteShorts[0].video.type).toBe('SHORT');
-      expect(state.videoPlayheads['v-wl']).toEqual({ positionSeconds: 12, updatedAt: 4000 });
+      expect(state.videoPlayheads['v-wl']).toEqual({ positionSeconds: 12, durationSeconds: 120, updatedAt: 4000 });
+      expect(state.videoCompletedIds).toEqual(['v-wl', 'v-old']);
+      expect(state.videoCompletionTimes).toEqual({ 'v-wl': 8000, 'v-old': 9000 });
+      expect(state.videoCompletionTombstones).toEqual({ 'v-reset': 10000 });
+      expect(prisma.userWatchItem.findMany).toHaveBeenCalledWith({
+        where: { userId: 'u1', itemType: 'video_completion' },
+        select: { itemId: true, isDeleted: true, clientUpdatedAt: true },
+        orderBy: { itemId: 'asc' },
+      });
       expect(state.playlists).toEqual([]);
       expect(state.playlistTombstones).toEqual({});
     });

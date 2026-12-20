@@ -1,17 +1,12 @@
+import type { BibleVerseLocation } from '../models/bible-verse-selection';
 import { Injectable, computed, effect, inject, signal, untracked } from '@angular/core';
 import { firstValueFrom } from 'rxjs';
 import { ApiService } from '../../../core/api/api.service';
-import {
-  DEFAULT_HIGHLIGHT_HEX,
-  migrateLegacyWebHex,
-} from '../../../shared/ui/highlight-palette';
+import { DEFAULT_HIGHLIGHT_HEX, migrateLegacyWebHex } from '../../../shared/ui/highlight-palette';
 import { AuthService } from '../../../core/auth/auth.service';
 import { ReleaseDataService } from '../../../core/api/release-data.service';
 import { ReaderAppearanceService } from '../../../core/services/reader-appearance.service';
-import {
-  SyncUserItem,
-  UserItemsSyncService,
-} from '../../../core/services/user-items-sync.service';
+import { SyncUserItem, UserItemsSyncService } from '../../../core/services/user-items-sync.service';
 import { OnlineBibleService } from './online-bible.service';
 import {
   BOOK_ABBREVS,
@@ -40,8 +35,7 @@ export class BibleService {
   private readonly itemsSync = inject(UserItemsSyncService);
 
   readonly version = signal<string>(
-    this.readState().version ??
-      this.appearance.primaryBibleVersion().toLowerCase(),
+    this.readState().version ?? this.appearance.primaryBibleVersion().toLowerCase(),
   );
   readonly bookNumber = signal<number>(this.readState().bookNumber ?? 1);
   readonly chapter = signal<number>(this.readState().chapter ?? 1);
@@ -109,11 +103,7 @@ export class BibleService {
     () => BOOK_ABBREVS[this.bookNumber()] || String(this.bookNumber()),
   );
 
-  async init(overrides?: {
-    version?: string;
-    book?: string;
-    chapter?: number;
-  }): Promise<void> {
+  async init(overrides?: { version?: string; book?: string; chapter?: number }): Promise<void> {
     const targetVersion = overrides?.version?.trim() || this.version();
     await this.loadVersion(
       targetVersion,
@@ -142,27 +132,20 @@ export class BibleService {
     if (abbrevIdx > 0) return abbrevIdx;
 
     const normalized = raw.toLowerCase().replace(/[-_]+/g, ' ');
-    const exactMatch = booksList.find(
-      (b) => b.name.toLowerCase() === normalized,
-    );
+    const exactMatch = booksList.find((b) => b.name.toLowerCase() === normalized);
     if (exactMatch) return exactMatch.bookNumber;
 
-    const prefixMatch = booksList.find((b) =>
-      b.name.toLowerCase().startsWith(normalized),
-    );
+    const prefixMatch = booksList.find((b) => b.name.toLowerCase().startsWith(normalized));
     return prefixMatch?.bookNumber ?? null;
   }
 
   private bookNamesCache: Record<string, Record<string, string>> | null = null;
 
-  private async getLocalizedBookNames(
-    versionId: string,
-  ): Promise<Record<string, string> | null> {
+  private async getLocalizedBookNames(versionId: string): Promise<Record<string, string> | null> {
     if (!this.bookNamesCache) {
       try {
-        this.bookNamesCache = await this.releases.getJson<
-          Record<string, Record<string, string>>
-        >('book_names.json');
+        this.bookNamesCache =
+          await this.releases.getJson<Record<string, Record<string, string>>>('book_names.json');
       } catch {
         this.bookNamesCache = {};
       }
@@ -182,9 +165,7 @@ export class BibleService {
     try {
       let rawBooks: BibleBook[];
       try {
-        rawBooks = await this.releases.getJson<BibleBook[]>(
-          `bibles/${cleanVer}/books.json`,
-        );
+        rawBooks = await this.releases.getJson<BibleBook[]>(`bibles/${cleanVer}/books.json`);
       } catch (err) {
         if (!this.onlineBible.isOnlineVersion(cleanVer)) throw err;
         rawBooks = await this.releases.getJson<BibleBook[]>(
@@ -201,8 +182,7 @@ export class BibleService {
       this.books.set(books);
       const resolvedNum = this.resolveBookNumber(bookRef, books);
       const validBook =
-        (resolvedNum ? books.find((b) => b.bookNumber === resolvedNum) : null) ??
-        books[0];
+        (resolvedNum ? books.find((b) => b.bookNumber === resolvedNum) : null) ?? books[0];
       const clampedCh = Math.min(validBook.chapters, Math.max(1, ch));
       await this.loadChapter(validBook.bookNumber, clampedCh);
     } catch (err) {
@@ -210,9 +190,7 @@ export class BibleService {
         await this.loadVersion(FALLBACK_VERSION, bookRef, ch);
         return;
       }
-      this.error.set(
-        err instanceof Error ? err.message : 'Unable to load Bible version',
-      );
+      this.error.set(err instanceof Error ? err.message : 'Unable to load Bible version');
       this.loading.set(false);
     }
   }
@@ -241,15 +219,11 @@ export class BibleService {
           );
         } catch {
           this.verses.set([]);
-          this.error.set(
-            err instanceof Error ? err.message : 'Unable to load chapter',
-          );
+          this.error.set(err instanceof Error ? err.message : 'Unable to load chapter');
         }
       } else {
         this.verses.set([]);
-        this.error.set(
-          err instanceof Error ? err.message : 'Unable to load chapter',
-        );
+        this.error.set(err instanceof Error ? err.message : 'Unable to load chapter');
       }
     } finally {
       this.loading.set(false);
@@ -276,11 +250,7 @@ export class BibleService {
     this.preloadBibleInBackground(ver, bookNum, ch);
   }
 
-  private preloadBibleInBackground(
-    ver: string,
-    bookNum: number,
-    ch: number,
-  ): void {
+  private preloadBibleInBackground(ver: string, bookNum: number, ch: number): void {
     if (INCOMPLETE_VERSIONS.has(ver)) return;
     const books = this.books();
     const cur = books.find((b) => b.bookNumber === bookNum);
@@ -321,8 +291,7 @@ export class BibleService {
       void this.releases.prefetchBatch(bookPaths, {
         concurrency: 3,
         maxTotalBytes: 1_048_576,
-        shouldContinue: () =>
-          this.version() === ver && this.bookNumber() === bookNum,
+        shouldContinue: () => this.version() === ver && this.bookNumber() === bookNum,
       });
     }
   }
@@ -333,9 +302,7 @@ export class BibleService {
       void this.loadChapter(this.bookNumber(), ch - 1);
       return;
     }
-    const prevBook = this.books().find(
-      (b) => b.bookNumber === this.bookNumber() - 1,
-    );
+    const prevBook = this.books().find((b) => b.bookNumber === this.bookNumber() - 1);
     if (prevBook) {
       void this.loadChapter(prevBook.bookNumber, prevBook.chapters);
     }
@@ -347,9 +314,7 @@ export class BibleService {
       void this.loadChapter(cur.bookNumber, this.chapter() + 1);
       return;
     }
-    const nextBook = this.books().find(
-      (b) => b.bookNumber === cur.bookNumber + 1,
-    );
+    const nextBook = this.books().find((b) => b.bookNumber === cur.bookNumber + 1);
     if (nextBook) {
       void this.loadChapter(nextBook.bookNumber, 1);
     }
@@ -360,6 +325,14 @@ export class BibleService {
     if (idx > 0) {
       void this.loadChapter(idx, chapter);
     }
+  }
+
+  verseLocation(): BibleVerseLocation {
+    return {
+      bookNumber: this.bookNumber(),
+      bookName: this.currentBook().name,
+      chapter: this.chapter(),
+    };
   }
 
   verseKey(verseNum: number): string {
@@ -474,10 +447,7 @@ export class BibleService {
     }
   }
 
-  async searchSemantic(
-    query: string,
-    limit = 30,
-  ): Promise<BibleSemanticSearchResponse> {
+  async searchSemantic(query: string, limit = 30): Promise<BibleSemanticSearchResponse> {
     const clean = query.trim();
     if (!clean) return { query: clean, count: 0, results: [] };
     return firstValueFrom(
@@ -553,9 +523,7 @@ export class BibleService {
 
       let resolvedText = '';
       if (endV != null && endV > hit.verse) {
-        const range = verses.filter(
-          (v) => v.verse >= hit.verse! && v.verse <= endV,
-        );
+        const range = verses.filter((v) => v.verse >= hit.verse! && v.verse <= endV);
         if (range.length > 0) {
           resolvedText = range.map((v) => `${v.verse}. ${v.text}`).join(' ');
         }
@@ -575,8 +543,8 @@ export class BibleService {
     });
   }
 
-  setHighlight(verseNum: number, color: string | null): void {
-    const key = this.verseKey(verseNum);
+  setHighlight(verseNum: number, color: string | null, location = this.verseLocation()): void {
+    const key = this.verseKeyFor(location.bookNumber, location.chapter, verseNum);
     const next = { ...this.highlights() };
     if (color) {
       next[key] = color;
@@ -593,8 +561,8 @@ export class BibleService {
         feature: 'bible',
         targetId: key,
         versionId: this.version(),
-        book: this.currentBook().name,
-        chapter: this.chapter(),
+        book: location.bookName,
+        chapter: location.chapter,
         verseStart: verseNum,
         verseEnd: verseNum,
         color,
@@ -603,8 +571,8 @@ export class BibleService {
     }
   }
 
-  toggleBookmark(verse: BibleVerse): void {
-    const key = this.verseKey(verse.verse);
+  toggleBookmark(verse: BibleVerse, location = this.verseLocation()): void {
+    const key = this.verseKeyFor(location.bookNumber, location.chapter, verse.verse);
     const existing = this.bookmarks();
     const removing = existing.some((b) => b.key === key);
     const next = removing
@@ -612,9 +580,9 @@ export class BibleService {
       : [
           {
             key,
-            bookNumber: this.bookNumber(),
-            bookName: this.currentBook().name,
-            chapter: this.chapter(),
+            bookNumber: location.bookNumber,
+            bookName: location.bookName,
+            chapter: location.chapter,
             verse: verse.verse,
             text: verse.text,
             createdAt: new Date().toISOString(),
@@ -631,12 +599,12 @@ export class BibleService {
         feature: 'bible',
         targetId: key,
         versionId: this.version(),
-        book: this.currentBook().name,
-        chapter: this.chapter(),
+        book: location.bookName,
+        chapter: location.chapter,
         verseStart: verse.verse,
         verseEnd: verse.verse,
         text: verse.text,
-        payloadJson: JSON.stringify({ bookNumber: this.bookNumber() }),
+        payloadJson: JSON.stringify({ bookNumber: location.bookNumber }),
         deleted: removing,
       });
     }
@@ -647,8 +615,8 @@ export class BibleService {
     return this.bookmarks().some((b) => b.key === key);
   }
 
-  saveNote(verseNum: number, text: string): void {
-    const key = this.verseKey(verseNum);
+  saveNote(verseNum: number, text: string, location = this.verseLocation()): void {
+    const key = this.verseKeyFor(location.bookNumber, location.chapter, verseNum);
     const next = { ...this.notes() };
     const clean = text.trim();
     if (clean) {
@@ -666,8 +634,8 @@ export class BibleService {
         feature: 'bible',
         targetId: key,
         versionId: this.version(),
-        book: this.currentBook().name,
-        chapter: this.chapter(),
+        book: location.bookName,
+        chapter: location.chapter,
         verseStart: verseNum,
         verseEnd: verseNum,
         text: clean,
@@ -714,9 +682,7 @@ export class BibleService {
     for (const item of mergedById.values()) {
       if (item.deleted) continue;
       if (item.itemType === 'highlight') {
-        nextHl[item.targetId] = migrateLegacyWebHex(
-          item.color ?? DEFAULT_HIGHLIGHT_HEX,
-        );
+        nextHl[item.targetId] = migrateLegacyWebHex(item.color ?? DEFAULT_HIGHLIGHT_HEX);
       } else if (item.itemType === 'note') {
         if (item.text) nextNotes[item.targetId] = item.text;
       } else if (item.itemType === 'bookmark') {
@@ -751,16 +717,12 @@ export class BibleService {
   }
 
   private readUserJson<T>(baseKey: string, fallback: T): T {
-    const key = this.auth.isAuthenticated()
-      ? this.itemsSync.userCacheKey(baseKey)
-      : baseKey;
+    const key = this.auth.isAuthenticated() ? this.itemsSync.userCacheKey(baseKey) : baseKey;
     return this.readJson(key, fallback);
   }
 
   private writeUserJson(baseKey: string, value: unknown): void {
-    const key = this.auth.isAuthenticated()
-      ? this.itemsSync.userCacheKey(baseKey)
-      : baseKey;
+    const key = this.auth.isAuthenticated() ? this.itemsSync.userCacheKey(baseKey) : baseKey;
     this.writeJson(key, value);
   }
 

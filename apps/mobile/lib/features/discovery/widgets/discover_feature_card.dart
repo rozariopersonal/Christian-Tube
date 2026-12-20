@@ -135,7 +135,7 @@ class DiscoverFeatureCard extends StatelessWidget {
                       child: Icon(
                         iconData,
                         size: 20,
-                        color: tokens.accent,
+                        color: tokens.accentText,
                       ),
                     ),
                     Container(

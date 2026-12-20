@@ -10,10 +10,11 @@ import 'package:mobile/core/theme/app_tokens.dart';
 import 'package:mobile/features/auth/auth_service.dart';
 import 'package:mobile/features/audio/models/audio_series.dart';
 import 'package:mobile/features/audio/services/audio_subscription_filter.dart';
-import 'package:mobile/features/audio/widgets/audio_search_delegate.dart';
+import 'package:mobile/features/audio/widgets/audio_search_screen.dart';
 import 'package:mobile/features/audio/widgets/audio_series_header.dart';
 import 'package:mobile/features/audio/widgets/audio_series_list_tile.dart';
 import 'package:mobile/features/channels/channels_screen.dart';
+import 'package:mobile/features/channels/widgets/request_channel_sheet.dart';
 import 'package:mobile/features/curated/controllers/curated_videos_controller.dart';
 import 'package:mobile/features/curated/screens/curated_video_detail_page.dart';
 import 'package:mobile/features/curated/screens/curated_videos_page.dart';
@@ -1089,33 +1090,50 @@ void main() {
       expect(find.byIcon(Icons.music_note_rounded), findsNWidgets(3));
     });
 
-    testWidgets('ChannelsScreen renders New (+) action and navigates to /submit-video', (tester) async {
-      final router = GoRouter(
-        routes: [
-          GoRoute(
-            path: '/',
-            builder: (_, __) => const ChannelsScreen(),
-          ),
-          GoRoute(
-            path: '/submit-video',
-            builder: (_, __) => const Scaffold(body: Text('SubmitRoute')),
-          ),
-          GoRoute(
-            path: '/curated-videos',
-            builder: (_, __) => const Scaffold(body: Text('CuratedRoute')),
-          ),
-        ],
+    for (final width in [320.0, 600.0, 840.0, 1400.0]) {
+      testWidgets(
+        'Channels keeps channel requests and hides video submissions at ${width.toInt()}px',
+        (tester) async {
+          await tester.binding.setSurfaceSize(Size(width, 900));
+          addTearDown(() => tester.binding.setSurfaceSize(null));
+          await tester.pumpWidget(_wrapAtWidth(width, const ChannelsScreen()));
+          await tester.pumpAndSettle();
+
+          expect(find.byTooltip('New'), findsNothing);
+          expect(find.byIcon(Icons.add_rounded), findsNothing);
+          expect(tester.takeException(), isNull);
+
+          final requestChannel = find.descendant(
+            of: find.byType(FloatingActionButton),
+            matching: find.text('Request Channel'),
+          );
+          expect(requestChannel, findsOneWidget);
+          await tester.tap(requestChannel);
+          await tester.pumpAndSettle();
+
+          expect(find.byType(RequestChannelBottomSheet), findsOneWidget);
+          expect(tester.takeException(), isNull);
+        },
       );
+    }
+
+    testWidgets('admin Requests tab shows only channel requests', (tester) async {
       await tester.pumpWidget(
-        MaterialApp.router(
-          theme: ThemeData.dark().copyWith(extensions: const [AppTokens.dark]),
-          routerConfig: router,
+        _wrapAtWidth(
+          600,
+          ChannelsScreen(authService: _FakeAuthService(isAdmin: true)),
         ),
       );
       await tester.pumpAndSettle();
-      await tester.tap(find.byIcon(Icons.add_rounded));
+
+      expect(find.byTooltip('Add Channel Directly'), findsOneWidget);
+      await tester.tap(find.text('Requests'));
       await tester.pumpAndSettle();
-      expect(find.text('SubmitRoute'), findsOneWidget);
+
+      expect(find.text('No channel requests'), findsOneWidget);
+      expect(find.text('Video Requests'), findsNothing);
+      expect(find.textContaining('Videos ('), findsNothing);
+      expect(tester.takeException(), isNull);
     });
 
     testWidgets('ContentFilterSheet toggles group chips inside sheet', (tester) async {
@@ -1276,8 +1294,8 @@ void main() {
       expect(find.textContaining('Added'), findsOneWidget);
     });
 
-    testWidgets('AudioSearchDelegate renders GroupAvatar for curated series without coverUrl', (tester) async {
-      final delegate = AudioSearchDelegate(const [
+    testWidgets('AudioSearchScreen renders GroupAvatar for curated series without coverUrl', (tester) async {
+      final screen = AudioSearchScreen(allSeries: const [
           AudioSeries(
             id: 'grp-1',
             title: 'Gospel Hymns',
@@ -1300,14 +1318,9 @@ void main() {
             coverUrl: 'https://img/s2.jpg',
           ),
         ],
-      )..query = 'Gospel';
+      );
       await tester.pumpWidget(
-        _wrapAtWidth(
-          600,
-          Builder(
-            builder: (ctx) => Scaffold(body: delegate.buildSuggestions(ctx)),
-          ),
-        ),
+        _wrapAtWidth(600, screen),
       );
       await tester.pumpAndSettle();
       expect(find.text('Gospel Hymns'), findsOneWidget);

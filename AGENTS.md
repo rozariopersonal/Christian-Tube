@@ -557,18 +557,16 @@ Every change to the Flutter mobile client is subject to a 3-tier quality gate lo
   5. **Local Web E2E (`apps/web/**` changes)**: Run `npm run e2e` in `apps/web` (or `E2E_LIVE=1 npm run e2e` against a local backend), generating Playwright's HTML report with screenshots and videos in `apps/web/playwright-report/`.
   6. **Visual Baseline Ownership**: Golden baselines (`apps/mobile/test/goldens/*.png`) and Playwright snapshots (`apps/web/e2e/*-snapshots/`) are committed in the repo. Agents **must not** blindly run `--update-goldens` or `--update-snapshots` to silence failures—fix unintended regressions, and only regenerate baselines for intentional UI changes after inspecting the diff and noting it in the PR.
   7. **GitHub Pages PR Preview**: Publish local E2E media (`.\scripts\publish-e2e-preview.ps1 -PreviewId pr-<num>` or `./scripts/publish-e2e-preview.sh pr-<num>`) and include the GitHub Pages URL + Goal-to-Test summary in the PR body. (`pr_e2e_cleanup.yml` cleans up `pr-<num>/` from `gh-pages` when the PR closes.)
-- **Conventional Commits & Release Notes**:
-  All commits by agents **must** use Conventional Commits so that automated release notes accurately describe the changes to users:
-  - `feat(<scope>): <user-facing description>` for new features (e.g. `feat(channels): add search and subscription filtering`).
-  - `fix(<scope>): <description of fix>` for bug fixes (e.g. `fix(bible): resolve note editor save error`).
-  - `perf(<scope>): <optimization>` for speed/rendering improvements.
-  - Vague commits like `wip`, `update`, `fix`, or `changes` **must not** be used.
-  - If a task involves complex multi-commit changes, the agent may include a root `RELEASE_NOTES.md` file summarizing highlights for the release notes generator.
+- **Commit Messages & Release Notes**:
+  - For PRs targeting `develop`, write plain, descriptive commit subjects and PR titles. Do not use `feat:`, `fix:`, `perf:`, scoped Conventional Commit prefixes, or breaking-change markers for Alpha work.
+  - When consolidating a release into `main`, review the actual diff and use Conventional Commits to describe the user-facing features, fixes, or breaking changes. Release version bumps belong to that promotion, not individual `develop` merges.
+  - Alpha builds advance their prerelease number without inferring a version bump from commit messages.
+  - Avoid vague messages like `wip`, `update`, or `changes`. Complex releases may include a root `RELEASE_NOTES.md` with user-facing highlights.
 - **Push, PR & Mandatory Auto-Merge Ownership**:
   - Once local verification passes, agents **push their branch** and **raise a Pull Request** targeting `develop`:
     ```bash
     git push -u origin agent/<short-task-name>
-    gh pr create --base develop --title "<type>(<scope>): <summary>" --body "<details>"
+    gh pr create --base develop --title "<plain description of the change>" --body "<details>"
     ```
   - **Ownership Until Auto-Merged (CRITICAL)**:
     An agent **must not** declare a task done merely by raising a PR. Agents have full end-to-end ownership of their PR:
@@ -613,7 +611,7 @@ Every user-facing feature release must ship structured release highlights in `re
 3. **Display Rules (`UpdateDialog` vs. `WhatsNewScreen`)**:
    - **`UpdateDialog` (Before Update)**: Shows only the top 2–3 `important` / `new` items.
    - **`WhatsNewScreen` (After Update)**: Shows **all** items in a single-expand accordion (3-line cards, no icons, Markdown `detail`), once per version bump; fresh installs call `WhatsNewPreferences.markSeen(currentVersion)` during onboarding.
-   - **Revisit anytime**: Expose a **What's New** entry in `Profile → Help & Tour`.
+   - **Revisit anytime**: Expose a **What's New** entry in `Profile`.
 4. **Release Checklist**: CI aggregates `releases/unreleased/*.json` into `releases/whats_new.json`, bumps `revision` in `releases/manifest.json`, and generates GitHub Release notes from `whats_new.json`.
 
 ### Content & Writing Guidelines (Simple, Descriptive, Zero Jargon)
@@ -789,36 +787,6 @@ All user-owned state (channel follows, preferences, watch later, video history, 
   - **Error policy**: Evict ops only on `ok` or permanent `400/404/422`; **pause on `401`** without deleting pending ops; retry `408/429/5xx` with backoff.
   - **Account isolation & Guest handoff**: User caches and outboxes **must** be namespaced by `userId` (never use a shared hardcoded guest email), with a one-time Guest → Authenticated handoff on Google sign-in.
   - **No stale cache-union resurrections**: Clients **must not** auto-re-subscribe to channels by diffing stale local caches against server subscriptions.
-
----
-
-## Guided Tour & Help Maintenance Standard
-
-The mobile app includes a 3-layer multilingual guidance system under `apps/mobile/lib/features/help/`:
-1. **Layer 1 — Spotlight Guided Tours** (`TourSpotlightOverlay`, `TourTargetRegistry`, `HelpTourController`)
-2. **Layer 2 — Contextual First-Visit Tips** (`ContextualTipBanner`)
-3. **Layer 3 — Help & Quick Guides Hub** (`HelpHubScreen` at `/help`)
-
-### 1. When Updates Are Mandatory
-
-Whenever an agent or developer implements or modifies a mobile feature that meets **any** of the following conditions, they **must** update `apps/mobile/lib/features/help/` in the same PR:
-
-- **Navigation shell changes**: Adding, removing, reordering, or renaming a root tab in `MainLayoutScreen` (`NavigationBar` / `NavigationRail`) → update App Overview tour copy and `TourTargetRegistry` keys.
-- **Targeted widget refactors**: Moving or replacing any widget carrying a `TourTargetRegistry.instance.keyFor(...)` key (Feed Search/Help/Avatar/Overflow, Bible Version Pill/Verse Area/Appearance/More Menu, NavBar/NavRail) → preserve the key attachment and verify the spotlight cutout still resolves (including `320dp` narrow overflow fallbacks).
-- **New major user-facing features or non-obvious gestures**: Adding a new screen, reader gesture (e.g., double-tap, long-press, swipe), offline capability, or power setting → add or update the relevant Quick Guide in `HelpGuideSpec` / `HelpStrings` (and add a `ContextualTipBanner` if it introduces a discoverability-critical gesture).
-- **Route or setting renames**: Changing any deep-link route referenced by `kHelpGuideSpecs` or `TourId.targetRoute` (e.g., `/bible`, `/downloads`, `/settings?tab=app`, `/library`, `/feed`) → update the route reference so "Try it now →" links never break.
-
-### 2. Multilingual Parity (All 6 Languages Required)
-
-- Every new or edited tour step, contextual tip, or Help Hub guide **must** be translated naturally across all **6 supported languages** in `apps/mobile/lib/features/help/l10n/`:
-  - English (`help_strings_en.dart`)
-  - Hindi (`help_strings_hi.dart`)
-  - Tamil (`help_strings_ta.dart`)
-  - Telugu (`help_strings_te.dart`)
-  - Kannada (`help_strings_kn.dart`)
-  - Malayalam (`help_strings_ml.dart`)
-- **Must not** leave English fallback strings or empty strings in non-English files.
-- Keep `test/features/help/help_controller_and_l10n_test.dart` and `test/features/help/help_widgets_responsive_test.dart` updated and passing (`>= 80%` diff coverage).
 
 ---
 

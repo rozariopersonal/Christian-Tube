@@ -8,6 +8,7 @@ import '../../core/api/api_client.dart';
 import '../../core/models/channel.dart';
 import '../../core/models/channel_request.dart';
 import '../auth/auth_service.dart';
+import '../notifications/services/channel_revocations.dart';
 import '../../core/services/user_sync_service.dart';
 
 class ChannelService extends ChangeNotifier {
@@ -23,6 +24,7 @@ class ChannelService extends ChangeNotifier {
   ChannelService._internal({Dio? dio, UserSyncService? syncService})
       : _dio = dio ?? ApiClient().dio,
         _syncService = syncService ?? UserSyncService.instance {
+    ChannelRevocations.instance.addListener(_invalidateChannel);
     _loadFromPrefs();
     _syncService.addListener(_onSyncStateChanged);
   }
@@ -75,6 +77,7 @@ class ChannelService extends ChangeNotifier {
 
   @override
   void dispose() {
+    ChannelRevocations.instance.removeListener(_invalidateChannel);
     _authService?.removeListener(_onAuthChanged);
     _syncService.removeListener(_onSyncStateChanged);
     super.dispose();
@@ -291,7 +294,15 @@ class ChannelService extends ChangeNotifier {
     }
   }
 
+  void _invalidateChannel() {
+    final id = ChannelRevocations.instance.lastChannelId;
+    if (id == null) return;
+    _channels = _channels.where((channel) => channel.id != id).toList();
+    notifyListeners();
+  }
+
   Future<void> fetchChannels() async {
+    final revision = ChannelRevocations.instance.revision;
     _isLoading = true;
     notifyListeners();
 
@@ -303,6 +314,7 @@ class ChannelService extends ChangeNotifier {
         response = await _dio.get('/channels');
       }
 
+      if (revision != ChannelRevocations.instance.revision) return;
       if (response.statusCode == 200 && response.data != null) {
         final dynamic raw = response.data;
         final List<dynamic> list = raw is List ? raw : (raw['channels'] ?? raw['data'] ?? []);
@@ -468,12 +480,9 @@ class ChannelService extends ChangeNotifier {
   Future<bool> toggleChannelActive(Channel ch) async {
     final action = ch.isActive ? 'suspend' : 'activate';
     try {
-      dynamic response;
-      try {
-        response = await _dio.post('/api/channels/${ch.id}/$action');
-      } catch (_) {
-        response = await _dio.post('/channels/${ch.id}/$action');
-      }
+      final response = await _with404Fallback(
+        (prefix) => _dio.post('$prefix/channels/${ch.id}/$action'),
+      );
       if (response.statusCode == 200 || response.statusCode == 201) {
         final idx = _channels.indexWhere((c) => c.id == ch.id);
         if (idx != -1) {

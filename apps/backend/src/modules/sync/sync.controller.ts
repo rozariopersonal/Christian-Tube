@@ -1,5 +1,10 @@
+import { timingSafeEqual } from 'node:crypto';
 import {
   Controller,
+  BadRequestException,
+  HttpCode,
+  NotFoundException,
+  ServiceUnavailableException,
   Post,
   Get,
   Param,
@@ -14,6 +19,7 @@ import {
 import { ConfigService } from '@nestjs/config';
 import { Response } from 'express';
 import { SyncService } from './sync.service';
+import { InvalidWebSubPayload } from './websub-relay';
 
 @Controller(['sync', 'youtube', 'api/sync', 'api/youtube'])
 export class SyncController {
@@ -58,6 +64,35 @@ export class SyncController {
     });
 
     return res.status(204).send();
+  }
+
+  /**
+   * Transfer ownership after every entry is terminal or durably queued.
+   */
+  @Post('webhook/relay')
+  @HttpCode(200)
+  async handleRelayedWebSubPush(
+    @Headers('x-websub-relay-secret') secret?: string,
+    @Body() body?: unknown,
+  ): Promise<{ accepted: true }> {
+    const expected = process.env.WEB_SUB_RELAY_SECRET;
+    if (!expected) throw new NotFoundException();
+    const candidate = Buffer.from(typeof secret === 'string' ? secret : '');
+    const key = Buffer.from(expected);
+    if (candidate.length !== key.length || !timingSafeEqual(candidate, key)) {
+      throw new UnauthorizedException('Invalid webhook relay credentials');
+    }
+    if (typeof body !== 'string') throw new BadRequestException('Expected Atom XML');
+    try {
+      await this.syncService.handleRelayedWebSubPush(body);
+      return { accepted: true };
+    } catch (error) {
+      if (error instanceof InvalidWebSubPayload) {
+        throw new BadRequestException('Invalid Atom event');
+      }
+      this.logger.warn('Relayed WebSub event not acknowledged; upstream must retry');
+      throw new ServiceUnavailableException('Webhook event must be retried');
+    }
   }
 
   /**

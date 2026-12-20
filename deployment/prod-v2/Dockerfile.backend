@@ -1,0 +1,24 @@
+FROM node:20-bookworm-slim AS builder
+WORKDIR /app
+RUN apt-get update && apt-get install -y openssl ca-certificates && rm -rf /var/lib/apt/lists/*
+COPY instances ./instances
+COPY apps/backend ./apps/backend
+WORKDIR /app/apps/backend
+RUN npm install
+RUN npx prisma generate
+RUN rm -f tsconfig.tsbuildinfo && rm -rf dist && npm run build &&     (test -f dist/main.js || test -f dist/src/main.js)
+
+FROM node:20-bookworm-slim AS runner
+WORKDIR /app
+ENV NODE_ENV=production
+ENV PORT=3000
+RUN apt-get update && apt-get install -y openssl ca-certificates && rm -rf /var/lib/apt/lists/*
+COPY instances ./instances
+COPY apps/backend ./apps/backend
+WORKDIR /app/apps/backend
+RUN npm install
+RUN npx prisma generate
+COPY --from=builder /app/apps/backend/dist ./dist
+COPY deployment/prod-v2/start.sh /app/start-prod-v2.sh
+EXPOSE 3000
+CMD ["sh", "/app/start-prod-v2.sh"]

@@ -17,6 +17,8 @@ import '../../features/notifications/services/notifications_feed_service.dart';
 import '../api/api_client.dart';
 import '../config/app_config.dart';
 import 'notification_service.dart';
+import '../../features/notifications/services/content_notice.dart';
+import '../../features/notifications/services/pending_content_notices.dart';
 
 @pragma('vm:entry-point')
 Future<void> appFcmBackgroundHandler(RemoteMessage message) async {
@@ -172,7 +174,7 @@ class UserPushService with WidgetsBindingObserver {
 
       (onMessageOpenedAppStream ?? FirebaseMessaging.onMessageOpenedApp)
           .listen((message) {
-        final route = extractRouteFromMessage(message);
+        final route = _contentPayload(message) ?? extractRouteFromMessage(message);
         if (route != null && route.isNotEmpty) {
           _onNavigate?.call(route);
         }
@@ -180,7 +182,7 @@ class UserPushService with WidgetsBindingObserver {
 
       final initialMessage = await messaging.getInitialMessage();
       if (initialMessage != null) {
-        final route = extractRouteFromMessage(initialMessage);
+        final route = _contentPayload(initialMessage) ?? extractRouteFromMessage(initialMessage);
         if (route != null && route.isNotEmpty) {
           WidgetsBinding.instance.addPostFrameCallback((_) {
             _onNavigate?.call(route);
@@ -207,12 +209,84 @@ class UserPushService with WidgetsBindingObserver {
         imageDio: imageDio,
       );
 
+  String? _contentPayload(RemoteMessage message) {
+    if (message.data['type'] != 'content_notice') return null;
+    final notice = ContentNotice.parse(message.data);
+    final owner = (_authService ?? AuthService.shared)?.currentUser?.id;
+    if (notice == null || owner == null || owner.isEmpty) return null;
+    return jsonEncode({...notice.toJson(), 'notificationOwner': owner});
+  }
+
+  Future<void> _handleContentNotice(
+    RemoteMessage message, {
+    required bool isBackground,
+    NotificationService? notificationService,
+    Dio? imageDio,
+  }) async {
+    final notice = ContentNotice.parse(message.data);
+    if (notice == null) return;
+    String? owner;
+    if (isBackground) {
+      final prefs = await SharedPreferences.getInstance();
+      await prefs.reload();
+      owner = (await AuthTokenStore.instance.readUser())?.id;
+    } else {
+      owner = (_authService ?? AuthService.shared)?.currentUser?.id;
+    }
+    if (owner == null || owner.isEmpty) return;
+    try {
+      if (isBackground) {
+        await PendingContentNotices.write(
+          '${AppConfig.instanceId}:${Uri.encodeComponent(owner)}', notice,
+        );
+      } else {
+        await NotificationsFeedService.instance.receiveNotice(notice);
+      }
+    } catch (e) {
+      debugPrint('Content notice local storage warning: $e');
+    }
+    Uint8List? avatar;
+    final thumbnail = notice.channelThumbnail;
+    if (thumbnail != null) {
+      final client = imageDio ?? Dio();
+      try {
+        avatar = await _loadNotificationImage(
+          client, thumbnail, circle: true, compact: true,
+        ).timeout(const Duration(milliseconds: 600), onTimeout: () => null);
+      } finally {
+        if (imageDio == null) client.close(force: true);
+      }
+    }
+    await (notificationService ?? NotificationService()).showNotification(
+      id: notificationIdForVideo(notice.inboxId),
+      title: notice.title,
+      body: notice.body,
+      avatarBytes: avatar,
+      payload: jsonEncode({...notice.toJson(), 'notificationOwner': owner}),
+    );
+  }
+
   Future<void> handleIncomingPushMessage(
     RemoteMessage message, {
     bool isBackground = false,
     NotificationService? notificationService,
     Dio? imageDio,
   }) async {
+    if (message.data['type'] == 'content_notice') {
+      // Android already posts pilot messages in the background. The durable bell
+      // catches up independently; foreground and data-only messages stay local.
+      if (isBackground &&
+          message.notification != null &&
+          message.data['kind'] == 'channel_added' &&
+          message.data['trayRenderer'] == 'android') {
+        return;
+      }
+      await _handleContentNotice(
+        message, isBackground: isBackground, notificationService: notificationService,
+        imageDio: imageDio,
+      );
+      return;
+    }
     final route = extractRouteFromMessage(message);
     if (route == null) return;
 
@@ -291,7 +365,7 @@ class UserPushService with WidgetsBindingObserver {
   }
 
   Future<Uint8List?> _loadNotificationImage(
-    Dio client, String? url, {bool circle = false}
+    Dio client, String? url, {bool circle = false, bool compact = false}
   ) async {
     final uri = Uri.tryParse(url?.trim() ?? '');
     if (uri == null || uri.scheme != 'https' || uri.host.isEmpty) return null;
@@ -300,10 +374,10 @@ class UserPushService with WidgetsBindingObserver {
       final response = await client.get<List<int>>(
         uri.toString(),
         cancelToken: cancel,
-        options: Options(responseType: ResponseType.bytes),
-      ).timeout(const Duration(seconds: 3));
+        options: Options(responseType: ResponseType.bytes, followRedirects: !compact),
+      ).timeout(compact ? const Duration(milliseconds: 550) : const Duration(seconds: 3));
       final bytes = response.data;
-      if (bytes == null || bytes.isEmpty) return null;
+      if (bytes == null || bytes.isEmpty || (compact && bytes.length > 256 * 1024)) return null;
       final data = Uint8List.fromList(bytes);
       return circle ? await _circleAvatar(data) : data;
     } catch (_) {

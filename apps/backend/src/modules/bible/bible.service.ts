@@ -3,6 +3,11 @@ import { ConfigService } from '@nestjs/config';
 import { classifyQueryType } from '../analytics/analytics.catalog';
 import { AnalyticsService } from '../analytics/analytics.service';
 import { CacheService } from '../cache/cache.service';
+import { createHash } from 'crypto';
+import { BibleReferenceAiService } from './bible-reference-ai.service';
+import { BibleReference } from './bible-reference-validation';
+import { confidentBibleHits, fallbackBibleHits } from './bible-search-precision';
+import { getBibleBookMeta } from './bible-books';
 import {
   ParsedBibleRef,
   fuzzyWordMatch,
@@ -37,6 +42,11 @@ interface RawVectorHit {
 const MIN_DENSE_SCORE = 0.732;
 const RESCUE_DENSE_FLOOR = 0.728;
 const KEYWORD_BONUS_WEIGHT = 0.045;
+
+function formatDirectReference(ref: ParsedBibleRef): string {
+  return `${ref.bookName} ${ref.chapter}${ref.verse != null ? `:${ref.verse}${ref.endVerse != null ? `-${ref.endVerse}` : ''}` : ''}`;
+}
+
 const STOP_WORDS = new Set([
   'the',
   'and',
@@ -77,6 +87,7 @@ export class BibleService {
     private readonly configService: ConfigService,
     @Optional() private readonly cache?: CacheService,
     @Optional() private readonly analytics?: AnalyticsService,
+    @Optional() private readonly referenceAi?: BibleReferenceAiService,
   ) {
     this.restUrl = (
       this.configService.get<string>('upstashVector.restUrl') ||
@@ -118,8 +129,15 @@ export class BibleService {
 
     const { normalizedQuery, directRef } = normalizeBibleQuery(query);
     const searchQuery = normalizedQuery || query;
+    const directLabel = directRef ? formatDirectReference(directRef) : null;
+    // A citation inside a question remains eligible for semantic search.
+    if (this.referenceAi && searchQuery !== directLabel) {
+      return this.searchWithReferences(query, searchQuery, directRef, limit);
+    }
     const normalizedKey = searchQuery.toLowerCase().replace(/\s+/g, ' ');
-    const cacheKey = `search:v4:${limit}:${normalizedKey}`;
+    const cacheKey = directRef?.verse != null && searchQuery === directLabel
+      ? `search:direct-v1:${limit}:${normalizedKey}`
+      : `search:v4:${limit}:${normalizedKey}`;
 
     const startedAt = Date.now();
     const execMeta = { hybridRescue: false };
@@ -182,6 +200,134 @@ export class BibleService {
     }
   }
 
+  private async searchWithReferences(
+    originalQuery: string,
+    query: string,
+    directRef: ParsedBibleRef | null,
+    limit: number,
+  ): Promise<BibleSearchResponse> {
+    const started = Date.now();
+    const meta = { hybridRescue: false };
+    let cacheable = false;
+    let cacheHit = true;
+    const load = async (): Promise<BibleSearchResponse> => {
+      cacheHit = false;
+      let vectorResults: BibleSearchHit[] = [];
+      try {
+        vectorResults = (await this.queryUpstashVector(query, directRef, Math.max(limit, 25), meta)).results;
+      } catch (err: any) {
+        this.logger.warn(`Vector search failed: ${err?.message || err}`);
+      }
+      const confident = confidentBibleHits(query, vectorResults, limit);
+      if (confident.length) {
+        cacheable = true;
+        return { query, count: confident.length, results: confident };
+      }
+
+      let refs: BibleReference[] | null = null;
+      try {
+        refs = await this.referenceAi!.findReferences(query);
+      } catch (err: any) {
+        this.logger.warn(`Bible reference lookup failed: ${err?.message || err}`);
+      }
+      // An empty model answer is an abstention. Never fill it with vector hits.
+      if (refs !== null) {
+        const resolved = refs.length ? await this.resolveReferences(refs) : [];
+        if (resolved !== null) {
+          const results = resolved.slice(0, limit).map((hit, index) => ({
+            ...hit, score: 1 / (index + 1),
+          }));
+          cacheable = results.length > 0;
+          return { query, count: results.length, results };
+        }
+      }
+      // Provider failures are transient, so do not cache the fallback.
+      const results = fallbackBibleHits(query, vectorResults, limit);
+      return { query, count: results.length, results };
+    };
+    const hash = createHash('sha256').update(query.toLowerCase().replace(/\s+/g, ' ')).digest('hex');
+    const key = `search:precision-v1:${this.referenceAi!.cacheVersion}:${limit}:${hash}`;
+    const result = this.cache
+      ? await this.cache.getOrSet('bible', key, this.cacheTtlSec, load, {
+          shouldCache: () => cacheable,
+        })
+      : await load();
+    if (!this.cache) cacheHit = false;
+    const scores = result.results.map((hit) => hit.score).filter(Number.isFinite);
+    this.recordSearchAnalytics(query, started, {
+      status: scores.length ? 'ok' : 'empty',
+      resultCount: result.count,
+      topScore: scores.length ? Math.max(...scores) : null,
+      avgScore: scores.length ? scores.reduce((a, b) => a + b, 0) / scores.length : null,
+      cacheHit,
+      hybridRescue: meta.hybridRescue,
+      directRef: Boolean(directRef),
+    });
+    return { ...result, query: originalQuery };
+  }
+
+  /** Resolve only IDs actually present in the trusted verse index. */
+  private async resolveReferences(refs: BibleReference[]): Promise<BibleSearchHit[] | null> {
+    const ids = new Set<string>();
+    for (const ref of refs) {
+      for (let verse = ref.verse; verse <= (ref.endVerse ?? ref.verse); verse++) {
+        ids.add(`${ref.book}:${ref.chapter}:${verse}`);
+      }
+    }
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), this.timeoutMs);
+    try {
+      const response = await fetch(`${this.restUrl}/fetch`, {
+        method: 'POST',
+        headers: {
+          Authorization: `Bearer ${this.restToken}`,
+          'Content-Type': 'application/json',
+        },
+        body: JSON.stringify({ ids: [...ids], includeMetadata: true }),
+        signal: controller.signal,
+      });
+      if (!response.ok) return null;
+      const payload = await response.json() as {
+        result?: Array<{ id?: string; metadata?: Record<string, unknown> } | null>;
+      };
+      if (!Array.isArray(payload.result)) return null;
+      const verses = new Map<string, BibleSearchHit>();
+      for (const item of payload.result) {
+        if (!item?.id || !ids.has(item.id) || !item.metadata) continue;
+        const hit = this.mapHit({ id: item.id, score: 0, metadata: item.metadata }, '');
+        if (hit.bookNumber == null || hit.chapter == null || hit.verse == null ||
+            item.id !== `${hit.bookNumber}:${hit.chapter}:${hit.verse}` ||
+            hit.kind !== 'verse' || !hit.text.trim()) continue;
+        verses.set(item.id, hit);
+      }
+      const hits: BibleSearchHit[] = [];
+      for (const ref of refs) {
+        const parts: BibleSearchHit[] = [];
+        for (let v = ref.verse; v <= (ref.endVerse ?? ref.verse); v++) {
+          const hit = verses.get(`${ref.book}:${ref.chapter}:${v}`);
+          if (hit) parts.push(hit);
+        }
+        if (parts.length !== (ref.endVerse ?? ref.verse) - ref.verse + 1) continue;
+        const bookName = getBibleBookMeta(ref.book)?.englishName;
+        if (!bookName) continue;
+        hits.push(ref.endVerse ? {
+          ...parts[0],
+          id: `${ref.book}:${ref.chapter}:${ref.verse}-${ref.endVerse}`,
+          kind: 'passage',
+          bookName,
+          endVerse: ref.endVerse,
+          reference: `${bookName} ${ref.chapter}:${ref.verse}-${ref.endVerse}`,
+          text: parts.map((part) => `${part.verse}. ${part.text.trim()}`).join(' '),
+        } : { ...parts[0], bookName, reference: `${bookName} ${ref.chapter}:${ref.verse}` });
+      }
+      return hits;
+    } catch {
+      return null;
+    } finally {
+      clearTimeout(timer);
+    }
+  }
+
   private recordSearchAnalytics(
     searchQuery: string,
     startedAt: number,
@@ -228,6 +374,23 @@ export class BibleService {
     limit: number,
     meta?: { hybridRescue: boolean },
   ): Promise<BibleSearchResponse> {
+    if (directRef?.verse != null && query === formatDirectReference(directRef)) {
+      let results: BibleSearchHit[] = [];
+      if (directRef.verse > 0 && directRef.endVerse != null && directRef.endVerse > directRef.verse &&
+          directRef.endVerse <= 176) {
+        const resolved = await this.resolveReferences([{
+          book: directRef.bookNumber, chapter: directRef.chapter,
+          verse: directRef.verse, endVerse: directRef.endVerse,
+        }]);
+        if (resolved === null) throw new Error('Requested passage is unavailable');
+        results = resolved.map((hit) => ({ ...hit, score: 1 }));
+      } else if (directRef.endVerse == null && directRef.verse <= 176 && directRef.verse > 0) {
+        const hit = await this.fetchDirectVerseHit(directRef);
+        if (!hit) throw new Error('Requested verse is unavailable');
+        results = [hit];
+      }
+      return { query, count: results.length, results };
+    }
     const fetchTopK = Math.min(50, Math.max(limit, 25));
     const [verseHits, windowHits, directHit] = await Promise.all([
       this.queryNamespace(query, fetchTopK, '', 'DENSE'),

@@ -1,0 +1,25 @@
+appId: org.rozario.christiantube.mobile
+---
+- launchApp:
+    clearState: true
+- tapOn:
+    text: "Later"
+    optional: true
+- tapOn:
+    text: "Allow"
+    optional: true
+- assertVisible: "Step 1 of 6"
+- tapOn: "Continue"
+- assertVisible: "Choose Your Languages"
+- tapOn: "Continue"
+- assertVisible: "Choose channels to follow. You can change these later."
+- extendedWaitUntil:
+    visible: "Following"
+    timeout: 30000
+- tapOn:
+    text: "^Follow$"
+    index: 0
+- tapOn: "Continue"
+- assertVisible: ".*Bible.*"
+- tapOn: "Back"
+- assertVisible: "Choose channels to follow. You can change these later."

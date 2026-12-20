@@ -218,32 +218,20 @@ void main() {
       expect(find.text('0 Articles'), findsOneWidget);
     });
 
-    testWidgets('catalog languages outside the registry render as names',
-        (tester) async {
+    testWidgets('the hub has no dropdown or language chips', (tester) async {
       setSurfaceSize(tester, 400, 800);
       await tester.pumpWidget(buildLibrary(
         loader: loaderWithData(),
         articlesLoader: () async => sampleArticles,
-        languagesLoader: () async => [
-          ...sampleLanguages,
-          const ArticleLanguage(code: 'gu', name: 'Gujarati', count: 1),
-        ],
-        songsLoader: () async => const [
-          Song(id: 's1', title: 'S', language: 'gu', verses: ['x']),
-        ],
+        languagesLoader: () async => sampleLanguages,
       ));
       await tester.pumpAndSettle();
 
-      expect(find.text('All Languages'), findsOneWidget);
-      await tester.tap(find.text('All Languages'));
-      await tester.pumpAndSettle();
-
-      // The registered language shows its name, never a raw ISO code, as the
-      // chooseable label; the code glyph stays only in the decorative badge
-      // (same convention as 'TA' / 'HI' in the badge box).
-      expect(find.text('Gujarati'), findsWidgets);
-      expect(find.text('gu'), findsNothing);
-      expect(find.text('GU'), findsOneWidget);
+      expect(find.text('All Languages'), findsNothing);
+      expect(find.byKey(const ValueKey('library-language-ta')), findsNothing);
+      expect(find.text('Continue Reading'), findsOneWidget);
+      expect(find.text('Books'), findsOneWidget);
+      expect(find.text('Articles'), findsOneWidget);
     });
   });
 

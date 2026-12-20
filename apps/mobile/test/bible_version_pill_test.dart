@@ -1,3 +1,4 @@
+import 'package:mobile/shared/ui/bible_translation_list.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:mobile/core/theme/app_tokens.dart';
@@ -49,7 +50,8 @@ void main() {
       expect(BibleVersionNativeNames.getNativeScript('TEL_IRV'), 'తెలుగు');
       expect(BibleVersionNativeNames.getNativeScript('MAL_IRV'), 'മലയാളം');
       expect(BibleVersionNativeNames.getNativeScript('KAN_IRV'), 'ಕನ್ನಡ');
-      expect(BibleVersionNativeNames.getNativeScript('ELBERFELDER1905'), 'Deutsch');
+      expect(BibleVersionNativeNames.getNativeScript('ELBERFELDER1905'),
+          'Deutsch');
       expect(BibleVersionNativeNames.getNativeScript('JAPKOUGO'), '日本語');
     });
 
@@ -61,11 +63,14 @@ void main() {
 
   group('BibleVersionPill visual and responsive tests', () {
     for (final width in [320.0, 600.0, 840.0, 1400.0]) {
-      testWidgets('renders cleanly without overflow at ${width}px', (tester) async {
+      testWidgets('renders cleanly without overflow at ${width}px',
+          (tester) async {
         setSurfaceSize(tester, width, 600);
         await tester.pumpWidget(_embed(
           const BibleVersionPill(
             activeVersionId: 'TAOBVSI',
+            showLeadingIcon: true,
+            showNativeScript: true,
           ),
         ));
         await tester.pumpAndSettle();
@@ -78,7 +83,8 @@ void main() {
       });
     }
 
-    testWidgets('respects customization flags (no leading icon, no chevron, no native script)',
+    testWidgets(
+        'respects customization flags (no leading icon, no chevron, no native script)',
         (tester) async {
       await tester.pumpWidget(_embed(
         const BibleVersionPill(
@@ -96,11 +102,13 @@ void main() {
       expect(find.byIcon(Icons.keyboard_arrow_down_rounded), findsNothing);
     });
 
-    testWidgets('supports dark and frosted modes without exceptions', (tester) async {
+    testWidgets('supports dark and frosted modes without exceptions',
+        (tester) async {
       await tester.pumpWidget(_embed(
         const BibleVersionPill(
           activeVersionId: 'HIN_IRV',
           isFrosted: true,
+          showNativeScript: true,
         ),
         brightness: Brightness.dark,
       ));
@@ -129,8 +137,9 @@ void main() {
       // The sheet should appear with "Bible Translation" title
       expect(find.text('Bible Translation'), findsOneWidget);
 
-      // Tap on NASB tile ('New American Standard Bible (1995)')
-      final nasbFinder = find.widgetWithText(InkWell, 'New American Standard Bible (1995)');
+      await tester.enterText(find.byType(TextField), 'NASB');
+      await tester.pumpAndSettle();
+      final nasbFinder = find.descendant(of: find.byType(BibleVersionSelectionRow), matching: find.text('NASB'));
       expect(nasbFinder, findsOneWidget);
       await tester.tap(nasbFinder);
       await tester.pumpAndSettle();

@@ -7,7 +7,6 @@ import '../../../core/layout/content_width.dart';
 import '../../../core/theme/app_tokens.dart';
 import '../../../shared/services/library_languages_controller.dart';
 import '../../../shared/ui/hub_dashboard_card.dart';
-import '../../../shared/ui/language_dropdown.dart';
 import '../../../shared/ui/language_meta.dart';
 import '../../articles/models/wftw_index_entry.dart';
 import '../../articles/services/wftw_index_service.dart';
@@ -226,23 +225,6 @@ class _LibraryScreenState extends State<LibraryScreen> {
     context.push('/songs', extra: {'langController': _langController});
   }
 
-  String _canonical(String raw) => LanguageMeta.canonicalCode(raw);
-
-  List<Book> _booksForLang(String code) => _allBooks
-      .where((b) => _canonical(b.language) == code.toLowerCase())
-      .toList();
-
-  List<WftwIndexEntry> _articlesForLang(String code) => _allArticles
-      .where((a) => _canonical(a.lang) == code.toLowerCase())
-      .toList();
-
-  List<Song> _songsForLang(String code) => _allSongs
-      .where((s) => _canonical(s.language) == code.toLowerCase())
-      .toList();
-
-  int get _allItemCount =>
-      _allBooks.length + _allArticles.length + _allSongs.length;
-
   List<Book> get _catalogBooksForLanguage {
     final state = _langController.state;
     if (state.isAllLanguages) return _allBooks;
@@ -315,7 +297,6 @@ class _LibraryScreenState extends State<LibraryScreen> {
                   physics: const AlwaysScrollableScrollPhysics(),
                   padding: const EdgeInsets.only(bottom: 40),
                   children: [
-                    _buildLanguageFilter(tokens),
                     _buildContinueReadingCard(tokens),
                     Padding(
                       padding: const EdgeInsets.fromLTRB(16, 16, 16, 0),
@@ -327,30 +308,6 @@ class _LibraryScreenState extends State<LibraryScreen> {
             ),
           ),
         ],
-      ),
-    );
-  }
-
-  Widget _buildLanguageFilter(AppTokens tokens) {
-    final state = _langController.state;
-    if (state.availableLanguages.length <= 1) return const SizedBox.shrink();
-
-    final itemCounts = <String, int>{'All': _allItemCount};
-    for (final code in state.availableLanguages) {
-      if (code.toLowerCase() == 'all') continue;
-      itemCounts[code] = _booksForLang(code).length +
-          _articlesForLang(code).length +
-          _songsForLang(code).length;
-    }
-    return Padding(
-      padding: const EdgeInsets.fromLTRB(16, 12, 16, 0),
-      child: LanguageDropdown(
-        selectedLanguages: state.selectedLanguages,
-        availableLanguages: state.availableLanguages,
-        itemCounts: itemCounts,
-        onLanguagesSelected: _langController.selectLanguages,
-        itemNoun: 'items',
-        headerTitle: 'Library Languages',
       ),
     );
   }
@@ -406,13 +363,13 @@ class _LibraryScreenState extends State<LibraryScreen> {
                             fit: BoxFit.cover,
                             errorWidget: (_, __, ___) => Icon(
                               Icons.menu_book_rounded,
-                              color: tokens.accent,
+                              color: tokens.accentText,
                               size: 24,
                             ),
                           )
                         : Icon(
                             Icons.menu_book_rounded,
-                            color: tokens.accent,
+                            color: tokens.accentText,
                             size: 24,
                           ),
                   ),
@@ -499,7 +456,7 @@ class _LibraryScreenState extends State<LibraryScreen> {
                 FilledButton(
                   style: FilledButton.styleFrom(
                     backgroundColor: tokens.accent,
-                    foregroundColor: theme.colorScheme.onPrimary,
+                    foregroundColor: tokens.onAccent,
                     padding: const EdgeInsets.symmetric(
                       horizontal: 14,
                       vertical: 8,

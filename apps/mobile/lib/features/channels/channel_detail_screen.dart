@@ -15,6 +15,7 @@ import '../../core/utils/formatters.dart';
 import '../../shared/ui/channel_avatar.dart';
 import '../../shared/ui/video_card.dart';
 import 'channel_service.dart';
+import '../notifications/services/channel_revocations.dart';
 
 /// Mutually exclusive partition of a channel's videos into regular videos,
 /// shorts, and live streams without dropping 1-hour+ sermons.
@@ -70,6 +71,7 @@ class _ChannelDetailScreenState extends State<ChannelDetailScreen>
   List<Video> _streams = [];
 
   bool _isLoadingVideos = true;
+  int _requestGeneration = 0;
 
   @override
   void initState() {
@@ -77,23 +79,41 @@ class _ChannelDetailScreenState extends State<ChannelDetailScreen>
     _channelService = widget.channelService ?? ChannelService();
     _dio = widget.dio ?? ApiClient().dio;
     _tabController = TabController(length: 4, vsync: this);
+    ChannelRevocations.instance.addListener(_onChannelRevoked);
     _loadData();
   }
 
   @override
   void dispose() {
+    ChannelRevocations.instance.removeListener(_onChannelRevoked);
     _tabController.dispose();
     super.dispose();
   }
 
+  void _onChannelRevoked() {
+    if (ChannelRevocations.instance.lastChannelId != widget.channelId) return;
+    _requestGeneration++;
+    setState(() {
+      _channel = null;
+      _videos = [];
+      _shorts = [];
+      _streams = [];
+      _isLoadingVideos = false;
+      _isLoading = false;
+    });
+  }
+
   Future<void> _loadData() async {
+    final request = ++_requestGeneration;
     setState(() {
       _isLoading = true;
       _isLoadingVideos = true;
     });
 
     // Fetch Channel Details
-    _channel = await _channelService.fetchChannelDetails(widget.channelId);
+    final channel = await _channelService.fetchChannelDetails(widget.channelId);
+    if (!mounted || request != _requestGeneration) return;
+    _channel = channel;
 
     // Fetch all videos (including shorts) for this channel
     if (_channel != null) {
@@ -103,6 +123,7 @@ class _ChannelDetailScreenState extends State<ChannelDetailScreen>
           'type': 'ALL',
           'limit': 200,
         });
+        if (!mounted || request != _requestGeneration) return;
         if (response.statusCode == 200 && response.data != null) {
           final List<dynamic> list = response.data is List
               ? response.data
@@ -304,7 +325,7 @@ class _ChannelDetailScreenState extends State<ChannelDetailScreen>
                   backgroundColor:
                       isFollowed ? tokens.surfaceVariant : context.accent,
                   foregroundColor:
-                      isFollowed ? tokens.onSurface : tokens.onScrim,
+                      isFollowed ? tokens.onSurface : tokens.onAccent,
                   elevation: 0,
                   padding: const EdgeInsets.symmetric(
                     horizontal: 24,

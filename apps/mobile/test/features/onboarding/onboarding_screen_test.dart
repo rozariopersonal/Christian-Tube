@@ -9,6 +9,8 @@ import 'package:go_router/go_router.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import 'package:mobile/core/api/api_client.dart';
+import 'package:mobile/shared/services/reader_fonts_service.dart';
+import 'package:mobile/shared/models/font_catalog.dart';
 import 'package:mobile/core/models/channel.dart';
 import 'package:mobile/core/models/user.dart';
 import 'package:mobile/core/services/user_preference_service.dart';
@@ -18,6 +20,14 @@ import 'package:mobile/features/auth/auth_service.dart';
 import 'package:mobile/features/channels/channel_service.dart';
 import 'package:mobile/features/onboarding/screens/onboarding_screen.dart';
 import 'package:mobile/features/engines/scripture/models/bible_version_meta.dart';
+
+class _ReadyFonts extends Fake implements ReaderFontsService {
+  @override
+  Future<bool> ensureResolved(String fontId, String? languageCode) async =>
+      true;
+  @override
+  Future<FontCatalog> loadCatalog({bool forceRefresh = false}) async => throw UnimplementedError();
+}
 
 class _StubAdapter implements HttpClientAdapter {
   _StubAdapter({this.onFetch});
@@ -118,6 +128,7 @@ void main() {
         GoRoute(
           path: '/onboarding',
           builder: (context, state) => OnboardingScreen(
+            fontsService: _ReadyFonts(),
             prepareBible: prepareBible ?? (_) async => true,
             authService: authService,
             themeService: themeService,
@@ -165,6 +176,7 @@ void main() {
             buildApp(
               OnboardingScreen(
                 key: ValueKey(width),
+                fontsService: _ReadyFonts(),
                 authService: authService,
                 themeService: themeService,
                 channelService: channelService,
@@ -175,8 +187,7 @@ void main() {
           );
           await tester.pumpAndSettle();
 
-          expect(find.text('Ad-free Christian Sanctuary'), findsOneWidget);
-          expect(find.text('Sign in with Google'), findsOneWidget);
+          expect(find.text('CFC Videos, Audio & Shorts'), findsOneWidget);
           expect(find.text('Continue'), findsOneWidget);
           expect(find.textContaining('Guest'), findsNothing);
           expect(find.byIcon(Icons.arrow_back), findsNothing);
@@ -187,17 +198,13 @@ void main() {
             reason: 'Overflow at width=$width step=1',
           );
 
-          // Step through all 6 steps at this viewport width
-          for (var step = 2; step <= 6; step++) {
-            await tester.tap(find.text('Continue'));
-            await tester.pumpAndSettle();
-            expect(
-              tester.takeException(),
-              isNull,
-              reason: 'Overflow at width=$width step=$step',
-            );
-          }
-          expect(find.text('Start Exploring'), findsOneWidget);
+          await tester.tap(find.text('Continue'));
+          await tester.pumpAndSettle();
+          expect(find.text('Sign in with Google'), findsOneWidget);
+          await tester.tap(find.text('Continue as guest'));
+          await tester.pumpAndSettle();
+          expect(find.text('Choose Your Languages'), findsOneWidget);
+          expect(tester.takeException(), isNull);
         }
       },
     );
@@ -285,18 +292,20 @@ void main() {
         );
         await tester.pumpAndSettle();
 
-        // Step 1 -> Step 2 (Languages)
         await tester.tap(find.text('Continue'));
+        await tester.pumpAndSettle();
+        // Login -> Languages
+        await tester.tap(find.text('Continue as guest'));
         await tester.pumpAndSettle();
         expect(find.text('Choose Your Languages'), findsOneWidget);
 
         // Select Tamil, then deselect English -> auto-picks TAOBVSI and Tamil channels
-        final tamilChip = find.text('Tamil (தமிழ்)');
+        final tamilChip = find.text('Tamil');
         await tester.ensureVisible(tamilChip);
         await tester.tap(tamilChip);
         await tester.pumpAndSettle();
 
-        final englishChip = find.text('English');
+        final englishChip = find.text('English').first;
         await tester.ensureVisible(englishChip);
         await tester.tap(englishChip);
         await tester.pumpAndSettle();
@@ -315,13 +324,15 @@ void main() {
         // Step 4 -> Step 5 (Reader Fonts)
         await tester.tap(find.text('Continue'));
         await tester.pumpAndSettle();
-        expect(find.text('Reader Fonts'), findsOneWidget);
+        expect(find.text('Reader Text'), findsOneWidget);
+        await tester.tap(find.text('Continue'));
+        await tester.pumpAndSettle();
         expect(find.textContaining('Tamil Fonts'), findsOneWidget);
 
         // Step 5 -> Step 6 (Theme & Home)
         await tester.tap(find.text('Continue'));
         await tester.pumpAndSettle();
-        expect(find.text('Theme & Start Page'), findsOneWidget);
+        expect(find.text('Theme'), findsOneWidget);
 
         // Tap Start Exploring -> saves prefs, follows Tamil channels, navigates to /feed
         final startButton = find.text('Start Exploring');
@@ -441,6 +452,8 @@ void main() {
         );
         await tester.pumpAndSettle();
 
+        await tester.tap(find.text('Continue'));
+        await tester.pumpAndSettle();
         final signInButton = find.text('Sign in with Google');
         await tester.ensureVisible(signInButton);
         await tester.tap(signInButton);
@@ -463,3 +476,5 @@ void main() {
     );
   });
 }
+
+

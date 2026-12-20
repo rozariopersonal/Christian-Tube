@@ -1,5 +1,6 @@
 import 'dart:async';
 import 'package:flutter/foundation.dart';
+import 'package:package_info_plus/package_info_plus.dart';
 import 'package:uuid/uuid.dart';
 import '../../features/auth/services/auth_token_store.dart';
 import '../api/api_client.dart';
@@ -71,6 +72,7 @@ class AnalyticsService {
   final AnalyticsQueue _queue;
   final AnalyticsPayloadSender? _sender;
   final DateTime Function() _clock;
+  final int Function() _tzOffsetProvider;
   final Future<String> Function()? _deviceIdProvider;
   final String? _platformOverride;
   final String? _appVersionOverride;
@@ -80,6 +82,7 @@ class AnalyticsService {
   final Uuid _uuid = const Uuid();
   String? _sessionId;
   String? _cachedDeviceId;
+  String? _cachedPackageVersion;
   String? _activeRoute;
   DateTime? _activeRouteStartedAt;
   Timer? _flushTimer;
@@ -92,6 +95,7 @@ class AnalyticsService {
       : _queue = AnalyticsQueue(),
         _sender = null,
         _clock = _defaultClock,
+        _tzOffsetProvider = _defaultTzOffsetMinutes,
         _deviceIdProvider = null,
         _platformOverride = null,
         _appVersionOverride = null,
@@ -103,6 +107,7 @@ class AnalyticsService {
     AnalyticsQueue? queue,
     AnalyticsPayloadSender? sender,
     DateTime Function()? clock,
+    int Function()? tzOffsetProvider,
     Future<String> Function()? deviceIdProvider,
     String? platformOverride,
     String? appVersionOverride,
@@ -111,6 +116,7 @@ class AnalyticsService {
   })  : _queue = queue ?? AnalyticsQueue(),
         _sender = sender,
         _clock = clock ?? _defaultClock,
+        _tzOffsetProvider = tzOffsetProvider ?? _defaultTzOffsetMinutes,
         _deviceIdProvider = deviceIdProvider,
         _platformOverride = platformOverride,
         _appVersionOverride = appVersionOverride,
@@ -118,6 +124,8 @@ class AnalyticsService {
         _flushInterval = flushInterval;
 
   static DateTime _defaultClock() => DateTime.now();
+  static int _defaultTzOffsetMinutes() =>
+      DateTime.now().timeZoneOffset.inMinutes;
 
   /// Classifies a search query into `'verse_ref' | 'short_keyword' | 'question' | 'phrase'`
   /// without retaining any raw query text.
@@ -141,6 +149,7 @@ class AnalyticsService {
     try {
       _ensureSessionId();
       await _queue.load();
+      await _warmPackageVersion();
       _initialized = true;
       if (_enableTimer) {
         _startTimer();
@@ -150,6 +159,19 @@ class AnalyticsService {
     } finally {
       _initFuture = null;
     }
+  }
+
+  Future<void> _warmPackageVersion() async {
+    if ((_appVersionOverride != null && _appVersionOverride.isNotEmpty) ||
+        (_cachedPackageVersion != null && _cachedPackageVersion!.isNotEmpty)) {
+      return;
+    }
+    try {
+      final info = await PackageInfo.fromPlatform();
+      if (info.version.isNotEmpty) {
+        _cachedPackageVersion = info.version;
+      }
+    } catch (_) {}
   }
 
   void _startTimer() {
@@ -406,9 +428,46 @@ class AnalyticsService {
     );
   }
 
+  Map<String, dynamic> _enrichMetadata(Map<String, dynamic>? metadata) {
+    final cloned = metadata != null
+        ? Map<String, dynamic>.from(metadata)
+        : <String, dynamic>{};
+    if (!cloned.containsKey('tzOffsetMinutes') ||
+        cloned['tzOffsetMinutes'] == null) {
+      cloned['tzOffsetMinutes'] = _tzOffsetProvider();
+    }
+    return cloned;
+  }
+
+  AnalyticsEvent _withEnrichedMetadata(
+    AnalyticsEvent event, {
+    String? captureAppVersion,
+  }) {
+    return AnalyticsEvent(
+      eventType: event.eventType,
+      featureKey: event.featureKey,
+      actionName: event.actionName,
+      screenName: event.screenName,
+      route: event.route,
+      settingKey: event.settingKey,
+      settingValue: event.settingValue,
+      previousValue: event.previousValue,
+      isDefaultValue: event.isDefaultValue,
+      durationMs: event.durationMs,
+      sessionId: event.sessionId,
+      appVersion: event.appVersion ?? captureAppVersion,
+      metadata: _enrichMetadata(event.metadata),
+      clientTimestamp: event.clientTimestamp,
+    );
+  }
+
   void _enqueueSafely(AnalyticsEvent event) {
+    final enriched = _withEnrichedMetadata(
+      event,
+      captureAppVersion: _resolveAppVersion(),
+    );
     unawaited(
-      _queue.enqueue(event).catchError((Object e) {
+      _queue.enqueue(enriched).catchError((Object e) {
         debugPrint('AnalyticsService enqueue error: $e');
       }),
     );
@@ -428,9 +487,10 @@ class AnalyticsService {
         final payload = <String, dynamic>{
           'deviceId': deviceId,
           'platform': _resolvePlatform(),
-          'appVersion': _appVersionOverride ??
-              (AppConfig.version.isNotEmpty ? AppConfig.version : '2.0.0'),
-          'events': batch.map((e) => e.toJson()).toList(growable: false),
+          'appVersion': _resolveAppVersion(),
+          'events': batch
+              .map((e) => _withEnrichedMetadata(e).toJson())
+              .toList(growable: false),
         };
         final sender = _sender;
         await (sender != null ? sender(payload) : _defaultSender(payload));
@@ -441,6 +501,18 @@ class AnalyticsService {
     } finally {
       _isFlushing = false;
     }
+  }
+
+  String _resolveAppVersion() {
+    final override = _appVersionOverride;
+    if (override != null && override.isNotEmpty) {
+      return override;
+    }
+    final pkgVersion = _cachedPackageVersion;
+    if (pkgVersion != null && pkgVersion.isNotEmpty) {
+      return pkgVersion;
+    }
+    return AppConfig.version.isNotEmpty ? AppConfig.version : '2.0.0';
   }
 
   Future<String> _resolveDeviceId() async {

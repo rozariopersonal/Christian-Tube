@@ -1,6 +1,6 @@
 import 'package:shared_preferences/shared_preferences.dart';
 
-enum SearchHistoryScope { video, moments }
+enum SearchHistoryScope { video, moments, bible }
 
 class SearchHistoryService {
   static const int maxItems = 20;
