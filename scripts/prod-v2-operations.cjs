@@ -45,6 +45,7 @@ async function main() {
   console.log('Required direct service variables missing: ' + (missing.join(', ') || 'none'));
   console.log('Firebase Admin configured: ' + Boolean(target.FIREBASE_SERVICE_ACCOUNT_JSON));
   console.log('Google client configuration present: ' + Boolean(target.GOOGLE_CLIENT_IDS || target.GOOGLE_CLIENT_ID));
+  console.log('Legacy-only direct variable names: ' + (Object.keys(source).filter(k => !target[k]).sort().join(', ') || 'none'));
   const shared = ['FIREBASE_SERVICE_ACCOUNT_JSON', 'GOOGLE_CLIENT_ID', 'GOOGLE_CLIENT_IDS',
     'UPSTASH_REDIS_REST_URL', 'UPSTASH_REDIS_REST_TOKEN', 'UPSTASH_VECTOR_REST_URL',
     'UPSTASH_VECTOR_REST_TOKEN', 'GEMINI_API_KEY', 'GITHUB_FEEDBACK_TOKEN', 'YOUTUBE_API_KEY'];
