@@ -11,6 +11,10 @@ on:
         description: Stable production tag to redeploy when applying
         type: string
         default: ''
+      configure_proxy:
+        description: Set the V2 compatibility proxy public origin
+        type: boolean
+        default: false
 permissions:
   contents: read
 concurrency:
@@ -30,6 +34,7 @@ jobs:
           RENDER_PROD_SERVICE_ID: ${{ secrets.RENDER_PROD_SERVICE_ID }}
           RENDER_PROD_V2_SERVICE_ID: ${{ secrets.RENDER_PROD_V2_SERVICE_ID }}
           APPLY: ${{ github.event_name == 'workflow_dispatch' && inputs.apply && 'true' || 'false' }}
+          CONFIGURE_PROXY: ${{ github.event_name == 'workflow_dispatch' && inputs.configure_proxy && 'true' || 'false' }}
         run: node scripts/moment-prod-upstash.cjs
       - name: Redeploy current stable release
         if: github.event_name == 'workflow_dispatch' && inputs.apply

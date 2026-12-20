@@ -33,6 +33,13 @@ async function main() {
   const [s, t] = await Promise.all([api('services/' + sourceId), api('services/' + targetId)]);
   if (s.name !== 'ChristianApp' || t.name !== 'christianapp-prod-v2') throw new Error('Unexpected services');
   const [source, target] = await Promise.all([vars(sourceId), vars(targetId)]);
+  if (process.env.CONFIGURE_PROXY === 'true') {
+    if (!target.SERMON_UPSTASH_VECTOR_REST_TOKEN || !target.AUTH_JWT_KEYS) throw new Error('Configuration verification failed');
+    await api('services/' + targetId + '/env-vars/SERMON_PROXY_PUBLIC_URL', 'PUT',
+      { key: 'SERMON_PROXY_PUBLIC_URL', value: 'https://christianapp-prod-v2.onrender.com' });
+    console.log('Configured V2 Moment compatibility proxy origin');
+    return;
+  }
   const a = effective(source), b = effective(target);
   console.log('Legacy Moment settings present: URL=' + !!a.url + ', read-only token=' + !!a.read + ', namespace=' + !!a.namespace);
   console.log('V2 matches legacy: URL=' + (a.url === b.url) + ', read-only token=' + (a.read === b.read) + ', namespace=' + (a.namespace === b.namespace));
