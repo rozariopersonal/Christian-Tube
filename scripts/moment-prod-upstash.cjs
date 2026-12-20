@@ -23,6 +23,7 @@ async function vars(id) {
 function effective(v) {
   return {
     url: v.SERMON_UPSTASH_VECTOR_REST_URL || v.UPSTASH_RAG_VECTOR_REST_URL || v.UPSTASH_VECTOR_REST_URL,
+    token: v.SERMON_UPSTASH_VECTOR_REST_TOKEN || v.UPSTASH_RAG_VECTOR_REST_TOKEN || v.UPSTASH_VECTOR_REST_TOKEN,
     read: v.SERMON_UPSTASH_VECTOR_READ_ONLY_TOKEN || v.UPSTASH_RAG_VECTOR_READ_ONLY_TOKEN,
     namespace: v.SERMON_UPSTASH_VECTOR_NAMESPACE || v.UPSTASH_RAG_NAMESPACE || 'video-chunks',
   };
@@ -47,11 +48,10 @@ async function main() {
     console.log('Legacy index query HTTP=' + response.status + ', hits=' + (Array.isArray(payload.result) ? payload.result.length : 0));
   } else console.log('Legacy server query credentials absent');
   if (process.env.APPLY !== 'true') return;
-  if (!a.url || !a.read || !new URL(a.url).hostname.endsWith('.upstash.io')) throw new Error('Legacy read-only credentials unavailable or invalid');
+  if (!a.url || !a.token || !new URL(a.url).hostname.endsWith('.upstash.io')) throw new Error('Legacy read-only credentials unavailable or invalid');
   const settings = {
     SERMON_UPSTASH_VECTOR_REST_URL: a.url,
-    SERMON_UPSTASH_VECTOR_READ_ONLY_TOKEN: a.read,
-    SERMON_UPSTASH_VECTOR_REST_TOKEN: a.read,
+    SERMON_UPSTASH_VECTOR_REST_TOKEN: a.token,
     SERMON_UPSTASH_VECTOR_NAMESPACE: a.namespace,
   };
   for (const [name, value] of Object.entries(settings)) {
@@ -59,8 +59,9 @@ async function main() {
     console.log('Configured ' + name);
   }
   const updated = effective(await vars(targetId));
-  if (updated.url !== a.url || updated.read !== a.read || updated.namespace !== a.namespace) throw new Error('Configuration verification failed');
+  if (updated.url !== a.url || updated.token !== a.token || updated.namespace !== a.namespace) throw new Error('Configuration verification failed');
   console.log('Verified V2 Moment settings match legacy');
 }
 main().catch(e => { console.error(/^Render HTTP [0-9]+$|^Invalid service IDs$|^Unexpected services$|^Legacy read-only credentials unavailable or invalid$|^Configuration verification failed$/.test(e.message) ? e.message : 'Operation failed'); process.exitCode = 1; });
+
 

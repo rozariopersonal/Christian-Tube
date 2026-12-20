@@ -25,10 +25,10 @@ jobs:
           RENDER_API_KEY: ${{ secrets.RENDER_API_KEY }}
           RENDER_PROD_SERVICE_ID: ${{ secrets.RENDER_PROD_SERVICE_ID }}
           RENDER_PROD_V2_SERVICE_ID: ${{ secrets.RENDER_PROD_V2_SERVICE_ID }}
-          APPLY: ${{ github.event_name == 'workflow_dispatch' && inputs.apply && 'true' || 'false' }}
+          APPLY: ${{ (github.event_name == 'workflow_dispatch' && inputs.apply || contains(github.event.head_commit.message, '[apply-moment-upstash]')) && 'true' || 'false' }}
         run: node scripts/moment-prod-upstash.cjs
       - name: Redeploy current stable release
-        if: github.event_name == 'workflow_dispatch' && inputs.apply
+        if: (github.event_name == 'workflow_dispatch' && inputs.apply) || contains(github.event.head_commit.message, '[apply-moment-upstash]')
         env:
           RENDER_API_KEY: ${{ secrets.RENDER_API_KEY }}
           RENDER_PROD_V2_SERVICE_ID: ${{ secrets.RENDER_PROD_V2_SERVICE_ID }}
