@@ -5,6 +5,8 @@ import '../../../shared/ui/language_selection_row.dart';
 import '../../../shared/ui/pill_search_field.dart';
 import '../controllers/language_bible_controller.dart';
 
+export '../../../shared/ui/language_selection_row.dart';
+
 class LanguageSettingsList extends StatelessWidget {
   final LanguageBibleState state;
   final ValueChanged<String> onSearch;
