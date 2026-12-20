@@ -110,13 +110,13 @@ void main() {
                 child: const Text('Video'),
               ))),
     ));
-    for (final action in ['Read as article', 'Give me detailed analysis']) {
+    for (final action in ['Read full message', 'Give me detailed analysis']) {
       await tester.tap(find.text('Video'));
       await tester.pumpAndSettle();
       await tester.ensureVisible(find.text(action));
       await tester.tap(find.text(action));
       await tester.pumpAndSettle();
-      expect(choice?.article, action == 'Read as article');
+      expect(choice?.article, action == 'Read full message');
       expect(choice?.detail, AskAiDetail.detailed);
       expect(choice?.language, 'English');
     }
