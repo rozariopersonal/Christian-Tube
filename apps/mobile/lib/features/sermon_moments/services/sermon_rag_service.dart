@@ -35,10 +35,12 @@ class SermonRagService {
   static const _geminiKeyStorageKey = 'sermon_rag_gemini_api_key';
   static const _geminiModelStorageKey = 'sermon_rag_gemini_model';
   static const _configTimeStorageKey = 'sermon_rag_config_time';
+  static const _proxyStorageKey = 'sermon_rag_proxy_search';
   final Dio _api;
   final Dio _vector;
   String? _vectorUrl;
   String? _vectorToken;
+  bool _proxySearch = false;
   String _namespace = 'video-chunks';
   String? _geminiApiKey;
   String _geminiModel = 'gemini-2.5-flash';
@@ -47,8 +49,7 @@ class SermonRagService {
   Future<void> loadConfiguration({bool forceRefresh = false}) async {
     final now = DateTime.now();
     if (!forceRefresh &&
-        _vectorUrl != null &&
-        _vectorToken != null &&
+        (_proxySearch || (_vectorUrl != null && _vectorToken != null)) &&
         _configFetchedAt != null &&
         now.difference(_configFetchedAt!) < const Duration(hours: 12)) {
       return;
@@ -59,11 +60,13 @@ class SermonRagService {
       final vector = Map<String, dynamic>.from(data['upstashVector'] as Map);
       final vectorUrl = (vector['restUrl'] ?? '').toString().trim();
       final vectorToken = (vector['readOnlyToken'] ?? '').toString().trim();
-      if (vectorUrl.isEmpty || vectorToken.isEmpty) {
+      final proxySearch = data['proxySearch'] == true;
+      if (!proxySearch && (vectorUrl.isEmpty || vectorToken.isEmpty)) {
         throw StateError('Moment search is not configured.');
       }
       _vectorUrl = vectorUrl.replaceAll(RegExp(r'/+$'), '');
-      _vectorToken = vectorToken;
+      _vectorToken = vectorToken.isEmpty ? null : vectorToken;
+      _proxySearch = proxySearch;
       _namespace = (vector['namespace'] ?? 'video-chunks').toString();
       final rawGeminiKey = (data['geminiApiKey'] ?? '').toString().trim();
       _geminiApiKey = rawGeminiKey.isEmpty ? null : rawGeminiKey;
@@ -74,7 +77,11 @@ class SermonRagService {
       _configFetchedAt = now;
       await Future.wait([
         _storage.write(key: _vectorUrlStorageKey, value: _vectorUrl),
-        _storage.write(key: _vectorTokenStorageKey, value: _vectorToken),
+        if (_vectorToken != null)
+          _storage.write(key: _vectorTokenStorageKey, value: _vectorToken)
+        else
+          _storage.delete(key: _vectorTokenStorageKey),
+        _storage.write(key: _proxyStorageKey, value: _proxySearch.toString()),
         _storage.write(key: _namespaceStorageKey, value: _namespace),
         if (_geminiApiKey != null)
           _storage.write(key: _geminiKeyStorageKey, value: _geminiApiKey)
@@ -86,13 +93,14 @@ class SermonRagService {
       ]);
     } catch (_) {
       await _loadCachedConfiguration();
-      if (_vectorUrl == null || _vectorToken == null) rethrow;
+      if (!_proxySearch && (_vectorUrl == null || _vectorToken == null)) rethrow;
     }
   }
 
   Future<void> _loadCachedConfiguration() async {
     _vectorUrl = await _storage.read(key: _vectorUrlStorageKey);
     _vectorToken = await _storage.read(key: _vectorTokenStorageKey);
+    _proxySearch = await _storage.read(key: _proxyStorageKey) == 'true';
     _namespace = await _storage.read(key: _namespaceStorageKey) ?? _namespace;
     final cachedKey = (await _storage.read(key: _geminiKeyStorageKey))?.trim();
     _geminiApiKey = (cachedKey == null || cachedKey.isEmpty) ? null : cachedKey;
@@ -187,7 +195,12 @@ class SermonRagService {
     final queryType = classifyQueryType(trimmed);
 
     try {
-      final response = await _vector.post(
+      final response = _proxySearch
+          ? await _api.post('/api/sermon-rag/search', data: {
+              'query': queryText,
+              'topK': topK,
+            })
+          : await _vector.post(
         '${_vectorUrl!}/query-data/${Uri.encodeComponent(_namespace)}',
         data: {
           'data': queryText,
@@ -202,7 +215,7 @@ class SermonRagService {
       );
       sw.stop();
       final data = Map<String, dynamic>.from(response.data as Map);
-      final hits = (data['result'] as List? ?? const [])
+      final hits = (data[_proxySearch ? 'results' : 'result'] as List? ?? const [])
           .map((item) =>
               SermonMoment.fromJson(Map<String, dynamic>.from(item as Map)))
           .where((item) => item.videoId.isNotEmpty)

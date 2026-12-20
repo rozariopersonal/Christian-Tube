@@ -26,7 +26,8 @@ export class HealthController {
     const vectorEnabled = Boolean(vectorUrl && vectorTok);
     const syncCfg = this.configService.get<boolean>('youtubeSyncEnabled');
     const syncEnabled = syncCfg !== undefined ? syncCfg : process.env.YOUTUBE_SYNC_ENABLED !== 'false';
-    const videoPushEnabled = syncEnabled && process.env.VIDEO_PUSH_NOTIFICATIONS_ENABLED !== 'false';
+    const videoPushEnabled = (syncEnabled || process.env.PROD_V2_MIRROR_NOTICES_ENABLED === 'true') &&
+      process.env.VIDEO_PUSH_NOTIFICATIONS_ENABLED !== 'false';
     const firebaseJson =
       this.configService.get<string>('FIREBASE_SERVICE_ACCOUNT_JSON') ||
       process.env.FIREBASE_SERVICE_ACCOUNT_JSON ||
