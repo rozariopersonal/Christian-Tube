@@ -45,6 +45,30 @@ void main() {
 
   TestWidgetsFlutterBinding.ensureInitialized();
 
+  test('uses the backend proxy when the index has no client token', () async {
+    final storage = _StorageMock();
+    _stubStorageWrites(storage);
+    final requests = <RequestOptions>[];
+    final api = Dio()
+      ..interceptors.add(InterceptorsWrapper(onRequest: (options, handler) {
+        requests.add(options);
+        handler.resolve(Response(requestOptions: options, data:
+          options.path.endsWith('/config')
+            ? {
+                'proxySearch': true,
+                'upstashVector': {'restUrl': 'https://vector.example', 'readOnlyToken': null, 'namespace': 'video-chunks'},
+              }
+            : {'results': [
+                {'id': 'c1', 'score': 0.8, 'metadata': {'videoId': 'v1', 'startSeconds': 10}},
+              ]}));
+      }));
+    final service = SermonRagService(apiDio: api, vectorDio: Dio(), storage: storage);
+    expect((await service.searchMoments('hope')).single.videoId, 'v1');
+    expect(requests.last.path, '/api/sermon-rag/search');
+    expect(requests.last.data['query'], 'hope');
+    verifyNever(() => storage.write(key: 'sermon_rag_upstash_read_token', value: any(named: 'value')));
+  });
+
   test('caches config and force refreshes when requested', () async {
     final storage = _StorageMock();
     _stubStorageWrites(storage);

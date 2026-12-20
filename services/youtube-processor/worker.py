@@ -2682,17 +2682,17 @@ def sync_with_neon(
             for vid, vtype, audio_url in vid_rows:
                 if audio_url:
                     neon_db.cur.execute(
-                        """UPDATE "Video" SET "audioUrl" = COALESCE("audioUrl", %s) WHERE "id" = %s""",
+                        """UPDATE "Video" SET "audioUrl" = COALESCE("audioUrl", %s), "updatedAt" = NOW() WHERE "id" = %s""",
                         (audio_url, vid),
                     )
                 if vtype == "SHORT":
                     neon_db.cur.execute(
-                        """UPDATE "Video" SET "type" = 'SHORT' WHERE "id" = %s AND "audioUrl" IS NULL AND COALESCE("mediaKind"::text, 'VIDEO') = 'VIDEO' AND "curatedAt" IS NULL""",
+                        """UPDATE "Video" SET "type" = 'SHORT', "updatedAt" = NOW() WHERE "id" = %s AND "audioUrl" IS NULL AND COALESCE("mediaKind"::text, 'VIDEO') = 'VIDEO' AND "curatedAt" IS NULL""",
                         (vid,),
                     )
             if deleted_video_ids:
                 neon_db.cur.execute(
-                    'UPDATE "Video" SET "audioUrl" = NULL WHERE "id" = ANY(%s::text[])',
+                    'UPDATE "Video" SET "audioUrl" = NULL, "updatedAt" = NOW() WHERE "id" = ANY(%s::text[])',
                     (deleted_video_ids,),
                 )
 
@@ -2756,7 +2756,7 @@ def sync_with_neon(
                     template="(%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,NOW(),NOW())",
                 )
                 neon_db.cur.execute(
-                    '''UPDATE "Video" v SET "audioUrl" = t."audioUrl"
+                    '''UPDATE "Video" v SET "audioUrl" = t."audioUrl", "updatedAt" = NOW()
                        FROM "AudioTrack" t
                        WHERE t."youtubeVideoId" = v.id
                          AND v.id = ANY(%s::text[])''',
@@ -3080,6 +3080,18 @@ def sync_with_neon(
 
         if pushed_count > 0:
             invalidate_upstash_cache("videos", "channels", "audio")
+        # The legacy push remains authoritative. A failed V2 mirror is retried
+        # by the scheduled catalog job using its durable watermark.
+        v2_url = os.environ.get("PROD_V2_DATABASE_URL", "").strip()
+        if v2_url and (pushed_count or not is_rescue_only):
+            try:
+                from catalog_mirror import mirror_catalog, invalidate_cache
+                mirrored = mirror_catalog(neon_url, v2_url)
+                if any(mirrored.values()):
+                    invalidate_cache()
+                log.info("V2 catalog mirror completed: %s", mirrored)
+            except Exception as exc:
+                log.warning("V2 catalog mirror failed (%s); scheduled retry required", type(exc).__name__)
         if not is_rescue_only:
             write_desktop_sync_telemetry(pushed_count, pulled_count)
 

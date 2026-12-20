@@ -6,8 +6,12 @@ on:
     inputs:
       operation:
         type: choice
-        options: [audit, apply]
+        options: [audit, apply, deploy]
         default: audit
+      release_tag:
+        description: Stable source tag to redeploy
+        type: string
+        default: ""
 permissions:
   contents: read
 concurrency:
@@ -28,6 +32,7 @@ jobs:
           npm ci
           npx prisma generate
       - name: Audit or apply approved migration
+        if: inputs.operation != 'deploy'
         env:
           NEON_API_KEY: ${{ secrets.NEON_API_KEY }}
           RENDER_API_KEY: ${{ secrets.RENDER_API_KEY }}
@@ -35,3 +40,15 @@ jobs:
           RENDER_PROD_V2_SERVICE_ID: ${{ secrets.RENDER_PROD_V2_SERVICE_ID }}
           PROD_V2_OPERATION: ${{ github.event_name == 'workflow_dispatch' && inputs.operation || (contains(github.event.head_commit.message, '[apply-prod-v2-migration]') && 'apply' || 'audit') }}
         run: node scripts/prod-v2-operations.cjs
+      - name: Redeploy stable production source
+        if: github.event_name == 'workflow_dispatch' && inputs.operation == 'deploy'
+        env:
+          RELEASE_TAG: ${{ inputs.release_tag }}
+          RENDER_API_KEY: ${{ secrets.RENDER_API_KEY }}
+          RENDER_PROD_V2_SERVICE_ID: ${{ secrets.RENDER_PROD_V2_SERVICE_ID }}
+        run: |
+          set -euo pipefail
+          [[ "$RELEASE_TAG" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]] || exit 1
+          git fetch origin "refs/tags/$RELEASE_TAG:refs/tags/$RELEASE_TAG"
+          SHA=$(git rev-parse "refs/tags/$RELEASE_TAG^{commit}")
+          bash scripts/deploy-render-commit.sh prod-v2 "$RENDER_PROD_V2_SERVICE_ID" "$SHA"

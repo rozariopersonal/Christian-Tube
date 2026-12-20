@@ -11,6 +11,7 @@ import {
 import { Response } from "express";
 import { AuthGuard } from "../../guards/auth.guard";
 import { SermonRagService } from "./sermon-rag.service";
+import { SermonProxyTokenService } from "./sermon-proxy-token.service";
 
 interface SearchBody {
   query?: string;
@@ -20,13 +21,17 @@ interface SearchBody {
 @Controller(["sermon-rag", "api/sermon-rag"])
 @UseGuards(AuthGuard)
 export class SermonRagController {
-  constructor(private readonly sermonRag: SermonRagService) {}
+  constructor(private readonly sermonRag: SermonRagService, private readonly proxy: SermonProxyTokenService) {}
 
   @Get("config")
   getClientConfig(@Res({ passthrough: true }) response: Response) {
     response.setHeader("Cache-Control", "no-store, max-age=0");
     response.setHeader("Pragma", "no-cache");
-    return this.sermonRag.getClientConfig();
+    const config = this.sermonRag.getClientConfig();
+    const url = this.proxy.publicUrl();
+    const token = url ? this.proxy.issue() : null;
+    if (!url || !token) return config;
+    return { ...config, upstashVector: { ...config.upstashVector, restUrl: url, readOnlyToken: token } };
   }
 
   @Post("search")
@@ -39,7 +44,7 @@ export class SermonRagController {
       );
     }
     const topK = Number.isFinite(body?.topK)
-      ? Math.max(1, Math.min(20, Math.floor(body?.topK as number)))
+      ? Math.max(1, Math.min(50, Math.floor(body?.topK as number)))
       : 12;
     return { results: await this.sermonRag.search(query, topK) };
   }
