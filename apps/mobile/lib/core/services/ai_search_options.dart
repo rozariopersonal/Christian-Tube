@@ -3,8 +3,8 @@ import '../../shared/ui/pill_search_field.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import '../../shared/services/library_languages_controller.dart';
-import '../../shared/ui/channel_selection_indicator.dart';
 import '../../shared/ui/language_meta.dart';
+import '../../shared/ui/language_selection_row.dart';
 import '../../shared/ui/glass_dialog_frame.dart';
 import '../dimens.dart';
 export '../../features/profile/widgets/ask_ai_settings_page.dart';
@@ -84,7 +84,6 @@ class AskAiOptions {
   static Future<String?> _chooseResponseLanguage(
     BuildContext context, {
     required String title,
-    required String confirmLabel,
     String? current,
   }) async {
     var history = <String>[];
@@ -99,17 +98,12 @@ class AskAiOptions {
       // Search works even if local preferences are unavailable.
     }
     if (!context.mounted) return null;
-    final selected = await showDialog<String>(
-      context: context,
-      builder: (_) => _ReadingLanguageDialog(
-        history: history,
-        title: title,
-        confirmLabel: confirmLabel,
-        explanation: 'Choose the language you want AI to reply in.',
-        allowSource: true,
-        initialSelection:
-            current == sourceLanguage ? sourceLanguage : currentName,
-      ),
+    final selected = await _showResponseLanguagePicker(
+      context,
+      history: history,
+      title: title,
+      initialSelection:
+          current == sourceLanguage ? sourceLanguage : currentName,
     );
     return selected == null ? null : _languageCode(selected);
   }
@@ -240,7 +234,6 @@ class AskAiOptions {
     final language = await _chooseResponseLanguage(
       context,
       title: 'Ask AI · ${target.label}',
-      confirmLabel: 'Ask AI',
     );
     if (language == null) return null;
     try {
@@ -270,17 +263,11 @@ class _VideoAskAiDialogState extends State<_VideoAskAiDialog> {
   Future<void> _pick() async {
     if (_picking) return;
     setState(() => _picking = true);
-    final language = await showDialog<String>(
-      context: context,
-      builder: (_) => _ReadingLanguageDialog(
-        history: widget.languages,
-        title: 'Response language',
-        explanation: '',
-        confirmLabel: '',
-        allowSource: true,
-        initialSelection: _selected,
-        selectImmediately: true,
-      ),
+    final language = await _showResponseLanguagePicker(
+      context,
+      history: widget.languages,
+      title: 'Response language',
+      initialSelection: _selected,
     );
     if (!mounted) return;
     setState(() {
@@ -386,211 +373,204 @@ class _VideoAskAiDialogState extends State<_VideoAskAiDialog> {
   }
 }
 
-class _ReadingLanguageDialog extends StatefulWidget {
-  const _ReadingLanguageDialog({
-    required this.history,
-    required this.title,
-    required this.explanation,
-    required this.confirmLabel,
-    required this.allowSource,
-    this.initialSelection,
-    this.selectImmediately = false,
-  });
-
-  final List<String> history;
-  final String title;
-  final String explanation;
-  final String confirmLabel;
-  final bool allowSource;
-  final String? initialSelection;
-  final bool selectImmediately;
-
-  @override
-  State<_ReadingLanguageDialog> createState() => _ReadingLanguageDialogState();
+Future<String?> _showResponseLanguagePicker(
+  BuildContext context, {
+  required List<String> history,
+  required String title,
+  String? initialSelection,
+}) {
+  final preferred =
+      LibraryLanguagesController.instance.state.selectedLanguages;
+  return showModalBottomSheet<String>(
+    context: context,
+    isScrollControlled: true,
+    useSafeArea: true,
+    builder: (_) => _ResponseLanguageSheet(
+      title: title,
+      initialSelection: initialSelection,
+      pinned: [
+        'English',
+        for (final code in preferred.map(LanguageMeta.canonicalCode))
+          if (code.isNotEmpty && code != 'all')
+            LanguageMeta.fromCode(code).englishName,
+        if (initialSelection != null &&
+            initialSelection != AskAiOptions.sourceLanguage)
+          initialSelection,
+        ...history,
+      ],
+    ),
+  );
 }
 
-class _ReadingLanguageDialogState extends State<_ReadingLanguageDialog> {
-  late String? _selected = widget.initialSelection;
+class _ResponseLanguageSheet extends StatefulWidget {
+  const _ResponseLanguageSheet({
+    required this.title,
+    required this.initialSelection,
+    required this.pinned,
+  });
+
+  final String title;
+  final String? initialSelection;
+  final List<String> pinned;
+
+  @override
+  State<_ResponseLanguageSheet> createState() => _ResponseLanguageSheetState();
+}
+
+class _ResponseLanguageSheetState extends State<_ResponseLanguageSheet> {
+  final _scroll = ScrollController();
+  late final List<LanguageMeta> _catalog;
+  late List<LanguageMeta> _matches;
   String _query = '';
-  final _languageScroll = ScrollController();
+  String _input = '';
+
+  @override
+  void initState() {
+    super.initState();
+    final byName = <String, LanguageMeta>{
+      for (final language in readingLanguages)
+        language.name.toLowerCase(): LanguageMeta(
+          code: '',
+          englishName: language.name,
+          nativeName: language.nativeName,
+        ),
+      for (final language in LanguageMeta.supportedLanguages.values)
+        if (language.code != 'all')
+          language.englishName.toLowerCase(): language,
+    };
+    final ordered = <String, LanguageMeta>{
+      for (final name in widget.pinned)
+        name.toLowerCase(): byName[name.toLowerCase()] ??
+            LanguageMeta(code: '', englishName: name, nativeName: ''),
+    };
+    for (final entry in byName.entries) {
+      ordered.putIfAbsent(entry.key, () => entry.value);
+    }
+    _catalog = ordered.values.toList(growable: false);
+    _matches = _catalog;
+  }
 
   @override
   void dispose() {
-    _languageScroll.dispose();
+    _scroll.dispose();
     super.dispose();
   }
 
   void _search(String value) {
-    setState(() => _query = value);
-    if (_languageScroll.hasClients) _languageScroll.jumpTo(0);
+    final query = value.trim().toLowerCase();
+    if (_input == value) return;
+    setState(() {
+      _input = value;
+      _query = query;
+      _matches = query.isEmpty
+          ? _catalog
+          : _catalog.where((language) {
+              return language.englishName.toLowerCase().contains(query) ||
+                  language.nativeName.toLowerCase().contains(query);
+            }).toList(growable: false);
+    });
+    if (_scroll.hasClients) _scroll.jumpTo(0);
   }
 
-  void _select(String value) {
-    if (widget.selectImmediately) {
-      Navigator.of(context).pop(value);
-    } else {
-      setState(() => _selected = value);
-    }
+  Widget _row(LanguageMeta language, {String? value}) {
+    final selection = value ?? language.englishName;
+    return LanguageSelectionRow(
+      key: ValueKey('read-language-$selection'),
+      language: language,
+      selected: widget.initialSelection == selection,
+      enabled: true,
+      singleSelect: true,
+      onTap: () => Navigator.of(context).pop(selection),
+    );
   }
 
   @override
   Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    final needle = _query.trim().toLowerCase();
-    final history = widget.history;
-    final recentNames = history.map((name) => name.toLowerCase()).toSet();
-    final catalog = {
-      for (final language in readingLanguages)
-        language.name.toLowerCase(): language,
-    };
-    final options = [
-      for (final name in history)
-        catalog[name.toLowerCase()] ?? (name: name, nativeName: ''),
-      for (final language in readingLanguages)
-        if (!recentNames.contains(language.name.toLowerCase())) language,
-    ];
-    final matches = options
-        .where(
-          (language) =>
-              language.name.toLowerCase().contains(needle) ||
-              language.nativeName.toLowerCase().contains(needle),
-        )
-        .toList();
-    final custom = normalizeReadingLanguage(_query);
+    final custom = normalizeReadingLanguage(_input);
     final showCustom = custom != null &&
-        !options.any(
-          (language) =>
-              language.name.toLowerCase() == needle ||
-              language.nativeName.toLowerCase() == needle,
-        );
-
-    // A single bounded viewport keeps the header and search fixed above the
-    // scrollable rows, including when the keyboard reduces available height.
-    return GlassDialogFrame(
-      child: ConstrainedBox(
-        constraints: BoxConstraints(
-          maxHeight: widget.selectImmediately ? 520 : 440,
-        ),
-        child: Padding(
-          padding: const EdgeInsets.all(AppDimens.lg),
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              Row(
-                children: [
-                  if (widget.selectImmediately)
+        !_matches.any((language) =>
+            language.englishName.toLowerCase() == _query ||
+            language.nativeName.toLowerCase() == _query);
+    final showSource = _query.isEmpty;
+    final bottomInset = MediaQuery.viewInsetsOf(context).bottom;
+    return Padding(
+      padding: EdgeInsets.only(bottom: bottomInset),
+      child: FractionallySizedBox(
+        heightFactor: 0.9,
+        child: SafeArea(
+          top: false,
+          child: Padding(
+            padding: const EdgeInsets.symmetric(horizontal: AppDimens.lg),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                Row(
+                  children: [
+                    Expanded(
+                      child: Text(
+                        widget.title,
+                        style: Theme.of(context).textTheme.titleLarge,
+                      ),
+                    ),
                     IconButton(
                       tooltip: 'Close language picker',
                       onPressed: () => Navigator.of(context).pop(),
                       icon: const Icon(Icons.close_rounded),
                     ),
-                  Expanded(
-                    child: Text(
-                      widget.title,
-                      style: theme.textTheme.titleLarge,
-                    ),
-                  ),
-                ],
-              ),
-              if (widget.explanation.isNotEmpty) ...[
-                const SizedBox(height: AppDimens.xs),
-                Text(widget.explanation),
-              ],
-              const SizedBox(height: AppDimens.sm),
-              PillSearchField(
-                textFieldKey: const ValueKey('ask-language-search'),
-                maxLength: 60,
-                hintText: 'Search or type a language',
-                onChanged: _search,
-              ),
-              const SizedBox(height: AppDimens.sm),
-              if (!widget.selectImmediately &&
-                  needle.isEmpty &&
-                  history.isNotEmpty)
-                const Text('Recent languages'),
-              Flexible(
-                child: Material(
-                  type: MaterialType.transparency,
+                  ],
+                ),
+                PillSearchField(
+                  textFieldKey: const ValueKey('ask-language-search'),
+                  maxLength: 60,
+                  hintText: 'Search or type a language',
+                  onChanged: _search,
+                ),
+                const SizedBox(height: AppDimens.sm),
+                Expanded(
                   child: Scrollbar(
-                    controller: _languageScroll,
-                    thumbVisibility: widget.selectImmediately,
-                    child: ListView.builder(
-                      controller: _languageScroll,
-                      keyboardDismissBehavior: widget.selectImmediately
-                          ? ScrollViewKeyboardDismissBehavior.manual
-                          : ScrollViewKeyboardDismissBehavior.onDrag,
-                      primary: false,
-                      itemCount: matches.length +
-                          (needle.isEmpty && widget.allowSource ? 1 : 0) +
-                          (showCustom || matches.isEmpty ? 1 : 0),
+                    controller: _scroll,
+                    child: ListView.separated(
+                      controller: _scroll,
+                      keyboardDismissBehavior:
+                          ScrollViewKeyboardDismissBehavior.manual,
+                      itemCount: _matches.length +
+                          (showSource ? 1 : 0) +
+                          (showCustom || _matches.isEmpty ? 1 : 0),
+                      separatorBuilder: (context, index) => const Divider(height: 1),
                       itemBuilder: (context, index) {
-                        final showSource = needle.isEmpty && widget.allowSource;
-                        final sourcePosition =
-                            widget.selectImmediately ? matches.length : 0;
-                        if (showSource && index == sourcePosition) {
-                          return ListTile(
-                            title: const Text('Match the source'),
-                            selected: _selected == AskAiOptions.sourceLanguage,
-                            trailing: ChannelSelectionIndicator(
-                              selected:
-                                  _selected == AskAiOptions.sourceLanguage,
+                        if (showSource && index == 0) {
+                          return _row(
+                            const LanguageMeta(
+                              code: '',
+                              englishName: 'Match the source',
+                              nativeName: '',
                             ),
-                            onTap: () => _select(AskAiOptions.sourceLanguage),
+                            value: AskAiOptions.sourceLanguage,
                           );
                         }
-                        final matchIndex = showSource && index > sourcePosition
-                            ? index - 1
-                            : index;
-                        if (matchIndex >= matches.length) {
-                          return custom != null && showCustom
-                              ? ListTile(
-                                  title: Text('Use “$custom”'),
-                                  onTap: () => _select(custom),
-                                )
-                              : const ListTile(
-                                  title: Text('No matching languages'),
-                                );
+                        final matchIndex = index - (showSource ? 1 : 0);
+                        if (matchIndex < _matches.length) {
+                          return _row(_matches[matchIndex]);
                         }
-                        final language = matches[matchIndex];
-                        final selected = _selected == language.name;
-                        return ListTile(
-                          key: ValueKey('read-language-${language.name}'),
-                          title: Text(language.name),
-                          subtitle: language.nativeName.isEmpty
-                              ? null
-                              : Text(language.nativeName),
-                          selected: selected,
-                          trailing: ChannelSelectionIndicator(
-                            selected: selected,
-                          ),
-                          onTap: () => _select(language.name),
+                        if (showCustom && custom != null) {
+                          return _row(
+                            LanguageMeta(
+                              code: '',
+                              englishName: 'Use “$custom”',
+                              nativeName: '',
+                            ),
+                            value: custom,
+                          );
+                        }
+                        return const ListTile(
+                          title: Text('No matching languages'),
                         );
                       },
                     ),
                   ),
                 ),
-              ),
-              if (!widget.selectImmediately) ...[
-                const SizedBox(height: AppDimens.sm),
-                Wrap(
-                  alignment: WrapAlignment.end,
-                  spacing: AppDimens.sm,
-                  children: [
-                    TextButton(
-                      onPressed: () => Navigator.of(context).pop(),
-                      child: const Text('Cancel'),
-                    ),
-                    FilledButton(
-                      onPressed: _selected == null
-                          ? null
-                          : () => Navigator.of(context).pop(_selected),
-                      child: Text(widget.confirmLabel),
-                    ),
-                  ],
-                ),
               ],
-            ],
+            ),
           ),
         ),
       ),
