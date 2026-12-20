@@ -30,7 +30,8 @@ export class SermonRagService {
     const readOnlyToken = this.config
       .get<string>("sermonVector.readOnlyToken")
       ?.trim();
-    if (!restUrl || !readOnlyToken) {
+    const restToken = this.config.get<string>("sermonVector.restToken")?.trim();
+    if (!restUrl || (!readOnlyToken && !restToken)) {
       throw new ServiceUnavailableException(
         "Sermon moment search is not configured",
       );
@@ -39,9 +40,10 @@ export class SermonRagService {
       geminiApiKey: this.config.get<string>("geminiApiKey")?.trim() || null,
       model: this.config.get<string>("geminiModel") || "gemini-2.5-flash-lite",
       keyVersion: this.config.get<string>("geminiKeyVersion") || "1",
+      proxySearch: Boolean(restToken),
       upstashVector: {
         restUrl: restUrl.replace(/\/+$/, ""),
-        readOnlyToken,
+        readOnlyToken: readOnlyToken || null,
         namespace: this.config.get<string>("sermonVector.namespace") || "video-chunks",
       },
     };

@@ -9,6 +9,11 @@ datasource db {
   extensions = [pg_trgm]
 }
 
+model ProductionCatalogMirrorState {
+  id        String   @id
+  watermark DateTime @db.Timestamptz(6)
+}
+
 enum VideoType {
   VIDEO
   SHORT

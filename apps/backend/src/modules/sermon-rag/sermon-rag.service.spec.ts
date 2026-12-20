@@ -34,6 +34,7 @@ describe("SermonRagService", () => {
       geminiApiKey: "gemini-test-key",
       model: "gemini-test-model",
       keyVersion: "test-version",
+      proxySearch: true,
       upstashVector: {
         restUrl: "https://sermon-vector.example",
         readOnlyToken: "upstash-read-only-test-token",
@@ -62,9 +63,17 @@ describe("SermonRagService", () => {
       get,
     } as unknown as ConfigService);
 
-    expect(() => missingReadOnlyTokenService.getClientConfig()).toThrow(
-      ServiceUnavailableException,
-    );
+    const result = missingReadOnlyTokenService.getClientConfig();
+    expect(result.proxySearch).toBe(true);
+    expect(result.upstashVector.readOnlyToken).toBeNull();
+    expect(JSON.stringify(result)).not.toContain("upstash-test-token");
+  });
+
+  it("rejects client configuration without any usable credentials", () => {
+    const noCredentials = new SermonRagService({
+      get: jest.fn((key: string) => key.startsWith("sermonVector.") ? undefined : settings[key]),
+    } as unknown as ConfigService);
+    expect(() => noCredentials.getClientConfig()).toThrow(ServiceUnavailableException);
   });
 
   it("queries only the configured sermon namespace and returns chunk metadata", async () => {

@@ -3080,6 +3080,18 @@ def sync_with_neon(
 
         if pushed_count > 0:
             invalidate_upstash_cache("videos", "channels", "audio")
+        # The legacy push remains authoritative. A failed V2 mirror is retried
+        # by the scheduled catalog job using its durable watermark.
+        v2_url = os.environ.get("PROD_V2_DATABASE_URL", "").strip()
+        if v2_url and (pushed_count or not is_rescue_only):
+            try:
+                from catalog_mirror import mirror_catalog, invalidate_cache
+                mirrored = mirror_catalog(neon_url, v2_url)
+                if any(mirrored.values()):
+                    invalidate_cache()
+                log.info("V2 catalog mirror completed: %s", mirrored)
+            except Exception as exc:
+                log.warning("V2 catalog mirror failed (%s); scheduled retry required", type(exc).__name__)
         if not is_rescue_only:
             write_desktop_sync_telemetry(pushed_count, pulled_count)
 

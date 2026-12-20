@@ -39,7 +39,7 @@ export class SermonRagController {
       );
     }
     const topK = Number.isFinite(body?.topK)
-      ? Math.max(1, Math.min(20, Math.floor(body?.topK as number)))
+      ? Math.max(1, Math.min(50, Math.floor(body?.topK as number)))
       : 12;
     return { results: await this.sermonRag.search(query, topK) };
   }
