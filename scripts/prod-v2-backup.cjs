@@ -7,7 +7,7 @@ async function createBackup(hostname) {
       headers: { Authorization: 'Bearer ' + token, 'Content-Type': 'application/json' },
       ...(body ? { body: JSON.stringify(body) } : {}),
     });
-    if (!response.ok) throw new Error('Neon backup API failed with HTTP ' + response.status);
+    if (!response.ok) throw new Error('Neon backup API failed with HTTP ' + response.status + ' at ' + endpoint.split('/').filter(x => !x.includes('?')).join('/'));
     return response.json();
   }
   const endpointId = hostname.split('.')[0].replace(/-pooler$/, '');
