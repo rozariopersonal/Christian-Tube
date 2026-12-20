@@ -92,7 +92,7 @@ async function mockBackendAndCdn(page: Page): Promise<void> {
               description: 'Core Christian teachings.',
               speaker: 'Zac Poonen',
               trackCount: 2,
-              category: 'Sermons',
+              category: 'YouTube',
               language: 'en',
               tracks: [],
             },
@@ -109,7 +109,7 @@ async function mockBackendAndCdn(page: Page): Promise<void> {
             description: 'Core Christian teachings.',
             speaker: 'Zac Poonen',
             trackCount: 1,
-            category: 'Sermons',
+            category: 'YouTube',
             language: 'en',
             tracks: [
               {
@@ -393,7 +393,7 @@ test.describe('ChristianApp Web E2E', () => {
     // 7. Single-Screen Quick Start Onboarding
     await page.goto('/onboarding');
     await expect(page.getByRole('heading', { name: 'Welcome to ChristianApp' })).toBeVisible();
-    await expect(page.getByRole('button', { name: 'Sign in with Google' })).toBeVisible();
+    await expect(page.getByRole('region', { name: 'Sync Across Devices (Optional)' })).toBeVisible();
     await expect(page.getByRole('button', { name: 'Continue as Guest' })).toHaveCount(0);
     await page.getByRole('button', { name: /Tamil/ }).click();
     await page.getByRole('button', { name: 'Start Exploring' }).click();
@@ -488,6 +488,7 @@ test.describe('ChristianApp Web E2E', () => {
 });
 
 test('article collections retain favourites and completed readings', async ({ page }) => {
+  await page.setViewportSize({ width: 320, height: 700 });
   await mockBackendAndCdn(page);
   await page.goto('/articles');
   await expect(page.getByRole('link', { name: 'Walking in Humility' })).toBeVisible();
@@ -501,6 +502,10 @@ test('article collections retain favourites and completed readings', async ({ pa
   await page.getByRole('link', { name: 'Walking in Humility' }).click();
   await expect(page.getByText('God gives grace to the humble.')).toBeVisible();
   await expect(page.getByRole('button', { name: 'Favourite', exact: true })).toHaveAttribute('aria-pressed', 'true');
+  await expect.poll(async () => {
+    await page.evaluate(() => window.scrollTo(0, document.scrollingElement?.scrollHeight ?? 0));
+    return page.evaluate(() => JSON.parse(localStorage.getItem('ct_article_collections_v1_guest') ?? '{}').states?.['en:art1']?.completed === true);
+  }).toBe(true);
   await page.goto('/articles');
   await expect(page.getByRole('img', { name: 'Completed' })).toBeVisible();
   await page.getByRole('button', { name: 'Completed', exact: true }).click();

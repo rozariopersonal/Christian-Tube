@@ -822,7 +822,7 @@ export class ArticleReaderComponent implements OnInit, AfterViewInit {
     const max = doc ? doc.scrollHeight - window.innerHeight : 0;
     const percent = this.isPaginated()
       ? (this.spreadTotalPages() <= 1 ? 100 : (this.spreadPage() - 1) / (this.spreadTotalPages() - 1) * 100)
-      : max > 0 ? Math.min(100, window.scrollY / max * 100) : 0;
+      : max > 0 ? (window.scrollY >= max - 1 ? 100 : Math.min(100, window.scrollY / max * 100)) : 0;
     if (percent <= 0) return;
     const key = this.collectionKey;
     clearTimeout(this.progressTimer);

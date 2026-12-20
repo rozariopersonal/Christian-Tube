@@ -64,6 +64,7 @@ async function main() {
   }
   migrate(false);
   if (operation === 'apply') {
+    await require('./prod-v2-backup.cjs').createBackup(host);
     for (const k of copy) {
       await api('services/' + targetId + '/env-vars/' + k, 'PUT', { key: k, value: source[k] });
       console.log('Configured shared integration: ' + k);
@@ -72,5 +73,5 @@ async function main() {
   }
 }
 main().catch(e => { console.error(e.message?.startsWith('Render API returned') ||
-  /^(Distinct Render|Invalid operation|Unexpected|Production configuration|Migration )/.test(e.message)
+  /^(Distinct Render|Invalid operation|Unexpected|Production configuration|Migration |Neon |Created Neon )/.test(e.message)
     ? e.message : 'Production operation failed; inspect configuration without exposing secrets'); process.exitCode = 1; });
