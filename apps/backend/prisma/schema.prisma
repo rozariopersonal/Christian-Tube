@@ -323,6 +323,7 @@ model User {
   sessions          UserSession[]
   deviceTokens      UserDeviceToken[]
   notificationReads UserNotificationRead[]
+  legacyLoginRefresh LegacyUserLoginRefresh?
 
   @@index([isBlocked])
   @@index([email])
@@ -818,4 +819,21 @@ model ArticleNoticeReceipt {
   revision String
 
   @@id([scope, revision])
+}
+
+model LegacyUserSyncState {
+  id             String   @id
+  watermark      DateTime @db.Timestamptz(6)
+  lastFullSyncAt DateTime @db.Timestamptz(6)
+}
+
+model LegacyUserSyncExclusion {
+  userId    String   @id
+  removedAt DateTime @default(now()) @db.Timestamptz(6)
+}
+
+model LegacyUserLoginRefresh {
+  userId      String   @id
+  completedAt DateTime @default(now()) @db.Timestamptz(6)
+  user        User     @relation(fields: [userId], references: [id], onDelete: Cascade)
 }

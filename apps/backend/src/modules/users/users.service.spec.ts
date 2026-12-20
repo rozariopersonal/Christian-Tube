@@ -2,6 +2,30 @@ import { BadRequestException } from '@nestjs/common';
 import { UsersService } from './users.service';
 
 describe('UsersService', () => {
+  describe('account removal', () => {
+    it('excludes the account from legacy sync in the same transaction as deletion', async () => {
+      const tx = {
+        $queryRawUnsafe: jest.fn().mockResolvedValue([]),
+        legacyUserSyncExclusion: { upsert: jest.fn().mockResolvedValue({}) },
+        userPlayback: { deleteMany: jest.fn().mockResolvedValue({ count: 1 }) },
+        user: { delete: jest.fn().mockResolvedValue({}) },
+      };
+      const db: any = {
+        user: { findUnique: jest.fn().mockResolvedValue({ id: 'u', email: 'u@example.org' }) },
+        $transaction: jest.fn(fn => fn(tx)),
+      };
+      const instance = new UsersService(db, {} as any);
+      await expect(instance.removeUser('u', 'admin')).resolves.toEqual({ status: 'success', id: 'u' });
+      expect(tx.$queryRawUnsafe).toHaveBeenCalledWith('SELECT pg_advisory_xact_lock(724193862)::text');
+      expect(tx.legacyUserSyncExclusion.upsert).toHaveBeenCalledWith({
+        where: { userId: 'u' }, create: { userId: 'u' }, update: {},
+      });
+      expect(tx.userPlayback.deleteMany).toHaveBeenCalledWith({
+        where: { OR: [{ userId: 'u' }, { userEmail: 'u@example.org' }] },
+      });
+      expect(tx.user.delete).toHaveBeenCalledWith({ where: { id: 'u' } });
+    });
+  });
   let service: UsersService;
   let prisma: any;
   let configService: any;
