@@ -8,7 +8,6 @@ import 'package:flutter/services.dart';
 import 'package:go_router/go_router.dart';
 import 'package:share_plus/share_plus.dart';
 import '../../../core/analytics/analytics_service.dart';
-import '../../../core/dimens.dart';
 import '../../../../core/layout/adaptivity.dart';
 import '../../../../core/layout/content_width.dart';
 import '../../../../core/theme/app_tokens.dart';
@@ -33,8 +32,6 @@ import '../widgets/reader_appbar.dart';
 import '../widgets/reader_navigation_bar.dart';
 import '../widgets/reader_selection_toolbar.dart';
 import '../widgets/scripture_verse_popup.dart';
-import '../../help/models/tour_models.dart';
-import '../../help/widgets/contextual_tip_banner.dart';
 
 /// Adaptive reading screen featuring:
 /// - Horizontal swiping page view for mobile screens
@@ -514,19 +511,6 @@ class _BookReaderScreenState extends State<BookReaderScreen> with WidgetsBinding
                     )
                   : Column(
                       children: [
-                        if (s.showChrome)
-                          const MaxWidthBox(
-                            maxWidth: 1080,
-                            child: ContextualTipBanner(
-                              tipId: ContextualTipId.bookReader,
-                              margin: EdgeInsets.fromLTRB(
-                                AppDimens.lg,
-                                AppDimens.sm,
-                                AppDimens.lg,
-                                AppDimens.xs,
-                              ),
-                            ),
-                          ),
                         Expanded(
                           child: Stack(
                             fit: StackFit.expand,

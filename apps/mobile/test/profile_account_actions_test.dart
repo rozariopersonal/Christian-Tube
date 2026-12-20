@@ -8,6 +8,9 @@ import 'package:mobile/features/auth/auth_service.dart';
 import 'package:mobile/features/channels/channel_service.dart';
 import 'package:mobile/features/profile/profile_screen.dart';
 import 'package:mobile/features/profile/user_service.dart';
+import 'package:mobile/features/whats_new/controllers/whats_new_controller.dart';
+import 'package:mobile/features/whats_new/models/whats_new_models.dart';
+import 'package:mobile/features/whats_new/screens/whats_new_screen.dart';
 
 class _ProfileAuthService extends AuthService {
   _ProfileAuthService(User initialUser, {bool admin = false})
@@ -60,8 +63,86 @@ class _ProfileAuthService extends AuthService {
   }
 }
 
+class _FakeWhatsNewController extends WhatsNewController {
+  WhatsNewRelease? release;
+  bool fail = false;
+
+  @override
+  Future<WhatsNewRelease?> loadLatest() async {
+    if (fail) throw StateError('Unavailable');
+    return release;
+  }
+}
+
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
+
+  testWidgets('profile opens update notes without a help hub', (tester) async {
+    SharedPreferences.setMockInitialValues({});
+    const user = User(
+      id: 'profile-user',
+      email: 'profile@example.com',
+      displayName: 'Profile User',
+    );
+    final notes = _FakeWhatsNewController();
+    final themeService = ThemeService();
+    final router = GoRouter(routes: [
+      GoRoute(
+        path: '/',
+        builder: (_, __) => ProfileScreen(
+          authService: _ProfileAuthService(user),
+          userService: UserService(),
+          channelService: ChannelService(),
+          themeService: themeService,
+          whatsNewController: notes,
+        ),
+      ),
+      GoRoute(
+        path: '/bible',
+        builder: (_, __) => const Scaffold(body: Text('Bible destination')),
+      ),
+    ]);
+    addTearDown(router.dispose);
+    await tester.pumpWidget(
+      MaterialApp.router(theme: themeService.lightTheme, routerConfig: router),
+    );
+    await tester.pumpAndSettle();
+    final entry = find.text('What’s New');
+    await tester.scrollUntilVisible(entry, 400);
+    expect(find.text('Help & Guides'), findsNothing);
+    await tester.tap(entry);
+    await tester.pumpAndSettle();
+    expect(find.text('Update notes are unavailable right now.'), findsOneWidget);
+
+    notes.fail = true;
+    await tester.tap(entry);
+    await tester.pumpAndSettle();
+    expect(find.text('Update notes are unavailable right now.'), findsOneWidget);
+    notes.fail = false;
+    notes.release = const WhatsNewRelease(
+      version: '1.0.0',
+      showOnUpdate: true,
+      items: [
+        WhatsNewItem(
+          id: 'bible',
+          badge: WhatsNewBadge.improved,
+          title: 'Bible update',
+          summary: 'Updated reader',
+          detail: 'Read the Bible.',
+          action: WhatsNewAction(label: 'Open Bible', route: '/bible'),
+        ),
+      ],
+    );
+    await tester.tap(entry);
+    await tester.pumpAndSettle();
+    expect(find.byType(WhatsNewScreen), findsOneWidget);
+    await tester.tap(find.text('Open Bible →'));
+    await tester.pumpAndSettle();
+    expect(find.text('Bible destination'), findsOneWidget);
+    router.pop();
+    await tester.pumpAndSettle();
+    expect(entry, findsOneWidget);
+  });
 
   testWidgets('profile confirms account switch and sign-out', (tester) async {
     SharedPreferences.setMockInitialValues({});

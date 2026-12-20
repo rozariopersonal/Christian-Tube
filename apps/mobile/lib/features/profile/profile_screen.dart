@@ -9,8 +9,6 @@ import '../channels/channel_service.dart';
 import '../discovery/controllers/feature_discovery_controller.dart';
 import '../discovery/widgets/discover_feature_card.dart';
 import '../engines/scripture/services/saved_scripture_service.dart';
-import '../../core/services/user_preference_service.dart';
-import '../help/l10n/help_strings_resolver.dart';
 import '../playlists/services/playlist_service.dart';
 import '../playlists/services/watch_later_service.dart';
 import 'user_service.dart';
@@ -21,6 +19,8 @@ import 'services/environment_switch.dart';
 import 'widgets/profile_settings_links.dart';
 import 'widgets/profile_watch_history_carousel.dart';
 import 'package:package_info_plus/package_info_plus.dart';
+import '../whats_new/controllers/whats_new_controller.dart';
+import '../whats_new/screens/whats_new_screen.dart';
 import '../feedback/widgets/voice_feedback_sheet.dart';
 import '../../core/theme/app_tokens.dart';
 import '../../core/theme/theme_service.dart';
@@ -35,6 +35,7 @@ class ProfileScreen extends StatefulWidget {
   final ChannelService channelService;
   final ThemeService themeService;
   final FeatureDiscoveryController? discoveryController;
+  final WhatsNewController? whatsNewController;
 
   const ProfileScreen({
     super.key,
@@ -43,6 +44,7 @@ class ProfileScreen extends StatefulWidget {
     required this.channelService,
     required this.themeService,
     this.discoveryController,
+    this.whatsNewController,
   });
 
   @override
@@ -84,6 +86,38 @@ class _ProfileScreenState extends State<ProfileScreen> {
       widget.discoveryController ?? FeatureDiscoveryController();
   late final bool _ownsDiscoveryController =
       widget.discoveryController == null;
+
+  Future<void> _openWhatsNew() async {
+    try {
+      final release = await (widget.whatsNewController ?? WhatsNewController())
+          .loadLatest();
+      if (!mounted) return;
+      if (release == null) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(content: Text('Update notes are unavailable right now.')),
+        );
+        return;
+      }
+      await Navigator.of(context).push(
+        MaterialPageRoute<void>(
+          builder: (pageContext) => WhatsNewScreen(
+            release: release,
+            onContinue: () => Navigator.of(pageContext).pop(),
+            onAction: (action) {
+              Navigator.of(pageContext).pop();
+              if (mounted) context.push(action.route);
+            },
+          ),
+        ),
+      );
+    } catch (_) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(content: Text('Update notes are unavailable right now.')),
+        );
+      }
+    }
+  }
 
   String? _version;
   Future<void> _loadVersion() async {
@@ -198,7 +232,6 @@ class _ProfileScreenState extends State<ProfileScreen> {
         widget.authService,
         widget.userService,
         _discoveryController,
-        UserPreferenceService.instance,
         WatchLaterService.instance,
         PlaylistService.instance,
       ]),
@@ -208,8 +241,6 @@ class _ProfileScreenState extends State<ProfileScreen> {
         final history = widget.userService.history;
         final playlists = PlaylistService.instance.playlists;
         final watchLaterCount = WatchLaterService.instance.count;
-        final languages = UserPreferenceService.instance.preferences.languages;
-        final helpStrings = HelpStringsResolver.forProfileLanguages(languages);
 
         return Scaffold(
           appBar: AppBar(
@@ -685,28 +716,15 @@ class _ProfileScreenState extends State<ProfileScreen> {
                   pendingRequests: AdminPendingRequestsService.instance,
                 ),
 
-                // Help & Quick Guides Section
                 ListTile(
                   contentPadding: const EdgeInsets.symmetric(horizontal: 16),
-                  leading: const Icon(Icons.help_outline_rounded),
-                  title: Text(
-                    helpStrings.helpTitle,
-                    style: const TextStyle(
-                      fontWeight: FontWeight.bold,
-                      fontSize: 15,
-                    ),
-                  ),
-                  subtitle: Text(
-                    helpStrings.helpSubtitle,
-                    style: TextStyle(
-                      fontSize: 13,
-                      color: context.tokens.onSurfaceMuted,
-                    ),
-                  ),
+                  leading: const Icon(Icons.new_releases_outlined),
+                  title: const Text('What’s New',
+                      style: TextStyle(fontWeight: FontWeight.bold, fontSize: 15)),
+                  subtitle: const Text('See what changed in the latest update',
+                      style: TextStyle(fontSize: 13)),
                   trailing: const Icon(Icons.chevron_right, size: 20),
-                  onTap: () {
-                    context.push('/help');
-                  },
+                  onTap: _openWhatsNew,
                 ),
 
                 // Share App & QR Code Section
