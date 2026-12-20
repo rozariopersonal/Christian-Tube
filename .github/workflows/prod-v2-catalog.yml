@@ -10,6 +10,10 @@ on:
       initialize:
         type: boolean
         default: false
+      enable_notices:
+        description: Enable V2 notifications for mirrored new videos
+        type: boolean
+        default: false
   push:
     branches: [agent/moment-prod-upstash]
 permissions:
@@ -36,6 +40,7 @@ jobs:
           RENDER_PROD_SERVICE_ID: ${{ secrets.RENDER_PROD_SERVICE_ID }}
           RENDER_PROD_V2_SERVICE_ID: ${{ secrets.RENDER_PROD_V2_SERVICE_ID }}
           NEON_API_KEY: ${{ secrets.NEON_API_KEY }}
+          CONFIGURE_NOTICES: ${{ github.event_name == 'workflow_dispatch' && inputs.enable_notices && 'true' || 'false' }}
           CATALOG_MIRROR_INITIAL: ${{ (github.event_name == 'workflow_dispatch' && inputs.initialize || contains(github.event.head_commit.message, '[apply-catalog-mirror]')) && 'true' || 'false' }}
           CATALOG_MIRROR_AUDIT: ${{ (github.event_name == 'push' && !contains(github.event.head_commit.message, '[apply-catalog-mirror]') || github.event_name == 'workflow_dispatch' && inputs.audit) && 'true' || 'false' }}
         run: node scripts/run-prod-catalog-mirror.cjs

@@ -47,12 +47,32 @@ override takes precedence in the web build and must agree with the mobile URL.
 
 ## Operational boundaries
 
-The catalog seed is a snapshot. YouTube sync is disabled on v2 by default to
-avoid duplicate WebSub subscriptions and quota use. Establish a single owner
-for ongoing catalog updates and vector indexing before enabling v2 sync.
-The v2 Redis prefix is separate. The configured read-only video vector namespace
-uses the existing public video index. Review other vector namespaces and
-external integration credentials before enabling writes.
+Legacy production owns YouTube ingestion and WebSub subscriptions. Keep
+`YOUTUBE_SYNC_ENABLED=false` and `UPSTASH_VIDEO_VECTOR_READ_ONLY=true` on V2.
+The Production V2 catalog mirror workflow copies public channels, groups, videos,
+audio, transcripts and pipeline status from legacy Neon every 15 minutes.
+It uses a durable watermark, a five-minute overlap and a transaction lock.
+Previously mirrored audio tracks are removed only when their V2 timestamp still
+matches the source. Video deletions and conflicting V2 edits require review.
+The mirror invalidates the V2 video, channel and audio cache namespaces.
+
+The YouTube processor can also mirror after a successful legacy sync by setting
+`PROD_V2_DATABASE_URL` on the processor host. Configure
+`PROD_V2_REDIS_REST_URL`, `PROD_V2_REDIS_REST_TOKEN` and
+`PROD_V2_CACHE_PREFIX` there for immediate V2 cache invalidation. Keep these
+credentials in the host secret store. The scheduled workflow remains the
+recovery path when the processor is offline.
+
+Moment search uses the legacy `video-chunks` Upstash namespace. Mobile queries
+use the authenticated backend proxy when advertised, so the server token stays
+on Render. The video search namespace remains shared and read-only. Keep the
+transcript chunker writing to the shared Moment namespace.
+
+V2 new-video notices use a durable database outbox populated only for newly
+mirrored, recent videos after initialization. Enable
+`PROD_V2_MIRROR_NOTICES_ENABLED=true` only on V2 after its backend is deployed.
+Firebase and the V2 Redis queue must be configured. Device tokens are registered
+by users signing into V2 and are not copied from legacy.
 
 ## Migrating production data
 

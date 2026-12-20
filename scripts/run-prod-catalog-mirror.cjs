@@ -1,8 +1,9 @@
 const { spawnSync } = require('node:child_process');
 
-async function api(path) {
+async function api(path, method = 'GET', body) {
   const res = await fetch('https://api.render.com/v1/' + path, {
-    headers: { Authorization: 'Bearer ' + process.env.RENDER_API_KEY },
+    method, headers: { Authorization: 'Bearer ' + process.env.RENDER_API_KEY, 'Content-Type': 'application/json' },
+    ...(body ? { body: JSON.stringify(body) } : {}),
   });
   if (!res.ok) throw new Error('Render HTTP ' + res.status);
   return res.json();
@@ -24,6 +25,16 @@ async function main() {
   const [source, target] = await Promise.all([api('services/' + a), api('services/' + b)]);
   if (source.name !== 'ChristianApp' || target.name !== 'christianapp-prod-v2') throw new Error('Unexpected services');
   const [s, t] = await Promise.all([variables(a), variables(b)]);
+  if (process.env.CONFIGURE_NOTICES === 'true') {
+    if (t.YOUTUBE_SYNC_ENABLED !== 'false' || !t.FIREBASE_SERVICE_ACCOUNT_JSON ||
+        !t.UPSTASH_REDIS_REST_URL || !t.UPSTASH_REDIS_REST_TOKEN || !t.CACHE_PREFIX?.includes('prod_v2')) {
+      throw new Error('V2 notification prerequisites missing');
+    }
+    await api('services/' + b + '/env-vars/PROD_V2_MIRROR_NOTICES_ENABLED', 'PUT',
+      { key: 'PROD_V2_MIRROR_NOTICES_ENABLED', value: 'true' });
+    console.log('Configured V2 mirror notifications');
+    return;
+  }
   if (process.env.CATALOG_MIRROR_INITIAL === 'true') {
     await require('./prod-v2-backup.cjs').createBackup(new URL(t.DATABASE_URL).hostname);
   }

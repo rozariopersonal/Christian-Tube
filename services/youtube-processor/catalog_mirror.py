@@ -79,6 +79,7 @@ def mirror_catalog(source_url, target_url):
             dst.execute("SELECT pg_advisory_xact_lock(724056291)")
             dst.execute('CREATE TABLE IF NOT EXISTS "ProductionCatalogMirrorState" ("id" text PRIMARY KEY, "watermark" timestamptz NOT NULL)')
             dst.execute('CREATE TABLE IF NOT EXISTS "ProductionCatalogMirrorTrack" ("id" text PRIMARY KEY, "sourceUpdatedAt" timestamp(3) NOT NULL)')
+            dst.execute('CREATE TABLE IF NOT EXISTS "ProductionCatalogNotice" ("videoId" text PRIMARY KEY, "createdAt" timestamp(3) NOT NULL DEFAULT CURRENT_TIMESTAMP, "leaseUntil" timestamp(3), "attempts" integer NOT NULL DEFAULT 0)')
             dst.execute('SELECT "watermark" FROM "ProductionCatalogMirrorState" WHERE "id" = %s', ("legacy-catalog",))
             row = dst.fetchone()
             watermark = row[0] if row else None
@@ -110,8 +111,16 @@ def mirror_catalog(source_url, target_url):
                                f'SELECT {names} FROM jsonb_populate_recordset(NULL::{quote(table)}, %s::jsonb) '
                                f'ON CONFLICT ({quote(key)}) DO UPDATE SET {updates} WHERE {guard}')
                         payload = Json([json.loads(r[0]) for r in rows])
+                        new_videos = []
+                        if table == "Video" and watermark is not None:
+                            dst.execute('SELECT s.id FROM jsonb_populate_recordset(NULL::"Video", %s::jsonb) s '
+                                        'LEFT JOIN "Video" v ON v.id = s.id WHERE v.id IS NULL '
+                                        'AND s."channelId" IS NOT NULL AND s."publishedAt" >= CURRENT_TIMESTAMP - interval \'48 hours\'', (payload,))
+                            new_videos = dst.fetchall()
                         dst.execute(sql, (payload,))
                         count += dst.rowcount
+                        if new_videos:
+                            execute_values(dst, 'INSERT INTO "ProductionCatalogNotice" ("videoId") VALUES %s ON CONFLICT DO NOTHING', new_videos)
                     counts[table] = count
             # Remove only tracks previously mirrored and unchanged in V2.
             dst.execute('CREATE TEMP TABLE catalog_track_ids (id text PRIMARY KEY, "sourceUpdatedAt" timestamp(3) NOT NULL) ON COMMIT DROP')

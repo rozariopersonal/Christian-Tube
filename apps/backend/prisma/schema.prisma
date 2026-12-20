@@ -19,6 +19,13 @@ model ProductionCatalogMirrorTrack {
   sourceUpdatedAt DateTime @db.Timestamp(3)
 }
 
+model ProductionCatalogNotice {
+  videoId   String    @id
+  createdAt DateTime  @default(now()) @db.Timestamp(3)
+  leaseUntil DateTime? @db.Timestamp(3)
+  attempts  Int       @default(0)
+}
+
 enum VideoType {
   VIDEO
   SHORT
