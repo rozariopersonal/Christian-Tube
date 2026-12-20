@@ -46,12 +46,16 @@ class LanguageSelectionRow extends StatelessWidget {
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
                   Text(language.englishName, style: text.titleMedium),
-                  Text(
+                  if (!singleSelect ||
+                      (language.nativeName.isNotEmpty &&
+                          language.nativeName != language.englishName))
+                    Text(
                       language.nativeName.isEmpty
                           ? language.englishName
                           : language.nativeName,
                       style: text.bodyMedium
-                          ?.copyWith(color: tokens.onSurfaceMuted)),
+                          ?.copyWith(color: tokens.onSurfaceMuted),
+                    ),
                 ],
               )),
               const SizedBox(width: 8),
