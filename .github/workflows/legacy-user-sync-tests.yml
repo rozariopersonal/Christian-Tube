@@ -1,0 +1,42 @@
+name: Legacy user sync integration tests
+on:
+  pull_request:
+    paths:
+      - 'scripts/legacy-user-sync*'
+      - 'scripts/run-legacy-user-sync.cjs'
+      - 'apps/backend/src/modules/users/users.service.ts'
+      - 'apps/backend/prisma/**'
+      - '.github/workflows/legacy-user-sync-tests.yml'
+  push:
+    branches: [develop, main]
+    paths:
+      - 'scripts/legacy-user-sync*'
+      - 'scripts/run-legacy-user-sync.cjs'
+      - 'apps/backend/src/modules/users/users.service.ts'
+      - 'apps/backend/prisma/**'
+      - '.github/workflows/legacy-user-sync-tests.yml'
+permissions:
+  contents: read
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_PASSWORD: test
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres"
+          --health-interval 5s --health-timeout 5s --health-retries 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: pip install psycopg2-binary
+      - name: Run isolated PostgreSQL tests
+        env:
+          LEGACY_SYNC_TEST_ADMIN_URL: postgresql://postgres:test@localhost:5432/postgres
+        run: python scripts/legacy-user-sync-test.py

@@ -385,14 +385,21 @@ export class UsersService {
       throw new BadRequestException('Cannot remove your own admin account');
     }
     const user = await this.findOne(id);
-    if ((this.prisma as any).userPlayback) {
-      await (this.prisma as any).userPlayback.deleteMany({
+    await this.prisma.$transaction(async tx => {
+      // Serialize removal with the legacy importer before recording the exclusion.
+      await tx.$queryRawUnsafe('SELECT pg_advisory_xact_lock(724193862)::text');
+      await tx.legacyUserSyncExclusion.upsert({
+        where: { userId: id },
+        create: { userId: id },
+        update: {},
+      });
+      await tx.userPlayback.deleteMany({
         where: {
           OR: [{ userId: id }, { userEmail: user.email }],
         },
       });
-    }
-    await this.prisma.user.delete({ where: { id } });
+      await tx.user.delete({ where: { id } });
+    });
     return { status: 'success', id };
   }
 

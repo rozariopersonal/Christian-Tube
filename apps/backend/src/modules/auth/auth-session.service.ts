@@ -3,6 +3,7 @@ import {
   Injectable,
   Logger,
   NotFoundException,
+  Optional,
   UnauthorizedException,
 } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
@@ -11,6 +12,7 @@ import { createHash, randomBytes, timingSafeEqual } from 'crypto';
 import { PrismaService } from '../prisma/prisma.service';
 import { GoogleJwksService } from '../../services/google-jwks.service';
 import { AppJwtService } from './app-jwt.service';
+import { LegacyUserLoginRefresh } from '../legacy-user-sync/legacy-user-login-refresh';
 
 export interface AuthSessionUser {
   id: string;
@@ -43,6 +45,7 @@ export class AuthSessionService {
     private readonly configService: ConfigService,
     private readonly googleJwksService: GoogleJwksService,
     private readonly appJwtService: AppJwtService,
+    @Optional() private readonly legacyRefresh?: LegacyUserLoginRefresh,
   ) {}
 
   private hashToken(raw: string): string {
@@ -160,6 +163,10 @@ export class AuthSessionService {
         photoUrl: true,
       },
     });
+
+    const legacyStatus = await this.legacyRefresh?.refresh(user.id, email);
+    if (legacyStatus === 'blocked') throw new ForbiddenException('Account is blocked');
+    if (legacyStatus === 'conflict') throw new UnauthorizedException('Account identity conflict');
 
     const rawRefresh = this.generateRefreshToken();
     const now = new Date();
