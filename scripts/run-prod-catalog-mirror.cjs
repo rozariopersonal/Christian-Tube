@@ -24,6 +24,9 @@ async function main() {
   const [source, target] = await Promise.all([api('services/' + a), api('services/' + b)]);
   if (source.name !== 'ChristianApp' || target.name !== 'christianapp-prod-v2') throw new Error('Unexpected services');
   const [s, t] = await Promise.all([variables(a), variables(b)]);
+  if (process.env.CATALOG_MIRROR_INITIAL === 'true') {
+    await require('./prod-v2-backup.cjs').createBackup(new URL(t.DATABASE_URL).hostname);
+  }
   const result = spawnSync('python', ['services/youtube-processor/catalog_mirror.py'], {
     stdio: 'inherit',
     env: { ...process.env, SOURCE_DATABASE_URL: s.DATABASE_URL, PROD_V2_DATABASE_URL: t.DATABASE_URL,

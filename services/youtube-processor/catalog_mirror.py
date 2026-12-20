@@ -81,6 +81,8 @@ def mirror_catalog(source_url, target_url):
             dst.execute('SELECT "watermark" FROM "ProductionCatalogMirrorState" WHERE "id" = %s', ("legacy-catalog",))
             row = dst.fetchone()
             watermark = row[0] if row else None
+            if watermark is None and os.environ.get("CATALOG_MIRROR_INITIAL") != "true":
+                raise ValueError("Initial catalog mirror requires explicit approval")
             control.execute("SELECT transaction_timestamp()")
             snapshot_at = control.fetchone()[0]
             for table, key, field_string, predicate in TABLES:
