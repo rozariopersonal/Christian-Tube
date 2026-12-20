@@ -6,10 +6,6 @@ import '../../../core/services/user_preference_service.dart';
 import '../../../core/layout/content_width.dart';
 import '../../../core/theme/app_tokens.dart';
 import '../../../shared/ui/app_choice_chip.dart';
-import '../../help/controllers/help_tour_controller.dart';
-import '../../help/l10n/help_strings.dart';
-import '../../help/l10n/help_strings_resolver.dart';
-import '../../help/models/tour_models.dart';
 import '../widgets/settings_section_header.dart';
 
 class AppSettingsScreen extends StatelessWidget {
@@ -34,36 +30,6 @@ class AppSettingsContent extends StatelessWidget {
     this.preferenceService,
     this.embedded = false,
   });
-
-  Future<void> _confirmResetTours(
-    BuildContext context,
-    HelpStrings strings,
-  ) async {
-    final confirmed = await showDialog<bool>(
-      context: context,
-      builder: (dialogContext) => AlertDialog(
-        title: Text(strings.resetDialogTitle),
-        content: SingleChildScrollView(child: Text(strings.resetDialogBody)),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.of(dialogContext).pop(false),
-            child: Text(strings.cancelLabel),
-          ),
-          FilledButton(
-            onPressed: () => Navigator.of(dialogContext).pop(true),
-            child: Text(strings.resetDialogConfirmLabel),
-          ),
-        ],
-      ),
-    );
-    if (confirmed != true || !context.mounted) return;
-    await HelpTourController.instance.resetAll();
-    if (!context.mounted) return;
-    context.go('/feed');
-    WidgetsBinding.instance.addPostFrameCallback((_) {
-      HelpTourController.instance.startTour(TourId.appOverview);
-    });
-  }
 
   @override
   Widget build(BuildContext context) {
@@ -144,39 +110,15 @@ class AppSettingsContent extends StatelessWidget {
           ),
           const SizedBox(height: 12),
           const SettingsSectionHeader(title: 'Setup'),
-          ListenableBuilder(
-            listenable: HelpTourController.instance,
-            builder: (context, _) {
-              final helpStrings = HelpStringsResolver.of(
-                context,
-                overrideLangCode:
-                    HelpTourController.instance.state.langOverride,
-              );
-              return Card(
-                margin: const EdgeInsets.symmetric(horizontal: 16, vertical: 6),
-                child: Column(
-                  children: [
-                    ListTile(
-                      leading: const Icon(Icons.replay_rounded),
-                      title: Text(helpStrings.replayTourTitle),
-                      subtitle: Text(helpStrings.replayTourSubtitle),
-                      trailing: const Icon(Icons.chevron_right),
-                      onTap: () => _confirmResetTours(context, helpStrings),
-                    ),
-                    const Divider(height: 1),
-                    ListTile(
-                      leading: const Icon(Icons.auto_awesome_rounded),
-                      title: const Text('Re-run Onboarding Setup'),
-                      subtitle: const Text(
-                        'Launch guided initial configuration wizard',
-                      ),
-                      trailing: const Icon(Icons.chevron_right),
-                      onTap: () => context.push('/onboarding'),
-                    ),
-                  ],
-                ),
-              );
-            },
+          Card(
+            margin: const EdgeInsets.symmetric(horizontal: 16, vertical: 6),
+            child: ListTile(
+              leading: const Icon(Icons.auto_awesome_rounded),
+              title: const Text('Re-run Onboarding Setup'),
+              subtitle: const Text('Configure your initial preferences again'),
+              trailing: const Icon(Icons.chevron_right),
+              onTap: () => context.push('/onboarding'),
+            ),
           ),
         ],
       ),

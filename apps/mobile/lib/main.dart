@@ -26,8 +26,6 @@ import 'features/channels/channels_screen.dart';
 import 'features/engines/scripture/screens/saved_scriptures_screen.dart';
 import 'features/engines/scripture/screens/scripture_screensaver_app.dart';
 import 'features/feed/video_feed_screen.dart';
-import 'features/help/controllers/help_tour_controller.dart';
-import 'features/help/screens/help_hub_screen.dart';
 import 'features/history/history_screen.dart';
 import 'features/micro_feed/micro_feed_screen.dart';
 import 'features/feed/video_service.dart';
@@ -121,7 +119,6 @@ void main() async {
   NoteService.instance.initialize().catchError((e) => debugPrint('NoteService init error: $e'));
   WatchLaterService.instance.init().catchError((e) => debugPrint('WatchLaterService init error: $e'));
   PlaylistService.instance.init().catchError((e) => debugPrint('PlaylistService init error: $e'));
-  HelpTourController.instance.initialize().catchError((e) => debugPrint('HelpTourController init error: $e'));
   if (kMicroFeedEnabled) {
     try {
       final engine = createActiveFeedEngine();
@@ -573,10 +570,6 @@ class _ChristianAppState extends State<ChristianApp> {
                   state.uri.queryParameters['tab'],
                 ),
               ),
-            ),
-            GoRoute(
-              path: '/help',
-              builder: (context, state) => const HelpHubScreen(),
             ),
             GoRoute(
               path: '/admin-users',

@@ -82,6 +82,7 @@ void main() {
     await tester.pumpAndSettle();
     expect(service.preferences.defaultPage, 'bible');
     expect(find.text('Check for Updates'), findsNothing);
+    expect(find.text('Replay Guided Tour'), findsNothing);
     await tester.ensureVisible(find.text('Re-run Onboarding Setup'));
     await tester.pumpAndSettle();
     await tester.tap(find.text('Re-run Onboarding Setup'));

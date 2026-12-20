@@ -46,6 +46,8 @@ void main() {
       expect(AnalyticsCatalog.featureKeyForRoute('/settings'), 'settings');
       expect(AnalyticsCatalog.featureKeyForRoute('/preferences'), 'settings');
       expect(AnalyticsCatalog.featureKeyForRoute('/profile'), isNull);
+      expect(AnalyticsCatalog.featureKeyForRoute('/help'), isNull);
+      expect(kCanonicalFeatureKeys, isNot(contains('help')));
     });
 
     test('kSettingDefaults contains all 16 canonical settings', () {

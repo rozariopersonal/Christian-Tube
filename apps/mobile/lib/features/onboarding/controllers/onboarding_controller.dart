@@ -20,7 +20,6 @@ import '../../channels/channel_ranking.dart';
 import '../../channels/channel_service.dart';
 import '../../engines/scripture/models/bible_version_meta.dart';
 import '../../engines/scripture/models/scripture_theme_state.dart';
-import '../../help/controllers/help_tour_controller.dart';
 import '../services/onboarding_bible_version_resolver.dart';
 import '../../engines/scripture/services/bible_download_manager.dart';
 
@@ -869,7 +868,6 @@ class OnboardingController extends ChangeNotifier {
         syncAll: _authService.isAuthenticated,
       );
 
-      await HelpTourController.instance.markFirstRunTourPending();
       try {
         final prefs = await SharedPreferences.getInstance();
         final info = await PackageInfo.fromPlatform();

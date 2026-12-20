@@ -19,8 +19,6 @@ import '../channels/channel_service.dart';
 import '../curated/services/video_groups_service.dart';
 import '../discovery/controllers/feature_discovery_controller.dart';
 import '../discovery/widgets/discover_feature_card.dart';
-import '../help/controllers/help_tour_controller.dart';
-import '../help/services/tour_target_registry.dart';
 import '../playlists/services/watch_later_service.dart';
 import '../profile/user_service.dart';
 import '../../features/notifications/services/notifications_feed_service.dart';
@@ -197,7 +195,6 @@ class _VideoFeedScreenState extends State<VideoFeedScreen> {
         _groupsService,
         _authService,
         _discoveryController,
-        HelpTourController.instance,
         UserSyncService.instance,
         ChannelRanking.changes,
       ]),
@@ -333,7 +330,6 @@ class _VideoFeedScreenState extends State<VideoFeedScreen> {
               ),
               if (!collapseActions)
                 IconButton(
-                  key: TourTargetRegistry.instance.keyFor(TourKeySlot.feedSearchBtn),
                   iconSize: _headerIconSize,
                   constraints: _headerActionConstraints,
                   visualDensity: VisualDensity.standard,
@@ -350,17 +346,13 @@ class _VideoFeedScreenState extends State<VideoFeedScreen> {
                   padding: collapseActions
                       ? EdgeInsets.zero
                       : const EdgeInsets.only(right: 4),
-                  child: KeyedSubtree(
-                    key: TourTargetRegistry.instance.keyFor(TourKeySlot.feedSyncAvatar),
-                    child: SyncAvatarButton(
-                      authService: widget.authService,
-                      radius: _headerVisualSize / 2,
-                    ),
+                  child: SyncAvatarButton(
+                    authService: widget.authService,
+                    radius: _headerVisualSize / 2,
                   ),
                 ),
               if (collapseActions)
                 PopupMenuButton<String>(
-                  key: TourTargetRegistry.instance.keyFor(TourKeySlot.feedOverflowMenu),
                   icon: const Icon(Icons.more_vert, size: _headerIconSize),
                   tooltip: 'More',
                   onSelected: (value) => context.push('/$value'),
