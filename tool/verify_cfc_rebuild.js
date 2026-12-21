@@ -7,6 +7,8 @@ const { DatabaseSync } = require('node:sqlite');
 const { readJson, readBook } = require('./lib/book_records');
 const { retainedText } = require('./lib/content_comparison');
 const { duplicateChapter } = require('./lib/book_milestones');
+const { stripSiteFooter, NUMBERED_BOOKLETS } = require('./lib/book_source_cleanup');
+const { validateArticleContent } = require('./lib/article_content');
 const { contentRoot } = require('./lib/content_stage');
 
 const root = contentRoot(path.join(__dirname, '..'));
@@ -67,6 +69,7 @@ function verifyArticles() {
         const old = readJson(path.join(source, file), false);
         const fresh = readJson(path.join(target, file));
         if (fresh.id !== old.id || !fresh.title || !Array.isArray(fresh.lines)) throw new Error('Invalid article');
+        validateArticleContent(fresh.title, fresh.lines);
         compare(`${dir.name}/${file}`, articleText(old), articleText(fresh));
         report.checked++;
       } catch (error) { issue(`${dir.name}/${file}: ${error.message}`); }
@@ -131,6 +134,15 @@ function verifyBooks() {
       if (!book || book.lang !== old.lang) throw new Error('Missing book or language changed');
       const previous = readBook(oldDir, old, false);
       const data = readBook(newDir, book);
+      if (JSON.stringify({ book, toc: data.toc, content: data.content }).includes('\uFFFD')) {
+        throw new Error('Unicode replacement character in book');
+      }
+      const last = data.toc.chapters.at(-1);
+      const finalLines = data.content.filter(row => row.chapterIndex === last.chapterIndex);
+      if (stripSiteFooter(finalLines) !== finalLines) issue(`${old.id}: publisher footer in book`);
+      if (NUMBERED_BOOKLETS.has(old.id) && data.toc.chapters.length !== 51) {
+        issue(`${old.id}: incomplete numbered navigation`);
+      }
       const chapters = data.toc.chapters.map(chapter => ({
         ...chapter, lines: data.content.filter(row => row.chapterIndex === chapter.chapterIndex),
       }));

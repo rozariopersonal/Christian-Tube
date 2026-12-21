@@ -24,6 +24,7 @@ const { getBytes } = require('./lib/http_bytes');
 const { findPublishedBook } = require('./lib/published_book');
 const { bookDirectory } = require('./lib/book_records');
 const { orderedMilestones } = require('./lib/book_milestones');
+const { stripSiteFooter, splitNumberedBooklet, NUMBERED_BOOKLETS } = require('./lib/book_source_cleanup');
 const BASE_DIR = contentRoot(path.join(__dirname, '..'));
 const RELEASES_DIR = path.join(BASE_DIR, 'releases');
 const RELEASES_BOOKS_DIR = path.join(RELEASES_DIR, 'books');
@@ -630,6 +631,11 @@ async function processLanguage(langConfig) {
     }
 
     console.log(`  ✓ Extracted ${chapters.length} chapters.`);
+    chapters.at(-1).elements = stripSiteFooter(chapters.at(-1).elements);
+    if (NUMBERED_BOOKLETS.has(b.id) && chapters.length === 1) {
+      const lines = [{ type: 'h2', text: bookTitle }, ...chapters[0].elements];
+      chapters = splitNumberedBooklet(lines).map(group => ({ title: group.title, elements: group.lines }));
+    }
 
     // 3. Paginate
     const pagination = paginateChapters(b.id, chapters);

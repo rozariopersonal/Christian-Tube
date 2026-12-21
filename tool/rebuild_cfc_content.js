@@ -81,6 +81,7 @@ if (part === 'articles') {
   run('scrape_tamil_image_books.js');
   run('restore_scanned_transcripts.js');
   run('normalize_staged_book_navigation.js');
+  run('clean_staged_book_sources.js');
   run('verify_cfc_rebuild.js', '--sources-only');
   run('preprocess_scripture_tags.js', '--books');
   run('build_book_packages_from_json.js');

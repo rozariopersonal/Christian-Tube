@@ -20,6 +20,10 @@ on:
         description: Inspect the source markup for the selected sample book
         type: boolean
         default: false
+      refetch_covers:
+        description: Re-fetch and verify book covers without publishing
+        type: boolean
+        default: false
       rebuild_part:
         description: Re-fetch into isolated staging artifacts
         type: choice
@@ -38,12 +42,12 @@ permissions:
   contents: write
 
 concurrency:
-  group: ${{ github.event_name == 'workflow_dispatch' && (inputs.probe_sources || inputs.rebuild_part != 'none') && format('cfc-preview-{0}', github.run_id) || 'christianapp-cfc-content-release' }}
+  group: ${{ github.event_name == 'workflow_dispatch' && (inputs.probe_sources || inputs.refetch_covers || inputs.rebuild_part != 'none') && format('cfc-preview-{0}', github.run_id) || 'christianapp-cfc-content-release' }}
   cancel-in-progress: false
 
 jobs:
   sync-content:
-    if: github.event_name != 'workflow_dispatch' || (!inputs.probe_sources && inputs.rebuild_part == 'none')
+    if: github.event_name != 'workflow_dispatch' || (!inputs.probe_sources && !inputs.refetch_covers && inputs.rebuild_part == 'none')
     name: Sync CFC Audio and Articles
     runs-on: ubuntu-latest
     outputs:
@@ -204,8 +208,37 @@ jobs:
           BOOK_ID: ${{ inputs.probe_book }}
         run: node tool/inspect_cfc_xhtml.js "$BOOK_ID"
 
+  refetch-covers:
+    if: github.event_name == 'workflow_dispatch' && inputs.refetch_covers
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/checkout@v4
+        with:
+          repository: rozariopersonal/Christian-Tube-Releases
+          ref: main
+          path: content-baseline
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - name: Re-fetch and verify covers
+        run: node tool/refetch_cfc_book_covers.js content-baseline "$RUNNER_TEMP/cfc-covers"
+      - name: Upload verified covers and report
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: cfc-refetched-covers
+          path: ${{ runner.temp }}/cfc-covers
+          if-no-files-found: error
+
   rebuild-content:
-    if: github.event_name == 'workflow_dispatch' && !inputs.probe_sources && inputs.rebuild_part != 'none'
+    if: github.event_name == 'workflow_dispatch' && !inputs.probe_sources && !inputs.refetch_covers && inputs.rebuild_part != 'none'
     runs-on: ubuntu-latest
     permissions:
       contents: read
