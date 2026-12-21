@@ -1,6 +1,6 @@
 import { provideHttpClient } from '@angular/common/http';
 import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
-import { signal } from '@angular/core';
+import { computed, signal } from '@angular/core';
 import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { provideRouter } from '@angular/router';
 import { vi } from 'vitest';
@@ -64,9 +64,12 @@ describe('AudioLibraryComponent', () => {
   const currentProfileHistory = signal<{ video: { id: string; channelId: string } }[]>([]);
 
   const currentTrack = signal<AudioTrack | null>(null);
+  const queue = signal<AudioTrack[]>([]);
+  const inProgressSeriesIds = signal<string[]>([]);
   const isPlaying = signal(false);
   const progressPercent = signal(0);
   const togglePlay = vi.fn();
+  const getSavedPosition = vi.fn<(trackId: string) => number>(() => 0);
 
   beforeEach(async () => {
     seriesList.set([]);
@@ -78,9 +81,12 @@ describe('AudioLibraryComponent', () => {
     preferredLanguages.set(['All']);
     currentProfileHistory.set([]);
     currentTrack.set(null);
+    queue.set([]);
+    inProgressSeriesIds.set([]);
     isPlaying.set(false);
     progressPercent.set(0);
     togglePlay.mockReset();
+    getSavedPosition.mockReset().mockReturnValue(0);
 
     await TestBed.configureTestingModule({
       imports: [AudioLibraryComponent],
@@ -100,9 +106,17 @@ describe('AudioLibraryComponent', () => {
           provide: AudioPlayerService,
           useValue: {
             currentTrack,
+            queue,
+            queueCount: computed(() => queue().length),
+            inProgressSeriesIds,
             isPlaying,
             progressPercent,
             togglePlay,
+            getSavedPosition,
+            playNow: vi.fn(),
+            reorderQueue: vi.fn(),
+            removeFromQueue: vi.fn(),
+            clearQueue: vi.fn(),
           },
         },
         {
@@ -412,6 +426,101 @@ describe('AudioLibraryComponent', () => {
 
     const fill = root.querySelector('.continue-progress-fill') as HTMLElement | null;
     expect(fill?.style.width).toBe('42%');
+  });
+
+  it('shows playback queue button with count badge and opens PlaybackQueueModalComponent', () => {
+    const sampleTrack: AudioTrack = {
+      id: 'q-1',
+      seriesId: 's-1',
+      seriesTitle: 'Foundations',
+      title: 'Queued Track',
+      speaker: 'Speaker A',
+      durationSeconds: 300,
+      audioUrl: 'https://example.com/q1.mp3',
+    };
+    queue.set([sampleTrack]);
+    fixture.detectChanges();
+
+    const root = fixture.nativeElement as HTMLElement;
+    const queueBtn = root.querySelector('.queue-btn') as HTMLButtonElement | null;
+    expect(queueBtn).not.toBeNull();
+    expect(queueBtn?.getAttribute('aria-label')).toBe('Open playback queue (1)');
+    expect(queueBtn?.querySelector('.queue-badge')?.textContent?.trim()).toBe('1');
+
+    queueBtn?.click();
+    fixture.detectChanges();
+    expect(root.querySelector('app-playback-queue-modal')).not.toBeNull();
+  });
+
+  it('shows In Progress chip on Songs tab and filters by saved playback progress', () => {
+    seriesList.set([
+      makeSeries({
+        id: 'song-1',
+        title: 'Hymns Vol 1',
+        category: 'songs',
+        tracks: [
+          {
+            id: 'st-1',
+            seriesId: 'song-1',
+            seriesTitle: 'Hymns Vol 1',
+            title: 'Amazing Grace',
+            speaker: 'Choir',
+            durationSeconds: 240,
+            audioUrl: 'https://example.com/s1.mp3',
+          },
+        ],
+      }),
+      makeSeries({
+        id: 'song-2',
+        title: 'Hymns Vol 2',
+        category: 'songs',
+        tracks: [],
+      }),
+    ]);
+    getSavedPosition.mockImplementation((id) => (id === 'st-1' ? 45 : 0));
+
+    component.setFormat('songs');
+    fixture.detectChanges();
+
+    expect(component.displayedSeries().map((s) => s.id)).toEqual(['song-1', 'song-2']);
+
+    const chips = Array.from(
+      (fixture.nativeElement as HTMLElement).querySelectorAll('.sub-filter-strip .pill-chip'),
+    ) as HTMLButtonElement[];
+    const inProgressChip = chips.find((c) => c.textContent?.trim() === 'In Progress');
+    expect(inProgressChip).toBeDefined();
+    inProgressChip?.click();
+    fixture.detectChanges();
+
+    expect(component.displayedSeries().map((s) => s.id)).toEqual(['song-1']);
+  });
+
+  it('renders archive category counts, language label, active playing badge, and skeleton when loading', () => {
+    seriesList.set([
+      makeSeries({ id: 'arc-1', title: 'Genesis', category: 'Bible Survey', language: 'en' }),
+      makeSeries({ id: 'arc-2', title: 'Exodus', category: 'Bible Survey', language: 'ta' }),
+    ]);
+    currentTrack.set({
+      id: 't-active',
+      seriesId: 'arc-1',
+      seriesTitle: 'Genesis',
+      title: 'Chapter 1',
+      speaker: 'Speaker A',
+      durationSeconds: 600,
+      audioUrl: 'https://example.com/1.mp3',
+    });
+    isPlaying.set(true);
+    component.setFormat('archive');
+    fixture.detectChanges();
+
+    const root = fixture.nativeElement as HTMLElement;
+    expect(root.querySelector('.section-title')?.textContent?.trim()).toBe('Bible Survey (2)');
+    expect(root.querySelector('.series-lang')?.textContent?.trim()).toBe('English');
+    expect(root.querySelector('.series-playing-badge .material-symbols-rounded')?.textContent?.trim()).toBe('equalizer');
+
+    loading.set(true);
+    fixture.detectChanges();
+    expect(root.querySelector('ca-skeleton')).not.toBeNull();
   });
 });
 
