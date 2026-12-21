@@ -880,6 +880,7 @@ const HOURS = Array.from({ length: 24 }, (_, i) => i);
   styles: [
     `
       .analytics-page {
+        min-width: 0;
         padding-top: var(--space-5);
         padding-bottom: var(--space-10);
         display: flex;
@@ -927,7 +928,7 @@ const HOURS = Array.from({ length: 24 }, (_, i) => i);
 
       .console-link.active {
         background-color: var(--accent-soft);
-        color: var(--accent);
+        color: var(--accent-text);
       }
 
       .console-link:focus-visible,
@@ -980,7 +981,7 @@ const HOURS = Array.from({ length: 24 }, (_, i) => i);
         gap: var(--space-1);
         font-size: var(--text-label-md);
         font-weight: 600;
-        color: var(--accent);
+        color: var(--accent-text);
         margin-bottom: var(--space-1);
       }
 
@@ -1034,7 +1035,27 @@ const HOURS = Array.from({ length: 24 }, (_, i) => i);
         margin-right: var(--space-1);
       }
 
+      .analytics-page .pill-chip:hover:not(:disabled):not(.active) {
+        background-color: var(--surface-hover);
+      }
+
+      .analytics-page .pill-chip.active,
+      .analytics-page .pill-chip[aria-pressed='true'] {
+        color: var(--accent-text);
+      }
+
+      .analytics-page .pill-chip:focus-visible {
+        outline: var(--border-focus) solid var(--accent);
+        outline-offset: 2px;
+      }
+
+      .analytics-page .pill-chip:disabled {
+        opacity: var(--opacity-disabled-fg);
+        cursor: not-allowed;
+      }
+
       .state-card {
+        min-width: 0;
         display: flex;
         align-items: center;
         gap: var(--space-3);
@@ -1060,8 +1081,8 @@ const HOURS = Array.from({ length: 24 }, (_, i) => i);
       }
 
       .state-copy {
-        flex: 1;
-        min-width: 180px;
+        flex: 1 1 180px;
+        min-width: 0;
       }
 
       .state-copy p {
@@ -1072,15 +1093,17 @@ const HOURS = Array.from({ length: 24 }, (_, i) => i);
 
       .kpi-strip {
         display: grid;
-        grid-template-columns: repeat(auto-fit, minmax(180px, 1fr));
+        grid-template-columns: repeat(auto-fit, minmax(min(100%, 180px), 1fr));
         gap: var(--space-3);
       }
 
       .kpi-card {
+        min-width: 0;
         background-color: var(--surface);
         border: var(--border-hairline) solid var(--surface-border);
         border-radius: var(--radius-md);
-        padding: var(--space-4);
+        box-shadow: var(--shadow-1);
+        padding: var(--space-3) var(--space-4);
         display: flex;
         flex-direction: column;
         gap: var(--space-1);
@@ -1109,9 +1132,11 @@ const HOURS = Array.from({ length: 24 }, (_, i) => i);
       }
 
       .panel {
+        min-width: 0;
         background-color: var(--surface);
         border: var(--border-hairline) solid var(--surface-border);
         border-radius: var(--radius-lg);
+        box-shadow: var(--shadow-1);
         padding: var(--space-4);
         display: flex;
         flex-direction: column;
@@ -1141,11 +1166,12 @@ const HOURS = Array.from({ length: 24 }, (_, i) => i);
 
       .gems-grid {
         display: grid;
-        grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+        grid-template-columns: repeat(auto-fit, minmax(min(100%, 220px), 1fr));
         gap: var(--space-3);
       }
 
       .gem-card {
+        min-width: 0;
         background-color: var(--surface-variant);
         border: var(--border-hairline) solid var(--surface-border);
         border-radius: var(--radius-md);
@@ -1178,7 +1204,7 @@ const HOURS = Array.from({ length: 24 }, (_, i) => i);
         padding: var(--space-0-5) var(--space-2);
         border-radius: var(--radius-pill);
         background-color: var(--accent-soft);
-        color: var(--accent);
+        color: var(--accent-text);
         font-size: var(--text-label-sm);
         font-weight: 700;
         white-space: nowrap;
@@ -1217,6 +1243,14 @@ const HOURS = Array.from({ length: 24 }, (_, i) => i);
         min-width: 680px;
       }
 
+      .heatmap-table thead th {
+        background-color: var(--surface-variant);
+      }
+
+      .heatmap-table tbody tr.feature-row:hover {
+        background-color: var(--surface-hover);
+      }
+
       .heatmap-table th,
       .heatmap-table td {
         padding: var(--space-2) var(--space-3);
@@ -1239,7 +1273,7 @@ const HOURS = Array.from({ length: 24 }, (_, i) => i);
       }
 
       .sort-btn.active {
-        color: var(--accent);
+        color: var(--accent-text);
       }
 
       .feature-cell {
@@ -1292,7 +1326,7 @@ const HOURS = Array.from({ length: 24 }, (_, i) => i);
 
       .split-grid {
         display: grid;
-        grid-template-columns: repeat(auto-fit, minmax(300px, 1fr));
+        grid-template-columns: repeat(auto-fit, minmax(min(100%, 300px), 1fr));
         gap: var(--space-4);
         align-items: start;
       }
@@ -1412,7 +1446,7 @@ const HOURS = Array.from({ length: 24 }, (_, i) => i);
       .dist-chip.is-default {
         background-color: var(--accent-soft);
         border-color: var(--accent);
-        color: var(--accent);
+        color: var(--accent-text);
       }
 
       .funnel-steps {
@@ -1424,8 +1458,8 @@ const HOURS = Array.from({ length: 24 }, (_, i) => i);
       }
 
       .funnel-step {
-        flex: 1;
-        min-width: 90px;
+        flex: 1 1 90px;
+        min-width: 0;
         background-color: var(--surface-variant);
         border: var(--border-hairline) solid var(--surface-border);
         border-radius: var(--radius-md);
@@ -1464,6 +1498,8 @@ const HOURS = Array.from({ length: 24 }, (_, i) => i);
         display: flex;
         align-items: center;
         justify-content: space-between;
+        flex-wrap: wrap;
+        gap: var(--space-2);
         padding-top: var(--space-1);
       }
 
@@ -1486,12 +1522,19 @@ const HOURS = Array.from({ length: 24 }, (_, i) => i);
       }
 
       .hover-readout {
+        max-width: 100%;
         font-size: var(--text-body-sm);
         color: var(--on-surface-muted);
         background-color: var(--surface-variant);
         border: var(--border-hairline) solid var(--surface-border);
-        border-radius: var(--radius-pill);
+        border-radius: var(--radius-md);
         padding: var(--space-1) var(--space-3);
+      }
+
+      @media (min-width: 600px) {
+        .hover-readout {
+          border-radius: var(--radius-pill);
+        }
       }
 
       .grid-controls {
@@ -1499,9 +1542,11 @@ const HOURS = Array.from({ length: 24 }, (_, i) => i);
         align-items: center;
         gap: var(--space-2);
         flex-wrap: wrap;
+        max-width: 100%;
       }
 
       .grid-select {
+        max-width: 100%;
         height: var(--control-sm);
         padding: 0 var(--space-3);
         border-radius: var(--radius-sm);
@@ -1511,6 +1556,13 @@ const HOURS = Array.from({ length: 24 }, (_, i) => i);
         font-size: var(--text-label-md);
         font-weight: 600;
         cursor: pointer;
+        transition: border-color var(--dur-fast) var(--ease-standard);
+      }
+
+      .grid-select:focus-visible {
+        outline: var(--border-focus) solid var(--accent);
+        outline-offset: 2px;
+        border-color: var(--accent);
       }
 
       .activity-scroll.grid-updating {
@@ -1606,7 +1658,7 @@ const HOURS = Array.from({ length: 24 }, (_, i) => i);
 
       .ai-window-pill {
         background-color: var(--accent-soft);
-        color: var(--accent);
+        color: var(--accent-text);
       }
 
       .ai-empty {
@@ -1622,7 +1674,7 @@ const HOURS = Array.from({ length: 24 }, (_, i) => i);
         height: 40px;
         border-radius: var(--radius-md);
         background-color: var(--accent-soft);
-        color: var(--accent);
+        color: var(--accent-text);
         display: flex;
         align-items: center;
         justify-content: center;
@@ -1654,6 +1706,7 @@ const HOURS = Array.from({ length: 24 }, (_, i) => i);
 
       .ai-kpi-card,
       .ai-table-card {
+        min-width: 0;
         background-color: var(--surface-variant);
         border: var(--border-hairline) solid var(--surface-border);
         border-radius: var(--radius-md);
@@ -1730,15 +1783,20 @@ const HOURS = Array.from({ length: 24 }, (_, i) => i);
         font-size: var(--text-label-md);
         font-weight: 600;
         color: var(--on-surface-muted);
+        background-color: var(--surface);
         padding: var(--space-2) var(--space-3);
         border-bottom: var(--border-hairline) solid var(--surface-border);
         white-space: nowrap;
       }
 
       .ai-table td {
-        padding: var(--space-3);
+        padding: var(--space-2) var(--space-3);
         border-bottom: var(--border-hairline) solid var(--surface-border);
         vertical-align: middle;
+      }
+
+      .ai-table tbody tr:hover {
+        background-color: var(--surface-hover);
       }
 
       .ai-table th.num,
