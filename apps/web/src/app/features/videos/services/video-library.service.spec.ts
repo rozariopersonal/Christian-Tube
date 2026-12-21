@@ -116,4 +116,87 @@ describe('VideoLibraryService completion and playhead', () => {
     TestBed.tick();
     expect(library.isWatched('v')).toBe(false);
   });
+
+  it('recordHistoryVisit prepends a new video and enqueues video_history with payloadJson', () => {
+    const library = TestBed.inject(VideoLibraryService);
+    library.recordHistoryVisit(video);
+
+    expect(library.history()).toHaveLength(1);
+    expect(library.history()[0]).toEqual(
+      expect.objectContaining({
+        video,
+        progressSeconds: 0,
+        durationSeconds: 600,
+      }),
+    );
+    expect(enqueue).toHaveBeenCalledWith({
+      itemType: 'video_history',
+      itemId: video.id,
+      positionSeconds: 0,
+      durationSeconds: 600,
+      payloadJson: JSON.stringify(video),
+      isDeleted: false,
+    });
+    expect(enqueue).not.toHaveBeenCalledWith(
+      expect.objectContaining({ itemType: 'video_playhead' }),
+    );
+  });
+
+  it('recordHistoryVisit moves an existing video to the front while preserving progress and duration', () => {
+    const library = TestBed.inject(VideoLibraryService);
+    const other: Video = { ...video, id: 'v2', title: 'Second video', duration: '5:00' };
+    library.recordProgress(video, 180, 600);
+    library.recordProgress(other, 45, 300);
+    enqueue.mockClear();
+
+    library.recordHistoryVisit(video);
+
+    expect(library.history().map((e) => e.video.id)).toEqual(['v', 'v2']);
+    expect(library.history()[0].progressSeconds).toBe(180);
+    expect(library.history()[0].durationSeconds).toBe(600);
+    expect(enqueue).toHaveBeenCalledTimes(1);
+    expect(enqueue).toHaveBeenCalledWith({
+      itemType: 'video_history',
+      itemId: video.id,
+      positionSeconds: 180,
+      durationSeconds: 600,
+      payloadJson: JSON.stringify(video),
+      isDeleted: false,
+    });
+  });
+
+  it('clearHistory batches state resets before enqueueing delete ops', () => {
+    const library = TestBed.inject(VideoLibraryService);
+    const second: Video = { ...video, id: 'v2', title: 'Second video' };
+    library.recordProgress(video, 120, 600);
+    library.recordProgress(second, 240, 600);
+    enqueue.mockClear();
+    const setItemSpy = vi.spyOn(Storage.prototype, 'setItem');
+    const order: string[] = [];
+    setItemSpy.mockImplementation((key) => {
+      order.push(`write:${key}`);
+    });
+    enqueue.mockImplementation((op) => {
+      order.push(`enqueue:${op.itemType}:${op.itemId}`);
+    });
+
+    library.clearHistory();
+
+    expect(library.history()).toEqual([]);
+    expect(setItemSpy).toHaveBeenCalledTimes(3);
+    const firstEnqueueIdx = order.findIndex((e) => e.startsWith('enqueue:'));
+    const lastWriteIdx = order.reduce((acc, e, idx) => (e.startsWith('write:') ? idx : acc), -1);
+    expect(firstEnqueueIdx).toBeGreaterThan(lastWriteIdx);
+    expect(enqueue).toHaveBeenCalledWith({
+      itemType: 'video_history',
+      itemId: 'v',
+      isDeleted: true,
+    });
+    expect(enqueue).toHaveBeenCalledWith({
+      itemType: 'video_history',
+      itemId: 'v2',
+      isDeleted: true,
+    });
+    setItemSpy.mockRestore();
+  });
 });
