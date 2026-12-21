@@ -19,4 +19,13 @@ function repeatedChapterRatio(previous, candidate) {
   return total ? repeated / total : 0;
 }
 
-module.exports = { orderedMilestones, repeatedChapterRatio };
+/** A repeated adjacent chapter must have the same title and every line. */
+function duplicateChapter(first, second) {
+  const title = value => value.normalize('NFC').trim().toLowerCase();
+  return title(first.title) === title(second.title) && first.lines.length > 0
+    && first.lines.length === second.lines.length
+    && first.lines.every((line, index) => line.text === second.lines[index].text
+      && line.contentType === second.lines[index].contentType);
+}
+
+module.exports = { orderedMilestones, repeatedChapterRatio, duplicateChapter };

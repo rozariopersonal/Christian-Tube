@@ -6,6 +6,7 @@ const zlib = require('node:zlib');
 const { DatabaseSync } = require('node:sqlite');
 const { readJson, readBook } = require('./lib/book_records');
 const { retainedText } = require('./lib/content_comparison');
+const { duplicateChapter } = require('./lib/book_milestones');
 const { contentRoot } = require('./lib/content_stage');
 
 const root = contentRoot(path.join(__dirname, '..'));
@@ -130,6 +131,12 @@ function verifyBooks() {
       if (!book || book.lang !== old.lang) throw new Error('Missing book or language changed');
       const previous = readBook(oldDir, old, false);
       const data = readBook(newDir, book);
+      const chapters = data.toc.chapters.map(chapter => ({
+        ...chapter, lines: data.content.filter(row => row.chapterIndex === chapter.chapterIndex),
+      }));
+      if (chapters.some((chapter, index) => index > 0 && duplicateChapter(chapters[index - 1], chapter))) {
+        issue(`${old.id}: repeated adjacent chapter`);
+      }
       const text = bookData => bookData.content.filter(row => row.contentType !== 'img').map(row => row.text).join('\n');
       compare(old.id, text(previous), text(data));
       const oldImages = previous.content.filter(row => row.contentType === 'img').length;
