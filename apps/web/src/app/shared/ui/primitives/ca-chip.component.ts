@@ -90,9 +90,29 @@ export type CaChipSize = 'sm' | 'md';
         }
       }
 
-      .ca-chip:hover:not(.is-disabled) {
-        background-color: var(--surface-hover);
-        border-color: var(--surface-border-strong);
+      @media (hover: hover) {
+        .ca-chip:hover:not(.is-disabled):not(.is-selected):not(.is-filled) {
+          background-color: var(--surface-hover);
+          border-color: var(--surface-border-strong);
+        }
+        .ca-chip.is-selected:hover:not(.is-disabled):not(.is-filled) {
+          background-color: color-mix(in srgb, var(--accent) 22%, transparent);
+        }
+        .ca-chip.is-filled:hover:not(.is-disabled) {
+          background-color: var(--accent-hover);
+          border-color: var(--accent-hover);
+        }
+      }
+
+      .ca-chip:active:not(.is-disabled):not(.is-selected):not(.is-filled) {
+        background-color: color-mix(in srgb, var(--on-surface) 10%, transparent);
+      }
+      .ca-chip.is-selected:active:not(.is-disabled):not(.is-filled) {
+        background-color: color-mix(in srgb, var(--accent) 28%, transparent);
+      }
+      .ca-chip.is-filled:active:not(.is-disabled) {
+        background-color: var(--accent-pressed);
+        border-color: var(--accent-pressed);
       }
 
       .ca-chip.is-selected {
@@ -156,8 +176,10 @@ export type CaChipSize = 'sm' | 'md';
       .chip-remove .material-symbols-rounded {
         font-size: 14px;
       }
-      .chip-remove:hover {
-        background-color: color-mix(in srgb, currentColor 14%, transparent);
+      @media (hover: hover) {
+        .chip-remove:hover {
+          background-color: color-mix(in srgb, currentColor 14%, transparent);
+        }
       }
     `,
   ],

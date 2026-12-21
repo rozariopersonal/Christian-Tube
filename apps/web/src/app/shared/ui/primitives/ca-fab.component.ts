@@ -13,9 +13,11 @@ export type CaFabTone = 'accent' | 'surface';
       class="ca-fab"
       [class]="'ca-fab variant-' + variant() + ' tone-' + tone()"
       [class.is-fixed]="fixed()"
+      [disabled]="disabled()"
       [attr.aria-label]="tooltip()"
       [attr.title]="tooltip()"
-      (click)="clicked.emit($event)"
+      [attr.aria-disabled]="disabled() ? 'true' : null"
+      (click)="onClick($event)"
     >
       <span class="material-symbols-rounded fab-icon" aria-hidden="true">{{ icon() }}</span>
       @if (variant() === 'extended' && label()) {
@@ -38,13 +40,22 @@ export type CaFabTone = 'accent' | 'surface';
           box-shadow var(--dur-fast) var(--ease-standard);
       }
 
-      .ca-fab:hover {
-        transform: translateY(-1px);
-        box-shadow: var(--shadow-4);
+      @media (hover: hover) {
+        .ca-fab:hover:not(:disabled) {
+          transform: translateY(-1px);
+          box-shadow: var(--shadow-4);
+        }
       }
 
-      .ca-fab:active {
+      .ca-fab:active:not(:disabled) {
         transform: translateY(0);
+      }
+
+      .ca-fab:disabled {
+        opacity: var(--opacity-disabled-fg);
+        cursor: not-allowed;
+        box-shadow: none;
+        transform: none;
       }
 
       .ca-fab:focus-visible {
@@ -99,14 +110,27 @@ export type CaFabTone = 'accent' | 'surface';
         background-color: var(--accent);
         color: var(--on-accent);
       }
-      .tone-accent:hover {
-        background-color: var(--accent-hover);
+      @media (hover: hover) {
+        .tone-accent:hover:not(:disabled) {
+          background-color: var(--accent-hover);
+        }
+      }
+      .tone-accent:active:not(:disabled) {
+        background-color: var(--accent-pressed);
       }
 
       .tone-surface {
         background-color: var(--surface-elevated);
         color: var(--on-surface);
         border: var(--border-hairline) solid var(--surface-border);
+      }
+      @media (hover: hover) {
+        .tone-surface:hover:not(:disabled) {
+          background-color: var(--surface-hover);
+        }
+      }
+      .tone-surface:active:not(:disabled) {
+        background-color: color-mix(in srgb, var(--on-surface) 10%, transparent);
       }
     `,
   ],
@@ -118,6 +142,12 @@ export class CaFabComponent {
   readonly variant = input<CaFabVariant>('regular');
   readonly tone = input<CaFabTone>('accent');
   readonly fixed = input(false);
+  readonly disabled = input(false);
 
   readonly clicked = output<MouseEvent>();
+
+  protected onClick(event: MouseEvent): void {
+    if (this.disabled()) return;
+    this.clicked.emit(event);
+  }
 }

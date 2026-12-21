@@ -136,8 +136,10 @@ export type CaButtonSize = 'sm' | 'md' | 'lg';
         background-color: var(--accent);
         color: var(--on-accent);
       }
-      .variant-filled:hover:not(:disabled) {
-        background-color: var(--accent-hover);
+      @media (hover: hover) {
+        .variant-filled:hover:not(:disabled) {
+          background-color: var(--accent-hover);
+        }
       }
       .variant-filled:active:not(:disabled) {
         background-color: var(--accent-pressed);
@@ -147,8 +149,13 @@ export type CaButtonSize = 'sm' | 'md' | 'lg';
         background-color: var(--accent-soft);
         color: var(--accent-text);
       }
-      .variant-tonal:hover:not(:disabled) {
-        background-color: color-mix(in srgb, var(--accent) 22%, transparent);
+      @media (hover: hover) {
+        .variant-tonal:hover:not(:disabled) {
+          background-color: color-mix(in srgb, var(--accent) 22%, transparent);
+        }
+      }
+      .variant-tonal:active:not(:disabled) {
+        background-color: color-mix(in srgb, var(--accent) 28%, transparent);
       }
 
       .variant-outlined {
@@ -156,24 +163,39 @@ export type CaButtonSize = 'sm' | 'md' | 'lg';
         border-color: var(--surface-border-strong);
         color: var(--on-surface);
       }
-      .variant-outlined:hover:not(:disabled) {
-        background-color: var(--surface-hover);
+      @media (hover: hover) {
+        .variant-outlined:hover:not(:disabled) {
+          background-color: var(--surface-hover);
+        }
+      }
+      .variant-outlined:active:not(:disabled) {
+        background-color: color-mix(in srgb, var(--on-surface) 10%, transparent);
       }
 
       .variant-ghost {
         background-color: transparent;
         color: var(--on-surface);
       }
-      .variant-ghost:hover:not(:disabled) {
-        background-color: var(--surface-hover);
+      @media (hover: hover) {
+        .variant-ghost:hover:not(:disabled) {
+          background-color: var(--surface-hover);
+        }
+      }
+      .variant-ghost:active:not(:disabled) {
+        background-color: color-mix(in srgb, var(--on-surface) 10%, transparent);
       }
 
       .variant-danger {
         background-color: var(--error);
         color: var(--on-error);
       }
-      .variant-danger:hover:not(:disabled) {
-        background-color: var(--error-hover);
+      @media (hover: hover) {
+        .variant-danger:hover:not(:disabled) {
+          background-color: var(--error-hover);
+        }
+      }
+      .variant-danger:active:not(:disabled) {
+        background-color: color-mix(in srgb, var(--error) 78%, var(--on-surface));
       }
 
       .ca-btn:focus-visible {
