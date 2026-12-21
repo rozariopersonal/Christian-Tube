@@ -1,0 +1,13 @@
+{
+  "sourceRevision": "3a99d90ac34325236115d6f223c3b6bfaa490d3a",
+  "books": {
+    "ta_a_good_family": {
+      "count": 219,
+      "sha256": "356f167af44db8e67ab3e7605073b59acddfc70e67cb33d0b69040f96f58654c"
+    },
+    "ta_nuggets_of_pearls": {
+      "count": 105,
+      "sha256": "537bb5d299e6834e090aed8c41127ff7a6f0f08c7f7854ed8ed1069705470dd2"
+    }
+  }
+}

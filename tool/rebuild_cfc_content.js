@@ -34,11 +34,12 @@ function resumeFrom(seedArg) {
 if (part === 'books') {
   const publishedBooks = path.join(baseline, 'books');
   const catalog = readJson(path.join(publishedBooks, 'catalog.json'), false);
+  const scannedTranscripts = new Set(Object.keys(require('./cfc_scanned_transcripts.json').books));
   for (const book of catalog.filter(entry => entry.lang === 'ta')) {
     const dir = bookDirectory(publishedBooks, book);
     const toc = readJson(path.join(dir, 'toc.json'), false);
     const first = readJson(path.join(dir, 'chapters', `${toc.chapters[0].chapterIndex}.json`), false);
-    if (first.some(line => line.contentType === 'img')) marker.imageBookIds.push(book.id);
+    if (scannedTranscripts.has(book.id) || first.some(line => line.contentType === 'img')) marker.imageBookIds.push(book.id);
   }
   const booksDir = path.join(stage, 'releases', 'books');
   const seed = resumeFrom(process.env.CFC_RESUME_BOOKS);
@@ -78,6 +79,7 @@ if (part === 'articles') {
   run('scrape_and_publish_languages.js');
   run('scrape_tamil_book.js');
   run('scrape_tamil_image_books.js');
+  run('restore_scanned_transcripts.js');
   run('verify_cfc_rebuild.js', '--sources-only');
   run('preprocess_scripture_tags.js', '--books');
   run('build_book_packages_from_json.js');
