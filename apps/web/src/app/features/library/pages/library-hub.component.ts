@@ -459,7 +459,7 @@ import { SongsService } from '../../songs/services/songs.service';
         padding: 0 16px;
         border-radius: 10px;
         background-color: var(--accent);
-        color: var(--on-accent, #ffffff);
+        color: var(--on-accent);
         font-size: 13px;
         font-weight: 600;
         text-decoration: none;

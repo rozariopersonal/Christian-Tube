@@ -243,7 +243,7 @@ import { BibleBook } from '../models/bible.model';
         left: 0;
         z-index: 30;
         background-color: var(--reader-bg, var(--surface));
-        box-shadow: 6px 0 24px rgba(0, 0, 0, 0.18);
+        box-shadow: 6px 0 24px color-mix(in srgb, var(--scrim) 18%, transparent);
       }
 
       .bible-sidebar.hidden {

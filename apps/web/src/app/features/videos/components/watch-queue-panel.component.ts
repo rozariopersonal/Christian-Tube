@@ -326,8 +326,8 @@ import { WatchQueueService } from '../services/watch-queue.service';
       }
 
       .q-idx-badge {
-        background: rgba(0, 0, 0, 0.78);
-        color: #ffffff;
+        background: color-mix(in srgb, var(--scrim) 78%, transparent);
+        color: var(--on-scrim);
       }
 
       .rel-meta {
