@@ -29,6 +29,7 @@ import { AuthService } from './auth.service';
             : 'Account & Settings'
         "
         [attr.aria-expanded]="open()"
+        [attr.aria-busy]="auth.isSwitchingAccount() || auth.isLoading()"
         aria-haspopup="dialog"
         (click)="toggle()"
       >
@@ -83,11 +84,16 @@ import { AuthService } from './auth.service';
                 aria-label="Close account menu"
                 (click)="close()"
               >
-                <span class="material-symbols-rounded">close</span>
+                <span class="material-symbols-rounded" aria-hidden="true">close</span>
               </button>
             </div>
 
-            @if (auth.sessionExpired()) {
+            @if (auth.isSwitchingAccount()) {
+              <div class="status-pill info" role="status" aria-live="polite">
+                <span class="material-symbols-rounded" aria-hidden="true">switch_account</span>
+                <span>Opening Google account chooser…</span>
+              </div>
+            } @else if (auth.sessionExpired()) {
               <div class="status-pill warn">
                 <span class="material-symbols-rounded" aria-hidden="true">sync_problem</span>
                 <span>Sync paused · Local changes are saved on this device</span>
@@ -113,28 +119,45 @@ import { AuthService } from './auth.service';
 
             <div class="popover-actions">
               <a class="menu-link" routerLink="/watch-later" (click)="close()">
-                <span class="material-symbols-rounded">watch_later</span>
+                <span class="material-symbols-rounded" aria-hidden="true">watch_later</span>
                 <span>Watch Later</span>
               </a>
               <a class="menu-link" routerLink="/playlists" (click)="close()">
-                <span class="material-symbols-rounded">playlist_play</span>
+                <span class="material-symbols-rounded" aria-hidden="true">playlist_play</span>
                 <span>Playlists</span>
               </a>
               <a class="menu-link" routerLink="/history" (click)="close()">
-                <span class="material-symbols-rounded">history</span>
+                <span class="material-symbols-rounded" aria-hidden="true">history</span>
                 <span>History</span>
               </a>
-              <div class="menu-divider"></div>
+              <div class="menu-divider" role="separator"></div>
               <a class="menu-link" routerLink="/profile/ask-ai" (click)="close()">
                 <span class="material-symbols-rounded" aria-hidden="true">auto_awesome</span>
                 <span>Ask AI settings</span>
               </a>
               <a class="menu-link" routerLink="/settings" (click)="close()">
-                <span class="material-symbols-rounded">tune</span>
+                <span class="material-symbols-rounded" aria-hidden="true">tune</span>
                 <span>Settings</span>
               </a>
 
-              <div class="menu-divider"></div>
+              <div class="menu-divider" role="separator"></div>
+
+              <button
+                type="button"
+                class="menu-link"
+                [disabled]="auth.isSwitchingAccount() || auth.isLoading()"
+                [attr.aria-busy]="auth.isSwitchingAccount() || auth.isLoading()"
+                (click)="switchAccount()"
+              >
+                <span class="material-symbols-rounded" aria-hidden="true">switch_account</span>
+                <span>
+                  {{
+                    auth.isSwitchingAccount()
+                      ? 'Opening account chooser…'
+                      : 'Switch account'
+                  }}
+                </span>
+              </button>
 
               @if (!confirmingSignOut()) {
                 <button
@@ -142,11 +165,11 @@ import { AuthService } from './auth.service';
                   class="menu-link danger"
                   (click)="confirmingSignOut.set(true)"
                 >
-                  <span class="material-symbols-rounded">logout</span>
+                  <span class="material-symbols-rounded" aria-hidden="true">logout</span>
                   <span>Sign out</span>
                 </button>
               } @else {
-                <div class="signout-confirm">
+                <div class="signout-confirm" role="group" aria-label="Confirm sign out">
                   <p class="signout-warn">
                     Signing out removes cached data and offline downloads from this browser.
                   </p>
@@ -181,7 +204,7 @@ import { AuthService } from './auth.service';
                 aria-label="Close account menu"
                 (click)="close()"
               >
-                <span class="material-symbols-rounded">close</span>
+                <span class="material-symbols-rounded" aria-hidden="true">close</span>
               </button>
             </div>
 
@@ -199,32 +222,25 @@ import { AuthService } from './auth.service';
             </div>
 
             <div class="popover-actions">
+              <a class="menu-link" routerLink="/watch-later" (click)="close()">
+                <span class="material-symbols-rounded" aria-hidden="true">watch_later</span>
+                <span>Watch Later</span>
+              </a>
+              <a class="menu-link" routerLink="/playlists" (click)="close()">
+                <span class="material-symbols-rounded" aria-hidden="true">playlist_play</span>
+                <span>Playlists</span>
+              </a>
+              <a class="menu-link" routerLink="/history" (click)="close()">
+                <span class="material-symbols-rounded" aria-hidden="true">history</span>
+                <span>History</span>
+              </a>
+              <div class="menu-divider" role="separator"></div>
               <a class="menu-link" routerLink="/profile/ask-ai" (click)="close()">
                 <span class="material-symbols-rounded" aria-hidden="true">auto_awesome</span>
                 <span>Ask AI settings</span>
               </a>
               <a class="menu-link" routerLink="/settings" (click)="close()">
-                <span class="material-symbols-rounded">tune</span>
-                <span>Settings</span>
-              </a>
-            </div>
-
-            <div class="popover-actions">
-              <div class="menu-divider"></div>
-              <a class="menu-link" routerLink="/watch-later" (click)="close()">
-                <span class="material-symbols-rounded">watch_later</span>
-                <span>Watch Later</span>
-              </a>
-              <a class="menu-link" routerLink="/playlists" (click)="close()">
-                <span class="material-symbols-rounded">playlist_play</span>
-                <span>Playlists</span>
-              </a>
-              <a class="menu-link" routerLink="/history" (click)="close()">
-                <span class="material-symbols-rounded">history</span>
-                <span>History</span>
-              </a>
-              <a class="menu-link" routerLink="/settings" (click)="close()">
-                <span class="material-symbols-rounded">tune</span>
+                <span class="material-symbols-rounded" aria-hidden="true">tune</span>
                 <span>Settings</span>
               </a>
             </div>
@@ -255,6 +271,7 @@ import { AuthService } from './auth.service';
             </p>
             <div class="confirm-row">
               <button
+                #switchCancelBtn
                 type="button"
                 class="ghost-btn"
                 (click)="auth.resolveAccountSwitch(false)"
@@ -358,7 +375,7 @@ import { AuthService } from './auth.service';
         background-color: var(--surface-elevated);
         border: 1px solid var(--surface-border);
         border-radius: 16px;
-        box-shadow: 0 12px 32px rgba(0, 0, 0, 0.24);
+        box-shadow: 0 12px 32px var(--barrier);
         padding: 14px;
         z-index: 100;
         display: flex;
@@ -450,6 +467,14 @@ import { AuthService } from './auth.service';
         color: var(--accent);
       }
 
+      .status-pill.info {
+        border: 1px solid var(--info);
+      }
+
+      .status-pill.info .material-symbols-rounded {
+        color: var(--info);
+      }
+
       .gsi-section {
         display: flex;
         flex-direction: column;
@@ -514,8 +539,23 @@ import { AuthService } from './auth.service';
         text-align: left;
       }
 
-      .menu-link:hover {
+      .menu-link:hover:not(:disabled) {
         background-color: var(--surface-variant);
+      }
+
+      .menu-link:disabled {
+        opacity: 0.6;
+        cursor: not-allowed;
+      }
+
+      .menu-link:focus-visible,
+      .avatar-trigger:focus-visible,
+      .close-btn:focus-visible,
+      .primary-btn:focus-visible,
+      .ghost-btn:focus-visible,
+      .danger-btn:focus-visible {
+        outline: 2px solid var(--accent);
+        outline-offset: 2px;
       }
 
       .menu-link .material-symbols-rounded {
@@ -523,7 +563,7 @@ import { AuthService } from './auth.service';
       }
 
       .menu-link.danger {
-        color: #ef4444;
+        color: var(--error);
       }
 
       .menu-divider {
@@ -557,7 +597,7 @@ import { AuthService } from './auth.service';
       .switch-modal-backdrop {
         position: fixed;
         inset: 0;
-        background-color: rgba(0, 0, 0, 0.55);
+        background-color: color-mix(in srgb, var(--scrim) 55%, transparent);
         z-index: 200;
         display: grid;
         place-items: center;
@@ -600,6 +640,12 @@ export class AccountAvatarMenuComponent {
 
   @ViewChild('popoverEl') popoverEl?: ElementRef<HTMLElement>;
   @ViewChild('triggerBtn') triggerBtn?: ElementRef<HTMLButtonElement>;
+  @ViewChild('switchCancelBtn')
+  set switchCancelBtn(ref: ElementRef<HTMLButtonElement> | undefined) {
+    if (ref) {
+      queueMicrotask(() => ref.nativeElement.focus());
+    }
+  }
 
   private gsiHostRef: ElementRef<HTMLElement> | undefined;
 
@@ -660,6 +706,12 @@ export class AccountAvatarMenuComponent {
       return `${parts[0][0]}${parts[1][0]}`.toUpperCase();
     }
     return clean.slice(0, 2).toUpperCase();
+  }
+
+  switchAccount(): void {
+    this.open.set(false);
+    this.confirmingSignOut.set(false);
+    this.auth.switchAccount();
   }
 
   confirmSignOut(): void {
