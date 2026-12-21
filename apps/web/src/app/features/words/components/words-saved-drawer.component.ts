@@ -183,10 +183,13 @@ import { WordFeedItem } from '../models/words-feed.model';
         align-items: center;
         gap: 8px;
         padding: 10px 12px;
+        min-width: 0;
         border-radius: var(--radius-md);
         background-color: var(--surface-variant);
         border: 1px solid var(--surface-border);
-        transition: border-color 140ms ease, background-color 140ms ease;
+        transition:
+          border-color var(--dur-fast) var(--ease-standard),
+          background-color var(--dur-fast) var(--ease-standard);
       }
 
       .saved-row:hover {
@@ -196,6 +199,7 @@ import { WordFeedItem } from '../models/words-feed.model';
       .saved-row.active {
         background-color: var(--accent-soft);
         border-color: var(--accent);
+        border-left: var(--border-accent-bar) solid var(--accent);
       }
 
       .saved-main {
@@ -206,6 +210,12 @@ import { WordFeedItem } from '../models/words-feed.model';
         align-items: flex-start;
         gap: 4px;
         text-align: left;
+        border-radius: var(--radius-sm);
+      }
+
+      .saved-main:focus-visible {
+        outline: var(--border-focus) solid var(--accent);
+        outline-offset: 2px;
       }
 
       .saved-head {
@@ -221,6 +231,7 @@ import { WordFeedItem } from '../models/words-feed.model';
         font-size: 13.5px;
         font-weight: 700;
         color: var(--on-surface);
+        overflow-wrap: break-word;
       }
 
       .saved-meta {
@@ -272,17 +283,24 @@ import { WordFeedItem } from '../models/words-feed.model';
         display: grid;
         place-items: center;
         color: var(--on-surface-muted);
-        transition: background-color 140ms ease, color 140ms ease;
+        transition:
+          background-color var(--dur-fast) var(--ease-standard),
+          color var(--dur-fast) var(--ease-standard);
       }
 
       .row-icon-btn:hover {
-        background-color: color-mix(in srgb, var(--on-surface) 8%, transparent);
+        background-color: var(--surface-hover);
         color: var(--on-surface);
       }
 
+      .row-icon-btn:focus-visible {
+        outline: var(--border-focus) solid var(--accent);
+        outline-offset: 2px;
+      }
+
       .row-icon-btn.danger:hover {
-        color: #dc2626;
-        background-color: color-mix(in srgb, #dc2626 12%, transparent);
+        color: var(--error);
+        background-color: var(--error-soft);
       }
 
       .row-icon-btn .material-symbols-rounded {
@@ -342,12 +360,13 @@ import { WordFeedItem } from '../models/words-feed.model';
       }
 
       .confirm-text {
-        color: #dc2626;
+        color: var(--error);
       }
 
       .footer-btns {
         display: flex;
         align-items: center;
+        flex-wrap: wrap;
         gap: 8px;
       }
 
@@ -359,23 +378,31 @@ import { WordFeedItem } from '../models/words-feed.model';
         color: var(--on-surface);
         font-size: 12.5px;
         font-weight: 600;
+        transition: background-color var(--dur-fast) var(--ease-standard);
       }
 
       .btn-secondary:hover {
         background-color: var(--surface-variant);
       }
 
+      .btn-secondary:focus-visible,
+      .btn-danger:focus-visible,
+      .btn-primary:focus-visible {
+        outline: var(--border-focus) solid var(--accent);
+        outline-offset: 2px;
+      }
+
       .btn-secondary.danger-outline {
-        color: #dc2626;
-        border-color: color-mix(in srgb, #dc2626 35%, var(--surface-border));
+        color: var(--error);
+        border-color: color-mix(in srgb, var(--error) 35%, var(--surface-border));
       }
 
       .btn-danger {
         height: 36px;
         padding: 0 14px;
         border-radius: var(--radius-pill);
-        background-color: #dc2626;
-        color: #ffffff;
+        background-color: var(--error);
+        color: var(--on-error);
         font-size: 12.5px;
         font-weight: 600;
       }
@@ -385,7 +412,7 @@ import { WordFeedItem } from '../models/words-feed.model';
         padding: 0 16px;
         border-radius: var(--radius-pill);
         background-color: var(--accent);
-        color: #ffffff;
+        color: var(--on-accent);
         font-size: 12.5px;
         font-weight: 600;
       }
