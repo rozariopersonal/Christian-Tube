@@ -6,7 +6,9 @@ from psycopg2 import sql
 ROLE = "christian_prod_v2_legacy_reader"
 MARKER = "Christian Tube production V2 legacy login reader"
 TABLES = ("User", "ChannelSubscription", "UserPreference", "UserWatchItem", "UserItem",
-          "UserPlayback", "UserPlaylist", "UserPlaylistItem", "UserNotificationRead")
+          "UserPlayback", "UserPlaylist", "UserPlaylistItem", "UserNotificationRead",
+          "Video", "Channel", "VideoGroup", "ShortCreation", "ShortRequest", "AnalyticsEvent",
+          "UserFeatureSummary", "DiscoveryNudgeEvent")
 
 
 def configure():
@@ -32,6 +34,11 @@ def configure():
             cur.execute(sql.SQL("ALTER ROLE {} SET default_transaction_read_only = on").format(sql.Identifier(ROLE)))
             cur.execute(sql.SQL("GRANT USAGE ON SCHEMA public TO {}").format(sql.Identifier(ROLE)))
             for table in TABLES:
+                cur.execute("SELECT to_regclass(%s)", ('public."' + table + '"',))
+                if not cur.fetchone()[0]:
+                    if table in ("UserPlaylist", "UserPlaylistItem", "UserNotificationRead"):
+                        continue
+                    raise ValueError("Required legacy table missing")
                 cur.execute(sql.SQL("GRANT SELECT ON TABLE {} TO {}").format(sql.Identifier(table), sql.Identifier(ROLE)))
                 cur.execute("""SELECT has_table_privilege(%s, %s, 'INSERT,UPDATE,DELETE,TRUNCATE,TRIGGER,REFERENCES')""",
                             (ROLE, 'public."' + table + '"'))

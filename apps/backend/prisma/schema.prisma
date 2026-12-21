@@ -324,6 +324,7 @@ model User {
   deviceTokens      UserDeviceToken[]
   notificationReads UserNotificationRead[]
   legacyLoginRefresh LegacyUserLoginRefresh?
+  legacyMigrationRequest LegacyUserMigrationRequest?
 
   @@index([isBlocked])
   @@index([email])
@@ -836,4 +837,29 @@ model LegacyUserLoginRefresh {
   userId      String   @id
   completedAt DateTime @default(now()) @db.Timestamptz(6)
   user        User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+}
+
+
+model LegacyUserMigrationRequest {
+  userId        String   @id
+  attempts      Int      @default(0)
+  nextAttemptAt DateTime @default(now()) @db.Timestamptz(6)
+  user          User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([nextAttemptAt])
+}
+
+model ProductionV2WebSubDelivery {
+  videoId       String    @id
+  channelId     String
+  title         String
+  publishedAt   DateTime  @db.Timestamptz(6)
+  revision      Int       @default(1)
+  attempts      Int       @default(0)
+  nextAttemptAt DateTime  @default(now()) @db.Timestamptz(6)
+  leaseUntil    DateTime? @db.Timestamptz(6)
+  leaseToken    String?
+  receivedAt    DateTime  @default(now()) @db.Timestamptz(6)
+
+  @@index([nextAttemptAt])
 }

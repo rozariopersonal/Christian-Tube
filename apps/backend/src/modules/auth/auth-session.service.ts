@@ -4,6 +4,7 @@ import {
   Logger,
   NotFoundException,
   Optional,
+  ServiceUnavailableException,
   UnauthorizedException,
 } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
@@ -167,6 +168,7 @@ export class AuthSessionService {
     const legacyStatus = await this.legacyRefresh?.refresh(user.id, email);
     if (legacyStatus === 'blocked') throw new ForbiddenException('Account is blocked');
     if (legacyStatus === 'conflict') throw new UnauthorizedException('Account identity conflict');
+    if (legacyStatus === 'pending') throw new ServiceUnavailableException('Account migration is pending. Please retry sign-in.');
 
     const rawRefresh = this.generateRefreshToken();
     const now = new Date();

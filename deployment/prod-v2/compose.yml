@@ -1,0 +1,41 @@
+name: christian-tube-prod-v2
+services:
+  youtube-processor:
+    image: christian-tube-youtube-processor:prod-v2
+    restart: unless-stopped
+    environment:
+      PROCESSOR_DATABASE_MODE: production-v2
+      PRODUCTION_V2_DATABASE_URL: ${V2_DATABASE_URL:?V2 database required}
+      PROCESSOR_PUBLISHED_AFTER: ${V2_PROCESSOR_PUBLISHED_AFTER:?Processing start time required}
+      AUDIO_COM_TOKEN: ${V2_AUDIO_COM_TOKEN:?Audio token required}
+      UPSTASH_REDIS_REST_URL: ${V2_REDIS_URL:?Redis URL required}
+      UPSTASH_REDIS_REST_TOKEN: ${V2_REDIS_TOKEN:?Redis token required}
+      INSTANCE_ID: christian_tube_prod_v2
+    volumes:
+      - processor-work:/work
+  transcriber:
+    image: christian-tube-transcriber:prod-v2
+    restart: unless-stopped
+    environment:
+      TRANSCRIBER_DATABASE_MODE: production-v2
+      TRANSCRIBER_LOCAL_DATABASE_URL: ${V2_DATABASE_URL:?V2 database required}
+      TRANSCRIPT_NEON_SYNC_ENABLED: "false"
+      ASR_DEVICE: ${V2_ASR_DEVICE:-cpu}
+      MIN_TRANSCRIPTION_DURATION_SECONDS: "1800"
+      POLL_INTERVAL: "60"
+    volumes:
+      - transcriber-work:/work
+      - ../../tools/transcriber/src:/app/src:ro
+  transcript-chunker:
+    image: christian-tube-transcript-chunker:prod-v2
+    restart: unless-stopped
+    environment:
+      CHUNKER_DATABASE_MODE: production-v2
+      LOCAL_DATABASE_URL: ${V2_DATABASE_URL:?V2 database required}
+      UPSTASH_RAG_VECTOR_REST_URL: ${V2_VECTOR_URL:?Vector URL required}
+      UPSTASH_RAG_VECTOR_REST_TOKEN: ${V2_VECTOR_TOKEN:?Vector token required}
+      UPSTASH_RAG_NAMESPACE: christian_tube_prod_v2
+      UPSTASH_DAILY_VECTOR_BUDGET: "5000"
+volumes:
+  processor-work:
+  transcriber-work:

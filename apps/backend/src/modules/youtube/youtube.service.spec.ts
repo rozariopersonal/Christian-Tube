@@ -287,7 +287,12 @@ describe('YoutubeService fault-tolerant scraping', () => {
 });
 
 describe('YoutubeService Production V2 callback ownership', () => {
-  beforeEach(() => jest.clearAllMocks());
+  const secret = process.env.WEB_SUB_V2_SECRET;
+  beforeEach(() => { jest.clearAllMocks(); process.env.WEB_SUB_V2_SECRET = 'fixture-websub-secret'; });
+  afterEach(() => {
+    if (secret === undefined) delete process.env.WEB_SUB_V2_SECRET;
+    else process.env.WEB_SUB_V2_SECRET = secret;
+  });
 
   it.each([undefined, 'https://christianapp-zjdh.onrender.com'])(
     'does not send a V2 subscription to an unset or legacy API origin (%s)',
@@ -308,5 +313,13 @@ describe('YoutubeService Production V2 callback ownership', () => {
     const [hub, form] = mockedAxios.post.mock.calls[0];
     expect(hub).toBe('https://pubsubhubbub.appspot.com/subscribe');
     expect(new URLSearchParams(String(form)).get('hub.callback')).toBe(`${origin}/sync/webhook`);
+    expect(new URLSearchParams(String(form)).get('hub.secret')).toBe(productionGeneration === 'v2' ? 'fixture-websub-secret' : null);
+  });
+
+  it('refuses unsigned V2 subscriptions', async () => {
+    delete process.env.WEB_SUB_V2_SECRET;
+    const service = makeYoutubeService({ productionGeneration: 'v2', apiBaseUrl: 'https://christianapp-prod-v2.onrender.com' });
+    await expect(service.subscribeChannelToWebSub('UC-test')).resolves.toBe(false);
+    expect(mockedAxios.post).not.toHaveBeenCalled();
   });
 });

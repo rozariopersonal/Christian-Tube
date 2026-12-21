@@ -1,54 +1,18 @@
-name: Production V2 data and configuration
+name: Production V2 configuration audit
 on:
-  push:
-    branches: [agent/release-v2-readiness]
   workflow_dispatch:
-    inputs:
-      operation:
-        type: choice
-        options: [audit, apply, deploy]
-        default: audit
-      release_tag:
-        description: Stable source tag to redeploy
-        type: string
-        default: ""
 permissions:
   contents: read
-concurrency:
-  group: production-v2-data
-  cancel-in-progress: false
 jobs:
-  operate:
+  audit:
     runs-on: ubuntu-latest
-    timeout-minutes: 50
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
         with:
-          node-version: 24
-      - name: Install backend dependencies
-        working-directory: apps/backend
-        run: |
-          npm ci
-          npx prisma generate
-      - name: Audit or apply approved migration
-        if: inputs.operation != 'deploy'
+          node-version: 20
+      - name: Verify V2 configuration
         env:
-          NEON_API_KEY: ${{ secrets.NEON_API_KEY }}
-          RENDER_API_KEY: ${{ secrets.RENDER_API_KEY }}
-          RENDER_PROD_SERVICE_ID: ${{ secrets.RENDER_PROD_SERVICE_ID }}
-          RENDER_PROD_V2_SERVICE_ID: ${{ secrets.RENDER_PROD_V2_SERVICE_ID }}
-          PROD_V2_OPERATION: ${{ github.event_name == 'workflow_dispatch' && inputs.operation || (contains(github.event.head_commit.message, '[apply-prod-v2-migration]') && 'apply' || 'audit') }}
-        run: node scripts/prod-v2-operations.cjs
-      - name: Redeploy stable production source
-        if: github.event_name == 'workflow_dispatch' && inputs.operation == 'deploy'
-        env:
-          RELEASE_TAG: ${{ inputs.release_tag }}
           RENDER_API_KEY: ${{ secrets.RENDER_API_KEY }}
           RENDER_PROD_V2_SERVICE_ID: ${{ secrets.RENDER_PROD_V2_SERVICE_ID }}
-        run: |
-          set -euo pipefail
-          [[ "$RELEASE_TAG" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]] || exit 1
-          git fetch origin "refs/tags/$RELEASE_TAG:refs/tags/$RELEASE_TAG"
-          SHA=$(git rev-parse "refs/tags/$RELEASE_TAG^{commit}")
-          bash scripts/deploy-render-commit.sh prod-v2 "$RENDER_PROD_V2_SERVICE_ID" "$SHA"
+        run: node scripts/audit-prod-v2.cjs

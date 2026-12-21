@@ -8,6 +8,7 @@ import math
 import os
 import signal
 import time
+import re
 from datetime import date
 from typing import Any
 from urllib.parse import quote
@@ -270,6 +271,11 @@ def main() -> None:
     signal.signal(signal.SIGINT, stop)
     if not Config.db_url or not Config.vector_url or not Config.vector_token:
         raise SystemExit("LOCAL_DATABASE_URL and the RAG/video Upstash vector URL and token are required")
+    if os.getenv("CHUNKER_DATABASE_MODE") == "production-v2":
+        from urllib.parse import urlsplit
+        host = urlsplit(Config.db_url).hostname or ""
+        if not re.fullmatch(r"ep-misty-queen-boz3phuo(?:-pooler)?\..+", host) or Config.namespace != "christian_tube_prod_v2":
+            raise SystemExit("Production V2 requires its approved database and Moment namespace")
     session = requests.Session()
     session.headers.update({"Authorization": f"Bearer {Config.vector_token}", "Content-Type": "application/json"})
     conn = psycopg2.connect(Config.db_url, connect_timeout=20)
