@@ -46,8 +46,8 @@ describe('ContentPreferencesService defaultPage', () => {
     expect(resolveDefaultWebRoute('shorts')).toBe('shorts');
     expect(resolveDefaultWebRoute('bible')).toBe('bible');
     expect(resolveDefaultWebRoute('words')).toBe('words');
-    expect(resolveDefaultWebRoute('library')).toBe('books');
-    expect(resolveDefaultWebRoute('books')).toBe('books');
+    expect(resolveDefaultWebRoute('library')).toBe('library');
+    expect(resolveDefaultWebRoute('books')).toBe('library');
     expect(resolveDefaultWebRoute('articles')).toBe('articles');
     expect(resolveDefaultWebRoute('audio')).toBe('audio');
   });
@@ -77,7 +77,7 @@ describe('ContentPreferencesService defaultPage', () => {
 
     prefs.setDefaultPage('library');
     expect(prefs.defaultPage()).toBe('library');
-    expect(prefs.defaultRoute()).toBe('books');
+    expect(prefs.defaultRoute()).toBe('library');
     expect(userSync.pendingOps()['pref:defaultPage']?.prefValue).toBe('library');
 
     const patchReq = httpMock.expectOne((r) =>

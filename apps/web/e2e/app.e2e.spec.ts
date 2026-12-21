@@ -93,6 +93,7 @@ async function mockBackendAndCdn(page: Page): Promise<void> {
               speaker: 'Zac Poonen',
               trackCount: 2,
               category: 'YouTube',
+              channelId: 'ch1',
               language: 'en',
               tracks: [],
             },
@@ -110,6 +111,7 @@ async function mockBackendAndCdn(page: Page): Promise<void> {
             speaker: 'Zac Poonen',
             trackCount: 1,
             category: 'YouTube',
+            channelId: 'ch1',
             language: 'en',
             tracks: [
               {
@@ -339,7 +341,9 @@ test.describe('ChristianApp Web E2E', () => {
     await page.goto('/channels');
     await expect(page.getByText('Grace Fellowship')).toBeVisible();
     await page.getByRole('button', { name: 'Follow', exact: true }).click();
-    await expect(page.getByRole('button', { name: 'Following', exact: true })).toBeVisible();
+    await expect(
+      page.locator('app-channel-card').getByRole('button', { name: 'Following', exact: true }),
+    ).toBeVisible();
 
     // 3. Bible Reader
     await page.goto('/bible?version=kjv&book=GEN&chapter=1');
