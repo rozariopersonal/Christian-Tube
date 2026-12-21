@@ -402,6 +402,8 @@ describe('UsageTrendsPanelComponent', () => {
     fixture.detectChanges();
     const tooltip = el.querySelector('.ut-chart-tooltip') as HTMLElement;
     expect(tooltip).not.toBeNull();
+    expect(tooltip.getAttribute('role')).toBe('status');
+    expect(tooltip.getAttribute('aria-live')).toBe('polite');
     expect(tooltip.textContent).toContain('2026-12-01');
     expect(tooltip.textContent).toContain('Total DAU:');
 

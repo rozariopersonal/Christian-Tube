@@ -793,7 +793,7 @@ describe('AdminAnalyticsComponent', () => {
     btn7d.click();
     fixture.detectChanges();
 
-    expect(el.querySelector('.refresh-progress ca-progress')).not.toBeNull();
+    expect(el.querySelector('.refresh-progress[role="status"] ca-progress')).not.toBeNull();
 
     const heatmapReq = httpMock.expectOne((req) => req.url.endsWith('/api/admin/analytics/heatmap'));
     httpMock.expectOne((req) => req.url.endsWith('/api/admin/analytics/settings'));
