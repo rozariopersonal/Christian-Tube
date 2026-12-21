@@ -130,7 +130,7 @@ const WATCH_STATUS_OPTIONS: ReadonlyArray<{
           </div>
 
           @if (filteredChannels().length === 0) {
-            <p class="empty-channels">
+            <p class="empty-channels" role="status">
               @if (channels.subscribedChannels().length === 0) {
                 No subscribed channels yet.
               } @else {
@@ -191,7 +191,7 @@ const WATCH_STATUS_OPTIONS: ReadonlyArray<{
       .filter-sheet-content {
         display: flex;
         flex-direction: column;
-        gap: 20px;
+        gap: var(--space-5);
       }
 
       .filter-section {
@@ -204,12 +204,12 @@ const WATCH_STATUS_OPTIONS: ReadonlyArray<{
         display: flex;
         align-items: center;
         justify-content: space-between;
-        gap: 8px;
+        gap: var(--space-2);
       }
 
       .section-label {
         margin: 0;
-        font-size: 13px;
+        font-size: var(--text-body-sm);
         font-weight: 700;
         letter-spacing: 0.02em;
         text-transform: uppercase;
@@ -217,15 +217,26 @@ const WATCH_STATUS_OPTIONS: ReadonlyArray<{
       }
 
       .section-count {
-        font-size: 12px;
+        font-size: var(--text-label-md);
         font-weight: 600;
-        color: var(--accent);
+        color: var(--accent-text);
       }
 
       .chip-wrap {
         display: flex;
         flex-wrap: wrap;
-        gap: 8px;
+        gap: var(--space-2);
+      }
+
+      .status-pill:focus-visible,
+      .group-chip:focus-visible {
+        outline: var(--border-focus) solid var(--accent);
+        outline-offset: 2px;
+      }
+
+      .status-pill:active,
+      .group-chip:active {
+        opacity: 0.9;
       }
 
       .group-chip {
@@ -237,12 +248,12 @@ const WATCH_STATUS_OPTIONS: ReadonlyArray<{
       .channel-search {
         display: flex;
         align-items: center;
-        gap: 8px;
-        min-height: var(--control-md, 40px);
-        padding: 0 12px;
+        gap: var(--space-2);
+        min-height: var(--control-md);
+        padding: 0 var(--space-3);
         border-radius: var(--radius-pill);
         background-color: var(--surface-variant);
-        border: 1px solid var(--surface-border);
+        border: var(--border-hairline) solid var(--surface-border);
         transition:
           background-color var(--dur-fast) var(--ease-standard),
           border-color var(--dur-fast) var(--ease-standard),
@@ -279,9 +290,9 @@ const WATCH_STATUS_OPTIONS: ReadonlyArray<{
         display: inline-flex;
         align-items: center;
         justify-content: center;
-        width: 32px;
-        height: 32px;
-        border-radius: 50%;
+        width: var(--control-sm);
+        height: var(--control-sm);
+        border-radius: var(--radius-pill);
         color: var(--on-surface-muted);
         flex-shrink: 0;
         transition:
@@ -294,9 +305,15 @@ const WATCH_STATUS_OPTIONS: ReadonlyArray<{
         outline-offset: 2px;
       }
 
-      .clear-query-btn:hover {
-        background-color: var(--surface-hover);
-        color: var(--on-surface);
+      @media (hover: hover) {
+        .clear-query-btn:hover {
+          background-color: var(--surface-hover);
+          color: var(--on-surface);
+        }
+      }
+
+      .clear-query-btn:active {
+        background-color: var(--surface-variant);
       }
 
       .clear-query-btn .material-symbols-rounded {
@@ -332,12 +349,12 @@ const WATCH_STATUS_OPTIONS: ReadonlyArray<{
         align-items: center;
         gap: 10px;
         width: 100%;
-        min-height: var(--control-md, 40px);
-        padding: 8px 10px;
+        min-height: var(--control-md);
+        padding: var(--space-2) 10px;
         border-radius: var(--radius-md);
         text-align: start;
         color: var(--on-surface);
-        border: 1px solid transparent;
+        border: var(--border-hairline) solid transparent;
         transition:
           background-color var(--dur-fast) var(--ease-standard),
           border-color var(--dur-fast) var(--ease-standard);
@@ -348,8 +365,14 @@ const WATCH_STATUS_OPTIONS: ReadonlyArray<{
         outline-offset: -2px;
       }
 
-      .channel-row:hover {
-        background-color: var(--surface-hover);
+      @media (hover: hover) {
+        .channel-row:hover {
+          background-color: var(--surface-hover);
+        }
+      }
+
+      .channel-row:active {
+        background-color: var(--surface-variant);
       }
 
       .channel-row.selected {
@@ -368,16 +391,16 @@ const WATCH_STATUS_OPTIONS: ReadonlyArray<{
       .channel-avatar.fallback {
         display: grid;
         place-items: center;
-        font-size: 12px;
+        font-size: var(--text-label-md);
         font-weight: 700;
         background-color: var(--accent-soft);
-        color: var(--accent);
+        color: var(--accent-text);
       }
 
       .channel-title {
         flex: 1;
         min-width: 0;
-        font-size: 14px;
+        font-size: var(--text-body-md);
         font-weight: 500;
         white-space: nowrap;
         overflow: hidden;
@@ -385,8 +408,8 @@ const WATCH_STATUS_OPTIONS: ReadonlyArray<{
       }
 
       .check-icon {
-        font-size: 20px;
-        color: var(--accent);
+        font-size: var(--icon-md);
+        color: var(--accent-text);
         opacity: 0;
         flex-shrink: 0;
         transition: opacity var(--dur-fast) var(--ease-standard);
@@ -398,9 +421,9 @@ const WATCH_STATUS_OPTIONS: ReadonlyArray<{
 
       .empty-channels {
         margin: 0;
-        padding: 16px 0;
+        padding: var(--space-4) 0;
         text-align: center;
-        font-size: 13px;
+        font-size: var(--text-body-sm);
         color: var(--on-surface-muted);
       }
 
@@ -408,7 +431,7 @@ const WATCH_STATUS_OPTIONS: ReadonlyArray<{
         display: flex;
         align-items: center;
         justify-content: flex-end;
-        gap: 8px;
+        gap: var(--space-2);
         width: 100%;
       }
     `,

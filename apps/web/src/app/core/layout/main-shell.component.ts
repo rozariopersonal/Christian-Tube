@@ -2,6 +2,7 @@ import { NgTemplateOutlet } from '@angular/common';
 import {
   ChangeDetectionStrategy,
   Component,
+  HostListener,
   OnInit,
   computed,
   inject,
@@ -137,14 +138,16 @@ const ROOT_TAB_PATHS = new Set<string>([
             </div>
           } @else if (showHeaderSearch()) {
             <div class="topbar-center">
-            <form class="search-form" (ngSubmit)="submitSearch()">
+            <form class="search-form" role="search" (ngSubmit)="submitSearch()">
               <div class="search-input-wrap">
-                <span class="material-symbols-rounded search-leading">search</span>
+                <span class="material-symbols-rounded search-leading" aria-hidden="true">search</span>
                 <input
                   type="search"
                   class="search-input"
                   [placeholder]="headerSearch.pageConfig()?.placeholder || 'Search sermons, channels, scripture...'"
                   aria-label="Search"
+                  [attr.aria-expanded]="!headerSearch.pageConfig() && searchFocused() && (matchedChannels().length > 0 || filteredRecent().length > 0)"
+                  aria-controls="shell-search-dropdown"
                   [ngModel]="headerSearch.pageConfig() ? headerSearch.pageQuery() : searchText()"
                   name="q"
                   (ngModelChange)="onHeaderSearchInput($event)"
@@ -158,7 +161,7 @@ const ROOT_TAB_PATHS = new Set<string>([
                     aria-label="Clear search"
                     (mousedown)="$event.preventDefault(); clearHeaderSearch()"
                   >
-                    <span class="material-symbols-rounded">close</span>
+                    <span class="material-symbols-rounded" aria-hidden="true">close</span>
                   </button>
                 }
               </div>
@@ -168,12 +171,12 @@ const ROOT_TAB_PATHS = new Set<string>([
                 aria-label="Search"
                 title="Search"
               >
-                <span class="material-symbols-rounded">search</span>
+                <span class="material-symbols-rounded" aria-hidden="true">search</span>
               </button>
             </form>
 
-            @if (!headerSearch.pageConfig() && searchFocused() && (matchedChannels().length > 0 || library.recentSearches().length > 0)) {
-              <div class="search-dropdown">
+            @if (!headerSearch.pageConfig() && searchFocused() && (matchedChannels().length > 0 || filteredRecent().length > 0)) {
+              <div id="shell-search-dropdown" class="search-dropdown" role="region" aria-label="Search suggestions">
                 @for (term of filteredRecent(); track term) {
                   <div class="dropdown-row">
                     <button
@@ -181,7 +184,7 @@ const ROOT_TAB_PATHS = new Set<string>([
                       class="dropdown-main"
                       (mousedown)="$event.preventDefault(); runSearch(term)"
                     >
-                      <span class="material-symbols-rounded">history</span>
+                      <span class="material-symbols-rounded" aria-hidden="true">history</span>
                       <span>{{ term }}</span>
                     </button>
                     <button
@@ -190,7 +193,7 @@ const ROOT_TAB_PATHS = new Set<string>([
                       aria-label="Remove search"
                       (mousedown)="$event.preventDefault(); library.removeRecentSearch(term)"
                     >
-                      <span class="material-symbols-rounded">close</span>
+                      <span class="material-symbols-rounded" aria-hidden="true">close</span>
                     </button>
                   </div>
                 }
@@ -204,7 +207,7 @@ const ROOT_TAB_PATHS = new Set<string>([
                     @if (ch.avatarUrl) {
                       <img class="dropdown-avatar" [src]="ch.avatarUrl" [alt]="ch.title" />
                     } @else {
-                      <span class="material-symbols-rounded">tv</span>
+                      <span class="material-symbols-rounded" aria-hidden="true">tv</span>
                     }
                     <span>{{ ch.title }}</span>
                     <span class="dropdown-tag">Channel</span>
@@ -227,7 +230,7 @@ const ROOT_TAB_PATHS = new Set<string>([
               [attr.aria-label]="theme.isDark() ? 'Switch to light mode' : 'Switch to dark mode'"
               (click)="theme.setThemeMode(theme.isDark() ? 'light' : 'dark')"
             >
-              <span class="material-symbols-rounded">
+              <span class="material-symbols-rounded" aria-hidden="true">
                 {{ theme.isDark() ? 'light_mode' : 'dark_mode' }}
               </span>
             </button>
@@ -444,8 +447,14 @@ const ROOT_TAB_PATHS = new Set<string>([
         transition: background-color var(--dur-fast) var(--ease-standard);
       }
 
-      .top-brand:hover {
-        background-color: var(--surface-hover);
+      @media (hover: hover) {
+        .top-brand:hover {
+          background-color: var(--surface-hover);
+        }
+      }
+
+      .top-brand:active {
+        background-color: var(--surface-variant);
       }
 
       .brand-name {
@@ -489,7 +498,7 @@ const ROOT_TAB_PATHS = new Set<string>([
       .search-form {
         display: flex;
         align-items: center;
-        height: 40px;
+        height: var(--control-md);
       }
 
       .search-input-wrap {
@@ -510,6 +519,7 @@ const ROOT_TAB_PATHS = new Set<string>([
 
       .search-input-wrap:focus-within {
         border-color: var(--accent);
+        box-shadow: 0 0 0 1px var(--accent);
       }
 
       .search-leading {
@@ -523,7 +533,12 @@ const ROOT_TAB_PATHS = new Set<string>([
         border: none;
         outline: none;
         background: transparent;
+        color: var(--on-surface);
         font-size: var(--text-body-md);
+      }
+
+      .search-input::placeholder {
+        color: var(--on-surface-muted);
       }
 
       .clear-btn {
@@ -538,9 +553,15 @@ const ROOT_TAB_PATHS = new Set<string>([
           color var(--dur-fast) var(--ease-standard);
       }
 
-      .clear-btn:hover {
-        background-color: var(--surface-hover);
-        color: var(--on-surface);
+      @media (hover: hover) {
+        .clear-btn:hover {
+          background-color: var(--surface-hover);
+          color: var(--on-surface);
+        }
+      }
+
+      .clear-btn:active {
+        background-color: var(--surface-variant);
       }
 
       .clear-btn .material-symbols-rounded {
@@ -561,8 +582,14 @@ const ROOT_TAB_PATHS = new Set<string>([
           border-color var(--dur-fast) var(--ease-standard);
       }
 
-      .search-submit-btn:hover {
-        background-color: var(--surface-hover);
+      @media (hover: hover) {
+        .search-submit-btn:hover {
+          background-color: var(--surface-hover);
+        }
+      }
+
+      .search-submit-btn:active {
+        background-color: var(--surface-border);
       }
 
       .search-dropdown {
@@ -597,8 +624,14 @@ const ROOT_TAB_PATHS = new Set<string>([
         text-align: left;
       }
 
-      .dropdown-main:hover {
-        background-color: var(--surface-variant);
+      @media (hover: hover) {
+        .dropdown-main:hover {
+          background-color: var(--surface-variant);
+        }
+      }
+
+      .dropdown-main:active {
+        background-color: var(--surface-hover);
       }
 
       .dropdown-main .material-symbols-rounded {
@@ -609,9 +642,24 @@ const ROOT_TAB_PATHS = new Set<string>([
       .dropdown-remove {
         width: 28px;
         height: 28px;
+        border-radius: var(--radius-pill);
         display: grid;
         place-items: center;
         color: var(--on-surface-muted);
+        transition:
+          background-color var(--dur-fast) var(--ease-standard),
+          color var(--dur-fast) var(--ease-standard);
+      }
+
+      @media (hover: hover) {
+        .dropdown-remove:hover {
+          background-color: var(--surface-variant);
+          color: var(--on-surface);
+        }
+      }
+
+      .dropdown-remove:active {
+        background-color: var(--surface-hover);
       }
 
       .dropdown-remove .material-symbols-rounded {
@@ -745,13 +793,19 @@ const ROOT_TAB_PATHS = new Set<string>([
           color var(--dur-fast) var(--ease-standard);
       }
 
-      .side-link:hover {
-        background-color: var(--surface-hover);
+      @media (hover: hover) {
+        .side-link:hover {
+          background-color: var(--surface-hover);
+        }
+      }
+
+      .side-link:active {
+        background-color: var(--surface-variant);
       }
 
       .side-link.active {
         background-color: var(--accent-soft);
-        color: var(--accent);
+        color: var(--accent-text);
         font-weight: 600;
       }
 
@@ -823,22 +877,28 @@ const ROOT_TAB_PATHS = new Set<string>([
         transition: color var(--dur-fast) var(--ease-standard);
       }
 
-      .rail-link:hover {
-        color: var(--on-surface);
+      @media (hover: hover) {
+        .rail-link:hover {
+          color: var(--on-surface);
+        }
+
+        .rail-link:hover .pill-indicator {
+          background-color: var(--surface-hover);
+        }
       }
 
-      .rail-link:hover .pill-indicator {
-        background-color: var(--surface-hover);
+      .rail-link:active .pill-indicator {
+        background-color: var(--surface-variant);
       }
 
       .rail-link.active {
-        color: var(--accent);
+        color: var(--accent-text);
         font-weight: 700;
       }
 
       .rail-link.active .pill-indicator {
         background-color: var(--accent-soft);
-        color: var(--accent);
+        color: var(--accent-text);
       }
 
       .rail-link .material-symbols-rounded {
@@ -885,12 +945,18 @@ const ROOT_TAB_PATHS = new Set<string>([
         transition: color var(--dur-fast) var(--ease-standard);
       }
 
-      .bottom-item:hover {
-        color: var(--on-surface);
+      @media (hover: hover) {
+        .bottom-item:hover {
+          color: var(--on-surface);
+        }
+
+        .bottom-item:hover .pill-indicator {
+          background-color: var(--surface-hover);
+        }
       }
 
-      .bottom-item:hover .pill-indicator {
-        background-color: var(--surface-hover);
+      .bottom-item:active .pill-indicator {
+        background-color: var(--surface-variant);
       }
 
       .pill-indicator {
@@ -913,13 +979,13 @@ const ROOT_TAB_PATHS = new Set<string>([
       }
 
       .bottom-item.active {
-        color: var(--accent);
+        color: var(--accent-text);
         font-weight: 700;
       }
 
       .bottom-item.active .pill-indicator {
         background-color: var(--accent-soft);
-        color: var(--accent);
+        color: var(--accent-text);
       }
 
       .bottom-item.active .material-symbols-rounded {
@@ -999,7 +1065,7 @@ const ROOT_TAB_PATHS = new Set<string>([
       .more-tile.active {
         background-color: var(--accent-soft);
         border-color: var(--accent);
-        color: var(--accent);
+        color: var(--accent-text);
       }
 
       .shell.reader-fullscreen {
@@ -1147,6 +1213,17 @@ export class MainShellComponent implements OnInit {
         this.sidebarExpanded.set(false);
         this.drawerOpen.set(false);
       });
+  }
+
+  @HostListener('document:keydown.escape')
+  onEscape(): void {
+    if (this.searchFocused()) {
+      this.searchFocused.set(false);
+      return;
+    }
+    if (this.drawerOpen()) {
+      this.drawerOpen.set(false);
+    }
   }
 
   toggleSidebar(): void {

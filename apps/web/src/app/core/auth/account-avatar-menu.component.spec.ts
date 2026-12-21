@@ -166,4 +166,20 @@ describe('AccountAvatarMenuComponent', () => {
     expect(root.querySelector('[role="alertdialog"]')).toBeNull();
   });
 
+  it('surfaces auth.lastError in an alert banner and disables fallback button while loading', () => {
+    auth.lastError.set('Sign-in failed. Please try again.');
+    auth.isLoading.set(true);
+    fixture.detectChanges();
+
+    const root = fixture.nativeElement as HTMLElement;
+    root.querySelector<HTMLButtonElement>('.avatar-trigger')!.click();
+    fixture.detectChanges();
+
+    const alert = root.querySelector('.auth-error[role="alert"]');
+    expect(alert?.textContent).toContain('Sign-in failed. Please try again.');
+    const signInBtn = root.querySelector<HTMLButtonElement>('.primary-btn');
+    expect(signInBtn?.disabled).toBe(true);
+    expect(signInBtn?.getAttribute('aria-busy')).toBe('true');
+  });
+
 });

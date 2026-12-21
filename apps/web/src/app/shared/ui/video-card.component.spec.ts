@@ -224,6 +224,7 @@ describe('VideoLibraryService & VideoCardComponent watched badge/status', () => 
     fixture.detectChanges();
     expect(moreBtn.getAttribute('aria-haspopup')).toBe('menu');
     expect(el.querySelector('.card-menu')?.getAttribute('role')).toBe('menu');
+    expect(el.querySelector('.card-menu')?.getAttribute('aria-label')).toBe('Video actions');
     const wlBtn = Array.from(el.querySelectorAll<HTMLButtonElement>('[role="menuitem"]'))
       .find((b) => b.textContent?.includes('Watch Later'));
     expect(wlBtn).toBeDefined();

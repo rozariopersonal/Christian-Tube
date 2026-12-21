@@ -109,6 +109,12 @@ describe('ContentFilterSheetComponent', () => {
       el.textContent?.trim(),
     );
     expect(channelLabels).toEqual(['Living Hope Ministry']);
+
+    searchInput.value = 'no-match-channel';
+    searchInput.dispatchEvent(new Event('input'));
+    fixture.detectChanges();
+    const emptyState = root.querySelector('.empty-channels[role="status"]');
+    expect(emptyState?.textContent).toContain('No channels match "no-match-channel"');
   });
 
   it('supports multi-select groups and channels, watch status, and emits selection on Apply', () => {

@@ -18,6 +18,7 @@ import { NativeModalDirective } from './native-modal.directive';
     <dialog
       appNativeModal
       class="note-dialog"
+      aria-labelledby="note-editor-title"
       [attr.aria-label]="title() || 'Personal note'"
       (modalDismiss)="closeModal.emit()"
     >
@@ -25,7 +26,7 @@ import { NativeModalDirective } from './native-modal.directive';
         <div class="note-title-wrap">
           <span class="material-symbols-rounded note-icon" aria-hidden="true">sticky_note_2</span>
           <div class="note-headings">
-            <h2 class="note-title">{{ title() || 'Personal Note' }}</h2>
+            <h2 id="note-editor-title" class="note-title">{{ title() || 'Personal Note' }}</h2>
           </div>
         </div>
         <div class="note-header-actions">
@@ -187,9 +188,15 @@ import { NativeModalDirective } from './native-modal.directive';
           color var(--dur-fast) var(--ease-standard);
       }
 
-      .close-btn:hover {
-        background: var(--surface-hover);
-        color: var(--on-surface);
+      @media (hover: hover) {
+        .close-btn:hover {
+          background: var(--surface-hover);
+          color: var(--on-surface);
+        }
+      }
+
+      .close-btn:active {
+        background: var(--surface-variant);
       }
 
       .close-btn:focus-visible {
@@ -280,9 +287,15 @@ import { NativeModalDirective } from './native-modal.directive';
         color: var(--on-surface-muted);
       }
 
-      .btn-ghost:hover {
-        background: var(--surface-hover);
-        color: var(--on-surface);
+      @media (hover: hover) {
+        .btn-ghost:hover {
+          background: var(--surface-hover);
+          color: var(--on-surface);
+        }
+      }
+
+      .btn-ghost:active {
+        background: var(--surface-variant);
       }
 
       .btn-primary {
@@ -290,8 +303,14 @@ import { NativeModalDirective } from './native-modal.directive';
         color: var(--on-accent);
       }
 
-      .btn-primary:hover:not(:disabled) {
-        background: var(--accent-hover);
+      @media (hover: hover) {
+        .btn-primary:hover:not(:disabled) {
+          background: var(--accent-hover);
+        }
+      }
+
+      .btn-primary:active:not(:disabled) {
+        background: var(--accent-pressed);
       }
 
       .btn-primary:disabled {
@@ -304,8 +323,14 @@ import { NativeModalDirective } from './native-modal.directive';
         color: var(--error);
       }
 
-      .btn-danger:hover {
-        background: color-mix(in srgb, var(--error) 20%, transparent);
+      @media (hover: hover) {
+        .btn-danger:hover {
+          background: color-mix(in srgb, var(--error) 20%, transparent);
+        }
+      }
+
+      .btn-danger:active {
+        background: color-mix(in srgb, var(--error) 28%, transparent);
       }
 
       @media (pointer: coarse) {

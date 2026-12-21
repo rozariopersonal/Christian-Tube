@@ -42,10 +42,11 @@ import { VideoLibraryService } from '../../features/videos/services/video-librar
           color-mix(in srgb, var(--scrim) 68%, transparent)
         );
         backdrop-filter: blur(var(--blur-sm));
-        border: 1px solid color-mix(in srgb, var(--on-scrim) 18%, transparent);
+        -webkit-backdrop-filter: blur(var(--blur-sm));
+        border: var(--border-hairline) solid color-mix(in srgb, var(--on-scrim) 18%, transparent);
         box-shadow: var(--shadow-1);
         color: var(--on-scrim);
-        font-size: 11px;
+        font-size: var(--text-label-sm);
         font-weight: 700;
         line-height: 1.3;
         white-space: nowrap;
