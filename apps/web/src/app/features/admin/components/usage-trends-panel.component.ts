@@ -89,6 +89,13 @@ const PLATFORM_LABELS: Readonly<Record<string, string>> = {
           title="Usage trends unavailable"
           description="No time-series or release operations data could be loaded for this window."
         />
+      } @else if (isTrendsEmpty()) {
+        <ca-empty-state
+          class="ut-empty-card"
+          icon="analytics"
+          title="No usage trend data yet"
+          description="Usage trends, maintenance windows, and version adoption will appear here once analytics are recorded for this window."
+        />
       } @else if (data(); as u) {
         <!-- (b) Observed Traffic & Maintenance Windows -->
         <article
@@ -643,6 +650,26 @@ export class UsageTrendsPanelComponent {
   readonly chartModel = computed(() =>
     buildTrendChartModel(this.data()?.dailySeries ?? []),
   );
+
+  readonly isTrendsEmpty = computed(() => {
+    const u = this.data();
+    if (!u) return false;
+    return (
+      u.summary.avgDau === 0 &&
+      u.summary.wau === 0 &&
+      u.summary.mau === 0 &&
+      u.summary.totalSessions === 0 &&
+      u.summary.livePulse.activeActorsLast15m === 0 &&
+      u.dailySeries.length === 0 &&
+      u.maintenanceWindows.recommended.length === 0 &&
+      u.maintenanceWindows.avoidPeaks.length === 0 &&
+      u.daypartBreakdown.length === 0 &&
+      u.featureTrends.length === 0 &&
+      u.versionAdoption.length === 0 &&
+      u.sessionDepth.durationBuckets.length === 0 &&
+      u.sessionDepth.returnCadence.length === 0
+    );
+  });
 
   readonly hoveredBar = computed<TrendChartBar | null>(() => {
     const idx = this.hoveredBarIndex();
