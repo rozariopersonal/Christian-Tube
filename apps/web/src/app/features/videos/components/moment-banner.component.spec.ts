@@ -110,11 +110,12 @@ describe('MomentBannerComponent', () => {
     });
     fixture.detectChanges();
 
+    const root = fixture.nativeElement as HTMLElement;
     const actionButtons = [
-      ...(fixture.nativeElement as HTMLElement).querySelectorAll<HTMLButtonElement>(
-        '.moment-action-btn',
-      ),
+      ...root.querySelectorAll<HTMLButtonElement>('.moment-action-btn'),
     ];
+    expect(root.querySelector('.transport-row')?.getAttribute('role')).toBe('group');
+    expect(root.querySelector('.moment-actions-row')?.getAttribute('role')).toBe('group');
     expect(actionButtons).toHaveLength(3);
     expect(actionButtons[0].textContent).toContain('Copy link');
     expect(actionButtons[1].textContent).toContain('Share');

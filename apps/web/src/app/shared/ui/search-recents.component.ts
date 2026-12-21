@@ -17,6 +17,7 @@ import { ChangeDetectionStrategy, Component, input, output } from '@angular/core
         <ul>
           @for (term of terms(); track term) {
             <li>
+              <span class="material-symbols-rounded recent-ico" aria-hidden="true">history</span>
               <button class="recent-pick" type="button" (click)="picked.emit(term)">
                 @let parts = splitTerm(term);
                 @if (parts.prefix) {
@@ -70,8 +71,8 @@ import { ChangeDetectionStrategy, Component, input, output } from '@angular/core
       cursor: pointer;
       transition: background-color var(--dur-fast) var(--ease-standard);
     }
-    .recent-clear-all:hover {
-      background: var(--surface-hover);
+    .recent-clear-all:active {
+      background: var(--accent-soft);
     }
     .recent-clear-all:focus-visible {
       outline: var(--border-focus) solid var(--accent);
@@ -110,10 +111,16 @@ import { ChangeDetectionStrategy, Component, input, output } from '@angular/core
       text-align: start;
       overflow-wrap: anywhere;
     }
-    .recent-pick:hover,
-    .recent-fill:hover,
-    .recent-remove:hover {
-      background: var(--surface-hover);
+    .recent-ico {
+      flex: none;
+      margin-inline-start: var(--space-1);
+      font-size: var(--icon-md);
+      color: var(--on-surface-muted);
+    }
+    .recent-pick:active,
+    .recent-fill:active,
+    .recent-remove:active {
+      background: var(--surface-variant);
     }
     .recent-fill,
     .recent-remove {
@@ -123,9 +130,19 @@ import { ChangeDetectionStrategy, Component, input, output } from '@angular/core
       min-inline-size: var(--touch-desktop);
       color: var(--on-surface-muted);
     }
-    .recent-fill:hover,
-    .recent-remove:hover {
-      color: var(--on-surface);
+    @media (hover: hover) {
+      .recent-clear-all:hover {
+        background: var(--surface-hover);
+      }
+      .recent-pick:hover,
+      .recent-fill:hover,
+      .recent-remove:hover {
+        background: var(--surface-hover);
+      }
+      .recent-fill:hover,
+      .recent-remove:hover {
+        color: var(--on-surface);
+      }
     }
     .recents-empty {
       margin: 0;
