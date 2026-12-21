@@ -9,11 +9,14 @@ import { ActivatedRoute, Router, RouterLink } from '@angular/router';
 import { WebAnalyticsService } from '../../../core/analytics/web-analytics.service';
 import { AiSearchLauncherService } from '../../../core/services/ai-search-launcher.service';
 import { InfiniteScrollTriggerDirective } from '../../../shared/ui/infinite-scroll-trigger.directive';
+import { ToastService } from '../../../shared/ui/toast.service';
 import { BibleVersionPickerComponent } from '../../../shared/ui/bible-version-picker.component';
 import { BibleSemanticHit } from '../../bible/models/bible.model';
 import { BibleService } from '../../bible/services/bible.service';
 import { ChannelService } from '../../channels/services/channel.service';
+import { MomentPlaybackContext } from '../models/moment-playback-context.model';
 import { Video, formatTimeAgo, formatViewCount } from '../models/video.model';
+import { formatMomentTime, getMomentThumbnailUrl } from '../services/moment-ranker';
 import { SermonMoment, SermonRagService, rankMomentPromptSources } from '../services/sermon-rag.service';
 import { VideoService } from '../services/video.service';
 import { VideoLibraryService } from '../services/video-library.service';
@@ -110,26 +113,58 @@ type SearchSort = 'relevance' | 'latest' | 'popular';
           <section class="section">
             <h2 class="section-title">Moments ({{ momentResults().length }})</h2>
             <div class="moments-list">
-              @for (m of momentResults(); track m.id) {
-                <a
-                  class="moment-card"
-                  [routerLink]="['/watch', m.videoId]"
-                  [queryParams]="{ t: m.startSeconds }"
-                >
-                  <div class="moment-top">
-                    <span class="moment-badge" [class.best]="m.tier === 'best'" [class.strong]="m.tier === 'strong'">
-                      {{ m.tier === 'best' ? 'Best match' : m.tier === 'strong' ? 'Strong match' : 'Related' }}
-                    </span>
-                    <span class="moment-time">{{ formatTimestamp(m.startSeconds) }}</span>
+              @for (m of momentResults(); track m.id; let idx = $index) {
+                <article class="moment-card">
+                  <a
+                    class="moment-main"
+                    [routerLink]="['/watch', m.videoId]"
+                    [queryParams]="{ t: m.startSeconds, q: query().trim() || null }"
+                    [state]="momentNavState(idx)"
+                  >
+                    <div class="moment-thumb-wrap">
+                      @if (momentThumbnail(m.videoId); as thumbUrl) {
+                        <img
+                          class="moment-thumb"
+                          [src]="thumbUrl"
+                          [alt]="m.title"
+                          loading="lazy"
+                          (error)="onMomentThumbError(m.videoId)"
+                        />
+                      } @else {
+                        <span class="moment-thumb-fallback" aria-hidden="true">
+                          <span class="material-symbols-rounded">play_arrow</span>
+                        </span>
+                      }
+                      <span class="moment-thumb-time">{{ formatTimestamp(m.startSeconds) }}</span>
+                    </div>
+                    <div class="moment-content">
+                      <div class="moment-top">
+                        <span class="moment-badge" [class.best]="m.tier === 'best'" [class.strong]="m.tier === 'strong'">
+                          {{ m.tier === 'best' ? 'Best match' : m.tier === 'strong' ? 'Strong match' : 'Related' }}
+                        </span>
+                        <span class="moment-time">{{ formatTimestamp(m.startSeconds) }}</span>
+                      </div>
+                      <h3 class="moment-title">{{ m.title }}</h3>
+                      @if (m.speaker) {
+                        <div class="moment-speaker">{{ m.speaker }}</div>
+                      }
+                      @if (m.text) {
+                        <p class="moment-text">{{ m.text }}</p>
+                      }
+                    </div>
+                  </a>
+                  <div class="moment-actions">
+                    <button
+                      type="button"
+                      class="moment-share-btn"
+                      [attr.aria-label]="'Share moment from ' + m.title"
+                      title="Share moment"
+                      (click)="shareMoment(m)"
+                    >
+                      <span class="material-symbols-rounded" aria-hidden="true">share</span>
+                    </button>
                   </div>
-                  <h3 class="moment-title">{{ m.title }}</h3>
-                  @if (m.speaker) {
-                    <div class="moment-speaker">{{ m.speaker }}</div>
-                  }
-                  @if (m.text) {
-                    <p class="moment-text">{{ m.text }}</p>
-                  }
-                </a>
+                </article>
               }
             </div>
           </section>
@@ -370,8 +405,9 @@ type SearchSort = 'relevance' | 'latest' | 'popular';
       }
 
       .moment-card {
-        display: grid;
-        gap: 6px;
+        display: flex;
+        align-items: flex-start;
+        gap: 10px;
         min-inline-size: 0;
         padding: 12px 14px;
         border: 1px solid var(--surface-border);
@@ -381,7 +417,101 @@ type SearchSort = 'relevance' | 'latest' | 'popular';
       }
 
       .moment-card:hover { border-color: var(--accent); }
-      .moment-card:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+
+      .moment-main {
+        flex: 1;
+        min-width: 0;
+        display: grid;
+        grid-template-columns: 120px minmax(0, 1fr);
+        gap: 12px;
+        align-items: start;
+      }
+
+      .moment-main:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; border-radius: var(--radius-sm); }
+
+      @media (min-width: 600px) {
+        .moment-main {
+          grid-template-columns: 156px minmax(0, 1fr);
+          gap: 14px;
+        }
+      }
+
+      @media (max-width: 479px) {
+        .moment-main {
+          grid-template-columns: minmax(0, 1fr);
+          gap: 10px;
+        }
+      }
+
+      .moment-thumb-wrap {
+        position: relative;
+        aspect-ratio: 16 / 9;
+        border-radius: var(--radius-sm);
+        overflow: hidden;
+        background-color: var(--surface-variant);
+      }
+
+      .moment-thumb {
+        width: 100%;
+        height: 100%;
+        object-fit: cover;
+        display: block;
+      }
+
+      .moment-thumb-fallback {
+        width: 100%;
+        height: 100%;
+        display: grid;
+        place-items: center;
+        color: var(--on-surface-muted);
+      }
+
+      .moment-thumb-time {
+        position: absolute;
+        right: 6px;
+        bottom: 6px;
+        padding: 2px 6px;
+        border-radius: 4px;
+        font-size: 11px;
+        font-weight: 700;
+        font-variant-numeric: tabular-nums;
+        background: rgba(0, 0, 0, 0.82);
+        color: #ffffff;
+      }
+
+      .moment-content {
+        display: grid;
+        gap: 6px;
+        min-inline-size: 0;
+      }
+
+      .moment-actions {
+        flex-shrink: 0;
+      }
+
+      .moment-share-btn {
+        width: 36px;
+        height: 36px;
+        border-radius: var(--radius-pill);
+        display: grid;
+        place-items: center;
+        color: var(--on-surface-muted);
+        background-color: var(--surface-variant);
+      }
+
+      .moment-share-btn:hover {
+        color: var(--accent);
+        background-color: var(--accent-soft);
+      }
+
+      .moment-share-btn:focus-visible {
+        outline: 2px solid var(--accent);
+        outline-offset: 2px;
+      }
+
+      .moment-share-btn .material-symbols-rounded {
+        font-size: 18px;
+      }
 
       .moment-top {
         display: flex;
@@ -747,6 +877,8 @@ export class SearchComponent implements OnInit, OnDestroy {
   private readonly analytics = inject(WebAnalyticsService);
   private readonly sermonRag = inject(SermonRagService);
   private readonly aiSearch = inject(AiSearchLauncherService);
+  private readonly toast = inject(ToastService);
+  private readonly failedMomentThumbIds = signal<ReadonlySet<string>>(new Set());
 
   readonly typeFilters: readonly { id: MediaType; label: string }[] = [
     { id: 'VIDEO', label: 'Videos' },
@@ -1144,9 +1276,56 @@ export class SearchComponent implements OnInit, OnDestroy {
   }
 
   formatTimestamp(seconds: number): string {
-    const mins = Math.floor(seconds / 60);
-    const secs = Math.floor(seconds % 60);
-    return `${mins}:${secs.toString().padStart(2, '0')}`;
+    return formatMomentTime(seconds);
+  }
+
+  momentThumbnail(videoId: string): string | null {
+    if (this.failedMomentThumbIds().has(videoId)) return null;
+    return getMomentThumbnailUrl(videoId);
+  }
+
+  onMomentThumbError(videoId: string): void {
+    this.failedMomentThumbIds.update((prev) => {
+      if (prev.has(videoId)) return prev;
+      const next = new Set(prev);
+      next.add(videoId);
+      return next;
+    });
+  }
+
+  momentNavState(index: number): { momentContext: MomentPlaybackContext } {
+    return {
+      momentContext: {
+        query: this.query().trim(),
+        moments: this.momentResults(),
+        index,
+      },
+    };
+  }
+
+  async shareMoment(moment: SermonMoment): Promise<void> {
+    const origin = typeof window !== 'undefined' ? window.location.origin : '';
+    const params = new URLSearchParams({ t: String(moment.startSeconds) });
+    const q = this.query().trim();
+    if (q) params.set('q', q);
+    const url = `${origin}/watch/${moment.videoId}?${params.toString()}`;
+    const text = moment.text
+      ? `“${moment.text}” — ${moment.title} (${this.formatTimestamp(moment.startSeconds)})`
+      : `${moment.title} (${this.formatTimestamp(moment.startSeconds)})`;
+
+    if (typeof navigator !== 'undefined' && typeof navigator.share === 'function') {
+      try {
+        await navigator.share({ title: moment.title, text, url });
+        return;
+      } catch (err) {
+        if ((err as DOMException)?.name === 'AbortError') return;
+      }
+    }
+
+    if (typeof navigator !== 'undefined' && navigator.clipboard?.writeText) {
+      await navigator.clipboard.writeText(url);
+      this.toast.show('Moment link copied', 'success');
+    }
   }
 
   askAiMoments(): void {

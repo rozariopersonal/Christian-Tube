@@ -24,6 +24,13 @@ import { SaveToPlaylistModalService } from '../../../shared/ui/save-to-playlist-
 import { ToastService } from '../../../shared/ui/toast.service';
 import { AudioPlayerService } from '../../audio/services/audio-player.service';
 import { ChannelService } from '../../channels/services/channel.service';
+import { MomentBannerComponent } from '../components/moment-banner.component';
+import {
+  MomentPlaybackContext,
+  getActiveMoment,
+  isValidMomentPlaybackContext,
+  withMomentIndex,
+} from '../models/moment-playback-context.model';
 import {
   Video,
   formatTimeAgo,
@@ -106,7 +113,7 @@ function ensureYouTubeIframeApi(): Promise<void> {
 @Component({
   selector: 'app-watch-video',
   standalone: true,
-  imports: [RouterLink, FormsModule, NoteEditorModalComponent],
+  imports: [RouterLink, FormsModule, NoteEditorModalComponent, MomentBannerComponent],
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
     <div
@@ -149,6 +156,16 @@ function ensureYouTubeIframeApi(): Promise<void> {
                 </div>
               }
             </div>
+
+            @if (momentContext(); as ctx) {
+              <app-moment-banner
+                [momentContext]="ctx"
+                (previous)="onMomentPrevious()"
+                (replay)="onMomentReplay()"
+                (next)="onMomentNext()"
+                (dismiss)="onMomentDismiss()"
+              />
+            }
 
             <div class="video-info">
               <h1 class="video-title">{{ video()!.title }}</h1>
@@ -1110,6 +1127,7 @@ export class WatchVideoComponent implements OnInit, OnDestroy {
   @ViewChild('playerContainer') playerContainerRef?: ElementRef<HTMLDivElement>;
 
   readonly video = signal<Video | null>(null);
+  readonly momentContext = signal<MomentPlaybackContext | null>(null);
   readonly activePlaylistId = signal<string | null>(null);
   readonly activePlaylist = computed(() => {
     const id = this.activePlaylistId();
@@ -1300,7 +1318,9 @@ export class WatchVideoComponent implements OnInit, OnDestroy {
         if (!id) return;
         const timestamp = qp.get('t');
         const seconds = timestamp?.trim() ? Number(timestamp) : NaN;
-        await this.loadVideo(id, Number.isFinite(seconds) && seconds >= 0 ? seconds : null);
+        const startAt = Number.isFinite(seconds) && seconds >= 0 ? seconds : null;
+        this.syncMomentContextForRoute(id);
+        await this.loadVideo(id, startAt);
       },
     );
   }
@@ -1868,6 +1888,62 @@ export class WatchVideoComponent implements OnInit, OnDestroy {
     const id = this.video()?.channelId;
     if (id) {
       void this.channels.toggleSubscribe(id);
+    }
+  }
+
+  private syncMomentContextForRoute(videoId: string): void {
+    const navState =
+      this.router.getCurrentNavigation()?.extras?.state ??
+      (typeof history !== 'undefined' ? history.state : null);
+    const candidate = (navState as { momentContext?: unknown } | null)?.momentContext;
+    if (isValidMomentPlaybackContext(candidate)) {
+      const active = getActiveMoment(candidate);
+      if (active?.videoId === videoId) {
+        this.momentContext.set(candidate);
+        return;
+      }
+    }
+    const current = this.momentContext();
+    if (current && getActiveMoment(current)?.videoId === videoId) {
+      return;
+    }
+    this.momentContext.set(null);
+  }
+
+  onMomentReplay(): void {
+    const active = this.momentContext() ? getActiveMoment(this.momentContext()!) : null;
+    if (!active) return;
+    this.seekTo(active.startSeconds);
+  }
+
+  onMomentPrevious(): void {
+    this.stepMoment(-1);
+  }
+
+  onMomentNext(): void {
+    this.stepMoment(1);
+  }
+
+  onMomentDismiss(): void {
+    this.momentContext.set(null);
+  }
+
+  private stepMoment(delta: -1 | 1): void {
+    const ctx = this.momentContext();
+    if (!ctx) return;
+    const nextIndex = ctx.index + delta;
+    if (nextIndex < 0 || nextIndex >= ctx.moments.length) return;
+    const nextCtx = withMomentIndex(ctx, nextIndex);
+    const target = getActiveMoment(nextCtx);
+    if (!target) return;
+    this.momentContext.set(nextCtx);
+    if (target.videoId === this.video()?.id) {
+      this.seekTo(target.startSeconds);
+    } else {
+      void this.router.navigate(['/watch', target.videoId], {
+        queryParams: { t: target.startSeconds, q: nextCtx.query || null },
+        state: { momentContext: nextCtx },
+      });
     }
   }
 

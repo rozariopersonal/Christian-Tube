@@ -208,4 +208,46 @@ describe('WatchVideoComponent Play Now', () => {
     expect(launch).toHaveBeenCalledTimes(3);
   });
 
+  it('renders MomentBannerComponent for active moment context and handles replay, step, and dismiss', async () => {
+    const first = {
+      id: 'm1',
+      videoId: current.id,
+      title: current.title,
+      speaker: 'Church',
+      startSeconds: 10,
+      endSeconds: 20,
+      score: 0.032,
+      text: 'Walk by faith.',
+      tier: 'best' as const,
+    };
+    const second = { ...first, id: 'm2', startSeconds: 25, text: 'Not by sight.' };
+    history.replaceState(
+      { momentContext: { query: 'faith', moments: [first, second], index: 0 } },
+      '',
+    );
+    vi.spyOn(videoService, 'fetchVideoById').mockResolvedValue(current);
+    const seek = vi.spyOn(component, 'seekTo').mockImplementation(() => {});
+
+    fixture.detectChanges();
+    await fixture.whenStable();
+    fixture.detectChanges();
+
+    const root = fixture.nativeElement as HTMLElement;
+    expect(root.querySelector('app-moment-banner')).not.toBeNull();
+    expect(root.querySelector('.moment-quote')?.textContent).toContain('Walk by faith.');
+
+    component.onMomentReplay();
+    expect(seek).toHaveBeenLastCalledWith(10);
+
+    component.onMomentNext();
+    fixture.detectChanges();
+    expect(seek).toHaveBeenLastCalledWith(25);
+    expect(root.querySelector('.moment-quote')?.textContent).toContain('Not by sight.');
+
+    component.onMomentDismiss();
+    fixture.detectChanges();
+    expect(root.querySelector('app-moment-banner')).toBeNull();
+    history.replaceState({}, '');
+  });
+
 });
