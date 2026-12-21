@@ -114,6 +114,7 @@ describe('production V2 WebSub', () => {
   it('protects manual V2 jobs and disables the legacy relay', async () => {
     expect(() => controller.toggleSync(undefined)).toThrow();
     await expect(controller.triggerSync(undefined)).rejects.toMatchObject({ status: 401 });
+    await expect(controller.triggerSyncPost(undefined)).rejects.toMatchObject({ status: 401 });
     await expect(controller.triggerChannelSync(channelId)).rejects.toMatchObject({ status: 401 });
     await expect(controller.triggerVideoSync(videoId)).rejects.toMatchObject({ status: 401 });
     await expect(controller.triggerBackfill()).rejects.toMatchObject({ status: 401 });

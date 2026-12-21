@@ -988,7 +988,12 @@ export class SyncService implements OnModuleInit {
       allowShortsOAuth: true,
       expectedChannelId: channelId,
     });
-    const visibility = visibilityMap.get(videoId);
+    let visibility = visibilityMap.get(videoId);
+    if (relayed && visibility?.status === 'error' &&
+        this.configService.get<string>('productionGeneration') === 'v2') {
+      const item = await this.youtubeService.fetchPublicWebSubVideo(videoId, channelId);
+      if (item) visibility = { videoId, status: 'eligible', item };
+    }
 
     if (visibility?.status === 'private') {
       if (!relayed) {
