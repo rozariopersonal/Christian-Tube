@@ -383,4 +383,46 @@ describe('Moments Ask AI', () => {
     component.typeFilter.set('VIDEO');
     expect(component.momentPrompt()).toEqual([]);
   });
+
+  it('renders moment thumbnail with timestamp and shares moment link via clipboard fallback', async () => {
+    const writeText = vi.fn().mockResolvedValue(undefined);
+    Object.defineProperty(navigator, 'clipboard', {
+      value: { writeText },
+      configurable: true,
+    });
+    const origShare = navigator.share;
+    Object.defineProperty(navigator, 'share', {
+      value: undefined,
+      configurable: true,
+    });
+
+    try {
+      const { fixture, component } = setup();
+      await component.loadMore(true);
+      fixture.detectChanges();
+      const root = fixture.nativeElement as HTMLElement;
+
+      const thumb = root.querySelector<HTMLImageElement>('.moment-thumb');
+      expect(thumb?.getAttribute('src')).toBe(
+        `https://img.youtube.com/vi/${moment.videoId}/hqdefault.jpg`,
+      );
+      expect(root.querySelector('.moment-thumb-time')?.textContent?.trim()).toBe('0:15');
+
+      const shareBtn = root.querySelector<HTMLButtonElement>('.moment-share-btn')!;
+      expect(shareBtn).not.toBeNull();
+      shareBtn.click();
+      await vi.waitFor(() => expect(writeText).toHaveBeenCalledOnce());
+      expect(writeText.mock.calls[0][0]).toContain(`/watch/${moment.videoId}?t=15&q=grace`);
+
+      component.onMomentThumbError(moment.videoId);
+      fixture.detectChanges();
+      expect(root.querySelector('.moment-thumb')).toBeNull();
+      expect(root.querySelector('.moment-thumb-fallback')).not.toBeNull();
+    } finally {
+      Object.defineProperty(navigator, 'share', {
+        value: origShare,
+        configurable: true,
+      });
+    }
+  });
 });
