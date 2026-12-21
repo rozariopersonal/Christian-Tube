@@ -48,6 +48,8 @@ describe('Web P0 Video UI Fixes (W-1, W-2, W-3, W-4, W-6)', () => {
     try {
       httpMock?.match((r) => r.method === 'GET' && r.url.endsWith('/api/video-groups'))
         .forEach((r) => r.flush([]));
+      httpMock?.match((r) => r.method === 'GET' && r.url.includes('/api/audio/track-by-youtube/'))
+        .forEach((r) => r.flush(null));
       httpMock?.verify();
     } finally {
       localStorage.clear();
@@ -363,7 +365,7 @@ describe('Web P0 Video UI Fixes (W-1, W-2, W-3, W-4, W-6)', () => {
     fixture.detectChanges();
     expect(comp.isShortFavourite('s-fav-1')).toBe(true);
     expect(comp.visibleShorts().map((s) => s.id)).toContain('s-fav-1');
-    expect(toastSpy).not.toHaveBeenCalled();
+    expect(toastSpy).toHaveBeenCalledWith('Saved to Favourites', 'success');
 
     // Open stage and toggle favourite via rail button
     comp.openShort(0);
