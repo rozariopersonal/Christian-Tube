@@ -1,4 +1,4 @@
-import { Component, computed, inject, signal } from '@angular/core';
+import { ChangeDetectionStrategy, Component, computed, inject, signal } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { RouterLink } from '@angular/router';
 import { ReleaseDataService } from '../../../core/api/release-data.service';
@@ -15,9 +15,11 @@ import {
   APP_FONT_FAMILIES,
   ThemeService,
 } from '../../../core/theme/theme.service';
+import { CaModalSheetComponent } from '../../../shared/ui/feedback/ca-modal-sheet.component';
 import { FeedbackModalService } from '../../../shared/ui/feedback/feedback-modal.service';
 import { SUPPORTED_LANGUAGES } from '../../../shared/ui/language-meta';
 import { BIBLE_VERSIONS } from '../../bible/models/bible.model';
+import { ChannelService } from '../../channels/services/channel.service';
 import { VideoLibraryService } from '../../videos/services/video-library.service';
 import { EnvironmentSwitcherComponent } from './environment-switcher.component';
 
@@ -26,7 +28,14 @@ const KEY_PREFERRED_LANGUAGES = 'preferred_languages';
 @Component({
   selector: 'app-settings-page',
   standalone: true,
-  imports: [FormsModule, RouterLink, GoogleSignInButtonComponent, EnvironmentSwitcherComponent],
+  imports: [
+    FormsModule,
+    RouterLink,
+    GoogleSignInButtonComponent,
+    EnvironmentSwitcherComponent,
+    CaModalSheetComponent,
+  ],
+  changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
     <div class="settings-page max-width-box max-width-box--standard">
       <header class="page-head">
@@ -48,10 +57,35 @@ const KEY_PREFERRED_LANGUAGES = 'preferred_languages';
                 <p class="muted">{{ user.email }}</p>
               </div>
             </div>
-            <button type="button" class="pill-chip" (click)="auth.signOut()">
-              Sign Out
-            </button>
+            <div class="chip-wrap account-btns">
+              <button
+                type="button"
+                class="pill-chip"
+                [disabled]="auth.isSwitchingAccount() || auth.isLoading()"
+                [attr.aria-busy]="auth.isSwitchingAccount() || auth.isLoading()"
+                (click)="switchAccount()"
+              >
+                <span class="material-symbols-rounded btn-icon" aria-hidden="true">switch_account</span>
+                {{ auth.isSwitchingAccount() ? 'Opening account chooser…' : 'Switch Account' }}
+              </button>
+              <button
+                type="button"
+                class="pill-chip danger-chip"
+                (click)="signOutModalOpen.set(true)"
+              >
+                <span class="material-symbols-rounded btn-icon" aria-hidden="true">logout</span>
+                Sign Out
+              </button>
+            </div>
           </div>
+          @if (auth.isSwitchingAccount()) {
+            <p class="status-text info" role="status" aria-live="polite">
+              Opening Google account chooser…
+            </p>
+          }
+          @if (auth.lastError(); as err) {
+            <p class="status-text error" role="alert">{{ err }}</p>
+          }
           @if (auth.sessionNeedsSignIn()) {
             <div class="account-actions">
               <p class="muted">Your session has expired. Sign in again to resume syncing.</p>
@@ -136,6 +170,25 @@ const KEY_PREFERRED_LANGUAGES = 'preferred_languages';
       </section>
 
       <section class="settings-card">
+        <div class="account-row">
+          <div>
+            <h2>Followed Channels</h2>
+            <p class="muted">{{ followedChannelsSummary() }}</p>
+          </div>
+          <div class="chip-wrap">
+            <a class="pill-chip" routerLink="/subscriptions">
+              <span class="material-symbols-rounded btn-icon" aria-hidden="true">subscriptions</span>
+              Subscriptions
+            </a>
+            <a class="pill-chip" routerLink="/channels">
+              <span class="material-symbols-rounded btn-icon" aria-hidden="true">video_library</span>
+              Browse Channels
+            </a>
+          </div>
+        </div>
+      </section>
+
+      <section class="settings-card">
         <h2>Default Page on Open</h2>
         <div class="field-group">
           <span class="label" id="default-page-label">Choose which page opens first when you launch the app</span>
@@ -148,6 +201,7 @@ const KEY_PREFERRED_LANGUAGES = 'preferred_languages';
                 [attr.aria-pressed]="prefs.defaultPage() === opt.id"
                 (click)="prefs.setDefaultPage(opt.id)"
               >
+                <span class="material-symbols-rounded btn-icon" aria-hidden="true">{{ opt.icon }}</span>
                 {{ opt.label }}
               </button>
             }
@@ -374,6 +428,34 @@ const KEY_PREFERRED_LANGUAGES = 'preferred_languages';
           <p class="muted">Dataset Revision: {{ releases.revision() }}</p>
         }
       </section>
+
+      <ca-modal-sheet
+        [open]="signOutModalOpen()"
+        title="Sign out?"
+        accessibleLabel="Confirm sign out"
+        [maxWidth]="440"
+        (closed)="signOutModalOpen.set(false)"
+      >
+        <p class="modal-body-text">
+          Signing out removes cached data and offline downloads from this browser.
+        </p>
+        <div sheetFooter class="modal-footer-actions">
+          <button
+            type="button"
+            class="pill-chip"
+            (click)="signOutModalOpen.set(false)"
+          >
+            Cancel
+          </button>
+          <button
+            type="button"
+            class="danger-btn"
+            (click)="confirmSignOut()"
+          >
+            Sign out
+          </button>
+        </div>
+      </ca-modal-sheet>
     </div>
   `,
   styleUrls: ['../../../shared/ui/native-select.css'],
@@ -626,6 +708,51 @@ const KEY_PREFERRED_LANGUAGES = 'preferred_languages';
         color: var(--error);
       }
 
+      .status-text.info {
+        background-color: var(--surface-variant);
+        border: 1px solid var(--info);
+        color: var(--on-surface);
+      }
+
+      .danger-chip {
+        color: var(--error);
+      }
+
+      .modal-body-text {
+        margin: 0;
+        font-size: var(--text-body-md);
+        line-height: 1.5;
+        color: var(--on-surface-muted);
+      }
+
+      .modal-footer-actions {
+        display: flex;
+        flex-wrap: wrap;
+        justify-content: flex-end;
+        gap: var(--space-2);
+      }
+
+      .danger-btn {
+        padding: var(--space-2) var(--space-4);
+        border-radius: var(--radius-pill);
+        background-color: var(--error);
+        color: var(--on-error);
+        font-size: var(--text-body-sm);
+        font-weight: 600;
+        cursor: pointer;
+        transition: background-color var(--dur-fast) var(--ease-standard);
+      }
+
+      @media (hover: hover) {
+        .danger-btn:hover {
+          background-color: var(--error-hover);
+        }
+      }
+
+      .danger-btn:active {
+        opacity: 0.9;
+      }
+
       button:focus-visible,
       a:focus-visible,
       input:focus-visible,
@@ -663,8 +790,18 @@ export class SettingsComponent {
   readonly releases = inject(ReleaseDataService);
   readonly library = inject(VideoLibraryService);
   readonly prefs = inject(ContentPreferencesService);
+  readonly channels = inject(ChannelService);
   private readonly aiLauncher = inject(AiSearchLauncherService);
   private readonly feedbackModal = inject(FeedbackModalService);
+
+  readonly signOutModalOpen = signal<boolean>(false);
+
+  readonly followedChannelsCount = computed(() => this.channels.subscribedIds().length);
+  readonly followedChannelsSummary = computed(() => {
+    const count = this.followedChannelsCount();
+    if (count === 0) return 'No channels followed yet';
+    return count === 1 ? '1 channel followed' : `${count} channels followed`;
+  });
 
   readonly askAiSummary = computed(() => {
     const selected = this.aiLauncher.askLanguageSelection();
@@ -678,13 +815,13 @@ export class SettingsComponent {
   readonly colorThemes = APP_COLOR_THEMES;
   readonly appFonts = APP_FONT_FAMILIES;
   readonly defaultPageOptions = [
-    { id: 'feed', label: 'Videos' },
-    { id: 'shorts', label: 'Shorts' },
-    { id: 'words', label: 'Words' },
-    { id: 'bible', label: 'Bible' },
-    { id: 'library', label: 'Books' },
-    { id: 'articles', label: 'Articles' },
-    { id: 'audio', label: 'Audio' },
+    { id: 'feed', label: 'Videos', icon: 'home' },
+    { id: 'shorts', label: 'Shorts', icon: 'smart_display' },
+    { id: 'words', label: 'Words', icon: 'auto_awesome' },
+    { id: 'bible', label: 'Bible', icon: 'menu_book' },
+    { id: 'library', label: 'Library', icon: 'local_library' },
+    { id: 'articles', label: 'Articles', icon: 'article' },
+    { id: 'audio', label: 'Audio', icon: 'headphones' },
   ];
   readonly fonts = READER_FONTS;
   readonly bibleVersions = BIBLE_VERSIONS;
@@ -706,6 +843,15 @@ export class SettingsComponent {
   readonly typographyStatus = signal<string | null>(null);
   readonly actionStatus = signal<string | null>(null);
   readonly actionStatusIsError = signal<boolean>(false);
+
+  switchAccount(): void {
+    this.auth.switchAccount();
+  }
+
+  confirmSignOut(): void {
+    this.signOutModalOpen.set(false);
+    this.auth.signOut();
+  }
 
   resetReaderTypography(): void {
     this.appearance.setFont('system');

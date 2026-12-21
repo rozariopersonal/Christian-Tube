@@ -221,6 +221,82 @@ describe('OnboardingComponent', () => {
     expect(theme.colorTheme().id).toBe('teal');
   });
 
+  it('supports AMOLED Black, starter channel search, Select All/Clear, removing 4-chip cap, and Default Start Page', async () => {
+    channels.channels.set(
+      Array.from({ length: 6 }, (_, i) => ({
+        id: `ch-${i + 1}`,
+        title: i === 5 ? 'Omega Worship' : `Ministry Channel ${i + 1}`,
+        avatarUrl: '',
+        subscriberCount: 1000 - i * 100,
+        videoCount: 20,
+        isSubscribed: false,
+        language: 'en',
+        hasShorts: false,
+        isActive: true,
+      })),
+    );
+    const subscribeSpy = vi.spyOn(channels, 'subscribeMany').mockResolvedValue();
+
+    fixture = TestBed.createComponent(OnboardingComponent);
+    fixture.detectChanges();
+
+    const host = fixture.nativeElement as HTMLElement;
+    (host.querySelector('.customize-toggle') as HTMLButtonElement).click();
+    fixture.detectChanges();
+
+    // All 6 channels are shown (no 4-chip cap)
+    const starterGroup = host.querySelector('[role="group"][aria-label="Starter channels"]')!;
+    expect(starterGroup.querySelectorAll('button.channel-chip').length).toBe(6);
+
+    // Search filters starter channels
+    const searchInput = host.querySelector('.channel-search-input') as HTMLInputElement;
+    searchInput.value = 'omega';
+    searchInput.dispatchEvent(new Event('input'));
+    fixture.detectChanges();
+    expect(starterGroup.querySelectorAll('button.channel-chip').length).toBe(1);
+    expect(starterGroup.textContent).toContain('Omega Worship');
+
+    // Clear search and test Clear + Select All
+    searchInput.value = '';
+    searchInput.dispatchEvent(new Event('input'));
+    fixture.detectChanges();
+
+    const bulkBtns = [...host.querySelectorAll<HTMLButtonElement>('.bulk-btn')];
+    const selectAllBtn = bulkBtns.find((b) => b.textContent?.trim() === 'Select All')!;
+    const clearBtn = bulkBtns.find((b) => b.textContent?.trim() === 'Clear')!;
+
+    clearBtn.click();
+    fixture.detectChanges();
+    expect(fixture.componentInstance.effectiveSelectedChannelIds().size).toBe(0);
+
+    selectAllBtn.click();
+    fixture.detectChanges();
+    expect(fixture.componentInstance.effectiveSelectedChannelIds().size).toBe(6);
+
+    // Toggle AMOLED Black
+    const amoledBtn = [...host.querySelectorAll<HTMLButtonElement>('.theme-mode-row button')]
+      .find((b) => b.textContent?.trim() === 'AMOLED Black')!;
+    expect(amoledBtn).toBeDefined();
+    amoledBtn.click();
+    fixture.detectChanges();
+    expect(amoledBtn.getAttribute('aria-pressed')).toBe('true');
+
+    // Choose Default Start Page = Library
+    const pageGroup = host.querySelector('[role="group"][aria-labelledby="default-start-page-label"]')!;
+    const libraryBtn = [...pageGroup.querySelectorAll<HTMLButtonElement>('button')]
+      .find((b) => b.textContent?.includes('Library'))!;
+    expect(libraryBtn).toBeDefined();
+    libraryBtn.click();
+    fixture.detectChanges();
+
+    await fixture.componentInstance.startExploring();
+
+    expect(theme.isAmoled()).toBe(true);
+    expect(preferences.defaultPage()).toBe('library');
+    expect(subscribeSpy).toHaveBeenCalledWith(['ch-1', 'ch-2', 'ch-3', 'ch-4', 'ch-5', 'ch-6']);
+    expect(router.navigateByUrl).toHaveBeenCalledWith('/library');
+  });
+
   it('enqueues hasCompletedOnboarding when signed in and clicking Start Exploring', async () => {
     auth.currentUser.set({
       id: 'u1',

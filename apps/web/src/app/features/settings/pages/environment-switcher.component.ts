@@ -1,4 +1,4 @@
-import { Component, inject, signal } from '@angular/core';
+import { ChangeDetectionStrategy, Component, inject, signal } from '@angular/core';
 import { AppEnvironment, ENVIRONMENTS } from '../../../core/config/app-config';
 import { EnvironmentSwitchService } from '../../../core/config/environment-switch.service';
 import { CaChipComponent } from '../../../shared/ui/primitives/ca-chip.component';
@@ -7,6 +7,7 @@ import { CaChipComponent } from '../../../shared/ui/primitives/ca-chip.component
   selector: 'app-environment-switcher',
   standalone: true,
   imports: [CaChipComponent],
+  changeDetection: ChangeDetectionStrategy.OnPush,
   styles: [`
     .field-group {
       display: grid;
