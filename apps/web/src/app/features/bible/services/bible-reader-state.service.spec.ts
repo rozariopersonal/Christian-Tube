@@ -173,4 +173,14 @@ describe('Bible reader cross-chapter actions', () => {
     expect(state.isBookmarked(1, first)).toBe(true);
     expect(state.isBookmarked(1)).toBe(false);
   });
+
+  it('exposes active version attribution notice and handles unknown version fallback', () => {
+    bible.version.set('kjv');
+    expect(state.activeVersionInfo().license).toBe('Public Domain');
+    expect(state.activeVersionAttribution()).toContain('King James Version 1611');
+
+    bible.version.set('unknown_ver');
+    expect(state.activeVersionInfo().fullName).toBe('UNKNOWN_VER');
+    expect(state.activeVersionAttribution()).toBe('UNKNOWN_VER');
+  });
 });

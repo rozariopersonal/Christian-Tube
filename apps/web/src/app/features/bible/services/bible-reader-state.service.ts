@@ -6,7 +6,12 @@ import {
 } from '../models/bible-verse-selection';
 import { Injectable, computed, inject, signal } from '@angular/core';
 import { contrastColorFor } from '../../../shared/ui/highlight-palette';
-import { BIBLE_VERSIONS, BibleVerse } from '../models/bible.model';
+import {
+  BIBLE_VERSIONS,
+  BibleVerse,
+  BibleVersionInfo,
+  getVersionAttributionNotice,
+} from '../models/bible.model';
 import { BibleService } from './bible.service';
 
 @Injectable()
@@ -27,7 +32,7 @@ export class BibleReaderStateService {
       : null;
   });
 
-  readonly activeVersionInfo = computed(
+  readonly activeVersionInfo = computed<BibleVersionInfo>(
     () =>
       BIBLE_VERSIONS.find((v) => v.id === this.bible.version()) ?? {
         id: this.bible.version(),
@@ -35,6 +40,10 @@ export class BibleReaderStateService {
         fullName: this.bible.version().toUpperCase(),
         language: '',
       },
+  );
+
+  readonly activeVersionAttribution = computed(() =>
+    getVersionAttributionNotice(this.activeVersionInfo()),
   );
 
   readonly selectedCrossRefs = computed(() => {
