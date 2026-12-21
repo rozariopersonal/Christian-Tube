@@ -52,6 +52,7 @@ import {
   BibleVersionSelectionEvent,
 } from '../../../shared/ui/bible-version-picker.component';
 import { BibleVersionSelectionService } from '../../../core/services/bible-version-selection.service';
+import { firstVisibleVerse } from '../models/bible-reading-position';
 import { BibleCompareSheetComponent } from '../components/bible-compare-sheet.component';
 import { BibleCopyrightFooterComponent } from '../components/bible-copyright-footer.component';
 import { BibleCrossRefsSheetComponent } from '../components/bible-cross-refs-sheet.component';
@@ -1878,6 +1879,7 @@ export class BibleReaderComponent implements OnInit, AfterViewInit {
 
   private readonly routeReady = signal<boolean>(false);
   private hasScrolledDown = false;
+  private versionSwitchRequest = 0;
 
   readonly activeCompareIds = computed(() => [
     this.bible.version(),
@@ -2707,10 +2709,49 @@ ${url}`
   }
 
   async selectVersion(versionId: string): Promise<void> {
+    if (!this.spreadMode()) this.syncVisibleChapterFromScroll();
+    const book = this.displayBookNumber();
+    const chapter = this.displayChapter();
+    const verse = this.visibleVerse(book, chapter);
+    const request = ++this.versionSwitchRequest;
+    this.routeReady.set(false);
     this.state.clearSelection();
     this.resetInfiniteChapters();
-    await this.bible.loadVersion(versionId);
+    await this.bible.loadVersion(versionId, book, chapter);
+    if (request !== this.versionSwitchRequest) return;
+    const verses = this.bible.verses();
+    const target = verses.filter((v) => v.verse <= (verse ?? 1)).at(-1) ?? verses[0];
+    this.routeVerse.set(verse === undefined ? undefined : target?.verse);
+    this.routeReady.set(true);
+    requestAnimationFrame(() => requestAnimationFrame(() => {
+      if (request !== this.versionSwitchRequest || this.bible.bookNumber() !== book ||
+          this.bible.chapter() !== chapter) return;
+      const element = target && document.getElementById(`verse-${book}-${chapter}-${target.verse}`);
+      if (!element) return;
+      const spread = this.spreadViewportRef?.nativeElement;
+      if (this.spreadMode() && spread) {
+        this.spreadPage.set(scrollElementIntoSpread(spread, element, 44, false));
+      } else {
+        element.scrollIntoView({ block: 'start', behavior: 'auto' });
+        window.scrollBy(0, -140);
+      }
+    }));
     await this.loadPrimaryParallel();
+  }
+
+  private visibleVerse(book: number, chapter: number): number | undefined {
+    const spread = this.spreadMode()
+      ? this.spreadViewportRef?.nativeElement.getBoundingClientRect()
+      : undefined;
+    return firstVisibleVerse(
+      document.querySelectorAll<HTMLElement>(`[id^="verse-${book}-${chapter}-"]`),
+      {
+        top: Math.max(140, spread?.top ?? 0),
+        bottom: Math.min(window.innerHeight, spread?.bottom ?? window.innerHeight),
+        left: Math.max(0, spread?.left ?? 0),
+        right: Math.min(window.innerWidth, spread?.right ?? window.innerWidth),
+      },
+    );
   }
 
   openBookPicker(tab: BiblePickerTab): void {

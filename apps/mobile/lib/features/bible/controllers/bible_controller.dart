@@ -335,7 +335,8 @@ class BibleController extends ChangeNotifier {
             ? initialBook
             : 'Genesis',
         _currentChapter =
-            (initialChapter != null && initialChapter >= 1) ? initialChapter : 1;
+            (initialChapter != null && initialChapter >= 1) ? initialChapter : 1,
+        _currentVerse = (initialVerse != null && initialVerse >= 1) ? initialVerse : 1;
 
   // ── Constructor-supplied launch parameters ─────────────────────────────
 
@@ -382,7 +383,7 @@ class BibleController extends ChangeNotifier {
 
   String _currentBook;
   int _currentChapter;
-  int _currentVerse = 1;
+  int _currentVerse;
 
   BibleChapterStream? _stream;
 
@@ -407,6 +408,31 @@ class BibleController extends ChangeNotifier {
   /// back to the last highlighted verse or the first verse.
   int get currentVerse => _currentVerse > 0 ? _currentVerse : (_state.highlightedVerse ?? 1);
 
+  /// Resolves a reader position in either the continuous or single-chapter
+  /// list. Editions can have different verse counts for the same chapter.
+  int? readerRowFor(String book, int chapter, int verse) {
+    final number = bookNumber(book);
+    final rows = _state.loadedChapters[bibleChapterId(number, chapter)];
+    int? localRow;
+    if (rows != null && rows.isNotEmpty) {
+      final next = rows.indexWhere((row) => row.number > verse);
+      localRow = next < 0 ? rows.length - 1 : (next - 1).clamp(0, rows.length - 1);
+    }
+    final index = _state.index;
+    if (index != null) {
+      return index.rowForReference(
+        bookNumber: number, chapter: chapter,
+        verse: localRow == null ? verse : rows![localRow].number,
+      );
+    }
+    if (book != _currentBook || chapter != _currentChapter) {
+      return null;
+    }
+    return localRow;
+  }
+
+  int get initialReaderRow => readerRowFor(_currentBook, _currentChapter, currentVerse) ?? 0;
+
   /// Returns and clears the pending scroll target once its target chapter is
   /// buffered by the stream. Returns null while the chapter is still loading;
   /// callers should re-check after the next notify.
@@ -419,7 +445,8 @@ class BibleController extends ChangeNotifier {
     final stream = _stream;
     if (!BookNameService.englishBookNames.contains(target.book) ||
         stream == null ||
-        !stream.contains(bn, target.chapter)) {
+        !stream.contains(bn, target.chapter) ||
+        stream.isChapterEmpty(bn, target.chapter)) {
       return null;
     }
     _scrollTarget = null;
@@ -549,6 +576,7 @@ class BibleController extends ChangeNotifier {
     if (savedVersion != _state.selectedVersion?.shortname) return false;
     _currentBook = savedBook;
     _currentChapter = savedChapter;
+    _currentVerse = 1;
     _update((s) => s.copyWith(
           currentBook: _currentBook,
           currentChapter: _currentChapter,
@@ -1169,6 +1197,7 @@ class BibleController extends ChangeNotifier {
     if (book != _currentBook) clearSelection();
     final sameChapter = book == _currentBook && chapter == _currentChapter;
     final armVerse = verse ?? (sameChapter ? null : 1);
+    if (armVerse != null) _currentVerse = armVerse < 1 ? 1 : armVerse;
     final shouldHighlight = verse != null;
     _scrollTarget = armVerse == null
         ? null

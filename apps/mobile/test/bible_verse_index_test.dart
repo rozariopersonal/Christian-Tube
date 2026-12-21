@@ -61,6 +61,14 @@ void main() {
     });
   });
 
+  test('reader rows stay within the requested chapter across editions', () {
+    expect(index.rowForReference(bookNumber: 2, chapter: 1, verse: 3), 7);
+    expect(index.rowForReference(bookNumber: 2, chapter: 1, verse: 99), 9);
+    expect(index.rowForReference(bookNumber: 2, chapter: 1, verse: 0), 5);
+    expect(index.rowForReference(bookNumber: 2, chapter: 2, verse: 1), isNull);
+    expect(index.rowForReference(bookNumber: 99, chapter: 1, verse: 1), isNull);
+  });
+
   group('rowToReference', () {
     test('resolves boundary rows', () {
       expect(index.rowToReference(0),

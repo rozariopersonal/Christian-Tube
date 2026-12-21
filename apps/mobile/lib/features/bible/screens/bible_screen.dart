@@ -56,6 +56,7 @@ class _BibleScreenState extends State<BibleScreen> {
       ItemPositionsListener.create();
   bool _initialPositioned = false;
   bool _isProgrammaticScrolling = false;
+  int _scrollRequest = 0;
   Timer? _highlightTimer;
   Timer? _programmaticScrollTimer;
   final LayerLink _verseActionLink = LayerLink();
@@ -247,40 +248,40 @@ class _BibleScreenState extends State<BibleScreen> {
     if (s.selection.isNotEmpty) {
       WidgetsBinding.instance.addPostFrameCallback((_) => _updateAnchorPlacement());
     }
-    if (s.isLoading) return;
-    if (!s.chapterEmpty) {
-      final chapterKey = '${_controller.currentBook}:${_controller.currentChapter}';
-      if (_lastTrackedChapterKey != chapterKey) {
-        _lastTrackedChapterKey = chapterKey;
-        AnalyticsService.instance.trackFeatureAction(
-          'bible_reader',
-          'bible_read',
-          metadata: {
-            'book': _controller.currentBook,
-            'chapter': _controller.currentChapter,
-          },
-        );
-      }
+    if (s.isLoading || s.chapterEmpty) return;
+    final chapterKey = '${_controller.currentBook}:${_controller.currentChapter}';
+    if (_lastTrackedChapterKey != chapterKey) {
+      _lastTrackedChapterKey = chapterKey;
+      AnalyticsService.instance.trackFeatureAction(
+        'bible_reader',
+        'bible_read',
+        metadata: {
+          'book': _controller.currentBook,
+          'chapter': _controller.currentChapter,
+        },
+      );
     }
 
     final target = _controller.consumeScrollTargetIfReady();
     if (target != null) {
       _initialPositioned = true;
-      final idx = s.index;
+      // Ignore position notifications from the old list until the new list
+      // has been positioned after layout.
+      _isProgrammaticScrolling = true;
+      _programmaticScrollTimer?.cancel();
+      final request = ++_scrollRequest;
       WidgetsBinding.instance.addPostFrameCallback((_) {
-        if (!mounted) return;
-        if (idx != null && idx.totalVerses > 0) {
-          final bn = _controller.bookNumber(target.book);
-          final row = idx
-              .globalRowFor(
-                bookNumber: bn,
-                chapter: target.chapter,
-                verse: target.verse,
-              )
-              .clamp(0, idx.totalVerses - 1);
-          _scrollToGlobalIndex(row, target.verse, highlight: target.highlight);
+        if (!mounted || request != _scrollRequest) return;
+        if (_controller.currentBook != target.book ||
+            _controller.currentChapter != target.chapter) {
+          _isProgrammaticScrolling = false;
+          return;
+        }
+        final row = _controller.readerRowFor(target.book, target.chapter, target.verse);
+        if (row != null) {
+          _scrollToGlobalIndex(row, target.verse, highlight: target.highlight, request: request);
         } else {
-          _scrollToVerse(target.verse, highlight: target.highlight);
+          _isProgrammaticScrolling = false;
         }
       });
     } else if (!_initialPositioned && !s.chapterEmpty) {
@@ -309,12 +310,19 @@ class _BibleScreenState extends State<BibleScreen> {
     }
   }
 
-  void _scrollToGlobalIndex(int index, int verseNumber, {bool highlight = true}) {
-    if (!mounted) return;
+  void _scrollToGlobalIndex(int index, int verseNumber, {bool highlight = true, int? request}) {
+    if (!mounted || (request != null && request != _scrollRequest)) return;
+    final state = _controller.state;
+    if (state.isLoading || state.chapterEmpty || state.totalRows == 0) {
+      _isProgrammaticScrolling = false;
+      return;
+    }
     SystemChannels.textInput.invokeMethod('TextInput.hide');
     if (!_itemScrollController.isAttached) {
       WidgetsBinding.instance.addPostFrameCallback((_) {
-        if (mounted) _scrollToGlobalIndex(index, verseNumber, highlight: highlight);
+        if (mounted) {
+          _scrollToGlobalIndex(index, verseNumber, highlight: highlight, request: request);
+        }
       });
       return;
     }
@@ -325,7 +333,7 @@ class _BibleScreenState extends State<BibleScreen> {
       if (mounted) _isProgrammaticScrolling = false;
     });
 
-    final alignment = verseNumber <= 1 ? 0.0 : 0.1;
+    final alignment = !highlight || verseNumber <= 1 ? 0.0 : 0.1;
     final reduceMotion = MediaQuery.disableAnimationsOf(context);
 
     if (reduceMotion || !highlight || verseNumber <= 1) {
@@ -357,23 +365,12 @@ class _BibleScreenState extends State<BibleScreen> {
 
   void _scrollToVerse(int verseNumber, {bool highlight = true}) {
     if (!mounted) return;
-    final s = _controller.state;
-    final idx = s.index;
-    if (idx != null && idx.totalVerses > 0) {
-      final bn = _controller.bookNumber(_controller.currentBook);
-      final row = idx
-          .globalRowFor(
-            bookNumber: bn,
-            chapter: _controller.currentChapter,
-            verse: verseNumber,
-          )
-          .clamp(0, idx.totalVerses - 1);
+    final row = _controller.readerRowFor(
+      _controller.currentBook, _controller.currentChapter, verseNumber,
+    );
+    if (row != null) {
       _scrollToGlobalIndex(row, verseNumber, highlight: highlight);
-      return;
     }
-    final index = s.verses.indexWhere((v) => v.number == verseNumber);
-    if (index < 0) return;
-    _scrollToGlobalIndex(index, verseNumber, highlight: highlight);
   }
 
   // ── Navigation helpers ────────────────────────────────────────────────

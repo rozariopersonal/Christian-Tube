@@ -72,6 +72,22 @@ class BibleVerseIndex {
   }) =>
       chapterStartRow(bookNumber: bookNumber, chapter: chapter) + (verse - 1);
 
+  /// Returns a row in the requested chapter, clamping verses to the edition's
+  /// available range. An absent chapter has no corresponding row.
+  int? rowForReference({
+    required int bookNumber,
+    required int chapter,
+    required int verse,
+  }) {
+    final count = chapterRowCount(bookNumber: bookNumber, chapter: chapter);
+    if (count <= 0) return null;
+    return globalRowFor(
+      bookNumber: bookNumber,
+      chapter: chapter,
+      verse: verse.clamp(1, count),
+    );
+  }
+
   /// Returns the reference at [globalRow] (0-based). Negative rows resolve to
   /// the first verse; rows beyond the last known verse clamp to the last.
   ({int bookNumber, int chapter, int verse}) rowToReference(int globalRow) {
