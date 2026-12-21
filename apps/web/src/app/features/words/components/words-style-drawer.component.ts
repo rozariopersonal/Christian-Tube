@@ -60,10 +60,11 @@ import { WordsPreferencesService } from '../services/words-preferences.service';
 
         <div class="scope-row">
           <span class="scope-label">Apply changes to</span>
-          <div class="seg-mini">
+          <div class="seg-mini" role="group" aria-label="Apply style scope">
             <button
               type="button"
               [class.active]="applyToAll()"
+              [attr.aria-pressed]="applyToAll()"
               (click)="applyToAll.set(true)"
             >
               All Cards
@@ -71,6 +72,7 @@ import { WordsPreferencesService } from '../services/words-preferences.service';
             <button
               type="button"
               [class.active]="!applyToAll()"
+              [attr.aria-pressed]="!applyToAll()"
               (click)="applyToAll.set(false)"
             >
               This Card
@@ -89,14 +91,18 @@ import { WordsPreferencesService } from '../services/words-preferences.service';
               min="0.8"
               max="1.5"
               step="0.1"
+              aria-label="Quote font size scale"
+              [attr.aria-valuetext]="(effectiveAppearance().fontSizeScale * 100).toFixed(0) + '%'"
               [value]="effectiveAppearance().fontSizeScale"
               (input)="onScaleInput($event)"
             />
-            <div class="fmt-btns">
+            <div class="fmt-btns" role="group" aria-label="Text formatting and alignment">
               <button
                 type="button"
                 class="fmt-btn"
                 [class.active]="effectiveAppearance().isBold"
+                [attr.aria-pressed]="effectiveAppearance().isBold"
+                aria-label="Bold"
                 title="Bold"
                 (click)="toggleBold()"
               >
@@ -106,6 +112,8 @@ import { WordsPreferencesService } from '../services/words-preferences.service';
                 type="button"
                 class="fmt-btn"
                 [class.active]="effectiveAppearance().isItalic"
+                [attr.aria-pressed]="effectiveAppearance().isItalic"
+                aria-label="Italic"
                 title="Italic"
                 (click)="toggleItalic()"
               >
@@ -116,10 +124,12 @@ import { WordsPreferencesService } from '../services/words-preferences.service';
                   type="button"
                   class="fmt-btn"
                   [class.active]="effectiveAppearance().textAlign === al.id"
+                  [attr.aria-pressed]="effectiveAppearance().textAlign === al.id"
+                  [attr.aria-label]="al.label"
                   [title]="al.label"
                   (click)="setAlign(al.id)"
                 >
-                  <span class="material-symbols-rounded">{{ al.icon }}</span>
+                  <span class="material-symbols-rounded" aria-hidden="true">{{ al.icon }}</span>
                 </button>
               }
             </div>
@@ -128,15 +138,16 @@ import { WordsPreferencesService } from '../services/words-preferences.service';
 
         <section class="sec">
           <h3 class="sec-title">Font Family</h3>
-          <div class="font-grid">
+          <div class="font-grid" role="group" aria-label="Font family">
             @for (f of fonts(); track f.id) {
               <button
                 type="button"
                 class="font-card"
                 [class.active]="activeFontId() === f.id"
+                [attr.aria-pressed]="activeFontId() === f.id"
                 (click)="selectFont(f.id)"
               >
-                <span class="font-glyph" [style.fontFamily]="f.cssFamily">{{ f.sampleGlyph }}</span>
+                <span class="font-glyph" [style.fontFamily]="f.cssFamily" aria-hidden="true">{{ f.sampleGlyph }}</span>
                 <span class="font-name">{{ f.name }}</span>
                 <span class="font-sub">{{ f.subtitle }}</span>
               </button>
@@ -151,13 +162,15 @@ import { WordsPreferencesService } from '../services/words-preferences.service';
               Auto
             </button>
           </div>
-          <div class="color-row">
+          <div class="color-row" role="group" aria-label="Text color">
             @for (c of colors; track c.hex) {
               <button
                 type="button"
                 class="color-dot"
                 [style.backgroundColor]="c.hex"
                 [class.active]="effectiveAppearance().textColorHex.toUpperCase() === c.hex.toUpperCase()"
+                [attr.aria-pressed]="effectiveAppearance().textColorHex.toUpperCase() === c.hex.toUpperCase()"
+                [attr.aria-label]="c.name"
                 [title]="c.name"
                 (click)="selectColor(c.hex)"
               ></button>
@@ -167,17 +180,19 @@ import { WordsPreferencesService } from '../services/words-preferences.service';
 
         <section class="sec">
           <h3 class="sec-title">Background Theme</h3>
-          <div class="preset-grid">
+          <div class="preset-grid" role="group" aria-label="Background theme">
             @for (p of presets; track p.id) {
               <button
                 type="button"
                 class="preset-tile"
                 [class.active]="activePresetId() === p.id"
+                [attr.aria-pressed]="activePresetId() === p.id"
                 (click)="selectPreset(p.id)"
               >
                 <span
                   class="preset-swatch"
                   [style.background]="presetBg(p.id)"
+                  aria-hidden="true"
                 ></span>
                 <span class="preset-name">{{ p.name }}</span>
               </button>
@@ -205,7 +220,7 @@ import { WordsPreferencesService } from '../services/words-preferences.service';
       }
 
       .style-scroll::-webkit-scrollbar-thumb {
-        border-radius: 999px;
+        border-radius: var(--radius-pill);
         background-color: var(--surface-border);
       }
 
@@ -218,7 +233,9 @@ import { WordsPreferencesService } from '../services/words-preferences.service';
         padding: 14px 16px;
         border-radius: var(--radius-md);
         border: 1px solid var(--surface-border);
-        transition: background 220ms ease, color 180ms ease;
+        transition:
+          background var(--dur-normal) var(--ease-standard),
+          color var(--dur-fast) var(--ease-standard);
         overflow: hidden;
       }
 
@@ -267,6 +284,14 @@ import { WordsPreferencesService } from '../services/words-preferences.service';
         font-size: 12px;
         font-weight: 600;
         color: var(--on-surface-muted);
+        transition:
+          background-color var(--dur-fast) var(--ease-standard),
+          color var(--dur-fast) var(--ease-standard);
+      }
+
+      .seg-mini button:active {
+        background-color: var(--accent-soft);
+        color: var(--accent-text);
       }
 
       .seg-mini button.active {
@@ -275,6 +300,8 @@ import { WordsPreferencesService } from '../services/words-preferences.service';
       }
 
       .seg-mini button:focus-visible,
+      .link-btn:focus-visible,
+      .typo-controls input[type='range']:focus-visible,
       .fmt-btn:focus-visible,
       .font-card:focus-visible,
       .color-dot:focus-visible,
@@ -314,6 +341,13 @@ import { WordsPreferencesService } from '../services/words-preferences.service';
         font-size: 12px;
         font-weight: 600;
         color: var(--accent-text);
+        border-radius: var(--radius-xs);
+        padding: 2px 6px;
+        transition: background-color var(--dur-fast) var(--ease-standard);
+      }
+
+      .link-btn:active {
+        background-color: var(--accent-soft);
       }
 
       .typo-controls {
@@ -342,6 +376,15 @@ import { WordsPreferencesService } from '../services/words-preferences.service';
         display: grid;
         place-items: center;
         font-size: 14px;
+        transition:
+          background-color var(--dur-fast) var(--ease-standard),
+          border-color var(--dur-fast) var(--ease-standard),
+          color var(--dur-fast) var(--ease-standard);
+      }
+
+      .fmt-btn:active {
+        background-color: var(--accent-soft);
+        border-color: var(--accent);
       }
 
       .fmt-btn.active {
@@ -370,6 +413,14 @@ import { WordsPreferencesService } from '../services/words-preferences.service';
         background-color: var(--surface-variant);
         border: 1px solid var(--surface-border);
         text-align: left;
+        transition:
+          background-color var(--dur-fast) var(--ease-standard),
+          border-color var(--dur-fast) var(--ease-standard);
+      }
+
+      .font-card:active {
+        background-color: var(--accent-soft);
+        border-color: var(--accent);
       }
 
       .font-card.active {
@@ -401,8 +452,13 @@ import { WordsPreferencesService } from '../services/words-preferences.service';
       .color-dot {
         width: 30px;
         height: 30px;
-        border-radius: 999px;
+        border-radius: var(--radius-pill);
         border: 2px solid var(--surface-border);
+        transition: transform var(--dur-fast) var(--ease-standard);
+      }
+
+      .color-dot:active {
+        transform: scale(0.92);
       }
 
       .color-dot.active {
@@ -426,6 +482,14 @@ import { WordsPreferencesService } from '../services/words-preferences.service';
         background-color: var(--surface-variant);
         border: 1px solid var(--surface-border);
         text-align: left;
+        transition:
+          background-color var(--dur-fast) var(--ease-standard),
+          border-color var(--dur-fast) var(--ease-standard);
+      }
+
+      .preset-tile:active {
+        background-color: var(--accent-soft);
+        border-color: var(--accent);
       }
 
       .preset-tile.active {
@@ -447,6 +511,44 @@ import { WordsPreferencesService } from '../services/words-preferences.service';
         min-width: 0;
         overflow: hidden;
         text-overflow: ellipsis;
+      }
+
+      @media (hover: hover) {
+        .seg-mini button:hover:not(.active) {
+          background-color: var(--surface-hover);
+          color: var(--on-surface);
+        }
+
+        .link-btn:hover {
+          background-color: var(--accent-soft);
+        }
+
+        .fmt-btn:hover:not(.active),
+        .font-card:hover:not(.active),
+        .preset-tile:hover:not(.active) {
+          border-color: var(--accent);
+        }
+
+        .color-dot:hover {
+          transform: scale(1.08);
+        }
+      }
+
+      @media (pointer: coarse) {
+        .seg-mini button,
+        .link-btn,
+        .fmt-btn {
+          min-height: 44px;
+        }
+
+        .fmt-btn {
+          min-width: 44px;
+        }
+
+        .color-dot {
+          width: 44px;
+          height: 44px;
+        }
       }
     `,
   ],

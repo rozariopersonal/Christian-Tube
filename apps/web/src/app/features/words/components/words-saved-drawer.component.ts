@@ -25,15 +25,17 @@ import { WordFeedItem } from '../models/words-feed.model';
             (valueChange)="query.set($event)"
           />
 
-          <div class="saved-scroll">
+          <div class="saved-scroll" role="list" aria-label="Saved verses">
             @for (item of filteredCards(); track item.id) {
               <div
                 class="saved-row"
+                role="listitem"
                 [class.active]="activeCardId() === item.id"
               >
                 <button
                   type="button"
                   class="saved-main"
+                  [attr.aria-current]="activeCardId() === item.id ? 'true' : null"
                   (click)="selected.emit(item)"
                 >
                   <div class="saved-head">
@@ -60,7 +62,7 @@ import { WordFeedItem } from '../models/words-feed.model';
                     [attr.aria-label]="'Open ' + item.referenceLabel + ' in Bible'"
                     (click)="openInBible.emit(item)"
                   >
-                    <span class="material-symbols-rounded">menu_book</span>
+                    <span class="material-symbols-rounded" aria-hidden="true">menu_book</span>
                   </button>
                   <button
                     type="button"
@@ -69,13 +71,13 @@ import { WordFeedItem } from '../models/words-feed.model';
                     [attr.aria-label]="'Remove ' + item.referenceLabel"
                     (click)="removed.emit(item)"
                   >
-                    <span class="material-symbols-rounded">bookmark_remove</span>
+                    <span class="material-symbols-rounded" aria-hidden="true">bookmark_remove</span>
                   </button>
                 </div>
               </div>
             } @empty {
-              <div class="empty-state">
-                <span class="material-symbols-rounded empty-icon">search_off</span>
+              <div class="empty-state" role="status" aria-live="polite">
+                <span class="material-symbols-rounded empty-icon" aria-hidden="true">search_off</span>
                 <p>No saved verses match “{{ query().trim() }}”.</p>
                 <button
                   type="button"
@@ -88,8 +90,8 @@ import { WordFeedItem } from '../models/words-feed.model';
             }
           </div>
         } @else {
-          <div class="empty-state">
-            <span class="material-symbols-rounded empty-icon">bookmarks</span>
+          <div class="empty-state" role="status" aria-live="polite">
+            <span class="material-symbols-rounded empty-icon" aria-hidden="true">bookmarks</span>
             <p class="empty-title">No saved verses yet</p>
             <p class="empty-sub">
               Tap the bookmark icon while reading to keep verses here for quick study.
@@ -108,7 +110,7 @@ import { WordFeedItem } from '../models/words-feed.model';
       @if (savedCards().length > 0) {
         <div class="sheet-footer">
           @if (confirmingClear()) {
-            <span class="confirm-text">Clear all {{ savedCards().length }} saved?</span>
+            <span class="confirm-text" role="status" aria-live="polite">Clear all {{ savedCards().length }} saved?</span>
             <div class="footer-btns">
               <button
                 type="button"
@@ -174,7 +176,7 @@ import { WordFeedItem } from '../models/words-feed.model';
       }
 
       .saved-scroll::-webkit-scrollbar-thumb {
-        border-radius: 999px;
+        border-radius: var(--radius-pill);
         background-color: var(--surface-border);
       }
 
@@ -192,10 +194,6 @@ import { WordFeedItem } from '../models/words-feed.model';
           background-color var(--dur-fast) var(--ease-standard);
       }
 
-      .saved-row:hover {
-        border-color: var(--accent);
-      }
-
       .saved-row.active {
         background-color: var(--accent-soft);
         border-color: var(--accent);
@@ -211,6 +209,11 @@ import { WordFeedItem } from '../models/words-feed.model';
         gap: 4px;
         text-align: left;
         border-radius: var(--radius-sm);
+        transition: opacity var(--dur-fast) var(--ease-standard);
+      }
+
+      .saved-main:active {
+        opacity: 0.78;
       }
 
       .saved-main:focus-visible {
@@ -288,19 +291,19 @@ import { WordFeedItem } from '../models/words-feed.model';
           color var(--dur-fast) var(--ease-standard);
       }
 
-      .row-icon-btn:hover {
+      .row-icon-btn:active {
         background-color: var(--surface-hover);
         color: var(--on-surface);
+      }
+
+      .row-icon-btn.danger:active {
+        color: var(--error);
+        background-color: var(--error-soft);
       }
 
       .row-icon-btn:focus-visible {
         outline: var(--border-focus) solid var(--accent);
         outline-offset: 2px;
-      }
-
-      .row-icon-btn.danger:hover {
-        color: var(--error);
-        background-color: var(--error-soft);
       }
 
       .row-icon-btn .material-symbols-rounded {
@@ -381,7 +384,7 @@ import { WordFeedItem } from '../models/words-feed.model';
         transition: background-color var(--dur-fast) var(--ease-standard);
       }
 
-      .btn-secondary:hover {
+      .btn-secondary:active {
         background-color: var(--surface-variant);
       }
 
@@ -397,6 +400,10 @@ import { WordFeedItem } from '../models/words-feed.model';
         border-color: color-mix(in srgb, var(--error) 35%, var(--surface-border));
       }
 
+      .btn-secondary.danger-outline:active {
+        background-color: var(--error-soft);
+      }
+
       .btn-danger {
         height: 36px;
         padding: 0 14px;
@@ -405,6 +412,11 @@ import { WordFeedItem } from '../models/words-feed.model';
         color: var(--on-error);
         font-size: 12.5px;
         font-weight: 600;
+        transition: background-color var(--dur-fast) var(--ease-standard);
+      }
+
+      .btn-danger:active {
+        background-color: var(--error-hover);
       }
 
       .btn-primary {
@@ -415,6 +427,56 @@ import { WordFeedItem } from '../models/words-feed.model';
         color: var(--on-accent);
         font-size: 12.5px;
         font-weight: 600;
+        transition: background-color var(--dur-fast) var(--ease-standard);
+      }
+
+      .btn-primary:active {
+        background-color: var(--accent-pressed);
+      }
+
+      @media (hover: hover) {
+        .saved-row:hover {
+          border-color: var(--accent);
+        }
+
+        .row-icon-btn:hover {
+          background-color: var(--surface-hover);
+          color: var(--on-surface);
+        }
+
+        .row-icon-btn.danger:hover {
+          color: var(--error);
+          background-color: var(--error-soft);
+        }
+
+        .btn-secondary:hover {
+          background-color: var(--surface-variant);
+        }
+
+        .btn-secondary.danger-outline:hover {
+          background-color: var(--error-soft);
+        }
+
+        .btn-danger:hover {
+          background-color: var(--error-hover);
+        }
+
+        .btn-primary:hover {
+          background-color: var(--accent-hover);
+        }
+      }
+
+      @media (pointer: coarse) {
+        .row-icon-btn {
+          min-width: 44px;
+          min-height: 44px;
+        }
+
+        .btn-secondary,
+        .btn-danger,
+        .btn-primary {
+          min-height: 44px;
+        }
       }
     `,
   ],
