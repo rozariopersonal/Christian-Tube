@@ -266,6 +266,7 @@ import { WatchQueueService } from '../services/watch-queue.service';
       .queue-row.now-playing {
         background-color: var(--accent-soft);
         border-color: color-mix(in srgb, var(--accent) 45%, transparent);
+        border-left: 3px solid var(--accent);
       }
 
       .queue-row.dragging {
@@ -285,6 +286,14 @@ import { WatchQueueService } from '../services/watch-queue.service';
         min-width: 0;
         text-align: left;
         cursor: pointer;
+        border-radius: var(--radius-xs);
+      }
+
+      .q-main:focus-visible,
+      .q-btn:focus-visible,
+      .clear-q:focus-visible {
+        outline: var(--border-focus) solid var(--accent);
+        outline-offset: 2px;
       }
 
       .rel-thumb-wrap {
@@ -364,13 +373,16 @@ import { WatchQueueService } from '../services/watch-queue.service';
       }
 
       .q-btn {
-        width: 28px;
-        height: 28px;
+        width: 32px;
+        height: 32px;
         border-radius: var(--radius-pill);
         display: grid;
         place-items: center;
         color: var(--on-surface-muted);
         cursor: pointer;
+        transition:
+          background-color var(--dur-fast) var(--ease-standard),
+          color var(--dur-fast) var(--ease-standard);
       }
 
       .q-btn:hover:not(:disabled) {

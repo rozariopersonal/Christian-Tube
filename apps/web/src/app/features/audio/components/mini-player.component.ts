@@ -300,16 +300,19 @@ import { SleepTimerModalComponent } from './sleep-timer-modal.component';
 
       .mini-inner {
         flex: 1;
+        min-width: 0;
         display: flex;
         align-items: center;
         gap: 8px;
-        padding: 0 10px 0 14px;
+        padding: 0 8px 0 12px;
       }
 
       .mini-art {
         width: 40px;
         height: 40px;
         border-radius: var(--radius-sm);
+        border: var(--border-hairline) solid var(--surface-border);
+        background-color: var(--surface-variant);
         object-fit: cover;
         flex-shrink: 0;
       }
@@ -319,6 +322,7 @@ import { SleepTimerModalComponent } from './sleep-timer-modal.component';
         place-items: center;
         background-color: var(--accent-soft);
         color: var(--accent);
+        border-color: transparent;
       }
 
       .mini-meta {
@@ -329,15 +333,16 @@ import { SleepTimerModalComponent } from './sleep-timer-modal.component';
       }
 
       .mini-title {
-        font-size: 13px;
+        font-size: var(--text-body-sm);
         font-weight: 600;
+        line-height: 1.3;
         white-space: nowrap;
         overflow: hidden;
         text-overflow: ellipsis;
       }
 
       .mini-sub {
-        font-size: 12px;
+        font-size: var(--text-label-md);
         color: var(--on-surface-muted);
         white-space: nowrap;
         overflow: hidden;
@@ -427,9 +432,11 @@ import { SleepTimerModalComponent } from './sleep-timer-modal.component';
       }
 
       .fp-art {
-        width: 188px;
-        height: 188px;
+        width: min(208px, 100%);
+        aspect-ratio: 1 / 1;
         border-radius: var(--radius-lg);
+        background-color: var(--surface-variant);
+        box-shadow: var(--shadow-2);
         object-fit: cover;
       }
 
@@ -480,6 +487,21 @@ import { SleepTimerModalComponent } from './sleep-timer-modal.component';
         color: var(--on-accent);
         display: grid;
         place-items: center;
+        transition:
+          background-color var(--dur-fast) var(--ease-standard),
+          transform var(--dur-fast) var(--ease-standard);
+      }
+
+      .fp-play-btn:hover {
+        background-color: var(--accent-hover);
+      }
+
+      .fp-play-btn:focus-visible,
+      .utility-chip:focus-visible,
+      .cta-chip:focus-visible,
+      .rate-row .pill-chip:focus-visible {
+        outline: var(--border-focus) solid var(--accent);
+        outline-offset: 2px;
       }
 
       .rate-row {

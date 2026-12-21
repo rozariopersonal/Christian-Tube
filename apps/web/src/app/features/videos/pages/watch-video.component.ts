@@ -264,16 +264,23 @@ function ensureYouTubeIframeApi(): Promise<void> {
                     </button>
                   }
 
-                  <button type="button" class="pill-chip" [class.active]="isFavourite()" (click)="toggleFavourite()" [attr.aria-pressed]="isFavourite()">
+                  <button
+                    type="button"
+                    class="pill-chip fav-chip"
+                    [class.active]="isFavourite()"
+                    (click)="toggleFavourite()"
+                    [attr.aria-pressed]="isFavourite()"
+                  >
                     <span class="material-symbols-rounded" [class.filled]="isFavourite()">favorite</span>
                     Favourite
                   </button>
 
                   <button
                     type="button"
-                    class="pill-chip"
+                    class="pill-chip watch-later-chip"
                     [class.active]="isWatchLater()"
                     (click)="toggleWatchLater()"
+                    [attr.aria-pressed]="isWatchLater()"
                   >
                     <span class="material-symbols-rounded">
                       {{ isWatchLater() ? 'bookmark_added' : 'watch_later' }}
@@ -608,6 +615,8 @@ function ensureYouTubeIframeApi(): Promise<void> {
       .player-frame {
         position: relative;
         width: 100%;
+        max-width: var(--layout-width-player, 1280px);
+        margin-inline: auto;
         aspect-ratio: 16 / 9;
         background-color: var(--scrim);
         border-radius: var(--radius-md);
@@ -685,9 +694,57 @@ function ensureYouTubeIframeApi(): Promise<void> {
       .bar-actions {
         display: flex;
         align-items: center;
-        gap: 8px;
+        gap: 6px;
         flex-wrap: wrap;
         margin-left: auto;
+        min-width: 0;
+        max-width: 100%;
+      }
+
+      .bar-actions .pill-chip {
+        min-height: 36px;
+        font-weight: 600;
+      }
+
+      .bar-actions .pill-chip:focus-visible,
+      .ts-link:focus-visible,
+      .desc-toggle:focus-visible,
+      .related-row:focus-visible,
+      .load-previous:focus-visible,
+      .recommendations-load-more button:focus-visible {
+        outline: var(--border-focus) solid var(--accent);
+        outline-offset: 2px;
+      }
+
+      .fav-chip.active,
+      .fav-chip[aria-pressed='true'] {
+        background-color: var(--favourite-soft);
+        border-color: color-mix(in srgb, var(--favourite) 50%, transparent);
+        color: var(--favourite);
+      }
+
+      .watch-later-chip.active,
+      .watch-later-chip[aria-pressed='true'] {
+        background-color: var(--watch-later-soft);
+        border-color: color-mix(in srgb, var(--watch-later) 50%, transparent);
+        color: var(--watch-later);
+      }
+
+      @media (max-width: 599px) {
+        .watch-columns {
+          padding: 12px;
+        }
+
+        .bar-actions {
+          margin-left: 0;
+          width: 100%;
+        }
+
+        .bar-actions .pill-chip {
+          height: auto;
+          padding-block: 6px;
+          padding-inline: 11px;
+        }
       }
 
       .channel-link {
