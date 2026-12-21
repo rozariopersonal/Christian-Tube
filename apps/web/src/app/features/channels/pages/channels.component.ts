@@ -8,7 +8,9 @@ import {
   signal,
   untracked,
 } from '@angular/core';
+import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { FormsModule } from '@angular/forms';
+import { ActivatedRoute } from '@angular/router';
 import { AuthService } from '../../../core/auth/auth.service';
 import { ContentPreferencesService } from '../../../core/services/content-preferences.service';
 import { CaEmptyStateComponent } from '../../../shared/ui/feedback/ca-empty-state.component';
@@ -760,8 +762,11 @@ export class ChannelsComponent implements OnInit {
   readonly channelService = inject(ChannelService);
   readonly auth = inject(AuthService);
   private readonly prefs = inject(ContentPreferencesService);
+  private readonly route = inject(ActivatedRoute);
 
   readonly activeTab = signal<'browse' | 'requests'>('browse');
+  readonly requestedTab = signal<string | null>(null);
+  readonly requestedKind = signal<string | null>(null);
   readonly search = signal<string>('');
   readonly selectedLanguages = signal<string[]>(this.auth.isAdmin() ? this.prefs.preferredLanguages() : []);
   readonly statusFilter = signal<ChannelStatusFilter>('all');
@@ -776,6 +781,14 @@ export class ChannelsComponent implements OnInit {
   );
 
   constructor() {
+    this.route.queryParamMap.pipe(takeUntilDestroyed()).subscribe((params) => {
+      const tab = params.get('tab')?.trim().toLowerCase() ?? null;
+      const kind = params.get('kind')?.trim().toLowerCase() ?? null;
+      this.requestedTab.set(tab);
+      this.requestedKind.set(kind);
+      this.applyRouteParams(tab, kind);
+    });
+
     effect(() => {
       const isAdmin = this.auth.isAdmin();
       this.selectedLanguages.set(isAdmin ? this.prefs.preferredLanguages() : []);
@@ -789,16 +802,40 @@ export class ChannelsComponent implements OnInit {
 
     effect(() => {
       const isAdmin = this.auth.isAdmin();
+      const tab = this.requestedTab();
+      const kind = this.requestedKind();
       untracked(() => {
         if (isAdmin) {
           void this.channelService.fetchAdminChannels();
           void this.channelService.fetchRequests();
+          if (tab === 'requests') {
+            this.activeTab.set('requests');
+          } else if (tab === 'browse' || tab === 'channels') {
+            this.activeTab.set('browse');
+          }
+          if (kind === 'active' || kind === 'suspended') {
+            this.statusFilter.set(kind);
+          }
         } else {
           this.activeTab.set('browse');
           void this.channelService.fetchChannels();
         }
       });
     });
+  }
+
+  private applyRouteParams(tab: string | null, kind: string | null): void {
+    if (tab === 'requests' && this.auth.isAdmin()) {
+      this.activeTab.set('requests');
+    } else if (tab === 'browse' || tab === 'channels') {
+      this.activeTab.set('browse');
+    }
+
+    if (kind === 'all' || kind === 'favourites' || kind === 'following') {
+      this.statusFilter.set(kind);
+    } else if ((kind === 'active' || kind === 'suspended') && this.auth.isAdmin()) {
+      this.statusFilter.set(kind);
+    }
   }
 
   readonly pendingCount = computed(

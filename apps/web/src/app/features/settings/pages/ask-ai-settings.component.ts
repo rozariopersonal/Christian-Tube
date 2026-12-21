@@ -1,7 +1,9 @@
+import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import {
   AfterViewInit, ChangeDetectionStrategy, Component, ElementRef,
   computed, inject, input, output, signal, viewChild,
 } from '@angular/core';
+import { ActivatedRoute } from '@angular/router';
 import {
   AiSearchLauncherService, AskAiContext, VideoAskAiApproach,
 } from '../../../core/services/ai-search-launcher.service';
@@ -320,7 +322,12 @@ export class AskAiLanguageDialogComponent {
       }
       <div class="cards">
         @for (item of contexts; track item.id) {
-          <section class="card" [attr.aria-labelledby]="'ask-ai-card-' + item.id">
+          <section
+            class="card"
+            [class.active-tab]="activeTab() === item.id"
+            [attr.aria-labelledby]="'ask-ai-card-' + item.id"
+            [attr.data-tab]="item.id"
+          >
             <div class="card-head">
               <span class="material-symbols-rounded card-badge" aria-hidden="true">{{ item.icon }}</span>
               <div>
@@ -386,6 +393,7 @@ export class AskAiLanguageDialogComponent {
     .card { min-width: 0; padding: var(--space-4) var(--space-5); border: 1px solid var(--surface-border);
       border-radius: var(--radius-lg); background: var(--surface);
       transition: border-color var(--dur-fast) var(--ease-standard), box-shadow var(--dur-fast) var(--ease-standard); }
+    .card.active-tab { border-color: var(--accent); box-shadow: 0 0 0 1px var(--accent-soft); }
     .card-head { display: flex; align-items: flex-start; gap: var(--space-3); margin-bottom: var(--space-4); }
     .card-head > div { min-width: 0; }
     .card-badge { padding: var(--space-2); border-radius: var(--radius-md); color: var(--accent-text); background: var(--accent-soft); flex-shrink: 0; }
@@ -423,6 +431,7 @@ export class AskAiLanguageDialogComponent {
 })
 export class AskAiSettingsComponent {
   readonly launcher = inject(AiSearchLauncherService);
+  private readonly route = inject(ActivatedRoute, { optional: true });
   readonly contexts: ReadonlyArray<{
     id: AskAiContext;
     label: string;
@@ -445,11 +454,23 @@ export class AskAiSettingsComponent {
       icon: 'auto_awesome',
     },
   ];
+  readonly activeTab = signal<AskAiContext | null>(null);
   readonly showLanguagePicker = signal(false);
   readonly previewContext = signal<AskAiContext | null>(null);
   readonly copiedContext = signal<AskAiContext | null>(null);
   readonly statusMessage = signal<string | null>(null);
   readonly statusIsError = signal(false);
+
+  constructor() {
+    this.route?.queryParamMap.pipe(takeUntilDestroyed()).subscribe((params) => {
+      const tab = params.get('tab')?.trim().toLowerCase();
+      if (tab === 'verse' || tab === 'moments') {
+        this.activeTab.set(tab);
+      } else {
+        this.activeTab.set(null);
+      }
+    });
+  }
 
   toggleLanguagePicker(): void {
     this.showLanguagePicker.update((open) => !open);

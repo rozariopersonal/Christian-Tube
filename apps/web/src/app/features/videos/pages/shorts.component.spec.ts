@@ -547,4 +547,61 @@ describe('ShortsComponent', () => {
     surface!.dispatchEvent(new MouseEvent('dblclick', { bubbles: true }));
     expect(userSync.setFavourite).toHaveBeenCalled();
   });
+
+  it('reacts to queryParamMap changes for shortId, id, and videoId and aligns playerShorts index when filtered', async () => {
+    const { ActivatedRoute, convertToParamMap } = await import('@angular/router');
+    const { BehaviorSubject } = await import('rxjs');
+
+    const queryParams$ = new BehaviorSubject(convertToParamMap({}));
+    TestBed.resetTestingModule();
+    await TestBed.configureTestingModule({
+      imports: [ShortsComponent],
+      providers: [
+        provideHttpClient(),
+        provideHttpClientTesting(),
+        provideRouter([]),
+        {
+          provide: ActivatedRoute,
+          useValue: {
+            snapshot: { queryParamMap: queryParams$.value },
+            queryParamMap: queryParams$.asObservable(),
+          },
+        },
+      ],
+    }).compileComponents();
+
+    const localVideos = TestBed.inject(VideoService);
+    const localChannels = TestBed.inject(ChannelService);
+    const localCurated = TestBed.inject(CuratedVideosService);
+    vi.spyOn(localChannels, 'fetchChannels').mockResolvedValue();
+    vi.spyOn(localChannels, 'loadSubscriptions').mockResolvedValue();
+    vi.spyOn(localCurated, 'fetchPublicGroups').mockResolvedValue([]);
+    vi.spyOn(localVideos, 'fetchShorts').mockResolvedValue();
+
+    localVideos.shorts.set([
+      makeShort({ id: 's-1', channelId: 'ch-a', title: 'First Short' }),
+      makeShort({ id: 's-2', channelId: 'ch-b', title: 'Second Short' }),
+      makeShort({ id: 's-3', channelId: 'ch-b', title: 'Third Short' }),
+    ]);
+
+    const localFixture = TestBed.createComponent(ShortsComponent);
+    const comp = localFixture.componentInstance;
+    localFixture.detectChanges();
+
+    // Filter to ch-b so s-1 is filtered out, then navigate with ?id=s-3 (matches ch-b at visible index 1)
+    comp.selectedChannelId.set('ch-b');
+    queryParams$.next(convertToParamMap({ id: 's-3' }));
+    localFixture.detectChanges();
+
+    expect(comp.activeShort()?.id).toBe('s-3');
+    expect(comp.activeIndex()).toBe(1);
+
+    // Now navigate with ?videoId=s-1 which is filtered out by ch-b; should fall back to unfiltered list
+    queryParams$.next(convertToParamMap({ videoId: 's-1' }));
+    localFixture.detectChanges();
+
+    expect(comp.activeShort()?.id).toBe('s-1');
+    expect(comp.activeIndex()).toBe(0);
+    expect(comp.selectedChannelId()).toBeNull();
+  });
 });

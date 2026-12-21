@@ -221,4 +221,69 @@ describe('UserItemsComponent', () => {
     expect(tabs.length).toBe(5);
     expect(tabs[0].getAttribute('aria-selected')).toBe('true');
   });
+
+  it('builds accurate sourceRoute and queryParams for article, short, mobile bible note, and book targetId', () => {
+    const fixture = TestBed.createComponent(UserItemsComponent);
+    const comp = fixture.componentInstance;
+
+    const articleItem: SyncUserItem = {
+      id: 'a1',
+      itemType: 'text_range',
+      feature: 'article',
+      targetId: 'article:grace-101:ta',
+      text: 'Highlight text',
+      deleted: false,
+      updatedAt: '2026-02-04T12:00:00.000Z',
+    };
+    expect(comp.sourceRoute(articleItem)).toEqual({
+      commands: ['/article', 'grace-101'],
+      queryParams: { lang: 'ta' },
+    });
+
+    const shortItem: SyncUserItem = {
+      id: 's1',
+      itemType: 'note',
+      feature: 'short',
+      targetId: 'short-99',
+      text: 'Great point',
+      deleted: false,
+      updatedAt: '2026-02-04T12:00:00.000Z',
+    };
+    expect(comp.sourceRoute(shortItem)).toEqual({
+      commands: ['/shorts'],
+      queryParams: { shortId: 'short-99' },
+    });
+
+    const mobileBibleNote: SyncUserItem = {
+      id: 'bn1',
+      itemType: 'note',
+      feature: 'bible',
+      versionId: '',
+      book: 'John',
+      chapter: 3,
+      verseStart: 16,
+      targetId: 'John:3:16',
+      text: 'Synced note',
+      deleted: false,
+      updatedAt: '2026-02-04T12:00:00.000Z',
+    };
+    expect(comp.sourceRoute(mobileBibleNote)).toEqual({
+      commands: ['/bible'],
+      queryParams: { book: 'John', chapter: '3', verse: '16' },
+    });
+
+    const bookRangeItem: SyncUserItem = {
+      id: 'br1',
+      itemType: 'text_range',
+      feature: 'book',
+      targetId: 'book:the-cross:4',
+      text: 'Quoted line',
+      deleted: false,
+      updatedAt: '2026-02-04T12:00:00.000Z',
+    };
+    expect(comp.itemReference(bookRangeItem)).toBe('the-cross · Chapter 4');
+    expect(comp.sourceRoute(bookRangeItem)).toEqual({
+      commands: ['/books', 'the-cross', 'chapter', '4'],
+    });
+  });
 });

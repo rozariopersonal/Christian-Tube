@@ -270,6 +270,12 @@ export const routes: Routes = [
       { path: 'submit-video', pathMatch: 'full', redirectTo: '/feed' },
       { path: 'request-video', pathMatch: 'full', redirectTo: '/feed' },
       { path: 'video-groups/edit', pathMatch: 'full', redirectTo: '/feed' },
+      { path: 'profile', pathMatch: 'full', redirectTo: '/settings' },
+      { path: 'saved-scriptures', pathMatch: 'full', redirectTo: '/saved' },
+      { path: 'admin-users', pathMatch: 'full', redirectTo: '/admin/users' },
+      { path: 'audio/youtube', pathMatch: 'full', redirectTo: '/audio' },
+      { path: 'audio/archive', pathMatch: 'full', redirectTo: '/audio' },
+      { path: 'audio/songs', pathMatch: 'full', redirectTo: '/audio' },
       {
         path: 'design-system',
         loadComponent: () =>
