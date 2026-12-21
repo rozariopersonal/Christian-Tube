@@ -26,13 +26,13 @@ const KEY_SHOW_TRANSLITERATION = 'song_show_transliteration';
   template: `
     <div class="max-width-box song-reader-page ca-page-forward">
       @if (loading()) {
-        <div class="state-card">
-          <span class="material-symbols-rounded state-ico">lyrics</span>
+        <div class="state-card" role="status" aria-live="polite">
+          <span class="material-symbols-rounded state-ico" aria-hidden="true">lyrics</span>
           <p class="muted">Loading song lyrics...</p>
         </div>
       } @else if (!song()) {
-        <div class="state-card">
-          <span class="material-symbols-rounded state-ico">music_off</span>
+        <div class="state-card" role="alert">
+          <span class="material-symbols-rounded state-ico" aria-hidden="true">music_off</span>
           <h3>Song not found</h3>
           <p class="muted">{{ loadError() || 'This song could not be loaded.' }}</p>
           <div class="state-actions">
@@ -59,9 +59,10 @@ const KEY_SHOW_TRANSLITERATION = 'song_show_transliteration';
                     type="button"
                     class="pill-chip"
                     [class.active]="showRoman()"
+                    [attr.aria-pressed]="showRoman()"
                     (click)="toggleRoman()"
                   >
-                    <span class="material-symbols-rounded">translate</span>
+                    <span class="material-symbols-rounded" aria-hidden="true">translate</span>
                     <span>{{ showRoman() ? 'Native' : 'Romanized' }}</span>
                   </button>
                 }
@@ -71,23 +72,25 @@ const KEY_SHOW_TRANSLITERATION = 'song_show_transliteration';
                   aria-label="Share song"
                   (click)="shareSong()"
                 >
-                  <span class="material-symbols-rounded">share</span>
+                  <span class="material-symbols-rounded" aria-hidden="true">share</span>
                   <span>Share</span>
                 </button>
-                <div class="font-stepper">
+                <div class="font-stepper" role="group" aria-label="Font size">
                   <button
                     type="button"
                     class="step-btn"
                     aria-label="Decrease font size"
+                    [disabled]="appearance.fontSize() <= 13"
                     (click)="appearance.stepFontSize(-1)"
                   >
                     A-
                   </button>
-                  <span class="font-size-val">{{ appearance.fontSize() }}px</span>
+                  <span class="font-size-val" aria-live="polite">{{ appearance.fontSize() }}px</span>
                   <button
                     type="button"
                     class="step-btn"
                     aria-label="Increase font size"
+                    [disabled]="appearance.fontSize() >= 28"
                     (click)="appearance.stepFontSize(1)"
                   >
                     A+
@@ -237,18 +240,36 @@ const KEY_SHOW_TRANSLITERATION = 'song_show_transliteration';
           color var(--dur-fast) var(--ease-standard);
       }
 
-      .step-btn:hover {
-        background-color: var(--surface-hover);
-      }
-
-      .step-btn:active {
+      .step-btn:active:not(:disabled) {
         background-color: var(--accent-soft);
         color: var(--accent-text);
+      }
+
+      .step-btn:disabled {
+        opacity: var(--opacity-disabled-fg);
+        cursor: default;
       }
 
       .step-btn:focus-visible {
         outline: var(--border-focus) solid var(--accent);
         outline-offset: -2px;
+      }
+
+      @media (hover: hover) {
+        .step-btn:hover:not(:disabled) {
+          background-color: var(--surface-hover);
+        }
+      }
+
+      @media (pointer: coarse) {
+        .step-btn {
+          min-width: 44px;
+          min-height: 44px;
+        }
+
+        .pill-chip {
+          min-height: 44px;
+        }
       }
 
       .font-size-val {

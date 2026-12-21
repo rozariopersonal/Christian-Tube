@@ -14,6 +14,7 @@ import {
   countActiveFilters,
   resolveCardAppearance,
 } from './models/words-feed.model';
+import { WordsFilterDrawerComponent } from './components/words-filter-drawer.component';
 import { WordsSavedDrawerComponent } from './components/words-saved-drawer.component';
 import { WordsStyleDrawerComponent } from './components/words-style-drawer.component';
 import {
@@ -406,6 +407,38 @@ describe('Web Word Feed Feature', () => {
     const preview = fixture.nativeElement.querySelector('.mini-preview') as HTMLElement | null;
     expect(preview).not.toBeNull();
     expect(preview?.textContent).toContain('For God so loved the world.');
+
+    const slider = fixture.nativeElement.querySelector('input[type="range"]') as HTMLInputElement;
+    expect(slider.getAttribute('aria-label')).toBe('Quote font size scale');
+    expect(slider.getAttribute('aria-valuetext')).toBe('100%');
+    const thisCardBtn = Array.from(
+      fixture.nativeElement.querySelectorAll('.seg-mini button') as NodeListOf<HTMLButtonElement>,
+    )[1];
+    expect(thisCardBtn.getAttribute('aria-pressed')).toBe('true');
+  });
+
+  it('exposes ARIA pressed states and empty book search feedback in WordsFilterDrawerComponent', () => {
+    const fixture = TestBed.createComponent(WordsFilterDrawerComponent);
+    const drawer = fixture.componentInstance;
+    fixture.componentRef.setInput('currentFilter', {
+      readingOrder: 'canonical',
+      activeTopic: 'daily',
+      testamentFilter: 'nt',
+      bookNumberFilter: null,
+      selectedCategories: ['comfort'],
+      selectedTags: ['faith'],
+    });
+    fixture.detectChanges();
+
+    const root = fixture.nativeElement as HTMLElement;
+    expect(root.querySelector('.order-card.active')?.getAttribute('aria-pressed')).toBe('true');
+    expect(root.querySelector('.seg-btn.active')?.getAttribute('aria-pressed')).toBe('true');
+
+    drawer.bookQuery.set('zzzz-no-book');
+    fixture.detectChanges();
+    const empty = root.querySelector('.book-empty');
+    expect(empty?.getAttribute('role')).toBe('status');
+    expect(empty?.textContent).toContain('No books match');
   });
 
   it('falls back to scriptures.json for topic chips, daily feed, and missing topic files', async () => {
@@ -495,6 +528,9 @@ describe('Web Word Feed Feature', () => {
 
     fixture.detectChanges();
     expect(fixture.nativeElement.querySelectorAll('.saved-row').length).toBe(2);
+    expect(
+      fixture.nativeElement.querySelector('.saved-row.active .saved-main')?.getAttribute('aria-current'),
+    ).toBe('true');
 
     drawer.query.set('shepherd');
     fixture.detectChanges();

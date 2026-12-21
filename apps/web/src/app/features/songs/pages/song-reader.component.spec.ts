@@ -240,4 +240,31 @@ describe('SongReaderComponent', () => {
     });
     expect(getSongSpy).toHaveBeenCalledTimes(2);
   });
+
+  it('disables font stepper buttons at min/max bounds and exposes aria-pressed on roman toggle', async () => {
+    await setup();
+    vi.spyOn(songsService, 'getSong').mockResolvedValue(SAMPLE_SONG);
+    appearance.setFontSize(13);
+
+    await mount();
+
+    const root = fixture.nativeElement as HTMLElement;
+    const decBtn = root.querySelector('button[aria-label="Decrease font size"]') as HTMLButtonElement;
+    const incBtn = root.querySelector('button[aria-label="Increase font size"]') as HTMLButtonElement;
+    expect(decBtn.disabled).toBe(true);
+    expect(incBtn.disabled).toBe(false);
+
+    appearance.setFontSize(28);
+    fixture.detectChanges();
+    expect(decBtn.disabled).toBe(false);
+    expect(incBtn.disabled).toBe(true);
+
+    const romanBtn = Array.from(root.querySelectorAll('button')).find((b) =>
+      b.textContent?.includes('Romanized'),
+    ) as HTMLButtonElement;
+    expect(romanBtn.getAttribute('aria-pressed')).toBe('false');
+    romanBtn.click();
+    fixture.detectChanges();
+    expect(romanBtn.getAttribute('aria-pressed')).toBe('true');
+  });
 });
