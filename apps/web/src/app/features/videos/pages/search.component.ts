@@ -21,6 +21,7 @@ import { FormsModule } from '@angular/forms';
 import { ActivatedRoute, Router, RouterLink } from '@angular/router';
 import { WebAnalyticsService } from '../../../core/analytics/web-analytics.service';
 import { AiSearchLauncherService } from '../../../core/services/ai-search-launcher.service';
+import { UserSyncService } from '../../../core/services/user-sync.service';
 import { InfiniteScrollTriggerDirective } from '../../../shared/ui/infinite-scroll-trigger.directive';
 import { ToastService } from '../../../shared/ui/toast.service';
 import { BibleVersionPickerComponent } from '../../../shared/ui/bible-version-picker.component';
@@ -262,7 +263,7 @@ type SearchSort = 'relevance' | 'latest' | 'popular';
                     }
                     <div class="ch-meta">
                       <span class="ch-name">{{ ch.title }}</span>
-                      <span class="ch-sub">{{ ch.videoCount }} videos</span>
+                      <span class="ch-sub">{{ ch.videoCount }} {{ ch.videoCount === 1 ? 'video' : 'videos' }}</span>
                     </div>
                   </a>
                   <button
@@ -1524,7 +1525,7 @@ type SearchSort = 'relevance' | 'latest' | 'popular';
       }
 
       .result-row-selectable {
-        grid-template-columns: 32px 140px 1fr;
+        grid-template-columns: 32px 140px minmax(0, 1fr);
         padding: var(--space-2);
         border-radius: var(--radius-md);
         border: var(--border-hairline) solid transparent;
@@ -1535,9 +1536,16 @@ type SearchSort = 'relevance' | 'latest' | 'popular';
           border-color var(--dur-fast) var(--ease-standard);
       }
 
+      @media (max-width: 399px) {
+        .result-row-selectable {
+          grid-template-columns: 28px 116px minmax(0, 1fr);
+          gap: 8px;
+        }
+      }
+
       @media (min-width: 600px) {
         .result-row-selectable {
-          grid-template-columns: 32px clamp(200px, 34vw, 300px) 1fr;
+          grid-template-columns: 32px clamp(200px, 34vw, 300px) minmax(0, 1fr);
         }
       }
 
@@ -1732,6 +1740,7 @@ export class SearchComponent implements OnInit, OnDestroy {
   private readonly destroyRef = inject(DestroyRef);
   readonly library = inject(VideoLibraryService);
   private readonly watchQueue = inject(WatchQueueService);
+  private readonly userSync = inject(UserSyncService);
   private readonly saveModal = inject(SaveToPlaylistModalService);
   private readonly playlistService = inject(PlaylistService);
   private readonly analytics = inject(WebAnalyticsService);
@@ -2429,8 +2438,32 @@ export class SearchComponent implements OnInit, OnDestroy {
     if (selected.length === 0) return;
     let saved = 0;
     for (const video of selected) {
-      if (!this.library.isFavourite(video.id)) {
-        if (this.library.toggleFavourite(video.id)) saved++;
+      const alreadyFavourite =
+        this.userSync.isFavourite('favourite_video', video.id) ||
+        this.library.isFavourite(video.id);
+      if (alreadyFavourite) continue;
+      const synced = this.userSync.setFavourite({
+        itemType: 'favourite_video',
+        itemId: video.id,
+        favourite: true,
+        payloadSnapshot: {
+          id: video.id,
+          title: video.title,
+          thumbnailUrl: video.thumbnailUrl,
+          channelId: video.channelId,
+          channelTitle: video.channelTitle,
+          channelAvatarUrl: video.channelAvatarUrl,
+          duration: video.duration,
+          viewCount: video.viewCount,
+          publishedAt: video.publishedAt,
+          isLive: video.isLive,
+          type: video.type ?? 'VIDEO',
+        },
+      });
+      if (synced) {
+        saved++;
+      } else if (this.library.toggleFavourite(video.id)) {
+        saved++;
       }
     }
     this.exitSelectionMode();

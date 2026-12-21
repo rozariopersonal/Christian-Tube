@@ -35,6 +35,7 @@ export class AudioPlayerService implements OnDestroy {
   private lastSavedPosAt = 0;
   private pendingSeekSeconds: number | null = null;
   private sleepInterval: ReturnType<typeof setInterval> | null = null;
+  private activeUserId: string | null | undefined = undefined;
 
   readonly playbackRates = PLAYBACK_RATES;
 
@@ -79,17 +80,27 @@ export class AudioPlayerService implements OnDestroy {
 
     effect(() => {
       const user = this.auth.currentUser();
+      const nextUid = user?.id ?? null;
       const audioPb = this.userSync.remoteState()?.audioPlayback;
       untracked(() => {
-        if (!user) {
+        const isInitialBoot = this.activeUserId === undefined;
+        const userChanged = !isInitialBoot && nextUid !== this.activeUserId;
+        this.activeUserId = nextUid;
+
+        if (userChanged) {
           if (this.audio && !this.audio.paused) {
             this.audio.pause();
           }
-          if (this.currentTrack() !== null) {
-            this.currentTrack.set(null);
-            this.position.set(0);
-            this.duration.set(0);
-          }
+          this.isPlaying.set(false);
+          this.queue.set([]);
+          this.expanded.set(false);
+          this.reloadFromUserCache();
+        } else if (isInitialBoot && !user) {
+          // Preserve guest playback restored from scoped KEY_LAST_TRACK on boot.
+          return;
+        }
+
+        if (!user) {
           return;
         }
         if (!audioPb || this.isPlaying()) return;
@@ -422,7 +433,7 @@ export class AudioPlayerService implements OnDestroy {
     this.duration.set(0);
     this.pendingSeekSeconds = null;
     try {
-      localStorage.removeItem(KEY_LAST_TRACK);
+      localStorage.removeItem(this.scopedKey(KEY_LAST_TRACK));
     } catch {
       // ignore
     }
@@ -507,7 +518,7 @@ export class AudioPlayerService implements OnDestroy {
   getSavedPosition(trackId: string): number {
     this.positionsVersion();
     try {
-      const raw = localStorage.getItem(`${KEY_POS_PREFIX}${trackId}`);
+      const raw = localStorage.getItem(this.scopedKey(`${KEY_POS_PREFIX}${trackId}`));
       if (!raw) return 0;
       const val = Number(raw);
       return Number.isFinite(val) && val > 0 ? val : 0;
@@ -562,7 +573,7 @@ export class AudioPlayerService implements OnDestroy {
     if (!trackId) return;
     try {
       const rounded = Math.max(0, Math.floor(seconds));
-      localStorage.setItem(`${KEY_POS_PREFIX}${trackId}`, String(rounded));
+      localStorage.setItem(this.scopedKey(`${KEY_POS_PREFIX}${trackId}`), String(rounded));
       this.positionsVersion.update((v) => v + 1);
     } catch {
       // ignore
@@ -572,7 +583,7 @@ export class AudioPlayerService implements OnDestroy {
   private clearTrackPosition(trackId: string): void {
     if (!trackId) return;
     try {
-      localStorage.removeItem(`${KEY_POS_PREFIX}${trackId}`);
+      localStorage.removeItem(this.scopedKey(`${KEY_POS_PREFIX}${trackId}`));
       this.positionsVersion.update((v) => v + 1);
     } catch {
       // ignore
@@ -607,9 +618,24 @@ export class AudioPlayerService implements OnDestroy {
     });
   }
 
+  private reloadFromUserCache(): void {
+    const track = this.readLastTrack();
+    this.currentTrack.set(track);
+    this.position.set(track ? this.getSavedPosition(track.id) : 0);
+    this.duration.set(track?.durationSeconds ?? 0);
+    this.pendingSeekSeconds = null;
+    this.inProgressSeriesIds.set(this.readStringList(KEY_IN_PROGRESS_SERIES));
+    this.historyIds.set(this.readStringList(KEY_HISTORY_IDS));
+    this.positionsVersion.update((v) => v + 1);
+  }
+
+  private scopedKey(baseKey: string): string {
+    return this.userSync.userCacheKey(baseKey);
+  }
+
   private saveLastTrack(track: AudioTrack): void {
     try {
-      localStorage.setItem(KEY_LAST_TRACK, JSON.stringify(track));
+      localStorage.setItem(this.scopedKey(KEY_LAST_TRACK), JSON.stringify(track));
     } catch {
       // ignore
     }
@@ -617,7 +643,7 @@ export class AudioPlayerService implements OnDestroy {
 
   private readLastTrack(): AudioTrack | null {
     try {
-      const raw = localStorage.getItem(KEY_LAST_TRACK);
+      const raw = localStorage.getItem(this.scopedKey(KEY_LAST_TRACK));
       return raw ? (JSON.parse(raw) as AudioTrack) : null;
     } catch {
       return null;
@@ -626,7 +652,7 @@ export class AudioPlayerService implements OnDestroy {
 
   private saveStringList(key: string, values: string[]): void {
     try {
-      localStorage.setItem(key, JSON.stringify(values));
+      localStorage.setItem(this.scopedKey(key), JSON.stringify(values));
     } catch {
       // ignore
     }
@@ -634,7 +660,7 @@ export class AudioPlayerService implements OnDestroy {
 
   private readStringList(key: string): string[] {
     try {
-      const raw = localStorage.getItem(key);
+      const raw = localStorage.getItem(this.scopedKey(key));
       if (!raw) return [];
       const parsed = JSON.parse(raw) as unknown;
       return Array.isArray(parsed)

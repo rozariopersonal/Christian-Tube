@@ -2,6 +2,7 @@ import { provideHttpClient } from '@angular/common/http';
 import { provideHttpClientTesting } from '@angular/common/http/testing';
 import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { ActivatedRoute, convertToParamMap, provideRouter } from '@angular/router';
+import { BehaviorSubject } from 'rxjs';
 import { ReaderAppearanceService } from '../../../core/services/reader-appearance.service';
 import { ToastService } from '../../../shared/ui/toast.service';
 import { Song, formatSongShareText } from '../models/song.model';
@@ -74,11 +75,13 @@ describe('SongReaderComponent', () => {
   let songsService: SongsService;
   let appearance: ReaderAppearanceService;
   let toast: ToastService;
+  let paramMap$: BehaviorSubject<ReturnType<typeof convertToParamMap>>;
 
   const originalShare = Object.getOwnPropertyDescriptor(navigator, 'share');
   const originalClipboard = Object.getOwnPropertyDescriptor(navigator, 'clipboard');
 
   async function setup(routeId = 'song-1'): Promise<void> {
+    paramMap$ = new BehaviorSubject(convertToParamMap({ id: routeId }));
     await TestBed.configureTestingModule({
       imports: [SongReaderComponent],
       providers: [
@@ -88,6 +91,7 @@ describe('SongReaderComponent', () => {
         {
           provide: ActivatedRoute,
           useValue: {
+            paramMap: paramMap$.asObservable(),
             snapshot: { paramMap: convertToParamMap({ id: routeId }) },
           },
         },
@@ -276,5 +280,30 @@ describe('SongReaderComponent', () => {
     romanBtn.click();
     fixture.detectChanges();
     expect(romanBtn.getAttribute('aria-pressed')).toBe('true');
+  });
+
+  it('reloads when route paramMap emits a new song id while mounted', async () => {
+    const secondSong: Song = {
+      id: 'song-2',
+      title: 'Second Hymn',
+      language: 'en',
+      verses: ['Verse one of second hymn'],
+      versesRoman: [],
+    };
+    await setup('song-1');
+    const getSongSpy = vi
+      .spyOn(songsService, 'getSong')
+      .mockImplementation(async (id: string) => (id === 'song-2' ? secondSong : SAMPLE_SONG));
+
+    await mount();
+    expect(fixture.nativeElement.querySelector('h1')?.textContent?.trim()).toBe(SAMPLE_SONG.title);
+
+    paramMap$.next(convertToParamMap({ id: 'song-2' }));
+    await vi.waitFor(() => {
+      fixture.detectChanges();
+      expect(fixture.nativeElement.querySelector('h1')?.textContent?.trim()).toBe('Second Hymn');
+    });
+    expect(getSongSpy).toHaveBeenCalledWith('song-1');
+    expect(getSongSpy).toHaveBeenCalledWith('song-2');
   });
 });

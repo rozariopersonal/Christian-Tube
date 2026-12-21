@@ -236,4 +236,29 @@ describe('PlaylistService', () => {
     expect(titles).not.toContain('Deleted Elsewhere');
     expect(titles).not.toContain('Still On Server');
   });
+
+  it('enqueues add_item sync actions for each video when restoring a non-empty playlist', () => {
+    const enqueueSpy = vi.spyOn(userSync, 'enqueuePlaylistOp');
+    const v1 = makeVideo('rv-1');
+    const v2 = makeVideo('rv-2');
+
+    const ok = service.restorePlaylist({
+      id: 'pl-restore-1',
+      title: 'Restored With Videos',
+      description: 'Desc',
+      thumbnailUrl: v1.thumbnailUrl,
+      videoCount: 2,
+      videos: [v1, v2],
+      createdAt: '2026-01-01T00:00:00.000Z',
+      updatedAt: '2026-01-01T00:00:00.000Z',
+      clientUpdatedAt: 1000,
+    });
+
+    expect(ok).toBe(true);
+    expect(enqueueSpy.mock.calls.map(([op]) => [op.action, op.payload?.['videoId']])).toEqual([
+      ['create', undefined],
+      ['add_item', 'rv-1'],
+      ['add_item', 'rv-2'],
+    ]);
+  });
 });
