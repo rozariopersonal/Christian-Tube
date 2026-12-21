@@ -12,6 +12,9 @@ import {
 } from '@angular/core';
 import { DomSanitizer, SafeResourceUrl } from '@angular/platform-browser';
 import { ActivatedRoute, RouterLink } from '@angular/router';
+import { CaEmptyStateComponent } from '../../../shared/ui/feedback/ca-empty-state.component';
+import { CaErrorStateComponent } from '../../../shared/ui/feedback/ca-error-state.component';
+import { GroupAvatarComponent } from '../../../shared/ui/group-avatar.component';
 import { InfiniteScrollTriggerDirective } from '../../../shared/ui/infinite-scroll-trigger.directive';
 import { NoteEditorModalComponent } from '../../../shared/ui/note-editor-modal.component';
 import { ToastService } from '../../../shared/ui/toast.service';
@@ -19,6 +22,7 @@ import { VideoWatchedOverlaysComponent } from '../../../shared/ui/video-watched-
 import { WebAnalyticsService } from '../../../core/analytics/web-analytics.service';
 import { AudioPlayerService } from '../../audio/services/audio-player.service';
 import { ChannelService } from '../../channels/services/channel.service';
+import { CuratedVideosService } from '../../curated/services/curated-videos.service';
 import { Video, formatViewCount } from '../models/video.model';
 import { VideoLibraryService } from '../services/video-library.service';
 import { VideoNotesService } from '../services/video-notes.service';
@@ -32,6 +36,9 @@ import { normalizeVideo } from '../models/video.model';
   standalone: true,
   imports: [
     RouterLink,
+    CaEmptyStateComponent,
+    CaErrorStateComponent,
+    GroupAvatarComponent,
     InfiniteScrollTriggerDirective,
     NoteEditorModalComponent,
     VideoWatchedOverlaysComponent,
@@ -197,17 +204,45 @@ import { normalizeVideo } from '../models/video.model';
     } @else {
       <div class="shorts-page max-width-box">
         <header class="page-head">
-          <h1 class="font-display">Shorts</h1>
+          <div class="page-head-title">
+            <h1 class="font-display">Shorts</h1>
+            @if (!videos.shortsLoading() || visibleShorts().length > 0) {
+              <span class="shorts-count">
+                {{ visibleShorts().length }} {{ visibleShorts().length === 1 ? 'Short' : 'Shorts' }}
+              </span>
+            }
+          </div>
+          <div class="page-head-actions">
+            <a
+              class="icon-btn"
+              routerLink="/search"
+              [queryParams]="{ type: 'SHORT' }"
+              aria-label="Search Shorts"
+              title="Search Shorts"
+            >
+              <span class="material-symbols-rounded">search</span>
+            </a>
+            <button
+              type="button"
+              class="icon-btn"
+              [disabled]="videos.shortsLoading()"
+              aria-label="Refresh Shorts"
+              title="Refresh Shorts"
+              (click)="refreshShorts()"
+            >
+              <span class="material-symbols-rounded">refresh</span>
+            </button>
+          </div>
         </header>
 
-        <div class="shorts-filter-strip" aria-label="Filter shorts by channel">
+        <div class="shorts-filter-strip" aria-label="Filter shorts by channel or group">
           <button type="button" class="pill-chip" [class.active]="statusFilter() === 'favourite'" (click)="selectShortStatus('favourite')">
             <span class="material-symbols-rounded" [class.filled]="statusFilter() === 'favourite'">favorite</span> Favourite
           </button>
           <button
             type="button"
             class="pill-chip"
-            [class.active]="selectedChannelId() === null && statusFilter() === 'all'"
+            [class.active]="selectedChannelId() === null && selectedGroupId() === null && statusFilter() === 'all'"
             (click)="selectShortStatus('all')"
           >
             All
@@ -253,22 +288,39 @@ import { normalizeVideo } from '../models/video.model';
               {{ ch.title }}
             </button>
           }
-        </div>
-
-        @if (videos.shortsLoading() && videos.shorts().length === 0) {
-          <p class="status-msg">Loading shorts...</p>
-        } @else if (videos.shortsError()) {
-          <div class="status-msg">
-            <p>{{ videos.shortsError() }}</p>
+          @for (g of shortGroups(); track g.id) {
             <button
               type="button"
-              class="pill-chip active"
-              (click)="videos.fetchShorts(true)"
+              class="pill-chip"
+              [class.active]="selectedGroupId() === g.id"
+              (click)="selectShortGroup(g.id)"
             >
-              Retry
+              <app-group-avatar
+                [iconName]="g.iconName"
+                [iconColor]="g.iconColor"
+                [label]="g.name"
+                [size]="16"
+              />
+              {{ g.name }}
             </button>
+          }
+        </div>
+
+        @if (videos.shortsLoading() && videos.shorts().length === 0 && statusFilter() !== 'favourite') {
+          <span class="sr-only" role="status">Loading shorts</span>
+          <div class="shorts-grid" aria-busy="true" aria-hidden="true">
+            @for (i of skeletonItems; track i) {
+              <div class="short-skeleton"></div>
+            }
           </div>
-        } @else if (channelService.subscribedIds().length === 0 && visibleShorts().length === 0 && statusFilter() !== 'favourite') {
+        } @else if (videos.shortsError() && videos.shorts().length === 0 && statusFilter() !== 'favourite') {
+          <ca-error-state
+            title="Could not load shorts"
+            [message]="videos.shortsError() ?? ''"
+            [retrying]="videos.shortsLoading()"
+            (retry)="refreshShorts()"
+          />
+        } @else if (channelService.subscribedIds().length === 0 && visibleShorts().length === 0 && !hasActiveFilter()) {
           <div class="empty-state">
             <span class="material-symbols-rounded empty-icon">subscriptions</span>
             <h2>Follow channels to watch Shorts</h2>
@@ -276,15 +328,13 @@ import { normalizeVideo } from '../models/video.model';
             <a class="pill-chip active" routerLink="/channels">Browse Channels</a>
           </div>
         } @else if (visibleShorts().length === 0) {
-          <p class="status-msg">
-            @if (statusFilter() === 'favourite') {
-              No favourite Shorts yet.
-            } @else if (selectedChannelId()) {
-              No shorts available from this channel right now.
-            } @else {
-              No shorts available from your followed channels right now.
-            }
-          </p>
+          <ca-empty-state
+            [icon]="statusFilter() === 'favourite' ? 'favorite' : 'smart_display'"
+            [title]="emptyStateTitle()"
+            [description]="emptyStateDescription()"
+            actionLabel="Reset filters"
+            (actionClick)="resetFilters()"
+          />
         } @else {
           <div class="shorts-grid">
             @for (s of visibleShorts(); track s.id; let i = $index) {
@@ -300,28 +350,63 @@ import { normalizeVideo } from '../models/video.model';
                   loading="lazy"
                 />
                 <app-video-watched-overlays [videoId]="s.id" />
+                @if (s.duration) {
+                  <span class="short-duration">{{ s.duration }}</span>
+                }
+                <span class="short-play-affordance" aria-hidden="true">
+                  <span class="material-symbols-rounded">play_arrow</span>
+                </span>
                 <div class="short-scrim">
                   <span class="short-title">{{ s.title }}</span>
-                  <span class="short-meta">
-                    {{ s.channelTitle }}
-                    @if (s.viewCount > 0) {
-                      · {{ formatViews(s.viewCount) }}
+                  <div class="short-meta-row">
+                    @if (s.channelAvatarUrl) {
+                      <img
+                        class="tile-avatar"
+                        [src]="s.channelAvatarUrl"
+                        [alt]="s.channelTitle"
+                        loading="lazy"
+                      />
+                    } @else {
+                      <span class="tile-avatar fallback" aria-hidden="true">
+                        {{ (s.channelTitle || 'C').slice(0, 1).toUpperCase() }}
+                      </span>
                     }
-                  </span>
+                    <span class="short-meta">
+                      {{ s.channelTitle }}
+                      @if (s.viewCount > 0) {
+                        · {{ formatViews(s.viewCount) }}
+                      }
+                    </span>
+                  </div>
                 </div>
               </button>
             }
           </div>
 
-          @if (videos.shortsHasMore() && statusFilter() !== 'favourite') {
+          @if (videos.shortsError() && statusFilter() !== 'favourite') {
+            <div class="pagination-error-wrap">
+              <ca-error-state
+                variant="inline"
+                title="Could not load more shorts"
+                [message]="videos.shortsError() ?? ''"
+                [retrying]="videos.shortsLoading()"
+                (retry)="loadMoreShorts()"
+              />
+            </div>
+          } @else if (videos.shortsHasMore() && statusFilter() !== 'favourite') {
             <div
               class="load-more-wrap"
               appInfiniteScrollTrigger
               [disabled]="videos.shortsLoading()"
-              (triggered)="videos.fetchShorts()"
+              (triggered)="loadMoreShorts()"
             >
               @if (videos.shortsLoading()) {
-                <span class="status-msg">Loading more shorts...</span>
+                <span class="sr-only" role="status">Loading more shorts</span>
+                <div class="shorts-grid load-more-skeletons" aria-busy="true" aria-hidden="true">
+                  @for (i of loadMoreSkeletonItems; track i) {
+                    <div class="short-skeleton"></div>
+                  }
+                </div>
               }
             </div>
           }
@@ -371,16 +456,98 @@ import { normalizeVideo } from '../models/video.model';
         color: var(--accent);
       }
 
+      .page-head {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 12px;
+        margin-bottom: 12px;
+      }
+
+      .page-head-title {
+        display: flex;
+        align-items: baseline;
+        gap: 10px;
+        min-width: 0;
+      }
+
       .page-head h1 {
-        margin: 0 0 14px;
+        margin: 0;
         font-size: 22px;
         font-weight: 700;
       }
 
+      .shorts-count {
+        font-size: 13px;
+        font-weight: 500;
+        color: var(--on-surface-muted);
+        white-space: nowrap;
+      }
+
+      .page-head-actions {
+        display: flex;
+        align-items: center;
+        gap: 6px;
+        flex-shrink: 0;
+      }
+
+      .icon-btn {
+        width: 38px;
+        height: 38px;
+        border-radius: var(--radius-pill);
+        border: 1px solid var(--surface-border);
+        background-color: var(--surface-variant);
+        color: var(--on-surface);
+        display: grid;
+        place-items: center;
+        text-decoration: none;
+        cursor: pointer;
+      }
+
+      .icon-btn:hover:not([disabled]) {
+        background-color: var(--surface-elevated);
+        border-color: var(--accent);
+        color: var(--accent);
+      }
+
+      .icon-btn[disabled] {
+        opacity: 0.45;
+        cursor: not-allowed;
+      }
+
       .shorts-grid {
         display: grid;
-        grid-template-columns: repeat(auto-fill, minmax(136px, 1fr));
+        grid-template-columns: repeat(auto-fill, minmax(150px, 1fr));
         gap: 14px;
+      }
+
+      .short-skeleton {
+        aspect-ratio: 9 / 16;
+        border-radius: var(--radius-md);
+        border: 1px solid var(--surface-border);
+        background: linear-gradient(
+          90deg,
+          var(--surface-variant) 25%,
+          var(--surface-elevated) 50%,
+          var(--surface-variant) 75%
+        );
+        background-size: 200% 100%;
+        animation: short-shimmer 1.4s ease-in-out infinite;
+      }
+
+      @keyframes short-shimmer {
+        0% {
+          background-position: 200% 0;
+        }
+        100% {
+          background-position: -200% 0;
+        }
+      }
+
+      @media (prefers-reduced-motion: reduce) {
+        .short-skeleton {
+          animation: none;
+        }
       }
 
       .short-tile {
@@ -391,6 +558,8 @@ import { normalizeVideo } from '../models/video.model';
         background-color: var(--surface-variant);
         border: 1px solid var(--surface-border);
         text-align: left;
+        padding: 0;
+        cursor: pointer;
       }
 
       .short-thumb {
@@ -400,15 +569,53 @@ import { normalizeVideo } from '../models/video.model';
         display: block;
       }
 
+      .short-duration {
+        position: absolute;
+        inset-block-start: 8px;
+        inset-inline-end: 8px;
+        z-index: 2;
+        padding: 2px 6px;
+        border-radius: 6px;
+        background-color: rgba(0, 0, 0, 0.78);
+        color: var(--on-scrim);
+        font-size: 11px;
+        font-weight: 700;
+        line-height: 1.3;
+        pointer-events: none;
+      }
+
+      .short-play-affordance {
+        position: absolute;
+        inset: 50% auto auto 50%;
+        transform: translate(-50%, -50%);
+        z-index: 2;
+        width: 40px;
+        height: 40px;
+        border-radius: var(--radius-pill);
+        background-color: rgba(0, 0, 0, 0.56);
+        color: var(--on-scrim);
+        display: grid;
+        place-items: center;
+        pointer-events: none;
+        opacity: 0.85;
+        transition: opacity 150ms ease, transform 150ms ease;
+      }
+
+      .short-tile:hover .short-play-affordance,
+      .short-tile:focus-visible .short-play-affordance {
+        opacity: 1;
+        transform: translate(-50%, -50%) scale(1.06);
+      }
+
       .short-scrim {
         position: absolute;
         inset: auto 0 0 0;
-        padding: 28px 10px 10px;
-        background: linear-gradient(to top, rgba(0, 0, 0, 0.82), transparent);
+        padding: 32px 10px 12px;
+        background: linear-gradient(to top, rgba(0, 0, 0, 0.84), transparent);
         color: var(--on-scrim);
         display: flex;
         flex-direction: column;
-        gap: 3px;
+        gap: 4px;
         z-index: 1;
       }
 
@@ -426,12 +633,61 @@ import { normalizeVideo } from '../models/video.model';
         overflow: hidden;
       }
 
+      .short-meta-row {
+        display: flex;
+        align-items: center;
+        gap: 6px;
+        min-width: 0;
+      }
+
+      .tile-avatar {
+        width: 16px;
+        height: 16px;
+        border-radius: var(--radius-pill);
+        object-fit: cover;
+        flex-shrink: 0;
+      }
+
+      .tile-avatar.fallback {
+        display: grid;
+        place-items: center;
+        font-size: 9px;
+        font-weight: 700;
+        background-color: var(--accent-soft);
+        color: var(--accent);
+      }
+
       .short-meta {
         font-size: 11px;
         color: rgba(255, 255, 255, 0.78);
         white-space: nowrap;
         overflow: hidden;
         text-overflow: ellipsis;
+        min-width: 0;
+      }
+
+      .pagination-error-wrap {
+        margin-top: 16px;
+      }
+
+      .load-more-wrap {
+        margin-top: 14px;
+      }
+
+      .load-more-skeletons {
+        margin-top: 6px;
+      }
+
+      .sr-only {
+        position: absolute;
+        width: 1px;
+        height: 1px;
+        padding: 0;
+        margin: -1px;
+        overflow: hidden;
+        clip: rect(0, 0, 0, 0);
+        white-space: nowrap;
+        border: 0;
       }
 
       /* In-page Fullscreen Vertical Shorts Stage */
@@ -779,19 +1035,56 @@ export class ShortsComponent implements OnInit, OnDestroy {
     this.noteOpen.set(false);
   }
   readonly channelService = inject(ChannelService);
+  readonly curated = inject(CuratedVideosService);
   readonly userSync = inject(UserSyncService);
+
+  readonly skeletonItems = [1, 2, 3, 4, 5, 6, 7, 8];
+  readonly loadMoreSkeletonItems = [1, 2, 3, 4];
 
   readonly activeIndex = signal<number | null>(null);
   readonly selectedChannelId = signal<string | null>(null);
+  readonly selectedGroupId = signal<string | null>(null);
   readonly statusFilter = signal<'all' | 'watched' | 'unwatched' | 'in_progress' | 'favourite'>('all');
   private readonly playerShorts = signal<Video[] | null>(null);
+  readonly hasActiveFilter = computed(
+    () =>
+      this.statusFilter() !== 'all' ||
+      this.selectedChannelId() !== null ||
+      this.selectedGroupId() !== null,
+  );
+  readonly shortGroups = computed(() =>
+    this.curated.publicGroups().filter((g) => g.shortCount > 0),
+  );
   readonly shortChannels = computed(() => {
+    const subscribed = this.channelService.subscribedChannels();
+    const anyHasShortsFlag = subscribed.some((ch) => ch.hasShorts === true);
     const channelsWithLoadedShorts = new Set(
       this.videos.shorts().map((short) => short.channelId),
     );
-    return this.channelService
-      .subscribedChannels()
-      .filter((channel) => channelsWithLoadedShorts.has(channel.id));
+    if (anyHasShortsFlag) {
+      return subscribed.filter(
+        (channel) => channel.hasShorts || channelsWithLoadedShorts.has(channel.id),
+      );
+    }
+    return subscribed.filter((channel) =>
+      channelsWithLoadedShorts.has(channel.id),
+    );
+  });
+  readonly emptyStateTitle = computed(() => {
+    if (this.statusFilter() === 'favourite') return 'No favourite Shorts yet';
+    if (this.selectedGroupId()) return 'No Shorts in this group';
+    if (this.selectedChannelId()) return 'No Shorts from this channel';
+    if (this.statusFilter() !== 'all') return 'No matching Shorts';
+    return 'No Shorts available';
+  });
+  readonly emptyStateDescription = computed(() => {
+    if (this.statusFilter() === 'favourite') {
+      return 'Shorts you favourite will appear here.';
+    }
+    if (this.hasActiveFilter()) {
+      return 'Try adjusting or resetting your filters to see more Shorts.';
+    }
+    return 'No shorts available from your followed channels right now.';
   });
   readonly visibleShorts = computed(() => {
     const channelId = this.selectedChannelId();
@@ -869,9 +1162,11 @@ export class ShortsComponent implements OnInit, OnDestroy {
       const subKey = [...this.channelService.subscribedIds()].sort().join(',');
       if (subKey !== this.lastLoadedSubKey && this.activeIndex() === null) {
         this.lastLoadedSubKey = subKey;
-        untracked(() => {
-          void this.videos.fetchShorts(true);
-        });
+        if (this.selectedChannelId() === null && this.selectedGroupId() === null) {
+          untracked(() => {
+            void this.videos.fetchShorts(true);
+          });
+        }
       }
     });
   }
@@ -1034,6 +1329,39 @@ export class ShortsComponent implements OnInit, OnDestroy {
     void this.videos.fetchShorts();
     void this.channelService.loadSubscriptions();
     void this.channelService.fetchChannels();
+    void this.curated.fetchPublicGroups().catch(() => {});
+  }
+
+  refreshShorts(): void {
+    const groupId = this.selectedGroupId();
+    const channelId = this.selectedChannelId();
+    void this.videos.fetchShorts(
+      true,
+      groupId ? [groupId] : [],
+      channelId ? [channelId] : undefined,
+    );
+  }
+
+  loadMoreShorts(): void {
+    const groupId = this.selectedGroupId();
+    const channelId = this.selectedChannelId();
+    void this.videos.fetchShorts(
+      false,
+      groupId ? [groupId] : [],
+      channelId ? [channelId] : undefined,
+    );
+  }
+
+  resetFilters(): void {
+    const hadServerFilter =
+      this.selectedChannelId() !== null || this.selectedGroupId() !== null;
+    this.statusFilter.set('all');
+    this.selectedChannelId.set(null);
+    this.selectedGroupId.set(null);
+    this.resetStageGestures();
+    if (hadServerFilter || this.videos.shorts().length === 0) {
+      void this.videos.fetchShorts(true);
+    }
   }
 
   ngOnDestroy(): void {
@@ -1061,17 +1389,46 @@ export class ShortsComponent implements OnInit, OnDestroy {
       status !== 'all' && this.statusFilter() === status ? 'all' : status;
     this.statusFilter.set(next);
     if (next === 'all') {
+      const hadServerFilter =
+        this.selectedChannelId() !== null || this.selectedGroupId() !== null;
       this.selectedChannelId.set(null);
+      this.selectedGroupId.set(null);
+      if (hadServerFilter) {
+        void this.videos.fetchShorts(true);
+      }
     }
   }
 
+  selectShortGroup(groupId: string): void {
+    const next = this.selectedGroupId() === groupId ? null : groupId;
+    if (this.activeIndex() !== null) {
+      this.playerShorts.set(null);
+      this.transitionPhase.set('idle');
+    }
+    this.selectedGroupId.set(next);
+    this.selectedChannelId.set(null);
+    if (this.statusFilter() === 'favourite') {
+      this.statusFilter.set('all');
+    }
+    this.resetStageGestures();
+    void this.videos.fetchShorts(true, next ? [next] : []);
+  }
+
   selectShortChannel(channelId: string | null): void {
+    const next =
+      channelId !== null && this.selectedChannelId() === channelId
+        ? null
+        : channelId;
     const currentShortId = this.activeShort()?.id;
     if (this.activeIndex() !== null) this.playerShorts.set(null);
-    this.selectedChannelId.set(channelId);
+    this.selectedChannelId.set(next);
+    this.selectedGroupId.set(null);
+    if (next && this.statusFilter() === 'favourite') {
+      this.statusFilter.set('all');
+    }
 
-    const filteredShorts = channelId
-      ? this.videos.shorts().filter((short) => short.channelId === channelId)
+    const filteredShorts = next
+      ? this.videos.shorts().filter((short) => short.channelId === next)
       : this.videos.shorts();
 
     if (this.activeIndex() !== null) {
@@ -1084,6 +1441,11 @@ export class ShortsComponent implements OnInit, OnDestroy {
       this.transitionPhase.set('idle');
     }
 
+    this.resetStageGestures();
+    void this.videos.fetchShorts(true, [], next ? [next] : undefined);
+  }
+
+  private resetStageGestures(): void {
     this.accumulatedWheelDelta = 0;
     this.wheelGestureLocked = false;
     if (this.wheelGestureResetTimer !== null) {
@@ -1141,7 +1503,7 @@ export class ShortsComponent implements OnInit, OnDestroy {
 
     if (direction === 'next') {
       if (index + 3 >= list.length && this.videos.shortsHasMore()) {
-        void this.videos.fetchShorts();
+        this.loadMoreShorts();
       }
     }
   }
