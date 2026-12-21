@@ -218,8 +218,22 @@ const COMPARE_IDS = ['nasb', 'kjv', 'asv', 'nlt', 'web', 'msg', 'ylt'];
         flex-shrink: 0;
       }
 
-      .copy-btn:hover {
-        background-color: var(--surface);
+      @media (hover: hover) {
+        .copy-btn:hover {
+          background-color: var(--surface);
+          color: var(--accent-text);
+        }
+
+        .retry-btn:hover {
+          border-color: var(--accent);
+          background-color: var(--accent-soft);
+          color: var(--accent-text);
+        }
+      }
+
+      .copy-btn:active,
+      .retry-btn:active {
+        background-color: var(--accent-soft);
         color: var(--accent-text);
       }
 
@@ -229,7 +243,7 @@ const COMPARE_IDS = ['nasb', 'kjv', 'asv', 'nlt', 'web', 'msg', 'ylt'];
 
       .copy-btn:focus-visible,
       .retry-btn:focus-visible {
-        outline: 2px solid var(--accent);
+        outline: var(--border-focus) solid var(--accent);
         outline-offset: 2px;
       }
 
@@ -238,6 +252,14 @@ const COMPARE_IDS = ['nasb', 'kjv', 'asv', 'nlt', 'web', 'msg', 'ylt'];
         font-size: 14px;
         line-height: 1.55;
         color: var(--on-surface);
+      }
+
+      @media (pointer: coarse) {
+        .copy-btn,
+        .retry-btn {
+          min-width: var(--touch-min);
+          min-height: var(--touch-min);
+        }
       }
     `,
   ],

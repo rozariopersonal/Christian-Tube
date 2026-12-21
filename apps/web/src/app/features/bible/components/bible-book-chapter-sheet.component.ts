@@ -27,30 +27,39 @@ export interface BibleSelectionTarget {
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
     <app-modal-sheet title="Go to passage" (closed)="closed.emit()">
-      <div class="picker-tabs">
+      <div class="picker-tabs" role="tablist" aria-label="Passage selector tabs">
         <button
           type="button"
+          role="tab"
+          id="picker-tab-books"
           class="picker-tab"
           [class.active]="pickerTab() === 'books'"
-          [attr.aria-pressed]="pickerTab() === 'books'"
+          [attr.aria-selected]="pickerTab() === 'books'"
+          aria-controls="picker-panel-books"
           (click)="pickerTab.set('books')"
         >
           BOOKS
         </button>
         <button
           type="button"
+          role="tab"
+          id="picker-tab-chapters"
           class="picker-tab"
           [class.active]="pickerTab() === 'chapters'"
-          [attr.aria-pressed]="pickerTab() === 'chapters'"
+          [attr.aria-selected]="pickerTab() === 'chapters'"
+          aria-controls="picker-panel-chapters"
           (click)="pickerTab.set('chapters')"
         >
           CHAPTERS
         </button>
         <button
           type="button"
+          role="tab"
+          id="picker-tab-verses"
           class="picker-tab"
           [class.active]="pickerTab() === 'verses'"
-          [attr.aria-pressed]="pickerTab() === 'verses'"
+          [attr.aria-selected]="pickerTab() === 'verses'"
+          aria-controls="picker-panel-verses"
           (click)="openVersesTab()"
         >
           VERSES
@@ -58,12 +67,18 @@ export interface BibleSelectionTarget {
       </div>
 
       @if (pickerTab() === 'books') {
-        <div class="books-list">
+        <div
+          id="picker-panel-books"
+          role="tabpanel"
+          aria-labelledby="picker-tab-books"
+          class="books-list"
+        >
           @for (b of books(); track b.bookNumber) {
             <button
               type="button"
               class="book-row"
               [class.active]="b.bookNumber === draftBook().bookNumber"
+              [attr.aria-pressed]="b.bookNumber === draftBook().bookNumber"
               (click)="pickBook(b)"
             >
               <span>{{ b.name }}</span>
@@ -71,58 +86,77 @@ export interface BibleSelectionTarget {
           }
         </div>
       } @else if (pickerTab() === 'chapters') {
-        <div class="chapter-pick-head">
-          <strong>{{ draftBook().name }}</strong>
-          <button
-            type="button"
-            class="pill-chip active"
-            (click)="apply(draftBook().bookNumber, draftChapter())"
-          >
-            Open Ch. {{ draftChapter() }}
-          </button>
-        </div>
-        <div class="chapters-grid">
-          @for (ch of chapterNumbers(); track ch) {
+        <div id="picker-panel-chapters" role="tabpanel" aria-labelledby="picker-tab-chapters">
+          <div class="chapter-pick-head">
+            <strong>{{ draftBook().name }}</strong>
             <button
               type="button"
-              class="ch-cell"
-              [class.active]="
-                draftBook().bookNumber === currentBook().bookNumber && ch === draftChapter()
-              "
-              (click)="pickChapter(ch)"
+              class="pill-chip active"
+              (click)="apply(draftBook().bookNumber, draftChapter())"
             >
-              {{ ch }}
+              Open Ch. {{ draftChapter() }}
             </button>
-          }
-        </div>
-      } @else {
-        <div class="chapter-pick-head">
-          <strong>{{ draftBook().name }} {{ draftChapter() }}</strong>
-          <button
-            type="button"
-            class="pill-chip active"
-            (click)="apply(draftBook().bookNumber, draftChapter())"
-          >
-            Read Chapter
-          </button>
-        </div>
-        @if (loadingVerses()) {
-          <p class="status-msg" role="status">Loading verses...</p>
-        } @else if (pickerVerses().length === 0) {
-          <p class="status-msg" role="status">No verses found for this chapter.</p>
-        } @else {
-          <div class="chapters-grid">
-            @for (v of pickerVerses(); track v.verse) {
+          </div>
+          <div class="chapters-grid" role="group" [attr.aria-label]="draftBook().name + ' chapters'">
+            @for (ch of chapterNumbers(); track ch) {
+              @let isCurrent = draftBook().bookNumber === currentBook().bookNumber && ch === draftChapter();
               <button
                 type="button"
                 class="ch-cell"
-                (click)="apply(draftBook().bookNumber, draftChapter(), v.verse)"
+                [class.active]="isCurrent"
+                [attr.aria-pressed]="isCurrent"
+                [attr.aria-label]="'Chapter ' + ch"
+                (click)="pickChapter(ch)"
               >
-                {{ v.verse }}
+                {{ ch }}
               </button>
             }
           </div>
-        }
+        </div>
+      } @else {
+        <div id="picker-panel-verses" role="tabpanel" aria-labelledby="picker-tab-verses">
+          <div class="chapter-pick-head">
+            <strong>{{ draftBook().name }} {{ draftChapter() }}</strong>
+            <button
+              type="button"
+              class="pill-chip active"
+              (click)="apply(draftBook().bookNumber, draftChapter())"
+            >
+              Read Chapter
+            </button>
+          </div>
+          @if (loadingVerses()) {
+            <p class="status-msg" role="status" aria-live="polite" aria-busy="true">
+              Loading verses...
+            </p>
+          } @else if (versesError()) {
+            <div class="status-error" role="alert">
+              <p class="status-msg">{{ versesError() }}</p>
+              <button type="button" class="pill-chip" (click)="openVersesTab()">Retry</button>
+            </div>
+          } @else if (pickerVerses().length === 0) {
+            <p class="status-msg" role="status" aria-live="polite">
+              No verses found for this chapter.
+            </p>
+          } @else {
+            <div
+              class="chapters-grid"
+              role="group"
+              [attr.aria-label]="draftBook().name + ' ' + draftChapter() + ' verses'"
+            >
+              @for (v of pickerVerses(); track v.verse) {
+                <button
+                  type="button"
+                  class="ch-cell"
+                  [attr.aria-label]="'Verse ' + v.verse"
+                  (click)="apply(draftBook().bookNumber, draftChapter(), v.verse)"
+                >
+                  {{ v.verse }}
+                </button>
+              }
+            </div>
+          }
+        </div>
       }
     </app-modal-sheet>
   `,
@@ -172,13 +206,23 @@ export interface BibleSelectionTarget {
         font-weight: 700;
       }
 
-      .book-row:hover,
-      .ch-cell:hover {
-        background-color: var(--surface-hover);
+      @media (hover: hover) {
+        .picker-tab:hover,
+        .book-row:hover,
+        .ch-cell:hover {
+          background-color: var(--surface-hover);
+        }
+      }
+
+      .picker-tab:active,
+      .book-row:active,
+      .ch-cell:active,
+      .pill-chip:active {
+        background-color: var(--accent-soft);
       }
 
       button:focus-visible {
-        outline: 2px solid var(--accent);
+        outline: var(--border-focus) solid var(--accent);
         outline-offset: -2px;
       }
 
@@ -221,6 +265,26 @@ export interface BibleSelectionTarget {
         text-align: center;
         color: var(--on-surface-muted);
       }
+
+      .status-error {
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        gap: var(--space-2);
+        padding: var(--space-3) 0;
+      }
+
+      .status-error .status-msg {
+        padding: 0;
+      }
+
+      @media (pointer: coarse) {
+        .picker-tab,
+        .ch-cell,
+        .pill-chip {
+          min-height: var(--touch-min);
+        }
+      }
     `,
   ],
 })
@@ -245,6 +309,7 @@ export class BibleBookChapterSheetComponent implements OnInit {
   readonly draftChapter = signal<number>(1);
   readonly pickerVerses = signal<BibleVerse[]>([]);
   readonly loadingVerses = signal<boolean>(false);
+  readonly versesError = signal<string | null>(null);
 
   readonly chapterNumbers = computed(() =>
     Array.from({ length: this.draftBook().chapters }, (_, i) => i + 1),
@@ -284,12 +349,22 @@ export class BibleBookChapterSheetComponent implements OnInit {
   private async loadVerses(): Promise<void> {
     const request = ++this.verseRequest;
     this.loadingVerses.set(true);
-    const verses = await this.readerState.loadVersesForChapter(
-      this.draftBook().bookNumber,
-      this.draftChapter(),
-    );
-    if (request !== this.verseRequest) return;
-    this.pickerVerses.set(verses);
-    this.loadingVerses.set(false);
+    this.versesError.set(null);
+    try {
+      const verses = await this.readerState.loadVersesForChapter(
+        this.draftBook().bookNumber,
+        this.draftChapter(),
+      );
+      if (request !== this.verseRequest) return;
+      this.pickerVerses.set(verses);
+    } catch {
+      if (request !== this.verseRequest) return;
+      this.pickerVerses.set([]);
+      this.versesError.set('Unable to load verses right now.');
+    } finally {
+      if (request === this.verseRequest) {
+        this.loadingVerses.set(false);
+      }
+    }
   }
 }

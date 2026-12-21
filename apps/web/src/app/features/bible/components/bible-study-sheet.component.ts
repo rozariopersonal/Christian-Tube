@@ -326,7 +326,7 @@ import { BibleService } from '../services/bible.service';
 
       .surface-chip {
         padding: 2px 8px;
-        border-radius: 999px;
+        border-radius: var(--radius-pill);
         background-color: var(--surface-variant);
         border: 1px solid var(--surface-border);
         color: var(--on-surface-muted);
@@ -406,11 +406,42 @@ import { BibleService } from '../services/bible.service';
         color: var(--on-surface-muted);
       }
 
+      @media (hover: hover) {
+        .retry-btn:hover {
+          border-color: var(--accent);
+          background-color: var(--accent-soft);
+          color: var(--accent-text);
+        }
+
+        .deep-dive-toggle:hover {
+          background-color: var(--accent-soft);
+        }
+
+        .copy-btn:hover {
+          background-color: color-mix(in srgb, var(--accent) 20%, transparent);
+        }
+      }
+
+      .retry-btn:active,
+      .deep-dive-toggle:active,
+      .copy-btn:active {
+        background-color: var(--accent-soft);
+        opacity: 0.85;
+      }
+
       .deep-dive-toggle:focus-visible,
       .copy-btn:focus-visible,
       .retry-btn:focus-visible {
-        outline: 2px solid var(--accent);
+        outline: var(--border-focus) solid var(--accent);
         outline-offset: 2px;
+      }
+
+      @media (pointer: coarse) {
+        .retry-btn,
+        .deep-dive-toggle,
+        .copy-btn {
+          min-height: var(--touch-min);
+        }
       }
     `,
   ],
