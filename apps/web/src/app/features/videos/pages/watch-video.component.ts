@@ -22,16 +22,23 @@ import { AiSearchLauncherService } from '../../../core/services/ai-search-launch
 import { NoteEditorModalComponent } from '../../../shared/ui/note-editor-modal.component';
 import { SaveToPlaylistModalService } from '../../../shared/ui/save-to-playlist-modal.service';
 import { ToastService } from '../../../shared/ui/toast.service';
+import { AudioTrack } from '../../audio/models/audio.model';
+import { AudioLibraryService } from '../../audio/services/audio-library.service';
 import { AudioPlayerService } from '../../audio/services/audio-player.service';
 import { ChannelService } from '../../channels/services/channel.service';
 import { MomentBannerComponent } from '../components/moment-banner.component';
 import { WatchQueuePanelComponent } from '../components/watch-queue-panel.component';
+import { MomentListSectionComponent } from '../components/moment-list-section.component';
 import {
   MomentPlaybackContext,
+  buildMomentShareUrl,
+  formatMomentNoteDraft,
   getActiveMoment,
   isValidMomentPlaybackContext,
   withMomentIndex,
 } from '../models/moment-playback-context.model';
+import { formatMomentTime } from '../services/moment-ranker';
+import { SermonMoment } from '../services/sermon-rag.service';
 import {
   Video,
   formatTimeAgo,
@@ -120,6 +127,7 @@ function ensureYouTubeIframeApi(): Promise<void> {
     FormsModule,
     NoteEditorModalComponent,
     MomentBannerComponent,
+    MomentListSectionComponent,
     WatchQueuePanelComponent,
   ],
   changeDetection: ChangeDetectionStrategy.OnPush,
@@ -172,6 +180,13 @@ function ensureYouTubeIframeApi(): Promise<void> {
                 (replay)="onMomentReplay()"
                 (next)="onMomentNext()"
                 (dismiss)="onMomentDismiss()"
+                (copyLink)="onMomentCopyLink($event)"
+                (share)="onMomentShare($event)"
+                (saveNote)="onMomentSaveNote($event)"
+              />
+              <app-moment-list-section
+                [momentContext]="ctx"
+                (selectIndex)="onMomentSelect($event)"
               />
             }
 
@@ -238,6 +253,17 @@ function ensureYouTubeIframeApi(): Promise<void> {
                     Ask AI
                   </button>
 
+                  @if (matchedAudioTrack()) {
+                    <button
+                      type="button"
+                      class="pill-chip active listen-audio-btn"
+                      (click)="listenInAudio()"
+                    >
+                      <span class="material-symbols-rounded">headphones</span>
+                      Listen
+                    </button>
+                  }
+
                   <button type="button" class="pill-chip" [class.active]="isFavourite()" (click)="toggleFavourite()" [attr.aria-pressed]="isFavourite()">
                     <span class="material-symbols-rounded" [class.filled]="isFavourite()">favorite</span>
                     Favourite
@@ -295,7 +321,7 @@ function ensureYouTubeIframeApi(): Promise<void> {
                     (click)="openShare()"
                   >
                     <span class="material-symbols-rounded">share</span>
-                    Share
+                    {{ shareButtonLabel() }}
                   </button>
 
                   <button
@@ -504,11 +530,11 @@ function ensureYouTubeIframeApi(): Promise<void> {
         <app-note-editor-modal
           [title]="v.title"
           [contextText]="v.channelTitle"
-          [initialText]="currentNote()?.text ?? ''"
+          [initialText]="momentNoteDraft() ?? currentNote()?.text ?? ''"
           [hasExistingNote]="hasNote()"
           (saveNote)="saveVideoNote($event)"
           (deleteNote)="deleteVideoNote()"
-          (closeModal)="noteOpen.set(false)"
+          (closeModal)="closeNoteModal()"
         />
       }
 
@@ -1040,6 +1066,7 @@ export class WatchVideoComponent implements OnInit, OnDestroy {
   readonly notes = inject(VideoNotesService);
   readonly userSync = inject(UserSyncService);
   private readonly playerService = inject(VideoPlayerService);
+  private readonly audioLibrary = inject(AudioLibraryService);
   private readonly audioPlayer = inject(AudioPlayerService);
   private readonly zone = inject(NgZone);
   private readonly destroyRef = inject(DestroyRef);
@@ -1113,7 +1140,14 @@ export class WatchVideoComponent implements OnInit, OnDestroy {
   @ViewChild('playerContainer') playerContainerRef?: ElementRef<HTMLDivElement>;
 
   readonly video = signal<Video | null>(null);
+  readonly matchedAudioTrack = signal<AudioTrack | null>(null);
   readonly momentContext = signal<MomentPlaybackContext | null>(null);
+  readonly momentNoteDraft = signal<string | null>(null);
+  readonly shareButtonLabel = computed(() => {
+    const ctx = this.momentContext();
+    const active = ctx ? getActiveMoment(ctx) : null;
+    return active ? `Share at ${formatMomentTime(active.startSeconds)}` : 'Share';
+  });
   readonly activePlaylistId = signal<string | null>(null);
   readonly activePlaylist = computed(() => {
     const id = this.activePlaylistId();
@@ -1241,13 +1275,21 @@ export class WatchVideoComponent implements OnInit, OnDestroy {
     const v = this.video();
     if (!v) return;
     this.notes.saveNote('video', v.id, text, v.channelTitle);
+    this.momentNoteDraft.set(null);
     this.noteOpen.set(false);
+    this.toast.show('Note saved', 'success');
   }
 
   deleteVideoNote(): void {
     const v = this.video();
     if (!v) return;
     this.notes.deleteNote('video', v.id);
+    this.momentNoteDraft.set(null);
+    this.noteOpen.set(false);
+  }
+
+  closeNoteModal(): void {
+    this.momentNoteDraft.set(null);
     this.noteOpen.set(false);
   }
 
@@ -1401,9 +1443,12 @@ export class WatchVideoComponent implements OnInit, OnDestroy {
     this.sessionProgressStarted = false;
     this.video.set(v);
     this.watchQueue.setCurrentVideo(v?.id ?? null);
+    this.matchedAudioTrack.set(null);
     this.loading.set(false);
 
     if (!v) return;
+
+    void this.checkAudioTrack(v.id, generation);
 
     this.library.recordHistoryVisit(v);
     this.analytics.trackFeatureAction('video_player', 'video_play', {
@@ -1850,9 +1895,53 @@ export class WatchVideoComponent implements OnInit, OnDestroy {
   }
 
   openShare(): void {
-    this.currentSecondsSnapshot.set(this.getCurrentSeconds());
+    const ctx = this.momentContext();
+    const active = ctx ? getActiveMoment(ctx) : null;
+    if (active) {
+      this.currentSecondsSnapshot.set(Math.max(0, Math.floor(active.startSeconds)));
+      this.shareAtCurrent.set(true);
+    } else {
+      this.currentSecondsSnapshot.set(this.getCurrentSeconds());
+    }
     this.copied.set(false);
     this.shareOpen.set(true);
+  }
+
+  listenInAudio(): void {
+    const v = this.video();
+    const track = this.matchedAudioTrack();
+    if (!v || !track) return;
+    const pos = this.getCurrentSeconds();
+    if (this.ytPlayer) {
+      this.ytPlayer.pauseVideo();
+    } else if (this.nativeVideoRef?.nativeElement) {
+      this.nativeVideoRef.nativeElement.pause();
+    }
+    this.audioPlayer.handoffFromVideo(
+      {
+        id: v.id,
+        title: v.title,
+        thumbnailUrl: v.thumbnailUrl,
+        channelTitle: v.channelTitle,
+      },
+      track,
+      pos,
+    );
+    this.toast.show(
+      pos > 0 ? `Switched to audio at ${formatMomentTime(pos)}` : 'Switched to audio',
+      'info',
+    );
+  }
+
+  private async checkAudioTrack(videoId: string, generation: number): Promise<void> {
+    try {
+      const track = await this.audioLibrary.findTrackByYoutubeId(videoId);
+      if (generation === this.recommendationsGeneration && this.video()?.id === videoId) {
+        this.matchedAudioTrack.set(track);
+      }
+    } catch {
+      // Optional enhancement; ignore lookup failures.
+    }
   }
 
   askAi(): void {
@@ -1930,10 +2019,55 @@ export class WatchVideoComponent implements OnInit, OnDestroy {
     this.momentContext.set(null);
   }
 
+  onMomentSelect(index: number): void {
+    const ctx = this.momentContext();
+    if (!ctx || index < 0 || index >= ctx.moments.length) return;
+    this.goToMoment(index);
+  }
+
+  async onMomentCopyLink(moment: SermonMoment): Promise<void> {
+    const url = buildMomentShareUrl(moment);
+    if (!url || typeof navigator === 'undefined' || !navigator.clipboard) {
+      this.toast.show('Unable to copy link', 'error');
+      return;
+    }
+    try {
+      await navigator.clipboard.writeText(url);
+      this.toast.show(`Link copied at ${formatMomentTime(moment.startSeconds)}`, 'success');
+    } catch {
+      this.toast.show('Unable to copy link', 'error');
+    }
+  }
+
+  onMomentShare(moment: SermonMoment): void {
+    this.currentSecondsSnapshot.set(Math.max(0, Math.floor(moment.startSeconds)));
+    this.shareAtCurrent.set(true);
+    this.copied.set(false);
+    this.shareOpen.set(true);
+  }
+
+  onMomentSaveNote(moment: SermonMoment): void {
+    const existing = this.currentNote();
+    const snippet = formatMomentNoteDraft(moment);
+    if (existing?.text) {
+      this.momentNoteDraft.set(
+        existing.text.includes(snippet) ? existing.text : `${existing.text}\n${snippet}`,
+      );
+    } else {
+      this.momentNoteDraft.set(snippet);
+    }
+    this.noteOpen.set(true);
+  }
+
   private stepMoment(delta: -1 | 1): void {
     const ctx = this.momentContext();
     if (!ctx) return;
-    const nextIndex = ctx.index + delta;
+    this.goToMoment(ctx.index + delta);
+  }
+
+  private goToMoment(nextIndex: number): void {
+    const ctx = this.momentContext();
+    if (!ctx) return;
     if (nextIndex < 0 || nextIndex >= ctx.moments.length) return;
     const nextCtx = withMomentIndex(ctx, nextIndex);
     const target = getActiveMoment(nextCtx);
