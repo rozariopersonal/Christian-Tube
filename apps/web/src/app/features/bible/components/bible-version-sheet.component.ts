@@ -116,6 +116,10 @@ import { BIBLE_VERSIONS } from '../models/bible.model';
         border: 1px solid var(--surface-border);
       }
 
+      .sheet-search:focus-within {
+        border-color: var(--accent);
+      }
+
       .sheet-search input {
         flex: 1;
         border: none;
@@ -136,6 +140,7 @@ import { BIBLE_VERSIONS } from '../models/bible.model';
         display: flex;
         align-items: center;
         gap: 12px;
+        min-height: 48px;
         padding: 10px 12px;
         border-radius: var(--radius-md);
         border: 1px solid var(--surface-border);
@@ -144,8 +149,8 @@ import { BIBLE_VERSIONS } from '../models/bible.model';
         text-align: left;
         cursor: pointer;
         transition:
-          border-color 140ms ease,
-          background-color 140ms ease;
+          border-color var(--dur-fast) var(--ease-standard),
+          background-color var(--dur-fast) var(--ease-standard);
       }
 
       .version-row:hover {
@@ -194,7 +199,7 @@ import { BIBLE_VERSIONS } from '../models/bible.model';
       }
 
       .ver-check {
-        color: var(--accent);
+        color: var(--accent-text);
         flex-shrink: 0;
       }
 
@@ -203,13 +208,14 @@ import { BIBLE_VERSIONS } from '../models/bible.model';
         align-items: center;
         justify-content: space-between;
         width: 100%;
+        min-height: 40px;
         padding: 9px 12px;
         margin: 4px 0;
         border-radius: var(--radius-md);
         border: 1px dashed var(--surface-border);
         font-size: 13px;
         font-weight: 600;
-        color: var(--accent);
+        color: var(--accent-text);
       }
 
       .more-toggle-btn:hover {

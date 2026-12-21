@@ -77,7 +77,12 @@ import { OnlineBibleService } from '../services/online-bible.service';
         display: flex;
         align-items: center;
         justify-content: space-between;
+        flex-wrap: wrap;
         gap: 8px;
+      }
+
+      .parallel-head .pill-chip {
+        min-height: 40px;
       }
 
       .muted {
@@ -97,6 +102,7 @@ import { OnlineBibleService } from '../services/online-bible.service';
         display: flex;
         align-items: center;
         gap: 12px;
+        min-height: 48px;
         padding: 10px 12px;
         border-radius: var(--radius-md);
         border: 1px solid var(--surface-border);
@@ -158,7 +164,7 @@ import { OnlineBibleService } from '../services/online-bible.service';
       }
 
       .ver-check {
-        color: var(--accent);
+        color: var(--accent-text);
         flex-shrink: 0;
       }
     `,

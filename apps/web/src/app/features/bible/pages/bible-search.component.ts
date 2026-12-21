@@ -223,7 +223,7 @@ const BIBLE_RECENTS_KEY = 'ct_web_bible_search_recents_v1';
         gap: 6px;
         font-size: 12px;
         font-weight: 600;
-        color: var(--accent);
+        color: var(--accent-text);
       }
 
       .fallback-notice {
@@ -272,7 +272,7 @@ const BIBLE_RECENTS_KEY = 'ct_web_bible_search_recents_v1';
         display: block;
         font-size: 13px;
         font-weight: 700;
-        color: var(--accent);
+        color: var(--accent-text);
       }
 
       .res-kind-pill {
@@ -281,7 +281,7 @@ const BIBLE_RECENTS_KEY = 'ct_web_bible_search_recents_v1';
         padding: 2px 8px;
         border-radius: var(--radius-pill);
         background-color: var(--accent-soft);
-        color: var(--accent);
+        color: var(--accent-text);
         flex-shrink: 0;
       }
 
@@ -290,6 +290,7 @@ const BIBLE_RECENTS_KEY = 'ct_web_bible_search_recents_v1';
         font-size: 14px;
         line-height: 1.5;
         color: var(--on-surface);
+        overflow-wrap: anywhere;
       }
 
       .status-msg {

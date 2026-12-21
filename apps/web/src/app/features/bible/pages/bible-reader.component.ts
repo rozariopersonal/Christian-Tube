@@ -928,7 +928,7 @@ interface AppendedBibleChapter {
         }
 
         .bar-left app-bible-version-picker {
-          max-width: 148px;
+          max-width: min(148px, 50vw);
           overflow: hidden;
         }
 
@@ -1068,7 +1068,7 @@ interface AppendedBibleChapter {
 
       .nav-step-btn:hover {
         background-color: var(--accent-soft);
-        color: var(--accent);
+        color: var(--accent-text);
       }
 
       .book-btn {
@@ -1119,7 +1119,7 @@ interface AppendedBibleChapter {
 
       .tb-step-btn:hover {
         background-color: var(--accent-soft);
-        color: var(--accent);
+        color: var(--accent-text);
       }
 
       .tb-font-val {
@@ -1169,7 +1169,7 @@ interface AppendedBibleChapter {
       }
 
       .active-icon {
-        color: var(--accent);
+        color: var(--accent-text);
         background-color: var(--accent-soft);
       }
 
@@ -1207,7 +1207,7 @@ interface AppendedBibleChapter {
         color: var(--on-surface);
         border: 1px solid var(--surface-border);
         border-radius: var(--radius-md);
-        box-shadow: 0 8px 24px color-mix(in srgb, var(--scrim) 16%, transparent);
+        box-shadow: var(--shadow-2);
         padding: 6px;
         display: flex;
         flex-direction: column;
@@ -1239,9 +1239,18 @@ interface AppendedBibleChapter {
         background-color: var(--surface);
         color: var(--on-surface);
         border: 1px solid var(--surface-border);
+        box-shadow: var(--shadow-1);
         display: grid;
         place-items: center;
-        opacity: 0.75;
+        opacity: 0.85;
+        transition:
+          opacity var(--dur-fast) var(--ease-standard),
+          background-color var(--dur-fast) var(--ease-standard);
+      }
+
+      .exit-focus-btn:hover {
+        opacity: 1;
+        background-color: var(--surface-variant);
       }
 
       .bible-bottom-pill {
@@ -1251,11 +1260,13 @@ interface AppendedBibleChapter {
         bottom: var(--shell-bottom-offset, 0px);
         z-index: 32;
         min-height: 48px;
+        padding-bottom: env(safe-area-inset-bottom, 0px);
         background-color: var(--reader-surface, var(--surface));
         color: var(--reader-fg, var(--on-surface));
+        border-top: 1px solid var(--reader-border, var(--surface-border));
         display: flex;
         align-items: center;
-        box-shadow: 0 -2px 8px color-mix(in srgb, var(--scrim) 8%, transparent);
+        box-shadow: var(--shadow-1);
       }
 
       .pill-step-btn {
@@ -1265,19 +1276,28 @@ interface AppendedBibleChapter {
         place-items: center;
         color: var(--reader-muted, var(--on-surface-muted));
         flex-shrink: 0;
+        transition:
+          background-color var(--dur-fast) var(--ease-standard),
+          color var(--dur-fast) var(--ease-standard);
+      }
+
+      .pill-step-btn:hover:not(:disabled) {
+        background-color: var(--surface-hover);
+        color: var(--reader-fg, var(--on-surface));
       }
 
       .pill-step-btn .material-symbols-rounded {
         font-size: 26px;
       }
       .pill-step-btn:disabled {
-        opacity: 0.45;
+        opacity: 0.35;
+        cursor: default;
       }
 
       .pill-book-btn {
         flex: 1;
         min-width: 0;
-        height: 48px;
+        min-height: 48px;
         display: inline-flex;
         align-items: center;
         justify-content: center;
@@ -1286,6 +1306,27 @@ interface AppendedBibleChapter {
         font-size: 15px;
         font-weight: 600;
         letter-spacing: -0.2px;
+        transition: background-color var(--dur-fast) var(--ease-standard);
+      }
+
+      .pill-book-btn:hover {
+        background-color: var(--surface-hover);
+      }
+
+      .pill-step-btn:focus-visible,
+      .pill-book-btn:focus-visible {
+        outline: 2px solid var(--accent);
+        outline-offset: -2px;
+      }
+
+      .tb-step-btn:focus-visible,
+      .tb-action-btn:focus-visible,
+      .menu-item:focus-visible,
+      .exit-focus-btn:focus-visible,
+      .load-prev-btn:focus-visible,
+      .mini-badge:focus-visible {
+        outline: 2px solid var(--accent);
+        outline-offset: 2px;
       }
 
       .pill-book-btn span:first-child {
@@ -1296,7 +1337,7 @@ interface AppendedBibleChapter {
 
       @media (max-width: 599px) {
         .reader-body {
-          padding-bottom: 132px;
+          padding: 12px 12px 132px;
         }
       }
 
@@ -1406,7 +1447,7 @@ interface AppendedBibleChapter {
         flex-direction: column;
         background-color: var(--reader-bg, var(--surface));
         border-right: 1px solid var(--reader-border, var(--surface-border));
-        box-shadow: 0 12px 32px color-mix(in srgb, var(--scrim) 24%, transparent);
+        box-shadow: var(--shadow-3);
       }
 
       .nav-drawer-top {
@@ -1429,8 +1470,8 @@ interface AppendedBibleChapter {
         justify-content: space-between;
         flex-wrap: wrap;
         gap: 6px 14px;
-        margin-bottom: 14px;
-        padding-bottom: 10px;
+        margin-bottom: 16px;
+        padding-bottom: 12px;
         border-bottom: 1px solid var(--reader-border, var(--surface-border));
       }
 
@@ -1466,7 +1507,7 @@ interface AppendedBibleChapter {
 
       .load-prev-btn:hover {
         border-color: var(--accent);
-        color: var(--accent);
+        color: var(--accent-text);
       }
 
       .load-prev-btn .material-symbols-rounded {
@@ -1482,7 +1523,7 @@ interface AppendedBibleChapter {
         font-weight: 700;
         letter-spacing: 0.06em;
         text-transform: uppercase;
-        color: var(--accent);
+        color: var(--accent-text);
       }
 
       .hero-title {
@@ -1503,7 +1544,7 @@ interface AppendedBibleChapter {
 
       .parallel-col-headers {
         display: grid;
-        grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+        grid-template-columns: repeat(auto-fit, minmax(min(220px, 100%), 1fr));
         gap: 16px;
         margin-bottom: 10px;
         padding-bottom: 8px;
@@ -1513,19 +1554,24 @@ interface AppendedBibleChapter {
       .parallel-header-pill {
         font-size: 12px;
         font-weight: 700;
-        color: var(--accent);
+        color: var(--accent-text);
         text-transform: uppercase;
         letter-spacing: 0.05em;
       }
 
       .parallel-row {
         display: grid;
-        grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+        grid-template-columns: repeat(auto-fit, minmax(min(220px, 100%), 1fr));
         gap: 16px;
         padding: 10px;
         border-radius: var(--radius-sm);
         border-bottom: 1px solid var(--reader-border, var(--surface-border));
         cursor: pointer;
+        transition: background-color var(--dur-fast) var(--ease-standard);
+      }
+
+      .parallel-row:hover {
+        background-color: var(--surface-hover);
       }
 
       .parallel-cell {
@@ -1533,6 +1579,7 @@ interface AppendedBibleChapter {
         align-items: baseline;
         gap: 8px;
         min-width: 0;
+        overflow-wrap: anywhere;
       }
 
       .status-msg,
@@ -1618,7 +1665,7 @@ interface AppendedBibleChapter {
         font-weight: 700;
         text-transform: uppercase;
         letter-spacing: 0.05em;
-        color: var(--accent);
+        color: var(--accent-text);
         margin-bottom: 4px;
       }
 
@@ -1664,8 +1711,14 @@ interface AppendedBibleChapter {
       .verse-inline.selected > span:first-of-type,
       .verse-row.selected .verse-text,
       .parallel-row.selected .parallel-cell > span:last-child {
-        text-decoration: underline dotted var(--accent) 2px;
+        text-decoration: underline dotted var(--accent) 1.5px;
         text-underline-offset: 0.22em;
+      }
+
+      .verse-inline.selected:not(.highlighted),
+      .verse-row.selected:not(.highlighted),
+      .parallel-row.selected:not(.highlighted) {
+        background-color: var(--accent-soft);
       }
 
       [aria-pressed]:focus-visible {
@@ -1675,22 +1728,27 @@ interface AppendedBibleChapter {
 
       .verse-inline {
         cursor: pointer;
-        border-radius: 4px;
+        border-radius: var(--radius-xs);
         padding: 2px 3px;
-        transition: background-color 120ms ease;
+        transition: background-color var(--dur-fast) var(--ease-standard);
+      }
+
+      .verse-inline:hover {
+        background-color: var(--surface-hover);
       }
 
       .verse-sup {
-        font-size: 0.7em;
-        font-weight: 700;
-        color: var(--accent);
+        font-size: 0.64em;
+        font-weight: 600;
+        color: var(--reader-muted, var(--on-surface-muted));
         margin-right: 3px;
+        line-height: 1;
         font-variant-numeric: tabular-nums;
       }
 
       .verse-mark-inline {
         font-size: 14px;
-        color: var(--accent);
+        color: var(--accent-text);
         vertical-align: middle;
         margin-left: 2px;
       }
@@ -1699,10 +1757,10 @@ interface AppendedBibleChapter {
         display: flex;
         align-items: baseline;
         gap: 10px;
-        padding: 6px 10px;
+        padding: 6px 12px;
         border-radius: var(--radius-sm);
         cursor: pointer;
-        transition: background-color 120ms ease;
+        transition: background-color var(--dur-fast) var(--ease-standard);
       }
 
       .verse-row-target {
@@ -1714,21 +1772,24 @@ interface AppendedBibleChapter {
       }
 
       .verse-row:hover {
-        background-color: color-mix(in srgb, var(--accent) 7%, transparent);
+        background-color: var(--surface-hover);
       }
 
       .verse-num {
-        font-size: 0.74em;
-        font-weight: 700;
-        color: var(--accent);
+        font-size: 0.68em;
+        font-weight: 600;
+        color: var(--reader-muted, var(--on-surface-muted));
         min-width: 22px;
+        line-height: 1.2;
         font-variant-numeric: tabular-nums;
         user-select: none;
+        flex-shrink: 0;
       }
 
       .verse-content {
         flex: 1;
         min-width: 0;
+        overflow-wrap: anywhere;
       }
 
       .verse-note-preview {
@@ -1738,7 +1799,9 @@ interface AppendedBibleChapter {
         background-color: var(--accent-soft);
         border-left: 2px solid var(--accent);
         font-size: 0.84em;
+        line-height: 1.45;
         color: var(--reader-muted, var(--on-surface-muted));
+        overflow-wrap: anywhere;
       }
 
       .verse-badges {
@@ -1752,12 +1815,19 @@ interface AppendedBibleChapter {
         display: inline-flex;
         align-items: center;
         gap: 2px;
-        padding: 2px 6px;
+        min-height: 24px;
+        padding: 2px 7px;
         border-radius: var(--radius-pill);
         background-color: var(--accent-soft);
-        color: var(--accent);
+        border: 1px solid color-mix(in srgb, var(--accent) 25%, transparent);
+        color: var(--accent-text);
         font-size: 11px;
         font-weight: 700;
+        transition: background-color var(--dur-fast) var(--ease-standard);
+      }
+
+      .mini-badge.study-badge:hover {
+        border-color: var(--accent);
       }
 
       .badge-ic {
@@ -1766,12 +1836,19 @@ interface AppendedBibleChapter {
 
       .verse-mark {
         font-size: 16px;
-        color: var(--accent);
+        color: var(--accent-text);
         flex-shrink: 0;
       }
 
       .highlighted .verse-num,
-      .highlighted .verse-sup,
+      .highlighted .verse-sup {
+        color: currentColor;
+        background-color: color-mix(in srgb, var(--scrim) 24%, transparent);
+        padding: 1px 5px;
+        border-radius: var(--radius-xs);
+        text-align: center;
+      }
+
       .highlighted .verse-mark,
       .highlighted .verse-mark-inline,
       .highlighted .verse-note-preview {

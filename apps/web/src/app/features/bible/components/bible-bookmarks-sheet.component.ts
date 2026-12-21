@@ -308,14 +308,16 @@ export interface BibleNoteEntry {
         align-items: center;
         justify-content: center;
         gap: 6px;
-        min-height: 36px;
+        min-height: 40px;
         padding: 6px 12px;
         border-radius: var(--radius-pill);
         font-size: 13px;
         font-weight: 600;
         color: var(--on-surface-muted);
         background: transparent;
-        transition: background-color 140ms ease, color 140ms ease;
+        transition:
+          background-color var(--dur-fast) var(--ease-standard),
+          color var(--dur-fast) var(--ease-standard);
       }
 
       .tab-btn .material-symbols-rounded {
@@ -339,7 +341,7 @@ export interface BibleNoteEntry {
         padding: 1px 7px;
         border-radius: var(--radius-pill);
         background-color: var(--accent-soft);
-        color: var(--accent);
+        color: var(--accent-text);
       }
 
       .tab-panel {
@@ -361,7 +363,7 @@ export interface BibleNoteEntry {
         display: flex;
         align-items: center;
         gap: 6px;
-        height: 38px;
+        height: 40px;
         padding: 0 10px;
         border-radius: var(--radius-pill);
         background-color: var(--surface-variant);
@@ -416,12 +418,12 @@ export interface BibleNoteEntry {
         display: inline-flex;
         align-items: center;
         gap: 4px;
-        height: 38px;
+        height: 40px;
         padding: 0 12px;
         border-radius: var(--radius-pill);
         font-size: 12px;
         font-weight: 600;
-        color: var(--error, var(--accent));
+        color: var(--error);
         background-color: var(--surface-variant);
         border: 1px solid var(--surface-border);
         white-space: nowrap;
@@ -433,7 +435,8 @@ export interface BibleNoteEntry {
       }
 
       .clear-all-btn:hover {
-        border-color: var(--error, var(--accent));
+        border-color: var(--error);
+        background-color: var(--error-soft);
       }
 
       .clear-all-btn:focus-visible,
@@ -471,8 +474,8 @@ export interface BibleNoteEntry {
 
       .pill-chip.danger,
       .mini-btn.danger {
-        background-color: var(--error, var(--accent));
-        color: var(--on-primary, var(--on-surface));
+        background-color: var(--error);
+        color: var(--on-error);
         border-color: transparent;
       }
 
@@ -481,7 +484,7 @@ export interface BibleNoteEntry {
         padding: 6px 12px;
         border-radius: var(--radius-sm);
         background-color: var(--accent-soft);
-        color: var(--accent);
+        color: var(--accent-text);
         font-size: 12px;
         font-weight: 600;
         text-align: center;
@@ -555,7 +558,7 @@ export interface BibleNoteEntry {
       .row-ref {
         font-size: 13px;
         font-weight: 700;
-        color: var(--accent);
+        color: var(--accent-text);
       }
 
       .row-text {
@@ -575,16 +578,16 @@ export interface BibleNoteEntry {
         display: inline-flex;
         align-items: center;
         justify-content: center;
-        width: 36px;
-        height: 36px;
+        width: 40px;
+        height: 40px;
         border-radius: 50%;
         color: var(--on-surface-muted);
         background: transparent;
       }
 
       .icon-action-btn:hover {
-        background-color: var(--surface);
-        color: var(--error, var(--accent));
+        background-color: var(--error-soft);
+        color: var(--error);
       }
 
       .inline-confirm {
@@ -595,7 +598,7 @@ export interface BibleNoteEntry {
       }
 
       .mini-btn {
-        min-height: 30px;
+        min-height: 36px;
         padding: 0 10px;
         border-radius: var(--radius-pill);
         font-size: 12px;

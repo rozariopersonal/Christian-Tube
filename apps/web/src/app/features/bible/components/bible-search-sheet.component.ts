@@ -184,8 +184,8 @@ export interface BibleSearchHit {
         display: inline-flex;
         align-items: center;
         justify-content: center;
-        width: 26px;
-        height: 26px;
+        width: 36px;
+        height: 36px;
         border-radius: 50%;
         color: var(--on-surface-muted);
         flex-shrink: 0;
@@ -258,7 +258,7 @@ export interface BibleSearchHit {
         display: inline-flex;
         align-items: center;
         gap: 6px;
-        color: var(--accent);
+        color: var(--accent-text);
         font-weight: 600;
       }
 
@@ -314,7 +314,7 @@ export interface BibleSearchHit {
         display: block;
         font-size: 12px;
         font-weight: 700;
-        color: var(--accent);
+        color: var(--accent-text);
       }
 
       .res-kind-pill {
@@ -323,7 +323,7 @@ export interface BibleSearchHit {
         padding: 1px 7px;
         border-radius: var(--radius-pill);
         background-color: var(--accent-soft);
-        color: var(--accent);
+        color: var(--accent-text);
         flex-shrink: 0;
       }
 
@@ -337,6 +337,7 @@ export interface BibleSearchHit {
       .full-results-btn {
         margin-top: 6px;
         width: 100%;
+        min-height: 44px;
         display: inline-flex;
         align-items: center;
         justify-content: center;
@@ -344,7 +345,7 @@ export interface BibleSearchHit {
         padding: 10px 14px;
         border-radius: var(--radius-pill);
         background-color: var(--accent-soft);
-        color: var(--accent);
+        color: var(--accent-text);
         font-size: 13px;
         font-weight: 600;
       }

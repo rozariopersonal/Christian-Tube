@@ -134,6 +134,7 @@ const COMPARE_IDS = ['nasb', 'kjv', 'asv', 'nlt', 'web', 'msg', 'ylt'];
         display: inline-flex;
         align-items: center;
         gap: 6px;
+        min-height: 40px;
         padding: 8px 16px;
         border-radius: var(--radius-sm);
         border: 1px solid var(--surface-border);
@@ -189,7 +190,7 @@ const COMPARE_IDS = ['nasb', 'kjv', 'asv', 'nlt', 'web', 'msg', 'ylt'];
         padding: 2px 8px;
         border-radius: var(--radius-sm);
         background-color: var(--accent-soft);
-        color: var(--accent);
+        color: var(--accent-text);
         font-size: 11px;
         font-weight: 700;
         flex-shrink: 0;
@@ -207,8 +208,8 @@ const COMPARE_IDS = ['nasb', 'kjv', 'asv', 'nlt', 'web', 'msg', 'ylt'];
         display: inline-flex;
         align-items: center;
         justify-content: center;
-        width: 30px;
-        height: 30px;
+        width: 40px;
+        height: 40px;
         border: none;
         border-radius: var(--radius-sm);
         background: transparent;
@@ -219,7 +220,7 @@ const COMPARE_IDS = ['nasb', 'kjv', 'asv', 'nlt', 'web', 'msg', 'ylt'];
 
       .copy-btn:hover {
         background-color: var(--surface);
-        color: var(--accent);
+        color: var(--accent-text);
       }
 
       .copy-btn .material-symbols-rounded {

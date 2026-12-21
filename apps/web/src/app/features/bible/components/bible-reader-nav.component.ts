@@ -65,6 +65,7 @@ import { ChangeDetectionStrategy, Component, input, output } from '@angular/core
         backdrop-filter: blur(14px);
         -webkit-backdrop-filter: blur(14px);
         border-top: 1px solid var(--reader-border, var(--surface-border));
+        box-shadow: var(--shadow-1);
       }
 
       .nav-inner {
@@ -76,8 +77,8 @@ import { ChangeDetectionStrategy, Component, input, output } from '@angular/core
       }
 
       .nav-btn {
-        width: 44px;
-        height: 44px;
+        width: 48px;
+        height: 48px;
         border-radius: var(--radius-pill);
         display: grid;
         place-items: center;
@@ -87,13 +88,13 @@ import { ChangeDetectionStrategy, Component, input, output } from '@angular/core
         cursor: pointer;
         flex-shrink: 0;
         transition:
-          background-color 140ms ease,
-          color 140ms ease;
+          background-color var(--dur-fast) var(--ease-standard),
+          color var(--dur-fast) var(--ease-standard);
       }
 
       .nav-btn:hover:not(:disabled) {
         background-color: var(--accent-soft);
-        color: var(--accent);
+        color: var(--accent-text);
       }
 
       .nav-btn:disabled {
@@ -110,9 +111,11 @@ import { ChangeDetectionStrategy, Component, input, output } from '@angular/core
       .center-meta {
         flex: 1;
         min-width: 0;
+        min-height: 48px;
         display: flex;
         flex-direction: column;
         align-items: center;
+        justify-content: center;
         gap: 1px;
         text-align: center;
         background: transparent;
@@ -124,7 +127,7 @@ import { ChangeDetectionStrategy, Component, input, output } from '@angular/core
       }
 
       .center-meta:hover {
-        background-color: color-mix(in srgb, var(--accent) 6%, transparent);
+        background-color: var(--surface-hover);
       }
 
       .ch-title {
