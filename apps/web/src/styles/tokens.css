@@ -131,6 +131,7 @@
 
   /* Z-Index Ladder */
   --z-base: 0;
+  --z-raise: 1;
   --z-sticky: 20;
   --z-topbar: 30;
   --z-sidebar: 35;

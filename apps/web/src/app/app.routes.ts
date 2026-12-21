@@ -3,7 +3,6 @@ import { CanActivateFn, Router, Routes } from '@angular/router';
 import { AuthService } from './core/auth/auth.service';
 import { MainShellComponent } from './core/layout/main-shell.component';
 import { ContentPreferencesService } from './core/services/content-preferences.service';
-import { VideoFeedComponent } from './features/videos/pages/video-feed.component';
 
 export const adminGuard: CanActivateFn = async () => {
   const auth = inject(AuthService);
@@ -38,7 +37,13 @@ export const routes: Routes = [
           return prefs.defaultRoute();
         },
       },
-      { path: 'feed', component: VideoFeedComponent },
+      {
+        path: 'feed',
+        loadComponent: () =>
+          import('./features/videos/pages/video-feed.component').then(
+            (m) => m.VideoFeedComponent,
+          ),
+      },
       {
         path: 'subscriptions',
         loadComponent: () =>

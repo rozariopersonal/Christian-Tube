@@ -63,7 +63,7 @@ import { ChangeDetectionStrategy, Component, computed, input, output } from '@an
         left: var(--sidebar-width, 0px);
         right: 0;
         bottom: var(--shell-bottom-offset, 0px);
-        z-index: 32;
+        z-index: calc(var(--z-topbar) + 2);
         background-color: color-mix(in srgb, var(--surface) 86%, transparent);
         backdrop-filter: blur(14px);
         -webkit-backdrop-filter: blur(14px);

@@ -1235,7 +1235,7 @@ interface ImageSpread {
       .reader-bar {
         position: sticky;
         top: var(--shell-top-offset);
-        z-index: 30;
+        z-index: var(--z-topbar);
         background-color: color-mix(in srgb, var(--reader-bg, var(--bg)) 90%, transparent);
         backdrop-filter: blur(12px);
         -webkit-backdrop-filter: blur(12px);
@@ -1496,7 +1496,7 @@ interface ImageSpread {
         box-shadow: var(--shadow-3);
         display: flex;
         flex-direction: column;
-        z-index: 60;
+        z-index: var(--z-drawer-backdrop);
       }
 
       .tb-menu-item {
@@ -1527,7 +1527,7 @@ interface ImageSpread {
         flex-shrink: 0;
         width: 44px;
         height: calc(100dvh - var(--shell-top-offset));
-        z-index: 25;
+        z-index: calc(var(--z-sticky) + 5);
       }
 
       .nav-shell.pinned {
@@ -1614,7 +1614,7 @@ interface ImageSpread {
         position: absolute;
         top: 0;
         left: 0;
-        z-index: 30;
+        z-index: var(--z-topbar);
         background-color: var(--reader-bg, var(--surface));
         box-shadow: 6px 0 24px color-mix(in srgb, var(--scrim) 18%, transparent);
       }
@@ -1644,7 +1644,7 @@ interface ImageSpread {
       .nav-drawer-backdrop {
         position: fixed;
         inset: 0;
-        z-index: 55;
+        z-index: var(--z-bottom-nav);
         background-color: color-mix(in srgb, var(--scrim) 42%, transparent);
         display: flex;
       }
@@ -1912,7 +1912,7 @@ interface ImageSpread {
         position: fixed;
         top: calc(var(--shell-top-offset) + 12px);
         right: 16px;
-        z-index: 40;
+        z-index: var(--z-dropdown);
         width: 40px;
         height: 40px;
         border-radius: var(--radius-pill);
@@ -2105,7 +2105,7 @@ interface ImageSpread {
         position: absolute;
         top: 50%;
         transform: translateY(-50%);
-        z-index: 12;
+        z-index: calc(var(--z-sticky) - 8);
         width: 34px;
         height: 52px;
         border-radius: var(--radius-md);

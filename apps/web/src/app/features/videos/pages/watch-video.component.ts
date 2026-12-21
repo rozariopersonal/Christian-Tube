@@ -837,7 +837,7 @@ function ensureYouTubeIframeApi(): Promise<void> {
         gap: 10px;
         padding: 20px;
         text-align: center;
-        z-index: 10;
+        z-index: calc(var(--z-sticky) - 10);
       }
 
       .ap-label {
@@ -1380,7 +1380,7 @@ function ensureYouTubeIframeApi(): Promise<void> {
         position: absolute;
         left: 4px;
         bottom: 4px;
-        z-index: 2;
+        z-index: calc(var(--z-raise) + 1);
         padding: 1px 6px;
         border-radius: var(--radius-xs);
         font-size: 10px;
@@ -1409,7 +1409,7 @@ function ensureYouTubeIframeApi(): Promise<void> {
         position: absolute;
         right: 4px;
         bottom: 4px;
-        z-index: 2;
+        z-index: calc(var(--z-raise) + 1);
         padding: 1px 5px;
         border-radius: var(--radius-xs);
         font-size: 10px;

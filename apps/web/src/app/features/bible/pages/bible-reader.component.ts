@@ -1007,7 +1007,7 @@ interface AppendedBibleChapter {
       .bible-bar {
         position: sticky;
         top: var(--shell-top-offset);
-        z-index: 30;
+        z-index: var(--z-topbar);
         border-bottom: 1px solid var(--reader-border, var(--surface-border));
       }
 
@@ -1015,7 +1015,7 @@ interface AppendedBibleChapter {
         content: '';
         position: absolute;
         inset: 0;
-        z-index: -1;
+        z-index: calc(var(--z-base) - 1);
         pointer-events: none;
         background-color: color-mix(in srgb, var(--reader-bg, var(--bg)) 90%, transparent);
         backdrop-filter: blur(12px);
@@ -1338,7 +1338,7 @@ interface AppendedBibleChapter {
         padding: 6px;
         display: flex;
         flex-direction: column;
-        z-index: 60;
+        z-index: var(--z-drawer-backdrop);
       }
 
       .menu-item {
@@ -1359,7 +1359,7 @@ interface AppendedBibleChapter {
         position: fixed;
         top: calc(var(--shell-top-offset) + 12px);
         right: 16px;
-        z-index: 40;
+        z-index: var(--z-dropdown);
         width: 40px;
         height: 40px;
         border-radius: var(--radius-pill);
@@ -1385,7 +1385,7 @@ interface AppendedBibleChapter {
         left: var(--sidebar-width, 0px);
         right: 0;
         bottom: var(--shell-bottom-offset, 0px);
-        z-index: 32;
+        z-index: calc(var(--z-topbar) + 2);
         min-height: 48px;
         padding-bottom: env(safe-area-inset-bottom, 0px);
         background-color: var(--reader-surface, var(--surface));
@@ -1562,7 +1562,7 @@ interface AppendedBibleChapter {
       .nav-drawer-backdrop {
         position: fixed;
         inset: 0;
-        z-index: 55;
+        z-index: var(--z-bottom-nav);
         background-color: color-mix(in srgb, var(--scrim) 42%, transparent);
         display: flex;
       }

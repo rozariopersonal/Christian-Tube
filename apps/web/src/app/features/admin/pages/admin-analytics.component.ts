@@ -1650,7 +1650,7 @@ const HOURS = Array.from({ length: 24 }, (_, i) => i);
         outline: var(--border-focus) solid var(--accent);
         outline-offset: 1px;
         position: relative;
-        z-index: 1;
+        z-index: var(--z-raise);
       }
 
       @media (pointer: coarse) {
