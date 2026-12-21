@@ -7,6 +7,7 @@ import {
   effect,
   inject,
   signal,
+  untracked,
 } from '@angular/core';
 import { RouterLink } from '@angular/router';
 import { ScreenClassService } from '../../../core/layout/screen-class.service';
@@ -80,6 +81,12 @@ import { SongsService } from '../services/songs.service';
             (valueChange)="onSearchChange($event)"
           />
         </div>
+      }
+
+      @if (searchingFullCatalog()) {
+        <p class="search-hint" role="status" aria-live="polite">
+          Loading full lyrics for search…
+        </p>
       }
 
       @if (songsService.loading() && songsService.songs().length === 0) {
@@ -223,6 +230,12 @@ import { SongsService } from '../services/songs.service';
 
       .compact-search-wrap {
         width: 100%;
+      }
+
+      .search-hint {
+        margin: -6px 0 0;
+        font-size: 12px;
+        color: var(--on-surface-muted);
       }
 
       .songs-grid {
@@ -372,11 +385,17 @@ export class SongsLibraryComponent implements OnInit {
   readonly query = signal('');
   readonly selectedLanguages = signal<string[]>(this.prefs.preferredLanguages());
   readonly visibleLimit = signal(60);
+  readonly searchingFullCatalog = signal(false);
   readonly skeletons = Array.from({ length: 8 });
 
   constructor() {
     effect(() => {
       this.selectedLanguages.set(this.prefs.preferredLanguages());
+    });
+    effect(() => {
+      this.query();
+      this.selectedLanguages();
+      untracked(() => this.visibleLimit.set(60));
     });
   }
 
@@ -462,14 +481,19 @@ export class SongsLibraryComponent implements OnInit {
 
   onSearchChange(val: string): void {
     this.query.set(val);
+    this.visibleLimit.set(60);
     if (val.trim().length > 0) {
-      void this.songsService.ensureFullCatalogForSearch();
+      this.searchingFullCatalog.set(true);
+      void this.songsService.ensureFullCatalogForSearch().finally(() => {
+        this.searchingFullCatalog.set(false);
+      });
     }
   }
 
   selectAllQuickLanguages(): void {
     const quick = this.quickLanguages();
     this.selectedLanguages.set(quick.length > 0 ? quick : ['All']);
+    this.visibleLimit.set(60);
   }
 
   selectLanguageChip(code: string): void {
@@ -481,12 +505,14 @@ export class SongsLibraryComponent implements OnInit {
       this.selectAllQuickLanguages();
     } else {
       this.selectedLanguages.set(next);
+      this.visibleLimit.set(60);
     }
   }
 
   resetFilters(): void {
     this.query.set('');
     this.selectedLanguages.set(['All']);
+    this.visibleLimit.set(60);
   }
 
   langLabel(code: string): string {
