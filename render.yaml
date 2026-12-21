@@ -87,10 +87,10 @@ services:
         value: v2
       - key: PROD_V2_MIGRATIONS_READY
         sync: false
-        - key: LEGACY_USER_READ_DATABASE_URL
-          sync: false
-        - key: LEGACY_USER_LOGIN_REFRESH_ENABLED
-          sync: false
+      - key: LEGACY_USER_READ_DATABASE_URL
+        sync: false
+      - key: LEGACY_USER_LOGIN_REFRESH_ENABLED
+        value: "true"
       - key: DATABASE_URL
         sync: false
       - key: DIRECT_URL
@@ -104,7 +104,9 @@ services:
       - key: AUTH_REJECT_LEGACY_GUEST_IMPERSONATION
         value: "true"
       - key: YOUTUBE_SYNC_ENABLED
-        value: "false"
+        value: "true"
+      - key: WEB_SUB_V2_SECRET
+        sync: false
       - key: SYNC_ON_BOOT
         value: "false"
       - key: CLONE_DB_ON_DEPLOY
@@ -118,9 +120,9 @@ services:
       - key: UPSTASH_VECTOR_REST_TOKEN
         sync: false
       - key: UPSTASH_VIDEO_VECTOR_NAMESPACE
-        value: videos
+        value: christian_tube_prod_v2_videos
       - key: UPSTASH_VIDEO_VECTOR_READ_ONLY
-        value: "true"
+        value: "false"
       - key: UPSTASH_RAG_NAMESPACE
         value: christian_tube_prod_v2
       - key: SERMON_UPSTASH_VECTOR_NAMESPACE

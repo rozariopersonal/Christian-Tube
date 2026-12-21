@@ -1,4 +1,5 @@
 import { youtubeCaptionAvailability } from '../youtube/video-caption-status';
+import { isIncrementalChannelSync } from './channel-sync-mode';
 import { Injectable, Logger, OnModuleInit, Optional } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { Cron, CronExpression } from '@nestjs/schedule';
@@ -441,7 +442,8 @@ export class SyncService implements OnModuleInit {
       ? `UU${channelId.substring(2)}`
       : channelId;
 
-    const isIncremental = !options.full && channel.syncStatus === 'COMPLETED' && !channel.syncCursor;
+    const isIncremental = isIncrementalChannelSync(channel.syncStatus, channel.syncCursor, options.full,
+      this.configService.get<string>('productionGeneration') === 'v2');
     let pageToken: string | undefined = (channel as any).syncCursor || undefined;
     let batchesProcessed = 0;
     let totalSyncedInRun = 0;
@@ -675,7 +677,7 @@ export class SyncService implements OnModuleInit {
       if (isIncremental && videoIds.length > 0 && videoIds.every((id) => existingIds.has(id))) {
         await this.prisma.channel.update({
           where: { id: channelId },
-          data: { lastSyncedAt: new Date() },
+          data: { lastSyncedAt: new Date(), syncStatus: 'COMPLETED', syncCursor: null },
         });
         break;
       }
@@ -724,7 +726,8 @@ export class SyncService implements OnModuleInit {
     });
     if (!channel) return;
 
-    const isIncremental = !options.full && channel.syncStatus === 'COMPLETED' && !channel.syncCursor;
+    const isIncremental = isIncrementalChannelSync(channel.syncStatus, channel.syncCursor, options.full,
+      this.configService.get<string>('productionGeneration') === 'v2');
     const maxBatches = options.maxBatches ?? 500;
     const syncedForVector: any[] = [];
     let syncedCount = 0;
@@ -958,6 +961,11 @@ export class SyncService implements OnModuleInit {
     } catch (err: any) {
       this.logger.error(`Error handling WebSub push notification payload: ${err.message}`);
     }
+  }
+
+  async processQueuedWebSubEntry(entry: WebSubEntry): Promise<void> {
+    if (!this.isSyncEnabled()) throw new Error('YouTube sync is disabled');
+    await this.processWebSubEntry(entry, true);
   }
 
   async handleRelayedWebSubPush(xmlBody: string): Promise<void> {

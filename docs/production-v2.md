@@ -1,143 +1,47 @@
-# ChristianApp production v2
+# ChristianApp production V2
 
-## Topology
+## Ownership
 
-The existing ChristianApp Render service and Neon database remain dedicated to
-installed v1 clients. ChristianApp v2 uses a separate Render service and Neon
-database. Alpha and Beta retain their existing service URLs. The app package ID
-and signing key remain unchanged for normal Android upgrades.
+V1 continues serving installed legacy clients on its existing Render service and Neon database. V2 serves upgraded clients on `christianapp-prod-v2` and its dedicated Neon endpoint. The production generation is selected in `instances/christian_tube/config.json`. Mobile and web builds must point to the same V2 origin.
 
-The active production generation is set in
-`instances/christian_tube/config.json`. Set it to `v1` to stage a legacy release.
-For v2, set `productionV2ApiBaseUrl` to the actual Render origin, or set the
-GitHub repository variable `PROD_V2_API_BASE_URL` for mobile builds. Set the
-same variable in the Vercel build environment. A Vercel `PROD_API_BASE_URL`
-override takes precedence in the web build and must agree with the mobile URL.
+| Data | V2 owner |
+| --- | --- |
+| Videos and channels | V2 YouTube WebSub subscriptions and daily YouTube reconciliation |
+| Audio | V2 YouTube processor writing directly to V2 Neon |
+| Transcripts | V2 transcriber writing directly to V2 Neon |
+| Video search | `christian_tube_prod_v2_videos` |
+| Moment search | `christian_tube_prod_v2` |
+| Cache and push queue | `ct:christian_tube_prod_v2` |
+| User state | V2 after one verified Google sign-in migration |
 
-## Provisioning and promotion
+The same external YouTube, Audio.com, Firebase and Upstash accounts may be used. Their V2 database, cache keys and vector namespaces are separate. V2 never reads the V1 catalog, processor database or shared search namespace during normal operation. The legacy reader is SELECT-only and is used for a verified user's first migration and retries for that user.
 
-1. Keep auto-deploy disabled on the legacy Render service. Pin any legacy
-   hotfix to its compatible source commit. Never deploy the v2 schema to its DB.
-2. Create a separate Neon database or branch. Configure the v2 Render service
-   with its own `DATABASE_URL`, `DIRECT_URL` and `AUTH_JWT_KEYS`. Keep all
-   credentials in Render, never in Git.
-3. Existing migration history assumes a pre-existing schema. For a brand-new
-   empty DB, run `apps/backend/scripts/bootstrap-prod-v2.cjs` from
-   `apps/backend` with `PROD_V2_BOOTSTRAP_EMPTY=true` and
-   `PROD_V2_BOOTSTRAP_HOST` set to the exact approved database hostname.
-   The script verifies emptiness, creates required extensions, pushes the
-   schema, restores the additional audio indexes and marks the historical
-   migrations as applied. It refuses populated databases. If initialization
-   fails partway, inspect the database before any recovery.
-4. Optionally seed the public catalog from the legacy DB with
-   `seed-prod-v2-catalog.cjs`. Set `SOURCE_DATABASE_URL`, `DATABASE_URL`,
-   `PROD_V2_BOOTSTRAP_HOST` and `PROD_V2_SEED_CATALOG=true`. This copies
-   allowlisted catalog fields only, excludes user-created videos, and refuses
-   nonempty target catalog tables. Review counts and playback afterwards.
-5. Set `PROD_V2_MIGRATIONS_READY=true` on v2 Render once baselining is complete.
-   The v2 container runs `prisma migrate deploy` and stops on failure.
-   Future schema changes need reviewed Prisma migration files.
-6. Set GitHub secrets `RENDER_PROD_SERVICE_ID` and
-   `RENDER_PROD_V2_SERVICE_ID` to distinct service IDs. The promotion workflow
-   selects the ID for the configured generation and refuses identical IDs.
-   Keep the Production environment approval gate enabled.
-7. Validate the v2 API, sign-in, catalog, playback, search and writes before
-   approving a production release. Deploy the web app manually with the same
-   production API origin. Existing installed v1 apps keep their embedded URL.
+## Cutover plan
 
-## Operational boundaries
+1. Verify V2 database backups and the approved Neon hostname. Confirm V1 auto-deploy remains disabled and V1 services keep their existing credentials.
+2. Run the isolated PostgreSQL migration test and the backend, processor and transcriber quality gates. Verify the PR targets `develop` and passes the merge gate.
+3. Copy matching public video vectors to the V2 namespace. Generate embeddings for documents whose V1 text differs from the V2 document. The one-time script requires explicit target approval and resumes by checking existing V2 vectors.
+4. Adopt matching Moment vectors using V2 transcripts and rebuild missing or changed chunks. The adoption script records the V2 chunk ledger only after writes succeed. It can be rerun after interruption.
+5. Provision the SELECT-only legacy reader. Configure V2's independent webhook secret, internal job secret, V2 video namespace, Moment namespace and sync flags. Leave `SYNC_ON_BOOT=false` to avoid an unbounded catalog sweep.
+6. Deploy the verified source commit to the V2 Render service. Its startup runs Prisma migrations before accepting requests. Confirm health and the expected migration status.
+7. Renew V2 WebSub subscriptions against the V2 callback. Verify a signed event reaches the durable queue, is processed, and updates V2. Run an authenticated incremental reconciliation to catch changes during cutover.
+8. Start the separate V2 processor, transcriber and chunker. Verify each container points to V2 and the V1 containers remain running. The processor's publication cutoff limits the initial audio backlog. Older pending videos can be processed explicitly.
+9. Verify video search, Moment search, audio playback, notifications and a test sign-in. Monitor queue depth, API errors, YouTube quota, vector budget and worker restarts.
 
-Legacy production owns YouTube ingestion and WebSub subscriptions. Keep
-`YOUTUBE_SYNC_ENABLED=false` and `UPSTASH_VIDEO_VECTOR_READ_ONLY=true` on V2.
-The Production V2 catalog mirror workflow copies public channels, groups, videos,
-audio, transcripts and pipeline status from legacy Neon every 15 minutes.
-It uses a durable watermark, a five-minute overlap and a transaction lock.
-Previously mirrored audio tracks are removed only when their V2 timestamp still
-matches the source. Video deletions and conflicting V2 edits require review.
-The mirror invalidates the V2 video, channel and audio cache namespaces.
+## User migration
 
-The YouTube processor can also mirror after a successful legacy sync by setting
-`PROD_V2_DATABASE_URL` on the processor host. Configure
-`PROD_V2_REDIS_REST_URL`, `PROD_V2_REDIS_REST_TOKEN` and
-`PROD_V2_CACHE_PREFIX` there for immediate V2 cache invalidation. Keep these
-credentials in the host secret store. The scheduled workflow remains the
-recovery path when the processor is offline.
+The verified Google subject identifies the legacy account. The email must match and blocked accounts remain blocked. The migration copies subscriptions, preferences, watch state, notes and bookmarks, playback, playlists and notification read state when present, owned videos and Shorts, and signed-in analytics and discovery history. Referenced channel and group records are inserted only when missing. Newer V2 state wins timestamp conflicts. Sessions, device tokens and pending upload jobs are not copied.
 
-Moment search uses the legacy `video-chunks` Upstash namespace. Mobile queries
-use the authenticated backend proxy when advertised, so the server token stays
-on Render. The video search namespace remains shared and read-only. Keep the
-transcript chunker writing to the shared Moment namespace.
+A completion receipt prevents later V1 changes from overwriting V2. A failed migration leaves a durable request for the verified account and returns a retryable sign-in response. The background retry processes only these requests. New users without a V1 account receive a completion receipt. Guest device identities cannot be safely matched to a Google account without an explicit verified linking flow. The old app continues to use V1 independently.
 
-V2 new-video notices use a durable database outbox populated only for newly
-mirrored, recent videos after initialization. Enable
-`PROD_V2_MIRROR_NOTICES_ENABLED=true` only on V2 after its backend is deployed.
-Firebase and the V2 Redis queue must be configured. Device tokens are registered
-by users signing into V2 and are not copied from legacy.
+## Worker deployment
 
-### Planned independent YouTube ingest cutover
+Build the processor and chunker images using their repository Dockerfiles. Build the transcriber image using `tools/transcriber/Dockerfile` or tag the existing compatible image as `christian-tube-transcriber:prod-v2`. The Compose file mounts the current transcriber source. Supply `V2_DATABASE_URL`, `V2_AUDIO_COM_TOKEN`, `V2_REDIS_URL`, `V2_REDIS_TOKEN`, `V2_VECTOR_URL`, `V2_VECTOR_TOKEN` and an ISO 8601 `V2_PROCESSOR_PUBLISHED_AFTER` with a timezone through the host secret store. Use `deployment/prod-v2/compose.xpu.yml` for the existing Intel XPU host. The default is CPU.
 
-The mirror remains the current writer for V2 video rows until cutover. This
-preparation does not enable direct sync or change the mirror. Before cutover:
+Run Compose with the project file `deployment/prod-v2/compose.yml`. The V2 workers have separate work volumes and do not use the V1 database. The transcriber retains the existing three-channel English and duration eligibility rules. The chunker has a daily vector budget and retries pending work.
 
-1. Verify V2's YouTube API credentials, active channel list, distinct database and
-   cache, and exact V2 callback origin. Do not copy legacy secrets into the repo.
-   V2 must not fall back to the legacy callback.
-2. Stop both legacy-to-V2 video writers: the scheduled catalog mirror and the
-   optional post-sync worker mirror. Split catalog ownership first so standalone
-   audio still syncs, audio relations remain valid, and transcription and search
-   remain available. Preserve existing V2 catalog rows and leave legacy ingest
-   and Alpha unchanged.
-3. Enable V2 ingestion using the protected production process. Establish a
-   V2-specific callback and verify a real YouTube subscription handshake. If
-   using a queue for Render cold starts, use a separate V2 relay and queue, not
-   the Alpha relay. Verify that V2 processes an upload into its own database,
-   shows it in the feed, and does not produce duplicate notices.
-4. Treat the mirror and direct V2 ingestion as mutually exclusive video writers.
-   To roll back, stop direct V2 ingest first, then restore the scoped legacy
-   video mirror only if needed. Never reinitialize or wipe V2.
+## Monitoring and recovery
 
-## Migrating production data
+Check Render health, signed WebSub subscription logs, the `ProductionV2WebSubDelivery` and `LegacyUserMigrationRequest` queues, `VideoPipelineStatus`, `TranscriptChunkerVideo` and Upstash namespace counts. Check the V2 API's authenticated Moment proxy and search results. Firebase Admin credentials must be valid for the installed app's Firebase project, and devices register their V2 tokens after sign-in. YouTube uploads require a valid OAuth refresh token for the configured Shorts channel.
 
-Run `apps/backend/scripts/migrate-prod-v1-to-v2.cjs` from `apps/backend` after
-initializing the v2 schema. Supply `SOURCE_DATABASE_URL` for v1, `DATABASE_URL`
-for v2, and `PROD_V2_MIGRATION_HOST` with the exact v2 hostname. The default
-run checks the schemas and account identities and reports source counts.
-Set `PROD_V2_MIGRATION_APPLY=true` to write. Supply credentials through the
-environment and keep them out of logs and Git.
-
-The source is read in a consistent, read-only snapshot. Destination batches
-commit independently, so a failed run can be retried. Accounts retain their
-IDs and existing v2 identities are checked for conflicts. A blocked v1 account
-remains blocked in v2. User preferences merge by field timestamp, and supported
-user records use their update timestamps. Catalog and study records already
-present in v2 are retained. Microfeed items match by reference, engine and
-translation, with counters merged by maximum. Review the reported counts and
-validate sign-in, history and playback after running.
-
-The default scope includes catalog, transcripts, sentences, study data,
-microfeed, user records and analytics. Set `PROD_V2_MIGRATION_SCOPE=users`
-to refresh accounts and associated user data before rollout. Sessions, push
-device tokens, local worker state and active short-generation requests are
-excluded. Users must sign in again on v2. Guest identities need an authenticated
-linking mechanism for continuity across installations.
-
-The public sermon vector namespace can be copied separately using
-`apps/backend/scripts/migrate-prod-v2-vectors.cjs`. Supply
-`UPSTASH_VECTOR_REST_URL` and `UPSTASH_VECTOR_REST_TOKEN` for the shared
-hybrid index. The default run reports counts. Set
-`PROD_V2_VECTOR_MIGRATION_APPLY=true` and
-`PROD_V2_VECTOR_MIGRATION_TARGET=christian_tube_prod_v2` to copy the
-`video-chunks` namespace. The script preserves embeddings, data and metadata,
-verifies IDs after each batch, and can be rerun. It overwrites matching IDs in
-the dedicated v2 namespace. Review Upstash usage and namespace counts after
-the copy. The public video search namespace remains shared and read-only on v2.
-
-This is a one-way snapshot migration. Changes and deletions in v1 after the
-snapshot do not automatically propagate. Agree on a final cutover or repeat-run
-schedule while both services accept writes. Hard deletions and conflicting
-identities require separate review.
-
-The existing Beta reset workflow targets the legacy staging branch. Configure
-a separate v2 staging database and update the reset source and target together
-before using Beta to validate v2 schema changes. Never point staging at either
-production database. A Neon restore replaces its destination contents.
+If the V2 deployment fails, keep V1 running. Disable V2 sync and stop only the V2 worker project while investigating. Preserve V2 database and vector data. Re-deploy the last compatible V2 commit with matching environment settings. Never point V2 at V1's database or restore scheduled bulk mirroring. Reconcile missed videos from YouTube after recovery.

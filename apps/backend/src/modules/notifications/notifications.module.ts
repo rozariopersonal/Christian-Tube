@@ -6,7 +6,6 @@ import { AuthModule } from '../auth/auth.module';
 import { AdminPushService } from './admin-push.service';
 import { FirebaseAdminService } from './firebase-admin.service';
 import { VideoPushService } from './video-push.service';
-import { ProductionCatalogNoticeService } from './production-catalog-notice.service';
 import {
   AdminNotificationsController,
   ArticleNoticeIngestController,
@@ -16,7 +15,7 @@ import {
 @Module({
   imports: [AuthModule],
   controllers: [NotificationsController, AdminNotificationsController, ArticleNoticeIngestController],
-  providers: [FirebaseAdminService, VideoPushService, ProductionCatalogNoticeService, AdminPushService, ChannelNoticesService, ArticleNoticesService, AudioNoticesService],
+  providers: [FirebaseAdminService, VideoPushService, AdminPushService, ChannelNoticesService, ArticleNoticesService, AudioNoticesService],
   exports: [FirebaseAdminService, VideoPushService, AdminPushService, ChannelNoticesService],
 })
 export class NotificationsModule {}

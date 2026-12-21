@@ -20,6 +20,7 @@ import { ConfigService } from '@nestjs/config';
 import { Response } from 'express';
 import { SyncService } from './sync.service';
 import { InvalidWebSubPayload } from './websub-relay';
+import { ProductionV2WebSubService } from './production-v2-websub.service';
 
 @Controller(['sync', 'youtube', 'api/sync', 'api/youtube'])
 export class SyncController {
@@ -28,18 +29,32 @@ export class SyncController {
   constructor(
     private readonly syncService: SyncService,
     private readonly configService: ConfigService,
+    private readonly productionV2: ProductionV2WebSubService,
   ) {}
+
+  private authorizeV2Job(secret?: string): void {
+    if (!this.productionV2.isV2()) return;
+    const expected = this.configService.get<string>('internalJobSecret') || '';
+    const candidate = Buffer.from(secret || '');
+    const key = Buffer.from(expected);
+    if (!key.length || candidate.length !== key.length || !timingSafeEqual(candidate, key)) {
+      throw new UnauthorizedException('Invalid job secret');
+    }
+  }
 
   /**
    * Google WebSub Verification Handshake (GET)
    */
   @Get(['webhook', 'webhooks'])
-  verifyWebSubSubscription(
+  async verifyWebSubSubscription(
     @Query('hub.mode') mode?: string,
     @Query('hub.challenge') challenge?: string,
     @Query('hub.topic') topic?: string,
     @Res() res?: Response,
   ) {
+    if (this.productionV2.isV2() && !(await this.productionV2.validChallenge(mode, topic))) {
+      return res ? res.status(404).send() : '';
+    }
     this.logger.log(`Google WebSub verification challenge (mode: ${mode}, topic: ${topic})`);
     if (challenge && res) {
       return res.status(200).send(challenge);
@@ -57,6 +72,19 @@ export class SyncController {
     @Res() res: Response,
   ) {
     const rawXml = typeof body === 'string' ? body : (req.rawBody || JSON.stringify(body));
+    if (this.productionV2.isV2()) {
+      if (!this.syncService.isSyncEnabled()) throw new ServiceUnavailableException('YouTube sync is disabled');
+      if (typeof rawXml !== 'string' || !this.productionV2.verify(rawXml, req.headers['x-hub-signature'])) {
+        throw new UnauthorizedException('Invalid WebSub signature');
+      }
+      try {
+        await this.productionV2.enqueue(rawXml);
+      } catch (error) {
+        if (error instanceof InvalidWebSubPayload) throw new BadRequestException('Invalid Atom event');
+        throw new ServiceUnavailableException('WebSub event must be retried');
+      }
+      return res.status(204).send();
+    }
     this.logger.log('Incoming Google WebSub real-time video push notification received.');
 
     this.syncService.handleWebSubPushNotification(rawXml).catch((err) => {
@@ -75,6 +103,7 @@ export class SyncController {
     @Headers('x-websub-relay-secret') secret?: string,
     @Body() body?: unknown,
   ): Promise<{ accepted: true }> {
+    if (this.productionV2.isV2()) throw new NotFoundException();
     const expected = process.env.WEB_SUB_RELAY_SECRET;
     if (!expected) throw new NotFoundException();
     const candidate = Buffer.from(typeof secret === 'string' ? secret : '');
@@ -113,6 +142,7 @@ export class SyncController {
     @Query('enabled') enabledQuery?: string,
     @Body() body?: { enabled?: boolean },
   ) {
+    this.authorizeV2Job(secret);
     const internalSecret = this.configService.get<string>('internalJobSecret');
     if (internalSecret && secret !== internalSecret) {
       throw new UnauthorizedException('Invalid job secret');
@@ -142,6 +172,7 @@ export class SyncController {
     @Query('force') force?: string,
     @Query('full') full?: string,
   ) {
+    this.authorizeV2Job(secret);
     const internalSecret = this.configService.get<string>('internalJobSecret');
     if (internalSecret && secret && secret !== internalSecret) {
       throw new UnauthorizedException('Invalid job secret');
@@ -178,7 +209,9 @@ export class SyncController {
     @Param('id') id: string,
     @Query('force') force?: string,
     @Query('full') full?: string,
+    @Headers('x-job-secret') secret?: string,
   ) {
+    this.authorizeV2Job(secret);
     const isForced = force === 'true';
     const isFull = full === 'true' || full === '1';
     if (!isForced && !this.syncService.isSyncEnabled()) {
@@ -206,7 +239,9 @@ export class SyncController {
    * Manual trigger to sync a single newly uploaded video
    */
   @Post('video/:id')
-  async triggerVideoSync(@Param('id') id: string, @Query('force') force?: string) {
+  async triggerVideoSync(@Param('id') id: string, @Query('force') force?: string,
+    @Headers('x-job-secret') secret?: string) {
+    this.authorizeV2Job(secret);
     const isForced = force === 'true';
     if (!isForced && !this.syncService.isSyncEnabled()) {
       return {
@@ -232,6 +267,7 @@ export class SyncController {
   @Get('backfill')
   @Post('backfill')
   async triggerBackfill(@Headers('x-job-secret') secret?: string) {
+    this.authorizeV2Job(secret);
     const internalSecret = this.configService.get<string>('internalJobSecret');
     if (internalSecret && secret && secret !== internalSecret) {
       throw new UnauthorizedException('Invalid job secret');

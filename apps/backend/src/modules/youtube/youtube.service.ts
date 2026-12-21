@@ -961,6 +961,10 @@ export class YoutubeService {
         this.logger.warn('Skipping V2 WebSub subscription: V2 callback origin is not configured');
         return false;
       }
+      if (isProductionV2 && !process.env.WEB_SUB_V2_SECRET) {
+        this.logger.warn('Skipping V2 WebSub subscription: signing secret is missing');
+        return false;
+      }
       const apiBaseUrl = configuredOrigin || 'https://christianapp-zjdh.onrender.com';
       const callbackUrl = `${apiBaseUrl.replace(/\/$/, '')}/sync/webhook`;
       const topicUrl = `https://www.youtube.com/xml/feeds/videos.xml?channel_id=${channelId}`;
@@ -972,6 +976,7 @@ export class YoutubeService {
         'hub.lease_seconds': '864000', // 10 days
       });
 
+      if (isProductionV2) params.set('hub.secret', process.env.WEB_SUB_V2_SECRET);
       const res = await axios.post('https://pubsubhubbub.appspot.com/subscribe', params.toString(), {
         headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
         timeout: 10000,

@@ -83,7 +83,7 @@ export class VideoPushService {
     const syncCfg = this.configService.get<boolean>('youtubeSyncEnabled');
     const syncEnabled =
       syncCfg !== undefined ? syncCfg : process.env.YOUTUBE_SYNC_ENABLED !== 'false';
-    if (!syncEnabled && process.env.PROD_V2_MIRROR_NOTICES_ENABLED !== 'true') return false;
+    if (!syncEnabled) return false;
     return process.env.VIDEO_PUSH_NOTIFICATIONS_ENABLED !== 'false';
   }
 

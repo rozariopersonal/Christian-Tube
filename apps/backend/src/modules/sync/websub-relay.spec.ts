@@ -41,7 +41,7 @@ function fixtures() {
   const push = { notifyNewVideoIfEligible: jest.fn().mockResolvedValue(undefined) };
   const config = { get: jest.fn() };
   const sync = new SyncService(config as any, prisma as any, youtube as any, undefined, undefined, push as any);
-  const controller = new SyncController(sync, config as any);
+  const controller = new SyncController(sync, config as any, { isV2: () => false } as any);
   return { controller, sync, prisma, youtube, push, saved, pending };
 }
 
