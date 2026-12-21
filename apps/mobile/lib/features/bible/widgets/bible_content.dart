@@ -130,6 +130,8 @@ class BibleContent extends StatelessWidget {
             return false;
           },
           child: ScrollablePositionedList.builder(
+          key: ValueKey((version.shortname, isWholeBible)),
+          initialScrollIndex: controller.initialReaderRow.clamp(0, itemCount - 1),
           itemScrollController: itemScrollController,
           itemPositionsListener: itemPositionsListener,
           itemCount: itemCount,
