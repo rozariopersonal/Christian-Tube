@@ -1309,7 +1309,18 @@ interface ImageSpread {
 
       .tb-step-btn:hover:not(:disabled) {
         background-color: var(--accent-soft);
-        color: var(--accent);
+        color: var(--accent-text);
+      }
+
+      .tb-step-btn:focus-visible,
+      .tb-font-btn:focus-visible,
+      .tb-action-btn:focus-visible,
+      .tb-menu-item:focus-visible,
+      .load-prev-btn:focus-visible,
+      .exit-focus-btn:focus-visible,
+      .scripture-link:focus-visible {
+        outline: 2px solid var(--accent);
+        outline-offset: 2px;
       }
 
       .tb-step-btn:disabled {
@@ -1353,7 +1364,7 @@ interface ImageSpread {
 
       .tb-font-btn:hover {
         background-color: var(--accent-soft);
-        color: var(--accent);
+        color: var(--accent-text);
       }
 
       .tb-font-val {
@@ -1687,7 +1698,7 @@ interface ImageSpread {
 
       .load-prev-btn:hover {
         border-color: var(--accent);
-        color: var(--accent);
+        color: var(--accent-text);
       }
 
       .load-prev-btn .material-symbols-rounded {
@@ -2066,7 +2077,7 @@ interface ImageSpread {
         font-weight: 700;
         letter-spacing: 0.06em;
         text-transform: uppercase;
-        color: var(--accent);
+        color: var(--accent-text);
         margin-bottom: 6px;
       }
 
@@ -2149,11 +2160,12 @@ interface ImageSpread {
       }
 
       .scripture-link {
-        color: var(--accent);
+        color: var(--accent-text);
         text-decoration: underline;
         text-decoration-style: dotted;
         text-underline-offset: 3px;
         font-weight: 600;
+        border-radius: var(--radius-xs);
       }
 
       .scripture-link:hover {

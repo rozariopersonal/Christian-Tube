@@ -251,6 +251,7 @@ interface SubjectShelf {
       .books-page {
         padding-top: 16px;
         padding-bottom: 32px;
+        min-width: 0;
       }
 
       .page-head {
@@ -313,8 +314,9 @@ interface SubjectShelf {
       }
 
       .search-box {
-        flex: 1;
-        min-width: 200px;
+        flex: 1 1 200px;
+        min-width: 0;
+        width: 100%;
         display: flex;
         align-items: center;
         gap: 8px;
@@ -323,6 +325,18 @@ interface SubjectShelf {
         background-color: var(--surface);
         border: 1px solid var(--surface-border);
         border-radius: var(--radius-md);
+        transition: border-color var(--dur-fast) var(--ease-standard);
+      }
+
+      .search-box:focus-within {
+        border-color: var(--accent);
+        outline: 2px solid var(--accent-soft);
+        outline-offset: 1px;
+      }
+
+      .pill-chip:focus-visible {
+        outline: 2px solid var(--accent);
+        outline-offset: 2px;
       }
 
       .search-box input {
@@ -368,27 +382,49 @@ interface SubjectShelf {
 
       .recent-row {
         display: flex;
-        gap: 12px;
+        gap: 14px;
         overflow-x: auto;
-        padding-bottom: 4px;
+        padding: 2px 2px 8px;
+        max-width: 100%;
+        min-width: 0;
+        scrollbar-width: thin;
       }
 
       .recent-card {
-        flex: 0 0 220px;
+        flex: 0 0 min(240px, 84vw);
         display: flex;
-        gap: 10px;
-        padding: 10px;
+        gap: 12px;
+        padding: 12px;
         background-color: var(--surface);
         border: 1px solid var(--surface-border);
         border-radius: var(--radius-md);
         align-items: center;
+        text-decoration: none;
+        color: inherit;
+        transition:
+          border-color var(--dur-fast) var(--ease-standard),
+          box-shadow var(--dur-fast) var(--ease-standard),
+          transform var(--dur-fast) var(--ease-standard);
+      }
+
+      .recent-card:hover {
+        border-color: color-mix(in srgb, var(--accent) 45%, var(--surface-border));
+        box-shadow: var(--shadow-1);
+        transform: translateY(-1px);
+      }
+
+      .recent-card:focus-visible {
+        outline: 2px solid var(--accent);
+        outline-offset: 2px;
       }
 
       .recent-cover {
-        width: 44px;
-        height: 62px;
+        width: 46px;
+        height: 68px;
         object-fit: cover;
-        border-radius: 4px;
+        border-radius: var(--radius-xs);
+        border: 1px solid var(--surface-border);
+        background-color: var(--surface-variant);
         flex-shrink: 0;
       }
 
@@ -409,7 +445,7 @@ interface SubjectShelf {
 
       .recent-progress-track {
         height: 4px;
-        border-radius: 999px;
+        border-radius: var(--radius-pill);
         background-color: var(--surface-variant);
         overflow: hidden;
         margin-top: 2px;
@@ -417,8 +453,9 @@ interface SubjectShelf {
 
       .recent-progress-fill {
         height: 100%;
-        border-radius: 999px;
+        border-radius: var(--radius-pill);
         background-color: var(--accent);
+        transition: width var(--dur-normal) var(--ease-standard);
       }
 
       .muted {
@@ -439,8 +476,8 @@ interface SubjectShelf {
 
       .books-grid {
         display: grid;
-        grid-template-columns: repeat(auto-fill, minmax(132px, 1fr));
-        gap: 18px 14px;
+        grid-template-columns: repeat(auto-fill, minmax(min(132px, 100%), 1fr));
+        gap: 20px 14px;
       }
 
       .skeleton-card {

@@ -214,9 +214,10 @@ export interface ArticleYearGroup {
       .articles-page {
         padding-top: 16px;
         padding-bottom: 32px;
+        min-width: 0;
       }
-      .collection-filters { display:flex; flex-wrap:wrap; gap:8px; margin-bottom:12px; }
-      .status-filters { display:flex; justify-content:space-between; align-items:center; gap:8px; flex-wrap:wrap; margin-bottom:12px; }
+      .collection-filters { display:flex; flex-wrap:wrap; align-items:center; gap:8px; margin-bottom:12px; }
+      .status-filters { display:flex; justify-content:flex-start; align-items:center; gap:8px; flex-wrap:wrap; margin-bottom:12px; }
       .lang-strip .material-symbols-rounded { font-size:16px; vertical-align:middle; }
 
       .page-head {
@@ -260,16 +261,23 @@ export interface ArticleYearGroup {
         height: 34px;
         padding: 0;
         border: 1px solid var(--surface-border);
-        border-radius: var(--radius-full);
+        border-radius: var(--radius-pill);
         background: var(--surface);
         color: var(--on-surface);
         cursor: pointer;
-        transition: border-color 150ms ease, color 150ms ease;
+        transition: border-color var(--dur-fast) var(--ease-standard), color var(--dur-fast) var(--ease-standard);
       }
 
       .refresh-btn:hover:not(:disabled) {
         border-color: var(--accent);
-        color: var(--accent);
+        color: var(--accent-text);
+      }
+
+      .refresh-btn:focus-visible,
+      .pill-chip:focus-visible,
+      .article-title:focus-visible {
+        outline: 2px solid var(--accent);
+        outline-offset: 2px;
       }
 
       .refresh-btn:disabled {
@@ -301,18 +309,18 @@ export interface ArticleYearGroup {
       }
 
       .year-group {
-        margin-top: 16px;
+        margin-top: 24px;
       }
 
       .year-group:first-of-type {
-        margin-top: 4px;
+        margin-top: 8px;
       }
 
       .year-heading {
         display: flex;
         align-items: center;
         gap: 8px;
-        margin-bottom: 10px;
+        margin-bottom: 12px;
       }
 
       .year-heading h2 {
@@ -329,11 +337,12 @@ export interface ArticleYearGroup {
         min-width: 24px;
         height: 20px;
         padding: 0 7px;
-        border-radius: var(--radius-full);
+        border-radius: var(--radius-pill);
         background: var(--surface-variant);
         color: var(--on-surface-muted);
         font-size: 12px;
         font-weight: 600;
+        font-variant-numeric: tabular-nums;
       }
 
       .header-filters {
@@ -346,8 +355,9 @@ export interface ArticleYearGroup {
       }
 
       .search-box {
-        flex: 1;
-        min-width: 200px;
+        flex: 1 1 200px;
+        min-width: 0;
+        width: 100%;
         display: flex;
         align-items: center;
         gap: 8px;
@@ -356,6 +366,13 @@ export interface ArticleYearGroup {
         background-color: var(--surface);
         border: 1px solid var(--surface-border);
         border-radius: var(--radius-md);
+        transition: border-color var(--dur-fast) var(--ease-standard);
+      }
+
+      .search-box:focus-within {
+        border-color: var(--accent);
+        outline: 2px solid var(--accent-soft);
+        outline-offset: 1px;
       }
 
       .search-box input {
@@ -394,26 +411,29 @@ export interface ArticleYearGroup {
 
       .articles-grid {
         display: grid;
-        grid-template-columns: repeat(auto-fill, minmax(280px, 1fr));
+        grid-template-columns: repeat(auto-fill, minmax(min(280px, 100%), 1fr));
         gap: 14px;
       }
 
       .article-card {
         display: grid;
         grid-template-columns: auto minmax(0, 1fr);
-        gap: 8px;
+        gap: 8px 10px;
         padding: 14px 16px;
-        border-radius: var(--radius-md);
+        border-radius: var(--radius-lg);
         background-color: var(--surface);
         border: 1px solid var(--surface-border);
-        transition: border-color 150ms ease;
+        transition:
+          border-color var(--dur-fast) var(--ease-standard),
+          box-shadow var(--dur-fast) var(--ease-standard);
       }
 
       .article-card > app-article-progress { grid-row:span 2; align-self:center; }
-      .article-heading { display:flex; align-items:flex-start; }
+      .article-heading { display:flex; align-items:flex-start; min-width: 0; }
 
       .article-card:hover {
-        border-color: var(--accent);
+        border-color: color-mix(in srgb, var(--accent) 45%, var(--surface-border));
+        box-shadow: var(--shadow-1);
       }
 
       .card-top {
@@ -433,7 +453,7 @@ export interface ArticleYearGroup {
         padding: 2px 7px;
         border-radius: var(--radius-sm);
         background-color: var(--accent-soft);
-        color: var(--accent);
+        color: var(--accent-text);
         font-size: 11px;
         font-weight: 700;
       }
@@ -456,7 +476,7 @@ export interface ArticleYearGroup {
         gap: 4px;
         font-size: 12px;
         font-weight: 600;
-        color: var(--accent);
+        color: var(--accent-text);
       }
 
       .arrow {
@@ -483,7 +503,7 @@ export interface ArticleYearGroup {
       .sk-pill {
         width: 82px;
         height: 20px;
-        border-radius: var(--radius-full);
+        border-radius: var(--radius-pill);
         background: var(--surface-variant);
       }
 

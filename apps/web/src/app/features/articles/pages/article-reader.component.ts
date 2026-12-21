@@ -487,7 +487,19 @@ import { ToastService } from '../../../shared/ui/toast.service';
 
       .tb-font-btn:hover {
         background-color: var(--accent-soft);
-        color: var(--accent);
+        color: var(--accent-text);
+      }
+
+      .tb-font-btn:focus-visible,
+      .tb-action-btn:focus-visible,
+      .tb-menu-item:focus-visible,
+      .icon-btn:focus-visible,
+      .exit-focus-btn:focus-visible,
+      .scripture-link:focus-visible,
+      .retry-btn:focus-visible,
+      .footer-share-btn:focus-visible {
+        outline: 2px solid var(--accent);
+        outline-offset: 2px;
       }
 
       .tb-font-val {
@@ -718,7 +730,7 @@ import { ToastService } from '../../../shared/ui/toast.service';
         font-weight: 700;
         letter-spacing: 0.06em;
         text-transform: uppercase;
-        color: var(--accent);
+        color: var(--accent-text);
         margin-bottom: 6px;
       }
 
@@ -791,7 +803,7 @@ import { ToastService } from '../../../shared/ui/toast.service';
       .sk-eyebrow {
         width: 140px;
         height: 20px;
-        border-radius: var(--radius-full);
+        border-radius: var(--radius-pill);
         background: var(--surface-variant);
       }
 
@@ -829,11 +841,12 @@ import { ToastService } from '../../../shared/ui/toast.service';
       }
 
       .scripture-link {
-        color: var(--accent);
+        color: var(--accent-text);
         text-decoration: underline;
         text-decoration-style: dotted;
         text-underline-offset: 3px;
         font-weight: 600;
+        border-radius: var(--radius-xs);
       }
 
       .reading-progress-track {
@@ -842,7 +855,7 @@ import { ToastService } from '../../../shared/ui/toast.service';
         z-index: 29;
         width: 100%;
         height: 3px;
-        background-color: color-mix(in srgb, var(--surface-border) 45%, transparent);
+        background-color: var(--surface-variant);
         overflow: hidden;
         pointer-events: none;
         flex-shrink: 0;
@@ -864,8 +877,9 @@ import { ToastService } from '../../../shared/ui/toast.service';
       .reading-progress-fill {
         height: 100%;
         width: 0;
+        border-radius: 0 var(--radius-pill) var(--radius-pill) 0;
         background-color: var(--accent);
-        transition: width 160ms ease-out;
+        transition: width var(--dur-fast) var(--ease-standard);
       }
 
       .error-state {
@@ -915,12 +929,13 @@ import { ToastService } from '../../../shared/ui/toast.service';
       }
 
       .article-footer {
-        margin-top: 28px;
-        padding-top: 16px;
+        margin-top: 32px;
+        padding: 18px 0 8px;
         border-top: 1px solid var(--reader-border, var(--surface-border));
         display: flex;
         align-items: center;
         justify-content: space-between;
+        flex-wrap: wrap;
         gap: 12px;
         break-inside: avoid;
       }
@@ -935,7 +950,7 @@ import { ToastService } from '../../../shared/ui/toast.service';
         display: inline-flex;
         align-items: center;
         gap: 6px;
-        padding: 6px 12px;
+        padding: 8px 14px;
         border-radius: var(--radius-pill);
         background: transparent;
         color: var(--accent-text, var(--accent));
@@ -943,10 +958,11 @@ import { ToastService } from '../../../shared/ui/toast.service';
         font-weight: 600;
         cursor: pointer;
         border: none;
+        transition: background-color var(--dur-fast) var(--ease-standard);
       }
 
       .footer-share-btn:hover {
-        background-color: color-mix(in srgb, var(--accent) 10%, transparent);
+        background-color: var(--accent-soft);
       }
 
       .footer-share-btn .material-symbols-rounded {
