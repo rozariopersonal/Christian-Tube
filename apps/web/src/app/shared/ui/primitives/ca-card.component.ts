@@ -73,6 +73,10 @@ export type CaCardPadding = 'none' | 'sm' | 'md' | 'lg';
         background-color: var(--surface-hover);
         border-color: var(--surface-border-strong);
       }
+      .is-interactive:focus-visible {
+        outline: var(--border-focus) solid var(--accent);
+        outline-offset: 2px;
+      }
 
       .is-selected {
         border-color: var(--accent);

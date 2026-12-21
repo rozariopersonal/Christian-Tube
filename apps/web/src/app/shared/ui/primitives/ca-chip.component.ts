@@ -61,7 +61,7 @@ export type CaChipSize = 'sm' | 'md';
       }
 
       .size-sm {
-        height: 32px;
+        min-height: var(--control-sm, 32px);
         --ca-chip-padding: var(--space-3);
         font-size: var(--text-label-md);
       }
@@ -70,12 +70,24 @@ export type CaChipSize = 'sm' | 'md';
       }
 
       .size-md {
-        height: 36px;
+        min-height: 36px;
         --ca-chip-padding: 14px;
         font-size: var(--text-label-lg);
       }
       .size-md .chip-icon {
         font-size: 18px;
+      }
+
+      @media (pointer: coarse) {
+        .size-sm,
+        .size-md {
+          min-height: var(--touch-desktop, 40px);
+        }
+
+        .chip-remove {
+          width: 28px;
+          height: 28px;
+        }
       }
 
       .ca-chip:hover:not(.is-disabled) {
@@ -111,6 +123,12 @@ export type CaChipSize = 'sm' | 'md';
         font: inherit;
       }
 
+      .chip-main:focus-visible,
+      .chip-remove:focus-visible {
+        outline: var(--border-focus) solid var(--accent);
+        outline-offset: 2px;
+      }
+
       .chip-main:disabled {
         cursor: not-allowed;
       }
@@ -129,9 +147,9 @@ export type CaChipSize = 'sm' | 'md';
         display: inline-flex;
         align-items: center;
         justify-content: center;
-        width: 18px;
-        height: 18px;
-        margin-inline-end: calc(var(--ca-chip-padding) - 4px);
+        width: 22px;
+        height: 22px;
+        margin-inline-end: calc(var(--ca-chip-padding) - 6px);
         border-radius: 50%;
         color: inherit;
       }

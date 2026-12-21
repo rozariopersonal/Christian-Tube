@@ -201,8 +201,14 @@ import { VideoWatchedOverlaysComponent } from './video-watched-overlays.componen
         transition: transform 220ms ease;
       }
 
-      .video-card:hover .thumb {
+      .video-card:hover .thumb,
+      .thumb-wrap:focus-visible .thumb {
         transform: scale(1.03);
+      }
+
+      .thumb-wrap:focus-visible {
+        outline: var(--border-focus) solid var(--accent);
+        outline-offset: 2px;
       }
 
       .badge {
@@ -219,6 +225,15 @@ import { VideoWatchedOverlaysComponent } from './video-watched-overlays.componen
 
       .avatar-link {
         flex-shrink: 0;
+        display: inline-flex;
+        border-radius: var(--radius-pill);
+      }
+
+      .avatar-link:focus-visible,
+      .title-link:focus-visible,
+      .channel-link:focus-visible {
+        outline: var(--border-focus) solid var(--accent);
+        outline-offset: 2px;
       }
 
       .meta-text {
@@ -228,6 +243,7 @@ import { VideoWatchedOverlaysComponent } from './video-watched-overlays.componen
 
       .title-link {
         display: block;
+        border-radius: var(--radius-xs);
       }
 
       .title {
@@ -274,8 +290,8 @@ import { VideoWatchedOverlaysComponent } from './video-watched-overlays.componen
 
       .quick-btn,
       .more-btn {
-        width: 28px;
-        height: 28px;
+        width: var(--control-sm, 32px);
+        height: var(--control-sm, 32px);
         border-radius: var(--radius-pill);
         display: grid;
         place-items: center;
@@ -285,6 +301,13 @@ import { VideoWatchedOverlaysComponent } from './video-watched-overlays.componen
           background-color var(--dur-fast) var(--ease-standard),
           color var(--dur-fast) var(--ease-standard),
           opacity var(--dur-fast) var(--ease-standard);
+      }
+
+      .quick-btn:focus-visible,
+      .more-btn:focus-visible {
+        outline: var(--border-focus) solid var(--accent);
+        outline-offset: 2px;
+        opacity: 1;
       }
 
       .quick-btn:hover,
@@ -334,10 +357,16 @@ import { VideoWatchedOverlaysComponent } from './video-watched-overlays.componen
         display: flex;
         align-items: center;
         gap: 10px;
+        min-height: 36px;
         padding: 8px 10px;
         border-radius: var(--radius-sm);
         font-size: 13px;
-        text-align: left;
+        text-align: start;
+      }
+
+      .card-menu-item:focus-visible {
+        outline: var(--border-focus) solid var(--accent);
+        outline-offset: -2px;
       }
 
       .card-menu-item:hover {
