@@ -85,6 +85,22 @@ describe('SyncService private video safeguards', () => {
     expect(prisma.video.upsert).toHaveBeenCalledWith(expect.objectContaining({ where: { id: entry.videoId } }));
   });
 
+  it('preserves existing metadata when a public channel listing supplies partial details', async () => {
+    const { service, prisma, youtubeService } = makeSyncService({ productionGeneration: 'v2' });
+    const entry = { videoId: 'abcdefghijk', channelId: 'UC' + 'a'.repeat(22), title: 'Video', publishedAt: new Date() };
+    const item = { partialMetadata: true, snippet: { channelId: entry.channelId, title: 'Video', liveBroadcastContent: 'none' },
+      contentDetails: { duration: 'PT60S' }, statistics: {} };
+    prisma.channel.findUnique.mockResolvedValue({ id: entry.channelId, name: 'Channel', isActive: true });
+    prisma.video.findUnique.mockResolvedValue({ id: entry.videoId, channelId: entry.channelId });
+    (prisma as any).webSubPushPending = { findUnique: jest.fn().mockResolvedValue(null) };
+    (prisma as any).$transaction = jest.fn(async (fn) => fn(prisma));
+    youtubeService.verifyVideosVisibility.mockResolvedValue(new Map([[entry.videoId, { status: 'error' }]]));
+    youtubeService.fetchPublicWebSubVideo.mockResolvedValue(item as any);
+    await service.processQueuedWebSubEntry(entry);
+    const update = prisma.video.upsert.mock.calls[0][0].update;
+    expect(update).toMatchObject({ description: undefined, metadata: undefined, viewCount: undefined });
+  });
+
   it('keeps an unverified V2 event pending and leaves V1 behavior unchanged', async () => {
     const entry = { videoId: 'abcdefghijk', channelId: 'UC' + 'a'.repeat(22), title: 'Video', publishedAt: new Date() };
     for (const generation of ['v2', 'v1']) {

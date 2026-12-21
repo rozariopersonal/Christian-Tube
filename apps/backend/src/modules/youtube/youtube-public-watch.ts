@@ -22,6 +22,33 @@ function playerResponse(html: string): any | null {
   return null;
 }
 
+function isoDuration(seconds: number): string {
+  const hours = Math.floor(seconds / 3600);
+  const minutes = Math.floor((seconds % 3600) / 60);
+  return `PT${hours ? hours + 'H' : ''}${minutes ? minutes + 'M' : ''}${seconds % 60}S`;
+}
+
+// Both the public channel listing and the signed feed must identify the video.
+export function publicChannelVideoItem(
+  video: { videoId: string; title: string; thumbnail: string; durationSeconds?: number; viewCount?: number; isLiveOrUpcoming?: boolean },
+  videoId: string, channelId: string, publishedAt: Date,
+) {
+  const seconds = video.durationSeconds;
+  if (video.videoId !== videoId || !video.title || video.isLiveOrUpcoming !== false ||
+      !Number.isSafeInteger(seconds) || !seconds || seconds < 0 || !Number.isFinite(publishedAt.getTime())) return null;
+  return {
+    id: videoId,
+    partialMetadata: true,
+    snippet: {
+      channelId, title: video.title, publishedAt: publishedAt.toISOString(),
+      liveBroadcastContent: 'none', thumbnails: { high: { url: video.thumbnail || `https://img.youtube.com/vi/${videoId}/hqdefault.jpg` } },
+    },
+    contentDetails: { duration: isoDuration(seconds) },
+    statistics: { viewCount: video.viewCount ? String(video.viewCount) : undefined },
+    status: { privacyStatus: 'public' },
+  };
+}
+
 export function publicWatchItem(html: string, videoId: string, channelId: string, publishedAt: Date) {
   const player = playerResponse(html);
   const details = player?.videoDetails;
@@ -34,9 +61,6 @@ export function publicWatchItem(html: string, videoId: string, channelId: string
       !Number.isFinite(publishedAt.getTime())) return null;
   const thumbnails = details.thumbnail?.thumbnails;
   const thumbnail = Array.isArray(thumbnails) ? thumbnails[thumbnails.length - 1]?.url : undefined;
-  const hours = Math.floor(seconds / 3600);
-  const minutes = Math.floor((seconds % 3600) / 60);
-  const duration = `PT${hours ? hours + 'H' : ''}${minutes ? minutes + 'M' : ''}${seconds % 60}S`;
   return {
     id: videoId,
     snippet: {
@@ -44,7 +68,7 @@ export function publicWatchItem(html: string, videoId: string, channelId: string
       description: details.shortDescription || '', publishedAt: publishedAt.toISOString(),
       liveBroadcastContent: 'none', thumbnails: { high: { url: thumbnail || `https://img.youtube.com/vi/${videoId}/hqdefault.jpg` } },
     },
-    contentDetails: { duration, caption: Boolean(player.captions?.playerCaptionsTracklistRenderer?.captionTracks?.length) },
+    contentDetails: { duration: isoDuration(seconds), caption: Boolean(player.captions?.playerCaptionsTracklistRenderer?.captionTracks?.length) },
     statistics: { viewCount: details.viewCount || '0' },
     status: { privacyStatus: 'public', embeddable: player.playabilityStatus.playableInEmbed !== false },
   };

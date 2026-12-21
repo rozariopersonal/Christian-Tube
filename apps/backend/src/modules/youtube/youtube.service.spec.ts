@@ -36,8 +36,43 @@ describe('public WebSub verification fallback', () => {
     jest.spyOn(service, 'scrapeRssFeed').mockResolvedValue([
       { videoId: id, publishedAt: date, title: 'Video', thumbnail: '', videoType: 'VIDEO' },
     ]);
-    mockedAxios.get.mockRejectedValueOnce(new Error('offline'));
+    const warn = jest.spyOn((service as any).logger, 'warn').mockImplementation(() => undefined);
+    jest.spyOn(service, 'scrapeChannelVideosTab').mockResolvedValue({ videos: [], exhausted: false, stoppedEarly: false, batchesProcessed: 0 });
+    mockedAxios.get.mockRejectedValueOnce({ response: { status: 429 }, code: 'ERR_BAD_REQUEST', message: 'sensitive URL' });
     await expect(service.fetchPublicWebSubVideo(id, channel)).resolves.toBeNull();
+    expect(warn).toHaveBeenCalledWith('Public WebSub video verification failed (status=429, code=ERR_BAD_REQUEST)');
+  });
+
+  it('verifies a matching public channel listing when the watch page is unavailable', async () => {
+    const service = makeYoutubeService();
+    jest.spyOn(service, 'scrapeRssFeed').mockResolvedValue([
+      { videoId: id, publishedAt: date, title: 'Video', thumbnail: '', videoType: 'VIDEO' },
+    ]);
+    jest.spyOn((service as any).logger, 'warn').mockImplementation(() => undefined);
+    mockedAxios.get.mockRejectedValueOnce(new Error('offline'));
+    const listing = jest.spyOn(service, 'scrapeChannelVideosTab').mockResolvedValue({
+      videos: [{ videoId: id, title: 'Video', thumbnail: 'thumb', durationSeconds: 120, isLiveOrUpcoming: false, videoType: 'VIDEO' }],
+      exhausted: false, stoppedEarly: false, batchesProcessed: 1,
+    });
+    await expect(service.fetchPublicWebSubVideo(id, channel)).resolves.toMatchObject({
+      id, snippet: { channelId: channel }, contentDetails: { duration: 'PT2M0S' }, status: { privacyStatus: 'public' },
+    });
+    expect(listing).toHaveBeenCalledWith(channel, { maxBatches: 1 });
+  });
+
+  it('rejects live badges and unresolved durations in channel listings', async () => {
+    const service = makeYoutubeService();
+    const lockup = (contentId: string, badges: any[]) => ({ richItemRenderer: { content: { lockupViewModel: {
+      contentId, contentType: 'LOCKUP_CONTENT_TYPE_VIDEO', metadata: { lockupMetadataViewModel: { title: { content: 'Video' } } },
+      contentImage: { thumbnailViewModel: { overlays: [{ thumbnailBottomOverlayViewModel: { badges: badges.map(b => ({ thumbnailBadgeViewModel: b })) } }] } },
+    } } } });
+    const data = { contents: { twoColumnBrowseResultsRenderer: { tabs: [{ tabRenderer: { title: 'Videos', content: {
+      richGridRenderer: { contents: [lockup(id, [{ text: '12:34', badgeStyle: 'LIVE' }]), lockup('12345678901', [{ text: 'UPCOMING' }])], },
+    } } }] } } };
+    mockedAxios.get.mockResolvedValueOnce({ data: `var ytInitialData = ${JSON.stringify(data)};</script>` } as any);
+    const result = await service.scrapeChannelVideosTab(channel, { maxBatches: 1 });
+    expect(result.videos[0]).toMatchObject({ isLiveOrUpcoming: true, durationSeconds: 754 });
+    expect(result.videos[1]).toMatchObject({ isLiveOrUpcoming: true, durationSeconds: 0 });
   });
 });
 
