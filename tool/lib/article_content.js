@@ -6,4 +6,8 @@ function validateArticleContent(title, lines) {
   if (text.some(value => value.includes('\uFFFD'))) throw new Error('Article contains a Unicode replacement character');
 }
 
-module.exports = { validateArticleContent };
+function articleAuthor(article) {
+  return article.sourceUnavailable ? '' : article.author || 'Zac Poonen';
+}
+
+module.exports = { validateArticleContent, articleAuthor };

@@ -2,6 +2,7 @@ const test = require('node:test');
 const assert = require('node:assert/strict');
 const { correctArticleText } = require('../lib/article_text_corrections');
 const { buildOverrideArticle, unavailableNotice } = require('../lib/article_source_override');
+const { articleAuthor } = require('../lib/article_content');
 const overrides = require('../cfc_article_source_overrides.json');
 
 test('repairs the documented German source damage without changing other text', () => {
@@ -25,6 +26,8 @@ test('only the documented empty source receives an availability notice', () => {
   assert.equal(article.sourceUnavailable, true);
   assert.equal(article.lines[1].text, unavailableNotice);
   assert.equal(article.author, '');
+  assert.equal(articleAuthor(article), '');
+  assert.equal(articleAuthor({}), 'Zac Poonen');
   assert.throws(() => buildOverrideArticle('ml/2014_01_05', source,
     { id: '2014_01_05', date: '2014-01-05' }, '<div class="field-name-body"></div>'), /Unreviewed/);
 });

@@ -3,6 +3,7 @@ const path = require('path');
 const zlib = require('zlib');
 const { DatabaseSync } = require('node:sqlite');
 
+const { articleAuthor } = require('./lib/article_content');
 const { contentRoot } = require('./lib/content_stage');
 const BASE_DIR = contentRoot(path.join(__dirname, '..'));
 const RELEASES_DIR = path.join(BASE_DIR, 'releases');
@@ -68,7 +69,7 @@ function buildSqliteForLang(langCode, sourceDir, targetDir) {
         const id = art.id || f.replace('.json', '');
         const title = art.title || '';
         const date = art.date || '';
-        const author = art.author || 'Zac Poonen';
+        const author = articleAuthor(art);
         const lines = Array.isArray(art.lines) ? art.lines : [];
         const body = lines.map(l => (typeof l === 'string' ? l : (l.text || ''))).join('\n\n');
         const linesJson = JSON.stringify(lines);
