@@ -2,6 +2,7 @@ import { ChangeDetectionStrategy, Component, computed, inject } from '@angular/c
 import { DomSanitizer, SafeResourceUrl } from '@angular/platform-browser';
 import { Router } from '@angular/router';
 import { VideoPlayerService } from '../services/video-player.service';
+import { WatchQueueService } from '../services/watch-queue.service';
 
 @Component({
   selector: 'app-video-mini-player',
@@ -32,8 +33,25 @@ import { VideoPlayerService } from '../services/video-player.service';
         <div class="mini-footer">
           <button type="button" class="mini-info" (click)="expand(video.id)">
             <span class="mini-title">{{ video.title }}</span>
-            <span class="mini-sub">{{ video.channelTitle }}</span>
+            <span class="mini-sub">
+              @if (queuePositionLabel(); as label) {
+                {{ label }}
+              } @else {
+                {{ video.channelTitle }}
+              }
+            </span>
           </button>
+          @if (hasNextInQueue()) {
+            <button
+              type="button"
+              class="mini-btn"
+              aria-label="Play next in queue"
+              title="Next in queue"
+              (click)="playNext()"
+            >
+              <span class="material-symbols-rounded">skip_next</span>
+            </button>
+          }
           <button
             type="button"
             class="mini-btn"
@@ -147,8 +165,27 @@ import { VideoPlayerService } from '../services/video-player.service';
 })
 export class VideoMiniPlayerComponent {
   readonly player = inject(VideoPlayerService);
+  readonly watchQueue = inject(WatchQueueService);
   private readonly sanitizer = inject(DomSanitizer);
   private readonly router = inject(Router);
+
+  readonly queuePositionLabel = computed<string | null>(() => {
+    const v = this.player.miniVideo();
+    const items = this.watchQueue.queue();
+    if (!v || items.length === 0) return null;
+    const idx = items.findIndex((item) => item.id === v.id);
+    if (idx < 0) return `Queue · ${items.length}`;
+    return `Queue · ${idx + 1}/${items.length}`;
+  });
+
+  readonly hasNextInQueue = computed<boolean>(() => {
+    const v = this.player.miniVideo();
+    if (!v || !this.watchQueue.hasQueue()) return false;
+    const items = this.watchQueue.queue();
+    const idx = items.findIndex((item) => item.id === v.id);
+    if (idx >= 0) return idx + 1 < items.length;
+    return items.some((item) => item.id !== v.id);
+  });
 
   readonly embedUrl = computed<SafeResourceUrl | null>(() => {
     const v = this.player.miniVideo();
@@ -162,5 +199,12 @@ export class VideoMiniPlayerComponent {
   expand(videoId: string): void {
     this.player.closeMiniPlayer();
     void this.router.navigate(['/watch', videoId]);
+  }
+
+  playNext(): void {
+    const current = this.player.miniVideo();
+    const next = this.watchQueue.skipNext(current?.id ?? null);
+    if (!next) return;
+    this.player.openMiniPlayer(next, 0);
   }
 }

@@ -454,4 +454,40 @@ describe('VideoFeedComponent', () => {
     refreshBtn.click();
     expect(reloadSpy).toHaveBeenCalledOnce();
   });
+
+  it('sets ARIA group and pressed semantics on filter strip and includes local favourites when signed out', () => {
+    const library = TestBed.inject(VideoLibraryService);
+    videos.videos.set([
+      {
+        id: 'local-fav-1',
+        title: 'Local Favourite Sermon',
+        description: '',
+        thumbnailUrl: 'https://example.com/lf1.jpg',
+        channelId: 'ch-1',
+        channelTitle: 'Grace Church',
+        channelAvatarUrl: '',
+        publishedAt: '2026-01-01T00:00:00Z',
+        duration: '12:00',
+        viewCount: 50,
+        isLive: false,
+        type: 'VIDEO',
+      },
+    ]);
+    library.toggleFavourite('local-fav-1');
+    fixture.detectChanges();
+
+    const root = fixture.nativeElement as HTMLElement;
+    const strip = root.querySelector('.filter-strip');
+    expect(strip?.getAttribute('role')).toBe('group');
+    expect(strip?.getAttribute('aria-label')).toBe('Feed filters');
+
+    const allBtn = Array.from(root.querySelectorAll<HTMLButtonElement>('.filter-strip .pill-chip'))
+      .find((b) => b.textContent?.trim() === 'All')!;
+    expect(allBtn.getAttribute('aria-pressed')).toBe('true');
+
+    fixture.componentInstance.selectFavourite();
+    fixture.detectChanges();
+    expect(allBtn.getAttribute('aria-pressed')).toBe('false');
+    expect(fixture.componentInstance.displayVideos().map((v) => v.id)).toEqual(['local-fav-1']);
+  });
 });

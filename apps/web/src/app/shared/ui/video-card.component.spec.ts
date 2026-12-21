@@ -222,7 +222,9 @@ describe('VideoLibraryService & VideoCardComponent watched badge/status', () => 
     // Re-open menu and toggle Watch Later ON then OFF
     moreBtn.click();
     fixture.detectChanges();
-    const wlBtn = Array.from(el.querySelectorAll<HTMLButtonElement>('.card-menu-item'))
+    expect(moreBtn.getAttribute('aria-haspopup')).toBe('menu');
+    expect(el.querySelector('.card-menu')?.getAttribute('role')).toBe('menu');
+    const wlBtn = Array.from(el.querySelectorAll<HTMLButtonElement>('[role="menuitem"]'))
       .find((b) => b.textContent?.includes('Watch Later'));
     expect(wlBtn).toBeDefined();
     wlBtn!.click();
@@ -232,6 +234,68 @@ describe('VideoLibraryService & VideoCardComponent watched badge/status', () => 
     fixture.componentInstance.toggleWatchLater();
     expect(library.isWatchLater('vid-save')).toBe(false);
     expect(toast.toasts().at(-1)?.message).toBe('Removed from Watch Later');
+    toast.clear();
+  });
+
+  it('toggles Favourite and Watch Later quick-action buttons with toast and ARIA state', () => {
+    const toast = TestBed.inject(ToastService);
+    const video = makeVideo({ id: 'vid-quick' });
+    fixture.componentRef.setInput('video', video);
+    fixture.detectChanges();
+
+    const el = fixture.nativeElement as HTMLElement;
+    const favBtn = el.querySelector<HTMLButtonElement>('.favourite-btn')!;
+    const wlBtn = el.querySelector<HTMLButtonElement>('.watch-later-btn')!;
+
+    expect(favBtn.getAttribute('aria-pressed')).toBe('false');
+    expect(favBtn.getAttribute('aria-label')).toBe('Save to Favourites');
+    favBtn.click();
+    fixture.detectChanges();
+    expect(favBtn.getAttribute('aria-pressed')).toBe('true');
+    expect(favBtn.getAttribute('aria-label')).toBe('Remove from Favourites');
+    expect(toast.toasts().at(-1)?.message).toBe('Saved to Favourites');
+
+    favBtn.click();
+    fixture.detectChanges();
+    expect(favBtn.getAttribute('aria-pressed')).toBe('false');
+    expect(toast.toasts().at(-1)?.message).toBe('Removed from Favourites');
+
+    expect(wlBtn.getAttribute('aria-pressed')).toBe('false');
+    wlBtn.click();
+    fixture.detectChanges();
+    expect(wlBtn.getAttribute('aria-pressed')).toBe('true');
+    expect(wlBtn.getAttribute('aria-label')).toBe('Remove from Watch Later');
+    expect(toast.toasts().at(-1)?.message).toBe('Saved to Watch Later');
+    toast.clear();
+  });
+
+  it('hides quick actions and overflow menu when showActions is false', () => {
+    fixture.componentRef.setInput('video', makeVideo());
+    fixture.componentRef.setInput('showActions', false);
+    fixture.detectChanges();
+
+    const el = fixture.nativeElement as HTMLElement;
+    expect(el.querySelector('.card-actions')).toBeNull();
+    expect(el.querySelector('.favourite-btn')).toBeNull();
+    expect(el.querySelector('.more-btn')).toBeNull();
+  });
+
+  it('adds video to queue and shows confirmation toast', () => {
+    const toast = TestBed.inject(ToastService);
+    const video = makeVideo({ id: 'vid-queue' });
+    fixture.componentRef.setInput('video', video);
+    fixture.detectChanges();
+
+    const el = fixture.nativeElement as HTMLElement;
+    el.querySelector<HTMLButtonElement>('.more-btn')!.click();
+    fixture.detectChanges();
+
+    const queueBtn = Array.from(el.querySelectorAll<HTMLButtonElement>('[role="menuitem"]'))
+      .find((b) => b.textContent?.includes('Add to queue'))!;
+    queueBtn.click();
+
+    expect(library.queue().map((v) => v.id)).toEqual(['vid-queue']);
+    expect(toast.toasts().at(-1)?.message).toBe('Added to queue');
     toast.clear();
   });
 });

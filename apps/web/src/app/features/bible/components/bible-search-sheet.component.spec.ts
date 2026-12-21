@@ -1,0 +1,132 @@
+import { Component, input, output } from '@angular/core';
+import { TestBed } from '@angular/core/testing';
+import { provideRouter } from '@angular/router';
+import { vi } from 'vitest';
+import { ReleaseDataService } from '../../../core/api/release-data.service';
+import { BibleVersionPickerComponent } from '../../../shared/ui/bible-version-picker.component';
+import { BibleService } from '../services/bible.service';
+import { BibleSearchSheetComponent } from './bible-search-sheet.component';
+
+@Component({ selector: 'app-bible-version-picker', template: '' })
+class VersionPickerStub {
+  readonly contextKey = input('');
+  readonly maxSelections = input(1);
+  readonly alignRight = input(false);
+  readonly selectionChanged = output<{ primary: string }>();
+}
+
+describe('BibleSearchSheetComponent', () => {
+  const searchSemantic = vi.fn();
+  const resolveSearchHitsInVersion = vi.fn(async (hits: unknown[]) => hits);
+  const loadVersion = vi.fn(async () => undefined);
+  const getJson = vi.fn();
+
+  function setup() {
+    TestBed.configureTestingModule({
+      imports: [BibleSearchSheetComponent],
+      providers: [
+        provideRouter([]),
+        {
+          provide: ReleaseDataService,
+          useValue: { getJson },
+        },
+        {
+          provide: BibleService,
+          useValue: {
+            searchSemantic,
+            resolveSearchHitsInVersion,
+            loadVersion,
+            version: () => 'kjv',
+            bookNumber: () => 43,
+            chapter: () => 3,
+          },
+        },
+      ],
+    });
+    TestBed.overrideComponent(BibleSearchSheetComponent, {
+      remove: { imports: [BibleVersionPickerComponent] },
+      add: { imports: [VersionPickerStub] },
+    });
+
+    const fixture = TestBed.createComponent(BibleSearchSheetComponent);
+    fixture.componentRef.setInput('version', 'kjv');
+    fixture.componentRef.setInput('currentBook', { bookNumber: 43, name: 'John', chapters: 2 });
+    fixture.detectChanges();
+    return fixture;
+  }
+
+  beforeEach(() => {
+    searchSemantic.mockReset();
+    resolveSearchHitsInVersion.mockClear();
+    loadVersion.mockClear();
+    getJson.mockReset();
+  });
+
+  it('shows hint when submitting fewer than 2 characters', async () => {
+    const fixture = setup();
+    fixture.componentInstance.query.set('a');
+    await fixture.componentInstance.runSearch(new Event('submit', { cancelable: true }));
+    fixture.detectChanges();
+    expect((fixture.nativeElement as HTMLElement).querySelector('.hint-msg')?.textContent).toContain(
+      'at least 2 characters',
+    );
+    expect(searchSemantic).not.toHaveBeenCalled();
+  });
+
+  it('jumps directly when query parses as a scripture reference', async () => {
+    const fixture = setup();
+    const jumpSpy = vi.fn();
+    fixture.componentInstance.jumpTo.subscribe(jumpSpy);
+
+    fixture.componentInstance.query.set('John 3:16');
+    await fixture.componentInstance.runSearch(new Event('submit', { cancelable: true }));
+    expect(jumpSpy).toHaveBeenCalledWith({ bookNumber: 43, chapter: 3, verse: 16 });
+    expect(searchSemantic).not.toHaveBeenCalled();
+  });
+
+  it('falls back to current book scan with offline notice when backend search fails', async () => {
+    searchSemantic.mockRejectedValue(new Error('offline'));
+    getJson.mockResolvedValue([{ verse: 16, text: 'For God so loved the world.' }]);
+    const fixture = setup();
+
+    fixture.componentInstance.query.set('loved');
+    await fixture.componentInstance.runSearch(new Event('submit', { cancelable: true }));
+    fixture.detectChanges();
+
+    const root = fixture.nativeElement as HTMLElement;
+    expect(root.querySelector('.fallback-notice')?.textContent).toContain('Offline mode');
+    expect(root.querySelector('.result-row')?.textContent).toContain('For God so loved');
+  });
+
+  it('shows error state when both backend and offline chapter scans fail', async () => {
+    searchSemantic.mockRejectedValue(new Error('offline'));
+    getJson.mockRejectedValue(new Error('network error'));
+    const fixture = setup();
+
+    fixture.componentInstance.query.set('loved');
+    await fixture.componentInstance.runSearch(new Event('submit', { cancelable: true }));
+    fixture.detectChanges();
+
+    expect((fixture.nativeElement as HTMLElement).querySelector('[role="alert"]')?.textContent).toContain(
+      'Unable to search right now',
+    );
+  });
+
+  it('clears query, results, and notices safely', async () => {
+    searchSemantic.mockResolvedValue({
+      results: [{ bookNumber: 43, bookName: 'John', chapter: 3, verse: 16, text: 'Found verse' }],
+    });
+    const fixture = setup();
+
+    fixture.componentInstance.query.set('found');
+    await fixture.componentInstance.runSearch(new Event('submit', { cancelable: true }));
+    fixture.detectChanges();
+    expect((fixture.nativeElement as HTMLElement).querySelectorAll('.result-row')).toHaveLength(1);
+
+    (fixture.nativeElement as HTMLElement).querySelector<HTMLButtonElement>('.clear-btn')!.click();
+    fixture.detectChanges();
+    expect(fixture.componentInstance.query()).toBe('');
+    expect(fixture.componentInstance.results()).toHaveLength(0);
+    expect((fixture.nativeElement as HTMLElement).querySelector('.result-row')).toBeNull();
+  });
+});

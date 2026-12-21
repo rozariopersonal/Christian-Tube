@@ -1,6 +1,7 @@
 import { Component, inject, signal } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { Router } from '@angular/router';
+import { ToastService } from '../../../shared/ui/toast.service';
 import { AudioTrack, formatDuration } from '../models/audio.model';
 import { AudioPlayerService } from '../services/audio-player.service';
 import { PlaybackQueueModalComponent } from './playback-queue-modal.component';
@@ -520,6 +521,7 @@ import { SleepTimerModalComponent } from './sleep-timer-modal.component';
 export class MiniPlayerComponent {
   readonly player = inject(AudioPlayerService);
   private readonly router = inject(Router);
+  private readonly toast = inject(ToastService);
 
   readonly showQueue = signal(false);
   readonly showSleepTimer = signal(false);
@@ -545,8 +547,14 @@ export class MiniPlayerComponent {
     const start = Math.floor(this.player.position());
     this.player.pause();
     this.player.expanded.set(false);
+    this.toast.show(
+      start > 0
+        ? `Switched to video at ${this.formatTime(start)}`
+        : 'Switched to video',
+      'info',
+    );
     void this.router.navigate(['/watch', track.youtubeVideoId], {
-      queryParams: start > 0 ? { start } : undefined,
+      queryParams: start > 0 ? { t: start } : undefined,
     });
   }
 
