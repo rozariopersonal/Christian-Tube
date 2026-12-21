@@ -763,6 +763,7 @@ interface AppendedBibleChapter {
         </nav>
       }
 
+      @if (!switchingVersion()) {
       @if (state.selectedVerse(); as selected) {
         <app-text-selection-popover
           [anchor]="verseToolbarAnchor() ?? defaultToolbarAnchor"
@@ -791,6 +792,7 @@ interface AppendedBibleChapter {
           (openStudy)="showStudy.set(true)"
           (closed)="state.clearSelection()"
         />
+      }
       }
 
       @if (showBookPicker()) {
@@ -1958,6 +1960,7 @@ export class BibleReaderComponent implements OnInit, AfterViewInit {
   private readonly routeReady = signal<boolean>(false);
   private hasScrolledDown = false;
   private versionSwitchRequest = 0;
+  readonly switchingVersion = signal(false);
 
   readonly activeCompareIds = computed(() => [
     this.bible.version(),
@@ -2329,6 +2332,8 @@ export class BibleReaderComponent implements OnInit, AfterViewInit {
     chapter?: number,
     verse?: number,
   ): Promise<void> {
+    const request = ++this.versionSwitchRequest;
+    this.switchingVersion.set(false);
     this.routeReady.set(false);
     this.resetInfiniteChapters();
     const ctxComparisons = this.versionSelection.getComparisonVersions('bible');
@@ -2338,12 +2343,14 @@ export class BibleReaderComponent implements OnInit, AfterViewInit {
     const targetVersion = version ?? this.versionSelection.getPrimaryVersion('bible');
     this.bible.compareVersions.set(this.versionSelection.getComparisonVersions('bible'));
     await this.bible.init({ version: targetVersion, book, chapter });
+    if (request !== this.versionSwitchRequest) return;
     this.analytics.trackFeatureAction('bible_reader', 'bible_read', {
       version: this.bible.version(),
       book: this.bible.bookNumber(),
       chapter: this.bible.chapter(),
     });
     await this.loadPrimaryParallel();
+    if (request !== this.versionSwitchRequest) return;
     this.routeVerse.set(verse);
     this.state.clearSelection();
     if (verse && verse > 0) {
@@ -2667,12 +2674,13 @@ export class BibleReaderComponent implements OnInit, AfterViewInit {
   }
 
   onVerseTap(v: SelectedBibleVerse): void {
-    if (window.getSelection()?.toString().trim()) return;
+    if (this.switchingVersion() || window.getSelection()?.toString().trim()) return;
     this.state.toggleSelectVerse(v);
     this.refreshVerseToolbarAnchor();
   }
 
   onVerseKey(v: SelectedBibleVerse, event: Event): void {
+    if (this.switchingVersion()) return;
     if (event.target !== event.currentTarget) return;
     event.preventDefault();
     if (event instanceof KeyboardEvent && event.repeat) return;
@@ -2792,29 +2800,42 @@ ${url}`
     const chapter = this.displayChapter();
     const verse = this.visibleVerse(book, chapter);
     const request = ++this.versionSwitchRequest;
+    const previous = this.state.selection();
+    this.switchingVersion.set(true);
     this.routeReady.set(false);
-    this.state.clearSelection();
     this.resetInfiniteChapters();
-    await this.bible.loadVersion(versionId, book, chapter);
-    if (request !== this.versionSwitchRequest) return;
-    const verses = this.bible.verses();
-    const target = verses.filter((v) => v.verse <= (verse ?? 1)).at(-1) ?? verses[0];
-    this.routeVerse.set(verse === undefined ? undefined : target?.verse);
-    this.routeReady.set(true);
-    requestAnimationFrame(() => requestAnimationFrame(() => {
-      if (request !== this.versionSwitchRequest || this.bible.bookNumber() !== book ||
-          this.bible.chapter() !== chapter) return;
-      const element = target && document.getElementById(`verse-${book}-${chapter}-${target.verse}`);
-      if (!element) return;
-      const spread = this.spreadViewportRef?.nativeElement;
-      if (this.spreadMode() && spread) {
-        this.spreadPage.set(scrollElementIntoSpread(spread, element, 44, false));
-      } else {
-        element.scrollIntoView({ block: 'start', behavior: 'auto' });
-        window.scrollBy(0, -140);
+    try {
+      await this.bible.loadVersion(versionId, book, chapter);
+      if (request !== this.versionSwitchRequest) return;
+      const selection = await this.state.resolveSelectionForVersion(previous);
+      if (request !== this.versionSwitchRequest) return;
+      // An explicit dismissal while loading must remain dismissed.
+      if (this.state.selection() === previous) this.state.selection.set(selection);
+      const verses = this.bible.verses();
+      const target = verses.filter((v) => v.verse <= (verse ?? 1)).at(-1) ?? verses[0];
+      this.routeVerse.set(verse === undefined ? undefined : target?.verse);
+      this.routeReady.set(true);
+      requestAnimationFrame(() => requestAnimationFrame(() => {
+        if (request !== this.versionSwitchRequest || this.bible.bookNumber() !== book ||
+            this.bible.chapter() !== chapter) return;
+        const element = target && document.getElementById(`verse-${book}-${chapter}-${target.verse}`);
+        if (!element) return;
+        const spread = this.spreadViewportRef?.nativeElement;
+        if (this.spreadMode() && spread) {
+          this.spreadPage.set(scrollElementIntoSpread(spread, element, 44, false));
+        } else {
+          element.scrollIntoView({ block: 'start', behavior: 'auto' });
+          window.scrollBy(0, -140);
+        }
+      }));
+      this.switchingVersion.set(false);
+      this.refreshVerseToolbarAnchor();
+      await this.loadPrimaryParallel();
+    } finally {
+      if (request === this.versionSwitchRequest) {
+        this.switchingVersion.set(false);
       }
-    }));
-    await this.loadPrimaryParallel();
+    }
   }
 
   private visibleVerse(book: number, chapter: number): number | undefined {

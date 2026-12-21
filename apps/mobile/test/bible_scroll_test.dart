@@ -386,6 +386,34 @@ void main() {
         index.globalRowFor(bookNumber: 43, chapter: 3, verse: 15));
   });
 
+  test('switching versions preserves selected references and replaces their text', () async {
+    final service = LocalBibleService();
+    await service.insertVerses('TAOBVSI', [
+      for (var v = 1; v <= 30; v++)
+        {'bookNumber': 43, 'bookName': 'John', 'chapter': 3, 'verse': v, 'text': 'யோவான் 3:$v தமிழ்'},
+      {'bookNumber': 43, 'bookName': 'John', 'chapter': 4, 'verse': 1, 'text': 'Tamil fourth chapter'},
+    ]);
+    final controller = BibleController(
+      initialVersionId: 'WEB', initialBook: 'John', initialChapter: 3, initialVerse: null, saveProgress: false,
+    );
+    addTearDown(controller.dispose);
+    await controller.init();
+    controller.toggleVerseSelection(2, book: 'John', chapter: 3);
+    controller.toggleVerseSelection(3, book: 'John', chapter: 3);
+    controller.toggleVerseSelection(1, book: 'John', chapter: 4);
+    await controller.selectVersionById('TAOBVSI');
+    expect(controller.selectedVersion?.shortname, 'TAOBVSI', reason: controller.versionSwitchError);
+    expect(controller.state.selection.keys.map((v) => (v.chapter, v.number)),
+        [(3, 2), (3, 3), (4, 1)]);
+    expect(controller.state.selectedText(), contains('யோவான் 3:2'));
+    expect(controller.state.selectedText(), contains('Tamil fourth chapter'));
+    await controller.selectVersionById('WEB');
+    expect(controller.state.selection.length, 3);
+    expect(controller.state.selectedText(), contains('Verse text for John 3:2'));
+    controller.clearSelection();
+    expect(controller.state.selection, isEmpty);
+  });
+
   test('unavailable chapter keeps the translation and text already open', () async {
     final controller = BibleController(
       initialVersionId: 'WEB',
@@ -398,10 +426,13 @@ void main() {
     await controller.init();
 
     final previous = controller.state.verses.first.text;
+    controller.toggleVerseSelection(2);
+    final selection = controller.state.selection;
     await controller.selectVersionById('TAOBVSI');
 
     expect(controller.selectedVersion?.shortname, 'WEB');
     expect(controller.state.verses.first.text, previous);
+    expect(controller.state.selection, equals(selection));
     expect(controller.versionSwitchError, contains('Tamil'));
     final prefs = await SharedPreferences.getInstance();
     expect(prefs.getKeys().where((key) => key.startsWith('bible_reader_selection_')), isEmpty);

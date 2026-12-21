@@ -646,6 +646,15 @@ test.describe('Bible touch reading', () => {
 test('switching versions keeps the chapter visible in the continuous reader', async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 800 });
   await mockBackendAndCdn(page);
+  await page.addInitScript(() => {
+    Object.defineProperty(navigator, 'clipboard', {
+      configurable: true,
+      value: { writeText: (text: string) => {
+        document.body.dataset['copied'] = text;
+        return Promise.resolve();
+      } },
+    });
+  });
   await page.route(/\/bibles\/(kjv|web)\/1\/(1|2)\.json/, async (route) => {
     const match = route.request().url().match(/bibles\/(kjv|web)\/1\/(\d+)\.json/)!;
     return route.fulfill({
@@ -660,9 +669,15 @@ test('switching versions keeps the chapter visible in the continuous reader', as
   const verse = page.locator('#verse-1-2-8');
   await verse.scrollIntoViewIfNeeded();
   await expect(verse).toBeInViewport();
+  await verse.click();
+  await expect(verse).toHaveAttribute('aria-pressed', 'true');
   await page.locator('.version-trigger:visible').first().click();
   await page.getByRole('button', { name: 'WEB World English Bible' }).click();
   await expect(page).toHaveURL(/version=web.*chapter=2/);
   await expect(page.locator('#verse-1-2-8')).toBeInViewport();
   await expect(page.locator('#verse-1-2-8')).toContainText('web Genesis 2:8');
+  await expect(page.locator('#verse-1-2-8 .verse-row-target')).toHaveAttribute('aria-pressed', 'true');
+  await page.getByRole('toolbar', { name: 'Reader actions' })
+    .getByRole('button', { name: 'Copy', exact: true }).click();
+  await expect(page.locator('body')).toHaveAttribute('data-copied', /WEB[\s\S]*web Genesis 2:8/);
 });

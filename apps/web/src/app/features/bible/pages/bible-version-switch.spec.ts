@@ -34,9 +34,11 @@ describe('Bible version switching', () => {
       displayChapter: () => chapter,
       visibleVerse: () => 16,
       versionSwitchRequest: 0,
+      switchingVersion: signal(false),
       routeReady: { set: vi.fn() },
       routeVerse,
-      state: { clearSelection: vi.fn() },
+      state: { selection: signal([]), resolveSelectionForVersion: async () => [] },
+      refreshVerseToolbarAnchor: vi.fn(),
       resetInfiniteChapters: () => { book = 1; chapter = 1; },
       bible: {
         loadVersion, bookNumber: () => book, chapter: () => chapter,
@@ -88,5 +90,42 @@ describe('Bible version switching', () => {
     expect(bible.chapter()).toBe(3);
     expect(bible.verses()).toEqual([{ verse: 1, text: 'New text' }]);
     expect(bible.loading()).toBe(false);
+  });
+
+  it('does not restore dismissed selections or apply an older switch', async () => {
+    const original = [{ bookNumber: 43, bookName: 'John', chapter: 3, verse: 2, text: 'Old' }];
+    const selection = signal(original);
+    let finishOld!: () => void;
+    const oldLoad = new Promise<void>((resolve) => { finishOld = resolve; });
+    const reader = Object.create(BibleReaderComponent.prototype) as BibleReaderComponent;
+    Object.assign(reader, {
+      spreadMode: () => false, syncVisibleChapterFromScroll: vi.fn(),
+      displayBookNumber: () => 43, displayChapter: () => 3, visibleVerse: () => 2,
+      versionSwitchRequest: 0, switchingVersion: signal(false),
+      routeReady: { set: vi.fn() }, routeVerse: { set: vi.fn() },
+      resetInfiniteChapters: vi.fn(), refreshVerseToolbarAnchor: vi.fn(),
+      state: {
+        selection,
+        resolveSelectionForVersion: async (previous: typeof original) =>
+          previous.map((v) => ({ ...v, text: 'New' })),
+      },
+      bible: {
+        loadVersion: (id: string) => id === 'old' ? oldLoad : Promise.resolve(),
+        verses: () => [{ verse: 2, text: 'New' }], bookNumber: () => 43, chapter: () => 3,
+      },
+      loadPrimaryParallel: async () => {},
+    });
+    vi.stubGlobal('requestAnimationFrame', () => 0);
+    try {
+      const old = reader.selectVersion('old');
+      selection.set([]);
+      await reader.selectVersion('new');
+      finishOld();
+      await old;
+      expect(selection()).toEqual([]);
+      expect(reader.switchingVersion()).toBe(false);
+    } finally {
+      vi.unstubAllGlobals();
+    }
   });
 });

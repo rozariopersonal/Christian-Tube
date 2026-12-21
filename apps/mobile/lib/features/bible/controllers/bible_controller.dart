@@ -21,6 +21,7 @@ import '../services/bible_highlight_service.dart';
 import '../services/bible_background_service.dart';
 import '../services/bible_chapter_stream.dart';
 import '../services/bible_settings_service.dart';
+import '../services/bible_selection_resolver.dart';
 import '../services/bible_verse_counts_service.dart';
 import '../services/bible_verse_index.dart';
 import '../services/cross_reference_service.dart';
@@ -31,7 +32,7 @@ import '../../../shared/models/note.dart';
 import '../../../core/theme/highlight_palette.dart';
 import 'package:uuid/uuid.dart';
 
-typedef SelectedBibleVerse = ({String book, int chapter, int number});
+typedef SelectedBibleVerse = BibleSelectionReference;
 
 /// Immutable snapshot of every field the Bible reader UI needs.
 ///
@@ -1004,7 +1005,7 @@ class BibleController extends ChangeNotifier {
               h.colorIndex;
         }
       }
-      _update((s) => s.copyWith(verseHighlights: merged));
+      _update((s) => _withSelection(s.copyWith(verseHighlights: merged), s.selection));
     } catch (e) {
       debugPrint('BibleController _loadHighlightsForChapter error: $e');
     }
@@ -1068,11 +1069,20 @@ class BibleController extends ChangeNotifier {
       return;
     }
 
+    final book = _currentBook;
+    final chapter = _currentChapter;
+    final chapters = <BibleSelectionChapter, Future<List<BibleVerse>>>{};
+    Future<List<BibleVerse>> loadSelectionChapter(String book, int chapter) =>
+        chapters.putIfAbsent((book: book, chapter: chapter), () async {
+          final rows = await _localBibleService.getChapter(
+            version.shortname, book, chapter, allowMissingChapterStream: true,
+          );
+          return chapterVersesFromRows(rows, version.shortname);
+        });
+
     var streamUntilInstalled = false;
     if (_state.verses.isNotEmpty && !_state.chapterEmpty) {
       // A switch should not clear a chapter the reader can already read.
-      final book = _currentBook;
-      final chapter = _currentChapter;
       _preparingVersion = version;
       notifyListeners();
       try {
@@ -1086,16 +1096,15 @@ class BibleController extends ChangeNotifier {
         }
         if (_disposed || request != _versionSelectionRequest) return;
         streamUntilInstalled = !_downloadManager.isInstalled(id);
-        final rows = await _localBibleService.getChapter(
-          id, book, chapter, allowMissingChapterStream: true,
-        );
+        final rows = await loadSelectionChapter(book, chapter);
         if (_disposed || request != _versionSelectionRequest) return;
-        _preparingVersion = null;
         if (book != _currentBook || chapter != _currentChapter) {
+          _preparingVersion = null;
           notifyListeners();
           return;
         }
         if (rows.isEmpty) {
+          _preparingVersion = null;
           _versionSwitchError = 'Could not open this chapter in ${version.name}.';
           notifyListeners();
           return;
@@ -1109,19 +1118,36 @@ class BibleController extends ChangeNotifier {
       }
     }
 
+    // Keep the old selection usable while loading. If it changes, resolve the
+    // latest selection before committing the switch.
+    Map<SelectedBibleVerse, BibleVerse?> selection;
+    while (true) {
+      final previous = _state.selection;
+      if (previous.isEmpty) {
+        selection = const {};
+        break;
+      }
+      selection = await resolveBibleSelection(previous, loadSelectionChapter);
+      if (_disposed || request != _versionSelectionRequest) return;
+      if (book != _currentBook || chapter != _currentChapter) {
+        _preparingVersion = null;
+        notifyListeners();
+        return;
+      }
+      if (identical(previous, _state.selection)) break;
+    }
+    _preparingVersion = null;
+
     _scrollTarget = BibleScrollTarget(
       book: _currentBook,
       chapter: _currentChapter,
       verse: currentVerse,
       highlight: false,
     );
-    _update((s) => s.copyWith(
+    _update((s) => _withSelection(s.copyWith(
           selectedVersion: version,
-          selection: const {},
-          clearHighlightColorForSelection: true,
-          selectionHasHighlight: false,
           isLoading: true,
-        ));
+        ), selection));
     _syncAppearanceLanguage();
     await _loadChapter(forceOnline: streamUntilInstalled, allowMissingChapterStream: true);
     if (_disposed || request != _versionSelectionRequest ||
@@ -1263,16 +1289,21 @@ class BibleController extends ChangeNotifier {
     } else {
       selected[target] = row;
     }
-    _update((s) {
-      final colors = selected.keys.map((verse) =>
-          s.verseHighlights[verseHighlightLookup(verse)]).toSet();
-      return s.copyWith(
-        selection: Map.unmodifiable(selected),
-        highlightColorForSelection: colors.length == 1 ? colors.first : null,
-        selectionHasHighlight: colors.any((color) => color != null),
-        clearHighlightColorForSelection: colors.length != 1 || colors.first == null,
-      );
-    });
+    _update((s) => _withSelection(s, selected));
+  }
+
+  BibleControllerState _withSelection(
+    BibleControllerState state,
+    Map<SelectedBibleVerse, BibleVerse?> selection,
+  ) {
+    final colors = selection.keys.map((verse) =>
+        state.verseHighlights[verseHighlightLookup(verse)]).toSet();
+    return state.copyWith(
+      selection: Map.unmodifiable(selection),
+      highlightColorForSelection: colors.length == 1 ? colors.first : null,
+      selectionHasHighlight: colors.any((color) => color != null),
+      clearHighlightColorForSelection: colors.length != 1 || colors.first == null,
+    );
   }
 
   static String verseHighlightLookup(SelectedBibleVerse target) =>
