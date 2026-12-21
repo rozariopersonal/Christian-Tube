@@ -352,6 +352,7 @@ describe('UsageTrendsPanelComponent', () => {
     let el = fixture.nativeElement as HTMLElement;
     expect(el.textContent).toContain('Loading usage trends & release operations');
     expect(el.querySelector('[role="status"]')).not.toBeNull();
+    expect(el.querySelectorAll('ca-skeleton').length).toBeGreaterThan(4);
     expect(el.querySelectorAll('button[data-time-mode]:disabled').length).toBe(3);
 
     fixture.componentRef.setInput('loading', false);
@@ -614,6 +615,34 @@ describe('UsageTrendsPanelComponent', () => {
     expect(el.querySelectorAll('ca-empty-state.ut-empty-card').length).toBe(1);
     expect(el.textContent).toContain('No usage trend data yet');
     expect(el.querySelectorAll('.ut-panel').length).toBe(0);
+  });
+
+  it('supports accessible SVG title, keyboard chart bar navigation, and progressbar roles', () => {
+    fixture.componentRef.setInput('data', buildMockTrends());
+    fixture.detectChanges();
+
+    const el = fixture.nativeElement as HTMLElement;
+    expect(el.querySelector('svg.ut-trend-svg title')?.textContent).toContain('Daily active users');
+
+    const progressBars = el.querySelectorAll('.ut-bar-track[role="progressbar"]');
+    expect(progressBars.length).toBeGreaterThan(0);
+    expect(progressBars[0].getAttribute('aria-valuemin')).toBe('0');
+    expect(progressBars[0].getAttribute('aria-valuemax')).toBe('100');
+
+    const cols = el.querySelectorAll<SVGGElement>('.ut-chart-col');
+    expect(cols.length).toBe(14);
+    cols[0].focus();
+    cols[0].dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowRight', bubbles: true, cancelable: true }));
+    fixture.detectChanges();
+    expect(fixture.componentInstance.hoveredBarIndex()).toBe(1);
+
+    cols[1].dispatchEvent(new KeyboardEvent('keydown', { key: 'End', bubbles: true, cancelable: true }));
+    fixture.detectChanges();
+    expect(fixture.componentInstance.hoveredBarIndex()).toBe(13);
+
+    cols[13].dispatchEvent(new KeyboardEvent('keydown', { key: 'Home', bubbles: true, cancelable: true }));
+    fixture.detectChanges();
+    expect(fixture.componentInstance.hoveredBarIndex()).toBe(0);
   });
 
 });

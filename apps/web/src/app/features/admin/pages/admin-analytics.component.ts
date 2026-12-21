@@ -6,11 +6,14 @@ import {
   inject,
   signal,
 } from '@angular/core';
+import { RouterLink } from '@angular/router';
 import {
   ActivityGridCell,
   AdminTimeMode,
   FeatureHeatmapRow,
 } from '../models/admin-analytics.model';
+import { CaProgressComponent } from '../../../shared/ui/feedback/ca-progress.component';
+import { CaSkeletonComponent } from '../../../shared/ui/feedback/ca-skeleton.component';
 import { CaButtonComponent } from '../../../shared/ui/primitives/ca-button.component';
 import { UsageTrendsPanelComponent } from '../components/usage-trends-panel.component';
 import {
@@ -35,19 +38,33 @@ const HOURS = Array.from({ length: 24 }, (_, i) => i);
 @Component({
   selector: 'app-admin-analytics',
   standalone: true,
-  imports: [CaButtonComponent, UsageTrendsPanelComponent],
+  imports: [RouterLink, CaButtonComponent, CaProgressComponent, CaSkeletonComponent, UsageTrendsPanelComponent],
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
     <div class="analytics-page max-width-box">
+      <nav class="console-nav" aria-label="Admin console navigation">
+        <a routerLink="/admin/analytics" class="console-link active" aria-current="page">
+          <span class="material-symbols-rounded" aria-hidden="true">analytics</span>
+          <span>Analytics</span>
+        </a>
+        <a routerLink="/admin/users" class="console-link">
+          <span class="material-symbols-rounded" aria-hidden="true">group</span>
+          <span>Users</span>
+        </a>
+      </nav>
+
       <header class="page-header">
         <div class="title-block">
           <div class="eyebrow">
-            <span class="material-symbols-rounded">analytics</span>
+            <span class="material-symbols-rounded" aria-hidden="true">analytics</span>
             <span>Admin Insights</span>
           </div>
           <h1 class="font-display">Android Analytics</h1>
           <p class="subtitle">
             Android feature adoption, release readiness, usage trends &amp; 7×24 activity
+            @if (lastUpdatedLabel(); as updated) {
+              · <span class="updated-meta tabular-nums">Updated {{ updated }}</span>
+            }
           </p>
         </div>
 
@@ -57,6 +74,7 @@ const HOURS = Array.from({ length: 24 }, (_, i) => i);
             leadingIcon="refresh"
             variant="tonal"
             [disabled]="analytics.isLoading() || analytics.isRollingUp()"
+            [loading]="analytics.isLoading() && !!analytics.heatmap()"
             (clicked)="analytics.loadAll()"
           />
           <ca-button
@@ -77,6 +95,7 @@ const HOURS = Array.from({ length: 24 }, (_, i) => i);
               type="button"
               class="pill-chip"
               [class.active]="analytics.days() === d"
+              [disabled]="analytics.isLoading() || analytics.isRollingUp()"
               [attr.data-days]="d"
               [attr.aria-pressed]="analytics.days() === d"
               (click)="selectDays(d)"
@@ -85,40 +104,84 @@ const HOURS = Array.from({ length: 24 }, (_, i) => i);
             </button>
           }
         </div>
-
       </section>
+
+      @if (analytics.isLoading() && analytics.heatmap()) {
+        <div class="refresh-progress" aria-label="Refreshing analytics">
+          <ca-progress variant="linear" [thickness]="3" />
+        </div>
+      }
 
       @if (analytics.error(); as errMsg) {
         <div class="state-card error-card" role="alert">
-          <span class="material-symbols-rounded state-icon">error</span>
+          <span class="material-symbols-rounded state-icon" aria-hidden="true">error</span>
           <div class="state-copy">
-            <strong>Failed to load analytics</strong>
+            <strong>{{ analytics.heatmap() ? 'Could not refresh analytics' : 'Failed to load analytics' }}</strong>
             <p>{{ errMsg }}</p>
           </div>
-          <button type="button" class="pill-chip active" (click)="analytics.loadAll()">
-            Retry
-          </button>
-        </div>
-      } @else if (analytics.isLoading() && !analytics.heatmap()) {
-        <div class="state-card" aria-busy="true">
-          <span class="material-symbols-rounded state-icon">hourglass_top</span>
-          <div class="state-copy">
-            <strong>Loading analytics heatmap...</strong>
-            <p>Aggregating feature adoption, settings churn, and UTC grid.</p>
+          <div class="state-actions">
+            @if (analytics.heatmap()) {
+              <button
+                type="button"
+                class="pill-chip"
+                data-testid="dismiss-error-btn"
+                (click)="analytics.clearError()"
+              >
+                Dismiss
+              </button>
+            }
+            <button type="button" class="pill-chip active" (click)="analytics.loadAll()">
+              Retry
+            </button>
           </div>
         </div>
-      } @else if (isEmpty()) {
-        <div class="state-card">
-          <span class="material-symbols-rounded state-icon">query_stats</span>
+      }
+
+      @if (analytics.isLoading() && !analytics.heatmap()) {
+        <div class="analytics-skeleton" role="status" aria-busy="true">
+          <span class="sr-only">Loading analytics heatmap... Aggregating feature adoption, settings churn, and activity grid.</span>
+          <div class="kpi-strip" aria-hidden="true">
+            @for (i of skeletonKpis; track i) {
+              <div class="kpi-card skeleton-kpi">
+                <ca-skeleton width="58%" height="12px" />
+                <ca-skeleton width="42%" height="28px" />
+                <ca-skeleton width="70%" height="10px" />
+              </div>
+            }
+          </div>
+          <div class="panel skeleton-panel" aria-hidden="true">
+            <ca-skeleton width="32%" height="18px" />
+            <ca-skeleton width="54%" height="12px" />
+            <ca-skeleton width="100%" height="140px" />
+          </div>
+          <div class="split-grid" aria-hidden="true">
+            <div class="panel skeleton-panel">
+              <ca-skeleton width="48%" height="16px" />
+              <ca-skeleton preset="text" />
+            </div>
+            <div class="panel skeleton-panel">
+              <ca-skeleton width="48%" height="16px" />
+              <ca-skeleton preset="text" />
+            </div>
+          </div>
+        </div>
+      } @else if (!analytics.error() && isEmpty()) {
+        <div class="state-card" role="status">
+          <span class="material-symbols-rounded state-icon" aria-hidden="true">query_stats</span>
           <div class="state-copy">
             <strong>No analytics recorded yet</strong>
             <p>
-              Try widening the window or running a rollup.
+              Try widening the window, refreshing, or running a rollup.
             </p>
           </div>
-          <button type="button" class="pill-chip active" (click)="analytics.runRollup()">
-            Run Rollup
-          </button>
+          <div class="state-actions">
+            <button type="button" class="pill-chip" (click)="analytics.loadAll()">
+              Refresh
+            </button>
+            <button type="button" class="pill-chip active" (click)="analytics.runRollup()">
+              Run Rollup
+            </button>
+          </div>
         </div>
       } @else if (analytics.heatmap(); as hm) {
         <!-- 1. KPI Summary Strip -->
@@ -236,11 +299,12 @@ const HOURS = Array.from({ length: 24 }, (_, i) => i);
           </div>
 
           <div class="table-scroll">
-            <table class="heatmap-table">
+            <table class="heatmap-table" aria-label="Feature usage heatmap">
+              <caption class="sr-only">Feature usage heatmap sorted by {{ sortCol() }} {{ sortDir() }}</caption>
               <thead>
                 <tr>
                   @for (col of columns; track col.key) {
-                    <th [class.num]="col.numeric">
+                    <th scope="col" [class.num]="col.numeric" [attr.aria-sort]="ariaSortFor(col.key)">
                       <button
                         type="button"
                         class="sort-btn"
@@ -338,7 +402,14 @@ const HOURS = Array.from({ length: 24 }, (_, i) => i);
                         <span>Non-default adoption</span>
                         <span class="tabular-nums">{{ s.nonDefaultPct }}%</span>
                       </div>
-                      <div class="progress-track">
+                      <div
+                        class="progress-track"
+                        role="progressbar"
+                        aria-valuemin="0"
+                        aria-valuemax="100"
+                        [attr.aria-valuenow]="clampPct(s.nonDefaultPct)"
+                        [attr.aria-label]="s.settingKey + ' non-default adoption'"
+                      >
                         <div
                           class="progress-fill"
                           [style.width.%]="clampPct(s.nonDefaultPct)"
@@ -401,7 +472,14 @@ const HOURS = Array.from({ length: 24 }, (_, i) => i);
                 <span>Treatment Conversion</span>
                 <strong class="tabular-nums">{{ hm.nudgeSummary.treatmentConversionPct }}%</strong>
               </div>
-              <div class="progress-track">
+              <div
+                class="progress-track"
+                role="progressbar"
+                aria-valuemin="0"
+                aria-valuemax="100"
+                [attr.aria-valuenow]="clampPct(hm.nudgeSummary.treatmentConversionPct)"
+                aria-label="Treatment conversion rate"
+              >
                 <div
                   class="progress-fill success-fill"
                   [style.width.%]="clampPct(hm.nudgeSummary.treatmentConversionPct)"
@@ -412,7 +490,14 @@ const HOURS = Array.from({ length: 24 }, (_, i) => i);
                 <span>Holdout Baseline</span>
                 <strong class="tabular-nums">{{ hm.nudgeSummary.holdoutConversionPct }}%</strong>
               </div>
-              <div class="progress-track">
+              <div
+                class="progress-track"
+                role="progressbar"
+                aria-valuemin="0"
+                aria-valuemax="100"
+                [attr.aria-valuenow]="clampPct(hm.nudgeSummary.holdoutConversionPct)"
+                aria-label="Holdout baseline conversion rate"
+              >
                 <div
                   class="progress-fill muted-fill"
                   [style.width.%]="clampPct(hm.nudgeSummary.holdoutConversionPct)"
@@ -479,8 +564,17 @@ const HOURS = Array.from({ length: 24 }, (_, i) => i);
             </div>
           </div>
 
-          <div class="activity-scroll" [class.grid-updating]="analytics.isUpdatingGrid()">
-            <div class="activity-grid" #activityGrid>
+          <div
+            class="activity-scroll"
+            [class.grid-updating]="analytics.isUpdatingGrid()"
+            [attr.aria-busy]="analytics.isUpdatingGrid()"
+          >
+            <div
+              class="activity-grid"
+              #activityGrid
+              role="group"
+              [attr.aria-label]="'7 by 24 weekly activity heatmap in ' + gridTzLabel()"
+            >
               <div class="grid-corner">{{ gridTzShortLabel() }}</div>
               @for (h of hours; track h) {
                 <div class="hour-head tabular-nums">{{ formatHourShort(h) }}</div>
@@ -648,15 +742,16 @@ const HOURS = Array.from({ length: 24 }, (_, i) => i);
                     <p class="ai-table-empty">No vector search sources recorded.</p>
                   } @else {
                     <div class="table-scroll">
-                      <table class="ai-table">
+                      <table class="ai-table" aria-label="Vector search metrics by source">
+                        <caption class="sr-only">Vector search retrieval metrics grouped by source</caption>
                         <thead>
                           <tr>
-                            <th>Source</th>
-                            <th class="num">Searches</th>
-                            <th class="num">Zero-Res</th>
-                            <th class="num">Degraded</th>
-                            <th class="num">Avg Lat</th>
-                            <th class="num">Top Score</th>
+                            <th scope="col">Source</th>
+                            <th scope="col" class="num">Searches</th>
+                            <th scope="col" class="num">Zero-Res</th>
+                            <th scope="col" class="num">Degraded</th>
+                            <th scope="col" class="num">Avg Lat</th>
+                            <th scope="col" class="num">Top Score</th>
                           </tr>
                         </thead>
                         <tbody>
@@ -693,7 +788,14 @@ const HOURS = Array.from({ length: 24 }, (_, i) => i);
                               <td class="num">
                                 @if (s.avgTopScore !== null) {
                                   <div class="score-wrap">
-                                    <div class="score-track">
+                                    <div
+                                      class="score-track"
+                                      role="progressbar"
+                                      aria-valuemin="0"
+                                      aria-valuemax="100"
+                                      [attr.aria-valuenow]="Math.round(clampPct(s.avgTopScore * 100))"
+                                      [attr.aria-label]="s.label + ' average top score'"
+                                    >
                                       <div
                                         [class]="'score-fill tone-' + scoreTone(s.avgTopScore)"
                                         [style.width.%]="clampPct(s.avgTopScore * 100)"
@@ -727,14 +829,15 @@ const HOURS = Array.from({ length: 24 }, (_, i) => i);
                     <p class="ai-table-empty">No LLM model calls recorded.</p>
                   } @else {
                     <div class="table-scroll">
-                      <table class="ai-table">
+                      <table class="ai-table" aria-label="LLM calls by model">
+                        <caption class="sr-only">LLM call volume, success rate, latency, and token usage by model</caption>
                         <thead>
                           <tr>
-                            <th>Model</th>
-                            <th class="num">Calls</th>
-                            <th class="num">Success</th>
-                            <th class="num">Avg / p95</th>
-                            <th class="num">Tokens</th>
+                            <th scope="col">Model</th>
+                            <th scope="col" class="num">Calls</th>
+                            <th scope="col" class="num">Success</th>
+                            <th scope="col" class="num">Avg / p95</th>
+                            <th scope="col" class="num">Tokens</th>
                           </tr>
                         </thead>
                         <tbody>
@@ -782,6 +885,85 @@ const HOURS = Array.from({ length: 24 }, (_, i) => i);
         display: flex;
         flex-direction: column;
         gap: var(--space-4);
+      }
+
+      .console-nav {
+        display: inline-flex;
+        align-items: center;
+        gap: var(--space-1);
+        padding: var(--space-1);
+        width: fit-content;
+        max-width: 100%;
+        background-color: var(--surface);
+        border: var(--border-hairline) solid var(--surface-border);
+        border-radius: var(--radius-pill);
+        overflow-x: auto;
+      }
+
+      .console-link {
+        display: inline-flex;
+        align-items: center;
+        gap: var(--space-1);
+        padding: var(--space-1) var(--space-3);
+        border-radius: var(--radius-pill);
+        font-size: var(--text-label-md);
+        font-weight: 600;
+        color: var(--on-surface-muted);
+        text-decoration: none;
+        white-space: nowrap;
+        transition:
+          background-color var(--dur-instant) var(--ease-standard),
+          color var(--dur-instant) var(--ease-standard);
+      }
+
+      .console-link .material-symbols-rounded {
+        font-size: var(--icon-sm);
+      }
+
+      .console-link:hover {
+        background-color: var(--surface-variant);
+        color: var(--on-surface);
+      }
+
+      .console-link.active {
+        background-color: var(--accent-soft);
+        color: var(--accent);
+      }
+
+      .console-link:focus-visible,
+      .sort-btn:focus-visible {
+        outline: var(--border-focus) solid var(--accent);
+        outline-offset: 2px;
+      }
+
+      .refresh-progress {
+        width: 100%;
+      }
+
+      .state-actions {
+        display: flex;
+        align-items: center;
+        gap: var(--space-2);
+        flex-wrap: wrap;
+      }
+
+      .analytics-skeleton {
+        display: flex;
+        flex-direction: column;
+        gap: var(--space-4);
+      }
+
+      .skeleton-kpi {
+        gap: var(--space-2);
+      }
+
+      .skeleton-panel {
+        gap: var(--space-3);
+      }
+
+      .updated-meta {
+        font-size: var(--text-label-sm);
+        color: var(--on-surface-muted);
       }
 
       .page-header {
@@ -1641,6 +1823,8 @@ export class AdminAnalyticsComponent implements OnInit {
   readonly analytics = inject(AdminAnalyticsService);
 
   readonly dayOptions = [7, 14, 30, 90] as const;
+  readonly skeletonKpis = [0, 1, 2, 3, 4] as const;
+  protected readonly Math = Math;
   readonly activityFeatureOptions: readonly { value: string; label: string }[] = [
     { value: 'all', label: 'All Features' },
     { value: 'bible_reader', label: 'Bible Reader' },
@@ -1671,6 +1855,19 @@ export class AdminAnalyticsComponent implements OnInit {
   readonly sortDir = signal<'asc' | 'desc'>('desc');
   readonly hoveredCell = signal<ActivityGridCell | null>(null);
   readonly activityFocusIndex = signal(0);
+
+  readonly lastUpdatedLabel = computed<string | null>(() => {
+    const raw = this.analytics.heatmap()?.generatedAt;
+    if (!raw) return null;
+    const date = new Date(raw);
+    if (!Number.isFinite(date.getTime())) return null;
+    return date.toLocaleTimeString('en-US', {
+      hour: '2-digit',
+      minute: '2-digit',
+      hour12: false,
+      timeZone: 'UTC',
+    }) + ' UTC';
+  });
 
   readonly isEmpty = computed(() => {
     const hm = this.analytics.heatmap();
@@ -1836,6 +2033,11 @@ export class AdminAnalyticsComponent implements OnInit {
       ? ' [Recommended Maintenance Window]'
       : '';
     return `${base}${topPart}${maintPart}`;
+  }
+
+  ariaSortFor(col: SortColumn): 'ascending' | 'descending' | 'none' {
+    if (this.sortCol() !== col) return 'none';
+    return this.sortDir() === 'asc' ? 'ascending' : 'descending';
   }
 
   toggleSort(col: SortColumn): void {
