@@ -23,6 +23,7 @@ const { decodeUtf8 } = require('./lib/utf8_stream');
 const { getBytes } = require('./lib/http_bytes');
 const { findPublishedBook } = require('./lib/published_book');
 const { bookDirectory } = require('./lib/book_records');
+const { orderedMilestones } = require('./lib/book_milestones');
 const BASE_DIR = contentRoot(path.join(__dirname, '..'));
 const RELEASES_DIR = path.join(BASE_DIR, 'releases');
 const RELEASES_BOOKS_DIR = path.join(RELEASES_DIR, 'books');
@@ -171,15 +172,16 @@ async function extractFromKotobee(kotobeeUrl) {
     }
   }
 
+  const ordered = orderedMilestones(milestoneIndices);
   const chapterGroups = [];
-  if (milestoneIndices.length > 0) {
-    for (let i = 0; i < milestoneIndices.length; i++) {
-      const start = milestoneIndices[i].spineIndex;
-      const end = (i + 1 < milestoneIndices.length) ? milestoneIndices[i + 1].spineIndex : spineFiles.length;
+  if (ordered.length > 0) {
+    for (let i = 0; i < ordered.length; i++) {
+      const start = ordered[i].spineIndex;
+      const end = (i + 1 < ordered.length) ? ordered[i + 1].spineIndex : spineFiles.length;
       const filesForChapter = spineFiles.slice(start, end);
       chapterGroups.push({
         chapterNum: `Chapter ${i + 1}`,
-        title: milestoneIndices[i].title,
+        title: ordered[i].title,
         files: filesForChapter,
       });
     }
