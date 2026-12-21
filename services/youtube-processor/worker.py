@@ -1414,6 +1414,7 @@ class AudioComClient:
         collection_name: str | None = None,
         image_bytes: bytes | None = None,
         referenced_ids: set[str] | None = None,
+        reuse_existing: bool = True,
     ) -> tuple[str, str | None]:
         """
         Uploads audio to Audio.com and returns (audio_url, None).
@@ -1427,7 +1428,7 @@ class AudioComClient:
         title = metadata.get("title", "Untitled Sermon")[:100]
 
         # 0. Check if an unreferenced track with this title was already uploaded
-        candidates = self.find_existing_title_ids(title)
+        candidates = self.find_existing_title_ids(title) if reuse_existing else []
         if referenced_ids is None:
             referenced_ids = set()
         for existing_id in candidates:
@@ -2184,6 +2185,12 @@ def parse_duration_seconds(dur: str | None) -> int:
     return total
 
 
+def collection_for_generation(name: str | None, single_database: bool) -> str | None:
+    if not name or not single_database:
+        return name
+    return f"[Prod V2] {name}"
+
+
 def process_video(db: Database, audiocom: AudioComClient, cfg: Config, row: tuple) -> None:
     if len(row) >= 12:
         video_id, title, channel, published_at, db_desc, channel_lang, channel_id, db_duration, db_thumbnail, media_kind, group_id, group_name = row[:12]
@@ -2217,6 +2224,8 @@ def process_video(db: Database, audiocom: AudioComClient, cfg: Config, row: tupl
             series_id = slugify(channel)
             series_title = (channel or "").strip() or "General Sermons"
             collection_name = (channel or "").strip()
+
+        collection_name = collection_for_generation(collection_name, cfg.single_database)
 
         # Skip YouTube Shorts up-front when possible (DB title hint) unless curated
         db_title = (title or "").strip()
@@ -2280,7 +2289,8 @@ def process_video(db: Database, audiocom: AudioComClient, cfg: Config, row: tupl
             #    the download+upload entirely.
             referenced_ids = db.referenced_audio_ids()
             matched_id = None
-            for candidate_id in audiocom.find_existing_title_ids(title or ""):
+            candidates = audiocom.find_existing_title_ids(title or "") if not cfg.single_database else []
+            for candidate_id in candidates:
                 if candidate_id in referenced_ids:
                     continue
                 if not audiocom.is_audio_live(f"https://audio.com/{candidate_id}"):
@@ -2366,6 +2376,7 @@ def process_video(db: Database, audiocom: AudioComClient, cfg: Config, row: tupl
                 },
                 collection_name=collection_name,
                 referenced_ids=referenced_ids,
+                reuse_existing=not cfg.single_database,
             )
             # 4. Register the track and its series directly in PostgreSQL (Neon)
             pub_date = published_at if isinstance(published_at, str) or hasattr(published_at, "isoformat") else None
@@ -3140,7 +3151,8 @@ def main():
     if cfg.channel_filters:
         log.info("Starting YouTube Video Processor (channels: %s)...", cfg.channel_filters)
     else:
-        log.info("Starting YouTube Video Processor service (mode: dual-db always-on)...")
+        log.info("Starting YouTube Video Processor service (mode: %s)...",
+                 "production-v2" if cfg.single_database else "dual-db")
 
     audiocom = AudioComClient(cfg.audio_com_token)
 
