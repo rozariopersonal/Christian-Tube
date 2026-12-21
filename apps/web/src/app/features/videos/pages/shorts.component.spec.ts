@@ -421,4 +421,21 @@ describe('ShortsComponent', () => {
     expect(fixture.componentInstance.playbackError()).toBeNull();
     expect(root.querySelector('.player-error-overlay')).toBeNull();
   });
+
+  it('sets ARIA group/pressed semantics on shorts filter strip and semantic rail classes in stage', () => {
+    videos.shorts.set([makeShort({ id: 's1' })]);
+    fixture.detectChanges();
+    const root = fixture.nativeElement as HTMLElement;
+    const strip = root.querySelector('.shorts-filter-strip');
+    expect(strip?.getAttribute('role')).toBe('group');
+    const allChip = Array.from(root.querySelectorAll<HTMLButtonElement>('.shorts-filter-strip .pill-chip'))
+      .find((b) => b.textContent?.trim() === 'All')!;
+    expect(allChip.getAttribute('aria-pressed')).toBe('true');
+    expect(root.querySelector('.shorts-filter-strip .pill-chip.chip-favourite')).not.toBeNull();
+
+    fixture.componentInstance.openShort(0);
+    fixture.detectChanges();
+    expect(root.querySelector('.side-rail .rail-btn.rail-favourite')).not.toBeNull();
+    expect(root.querySelector('.side-rail .rail-btn.rail-watch-later')).not.toBeNull();
+  });
 });
