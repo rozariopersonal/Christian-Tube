@@ -37,6 +37,13 @@ import { CaIconButtonComponent } from '../primitives/ca-icon-button.component';
                 }
               </div>
             </header>
+          } @else if (dismissible()) {
+            <header class="sheet-header no-title">
+              <div class="sheet-header-actions">
+                <ng-content select="[sheetHeaderActions]" />
+                <ca-icon-button icon="close" label="Close" size="sm" (clicked)="closed.emit()" />
+              </div>
+            </header>
           }
 
           <div class="sheet-body">
@@ -72,6 +79,11 @@ import { CaIconButtonComponent } from '../primitives/ca-icon-button.component';
         border-radius: var(--radius-xl) var(--radius-xl) 0 0;
         box-shadow: var(--shadow-4);
         overflow: hidden;
+      }
+
+      .ca-sheet-panel:focus-visible {
+        outline: var(--border-focus) solid var(--accent);
+        outline-offset: 2px;
       }
 
       @media (min-width: 600px) {
@@ -112,6 +124,12 @@ import { CaIconButtonComponent } from '../primitives/ca-icon-button.component';
         border-bottom: var(--border-hairline) solid var(--surface-border);
       }
 
+      .sheet-header.no-title {
+        justify-content: flex-end;
+        padding-block: var(--space-2);
+        border-bottom: none;
+      }
+
       .sheet-titles {
         min-width: 0;
       }
@@ -120,12 +138,14 @@ import { CaIconButtonComponent } from '../primitives/ca-icon-button.component';
         margin: 0;
         font-size: var(--text-title-lg);
         font-weight: 600;
+        overflow-wrap: anywhere;
       }
 
       .sheet-sub {
         margin: 2px 0 0;
         font-size: var(--text-body-sm);
         color: var(--on-surface-muted);
+        overflow-wrap: anywhere;
       }
 
       .sheet-header-actions {

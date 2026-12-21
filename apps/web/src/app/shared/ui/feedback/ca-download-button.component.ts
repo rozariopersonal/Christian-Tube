@@ -11,6 +11,8 @@ export type CaDownloadState = 'idle' | 'downloading' | 'downloaded' | 'error';
       type="button"
       class="ca-dl-btn"
       [class]="'ca-dl-btn state-' + state()"
+      [disabled]="disabled()"
+      [attr.aria-busy]="state() === 'downloading' ? 'true' : null"
       [attr.aria-label]="ariaLabel()"
       [attr.title]="ariaLabel()"
       (click)="onClick($event)"
@@ -56,19 +58,32 @@ export type CaDownloadState = 'idle' | 'downloading' | 'downloaded' | 'error';
         display: inline-flex;
         align-items: center;
         justify-content: center;
-        gap: 4px;
+        gap: var(--space-1);
         min-width: 36px;
         height: 36px;
         padding-inline: 6px;
+        border: none;
+        background: transparent;
         border-radius: var(--radius-pill);
         color: var(--on-surface-muted);
+        cursor: pointer;
         transition:
           background-color var(--dur-fast) var(--ease-standard),
           color var(--dur-fast) var(--ease-standard);
       }
 
-      .ca-dl-btn:hover {
+      .ca-dl-btn:hover:not(:disabled) {
         background-color: var(--surface-hover);
+      }
+
+      .ca-dl-btn:focus-visible {
+        outline: var(--border-focus) solid var(--accent);
+        outline-offset: 2px;
+      }
+
+      .ca-dl-btn:disabled {
+        opacity: var(--opacity-disabled-fg);
+        cursor: not-allowed;
       }
 
       .state-downloaded {
@@ -80,7 +95,7 @@ export type CaDownloadState = 'idle' | 'downloading' | 'downloaded' | 'error';
       }
 
       .state-downloading {
-        color: var(--accent);
+        color: var(--accent-text);
       }
 
       .dl-ring {
@@ -120,6 +135,7 @@ export class CaDownloadButtonComponent {
   readonly progress = input(0);
   readonly sizeLabel = input<string | undefined>(undefined);
   readonly itemName = input('item');
+  readonly disabled = input(false);
 
   readonly download = output<void>();
   readonly cancel = output<void>();
@@ -149,6 +165,7 @@ export class CaDownloadButtonComponent {
 
   protected onClick(event: MouseEvent): void {
     event.stopPropagation();
+    if (this.disabled()) return;
     switch (this.state()) {
       case 'idle':
         this.download.emit();
