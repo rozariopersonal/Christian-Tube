@@ -20,16 +20,32 @@ import { BIBLE_VERSIONS } from '../models/bible.model';
   template: `
     <app-modal-sheet title="Bible Versions" (closed)="closed.emit()">
       <div class="sheet-search">
-        <span class="material-symbols-rounded">search</span>
+        <span class="material-symbols-rounded search-icon" aria-hidden="true">search</span>
         <input
           type="search"
+          aria-label="Search Bible translations"
           placeholder="Search translations..."
           [ngModel]="search()"
           (ngModelChange)="search.set($event)"
         />
+        @if (search()) {
+          <button
+            type="button"
+            class="clear-search-btn"
+            aria-label="Clear search"
+            (click)="search.set('')"
+          >
+            <span class="material-symbols-rounded" aria-hidden="true">close</span>
+          </button>
+        }
       </div>
 
-      <div class="version-list">
+      <div class="version-list" role="group" aria-label="Bible versions">
+        @if (primaryVersions().length === 0) {
+          <p class="empty-msg" role="status" aria-live="polite">
+            No translations match "{{ search().trim() }}".
+          </p>
+        }
         @for (v of primaryVersions(); track v.id) {
           @let active = v.id === activeVersionId();
           <button
@@ -61,12 +77,13 @@ import { BIBLE_VERSIONS } from '../models/bible.model';
           <button
             type="button"
             class="more-toggle-btn"
+            [attr.aria-expanded]="showOthers()"
             (click)="showOthers.set(!showOthers())"
           >
             <span>
               {{ showOthers() ? 'Hide other languages' : 'More languages (' + otherVersions().length + ')' }}
             </span>
-            <span class="material-symbols-rounded">
+            <span class="material-symbols-rounded" aria-hidden="true">
               {{ showOthers() ? 'expand_less' : 'expand_more' }}
             </span>
           </button>
@@ -120,12 +137,42 @@ import { BIBLE_VERSIONS } from '../models/bible.model';
         border-color: var(--accent);
       }
 
+      .search-icon {
+        font-size: 18px;
+        color: var(--on-surface-muted);
+        flex-shrink: 0;
+      }
+
       .sheet-search input {
         flex: 1;
         border: none;
         outline: none;
         background: transparent;
+        color: var(--on-surface);
         min-width: 0;
+      }
+
+      .clear-search-btn {
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        width: 32px;
+        height: 32px;
+        border-radius: 50%;
+        color: var(--on-surface-muted);
+        flex-shrink: 0;
+      }
+
+      .clear-search-btn .material-symbols-rounded {
+        font-size: 16px;
+      }
+
+      .empty-msg {
+        margin: 0;
+        padding: var(--space-5) var(--space-3);
+        text-align: center;
+        font-size: 14px;
+        color: var(--on-surface-muted);
       }
 
       .version-list {
@@ -153,13 +200,27 @@ import { BIBLE_VERSIONS } from '../models/bible.model';
           background-color var(--dur-fast) var(--ease-standard);
       }
 
-      .version-row:hover {
-        border-color: color-mix(in srgb, var(--accent) 55%, var(--surface-border));
+      @media (hover: hover) {
+        .version-row:hover {
+          border-color: color-mix(in srgb, var(--accent) 55%, var(--surface-border));
+        }
+
+        .clear-search-btn:hover {
+          background-color: var(--surface);
+          color: var(--on-surface);
+        }
+      }
+
+      .version-row:active,
+      .more-toggle-btn:active,
+      .clear-search-btn:active {
+        background-color: var(--accent-soft);
       }
 
       .version-row:focus-visible,
-      .more-toggle-btn:focus-visible {
-        outline: 2px solid var(--accent);
+      .more-toggle-btn:focus-visible,
+      .clear-search-btn:focus-visible {
+        outline: var(--border-focus) solid var(--accent);
         outline-offset: 2px;
       }
 
@@ -218,8 +279,21 @@ import { BIBLE_VERSIONS } from '../models/bible.model';
         color: var(--accent-text);
       }
 
-      .more-toggle-btn:hover {
-        background-color: var(--surface-variant);
+      @media (hover: hover) {
+        .more-toggle-btn:hover {
+          background-color: var(--surface-variant);
+        }
+      }
+
+      @media (pointer: coarse) {
+        .more-toggle-btn {
+          min-height: var(--touch-min);
+        }
+
+        .clear-search-btn {
+          width: var(--touch-min);
+          height: var(--touch-min);
+        }
       }
     `,
   ],

@@ -146,7 +146,7 @@ import { ModalSheetComponent } from '../../../shared/ui/modal-sheet.component';
         padding: 10px 12px;
         border-radius: var(--radius-md);
         background-color: var(--surface-variant);
-        border: 1px solid var(--error, var(--accent));
+        border: 1px solid var(--error);
       }
 
       .confirm-text {
@@ -200,9 +200,24 @@ import { ModalSheetComponent } from '../../../shared/ui/modal-sheet.component';
         font-size: 18px;
       }
 
-      .delete-btn:hover {
-        border-color: var(--error);
+      @media (hover: hover) {
+        .delete-btn:hover {
+          border-color: var(--error);
+          background-color: var(--error-soft);
+        }
+
+        .pill-chip:not(:disabled):hover {
+          border-color: var(--accent);
+        }
+      }
+
+      .delete-btn:active {
         background-color: var(--error-soft);
+        border-color: var(--error);
+      }
+
+      .pill-chip:not(:disabled):active {
+        opacity: 0.85;
       }
 
       .pill-chip {
@@ -211,13 +226,20 @@ import { ModalSheetComponent } from '../../../shared/ui/modal-sheet.component';
 
       .delete-btn:focus-visible,
       .pill-chip:focus-visible {
-        outline: 2px solid var(--accent);
+        outline: var(--border-focus) solid var(--accent);
         outline-offset: 2px;
       }
 
       button:disabled {
-        opacity: 0.5;
+        opacity: var(--opacity-disabled-fg);
         cursor: not-allowed;
+      }
+
+      @media (pointer: coarse) {
+        .delete-btn,
+        .pill-chip {
+          min-height: var(--touch-min);
+        }
       }
     `,
   ],

@@ -59,11 +59,15 @@ describe('BibleCopyrightFooterComponent', () => {
     const host = fixture.nativeElement as HTMLElement;
     const pill = host.querySelector<HTMLButtonElement>('.copyright-pill');
     expect(pill).toBeTruthy();
+    expect(pill?.getAttribute('aria-haspopup')).toBe('dialog');
+    expect(pill?.getAttribute('aria-expanded')).toBe('false');
     expect(pill?.textContent).toContain(kjv.attributionText);
     expect(host.querySelector('app-modal-sheet')).toBeNull();
 
     pill?.click();
     fixture.detectChanges();
+
+    expect(pill?.getAttribute('aria-expanded')).toBe('true');
 
     const sheet = host.querySelector('app-modal-sheet');
     expect(sheet).toBeTruthy();

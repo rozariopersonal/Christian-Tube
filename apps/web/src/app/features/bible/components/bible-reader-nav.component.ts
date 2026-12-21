@@ -21,6 +21,7 @@ import { ChangeDetectionStrategy, Component, input, output } from '@angular/core
         <button
           type="button"
           class="center-meta"
+          [attr.aria-busy]="loading()"
           [attr.aria-label]="
             'Book and chapter selector: ' + bookName() + ' ' + chapter() + ' (' + versionLabel() + ')'
           "
@@ -92,7 +93,19 @@ import { ChangeDetectionStrategy, Component, input, output } from '@angular/core
           color var(--dur-fast) var(--ease-standard);
       }
 
-      .nav-btn:hover:not(:disabled) {
+      @media (hover: hover) {
+        .nav-btn:hover:not(:disabled) {
+          background-color: var(--accent-soft);
+          color: var(--accent-text);
+        }
+
+        .center-meta:hover {
+          background-color: var(--surface-hover);
+        }
+      }
+
+      .nav-btn:active:not(:disabled),
+      .center-meta:active {
         background-color: var(--accent-soft);
         color: var(--accent-text);
       }
@@ -104,7 +117,7 @@ import { ChangeDetectionStrategy, Component, input, output } from '@angular/core
 
       .nav-btn:focus-visible,
       .center-meta:focus-visible {
-        outline: 2px solid var(--accent);
+        outline: var(--border-focus) solid var(--accent);
         outline-offset: 2px;
       }
 
@@ -124,10 +137,6 @@ import { ChangeDetectionStrategy, Component, input, output } from '@angular/core
         cursor: pointer;
         padding: 4px 8px;
         border-radius: var(--radius-md);
-      }
-
-      .center-meta:hover {
-        background-color: var(--surface-hover);
       }
 
       .ch-title {

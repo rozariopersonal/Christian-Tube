@@ -409,9 +409,15 @@ export interface BibleNoteEntry {
         font-size: 16px;
       }
 
-      .clear-filter-btn:hover {
-        background-color: var(--surface);
-        color: var(--on-surface);
+      @media (hover: hover) {
+        .clear-filter-btn:hover {
+          background-color: var(--surface);
+          color: var(--on-surface);
+        }
+      }
+
+      .clear-filter-btn:active {
+        background-color: var(--surface-hover);
       }
 
       .clear-all-btn {
@@ -434,9 +440,22 @@ export interface BibleNoteEntry {
         font-size: 18px;
       }
 
-      .clear-all-btn:hover {
-        border-color: var(--error);
+      @media (hover: hover) {
+        .clear-all-btn:hover {
+          border-color: var(--error);
+          background-color: var(--error-soft);
+        }
+      }
+
+      .clear-all-btn:active {
         background-color: var(--error-soft);
+      }
+
+      .tab-btn:active,
+      .row-main:active,
+      .mini-btn:active,
+      .pill-chip:active {
+        opacity: 0.85;
       }
 
       .clear-all-btn:focus-visible,
@@ -457,7 +476,7 @@ export interface BibleNoteEntry {
         padding: 10px 12px;
         border-radius: var(--radius-md);
         background-color: var(--surface-variant);
-        border: 1px solid var(--error, var(--accent));
+        border: 1px solid var(--error);
       }
 
       .confirm-text {
@@ -535,11 +554,13 @@ export interface BibleNoteEntry {
         border-radius: var(--radius-md);
         background-color: var(--surface-variant);
         border: 1px solid var(--surface-border);
-        transition: border-color 140ms ease;
+        transition: border-color var(--dur-fast) var(--ease-standard);
       }
 
-      .ref-row:hover {
-        border-color: var(--accent);
+      @media (hover: hover) {
+        .ref-row:hover {
+          border-color: var(--accent);
+        }
       }
 
       .row-main {
@@ -585,7 +606,14 @@ export interface BibleNoteEntry {
         background: transparent;
       }
 
-      .icon-action-btn:hover {
+      @media (hover: hover) {
+        .icon-action-btn:hover {
+          background-color: var(--error-soft);
+          color: var(--error);
+        }
+      }
+
+      .icon-action-btn:active {
         background-color: var(--error-soft);
         color: var(--error);
       }
@@ -606,6 +634,22 @@ export interface BibleNoteEntry {
         border: 1px solid var(--surface-border);
         background-color: var(--surface);
         color: var(--on-surface);
+      }
+
+      @media (pointer: coarse) {
+        .tab-btn,
+        .clear-all-btn,
+        .icon-action-btn,
+        .mini-btn,
+        .pill-chip {
+          min-height: var(--touch-min);
+        }
+
+        .icon-action-btn,
+        .clear-filter-btn {
+          min-width: var(--touch-min);
+          min-height: var(--touch-min);
+        }
       }
     `,
   ],

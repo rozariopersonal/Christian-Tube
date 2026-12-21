@@ -195,9 +195,15 @@ export interface BibleSearchHit {
         font-size: 16px;
       }
 
-      .clear-btn:hover {
-        background-color: var(--surface);
-        color: var(--on-surface);
+      @media (hover: hover) {
+        .clear-btn:hover {
+          background-color: var(--surface);
+          color: var(--on-surface);
+        }
+      }
+
+      .clear-btn:active {
+        background-color: var(--surface-hover);
       }
 
       .hint-msg {
@@ -287,18 +293,34 @@ export interface BibleSearchHit {
         border: 1px solid var(--surface-border);
         color: var(--on-surface);
         text-align: left;
-        transition: border-color 140ms ease;
+        transition: border-color var(--dur-fast) var(--ease-standard);
       }
 
-      .result-row:hover {
-        border-color: var(--accent);
+      @media (hover: hover) {
+        .result-row:hover {
+          border-color: var(--accent);
+        }
+
+        .full-results-btn:hover {
+          background-color: color-mix(in srgb, var(--accent) 20%, transparent);
+        }
+
+        .pill-chip:hover {
+          border-color: var(--accent);
+        }
+      }
+
+      .result-row:active,
+      .full-results-btn:active,
+      .pill-chip:active {
+        opacity: 0.85;
       }
 
       .result-row:focus-visible,
       .full-results-btn:focus-visible,
       .clear-btn:focus-visible,
       .pill-chip:focus-visible {
-        outline: 2px solid var(--accent);
+        outline: var(--border-focus) solid var(--accent);
         outline-offset: 2px;
       }
 
@@ -348,6 +370,18 @@ export interface BibleSearchHit {
         color: var(--accent-text);
         font-size: 13px;
         font-weight: 600;
+      }
+
+      @media (pointer: coarse) {
+        .clear-btn {
+          width: var(--touch-min);
+          height: var(--touch-min);
+        }
+
+        .pill-chip,
+        .full-results-btn {
+          min-height: var(--touch-min);
+        }
       }
     `,
   ],

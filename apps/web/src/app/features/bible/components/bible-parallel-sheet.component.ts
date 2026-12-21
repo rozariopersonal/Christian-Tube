@@ -19,7 +19,7 @@ import { OnlineBibleService } from '../services/online-bible.service';
   template: `
     <app-modal-sheet title="Parallel Translations (Up to 3)" (closed)="closed.emit()">
       <div class="parallel-head">
-        <span class="muted">
+        <span class="muted" role="status" aria-live="polite">
           Primary: <strong>{{ primaryLabel() }}</strong> ·
           {{ totalSelected() }} / 3 active
         </span>
@@ -64,7 +64,7 @@ import { OnlineBibleService } from '../services/online-bible.service';
               }
             </div>
             @if (isPrimary || isCompare) {
-              <span class="material-symbols-rounded ver-check">check_circle</span>
+              <span class="material-symbols-rounded ver-check" aria-hidden="true">check_circle</span>
             }
           </button>
         }
@@ -112,9 +112,24 @@ import { OnlineBibleService } from '../services/online-bible.service';
         cursor: pointer;
       }
 
+      @media (hover: hover) {
+        .version-row:not(:disabled):hover {
+          border-color: color-mix(in srgb, var(--accent) 55%, var(--surface-border));
+        }
+
+        .pill-chip:hover {
+          border-color: var(--accent);
+        }
+      }
+
+      .version-row:not(:disabled):active,
+      .pill-chip:active {
+        background-color: var(--accent-soft);
+      }
+
       .version-row:focus-visible,
       .pill-chip:focus-visible {
-        outline: 2px solid var(--accent);
+        outline: var(--border-focus) solid var(--accent);
         outline-offset: 2px;
       }
 
@@ -166,6 +181,12 @@ import { OnlineBibleService } from '../services/online-bible.service';
       .ver-check {
         color: var(--accent-text);
         flex-shrink: 0;
+      }
+
+      @media (pointer: coarse) {
+        .parallel-head .pill-chip {
+          min-height: var(--touch-min);
+        }
       }
     `,
   ],
