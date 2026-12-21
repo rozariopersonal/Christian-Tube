@@ -298,6 +298,7 @@ export class BookHighlightsService {
       const feature: 'book' | 'article' = scopeKey.startsWith('article:')
         ? 'article'
         : 'book';
+      const bookScope = feature === 'book' ? this.parseBookScope(scopeKey) : {};
       for (const r of removed) {
         if (r.id !== created.id) {
           this.itemsSync.enqueueItem({
@@ -305,6 +306,7 @@ export class BookHighlightsService {
             itemType: 'text_range',
             feature,
             targetId: scopeKey,
+            ...bookScope,
             verseStart: r.line,
             startOffset: r.start,
             endOffset: r.end,
@@ -317,6 +319,7 @@ export class BookHighlightsService {
         itemType: 'text_range',
         feature,
         targetId: scopeKey,
+        ...bookScope,
         verseStart: line,
         startOffset: start,
         endOffset: end,
@@ -349,12 +352,14 @@ export class BookHighlightsService {
       const feature: 'book' | 'article' = scopeKey.startsWith('article:')
         ? 'article'
         : 'book';
+      const bookScope = feature === 'book' ? this.parseBookScope(scopeKey) : {};
       for (const r of removed) {
         this.itemsSync.enqueueItem({
           id: `range:${r.id}`,
           itemType: 'text_range',
           feature,
           targetId: scopeKey,
+          ...bookScope,
           verseStart: r.line,
           startOffset: r.start,
           endOffset: r.end,
@@ -362,6 +367,19 @@ export class BookHighlightsService {
         });
       }
     }
+  }
+
+  private parseBookScope(scopeKey: string): { book?: string; chapter?: number } {
+    if (!scopeKey.startsWith('book:')) return {};
+    const parts = scopeKey.split(':');
+    const book = parts[1]?.trim();
+    const chapterRaw = parts[2]?.trim();
+    const chapter =
+      chapterRaw !== undefined && chapterRaw !== '' ? Number(chapterRaw) : undefined;
+    return {
+      ...(book ? { book } : {}),
+      ...(chapter !== undefined && Number.isFinite(chapter) ? { chapter } : {}),
+    };
   }
 
   private applyRemoteItems(remote: SyncUserItem[]): void {

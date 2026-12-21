@@ -12,6 +12,18 @@ export const DEFAULT_NOTIFICATION_PREFERENCES: NotificationPreferences = {
   inAppBadges: true,
 };
 
+export interface ArticleNoticeTarget {
+  readonly id: string;
+  readonly language: string;
+  readonly revision?: string | null;
+}
+
+export interface AudioNoticeTarget {
+  readonly seriesId: string;
+  readonly trackId?: string | null;
+  readonly revision?: string | null;
+}
+
 export interface ContentNotice {
   readonly id: string;
   readonly kind: string;
@@ -21,6 +33,8 @@ export interface ContentNotice {
   readonly channelId?: string | null;
   readonly channelName?: string | null;
   readonly channelThumbnail?: string | null;
+  readonly article?: ArticleNoticeTarget | null;
+  readonly audio?: AudioNoticeTarget | null;
 }
 
 export interface UserNotificationItem {
@@ -62,6 +76,54 @@ function safeHttpsThumbnail(value: unknown): string | null {
   }
 }
 
+const ARTICLE_ID_RE = /^[A-Za-z0-9_-]{1,128}$/;
+const ARTICLE_LANG_RE = /^[a-z]{2,3}(?:-[a-z0-9]{2,8})*$/;
+const AUDIO_ID_RE = /^[a-z0-9_-]{1,249}$/;
+const GIT_REV_RE = /^[a-f0-9]{40}$/;
+
+function parseArticleNoticeTarget(rec: Record<string, unknown>): ArticleNoticeTarget | null {
+  const id = rec['articleId'];
+  const language = rec['language'];
+  const revision = rec['revision'];
+  if (
+    typeof id !== 'string' ||
+    !ARTICLE_ID_RE.test(id) ||
+    typeof language !== 'string' ||
+    !ARTICLE_LANG_RE.test(language) ||
+    language.length > 32
+  ) {
+    return null;
+  }
+  if (revision !== undefined && revision !== null) {
+    if (typeof revision !== 'string' || !GIT_REV_RE.test(revision)) return null;
+  }
+  return {
+    id,
+    language,
+    revision: typeof revision === 'string' ? revision : null,
+  };
+}
+
+function parseAudioNoticeTarget(rec: Record<string, unknown>): AudioNoticeTarget | null {
+  const seriesId = rec['seriesId'];
+  const trackId = rec['trackId'];
+  const revision = rec['revision'];
+  if (typeof seriesId !== 'string' || !AUDIO_ID_RE.test(seriesId)) {
+    return null;
+  }
+  if (trackId !== undefined && trackId !== null) {
+    if (typeof trackId !== 'string' || !AUDIO_ID_RE.test(trackId)) return null;
+  }
+  if (revision !== undefined && revision !== null) {
+    if (typeof revision !== 'string' || !GIT_REV_RE.test(revision)) return null;
+  }
+  return {
+    seriesId,
+    trackId: typeof trackId === 'string' ? trackId : null,
+    revision: typeof revision === 'string' ? revision : null,
+  };
+}
+
 export function parseContentNotice(raw: unknown): ContentNotice | null {
   const rec = asRecord(raw);
   if (!rec) return null;
@@ -93,6 +155,8 @@ export function parseContentNotice(raw: unknown): ContentNotice | null {
     channelName: typeof rec['channelName'] === 'string' ? rec['channelName'] : null,
     channelThumbnail:
       kind === 'channel_added' ? safeHttpsThumbnail(rec['channelThumbnail']) : null,
+    article: kind === 'article_added' ? parseArticleNoticeTarget(rec) : null,
+    audio: kind === 'audio_added' ? parseAudioNoticeTarget(rec) : null,
   };
 }
 
@@ -101,9 +165,13 @@ export function notificationFromNotice(notice: ContentNotice, isRead = false): U
     notice.kind === 'channel_added' && notice.channelId
       ? `/channels/${notice.channelId}`
       : notice.kind === 'article_added'
-        ? '/articles'
+        ? notice.article
+          ? `/article/${encodeURIComponent(notice.article.id)}?lang=${encodeURIComponent(notice.article.language)}`
+          : '/articles'
         : notice.kind === 'audio_added'
-          ? '/audio'
+          ? notice.audio
+            ? `/audio/series/${encodeURIComponent(notice.audio.seriesId)}`
+            : '/audio'
           : '';
   return {
     videoId: `notice:${notice.id}`,

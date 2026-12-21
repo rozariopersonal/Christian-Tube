@@ -213,4 +213,73 @@ describe('ChannelsComponent', () => {
     expect(unfollowed.classList.contains('active')).toBe(true);
     expect(unfollowed.querySelector('.follow-icon')?.textContent?.trim()).toBe('add');
   });
+
+  it('reads tab and kind query params cleanly for admins and non-admins', async () => {
+    const { ActivatedRoute, convertToParamMap } = await import('@angular/router');
+    const { BehaviorSubject } = await import('rxjs');
+
+    const queryParams$ = new BehaviorSubject(convertToParamMap({ tab: 'requests', kind: 'following' }));
+    TestBed.resetTestingModule();
+    isAdminSig.set(false);
+    await TestBed.configureTestingModule({
+      imports: [ChannelsComponent],
+      providers: [
+        provideRouter([]),
+        {
+          provide: ActivatedRoute,
+          useValue: {
+            snapshot: { queryParamMap: queryParams$.value },
+            queryParamMap: queryParams$.asObservable(),
+          },
+        },
+        {
+          provide: ChannelService,
+          useValue: {
+            channels: channelsSig,
+            rankedChannels: () => channelsSig().filter((c) => c.isActive),
+            subscribedIds: subscribedIdsSig,
+            favouriteIds: favouriteIdsSig,
+            channelRequests: signal([]),
+            isLoading: isLoadingSig,
+            isLoadingRequests: isLoadingRequestsSig,
+            isFavourite: (id: string) => favouriteIdsSig().includes(id),
+            toggleFavourite: vi.fn(),
+            toggleSubscribe: vi.fn(),
+            toggleChannelActive: vi.fn(),
+            fetchChannels: vi.fn().mockResolvedValue(undefined),
+            fetchAdminChannels: vi.fn().mockResolvedValue(undefined),
+            fetchRequests: vi.fn().mockResolvedValue(undefined),
+            loadSubscriptions: vi.fn().mockResolvedValue(undefined),
+            removeChannel: vi.fn().mockResolvedValue(true),
+            approveRequest: vi.fn().mockResolvedValue({ ok: true }),
+            rejectRequest: vi.fn().mockResolvedValue({ ok: true }),
+          },
+        },
+        { provide: AuthService, useValue: { isAdmin: isAdminSig } },
+        {
+          provide: ContentPreferencesService,
+          useValue: { preferredLanguages: preferredLanguagesSig },
+        },
+      ],
+    }).compileComponents();
+
+    const localFixture = TestBed.createComponent(ChannelsComponent);
+    const localComp = localFixture.componentInstance;
+    localFixture.detectChanges();
+
+    // Non-admin stays on browse tab even when ?tab=requests, but ?kind=following applies
+    expect(localComp.activeTab()).toBe('browse');
+    expect(localComp.statusFilter()).toBe('following');
+
+    // When admin hydrates, ?tab=requests activates requests tab
+    isAdminSig.set(true);
+    localFixture.detectChanges();
+    expect(localComp.activeTab()).toBe('requests');
+
+    // Subsequent query param change switches back to browse + suspended
+    queryParams$.next(convertToParamMap({ tab: 'browse', kind: 'suspended' }));
+    localFixture.detectChanges();
+    expect(localComp.activeTab()).toBe('browse');
+    expect(localComp.statusFilter()).toBe('suspended');
+  });
 });

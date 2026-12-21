@@ -12,6 +12,7 @@ import {
   signal,
   untracked,
 } from '@angular/core';
+import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { DomSanitizer, SafeResourceUrl } from '@angular/platform-browser';
 import { ActivatedRoute, RouterLink } from '@angular/router';
 import {
@@ -2040,7 +2041,7 @@ export class ShortsComponent implements OnInit, OnDestroy {
   readonly transitionPhase = signal<'idle' | 'exit' | 'enter'>('idle');
   readonly transitionDirection = signal<'next' | 'prev'>('next');
   private readonly requestedShortId = signal<string | null>(
-    this.route.snapshot.queryParamMap.get('shortId'),
+    this.extractRequestedShortId(this.route.snapshot.queryParamMap),
   );
   private accumulatedWheelDelta = 0;
   private wheelGestureLocked = false;
@@ -2049,6 +2050,13 @@ export class ShortsComponent implements OnInit, OnDestroy {
   private lastLoadedSubKey = [...this.channelService.subscribedIds()].sort().join(',');
 
   constructor() {
+    this.route.queryParamMap.pipe(takeUntilDestroyed()).subscribe((params) => {
+      const id = this.extractRequestedShortId(params);
+      if (id) {
+        this.requestedShortId.set(id);
+      }
+    });
+
     effect(() => {
       const playing = this.activeShort() !== null;
       untracked(() => {
@@ -2060,11 +2068,24 @@ export class ShortsComponent implements OnInit, OnDestroy {
       const shortId = this.requestedShortId();
       if (!shortId) return;
 
-      const index = this.videos.shorts().findIndex((short) => short.id === shortId);
+      const currentVisible = this.visibleShorts();
+      const visibleIndex = currentVisible.findIndex((short) => short.id === shortId);
+      const targetList =
+        visibleIndex >= 0 ? currentVisible : this.videos.shorts();
+      const index =
+        visibleIndex >= 0
+          ? visibleIndex
+          : targetList.findIndex((short) => short.id === shortId);
+
       if (index >= 0) {
         this.audioPlayer.pause();
         this.playerService.closeMiniPlayer();
-        this.playerShorts.set([...this.visibleShorts()]);
+        if (visibleIndex < 0) {
+          this.selectedChannelId.set(null);
+          this.selectedGroupId.set(null);
+          this.statusFilter.set('all');
+        }
+        this.playerShorts.set([...targetList]);
         this.activeIndex.set(index);
         this.requestedShortId.set(null);
       }
@@ -2488,6 +2509,15 @@ export class ShortsComponent implements OnInit, OnDestroy {
 
     this.resetStageGestures();
     void this.videos.fetchShorts(true, [], next ? [next] : undefined);
+  }
+
+  private extractRequestedShortId(params: { get(name: string): string | null }): string | null {
+    return (
+      params.get('shortId')?.trim() ||
+      params.get('id')?.trim() ||
+      params.get('videoId')?.trim() ||
+      null
+    );
   }
 
   private resetStageGestures(): void {
