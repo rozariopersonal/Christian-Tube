@@ -399,6 +399,7 @@ const DATE_FORMATTER = new Intl.DateTimeFormat('en-US', {
   styles: [
     `
       .admin-users {
+        min-width: 0;
         padding-top: var(--space-4);
         padding-bottom: var(--space-10);
       }
@@ -422,8 +423,8 @@ const DATE_FORMATTER = new Intl.DateTimeFormat('en-US', {
         gap: 6px;
         font-size: var(--text-label-md);
         font-weight: 600;
-        color: var(--accent);
-        margin-bottom: 4px;
+        color: var(--accent-text);
+        margin-bottom: var(--space-1);
       }
 
       .eyebrow .material-symbols-rounded {
@@ -432,14 +433,15 @@ const DATE_FORMATTER = new Intl.DateTimeFormat('en-US', {
 
       .page-head h1 {
         margin: 0;
-        font-size: 22px;
+        font-size: var(--text-headline-lg);
         font-weight: 700;
+        letter-spacing: -0.02em;
         color: var(--on-surface);
       }
 
       .sub,
       .muted {
-        margin: 2px 0 0;
+        margin: var(--space-0-5) 0 0;
         font-size: var(--text-body-sm);
         color: var(--on-surface-muted);
       }
@@ -449,6 +451,7 @@ const DATE_FORMATTER = new Intl.DateTimeFormat('en-US', {
         align-items: center;
         flex-wrap: wrap;
         gap: var(--space-2);
+        max-width: 100%;
       }
 
       .console-links {
@@ -462,31 +465,59 @@ const DATE_FORMATTER = new Intl.DateTimeFormat('en-US', {
         font-size: 18px;
       }
 
+      .admin-users .pill-chip:hover:not(:disabled):not(.active) {
+        background-color: var(--surface-hover);
+      }
+
+      .admin-users .pill-chip.active,
+      .admin-users .pill-chip[aria-pressed='true'] {
+        color: var(--accent-text);
+      }
+
+      .admin-users .pill-chip:focus-visible {
+        outline: var(--border-focus) solid var(--accent);
+        outline-offset: 2px;
+      }
+
+      .admin-users .pill-chip:disabled {
+        opacity: var(--opacity-disabled-fg);
+        cursor: not-allowed;
+      }
+
       .stats-row {
         display: grid;
-        grid-template-columns: repeat(auto-fit, minmax(120px, 1fr));
-        gap: 10px;
+        grid-template-columns: repeat(auto-fit, minmax(min(100%, 120px), 1fr));
+        gap: var(--space-2);
         margin-bottom: var(--space-4);
       }
 
+      @media (min-width: 600px) {
+        .stats-row {
+          gap: var(--space-3);
+        }
+      }
+
       .stat-card {
+        min-width: 0;
         background-color: var(--surface);
-        border: 1px solid var(--surface-border);
+        border: var(--border-hairline) solid var(--surface-border);
         border-radius: var(--radius-md);
-        padding: var(--space-3);
+        box-shadow: var(--shadow-1);
+        padding: var(--space-3) var(--space-4);
         display: flex;
         flex-direction: column;
-        gap: 2px;
+        gap: var(--space-0-5);
       }
 
       .stat-val {
-        font-size: 20px;
+        font-size: var(--text-headline-md);
         font-weight: 700;
+        font-variant-numeric: tabular-nums;
         color: var(--on-surface);
       }
 
       .stat-val.accent {
-        color: var(--accent);
+        color: var(--accent-text);
       }
 
       .stat-val.success {
@@ -509,9 +540,16 @@ const DATE_FORMATTER = new Intl.DateTimeFormat('en-US', {
         height: 42px;
         padding: 0 var(--space-3);
         background-color: var(--surface);
-        border: 1px solid var(--surface-border);
+        border: var(--border-hairline) solid var(--surface-border);
         border-radius: var(--radius-pill);
         margin-bottom: var(--space-3);
+        transition: border-color var(--dur-fast) var(--ease-standard);
+      }
+
+      .search-box:focus-within {
+        border-color: var(--accent);
+        outline: var(--border-focus) solid var(--accent);
+        outline-offset: 2px;
       }
 
       .search-box input {
@@ -532,13 +570,21 @@ const DATE_FORMATTER = new Intl.DateTimeFormat('en-US', {
         background: transparent;
         color: var(--on-surface-muted);
         cursor: pointer;
-        padding: 4px;
+        padding: var(--space-1);
         border-radius: var(--radius-pill);
+        transition:
+          background-color var(--dur-fast) var(--ease-standard),
+          color var(--dur-fast) var(--ease-standard);
       }
 
       .search-clear:hover {
         background-color: var(--surface-hover);
         color: var(--on-surface);
+      }
+
+      .search-clear:focus-visible {
+        outline: var(--border-focus) solid var(--accent);
+        outline-offset: 2px;
       }
 
       .filter-bar {
@@ -547,9 +593,9 @@ const DATE_FORMATTER = new Intl.DateTimeFormat('en-US', {
         justify-content: space-between;
         flex-wrap: wrap;
         gap: var(--space-3);
-        padding: var(--space-3);
-        background-color: var(--surface-variant);
-        border: 1px solid var(--surface-border);
+        padding: var(--space-3) var(--space-4);
+        background-color: var(--surface);
+        border: var(--border-hairline) solid var(--surface-border);
         border-radius: var(--radius-md);
         margin-bottom: var(--space-4);
       }
@@ -558,46 +604,54 @@ const DATE_FORMATTER = new Intl.DateTimeFormat('en-US', {
         display: flex;
         align-items: center;
         flex-wrap: wrap;
-        gap: 6px;
+        gap: var(--space-1);
       }
 
       .filter-label {
         font-size: var(--text-label-md);
         font-weight: 600;
         color: var(--on-surface-muted);
-        margin-right: 4px;
+        margin-right: var(--space-1);
       }
 
       .results-meta {
         display: flex;
         align-items: center;
         justify-content: space-between;
+        flex-wrap: wrap;
+        gap: var(--space-2);
         font-size: var(--text-label-md);
         color: var(--on-surface-muted);
         margin-bottom: var(--space-2);
       }
 
       .refreshing-note {
-        color: var(--accent);
+        color: var(--accent-text);
         font-weight: 600;
       }
 
       .user-list {
         display: flex;
         flex-direction: column;
-        gap: 10px;
+        gap: var(--space-2);
       }
 
       .user-row {
+        min-width: 0;
         background-color: var(--surface);
-        border: 1px solid var(--surface-border);
+        border: var(--border-hairline) solid var(--surface-border);
         border-radius: var(--radius-md);
-        padding: var(--space-3) 14px;
+        padding: var(--space-3) var(--space-4);
         display: flex;
         align-items: center;
         justify-content: space-between;
         gap: var(--space-3);
         flex-wrap: wrap;
+        transition: border-color var(--dur-fast) var(--ease-standard);
+      }
+
+      .user-row:hover {
+        border-color: var(--surface-border-strong);
       }
 
       .user-row.blocked {
@@ -609,7 +663,7 @@ const DATE_FORMATTER = new Intl.DateTimeFormat('en-US', {
         align-items: center;
         gap: var(--space-3);
         min-width: 0;
-        flex: 1;
+        flex: 1 1 200px;
       }
 
       .avatar {
@@ -625,7 +679,7 @@ const DATE_FORMATTER = new Intl.DateTimeFormat('en-US', {
         place-items: center;
         font-weight: 700;
         background-color: var(--accent-soft);
-        color: var(--accent);
+        color: var(--accent-text);
       }
 
       .avatar.fallback.blocked {
@@ -636,7 +690,7 @@ const DATE_FORMATTER = new Intl.DateTimeFormat('en-US', {
       .user-meta {
         display: flex;
         flex-direction: column;
-        gap: 2px;
+        gap: var(--space-0-5);
         min-width: 0;
       }
 
@@ -671,7 +725,7 @@ const DATE_FORMATTER = new Intl.DateTimeFormat('en-US', {
       .role-badge,
       .blocked-badge,
       .self-badge {
-        padding: 1px 7px;
+        padding: var(--space-0-5) var(--space-2);
         border-radius: var(--radius-pill);
         font-size: var(--text-label-sm);
         font-weight: 700;
@@ -679,7 +733,7 @@ const DATE_FORMATTER = new Intl.DateTimeFormat('en-US', {
 
       .role-badge {
         background-color: var(--accent-soft);
-        color: var(--accent);
+        color: var(--accent-text);
       }
 
       .role-badge.subtle {
@@ -709,14 +763,26 @@ const DATE_FORMATTER = new Intl.DateTimeFormat('en-US', {
         border-color: color-mix(in srgb, var(--warning) 45%, transparent);
       }
 
+      .block-chip:hover:not(:disabled) {
+        background-color: var(--warning-soft);
+      }
+
       .unblock-chip {
         color: var(--success);
         border-color: color-mix(in srgb, var(--success) 45%, transparent);
       }
 
+      .unblock-chip:hover:not(:disabled) {
+        background-color: var(--success-soft);
+      }
+
       .danger-chip {
         color: var(--error);
         border-color: color-mix(in srgb, var(--error) 45%, transparent);
+      }
+
+      .danger-chip:hover:not(:disabled) {
+        background-color: var(--error-soft);
       }
 
       .user-actions button:disabled {
@@ -737,17 +803,19 @@ const DATE_FORMATTER = new Intl.DateTimeFormat('en-US', {
         font-size: var(--text-body-sm);
         color: var(--on-surface-muted);
         font-weight: 500;
+        font-variant-numeric: tabular-nums;
       }
 
       .state-card {
+        min-width: 0;
         background-color: var(--surface);
-        border: 1px solid var(--surface-border);
+        border: var(--border-hairline) solid var(--surface-border);
         border-radius: var(--radius-lg);
-        padding: 36px 24px;
+        padding: var(--space-8) var(--space-6);
         display: flex;
         flex-direction: column;
         align-items: center;
-        gap: 10px;
+        gap: var(--space-2);
         text-align: center;
       }
 
@@ -758,11 +826,12 @@ const DATE_FORMATTER = new Intl.DateTimeFormat('en-US', {
       }
 
       .state-card.error-card {
-        border-color: color-mix(in srgb, var(--error) 40%, transparent);
+        background-color: var(--error-soft);
+        border-color: color-mix(in srgb, var(--error) 45%, transparent);
       }
 
       .state-icon {
-        font-size: 40px;
+        font-size: var(--icon-xxl);
         color: var(--on-surface-muted);
       }
 
@@ -784,9 +853,9 @@ const DATE_FORMATTER = new Intl.DateTimeFormat('en-US', {
         width: 100%;
         max-width: 420px;
         background: var(--surface-elevated);
-        border: 1px solid var(--surface-border);
+        border: var(--border-hairline) solid var(--surface-border);
         border-radius: var(--radius-lg);
-        padding: 18px;
+        padding: var(--space-5);
         display: flex;
         flex-direction: column;
         gap: var(--space-3);
@@ -796,7 +865,7 @@ const DATE_FORMATTER = new Intl.DateTimeFormat('en-US', {
 
       .confirm-modal h3 {
         margin: 0;
-        font-size: 17px;
+        font-size: var(--text-title-lg);
         color: var(--on-surface);
       }
 
@@ -810,6 +879,7 @@ const DATE_FORMATTER = new Intl.DateTimeFormat('en-US', {
       .confirm-actions {
         display: flex;
         justify-content: flex-end;
+        flex-wrap: wrap;
         gap: var(--space-2);
       }
 
@@ -817,6 +887,10 @@ const DATE_FORMATTER = new Intl.DateTimeFormat('en-US', {
         background-color: var(--error);
         border-color: var(--error);
         color: var(--on-error);
+      }
+
+      .danger-btn:hover:not(:disabled) {
+        background-color: var(--error-hover);
       }
 
       .success-btn {
