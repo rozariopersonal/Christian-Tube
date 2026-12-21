@@ -16,6 +16,7 @@ import { ModalSheetComponent } from '../../../shared/ui/modal-sheet.component';
 import {
   BOOK_ABBREVS,
   BibleVerse,
+  LANGUAGE_TO_BIBLE_VERSIONS,
 } from '../../bible/models/bible.model';
 import { OnlineBibleService } from '../../bible/services/online-bible.service';
 import { ParsedScriptureRef } from '../services/scripture-ref-parser.service';
@@ -117,6 +118,7 @@ export class ScriptureVerseSheetComponent implements OnInit {
   private readonly router = inject(Router);
 
   readonly ref = input.required<ParsedScriptureRef>();
+  readonly language = input<string | undefined>(undefined);
   readonly closed = output<void>();
 
   readonly versionId = signal<string>('nasb');
@@ -142,7 +144,18 @@ export class ScriptureVerseSheetComponent implements OnInit {
   });
 
   ngOnInit(): void {
-    this.versionId.set(this.versionSelection.getPrimaryVersion('books'));
+    const saved = this.versionSelection.getPrimaryVersion('books');
+    const lang = this.language()?.trim().toLowerCase();
+    if (lang && lang !== 'en' && lang !== 'all') {
+      const candidates = LANGUAGE_TO_BIBLE_VERSIONS[lang] ?? [];
+      if (candidates.length > 0 && !candidates.includes(saved)) {
+        this.versionId.set(candidates[0]);
+      } else {
+        this.versionId.set(saved);
+      }
+    } else {
+      this.versionId.set(saved);
+    }
     void this.load();
   }
 

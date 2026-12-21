@@ -1,6 +1,7 @@
 import { BadRequestException, Injectable, Logger } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import axios from 'axios';
+import { publicChannelVideoItem, publicWatchItem } from './youtube-public-watch';
 
 export const STRICT_YOUTUBE_ID_RE = /^[A-Za-z0-9_-]{11}$/;
 
@@ -70,6 +71,7 @@ export interface ExtractedVideo {
   durationSeconds?: number;
   viewCount?: number;
   publishedAt?: Date;
+  isLiveOrUpcoming?: boolean;
   videoType: 'VIDEO' | 'SHORT';
 }
 
@@ -253,17 +255,20 @@ function extractVideosFromRichContents(contents: any[]): { videos: ExtractedVide
 
       const overlays = vm.contentImage?.thumbnailViewModel?.overlays || [];
       let durationText = '';
+      let isLiveOrUpcoming = false;
       for (const ov of overlays) {
         const badges = ov?.thumbnailBottomOverlayViewModel?.badges;
         const badgeList = Array.isArray(badges) ? badges : [badges];
         for (const b of badgeList) {
           const t = b?.thumbnailBadgeViewModel?.text;
-          if (t && typeof t === 'string' && t.includes(':')) {
+          const style = b?.thumbnailBadgeViewModel?.badgeStyle || '';
+          if (/LIVE|UPCOMING|PREMIERE/i.test(style) || /^(LIVE|UPCOMING|PREMIERE)$/i.test(t || '')) {
+            isLiveOrUpcoming = true;
+          }
+          if (typeof t === 'string' && /^\d{1,3}(?::\d{2}){1,2}$/.test(t.trim())) {
             durationText = t.trim();
-            break;
           }
         }
-        if (durationText) break;
       }
 
       const durationSeconds = parseTextDurationToSeconds(durationText);
@@ -313,6 +318,7 @@ function extractVideosFromRichContents(contents: any[]): { videos: ExtractedVide
         durationSeconds,
         viewCount,
         publishedAt,
+        isLiveOrUpcoming,
         videoType,
       });
       continue;
@@ -363,7 +369,11 @@ function extractVideosFromRichContents(contents: any[]): { videos: ExtractedVide
         renderer.thumbnailOverlays?.find((o: any) => o.thumbnailOverlayTimeStatusRenderer)
           ?.thumbnailOverlayTimeStatusRenderer?.text?.simpleText ||
         '';
-      const durationSeconds = parseTextDurationToSeconds(durationText);
+      const timeStatus = renderer.thumbnailOverlays?.find((o: any) => o.thumbnailOverlayTimeStatusRenderer)
+        ?.thumbnailOverlayTimeStatusRenderer?.style || '';
+      const isLiveOrUpcoming = Boolean(renderer.isLive || renderer.upcomingEventData || /LIVE|UPCOMING|PREMIERE/i.test(timeStatus));
+      const durationSeconds = /^\d{1,3}(?::\d{2}){1,2}$/.test(durationText.trim())
+        ? parseTextDurationToSeconds(durationText) : 0;
       const duration = durationText.trim() || '0:00';
       const titleLower = title.toLowerCase();
       const hasShortsTag = titleLower.includes('#short');
@@ -382,6 +392,7 @@ function extractVideosFromRichContents(contents: any[]): { videos: ExtractedVide
         duration,
         durationSeconds,
         viewCount,
+        isLiveOrUpcoming,
         videoType,
       });
     }
@@ -949,12 +960,59 @@ export class YoutubeService {
     return videos;
   }
 
+  // Verify recent uploads against public YouTube sources during API outages.
+  async fetchPublicWebSubVideo(videoId: string, channelId: string) {
+    if (!STRICT_YOUTUBE_ID_RE.test(videoId) || !/^UC[A-Za-z0-9_-]{22}$/.test(channelId)) return null;
+    const feed = await this.scrapeRssFeed(channelId);
+    const entry = feed.find((video) => video.videoId === videoId);
+    if (!entry?.publishedAt) return null;
+    try {
+      const response = await axios.get<string>(`https://www.youtube.com/watch?v=${videoId}`, {
+        responseType: 'text', timeout: 12000, maxContentLength: 5 * 1024 * 1024,
+        headers: {
+          'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36',
+          'Accept-Language': 'en-US,en;q=0.9',
+        },
+      });
+      const item = typeof response.data === 'string'
+        ? publicWatchItem(response.data, videoId, channelId, entry.publishedAt)
+        : null;
+      if (item) return item;
+    } catch (error: unknown) {
+      const failure = error as { response?: { status?: number }; code?: string } | null;
+      const status = failure?.response?.status;
+      const code = failure?.code && /^[A-Z0-9_]{1,40}$/.test(failure.code) ? failure.code : 'unknown';
+      this.logger.warn(`Public WebSub video verification failed (status=${status ?? 'none'}, code=${code})`);
+    }
+    // Some hosts cannot access watch pages. A matching public channel listing
+    // with a resolved duration supplies a second independent visibility check.
+    try {
+      const listing = await this.scrapeChannelVideosTab(channelId, { maxBatches: 1 });
+      const video = listing.videos.find((v) => v.videoId === videoId);
+      return video ? publicChannelVideoItem(video, videoId, channelId, entry.publishedAt) : null;
+    } catch {
+      this.logger.warn('Public WebSub channel listing verification failed');
+      return null;
+    }
+  }
+
   /**
    * Subscribe a channel to Google WebSub Hub
    */
   async subscribeChannelToWebSub(channelId: string, mode: 'subscribe' | 'unsubscribe' = 'subscribe') {
     try {
-      const apiBaseUrl = this.configService.get<string>('apiBaseUrl') || 'https://christianapp-zjdh.onrender.com';
+      const configuredOrigin = this.configService.get<string>('apiBaseUrl');
+      const isProductionV2 = this.configService.get<string>('productionGeneration') === 'v2';
+      if (isProductionV2 &&
+          configuredOrigin?.replace(/\/$/, '') !== 'https://christianapp-prod-v2.onrender.com') {
+        this.logger.warn('Skipping V2 WebSub subscription: V2 callback origin is not configured');
+        return false;
+      }
+      if (isProductionV2 && !process.env.WEB_SUB_V2_SECRET) {
+        this.logger.warn('Skipping V2 WebSub subscription: signing secret is missing');
+        return false;
+      }
+      const apiBaseUrl = configuredOrigin || 'https://christianapp-zjdh.onrender.com';
       const callbackUrl = `${apiBaseUrl.replace(/\/$/, '')}/sync/webhook`;
       const topicUrl = `https://www.youtube.com/xml/feeds/videos.xml?channel_id=${channelId}`;
 
@@ -965,6 +1023,7 @@ export class YoutubeService {
         'hub.lease_seconds': '864000', // 10 days
       });
 
+      if (isProductionV2) params.set('hub.secret', process.env.WEB_SUB_V2_SECRET);
       const res = await axios.post('https://pubsubhubbub.appspot.com/subscribe', params.toString(), {
         headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
         timeout: 10000,

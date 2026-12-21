@@ -1,11 +1,14 @@
 import {
   ChangeDetectionStrategy,
   Component,
+  ElementRef,
   HostListener,
+  effect,
   inject,
   input,
   output,
   signal,
+  viewChild,
 } from '@angular/core';
 import { HighlightUsageService } from '../services/highlight-usage.service';
 import {
@@ -65,7 +68,7 @@ export const READER_HIGHLIGHT_SWATCHES = HIGHLIGHT_PALETTE.map((s) => s.hex);
       }
 
       @if (stacked()) {
-        <div class="swatch-strip" role="group" aria-label="Highlight colours">
+        <div #swatchStrip class="swatch-strip" role="group" aria-label="Highlight colours">
           <span class="swatch-edge" aria-hidden="true"></span>
           <button
             type="button"
@@ -76,10 +79,11 @@ export const READER_HIGHLIGHT_SWATCHES = HIGHLIGHT_PALETTE.map((s) => s.hex);
           >
             <span class="material-symbols-rounded">format_color_reset</span>
           </button>
-          @for (s of allSwatches; track s.index) {
+          @for (s of orderedSwatches(); track s.index) {
             <button
               type="button"
               class="strip-swatch"
+              [attr.data-swatch-active]="isColorActive(s.hex) ? 'true' : null"
               [attr.aria-pressed]="isColorActive(s.hex)"
               [attr.aria-label]="'Highlight ' + s.name"
               [title]="s.name"
@@ -533,8 +537,26 @@ export class TextSelectionPopoverComponent {
   readonly openStudy = output<void>();
   readonly closed = output<void>();
 
+  private readonly swatchStrip = viewChild<ElementRef<HTMLElement>>('swatchStrip');
+
   readonly paletteExpanded = signal(false);
   readonly topSwatches = signal<HighlightSwatch[]>(this.usage.topSwatches(3));
+  readonly orderedSwatches = signal<HighlightSwatch[]>(
+    this.usage.topSwatches(HIGHLIGHT_PALETTE.length),
+  );
+
+  constructor() {
+    effect(() => {
+      if (!this.stacked()) return;
+      const strip = this.swatchStrip()?.nativeElement;
+      const active = this.activeColor();
+      if (!strip || !active) return;
+      queueMicrotask(() => {
+        const activeBtn = strip.querySelector<HTMLElement>('[data-swatch-active="true"]');
+        activeBtn?.scrollIntoView?.({ block: 'nearest', inline: 'center' });
+      });
+    });
+  }
 
   readonly paletteRows: readonly (readonly HighlightSwatch[])[] = Array.from(
     { length: SHADES_PER_ACCENT },

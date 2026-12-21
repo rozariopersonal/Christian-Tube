@@ -160,6 +160,26 @@ describe('fetchEligibleVideos', () => {
 });
 
 describe('transcript outbox persistence', () => {
+  it('writes directly to V2 without scheduling a legacy Neon transfer', async () => {
+    const calls: any[] = [];
+    const client: any = {
+      async query(sql: string, params?: any[]) {
+        calls.push({ sql, params });
+        return { rowCount: 1, rows: [] };
+      },
+      release() { calls.push({ sql: 'RELEASE' }); },
+    };
+    const pool: any = { async connect() { return client; } };
+    await saveCompletedLocally(pool, {
+      videoId: 'vid1', transcript: 'hello', detail: { source: 'parakeet' },
+      contentVersion: 3, segments: [{ start: 0, end: 1, text: 'hello' }],
+    }, true);
+    assert.ok(calls.some((call) => call.sql.includes('INSERT INTO "Transcription"')));
+    assert.ok(!calls.some((call) => /TranscriptionNeonOutbox|local_dirty_videos/.test(call.sql)));
+    assert.equal(calls.at(-2).sql, 'COMMIT');
+    assert.equal(calls.at(-1).sql, 'RELEASE');
+  });
+
   it('commits local transcript data and its outbox row in one transaction', async () => {
     const calls: any[] = [];
     const client: any = {

@@ -554,13 +554,18 @@ export async function batchMarkSkipped(
 /** Save a transcript, its timestamped sentences, status, and Neon outbox atomically. */
 export async function saveCompletedLocally(
   pool: pg.Pool,
-  item: BatchCompletedItem
+  item: BatchCompletedItem,
+  directProductionV2 = false,
 ): Promise<void> {
   const client = await pool.connect();
   try {
     await client.query('BEGIN');
     await batchSaveSentences(client, [item]);
     await batchMarkCompleted(client, [item]);
+    if (directProductionV2) {
+      await client.query('COMMIT');
+      return;
+    }
     await client.query(
       `INSERT INTO "TranscriptionNeonOutbox" ("videoId", "createdAt", "syncedAt", "attemptCount", "lastError")
        VALUES ($1, CURRENT_TIMESTAMP, NULL, 0, NULL)

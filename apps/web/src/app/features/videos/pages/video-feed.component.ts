@@ -6,6 +6,11 @@ import { AppConfig } from '../../../core/config/app-config';
 import { AccountAvatarMenuComponent } from '../../../core/auth/account-avatar-menu.component';
 import { WebAnalyticsService } from '../../../core/analytics/web-analytics.service';
 import { ScreenClassService } from '../../../core/layout/screen-class.service';
+import {
+  ContentFilterSelection,
+  ContentFilterSheetComponent,
+  ContentFilterWatchStatus,
+} from '../../../shared/ui/content-filter-sheet.component';
 import { InfiniteScrollTriggerDirective } from '../../../shared/ui/infinite-scroll-trigger.directive';
 import { VideoCardComponent } from '../../../shared/ui/video-card.component';
 import { VideoWatchedOverlaysComponent } from '../../../shared/ui/video-watched-overlays.component';
@@ -21,7 +26,18 @@ import { DiscoverFeatureCardComponent } from '../../discovery/components/discove
 @Component({
   selector: 'app-video-feed',
   standalone: true,
-  imports: [CaEmptyStateComponent, CaErrorStateComponent, RouterLink, VideoCardComponent, InfiniteScrollTriggerDirective, VideoWatchedOverlaysComponent, AccountAvatarMenuComponent, GroupAvatarComponent, DiscoverFeatureCardComponent],
+  imports: [
+    CaEmptyStateComponent,
+    CaErrorStateComponent,
+    RouterLink,
+    VideoCardComponent,
+    InfiniteScrollTriggerDirective,
+    VideoWatchedOverlaysComponent,
+    AccountAvatarMenuComponent,
+    GroupAvatarComponent,
+    DiscoverFeatureCardComponent,
+    ContentFilterSheetComponent,
+  ],
   template: `
     <div class="feed-page">
       <header class="feed-header">
@@ -43,81 +59,130 @@ import { DiscoverFeatureCardComponent } from '../../discovery/components/discove
           </div>
         }
 
-        <div class="filter-strip max-width-box">
-          <button type="button" class="pill-chip" [class.active]="filterMode() === 'favourite'" (click)="selectFavourite()">
-            <span class="material-symbols-rounded" [class.filled]="filterMode() === 'favourite'">favorite</span> Favourite
-          </button>
+        <div class="filter-bar max-width-box">
           <button
             type="button"
-            class="pill-chip"
-            [class.active]="filterMode() === 'all'"
-            (click)="selectAll()"
+            class="filters-trigger"
+            [class.active]="activeFilterCount() > 0"
+            aria-label="Open filters"
+            (click)="openFilters()"
           >
-            All
-          </button>
-
-          <button
-            type="button"
-            class="pill-chip"
-            [class.active]="filterMode() === 'watched'"
-            (click)="selectStatus('watched')"
-          >
-            Watched
-          </button>
-
-          <button
-            type="button"
-            class="pill-chip"
-            [class.active]="filterMode() === 'unwatched'"
-            (click)="selectStatus('unwatched')"
-          >
-            Unwatched
-          </button>
-
-          <button
-            type="button"
-            class="pill-chip"
-            [class.active]="filterMode() === 'in_progress'"
-            (click)="selectStatus('in_progress')"
-          >
-            In Progress
-          </button>
-
-          @if (channels.subscribedChannels().length > 0) {
-            @for (ch of channels.subscribedChannels(); track ch.id) {
-              <button
-                type="button"
-                class="pill-chip"
-                [class.active]="filterMode() === 'channel' && selectedChannelId() === ch.id"
-                (click)="selectChannel(ch.id)"
-              >
-                @if (ch.avatarUrl) {
-                  <img class="chip-avatar" [src]="ch.avatarUrl" [alt]="ch.title" />
-                } @else {
-                  <span class="chip-avatar fallback">
-                    {{ ch.title.slice(0, 1).toUpperCase() }}
-                  </span>
-                }
-                {{ ch.title }}
-              </button>
+            <span class="material-symbols-rounded" aria-hidden="true">tune</span>
+            <span class="filters-label">Filters</span>
+            @if (activeFilterCount() > 0) {
+              <span class="filters-badge">{{ activeFilterCount() }}</span>
             }
-          }
+          </button>
 
-          @for (g of curated.publicGroups(); track g.id) {
-            @if (g.videoCount > 0) {
-              <button
-                type="button"
-                class="pill-chip"
-                [class.active]="selectedGroupId() === g.id"
-                (click)="selectGroup(g.id)"
-              >
-                <app-group-avatar [iconName]="g.iconName" [iconColor]="g.iconColor" [size]="16" />
-                {{ g.name }}
-              </button>
+          <div class="filter-strip">
+            <button
+              type="button"
+              class="pill-chip"
+              [class.active]="favouriteOnly()"
+              [attr.aria-pressed]="favouriteOnly()"
+              (click)="selectFavourite()"
+            >
+              <span class="material-symbols-rounded" [class.filled]="favouriteOnly()">favorite</span> Favourite
+            </button>
+
+            <button
+              type="button"
+              class="pill-chip"
+              [class.active]="watchLaterOnly()"
+              [attr.aria-pressed]="watchLaterOnly()"
+              (click)="selectWatchLater()"
+            >
+              <span class="material-symbols-rounded" [class.filled]="watchLaterOnly()">watch_later</span> Watch Later
+            </button>
+
+            <button
+              type="button"
+              class="pill-chip"
+              [class.active]="!hasActiveFilters()"
+              (click)="selectAll()"
+            >
+              All
+            </button>
+
+            <button
+              type="button"
+              class="pill-chip"
+              [class.active]="watchStatus() === 'watched'"
+              [attr.aria-pressed]="watchStatus() === 'watched'"
+              (click)="selectStatus('watched')"
+            >
+              Watched
+            </button>
+
+            <button
+              type="button"
+              class="pill-chip"
+              [class.active]="watchStatus() === 'unwatched'"
+              [attr.aria-pressed]="watchStatus() === 'unwatched'"
+              (click)="selectStatus('unwatched')"
+            >
+              Unwatched
+            </button>
+
+            <button
+              type="button"
+              class="pill-chip"
+              [class.active]="watchStatus() === 'in_progress'"
+              [attr.aria-pressed]="watchStatus() === 'in_progress'"
+              (click)="selectStatus('in_progress')"
+            >
+              In Progress
+            </button>
+
+            @if (channels.subscribedChannels().length > 0) {
+              @for (ch of channels.subscribedChannels(); track ch.id) {
+                <button
+                  type="button"
+                  class="pill-chip"
+                  [class.active]="selectedChannelIds().includes(ch.id)"
+                  [attr.aria-pressed]="selectedChannelIds().includes(ch.id)"
+                  (click)="selectChannel(ch.id)"
+                >
+                  @if (ch.avatarUrl) {
+                    <img class="chip-avatar" [src]="ch.avatarUrl" [alt]="ch.title" />
+                  } @else {
+                    <span class="chip-avatar fallback">
+                      {{ ch.title.slice(0, 1).toUpperCase() }}
+                    </span>
+                  }
+                  {{ ch.title }}
+                </button>
+              }
             }
-          }
 
-          <a class="pill-chip" routerLink="/channels">+ Explore Channels</a>
+            @for (g of curated.publicGroups(); track g.id) {
+              @if (g.videoCount > 0) {
+                <button
+                  type="button"
+                  class="pill-chip"
+                  [class.active]="selectedGroupIds().includes(g.id)"
+                  [attr.aria-pressed]="selectedGroupIds().includes(g.id)"
+                  (click)="selectGroup(g.id)"
+                >
+                  <app-group-avatar [iconName]="g.iconName" [iconColor]="g.iconColor" [size]="16" />
+                  {{ g.name }}
+                </button>
+              }
+            }
+
+            <a class="pill-chip" routerLink="/channels">+ Explore Channels</a>
+          </div>
+
+          <button
+            type="button"
+            class="icon-btn refresh-btn"
+            aria-label="Refresh feed"
+            title="Refresh"
+            [disabled]="videos.isLoading()"
+            (click)="reload()"
+          >
+            <span class="material-symbols-rounded" [class.spinning]="videos.isLoading()" aria-hidden="true">refresh</span>
+          </button>
         </div>
       </header>
 
@@ -125,7 +190,7 @@ import { DiscoverFeatureCardComponent } from '../../discovery/components/discove
         <ca-discover-feature-card surface="feed" />
         @if (videos.error()) {
           <ca-error-state title="Could not load videos" [message]="videos.error() ?? ''" (retry)="reload()" />
-        } @else if (displayVideos().length === 0 && videos.isLoading() && filterMode() !== 'favourite') {
+        } @else if (displayVideos().length === 0 && videos.isLoading() && !isLocalOnlyFilter()) {
           <span class="sr-only" role="status">Loading videos</span>
           <div class="video-grid" aria-busy="true" aria-hidden="true">
             @for (i of [1, 2, 3, 4, 5, 6, 7, 8]; track i) {
@@ -137,12 +202,25 @@ import { DiscoverFeatureCardComponent } from '../../discovery/components/discove
             }
           </div>
         } @else if (displayVideos().length === 0) {
-          <ca-empty-state
-            [icon]="filterMode() === 'favourite' ? 'favorite' : 'video_library'"
-            [title]="filterMode() === 'favourite' ? 'No favourite videos yet.' : 'No videos found for this category.'"
-            actionLabel="Show All Videos"
-            (actionClick)="selectAll()"
-          />
+          <div class="empty-filter-wrap">
+            <ca-empty-state
+              [icon]="emptyStateIcon()"
+              [title]="emptyStateTitle()"
+              actionLabel="Show All Videos"
+              (actionClick)="selectAll()"
+            />
+            @if (videos.hasMore() && !isLocalOnlyFilter()) {
+              <button
+                type="button"
+                class="load-more-btn"
+                [disabled]="videos.isLoading()"
+                (click)="loadMore()"
+              >
+                <span class="material-symbols-rounded" aria-hidden="true">expand_more</span>
+                Load more videos
+              </button>
+            }
+          </div>
         } @else {
           <div class="video-grid">
             @for (video of topBatch(); track video.id) {
@@ -150,7 +228,7 @@ import { DiscoverFeatureCardComponent } from '../../discovery/components/discove
             }
           </div>
 
-          @if (shelfShorts().length > 0 && filterMode() === 'all') {
+          @if (shelfShorts().length > 0 && !hasActiveFilters()) {
             <section class="shorts-shelf">
               <div class="shelf-head">
                 <div class="shelf-title">
@@ -194,7 +272,7 @@ import { DiscoverFeatureCardComponent } from '../../discovery/components/discove
             </div>
           }
 
-          @if (videos.hasMore() && filterMode() !== 'favourite') {
+          @if (videos.hasMore() && !isLocalOnlyFilter()) {
             <div
               class="load-more-wrap"
               appInfiniteScrollTrigger
@@ -205,9 +283,28 @@ import { DiscoverFeatureCardComponent } from '../../discovery/components/discove
                 <span class="loading-more" role="status">Loading more videos...</span>
               }
             </div>
+          } @else if (!hasActiveFilters() && !videos.hasMore() && !videos.isLoading()) {
+            <div class="caught-up-card" role="status">
+              <span class="material-symbols-rounded caught-up-icon" aria-hidden="true">check_circle</span>
+              <h2 class="caught-up-title font-display">You're all caught up!</h2>
+              <p class="caught-up-sub">You've reached the end of your video feed.</p>
+              <a class="discover-link" routerLink="/channels">
+                Discover More Channels
+              </a>
+            </div>
           }
         }
       </div>
+
+      <app-content-filter-sheet
+        [open]="filtersOpen()"
+        [watchStatus]="watchStatus()"
+        [selectedChannelIds]="selectedChannelIds()"
+        [selectedGroupIds]="selectedGroupIds()"
+        [groups]="curated.publicGroups()"
+        (applied)="applyModalFilters($event)"
+        (closed)="filtersOpen.set(false)"
+      />
     </div>
   `,
   styles: [
@@ -251,25 +348,91 @@ import { DiscoverFeatureCardComponent } from '../../discovery/components/discove
         flex-shrink: 0;
       }
 
-      .user-avatar {
-        width: 28px;
-        height: 28px;
-        border-radius: var(--radius-pill);
-        object-fit: cover;
-      }
-
-      .filter-strip {
+      .filter-bar {
         display: flex;
         align-items: center;
         gap: 8px;
         padding-top: 8px;
         padding-bottom: 10px;
+      }
+
+      .filters-trigger {
+        position: relative;
+        display: inline-flex;
+        align-items: center;
+        gap: 6px;
+        height: 36px;
+        padding: 0 12px;
+        border-radius: var(--radius-pill);
+        border: 1px solid var(--surface-border);
+        background-color: var(--surface-variant);
+        color: var(--on-surface);
+        font-size: 13px;
+        font-weight: 600;
+        white-space: nowrap;
+        flex-shrink: 0;
+        transition:
+          background-color var(--dur-fast) var(--ease-standard),
+          border-color var(--dur-fast) var(--ease-standard);
+      }
+
+      .filters-trigger:hover {
+        background-color: var(--surface-hover);
+      }
+
+      .filters-trigger.active {
+        background-color: var(--accent-soft);
+        border-color: var(--accent);
+        color: var(--accent);
+      }
+
+      .filters-trigger .material-symbols-rounded {
+        font-size: 18px;
+      }
+
+      .filters-badge {
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        min-width: 18px;
+        height: 18px;
+        padding: 0 5px;
+        border-radius: var(--radius-pill);
+        background-color: var(--accent);
+        color: var(--on-accent);
+        font-size: 11px;
+        font-weight: 700;
+        line-height: 1;
+      }
+
+      .filter-strip {
+        flex: 1;
+        min-width: 0;
+        display: flex;
+        align-items: center;
+        gap: 8px;
         overflow-x: auto;
         scrollbar-width: none;
       }
 
       .filter-strip::-webkit-scrollbar {
         display: none;
+      }
+
+      .refresh-btn {
+        flex-shrink: 0;
+        width: 36px;
+        height: 36px;
+      }
+
+      .refresh-btn .material-symbols-rounded.spinning {
+        animation: feedSpin 750ms linear infinite;
+      }
+
+      @keyframes feedSpin {
+        to {
+          transform: rotate(360deg);
+        }
       }
 
       .chip-avatar {
@@ -411,6 +574,35 @@ import { DiscoverFeatureCardComponent } from '../../discovery/components/discove
         text-overflow: ellipsis;
       }
 
+      .empty-filter-wrap {
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        gap: 12px;
+      }
+
+      .load-more-btn {
+        display: inline-flex;
+        align-items: center;
+        gap: 6px;
+        padding: 10px 18px;
+        border-radius: var(--radius-pill);
+        border: 1px solid var(--surface-border);
+        background-color: var(--surface);
+        color: var(--on-surface);
+        font-size: 14px;
+        font-weight: 600;
+        transition: background-color var(--dur-fast) var(--ease-standard);
+      }
+
+      .load-more-btn:hover:not(:disabled) {
+        background-color: var(--surface-hover);
+      }
+
+      .load-more-btn .material-symbols-rounded {
+        font-size: 18px;
+      }
+
       .load-more-wrap {
         min-height: 36px;
         display: flex;
@@ -424,21 +616,46 @@ import { DiscoverFeatureCardComponent } from '../../discovery/components/discove
         color: var(--on-surface-muted);
       }
 
-      .state-card {
+      .caught-up-card {
+        margin-top: 32px;
         background-color: var(--surface);
         border: 1px solid var(--surface-border);
         border-radius: var(--radius-lg);
-        padding: 36px 24px;
+        padding: 32px 24px;
         display: flex;
         flex-direction: column;
         align-items: center;
-        gap: 12px;
+        gap: 8px;
         text-align: center;
       }
 
-      .state-icon {
-        font-size: 40px;
+      .caught-up-icon {
+        font-size: 36px;
+        color: var(--accent);
+      }
+
+      .caught-up-title {
+        margin: 0;
+        font-size: 18px;
+        font-weight: 700;
+      }
+
+      .caught-up-sub {
+        margin: 0;
+        font-size: 14px;
         color: var(--on-surface-muted);
+      }
+
+      .discover-link {
+        margin-top: 8px;
+        display: inline-flex;
+        align-items: center;
+        padding: 10px 18px;
+        border-radius: var(--radius-pill);
+        background-color: var(--accent);
+        color: var(--on-accent);
+        font-size: 14px;
+        font-weight: 600;
       }
 
       .skeleton-card {
@@ -475,35 +692,89 @@ export class VideoFeedComponent implements OnInit {
   private readonly analytics = inject(WebAnalyticsService);
 
   readonly appName = AppConfig.appName;
-  readonly selectedGroupId = signal<string | null>(null);
-  readonly filterMode = signal<
-    'all' | 'watched' | 'unwatched' | 'in_progress' | 'favourite' | 'channel'
-  >('all');
-  readonly selectedChannelId = signal<string | null>(null);
+  readonly filtersOpen = signal(false);
+
+  readonly watchStatus = signal<ContentFilterWatchStatus>('all');
+  readonly selectedChannelIds = signal<string[]>([]);
+  readonly selectedGroupIds = signal<string[]>([]);
+  readonly favouriteOnly = signal<boolean>(false);
+  readonly watchLaterOnly = signal<boolean>(false);
+
+  readonly activeFilterCount = computed(
+    () =>
+      (this.watchStatus() !== 'all' ? 1 : 0) +
+      this.selectedChannelIds().length +
+      this.selectedGroupIds().length,
+  );
+
+  readonly hasActiveFilters = computed(
+    () =>
+      this.watchStatus() !== 'all' ||
+      this.selectedChannelIds().length > 0 ||
+      this.selectedGroupIds().length > 0 ||
+      this.favouriteOnly() ||
+      this.watchLaterOnly(),
+  );
+
+  readonly isLocalOnlyFilter = computed(
+    () => this.favouriteOnly() || this.watchLaterOnly(),
+  );
+
+  readonly emptyStateIcon = computed(() => {
+    if (this.favouriteOnly() && this.watchLaterOnly()) return 'bookmark';
+    if (this.favouriteOnly()) return 'favorite';
+    if (this.watchLaterOnly()) return 'watch_later';
+    return 'video_library';
+  });
+
+  readonly emptyStateTitle = computed(() => {
+    if (this.favouriteOnly() && this.watchLaterOnly()) {
+      return 'No matching videos in Favourite & Watch Later.';
+    }
+    if (this.favouriteOnly()) return 'No favourite videos yet.';
+    if (this.watchLaterOnly()) return 'No videos in Watch Later yet.';
+    return 'No videos found for this category.';
+  });
 
   readonly displayVideos = computed(() => {
     this.userSync.remoteState();
     this.userSync.pendingOps();
-    const list = this.videos.videos();
-    switch (this.filterMode()) {
-      case 'watched':
-        return list.filter((v) => this.library.isWatched(v.id));
-      case 'unwatched':
-        return list.filter((v) => !this.library.isWatched(v.id));
-      case 'in_progress':
-        return list.filter((v) => this.library.isInProgress(v.id));
-      case 'favourite': {
-        const byId = new Map<string, ReturnType<typeof normalizeVideo>>();
-        for (const item of this.userSync.favouriteItems('favourite_video')) {
-          const video = normalizeVideo(item);
-          if (video.id && video.title) byId.set(video.id, video);
-        }
-        const ids = this.userSync.favouriteIds('favourite_video');
-        for (const video of list) if (ids.has(video.id)) byId.set(video.id, video);
-        return [...byId.values()];
+    const feedList = this.videos.videos();
+
+    let source = feedList;
+    if (this.favouriteOnly()) {
+      const byId = new Map<string, ReturnType<typeof normalizeVideo>>();
+      for (const item of this.userSync.favouriteItems('favourite_video')) {
+        const video = normalizeVideo(item);
+        if (video.id && video.title) byId.set(video.id, video);
       }
+      const ids = this.userSync.favouriteIds('favourite_video');
+      for (const video of feedList) {
+        if (ids.has(video.id)) byId.set(video.id, video);
+      }
+      source = [...byId.values()];
+      if (this.watchLaterOnly()) {
+        const wlIds = this.library.watchLaterIds();
+        source = source.filter((v) => wlIds.has(v.id));
+      }
+    } else if (this.watchLaterOnly()) {
+      source = this.library.watchLater();
+    }
+
+    if (this.isLocalOnlyFilter() && this.selectedChannelIds().length > 0) {
+      const channelSet = new Set(this.selectedChannelIds());
+      source = source.filter((v) => channelSet.has(v.channelId));
+    }
+
+    switch (this.watchStatus()) {
+      case 'watched':
+        return source.filter((v) => this.library.isWatched(v.id));
+      case 'unwatched':
+        return source.filter((v) => !this.library.isWatched(v.id));
+      case 'in_progress':
+        return source.filter((v) => this.library.isInProgress(v.id));
       default:
-        return list;
+        return source;
     }
   });
 
@@ -521,14 +792,15 @@ export class VideoFeedComponent implements OnInit {
         this.lastSyncedSubKey = subKey;
         untracked(() => {
           void this.videos.fetchShorts(true);
-          const activeChannel = this.selectedChannelId();
-          if (
-            this.filterMode() === 'channel' &&
-            activeChannel &&
-            !subs.includes(activeChannel)
+          const currentChannels = this.selectedChannelIds();
+          const pruned = currentChannels.filter((id) => subs.includes(id));
+          if (pruned.length !== currentChannels.length) {
+            this.selectedChannelIds.set(pruned);
+            this.applyFilter();
+          } else if (
+            currentChannels.length === 0 &&
+            this.selectedGroupIds().length === 0
           ) {
-            this.selectAll();
-          } else if (this.filterMode() === 'all') {
             this.applyFilter();
           }
         });
@@ -544,48 +816,81 @@ export class VideoFeedComponent implements OnInit {
     void this.videos.fetchShorts();
   }
 
+  openFilters(): void {
+    this.filtersOpen.set(true);
+  }
+
+  applyModalFilters(selection: ContentFilterSelection): void {
+    this.watchStatus.set(selection.watchStatus);
+    this.selectedChannelIds.set([...selection.channelIds]);
+    this.selectedGroupIds.set([...selection.groupIds]);
+    this.applyFilter();
+    this.analytics.trackFeatureAction('video_feed', 'filter_modal_apply', {
+      status: selection.watchStatus,
+      channelCount: selection.channelIds.length,
+      groupCount: selection.groupIds.length,
+    });
+  }
+
   selectAll(): void {
-    this.filterMode.set('all');
-    this.selectedChannelId.set(null);
-    this.selectedGroupId.set(null);
+    this.watchStatus.set('all');
+    this.selectedChannelIds.set([]);
+    this.selectedGroupIds.set([]);
+    this.favouriteOnly.set(false);
+    this.watchLaterOnly.set(false);
     this.applyFilter();
-  }
-
-  selectGroup(groupId: string): void {
-    const next = this.selectedGroupId() === groupId ? null : groupId;
-    this.selectedGroupId.set(next);
-    this.selectedChannelId.set(null);
-    this.filterMode.set('all');
-    this.applyFilter();
-    this.analytics.trackFeatureAction('video_feed', 'filter_group', { groupId: next });
-  }
-
-  selectStatus(mode: 'watched' | 'unwatched' | 'in_progress' | 'favourite'): void {
-    if (this.filterMode() === mode) {
-      this.selectAll();
-      return;
-    }
-    this.filterMode.set(mode);
-    this.selectedChannelId.set(null);
-    if (mode !== 'favourite') {
-      this.applyFilter();
-    }
-    this.analytics.trackFeatureAction('video_feed', 'filter_status', { status: mode });
   }
 
   selectFavourite(): void {
-    this.selectStatus('favourite');
+    const next = !this.favouriteOnly();
+    this.favouriteOnly.set(next);
+    this.analytics.trackFeatureAction('video_feed', 'filter_status', {
+      status: next ? 'favourite' : 'all',
+    });
+  }
+
+  selectWatchLater(): void {
+    const next = !this.watchLaterOnly();
+    this.watchLaterOnly.set(next);
+    this.analytics.trackFeatureAction('video_feed', 'filter_status', {
+      status: next ? 'watch_later' : 'all',
+    });
+  }
+
+  selectStatus(mode: 'watched' | 'unwatched' | 'in_progress'): void {
+    const next: ContentFilterWatchStatus = this.watchStatus() === mode ? 'all' : mode;
+    this.watchStatus.set(next);
+    this.applyFilter();
+    this.analytics.trackFeatureAction('video_feed', 'filter_status', { status: next });
+  }
+
+  selectGroup(groupId: string): void {
+    const current = this.selectedGroupIds();
+    const next = current.includes(groupId)
+      ? current.filter((id) => id !== groupId)
+      : [...current, groupId];
+    this.selectedGroupIds.set(next);
+    this.applyFilter();
+    this.analytics.trackFeatureAction('video_feed', 'filter_group', { groupIds: next });
   }
 
   selectChannel(channelId: string): void {
-    this.filterMode.set('channel');
-    this.selectedChannelId.set(channelId);
+    const current = this.selectedChannelIds();
+    const next = current.includes(channelId)
+      ? current.filter((id) => id !== channelId)
+      : [...current, channelId];
+    this.selectedChannelIds.set(next);
     this.applyFilter();
-    this.analytics.trackFeatureAction('video_feed', 'filter_channel', { channelId });
+    this.analytics.trackFeatureAction('video_feed', 'filter_channel', { channelIds: next });
+  }
+
+  loadMore(): void {
+    void this.videos.fetchVideos();
   }
 
   reload(): void {
     this.applyFilter();
+    void this.videos.fetchShorts(true);
   }
 
   onShortsScroll(event: Event): void {
@@ -599,15 +904,16 @@ export class VideoFeedComponent implements OnInit {
   }
 
   private applyFilter(): void {
-    const mode = this.filterMode();
     const subs = this.channels.subscribedIds();
-    const gid = this.selectedGroupId();
+    const cids = this.selectedChannelIds();
+    const gids = this.selectedGroupIds();
     this.videos.setFilter({
-      channelId: mode === 'channel' ? this.selectedChannelId() : null,
-      groupIds: gid ? [gid] : [],
+      channelId: cids.length === 1 && gids.length === 0 ? cids[0] : null,
+      channelIds: cids,
+      groupIds: gids,
       category: 'All',
       subscribedIds: subs,
-      onlySubscribed: mode === 'all' && subs.length > 0 && !gid,
+      onlySubscribed: subs.length > 0 && cids.length === 0 && gids.length === 0,
     });
   }
 }

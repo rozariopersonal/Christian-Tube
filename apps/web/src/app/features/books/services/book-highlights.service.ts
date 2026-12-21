@@ -235,6 +235,28 @@ export class BookHighlightsService {
     return (this.textRanges()[scopeKey] ?? []).filter((r) => r.line === line);
   }
 
+  textRangesForBook(
+    bookId: string,
+  ): Array<TextHighlightRange & { chapterIndex: number }> {
+    const prefix = `book:${bookId}:`;
+    const result: Array<TextHighlightRange & { chapterIndex: number }> = [];
+    for (const [scopeKey, list] of Object.entries(this.textRanges())) {
+      if (!scopeKey.startsWith(prefix)) continue;
+      const chapterIndex = Number(scopeKey.slice(prefix.length));
+      if (!Number.isFinite(chapterIndex)) continue;
+      for (const r of list) {
+        result.push({ ...r, chapterIndex });
+      }
+    }
+    return result.sort((a, b) => {
+      if (a.chapterIndex !== b.chapterIndex) {
+        return a.chapterIndex - b.chapterIndex;
+      }
+      if (a.line !== b.line) return a.line - b.line;
+      return a.start - b.start;
+    });
+  }
+
   addRange(
     scopeKey: string,
     line: number,

@@ -119,8 +119,8 @@ async function runOneVideo(
       segments: result.segments,
     };
 
-    await saveCompletedLocally(localPool, item);
-    console.log(`[Transcriber] Saved ${video.id} locally; transcript Neon outbox is independent.`);
+    await saveCompletedLocally(localPool, item, process.env.TRANSCRIBER_DATABASE_MODE === 'production-v2');
+    console.log(`[Transcriber] Saved ${video.id} to the configured database.`);
     if (cfg.neonSyncEnabled && neonPool) {
       await syncFullNeonBatches(localPool, neonPool, cfg.neonBatchSize);
     }
@@ -186,6 +186,12 @@ async function main() {
 
   const options = program.opts();
   const cfg = loadConfig();
+  if (process.env.TRANSCRIBER_DATABASE_MODE === 'production-v2') {
+    const host = new URL(cfg.dbUrl).hostname;
+    if (!/^ep-misty-queen-boz3phuo(?:-pooler)?\./.test(host) || cfg.neonSyncEnabled) {
+      throw new Error('Production V2 transcription requires its approved database with Neon sync disabled.');
+    }
+  }
   if (options.batch) cfg.batchLimit = Math.max(1, options.batch);
   if (!cfg.dbUrl) throw new Error('LOCAL_DATABASE_URL is required');
   const approvedChannels = [...DEFAULT_CHANNEL_IDS].sort();

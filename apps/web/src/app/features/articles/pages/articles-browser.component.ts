@@ -22,12 +22,18 @@ import {
   languageMetaFromCode,
 } from '../../../shared/ui/language-meta';
 import { ArticlesService } from '../services/articles.service';
-import { formatArticleDate } from '../models/article.model';
+import { ArticleIndexEntry, formatArticleDate } from '../models/article.model';
 import { ArticleCollectionsService } from '../services/article-collections.service';
 import { ArticleControlsComponent } from '../widgets/article-controls.component';
 import { ArticleProgressComponent } from '../widgets/article-progress.component';
 import { AiSearchLauncherService } from '../../../core/services/ai-search-launcher.service';
 import { CaChipComponent } from '../../../shared/ui/primitives/ca-chip.component';
+
+export interface ArticleYearGroup {
+  year: string;
+  count: number;
+  items: ArticleIndexEntry[];
+}
 
 @Component({
   selector: 'app-articles-browser',
@@ -43,7 +49,27 @@ import { CaChipComponent } from '../../../shared/ui/primitives/ca-chip.component
   template: `
     <div class="articles-page max-width-box">
       <header class="page-head">
-        <h1 class="font-display">Articles</h1>
+        <div class="title-block">
+          <div class="title-row">
+            <h1 class="font-display">Articles</h1>
+            <button
+              type="button"
+              class="refresh-btn"
+              aria-label="Refresh articles"
+              title="Refresh articles"
+              [disabled]="articlesService.loading()"
+              (click)="articlesService.loadIndex(true)"
+            >
+              <span
+                class="material-symbols-rounded"
+                [class.is-spinning]="articlesService.loading()"
+                aria-hidden="true"
+                >refresh</span
+              >
+            </button>
+          </div>
+          <p class="page-subtitle">{{ summaryLabel() }}</p>
+        </div>
 
         <div class="header-filters">
           @if (screen.isCompact()) {
@@ -126,34 +152,52 @@ import { CaChipComponent } from '../../../shared/ui/primitives/ca-chip.component
             </div>
           }
         </div>
-      } @else if (articlesService.error()) {
-        <ca-error-state title="Could not load articles" [message]="articlesService.error() ?? ''" (retry)="articlesService.loadIndex()" />
+      } @else if (articlesService.error() && articlesService.entries().length === 0) {
+        <ca-error-state title="Could not load articles" [message]="articlesService.error() ?? ''" (retry)="articlesService.loadIndex(true)" />
       } @else if (filteredArticles().length === 0) {
-        <ca-empty-state icon="article" [title]="articlesService.entries().length === 0 ? 'No articles available.' : 'No articles match your filter.'" />
+        <ca-empty-state
+          icon="article"
+          [title]="articlesService.entries().length === 0 ? 'No articles available.' : 'No articles match your filter.'"
+          [actionLabel]="emptyActionLabel()"
+          (actionClick)="clearFilters()"
+        />
       } @else {
+        @if (articlesService.error()) {
+          <div class="refresh-error" role="alert">
+            <span>{{ articlesService.error() }}</span>
+          </div>
+        }
         @if (search().trim()) {
           <ca-chip label="Ask AI about these articles" variant="action" leadingIcon="auto_awesome"
             (clicked)="askResults()" />
         }
-        <div class="articles-grid">
-          @for (item of visibleArticles(); track item.id + ':' + item.lang) {
-            <article
-              class="article-card ca-interactive-card"
-              [class.ca-stagger-item]="$index < 8"
-              [style.--stagger-i]="$index"
-            >
+        @for (group of visibleYearGroups(); track group.year) {
+          <section class="year-group" [attr.aria-label]="group.year">
+            <div class="year-heading">
+              <h2>{{ group.year }}</h2>
+              <span class="year-count">{{ group.count }}</span>
+            </div>
+            <div class="articles-grid">
+              @for (item of group.items; track item.id + ':' + item.lang) {
+                <article
+                  class="article-card ca-interactive-card"
+                  [class.ca-stagger-item]="$index < 8"
+                  [style.--stagger-i]="$index"
+                >
                   <app-article-progress [percent]="collections.get(collections.key(item.lang, item.id)).progress?.percent ?? 0" />
-                <div class="article-heading">
-                  <a class="article-title" [routerLink]="['/article', item.id]" [queryParams]="{ lang: item.lang }">{{ item.title }}</a>
-                </div>
-              <div class="card-top">
-                <span class="date-badge">{{ formatDate(item.date) }}</span>
-                <app-article-controls [articleKey]="collections.key(item.lang, item.id)" />
-                <span class="lang-tag">{{ item.lang.toUpperCase() }}</span>
-              </div>
-            </article>
-          }
-        </div>
+                  <div class="article-heading">
+                    <a class="article-title" [routerLink]="['/article', item.id]" [queryParams]="{ lang: item.lang }">{{ item.title }}</a>
+                  </div>
+                  <div class="card-top">
+                    <span class="date-badge">{{ formatDate(item.date) }}</span>
+                    <app-article-controls [articleKey]="collections.key(item.lang, item.id)" />
+                    <span class="lang-tag">{{ item.lang.toUpperCase() }}</span>
+                  </div>
+                </article>
+              }
+            </div>
+          </section>
+        }
 
         @if (filteredArticles().length > visibleLimit()) {
           <div
@@ -184,10 +228,112 @@ import { CaChipComponent } from '../../../shared/ui/primitives/ca-chip.component
         margin-bottom: 12px;
       }
 
+      .title-block {
+        display: flex;
+        flex-direction: column;
+        gap: 2px;
+      }
+
+      .title-row {
+        display: flex;
+        align-items: center;
+        gap: 8px;
+      }
+
       .page-head h1 {
         margin: 0;
         font-size: 22px;
         font-weight: 700;
+      }
+
+      .page-subtitle {
+        margin: 0;
+        font-size: 13px;
+        color: var(--on-surface-muted);
+      }
+
+      .refresh-btn {
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        width: 34px;
+        height: 34px;
+        padding: 0;
+        border: 1px solid var(--surface-border);
+        border-radius: var(--radius-full);
+        background: var(--surface);
+        color: var(--on-surface);
+        cursor: pointer;
+        transition: border-color 150ms ease, color 150ms ease;
+      }
+
+      .refresh-btn:hover:not(:disabled) {
+        border-color: var(--accent);
+        color: var(--accent);
+      }
+
+      .refresh-btn:disabled {
+        opacity: 0.6;
+        cursor: default;
+      }
+
+      .refresh-btn .material-symbols-rounded {
+        font-size: 18px;
+      }
+
+      .refresh-btn .is-spinning {
+        animation: ca-spin 900ms linear infinite;
+      }
+
+      @keyframes ca-spin {
+        to {
+          transform: rotate(360deg);
+        }
+      }
+
+      .refresh-error {
+        margin-bottom: 12px;
+        padding: 8px 12px;
+        border-radius: var(--radius-md);
+        background: var(--error-soft);
+        color: var(--error);
+        font-size: 13px;
+      }
+
+      .year-group {
+        margin-top: 16px;
+      }
+
+      .year-group:first-of-type {
+        margin-top: 4px;
+      }
+
+      .year-heading {
+        display: flex;
+        align-items: center;
+        gap: 8px;
+        margin-bottom: 10px;
+      }
+
+      .year-heading h2 {
+        margin: 0;
+        font-size: 16px;
+        font-weight: 700;
+        color: var(--on-surface);
+      }
+
+      .year-count {
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        min-width: 24px;
+        height: 20px;
+        padding: 0 7px;
+        border-radius: var(--radius-full);
+        background: var(--surface-variant);
+        color: var(--on-surface-muted);
+        font-size: 12px;
+        font-weight: 600;
       }
 
       .header-filters {
@@ -443,15 +589,60 @@ export class ArticlesBrowserComponent implements OnInit {
   });
 
   readonly years = computed(() => {
-    const set = new Set<string>(['All']);
+    const set = new Set<string>();
     for (const a of this.articlesService.entries()) {
       const y = a.year ?? (a.date ? Number(a.date.slice(0, 4)) : null);
       if (y && Number.isFinite(y)) {
         set.add(String(y));
       }
     }
-    return [...set];
+    return ['All', ...[...set].sort((a, b) => Number(b) - Number(a))];
   });
+
+  readonly summaryLabel = computed(() => {
+    const count = this.filteredArticles().length;
+    const noun = count === 1 ? 'article' : 'articles';
+    const selLangs = this.selectedLanguages();
+    const isAll = selLangs.length === 0 || selLangs.some((l) => l.toLowerCase() === 'all');
+    const langText = isAll
+      ? 'All'
+      : selLangs.map((c) => this.langLabel(c)).join(', ');
+    return `${count} ${noun} \u2022 ${langText}`;
+  });
+
+  readonly hasActiveSearch = computed(() => this.search().trim().length > 0);
+
+  readonly hasNonSearchFilters = computed(() => {
+    const selLangs = this.selectedLanguages();
+    const langFiltered = selLangs.length > 0 && !selLangs.some((l) => l.toLowerCase() === 'all');
+    return (
+      this.selectedYear() !== 'All' ||
+      this.filter() !== '' ||
+      this.favourites() ||
+      langFiltered
+    );
+  });
+
+  readonly emptyActionLabel = computed<string | undefined>(() => {
+    if (this.articlesService.entries().length === 0) return undefined;
+    if (this.hasActiveSearch() && !this.hasNonSearchFilters()) return 'Clear search';
+    if (this.hasActiveSearch() || this.hasNonSearchFilters()) return 'Clear filters';
+    return undefined;
+  });
+
+  clearFilters(): void {
+    this.search.set('');
+    this.selectedYear.set('All');
+    this.filter.set('');
+    this.favourites.set(false);
+    this.selectedLanguages.set(['All']);
+    this.visibleLimit.set(60);
+  }
+
+  private articleYear(a: ArticleIndexEntry): string {
+    const raw = a.year ?? (a.date ? Number(a.date.slice(0, 4)) : null);
+    return raw && Number.isFinite(raw) ? String(raw) : 'Other';
+  }
 
   readonly filteredArticles = computed(() => {
     const q = this.search().trim().toLowerCase();
@@ -491,6 +682,35 @@ export class ArticlesBrowserComponent implements OnInit {
   readonly visibleArticles = computed(() =>
     this.filteredArticles().slice(0, this.visibleLimit()),
   );
+
+  readonly yearGroups = computed<ArticleYearGroup[]>(() => {
+    const byYear = new Map<string, ArticleIndexEntry[]>();
+    for (const a of this.filteredArticles()) {
+      const y = this.articleYear(a);
+      const list = byYear.get(y);
+      if (list) list.push(a);
+      else byYear.set(y, [a]);
+    }
+    return [...byYear.entries()]
+      .sort(([a], [b]) => {
+        if (a === 'Other') return 1;
+        if (b === 'Other') return -1;
+        return Number(b) - Number(a);
+      })
+      .map(([year, items]) => ({ year, count: items.length, items }));
+  });
+
+  readonly visibleYearGroups = computed<ArticleYearGroup[]>(() => {
+    let remaining = this.visibleLimit();
+    const result: ArticleYearGroup[] = [];
+    for (const group of this.yearGroups()) {
+      if (remaining <= 0) break;
+      const items = group.items.slice(0, remaining);
+      remaining -= items.length;
+      result.push({ year: group.year, count: group.count, items });
+    }
+    return result;
+  });
 
   ngOnInit(): void {
     void this.articlesService.loadIndex();

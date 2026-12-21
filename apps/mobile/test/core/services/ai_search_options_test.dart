@@ -9,92 +9,88 @@ import 'package:mobile/core/theme/app_tokens.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 void main() {
-  testWidgets(
-      'first Ask AI opens a context-only popup, allows cancel, and remembers the selected language',
+  for (final target in [AskAiTarget.bible, AskAiTarget.moments]) {
+    testWidgets(
+      'first ${target.label} Ask AI uses the single-select language sheet',
       (tester) async {
-    SharedPreferences.setMockInitialValues({});
-    tester.view.physicalSize = const Size(320, 640);
-    tester.view.devicePixelRatio = 1;
-    addTearDown(tester.view.resetPhysicalSize);
-    addTearDown(tester.view.resetDevicePixelRatio);
+      SharedPreferences.setMockInitialValues({});
+      tester.view.physicalSize = const Size(320, 640);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.resetPhysicalSize);
+      addTearDown(tester.view.resetDevicePixelRatio);
 
-    AskAiOptions? chosen;
-    const start = Key('start-ask-ai');
-    const preferences = Key('open-ask-ai-settings');
-    final router = GoRouter(routes: [
-      GoRoute(
-          path: '/',
-          builder: (context, state) => Scaffold(
-                  body: Column(
-                children: [
-                  TextButton(
-                      key: start,
-                      onPressed: () async {
-                        chosen = await AskAiOptions.choose(
-                            context, AskAiTarget.video);
-                      },
-                      child: const Text('Start')),
-                  TextButton(
-                      key: preferences,
-                      onPressed: () => context.push(AskAiOptions.path),
-                      child: const Text('Preferences')),
-                ],
-              ))),
-      GoRoute(
-          path: AskAiOptions.path,
-          builder: (context, state) => AskAiSettingsPage(
-                initialTab:
-                    AskAiTarget.fromQuery(state.uri.queryParameters['tab']),
-              )),
-    ]);
-    addTearDown(router.dispose);
-    await tester.pumpWidget(MaterialApp.router(
-      routerConfig: router,
-      theme: ThemeData.dark().copyWith(extensions: const [AppTokens.dark]),
-    ));
-    await tester.tap(find.byKey(start));
-    await tester.pumpAndSettle();
+      AskAiOptions? chosen;
+      const start = Key('start-ask-ai');
+      const preferences = Key('open-ask-ai-settings');
+      final router = GoRouter(routes: [
+        GoRoute(
+            path: '/',
+            builder: (context, state) => Scaffold(
+                    body: Column(
+                  children: [
+                    TextButton(
+                        key: start,
+                        onPressed: () async {
+                          chosen = await AskAiOptions.choose(
+                              context, target);
+                        },
+                        child: const Text('Start')),
+                    TextButton(
+                        key: preferences,
+                        onPressed: () => context.push(AskAiOptions.path),
+                        child: const Text('Preferences')),
+                  ],
+                ))),
+        GoRoute(
+            path: AskAiOptions.path,
+            builder: (context, state) => AskAiSettingsPage(
+                  initialTab:
+                      AskAiTarget.fromQuery(state.uri.queryParameters['tab']),
+                )),
+      ]);
+      addTearDown(router.dispose);
+      await tester.pumpWidget(MaterialApp.router(
+        routerConfig: router,
+        theme: ThemeData.dark().copyWith(extensions: const [AppTokens.dark]),
+      ));
+      await tester.tap(find.byKey(start));
+      await tester.pumpAndSettle();
 
-    expect(find.text('Ask AI · Videos'), findsOneWidget);
-    expect(find.byType(TabBar), findsNothing);
-    final askButton = find.widgetWithText(FilledButton, 'Ask AI');
-    expect(tester.widget<FilledButton>(askButton).onPressed, isNull);
-    await tester.ensureVisible(find.text('Cancel'));
-    await tester.tap(find.text('Cancel'));
-    await tester.pumpAndSettle();
-    expect(chosen, isNull);
-    expect((await AskAiOptions.load(AskAiTarget.bible)).languageCode, isNull);
+      expect(find.text('Ask AI · ${target.label}'), findsOneWidget);
+      expect(find.byType(TabBar), findsNothing);
+      await tester.tap(find.byTooltip('Close language picker'));
+      await tester.pumpAndSettle();
+      expect(chosen, isNull);
+      expect((await AskAiOptions.load(AskAiTarget.bible)).languageCode, isNull);
 
-    await tester.tap(find.byKey(start));
-    await tester.pumpAndSettle();
-    await tester.enterText(
-        find.byKey(const ValueKey('ask-language-search')), 'தமிழ்');
-    await tester.pumpAndSettle();
-    await tester.tap(find.byKey(const ValueKey('read-language-Tamil')));
-    await tester.pumpAndSettle();
-    await tester.ensureVisible(askButton);
-    await tester.tap(askButton);
-    await tester.pumpAndSettle();
+      await tester.tap(find.byKey(start));
+      await tester.pumpAndSettle();
+      await tester.enterText(
+          find.byKey(const ValueKey('ask-language-search')), 'தமிழ்');
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const ValueKey('read-language-Tamil')));
+      await tester.pumpAndSettle();
 
-    expect(chosen?.responseLanguage, 'Tamil');
-    expect(chosen?.detail, AskAiDetail.detailed);
-    final bible = await AskAiOptions.load(AskAiTarget.bible);
-    expect(bible.responseLanguage, 'Tamil');
-    expect(bible.detail, AskAiDetail.detailed);
+      expect(chosen?.responseLanguage, 'Tamil');
+      expect(chosen?.detail, AskAiDetail.detailed);
+      final bible = await AskAiOptions.load(AskAiTarget.bible);
+      expect(bible.responseLanguage, 'Tamil');
+      expect(bible.detail, AskAiDetail.detailed);
 
-    chosen = null;
-    await tester.tap(find.byKey(start));
-    await tester.pumpAndSettle();
-    expect(find.text('Ask AI settings'), findsNothing);
-    expect(chosen?.detail, AskAiDetail.detailed);
+      chosen = null;
+      await tester.tap(find.byKey(start));
+      await tester.pumpAndSettle();
+      expect(find.text('Ask AI settings'), findsNothing);
+      expect(chosen?.detail, AskAiDetail.detailed);
 
-    await tester.tap(find.byKey(preferences));
-    await tester.pumpAndSettle();
-    expect(find.byType(AskAiSettingsPage), findsOneWidget);
-    expect(find.byType(TabBar), findsNothing);
-    expect(find.text('Save settings'), findsNothing);
-    expect(find.text('Videos'), findsNothing);
-  });
+      await tester.tap(find.byKey(preferences));
+      await tester.pumpAndSettle();
+      expect(find.byType(AskAiSettingsPage), findsOneWidget);
+      expect(find.byType(TabBar), findsNothing);
+      expect(find.text('Save settings'), findsNothing);
+      expect(find.text('Videos'), findsNothing);
+    });
+  }
 
   testWidgets('video asks for action on every invocation', (tester) async {
     SharedPreferences.setMockInitialValues({'ask_ai_language_v1': 'en'});
@@ -110,13 +106,13 @@ void main() {
                 child: const Text('Video'),
               ))),
     ));
-    for (final action in ['Read as article', 'Give me detailed analysis']) {
+    for (final action in ['Read full message', 'Give me detailed analysis']) {
       await tester.tap(find.text('Video'));
       await tester.pumpAndSettle();
       await tester.ensureVisible(find.text(action));
       await tester.tap(find.text(action));
       await tester.pumpAndSettle();
-      expect(choice?.article, action == 'Read as article');
+      expect(choice?.article, action == 'Read full message');
       expect(choice?.detail, AskAiDetail.detailed);
       expect(choice?.language, 'English');
     }

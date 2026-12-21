@@ -1,39 +1,9 @@
-# Production V2 legacy user sync
+# Verified legacy user migration
 
-The production workflow runs every six hours after initialization. It reads V1
-in a read-only, repeatable-read transaction and writes V2 in a single
-transaction. A weekly reconciliation covers users active within 90 days.
-Between reconciliations, a one-day overlap on the checkpoint catches late
-writes. Failed runs leave the checkpoint unchanged.
+V2 migrates an account once, after a verified Google sign-in. The Google subject and email must match the legacy account. Blocked accounts are rejected. Migration receipts prevent subsequent V1 changes from overwriting V2 state.
 
-The sync covers accounts, subscriptions, preferences, watch state, reading
-items, playback, playlists, notification reads, and published or failed
-short requests and creations. Creator videos are inserted when missing.
-Existing V2 profiles and roles remain authoritative. A V1 block propagates
-to V2. Mutable records use their timestamps, and preferences merge per field.
-Playlist items follow the winning playlist snapshot. V2 account removals are
-excluded from subsequent imports. Sessions, device tokens, analytics events,
-and in-flight jobs stay in their original environment.
+The SELECT-only role is provisioned by `scripts/configure-legacy-user-reader.cjs`. The script requires distinct V1 and V2 Render services, validates the V2 database endpoint and configures the V2 reader URL without printing it. The corresponding manually triggered GitHub workflow can provision the role. Rotate the credential through this script when needed.
 
-On the first Google sign-in, the backend refreshes core user state using a
-restricted read-only V1 role. It records completion in V2. If the source is
-unavailable or the importer is busy, sign-in continues and the scheduled sync
-can retry. A detected blocked or mismatched legacy identity is denied.
+Subscriptions, preferences, watch state, notes, bookmarks, playback, playlists, notification read state, owned videos and Shorts, and signed-in analytics and discovery history are eligible for migration. Legacy tables absent from V1 are skipped. Existing V2 state is preserved according to timestamps. Sessions, device tokens and active upload jobs stay in their respective environments.
 
-## Operations
-
-1. Deploy the V2 backend and its database migration.
-2. Run **Production V2 legacy user sync** with the default audit setting.
-3. Review the candidate count and successful audit, then dispatch with
-   **apply** enabled to initialize the checkpoint.
-4. Run **Configure production V2 legacy reader** to provision the restricted
-   role and configure the V2 Render variables. Redeploy V2 if Render has not
-   already applied the variables.
-5. Verify the next scheduled run and a test sign-in. The scheduled job refuses
-   to apply before initialization.
-
-The configuration workflow rotates the managed reader password when rerun.
-If configuration fails after rotation, rerun it to update Render. Disable
-login refresh by setting `LEGACY_USER_LOGIN_REFRESH_ENABLED=false` on V2.
-Disable the scheduled workflow to pause periodic imports. Neither operation
-changes V1 user data.
+Failures leave a request for the verified account. The retry worker only processes those requests. There is no scheduled bulk user synchronization. Guest-only device data needs a separately verified linking flow.

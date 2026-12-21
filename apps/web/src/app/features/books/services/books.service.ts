@@ -1,5 +1,6 @@
 import { Injectable, inject, signal } from '@angular/core';
 import { ReleaseDataService } from '../../../core/api/release-data.service';
+import { UserSyncService } from '../../../core/services/user-sync.service';
 import {
   BookCatalogItem,
   BookLine,
@@ -14,6 +15,7 @@ const KNOWN_LANG_PREFIXES = ['ta', 'hi', 'te', 'kn', 'ml', 'de'] as const;
 @Injectable({ providedIn: 'root' })
 export class BooksService {
   private readonly releases = inject(ReleaseDataService);
+  private readonly userSync = inject(UserSyncService);
   private activePreloadBookId: string | null = null;
 
   readonly catalog = signal<BookCatalogItem[]>([]);
@@ -23,13 +25,14 @@ export class BooksService {
     this.readProgress(),
   );
 
-  async loadCatalog(): Promise<void> {
-    if (this.catalog().length > 0) return;
+  async loadCatalog(forceRefresh = false): Promise<void> {
+    if (!forceRefresh && this.catalog().length > 0) return;
     this.loading.set(true);
     this.error.set(null);
     try {
       const list = await this.releases.getJson<BookCatalogItem[]>(
         'books/catalog.json',
+        !forceRefresh,
       );
       this.catalog.set(Array.isArray(list) ? list : []);
     } catch (err) {
@@ -200,7 +203,7 @@ export class BooksService {
     const next = { ...this.progressMap(), [progress.bookId]: progress };
     this.progressMap.set(next);
     try {
-      localStorage.setItem(KEY_BOOK_PROGRESS, JSON.stringify(next));
+      localStorage.setItem(this.progressStorageKey(), JSON.stringify(next));
     } catch {
       // ignore
     }
@@ -212,9 +215,13 @@ export class BooksService {
     );
   }
 
+  private progressStorageKey(): string {
+    return this.userSync.userCacheKey(KEY_BOOK_PROGRESS);
+  }
+
   private readProgress(): Record<string, BookReadingProgress> {
     try {
-      const raw = localStorage.getItem(KEY_BOOK_PROGRESS);
+      const raw = localStorage.getItem(this.progressStorageKey());
       return raw ? (JSON.parse(raw) as Record<string, BookReadingProgress>) : {};
     } catch {
       return {};

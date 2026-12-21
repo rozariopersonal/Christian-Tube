@@ -10,6 +10,12 @@ export interface AudioTrack {
   coverUrl?: string;
   thumbnailUrl?: string;
   language?: string;
+  youtubeVideoId?: string;
+  publishedAt?: string;
+  scriptureBook?: string;
+  scriptureChapter?: number;
+  scriptureVerse?: number;
+  fallbackUrl?: string;
 }
 
 export interface AudioSeries {
@@ -30,6 +36,7 @@ export interface AudioSeries {
   hasMore?: boolean;
   category: string;
   language: string;
+  latestPublishedAt?: string;
   tracks: AudioTrack[];
 }
 

@@ -4,6 +4,7 @@ import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { ReaderColumnsToggleComponent } from '../../shared/ui/reader-columns-toggle.component';
 import { ReaderTypographyToggleComponent } from '../../shared/ui/reader-typography-toggle.component';
 import {
+  DEFAULT_FONT_BY_LANGUAGE,
   LETTER_SPACING_PRESETS,
   LINE_HEIGHT_PRESETS,
   READER_FONTS,
@@ -206,6 +207,96 @@ describe('ReaderAppearanceService', () => {
     expect(service.fontCategory(byId('lora'))).toBe('serif');
     expect(service.fontCategory(byId('playfair'))).toBe('display');
     expect(service.fontCategory(byId('great-vibes'))).toBe('handwriting');
+  });
+
+  it('defaults isBold, isItalic, isUnderline to false and toggles with localStorage persistence', () => {
+    expect(service.isBold()).toBe(false);
+    expect(service.isItalic()).toBe(false);
+    expect(service.isUnderline()).toBe(false);
+
+    service.toggleBold();
+    expect(service.isBold()).toBe(true);
+    expect(localStorage.getItem('reader_is_bold')).toBe('1');
+
+    service.toggleItalic();
+    expect(service.isItalic()).toBe(true);
+    expect(localStorage.getItem('reader_is_italic')).toBe('1');
+
+    service.toggleUnderline();
+    expect(service.isUnderline()).toBe(true);
+    expect(localStorage.getItem('reader_is_underline')).toBe('1');
+
+    service.toggleBold();
+    expect(service.isBold()).toBe(false);
+    expect(localStorage.getItem('reader_is_bold')).toBe('0');
+  });
+
+  it('hydrates isBold, isItalic, isUnderline from localStorage', () => {
+    TestBed.resetTestingModule();
+    localStorage.setItem('reader_is_bold', '1');
+    localStorage.setItem('reader_is_italic', '1');
+    localStorage.setItem('reader_is_underline', '1');
+
+    TestBed.configureTestingModule({
+      providers: [provideHttpClient(), provideHttpClientTesting()],
+    });
+    const hydrated = TestBed.inject(ReaderAppearanceService);
+
+    expect(hydrated.isBold()).toBe(true);
+    expect(hydrated.isItalic()).toBe(true);
+    expect(hydrated.isUnderline()).toBe(true);
+  });
+
+  it('switches to sensible default font per language and persists fonts per language', () => {
+    expect(service.activeLanguage()).toBe('en');
+    expect(service.fontId()).toBe('system');
+
+    service.setFont('literata');
+    expect(localStorage.getItem('reader_font_id_en')).toBe('literata');
+
+    service.setActiveLanguage('ta');
+    expect(service.activeLanguage()).toBe('ta');
+    expect(service.fontId()).toBe(DEFAULT_FONT_BY_LANGUAGE['ta']);
+
+    service.setFont('mukta-malar');
+    expect(localStorage.getItem('reader_font_id_ta')).toBe('mukta-malar');
+    expect(localStorage.getItem('reader_font_id_en')).toBe('literata');
+
+    service.setActiveLanguage('hi');
+    expect(service.fontId()).toBe(DEFAULT_FONT_BY_LANGUAGE['hi']);
+
+    service.setActiveLanguage('te');
+    expect(service.fontId()).toBe(DEFAULT_FONT_BY_LANGUAGE['te']);
+
+    service.setActiveLanguage('ml');
+    expect(service.fontId()).toBe(DEFAULT_FONT_BY_LANGUAGE['ml']);
+
+    service.setActiveLanguage('kn');
+    expect(service.fontId()).toBe(DEFAULT_FONT_BY_LANGUAGE['kn']);
+
+    service.setActiveLanguage('xx');
+    expect(service.fontId()).toBe('system');
+
+    service.setActiveLanguage('ta');
+    expect(service.fontId()).toBe('mukta-malar');
+
+    service.setActiveLanguage('en');
+    expect(service.fontId()).toBe('literata');
+  });
+
+  it('hydrates per-language font id from localStorage', () => {
+    TestBed.resetTestingModule();
+    localStorage.setItem('reader_font_id_en', 'merriweather');
+    localStorage.setItem('reader_font_id_ta', 'catamaran');
+
+    TestBed.configureTestingModule({
+      providers: [provideHttpClient(), provideHttpClientTesting()],
+    });
+    const hydrated = TestBed.inject(ReaderAppearanceService);
+
+    expect(hydrated.fontId()).toBe('merriweather');
+    hydrated.setActiveLanguage('ta');
+    expect(hydrated.fontId()).toBe('catamaran');
   });
 });
 

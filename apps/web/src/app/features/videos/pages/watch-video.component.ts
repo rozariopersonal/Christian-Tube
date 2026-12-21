@@ -1398,6 +1398,7 @@ export class WatchVideoComponent implements OnInit, OnDestroy {
 
     if (!v) return;
 
+    this.library.recordHistoryVisit(v);
     this.analytics.trackFeatureAction('video_player', 'video_play', {
       videoId: v.id,
       channelId: v.channelId,

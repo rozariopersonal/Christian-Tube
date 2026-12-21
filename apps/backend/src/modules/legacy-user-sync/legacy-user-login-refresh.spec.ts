@@ -14,6 +14,8 @@ describe('legacy login refresh', () => {
     delete process.env.LEGACY_USER_LOGIN_REFRESH_ENABLED;
     const target: any = {
       legacyUserLoginRefresh: { findUnique: jest.fn().mockResolvedValue(null) },
+      legacyUserSyncExclusion: { findUnique: jest.fn().mockResolvedValue(null) },
+      legacyUserMigrationRequest: { upsert: jest.fn(), deleteMany: jest.fn(), updateMany: jest.fn() },
       user: { updateMany: jest.fn().mockResolvedValue({ count: 1 }) },
       $transaction: jest.fn(),
     };
@@ -59,10 +61,12 @@ describe('legacy login refresh', () => {
     expect(target.$transaction).not.toHaveBeenCalled();
   });
 
-  it('allows login when legacy is unavailable and leaves the receipt absent', async () => {
+  it('keeps a verified migration pending when legacy is unavailable', async () => {
     const { service, target } = setup(null);
     (service as any).source.$transaction.mockRejectedValue(new Error('unavailable'));
-    await expect(service.refresh('u', 'u@example.org')).resolves.toBe('ok');
+    await expect(service.refresh('u', 'u@example.org')).resolves.toBe('pending');
+    expect(target.legacyUserMigrationRequest.upsert).toHaveBeenCalledWith({ where: { userId: 'u' }, create: { userId: 'u' }, update: {} });
+    expect(target.legacyUserMigrationRequest.updateMany).toHaveBeenCalled();
     expect(target.$transaction).not.toHaveBeenCalled();
   });
 
@@ -83,6 +87,13 @@ describe('legacy login refresh', () => {
       UserPlaylist: ['id', 'userId', 'clientUpdatedAt'],
       UserNotificationRead: ['id', 'userId', 'videoId', 'readAt'],
       UserPlaylistItem: ['id', 'playlistId', 'videoId'],
+      Video: ['id', 'creatorUserId', 'creatorEmail', 'updatedAt'],
+      ShortCreation: ['id', 'userId', 'userEmail', 'updatedAt'],
+      ShortRequest: ['id', 'userId', 'userEmail', 'status', 'updatedAt'],
+      Channel: ['id'], VideoGroup: ['id'],
+      AnalyticsEvent: ['id', 'userId', 'actorId', 'createdAt'],
+      UserFeatureSummary: ['id', 'userId', 'actorId', 'lastUsedAt'],
+      DiscoveryNudgeEvent: ['id', 'userId', 'actorId', 'shownAt'],
     };
     const columns = Object.entries(fields).flatMap(([table_name, names]) =>
       names.map(column_name => ({ table_name, column_name })));
@@ -93,6 +104,7 @@ describe('legacy login refresh', () => {
         if (query.startsWith('SELECT email')) return [{ email: 'u@example.org', isBlocked: false }];
         if (query.includes('FROM "UserPlaylistItem"')) return [{ data: { id: 'pi', playlistId: 'pl', videoId: 'v' } }];
         if (query.includes('FROM "UserPlaylist"')) return [{ data: { id: 'pl', userId: 'u' } }];
+        if (/FROM "(Video|ShortCreation|ShortRequest|AnalyticsEvent|UserFeatureSummary|DiscoveryNudgeEvent)"/.test(query)) return [];
         return [{ data: { id: 'row', userId: 'u' } }];
       }),
     };
@@ -102,11 +114,14 @@ describe('legacy login refresh', () => {
       $executeRawUnsafe: jest.fn().mockResolvedValue(1),
       legacyUserSyncExclusion: { findUnique: jest.fn().mockResolvedValue(excluded ? { userId: 'u' } : null) },
       legacyUserLoginRefresh: { findUnique: jest.fn().mockResolvedValue(null), create: jest.fn() },
+      legacyUserMigrationRequest: { deleteMany: jest.fn(), updateMany: jest.fn() },
     };
     const target: any = {
       $queryRawUnsafe: jest.fn().mockResolvedValue(columns),
       $transaction: jest.fn(async fn => fn(tx)),
       legacyUserLoginRefresh: { findUnique: jest.fn().mockResolvedValue(null) },
+      legacyUserSyncExclusion: { findUnique: jest.fn().mockResolvedValue(null) },
+      legacyUserMigrationRequest: { upsert: jest.fn(), deleteMany: jest.fn(), updateMany: jest.fn() },
     };
     const service = new LegacyUserLoginRefresh(target);
     (service as any).source = { $transaction: jest.fn(async fn => fn(source)) };
@@ -123,7 +138,7 @@ describe('legacy login refresh', () => {
 
   it.each([[false, false], [true, true]])('leaves busy or excluded accounts for later', async (acquired, excluded) => {
     const { service, tx } = fullSetup(acquired, excluded);
-    await expect(service.refresh('u', 'u@example.org')).resolves.toBe('ok');
+    await expect(service.refresh('u', 'u@example.org')).resolves.toBe(acquired ? 'ok' : 'pending');
     expect(tx.legacyUserLoginRefresh.create).not.toHaveBeenCalled();
   });
 });

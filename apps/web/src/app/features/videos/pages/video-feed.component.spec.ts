@@ -63,16 +63,18 @@ describe('VideoFeedComponent', () => {
       .toContain('No favourite videos yet.');
     root.querySelector<HTMLButtonElement>('ca-empty-state button')!.click();
     fixture.detectChanges();
-    expect(component.filterMode()).toBe('all');
+    expect(component.hasActiveFilters()).toBe(false);
+    expect(component.favouriteOnly()).toBe(false);
   });
 
   it('uses All for all channels when no channels are followed', () => {
     const spy = vi.spyOn(videos, 'setFilter');
     fixture.detectChanges();
 
-    const chips = (fixture.nativeElement as HTMLElement).querySelectorAll('.pill-chip');
+    const chips = (fixture.nativeElement as HTMLElement).querySelectorAll('.filter-strip .pill-chip');
     expect(Array.from(chips).map((c) => c.textContent?.trim())).toEqual([
       'favorite Favourite',
+      'watch_later Watch Later',
       'All',
       'Watched',
       'Unwatched',
@@ -82,6 +84,8 @@ describe('VideoFeedComponent', () => {
     expect(spy).toHaveBeenCalledWith(
       expect.objectContaining({
         channelId: null,
+        channelIds: [],
+        groupIds: [],
         onlySubscribed: false,
       }),
     );
@@ -292,11 +296,162 @@ describe('VideoFeedComponent', () => {
 
     groupChip!.click();
     fixture.detectChanges();
-    expect(fixture.componentInstance.selectedGroupId()).toBe('grp-1');
+    expect(fixture.componentInstance.selectedGroupIds()).toEqual(['grp-1']);
     expect(spy).toHaveBeenCalledWith(expect.objectContaining({ groupIds: ['grp-1'] }));
 
     groupChip!.click();
     fixture.detectChanges();
-    expect(fixture.componentInstance.selectedGroupId()).toBeNull();
+    expect(fixture.componentInstance.selectedGroupIds()).toEqual([]);
+  });
+
+  it('shows Watch Later chip and filters videos from VideoLibraryService.watchLater()', () => {
+    const library = TestBed.inject(VideoLibraryService);
+    library.watchLater.set([
+      {
+        id: 'wl-1',
+        title: 'Saved Sermon',
+        description: '',
+        thumbnailUrl: 'https://example.com/wl1.jpg',
+        channelId: 'ch-1',
+        channelTitle: 'Grace Church',
+        channelAvatarUrl: '',
+        publishedAt: '2026-01-01T00:00:00Z',
+        duration: '10:00',
+        viewCount: 50,
+        isLive: false,
+        type: 'VIDEO',
+      },
+    ]);
+
+    fixture.detectChanges();
+    const root = fixture.nativeElement as HTMLElement;
+    const wlChip = Array.from(root.querySelectorAll<HTMLButtonElement>('.filter-strip .pill-chip'))
+      .find((b) => b.textContent?.includes('Watch Later'))!;
+    expect(wlChip).toBeTruthy();
+
+    wlChip.click();
+    fixture.detectChanges();
+    expect(fixture.componentInstance.watchLaterOnly()).toBe(true);
+    expect(fixture.componentInstance.displayVideos().map((v) => v.id)).toEqual(['wl-1']);
+
+    wlChip.click();
+    fixture.detectChanges();
+    expect(fixture.componentInstance.watchLaterOnly()).toBe(false);
+  });
+
+  it('combines multi-select channels and groups via filter modal, shows badge, and passes CSV params to /api/videos', () => {
+    const httpMock = TestBed.inject(HttpTestingController);
+    fixture.detectChanges();
+    // Flush initial unfiltered request
+    httpMock.expectOne((r) => r.url.includes('/api/videos') && r.params.get('type') === 'VIDEO').flush([]);
+    httpMock.expectOne((r) => r.url.includes('/api/videos') && r.params.get('type') === 'SHORT').flush([]);
+
+    const root = fixture.nativeElement as HTMLElement;
+    const trigger = root.querySelector<HTMLButtonElement>('.filters-trigger')!;
+    expect(trigger.querySelector('.filters-badge')).toBeNull();
+
+    trigger.click();
+    fixture.detectChanges();
+    expect(fixture.componentInstance.filtersOpen()).toBe(true);
+
+    fixture.componentInstance.applyModalFilters({
+      watchStatus: 'unwatched',
+      channelIds: ['ch-1', 'ch-2'],
+      groupIds: ['grp-1'],
+    });
+    fixture.detectChanges();
+
+    expect(fixture.componentInstance.activeFilterCount()).toBe(4);
+    expect(trigger.querySelector('.filters-badge')?.textContent?.trim()).toBe('4');
+
+    const combinedReq = httpMock.expectOne(
+      (r) =>
+        r.url.includes('/api/videos') &&
+        r.params.get('type') === 'VIDEO' &&
+        r.params.get('channelIds') === 'ch-1,ch-2' &&
+        r.params.get('groupIds') === 'grp-1',
+    );
+    combinedReq.flush([]);
+
+    // Single channel with no groups falls back to channelId param
+    fixture.componentInstance.applyModalFilters({
+      watchStatus: 'all',
+      channelIds: ['ch-1'],
+      groupIds: [],
+    });
+    const singleReq = httpMock.expectOne(
+      (r) =>
+        r.url.includes('/api/videos') &&
+        r.params.get('type') === 'VIDEO' &&
+        r.params.get('channelId') === 'ch-1' &&
+        !r.params.has('channelIds') &&
+        !r.params.has('groupIds'),
+    );
+    singleReq.flush([]);
+  });
+
+  it('shows Load more videos button when filtered empty and hasMore is true', () => {
+    fixture.detectChanges();
+    const component = fixture.componentInstance;
+    const root = fixture.nativeElement as HTMLElement;
+
+    videos.videos.set([]);
+    videos.isLoading.set(false);
+    videos.hasMore.set(true);
+    component.watchStatus.set('watched');
+    fixture.detectChanges();
+
+    const loadMoreBtn = root.querySelector<HTMLButtonElement>('.load-more-btn');
+    expect(loadMoreBtn).toBeTruthy();
+    expect(loadMoreBtn?.textContent).toContain('Load more videos');
+
+    const fetchSpy = vi.spyOn(videos, 'fetchVideos').mockResolvedValue();
+    loadMoreBtn!.click();
+    expect(fetchSpy).toHaveBeenCalledOnce();
+  });
+
+  it('shows You are all caught up card with Discover More Channels link when unfiltered and no more videos', () => {
+    fixture.detectChanges();
+    const root = fixture.nativeElement as HTMLElement;
+
+    videos.videos.set([
+      {
+        id: 'v-1',
+        title: 'Sunday Service',
+        description: '',
+        thumbnailUrl: 'https://example.com/v1.jpg',
+        channelId: 'ch-1',
+        channelTitle: 'Grace Church',
+        channelAvatarUrl: '',
+        publishedAt: '2026-01-01T00:00:00Z',
+        duration: '45:00',
+        viewCount: 100,
+        isLive: false,
+        type: 'VIDEO',
+      },
+    ]);
+    videos.isLoading.set(false);
+    videos.hasMore.set(false);
+    fixture.detectChanges();
+
+    const caughtUp = root.querySelector('.caught-up-card');
+    expect(caughtUp).toBeTruthy();
+    expect(caughtUp?.textContent).toContain("You're all caught up!");
+    const discoverLink = caughtUp?.querySelector<HTMLAnchorElement>('a.discover-link');
+    expect(discoverLink?.textContent?.trim()).toBe('Discover More Channels');
+    expect(discoverLink?.getAttribute('href')).toBe('/channels');
+  });
+
+  it('triggers reload from the compact Refresh button', () => {
+    fixture.detectChanges();
+    videos.isLoading.set(false);
+    fixture.detectChanges();
+    const root = fixture.nativeElement as HTMLElement;
+    const refreshBtn = root.querySelector<HTMLButtonElement>('.refresh-btn')!;
+    expect(refreshBtn).toBeTruthy();
+
+    const reloadSpy = vi.spyOn(fixture.componentInstance, 'reload');
+    refreshBtn.click();
+    expect(reloadSpy).toHaveBeenCalledOnce();
   });
 });

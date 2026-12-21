@@ -37,6 +37,7 @@ function makeSyncService(config: Record<string, any> = {}) {
     fetchChannelMetadata: jest.fn().mockResolvedValue(null),
     fetchPlaylistItems: jest.fn(),
     verifyVideosVisibility: jest.fn(),
+    fetchPublicWebSubVideo: jest.fn().mockResolvedValue(null),
     parseIsoDuration: jest.fn().mockReturnValue('1:00'),
     parseIsoDurationSeconds: jest.fn().mockReturnValue(60),
     scrapeRssFeed: jest.fn().mockResolvedValue([]),
@@ -66,6 +67,50 @@ function makeSyncService(config: Record<string, any> = {}) {
 describe('SyncService private video safeguards', () => {
   beforeEach(() => {
     jest.clearAllMocks();
+  });
+
+  it('retries V2 visibility errors using a verified public video and commits it', async () => {
+    const { service, prisma, youtubeService } = makeSyncService({ productionGeneration: 'v2' });
+    const entry = { videoId: 'abcdefghijk', channelId: 'UC' + 'a'.repeat(22), title: 'Video', publishedAt: new Date() };
+    const item = { snippet: { channelId: entry.channelId, title: 'Video', liveBroadcastContent: 'none' },
+      contentDetails: { duration: 'PT60S' }, statistics: { viewCount: '1' } };
+    prisma.channel.findUnique.mockResolvedValue({ id: entry.channelId, name: 'Channel', isActive: true });
+    prisma.video.findUnique.mockResolvedValue({ id: entry.videoId, channelId: entry.channelId });
+    (prisma as any).webSubPushPending = { findUnique: jest.fn().mockResolvedValue(null) };
+    (prisma as any).$transaction = jest.fn(async (fn) => fn(prisma));
+    youtubeService.verifyVideosVisibility.mockResolvedValue(new Map([[entry.videoId, { status: 'error' }]]));
+    youtubeService.fetchPublicWebSubVideo.mockResolvedValue(item as any);
+    await service.processQueuedWebSubEntry(entry);
+    expect(youtubeService.fetchPublicWebSubVideo).toHaveBeenCalledWith(entry.videoId, entry.channelId);
+    expect(prisma.video.upsert).toHaveBeenCalledWith(expect.objectContaining({ where: { id: entry.videoId } }));
+  });
+
+  it('preserves existing metadata when a public channel listing supplies partial details', async () => {
+    const { service, prisma, youtubeService } = makeSyncService({ productionGeneration: 'v2' });
+    const entry = { videoId: 'abcdefghijk', channelId: 'UC' + 'a'.repeat(22), title: 'Video', publishedAt: new Date() };
+    const item = { partialMetadata: true, snippet: { channelId: entry.channelId, title: 'Video', liveBroadcastContent: 'none' },
+      contentDetails: { duration: 'PT60S' }, statistics: {} };
+    prisma.channel.findUnique.mockResolvedValue({ id: entry.channelId, name: 'Channel', isActive: true });
+    prisma.video.findUnique.mockResolvedValue({ id: entry.videoId, channelId: entry.channelId });
+    (prisma as any).webSubPushPending = { findUnique: jest.fn().mockResolvedValue(null) };
+    (prisma as any).$transaction = jest.fn(async (fn) => fn(prisma));
+    youtubeService.verifyVideosVisibility.mockResolvedValue(new Map([[entry.videoId, { status: 'error' }]]));
+    youtubeService.fetchPublicWebSubVideo.mockResolvedValue(item as any);
+    await service.processQueuedWebSubEntry(entry);
+    const update = prisma.video.upsert.mock.calls[0][0].update;
+    expect(update).toMatchObject({ description: undefined, metadata: undefined, viewCount: undefined });
+  });
+
+  it('keeps an unverified V2 event pending and leaves V1 behavior unchanged', async () => {
+    const entry = { videoId: 'abcdefghijk', channelId: 'UC' + 'a'.repeat(22), title: 'Video', publishedAt: new Date() };
+    for (const generation of ['v2', 'v1']) {
+      const { service, prisma, youtubeService } = makeSyncService({ productionGeneration: generation });
+      prisma.channel.findUnique.mockResolvedValue({ id: entry.channelId, isActive: true });
+      youtubeService.verifyVideosVisibility.mockResolvedValue(new Map([[entry.videoId, { status: 'error' }]]));
+      await expect(service.processQueuedWebSubEntry(entry)).rejects.toThrow('YouTube visibility');
+      expect(youtubeService.fetchPublicWebSubVideo).toHaveBeenCalledTimes(generation === 'v2' ? 1 : 0);
+      expect(prisma.video.upsert).not.toHaveBeenCalled();
+    }
   });
 
   describe('syncChannel / syncViaPlaylistApi', () => {

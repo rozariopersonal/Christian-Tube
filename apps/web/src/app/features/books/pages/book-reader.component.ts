@@ -49,9 +49,10 @@ import { BookCanvasZoomDirective } from '../components/book-canvas-zoom.directiv
 import { BookHighlightsSheetComponent } from '../components/book-highlights-sheet.component';
 import { BookReaderNavComponent } from '../components/book-reader-nav.component';
 import { BookSearchSheetComponent } from '../components/book-search-sheet.component';
-import { BookTocSheetComponent } from '../components/book-toc-sheet.component';
+import { BookTocSheetComponent, TocSubtitleTarget } from '../components/book-toc-sheet.component';
 import { DictionarySheetComponent } from '../components/dictionary-sheet.component';
 import { ScriptureVerseSheetComponent } from '../components/scripture-verse-sheet.component';
+import { CaErrorStateComponent } from '../../../shared/ui/feedback/ca-error-state.component';
 import { BookLine, BookToc } from '../models/book.model';
 import {
   BookBookmark,
@@ -115,6 +116,7 @@ interface ImageSpread {
     BookSearchSheetComponent,
     DictionarySheetComponent,
     ScriptureVerseSheetComponent,
+    CaErrorStateComponent,
   ],
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
@@ -597,7 +599,22 @@ interface ImageSpread {
           @if (loading()) {
             <p class="status-msg">Loading chapter...</p>
           } @else if (error()) {
-            <p class="status-msg">{{ error() }}</p>
+            <div class="reader-error-wrap">
+              <ca-error-state
+                title="Unable to load book"
+                [message]="error()!"
+                retryLabel="Retry"
+                (retry)="retryLoad()"
+              />
+              <button
+                type="button"
+                class="pill-chip"
+                (click)="returnToLibrary()"
+              >
+                <span class="material-symbols-rounded">arrow_back</span>
+                Return to Library
+              </button>
+            </div>
           } @else if (isImageBook()) {
             @if (activeImageSpread(); as spread) {
               <div class="image-spread-stage">
@@ -889,16 +906,32 @@ interface ImageSpread {
                       </div>
                     } @else {
                       <div class="chapter-para" [class.is-quote]="isQuoteLine(line)">
-                        <p class="para-text">
-                          @for (tok of item.tokens; track $index) {
+                        <p
+                          class="para-text"
+                          [attr.data-hl-scope]="bookScopeKey(extra.chapterIndex)"
+                          [attr.data-hl-line]="$index"
+                          (mouseup)="onTextSelectionChange()"
+                          (touchend)="onTextSelectionChange()"
+                        >
+                          @for (tok of tokensWithHighlights(extra.chapterIndex, $index, item.tokens); track $index) {
                             @if (tok.ref) {
                               <button
                                 type="button"
                                 class="scripture-link"
+                                [class.inline-hl]="!!tok.highlightColor"
+                                [style.background-color]="tok.highlightColor ?? null"
+                                [style.color]="tok.highlightColor ? contrastColor(tok.highlightColor) : null"
                                 (click)="$event.stopPropagation(); activeScriptureRef.set(tok.ref!)"
                               >
                                 {{ tok.text }}
                               </button>
+                            } @else if (tok.highlightColor) {
+                              <mark
+                                class="inline-hl"
+                                [style.background-color]="tok.highlightColor"
+                                [style.color]="contrastColor(tok.highlightColor)"
+                                (click)="onHighlightMarkClick($event, tok.highlightRange)"
+                              >{{ tok.text }}</mark>
                             } @else {
                               <span>{{ tok.text }}</span>
                             }
@@ -1050,6 +1083,7 @@ interface ImageSpread {
           [chapters]="toc()!.chapters"
           [currentChapter]="chapterIndex()"
           (chapterSelected)="selectChapter($event)"
+          (subtitleSelected)="selectSubtitle($event)"
           (closed)="showToc.set(false)"
         />
       }
@@ -1061,9 +1095,11 @@ interface ImageSpread {
       @if (showHighlights()) {
         <app-book-highlights-sheet
           [highlights]="bookHighlights()"
+          [textRanges]="bookTextRanges()"
           [bookmarks]="bookBookmarks()"
           (jumpTo)="jumpToHighlight($event)"
           (removed)="removeHighlight($event)"
+          (rangeRemoved)="removeTextRange($event)"
           (bookmarkRemoved)="removeBookmark($event)"
           (closed)="showHighlights.set(false)"
         />
@@ -1082,6 +1118,7 @@ interface ImageSpread {
       @if (activeScriptureRef(); as sRef) {
         <app-scripture-verse-sheet
           [ref]="sRef"
+          [language]="currentBookLang()"
           (closed)="activeScriptureRef.set(null)"
         />
       }
@@ -2128,6 +2165,14 @@ interface ImageSpread {
         color: var(--reader-muted, var(--on-surface-muted));
       }
 
+      .reader-error-wrap {
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        gap: 12px;
+        padding: 40px 16px;
+      }
+
       .note-textarea {
         width: 100%;
         padding: 10px 12px;
@@ -2522,6 +2567,7 @@ export class BookReaderComponent implements OnInit, AfterViewInit {
   readonly parsedLines = computed<
     Array<{ line: BookLine; tokens: ScriptureSpanToken[]; hidden: boolean }>
   >(() => {
+    this.scriptureParser.localizedVersion();
     const chTitle = this.currentChapterTitle();
     return this.lines().map((line, index) => ({
       line,
@@ -3005,6 +3051,11 @@ export class BookReaderComponent implements OnInit, AfterViewInit {
     return id ? this.highlightsService.forBook(id) : [];
   });
 
+  readonly bookTextRanges = computed(() => {
+    const id = this.currentBookId();
+    return id ? this.highlightsService.textRangesForBook(id) : [];
+  });
+
   readonly bookBookmarks = computed(() => {
     const id = this.currentBookId();
     return id ? this.highlightsService.bookmarksForBook(id) : [];
@@ -3147,6 +3198,7 @@ export class BookReaderComponent implements OnInit, AfterViewInit {
 
   ngOnInit(): void {
     void this.booksService.loadCatalog();
+    void this.scriptureParser.ensureLocalizedNamesLoaded();
     combineLatest([this.route.paramMap, this.route.queryParamMap]).subscribe(
       ([params, query]) => {
         const id = params.get('id');
@@ -3473,6 +3525,15 @@ export class BookReaderComponent implements OnInit, AfterViewInit {
     );
   }
 
+  removeTextRange(range: TextHighlightRange): void {
+    this.highlightsService.clearRange(
+      range.scopeKey,
+      range.line,
+      range.start,
+      range.end,
+    );
+  }
+
   removeBookmark(bm: BookBookmark): void {
     this.highlightsService.toggleBookmark(
       bm.bookId,
@@ -3623,5 +3684,31 @@ export class BookReaderComponent implements OnInit, AfterViewInit {
       return;
     }
     void this.loadChapter(ch);
+  }
+
+  selectSubtitle(target: TocSubtitleTarget): void {
+    this.showToc.set(false);
+    if (this.isPaginated() && this.fullBookChapters().length > 0) {
+      this.scrollToSpreadChapter(target.chapter, target.line);
+      return;
+    }
+    void this.loadChapter(target.chapter, {
+      page: target.page,
+      line: target.line,
+    });
+  }
+
+  retryLoad(): void {
+    const id = this.currentBookId();
+    if (!id) return;
+    if (!this.toc()) {
+      void this.openBook(id, { chapter: this.chapterIndex() });
+    } else {
+      void this.loadChapter(this.chapterIndex());
+    }
+  }
+
+  returnToLibrary(): void {
+    void this.router.navigate(['/books']);
   }
 }

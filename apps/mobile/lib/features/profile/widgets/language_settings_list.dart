@@ -1,10 +1,11 @@
 import 'package:flutter/material.dart';
 
 import '../../../core/theme/app_tokens.dart';
-import '../../../shared/ui/channel_selection_indicator.dart';
-import '../../../shared/ui/language_meta.dart';
+import '../../../shared/ui/language_selection_row.dart';
 import '../../../shared/ui/pill_search_field.dart';
 import '../controllers/language_bible_controller.dart';
+
+export '../../../shared/ui/language_selection_row.dart';
 
 class LanguageSettingsList extends StatelessWidget {
   final LanguageBibleState state;
@@ -65,62 +66,6 @@ class LanguageSettingsList extends StatelessWidget {
           ),
         ],
       ],
-    );
-  }
-}
-
-class LanguageSelectionRow extends StatelessWidget {
-  final LanguageMeta language;
-  final bool selected;
-  final bool enabled;
-  final VoidCallback onTap;
-
-  const LanguageSelectionRow({
-    super.key,
-    required this.language,
-    required this.selected,
-    required this.enabled,
-    required this.onTap,
-  });
-
-  @override
-  Widget build(BuildContext context) {
-    final tokens = context.tokens;
-    final text = Theme.of(context).textTheme;
-    return MergeSemantics(
-      child: Semantics(
-        checked: selected,
-        child: InkWell(
-          onTap: enabled ? onTap : null,
-          child: Padding(
-            padding: const EdgeInsets.symmetric(vertical: 12),
-            child: Row(children: [
-              CircleAvatar(
-                backgroundColor: tokens.surfaceVariant,
-                foregroundColor: tokens.onSurface,
-                child:
-                    Text(language.code.toUpperCase(), style: text.labelLarge),
-              ),
-              const SizedBox(width: 12),
-              Expanded(
-                  child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text(language.englishName, style: text.titleMedium),
-                  Text(
-                      language.nativeName.isEmpty
-                          ? language.englishName
-                          : language.nativeName,
-                      style: text.bodyMedium
-                          ?.copyWith(color: tokens.onSurfaceMuted)),
-                ],
-              )),
-              const SizedBox(width: 8),
-              ChannelSelectionIndicator(selected: selected),
-            ]),
-          ),
-        ),
-      ),
     );
   }
 }

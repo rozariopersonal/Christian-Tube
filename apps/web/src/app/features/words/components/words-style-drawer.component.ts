@@ -9,13 +9,21 @@ import {
 } from '@angular/core';
 import { ThemeService } from '../../../core/theme/theme.service';
 import { ModalSheetComponent } from '../../../shared/ui/modal-sheet.component';
-import { TextAlignOption, WordFeedItem } from '../models/words-feed.model';
+import {
+  TextAlignOption,
+  WordFeedItem,
+  WordsCardStyleOverrides,
+  computeDynamicQuotePx,
+  resolveCardAppearance,
+} from '../models/words-feed.model';
 import {
   BACKGROUND_PRESETS,
   COLOR_PALETTE,
+  findFontOption,
   getFontsForLanguage,
   getLanguageForVersion,
   resolvePresetCssBackground,
+  resolvePresetDefaultText,
 } from '../models/words-theme.catalog';
 import { WordsPreferencesService } from '../services/words-preferences.service';
 
@@ -27,6 +35,29 @@ import { WordsPreferencesService } from '../services/words-preferences.service';
   template: `
     <app-modal-sheet title="Style Studio" (closed)="closed.emit()">
       <div class="style-scroll">
+        <div
+          class="mini-preview"
+          [style.background]="previewBackground()"
+          [style.color]="effectiveAppearance().textColorHex"
+        >
+          <p
+            class="mini-quote"
+            [style.fontFamily]="previewFontCss()"
+            [style.fontSize.px]="previewFontPx()"
+            [style.fontWeight]="effectiveAppearance().isBold ? '700' : '400'"
+            [style.fontStyle]="effectiveAppearance().isItalic ? 'italic' : 'normal'"
+            [style.textAlign]="effectiveAppearance().textAlign"
+          >
+            “{{ previewText() }}”
+          </p>
+          <span
+            class="mini-ref"
+            [style.textAlign]="effectiveAppearance().textAlign"
+          >
+            {{ card()?.referenceLabel || 'Psalms 23:1' }}
+          </span>
+        </div>
+
         <div class="scope-row">
           <span class="scope-label">Apply changes to</span>
           <div class="seg-mini">
@@ -50,7 +81,7 @@ import { WordsPreferencesService } from '../services/words-preferences.service';
         <section class="sec">
           <div class="sec-head">
             <h3 class="sec-title">Typography</h3>
-            <span class="scale-val">{{ (appearance().fontSizeScale * 100).toFixed(0) }}%</span>
+            <span class="scale-val">{{ (effectiveAppearance().fontSizeScale * 100).toFixed(0) }}%</span>
           </div>
           <div class="typo-controls">
             <input
@@ -58,14 +89,14 @@ import { WordsPreferencesService } from '../services/words-preferences.service';
               min="0.8"
               max="1.5"
               step="0.1"
-              [value]="appearance().fontSizeScale"
+              [value]="effectiveAppearance().fontSizeScale"
               (input)="onScaleInput($event)"
             />
             <div class="fmt-btns">
               <button
                 type="button"
                 class="fmt-btn"
-                [class.active]="appearance().isBold"
+                [class.active]="effectiveAppearance().isBold"
                 title="Bold"
                 (click)="toggleBold()"
               >
@@ -74,7 +105,7 @@ import { WordsPreferencesService } from '../services/words-preferences.service';
               <button
                 type="button"
                 class="fmt-btn"
-                [class.active]="appearance().isItalic"
+                [class.active]="effectiveAppearance().isItalic"
                 title="Italic"
                 (click)="toggleItalic()"
               >
@@ -84,7 +115,7 @@ import { WordsPreferencesService } from '../services/words-preferences.service';
                 <button
                   type="button"
                   class="fmt-btn"
-                  [class.active]="appearance().textAlign === al.id"
+                  [class.active]="effectiveAppearance().textAlign === al.id"
                   [title]="al.label"
                   (click)="setAlign(al.id)"
                 >
@@ -126,7 +157,7 @@ import { WordsPreferencesService } from '../services/words-preferences.service';
                 type="button"
                 class="color-dot"
                 [style.backgroundColor]="c.hex"
-                [class.active]="appearance().textColorHex.toUpperCase() === c.hex.toUpperCase()"
+                [class.active]="effectiveAppearance().textColorHex.toUpperCase() === c.hex.toUpperCase()"
                 [title]="c.name"
                 (click)="selectColor(c.hex)"
               ></button>
@@ -176,6 +207,35 @@ import { WordsPreferencesService } from '../services/words-preferences.service';
       .style-scroll::-webkit-scrollbar-thumb {
         border-radius: 999px;
         background-color: var(--surface-border);
+      }
+
+      .mini-preview {
+        display: flex;
+        flex-direction: column;
+        justify-content: center;
+        gap: 6px;
+        min-height: 92px;
+        padding: 14px 16px;
+        border-radius: var(--radius-md);
+        border: 1px solid var(--surface-border);
+        transition: background 220ms ease, color 180ms ease;
+        overflow: hidden;
+      }
+
+      .mini-quote {
+        margin: 0;
+        line-height: 1.4;
+        display: -webkit-box;
+        -webkit-line-clamp: 3;
+        -webkit-box-orient: vertical;
+        overflow: hidden;
+      }
+
+      .mini-ref {
+        font-size: 11px;
+        font-weight: 700;
+        opacity: 0.8;
+        letter-spacing: 0.02em;
       }
 
       .scope-row {
@@ -385,6 +445,7 @@ export class WordsStyleDrawerComponent {
   readonly cardUpdated = output<{
     customBackgroundPreset?: string;
     customFontFamily?: string;
+    appearanceOverrides?: WordsCardStyleOverrides;
   }>();
   readonly closed = output<void>();
 
@@ -402,23 +463,47 @@ export class WordsStyleDrawerComponent {
     { id: 'right', label: 'Align Right', icon: 'format_align_right' },
   ];
 
+  readonly effectiveAppearance = computed(() =>
+    this.applyToAll()
+      ? this.appearance()
+      : resolveCardAppearance(this.card(), this.appearance()),
+  );
+
   readonly fonts = computed(() =>
     getFontsForLanguage(
       getLanguageForVersion(this.appearance().activeVersionId),
     ),
   );
 
-  readonly activeFontId = computed(() => {
+  readonly activeFontId = computed(
+    () => this.effectiveAppearance().activeFontFamily,
+  );
+
+  readonly activePresetId = computed(
+    () => this.effectiveAppearance().backgroundPreset,
+  );
+
+  readonly previewText = computed(() => {
     const c = this.card();
-    return (!this.applyToAll() && c?.customFontFamily) ||
-      this.appearance().activeFontFamily;
+    return c?.verseText || c?.theme || 'The Lord is my shepherd; I shall not want.';
   });
 
-  readonly activePresetId = computed(() => {
-    const c = this.card();
-    return (!this.applyToAll() && c?.customBackgroundPreset) ||
-      this.appearance().backgroundPreset;
+  readonly previewBackground = computed(() =>
+    this.presetBg(this.effectiveAppearance().backgroundPreset),
+  );
+
+  readonly previewFontCss = computed(() => {
+    const lang = getLanguageForVersion(this.appearance().activeVersionId);
+    return findFontOption(this.effectiveAppearance().activeFontFamily, lang).cssFamily;
   });
+
+  readonly previewFontPx = computed(() =>
+    computeDynamicQuotePx(
+      this.previewText(),
+      this.effectiveAppearance().fontSizeScale,
+      { basePx: 14, minPx: 11 },
+    ),
+  );
 
   presetBg(id: string): string {
     const p = BACKGROUND_PRESETS.find((x) => x.id === id) ?? BACKGROUND_PRESETS[0];
@@ -427,48 +512,101 @@ export class WordsStyleDrawerComponent {
 
   onScaleInput(event: Event): void {
     const val = Number((event.target as HTMLInputElement).value);
-    if (!Number.isNaN(val)) {
-      this.prefs.setFontScale(val);
+    if (Number.isNaN(val)) return;
+    const clamped = Number(Math.min(1.5, Math.max(0.8, val)).toFixed(1));
+    if (this.applyToAll()) {
+      this.emitOverride({ fontSizeScale: undefined });
+      this.prefs.setFontScale(clamped);
+    } else {
+      this.emitOverride({ fontSizeScale: clamped });
     }
   }
 
   toggleBold(): void {
-    this.prefs.updateLangPref({ isBold: !this.appearance().isBold });
+    const next = !this.effectiveAppearance().isBold;
+    if (this.applyToAll()) {
+      this.emitOverride({ isBold: undefined });
+      this.prefs.updateLangPref({ isBold: next });
+    } else {
+      this.emitOverride({ isBold: next });
+    }
   }
 
   toggleItalic(): void {
-    this.prefs.updateLangPref({ isItalic: !this.appearance().isItalic });
+    const next = !this.effectiveAppearance().isItalic;
+    if (this.applyToAll()) {
+      this.emitOverride({ isItalic: undefined });
+      this.prefs.updateLangPref({ isItalic: next });
+    } else {
+      this.emitOverride({ isItalic: next });
+    }
   }
 
   setAlign(align: TextAlignOption): void {
-    this.prefs.updateLangPref({ textAlign: align });
+    if (this.applyToAll()) {
+      this.emitOverride({ textAlign: undefined });
+      this.prefs.updateLangPref({ textAlign: align });
+    } else {
+      this.emitOverride({ textAlign: align });
+    }
   }
 
   selectFont(fontId: string): void {
     const lang = getLanguageForVersion(this.appearance().activeVersionId);
     this.prefs.ensureFontLoaded(fontId, lang);
     if (this.applyToAll()) {
-      this.cardUpdated.emit({ customFontFamily: undefined });
+      this.cardUpdated.emit({
+        customFontFamily: undefined,
+        appearanceOverrides: { activeFontFamily: undefined },
+      });
       this.prefs.updateLangPref({ activeFontFamily: fontId });
     } else {
-      this.cardUpdated.emit({ customFontFamily: fontId });
+      this.cardUpdated.emit({
+        customFontFamily: fontId,
+        appearanceOverrides: { activeFontFamily: fontId },
+      });
     }
   }
 
   selectColor(hex: string): void {
-    this.prefs.updateLangPref({ textColorHex: hex });
+    if (this.applyToAll()) {
+      this.emitOverride({ textColorHex: undefined });
+      this.prefs.updateLangPref({ textColorHex: hex });
+    } else {
+      this.emitOverride({ textColorHex: hex });
+    }
   }
 
   resetTextColor(): void {
-    this.prefs.updateLangPref({ textColorHex: null });
+    if (this.applyToAll()) {
+      this.emitOverride({ textColorHex: undefined });
+      this.prefs.updateLangPref({ textColorHex: null });
+    } else {
+      const preset =
+        BACKGROUND_PRESETS.find(
+          (x) => x.id === this.effectiveAppearance().backgroundPreset,
+        ) ?? BACKGROUND_PRESETS[0];
+      const autoColor = resolvePresetDefaultText(preset, this.theme.isDark());
+      this.emitOverride({ textColorHex: autoColor });
+    }
   }
 
   selectPreset(presetId: string): void {
     if (this.applyToAll()) {
-      this.cardUpdated.emit({ customBackgroundPreset: undefined });
+      this.cardUpdated.emit({
+        customBackgroundPreset: undefined,
+        appearanceOverrides: { backgroundPreset: undefined },
+      });
       this.prefs.updateLangPref({ backgroundPreset: presetId });
     } else {
-      this.cardUpdated.emit({ customBackgroundPreset: presetId });
+      this.cardUpdated.emit({
+        customBackgroundPreset: presetId,
+        appearanceOverrides: { backgroundPreset: presetId },
+      });
     }
+  }
+
+  private emitOverride(patch: WordsCardStyleOverrides): void {
+    this.cardUpdated.emit({ appearanceOverrides: patch });
   }
 }

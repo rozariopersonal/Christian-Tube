@@ -238,7 +238,9 @@ class Config:
         daily_devotion_priority_duration_minutes: int = 30,
         daily_devotion_channel_patterns: list[str] | None = None,
         priority_channel_patterns: list[str] | None = None,
+        single_database: bool = False,
     ):
+        self.single_database = single_database
         self.database_url = database_url
         self.neon_database_url = neon_database_url
         self.audio_com_token = audio_com_token
@@ -280,7 +282,7 @@ class Config:
 def load_config(args: argparse.Namespace) -> Config:
     # Auto-load env files if present
     env_dirs = [Path("envs"), Path("../envs"), Path("../../envs"), Path(".")]
-    for ed in env_dirs:
+    for ed in ([] if os.environ.get("PROCESSOR_DATABASE_MODE") == "production-v2" else env_dirs):
         for fname in ["common.env", "neon.env", "local.env", ".processor.env"]:
             candidate = ed / fname
             if candidate.exists():
@@ -303,22 +305,21 @@ def load_config(args: argparse.Namespace) -> Config:
             return defaults
         return [f"%{p.strip().lower()}%" for p in raw.split(",") if p.strip()]
 
-    local_db_url = _env("LOCAL_DATABASE_URL")
-    remote_db_url = _env("NEON_DATABASE_URL") or _env("DATABASE_URL")
+    single_database = _env("PROCESSOR_DATABASE_MODE") == "production-v2"
     audio_token = _env("AUDIO_COM_TOKEN")
-
-    # Dual-DB is the only supported mode: videos are always processed against
-    # LOCAL_DATABASE_URL; Neon is reached only through sync_with_neon().
-    if not local_db_url:
-        log.error("LOCAL_DATABASE_URL is required; single-db mode is no longer supported.")
-        sys.exit(1)
-    if not remote_db_url:
-        log.error("NEON_DATABASE_URL or DATABASE_URL (Neon) is required for sync.")
-        sys.exit(1)
-    if remote_db_url == local_db_url:
-        log.error("Neon database URL must differ from LOCAL_DATABASE_URL.")
-        sys.exit(1)
-
+    if single_database:
+        local_db_url = _env("PRODUCTION_V2_DATABASE_URL")
+        parsed = urllib.parse.urlsplit(local_db_url)
+        if parsed.scheme not in ("postgres", "postgresql") or not (parsed.hostname or "").startswith("ep-misty-queen-boz3phuo"):
+            log.error("Production V2 requires its approved database endpoint.")
+            sys.exit(1)
+        remote_db_url = None
+    else:
+        local_db_url = _env("LOCAL_DATABASE_URL")
+        remote_db_url = _env("NEON_DATABASE_URL") or _env("DATABASE_URL")
+        if not local_db_url or not remote_db_url or remote_db_url == local_db_url:
+            log.error("Distinct LOCAL_DATABASE_URL and NEON_DATABASE_URL are required.")
+            sys.exit(1)
     working_db_url = local_db_url
     neon_db_url = remote_db_url
 
@@ -349,6 +350,7 @@ def load_config(args: argparse.Namespace) -> Config:
 
     return Config(
         database_url=working_db_url,
+        single_database=single_database,
         neon_database_url=neon_db_url,
         audio_com_token=audio_token,
         work_dir=work_dir,
@@ -418,13 +420,20 @@ def sanitize_db_url(url: str) -> str:
 
 
 class Database:
-    def __init__(self, url: str):
+    def __init__(self, url: str, single_database: bool = False):
+        self.single_database = single_database
         import psycopg2
 
         self.conn = psycopg2.connect(sanitize_db_url(url), connect_timeout=30)
         self.conn.autocommit = True
         self.cur = self.conn.cursor()
-        self._ensure_schema()
+        if single_database:
+            self.cur.execute("SELECT to_regclass(%s), to_regclass(%s), to_regclass(%s)",
+                             ('public."Video"', 'public."AudioTrack"', 'public."VideoPipelineStatus"'))
+            if not all(self.cur.fetchone()):
+                raise RuntimeError("Production V2 schema is not ready")
+        else:
+            self._ensure_schema()
 
     def _eligible_sql(self) -> str:
         """Reads the eligible-videos query from disk so it can be edited at any time."""
@@ -605,6 +614,12 @@ class Database:
             channel_or = " OR ".join(["c.name ILIKE %s" for _ in cfg.channel_filters])
             channel_clause = f" AND ({channel_or})"
             params.extend([f"%{f}%" for f in cfg.channel_filters])
+        if getattr(cfg, "single_database", False) and os.environ.get("PROCESSOR_PUBLISHED_AFTER"):
+            cutoff = datetime.datetime.fromisoformat(os.environ["PROCESSOR_PUBLISHED_AFTER"].replace("Z", "+00:00"))
+            if cutoff.tzinfo is None:
+                raise ValueError("PROCESSOR_PUBLISHED_AFTER must include a timezone")
+            channel_clause += " AND v.\"publishedAt\" >= %s"
+            params.append(cutoff)
 
         # Daily devotion gets a temporary first-place boost; all configured
         # priority channels stay ahead of the general backlog all day.
@@ -683,7 +698,7 @@ class Database:
     def mark_completed(self, video_id: str, audio_url: str) -> None:
         now_iso = datetime.datetime.now(datetime.timezone.utc).isoformat()
         self.cur.execute(
-            """UPDATE "Video" SET "audioUrl"=%s WHERE "id"=%s""",
+              """UPDATE "Video" SET "audioUrl"=%s, "updatedAt"=NOW() WHERE "id"=%s""",
             (audio_url, video_id),
         )
         self.cur.execute(
@@ -773,6 +788,9 @@ class Database:
 
     def mark_dirty(self, video_id: str, is_rescue: bool = False) -> None:
         """Records a video as modified locally so the next Neon sync pushes it."""
+        if getattr(self, "single_database", False):
+            invalidate_upstash_cache("videos", "channels", "audio")
+            return
         self.cur.execute(
             """INSERT INTO "local_dirty_videos" ("video_id", "is_rescue", "updated_at")
                VALUES (%s, %s, NOW())
@@ -783,6 +801,7 @@ class Database:
         )
 
     def get_dirty_video_ids(self) -> list[str]:
+        if getattr(self, "single_database", False): return []
         self.cur.execute("""SELECT "video_id" FROM "local_dirty_videos" ORDER BY "updated_at" ASC""")
         return [r[0] for r in self.cur.fetchall()]
 
@@ -897,7 +916,7 @@ class Database:
             (series_id, youtube_video_id),
         )
         deleted = self.cur.rowcount > 0
-        if deleted:
+        if deleted and not getattr(self, "single_database", False):
             self.cur.execute(
                 '''INSERT INTO "local_deleted_audio_tracks" ("video_id", "series_id")
                    VALUES (%s, %s)
@@ -914,6 +933,8 @@ class Database:
                    WHERE "id"=%s""",
                 (series_id, series_id, series_id),
             )
+        if deleted and getattr(self, "single_database", False):
+            self.cur.execute('UPDATE "AudioSeries" SET "trackCount"=(SELECT COUNT(*) FROM "AudioTrack" WHERE "seriesId"=%s), "latestPublishedAt"=(SELECT MAX("publishedAt") FROM "AudioTrack" WHERE "seriesId"=%s), "updatedAt"=NOW() WHERE id=%s', (series_id, series_id, series_id))
         return deleted
 
     def fetch_audio_tracks_for_audit(self, limit: int = 50) -> list[tuple[str, str, str]]:
@@ -1104,16 +1125,17 @@ class Database:
                     """DELETE FROM "AudioSeries" WHERE "id"=%s AND "trackCount"=0""",
                     (recompute_id,),
                 )
-        self.cur.execute(
-            'DELETE FROM "local_deleted_audio_tracks" WHERE "video_id" = %s',
-            (track.get("youtubeVideoId") or track["id"],),
-        )
+        if not getattr(self, "single_database", False):
+            self.cur.execute(
+                'DELETE FROM "local_deleted_audio_tracks" WHERE "video_id" = %s',
+                (track.get("youtubeVideoId") or track["id"],),
+            )
         log.info("  registered track %s with Neon audio catalog (series: %s)", track["id"], series_id)
 
     def mark_short(self, video_id: str) -> None:
         """Marks a video as a short and ignores it from future audio processing."""
         self.cur.execute(
-            """UPDATE "Video" SET "type"='SHORT' WHERE "id"=%s""",
+              """UPDATE "Video" SET "type"='SHORT', "updatedAt"=NOW() WHERE "id"=%s""",
             (video_id,),
         )
         self.cur.execute(
@@ -1392,6 +1414,7 @@ class AudioComClient:
         collection_name: str | None = None,
         image_bytes: bytes | None = None,
         referenced_ids: set[str] | None = None,
+        reuse_existing: bool = True,
     ) -> tuple[str, str | None]:
         """
         Uploads audio to Audio.com and returns (audio_url, None).
@@ -1405,7 +1428,7 @@ class AudioComClient:
         title = metadata.get("title", "Untitled Sermon")[:100]
 
         # 0. Check if an unreferenced track with this title was already uploaded
-        candidates = self.find_existing_title_ids(title)
+        candidates = self.find_existing_title_ids(title) if reuse_existing else []
         if referenced_ids is None:
             referenced_ids = set()
         for existing_id in candidates:
@@ -2162,6 +2185,12 @@ def parse_duration_seconds(dur: str | None) -> int:
     return total
 
 
+def collection_for_generation(name: str | None, single_database: bool) -> str | None:
+    if not name or not single_database:
+        return name
+    return f"[Prod V2] {name}"
+
+
 def process_video(db: Database, audiocom: AudioComClient, cfg: Config, row: tuple) -> None:
     if len(row) >= 12:
         video_id, title, channel, published_at, db_desc, channel_lang, channel_id, db_duration, db_thumbnail, media_kind, group_id, group_name = row[:12]
@@ -2195,6 +2224,8 @@ def process_video(db: Database, audiocom: AudioComClient, cfg: Config, row: tupl
             series_id = slugify(channel)
             series_title = (channel or "").strip() or "General Sermons"
             collection_name = (channel or "").strip()
+
+        collection_name = collection_for_generation(collection_name, cfg.single_database)
 
         # Skip YouTube Shorts up-front when possible (DB title hint) unless curated
         db_title = (title or "").strip()
@@ -2258,7 +2289,8 @@ def process_video(db: Database, audiocom: AudioComClient, cfg: Config, row: tupl
             #    the download+upload entirely.
             referenced_ids = db.referenced_audio_ids()
             matched_id = None
-            for candidate_id in audiocom.find_existing_title_ids(title or ""):
+            candidates = audiocom.find_existing_title_ids(title or "") if not cfg.single_database else []
+            for candidate_id in candidates:
                 if candidate_id in referenced_ids:
                     continue
                 if not audiocom.is_audio_live(f"https://audio.com/{candidate_id}"):
@@ -2344,6 +2376,7 @@ def process_video(db: Database, audiocom: AudioComClient, cfg: Config, row: tupl
                 },
                 collection_name=collection_name,
                 referenced_ids=referenced_ids,
+                reuse_existing=not cfg.single_database,
             )
             # 4. Register the track and its series directly in PostgreSQL (Neon)
             pub_date = published_at if isinstance(published_at, str) or hasattr(published_at, "isoformat") else None
@@ -2422,7 +2455,7 @@ def resolve_missing_stream_urls(
     """
     local_db = None
     try:
-        local_db = Database(local_database_url)
+        local_db = Database(local_database_url, single_database=getattr(cfg, "single_database", False))
         rows = local_db.fetch_missing_stream_url_tracks(limit, retry_after_seconds)
         if not rows:
             return {"checked": 0, "resolved": 0, "unresolved": 0, "requeued": 0, "pushed": 0}
@@ -2466,6 +2499,8 @@ def resolve_missing_stream_urls(
                     resolved += 1
                 elif not stream_url:
                     unresolved += 1
+            if getattr(cfg, "single_database", False) and (resolved or requeued):
+                invalidate_upstash_cache("videos", "audio")
             dirty_ids = local_db.get_dirty_video_ids()
             if len(dirty_ids) >= max(1, cfg.neon_push_batch_size):
                 sync_result = sync_with_neon(
@@ -2638,6 +2673,8 @@ def sync_with_neon(
     """
     from psycopg2.extras import execute_values
 
+    if getattr(cfg, "single_database", False):
+        return {"pushed": 0, "pulled": 0}
     is_rescue_only = rescue_video_ids is not None
     dirty_ids = list(rescue_video_ids) if is_rescue_only else local_db.get_dirty_video_ids()
     staged_dirty_ids: list[str] = []
@@ -3080,18 +3117,6 @@ def sync_with_neon(
 
         if pushed_count > 0:
             invalidate_upstash_cache("videos", "channels", "audio")
-        # The legacy push remains authoritative. A failed V2 mirror is retried
-        # by the scheduled catalog job using its durable watermark.
-        v2_url = os.environ.get("PROD_V2_DATABASE_URL", "").strip()
-        if v2_url and (pushed_count or not is_rescue_only):
-            try:
-                from catalog_mirror import mirror_catalog, invalidate_cache
-                mirrored = mirror_catalog(neon_url, v2_url)
-                if any(mirrored.values()):
-                    invalidate_cache()
-                log.info("V2 catalog mirror completed: %s", mirrored)
-            except Exception as exc:
-                log.warning("V2 catalog mirror failed (%s); scheduled retry required", type(exc).__name__)
         if not is_rescue_only:
             write_desktop_sync_telemetry(pushed_count, pulled_count)
 
@@ -3126,7 +3151,8 @@ def main():
     if cfg.channel_filters:
         log.info("Starting YouTube Video Processor (channels: %s)...", cfg.channel_filters)
     else:
-        log.info("Starting YouTube Video Processor service (mode: dual-db always-on)...")
+        log.info("Starting YouTube Video Processor service (mode: %s)...",
+                 "production-v2" if cfg.single_database else "dual-db")
 
     audiocom = AudioComClient(cfg.audio_com_token)
 
@@ -3145,7 +3171,7 @@ def main():
         )
         return
 
-    db = Database(cfg.database_url)
+    db = Database(cfg.database_url, single_database=cfg.single_database)
 
     # Manual --audit-audio mode
     if getattr(args, "audit_audio", False):
@@ -3213,13 +3239,13 @@ def main():
     try:
         while _running:
             # 1. Cold-start seed OR once-per-calendar-day Neon sync
-            sync_state = db.get_sync_state()
-            if sync_state["last_pull_at"] is None or should_run_daily_sync(
+            sync_state = db.get_sync_state() if not cfg.single_database else None
+            if sync_state and (sync_state["last_pull_at"] is None or should_run_daily_sync(
                 sync_state["last_sync_at"],
                 cfg.daily_run_hour,
                 cfg.daily_run_minute,
                 cfg.timezone,
-            ):
+            )):
                 try:
                     sync_with_neon(db, cfg.neon_database_url, cfg)
                     audit_dead_audio_tracks(db, audiocom, limit=50)
