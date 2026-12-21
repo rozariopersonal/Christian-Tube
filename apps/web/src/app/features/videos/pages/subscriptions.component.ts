@@ -284,7 +284,14 @@ export type SubscriptionsWatchFilter = 'all' | 'unwatched' | 'in_progress' | 'wa
         display: flex;
         align-items: center;
         flex: 1 1 220px;
-        max-width: 380px;
+        min-width: 0;
+        max-width: 100%;
+      }
+
+      @media (min-width: 600px) {
+        .search-wrap {
+          max-width: 380px;
+        }
       }
 
       .search-icon {
@@ -310,9 +317,21 @@ export type SubscriptionsWatchFilter = 'all' | 'unwatched' | 'in_progress' | 'wa
           background-color var(--dur-fast) var(--ease-standard);
       }
 
-      .search-input:focus {
+      .search-input:focus-visible {
+        outline: var(--border-focus) solid var(--accent);
+        outline-offset: 2px;
         border-color: var(--accent);
         background-color: var(--surface);
+      }
+
+      .refresh-btn:focus-visible,
+      .clear-search-btn:focus-visible,
+      .discover-link:focus-visible,
+      .head-actions .pill-chip:focus-visible,
+      .status-strip .pill-chip:focus-visible,
+      .channel-strip .pill-chip:focus-visible {
+        outline: var(--border-focus) solid var(--accent);
+        outline-offset: 2px;
       }
 
       .clear-search-btn {
@@ -339,6 +358,8 @@ export type SubscriptionsWatchFilter = 'all' | 'unwatched' | 'in_progress' | 'wa
         display: flex;
         align-items: center;
         gap: 8px;
+        min-width: 0;
+        max-width: 100%;
         overflow-x: auto;
         scrollbar-width: none;
       }
@@ -351,6 +372,8 @@ export type SubscriptionsWatchFilter = 'all' | 'unwatched' | 'in_progress' | 'wa
         display: flex;
         align-items: center;
         gap: 8px;
+        min-width: 0;
+        max-width: 100%;
         padding-bottom: 16px;
         overflow-x: auto;
         scrollbar-width: none;

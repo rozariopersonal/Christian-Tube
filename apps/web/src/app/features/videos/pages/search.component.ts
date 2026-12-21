@@ -380,11 +380,11 @@ type SearchSort = 'relevance' | 'latest' | 'popular';
                   </button>
                   <button
                     type="button"
-                    class="pill-chip"
+                    class="pill-chip bulk-fav-btn"
                     [disabled]="selectedCount() === 0"
                     (click)="bulkFavourite()"
                   >
-                    <span class="material-symbols-rounded" aria-hidden="true">favorite</span>
+                    <span class="material-symbols-rounded bulk-fav-icon" aria-hidden="true">favorite</span>
                     Favourite
                   </button>
                   <button
@@ -620,6 +620,7 @@ type SearchSort = 'relevance' | 'latest' | 'popular';
         border-radius: var(--radius-md);
         background-color: var(--surface);
         overflow-wrap: anywhere;
+        transition: border-color var(--dur-fast) var(--ease-standard);
       }
 
       .moment-card:hover { border-color: var(--accent); }
@@ -755,6 +756,8 @@ type SearchSort = 'relevance' | 'latest' | 'popular';
 
       .section {
         margin-bottom: 24px;
+        min-width: 0;
+        max-width: 100%;
       }
 
       .section-head {
@@ -762,6 +765,7 @@ type SearchSort = 'relevance' | 'latest' | 'popular';
         align-items: center;
         justify-content: space-between;
         gap: 12px;
+        flex-wrap: wrap;
         margin-bottom: 12px;
       }
 
@@ -769,6 +773,7 @@ type SearchSort = 'relevance' | 'latest' | 'popular';
         margin: 0 0 12px;
         font-size: 15px;
         font-weight: 700;
+        color: var(--on-surface);
       }
 
       .section-head .section-title {
@@ -779,6 +784,7 @@ type SearchSort = 'relevance' | 'latest' | 'popular';
         display: flex;
         align-items: center;
         gap: 10px;
+        flex-wrap: wrap;
       }
 
       .see-all-link {
@@ -799,10 +805,23 @@ type SearchSort = 'relevance' | 'latest' | 'popular';
         background-color: var(--surface);
         border: 1px solid var(--surface-border);
         border-radius: var(--radius-md);
+        transition: border-color var(--dur-fast) var(--ease-standard);
       }
 
       .bible-row:hover {
         border-color: var(--accent);
+      }
+
+      .bible-row:focus-visible,
+      .ch-main:focus-visible,
+      .result-row:focus-visible,
+      .short-card:focus-visible,
+      .see-all-link:focus-visible,
+      .see-all-btn:focus-visible,
+      .icon-close-btn:focus-visible,
+      .playlist-picker-item:focus-visible {
+        outline: var(--border-focus) solid var(--accent);
+        outline-offset: 2px;
       }
 
       .bible-row-head {
@@ -898,14 +917,22 @@ type SearchSort = 'relevance' | 'latest' | 'popular';
 
       .result-row {
         display: grid;
-        grid-template-columns: 140px 1fr;
+        grid-template-columns: 140px minmax(0, 1fr);
         gap: 12px;
         align-items: start;
+        border-radius: var(--radius-md);
+      }
+
+      @media (max-width: 399px) {
+        .result-row {
+          grid-template-columns: 124px minmax(0, 1fr);
+          gap: 10px;
+        }
       }
 
       @media (min-width: 600px) {
         .result-row {
-          grid-template-columns: clamp(200px, 34vw, 300px) 1fr;
+          grid-template-columns: clamp(200px, 34vw, 300px) minmax(0, 1fr);
           gap: 16px;
         }
       }
@@ -1007,7 +1034,11 @@ type SearchSort = 'relevance' | 'latest' | 'popular';
       .shorts-shelf {
         display: flex;
         gap: 12px;
+        max-width: 100%;
+        min-width: 0;
         overflow-x: auto;
+        overscroll-behavior-x: contain;
+        scrollbar-width: thin;
         padding-bottom: 6px;
         scroll-snap-type: x proximity;
       }
@@ -1023,11 +1054,18 @@ type SearchSort = 'relevance' | 'latest' | 'popular';
         gap: 12px;
       }
 
+      @media (max-width: 399px) {
+        .shorts-grid {
+          gap: 8px;
+        }
+      }
+
       .short-card {
         display: flex;
         flex-direction: column;
         gap: 6px;
         min-width: 0;
+        border-radius: var(--radius-md);
       }
 
       .short-thumb-wrap {
@@ -1084,17 +1122,22 @@ type SearchSort = 'relevance' | 'latest' | 'popular';
 
       .selection-bar {
         position: sticky;
-        top: 8px;
-        z-index: 15;
+        top: calc(var(--shell-top-offset, 0px) + 8px);
+        z-index: var(--z-sticky);
         display: flex;
         flex-direction: column;
         gap: 10px;
         padding: 12px 14px;
         margin-bottom: 16px;
-        background-color: var(--surface);
-        border: 1px solid var(--surface-border);
+        background-color: var(--glass-bg);
+        backdrop-filter: blur(var(--blur-sm));
+        border: 1px solid var(--surface-border-strong);
         border-radius: var(--radius-md);
-        box-shadow: 0 4px 16px color-mix(in srgb, var(--on-surface) 8%, transparent);
+        box-shadow: var(--shadow-2);
+      }
+
+      .bulk-fav-icon {
+        color: var(--favourite);
       }
 
       .selection-bar-top {
@@ -1175,11 +1218,11 @@ type SearchSort = 'relevance' | 'latest' | 'popular';
       .playlist-modal-backdrop {
         position: fixed;
         inset: 0;
-        z-index: 60;
+        z-index: var(--z-modal-backdrop);
         display: grid;
         place-items: center;
         padding: 16px;
-        background: color-mix(in srgb, var(--on-surface) 45%, transparent);
+        background: var(--barrier);
       }
 
       .playlist-modal {
@@ -1188,9 +1231,10 @@ type SearchSort = 'relevance' | 'latest' | 'popular';
         max-height: min(80vh, 560px);
         overflow-y: auto;
         padding: 18px 20px;
-        border-radius: var(--radius-md);
+        border-radius: var(--radius-lg);
         background-color: var(--surface);
         border: 1px solid var(--surface-border);
+        box-shadow: var(--shadow-4);
         display: flex;
         flex-direction: column;
         gap: 14px;
