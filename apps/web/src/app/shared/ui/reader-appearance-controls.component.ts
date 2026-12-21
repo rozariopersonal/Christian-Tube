@@ -66,6 +66,45 @@ import { ReaderFontPickerComponent } from './reader-font-picker.component';
       }
 
       <div class="appearance-section">
+        <span class="label">Text Formatting</span>
+        <div class="format-bar" role="group" aria-label="Text formatting">
+          <button
+            type="button"
+            class="format-btn format-bold"
+            aria-label="Bold"
+            title="Bold"
+            [class.active]="appearance.isBold()"
+            [attr.aria-pressed]="appearance.isBold()"
+            (click)="appearance.toggleBold()"
+          >
+            B
+          </button>
+          <button
+            type="button"
+            class="format-btn format-italic"
+            aria-label="Italic"
+            title="Italic"
+            [class.active]="appearance.isItalic()"
+            [attr.aria-pressed]="appearance.isItalic()"
+            (click)="appearance.toggleItalic()"
+          >
+            I
+          </button>
+          <button
+            type="button"
+            class="format-btn format-underline"
+            aria-label="Underline"
+            title="Underline"
+            [class.active]="appearance.isUnderline()"
+            [attr.aria-pressed]="appearance.isUnderline()"
+            (click)="appearance.toggleUnderline()"
+          >
+            U
+          </button>
+        </div>
+      </div>
+
+      <div class="appearance-section">
         <app-reader-font-picker [browsing]="false" (browsingChange)="browsingFonts.set($event)" />
       </div>
 
@@ -356,6 +395,49 @@ import { ReaderFontPickerComponent } from './reader-font-picker.component';
         display: flex;
         flex-wrap: wrap;
         gap: var(--space-2);
+      }
+
+      .format-bar {
+        display: grid;
+        grid-template-columns: repeat(3, minmax(0, 1fr));
+        gap: var(--space-2);
+      }
+
+      .format-btn {
+        min-block-size: var(--control-sm);
+        border-radius: var(--radius-md);
+        border: 1px solid var(--surface-border);
+        background-color: var(--surface-variant);
+        color: var(--on-surface);
+        font-size: var(--text-body-md);
+        cursor: pointer;
+        transition:
+          border-color 0.15s ease,
+          background-color 0.15s ease,
+          color 0.15s ease;
+      }
+
+      .format-btn:hover {
+        border-color: var(--accent);
+      }
+
+      .format-btn.active {
+        border-color: var(--accent);
+        background-color: var(--accent);
+        color: var(--on-accent, #ffffff);
+      }
+
+      .format-bold {
+        font-weight: 700;
+      }
+
+      .format-italic {
+        font-style: italic;
+        font-family: Georgia, serif;
+      }
+
+      .format-underline {
+        text-decoration: underline;
       }
     `,
   ],

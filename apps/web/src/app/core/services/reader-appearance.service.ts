@@ -686,10 +686,23 @@ export const LETTER_SPACING_PRESETS: readonly SpacingPreset[] = [
 ];
 
 const KEY_FONT_ID = 'reader_font_id';
+const KEY_FONT_ID_PREFIX = 'reader_font_id_';
 const KEY_FONT_SIZE = 'reader_font_size';
 const KEY_LINE_HEIGHT = 'reader_line_height';
 const KEY_LETTER_SPACING = 'reader_letter_spacing';
+const KEY_IS_BOLD = 'reader_is_bold';
+const KEY_IS_ITALIC = 'reader_is_italic';
+const KEY_IS_UNDERLINE = 'reader_is_underline';
 const KEY_PRIMARY_BIBLE = 'primary_bible_version';
+
+export const DEFAULT_FONT_BY_LANGUAGE: Readonly<Record<string, string>> = {
+  en: 'system',
+  ta: 'noto-tamil',
+  hi: 'noto-serif-devanagari',
+  te: 'noto-serif-telugu',
+  ml: 'noto-serif-malayalam',
+  kn: 'noto-serif-kannada',
+};
 const KEY_PAPER_THEME = 'reader_paper_theme';
 const KEY_PAPER_THEME_LIGHT = 'reader_paper_theme_light';
 const KEY_PAPER_THEME_DARK = 'reader_paper_theme_dark';
@@ -728,12 +741,16 @@ export class ReaderAppearanceService {
     return [...builtins, ...remote, ...this.systemFonts()];
   });
 
-  readonly fontId = signal<string>(this.readStr(KEY_FONT_ID, 'system'));
+  readonly activeLanguage = signal<ReaderFontLanguageCode>('en');
+  readonly fontId = signal<string>(this.readFontIdForLanguage('en'));
   readonly fontSize = signal<number>(this.readNum(KEY_FONT_SIZE, 17, 13, 28));
   readonly lineHeight = signal<number>(this.readNum(KEY_LINE_HEIGHT, 1.65, 1.3, 2.2));
   readonly letterSpacing = signal<number>(
     this.readNum(KEY_LETTER_SPACING, 0, -0.04, 0.12),
   );
+  readonly isBold = signal<boolean>(this.readBool(KEY_IS_BOLD));
+  readonly isItalic = signal<boolean>(this.readBool(KEY_IS_ITALIC));
+  readonly isUnderline = signal<boolean>(this.readBool(KEY_IS_UNDERLINE));
   readonly primaryBibleVersion = signal<string>(
     this.readStr(KEY_PRIMARY_BIBLE, AppConfig.defaultBibleVersion),
   );
@@ -887,6 +904,7 @@ export class ReaderAppearanceService {
     const opt = this.findFontOption(id) ?? READER_FONTS[0];
     this.fontId.set(opt.id);
     this.writeStr(KEY_FONT_ID, opt.id);
+    this.writeStr(`${KEY_FONT_ID_PREFIX}${this.activeLanguage()}`, opt.id);
     this.analytics.trackSettingChange('readerFontFamily', prevOpt.id, opt.id);
     this.analytics.trackSettingChange(
       'readerUseSerif',
@@ -896,6 +914,47 @@ export class ReaderAppearanceService {
     if (opt.releaseFiles || opt.releaseFile) {
       void this.downloadFont(opt.id);
     }
+  }
+
+  setActiveLanguage(lang: ReaderFontLanguageCode): void {
+    const normalized = (lang || 'en').toLowerCase();
+    if (this.activeLanguage() === normalized) return;
+    this.activeLanguage.set(normalized);
+    const nextFontId = this.readFontIdForLanguage(normalized);
+    const opt = this.findFontOption(nextFontId) ?? READER_FONTS[0];
+    this.fontId.set(opt.id);
+    if (opt.releaseFiles || opt.releaseFile) {
+      void this.downloadFont(opt.id);
+    } else if (opt.id !== 'system' && opt.id !== 'system-serif') {
+      void this.ensureRemoteFontCatalog();
+    }
+  }
+
+  setBold(enabled: boolean): void {
+    this.isBold.set(enabled);
+    this.writeStr(KEY_IS_BOLD, enabled ? '1' : '0');
+  }
+
+  toggleBold(): void {
+    this.setBold(!this.isBold());
+  }
+
+  setItalic(enabled: boolean): void {
+    this.isItalic.set(enabled);
+    this.writeStr(KEY_IS_ITALIC, enabled ? '1' : '0');
+  }
+
+  toggleItalic(): void {
+    this.setItalic(!this.isItalic());
+  }
+
+  setUnderline(enabled: boolean): void {
+    this.isUnderline.set(enabled);
+    this.writeStr(KEY_IS_UNDERLINE, enabled ? '1' : '0');
+  }
+
+  toggleUnderline(): void {
+    this.setUnderline(!this.isUnderline());
   }
 
   isFontDownloaded(fontOrId: ReaderFontOption | string): boolean {
@@ -1325,6 +1384,23 @@ export class ReaderAppearanceService {
     if (dark && legacy === 'night') return 'night';
     if (!dark && (legacy === 'paper' || legacy === 'sepia')) return legacy;
     return 'auto';
+  }
+
+  private readFontIdForLanguage(lang: string): string {
+    const normalized = (lang || 'en').toLowerCase();
+    const langKey = `${KEY_FONT_ID_PREFIX}${normalized}`;
+    const stored = this.readStr(langKey, '');
+    if (stored) return stored;
+    if (normalized === 'en') {
+      const legacy = this.readStr(KEY_FONT_ID, '');
+      if (legacy) return legacy;
+    }
+    return DEFAULT_FONT_BY_LANGUAGE[normalized] ?? 'system';
+  }
+
+  private readBool(key: string): boolean {
+    const raw = this.readStr(key, '0');
+    return raw === '1' || raw === 'true';
   }
 
   private readStr(key: string, fallback: string): string {
