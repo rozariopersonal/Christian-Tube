@@ -53,6 +53,8 @@ import {
 import { ArticlesService } from '../services/articles.service';
 import { ArticleControlsComponent } from '../widgets/article-controls.component';
 import { ArticleCollectionsService } from '../services/article-collections.service';
+import { articleShareUrl, formatArticleShareText, shareArticleText } from '../services/article-share';
+import { ToastService } from '../../../shared/ui/toast.service';
 
 @Component({
   selector: 'app-article-reader',
@@ -344,7 +346,7 @@ import { ArticleCollectionsService } from '../services/article-collections.servi
           (highlight)="highlightSelection($event)"
           (clear)="clearSelectionHighlight()"
           (copy)="copySelection()"
-          (share)="shareArticle(); clearSelectionPopover()"
+          (share)="shareSelection()"
           (closed)="clearSelectionPopover()"
         />
       }
@@ -845,6 +847,7 @@ export class ArticleReaderComponent implements OnInit, AfterViewInit {
   readonly readerFullscreen = inject(ReaderFullscreenService);
   private readonly headerSlot = inject(HeaderSlotService);
   private readonly destroyRef = inject(DestroyRef);
+  private readonly toast = inject(ToastService);
 
   @ViewChild('topbarCenter') topbarCenterRef?: TemplateRef<unknown>;
   @ViewChild('topbarRight') topbarRightRef?: TemplateRef<unknown>;
@@ -1172,23 +1175,19 @@ export class ArticleReaderComponent implements OnInit, AfterViewInit {
     return contrastColorFor(hex);
   }
 
-  shareArticle(): void {
+  shareSelection(): void {
+    const text = this.selectionAnchor()?.text;
+    if (text) void this.shareArticle(text);
+    this.clearSelectionPopover();
+  }
+
+  async shareArticle(selectedText?: string): Promise<void> {
     const art = this.article();
     if (!art) return;
-    const url = new URL(
-      `/article/${encodeURIComponent(art.id)}`,
-      window.location.origin,
-    );
-    if (this.lang() && this.lang() !== 'en') {
-      url.searchParams.set('lang', this.lang());
-    }
-    const shareUrl = url.toString();
-    if (navigator.share) {
-      void navigator.share({ title: art.title, url: shareUrl }).catch(() => {
-        void navigator.clipboard?.writeText(shareUrl);
-      });
-    } else {
-      void navigator.clipboard?.writeText(shareUrl);
-    }
+    const url = articleShareUrl(window.location.origin, art.id, this.lang());
+    const text = formatArticleShareText(art, url, selectedText);
+    const result = await shareArticleText(art.title, text);
+    if (result === 'copied') this.toast.show('Article copied to clipboard', 'success');
+    if (result === 'failed') this.toast.show('Unable to share article', 'error');
   }
 }
