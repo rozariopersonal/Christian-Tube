@@ -46,33 +46,105 @@ import { ChangeDetectionStrategy, Component, input, output } from '@angular/core
   styles: `
     .recents-head {
       display: flex;
+      flex-wrap: wrap;
       align-items: center;
       justify-content: space-between;
-      gap: 8px;
-      margin: 0 0 8px;
+      gap: var(--space-2);
+      margin: 0 0 var(--space-2);
     }
-    h2 { margin: 0; font-size: 14px; }
-    .recent-clear-all {
-      min-block-size: 36px;
-      padding-inline: 10px;
-      border-radius: var(--radius-pill);
-      font-size: 13px;
+    h2 {
+      margin: 0;
+      font-size: var(--text-title-sm);
       font-weight: 600;
-      color: var(--accent);
+      color: var(--on-surface-muted);
     }
-    .recent-clear-all:hover { background: var(--surface-variant); }
-    ul { list-style: none; margin: 0; padding: 0; }
-    li { display: flex; min-inline-size: 0; border-bottom: 1px solid var(--surface-border); }
-    li button { min-block-size: 44px; padding-inline: 8px; }
-    .recent-pick { flex: 1; min-inline-size: 0; text-align: start; overflow-wrap: anywhere; }
-    .recent-pick:hover, .recent-fill:hover, .recent-remove:hover { background: var(--surface-variant); }
-    .recent-fill, .recent-remove { flex: none; min-inline-size: 44px; color: var(--on-surface-muted); }
+    .recent-clear-all {
+      min-block-size: var(--control-sm);
+      padding-inline: var(--space-3);
+      border: none;
+      border-radius: var(--radius-pill);
+      background: transparent;
+      font-size: var(--text-label-md);
+      font-weight: 600;
+      color: var(--accent-text);
+      cursor: pointer;
+      transition: background-color var(--dur-fast) var(--ease-standard);
+    }
+    .recent-clear-all:hover {
+      background: var(--surface-hover);
+    }
+    .recent-clear-all:focus-visible {
+      outline: var(--border-focus) solid var(--accent);
+      outline-offset: 2px;
+    }
+    ul {
+      list-style: none;
+      margin: 0;
+      padding: 0;
+    }
+    li {
+      display: flex;
+      align-items: center;
+      min-inline-size: 0;
+      border-bottom: var(--border-hairline) solid var(--surface-border);
+    }
+    li button {
+      min-block-size: var(--touch-desktop);
+      padding-inline: var(--space-2);
+      border: none;
+      background: transparent;
+      color: var(--on-surface);
+      font: inherit;
+      cursor: pointer;
+      transition:
+        background-color var(--dur-fast) var(--ease-standard),
+        color var(--dur-fast) var(--ease-standard);
+    }
+    li button:focus-visible {
+      outline: var(--border-focus) solid var(--accent);
+      outline-offset: -2px;
+    }
+    .recent-pick {
+      flex: 1;
+      min-inline-size: 0;
+      text-align: start;
+      overflow-wrap: anywhere;
+    }
+    .recent-pick:hover,
+    .recent-fill:hover,
+    .recent-remove:hover {
+      background: var(--surface-hover);
+    }
+    .recent-fill,
+    .recent-remove {
+      flex: none;
+      display: grid;
+      place-items: center;
+      min-inline-size: var(--touch-desktop);
+      color: var(--on-surface-muted);
+    }
+    .recent-fill:hover,
+    .recent-remove:hover {
+      color: var(--on-surface);
+    }
     .recents-empty {
       margin: 0;
-      padding: 24px 0;
+      padding: var(--space-6) 0;
       text-align: center;
-      font-size: 13px;
+      font-size: var(--text-body-sm);
       color: var(--on-surface-muted);
+    }
+    @media (pointer: coarse) {
+      .recent-clear-all {
+        min-block-size: var(--touch-min);
+      }
+      li button {
+        min-block-size: var(--touch-min);
+      }
+      .recent-fill,
+      .recent-remove {
+        min-inline-size: var(--touch-min);
+      }
     }
   `,
 })
