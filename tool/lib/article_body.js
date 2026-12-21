@@ -26,14 +26,21 @@ function extractArticleBody(html) {
 }
 
 const entities = { amp: '&', lt: '<', gt: '>', quot: '"', apos: "'", nbsp: ' ',
-  rsquo: '’', lsquo: '‘', rdquo: '”', ldquo: '“', mdash: '—', ndash: '–' };
+  hellip: '…', bull: '•', oelig: 'œ', oelim: 'œ', rsquo: '’', lsquo: '‘', rdquo: '”', ldquo: '“', mdash: '—', ndash: '–' };
 function decodeEntities(text) {
-  return text.replace(/&(#x[0-9a-f]+|#[0-9]+|[a-z]+);/gi, (match, name) => {
+  const decode = value => value.replace(/&(#x[0-9a-f]+|#[0-9]+|[a-z]+);/gi, (match, name) => {
     if (name[0] !== '#') return entities[name.toLowerCase()] ?? match;
     const value = name[1].toLowerCase() === 'x' ? parseInt(name.slice(2), 16) : parseInt(name.slice(1), 10);
     return value > 0 && value <= 0x10ffff && !(value >= 0xd800 && value <= 0xdfff)
       ? String.fromCodePoint(value) : match;
   });
+  let result = text;
+  for (let pass = 0; pass < 3; pass++) {
+    const next = decode(result);
+    if (next === result) break;
+    result = next;
+  }
+  return result;
 }
 
 /** Preserve paragraphs, list items, headings and line breaks in source order. */

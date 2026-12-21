@@ -13,6 +13,8 @@ test('extracts only the article body and retains headings, list items and inline
     { text: 'Second & அ', isHeading: false }, { text: 'Final', isHeading: false },
     { text: 'line', isHeading: false },
   ]);
+  assert.equal(decodeEntities('&amp;oelim;uvres'), 'œuvres');
+  assert.equal(decodeEntities('&hellip; &oelim;uvres &#8226; &#259;'), '… œuvres • ă');
   assert.equal(decodeEntities('&quot;x&quot; &#39;'), '"x" \'');
 });
 

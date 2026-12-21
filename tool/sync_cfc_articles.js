@@ -35,7 +35,7 @@ const { DatabaseSync } = require('node:sqlite');
 const zlib = require('zlib');
 const { readUtf8Stream } = require('./lib/utf8_stream');
 const { validateArticleContent } = require('./lib/article_content');
-const { extractArticleBody, articleBlocks } = require('./lib/article_body');
+const { extractArticleBody, articleBlocks, decodeEntities } = require('./lib/article_body');
 const { matchesPublishedArticle } = require('./lib/article_match');
 const { createPacedFetcher } = require('./lib/cfc_paced_http');
 const { rebuildEnglishFeed } = require('./lib/article_feed');
@@ -149,11 +149,7 @@ function fetch(url, retries = 3) {
 }
 
 function cleanHtml(html) {
-  // strip strong, em, b, i, span etc but convert <br> to newline
-  let cleaned = html.replace(/<br\s*\/?>/gi, '\n');
-  cleaned = cleaned.replace(/<[^>]+>/g, '');
-  cleaned = cleaned.replace(/&nbsp;/g, ' ').replace(/&amp;/g, '&').replace(/&#39;/g, "'").replace(/&quot;/g, '"');
-  return cleaned.trim();
+  return decodeEntities(html.replace(/<br\s*\/?>/gi, '\n').replace(/<[^>]+>/g, '')).trim();
 }
 
 const BIBLE_BOOKS = {

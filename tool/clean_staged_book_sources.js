@@ -1,6 +1,7 @@
 // Clean publisher navigation from staged books and restore numbered booklet navigation.
 const fs = require('node:fs');
 const path = require('node:path');
+const { decodeEntities } = require('./lib/article_body');
 const { contentRoot } = require('./lib/content_stage');
 const { bookDirectory, readBook, readJson } = require('./lib/book_records');
 const { stripSiteFooter, splitNumberedBooklet, NUMBERED_BOOKLETS } = require('./lib/book_source_cleanup');
@@ -38,8 +39,20 @@ function writeChapters(dir, toc, groups) {
 
 for (const book of catalog) {
   const data = readBook(books, book);
-  const chapters = data.toc.chapters.map(chapter => ({
-    ...chapter, lines: data.content.filter(row => row.chapterIndex === chapter.chapterIndex),
+  const dir = bookDirectory(books, book);
+  for (const chapter of data.toc.chapters) {
+    const file = path.join(dir, 'chapters', chapter.chapterIndex + '.json');
+    const rows = readJson(file);
+    let changed = false;
+    for (const row of rows) {
+      const decoded = decodeEntities(row.text);
+      if (decoded !== row.text) { row.text = decoded; changed = true; }
+    }
+    if (changed) fs.writeFileSync(file, JSON.stringify(rows, null, 2));
+  }
+  const refreshed = readBook(books, book);
+  const chapters = refreshed.toc.chapters.map(chapter => ({
+    ...chapter, lines: refreshed.content.filter(row => row.chapterIndex === chapter.chapterIndex),
   }));
   const last = chapters.at(-1);
   const cleaned = stripSiteFooter(last.lines);

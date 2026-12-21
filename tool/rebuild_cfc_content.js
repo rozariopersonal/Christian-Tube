@@ -77,6 +77,8 @@ if (part === 'articles') {
     fs.mkdirSync(path.join(stage, 'releases'), { recursive: true });
     fs.cpSync(path.join(seed, 'releases', 'articles'), path.join(stage, 'releases', 'articles'), { recursive: true });
   }
+  run('rebuild_cfc_article_overrides.js', baseline);
+  run('normalize_staged_articles.js');
   run('sync_cfc_articles.js', `--rebuild-from=${path.join(baseline, 'articles')}`);
   run('preprocess_scripture_tags.js', '--articles');
 } else {

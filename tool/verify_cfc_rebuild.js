@@ -8,6 +8,7 @@ const { readJson, readBook } = require('./lib/book_records');
 const { retainedText } = require('./lib/content_comparison');
 const { duplicateChapter } = require('./lib/book_milestones');
 const { stripSiteFooter, NUMBERED_BOOKLETS } = require('./lib/book_source_cleanup');
+const { decodeEntities } = require('./lib/article_body');
 const { validateArticleContent } = require('./lib/article_content');
 const { imageDimensions } = require('./lib/book_covers');
 const { contentRoot } = require('./lib/content_stage');
@@ -169,6 +170,7 @@ function verifyBooks() {
       const oldImages = previous.content.filter(row => row.contentType === 'img').length;
       const newImages = data.content.filter(row => row.contentType === 'img').length;
       if (oldImages && newImages !== oldImages) issue(`${old.id}: ${newImages} images, published ${oldImages}`);
+      if (data.content.some(row => decodeEntities(row.text) !== row.text)) issue(old.id + ': encoded HTML entity in book');
       checkImages(data);
       if (book.coverFile) {
         if (path.basename(book.coverFile) !== book.coverFile) throw new Error('Invalid cover filename');
