@@ -1,6 +1,9 @@
 import { ChangeDetectionStrategy, Component, OnInit, inject } from '@angular/core';
 import { Router, RouterLink } from '@angular/router';
 import { AuthService } from '../../../core/auth/auth.service';
+import { GoogleSignInButtonComponent } from '../../../core/auth/google-sign-in-button.component';
+import { Video } from '../../videos/models/video.model';
+import { VideoLibraryService } from '../../videos/services/video-library.service';
 import { CaSwitchComponent } from '../../../shared/ui/inputs/ca-switch.component';
 import {
   UserNotificationItem,
@@ -11,7 +14,7 @@ import { NotificationsService } from '../services/notifications.service';
 @Component({
   selector: 'app-notifications-page',
   standalone: true,
-  imports: [RouterLink, CaSwitchComponent],
+  imports: [RouterLink, CaSwitchComponent, GoogleSignInButtonComponent],
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
     <div class="notifications-page">
@@ -70,7 +73,10 @@ import { NotificationsService } from '../services/notifications.service';
               Follow channels to get notified when new videos, articles, or audio
               series are published.
             </p>
-            <a class="cta-link" routerLink="/settings">Go to Settings</a>
+            <div class="empty-ctas">
+              <app-google-sign-in-button />
+              <a class="cta-secondary" routerLink="/settings">Go to Settings</a>
+            </div>
           </div>
         } @else if (service.loading() && service.items().length === 0) {
           <div class="empty-state" role="status" aria-live="polite" aria-busy="true">
@@ -87,11 +93,10 @@ import { NotificationsService } from '../services/notifications.service';
         } @else {
           <ul class="inbox-list">
             @for (item of service.items(); track item.videoId) {
-              <li>
+              <li class="inbox-row" [class.unread]="!item.isRead">
                 <button
                   type="button"
                   class="inbox-item"
-                  [class.unread]="!item.isRead"
                   (click)="openItem(item)"
                 >
                   <span class="unread-dot-slot" aria-hidden="true">
@@ -135,6 +140,30 @@ import { NotificationsService } from '../services/notifications.service';
                     </span>
                   }
                 </button>
+                @if (isVideoItem(item)) {
+                  <div class="row-actions">
+                    <button
+                      type="button"
+                      class="quick-action-btn primary"
+                      (click)="openItem(item)"
+                    >
+                      <span class="material-symbols-rounded" aria-hidden="true">play_arrow</span>
+                      <span>Play now</span>
+                    </button>
+                    <button
+                      type="button"
+                      class="quick-action-btn"
+                      [class.saved]="isInWatchLater(item.videoId)"
+                      [attr.aria-pressed]="isInWatchLater(item.videoId)"
+                      (click)="toggleWatchLater(item)"
+                    >
+                      <span class="material-symbols-rounded" aria-hidden="true">
+                        {{ isInWatchLater(item.videoId) ? 'check' : 'watch_later' }}
+                      </span>
+                      <span>{{ isInWatchLater(item.videoId) ? 'Saved' : 'Save to Watch Later' }}</span>
+                    </button>
+                  </div>
+                }
               </li>
             }
           </ul>
@@ -363,27 +392,36 @@ import { NotificationsService } from '../services/notifications.service';
         color: var(--on-surface-muted);
       }
 
-      .cta-link {
+      .empty-ctas {
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        gap: var(--space-2);
+        margin-top: var(--space-1);
+      }
+
+      .cta-secondary {
         display: inline-flex;
         align-items: center;
-        min-height: 38px;
+        min-height: 36px;
         padding: 0 var(--space-4);
+        border: var(--border-hairline) solid var(--surface-border);
         border-radius: var(--radius-pill);
-        background: var(--accent);
-        color: var(--on-accent);
+        background: transparent;
+        color: var(--on-surface);
         font-size: var(--text-label-lg);
         font-weight: 600;
         text-decoration: none;
         transition: background-color var(--dur-fast) var(--ease-standard);
       }
 
-      .cta-link:active {
-        background: var(--accent-pressed);
+      .cta-secondary:active {
+        background: var(--surface-border);
       }
 
       @media (hover: hover) {
-        .cta-link:hover {
-          background: var(--accent-hover);
+        .cta-secondary:hover {
+          background: var(--surface-hover);
         }
       }
 
@@ -395,6 +433,10 @@ import { NotificationsService } from '../services/notifications.service';
 
       .inbox-list li + li {
         border-top: 1px solid var(--surface-border);
+      }
+
+      .inbox-row.unread {
+        background: var(--accent-soft);
       }
 
       .inbox-item {
@@ -411,8 +453,58 @@ import { NotificationsService } from '../services/notifications.service';
         transition: background-color var(--dur-fast) var(--ease-standard);
       }
 
-      .inbox-item.unread {
+      .row-actions {
+        display: flex;
+        flex-wrap: wrap;
+        align-items: center;
+        gap: var(--space-2);
+        padding: 0 14px var(--space-3) 78px;
+      }
+
+      .quick-action-btn {
+        display: inline-flex;
+        align-items: center;
+        gap: var(--space-1);
+        min-height: 32px;
+        padding: 0 var(--space-3);
+        border: var(--border-hairline) solid var(--surface-border);
+        border-radius: var(--radius-pill);
+        background: var(--surface);
+        color: var(--on-surface);
+        font-size: var(--text-label-md);
+        font-weight: 600;
+        cursor: pointer;
+        transition:
+          background-color var(--dur-fast) var(--ease-standard),
+          border-color var(--dur-fast) var(--ease-standard),
+          color var(--dur-fast) var(--ease-standard);
+      }
+
+      .quick-action-btn .material-symbols-rounded {
+        font-size: 16px;
+      }
+
+      .quick-action-btn.primary {
+        background: var(--accent);
+        border-color: var(--accent);
+        color: var(--on-accent);
+      }
+
+      .quick-action-btn.saved {
         background: var(--accent-soft);
+        border-color: var(--accent);
+        color: var(--accent-text);
+      }
+
+      @media (hover: hover) {
+        .quick-action-btn:hover {
+          background: var(--surface-hover);
+        }
+
+        .quick-action-btn.primary:hover {
+          background: var(--accent-hover);
+          border-color: var(--accent-hover);
+        }
       }
 
       .inbox-item:active {
@@ -428,7 +520,8 @@ import { NotificationsService } from '../services/notifications.service';
       .inbox-item:focus-visible,
       .text-btn:focus-visible,
       .icon-action-btn:focus-visible,
-      .cta-link:focus-visible,
+      .cta-secondary:focus-visible,
+      .quick-action-btn:focus-visible,
       .retry-link:focus-visible {
         outline: 2px solid var(--accent);
         outline-offset: -2px;
@@ -484,7 +577,7 @@ import { NotificationsService } from '../services/notifications.service';
         overflow-wrap: anywhere;
       }
 
-      .inbox-item.unread .item-title {
+      .inbox-row.unread .item-title {
         font-weight: 600;
       }
 
@@ -585,7 +678,8 @@ import { NotificationsService } from '../services/notifications.service';
 
       @media (pointer: coarse) {
         .text-btn,
-        .cta-link,
+        .cta-secondary,
+        .quick-action-btn,
         .retry-link,
         .inbox-item {
           min-height: 44px;
@@ -601,6 +695,7 @@ import { NotificationsService } from '../services/notifications.service';
 })
 export class NotificationsPageComponent implements OnInit {
   private readonly router = inject(Router);
+  private readonly videoLibrary = inject(VideoLibraryService);
   readonly auth = inject(AuthService);
   readonly service = inject(NotificationsService);
 
@@ -621,6 +716,32 @@ export class NotificationsPageComponent implements OnInit {
     if (item.route && item.route.startsWith('/') && !item.route.startsWith('//')) {
       void this.router.navigateByUrl(item.route);
     }
+  }
+
+  isVideoItem(item: UserNotificationItem): boolean {
+    return !item.notice && item.mediaKind !== 'NOTICE' && Boolean(item.route);
+  }
+
+  isInWatchLater(videoId: string): boolean {
+    return this.videoLibrary.isWatchLater(videoId);
+  }
+
+  toggleWatchLater(item: UserNotificationItem): void {
+    const video: Video = {
+      id: item.videoId,
+      title: item.title,
+      channelId: item.channelId ?? '',
+      channelTitle: item.channelName,
+      thumbnailUrl: item.thumbnail ?? '',
+      duration: item.duration ?? undefined,
+      publishedAt: item.publishedAt,
+      viewCount: 0,
+      isLive: false,
+      type: item.type,
+      mediaKind: item.mediaKind,
+      channelAvatarUrl: item.channelThumbnail ?? undefined,
+    };
+    this.videoLibrary.toggleWatchLater(video);
   }
 
   formatTime(iso: string): string {

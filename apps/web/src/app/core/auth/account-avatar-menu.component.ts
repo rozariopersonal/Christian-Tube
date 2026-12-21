@@ -9,6 +9,8 @@ import {
   signal,
 } from '@angular/core';
 import { RouterLink } from '@angular/router';
+import { ChannelService } from '../../features/channels/services/channel.service';
+import { FeedbackModalService } from '../../shared/ui/feedback/feedback-modal.service';
 import { AuthService } from './auth.service';
 
 @Component({
@@ -53,6 +55,13 @@ import { AuthService } from './auth.service';
           <span class="sync-badge" aria-hidden="true">
             <span class="material-symbols-rounded sync-badge-glyph">sync_problem</span>
           </span>
+        } @else if (auth.isAdmin() && channels.pendingRequestsSummary().total > 0) {
+          <span
+            class="admin-pending-badge"
+            [attr.aria-label]="channels.pendingRequestsSummary().total + ' pending admin requests'"
+          >
+            {{ channels.pendingRequestsSummary().total > 99 ? '99+' : channels.pendingRequestsSummary().total }}
+          </span>
         }
       </button>
 
@@ -73,7 +82,12 @@ import { AuthService } from './auth.service';
                 <span class="popover-avatar initials">{{ initials(user.displayName) }}</span>
               }
               <div class="popover-identity">
-                <div class="popover-name">{{ user.displayName }}</div>
+                <div class="popover-name-row">
+                  <span class="popover-name">{{ user.displayName }}</span>
+                  @if (auth.isAdmin()) {
+                    <span class="admin-pill">ADMIN</span>
+                  }
+                </div>
                 <div class="popover-email">
                   {{ user.email }}
                 </div>
@@ -127,6 +141,18 @@ import { AuthService } from './auth.service';
             }
 
             <div class="popover-actions">
+              <a class="menu-link" routerLink="/saved" (click)="close()">
+                <span class="material-symbols-rounded" aria-hidden="true">bookmark</span>
+                <span>Saved Items</span>
+              </a>
+              <a class="menu-link" routerLink="/subscriptions" (click)="close()">
+                <span class="material-symbols-rounded" aria-hidden="true">subscriptions</span>
+                <span>Subscriptions</span>
+              </a>
+              <a class="menu-link" routerLink="/notifications" (click)="close()">
+                <span class="material-symbols-rounded" aria-hidden="true">notifications</span>
+                <span>Notifications</span>
+              </a>
               <a class="menu-link" routerLink="/watch-later" (click)="close()">
                 <span class="material-symbols-rounded" aria-hidden="true">watch_later</span>
                 <span>Watch Later</span>
@@ -140,6 +166,14 @@ import { AuthService } from './auth.service';
                 <span>History</span>
               </a>
               <div class="menu-divider" role="separator"></div>
+              <a class="menu-link" routerLink="/whats-new" (click)="close()">
+                <span class="material-symbols-rounded" aria-hidden="true">new_releases</span>
+                <span>What&rsquo;s New</span>
+              </a>
+              <button type="button" class="menu-link" (click)="openFeedback()">
+                <span class="material-symbols-rounded" aria-hidden="true">feedback</span>
+                <span>Send Feedback</span>
+              </button>
               <a class="menu-link" routerLink="/profile/ask-ai" (click)="close()">
                 <span class="material-symbols-rounded" aria-hidden="true">auto_awesome</span>
                 <span>Ask AI settings</span>
@@ -240,6 +274,18 @@ import { AuthService } from './auth.service';
             }
 
             <div class="popover-actions">
+              <a class="menu-link" routerLink="/saved" (click)="close()">
+                <span class="material-symbols-rounded" aria-hidden="true">bookmark</span>
+                <span>Saved Items</span>
+              </a>
+              <a class="menu-link" routerLink="/subscriptions" (click)="close()">
+                <span class="material-symbols-rounded" aria-hidden="true">subscriptions</span>
+                <span>Subscriptions</span>
+              </a>
+              <a class="menu-link" routerLink="/notifications" (click)="close()">
+                <span class="material-symbols-rounded" aria-hidden="true">notifications</span>
+                <span>Notifications</span>
+              </a>
               <a class="menu-link" routerLink="/watch-later" (click)="close()">
                 <span class="material-symbols-rounded" aria-hidden="true">watch_later</span>
                 <span>Watch Later</span>
@@ -253,6 +299,14 @@ import { AuthService } from './auth.service';
                 <span>History</span>
               </a>
               <div class="menu-divider" role="separator"></div>
+              <a class="menu-link" routerLink="/whats-new" (click)="close()">
+                <span class="material-symbols-rounded" aria-hidden="true">new_releases</span>
+                <span>What&rsquo;s New</span>
+              </a>
+              <button type="button" class="menu-link" (click)="openFeedback()">
+                <span class="material-symbols-rounded" aria-hidden="true">feedback</span>
+                <span>Send Feedback</span>
+              </button>
               <a class="menu-link" routerLink="/profile/ask-ai" (click)="close()">
                 <span class="material-symbols-rounded" aria-hidden="true">auto_awesome</span>
                 <span>Ask AI settings</span>
@@ -387,6 +441,24 @@ import { AuthService } from './auth.service';
         line-height: 1;
       }
 
+      .admin-pending-badge {
+        position: absolute;
+        top: -2px;
+        right: -2px;
+        min-width: 17px;
+        height: 17px;
+        padding: 0 4px;
+        border-radius: var(--radius-pill);
+        background-color: var(--accent);
+        color: var(--on-accent);
+        border: 2px solid var(--surface);
+        font-size: 10px;
+        font-weight: 700;
+        line-height: 1;
+        display: grid;
+        place-items: center;
+      }
+
       .popover-backdrop {
         position: fixed;
         inset: 0;
@@ -438,6 +510,13 @@ import { AuthService } from './auth.service';
         flex: 1;
       }
 
+      .popover-name-row {
+        display: flex;
+        align-items: center;
+        gap: var(--space-2);
+        min-width: 0;
+      }
+
       .popover-name {
         font-size: 14px;
         font-weight: 600;
@@ -445,6 +524,18 @@ import { AuthService } from './auth.service';
         white-space: nowrap;
         overflow: hidden;
         text-overflow: ellipsis;
+      }
+
+      .admin-pill {
+        flex-shrink: 0;
+        padding: 2px 6px;
+        border-radius: var(--radius-pill);
+        background-color: var(--accent-soft);
+        color: var(--accent-text);
+        font-size: 10px;
+        font-weight: 700;
+        letter-spacing: 0.04em;
+        line-height: 1.2;
       }
 
       .popover-email {
@@ -755,6 +846,8 @@ import { AuthService } from './auth.service';
 })
 export class AccountAvatarMenuComponent {
   readonly auth = inject(AuthService);
+  readonly channels = inject(ChannelService);
+  private readonly feedback = inject(FeedbackModalService);
 
   readonly open = signal<boolean>(false);
   readonly confirmingSignOut = signal<boolean>(false);
@@ -840,6 +933,11 @@ export class AccountAvatarMenuComponent {
     this.open.set(false);
     this.confirmingSignOut.set(false);
     this.auth.signOut();
+  }
+
+  openFeedback(): void {
+    this.close();
+    this.feedback.open();
   }
 
   private tryRenderGsiButton(host: HTMLElement): void {

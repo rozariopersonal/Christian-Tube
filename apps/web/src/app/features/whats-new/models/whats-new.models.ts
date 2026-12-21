@@ -133,3 +133,66 @@ export function parseWhatsNewPayload(raw: unknown): WhatsNewRelease[] {
     .map((entry) => parseWhatsNewRelease(entry))
     .filter((release): release is WhatsNewRelease => release !== null);
 }
+
+export interface MarkdownSpan {
+  readonly text: string;
+  readonly bold: boolean;
+}
+
+export type MarkdownBlock =
+  | { readonly type: 'paragraph'; readonly spans: readonly MarkdownSpan[] }
+  | { readonly type: 'list'; readonly items: readonly (readonly MarkdownSpan[])[] };
+
+export function parseInlineBold(text: string): MarkdownSpan[] {
+  const spans: MarkdownSpan[] = [];
+  const pattern = /\*\*(.+?)\*\*/g;
+  let lastIndex = 0;
+  let match: RegExpExecArray | null;
+
+  while ((match = pattern.exec(text)) !== null) {
+    if (match.index > lastIndex) {
+      spans.push({ text: text.slice(lastIndex, match.index), bold: false });
+    }
+    spans.push({ text: match[1], bold: true });
+    lastIndex = pattern.lastIndex;
+  }
+
+  if (lastIndex < text.length) {
+    spans.push({ text: text.slice(lastIndex), bold: false });
+  }
+
+  return spans.length > 0 ? spans : [{ text, bold: false }];
+}
+
+export function parseSimpleMarkdown(detail: string): MarkdownBlock[] {
+  if (!detail || !detail.trim()) return [];
+  const lines = detail.replace(/\r\n/g, '\n').split('\n');
+  const blocks: MarkdownBlock[] = [];
+  let currentList: MarkdownSpan[][] | null = null;
+
+  const flushList = () => {
+    if (currentList && currentList.length > 0) {
+      blocks.push({ type: 'list', items: currentList });
+      currentList = null;
+    }
+  };
+
+  for (const rawLine of lines) {
+    const trimmed = rawLine.trim();
+    if (!trimmed) {
+      flushList();
+      continue;
+    }
+    const bulletMatch = /^[-*]\s+(.+)$/.exec(trimmed);
+    if (bulletMatch) {
+      if (!currentList) currentList = [];
+      currentList.push(parseInlineBold(bulletMatch[1].trim()));
+    } else {
+      flushList();
+      blocks.push({ type: 'paragraph', spans: parseInlineBold(trimmed) });
+    }
+  }
+
+  flushList();
+  return blocks;
+}
