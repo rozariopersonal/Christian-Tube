@@ -1,6 +1,6 @@
 import { CaEmptyStateComponent } from '../../../shared/ui/feedback/ca-empty-state.component';
 import { CaErrorStateComponent } from '../../../shared/ui/feedback/ca-error-state.component';
-import { Component, DestroyRef, OnDestroy, OnInit, computed, inject, signal } from '@angular/core';
+import { Component, DestroyRef, HostListener, OnDestroy, OnInit, computed, inject, signal } from '@angular/core';
 import { SearchLayoutComponent } from '../../../shared/ui/search-layout.component';
 import { SearchRecentsComponent } from '../../../shared/ui/search-recents.component';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
@@ -20,6 +20,7 @@ import { formatMomentTime, getMomentThumbnailUrl } from '../services/moment-rank
 import { SermonMoment, SermonRagService, rankMomentPromptSources } from '../services/sermon-rag.service';
 import { VideoService } from '../services/video.service';
 import { VideoLibraryService } from '../services/video-library.service';
+import { PlaylistService } from '../services/playlist.service';
 
 type MediaType = 'VIDEO' | 'SHORT' | 'MOMENTS';
 type SearchTypeFilter = 'ALL' | 'CHANNELS' | 'BIBLE' | MediaType;
@@ -311,42 +312,176 @@ type SearchSort = 'relevance' | 'latest' | 'popular';
 
         @if (typeFilter() !== 'CHANNELS' && filteredResults().length > 0) {
           <section class="section">
-            @if (visibleShorts().length > 0) {
-              <h2 class="section-title">Videos</h2>
+            <div class="section-head">
+              @if (visibleShorts().length > 0) {
+                <h2 class="section-title">Videos</h2>
+              } @else {
+                <span></span>
+              }
+              @if (!selectionMode()) {
+                <button
+                  type="button"
+                  class="pill-chip select-mode-btn"
+                  aria-label="Select videos for bulk actions"
+                  (click)="enterSelectionMode()"
+                >
+                  <span class="material-symbols-rounded" aria-hidden="true">checklist</span>
+                  Select
+                </button>
+              }
+            </div>
+
+            @if (selectionMode()) {
+              <div
+                class="selection-bar"
+                role="toolbar"
+                aria-label="Bulk actions for selected videos"
+              >
+                <div class="selection-bar-top">
+                  <span class="selection-count" aria-live="polite">
+                    {{ selectedCount() }} selected
+                  </span>
+                  <div class="selection-bar-controls">
+                    <button
+                      type="button"
+                      class="pill-chip"
+                      (click)="toggleSelectAllVideos()"
+                    >
+                      {{ allVideosSelected() ? 'Deselect all' : 'Select all' }}
+                    </button>
+                    <button
+                      type="button"
+                      class="pill-chip"
+                      aria-label="Cancel selection"
+                      (click)="exitSelectionMode()"
+                    >
+                      Cancel
+                    </button>
+                  </div>
+                </div>
+                <div class="selection-bar-actions">
+                  <button
+                    type="button"
+                    class="pill-chip active"
+                    [disabled]="selectedCount() === 0"
+                    (click)="bulkAddToQueue()"
+                  >
+                    <span class="material-symbols-rounded" aria-hidden="true">queue_play_next</span>
+                    Add to Queue
+                  </button>
+                  <button
+                    type="button"
+                    class="pill-chip"
+                    [disabled]="selectedCount() === 0"
+                    (click)="bulkAddToWatchLater()"
+                  >
+                    <span class="material-symbols-rounded" aria-hidden="true">watch_later</span>
+                    Watch Later
+                  </button>
+                  <button
+                    type="button"
+                    class="pill-chip"
+                    [disabled]="selectedCount() === 0"
+                    (click)="bulkFavourite()"
+                  >
+                    <span class="material-symbols-rounded" aria-hidden="true">favorite</span>
+                    Favourite
+                  </button>
+                  <button
+                    type="button"
+                    class="pill-chip"
+                    [disabled]="selectedCount() === 0"
+                    (click)="openPlaylistPicker()"
+                  >
+                    <span class="material-symbols-rounded" aria-hidden="true">playlist_add</span>
+                    Add to Playlist
+                  </button>
+                </div>
+              </div>
             }
+
             <div class="results-list">
               @for (v of filteredResults(); track v.id) {
-                <a class="result-row" [routerLink]="['/watch', v.id]">
-                  <div class="res-thumb-wrap">
-                    <img
-                      class="res-thumb"
-                      [src]="v.thumbnailUrl"
-                      [alt]="v.title"
-                      loading="lazy"
-                    />
-                    @if (v.duration && v.duration !== '0:00') {
-                      <span class="res-dur">{{ v.duration }}</span>
-                    }
+                @if (selectionMode()) {
+                  <div
+                    class="result-row result-row-selectable"
+                    [class.is-selected]="isVideoSelected(v.id)"
+                    role="checkbox"
+                    tabindex="0"
+                    [attr.aria-checked]="isVideoSelected(v.id)"
+                    [attr.aria-label]="'Select ' + v.title"
+                    (click)="toggleVideoSelection(v.id)"
+                    (keydown.space)="$event.preventDefault(); toggleVideoSelection(v.id)"
+                    (keydown.enter)="$event.preventDefault(); toggleVideoSelection(v.id)"
+                  >
+                    <span class="select-check" [class.checked]="isVideoSelected(v.id)" aria-hidden="true">
+                      <span class="material-symbols-rounded">
+                        {{ isVideoSelected(v.id) ? 'check_circle' : 'radio_button_unchecked' }}
+                      </span>
+                    </span>
+                    <div class="res-thumb-wrap">
+                      <img
+                        class="res-thumb"
+                        [src]="v.thumbnailUrl"
+                        [alt]="v.title"
+                        loading="lazy"
+                      />
+                      @if (v.duration && v.duration !== '0:00') {
+                        <span class="res-dur">{{ v.duration }}</span>
+                      }
+                    </div>
+                    <div class="res-meta">
+                      <h3 class="res-title">{{ v.title }}</h3>
+                      <p class="res-stats">
+                        @if (v.viewCount > 0) {
+                          <span>{{ formatViews(v.viewCount) }}</span>
+                        }
+                        @if (v.viewCount > 0 && v.publishedAt) {
+                          <span> · </span>
+                        }
+                        @if (v.publishedAt) {
+                          <span>{{ formatTime(v.publishedAt) }}</span>
+                        }
+                      </p>
+                      <p class="res-channel">{{ v.channelTitle }}</p>
+                      @if (v.description) {
+                        <p class="res-desc">{{ v.description }}</p>
+                      }
+                    </div>
                   </div>
-                  <div class="res-meta">
-                    <h3 class="res-title">{{ v.title }}</h3>
-                    <p class="res-stats">
-                      @if (v.viewCount > 0) {
-                        <span>{{ formatViews(v.viewCount) }}</span>
+                } @else {
+                  <a class="result-row" [routerLink]="['/watch', v.id]">
+                    <div class="res-thumb-wrap">
+                      <img
+                        class="res-thumb"
+                        [src]="v.thumbnailUrl"
+                        [alt]="v.title"
+                        loading="lazy"
+                      />
+                      @if (v.duration && v.duration !== '0:00') {
+                        <span class="res-dur">{{ v.duration }}</span>
                       }
-                      @if (v.viewCount > 0 && v.publishedAt) {
-                        <span> · </span>
+                    </div>
+                    <div class="res-meta">
+                      <h3 class="res-title">{{ v.title }}</h3>
+                      <p class="res-stats">
+                        @if (v.viewCount > 0) {
+                          <span>{{ formatViews(v.viewCount) }}</span>
+                        }
+                        @if (v.viewCount > 0 && v.publishedAt) {
+                          <span> · </span>
+                        }
+                        @if (v.publishedAt) {
+                          <span>{{ formatTime(v.publishedAt) }}</span>
+                        }
+                      </p>
+                      <p class="res-channel">{{ v.channelTitle }}</p>
+                      @if (v.description) {
+                        <p class="res-desc">{{ v.description }}</p>
                       }
-                      @if (v.publishedAt) {
-                        <span>{{ formatTime(v.publishedAt) }}</span>
-                      }
-                    </p>
-                    <p class="res-channel">{{ v.channelTitle }}</p>
-                    @if (v.description) {
-                      <p class="res-desc">{{ v.description }}</p>
-                    }
-                  </div>
-                </a>
+                    </div>
+                  </a>
+                }
               }
             </div>
 
@@ -363,6 +498,77 @@ type SearchSort = 'relevance' | 'latest' | 'popular';
               </div>
             }
           </section>
+        }
+
+        @if (playlistPickerOpen()) {
+          <div class="playlist-modal-backdrop" (click)="closePlaylistPicker()">
+            <div
+              class="playlist-modal"
+              role="dialog"
+              aria-modal="true"
+              aria-labelledby="bulk-playlist-dialog-title"
+              (click)="$event.stopPropagation()"
+            >
+              <div class="playlist-modal-head">
+                <div>
+                  <h2 id="bulk-playlist-dialog-title" class="playlist-modal-title">Add to Playlist</h2>
+                  <p class="playlist-modal-sub">
+                    {{ selectedCount() }} {{ selectedCount() === 1 ? 'video' : 'videos' }} selected
+                  </p>
+                </div>
+                <button
+                  type="button"
+                  class="icon-close-btn"
+                  aria-label="Close playlist picker"
+                  (click)="closePlaylistPicker()"
+                >
+                  <span class="material-symbols-rounded" aria-hidden="true">close</span>
+                </button>
+              </div>
+
+              <form class="playlist-create-row" (submit)="$event.preventDefault(); createAndAddToPlaylist()">
+                <input
+                  type="text"
+                  class="playlist-name-input"
+                  placeholder="New playlist name"
+                  aria-label="New playlist name"
+                  [ngModel]="newPlaylistTitle()"
+                  (ngModelChange)="newPlaylistTitle.set($event)"
+                  name="newPlaylistTitle"
+                />
+                <button
+                  type="submit"
+                  class="pill-chip active"
+                  [disabled]="!newPlaylistTitle().trim()"
+                >
+                  Create &amp; Add
+                </button>
+              </form>
+
+              @if (playlists().length > 0) {
+                <div class="playlist-picker-list" role="list" aria-label="Existing playlists">
+                  @for (pl of playlists(); track pl.id) {
+                    <button
+                      type="button"
+                      class="playlist-picker-item"
+                      role="listitem"
+                      (click)="addSelectedToPlaylist(pl.id)"
+                    >
+                      <span class="material-symbols-rounded" aria-hidden="true">playlist_play</span>
+                      <span class="playlist-picker-meta">
+                        <span class="playlist-picker-name">{{ pl.title }}</span>
+                        <span class="playlist-picker-count">
+                          {{ pl.videoCount }} {{ pl.videoCount === 1 ? 'video' : 'videos' }}
+                        </span>
+                      </span>
+                    </button>
+                  }
+                </div>
+              } @else {
+                <p class="playlist-picker-empty">No playlists yet. Create one above.</p>
+              }
+            </div>
+          </div>
         }
       }
     </app-search-layout>
@@ -863,6 +1069,236 @@ type SearchSort = 'relevance' | 'latest' | 'popular';
         justify-content: center;
         margin-top: 20px;
       }
+
+      .select-mode-btn {
+        display: inline-flex;
+        align-items: center;
+        gap: 6px;
+        min-block-size: 36px;
+      }
+
+      .select-mode-btn .material-symbols-rounded,
+      .selection-bar-actions .material-symbols-rounded {
+        font-size: 18px;
+      }
+
+      .selection-bar {
+        position: sticky;
+        top: 8px;
+        z-index: 15;
+        display: flex;
+        flex-direction: column;
+        gap: 10px;
+        padding: 12px 14px;
+        margin-bottom: 16px;
+        background-color: var(--surface);
+        border: 1px solid var(--surface-border);
+        border-radius: var(--radius-md);
+        box-shadow: 0 4px 16px color-mix(in srgb, var(--on-surface) 8%, transparent);
+      }
+
+      .selection-bar-top {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 12px;
+        flex-wrap: wrap;
+      }
+
+      .selection-count {
+        font-size: 14px;
+        font-weight: 700;
+        color: var(--on-surface);
+      }
+
+      .selection-bar-controls,
+      .selection-bar-actions {
+        display: flex;
+        align-items: center;
+        gap: 8px;
+        flex-wrap: wrap;
+      }
+
+      .selection-bar-actions .pill-chip {
+        display: inline-flex;
+        align-items: center;
+        gap: 6px;
+        min-block-size: 36px;
+      }
+
+      .selection-bar-actions .pill-chip:disabled {
+        opacity: 0.5;
+        cursor: not-allowed;
+      }
+
+      .result-row-selectable {
+        grid-template-columns: 32px 140px 1fr;
+        padding: 8px;
+        border-radius: var(--radius-md);
+        border: 1px solid transparent;
+        cursor: pointer;
+        user-select: none;
+        transition: background-color 120ms ease, border-color 120ms ease;
+      }
+
+      @media (min-width: 600px) {
+        .result-row-selectable {
+          grid-template-columns: 32px clamp(200px, 34vw, 300px) 1fr;
+        }
+      }
+
+      .result-row-selectable:hover {
+        background-color: var(--surface-variant);
+      }
+
+      .result-row-selectable:focus-visible {
+        outline: 2px solid var(--accent);
+        outline-offset: 2px;
+      }
+
+      .result-row-selectable.is-selected {
+        background-color: var(--accent-soft);
+        border-color: var(--accent);
+      }
+
+      .select-check {
+        display: grid;
+        place-items: center;
+        align-self: center;
+        color: var(--on-surface-muted);
+      }
+
+      .select-check.checked {
+        color: var(--accent);
+      }
+
+      .playlist-modal-backdrop {
+        position: fixed;
+        inset: 0;
+        z-index: 60;
+        display: grid;
+        place-items: center;
+        padding: 16px;
+        background: color-mix(in srgb, var(--on-surface) 45%, transparent);
+      }
+
+      .playlist-modal {
+        width: 100%;
+        max-width: 440px;
+        max-height: min(80vh, 560px);
+        overflow-y: auto;
+        padding: 18px 20px;
+        border-radius: var(--radius-md);
+        background-color: var(--surface);
+        border: 1px solid var(--surface-border);
+        display: flex;
+        flex-direction: column;
+        gap: 14px;
+      }
+
+      .playlist-modal-head {
+        display: flex;
+        align-items: flex-start;
+        justify-content: space-between;
+        gap: 12px;
+      }
+
+      .playlist-modal-title {
+        margin: 0;
+        font-size: 16px;
+        font-weight: 700;
+        color: var(--on-surface);
+      }
+
+      .playlist-modal-sub {
+        margin: 2px 0 0;
+        font-size: 12px;
+        color: var(--on-surface-muted);
+      }
+
+      .icon-close-btn {
+        width: 34px;
+        height: 34px;
+        border-radius: var(--radius-pill);
+        display: grid;
+        place-items: center;
+        color: var(--on-surface-muted);
+        background-color: var(--surface-variant);
+      }
+
+      .icon-close-btn:hover {
+        color: var(--on-surface);
+      }
+
+      .playlist-create-row {
+        display: flex;
+        gap: 8px;
+        flex-wrap: wrap;
+      }
+
+      .playlist-name-input {
+        flex: 1;
+        min-width: 160px;
+        padding: 8px 12px;
+        border-radius: var(--radius-sm);
+        border: 1px solid var(--surface-border);
+        background-color: var(--surface-variant);
+        color: var(--on-surface);
+        font: inherit;
+        font-size: 14px;
+      }
+
+      .playlist-name-input:focus-visible {
+        outline: 2px solid var(--accent);
+        outline-offset: 1px;
+      }
+
+      .playlist-picker-list {
+        display: flex;
+        flex-direction: column;
+        gap: 6px;
+      }
+
+      .playlist-picker-item {
+        display: flex;
+        align-items: center;
+        gap: 10px;
+        width: 100%;
+        padding: 10px 12px;
+        border-radius: var(--radius-sm);
+        border: 1px solid var(--surface-border);
+        background-color: var(--surface);
+        color: var(--on-surface);
+        text-align: left;
+      }
+
+      .playlist-picker-item:hover {
+        border-color: var(--accent);
+        background-color: var(--surface-variant);
+      }
+
+      .playlist-picker-meta {
+        display: flex;
+        flex-direction: column;
+        min-width: 0;
+      }
+
+      .playlist-picker-name {
+        font-size: 14px;
+        font-weight: 600;
+      }
+
+      .playlist-picker-count {
+        font-size: 12px;
+        color: var(--on-surface-muted);
+      }
+
+      .playlist-picker-empty {
+        margin: 4px 0 0;
+        font-size: 13px;
+        color: var(--on-surface-muted);
+        text-align: center;
+      }
     `,
   ],
 })
@@ -874,11 +1310,18 @@ export class SearchComponent implements OnInit, OnDestroy {
   readonly channels = inject(ChannelService);
   private readonly destroyRef = inject(DestroyRef);
   readonly library = inject(VideoLibraryService);
+  private readonly playlistService = inject(PlaylistService);
   private readonly analytics = inject(WebAnalyticsService);
   private readonly sermonRag = inject(SermonRagService);
   private readonly aiSearch = inject(AiSearchLauncherService);
   private readonly toast = inject(ToastService);
   private readonly failedMomentThumbIds = signal<ReadonlySet<string>>(new Set());
+
+  readonly selectionMode = signal<boolean>(false);
+  readonly selectedVideoIds = signal<ReadonlySet<string>>(new Set());
+  readonly playlistPickerOpen = signal<boolean>(false);
+  readonly newPlaylistTitle = signal<string>('');
+  readonly playlists = computed(() => this.playlistService.playlists());
 
   readonly typeFilters: readonly { id: MediaType; label: string }[] = [
     { id: 'VIDEO', label: 'Videos' },
@@ -977,6 +1420,19 @@ export class SearchComponent implements OnInit, OnDestroy {
     const f = this.typeFilter();
     if (f === 'CHANNELS' || f === 'BIBLE') return [];
     return this.results();
+  });
+
+  readonly selectedVideos = computed(() => {
+    const ids = this.selectedVideoIds();
+    if (ids.size === 0) return [];
+    return this.filteredResults().filter((v) => ids.has(v.id));
+  });
+
+  readonly selectedCount = computed(() => this.selectedVideos().length);
+
+  readonly allVideosSelected = computed(() => {
+    const videos = this.filteredResults();
+    return videos.length > 0 && videos.every((v) => this.selectedVideoIds().has(v.id));
   });
 
   readonly visibleBibleResults = computed(() =>
@@ -1132,6 +1588,7 @@ export class SearchComponent implements OnInit, OnDestroy {
     this.rawBibleResults = [];
     this.bibleResults.set([]);
     this.momentResults.set([]);
+    this.exitSelectionMode();
   }
 
   async loadMore(refresh: boolean): Promise<void> {
@@ -1339,5 +1796,167 @@ export class SearchComponent implements OnInit, OnDestroy {
         startSeconds: m.startSeconds,
       })),
     });
+  }
+
+  @HostListener('document:keydown.escape')
+  onEscapeKey(): void {
+    if (this.playlistPickerOpen()) {
+      this.closePlaylistPicker();
+      return;
+    }
+    if (this.selectionMode()) {
+      this.exitSelectionMode();
+    }
+  }
+
+  enterSelectionMode(): void {
+    if (this.filteredResults().length === 0) return;
+    this.selectionMode.set(true);
+  }
+
+  exitSelectionMode(): void {
+    this.playlistPickerOpen.set(false);
+    this.newPlaylistTitle.set('');
+    this.selectedVideoIds.set(new Set());
+    this.selectionMode.set(false);
+  }
+
+  isVideoSelected(videoId: string): boolean {
+    return this.selectedVideoIds().has(videoId);
+  }
+
+  toggleVideoSelection(videoId: string): void {
+    if (!videoId) return;
+    this.selectedVideoIds.update((prev) => {
+      const next = new Set(prev);
+      if (next.has(videoId)) {
+        next.delete(videoId);
+      } else {
+        next.add(videoId);
+      }
+      return next;
+    });
+  }
+
+  toggleSelectAllVideos(): void {
+    const videos = this.filteredResults();
+    if (videos.length === 0) return;
+    if (this.allVideosSelected()) {
+      this.selectedVideoIds.set(new Set());
+    } else {
+      this.selectedVideoIds.set(new Set(videos.map((v) => v.id)));
+    }
+  }
+
+  clearSelection(): void {
+    this.selectedVideoIds.set(new Set());
+  }
+
+  bulkAddToQueue(): void {
+    const selected = this.selectedVideos();
+    if (selected.length === 0) return;
+    const existingIds = new Set(this.library.queue().map((v) => v.id));
+    let added = 0;
+    for (const video of selected) {
+      if (!existingIds.has(video.id)) {
+        this.library.addToQueue(video);
+        existingIds.add(video.id);
+        added++;
+      }
+    }
+    this.exitSelectionMode();
+    this.toast.show(
+      added === 0
+        ? 'Already in queue'
+        : `Added ${added} video${added === 1 ? '' : 's'} to queue`,
+      added === 0 ? 'info' : 'success',
+    );
+  }
+
+  bulkAddToWatchLater(): void {
+    const selected = this.selectedVideos();
+    if (selected.length === 0) return;
+    let saved = 0;
+    for (const video of selected) {
+      if (!this.library.isWatchLater(video.id)) {
+        if (this.library.toggleWatchLater(video)) saved++;
+      }
+    }
+    this.exitSelectionMode();
+    this.toast.show(
+      saved === 0
+        ? 'Already in Watch Later'
+        : `Saved ${saved} video${saved === 1 ? '' : 's'} to Watch Later`,
+      saved === 0 ? 'info' : 'success',
+    );
+  }
+
+  bulkFavourite(): void {
+    const selected = this.selectedVideos();
+    if (selected.length === 0) return;
+    let saved = 0;
+    for (const video of selected) {
+      if (!this.library.isFavourite(video.id)) {
+        if (this.library.toggleFavourite(video.id)) saved++;
+      }
+    }
+    this.exitSelectionMode();
+    this.toast.show(
+      saved === 0
+        ? 'Already in Favourites'
+        : `Added ${saved} video${saved === 1 ? '' : 's'} to Favourites`,
+      saved === 0 ? 'info' : 'success',
+    );
+  }
+
+  openPlaylistPicker(): void {
+    if (this.selectedCount() === 0) return;
+    const q = this.query().trim();
+    const seeded = q ? `${q[0].toUpperCase()}${q.slice(1)}` : '';
+    this.newPlaylistTitle.set(seeded);
+    this.playlistPickerOpen.set(true);
+  }
+
+  closePlaylistPicker(): void {
+    this.playlistPickerOpen.set(false);
+    this.newPlaylistTitle.set('');
+  }
+
+  addSelectedToPlaylist(playlistId: string): void {
+    const selected = this.selectedVideos();
+    const playlist = this.playlistService.playlistById(playlistId);
+    if (!playlist || selected.length === 0) return;
+    let added = 0;
+    for (const video of selected) {
+      if (this.playlistService.addVideoToPlaylist(playlistId, video)) {
+        added++;
+      }
+    }
+    this.exitSelectionMode();
+    this.toast.show(
+      added === 0
+        ? `Already in "${playlist.title}"`
+        : `Added ${added} video${added === 1 ? '' : 's'} to "${playlist.title}"`,
+      added === 0 ? 'info' : 'success',
+    );
+  }
+
+  createAndAddToPlaylist(): void {
+    const title = this.newPlaylistTitle().trim();
+    const selected = this.selectedVideos();
+    if (!title || selected.length === 0) return;
+    const created = this.playlistService.createPlaylist(title);
+    if (!created) {
+      this.toast.show('Could not create playlist', 'error');
+      return;
+    }
+    for (const video of selected) {
+      this.playlistService.addVideoToPlaylist(created.id, video);
+    }
+    this.exitSelectionMode();
+    this.toast.show(
+      `Created "${created.title}" with ${selected.length} video${selected.length === 1 ? '' : 's'}`,
+      'success',
+    );
   }
 }
