@@ -1,3 +1,4 @@
+import { formatMomentTime } from '../services/moment-ranker';
 import { SermonMoment } from '../services/sermon-rag.service';
 
 /**
@@ -7,6 +8,24 @@ export interface MomentPlaybackContext {
   query: string;
   moments: readonly SermonMoment[];
   index: number;
+}
+
+export function buildMomentShareUrl(
+  moment: Pick<SermonMoment, 'videoId' | 'startSeconds'>,
+  origin?: string,
+): string {
+  const baseOrigin = origin ?? (typeof window !== 'undefined' ? window.location.origin : '');
+  const seconds = Math.max(0, Math.floor(moment.startSeconds));
+  const path = `/watch/${encodeURIComponent(moment.videoId)}`;
+  return `${baseOrigin}${path}${seconds > 0 ? `?t=${seconds}` : ''}`;
+}
+
+export function formatMomentNoteDraft(
+  moment: Pick<SermonMoment, 'startSeconds' | 'text'>,
+): string {
+  const timestamp = formatMomentTime(Math.max(0, Math.floor(moment.startSeconds)));
+  const quote = moment.text.trim();
+  return quote ? `[${timestamp}] “${quote}”` : `[${timestamp}]`;
 }
 
 export function clampMomentIndex(ctx: MomentPlaybackContext, index: number): number {

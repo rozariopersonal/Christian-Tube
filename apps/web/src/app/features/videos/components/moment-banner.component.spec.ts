@@ -92,4 +92,40 @@ describe('MomentBannerComponent', () => {
     expect(buttons).toHaveLength(1);
     expect(buttons[0].textContent).toContain('Replay 1:35');
   });
+
+  it('emits copyLink, share, and saveNote with the active moment', () => {
+    const fixture = TestBed.createComponent(MomentBannerComponent);
+    const component = fixture.componentInstance;
+    const copySpy = vi.fn();
+    const shareSpy = vi.fn();
+    const noteSpy = vi.fn();
+    component.copyLink.subscribe(copySpy);
+    component.share.subscribe(shareSpy);
+    component.saveNote.subscribe(noteSpy);
+
+    fixture.componentRef.setInput('momentContext', {
+      query: 'fear',
+      moments,
+      index: 1,
+    });
+    fixture.detectChanges();
+
+    const actionButtons = [
+      ...(fixture.nativeElement as HTMLElement).querySelectorAll<HTMLButtonElement>(
+        '.moment-action-btn',
+      ),
+    ];
+    expect(actionButtons).toHaveLength(3);
+    expect(actionButtons[0].textContent).toContain('Copy link');
+    expect(actionButtons[1].textContent).toContain('Share');
+    expect(actionButtons[2].textContent).toContain('Save note');
+
+    actionButtons[0].click();
+    actionButtons[1].click();
+    actionButtons[2].click();
+
+    expect(copySpy).toHaveBeenCalledWith(moments[1]);
+    expect(shareSpy).toHaveBeenCalledWith(moments[1]);
+    expect(noteSpy).toHaveBeenCalledWith(moments[1]);
+  });
 });
