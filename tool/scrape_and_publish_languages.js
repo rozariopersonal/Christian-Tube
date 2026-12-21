@@ -80,7 +80,7 @@ async function fetchWithTimeout(url, isBinary = false, timeoutMs = 30000) {
     timeout: timeoutMs,
     headers: { 'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) ChristianAppBookPipeline/1.0' },
   });
-  return isBinary ? bytes : decodeUtf8(bytes);
+  return isBinary ? bytes : decodeUtf8(bytes, { allowReplacement: true });
 }
 
 function splitParagraphIntoSentences(text, maxChars = TARGET_CHARS_PER_PAGE) {

@@ -30,7 +30,18 @@ try {
     env: { ...process.env, CFC_STAGE_ROOT: stage }, stdio: 'inherit',
   });
   if (result.error) throw result.error;
-  if (result.status || !fs.existsSync(path.join(books, 'ta', id, 'toc.json'))) process.exitCode = 1;
+  const output = path.join(books, 'ta', id);
+  if (result.status || !fs.existsSync(path.join(output, 'toc.json'))) process.exitCode = 1;
+  else {
+    const generated = readJson(path.join(output, 'toc.json'), false);
+    let damaged = 0;
+    for (const chapter of generated.chapters) {
+      const file = path.join(output, 'chapters', `${chapter.chapterIndex}.json`);
+      if (fs.readFileSync(file, 'utf8').includes('\uFFFD')) damaged++;
+    }
+    console.log(`Generated ${generated.chapters.length} chapters, ${damaged} contain replacement characters`);
+    if (damaged) process.exitCode = 1;
+  }
 } finally {
   fs.rmSync(stage, { recursive: true, force: true });
 }

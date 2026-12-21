@@ -54,7 +54,10 @@ async function get(url, bin = false, ms = 30000) {
     timeout: ms,
     headers: { 'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) ChristianAppBookPipeline/1.0' },
   });
-  return bin ? bytes : decodeUtf8(bytes);
+  if (bin) return bytes;
+  const text = decodeUtf8(bytes, { allowReplacement: true });
+  if (process.env.CFC_STAGE_ROOT && text.includes('\uFFFD')) console.warn(`Source contains replacement characters: ${url}`);
+  return text;
 }
 
 function slug(t) {

@@ -74,7 +74,7 @@ async function get(url, bin = false, ms = 30000, tries = 3) {
         timeout: ms,
         headers: { 'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) ChristianAppBookPipeline/1.0' },
       });
-      return bin ? bytes : decodeUtf8(bytes);
+      return bin ? bytes : decodeUtf8(bytes, { allowReplacement: true });
     } catch (error) {
       if (attempt + 1 >= tries || /HTTP 4(?!29)/.test(error.message)) throw error;
       await new Promise(resolve => setTimeout(resolve, 800 * (attempt + 1)));
