@@ -409,8 +409,23 @@
   height: 200px;
 }
 
+.ut-skeleton-card {
+  display: block;
+}
+
+.ut-skeleton-stack {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+}
+
 .ut-chart-col {
   cursor: pointer;
+}
+
+.ut-chart-col:focus-visible {
+  outline: var(--border-focus) solid var(--accent);
+  outline-offset: 1px;
 }
 
 .ut-chart-col:hover .ut-bar-hit,

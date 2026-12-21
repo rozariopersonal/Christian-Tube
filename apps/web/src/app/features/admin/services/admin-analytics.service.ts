@@ -227,6 +227,10 @@ export class AdminAnalyticsService {
       });
   }
 
+  clearError(): void {
+    this.error.set(null);
+  }
+
   runRollup(): void {
     if (this.isRollingUp()) return;
     this.rollupSub?.unsubscribe();

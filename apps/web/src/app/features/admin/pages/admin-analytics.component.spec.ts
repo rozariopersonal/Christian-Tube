@@ -750,4 +750,95 @@ describe('AdminAnalyticsComponent', () => {
     expect(el.querySelector('.hover-readout')?.textContent).toContain('42 events');
   });
 
+  it('renders admin console navigation links including /admin/users and updated timestamp', () => {
+    fixture.detectChanges();
+    flushAllFive(httpMock, 30, 'android');
+    fixture.detectChanges();
+
+    const el = fixture.nativeElement as HTMLElement;
+    const nav = el.querySelector('nav.console-nav');
+    expect(nav).not.toBeNull();
+    expect(nav?.getAttribute('aria-label')).toBe('Admin console navigation');
+
+    const analyticsLink = nav?.querySelector('a[href="/admin/analytics"]') as HTMLAnchorElement | null;
+    const usersLink = nav?.querySelector('a[href="/admin/users"]') as HTMLAnchorElement | null;
+    expect(analyticsLink?.getAttribute('aria-current')).toBe('page');
+    expect(usersLink?.textContent).toContain('Users');
+    expect(el.querySelector('.updated-meta')?.textContent).toContain('00:00 UTC');
+  });
+
+  it('renders structured loading skeleton before data arrives and disables window chips', () => {
+    fixture.detectChanges();
+    const el = fixture.nativeElement as HTMLElement;
+
+    const skeleton = el.querySelector('.analytics-skeleton[aria-busy="true"]');
+    expect(skeleton).not.toBeNull();
+    expect(skeleton?.querySelectorAll('ca-skeleton').length).toBeGreaterThan(5);
+    expect(el.querySelectorAll('button[data-days]:disabled').length).toBe(4);
+
+    flushAllFive(httpMock, 30, 'android');
+    fixture.detectChanges();
+
+    expect(el.querySelector('.analytics-skeleton')).toBeNull();
+    expect(el.querySelectorAll('button[data-days]:disabled').length).toBe(0);
+  });
+
+  it('shows refresh progress bar and preserves stale data when a refresh fails with retry and dismiss', () => {
+    fixture.detectChanges();
+    flushAllFive(httpMock, 30, 'android');
+    fixture.detectChanges();
+
+    const el = fixture.nativeElement as HTMLElement;
+    const btn7d = el.querySelector('button[data-days="7"]') as HTMLButtonElement;
+    btn7d.click();
+    fixture.detectChanges();
+
+    expect(el.querySelector('.refresh-progress ca-progress')).not.toBeNull();
+
+    const heatmapReq = httpMock.expectOne((req) => req.url.endsWith('/api/admin/analytics/heatmap'));
+    httpMock.expectOne((req) => req.url.endsWith('/api/admin/analytics/settings'));
+    httpMock.expectOne((req) => req.url.endsWith('/api/admin/analytics/activity-grid'));
+    httpMock.expectOne((req) => req.url.endsWith('/api/admin/analytics/hidden-gems'));
+    httpMock.expectOne((req) => req.url.endsWith('/api/admin/analytics/ai-search-quality'));
+    httpMock.expectOne((req) => req.url.endsWith('/api/admin/analytics/usage-trends'));
+
+    heatmapReq.flush({ message: 'Upstream timeout' }, { status: 504, statusText: 'Gateway Timeout' });
+    fixture.detectChanges();
+
+    const alert = el.querySelector('.error-card[role="alert"]') as HTMLElement;
+    expect(alert).not.toBeNull();
+    expect(alert.textContent).toContain('Could not refresh analytics');
+    expect(alert.textContent).toContain('Upstream timeout');
+    // Stale dashboard data remains visible
+    expect(el.querySelectorAll('.kpi-card').length).toBe(5);
+
+    const dismissBtn = el.querySelector('[data-testid="dismiss-error-btn"]') as HTMLButtonElement;
+    dismissBtn.click();
+    fixture.detectChanges();
+    expect(el.querySelector('.error-card')).toBeNull();
+  });
+
+  it('exposes accessible table aria-sort, scope, captions, progressbar roles, and grid grouping', () => {
+    fixture.detectChanges();
+    flushAllFive(httpMock, 30, 'android');
+    fixture.detectChanges();
+
+    const el = fixture.nativeElement as HTMLElement;
+    const heatmapTable = el.querySelector('table.heatmap-table') as HTMLTableElement;
+    expect(heatmapTable.querySelector('caption.sr-only')).not.toBeNull();
+    const headers = Array.from(heatmapTable.querySelectorAll('thead th'));
+    expect(headers.every((th) => th.getAttribute('scope') === 'col')).toBe(true);
+    expect(headers[1].getAttribute('aria-sort')).toBe('descending');
+
+    const adoptionBtn = headers[1].querySelector('button.sort-btn') as HTMLButtonElement;
+    adoptionBtn.click();
+    fixture.detectChanges();
+    expect(headers[1].getAttribute('aria-sort')).toBe('ascending');
+
+    const progressBars = el.querySelectorAll('[role="progressbar"]');
+    expect(progressBars.length).toBeGreaterThanOrEqual(4);
+    expect(el.querySelector('.activity-grid')?.getAttribute('role')).toBe('group');
+    expect(el.querySelector('.activity-grid')?.getAttribute('aria-label')).toContain('7 by 24');
+  });
+
 });
