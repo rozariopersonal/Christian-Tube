@@ -9,6 +9,7 @@ const { retainedText } = require('./lib/content_comparison');
 const { duplicateChapter } = require('./lib/book_milestones');
 const { stripSiteFooter, NUMBERED_BOOKLETS } = require('./lib/book_source_cleanup');
 const { validateArticleContent } = require('./lib/article_content');
+const { imageDimensions } = require('./lib/book_covers');
 const { contentRoot } = require('./lib/content_stage');
 
 const root = contentRoot(path.join(__dirname, '..'));
@@ -89,6 +90,17 @@ function verifyArticles() {
       });
     } catch (error) { issue(`${dir.name} SQLite: ${error.message}`); }
   }
+  try {
+    withDatabase(path.join(newDir, 'wftw_feed.sqlite.gz'), db => {
+      const rows = db.prepare('SELECT article_id, article_title FROM wftw_verses').all();
+      const files = articleFiles(path.join(newDir, 'wftw'));
+      if (rows.length !== files.length) throw new Error('English feed count differs from JSON');
+      for (const row of rows) {
+        const article = readJson(path.join(newDir, 'wftw', `${row.article_id}.json`));
+        if (row.article_title !== article.title) throw new Error(`English feed differs for ${row.article_id}`);
+      }
+    });
+  } catch (error) { issue(`English feed SQLite: ${error.message}`); }
 }
 
 function checkImages(book) {
@@ -132,6 +144,9 @@ function verifyBooks() {
     try {
       const book = current.get(old.id);
       if (!book || book.lang !== old.lang) throw new Error('Missing book or language changed');
+      for (const key of ['title', 'author', 'subject', 'categories', 'description', 'createdAt']) {
+        if (JSON.stringify(book[key]) !== JSON.stringify(old[key])) issue(`${old.id}: changed curated ${key}`);
+      }
       const previous = readBook(oldDir, old, false);
       const data = readBook(newDir, book);
       if (JSON.stringify({ book, toc: data.toc, content: data.content }).includes('\uFFFD')) {
@@ -155,7 +170,11 @@ function verifyBooks() {
       const newImages = data.content.filter(row => row.contentType === 'img').length;
       if (oldImages && newImages !== oldImages) issue(`${old.id}: ${newImages} images, published ${oldImages}`);
       checkImages(data);
-      if (book.coverFile && !fs.existsSync(path.join(newDir, 'covers', book.coverFile))) throw new Error('Missing cover');
+      if (book.coverFile) {
+        if (path.basename(book.coverFile) !== book.coverFile) throw new Error('Invalid cover filename');
+        const cover = fs.readFileSync(path.join(newDir, 'covers', book.coverFile));
+        if (!imageDimensions(cover)) throw new Error('Invalid cover image');
+      }
       if (!sourcesOnly) checkBookDatabase(path.join(newDir, book.lang, 'published', `${book.id}.sqlite.gz`), [{ id: book.id, data }]);
       if (!byLanguage.has(book.lang)) byLanguage.set(book.lang, []);
       byLanguage.get(book.lang).push({ id: book.id, data });

@@ -23,4 +23,9 @@ function imageDimensions(bytes) {
   return null;
 }
 
-module.exports = { imageDimensions };
+function imageExtension(bytes) {
+  if (!imageDimensions(bytes)) return null;
+  return bytes[0] === 0x89 ? 'png' : 'jpg';
+}
+
+module.exports = { imageDimensions, imageExtension };

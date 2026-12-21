@@ -4,7 +4,7 @@ const path = require('node:path');
 const { createHash } = require('node:crypto');
 const { contentRoot, contains } = require('./lib/content_stage');
 const { readJson } = require('./lib/book_records');
-const { imageDimensions } = require('./lib/book_covers');
+const { imageDimensions, imageExtension } = require('./lib/book_covers');
 
 if (!process.env.CFC_STAGE_ROOT || !process.argv[2]) throw new Error('A stage and cover artifact are required');
 const root = contentRoot(path.join(__dirname, '..'));
@@ -27,8 +27,11 @@ const verified = catalog.map(book => {
   if (hash !== result.sha256 || !dimensions || dimensions.width !== result.width || dimensions.height !== result.height) {
     throw new Error(`Cover integrity failed for ${book.id}`);
   }
-  return { book, file: result.file, bytes };
+  // Keep legacy files available while giving new catalog entries the correct MIME extension.
+  const file = `${path.parse(result.file).name}.${imageExtension(bytes)}`;
+  return { book, file, bytes };
 });
+if (new Set(verified.map(entry => entry.file)).size !== verified.length) throw new Error('Duplicate cover filename');
 for (const { book, file, bytes } of verified) {
   fs.writeFileSync(path.join(books, 'covers', file), bytes);
   book.coverFile = file;

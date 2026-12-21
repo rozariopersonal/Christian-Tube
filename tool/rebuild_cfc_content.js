@@ -22,12 +22,16 @@ fs.mkdirSync(stage, { recursive: true });
 const revision = spawnSync('git', ['-C', baseline, 'rev-parse', 'HEAD'], { encoding: 'utf8' });
 const marker = { kind: 'cfc-content-rebuild', part, baseline,
   baselineRevision: revision.status === 0 ? revision.stdout.trim() : null, imageBookIds: [] };
+if (part === 'articles') marker.articleFormat = 2;
 function resumeFrom(seedArg) {
   if (!seedArg) return null;
   const seed = path.resolve(seedArg);
   const previous = readJson(path.join(seed, MARKER));
   if (!marker.baselineRevision || previous.baselineRevision !== marker.baselineRevision || previous.part !== part) {
     throw new Error('Resume artifact does not match the published revision');
+  }
+  if (part === 'articles' && previous.articleFormat !== marker.articleFormat) {
+    throw new Error('Resume artifact uses an older article parser');
   }
   return seed;
 }
@@ -82,8 +86,12 @@ if (part === 'articles') {
   run('restore_scanned_transcripts.js');
   run('normalize_staged_book_navigation.js');
   run('clean_staged_book_sources.js');
+  if (process.env.CFC_COVER_ARTIFACT) run('apply_refetched_book_covers.js', process.env.CFC_COVER_ARTIFACT);
+  run('preserve_staged_book_metadata.js');
   run('verify_cfc_rebuild.js', '--sources-only');
   run('preprocess_scripture_tags.js', '--books');
   run('build_book_packages_from_json.js');
+  fs.copyFileSync(path.join(stage, 'releases', 'books', 'catalog.json'),
+    path.join(stage, 'apps', 'mobile', 'assets', 'books', 'catalog.json'));
 }
 run('verify_cfc_rebuild.js');

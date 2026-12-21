@@ -15,7 +15,10 @@ function getBytes(url, { timeout = 30000, headers = {}, redirects = 5 } = {}) {
       }
       if (response.statusCode !== 200) {
         response.resume();
-        return reject(new Error(`HTTP ${response.statusCode} for ${url}`));
+        const error = new Error(`HTTP ${response.statusCode} for ${url}`);
+        error.status = response.statusCode;
+        error.retryAfter = response.headers['retry-after'];
+        return reject(error);
       }
       (async () => {
         const chunks = [];

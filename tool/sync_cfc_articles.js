@@ -35,10 +35,16 @@ const { DatabaseSync } = require('node:sqlite');
 const zlib = require('zlib');
 const { readUtf8Stream } = require('./lib/utf8_stream');
 const { validateArticleContent } = require('./lib/article_content');
+const { extractArticleBody, articleBlocks } = require('./lib/article_body');
+const { matchesPublishedArticle } = require('./lib/article_match');
+const { createPacedFetcher } = require('./lib/cfc_paced_http');
+const { rebuildEnglishFeed } = require('./lib/article_feed');
 const { contentRoot } = require('./lib/content_stage');
 const REPOSITORY_DIR = path.join(__dirname, '..');
 const CONTENT_DIR = contentRoot(REPOSITORY_DIR);
 const rebuildArg = process.argv.find(arg => arg.startsWith('--rebuild-from='));
+const rebuildBaseline = rebuildArg ? path.resolve(rebuildArg.slice('--rebuild-from='.length)) : null;
+const pacedFetch = createPacedFetcher();
 if (Boolean(rebuildArg) !== Boolean(process.env.CFC_STAGE_ROOT)) {
   throw new Error('--rebuild-from and CFC_STAGE_ROOT must be used together');
 }
@@ -108,6 +114,7 @@ feedDb.exec(`
 // HTTP Helper
 const TRANSPORT = { 'https:': https, 'http:': http };
 function fetch(url, retries = 3) {
+  if (rebuildArg) return pacedFetch(url);
   return new Promise((resolve, reject) => {
     const mod = TRANSPORT[url.startsWith('https:') ? 'https:' : 'http:'] || http;
     const req = mod.get(url, {
@@ -250,22 +257,7 @@ function extractArticlePageDate(html) {
  *  3. bare `<p>` tags (fallback).
  */
 function extractBodyHtml(html) {
-  const articleBody = html.match(/<div[^>]*class="article-body"[^>]*>([\s\S]*?)<\/div>\s*<\/div>\s*<\/div>\s*<\/div>/i);
-  if (articleBody) return articleBody[1];
-
-  const bodyStart = html.indexOf('field-name-body');
-  if (bodyStart >= 0) {
-    const endMarker = html.indexOf('ENDS class="article-home-excerpts"', bodyStart);
-    const regionEnd = endMarker >= 0 ? endMarker : Math.min(html.length, bodyStart + 60000);
-    const region = html.slice(bodyStart, regionEnd);
-    const pTags = region.match(/<p[^>]*>[\s\S]*?<\/p>/gi) || [];
-    return pTags.join('');
-  }
-
-  const pMatches = html.match(/<p>[\s\S]*?<\/p>/gi);
-  if (pMatches) return pMatches.filter(p => !p.includes('cfcindia.com/wftw')).join('');
-
-  return '';
+  return extractArticleBody(html);
 }
 
 /** Builds the article `lines` array from body HTML + title (mirrors English build). */
@@ -274,14 +266,10 @@ function buildLines(contentHtml, title) {
   lines.push({ line: 1, text: title, isHeading: true, headingLevel: 1 });
 
   let lineCount = 2;
-  const pTags = contentHtml.match(/<p[^>]*>([\s\S]*?)<\/p>/gi) || [];
-
   let combinedTextForExtraction = title + " ";
-
-  for (const p of pTags) {
-    let text = cleanHtml(p);
-    if (!text) continue;
-    lines.push({ line: lineCount++, text: text, isHeading: false });
+  for (const block of articleBlocks(contentHtml)) {
+    const { text, isHeading } = block;
+    lines.push({ line: lineCount++, text, isHeading, ...(isHeading ? { headingLevel: 2 } : {}) });
     if (lineCount <= 4) {
         combinedTextForExtraction += text + " ";
     }
@@ -291,6 +279,7 @@ function buildLines(contentHtml, title) {
 
 async function processArticle(url, title, dateObj) {
   const articleId = `${dateObj.year}_${dateObj.monthStr}_${dateObj.day.padStart(2, '0')}`;
+  if (rebuildArg && !matchesPublishedArticle(path.join(rebuildBaseline, 'wftw'), articleId, title)) return;
   if (rebuildArg && fs.existsSync(path.join(WFTW_JSON_DIR, `${articleId}.json`))) return;
   
   // Check state db
@@ -395,6 +384,7 @@ async function scrapeMonth(year, monthNum) {
           try {
               await processArticle(articleUrl, title, dateObj);
           } catch (e) {
+              if (e.code === 'CFC_RATE_LIMIT') throw e;
               // One bad page (404, transient error) must not abort the whole
               // backfill; the content-hash ledger lets a later rerun retry it.
               incrementalReadFailed = true;
@@ -458,6 +448,8 @@ async function scrapeLangMonth(lang, langEntry, year, monthNum, seenUrls) {
 
       const articleId = `${dateObj.year}_${dateObj.monthStr}_${dayNum.toString().padStart(2, '0')}`;
       const outPath = path.join(dir, `${articleId}.json`);
+      if (rebuildArg && !dateObj.needsPageDateFallback
+        && !matchesPublishedArticle(path.join(rebuildBaseline, dirCode), articleId, title)) continue;
       if (!dateObj.needsPageDateFallback && fs.existsSync(outPath)) {
           console.log(`[${dirCode}] exists: ${articleId}`);
           continue;
@@ -465,6 +457,7 @@ async function scrapeLangMonth(lang, langEntry, year, monthNum, seenUrls) {
       try {
           await processLangArticle(dirCode, dir, articleUrl, title, dateObj);
       } catch (e) {
+          if (e.code === 'CFC_RATE_LIMIT') throw e;
           // A bad page must not abort the language crawl; the missing file is
           // retried on the next run.
           incrementalReadFailed = true;
@@ -491,6 +484,7 @@ async function processLangArticle(lang, dir, url, title, dateObj) {
 
   const dayPadded = resolvedDay.toString().padStart(2, '0');
   const articleId = `${resolvedYear}_${resolvedMonthStr}_${dayPadded}`;
+  if (rebuildArg && !matchesPublishedArticle(path.join(rebuildBaseline, lang), articleId, title)) return;
   const outPath = path.join(dir, `${articleId}.json`);
   if (dateObj.needsPageDateFallback && fs.existsSync(outPath)) {
     console.log(`[${lang}] exists: ${articleId}`);
@@ -822,11 +816,16 @@ async function rebuildArticles(baseline) {
         if (code === 'en') await scrapeMonth(year, number);
         else await scrapeLangMonth(code, entry, year, number, seenUrls);
       } catch (error) {
+        if (error.code === 'CFC_RATE_LIMIT') throw error;
         recordRebuildFailure(`${code} index ${month}`, error);
       }
     }
   }
   fs.writeFileSync(path.join(CONTENT_DIR, 'fetch-errors.json'), JSON.stringify(rebuildFailures, null, 2));
+  const english = fs.readdirSync(WFTW_JSON_DIR)
+    .filter(file => /^[0-9]{4}_[0-9]{2}_[0-9]{2}[.]json$/.test(file))
+    .map(file => JSON.parse(fs.readFileSync(path.join(WFTW_JSON_DIR, file), 'utf8')));
+  rebuildEnglishFeed(feedDb, english, extractScripture);
   await finish();
   finishLanguages();
 }
