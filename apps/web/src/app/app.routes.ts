@@ -5,13 +5,13 @@ import { MainShellComponent } from './core/layout/main-shell.component';
 import { ContentPreferencesService } from './core/services/content-preferences.service';
 import { VideoFeedComponent } from './features/videos/pages/video-feed.component';
 
-const adminGuard: CanActivateFn = async () => {
+export const adminGuard: CanActivateFn = async () => {
   const auth = inject(AuthService);
   const router = inject(Router);
   if (auth.isAdmin() || (await auth.checkIsAdmin())) {
     return true;
   }
-  return router.createUrlTree(['/videos']);
+  return router.createUrlTree(['/feed']);
 };
 
 export const routes: Routes = [
@@ -230,6 +230,7 @@ export const routes: Routes = [
       },
       {
         path: 'admin/users',
+        canActivate: [adminGuard],
         loadComponent: () =>
           import('./features/settings/pages/admin-users.component').then(
             (m) => m.AdminUsersComponent,
