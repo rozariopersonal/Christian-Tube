@@ -577,4 +577,43 @@ describe('UsageTrendsPanelComponent', () => {
     }
   });
 
+  it('renders a single empty state card when data is non-null with all-zero stats and empty collections', () => {
+    fixture.componentRef.setInput(
+      'data',
+      buildMockTrends({
+        summary: {
+          avgDau: 0,
+          wau: 0,
+          mau: 0,
+          stickinessPct: 0,
+          totalSessions: 0,
+          avgSessionSec: 0,
+          sessionsPerUserPerDay: 0,
+          dauTrendDeltaPct: 0,
+          eventsTrendDeltaPct: 0,
+          livePulse: {
+            activeActorsLast15m: 0,
+            typicalActorsForSlot: 0,
+            status: 'insufficient_data',
+            dataStatus: 'insufficient_data',
+            safeToDeployNow: false,
+          },
+        },
+        dailySeries: [],
+        maintenanceWindows: { recommended: [], avoidPeaks: [] },
+        daypartBreakdown: [],
+        featureTrends: [],
+        versionAdoption: [],
+        sessionDepth: { durationBuckets: [], returnCadence: [] },
+      }),
+    );
+    fixture.detectChanges();
+
+    const el = fixture.nativeElement as HTMLElement;
+    expect(fixture.componentInstance.isTrendsEmpty()).toBe(true);
+    expect(el.querySelectorAll('ca-empty-state.ut-empty-card').length).toBe(1);
+    expect(el.textContent).toContain('No usage trend data yet');
+    expect(el.querySelectorAll('.ut-panel').length).toBe(0);
+  });
+
 });

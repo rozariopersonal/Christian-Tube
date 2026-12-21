@@ -1644,11 +1644,15 @@ export class AdminAnalyticsComponent implements OnInit {
   readonly activityFeatureOptions: readonly { value: string; label: string }[] = [
     { value: 'all', label: 'All Features' },
     { value: 'bible_reader', label: 'Bible Reader' },
+    { value: 'bible_study', label: 'Bible Study' },
+    { value: 'video_feed', label: 'Video Feed' },
     { value: 'video_player', label: 'Video Watch' },
     { value: 'shorts', label: 'Shorts' },
     { value: 'audio_sermons', label: 'Audio Sermons' },
     { value: 'books', label: 'Books' },
     { value: 'songs', label: 'Songs' },
+    { value: 'words_feed', label: 'Daily Words' },
+    { value: 'sermon_rag', label: 'Ask Sermons AI' },
   ];
 
   readonly columns: readonly { key: SortColumn; label: string; numeric: boolean }[] = [

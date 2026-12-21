@@ -11,6 +11,7 @@ import {
   SettingsHeatmapResponse,
   UsageTrendsResponse,
 } from '../models/admin-analytics.model';
+import { ToastService } from '../../../shared/ui/toast.service';
 import { AdminAnalyticsComponent } from './admin-analytics.component';
 
 function buildGridCells(): ActivityGridCell[] {
@@ -650,6 +651,45 @@ describe('AdminAnalyticsComponent', () => {
     fixture.detectChanges();
 
     expect(fixture.componentInstance.analytics.isRollingUp()).toBe(false);
+    const toast = TestBed.inject(ToastService);
+    expect(toast.toasts().some((t) => t.tone === 'success' && t.message === 'Rollup complete: 30 days, 12 rows updated')).toBe(true);
+  });
+
+  it('shows an error toast when Run Rollup fails', () => {
+    fixture.detectChanges();
+    flushAllFive(httpMock, 30, 'android');
+    fixture.detectChanges();
+
+    const el = fixture.nativeElement as HTMLElement;
+    const rollupBtn = Array.from(el.querySelectorAll('button')).find((b) =>
+      b.textContent?.includes('Run Rollup'),
+    ) as HTMLButtonElement;
+    rollupBtn.click();
+
+    const postReq = httpMock.expectOne(
+      (req) => req.method === 'POST' && req.url.endsWith('/api/admin/analytics/rollup'),
+    );
+    postReq.flush({ message: 'Rollup failed' }, { status: 500, statusText: 'Server Error' });
+    fixture.detectChanges();
+
+    expect(fixture.componentInstance.analytics.isRollingUp()).toBe(false);
+    const toast = TestBed.inject(ToastService);
+    expect(toast.toasts().some((t) => t.tone === 'error' && t.message.includes('Rollup failed'))).toBe(true);
+  });
+
+  it('includes video_feed, bible_study, words_feed, and sermon_rag in activity grid feature filters', () => {
+    fixture.detectChanges();
+    flushAllFive(httpMock, 30, 'android');
+    fixture.detectChanges();
+
+    const el = fixture.nativeElement as HTMLElement;
+    const optionValues = Array.from(el.querySelectorAll<HTMLOptionElement>('.grid-select option')).map(
+      (opt) => opt.value,
+    );
+    expect(optionValues).toContain('video_feed');
+    expect(optionValues).toContain('bible_study');
+    expect(optionValues).toContain('words_feed');
+    expect(optionValues).toContain('sermon_rag');
   });
 
   it('sorts feature rows when clicking column headers and updates hover readout on activity cells', () => {
