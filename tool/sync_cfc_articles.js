@@ -34,6 +34,7 @@ const crypto = require('crypto');
 const { DatabaseSync } = require('node:sqlite');
 const zlib = require('zlib');
 const { readUtf8Stream } = require('./lib/utf8_stream');
+const { validateArticleContent } = require('./lib/article_content');
 const { contentRoot } = require('./lib/content_stage');
 const REPOSITORY_DIR = path.join(__dirname, '..');
 const CONTENT_DIR = contentRoot(REPOSITORY_DIR);
@@ -124,7 +125,9 @@ function fetch(url, retries = 3) {
         if (retries > 0 && (res.statusCode === 429 || res.statusCode >= 500)) return setTimeout(() => resolve(fetch(url, retries - 1)), 1000);
         return reject(new Error(`HTTP ${res.statusCode} for ${url}`));
       }
-      readUtf8Stream(res).then(resolve, reject);
+      // Site navigation can contain replacement characters. Validate the extracted article below.
+      readUtf8Stream(res, { allowReplacement: true }).then(resolve, error =>
+        reject(new Error(`${url}: ${error.message}`)));
     });
     req.on('error', (err) => {
       if (retries > 0) return setTimeout(() => resolve(fetch(url, retries - 1)), 1500);
@@ -288,6 +291,7 @@ function buildLines(contentHtml, title) {
 
 async function processArticle(url, title, dateObj) {
   const articleId = `${dateObj.year}_${dateObj.monthStr}_${dateObj.day.padStart(2, '0')}`;
+  if (rebuildArg && fs.existsSync(path.join(WFTW_JSON_DIR, `${articleId}.json`))) return;
   
   // Check state db
   const existing = stateDb.prepare('SELECT content_hash FROM crawled_articles WHERE id = ?').get(articleId);
@@ -306,6 +310,7 @@ async function processArticle(url, title, dateObj) {
   const contentHtml = extractBodyHtml(html);
 
   const { lines, combinedTextForExtraction } = buildLines(contentHtml, title);
+  validateArticleContent(title, lines);
 
   // Extract Scripture
   const scripture = extractScripture(combinedTextForExtraction);
@@ -354,6 +359,11 @@ async function processArticle(url, title, dateObj) {
 }
 
 let incrementalReadFailed = false;
+const rebuildFailures = [];
+function recordRebuildFailure(source, error) {
+  rebuildFailures.push({ source, error: error.message });
+  console.error(`Rebuild source failed: ${source}: ${error.message}`);
+}
 
 async function scrapeMonth(year, monthNum) {
   console.log(`Scraping index for ${year}-${monthNum}...`);
@@ -388,7 +398,7 @@ async function scrapeMonth(year, monthNum) {
               // One bad page (404, transient error) must not abort the whole
               // backfill; the content-hash ledger lets a later rerun retry it.
               incrementalReadFailed = true;
-              if (rebuildArg) throw e;
+              if (rebuildArg) { recordRebuildFailure(articleUrl, e); continue; }
               console.error(`SKIP (continue): ${title} -- ${e.message}`);
           }
       }
@@ -458,7 +468,7 @@ async function scrapeLangMonth(lang, langEntry, year, monthNum, seenUrls) {
           // A bad page must not abort the language crawl; the missing file is
           // retried on the next run.
           incrementalReadFailed = true;
-          if (rebuildArg) throw e;
+          if (rebuildArg) { recordRebuildFailure(articleUrl, e); continue; }
           console.error(`[${dirCode}] SKIP (continue): ${title} -- ${e.message}`);
       }
   }
@@ -491,6 +501,7 @@ async function processLangArticle(lang, dir, url, title, dateObj) {
 
   const contentHtml = extractBodyHtml(html);
   const { lines } = buildLines(contentHtml, title);
+  validateArticleContent(title, lines);
 
   const articleJson = {
     id: articleId,
@@ -800,15 +811,22 @@ async function rebuildArticles(baseline) {
     const code = source.name === 'wftw' ? 'en' : source.name;
     const entry = manifest.get(code);
     if (!entry) throw new Error(`Unknown published language ${code}`);
-    const months = [...new Set(files.map(file => file.slice(0, 7)))].sort().reverse();
+    const output = path.join(RELEASES_ARTICLES_DIR, source.name);
+    const missing = files.filter(file => !fs.existsSync(path.join(output, file)));
+    const months = [...new Set(missing.map(file => file.slice(0, 7)))].sort().reverse();
     const seenUrls = new Set();
     console.log(`Rebuilding ${code}: ${files.length} published articles across ${months.length} months`);
     for (const month of months) {
       const [year, number] = month.split('_').map(Number);
-      if (code === 'en') await scrapeMonth(year, number);
-      else await scrapeLangMonth(code, entry, year, number, seenUrls);
+      try {
+        if (code === 'en') await scrapeMonth(year, number);
+        else await scrapeLangMonth(code, entry, year, number, seenUrls);
+      } catch (error) {
+        recordRebuildFailure(`${code} index ${month}`, error);
+      }
     }
   }
+  fs.writeFileSync(path.join(CONTENT_DIR, 'fetch-errors.json'), JSON.stringify(rebuildFailures, null, 2));
   await finish();
   finishLanguages();
 }

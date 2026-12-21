@@ -17,6 +17,10 @@ on:
         type: choice
         default: none
         options: [none, articles, books, all]
+      resume_run_id:
+        description: Previous rebuild run containing a partial article artifact
+        type: string
+        default: ''
 
 permissions:
   contents: write
@@ -175,6 +179,7 @@ jobs:
     runs-on: ubuntu-latest
     permissions:
       contents: read
+      actions: read
     timeout-minutes: 360
     strategy:
       fail-fast: false
@@ -193,11 +198,26 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: 24
+      - name: Download previous article checkpoint
+        if: matrix.part == 'articles' && inputs.resume_run_id != ''
+        uses: actions/download-artifact@v4
+        with:
+          name: cfc-partial-articles
+          run-id: ${{ inputs.resume_run_id }}
+          github-token: ${{ secrets.GITHUB_TOKEN }}
+          path: ${{ runner.temp }}/cfc-seed
+      - name: Use the checkpoint's published revision
+        if: matrix.part == 'articles' && inputs.resume_run_id != ''
+        run: |
+          revision=$(node -p "require(process.env.RUNNER_TEMP + '/cfc-seed/.cfc-rebuild-stage.json').baselineRevision")
+          git -C content-baseline fetch --depth=1 origin "$revision"
+          git -C content-baseline checkout --detach "$revision"
       - name: Test rebuild tools
         run: node --test tool/test/*.test.js
       - name: Re-fetch and verify against published content
         env:
           PART: ${{ matrix.part }}
+          CFC_RESUME_ARTICLES: ${{ matrix.part == 'articles' && inputs.resume_run_id != '' && format('{0}/cfc-seed', runner.temp) || '' }}
         run: |
           set -eu
           stage="$RUNNER_TEMP/cfc-$PART"
@@ -232,6 +252,20 @@ jobs:
           path: ${{ runner.temp }}/cfc-${{ matrix.part }}/report.json
           if-no-files-found: ignore
           retention-days: 7
+      - name: Upload unverified article checkpoint
+        if: failure() && matrix.part == 'articles'
+        uses: actions/upload-artifact@v4
+        with:
+          name: cfc-partial-articles
+          path: |
+            ${{ runner.temp }}/cfc-articles/.cfc-rebuild-stage.json
+            ${{ runner.temp }}/cfc-articles/releases/articles
+            ${{ runner.temp }}/cfc-articles/fetch-errors.json
+            ${{ runner.temp }}/cfc-articles/report.json
+          include-hidden-files: true
+          if-no-files-found: ignore
+          retention-days: 3
+          compression-level: 1
 
   signal-alpha-articles:
     if: |

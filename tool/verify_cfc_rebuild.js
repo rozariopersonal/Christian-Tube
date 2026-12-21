@@ -14,7 +14,7 @@ const marker = JSON.parse(fs.readFileSync(path.join(root, '.cfc-rebuild-stage.js
 const baseline = marker.baseline;
 const part = marker.part;
 const errors = [];
-const report = { part, checked: 0, changed: 0, errors };
+const report = { part, baselineRevision: marker.baselineRevision, checked: 0, changed: 0, errors };
 
 function issue(message) { errors.push(message); }
 function compare(name, previous, next) {
@@ -48,6 +48,10 @@ function articleFiles(dir) {
   return fs.readdirSync(dir).filter(file => /^\d{4}_\d{2}_\d{2}\.json$/.test(file));
 }
 function verifyArticles() {
+  const failures = path.join(root, 'fetch-errors.json');
+  if (fs.existsSync(failures)) {
+    for (const failure of readJson(failures)) issue(`Fetch ${failure.source}: ${failure.error}`);
+  }
   const oldDir = path.join(baseline, 'articles');
   const newDir = path.join(root, 'releases', 'articles');
   const dirs = fs.readdirSync(oldDir, { withFileTypes: true })

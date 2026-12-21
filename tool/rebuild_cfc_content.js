@@ -19,7 +19,9 @@ if (fs.existsSync(stage)) throw new Error('The stage directory must not already 
 if (!fs.existsSync(path.join(baseline, 'manifest.json'))) throw new Error('Published releases directory is invalid');
 fs.mkdirSync(stage, { recursive: true });
 
-const marker = { kind: 'cfc-content-rebuild', part, baseline, imageBookIds: [] };
+const revision = spawnSync('git', ['-C', baseline, 'rev-parse', 'HEAD'], { encoding: 'utf8' });
+const marker = { kind: 'cfc-content-rebuild', part, baseline,
+  baselineRevision: revision.status === 0 ? revision.stdout.trim() : null, imageBookIds: [] };
 if (part === 'books') {
   const publishedBooks = path.join(baseline, 'books');
   const catalog = readJson(path.join(publishedBooks, 'catalog.json'), false);
@@ -52,7 +54,16 @@ function run(script, ...args) {
 }
 
 if (part === 'articles') {
-  run('sync_cfc_articles.js', `--rebuild-from=${path.join(baseline, 'articles')}`, '--require-complete');
+  if (process.env.CFC_RESUME_ARTICLES) {
+    const seed = path.resolve(process.env.CFC_RESUME_ARTICLES);
+    const previous = readJson(path.join(seed, MARKER));
+    if (!marker.baselineRevision || previous.baselineRevision !== marker.baselineRevision || previous.part !== part) {
+      throw new Error('Resume artifact does not match the published revision');
+    }
+    fs.mkdirSync(path.join(stage, 'releases'), { recursive: true });
+    fs.cpSync(path.join(seed, 'releases', 'articles'), path.join(stage, 'releases', 'articles'), { recursive: true });
+  }
+  run('sync_cfc_articles.js', `--rebuild-from=${path.join(baseline, 'articles')}`);
   run('preprocess_scripture_tags.js', '--articles');
 } else {
   run('scrape_and_publish_languages.js');
