@@ -48,7 +48,17 @@ const THEME_MODES: readonly { id: ThemeMode; label: string }[] = [
   { id: 'dark', label: 'Dark' },
 ];
 
-const POPULAR_CHANNEL_LIMIT = 4;
+const DEFAULT_SELECTED_CHANNEL_LIMIT = 4;
+
+const DEFAULT_START_PAGE_OPTIONS = [
+  { id: 'feed', label: 'Videos', icon: 'home' },
+  { id: 'shorts', label: 'Shorts', icon: 'smart_display' },
+  { id: 'words', label: 'Words', icon: 'auto_awesome' },
+  { id: 'bible', label: 'Bible', icon: 'menu_book' },
+  { id: 'library', label: 'Library', icon: 'local_library' },
+  { id: 'articles', label: 'Articles', icon: 'article' },
+  { id: 'audio', label: 'Audio', icon: 'headphones' },
+] as const;
 
 @Component({
   selector: 'app-onboarding',
@@ -193,9 +203,48 @@ const POPULAR_CHANNEL_LIMIT = 4;
 
               @if (suggestedChannels().length > 0) {
                 <div class="customize-group">
-                  <span class="group-label">Starter Channels</span>
+                  <div class="group-header-row">
+                    <span class="group-label">Starter Channels</span>
+                    <div class="bulk-actions">
+                      <button
+                        type="button"
+                        class="bulk-btn"
+                        (click)="selectAllChannels()"
+                      >
+                        Select All
+                      </button>
+                      <button
+                        type="button"
+                        class="bulk-btn"
+                        (click)="clearAllChannels()"
+                      >
+                        Clear
+                      </button>
+                    </div>
+                  </div>
+                  <div class="search-row">
+                    <span class="material-symbols-rounded search-icon" aria-hidden="true">search</span>
+                    <input
+                      type="search"
+                      class="lang-search-input channel-search-input"
+                      placeholder="Search channels..."
+                      aria-label="Search starter channels"
+                      [value]="channelSearch()"
+                      (input)="onChannelSearchInput($event)"
+                    />
+                    @if (channelSearch()) {
+                      <button
+                        type="button"
+                        class="clear-search-btn"
+                        aria-label="Clear channel search"
+                        (click)="channelSearch.set('')"
+                      >
+                        <span class="material-symbols-rounded" aria-hidden="true">close</span>
+                      </button>
+                    }
+                  </div>
                   <div class="chip-grid" role="group" aria-label="Starter channels">
-                    @for (ch of suggestedChannels(); track ch.id) {
+                    @for (ch of filteredSuggestedChannels(); track ch.id) {
                       <button
                         type="button"
                         class="pill-chip channel-chip"
@@ -208,10 +257,32 @@ const POPULAR_CHANNEL_LIMIT = 4;
                         </span>
                         <span>{{ ch.title }}</span>
                       </button>
+                    } @empty {
+                      <p class="muted" role="status" aria-live="polite">
+                        No channels match "{{ channelSearch() }}".
+                      </p>
                     }
                   </div>
                 </div>
               }
+
+              <div class="customize-group">
+                <span class="group-label" id="default-start-page-label">Default Start Page</span>
+                <div class="chip-grid" role="group" aria-labelledby="default-start-page-label">
+                  @for (opt of defaultStartPageOptions; track opt.id) {
+                    <button
+                      type="button"
+                      class="pill-chip channel-chip"
+                      [class.active]="selectedDefaultPage() === opt.id"
+                      [attr.aria-pressed]="selectedDefaultPage() === opt.id"
+                      (click)="selectDefaultPage(opt.id)"
+                    >
+                      <span class="material-symbols-rounded chip-icon" aria-hidden="true">{{ opt.icon }}</span>
+                      <span>{{ opt.label }}</span>
+                    </button>
+                  }
+                </div>
+              </div>
 
               <div class="customize-group">
                 <span class="group-label">Appearance</span>
@@ -227,6 +298,15 @@ const POPULAR_CHANNEL_LIMIT = 4;
                       {{ mode.label }}
                     </button>
                   }
+                  <button
+                    type="button"
+                    class="pill-chip"
+                    [class.active]="selectedAmoled()"
+                    [attr.aria-pressed]="selectedAmoled()"
+                    (click)="toggleAmoled()"
+                  >
+                    AMOLED Black
+                  </button>
                 </div>
                 <div class="swatch-row" role="group" aria-label="Accent color">
                   @for (swatch of colorThemes; track swatch.id) {
@@ -557,6 +637,43 @@ const POPULAR_CHANNEL_LIMIT = 4;
         color: var(--on-surface-muted);
       }
 
+      .group-header-row {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: var(--space-2);
+        flex-wrap: wrap;
+      }
+
+      .bulk-actions {
+        display: inline-flex;
+        align-items: center;
+        gap: var(--space-2);
+      }
+
+      .bulk-btn {
+        background: transparent;
+        border: none;
+        padding: 2px var(--space-1);
+        border-radius: var(--radius-sm);
+        color: var(--accent-text);
+        font-size: var(--text-label-md);
+        font-weight: 600;
+        cursor: pointer;
+        transition: background-color var(--dur-fast) var(--ease-standard);
+      }
+
+      @media (hover: hover) {
+        .bulk-btn:hover {
+          background-color: var(--accent-soft);
+        }
+      }
+
+      .bulk-btn:focus-visible {
+        outline: var(--border-focus) solid var(--accent);
+        outline-offset: 2px;
+      }
+
       .bible-select {
         width: 100%;
         min-width: 0;
@@ -686,7 +803,8 @@ const POPULAR_CHANNEL_LIMIT = 4;
         .sign-out-btn,
         .customize-toggle,
         .lang-search-input,
-        .bible-select {
+        .bible-select,
+        .bulk-btn {
           min-height: 44px;
         }
 
@@ -711,16 +829,20 @@ export class OnboardingComponent implements OnInit {
   readonly saving = signal<boolean>(false);
   readonly gsiRendered = signal<boolean>(false);
   readonly languageSearch = signal<string>('');
+  readonly channelSearch = signal<string>('');
   readonly showCustomize = signal<boolean>(false);
   readonly selectedLanguages = signal(
     new Set(this.preferences.preferredLanguages()),
   );
   readonly selectedThemeMode = signal<ThemeMode>(this.theme.themeMode());
+  readonly selectedAmoled = signal<boolean>(this.theme.isAmoled());
   readonly selectedAccentId = signal<AppColorTheme['id']>(this.theme.colorTheme().id);
+  readonly selectedDefaultPage = signal<string>(this.preferences.defaultPage());
 
   readonly languages = LANGUAGES;
   readonly themeModes = THEME_MODES;
   readonly colorThemes = APP_COLOR_THEMES;
+  readonly defaultStartPageOptions = DEFAULT_START_PAGE_OPTIONS;
 
   readonly filteredLanguages = computed(() => {
     const q = this.languageSearch().trim().toLowerCase();
@@ -757,19 +879,32 @@ export class OnboardingComponent implements OnInit {
         langSet.has(canonicalLanguageCode(c.language).toLowerCase()),
     );
     const pool = matching.length > 0 ? matching : activeChannels;
-    return this.pickTopChannels(pool, POPULAR_CHANNEL_LIMIT);
+    return this.sortChannels(pool);
+  });
+
+  readonly filteredSuggestedChannels = computed(() => {
+    const q = this.channelSearch().trim().toLowerCase();
+    const list = this.suggestedChannels();
+    if (!q) return list;
+    return list.filter((c) => c.title.toLowerCase().includes(q));
   });
 
   private readonly channelSelectionOverride = signal<Set<string> | null>(null);
   readonly effectiveSelectedChannelIds = computed(() => {
     const override = this.channelSelectionOverride();
     if (override) return override;
-    return new Set(this.suggestedChannels().map((c) => c.id));
+    return new Set(
+      this.suggestedChannels()
+        .slice(0, DEFAULT_SELECTED_CHANNEL_LIMIT)
+        .map((c) => c.id),
+    );
   });
 
   private languageSelectionEdited = false;
   private themeEdited = false;
+  private amoledEdited = false;
   private accentEdited = false;
+  private defaultPageEdited = false;
   private wasSignedOutOnEntry = !this.auth.isAuthenticated();
   private autoNavigated = false;
 
@@ -832,6 +967,11 @@ export class OnboardingComponent implements OnInit {
     this.languageSearch.set(value);
   }
 
+  onChannelSearchInput(event: Event): void {
+    const value = (event.target as HTMLInputElement).value;
+    this.channelSearch.set(value);
+  }
+
   toggleLanguage(code: string): void {
     this.languageSelectionEdited = true;
     const next = new Set(this.selectedLanguages());
@@ -858,9 +998,31 @@ export class OnboardingComponent implements OnInit {
     this.channelSelectionOverride.set(next);
   }
 
+  selectAllChannels(): void {
+    const next = new Set(this.effectiveSelectedChannelIds());
+    for (const ch of this.filteredSuggestedChannels()) {
+      next.add(ch.id);
+    }
+    this.channelSelectionOverride.set(next);
+  }
+
+  clearAllChannels(): void {
+    this.channelSelectionOverride.set(new Set());
+  }
+
+  selectDefaultPage(pageId: string): void {
+    this.defaultPageEdited = true;
+    this.selectedDefaultPage.set(pageId);
+  }
+
   selectThemeMode(mode: ThemeMode): void {
     this.themeEdited = true;
     this.selectedThemeMode.set(mode);
+  }
+
+  toggleAmoled(): void {
+    this.amoledEdited = true;
+    this.selectedAmoled.update((v) => !v);
   }
 
   selectAccentColor(id: AppColorTheme['id']): void {
@@ -883,8 +1045,14 @@ export class OnboardingComponent implements OnInit {
       if (this.themeEdited) {
         this.theme.setThemeMode(this.selectedThemeMode());
       }
+      if (this.amoledEdited) {
+        this.theme.setAmoled(this.selectedAmoled());
+      }
       if (this.accentEdited) {
         this.theme.setColorTheme(this.selectedAccentId());
+      }
+      if (this.defaultPageEdited) {
+        this.preferences.setDefaultPage(this.selectedDefaultPage());
       }
 
       await this.followStarterChannels();
@@ -909,17 +1077,12 @@ export class OnboardingComponent implements OnInit {
     }
   }
 
-  private pickTopChannels(
-    channels: readonly Channel[],
-    limit: number,
-  ): Channel[] {
-    return [...channels]
-      .sort(
-        (a, b) =>
-          b.subscriberCount - a.subscriberCount ||
-          b.videoCount - a.videoCount,
-      )
-      .slice(0, limit);
+  private sortChannels(channels: readonly Channel[]): Channel[] {
+    return [...channels].sort(
+      (a, b) =>
+        b.subscriberCount - a.subscriberCount ||
+        b.videoCount - a.videoCount,
+    );
   }
 
   private tryRenderGsiButton(host: HTMLElement): void {
