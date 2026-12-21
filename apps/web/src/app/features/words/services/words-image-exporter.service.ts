@@ -1,5 +1,10 @@
 import { Injectable } from '@angular/core';
-import { WordFeedItem, WordsAppearanceState } from '../models/words-feed.model';
+import {
+  WordFeedItem,
+  WordsAppearanceState,
+  computeDynamicQuotePx,
+  resolveCardAppearance,
+} from '../models/words-feed.model';
 import {
   findFontOption,
   getLanguageForVersion,
@@ -16,7 +21,7 @@ export class WordsImageExporterService {
   ): Promise<'shared' | 'downloaded'> {
     const canvas = document.createElement('canvas');
     const width = 1080;
-    const height = 1350;
+    const height = 1920;
     canvas.width = width;
     canvas.height = height;
 
@@ -25,8 +30,10 @@ export class WordsImageExporterService {
       throw new Error('Canvas 2D context is not available');
     }
 
+    const resolved = resolveCardAppearance(item, appearance);
+
     // 1. Background (solid or gradient)
-    const preset = getPreset(item.customBackgroundPreset ?? appearance.backgroundPreset);
+    const preset = getPreset(resolved.backgroundPreset);
     const colors = resolvePresetColors(preset, isDark);
     if (colors.length === 1) {
       ctx.fillStyle = colors[0];
@@ -54,14 +61,18 @@ export class WordsImageExporterService {
     ctx.fillStyle = glow;
     ctx.fillRect(0, 0, width, height);
 
-    const textColor = appearance.textColorHex || (isDark ? '#FFFFFF' : '#0F172A');
+    const textColor = resolved.textColorHex || (isDark ? '#FFFFFF' : '#0F172A');
     const padX = 110;
     const maxTextWidth = width - padX * 2;
-    const lang = getLanguageForVersion(appearance.activeVersionId);
-    const fontOpt = findFontOption(item.customFontFamily ?? appearance.activeFontFamily, lang);
-    const basePx = Math.round(48 * appearance.fontSizeScale);
-    const fontStyle = appearance.isItalic ? 'italic' : 'normal';
-    const fontWeight = appearance.isBold ? '700' : '400';
+    const lang = getLanguageForVersion(resolved.activeVersionId);
+    const fontOpt = findFontOption(resolved.activeFontFamily, lang);
+    const quote = item.verseText || item.theme || item.referenceLabel;
+    const basePx = computeDynamicQuotePx(quote, resolved.fontSizeScale, {
+      basePx: 60,
+      minPx: 30,
+    });
+    const fontStyle = resolved.isItalic ? 'italic' : 'normal';
+    const fontWeight = resolved.isBold ? '700' : '400';
 
     // Ensure document fonts are settled if loaded
     if (typeof document !== 'undefined' && document.fonts?.ready) {
@@ -72,43 +83,42 @@ export class WordsImageExporterService {
     ctx.fillStyle = textColor;
     ctx.textBaseline = 'top';
 
-    const quote = item.verseText || item.theme || item.referenceLabel;
     const lines = this.wrapText(ctx, `“${quote}”`, maxTextWidth);
     const lineHeight = Math.round(basePx * 1.48);
     const blockHeight = lines.length * lineHeight;
 
     // 2. Decorative quote mark above text
-    let startY = Math.max(190, Math.round((height - blockHeight - 180) / 2));
+    const startY = Math.max(240, Math.round((height - blockHeight - 180) / 2));
     ctx.save();
     ctx.globalAlpha = 0.25;
-    ctx.font = `700 110px Georgia, serif`;
+    ctx.font = `700 128px Georgia, serif`;
     ctx.fillStyle = textColor;
-    ctx.textAlign = appearance.textAlign;
+    ctx.textAlign = resolved.textAlign;
     const alignX =
-      appearance.textAlign === 'left'
+      resolved.textAlign === 'left'
         ? padX
-        : appearance.textAlign === 'right'
+        : resolved.textAlign === 'right'
           ? width - padX
           : width / 2;
-    ctx.fillText('“', alignX, startY - 96);
+    ctx.fillText('“', alignX, startY - 110);
     ctx.restore();
 
     // 3. Verse text
     ctx.font = `${fontStyle} ${fontWeight} ${basePx}px ${fontOpt.cssFamily}`;
     ctx.fillStyle = textColor;
-    ctx.textAlign = appearance.textAlign;
+    ctx.textAlign = resolved.textAlign;
     lines.forEach((line, idx) => {
       ctx.fillText(line, alignX, startY + idx * lineHeight);
     });
 
     // 4. Reference + Version footer
-    const refY = startY + blockHeight + 56;
+    const refY = startY + blockHeight + 64;
     ctx.save();
     ctx.globalAlpha = 0.92;
-    ctx.font = `700 32px 'Inter', system-ui, sans-serif`;
+    ctx.font = `700 34px 'Inter', system-ui, sans-serif`;
     ctx.fillStyle = textColor;
-    ctx.textAlign = appearance.textAlign;
-    const verLabel = (item.resolvedVersion || appearance.activeVersionId).toUpperCase();
+    ctx.textAlign = resolved.textAlign;
+    const verLabel = (item.resolvedVersion || resolved.activeVersionId).toUpperCase();
     ctx.fillText(`— ${item.referenceLabel} (${verLabel})`, alignX, refY);
     ctx.restore();
 
