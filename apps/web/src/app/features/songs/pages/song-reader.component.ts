@@ -125,6 +125,8 @@ const KEY_SHOW_TRANSLITERATION = 'song_show_transliteration';
                   [style.font-size.px]="appearance.fontSize()"
                   [style.line-height]="appearance.lineHeight()"
                   [style.letter-spacing.em]="appearance.letterSpacing()"
+                  [style.font-weight]="appearance.isBold() ? '700' : '400'"
+                  [style.font-style]="appearance.isItalic() ? 'italic' : 'normal'"
                 >
                   {{ verse }}
                 </p>

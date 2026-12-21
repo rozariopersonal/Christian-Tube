@@ -70,6 +70,16 @@ import { SongsService } from '../services/songs.service';
               (languagesChange)="selectedLanguages.set($event)"
             />
           }
+          <button
+            type="button"
+            class="icon-btn"
+            aria-label="Refresh songs"
+            title="Refresh songs"
+            [disabled]="songsService.loading()"
+            (click)="songsService.loadCatalog(true)"
+          >
+            <span class="material-symbols-rounded" aria-hidden="true">refresh</span>
+          </button>
         </div>
       </header>
 
@@ -113,7 +123,11 @@ import { SongsService } from '../services/songs.service';
       } @else if (filteredSongs().length === 0) {
         <div class="state-card ca-text-swap" role="status" aria-live="polite">
           <span class="material-symbols-rounded state-ico" aria-hidden="true">music_off</span>
-          <h3>No matching songs</h3>
+          @if (query().trim().length > 0) {
+            <h3>No songs found for "{{ query().trim() }}".</h3>
+          } @else {
+            <h3>No matching songs</h3>
+          }
           <p class="muted">Try adjusting your search or language filter.</p>
           <button type="button" class="pill-chip active" (click)="resetFilters()">
             Reset Filters
