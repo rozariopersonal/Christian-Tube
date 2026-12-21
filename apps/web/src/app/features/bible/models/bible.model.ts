@@ -136,6 +136,7 @@ export interface BibleVerse {
 }
 
 export interface CrossRefTarget {
+  b?: number;
   bt: string;
   c: number;
   v: number;
@@ -148,6 +149,13 @@ export interface VerseCrossRefs {
   refs: CrossRefTarget[];
 }
 
+export interface StudyOriginalLanguage {
+  lemma?: string;
+  transliteration?: string;
+  strongs?: string;
+  lexical_meaning?: string;
+}
+
 export interface StudyTerm {
   reference?: { book: number; chapter: number; verse: number };
   surface_forms?: string[];
@@ -158,7 +166,9 @@ export interface StudyTerm {
   definition?: string;
   biblical_meaning?: string;
   historical_context?: string;
+  cultural_context?: string;
   citations?: string[];
+  original_language?: StudyOriginalLanguage | null;
 }
 
 export interface ChapterStudy {
