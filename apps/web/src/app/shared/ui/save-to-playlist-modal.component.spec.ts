@@ -94,6 +94,9 @@ describe('SaveToPlaylistModalComponent', () => {
     newBtn.click();
     fixture.detectChanges();
 
+    expect(el.querySelector('input[name="title"]')?.getAttribute('aria-label')).toBe('Playlist title');
+    expect(el.querySelector('input[name="description"]')?.getAttribute('aria-label')).toBe('Description (optional)');
+
     // Submit empty title -> error toast
     fixture.componentInstance.newTitle.set('   ');
     fixture.componentInstance.createAndAdd(video);

@@ -31,7 +31,7 @@ import { ToastService } from './toast.service';
                 [checked]="library.isWatchLater(video.id)"
                 (change)="toggleWatchLater(video)"
               />
-              <span class="material-symbols-rounded row-icon">watch_later</span>
+              <span class="material-symbols-rounded row-icon" aria-hidden="true">watch_later</span>
               <span class="row-label">Watch Later</span>
               <span class="row-count">{{ library.watchLater().length }}</span>
             </label>
@@ -43,7 +43,7 @@ import { ToastService } from './toast.service';
                   [checked]="containsVideo(pl, video.id)"
                   (change)="togglePlaylist(pl, video)"
                 />
-                <span class="material-symbols-rounded row-icon">playlist_play</span>
+                <span class="material-symbols-rounded row-icon" aria-hidden="true">playlist_play</span>
                 <span class="row-label">{{ pl.title }}</span>
                 <span class="row-count">{{ pl.videoCount }}</span>
               </label>
@@ -57,7 +57,7 @@ import { ToastService } from './toast.service';
                 class="new-playlist-btn"
                 (click)="creating.set(true)"
               >
-                <span class="material-symbols-rounded">add</span>
+                <span class="material-symbols-rounded" aria-hidden="true">add</span>
                 New Playlist
               </button>
             } @else {
@@ -66,6 +66,7 @@ import { ToastService } from './toast.service';
                   type="text"
                   class="text-input"
                   name="title"
+                  aria-label="Playlist title"
                   placeholder="Playlist title"
                   maxlength="120"
                   [ngModel]="newTitle()"
@@ -76,6 +77,7 @@ import { ToastService } from './toast.service';
                   type="text"
                   class="text-input"
                   name="description"
+                  aria-label="Description (optional)"
                   placeholder="Description (optional)"
                   maxlength="500"
                   [ngModel]="newDescription()"
@@ -105,12 +107,13 @@ import { ToastService } from './toast.service';
       .save-body {
         display: flex;
         flex-direction: column;
-        gap: 12px;
+        gap: var(--space-3);
+        min-width: 0;
       }
 
       .video-caption {
         margin: 0;
-        font-size: 13px;
+        font-size: var(--text-body-sm);
         color: var(--on-surface-muted);
         white-space: nowrap;
         overflow: hidden;
@@ -120,7 +123,7 @@ import { ToastService } from './toast.service';
       .checklist {
         display: flex;
         flex-direction: column;
-        gap: 4px;
+        gap: var(--space-1);
         max-height: 45dvh;
         overflow-y: auto;
       }
@@ -128,15 +131,23 @@ import { ToastService } from './toast.service';
       .check-row {
         display: flex;
         align-items: center;
-        gap: 10px;
-        padding: 10px 8px;
+        gap: var(--space-2);
+        min-height: var(--touch-desktop);
+        padding: var(--space-2);
         border-radius: var(--radius-sm);
         cursor: pointer;
         user-select: none;
+        min-width: 0;
+        transition: background-color var(--dur-fast) var(--ease-standard);
       }
 
       .check-row:hover {
-        background-color: var(--surface-variant);
+        background-color: var(--surface-hover);
+      }
+
+      .check-row:has(input[type='checkbox']:focus-visible) {
+        outline: var(--border-focus) solid var(--accent);
+        outline-offset: -2px;
       }
 
       .check-row input[type='checkbox'] {
@@ -144,10 +155,15 @@ import { ToastService } from './toast.service';
         height: 18px;
         accent-color: var(--accent);
         flex-shrink: 0;
+        cursor: pointer;
+      }
+
+      .check-row input[type='checkbox']:focus-visible {
+        outline: none;
       }
 
       .row-icon {
-        font-size: 20px;
+        font-size: var(--icon-md);
         color: var(--on-surface-muted);
         flex-shrink: 0;
       }
@@ -155,63 +171,98 @@ import { ToastService } from './toast.service';
       .row-label {
         flex: 1;
         min-width: 0;
-        font-size: 14px;
+        font-size: var(--text-body-md);
         font-weight: 500;
+        color: var(--on-surface);
         overflow: hidden;
         text-overflow: ellipsis;
         white-space: nowrap;
       }
 
       .row-count {
-        font-size: 12px;
+        font-size: var(--text-label-md);
         color: var(--on-surface-muted);
         flex-shrink: 0;
       }
 
       .create-section {
-        border-top: 1px solid var(--surface-border);
-        padding-top: 12px;
+        border-top: var(--border-hairline) solid var(--surface-border);
+        padding-top: var(--space-3);
       }
 
       .new-playlist-btn {
         display: inline-flex;
         align-items: center;
-        gap: 8px;
-        padding: 8px 10px;
+        gap: var(--space-2);
+        min-height: var(--touch-desktop);
+        padding: var(--space-2) var(--space-3);
+        border: none;
         border-radius: var(--radius-sm);
-        color: var(--accent);
-        font-size: 14px;
+        background: transparent;
+        color: var(--accent-text);
+        font-size: var(--text-label-lg);
         font-weight: 600;
+        cursor: pointer;
+        transition: background-color var(--dur-fast) var(--ease-standard);
       }
 
       .new-playlist-btn:hover {
         background-color: var(--accent-soft);
       }
 
+      .new-playlist-btn:focus-visible {
+        outline: var(--border-focus) solid var(--accent);
+        outline-offset: 2px;
+      }
+
       .create-form {
         display: flex;
         flex-direction: column;
-        gap: 10px;
+        gap: var(--space-2);
       }
 
       .text-input {
         width: 100%;
-        padding: 10px 12px;
+        box-sizing: border-box;
+        padding: var(--space-2) var(--space-3);
+        min-height: var(--control-md);
         border-radius: var(--radius-sm);
-        border: 1px solid var(--surface-border);
-        background-color: var(--bg);
-        font-size: 14px;
+        border: var(--border-hairline) solid var(--surface-border);
+        background-color: var(--surface-variant);
+        color: var(--on-surface);
+        font: inherit;
+        font-size: var(--text-body-md);
+        transition: border-color var(--dur-fast) var(--ease-standard);
       }
 
-      .text-input:focus {
-        outline: none;
+      .text-input::placeholder {
+        color: var(--on-surface-muted);
+      }
+
+      .text-input:focus-visible {
+        outline: var(--border-focus) solid var(--accent);
+        outline-offset: 1px;
         border-color: var(--accent);
       }
 
       .form-actions {
         display: flex;
+        flex-wrap: wrap;
         justify-content: flex-end;
-        gap: 8px;
+        gap: var(--space-2);
+      }
+
+      .form-actions .pill-chip:focus-visible {
+        outline: var(--border-focus) solid var(--accent);
+        outline-offset: 2px;
+      }
+
+      @media (pointer: coarse) {
+        .check-row,
+        .new-playlist-btn,
+        .form-actions .pill-chip {
+          min-height: var(--touch-min);
+        }
       }
     `,
   ],

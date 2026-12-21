@@ -51,9 +51,14 @@ describe('ToastService & ToastHostComponent', () => {
     const host = el.querySelector('.toast-host');
     expect(host?.getAttribute('role')).toBe('status');
     expect(host?.getAttribute('aria-live')).toBe('polite');
-    expect(el.querySelectorAll('.toast-item')).toHaveLength(3);
+    const items = el.querySelectorAll('.toast-item');
+    expect(items).toHaveLength(3);
+    expect(items[0].getAttribute('role')).toBeNull();
+    expect(items[1].getAttribute('role')).toBe('alert');
+    expect(items[2].getAttribute('role')).toBeNull();
 
     const firstClose = el.querySelector('.toast-close') as HTMLButtonElement;
+    expect(firstClose.querySelector('.material-symbols-rounded')?.getAttribute('aria-hidden')).toBe('true');
     firstClose.click();
     fixture.detectChanges();
     expect(el.querySelectorAll('.toast-item')).toHaveLength(2);

@@ -31,14 +31,20 @@ import { SearchInputComponent } from './search-input.component';
     :host {
       display: block;
       min-inline-size: 0;
-      --search-control-height: 48px;
-      --search-input-clear-target: 44px;
+      --search-control-height: var(--control-lg);
+      --search-input-clear-target: var(--touch-desktop);
       --search-content-width: 48rem;
+    }
+
+    @media (pointer: coarse) {
+      :host {
+        --search-input-clear-target: var(--touch-min);
+      }
     }
 
     .search-spacing {
       block-size: clamp(0px, calc(44dvh - var(--topbar-height, 64px) - 68px), 280px);
-      transition: block-size 220ms ease-out;
+      transition: block-size var(--dur-normal) var(--ease-standard);
     }
 
     :host(.is-docked) .search-spacing,
@@ -47,7 +53,7 @@ import { SearchInputComponent } from './search-input.component';
 
     .search-controls {
       display: grid;
-      gap: 12px;
+      gap: var(--space-3);
       max-inline-size: var(--search-content-width);
       margin-inline: auto;
       min-inline-size: 0;
@@ -55,11 +61,11 @@ import { SearchInputComponent } from './search-input.component';
 
     .search-body {
       max-inline-size: var(--search-content-width);
-      margin: 16px auto 0;
+      margin: var(--space-4) auto 0;
       min-inline-size: 0;
     }
-    form { display: flex; align-items: center; gap: 8px; min-inline-size: 0; }
-    app-search-input { flex: 1; }
+    form { display: flex; align-items: center; gap: var(--space-2); min-inline-size: 0; }
+    app-search-input { flex: 1; min-inline-size: 0; }
 
     @media (max-width: 599px), (max-height: 560px), (prefers-reduced-motion: reduce) {
       .search-spacing { transition: none; }
@@ -70,7 +76,7 @@ import { SearchInputComponent } from './search-input.component';
     }
 
     @media (max-width: 760px) {
-      :host { --search-input-font-size: 16px; }
+      :host { --search-input-font-size: var(--text-body-lg); }
     }
   `,
 })
