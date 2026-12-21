@@ -48,6 +48,7 @@ const YOU_NAV: readonly NavDestination[] = [
 const STUDY_NAV: readonly NavDestination[] = [
   { label: 'Words', route: '/words', icon: 'auto_awesome' },
   { label: 'Bible', route: '/bible', icon: 'menu_book' },
+  { label: 'Library', route: '/library', icon: 'local_library' },
   { label: 'Books', route: '/books', icon: 'auto_stories' },
   { label: 'Articles', route: '/articles', icon: 'article' },
   { label: 'Songs', route: '/songs', icon: 'music_note' },
@@ -935,6 +936,7 @@ export class MainShellComponent implements OnInit {
     ...PRIMARY_NAV,
     { label: 'Words', route: '/words', icon: 'auto_awesome' },
     { label: 'Bible', route: '/bible', icon: 'menu_book' },
+    { label: 'Library', route: '/library', icon: 'local_library' },
     { label: 'Books', route: '/books', icon: 'auto_stories' },
     { label: 'Articles', route: '/articles', icon: 'article' },
     { label: 'Songs', route: '/songs', icon: 'music_note' },
